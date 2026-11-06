@@ -83,7 +83,23 @@ function Geral() {
         <P muted>Uma região por linha.</P>
         <Btn label="Salvar regiões" onPress={() => saveR({ items: r.items.map((x: string) => x.trim()).filter(Boolean) })} testID="regions-save-btn" />
       </Card>
+      <SessaoCfg />
     </>
+  );
+}
+
+function SessaoCfg() {
+  const [d, setD] = useState<string | null>(null);
+  useEffect(() => { api.get("/settings/sessao").then((r) => setD(String(r.dias))).catch(() => {}); }, []);
+  if (d == null) return null;
+  const save = async () => { try { await api.put("/settings/sessao", { dias: Number(d) }); toast.success("Prazo salvo"); } catch (e) { toast.error(errMsg(e)); } };
+  return (
+    <Card testID="sessao-card">
+      <H>Sessão e acesso</H>
+      <Input label="Prazo máximo do 'Manter conectado' (dias)" keyboardType="number-pad" value={d} onChange={setD} testID="sessao-dias-input" />
+      <P muted>Depois desse prazo o usuário precisa entrar de novo com senha ou biometria. Sem "manter conectado", a sessão acaba ao fechar o app.</P>
+      <Btn label="Salvar" onPress={save} testID="sessao-save-btn" />
+    </Card>
   );
 }
 

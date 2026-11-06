@@ -9,8 +9,14 @@ import { brl } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, Card, Empty, H, Input, Screen, Select, s } from "@/src/ui";
 import { CalcResult } from "@/src/components/CalcResult";
-import { Params } from "@/src/components/Params";
+import { FIN_DEFAULTS, Params } from "@/src/components/Params";
 import { toast } from "@/src/toast";
+
+let lastRecalc = 0;
+const notifyRecalc = () => {
+  if (Date.now() - lastRecalc > 2500) toast.info("Condições recalculadas com a nova entrada/desconto");
+  lastRecalc = Date.now();
+};
 
 const NEW = () => ({ nome: "", plano_id: null as any, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 } as any, res: null as any });
 
@@ -76,7 +82,11 @@ export default function NovoOrcamento() {
           </View>
           <Card>
             <Input label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testID="cenario-nome-input" />
-            <Params motor={lot.motor} regras={lot.regras || {}} p={c.params} set={(params) => upd(tab, { params })} />
+            <Params motor={lot.motor} regras={lot.regras || {}} p={c.params} set={(params, reset) => {
+              if (!reset) return upd(tab, { params });
+              upd(tab, { params: { ...params, ...FIN_DEFAULTS, prazo: lot.regras?.prazo_max || 180 }, plano_id: null, res: null });
+              notifyRecalc();
+            }} />
           </Card>
           <CalcResult r={c.res} plano={c.plano_id} onPlano={(id) => upd(tab, { plano_id: id })} />
           {cens.length > 1 && (

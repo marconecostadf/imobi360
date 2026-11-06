@@ -12,7 +12,8 @@
       "bundleIdentifier": "com.emergent.luhimoveis.rrafk1",
       "infoPlist": {
         "NSCameraUsageDescription": "Fotografe documentos para preencher cadastros",
-        "NSPhotoLibraryUsageDescription": "Envie fotos de documentos e imóveis"
+        "NSPhotoLibraryUsageDescription": "Envie fotos de documentos e imóveis",
+        "NSFaceIDUsageDescription": "Entre no sistema com Face ID, sem digitar senha"
       }
     },
     "android": {
@@ -24,7 +25,9 @@
       "permissions": [
         "CAMERA",
         "READ_MEDIA_IMAGES",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT"
       ]
     },
     "web": {

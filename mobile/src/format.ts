@@ -2,6 +2,21 @@ export const brl = (v: any) =>
   v == null || v === "" || isNaN(Number(v)) ? "-" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export const num = (v: any, d = 2) => (v == null || v === "" ? "-" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: d }));
 
+/** Ordem natural (como o backend): "1" < "2" < "10"; "92" < "92A" < "92B" < "93A" < "100". Nunca ordem de texto puro. */
+const chunks = (s: any) => String(s ?? "").trim().toUpperCase().match(/\d+|\D+/g) || [];
+export function natCmp(a: any, b: any) {
+  const x = chunks(a), y = chunks(b);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const dx = /^\d/.test(x[i]), dy = /^\d/.test(y[i]);
+    if (dx && dy) { const d = Number(x[i]) - Number(y[i]); if (d) return d; }
+    else if (dx !== dy) return dx ? -1 : 1;
+    else if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  }
+  return x.length - y.length;
+}
+export const lotCmp = (a: any, b: any) => natCmp(a.quadra, b.quadra) || natCmp(a.lote, b.lote);
+
+
 const pad = (n: number) => String(n).padStart(2, "0");
 export const fmtDate = (s?: string | null) => {
   if (!s) return "-";

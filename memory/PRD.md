@@ -63,3 +63,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Manter conectado: sessões com refresh token rotativo (coleção sessions; detecção de reuso revoga a sessão), prazo máximo configurável pelo ADMIN (Configurações > Sessão, padrão 30 dias); sem marcar, sessão no sessionStorage (fecha com o navegador, máx. 12h). Revogação em desativação, resets, senha provisória, troca de senha (outras sessões) e "Remover biometrias e encerrar sessões".
 - Biometria (WebAuthn/passkeys, py_webauthn + @simplewebauthn/browser): oferta após login com senha, botão "Entrar com biometria" no login, ativar/desativar e lista de dispositivos em Meu perfil, 3 falhas → senha. RP ID = hostname da origem.
 - Unique: base da entrada Urba = valor final impresso (com desconto da tabela); 130/130 lotes batem com a tabela.
+
+## Update 2026-11 (ordenação do espelho)
+- Espelho: quadras/conjuntos e lotes em ordem natural crescente (1, 2, 10; 92A, 92B, 92D) no backend (/api/lots, natkey) e na web (Intl.Collator numeric, filtro de quadra também ordenado).
+- Regra permanente: toda mudança deve ser feita nas duas plataformas (web e app de celular).

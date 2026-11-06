@@ -2,6 +2,8 @@ import axios from "axios";
 import { getToken, getRefresh, updateTokens, clearSession } from "@/lib/session";
 
 export const BASE = process.env.REACT_APP_BACKEND_URL;
+const _coll = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });
+export const natCmp = (a, b) => _coll.compare(String(a ?? ""), String(b ?? ""));
 export const api = axios.create({ baseURL: `${BASE}/api` });
 
 api.interceptors.request.use((cfg) => {

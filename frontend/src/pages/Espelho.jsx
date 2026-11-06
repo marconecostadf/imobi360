@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Timer, FileSignature, Hourglass, Calculator, Lock, FileText } from "lucide-react";
-import { api, brl, num, errMsg, hoursLeft } from "@/lib/api";
+import { api, brl, num, errMsg, hoursLeft, natCmp } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, NativeSelect, Field, STATUS_LABEL, Empty, Card } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -64,7 +64,7 @@ export default function Espelho() {
     load(alive);
     return () => { alive.v = false; };
   }, [lid]); // eslint-disable-line
-  const quadras = [...new Set(lots.map((l) => l.quadra))];
+  const quadras = [...new Set(lots.map((l) => l.quadra))].sort(natCmp);
   const filtered = lots.filter((l) => (!f.quadra || l.quadra === f.quadra) && (!f.status || l.status === f.status) && (!f.min || l.valor_final >= +f.min) && (!f.max || l.valor_final <= +f.max) && (!f.amin || l.area >= +f.amin) && (!f.amax || l.area <= +f.amax));
   const groups = useMemo(() => filtered.reduce((a, l) => ({ ...a, [l.quadra]: [...(a[l.quadra] || []), l] }), {}), [filtered]);
   const count = (s) => lots.filter((l) => l.status === s).length;
@@ -94,7 +94,7 @@ export default function Espelho() {
       {lot && !lot.tabela_vigente && lots.filter((l) => l.status === "disponivel").length === 0 ? (
         <Empty><span data-testid="espelho-sem-lotes">Sem lotes disponíveis no momento.</span></Empty>
       ) : Object.keys(groups).length === 0 ? <Empty>Nenhum lote para os filtros.</Empty> : (
-        Object.entries(groups).map(([q, ls]) => (
+        Object.entries(groups).sort(([a], [b]) => natCmp(a, b)).map(([q, ls]) => [q, [...ls].sort((x, y) => natCmp(x.lote, y.lote))]).map(([q, ls]) => (
           <section key={q} className="mb-8">
             <h3 className="mb-3 flex items-baseline gap-3 font-display text-lg font-semibold">{org} {q}<span className="text-xs font-normal text-muted-foreground">{ls.length} lotes</span></h3>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8">

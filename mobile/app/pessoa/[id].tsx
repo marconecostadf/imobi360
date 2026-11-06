@@ -7,7 +7,7 @@ import { useAuth } from "@/src/auth";
 import { digits, fmtDateTime, maskCEP, maskCPF, maskDoc, maskPhone, viaCep } from "@/src/format";
 import { pickFile } from "@/src/pick";
 import { C, F } from "@/src/theme";
-import { Banner, Btn, Card, DateInput, H, Input, Loading, P, Screen, Select, Toggle, confirm, s } from "@/src/ui";
+import { Banner, Btn, Card, DateInput, H, Input, Loading, P, Screen, Select, Toggle, confirm, s, todayISO } from "@/src/ui";
 import { AIReader, DOCS } from "@/src/components/AIReader";
 import { toast } from "@/src/toast";
 
@@ -33,7 +33,7 @@ function Fields({ defs, obj, set, prefix }: { defs: Def[]; obj: any; set: (k: st
   return <>{defs.map(([k, l, mask, type, opts]) => {
     const tid = `${prefix}-${k}`;
     if (opts) return <Select key={k} label={l} value={obj[k]} onChange={(v) => set(k, v)} options={opts} testID={tid} />;
-    if (type === "date") return <DateInput key={k} label={l} value={obj[k]} onChange={(v) => set(k, v)} testID={tid} />;
+    if (type === "date") return <DateInput key={k} label={l} value={obj[k]} onChange={(v) => set(k, v)} max={todayISO()} testID={tid} />;
     return <Input key={k} label={l} value={mask ? mask(obj[k] || "") : obj[k]} onChange={(v) => set(k, mask ? mask(v) : v)} keyboardType={KB[type || ""]} autoCapitalize={type === "email" ? "none" : undefined} testID={tid} />;
   })}</>;
 }

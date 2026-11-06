@@ -2,18 +2,22 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Plus, X } from "lucide-react-native";
 import { brl } from "@/src/format";
 import { C, F } from "@/src/theme";
-import { Btn, Chip, DateInput, Input, Select, Toggle, s } from "@/src/ui";
+import { Btn, Chip, DateInput, Input, Select, Toggle, s, todayISO } from "@/src/ui";
 
 const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
 const n = (v: any) => (v === "" || v == null ? "" : String(v));
+const FIN_KEYS = ["entrada_valor", "entrada_tipo", "desconto_valor", "desconto_tipo"];
+export const FIN_DEFAULTS = { parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, entrada_parcelas: 0, intermediarias: [], plano_facil: false, sinal_parcelas: "", parc_entrada_qtd: "", entrada_maior: false, entrada_maior_valor: "" };
 
 function Seg({ value, onChange, opts, testID }: { value: string; onChange: (v: string) => void; opts: [string, string][]; testID: string }) {
   return <View style={st.seg}>{opts.map(([v, l]) => <Pressable key={v} onPress={() => onChange(v)} testID={`${testID}-${v}`} style={[st.segBtn, value === v && st.segOn]}><Text style={[st.segTxt, value === v && st.segTxtOn]}>{l}</Text></Pressable>)}</View>;
 }
 
-export function Params({ motor, regras, p, set }: { motor: string; regras: any; p: any; set: (x: any) => void }) {
-  const sv = (k: string) => (v: any) => set({ ...p, [k]: v });
-  const nv = (k: string) => (v: string) => set({ ...p, [k]: v.replace(",", ".") });
+/** set(params, reset): reset = true quando entrada/desconto mudam (reinicia os demais campos financeiros). */
+export function Params({ motor, regras, p, set }: { motor: string; regras: any; p: any; set: (x: any, reset?: boolean) => void }) {
+  const dias: number[] = (regras?.dias_vencimento || []).map(Number);
+  const sv = (k: string) => (v: any) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
+  const nv = (k: string) => (v: string) => set({ ...p, [k]: v.replace(",", ".") }, FIN_KEYS.includes(k));
   const I = (k: string, label: string, testID: string) => <Input style={s.half} label={label} keyboardType="numeric" value={n(p[k])} onChange={nv(k)} testID={testID} />;
   const inter = p.intermediarias || [];
   const setInter = (i: number, patch: any) => set({ ...p, intermediarias: inter.map((x: any, j: number) => (j === i ? { ...x, ...patch } : x)) });
@@ -23,13 +27,15 @@ export function Params({ motor, regras, p, set }: { motor: string; regras: any; 
         <Input style={s.flex} label="Entrada" keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" />
         <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={sv("entrada_tipo")} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-entrada-tipo" /></View>
       </View>
-      {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} onPress={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a })} testID={`atalho-entrada-${a}`} />)}</View>}
+      {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} onPress={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a }, true)} testID={`atalho-entrada-${a}`} />)}</View>}
       <View style={s.row}>
         <Input style={s.flex} label="Desconto negociado" keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />
         <View style={{ paddingTop: 20 }}><Seg value={p.desconto_tipo} onChange={sv("desconto_tipo")} opts={[["valor", "R$"], ["pct", "%"]]} testID="param-desconto-tipo" /></View>
       </View>
       <Text style={[s.p, s.muted]}>Limite do corretor: {regras?.limite_desconto_corretor_pct}%</Text>
-      <DateInput label="1º vencimento" value={p.primeiro_vencimento} onChange={sv("primeiro_vencimento")} testID="param-primeiro-venc" />
+      <DateInput label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={sv("primeiro_vencimento")} min={todayISO()} testID="param-primeiro-venc" />
+      <Select label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento ? String(p.dia_vencimento) : ""} onChange={sv("dia_vencimento")}
+        options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testID="param-dia-venc" />
       {motor === "botanico" && <View style={s.grid2}>
         {I("parc_loteadora_qtd", `Parcelas ${regras.loteadora_sigla} (até ${regras.max_parc_loteadora})`, "param-parc-loteadora")}
         {I("parc_inter_qtd", `Parc. intermediação (até ${regras.max_parc_intermediacao})`, "param-parc-inter")}
@@ -58,7 +64,6 @@ export function Params({ motor, regras, p, set }: { motor: string; regras: any; 
         <View style={s.grid2}>
           {I("prazo", `Prazo (até ${regras.prazo_max} meses)`, "param-prazo")}
           {I("entrada_parcelas", "Parc. entrada (0 = à vista)", "param-entrada-parcelas")}
-          {I("dia_vencimento", "Dia de vencimento", "param-dia-venc")}
         </View>
         <Toggle label={`Plano Fácil (${regras.pf_qtd} × ${brl(regras.pf_valor)})`} value={!!p.plano_facil} onChange={sv("plano_facil")} testID="param-plano-facil" />
         <Text style={s.label}>Intermediárias ({regras.inter_taxa_pct}% a.m.)</Text>

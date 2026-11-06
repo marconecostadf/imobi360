@@ -16,9 +16,9 @@ export function PasswordForm({ onSubmit, askCurrent, currentLabel = "Senha atual
   };
   return (
     <View style={{ gap: 14 }}>
-      {askCurrent && <Input label={currentLabel} value={cur} onChange={setCur} secureTextEntry testID="pw-current-input" />}
-      <Input label="Nova senha" value={p1} onChange={setP1} secureTextEntry testID="pw-new-input" />
-      <Input label="Confirmar nova senha" value={p2} onChange={setP2} secureTextEntry testID="pw-confirm-input" />
+      {askCurrent && <Input label={currentLabel} value={cur} onChange={setCur} password testID="pw-current-input" />}
+      <Input label="Nova senha" value={p1} onChange={setP1} password testID="pw-new-input" />
+      <Input label="Confirmar nova senha" value={p2} onChange={setP2} password testID="pw-confirm-input" />
       <Text style={[s.p, s.muted]}>Mínimo 8 caracteres, com letras e números.</Text>
       <Btn label={busy ? "Salvando…" : "Salvar senha"} onPress={submit} loading={busy} disabled={!p1 || (askCurrent && !cur)} testID="pw-submit-btn" />
     </View>

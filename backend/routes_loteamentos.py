@@ -2,6 +2,7 @@ import io
 import os
 import csv
 import asyncio
+import re
 import logging
 from typing import Optional
 from html import escape
@@ -14,6 +15,11 @@ from core import db, iso, new_id, get_current_user, require, audit, notify, stor
 from calc import calcular, brl, r2, DEFAULT_RULES
 from routes_people import ai_read
 import tabelas_pdf
+
+
+def natkey(s):
+    """Ordem natural: 1, 2, 10; 92A, 92B, 92D."""
+    return [(0, int(t), "") if t.isdigit() else (1, 0, t.upper()) for t in re.findall(r"\d+|\D+", str(s or ""))]
 
 router = APIRouter()
 
@@ -465,7 +471,7 @@ async def list_lots(loteamento_id: str, user=Depends(require("espelho.ver"))):
         r = reservas.get(x.get("reserva_id"))
         if r:
             x["reserva"] = {k: r.get(k) for k in ("id", "tipo", "status", "expires_at", "response_deadline", "corretor_id", "corretor_name", "cliente_nome")}
-    lots.sort(key=lambda x: (x["quadra"].zfill(5), x["lote"].zfill(5)))
+    lots.sort(key=lambda x: (natkey(x["quadra"]), natkey(x["lote"])))
     return lots
 
 

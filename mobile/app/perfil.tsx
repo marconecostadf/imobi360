@@ -8,6 +8,7 @@ import { pickFile } from "@/src/pick";
 import { C, F } from "@/src/theme";
 import { Btn, Card, H, Input, KV, Screen, s } from "@/src/ui";
 import { PasswordForm } from "@/src/components/PasswordForm";
+import { BiometriaCard } from "@/src/components/Biometria";
 import { toast } from "@/src/toast";
 
 export default function Perfil() {
@@ -34,6 +35,7 @@ export default function Perfil() {
         <H>Alterar senha</H>
         <PasswordForm askCurrent onSubmit={async (p, cur) => { await api.post("/auth/change-password", { current_password: cur, new_password: p }); toast.success("Senha alterada"); }} />
       </Card>
+      <BiometriaCard />
       <Btn variant="outline" label="Sair" onPress={logout} testID="perfil-logout-btn" />
     </Screen>
   );

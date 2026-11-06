@@ -5,8 +5,41 @@ import { C, F } from "@/src/theme";
 import { brl } from "@/src/format";
 import { Card } from "@/src/ui";
 
+// Memória do Unique já vem numerada passo a passo (1 a 7) pelo backend; as demais são numeradas aqui.
+const STEP = /^\d+[a-z]?\.\s/;
+
+function Lado({ b, tid, interno }: { b: any; tid: string; interno: boolean }) {
+  return (
+    <View style={st.lado} testID={tid}>
+      <Text style={st.ladoNome}>{b.nome}</Text>
+      {b.itens.map((x: any, i: number) => (
+        <View key={i} style={st.item}>
+          <View style={st.between}><Text style={[st.small, st.flex, { color: C.onSurface }]}>{x.descricao}</Text><Text style={st.boldSm}>{x.qtd} × {brl(x.valor)}</Text></View>
+          <View style={st.between}><Text style={[st.small, st.flex]}>{x.qtd > 1 ? "1º venc." : "Venc."} {x.vencimento}{x.periodicidade && x.qtd > 1 ? ` · ${x.periodicidade}` : ""}</Text><Text style={st.small}>{brl(x.total)}</Text></View>
+          {interno && x.divisao && <Text style={[st.small, { color: C.success }]} testID={`${tid}-divisao`}>Divisão interna: {Object.entries(x.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</Text>}
+        </View>
+      ))}
+      <View style={st.between}><Text style={st.bold}>Subtotal</Text><Text style={st.bold} testID={`${tid}-subtotal`}>{brl(b.subtotal)}</Text></View>
+    </View>
+  );
+}
+
+/** Quadro "Composição dos pagamentos": loteadora/construtora × imobiliária. Divisão interna só para perfis internos. */
+export function Composicao({ c, interno = true }: { c: any; interno?: boolean }) {
+  if (!c) return null;
+  return (
+    <Card testID="composicao-card">
+      <Text style={st.sec}>Composição dos pagamentos</Text>
+      <Lado b={c.loteadora} tid="composicao-loteadora" interno={interno} />
+      <Lado b={c.imobiliaria} tid="composicao-imobiliaria" interno={interno} />
+      <View style={[st.between, st.total]}><Text style={st.bold}>Total geral</Text><Text style={st.bold} testID="composicao-total">{brl(c.total)}</Text></View>
+    </Card>
+  );
+}
+
 export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: string | null; onPlano?: (id: string) => void; compact?: boolean }) {
   if (!r) return null;
+  const steps = r.memoria?.some((m: string) => STEP.test(m));
   return (
     <View style={st.wrap} testID="calc-result">
       {r.erros?.length > 0 && <View style={[st.box, st.err]} testID="calc-erros">{r.erros.map((e: string) => <View key={e} style={st.line}><XCircle size={16} color={C.error} /><Text style={[st.txt, { color: C.error }]}>{e}</Text></View>)}</View>}
@@ -45,10 +78,11 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
           </Pressable>
         );
       })}
+      <Composicao c={r.composicoes?.[plano as string] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />
       {!compact && (
         <Card testID="calc-memoria">
           <Text style={st.sec}>Memória de cálculo · Correção: {r.indice}</Text>
-          {r.memoria?.map((m: string, i: number) => <Text key={i} style={st.mono}>{i + 1}. {m}</Text>)}
+          {r.memoria?.map((m: string, i: number) => <Text key={i} style={st.mono} testID={`calc-memoria-${i}`}>{steps ? (STEP.test(m) ? m : `   ${m}`) : `${i + 1}. ${m}`}</Text>)}
           {r.cri?.length > 0 && <View style={{ gap: 4 }}><Text style={st.bold}>Operações CRI (informativo):</Text>{r.cri.map((c: any, i: number) => <Text key={i} style={st.small}>{c.descricao} — parcelamento máx. {c.parcelamento_max}, mín. {c.pct_min_escrituracao}% p/ escrituração</Text>)}</View>}
         </Card>
       )}
@@ -78,4 +112,10 @@ const st = StyleSheet.create({
   planoNome: { fontFamily: F.bodyBold, fontSize: 15, color: C.onSurface, flexShrink: 1 },
   series: { fontFamily: F.body, fontSize: 14, color: C.onSurface, lineHeight: 21 },
   mono: { fontFamily: "monospace", fontSize: 11.5, color: C.onSurfaceSecondary, lineHeight: 17 },
+  flex: { flex: 1 },
+  lado: { borderRadius: 12, borderWidth: 1, borderColor: C.border, padding: 12, gap: 6 },
+  ladoNome: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 0.6, textTransform: "uppercase", color: C.onSurface },
+  item: { borderBottomWidth: 1, borderBottomColor: C.divider, paddingBottom: 6, gap: 2 },
+  boldSm: { fontFamily: F.bodyBold, fontSize: 12, color: C.onSurface },
+  total: { backgroundColor: C.surfaceTertiary, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
 });

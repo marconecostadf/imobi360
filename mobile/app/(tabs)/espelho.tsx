@@ -5,7 +5,7 @@ import { Calculator, FileText, Lock, SlidersHorizontal } from "lucide-react-nati
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useClientes, useLeaves } from "@/src/hooks";
-import { brl, num, STATUS_LABEL } from "@/src/format";
+import { brl, lotCmp, num, STATUS_LABEL } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { Btn, Chip, Chips, Empty, Input, KV, Loading, Screen, Select, Sheet, StatusPill, s } from "@/src/ui";
 import { AvisoTabela, PrecoBadge, ResBadge, ReservarSheet } from "@/src/components/Lots";
@@ -45,10 +45,12 @@ export default function Espelho() {
   useEffect(() => { if (!lid && leaves.length) setLid((leaves.find((l) => l.tabela_vigente) || leaves[0]).id); }, [leaves]); // eslint-disable-line
   const load = async () => { if (lid) setLots(await api.get("/lots", { loteamento_id: lid }).catch(() => [])); };
   useEffect(() => { setLots(null); setF(EMPTY_F); load(); }, [lid]); // eslint-disable-line
-  const all = lots || [];
+  const all = useMemo(() => [...(lots || [])].sort(lotCmp), [lots]);
   const quadras = [...new Set(all.map((l) => l.quadra))];
   const filtered = all.filter((l) => (!f.quadra || l.quadra === f.quadra) && (!f.status || l.status === f.status) && (!f.min || l.valor_final >= +f.min) && (!f.max || l.valor_final <= +f.max) && (!f.amin || l.area >= +f.amin) && (!f.amax || l.area <= +f.amax));
-  const groups = useMemo(() => filtered.reduce((a: any, l) => ({ ...a, [l.quadra]: [...(a[l.quadra] || []), l] }), {}), [filtered]);
+  // Lista de [quadra, lotes] (não objeto: chaves numéricas de objeto seriam reordenadas pelo JS).
+  const groups: [string, any[]][] = [];
+  filtered.forEach((l) => { const g = groups[groups.length - 1]; if (g && g[0] === l.quadra) g[1].push(l); else groups.push([l.quadra, [l]]); });
   const count = (x: string) => all.filter((l) => l.status === x).length;
   const org = lot?.organizacao || "Quadra";
   const mine = sel?.reserva && sel.reserva.corretor_id === user?.id;
@@ -65,9 +67,9 @@ export default function Espelho() {
       <Chips>{STS.map((x) => <Chip key={x} status={x} active={f.status === x} label={`${STATUS_LABEL[x]} · ${count(x)}`} onPress={() => setF({ ...f, status: f.status === x ? "" : x })} testID={`filter-status-${x}`} />)}</Chips>
       {!loaded || (lid && lots === null) ? <Loading /> : lot && !lot.tabela_vigente && count("disponivel") === 0 ? (
         <Empty><Text testID="espelho-sem-lotes">Sem lotes disponíveis no momento.</Text></Empty>
-      ) : Object.keys(groups).length === 0 ? <Empty>Nenhum lote para os filtros.</Empty> : (
-        Object.entries(groups).map(([q, ls]: any) => (
-          <View key={q} style={{ gap: 10 }}>
+      ) : groups.length === 0 ? <Empty>Nenhum lote para os filtros.</Empty> : (
+        groups.map(([q, ls]) => (
+          <View key={q} style={{ gap: 10 }} testID={`espelho-group-${q}`}>
             <View style={st.groupHead}><Text style={st.groupT}>{org} {q}</Text><Text style={st.groupN}>{ls.length} lotes</Text></View>
             <View style={st.grid}>{ls.map((l: any) => <Tile key={l.id} l={l} org={org} onPress={() => setSel(l)} />)}</View>
           </View>

@@ -3,6 +3,7 @@ import { Calculator, FileSignature, Grid3x3, LayoutDashboard, Menu } from "lucid
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/src/auth";
 import { C, F } from "@/src/theme";
+import { OfertaBiometria } from "@/src/components/Biometria";
 
 export default function TabsLayout() {
   const { can } = useAuth();
@@ -14,6 +15,7 @@ export default function TabsLayout() {
     tabBarButtonTestID: testID,
   });
   return (
+    <>
     <Tabs screenOptions={{
       headerShown: false,
       tabBarActiveTintColor: C.brandPrimary,
@@ -28,5 +30,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="propostas" options={tab("Propostas", FileSignature, "propostas.emitir", "tab-propostas") as any} />
       <Tabs.Screen name="mais" options={tab("Mais", Menu, undefined, "tab-mais") as any} />
     </Tabs>
+    <OfertaBiometria />
+    </>
   );
 }

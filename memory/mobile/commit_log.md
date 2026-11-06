@@ -18,3 +18,31 @@
   - app.json: camera/photo/notification permissions only
 - **Files modified**: mobile/app/** (all screens), mobile/src/{api,auth,format,toast,push,ui,theme,pick,hooks}.ts(x), mobile/src/components/{CalcResult,Lots,AuthShell,PasswordForm,Params,AIReader,CardEnvio,RuleEditor,Imovel}.tsx, mobile/app.json, mobile/package.json (yarn add)
 - **Web files referenced**: frontend/src/App.js, frontend/src/lib/* (api/auth/format), frontend/src/pages/* (all), frontend/src/components/* (all)
+
+
+## Iteration 2 — Ajustes de orçamento + ajustes de acesso (manter conectado, biometria)
+- **Commit**: ea06fc92c9e8fa86c894e46f1d55aab004ad0200 (base HEAD = web "Ajustes de orçamento e acesso"; mobile changes in working tree on top, auto-committed by platform)
+- **Date**: 2026-11-06
+- **Changes**:
+  - Eye toggle (`Input password`) on all password fields: login, PasswordForm (troca/primeiro acesso/perfil), criar conta
+  - Orçamento: entrada/desconto change (incl. atalhos) resets financial params to FIN_DEFAULTS (+ prazo = regras.prazo_max) and clears plano/result; toast "Condições recalculadas com a nova entrada/desconto"
+  - "1º vencimento (data livre)" with min = today + "Dia dos demais vencimentos" select limited to regras.dias_vencimento (or 01–31 when empty); removed Unique numeric dia field
+  - DateInput: typing dd/mm/aaaa + calendar button (native picker on iOS/Android via @react-native-community/datetimepicker; JS month grid on web), min/max/allowedDays with inline error; birth dates max today; imóvel doc validade min today
+  - CalcResult: "Composição dos pagamentos" (loteadora × imobiliária, subtotais, total, divisão interna), memória keeps backend numbering (Unique steps 1–7)
+  - Session: tokens in memory; with "Manter conectado" (default checked) token+refresh in SecureStore; auto refresh on 401 with rotation; logout calls /auth/logout and keeps biometrics
+  - Native biometrics (expo-local-authentication): offer sheet after password login, "Entrar com biometria" button, 3 failures → e-mail/senha only, toggle + device list in Meu perfil
+  - Admin: "Remover biometrias e encerrar sessões" in user sheet; Configurações › Geral › "Sessão e acesso" (prazo dias)
+  - RuleEditor: dias_vencimento label + array input that accepts commas
+  - Backend additive: POST /api/auth/biometria-nativa/register and /login in routes_auth.py (records in webauthn_credentials with kind "nativo", secret hashed, rotated each use)
+  - app.json: NSFaceIDUsageDescription, USE_BIOMETRIC, USE_FINGERPRINT
+- **Files modified**: mobile/src/{api.ts,auth.tsx,bio.ts(new),ui.tsx}, mobile/src/components/{DatePicker(new),Biometria(new),CalcResult,Params,PasswordForm,RuleEditor,Imovel}.tsx, mobile/app/{login,criar-conta,esqueci-senha,perfil,usuarios,configuracoes,(tabs)/_layout,orcamento/novo,pessoa/[id]}.tsx, mobile/app.json, mobile/package.json, backend/routes_auth.py
+- **Web files referenced**: frontend/src/components/{Biometria,CalcResult,Inputs,Layout,RuleEditor}.jsx, frontend/src/context/Auth.jsx, frontend/src/lib/{api,session}.js, frontend/src/pages/{Login,Orcamento,MeuPerfil,Usuarios,Configuracoes,CriarConta,EsqueciSenha,FirstAccess,PessoaForm,Imoveis,Tabelas}.jsx
+
+## Iteration 3 — Espelho em ordem natural (quadra/conjunto e lote)
+- **Commit**: ea06fc92c9e8fa86c894e46f1d55aab004ad0200 (base HEAD; changes in working tree, auto-committed by platform)
+- **Date**: 2026-11-06
+- **Changes**:
+  - `src/format.ts`: `natCmp` (natural compare by digit/non-digit chunks, no Intl dependency on Hermes) + `lotCmp` (quadra, then lote)
+  - `app/(tabs)/espelho.tsx`: lots sorted with `lotCmp`; groups built as an ordered array (no object keys — JS reorders integer-like keys such as "92"/"100"); Quadra filter list follows the same order; group testID `espelho-group-<quadra>`
+- **Files modified**: mobile/src/format.ts, mobile/app/(tabs)/espelho.tsx
+- **Web files referenced**: requirements "Rodada: ordenação do espelho"; backend /api/lots order

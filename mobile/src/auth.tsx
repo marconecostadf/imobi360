@@ -1,34 +1,39 @@
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
-import { api, loadToken, saveToken, setUnauthorizedHandler } from "@/src/api";
+import { api, clearSession, loadSession, saveSession, setUnauthorizedHandler } from "@/src/api";
 import { registerPush, unregisterPush, pushSupported } from "@/src/push";
+import { bioInfo, confirmBio, setBioInfo } from "@/src/bio";
 
 type Ctx = {
   user: any; meta: any; unread: number; notifs: any[];
-  login: (e: string, p: string) => Promise<any>; logout: () => Promise<void>;
+  login: (e: string, p: string, manter: boolean) => Promise<any>; loginBio: () => Promise<any>; logout: () => Promise<void>;
   refresh: () => Promise<void>; loadNotifs: () => Promise<void>; can: (p: string) => boolean;
+  offerBio: boolean; clearOfferBio: () => void;
 };
 const AuthCtx = createContext<Ctx>(null as any);
+
+export class BioError extends Error { kind: "cancel" | "fail" | "unknown" | "server" = "fail"; }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<any>(null);
   const [meta, setMeta] = useState<any>(null);
   const [notifs, setNotifs] = useState<any[]>([]);
   const [unread, setUnread] = useState(0);
+  const [offerBio, setOfferBio] = useState(false);
 
   const refresh = useCallback(async () => {
-    const t = await loadToken();
+    const t = await loadSession();
     if (!t) return setUser(false);
     try {
       const me = await api.get("/auth/me");
-      setUser(me);
       setMeta(await api.get("/meta"));
+      setUser(me);
     } catch {
       setUser(false);
     }
   }, []);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => { saveToken(null); setUser(false); });
+    setUnauthorizedHandler(() => setUser(false));
     refresh();
   }, [refresh]);
 
@@ -49,23 +54,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (logged && pushSupported()) registerPush(false).catch(() => {});
   }, [logged]);
 
-  const login = async (email: string, password: string) => {
-    const d = await api.post("/auth/login", { email: email.trim(), password });
-    await saveToken(d.token);
-    setUser(d.user);
+  const start = async (d: any, via: "senha" | "biometria") => {
+    await saveSession(d);
+    setOfferBio(via === "senha");
     setMeta(await api.get("/meta"));
+    setUser(d.user);
     return d.user;
   };
+  const login = async (email: string, password: string, manter: boolean) =>
+    start(await api.post("/auth/login", { email: email.trim(), password, manter }), "senha");
+  const loginBio = async () => {
+    const b = await bioInfo();
+    if (!b) { const e = new BioError("Biometria não cadastrada neste aparelho."); e.kind = "unknown"; throw e; }
+    const r = await confirmBio("Entrar na Central de Vendas");
+    if (r !== "ok") { const e = new BioError(r === "cancel" ? "Biometria cancelada. Tente de novo." : "Biometria não confirmada. Tente de novo."); e.kind = r; throw e; }
+    try {
+      const d = await api.post("/auth/biometria-nativa/login", { credential_id: b.credential_id, secret: b.secret, manter: true });
+      await setBioInfo({ ...b, secret: d.secret });
+      return await start(d, "biometria");
+    } catch (err: any) {
+      if (err?.status === 401) await setBioInfo(null);
+      const e = new BioError(err?.message || "Não foi possível entrar."); e.kind = "server"; throw e;
+    }
+  };
+  // Sair encerra a sessão direto; a biometria cadastrada continua no aparelho.
   const logout = async () => {
     await unregisterPush().catch(() => {});
-    await saveToken(null);
+    try { await api.post("/auth/logout"); } catch { /* sessão já encerrada */ }
+    await clearSession();
     setUser(false);
+    setOfferBio(false);
     setNotifs([]);
     setUnread(0);
   };
   const can = (p: string) => !!user && !!user.permissions?.includes(p);
 
-  return <AuthCtx.Provider value={{ user, meta, login, logout, refresh, can, notifs, unread, loadNotifs }}>{children}</AuthCtx.Provider>;
+  return (
+    <AuthCtx.Provider value={{ user, meta, login, loginBio, logout, refresh, can, notifs, unread, loadNotifs, offerBio, clearOfferBio: () => setOfferBio(false) }}>
+      {children}
+    </AuthCtx.Provider>
+  );
 }
 
 export const useAuth = () => useContext(AuthCtx);

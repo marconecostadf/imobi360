@@ -141,7 +141,7 @@ export function ImovelDocs({ i, reload }: any) {
       {i.pode_editar && (
         <View style={{ gap: 10 }}>
           <Select label="Tipo" value={tipo} onChange={setTipo} options={DOCS} allowEmpty={false} testID="imovel-doc-tipo" />
-          {["Certidão de ônus", "Contrato de exclusividade"].includes(tipo) && <DateInput label="Validade" value={val} onChange={setVal} testID="imovel-doc-validade" />}
+          {["Certidão de ônus", "Contrato de exclusividade"].includes(tipo) && <DateInput label="Validade" value={val} onChange={setVal} min={todayISO()} testID="imovel-doc-validade" />}
           <Btn label={busy ? "Enviando…" : tipo === "Boleto do financiamento" ? "Enviar (IA lê o boleto)" : "Foto ou arquivo"} loading={busy} icon={<Upload size={16} color={C.onBrandPrimary} />} onPress={up} testID="imovel-doc-upload" />
         </View>
       )}

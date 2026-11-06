@@ -5,7 +5,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Bell, ChevronDown, ChevronLeft, Check, Search, X } from "lucide-react-native";
+import { Bell, ChevronDown, ChevronLeft, Check, Eye, EyeOff, Search, X } from "lucide-react-native";
+import { CalendarButton, dateBlocked } from "@/src/components/DatePicker";
 import { Image } from "expo-image";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { useAuth } from "@/src/auth";
@@ -85,24 +86,53 @@ const BTN = {
   amber: { bg: C.accentSoft, fg: C.onAccentSoft, border: C.accent },
 };
 
-type InputP = Omit<TextInputProps, "onChange" | "style"> & { label?: string; onChange?: (v: string) => void; testID?: string; style?: any; mask?: (v: string) => string };
-export function Input({ label, value, onChange, mask, style, ...rest }: InputP) {
+type InputP = Omit<TextInputProps, "onChange" | "style"> & { label?: string; onChange?: (v: string) => void; testID?: string; style?: any; mask?: (v: string) => string; password?: boolean; right?: ReactNode };
+export function Input({ label, value, onChange, mask, style, password, right, ...rest }: InputP) {
+  const [show, setShow] = useState(false);
+  const field = (
+    <TextInput placeholderTextColor={C.muted} value={value == null ? "" : String(value)} onChangeText={(t) => onChange?.(mask ? mask(t) : t)}
+      style={[s.input, rest.multiline && s.inputMulti, rest.editable === false && s.inputOff, password && s.inputPw, !!right && s.inputGrow]}
+      {...(password ? { secureTextEntry: !show, autoCapitalize: "none" as const, autoCorrect: false } : {})} {...rest} />
+  );
   return (
     <View style={[s.field, style]}>
       {!!label && <Label>{label}</Label>}
-      <TextInput placeholderTextColor={C.muted} value={value == null ? "" : String(value)} onChangeText={(t) => onChange?.(mask ? mask(t) : t)}
-        style={[s.input, rest.multiline && s.inputMulti, rest.editable === false && s.inputOff]} {...rest} />
+      {password ? (
+        <View>
+          {field}
+          <Pressable onPress={() => setShow((v) => !v)} style={s.eye} testID={rest.testID ? `${rest.testID}-toggle` : undefined} accessibilityLabel={show ? "Ocultar senha" : "Mostrar senha"} hitSlop={6}>
+            {show ? <EyeOff size={20} color={C.muted} /> : <Eye size={20} color={C.muted} />}
+          </Pressable>
+        </View>
+      ) : right ? <View style={s.row}>{field}{right}</View> : field}
     </View>
   );
 }
 
-/** Data no formato dd/mm/aaaa na tela; valor ISO (aaaa-mm-dd) para a API. */
-export function DateInput({ label, value, onChange, testID, style }: { label?: string; value?: string; onChange: (iso: string) => void; testID?: string; style?: any }) {
+/** Data dd/mm/aaaa (digitação) + calendário; valor ISO (aaaa-mm-dd) para a API. min/max em ISO; allowedDays = dias do mês permitidos. */
+type DateP = { label?: string; value?: string; onChange: (iso: string) => void; testID?: string; style?: any; min?: string; max?: string; allowedDays?: number[] };
+export function DateInput({ label, value, onChange, testID, style, min, max, allowedDays }: DateP) {
   const [t, setT] = useState(isoToBR(value));
-  useEffect(() => { if (brToISO(t) !== (value || "")) setT(isoToBR(value)); }, [value]); // eslint-disable-line
-  return <Input label={label} value={t} placeholder="dd/mm/aaaa" keyboardType="number-pad" testID={testID} style={style}
-    onChange={(v) => { const m = maskDateBR(v); setT(m); const iso = brToISO(m); if (iso || !m) onChange(iso); }} />;
+  const [err, setErr] = useState("");
+  useEffect(() => { if (brToISO(t) !== (value || "")) { setT(isoToBR(value)); setErr(""); } }, [value]); // eslint-disable-line
+  const accept = (iso: string) => {
+    if (iso && dateBlocked(iso, min, max, allowedDays)) {
+      setErr(min && iso < min ? `Data não pode ser anterior a ${isoToBR(min)}.` : max && iso > max ? `Data não pode ser posterior a ${isoToBR(max)}.` : "Dia não permitido para este loteamento.");
+      return;
+    }
+    setErr(""); onChange(iso);
+  };
+  return (
+    <View style={style}>
+      <Input label={label} value={t} placeholder="dd/mm/aaaa" keyboardType="number-pad" testID={testID}
+        onChange={(v) => { const m = maskDateBR(v); setT(m); const iso = brToISO(m); if (iso || !m) accept(iso); else setErr(""); }}
+        right={<CalendarButton value={value} min={min} max={max} allowedDays={allowedDays} testID={testID} Sheet={Sheet} onPick={(iso) => { setT(isoToBR(iso)); accept(iso); }} />} />
+      {!!err && <Text style={s.fieldErr} testID={testID ? `${testID}-error` : undefined}>{err}</Text>}
+    </View>
+  );
 }
+
+export { todayISO } from "@/src/format";
 
 type Opt = string | { value: string; label: string };
 type SelectP = { label?: string; value?: string | null; onChange: (v: string) => void; options: Opt[]; testID?: string; placeholder?: string; style?: any; allowEmpty?: boolean };
@@ -225,6 +255,10 @@ export const s = StyleSheet.create({
   input: { minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: C.surfaceSecondary, paddingHorizontal: 14, fontFamily: F.body, fontSize: 15, color: C.onSurface },
   inputMulti: { minHeight: 96, paddingTop: 12, textAlignVertical: "top" },
   inputOff: { backgroundColor: C.surfaceTertiary, color: C.muted },
+  inputPw: { paddingRight: 52 },
+  inputGrow: { flex: 1, minWidth: 0, width: 0, paddingHorizontal: 10 },
+  eye: { position: "absolute", right: 2, top: 0, bottom: 0, width: 48, alignItems: "center", justifyContent: "center" },
+  fieldErr: { fontFamily: F.body, fontSize: 12, color: C.error, marginTop: 4 },
   select: { minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: C.surfaceSecondary, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   selectTxt: { flex: 1, fontFamily: F.body, fontSize: 15, color: C.onSurface },
   overlay: { flex: 1, backgroundColor: C.overlay },

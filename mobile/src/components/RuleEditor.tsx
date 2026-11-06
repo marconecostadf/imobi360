@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Plus, X } from "lucide-react-native";
 import { C } from "@/src/theme";
@@ -16,13 +17,20 @@ const LABELS: Record<string, string> = {
   ato_min_pct: "Ato mínimo Urba (%)", comissao_pct: "Comissão imobiliária (%)", faixas_desconto: "Faixas de desconto por entrada", taxas_prazo: "Taxas por prazo", taxa_plano_facil_pct: "Taxa Plano Fácil (%)",
   plano_facil_ativo: "Plano Fácil ativo", pf_qtd: "Plano Fácil — qtd. parcelas", pf_valor: "Plano Fácil — valor (R$)", prazo_max: "Prazo máximo (meses)", prazos_exibir: "Prazos exibidos",
   acrescimo_entrada_parcelada_pct: "Acréscimo entrada parcelada (% tabela)", max_faixas_entrada: "Máx. faixas de parcelas de entrada", inter_taxa_pct: "Taxa intermediárias (% a.m.)",
-  modelos: "Modelos de casa", condicoes: "Condições (sinal, entrada e entrada mínima em %)", lote_base_m2: "Lote base (m²)", valor_m2_adicional: "Valor por m² adicional (R$)", gestao_pct: "Gestão de vendas (% do sinal)",
+  modelos: "Modelos de casa", dias_vencimento: "Dias de vencimento permitidos (vazio = livre, 01 a 31)", condicoes: "Condições (sinal, entrada e entrada mínima em %)", lote_base_m2: "Lote base (m²)", valor_m2_adicional: "Valor por m² adicional (R$)", gestao_pct: "Gestão de vendas (% do sinal)",
   sinal_parcelas_max: "Sinal em até (x)", entrada_chaves_pct: "Chaves/intermediária (% do valor)", parc_entrada_qtd: "Parcelas da entrada", chaves_qtd: "Parcelas de chaves (padrão)", mensais_qtd: "Mensais (sem desconto)",
   mensais_qtd_desconto: "Mensais (com desconto)", desconto_vagas: "Casas com desconto promocional", previsao_chaves: "Previsão das chaves (aaaa-mm-dd)", taxa_anuais_aa_pct: "Taxa de desconto das anuais (% a.a.)",
   inter_max_pct: "Intermediárias — total máx. (% valor)", inter_max_mult: "Intermediária — máx. × parcela", idade_max: "Idade máxima ao fim (anos)",
 };
 export const MOTORES = [{ value: "botanico", label: "Botânico (GRUPOCAP)" }, { value: "reserva_vale", label: "Reserva do Vale" }, { value: "unique", label: "Unique (URBA)" }, { value: "casas_vale", label: "Casas do Vale (casas)" }, { value: "padrao", label: "Sem regras (a definir)" }];
 const numStr = (v: string) => (v === "" ? 0 : Number(v.replace(",", ".")));
+
+// Lista de números (ex.: dias de vencimento "5, 10, 18, 24"); guarda o texto para permitir digitar a vírgula.
+function ArrInput({ label, edit, v, k, onChange }: any) {
+  const [t, setT] = useState(v.join(", "));
+  return <Input label={label} editable={edit} value={t} keyboardType="numbers-and-punctuation" testID={`rule-${k}`}
+    onChange={(x) => { setT(x); onChange(x.split(/[,;\s]+/).filter(Boolean).map(Number).filter((n: number) => !isNaN(n))); }} />;
+}
 
 function ObjList({ value, onChange, k, edit }: any) {
   const fields = Object.keys(value[0] || { a: 0 });
@@ -58,7 +66,7 @@ export function RuleEditor({ regras, onChange, edit }: { regras: any; onChange: 
             ))}
           </View>
         );
-        if (Array.isArray(v)) return <Input key={k} label={label} editable={edit} value={v.join(", ")} testID={`rule-${k}`} onChange={(x) => set(k, x.split(",").map((y) => y.trim()).filter(Boolean).map(Number).filter((n) => !isNaN(n)))} />;
+        if (Array.isArray(v)) return <ArrInput key={k} label={label} edit={edit} v={v} k={k} onChange={(x: number[]) => set(k, x)} />;
         if (typeof v === "number") return <Input key={k} label={label} editable={edit} keyboardType="numeric" value={String(v)} testID={`rule-${k}`} onChange={(x) => set(k, numStr(x))} />;
         return <Input key={k} label={label} editable={edit} value={v ?? ""} testID={`rule-${k}`} onChange={(x) => set(k, x)} />;
       })}

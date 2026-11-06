@@ -6,25 +6,68 @@ import { storage } from "@/src/utils/storage";
 import { uploadForm, LocalFile } from "@/src/utils/upload";
 
 export const BASE = process.env.EXPO_PUBLIC_BACKEND_URL as string;
+// Sessão: "Manter conectado" guarda token + refresh token no armazenamento seguro (Keychain/Keystore);
+// sem ele, ficam só na memória e a sessão acaba ao fechar o app. A senha nunca é guardada.
 const TOKEN_KEY = "cv_token";
+const REFRESH_KEY = "cv_refresh";
+const PUBLIC = ["/auth/login", "/auth/refresh", "/auth/webauthn/login", "/auth/biometria-nativa/login", "/auth/signup", "/auth/forgot"];
 let token: string | null = null;
+let refreshToken: string | null = null;
+let persistent = false;
+let refreshing: Promise<boolean> | null = null;
 let onUnauthorized: (() => void) | null = null;
 let markReady: () => void = () => {};
 const tokenReady = new Promise<void>((r) => { markReady = r; });
 
 export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn; };
 export const getToken = () => token;
-export async function loadToken() {
-  if (!token) token = await storage.secureGet(TOKEN_KEY, null as any);
+export const hasRefresh = () => !!refreshToken;
+export async function loadSession() {
+  if (!token && !refreshToken) {
+    token = await storage.secureGet(TOKEN_KEY, null as any);
+    refreshToken = await storage.secureGet(REFRESH_KEY, null as any);
+    persistent = !!refreshToken;
+  }
   markReady();
-  return token;
+  return token || refreshToken;
 }
-export async function saveToken(t: string | null) {
-  token = t;
+async function persist() {
+  if (persistent && token) {
+    await storage.secureSet(TOKEN_KEY, token);
+    if (refreshToken) await storage.secureSet(REFRESH_KEY, refreshToken);
+  } else {
+    await storage.secureRemove(TOKEN_KEY);
+    await storage.secureRemove(REFRESH_KEY);
+  }
+}
+export async function saveSession(d: { token: string; refresh_token?: string; persistent?: boolean }) {
+  token = d.token;
+  refreshToken = d.refresh_token || null;
+  persistent = !!d.persistent;
   markReady();
-  if (t) await storage.secureSet(TOKEN_KEY, t);
-  else await storage.secureRemove(TOKEN_KEY);
+  await persist();
 }
+export async function clearSession() {
+  token = null; refreshToken = null; persistent = false;
+  markReady();
+  await persist();
+}
+/** Troca o refresh token por um novo par (rotação). Chamadas simultâneas compartilham a mesma troca. */
+export function refreshSession(): Promise<boolean> {
+  if (!refreshToken) return Promise.resolve(false);
+  refreshing = refreshing || (async () => {
+    try {
+      const r = await fetch(`${BASE}/api/auth/refresh`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: refreshToken }) });
+      if (!r.ok) return false;
+      const d = await r.json();
+      token = d.token; refreshToken = d.refresh_token || refreshToken;
+      await persist();
+      return true;
+    } catch { return false; } finally { setTimeout(() => { refreshing = null; }, 0); }
+  })();
+  return refreshing;
+}
+const isPublic = (path: string) => PUBLIC.some((p) => path.includes(p));
 
 export class ApiError extends Error { status = 0; detail: any = null; }
 
@@ -33,7 +76,7 @@ async function handle(r: Response, path: string, sentToken: string | null = toke
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!r.ok) {
-    if (r.status === 401 && !path.includes("/auth/login") && sentToken && sentToken === token) onUnauthorized?.();
+    if (r.status === 401 && !isPublic(path) && sentToken && sentToken === token) { await clearSession(); onUnauthorized?.(); }
     const e = new ApiError(typeof data?.detail === "string" ? data.detail : `Erro ${r.status}`);
     e.status = r.status;
     e.detail = data?.detail;
@@ -49,13 +92,15 @@ const qs = (params?: Record<string, any>) => {
   return s ? `?${s}` : "";
 };
 
-async function req(method: string, path: string, body?: any, params?: Record<string, any>) {
+async function req(method: string, path: string, body?: any, params?: Record<string, any>, retry = true): Promise<any> {
   await tokenReady;
+  if (!token && refreshToken && !isPublic(path)) await refreshSession();
   const sent = token;
   const headers: Record<string, string> = { Accept: "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const r = await fetch(`${BASE}/api${path}${qs(params)}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  if (r.status === 401 && retry && !isPublic(path) && refreshToken && (await refreshSession())) return req(method, path, body, params, false);
   return handle(r, path, sent);
 }
 
@@ -66,9 +111,10 @@ export const api = {
   del: (p: string) => req("DELETE", p),
 };
 
-export async function upload(path: string, file: LocalFile, fields: Record<string, string> = {}) {
+export async function upload(path: string, file: LocalFile, fields: Record<string, string> = {}, retry = true): Promise<any> {
   await tokenReady;
   const r = await uploadForm(`${BASE}/api${path}`, { fields, files: { file }, headers: token ? { Authorization: `Bearer ${token}` } : undefined });
+  if (r.status === 401 && retry && refreshToken && (await refreshSession())) return upload(path, file, fields, false);
   return handle(r, path);
 }
 

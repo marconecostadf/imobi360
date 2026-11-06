@@ -303,3 +303,10 @@ FINALIZAÇÃO
 - Inclua as novas funções nos perfis de acesso (todos os perfis podem usar "manter conectado" e biometria e gerenciar seus próprios dispositivos; só o ADMINISTRADOR define o prazo da sessão e remove biometrias/sessões de outros usuários) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (sessões, dispositivos e biometrias de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.
 - Unique desconto impresso – decisão do usuário: "O valor já com o desconto impresso" é a base da entrada Urba.
+
+## Rodada: levar ajustes ao app de celular
+- Pedido do usuário: "como implementar no mobile" — espelhar no app Expo (/app/mobile) as rodadas "ajustes" (olho na senha, reinício do orçamento, dias de vencimento por loteamento, calendário, composição dos pagamentos, Unique 1–7 com desconto impresso como base) e "ajustes de acesso" (manter conectado, biometria, sair sem biometria, configuração de dispositivos, admin remove biometrias/sessões).
+
+## Rodada: ordenação do espelho
+- Pedido do usuário: "quando implementar já faça nas duas plataformas o espelho de lotes as quadras devem estar ordenados por quadra" — no espelho (web e app de celular), quadras/conjuntos em ordem crescente (ordem numérica natural, ex.: 1, 2, 10; 92A, 92B, 92D), e lotes dentro de cada quadra também em ordem.
+- Regra permanente: toda mudança deve ser feita nas duas plataformas (web e app de celular).

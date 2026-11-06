@@ -185,3 +185,46 @@ async def login_verify(body: AuthVerifyIn, request: Request):
     await db.webauthn_credentials.update_one({"id": cred["id"]}, {"$set": {"sign_count": v.new_sign_count, "last_used": iso()}})
     await audit({"id": user["id"], "name": user["name"]}, "login.biometria", "user", user["id"], {"dispositivo": cred["device_name"]})
     return await issue_session(user, bool(body.manter), request, via="biometria")
+
+
+# ---------- biometria nativa (app de celular: Face ID / digital do aparelho) ----------
+# O app confirma a biometria no próprio aparelho e só então usa um segredo de dispositivo guardado no
+# armazenamento seguro (Keychain/Keystore). O segredo é trocado a cada uso; o servidor guarda só o hash.
+class NativeRegIn(BaseModel):
+    device_name: Optional[str] = ""
+
+
+class NativeLoginIn(BaseModel):
+    credential_id: str
+    secret: str
+    manter: Optional[bool] = True
+
+
+@router.post("/auth/biometria-nativa/register")
+async def native_register(body: NativeRegIn, user=Depends(get_current_user)):
+    import secrets
+    secret = secrets.token_urlsafe(48)
+    cid = bytes_to_base64url(secrets.token_bytes(24))
+    rec = {"id": new_id(), "user_id": user["id"], "credential_id": cid, "kind": "nativo", "secret_hash": _hash_rt(secret), "public_key": "",
+           "sign_count": 0, "rp_id": "app", "device_name": (body.device_name or "Celular")[:80], "created_at": iso(), "transports": []}
+    await db.webauthn_credentials.insert_one(dict(rec))
+    await audit(user, "biometria.cadastrada", "user", user["id"], {"dispositivo": rec["device_name"], "tipo": "app"})
+    return {"id": rec["id"], "credential_id": cid, "device_name": rec["device_name"], "created_at": rec["created_at"], "secret": secret}
+
+
+@router.post("/auth/biometria-nativa/login")
+async def native_login(body: NativeLoginIn, request: Request):
+    import hmac
+    import secrets
+    cred = await db.webauthn_credentials.find_one({"credential_id": body.credential_id, "kind": "nativo"}, {"_id": 0})
+    if not cred or not hmac.compare_digest(cred.get("secret_hash", ""), _hash_rt(body.secret)):
+        raise HTTPException(401, "Biometria não reconhecida neste sistema. Entre com e-mail e senha.")
+    user = await db.users.find_one({"id": cred["user_id"]}, {"_id": 0})
+    if not user or not user.get("active", True):
+        raise HTTPException(403, "Usuário inativo. Procure o administrador.")
+    new_secret = secrets.token_urlsafe(48)
+    await db.webauthn_credentials.update_one({"id": cred["id"]}, {"$set": {"secret_hash": _hash_rt(new_secret), "last_used": iso()}})
+    await audit({"id": user["id"], "name": user["name"]}, "login.biometria", "user", user["id"], {"dispositivo": cred["device_name"], "tipo": "app"})
+    out = await issue_session(user, bool(body.manter), request, via="biometria")
+    out["secret"] = new_secret
+    return out

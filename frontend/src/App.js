@@ -1,0 +1,66 @@
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Toaster } from "@/components/ui/sonner";
+import { AuthProvider, useAuth } from "@/context/Auth";
+import Layout from "@/components/Layout";
+import Login from "@/pages/Login";
+import FirstAccess from "@/pages/FirstAccess";
+import ForceChange from "@/pages/ForceChange";
+import Dashboard from "@/pages/Dashboard";
+import Espelho from "@/pages/Espelho";
+import Orcamento from "@/pages/Orcamento";
+import Orcamentos from "@/pages/Orcamentos";
+import Reservas from "@/pages/Reservas";
+import Pessoas from "@/pages/Pessoas";
+import PessoaForm from "@/pages/PessoaForm";
+import Loteamentos from "@/pages/Loteamentos";
+import LoteamentoDetail from "@/pages/LoteamentoDetail";
+import Tabelas from "@/pages/Tabelas";
+import Usuarios from "@/pages/Usuarios";
+import MeuPerfil from "@/pages/MeuPerfil";
+import Configuracoes from "@/pages/Configuracoes";
+import Atividades from "@/pages/Atividades";
+import PublicLoteamento from "@/pages/PublicLoteamento";
+
+function Private({ children, perm }) {
+  const { user, can } = useAuth();
+  if (user === null) return <div className="grid h-screen place-items-center text-muted-foreground" data-testid="app-loading">Carregando…</div>;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.must_change_password) return <ForceChange />;
+  if (perm && !can(perm)) return <Layout><div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground" data-testid="sem-permissao">Sem permissão para acessar esta tela.</div></Layout>;
+  return <Layout>{children}</Layout>;
+}
+
+const P = (el, perm) => <Private perm={perm}>{el}</Private>;
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/primeiro-acesso" element={<FirstAccess />} />
+          <Route path="/p/l/:id" element={<PublicLoteamento />} />
+          <Route path="/" element={P(<Dashboard />)} />
+          <Route path="/espelho" element={P(<Espelho />, "espelho.ver")} />
+          <Route path="/orcamento/novo" element={P(<Orcamento />, "orcamento.criar")} />
+          <Route path="/orcamentos" element={P(<Orcamentos />, "orcamento.criar")} />
+          <Route path="/orcamentos/:id" element={P(<Orcamentos />, "orcamento.criar")} />
+          <Route path="/reservas" element={P(<Reservas />, "reserva.criar")} />
+          <Route path="/clientes" element={P(<Pessoas tipo="cliente" />, "pessoas.ver")} />
+          <Route path="/proprietarios" element={P(<Pessoas tipo="proprietario" />, "pessoas.ver")} />
+          <Route path="/clientes/:id" element={P(<PessoaForm tipo="cliente" />, "pessoas.ver")} />
+          <Route path="/proprietarios/:id" element={P(<PessoaForm tipo="proprietario" />, "pessoas.ver")} />
+          <Route path="/loteamentos" element={P(<Loteamentos />, "loteamentos.ver")} />
+          <Route path="/loteamentos/:id" element={P(<LoteamentoDetail />, "loteamentos.ver")} />
+          <Route path="/tabelas" element={P(<Tabelas />, "tabelas.gerenciar")} />
+          <Route path="/usuarios" element={P(<Usuarios />, "usuarios.gerenciar")} />
+          <Route path="/perfil" element={P(<MeuPerfil />)} />
+          <Route path="/configuracoes" element={P(<Configuracoes />, "config.gerenciar")} />
+          <Route path="/atividades" element={P(<Atividades />, "notificacoes.ver")} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+      <Toaster richColors position="bottom-right" />
+    </AuthProvider>
+  );
+}

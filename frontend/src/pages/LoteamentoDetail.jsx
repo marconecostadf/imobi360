@@ -1,0 +1,185 @@
+import { useEffect, useState, useRef } from "react";
+import { useParams, Link } from "react-router-dom";
+import { toast } from "sonner";
+import { toPng } from "html-to-image";
+import { Upload, Trash2, Star, MessageCircle, Copy, ImageDown, FileText } from "lucide-react";
+import { api, errMsg, fileUrl, brl } from "@/lib/api";
+import { useAuth } from "@/context/Auth";
+import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import RuleEditor from "@/components/RuleEditor";
+import { MOTORES } from "@/pages/Loteamentos";
+
+const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
+const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["lat", "Latitude"], ["lng", "Longitude"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
+
+function Dados({ l, setL, save, edit }) {
+  return (
+    <Card className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {DADOS.map(([k, lb]) => <TextField key={k} label={lb} value={l[k]} onChange={(v) => setL({ ...l, [k]: v })} disabled={!edit} testid={`lot-${k}-input`} />)}
+        <NativeSelect label="Motor de cálculo" value={l.motor} onChange={(v) => setL({ ...l, motor: v })} options={MOTORES} testid="lot-motor-select" />
+        <NativeSelect label="Organização" value={l.organizacao} onChange={(v) => setL({ ...l, organizacao: v })} options={["Quadra", "Conjunto", "Condomínio"]} testid="lot-org-select" />
+      </div>
+      {[["descricao_curta", "Descrição curta (card)"], ["descricao", "Descrição"], ["diferenciais", "Diferenciais"], ["infraestrutura", "Infraestrutura"]].map(([k, lb]) => (
+        <Field key={k} label={lb}><Textarea value={l[k] || ""} disabled={!edit} onChange={(e) => setL({ ...l, [k]: e.target.value })} data-testid={`lot-${k}-input`} /></Field>
+      ))}
+      {edit && <Button onClick={save} data-testid="lot-save-btn">Salvar dados</Button>}
+    </Card>
+  );
+}
+
+function Arquivos({ l, reload, edit }) {
+  const [pasta, setPasta] = useState(PASTAS[0]);
+  const up = async (files) => {
+    for (const f of files) {
+      const fd = new FormData(); fd.append("pasta", pasta); fd.append("file", f);
+      try { await api.post(`/loteamentos/${l.id}/arquivos`, fd); } catch (e) { toast.error(errMsg(e)); }
+    }
+    toast.success("Arquivo(s) enviado(s)"); reload();
+  };
+  const del = async (fid) => { await api.delete(`/loteamentos/${l.id}/arquivos/${fid}`); reload(); };
+  const principal = async (fid) => { await api.put(`/loteamentos/${l.id}/foto-principal/${fid}`); reload(); };
+  return (
+    <div className="space-y-4">
+      {edit && (
+        <Card className="flex flex-wrap items-end gap-3">
+          <NativeSelect className="w-64" label="Pasta" value={pasta} onChange={setPasta} options={PASTAS} testid="arq-pasta-select" placeholder="Pasta" />
+          <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-white"><Upload className="h-4 w-4" /> Enviar arquivos
+            <input type="file" multiple className="hidden" data-testid="arq-upload-input" onChange={(e) => up([...e.target.files])} /></label>
+        </Card>
+      )}
+      {PASTAS.map((p) => {
+        const fs = (l.arquivos || []).filter((a) => a.pasta === p);
+        if (!fs.length) return null;
+        return (
+          <Card key={p}>
+            <h4 className="mb-3 font-display font-semibold">{p}</h4>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+              {fs.map((a) => (
+                <div key={a.id} className="group relative overflow-hidden rounded-lg border">
+                  {a.content_type?.startsWith("image/") ? <img src={fileUrl(a.id)} alt="" className="h-28 w-full object-cover" /> : <a href={fileUrl(a.id)} target="_blank" rel="noreferrer" className="flex h-28 flex-col items-center justify-center gap-1 p-2 text-center text-xs"><FileText className="h-6 w-6" />{a.filename}</a>}
+                  {l.foto_principal_id === a.id && <span className="absolute left-1 top-1 rounded bg-amber-500 px-1.5 text-[10px] font-bold text-white">PRINCIPAL</span>}
+                  {edit && (
+                    <div className="absolute right-1 top-1 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                      {a.content_type?.startsWith("image/") && <button className="rounded bg-white/90 p-1" onClick={() => principal(a.id)} title="Foto principal"><Star className="h-3 w-3" /></button>}
+                      <button className="rounded bg-white/90 p-1" onClick={() => del(a.id)}><Trash2 className="h-3 w-3" /></button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+export function CardEnvio({ l, edit, onSaveMsg }) {
+  const [clientes, setClientes] = useState([]);
+  const [cid, setCid] = useState("");
+  const [card, setCard] = useState(null);
+  const [tpl, setTpl] = useState(l.mensagem_card || "");
+  const ref = useRef(null);
+  useEffect(() => { api.get("/people", { params: { tipo: "cliente" } }).then((r) => setClientes(r.data)); }, []);
+  useEffect(() => { api.get(`/loteamentos/${l.id}/card`, { params: { cliente_id: cid || undefined } }).then((r) => setCard(r.data)); }, [cid, l.id, l.mensagem_card]);
+  const reg = (canal) => api.post(`/loteamentos/${l.id}/card/envio`, { cliente_id: cid || null, canal }).catch(() => {});
+  const cli = clientes.find((c) => c.id === cid);
+  const whats = () => {
+    const ph = (cli?.whatsapp || "").replace(/\D/g, "");
+    window.open(`https://wa.me/${ph ? "55" + ph : ""}?text=${encodeURIComponent(card.mensagem)}`, "_blank");
+    reg("WhatsApp");
+  };
+  const copy = async () => { await navigator.clipboard.writeText(card.mensagem); toast.success("Mensagem copiada"); reg("cópia"); };
+  const img = async () => {
+    const url = await toPng(ref.current, { cacheBust: true, pixelRatio: 2 });
+    const a = document.createElement("a"); a.href = url; a.download = `card-${l.nome}.png`; a.click(); reg("imagem");
+  };
+  if (!card) return null;
+  const m = card.minimos;
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <div ref={ref} className="overflow-hidden rounded-2xl border bg-white shadow-sm" data-testid="card-preview">
+        <div className="relative h-56 bg-gradient-to-br from-emerald-700 to-emerald-950">
+          {l.foto_principal_id && <img src={fileUrl(l.foto_principal_id)} alt="" className="h-full w-full object-cover" crossOrigin="anonymous" />}
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 p-5 text-white">
+            <p className="text-[11px] font-bold tracking-[0.25em] text-amber-400">LUH IMÓVEIS</p>
+            <h3 className="font-display text-2xl font-bold">{l.nome}</h3>
+          </div>
+        </div>
+        <div className="space-y-3 p-5">
+          <p className="text-sm text-slate-600">{l.descricao_curta}</p>
+          {l.diferenciais && <p className="text-xs text-slate-500">{l.diferenciais}</p>}
+          <div className="grid grid-cols-3 gap-2 text-center">
+            {[["A partir de", m?.a_partir_de], ["Entrada", m?.entrada_minima], ["Parcelas", m?.parcela_minima]].map(([k, v]) => (
+              <div key={k} className="rounded-lg bg-emerald-50 p-2"><p className="text-[10px] uppercase text-emerald-800">{k}</p><p className="tabular text-sm font-bold text-emerald-900">{v ? brl(v) : "consulte"}</p></div>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500">{card.vars.corretor} · {card.vars.telefone_corretor}</p>
+        </div>
+      </div>
+      <Card className="space-y-4">
+        <NativeSelect label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testid="card-cliente-select" placeholder="(sem cliente)" />
+        <Field label="Mensagem pronta"><Textarea rows={7} value={card.mensagem} readOnly data-testid="card-mensagem" /></Field>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={whats} className="bg-[#1fa855] hover:bg-[#168a45]" data-testid="card-whatsapp-btn"><MessageCircle className="mr-1 h-4 w-4" /> WhatsApp</Button>
+          <Button variant="outline" onClick={copy} data-testid="card-copy-btn"><Copy className="mr-1 h-4 w-4" /> Copiar</Button>
+          <Button variant="outline" onClick={img} data-testid="card-image-btn"><ImageDown className="mr-1 h-4 w-4" /> Baixar imagem</Button>
+        </div>
+        {edit && (
+          <div className="border-t pt-4">
+            <Field label="Modelo da mensagem (variáveis: {cliente} {corretor} {telefone_corretor} {loteamento} {a_partir_de} {entrada_minima} {parcela_minima} {link})">
+              <Textarea rows={5} value={tpl} onChange={(e) => setTpl(e.target.value)} data-testid="card-template-input" />
+            </Field>
+            <Button className="mt-2" size="sm" onClick={() => onSaveMsg(tpl)} data-testid="card-template-save">Salvar modelo</Button>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+export default function LoteamentoDetail() {
+  const { id } = useParams();
+  const { can } = useAuth();
+  const [l, setL] = useState(null);
+  const [regras, setRegras] = useState(null);
+  const edit = can("loteamentos.gerenciar");
+  const load = () => api.get(`/loteamentos/${id}`).then((r) => { setL(r.data); setRegras(r.data.regras); });
+  useEffect(() => { load(); }, [id]); // eslint-disable-line
+  if (!l) return null;
+  const save = async (body = l) => { try { await api.put(`/loteamentos/${id}`, body); toast.success("Salvo"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const saveRegras = async () => { try { await api.put(`/loteamentos/${id}/regras`, regras); toast.success("Regras salvas"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const leaf = !l.subdivisoes?.length;
+  return (
+    <div data-testid="loteamento-detail-page">
+      <PageHead title={l.nome} sub={`${l.cidade}/${l.uf} · ${l.organizacao} · ${l.loteadora || l.proprietaria || ""}`}>
+        {leaf && <Button asChild variant="outline" className="rounded-full"><Link to={`/espelho?l=${l.id}`}>Ver espelho</Link></Button>}
+      </PageHead>
+      {l.subdivisoes?.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2">{l.subdivisoes.map((s) => <Link key={s.id} to={`/loteamentos/${s.id}`} className="rounded-full border bg-card px-3 py-1 text-sm hover:bg-secondary">{s.nome} — {s.proprietaria}</Link>)}</div>
+      )}
+      <Tabs defaultValue="dados">
+        <TabsList className="mb-4 flex-wrap">
+          <TabsTrigger value="dados" data-testid="tab-dados">Dados</TabsTrigger>
+          {leaf && <TabsTrigger value="regras" data-testid="tab-regras">Regras comerciais</TabsTrigger>}
+          <TabsTrigger value="arquivos" data-testid="tab-arquivos">Arquivos</TabsTrigger>
+          {leaf && can("card.enviar") && <TabsTrigger value="card" data-testid="tab-card">Card de apresentação</TabsTrigger>}
+        </TabsList>
+        <TabsContent value="dados"><Dados l={l} setL={setL} save={() => save()} edit={edit} /></TabsContent>
+        <TabsContent value="regras">
+          <Card>
+            <p className="mb-4 text-sm text-muted-foreground">Todos os percentuais, prazos, limites, taxas e faixas são parâmetros deste loteamento/subdivisão.</p>
+            {regras && <RuleEditor regras={regras} onChange={setRegras} />}
+            {edit && <Button className="mt-6" onClick={saveRegras} data-testid="regras-save-btn">Salvar regras</Button>}
+          </Card>
+        </TabsContent>
+        <TabsContent value="arquivos"><Arquivos l={l} reload={load} edit={edit} /></TabsContent>
+        <TabsContent value="card"><CardEnvio l={l} edit={edit} onSaveMsg={(m) => save({ ...l, mensagem_card: m })} /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}

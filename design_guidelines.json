@@ -1,0 +1,225 @@
+{
+  "project_info": {
+    "name": "Central de Vendas - LUH IMÓVEIS",
+    "location": "Valparaíso de Goiás / GO",
+    "app_type": "PWA SaaS Real Estate CRM & Lot Sales Platform (Espelho de Lotes)",
+    "locale": "pt-BR",
+    "currency": "BRL (R$)",
+    "date_format": "dd/mm/aaaa"
+  },
+  "persona_and_archetype": {
+    "identity": "E1 - The Anti-AI Designer",
+    "archetype": "Archetype 1 (Organic & Earthy Emerald) + Archetype 4 (Swiss Precision Data Grid)",
+    "aesthetic_description": "A high-precision, modern real estate CRM interface tailored for Brazilian lot sales. Combines rich translucent status cards (Espelho de Lotes), dense data visibility, real-time countdown indicators, financial calculator memory grids, and fluid mobile-first PWA responsiveness."
+  },
+  "color_palette": {
+    "primary": {
+      "emerald_900": "#064E3B",
+      "emerald_700": "#047857",
+      "emerald_600": "#0D5C3A",
+      "emerald_500": "#10B981",
+      "emerald_100": "#D1FAE5"
+    },
+    "secondary": {
+      "amber_600": "#D97706",
+      "amber_500": "#F59E0B",
+      "amber_100": "#FEF3C7"
+    },
+    "lot_status_colors": {
+      "disponivel": {
+        "bg_light": "rgba(16, 185, 129, 0.12)",
+        "border_light": "rgba(16, 185, 129, 0.35)",
+        "text_light": "#047857",
+        "bg_dark": "rgba(16, 185, 129, 0.18)",
+        "border_dark": "rgba(16, 185, 129, 0.4)",
+        "text_dark": "#6EE7B7",
+        "label": "Disponível"
+      },
+      "reservado": {
+        "bg_light": "rgba(245, 158, 11, 0.14)",
+        "border_light": "rgba(245, 158, 11, 0.4)",
+        "text_light": "#B45309",
+        "bg_dark": "rgba(245, 158, 11, 0.2)",
+        "border_dark": "rgba(245, 158, 11, 0.45)",
+        "text_dark": "#FCD34D",
+        "label": "Reservado",
+        "badges": [
+          "⏱️ vence em 18h",
+          "📄 contrato emitido",
+          "⏳ aguardando gerente"
+        ]
+      },
+      "vendido": {
+        "bg_light": "rgba(239, 68, 68, 0.12)",
+        "border_light": "rgba(239, 68, 68, 0.35)",
+        "text_light": "#B91C1C",
+        "bg_dark": "rgba(239, 68, 68, 0.18)",
+        "border_dark": "rgba(239, 68, 68, 0.4)",
+        "text_dark": "#FCA5A5",
+        "label": "Vendido"
+      },
+      "bloqueado": {
+        "bg_light": "rgba(100, 116, 139, 0.12)",
+        "border_light": "rgba(100, 116, 139, 0.35)",
+        "text_light": "#475569",
+        "bg_dark": "rgba(100, 116, 139, 0.2)",
+        "border_dark": "rgba(100, 116, 139, 0.4)",
+        "text_dark": "#94A3B8",
+        "label": "Bloqueado / Indisponível"
+      }
+    },
+    "neutrals": {
+      "slate_950": "#020617",
+      "slate_900": "#0F172A",
+      "slate_800": "#1E293B",
+      "slate_700": "#334155",
+      "slate_200": "#E2E8F0",
+      "slate_100": "#F1F5F9",
+      "slate_50": "#F8FAFC"
+    }
+  },
+  "typography": {
+    "heading_font": "Outfit, Plus Jakarta Sans, sans-serif",
+    "body_font": "DM Sans, Inter, sans-serif",
+    "mono_font": "JetBrains Mono, monospace",
+    "scale": {
+      "h1": "text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight",
+      "h2": "text-2xl sm:text-3xl font-bold tracking-tight",
+      "h3": "text-xl sm:text-2xl font-semibold",
+      "h4": "text-lg font-semibold",
+      "body": "text-sm sm:text-base leading-relaxed",
+      "caption": "text-xs font-medium tracking-wide uppercase"
+    }
+  },
+  "layout_and_spacing": {
+    "grid_strategy": "High Density Grid (MODE B) for CRM dashboards & Espelho de Lotes cards",
+    "padding_philosophy": "Generous internal padding (p-6 to p-8) for modal cards and data tables; compact p-3 to p-4 for lot grid tiles",
+    "max_container": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
+    "header_nav": "Sticky glassmorphic top header with logo, profile pill, notification bell with badge, theme toggle, and PWA quick install button"
+  },
+  "key_screens_architecture": {
+    "login": {
+      "title": "Acesso ao Sistema",
+      "features": [
+        "Branded background with Valparaíso de Goiás aerial imagery overlay",
+        "Login with email & password",
+        "Quick demo profile switcher (Administrador, Gerente, Supervisor, Corretor, SDR)",
+        "Forced initial password change dialog step"
+      ]
+    },
+    "dashboard": {
+      "title": "Painel Operacional de Vendas",
+      "features": [
+        "KPI metrics cards: Total Lotes, Disponíveis, Reservados, Vendidos, VGV Total, Taxa de Conversão",
+        "Alert widget: Reservas Vencendo nas Próximas 24 Horas",
+        "Widget: Aniversariantes do Mês (Clientes e Corretores)",
+        "Recharts Vendas por Loteamento & Desempenho Mensal",
+        "Feed de Atividades Recentes (Audit Trail)"
+      ]
+    },
+    "espelho_de_lotes": {
+      "title": "Espelho Digital de Lotes",
+      "features": [
+        "Filter bar: Select Loteamento, Quadra, Status chips, Max Price, Min Area",
+        "Stats counters per status bar (Disponível, Reservado, Vendido, Bloqueado)",
+        "Quadra / Conjunto Grouped Grid with card items",
+        "Card details: Quadra, Lote, Área m², Valor R$, Status color background",
+        "Differentiated badges for yellow reservations: ⏱️ vence em 18h | 📄 contrato emitido | ⏳ aguardando gerente",
+        "Interactive Click Modal/Drawer: Details, Lot History, Quick Actions (Orçar, Reservar, Emitir Proposta)"
+      ]
+    },
+    "orcamento_calculadora": {
+      "title": "Calculadora & Simulador Financeiro",
+      "features": [
+        "Select Tabela de Preços (Standard, Promocional, Investidor)",
+        "Entrada input (R$ or % calculation)",
+        "Discount slider with max manager margin warning",
+        "Installment count (12x, 24x, 36x, 60x, 120x, 180x) with IGPM + 1% interest rate calculation",
+        "Memória de Cálculo (detailed financial breakdown table)",
+        "Compare up to 3 simulation scenarios side-by-side",
+        "Printable/Exportable PDF proposal modal"
+      ]
+    },
+    "reservas": {
+      "title": "Gestão de Reservas",
+      "features": [
+        "Kanban & Table view of all lot reservations",
+        "Real-time countdown timer per reservation",
+        "Approval workflow for Gerente/Supervisor with Approve / Reject modals & notes",
+        "Action to convert reservation to sale or release back to Disponível"
+      ]
+    },
+    "pessoas_base": {
+      "title": "Base de Clientes e Proprietários",
+      "features": [
+        "Extensive customer record form: Proponente (Nome, CPF, RG, Nasc, Renda, Profissão, Estado Civil)",
+        "Cônjuge fields conditional on marital status",
+        "Endereço with simulated CEP auto-complete (72870-000 Valparaíso, etc.)",
+        "AI Document Scanner & OCR simulation: Upload CNH/RG document image to auto-fill form fields"
+      ]
+    },
+    "loteamentos": {
+      "title": "Cadastro de Loteamentos",
+      "features": [
+        "List and creation form for partner subdivisions",
+        "Quadras and lot numbers batch configuration",
+        "Parametrizable commercial rules (Min entrada %, Max discount %, Reservation timeout hours)",
+        "File attachments manager (Plantas, Convenção, Licenças)"
+      ]
+    },
+    "tabelas_de_precos": {
+      "title": "Tabelas de Preços & Comparador",
+      "features": [
+        "PDF / Spreadsheet upload modal",
+        "Preview Diff table before publishing (shows lot old price vs new price, % variance)",
+        "Version history ledger (v1.0, v1.1 Active, v1.2 Draft)"
+      ]
+    },
+    "usuarios_e_permissoes": {
+      "title": "Gestão de Usuários e Permissões",
+      "features": [
+        "User list with active status, role badge (Administrador, Gerente, Supervisor, Corretor, SDR)",
+        "Profile permission matrix table with toggle switches for screen access and operational rights"
+      ]
+    },
+    "configuracoes": {
+      "title": "Configurações do Sistema",
+      "features": [
+        "Company Profile: LUH IMÓVEIS (CNPJ, CRECI 25.890-J, Address in Valparaíso de Goiás/GO)",
+        "AI OCR Key configuration",
+        "PWA install banner status & push notification settings"
+      ]
+    }
+  },
+  "image_urls": {
+    "aerial_loteamento_1": "https://images.unsplash.com/photo-1623857619945-b4e718e2256d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NxM6MDV8MHwxfHNlYXJjaHwyfHxhZXJpYWwlMjBwbG90JTIwbGFuZCUyMHJlYWwlMjBlc3RhdGUlMjBkZXZlbG9wbWVudCUyMG1vZGVybiUyMGhvdXNlcyUyMHN1YmRpdmlzaW9ufGVufDB8fHx8MTc5Mzk3OTgyNHww&ixlib=rb-4.1.0&q=85",
+    "aerial_loteamento_2": "https://images.unsplash.com/photo-1685266326195-76ad098af5d8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NxM6MDV8MHwxfHNlYXJjaHwzfHxhZXJpYWwlMjBwbG90JTIwbGFuZCUyMHJlYWwlMjBlc3RhdGUlMjBkZXZlbG9wbWVudCUyMG1vZGVybiUyMGhvdXNlcyUyMHN1YmRpdmlzaW9ufGVufDB8fHx8MTc5Mzk3OTgyNHww&ixlib=rb-4.1.0&q=85",
+    "city_valparaiso_skyline": "https://images.unsplash.com/photo-1580347209009-b769229270f2?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NxM6MDV8MHwxfHNlYXJjaHw0fHxhZXJpYWwlMjBwbG90JTIwbGFuZCUyMHJlYWwlMjBlc3RhdGUlMjBkZXZlbG9wbWVudCUyMG1vZGVybiUyMGhvdXNlcyUyMHN1YmRpdmlzaW9ufGVufDB8fHx8MTc5Mzk3OTgyNHww&ixlib=rb-4.1.0&q=85",
+    "broker_portrait_1": "https://images.unsplash.com/photo-1560250097-0b93528c311a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NxM6MDV8MHwxfHNlYXJjaHwxfHxidXNpbmVzcyUyMHBlcnNvbiUyMHBvcnRyYWl0fGVufDB8fHx8MTc5Mzk3OTgzMHww&ixlib=rb-4.1.0&q=85",
+    "broker_portrait_2": "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NxM6MDV8MHwxfHNlYXJjaHwzfHxidXNpbmVzcyUyMHBlcnNvbiUyMHBvcnRyYWl0fGVufDB8fHx8MTc5Mzk3OTgzMHww&ixlib=rb-4.1.0&q=85",
+    "manager_portrait_female": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NxM6MDV8MHwxfHNlYXJjaHwyfHxidXNpbmVzcyUyMHBlcnNvbiUyMHBvcnRyYWl0fGVufDB8fHx8MTc5Mzk3OTgzMHww&ixlib=rb-4.1.0&q=85",
+    "director_portrait_male": "https://images.unsplash.com/photo-1676989880361-091e12efc056?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NxM6MDV8MHwxfHNlYXJjaHw0fHxidXNpbmVzcyUyMHBlcnNvbiUyMHBvcnRyYWl0fGVufDB8fHx8MTc5Mzk3OTgzMHww&ixlib=rb-4.1.0&q=85"
+  },
+  "testing_attributes": {
+    "rule": "All interactive buttons, inputs, tabs, modal triggers, status badges, and data fields MUST include data-testid attributes formatted in kebab-case.",
+    "examples": [
+      "data-testid=\"espelho-lot-card-Q12-L05\"",
+      "data-testid=\"filter-status-disponivel\"",
+      "data-testid=\"orcamento-simular-btn\"",
+      "data-testid=\"reserva-aprovar-modal-submit\"",
+      "data-testid=\"pessoa-cep-input\"",
+      "data-testid=\"pessoa-ocr-upload-input\"",
+      "data-testid=\"user-role-badge-corretor\"",
+      "data-testid=\"tabela-preco-upload-btn\""
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Ensure all monetary amounts use pt-BR formatting with R$ prefix (e.g. R$ 145.000,00).",
+    "Implement full local persistence or reactive state with realistic sample data for LUH IMÓVEIS subdivisions in Valparaíso de Goiás.",
+    "Provide profile switcher in the top bar or login page to instantly test user experiences for Administrador, Gerente, Supervisor, Corretor, and SDR.",
+    "Make the Espelho de Lotes lot grid highly responsive with status counter cards at top, translucent color codes, dynamic countdown indicators, and detail modal with Orçar / Reservar / Emitir proposta buttons.",
+    "Ensure the financial calculator computes exact installment breakdowns, interest models, and side-by-side scenario comparisons.",
+    "Add toast notifications via sonner for all key user actions (reservation created, price table published, OCR auto-filled, password changed).",
+    "Use data-testid attributes on all interactive and data display components."
+  ]
+}

@@ -1,0 +1,442 @@
+import io
+import os
+import csv
+from typing import Optional
+from html import escape
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Response
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, ConfigDict
+
+from core import db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, ai_extract_json
+from calc import calcular, brl, r2, DEFAULT_RULES
+from routes_people import ai_read
+
+router = APIRouter()
+
+
+async def get_lot(lid):
+    l = await db.loteamentos.find_one({"id": lid}, {"_id": 0})
+    if not l:
+        raise HTTPException(404, "Loteamento não encontrado")
+    return l
+
+
+async def stats_for(lid):
+    pipe = [{"$match": {"loteamento_id": lid}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}]
+    out = {"disponivel": 0, "reservado": 0, "vendido": 0, "indisponivel": 0, "bloqueado": 0}
+    async for g in db.lots.aggregate(pipe):
+        out[g["_id"]] = g["n"]
+    return out
+
+
+async def minimos(l):
+    lot = await db.lots.find_one({"loteamento_id": l["id"], "status": "disponivel"}, {"_id": 0}, sort=[("valor_final", 1)])
+    if not lot:
+        return None
+    res = calcular(l["motor"], lot, l["regras"], {})
+    parcelas = [s["valor"] for p in res["planos"] for s in p["series"][:1] if s["valor"]]
+    return {"a_partir_de": lot["valor_final"], "entrada_minima": res["entrada"]["total"],
+            "parcela_minima": min(parcelas) if parcelas else None}
+
+
+@router.get("/loteamentos")
+async def list_loteamentos(user=Depends(require("loteamentos.ver"))):
+    items = await db.loteamentos.find({}, {"_id": 0}).sort("nome", 1).to_list(500)
+    tab = {t["loteamento_id"]: t for t in await db.price_tables.find({"status": "publicada"}, {"_id": 0, "items": 0, "diff": 0}).to_list(500)}
+    for l in items:
+        l["stats"] = await stats_for(l["id"])
+        l["tabela_vigente"] = tab.get(l["id"])
+        l["minimos"] = await minimos(l) if l["tabela_vigente"] else None
+    return items
+
+
+@router.get("/loteamentos/{lid}")
+async def get_loteamento(lid: str, user=Depends(require("loteamentos.ver"))):
+    l = await get_lot(lid)
+    l["stats"] = await stats_for(lid)
+    l["minimos"] = await minimos(l)
+    l["subdivisoes"] = await db.loteamentos.find({"parent_id": lid}, {"_id": 0, "id": 1, "nome": 1, "proprietaria": 1, "motor": 1}).to_list(50)
+    return l
+
+
+class LoteamentoIn(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    nome: str
+    motor: str = "padrao"
+    organizacao: str = "Quadra"
+    parent_id: Optional[str] = None
+
+
+@router.post("/loteamentos")
+async def create_loteamento(body: LoteamentoIn, user=Depends(require("loteamentos.gerenciar"))):
+    from seed import _lot
+    d = _lot(body.nome, body.motor, body.organizacao, parent_id=body.parent_id)
+    extra = body.model_dump()
+    for k in ("nome", "motor", "organizacao", "parent_id", "regras", "id"):
+        extra.pop(k, None)
+    d.update(extra)
+    await db.loteamentos.insert_one(dict(d))
+    await audit(user, "loteamento.criado", "loteamento", d["id"], {"nome": d["nome"]})
+    return {"id": d["id"]}
+
+
+@router.put("/loteamentos/{lid}")
+async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("loteamentos.gerenciar"))):
+    cur = await get_lot(lid)
+    d = body.model_dump()
+    for k in ("id", "regras", "arquivos", "stats", "minimos", "subdivisoes", "tabela_vigente", "created_at"):
+        d.pop(k, None)
+    if d.get("motor") != cur["motor"]:
+        regras = dict(cur["regras"])
+        for k, v in DEFAULT_RULES.get(d["motor"], {}).items():
+            regras.setdefault(k, v)
+        d["regras"] = regras
+    await db.loteamentos.update_one({"id": lid}, {"$set": d})
+    await audit(user, "loteamento.atualizado", "loteamento", lid)
+    return {"ok": True}
+
+
+@router.put("/loteamentos/{lid}/regras")
+async def update_regras(lid: str, regras: dict, user=Depends(require("loteamentos.gerenciar"))):
+    cur = await get_lot(lid)
+    await db.loteamentos.update_one({"id": lid}, {"$set": {"regras": regras}})
+    changed = {k: {"de": cur["regras"].get(k), "para": v} for k, v in regras.items() if cur["regras"].get(k) != v}
+    await audit(user, "loteamento.regras_alteradas", "loteamento", lid, changed)
+    return {"ok": True}
+
+
+PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"]
+
+
+@router.post("/loteamentos/{lid}/arquivos")
+async def upload_arquivo(lid: str, pasta: str = Form(...), file: UploadFile = File(...), user=Depends(require("loteamentos.gerenciar"))):
+    await get_lot(lid)
+    if pasta not in PASTAS:
+        raise HTTPException(400, "Pasta inválida")
+    data = await file.read()
+    if len(data) > 50 * 1024 * 1024:
+        raise HTTPException(400, "Arquivo deve ter até 50MB")
+    rec = await store_file(data, file.filename, file.content_type, f"loteamentos/{lid}", user["id"], {"pasta": pasta, "public": pasta in ("Fotos e vídeos", "Mapa/implantação")})
+    item = {"id": rec["id"], "pasta": pasta, "filename": file.filename, "content_type": file.content_type, "uploaded_at": iso()}
+    upd = {"$push": {"arquivos": item}}
+    l = await get_lot(lid)
+    if pasta == "Fotos e vídeos" and not l.get("foto_principal_id") and (file.content_type or "").startswith("image/"):
+        upd["$set"] = {"foto_principal_id": rec["id"]}
+    await db.loteamentos.update_one({"id": lid}, upd)
+    return item
+
+
+@router.delete("/loteamentos/{lid}/arquivos/{fid}")
+async def del_arquivo(lid: str, fid: str, user=Depends(require("loteamentos.gerenciar"))):
+    await db.loteamentos.update_one({"id": lid}, {"$pull": {"arquivos": {"id": fid}}})
+    l = await get_lot(lid)
+    if l.get("foto_principal_id") == fid:
+        await db.loteamentos.update_one({"id": lid}, {"$set": {"foto_principal_id": None}})
+    await db.files.update_one({"id": fid}, {"$set": {"is_deleted": True}})
+    return {"ok": True}
+
+
+@router.put("/loteamentos/{lid}/foto-principal/{fid}")
+async def set_principal(lid: str, fid: str, user=Depends(require("loteamentos.gerenciar"))):
+    await db.loteamentos.update_one({"id": lid}, {"$set": {"foto_principal_id": fid}})
+    return {"ok": True}
+
+
+def _public_link(lid, corretor_id):
+    return f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/api/public/og/{lid}?c={corretor_id}"
+
+
+@router.get("/loteamentos/{lid}/card")
+async def card(lid: str, cliente_id: Optional[str] = None, user=Depends(require("card.enviar"))):
+    l = await get_lot(lid)
+    mins = await minimos(l)
+    cli = await db.people.find_one({"id": cliente_id}, {"_id": 0, "nome": 1, "whatsapp": 1}) if cliente_id else None
+    phone = user.get("phone") or ""
+    tel = f"({phone[:2]}) {phone[2:7]}-{phone[7:]}" if len(phone) == 11 else phone
+    vars_ = {"cliente": (cli or {}).get("nome", "").split(" ")[0] or "tudo bem", "corretor": user["name"], "telefone_corretor": tel,
+             "loteamento": l["nome"], "a_partir_de": brl(mins["a_partir_de"]) if mins else "consulte",
+             "entrada_minima": brl(mins["entrada_minima"]) if mins else "consulte",
+             "parcela_minima": brl(mins["parcela_minima"]) if mins and mins["parcela_minima"] else "consulte",
+             "link": _public_link(lid, user["id"])}
+    msg = l.get("mensagem_card") or ""
+    for k, v in vars_.items():
+        msg = msg.replace("{" + k + "}", v)
+    return {"mensagem": msg, "vars": vars_, "minimos": mins, "cliente": cli, "loteamento": {k: l.get(k) for k in ("id", "nome", "descricao_curta", "diferenciais", "foto_principal_id", "cidade", "uf")}}
+
+
+class EnvioIn(BaseModel):
+    cliente_id: Optional[str] = None
+    canal: str
+
+
+@router.post("/loteamentos/{lid}/card/envio")
+async def card_envio(lid: str, body: EnvioIn, user=Depends(require("card.enviar"))):
+    l = await get_lot(lid)
+    if body.cliente_id:
+        await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "card", "descricao": f"Card do {l['nome']} enviado via {body.canal}", "usuario": user["name"]}}})
+    await db.card_envios.insert_one({"id": new_id(), "loteamento_id": lid, "cliente_id": body.cliente_id, "canal": body.canal, "user_id": user["id"], "created_at": iso()})
+    return {"ok": True}
+
+
+# -------- público --------
+@router.get("/public/loteamentos/{lid}")
+async def public_lot(lid: str, c: Optional[str] = None):
+    l = await get_lot(lid)
+    cor = await db.users.find_one({"id": c, "active": True}, {"_id": 0, "name": 1, "phone": 1, "creci": 1, "photo_id": 1}) if c else None
+    fotos = [a for a in l.get("arquivos", []) if a["pasta"] in ("Fotos e vídeos", "Mapa/implantação")]
+    return {"loteamento": {k: l.get(k) for k in ("id", "nome", "descricao", "descricao_curta", "diferenciais", "infraestrutura", "cidade", "uf", "endereco", "lat", "lng", "foto_principal_id", "previsao_entrega", "area_total")},
+            "arquivos": fotos, "minimos": await minimos(l), "corretor": cor, "stats": await stats_for(lid)}
+
+
+@router.get("/public/files/{fid}")
+async def public_file(fid: str):
+    rec, data, ct = await read_file(fid)
+    if not rec.get("meta", {}).get("public"):
+        raise HTTPException(404, "Arquivo não encontrado")
+    return Response(content=data, media_type=ct, headers={"Cache-Control": "public, max-age=86400"})
+
+
+@router.get("/public/og/{lid}", response_class=HTMLResponse)
+async def og(lid: str, c: Optional[str] = None):
+    l = await get_lot(lid)
+    base = os.environ["APP_PUBLIC_URL"].rstrip("/")
+    target = f"{base}/p/l/{lid}" + (f"?c={escape(c)}" if c else "")
+    img = f'<meta property="og:image" content="{base}/api/public/files/{l["foto_principal_id"]}">' if l.get("foto_principal_id") else ""
+    return (f'<!doctype html><html><head><meta charset="utf-8"><title>{escape(l["nome"])}</title>'
+            f'<meta property="og:title" content="{escape(l["nome"])} | LUH IMÓVEIS"><meta property="og:description" content="{escape(l.get("descricao_curta") or "")}">'
+            f'{img}<meta property="og:type" content="website"><meta http-equiv="refresh" content="0;url={target}"></head>'
+            f'<body><a href="{target}">Abrir</a></body></html>')
+
+
+# -------- tabelas de preços --------
+COLS = ["quadra", "lote", "area", "valor_tabela", "desconto_tabela", "valor_final"]
+
+
+@router.get("/tabelas/modelo")
+async def modelo_planilha(user=Depends(require("tabelas.gerenciar"))):
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Tabela"
+    ws.append(COLS + ["plano_60", "plano_190", "plano_228", "plano_anual"])
+    ws.append(["01", "01", 250.0, 180000.0, 0, 180000.0, "", "", "", ""])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="modelo_tabela_precos.xlsx"'})
+
+
+def _num(v):
+    if v in (None, ""):
+        return 0.0
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = str(v).replace("R$", "").replace(" ", "").strip()
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return 0.0
+
+
+def _norm(s):
+    s = str(s or "").strip()
+    return s.zfill(2) if s.isdigit() else s.upper()
+
+
+def _rows_from_sheet(data, filename):
+    rows = []
+    if filename.lower().endswith(".csv"):
+        txt = data.decode("utf-8-sig", errors="ignore")
+        dialect = csv.Sniffer().sniff(txt.splitlines()[0], delimiters=";,")
+        rd = csv.reader(io.StringIO(txt), dialect)
+        rows = list(rd)
+    else:
+        from openpyxl import load_workbook
+        ws = load_workbook(io.BytesIO(data), data_only=True).active
+        rows = [list(r) for r in ws.iter_rows(values_only=True)]
+    head = [str(h or "").strip().lower() for h in rows[0]]
+    items = []
+    for r in rows[1:]:
+        d = dict(zip(head, r))
+        if not d.get("lote"):
+            continue
+        it = {"quadra": _norm(d.get("quadra") or d.get("conjunto")), "lote": _norm(d.get("lote")), "area": _num(d.get("area")),
+              "valor_tabela": _num(d.get("valor_tabela")), "desconto_tabela": _num(d.get("desconto_tabela")), "valor_final": _num(d.get("valor_final"))}
+        if not it["valor_final"]:
+            it["valor_final"] = it["valor_tabela"] - it["desconto_tabela"]
+        if not it["valor_tabela"]:
+            it["valor_tabela"] = it["valor_final"] + it["desconto_tabela"]
+        it["planos_impressos"] = {k[6:]: _num(v) for k, v in d.items() if k.startswith("plano_") and _num(v)}
+        items.append(it)
+    return items
+
+
+AI_TABLE = ('Extraia TODOS os lotes desta tabela de preços em JSON: {"lotes":[{"quadra":"","lote":"","area":0,"valor_tabela":0,'
+            '"desconto_tabela":0,"valor_final":0,"planos":{"<qtd parcelas ou nome do plano>":<valor da parcela>}}],'
+            '"cri":[{"descricao":"","parcelamento_max":0,"pct_min_escrituracao":0}]}. Use "quadra" também para conjunto. Números sem formatação (ponto decimal).')
+
+
+async def _diff(l, items):
+    cur = {f'{x["quadra"]}|{x["lote"]}': x for x in await db.lots.find({"loteamento_id": l["id"]}, {"_id": 0}).to_list(20000)}
+    keys = set()
+    mudou, novos, voltou, saiu, alertas, diverg = [], [], [], [], [], []
+    for it in items:
+        k = f'{it["quadra"]}|{it["lote"]}'
+        keys.add(k)
+        ex = cur.get(k)
+        if not ex:
+            novos.append(k)
+        else:
+            if ex["status"] == "indisponivel":
+                voltou.append(k)
+            if ex["status"] != "vendido" and abs((ex.get("valor_final") or 0) - it["valor_final"]) > 0.005:
+                mudou.append({"lote": k, "de": ex.get("valor_final"), "para": it["valor_final"], "status": ex["status"]})
+        if it.get("planos_impressos"):
+            res = calcular(l["motor"], it, l["regras"], {})
+            for pl in res["planos"]:
+                v = it["planos_impressos"].get(pl["id"])
+                calc_v = pl["series"][0]["valor"] if pl.get("valor_tabela") is None else None
+                if v and calc_v is not None and abs(calc_v - v) > 0.05:
+                    diverg.append({"lote": k, "plano": pl["nome"], "tabela": v, "calculado": calc_v})
+    for k, ex in cur.items():
+        if k in keys:
+            continue
+        if ex["status"] == "disponivel":
+            saiu.append(k)
+        elif ex["status"] in ("reservado", "vendido"):
+            alertas.append(f"Lote {k.replace('|', ' / ')} está {ex['status']}{' (' + ex.get('reserva_tipo', '') + ')' if ex.get('reserva_tipo') else ''} na imobiliária e saiu da tabela.")
+    return {"mudou": mudou, "novos": novos, "voltou": voltou, "saiu": saiu, "alertas": alertas, "divergencias": diverg,
+            "resumo": {"total": len(items), "mudou": len(mudou), "novos": len(novos), "voltou": len(voltou), "saiu": len(saiu)}}
+
+
+@router.post("/tabelas/importar")
+async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vigencia: str = Form(""), file: UploadFile = File(...),
+                   user=Depends(require("tabelas.gerenciar"))):
+    l = await get_lot(loteamento_id)
+    if await db.loteamentos.find_one({"parent_id": loteamento_id}):
+        raise HTTPException(400, "Selecione a subdivisão (a tabela é por subdivisão)")
+    data = await file.read()
+    rec = await store_file(data, file.filename, file.content_type, f"tabelas/{loteamento_id}", user["id"])
+    cri = None
+    if metodo == "planilha":
+        try:
+            items = _rows_from_sheet(data, file.filename)
+        except Exception:
+            raise HTTPException(400, "Planilha inválida. Use o modelo para download.")
+    else:
+        out = await ai_read(data, file.content_type, AI_TABLE)
+        items = []
+        for x in out.get("lotes", []):
+            it = {"quadra": _norm(x.get("quadra")), "lote": _norm(x.get("lote")), "area": _num(x.get("area")),
+                  "valor_tabela": _num(x.get("valor_tabela")), "desconto_tabela": _num(x.get("desconto_tabela")), "valor_final": _num(x.get("valor_final"))}
+            if not it["valor_final"]:
+                it["valor_final"] = it["valor_tabela"] - it["desconto_tabela"]
+            if not it["valor_tabela"]:
+                it["valor_tabela"] = it["valor_final"] + it["desconto_tabela"]
+            it["planos_impressos"] = {str(k).lower().replace("x", "").strip(): _num(v) for k, v in (x.get("planos") or {}).items() if _num(v)}
+            items.append(it)
+        cri = out.get("cri")
+    if not items:
+        raise HTTPException(400, "Nenhum lote encontrado no arquivo")
+    versao = await db.price_tables.count_documents({"loteamento_id": loteamento_id}) + 1
+    diff = await _diff(l, items)
+    doc = {"id": new_id(), "loteamento_id": loteamento_id, "versao": versao, "status": "rascunho", "metodo": metodo,
+           "arquivo_id": rec["id"], "arquivo_nome": file.filename, "vigencia_inicio": vigencia or iso()[:10], "items": items,
+           "cri": cri, "diff": diff, "created_by": user["id"], "created_by_name": user["name"], "created_at": iso()}
+    await db.price_tables.insert_one(dict(doc))
+    doc.pop("_id", None)
+    return doc
+
+
+@router.get("/tabelas")
+async def list_tabelas(loteamento_id: Optional[str] = None, user=Depends(require("loteamentos.ver"))):
+    q = {"loteamento_id": loteamento_id} if loteamento_id else {}
+    return await db.price_tables.find(q, {"_id": 0, "items": 0}).sort("created_at", -1).to_list(500)
+
+
+@router.get("/tabelas/{tid}")
+async def get_tabela(tid: str, user=Depends(require("loteamentos.ver"))):
+    t = await db.price_tables.find_one({"id": tid}, {"_id": 0})
+    if not t:
+        raise HTTPException(404, "Tabela não encontrada")
+    return t
+
+
+@router.delete("/tabelas/{tid}")
+async def descartar(tid: str, user=Depends(require("tabelas.gerenciar"))):
+    r = await db.price_tables.delete_one({"id": tid, "status": "rascunho"})
+    if not r.deleted_count:
+        raise HTTPException(400, "Apenas rascunhos podem ser descartados")
+    return {"ok": True}
+
+
+@router.post("/tabelas/{tid}/publicar")
+async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
+    if user["role"] != "ADMIN":
+        raise HTTPException(403, "Somente o ADMINISTRADOR publica tabelas")
+    t = await db.price_tables.find_one({"id": tid, "status": "rascunho"}, {"_id": 0})
+    if not t:
+        raise HTTPException(404, "Rascunho não encontrado")
+    l = await get_lot(t["loteamento_id"])
+    lid = l["id"]
+    await db.price_tables.update_many({"loteamento_id": lid, "status": "publicada"}, {"$set": {"status": "substituida", "vigencia_fim": iso()[:10]}})
+    cur = {f'{x["quadra"]}|{x["lote"]}': x for x in await db.lots.find({"loteamento_id": lid}, {"_id": 0}).to_list(20000)}
+    keys = set()
+    for it in t["items"]:
+        k = f'{it["quadra"]}|{it["lote"]}'
+        keys.add(k)
+        vals = {"area": it["area"], "valor_tabela": it["valor_tabela"], "desconto_tabela": it["desconto_tabela"],
+                "valor_final": it["valor_final"], "planos_impressos": it.get("planos_impressos") or {}, "tabela_id": tid, "updated_at": iso()}
+        ex = cur.get(k)
+        if ex and ex["status"] == "vendido":
+            continue
+        if not ex:
+            await db.lots.insert_one({"id": new_id(), "loteamento_id": lid, "quadra": it["quadra"], "lote": it["lote"], "status": "disponivel", **vals})
+        else:
+            if ex["status"] in ("indisponivel",):
+                vals["status"] = "disponivel"
+            await db.lots.update_one({"id": ex["id"]}, {"$set": vals})
+            if abs((ex.get("valor_final") or 0) - it["valor_final"]) > 0.005:
+                await audit(user, "lote.valor_alterado", "lot", ex["id"], {"de": ex.get("valor_final"), "para": it["valor_final"]})
+    for k, ex in cur.items():
+        if k not in keys and ex["status"] == "disponivel":
+            await db.lots.update_one({"id": ex["id"]}, {"$set": {"status": "indisponivel", "updated_at": iso()}})
+    await db.price_tables.update_one({"id": tid}, {"$set": {"status": "publicada", "published_at": iso(), "published_by": user["name"]}})
+    if t.get("cri"):
+        await db.loteamentos.update_one({"id": lid}, {"$set": {"regras.cri_operacoes": t["cri"]}})
+    await audit(user, "tabela.publicada", "price_table", tid, {"loteamento": l["nome"], "versao": t["versao"], **t["diff"]["resumo"]})
+    await notify("tabela.publicada", "Tabela publicada", f"Nova tabela v{t['versao']} do {l['nome']} em vigor", user["id"], link=f"/espelho?l={lid}")
+    return {"ok": True}
+
+
+# -------- espelho --------
+@router.get("/lots")
+async def list_lots(loteamento_id: str, user=Depends(require("espelho.ver"))):
+    lots = await db.lots.find({"loteamento_id": loteamento_id}, {"_id": 0}).to_list(20000)
+    res_ids = [x["reserva_id"] for x in lots if x.get("reserva_id")]
+    reservas = {r["id"]: r for r in await db.reservas.find({"id": {"$in": res_ids}}, {"_id": 0}).to_list(20000)}
+    for x in lots:
+        r = reservas.get(x.get("reserva_id"))
+        if r:
+            x["reserva"] = {k: r.get(k) for k in ("id", "tipo", "status", "expires_at", "response_deadline", "corretor_id", "corretor_name", "cliente_nome")}
+    lots.sort(key=lambda x: (x["quadra"].zfill(5), x["lote"].zfill(5)))
+    return lots
+
+
+class LotStatusIn(BaseModel):
+    status: str
+
+
+@router.put("/lots/{lot_id}/status")
+async def lot_status(lot_id: str, body: LotStatusIn, user=Depends(require("tabelas.gerenciar"))):
+    lot = await db.lots.find_one({"id": lot_id}, {"_id": 0})
+    if not lot:
+        raise HTTPException(404, "Lote não encontrado")
+    if body.status not in ("disponivel", "bloqueado", "indisponivel") or lot["status"] in ("reservado", "vendido"):
+        raise HTTPException(400, "Alteração não permitida para este lote")
+    await db.lots.update_one({"id": lot_id}, {"$set": {"status": body.status}})
+    await audit(user, "lote.status", "lot", lot_id, {"de": lot["status"], "para": body.status})
+    return {"ok": True}

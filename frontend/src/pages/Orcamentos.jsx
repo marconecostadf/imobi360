@@ -1,0 +1,79 @@
+import { useEffect, useState } from "react";
+import { Link, useParams, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { Plus, FileDown, AlertTriangle } from "lucide-react";
+import { api, errMsg, fmtDate, brl, openBlob } from "@/lib/api";
+import { useAuth } from "@/context/Auth";
+import { PageHead, Card, Empty } from "@/components/Kit";
+import { Button } from "@/components/ui/button";
+import CalcResult from "@/components/CalcResult";
+
+const STATUS = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
+
+function Detail({ id }) {
+  const { can } = useAuth();
+  const nav = useNavigate();
+  const [o, setO] = useState(null);
+  const load = () => api.get(`/orcamentos/${id}`).then((r) => setO(r.data));
+  useEffect(() => { load(); }, [id]); // eslint-disable-line
+  if (!o) return null;
+  const decidir = async (aprovar) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  return (
+    <div data-testid="orcamento-detail">
+      <PageHead title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.organizacao} ${o.quadra} Lote ${o.lote} · válido até ${fmtDate(o.validade)}`}>
+        <Button variant="outline" className="rounded-full" onClick={() => nav("/orcamentos")}>Voltar</Button>
+        <Button className="rounded-full" onClick={() => openBlob(`/orcamentos/${id}/pdf`)} data-testid="orcamento-pdf-btn"><FileDown className="mr-1 h-4 w-4" /> PDF</Button>
+      </PageHead>
+      {o.tabela_mudou && <div className="mb-4 flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="orc-tabela-mudou"><AlertTriangle className="h-4 w-4" />A tabela deste loteamento mudou desde a emissão. O orçamento permanece válido até o vencimento.</div>}
+      <div className="mb-4 flex items-center gap-3">
+        <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold" data-testid="orc-status">{STATUS[o.status]}</span>
+        {o.status === "aguardando_desconto" && can("desconto.aprovar") && <>
+          <Button size="sm" onClick={() => decidir(true)} data-testid="orc-aprovar-desconto">Aprovar desconto</Button>
+          <Button size="sm" variant="outline" onClick={() => decidir(false)} data-testid="orc-recusar-desconto">Recusar</Button>
+        </>}
+      </div>
+      <div className="space-y-10">
+        {o.cenarios.map((c, i) => (
+          <section key={i}>
+            <h2 className="mb-3 font-display text-xl font-semibold">{c.nome}</h2>
+            <CalcResult r={c.resultado} plano={c.plano_id} />
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function Orcamentos() {
+  const { id } = useParams();
+  const [items, setItems] = useState([]);
+  useEffect(() => { !id && api.get("/orcamentos").then((r) => setItems(r.data)); }, [id]);
+  if (id) return <Detail id={id} />;
+  return (
+    <div data-testid="orcamentos-page">
+      <PageHead title="Orçamentos">
+        <Button asChild className="rounded-full" data-testid="orcamento-new-btn"><Link to="/orcamento/novo"><Plus className="mr-1 h-4 w-4" /> Novo orçamento</Link></Button>
+      </PageHead>
+      {items.length === 0 ? <Empty>Nenhum orçamento ainda.</Empty> : (
+        <Card className="overflow-x-auto p-0">
+          <table className="w-full text-sm">
+            <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["#", "Cliente", "Lote", "Corretor", "Entrada", "Validade", "Status"].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>
+            <tbody>
+              {items.map((o) => (
+                <tr key={o.id} className="border-t hover:bg-secondary/30">
+                  <td className="px-4 py-3"><Link to={`/orcamentos/${o.id}`} className="font-semibold text-primary hover:underline" data-testid={`orc-link-${o.numero}`}>#{o.numero}</Link></td>
+                  <td className="px-4 py-3">{o.cliente_nome}</td>
+                  <td className="px-4 py-3">{o.loteamento_nome} · {o.quadra}/{o.lote}</td>
+                  <td className="px-4 py-3">{o.corretor_name}</td>
+                  <td className="tabular px-4 py-3">{brl(o.cenarios[0]?.resultado?.entrada?.total)}</td>
+                  <td className="tabular px-4 py-3">{fmtDate(o.validade)}{o.vencido && <span className="ml-1 text-xs text-red-600">vencido</span>}</td>
+                  <td className="px-4 py-3 text-xs">{STATUS[o.status]}{o.tabela_mudou && <span className="ml-1 text-amber-700">· tabela mudou</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+    </div>
+  );
+}

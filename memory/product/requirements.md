@@ -1,0 +1,193 @@
+# Requirements: Central de Vendas – LUH IMÓVEIS
+
+Decisões tomadas com o usuário:
+- Plataforma: sistema web responsivo instalável (PWA com push) — construído como web app (React + FastAPI + Mongo).
+- Implementar em fases, testando cada uma: (1) acesso, perfis e cadastros base; (2) loteamentos, tabelas e espelho; (3) motor de cálculo, orçamento e reservas; (4) proposta, contratos e envio; (5) imóveis de terceiros e proprietários; (6) notificações e painéis.
+- IA: Claude (Anthropic). Usar a chave universal Emergent como padrão até o ADMINISTRADOR configurar a própria chave da Anthropic na tela de configuração.
+- E-mail: Resend (gerenciado pela Emergent).
+- Modelos Word do Botânico e planilhas da Reserva do Vale ainda não foram enviados pelo usuário; até chegarem, usar layout padrão com os mesmos campos.
+
+## Especificação completa do usuário (verbatim)
+
+PROMPT – CENTRAL DE VENDAS (SISTEMA DA IMOBILIÁRIA)
+
+Crie um sistema web responsivo e instalável no celular (PWA, com notificações push) chamado "Central de Vendas", para a imobiliária LUH IMÓVEIS. O sistema apoia corretores na venda de lotes de loteamentos parceiros e de imóveis de terceiros captados pela equipe. Interface em português do Brasil, valores em R$, datas dd/mm/aaaa, aparência moderna de CRM.
+
+1. PERFIS E USUÁRIOS
+1.1 Perfis
+ADMINISTRADOR – Configura tudo: loteamentos, tabelas, regras, usuários, percentuais, modelos – Vê tudo
+GERENTE – Aprova reservas extras, descontos acima do limite, contratos e cadastros de imóveis; acompanha a equipe – Toda a sua equipe
+SUPERVISOR – Acompanha e apoia os corretores do seu grupo; redistribui leads – Corretores do seu grupo
+CORRETOR – Atende, orça, reserva, emite proposta/contrato, capta imóveis – Apenas os próprios clientes, orçamentos, reservas e propostas
+SDR – Recebe e qualifica leads, agenda atendimentos e encaminha ao corretor; não orça nem emite contrato – Os leads que recebeu
+Hierarquia: SDR → Corretor → Supervisor → Gerente. Cada usuário fica vinculado ao seu superior.
+Permissões configuráveis por perfil (cada tela e ação pode ser liberada/bloqueada na tela de configuração).
+1.2 Cadastro de usuários/corretores (feito pelo ADMINISTRADOR)
+Nome completo, CPF (máscara, validação, sem duplicidade), CRECI (sem duplicidade), telefone/WhatsApp (máscara), e-mail (login, sem duplicidade), data de nascimento, região de atuação (lista configurável), perfil, superior imediato, status ativo/inativo, foto.
+Ao cadastrar, cria o acesso e envia senha provisória por e-mail, exigindo troca no primeiro acesso.
+Usuário inativo não loga; histórico preservado; gerente pode transferir os clientes/leads dele.
+"Meu perfil": o usuário edita só telefone e foto.
+Nome, CRECI e telefone do corretor e do gerente saem automaticamente nos documentos.
+Painel do gestor mostra os aniversariantes do mês.
+
+2. BASE DE PESSOAS (CLIENTES E PROPRIETÁRIOS)
+Uma base única de pessoas; cada cadastro pode ser marcado como Cliente, Proprietário ou ambos (o CPF nunca se repete). Nas telas, menus separados "Clientes" e "Proprietários".
+2.1 Campos (união de todos os formulários de proposta)
+Proponente: nome, CPF/CNPJ, RG, órgão expedidor, data de nascimento, sexo, nacionalidade, naturalidade (cidade e UF), estado civil, regime de casamento, profissão, renda, e-mail, WhatsApp, telefone fixo, telefones de recado 1 e 2 (nome + número), captação/origem do cliente, motivo da compra (uso próprio, investimento etc.).
+Cônjuge / 2º proponente: nome, CPF, RG, órgão expedidor, data de nascimento, sexo, nacionalidade, naturalidade (cidade e UF), estado civil, profissão, renda, e-mail, WhatsApp, regime de casamento.
+Endereço: CEP com preenchimento automático (ViaCEP) de logradouro, bairro, cidade e UF; o usuário completa número e complemento.
+Proprietário (adicional): dados bancários / chave Pix para repasse.
+2.2 Regras
+Estado civil Casado ou União estável torna obrigatório o bloco do cônjuge/2º proponente, inclusive regime de casamento. Para os demais estados civis, o 2º proponente é opcional.
+Cada loteamento usa apenas os campos que o seu formulário de proposta exige; o sistema alerta campos faltantes antes de gerar a proposta.
+2.3 Documentos da pessoa com leitura por IA
+Upload de foto/PDF (pelo celular, pode tirar a foto na hora): RG/CNH, CPF, comprovante de residência, certidão de casamento, comprovante de renda.
+A IA (API da Anthropic – Claude) lê o documento e preenche o cadastro: RG/CNH → nome, CPF, RG, órgão expedidor, nascimento, naturalidade; comprovante → endereço e CEP; certidão de casamento → cônjuge e regime.
+Tela de conferência: dados extraídos lado a lado com a imagem; nada é salvo sem confirmação do usuário.
+Checklist de documentos por pessoa.
+
+3. LOTEAMENTOS
+3.1 Cadastro do loteamento
+Nome, loteadora/proprietária, coligada, cidade/UF, endereço, localização no mapa, descrição, diferenciais, infraestrutura, área total, quadras/lotes, registro/matrícula, previsão de entrega, contatos da loteadora, status.
+Subdivisões (condomínios, conjuntos ou etapas), cada uma com proprietária, tabela e modelo de proposta próprios.
+Regras comerciais parametrizáveis (ver seção 5): índice de correção e periodicidade, taxas por prazo, planos, opções de entrada, divisão da entrada/intermediação, descontos, prazo de reserva, limite de reservas, limite de desconto do corretor.
+Arquivos (pastas): fotos e vídeos (com foto principal), mapa/implantação, tabelas de preços (PDF original de cada versão), modelos de proposta (mala direta) e formulários em branco para impressão/preenchimento manual, memorial, book de vendas, regulamento.
+3.2 Loteamentos e estrutura inicial
+Residencial Horizontal Botânico (Valparaíso de Goiás/GO) – loteadora GRUPOCAP / Brasal Incorporações. Organização: Quadra + Lote.
+Reserva do Vale (Valparaíso de Goiás/GO) – subdivisões:
+- Mirante do Vale – proprietária na proposta: MIRANTE DO VALE EMPREENDIMENTOS IMOBILIÁRIOS SPE LTDA
+- Brisas do Vale – proprietária: GRAN PACAEMBU ADMINISTRAÇÃO LTDA (sem lotes disponíveis no momento; cadastrar sem tabela vigente)
+- Vista do Vale – proprietária: GRAN PACAEMBU ADMINISTRAÇÃO LTDA
+Condomínio Unique Club Residence One – loteadora URBA. Organização: Conjunto (01 a 07) + Lote.
+Vale do Sol – cadastrar estrutura; regras e tabela serão enviadas depois.
+3.3 Card de apresentação
+Card com foto principal, descrição curta, destaques e "a partir de R$ …" / entrada e parcela mínimas (calculados da tabela vigente).
+Mensagem pronta, editável por loteamento, com variáveis: nome do cliente, nome e telefone do corretor, valores mínimos.
+Botões: enviar por WhatsApp (abre a conversa com o texto), copiar mensagem, baixar imagem do card.
+A mensagem leva o link de uma página pública do loteamento (galeria, mapa, condições e contato do corretor que enviou), com prévia da foto no WhatsApp.
+Cada envio fica registrado no histórico do cliente.
+
+4. TABELAS DE PREÇOS (ROTINA DE UPLOAD)
+Upload a qualquer momento (normalmente no início do mês), por loteamento/subdivisão. A tabela publicada passa a valer imediatamente; guardar histórico de versões com vigência.
+Importação do PDF da loteadora com leitura por IA (Claude) ou por planilha (modelo para download). A IA extrai: identificação do lote (quadra/conjunto + lote), área, valor de tabela, desconto da tabela, valor final e os valores dos planos impressos.
+O sistema recalcula todos os planos pelas regras do loteamento e compara com os valores do PDF, apontando divergências.
+Atualização de disponibilidade (a tabela só lista lotes à venda):
+- Lote presente na tabela → Disponível com o valor novo (se estiver reservado/com contrato na imobiliária, mantém o status e atualiza o valor).
+- Lote que estava disponível e sumiu da tabela → Indisponível (loteadora).
+- Lote novo → criado como Disponível. Lote que voltou → Disponível.
+Tela de pré-visualização antes de publicar: quantos lotes mudaram de valor, saíram, entraram, e alertas (ex.: lote com contrato nosso que sumiu da tabela). Só publica após confirmação do ADMINISTRADOR.
+Orçamentos e reservas feitos com a tabela anterior permanecem válidos até o vencimento, com aviso de que a tabela mudou.
+
+5. MOTOR DE CÁLCULO (POR LOTEAMENTO)
+Princípios gerais:
+Fórmula Price: parcela = saldo × i ÷ (1 − (1 + i)^−n).
+Planos com balões/anuais combinam série mensal e série anual; com desconto, recalcular pelo mesmo critério (as parcelas são lineares no saldo, então podem ser recalculadas proporcionalmente ao novo saldo quando a estrutura do plano se mantém).
+Todo cálculo deve ter memória de cálculo exibível na tela e no orçamento.
+Desconto: sempre que houver desconto, todos os planos são recalculados em dois lugares: no orçamento e no preenchimento da proposta.
+Limite de desconto do corretor parametrizável por loteamento; acima dele, exige aprovação do gerente.
+Projeção de correção (índice estimado) apenas informativa, com taxa editável pelo ADMINISTRADOR; o valor contratado é o principal.
+5.1 Botânico (GRUPOCAP)
+Valor do lote → desconto de campanha (atual: Black Friday, R$ 35.000,00 fixo, com validade) → valor promocional.
+Entrada informada pelo corretor no momento do orçamento, em valor (R$) ou percentual sobre o valor promocional. As opções 6% e 8% da tabela aparecem como atalhos, mas qualquer valor pode ser digitado, respeitando a entrada mínima parametrizável do loteamento.
+Saldo = valor promocional − entrada informada; todos os planos são recalculados na hora para o saldo resultante. Planos: 60x, 190x e 228x – Price 0,60% a.m.; 18 anuais + 216 mensais (anuais ≈ 2,017% do valor promocional, mensais pagam o restante a 0,60% a.m.; validar contra a tabela e usar os valores da tabela quando não houver desconto).
+Correção: INCC anual.
+Divisão da entrada (8%): 3,5% GRUPOCAP + 4,5% intermediação imobiliária. Intermediação dividida em: corretor 2,5%, imobiliária 1,5%, gerente 0,5%. Para qualquer valor de entrada informado: intermediação = 4,5% do valor promocional e GRUPOCAP = entrada − intermediação. Percentuais parametrizáveis pelo ADMINISTRADOR.
+Entrada GRUPOCAP parcelável em até 6 parcelas; intermediação em até 8 parcelas, cada uma com valor, vencimento e tipo (boleto, Pix etc.).
+Valores por extenso automáticos (entrada e intermediação).
+5.2 Reserva do Vale (Mirante, Brisas, Vista)
+Preço à vista do lote. No Vista do Vale (pré-lançamento) há desconto de pré-venda de 10% e os planos são calculados sobre o preço com desconto. Descontos de campanha parametrizáveis por subdivisão.
+Entrada = 10% = intermediação, dividida 50% IDEAL (empresa de gestão) / 50% LUH IMÓVEIS, cada parte com suas parcelas, periodicidade, vencimento e tipo. A divisão da parte da LUH entre corretor e gerente é parametrizável.
+Entrada maior que 10% (valor ou percentual) pode ser informada no orçamento: a intermediação continua em 10% do valor do lote e o excedente é pago ao proprietário, abatendo o saldo.
+Saldo = valor − entrada (90% no padrão), direto com o proprietário via boleto:
+- 12x sem juros (saldo ÷ 12)
+- 24, 36, 48, 60, 84, 120, 180 ou 240x – Price 0,50% a.m.
+- 20 balões anuais + 220 mensais – 0,50% a.m. (balões a cada 12 meses)
+Correção: IPCA anual.
+5.3 Unique Club Residence One (URBA)
+Regra (validada contra o simulador e as tabelas da Urba):
+Valor de tabela = valor final que consta na tabela da Urba (se o lote já tem desconto impresso, a base é o valor antes desse desconto).
+Entrada da Urba (sinal) = (entrada% − 5%) × valor de tabela. Ato mínimo Urba 2% da tabela; entrada mínima 8%.
+Desconto de negociação aplicado após o cálculo da entrada da Urba, conforme faixa de entrada (parametrizável). Faixas iniciais: 9% → 4%, 10% → 5%, 15% → 10%; entrada de 8% sem desconto.
+Comissão da imobiliária (comissão apartada) = 5% × (valor de tabela − desconto).
+Ato do cliente = entrada da Urba + comissão da imobiliária.
+Financiamento = valor de tabela − desconto − entrada da Urba − comissão da imobiliária − parcelas de entrada − intermediárias.
+Taxa por prazo: até 36x 0%; 37 a 48x 0,50%; 49 a 180x 0,60%; Plano Fácil 0,65%. Prazo máximo 180.
+Entrada parcelada: acrescenta 0,5% do valor de tabela, dividido no número de parcelas escolhido (até 3 faixas de parcelas). A comissão da imobiliária não muda.
+Plano Fácil: 24 × R$ 1.299,00 após as parcelas da entrada; financiamento em 156x a 0,65%.
+Durante o período da entrada, o saldo é capitalizado mês a mês à taxa do plano; a Price é calculada sobre o saldo capitalizado.
+Intermediárias (anuais/semestrais, 0,50% a.m.): total máximo 30% do valor; cada uma até 6× a parcela mensal; até 6 intermediárias se prazo ≥ 72 meses, até 4 se menor; todas dentro do período das mensais.
+Cliente não pode ultrapassar 80 anos ao fim do financiamento.
+Dia de vencimento escolhido pelo cliente.
+Correção: IPCA mensal.
+Validações com mensagens claras, iguais às do simulador da Urba (inclusive aceitar 0,65% como taxa válida do Plano Fácil).
+As tabelas da Urba trazem lista de operações CRI (parcelamento máximo e % mínimo para escrituração): exibir como informação ao corretor.
+Casos de teste obrigatórios (devem bater exatamente):
+- Conjunto 01 Lote 17, tabela R$ 299.990,00, entrada 8%, 180x: entrada Urba R$ 8.999,70; comissão R$ 14.999,50; ato R$ 23.999,20; financiamento R$ 275.990,80; 180 × R$ 2.511,65.
+- Tabela R$ 210.390,00, entrada 15% (desconto 10%), entrada parcelada 2x + Plano Fácil: valor com desconto R$ 189.351,00; comissão R$ 9.467,55; entrada Urba R$ 21.039,00; 2 × R$ 525,98; 24 × R$ 1.299,00; 156 × R$ 1.531,35.
+
+6. ESPELHO / DISPONIBILIDADE (TELA PRINCIPAL)
+Visual de CRM em cards, agrupados por quadra/conjunto/condomínio. Cada card: quadra, lote, área (m²) e valor.
+Cores translúcidas: verde disponível, amarelo reservado, vermelho vendido, cinza bloqueado/indisponível.
+Reservas no amarelo diferenciadas por ícone e texto: "vence em 18h", "contrato emitido", "aguardando gerente".
+Filtros: loteamento, subdivisão, quadra, status, faixa de valor, área. Contador por status.
+Clique abre o detalhe com ações: Orçar, Reservar, Emitir proposta.
+Loteamento sem tabela vigente mostra "sem lotes disponíveis no momento".
+
+7. ORÇAMENTO
+Seleciona cliente (lista), loteamento, lote (só disponíveis ou reservados pelo próprio corretor) e plano.
+Em todos os loteamentos e imóveis, o corretor pode informar uma entrada maior que a da tabela, em valor (R$) ou percentual. A entrada da tabela vem como padrão e não pode ser reduzida abaixo do mínimo do loteamento. O valor excedente abate o saldo a financiar e todos os planos são recalculados na hora.
+Permite também: desconto (dentro do limite), parcelas e datas de entrada/intermediação, intermediárias.
+Mostra memória de cálculo, quadro de parcelas e comparação de até 3 cenários.
+PDF do orçamento no modelo de cada loteamento.
+Validade do orçamento parametrizável por loteamento.
+
+8. RESERVAS
+Reserva simples (com prazo): prazo parametrizável por loteamento (ex.: 24/48/72h). Ao vencer, o lote volta a Disponível automaticamente e o corretor é avisado (também avisar algumas horas antes). Só o gerente prorroga.
+Limite de reservas simultâneas por corretor parametrizável (geral, com opção por loteamento). Ao atingir o limite, o corretor pode solicitar reserva extra: o lote fica "pendente de autorização" (bloqueado para os demais), o gerente aprova ou recusa; prazo de resposta parametrizável, após o qual a solicitação cai e o lote é liberado.
+Reserva por contrato (sem prazo): ao emitir a proposta/contrato, o lote vai para "Reservado – contrato emitido", sem vencimento, e não conta no limite. Sai só quando o gerente marcar Vendido ou cancelar (com motivo).
+Toda reserva registra quem fez, quem autorizou e quando.
+
+9. PROPOSTA, CONTRATOS E ENVIO
+9.1 Preenchimento
+Tudo por seleção: cliente (lista; o cônjuge vem do cadastro), loteamento/subdivisão, quadra e lote (do espelho).
+Plano de pagamento vem da tabela vigente; se houver orçamento salvo para esse cliente e lote, o corretor seleciona o orçamento e o sistema traz todas as condições.
+Antes de gerar, valida: tabela vigente, lote disponível/reservado pelo corretor, desconto dentro do limite, campos obrigatórios do formulário.
+9.2 Modelos por loteamento
+Botânico: usar o Word enviado (Pré-contrato + Contrato de Prestação de Serviço de Corretagem/recibo), que já possui campos de mala direta. Preencher com docx-mailmerge e converter para PDF (LibreOffice), mantendo o layout. Campos: LOCAL, DATA_CONTRATO, LOTEAMENTO, QUADRA, LOTE, AREA, CORRETOR, CORRETOR_GERENTE, CLIENTE, CPF_CLIENTE, NASC_CLIENTE, PROFISSAO_CLIENTE, CELULAR_CLIENTE, ESTADO_CIVIL_CLIENTE, EMAIL_CLIENTE, CAPTACAO, CONJUGE, CPF_CONJUGE, NASC_CONJUGE, PROFISSAO_CONJUGE, CELULAR_CONJUGE, ESTADO_CIVIL_CONJUGE, EMAIL_CONJUGE, REGIME_CASAMENTO, ENDERECO, BAIRRO, CIDADE, UF, CEP, TOTAL_ENTRADA, TOTAL_ENTRADA_EXTENSO, TOTAL_GRUPOCAP, CAP_P1..P6_VALOR/VENC, FIN_QTD_PARCELAS, FIN_VALOR_PARCELA, FIN_1_VENC, ANUAL_QTD, ANUAL_VALOR, ANUAL_1_VENC, TOTAL_INTERMEDIACAO, INTERMEDIACAO_EXTENSO, VALOR_IMOB, VALOR_CORRETOR, VALOR_GERENTE, INT_P1..P8_VALOR/VENC/TIPO. Valores monetários "R$ 0.000,00", datas dd/mm/aaaa, campos vazios como "-".
+Reserva do Vale (Mirante, Brisas, Vista): recriar fielmente o layout "PROPOSTA DE COMPRA" das planilhas enviadas como modelo com campos (proponente e cônjuge completos, telefones de recado, imobiliária, proprietário, empreendimento, logradouro, área, quadra, lote, valor de venda, valor da intermediação, saldo a financiar, forma de pagamento da intermediação com linhas IDEAL e LUH IMÓVEIS, saldo a financiar via boleto – mensais e anuais/balões, índice, juros, motivo da compra, observações, corretor/gerente com CRECI e telefone, local e data). Proprietário e empreendimento variam por subdivisão.
+Unique: modelo a ser enviado; até lá, gerar proposta em layout padrão com os mesmos dados.
+ADMINISTRADOR pode subir/substituir modelos por loteamento.
+9.3 Emissão e envio
+Ao emitir: gerar PDFs, colocar o lote em "Reservado – contrato emitido", registrar no histórico.
+Envio automático ao cliente cadastrado: por e-mail (PDFs anexos) e botão de WhatsApp com mensagem e link dos PDFs. Enviar também ao cônjuge/2º proponente quando houver contato, e cópia ao corretor e ao gerente.
+Assinatura eletrônica na tela (link enviado ao cliente): adquirente, cônjuge e corretor assinam; o status mostra quem já assinou.
+Gerente marca a proposta como aprovada pela loteadora (lote → Vendido) ou cancelada (lote → Disponível).
+
+10. IMÓVEIS DE TERCEIROS (CARTEIRA)
+Qualquer corretor cadastra; quem cadastra fica como captador (só o gerente transfere). Todos os corretores veem e podem vender. Publicação na carteira após aprovação do gerente (parametrizável).
+Tipos (lista editável): casa em condomínio, apartamento em condomínio, lote em condomínio, casa de rua, apartamento de rua, lote em loteamento aberto, sala comercial, loja, chácara.
+Campos dinâmicos por tipo: condomínio (nome, valor, portaria, lazer); casas/aptos (quartos, suítes, banheiros, vagas, área construída; apto: andar, elevador); lotes (área, frente, fundo, esquina/meio, topografia); sala/loja (área útil, banheiros, vagas, shopping/galeria); chácara (área em m²/ha, água, energia, benfeitorias).
+Endereço completo com CEP automático, quadra/lote/conjunto, condomínio, bloco/unidade.
+Situação: Quitado (valor de venda, IPTU, condomínio quando houver) ou Ágio (valor do ágio, valor da parcela, valor pago até a captação, saldo devedor, parcelas pagas e restantes, banco/loteadora credora, índice de correção, condomínio, IPTU). Mostrar valor total do negócio (ágio + saldo devedor).
+Proprietário(s): escolhidos da base de pessoas; permitir mais de um, com percentual.
+Comissão por imóvel: percentual ou valor fixo, dividida entre captador, vendedor e imobiliária (percentuais padrão parametrizáveis, ajustáveis pelo gerente). Mesmo corretor captador e vendedor recebe as duas partes.
+Documentos do imóvel (aba própria, com checklist): certidão de matrícula, certidão de ônus, contrato de exclusividade assinado, boleto da parcela do financiamento. Alertas de vencimento da certidão de ônus e da exclusividade. IA lê o boleto e preenche valor da parcela e credor.
+Galeria de fotos, card de envio e página pública como nos loteamentos.
+Status: disponível, reservado, vendido, suspenso (mesmas cores dos cards).
+
+11. NOTIFICAÇÕES E PAINÉIS
+Eventos: lote reservado (simples, extra, por contrato), contrato emitido, cliente cadastrado, imóvel cadastrado, solicitações de aprovação (reserva extra, desconto acima do limite, publicação de imóvel), reservas vencendo, documentos vencendo, tabela publicada.
+Cada evento aparece no painel da imobiliária (feed de atividades com filtros e sino com contador) e gera push para o gerente da equipe e o ADMINISTRADOR. Aprovações sempre via push.
+Painel ADMINISTRADOR/GERENTE: lotes por status por loteamento, reservas ativas e vencendo, propostas pendentes, vendas do mês por corretor/equipe, funil de clientes, comissões previstas, aniversariantes.
+Painel CORRETOR: seus clientes, retornos do dia, reservas, propostas, comissões.
+
+12. DIRETRIZES TÉCNICAS
+Arquivos (fotos, PDFs, documentos) em armazenamento externo padrão S3, separado do banco, com endereço configurável (para migrar depois a um servidor próprio sem reescrever o sistema).
+Chave da API da Anthropic (Claude) configurável pelo ADMINISTRADOR para as funções de IA (leitura de documentos, boletos e tabelas).
+Log de auditoria de reservas, propostas, status de lotes, descontos, aprovações e publicações de tabela.
+Todos os percentuais, prazos, limites, taxas e faixas de desconto citados devem ser parâmetros editáveis por loteamento/subdivisão, nunca fixos no código.
+Configurações da imobiliária (razão social, CNPJ, e-mail, foro, logotipo) em tela própria.
+
+FINALIZAÇÃO
+Inclua todas as telas, rotinas e funções novas criadas nesta implementação nos perfis de acesso (Administrador, Gerente, Supervisor, Corretor e SDR, com as permissões descritas acima) e nos planos do sistema.
+Ao terminar, apague todos os dados criados para teste durante a implementação (usuários, pessoas, loteamentos, lotes, tabelas, orçamentos, reservas, propostas, imóveis, documentos e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal e a estrutura do sistema.

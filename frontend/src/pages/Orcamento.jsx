@@ -1,0 +1,159 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { Plus, X } from "lucide-react";
+import { api, errMsg, brl } from "@/lib/api";
+import { useAuth } from "@/context/Auth";
+import { PageHead, Card, NativeSelect, TextField, Field } from "@/components/Kit";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import CalcResult from "@/components/CalcResult";
+import { useLeaves } from "@/pages/Tabelas";
+
+const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
+const n = (v) => (v === "" || v == null ? "" : v);
+
+function Params({ motor, regras, p, set }) {
+  const s = (k) => (v) => set({ ...p, [k]: v });
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Field label="Entrada">
+        <div className="flex gap-1">
+          <Input type="number" step="any" value={n(p.entrada_valor)} onChange={(e) => s("entrada_valor")(e.target.value)} placeholder="padrão da tabela" data-testid="param-entrada-valor" />
+          <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} onChange={(e) => s("entrada_tipo")(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
+        </div>
+        {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" className="rounded-full border px-2 text-xs" onClick={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a })} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
+      </Field>
+      <Field label="Desconto negociado">
+        <div className="flex gap-1">
+          <Input type="number" step="any" value={n(p.desconto_valor)} onChange={(e) => s("desconto_valor")(e.target.value)} placeholder="0" data-testid="param-desconto-valor" />
+          <select className="rounded-md border px-2 text-sm" value={p.desconto_tipo} onChange={(e) => s("desconto_tipo")(e.target.value)} data-testid="param-desconto-tipo"><option value="valor">R$</option><option value="pct">%</option></select>
+        </div>
+        <p className="mt-1 text-[11px] text-muted-foreground">Limite do corretor: {regras?.limite_desconto_corretor_pct}%</p>
+      </Field>
+      <TextField label="1º vencimento" type="date" value={p.primeiro_vencimento} onChange={s("primeiro_vencimento")} testid="param-primeiro-venc" />
+      {motor === "botanico" && <>
+        <TextField label={`Parcelas ${regras.loteadora_sigla} (até ${regras.max_parc_loteadora})`} type="number" value={p.parc_loteadora_qtd} onChange={s("parc_loteadora_qtd")} testid="param-parc-loteadora" />
+        <TextField label={`Parcelas intermediação (até ${regras.max_parc_intermediacao})`} type="number" value={p.parc_inter_qtd} onChange={s("parc_inter_qtd")} testid="param-parc-inter" />
+        <NativeSelect label="Tipo pgto. loteadora" value={p.tipo_pagamento_loteadora} onChange={s("tipo_pagamento_loteadora")} options={TIPOS} testid="param-tipo-loteadora" />
+        <NativeSelect label="Tipo pgto. intermediação" value={p.tipo_pagamento_inter} onChange={s("tipo_pagamento_inter")} options={TIPOS} testid="param-tipo-inter" />
+      </>}
+      {motor === "reserva_vale" && <>
+        <TextField label={`Parcelas ${regras.gestora_nome}`} type="number" value={p.parc_ideal_qtd} onChange={s("parc_ideal_qtd")} testid="param-parc-ideal" />
+        <TextField label="Parcelas LUH IMÓVEIS" type="number" value={p.parc_luh_qtd} onChange={s("parc_luh_qtd")} testid="param-parc-luh" />
+        <NativeSelect label={`Tipo pgto. ${regras.gestora_nome}`} value={p.tipo_pagamento_ideal} onChange={s("tipo_pagamento_ideal")} options={TIPOS} testid="param-tipo-ideal" />
+        <NativeSelect label="Tipo pgto. LUH" value={p.tipo_pagamento_luh} onChange={s("tipo_pagamento_luh")} options={TIPOS} testid="param-tipo-luh" />
+      </>}
+      {motor === "unique" && <>
+        <TextField label={`Prazo (até ${regras.prazo_max} meses)`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
+        <TextField label="Parcelas da entrada (0 = à vista)" type="number" value={p.entrada_parcelas} onChange={s("entrada_parcelas")} testid="param-entrada-parcelas" />
+        <TextField label="Dia de vencimento" type="number" value={p.dia_vencimento} onChange={s("dia_vencimento")} testid="param-dia-venc" />
+        <Field label={`Plano Fácil (${regras.pf_qtd} × ${brl(regras.pf_valor)})`}><div className="flex h-9 items-center"><Switch checked={!!p.plano_facil} onCheckedChange={s("plano_facil")} data-testid="param-plano-facil" /></div></Field>
+        <div className="sm:col-span-2">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Intermediárias ({regras.inter_taxa_pct}% a.m.)</p>
+          {(p.intermediarias || []).map((it, i) => (
+            <div key={i} className="mb-1 flex gap-1">
+              <Input type="number" placeholder="qtd" value={it.qtd} onChange={(e) => set({ ...p, intermediarias: p.intermediarias.map((x, j) => (j === i ? { ...x, qtd: e.target.value } : x)) })} data-testid={`param-inter-${i}-qtd`} />
+              <select className="rounded-md border px-2 text-sm" value={it.periodicidade} onChange={(e) => set({ ...p, intermediarias: p.intermediarias.map((x, j) => (j === i ? { ...x, periodicidade: e.target.value } : x)) })}><option value="anual">anual</option><option value="semestral">semestral</option></select>
+              <Input type="number" placeholder="valor" value={it.valor} onChange={(e) => set({ ...p, intermediarias: p.intermediarias.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)) })} data-testid={`param-inter-${i}-valor`} />
+              <button onClick={() => set({ ...p, intermediarias: p.intermediarias.filter((_, j) => j !== i) })}><X className="h-4 w-4" /></button>
+            </div>
+          ))}
+          <Button size="sm" variant="outline" onClick={() => set({ ...p, intermediarias: [...(p.intermediarias || []), { qtd: 1, periodicidade: "anual", valor: "" }] })} data-testid="param-inter-add"><Plus className="h-3 w-3" /> intermediária</Button>
+        </div>
+      </>}
+    </div>
+  );
+}
+
+const NEW = () => ({ nome: "", plano_id: null, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 }, res: null });
+
+export default function Orcamento() {
+  const [sp] = useSearchParams();
+  const nav = useNavigate();
+  const { user } = useAuth();
+  const { leaves, options } = useLeaves();
+  const [lid, setLid] = useState(sp.get("l") || "");
+  const [loteId, setLoteId] = useState(sp.get("lote") || "");
+  const [cli, setCli] = useState("");
+  const [clientes, setClientes] = useState([]);
+  const [lots, setLots] = useState([]);
+  const [cens, setCens] = useState([NEW()]);
+  const [tab, setTab] = useState(0);
+  const lot = leaves.find((l) => l.id === lid);
+  useEffect(() => { api.get("/people", { params: { tipo: "cliente" } }).then((r) => setClientes(r.data)); }, []);
+  useEffect(() => {
+    let alive = true;
+    setLots([]);
+    lid && api.get("/lots", { params: { loteamento_id: lid } }).then((r) => alive && setLots(r.data.filter((x) => x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user.id))));
+    return () => { alive = false; };
+  }, [lid, user.id]);
+  const paramsKey = JSON.stringify(cens.map((c) => c.params));
+  useEffect(() => {
+    if (!lid || !loteId) return;
+    const t = setTimeout(async () => {
+      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } }).then((r) => r.data).catch(() => null)));
+      setCens((cs) => cs.map((c, i) => {
+        const pl = out[i]?.planos || [];
+        const want = lot?.motor === "unique" ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
+        const keep = pl.some((x) => x.id === c.plano_id) && !want ? c.plano_id : null;
+        return { ...c, res: out[i], plano_id: keep || pl.find((x) => x.id === want)?.id || c.plano_id || pl[0]?.id };
+      }));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [lid, loteId, paramsKey, cli]); // eslint-disable-line
+  const upd = (i, patch) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  const save = async () => {
+    try {
+      const { data } = await api.post("/orcamentos", { cliente_id: cli, loteamento_id: lid, lote_id: loteId, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
+      toast.success(data.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : "Orçamento salvo");
+      nav(`/orcamentos/${data.id}`);
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  const c = cens[tab];
+  return (
+    <div data-testid="orcamento-page">
+      <PageHead title="Novo orçamento" sub="Entrada em R$ ou %, desconto, parcelas e até 3 cenários comparados.">
+        <Button className="rounded-full" onClick={save} disabled={!cli || !loteId || cens.some((x) => x.res?.erros?.length)} data-testid="orcamento-save-btn">Salvar orçamento</Button>
+      </PageHead>
+      <Card className="mb-6 grid gap-4 md:grid-cols-3">
+        <NativeSelect label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testid="orc-cliente-select" />
+        <NativeSelect label="Loteamento / subdivisão" value={lid} onChange={(v) => { setLid(v); setLoteId(""); }} options={options} testid="orc-loteamento-select" />
+        <NativeSelect label="Lote" value={loteId} onChange={setLoteId} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
+      </Card>
+      {lot && loteId && (
+        <>
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            {cens.map((x, i) => (
+              <button key={i} onClick={() => setTab(i)} data-testid={`cenario-tab-${i}`} className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${tab === i ? "bg-primary text-white" : "bg-card"}`}>{x.nome || `Cenário ${i + 1}`}</button>
+            ))}
+            {cens.length < 3 && <Button size="sm" variant="outline" className="rounded-full" onClick={() => { setCens([...cens, { ...NEW(), params: { ...c.params } }]); setTab(cens.length); }} data-testid="cenario-add-btn"><Plus className="h-3 w-3" /> cenário</Button>}
+            {cens.length > 1 && <Button size="sm" variant="ghost" onClick={() => { setCens(cens.filter((_, j) => j !== tab)); setTab(0); }}>remover</Button>}
+          </div>
+          <div className="grid gap-6 xl:grid-cols-[380px_1fr]">
+            <Card className="h-fit space-y-4">
+              <TextField label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testid="cenario-nome-input" />
+              <Params motor={lot.motor} regras={lot.regras} p={c.params} set={(params) => upd(tab, { params })} />
+            </Card>
+            <CalcResult r={c.res} plano={c.plano_id} onPlano={(id) => upd(tab, { plano_id: id })} />
+          </div>
+          {cens.length > 1 && (
+            <Card className="mt-6 overflow-x-auto" data-testid="cenarios-comparacao">
+              <h3 className="mb-3 font-display text-lg font-semibold">Comparação de cenários</h3>
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs uppercase text-muted-foreground"><tr><th></th>{cens.map((x, i) => <th key={i} className="px-3">{x.nome || `Cenário ${i + 1}`}</th>)}</tr></thead>
+                <tbody className="tabular">
+                  {[["Valor final", (r) => brl(r?.valor_final)], ["Entrada", (r) => brl(r?.entrada?.total)], ["Saldo", (r) => brl(r?.saldo)]].map(([k, f]) => (
+                    <tr key={k} className="border-t"><td className="py-2 font-medium">{k}</td>{cens.map((x, i) => <td key={i} className="px-3">{f(x.res)}</td>)}</tr>
+                  ))}
+                  <tr className="border-t"><td className="py-2 font-medium">Plano escolhido</td>{cens.map((x, i) => { const p = x.res?.planos?.find((y) => y.id === x.plano_id); return <td key={i} className="px-3">{p ? `${p.nome}: ${p.series.map((s) => `${s.qtd}×${brl(s.valor)}`).join(" + ")}` : "-"}</td>; })}</tr>
+                </tbody>
+              </table>
+            </Card>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,365 @@
+import io
+import asyncio
+from datetime import timedelta
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
+
+from core import db, now, iso, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of, logger
+from calc import calcular, brl, pct, fmt_d, parse_date
+from routes_loteamentos import get_lot
+
+router = APIRouter()
+
+
+async def _pessoa_scope(user):
+    ids = await visible_owner_ids(user)
+    return {} if ids is None else {"owner_id": {"$in": ids}}
+
+
+class CalcIn(BaseModel):
+    loteamento_id: str
+    lote_id: str
+    params: dict = {}
+
+
+async def _lot_and_rules(lid, lote_id):
+    l = await get_lot(lid)
+    lot = await db.lots.find_one({"id": lote_id, "loteamento_id": lid}, {"_id": 0})
+    if not lot:
+        raise HTTPException(404, "Lote não encontrado")
+    return l, lot
+
+
+@router.post("/calc")
+async def calc(body: CalcIn, user=Depends(require("orcamento.criar"))):
+    l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id)
+    return calcular(l["motor"], lot, l["regras"], body.params)
+
+
+class Cenario(BaseModel):
+    nome: str = ""
+    params: dict = {}
+    plano_id: Optional[str] = None
+
+
+class OrcIn(BaseModel):
+    cliente_id: str
+    loteamento_id: str
+    lote_id: str
+    cenarios: list[Cenario]
+
+
+def _lote_ok_for(lot, user):
+    if lot["status"] == "disponivel":
+        return True
+    r = lot.get("reserva_corretor_id")
+    return lot["status"] == "reservado" and r == user["id"]
+
+
+@router.post("/orcamentos")
+async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar"))):
+    l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id)
+    if not _lote_ok_for(lot, user):
+        raise HTTPException(400, "Lote não está disponível nem reservado por você")
+    cli = await db.people.find_one({"id": body.cliente_id, **(await _pessoa_scope(user))}, {"_id": 0, "nome": 1, "data_nascimento": 1})
+    if not cli:
+        raise HTTPException(400, "Cliente não encontrado")
+    if not body.cenarios or len(body.cenarios) > 3:
+        raise HTTPException(400, "Informe de 1 a 3 cenários")
+    cen = []
+    pend = False
+    for c in body.cenarios:
+        params = dict(c.params)
+        params.setdefault("cliente_nascimento", cli.get("data_nascimento"))
+        res = calcular(l["motor"], lot, l["regras"], params)
+        if res["erros"]:
+            raise HTTPException(400, f"{c.nome or 'Cenário'}: " + " ".join(res["erros"]))
+        pend = pend or (res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE"))
+        cen.append({"nome": c.nome, "params": params, "plano_id": c.plano_id, "resultado": res})
+    validade = now() + timedelta(days=int(l["regras"].get("validade_orcamento_dias", 7)))
+    doc = {"id": new_id(), "numero": await db.orcamentos.count_documents({}) + 1, "cliente_id": body.cliente_id, "cliente_nome": cli["nome"],
+           "corretor_id": user["id"], "corretor_name": user["name"], "loteamento_id": l["id"], "loteamento_nome": l["nome"],
+           "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "organizacao": l["organizacao"],
+           "tabela_id": lot.get("tabela_id"), "cenarios": cen, "status": "aguardando_desconto" if pend else "valido",
+           "validade": iso(validade), "created_at": iso()}
+    await db.orcamentos.insert_one(dict(doc))
+    await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": f"Orçamento #{doc['numero']} — {l['nome']} {l['organizacao']} {lot['quadra']} Lote {lot['lote']}", "usuario": user["name"]}}})
+    await audit(user, "orcamento.criado", "orcamento", doc["id"], {"desconto_acima_limite": pend})
+    if pend:
+        await notify("aprovacao.desconto", "Aprovação de desconto", f"{user['name']} solicitou desconto acima do limite no orçamento #{doc['numero']}", user["id"], link="/orcamentos")
+    return {"id": doc["id"], "status": doc["status"]}
+
+
+async def _orc_scope(user):
+    ids = await visible_owner_ids(user)
+    return {} if ids is None else {"corretor_id": {"$in": ids}}
+
+
+@router.get("/orcamentos")
+async def list_orc(user=Depends(require("orcamento.criar"))):
+    items = await db.orcamentos.find(await _orc_scope(user), {"_id": 0, "cenarios.resultado.memoria": 0}).sort("created_at", -1).to_list(1000)
+    cur = {l["id"]: l.get("tabela_id") for l in await db.lots.find({"id": {"$in": [i["lote_id"] for i in items]}}, {"_id": 0, "id": 1, "tabela_id": 1}).to_list(5000)}
+    for i in items:
+        i["tabela_mudou"] = cur.get(i["lote_id"]) != i.get("tabela_id")
+        i["vencido"] = i["validade"] < iso()
+    return items
+
+
+@router.get("/orcamentos/{oid}")
+async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
+    o = await db.orcamentos.find_one({"id": oid, **(await _orc_scope(user))}, {"_id": 0})
+    if not o:
+        raise HTTPException(404, "Orçamento não encontrado")
+    lot = await db.lots.find_one({"id": o["lote_id"]}, {"_id": 0, "tabela_id": 1})
+    o["tabela_mudou"] = (lot or {}).get("tabela_id") != o.get("tabela_id")
+    return o
+
+
+class DecisaoIn(BaseModel):
+    aprovar: bool
+    motivo: str = ""
+
+
+@router.post("/orcamentos/{oid}/desconto")
+async def decidir_desconto(oid: str, body: DecisaoIn, user=Depends(require("desconto.aprovar"))):
+    o = await db.orcamentos.find_one({"id": oid, "status": "aguardando_desconto", **(await _orc_scope(user))}, {"_id": 0})
+    if not o:
+        raise HTTPException(404, "Solicitação não encontrada")
+    st = "valido" if body.aprovar else "desconto_recusado"
+    await db.orcamentos.update_one({"id": oid}, {"$set": {"status": st, "desconto_decisao": {"por": user["name"], "em": iso(), "motivo": body.motivo}}})
+    await audit(user, "desconto." + ("aprovado" if body.aprovar else "recusado"), "orcamento", oid, {"motivo": body.motivo})
+    await notify("aprovacao.desconto", "Desconto " + ("aprovado" if body.aprovar else "recusado"), f"Orçamento #{o['numero']}: desconto {'aprovado' if body.aprovar else 'recusado'} por {user['name']}", extra_users=[o["corretor_id"]], link="/orcamentos")
+    return {"ok": True}
+
+
+def _orc_pdf(o, company):
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36)
+    ss = getSampleStyleSheet()
+    green = colors.HexColor("#0D5C3A")
+    h = ParagraphStyle("h", parent=ss["Title"], textColor=green, fontSize=16, alignment=0)
+    small = ParagraphStyle("s", parent=ss["Normal"], fontSize=8, textColor=colors.HexColor("#475569"))
+    n = ss["Normal"]
+    el = [Paragraph(f"{company.get('nome_fantasia') or 'LUH IMÓVEIS'} — Orçamento nº {o['numero']}", h),
+          Paragraph(f"{o['loteamento_nome']} · {o['organizacao']} {o['quadra']} · Lote {o['lote']} · Área {str(o.get('area') or '-').replace('.', ',')} m²", n),
+          Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {o['corretor_name']} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", n),
+          Spacer(1, 10)]
+    ts = TableStyle([("BACKGROUND", (0, 0), (-1, 0), green), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("FONTSIZE", (0, 0), (-1, -1), 8),
+                     ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP")])
+    for c in o["cenarios"]:
+        r = c["resultado"]
+        el.append(Paragraph(f"<b>{c['nome'] or 'Cenário'}</b> — Valor: {brl(r['valor_final'])} · Entrada: {brl(r['entrada']['total'])} · Saldo: {brl(r['saldo'])} · Correção: {r.get('indice', '')}", n))
+        rows = [["Entrada — parte", "Valor", "Parcelas"]]
+        for p in r["entrada"]["partes"]:
+            rows.append([p["nome"], brl(p["valor"]), "; ".join(f"{x['n']}ª {brl(x['valor'])} {x['vencimento']} ({x['tipo']})" for x in p["parcelas"])[:180]])
+        t = Table(rows, colWidths=[140, 80, 300]); t.setStyle(ts); el += [Spacer(1, 4), t, Spacer(1, 6)]
+        rows = [["Plano", "Séries", "Total"]]
+        for p in r["planos"]:
+            mark = " ★" if p["id"] == c.get("plano_id") else ""
+            rows.append([p["nome"] + mark, " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({s['descricao']})" for s in p["series"]), brl(p["total"])])
+        t = Table(rows, colWidths=[130, 310, 80]); t.setStyle(ts); el += [t, Spacer(1, 6)]
+        el.append(Paragraph("<b>Memória de cálculo</b>", small))
+        for m in r["memoria"]:
+            el.append(Paragraph(m, small))
+        el.append(Spacer(1, 12))
+    el.append(Paragraph("Valores sujeitos à disponibilidade do lote e à tabela vigente. Projeções de correção são apenas informativas.", small))
+    doc.build(el)
+    return buf.getvalue()
+
+
+@router.get("/orcamentos/{oid}/pdf")
+async def orc_pdf(oid: str, user=Depends(require("orcamento.criar"))):
+    o = await get_orc(oid, user)
+    company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    pdf = await asyncio.to_thread(_orc_pdf, o, company)
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="orcamento_{o["numero"]}.pdf"'})
+
+
+# ---------------- RESERVAS ----------------
+class ReservaIn(BaseModel):
+    lote_id: str
+    cliente_id: str
+    observacao: str = ""
+
+
+async def _limite(user, l):
+    g = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
+    lim = int(l["regras"].get("limite_reservas") or 0) or int(g.get("limite_reservas_geral") or 3)
+    q = {"corretor_id": user["id"], "status": {"$in": ["ativa", "pendente"]}, "tipo": {"$in": ["simples", "extra"]}}
+    if l["regras"].get("limite_reservas"):
+        q["loteamento_id"] = l["id"]
+    return lim, await db.reservas.count_documents(q)
+
+
+def _hist(acao, user, extra=""):
+    return {"data": iso(), "acao": acao, "usuario": user["name"] if user else "Sistema", "obs": extra}
+
+
+@router.post("/reservas")
+async def reservar(body: ReservaIn, user=Depends(require("reserva.criar"))):
+    lot = await db.lots.find_one({"id": body.lote_id}, {"_id": 0})
+    if not lot:
+        raise HTTPException(404, "Lote não encontrado")
+    if lot["status"] != "disponivel":
+        raise HTTPException(400, "Lote não está disponível")
+    l = await get_lot(lot["loteamento_id"])
+    cli = await db.people.find_one({"id": body.cliente_id, **(await _pessoa_scope(user))}, {"_id": 0, "nome": 1})
+    if not cli:
+        raise HTTPException(400, "Cliente não encontrado")
+    lim, ativas = await _limite(user, l)
+    extra = ativas >= lim
+    r = {"id": new_id(), "lote_id": lot["id"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "quadra": lot["quadra"], "lote": lot["lote"],
+         "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": user["id"], "corretor_name": user["name"],
+         "cliente_id": body.cliente_id, "cliente_nome": cli["nome"], "observacao": body.observacao, "created_at": iso(), "aviso_enviado": False}
+    if extra:
+        r.update(tipo="extra", status="pendente", response_deadline=iso(now() + timedelta(hours=int(l["regras"].get("prazo_resposta_extra_h", 12)))),
+                 historico=[_hist("solicitada (reserva extra)", user, f"limite {lim} atingido")])
+    else:
+        r.update(tipo="simples", status="ativa", expires_at=iso(now() + timedelta(hours=int(l["regras"].get("prazo_reserva_h", 48)))),
+                 historico=[_hist("reservado", user)])
+    res = await db.lots.update_one({"id": lot["id"], "status": "disponivel"}, {"$set": {"status": "reservado", "reserva_id": r["id"], "reserva_tipo": r["tipo"], "reserva_corretor_id": user["id"]}})
+    if not res.modified_count:
+        raise HTTPException(409, "Lote acabou de ser reservado por outro corretor")
+    await db.reservas.insert_one(dict(r))
+    await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "reserva", "descricao": f"Reserva {r['tipo']} — {l['nome']} {lot['quadra']}/{lot['lote']}", "usuario": user["name"]}}})
+    await audit(user, f"reserva.{r['tipo']}", "reserva", r["id"], {"lote": f"{lot['quadra']}/{lot['lote']}", "loteamento": l["nome"]})
+    if extra:
+        await notify("aprovacao.reserva_extra", "Reserva extra aguardando aprovação", f"{user['name']} solicitou reserva extra do lote {lot['quadra']}/{lot['lote']} ({l['nome']})", user["id"], link="/reservas")
+    else:
+        await notify("lote.reservado", "Lote reservado", f"{user['name']} reservou {l['organizacao']} {lot['quadra']} Lote {lot['lote']} ({l['nome']})", user["id"], link="/reservas")
+    return {"id": r["id"], "tipo": r["tipo"], "status": r["status"]}
+
+
+async def _res_scope(user):
+    ids = await visible_owner_ids(user)
+    return {} if ids is None else {"corretor_id": {"$in": ids}}
+
+
+@router.get("/reservas")
+async def list_reservas(status: Optional[str] = None, user=Depends(get_current_user)):
+    q = await _res_scope(user)
+    if status:
+        q["status"] = {"$in": status.split(",")}
+    return await db.reservas.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
+
+
+async def _get_res(rid, user, statuses):
+    r = await db.reservas.find_one({"id": rid, "status": {"$in": statuses}, **(await _res_scope(user))}, {"_id": 0})
+    if not r:
+        raise HTTPException(404, "Reserva não encontrada ou em status inválido")
+    return r
+
+
+async def _liberar(r):
+    await db.lots.update_one({"id": r["lote_id"], "reserva_id": r["id"]}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None}})
+
+
+@router.post("/reservas/{rid}/decidir")
+async def decidir_extra(rid: str, body: DecisaoIn, user=Depends(require("reserva.aprovar"))):
+    r = await _get_res(rid, user, ["pendente"])
+    l = await get_lot(r["loteamento_id"])
+    if body.aprovar:
+        exp = iso(now() + timedelta(hours=int(l["regras"].get("prazo_reserva_h", 48))))
+        await db.reservas.update_one({"id": rid}, {"$set": {"status": "ativa", "expires_at": exp, "approved_by": user["name"], "approved_at": iso()},
+                                                  "$push": {"historico": _hist("aprovada", user, body.motivo)}})
+    else:
+        await db.reservas.update_one({"id": rid}, {"$set": {"status": "recusada"}, "$push": {"historico": _hist("recusada", user, body.motivo)}})
+        await _liberar(r)
+    await audit(user, "reserva_extra." + ("aprovada" if body.aprovar else "recusada"), "reserva", rid, {"motivo": body.motivo})
+    await notify("aprovacao.reserva_extra", "Reserva extra " + ("aprovada" if body.aprovar else "recusada"), f"Lote {r['quadra']}/{r['lote']} ({r['loteamento_nome']})", extra_users=[r["corretor_id"]], link="/reservas")
+    return {"ok": True}
+
+
+class ProrrogaIn(BaseModel):
+    horas: int
+
+
+@router.post("/reservas/{rid}/prorrogar")
+async def prorrogar(rid: str, body: ProrrogaIn, user=Depends(require("reserva.prorrogar"))):
+    r = await _get_res(rid, user, ["ativa"])
+    if r["tipo"] == "contrato":
+        raise HTTPException(400, "Reserva por contrato não tem vencimento")
+    if not 1 <= body.horas <= 720:
+        raise HTTPException(400, "Informe de 1 a 720 horas")
+    base = max(parse_iso(r["expires_at"]), now())
+    exp = iso(base + timedelta(hours=body.horas))
+    await db.reservas.update_one({"id": rid}, {"$set": {"expires_at": exp, "aviso_enviado": False}, "$push": {"historico": _hist(f"prorrogada +{body.horas}h", user)}})
+    await audit(user, "reserva.prorrogada", "reserva", rid, {"horas": body.horas})
+    return {"expires_at": exp}
+
+
+def parse_iso(s):
+    from datetime import datetime
+    return datetime.fromisoformat(s)
+
+
+class MotivoIn(BaseModel):
+    motivo: str = ""
+
+
+@router.post("/reservas/{rid}/cancelar")
+async def cancelar(rid: str, body: MotivoIn, user=Depends(get_current_user)):
+    r = await _get_res(rid, user, ["ativa", "pendente"])
+    gestor = "lote.status" in user["permissions"]
+    if r["tipo"] == "contrato" and not gestor:
+        raise HTTPException(403, "Somente o gerente cancela reserva por contrato")
+    if r["corretor_id"] != user["id"] and not gestor:
+        raise HTTPException(403, "Somente o próprio corretor ou o gerente podem cancelar")
+    if r["tipo"] == "contrato" and not body.motivo.strip():
+        raise HTTPException(400, "Informe o motivo do cancelamento")
+    await db.reservas.update_one({"id": rid}, {"$set": {"status": "cancelada", "motivo_cancelamento": body.motivo}, "$push": {"historico": _hist("cancelada", user, body.motivo)}})
+    await _liberar(r)
+    await audit(user, "reserva.cancelada", "reserva", rid, {"motivo": body.motivo})
+    return {"ok": True}
+
+
+@router.post("/reservas/{rid}/contrato")
+async def por_contrato(rid: str, user=Depends(get_current_user)):
+    r = await _get_res(rid, user, ["ativa"])
+    if r["corretor_id"] != user["id"] and "lote.status" not in user["permissions"]:
+        raise HTTPException(403, "Sem permissão")
+    await db.reservas.update_one({"id": rid}, {"$set": {"tipo": "contrato", "expires_at": None}, "$push": {"historico": _hist("contrato emitido", user)}})
+    await db.lots.update_one({"id": r["lote_id"]}, {"$set": {"reserva_tipo": "contrato"}})
+    await audit(user, "reserva.contrato", "reserva", rid)
+    await notify("contrato.emitido", "Contrato emitido", f"{user['name']} emitiu contrato do lote {r['quadra']}/{r['lote']} ({r['loteamento_nome']})", r["corretor_id"], link="/reservas")
+    return {"ok": True}
+
+
+@router.post("/reservas/{rid}/vender")
+async def vender(rid: str, user=Depends(require("lote.status"))):
+    r = await _get_res(rid, user, ["ativa"])
+    await db.reservas.update_one({"id": rid}, {"$set": {"status": "vendida", "sold_at": iso(), "sold_by": user["name"]}, "$push": {"historico": _hist("vendido", user)}})
+    await db.lots.update_one({"id": r["lote_id"]}, {"$set": {"status": "vendido"}})
+    await audit(user, "lote.vendido", "reserva", rid, {"lote": f"{r['quadra']}/{r['lote']}"})
+    await notify("lote.vendido", "Lote vendido", f"{r['organizacao']} {r['quadra']} Lote {r['lote']} ({r['loteamento_nome']}) — {r['corretor_name']}", r["corretor_id"], extra_users=[r["corretor_id"]], link="/reservas")
+    return {"ok": True}
+
+
+async def reservas_job():
+    while True:
+        try:
+            agora = iso()
+            for r in await db.reservas.find({"status": "ativa", "tipo": {"$ne": "contrato"}, "expires_at": {"$lte": agora}}, {"_id": 0}).to_list(500):
+                await db.reservas.update_one({"id": r["id"]}, {"$set": {"status": "expirada"}, "$push": {"historico": _hist("expirada", None)}})
+                await _liberar(r)
+                await audit(None, "reserva.expirada", "reserva", r["id"])
+                await notify("reserva.expirada", "Reserva expirada", f"Lote {r['quadra']}/{r['lote']} ({r['loteamento_nome']}) voltou a Disponível", extra_users=[r["corretor_id"]], link="/espelho")
+            for r in await db.reservas.find({"status": "pendente", "response_deadline": {"$lte": agora}}, {"_id": 0}).to_list(500):
+                await db.reservas.update_one({"id": r["id"]}, {"$set": {"status": "expirada"}, "$push": {"historico": _hist("solicitação sem resposta no prazo", None)}})
+                await _liberar(r)
+                await notify("reserva.expirada", "Solicitação de reserva extra expirou", f"Lote {r['quadra']}/{r['lote']} liberado", extra_users=[r["corretor_id"]])
+            for r in await db.reservas.find({"status": "ativa", "tipo": {"$ne": "contrato"}, "aviso_enviado": False}, {"_id": 0}).to_list(2000):
+                l = await db.loteamentos.find_one({"id": r["loteamento_id"]}, {"_id": 0, "regras": 1})
+                h = int((l or {}).get("regras", {}).get("aviso_vencimento_h", 6))
+                if r.get("expires_at") and r["expires_at"] <= iso(now() + timedelta(hours=h)):
+                    await db.reservas.update_one({"id": r["id"]}, {"$set": {"aviso_enviado": True}})
+                    await notify("reserva.vencendo", "Reserva vencendo", f"Reserva do lote {r['quadra']}/{r['lote']} ({r['loteamento_nome']}) vence em até {h}h", extra_users=[r["corretor_id"]], link="/reservas")
+        except Exception as e:
+            logger.error(f"reservas_job: {e}")
+        await asyncio.sleep(60)

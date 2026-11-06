@@ -1,0 +1,68 @@
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
+import { Plus, X } from "lucide-react";
+
+const LABELS = {
+  prazo_reserva_h: "Prazo da reserva simples (horas)", limite_reservas: "Limite de reservas por corretor neste loteamento (0 = geral)",
+  limite_desconto_corretor_pct: "Limite de desconto do corretor (%)", validade_orcamento_dias: "Validade do orçamento (dias)",
+  prazo_resposta_extra_h: "Prazo de resposta da reserva extra (horas)", aviso_vencimento_h: "Avisar vencimento com antecedência (horas)",
+  loteadora_sigla: "Sigla da loteadora", desconto_campanha_nome: "Campanha (nome)", desconto_campanha_valor: "Desconto da campanha (R$)",
+  desconto_campanha_validade: "Validade da campanha (aaaa-mm-dd)", entrada_min_pct: "Entrada mínima (%)", entrada_padrao_pct: "Entrada padrão da tabela (%)",
+  atalhos_entrada: "Atalhos de entrada (%)", taxa_mensal_pct: "Taxa mensal (%)", planos: "Planos (parcelas)", anual_qtd: "Qtd. anuais",
+  anual_mensal_qtd: "Qtd. mensais (plano anual)", anual_pct: "Anual (% do valor promocional)", intermediacao_pct: "Intermediação (% do valor)",
+  div_corretor_pct: "Corretor (% do valor)", div_imobiliaria_pct: "Imobiliária (% do valor)", div_gerente_pct: "Gerente (% do valor)",
+  max_parc_loteadora: "Máx. parcelas entrada loteadora", max_parc_intermediacao: "Máx. parcelas intermediação", indice: "Índice de correção",
+  periodicidade_correcao: "Periodicidade da correção", projecao_indice_pct: "Projeção do índice (% a.a., informativo)",
+  gestora_nome: "Empresa de gestão", desconto_prevenda_pct: "Desconto de pré-venda (%)", desconto_campanha_pct: "Desconto de campanha (%)",
+  entrada_pct: "Entrada (%)", div_ideal_pct: "Parte da gestora na intermediação (%)", luh_corretor_pct: "Corretor na parte da LUH (%) — restante gerente",
+  planos_sem_juros: "Planos sem juros (parcelas)", planos_price: "Planos Price (parcelas)", baloes_qtd: "Qtd. balões anuais", baloes_mensais_qtd: "Qtd. mensais (plano balões)",
+  baloes_pct_saldo: "Parcela do saldo paga em balões (%)", ato_min_pct: "Ato mínimo Urba (%)", comissao_pct: "Comissão imobiliária (%)",
+  faixas_desconto: "Faixas de desconto por entrada", taxas_prazo: "Taxas por prazo", taxa_plano_facil_pct: "Taxa Plano Fácil (%)", plano_facil_ativo: "Plano Fácil ativo",
+  pf_qtd: "Plano Fácil — qtd. parcelas", pf_valor: "Plano Fácil — valor (R$)", prazo_max: "Prazo máximo (meses)", prazos_exibir: "Prazos exibidos",
+  acrescimo_entrada_parcelada_pct: "Acréscimo entrada parcelada (% tabela)", max_faixas_entrada: "Máx. faixas de parcelas de entrada", inter_taxa_pct: "Taxa intermediárias (% a.m.)",
+  inter_max_pct: "Intermediárias — total máx. (% valor)", inter_max_mult: "Intermediária — máx. × parcela", idade_max: "Idade máxima ao fim (anos)",
+};
+
+function ObjList({ value, onChange, k }) {
+  const fields = Object.keys(value[0] || { a: 0 });
+  return (
+    <div className="space-y-2">
+      {value.map((row, i) => (
+        <div key={i} className="flex items-center gap-2">
+          {fields.map((f) => (
+            <label key={f} className="flex items-center gap-1 text-xs text-muted-foreground">{f}
+              <Input className="h-8 w-24" type="number" step="any" value={row[f]} data-testid={`rule-${k}-${i}-${f}`}
+                onChange={(e) => onChange(value.map((r, j) => (j === i ? { ...r, [f]: Number(e.target.value) } : r)))} />
+            </label>
+          ))}
+          <button onClick={() => onChange(value.filter((_, j) => j !== i))}><X className="h-4 w-4 text-muted-foreground" /></button>
+        </div>
+      ))}
+      <Button size="sm" variant="outline" onClick={() => onChange([...value, Object.fromEntries(fields.map((f) => [f, 0]))])}><Plus className="h-3 w-3" /></Button>
+    </div>
+  );
+}
+
+export default function RuleEditor({ regras, onChange }) {
+  const set = (k, v) => onChange({ ...regras, [k]: v });
+  return (
+    <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+      {Object.entries(regras).filter(([k]) => k !== "cri_operacoes").map(([k, v]) => {
+        const label = LABELS[k] || k;
+        let input;
+        if (typeof v === "boolean") input = <Switch checked={v} onCheckedChange={(x) => set(k, x)} data-testid={`rule-${k}`} />;
+        else if (Array.isArray(v) && typeof v[0] === "object") input = <ObjList value={v} onChange={(x) => set(k, x)} k={k} />;
+        else if (Array.isArray(v)) input = <Input value={v.join(", ")} data-testid={`rule-${k}`} onChange={(e) => set(k, e.target.value.split(",").map((s) => s.trim()).filter(Boolean).map(Number).filter((n) => !isNaN(n)))} />;
+        else if (typeof v === "number") input = <Input type="number" step="any" value={v} data-testid={`rule-${k}`} onChange={(e) => set(k, e.target.value === "" ? 0 : Number(e.target.value))} />;
+        else input = <Input value={v ?? ""} data-testid={`rule-${k}`} onChange={(e) => set(k, e.target.value)} />;
+        return (
+          <div key={k} className={Array.isArray(v) && typeof v[0] === "object" ? "md:col-span-2" : ""}>
+            <p className="mb-1 text-xs font-semibold text-muted-foreground">{label}</p>
+            {input}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

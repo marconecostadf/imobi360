@@ -1,0 +1,72 @@
+import os
+from core import db, hash_password, new_id, iso, DEFAULT_ROLE_PERMS, logger
+from calc import DEFAULT_RULES, COMMON_RULES
+
+MSG_PADRAO = ("Olá, {cliente}! Aqui é {corretor}, da LUH IMÓVEIS. Conheça o {loteamento}: lotes a partir de {a_partir_de}, "
+              "com entrada a partir de {entrada_minima} e parcelas a partir de {parcela_minima}. "
+              "Veja fotos, mapa e condições: {link} — Fale comigo: {telefone_corretor}")
+
+
+def _lot(nome, motor, org, extra_rules=None, parent_id=None, **kw):
+    regras = dict(COMMON_RULES)
+    regras.update(DEFAULT_RULES.get(motor, {}))
+    regras.update(extra_rules or {})
+    doc = {"id": new_id(), "nome": nome, "parent_id": parent_id, "motor": motor, "organizacao": org,
+           "cidade": "Valparaíso de Goiás", "uf": "GO", "status": "ativo", "regras": regras,
+           "mensagem_card": MSG_PADRAO, "descricao": "", "descricao_curta": "", "diferenciais": "", "infraestrutura": "",
+           "loteadora": "", "coligada": "", "proprietaria": "", "endereco": "", "lat": None, "lng": None,
+           "area_total": "", "qtd_quadras": "", "qtd_lotes": "", "registro": "", "previsao_entrega": "",
+           "contatos": "", "arquivos": [], "foto_principal_id": None, "created_at": iso()}
+    doc.update(kw)
+    return doc
+
+
+async def seed():
+    email = os.environ["ADMIN_EMAIL"].lower()
+    if not await db.users.find_one({"email": email}):
+        await db.users.insert_one({
+            "id": new_id(), "email": email, "password_hash": hash_password(os.environ["ADMIN_PASSWORD"]),
+            "name": "Administrador LUH", "role": "ADMIN", "active": True, "must_change_password": False,
+            "cpf": "", "creci": "", "phone": "", "birth_date": "", "region": "", "superior_id": None,
+            "photo_id": None, "created_at": iso()})
+        logger.info("Admin criado")
+    defaults = {
+        "permissions": {"roles": DEFAULT_ROLE_PERMS},
+        "regions": {"items": ["Valparaíso de Goiás", "Cidade Ocidental", "Luziânia", "Novo Gama", "Brasília/DF"]},
+        "company": {"razao_social": "LUH IMÓVEIS", "nome_fantasia": "LUH IMÓVEIS", "cnpj": "", "creci": "", "email": "",
+                    "telefone": "", "endereco": "", "foro": "Valparaíso de Goiás/GO", "logo_id": None},
+        "general": {"limite_reservas_geral": 3, "imovel_requer_aprovacao": True},
+        "ai": {"anthropic_key": "", "model": "claude-sonnet-5-5"},
+    }
+    for k, v in defaults.items():
+        if not await db.settings.find_one({"id": k}):
+            await db.settings.insert_one({"id": k, **v})
+    if await db.loteamentos.count_documents({}) == 0:
+        docs = [
+            _lot("Residencial Horizontal Botânico", "botanico", "Quadra", loteadora="GRUPOCAP / Brasal Incorporações",
+                 proprietaria="GRUPOCAP", descricao_curta="Loteamento horizontal em Valparaíso de Goiás."),
+            _lot("Condomínio Unique Club Residence One", "unique", "Conjunto", loteadora="URBA", proprietaria="URBA",
+                 descricao_curta="Condomínio fechado com lazer completo."),
+            _lot("Vale do Sol", "padrao", "Quadra", descricao_curta="Regras e tabela a definir."),
+        ]
+        rv = _lot("Reserva do Vale", "reserva_vale", "Quadra", descricao_curta="Complexo Reserva do Vale.")
+        docs.append(rv)
+        docs += [
+            _lot("Mirante do Vale", "reserva_vale", "Quadra", parent_id=rv["id"],
+                 proprietaria="MIRANTE DO VALE EMPREENDIMENTOS IMOBILIÁRIOS SPE LTDA"),
+            _lot("Brisas do Vale", "reserva_vale", "Quadra", parent_id=rv["id"],
+                 proprietaria="GRAN PACAEMBU ADMINISTRAÇÃO LTDA"),
+            _lot("Vista do Vale", "reserva_vale", "Quadra", {"desconto_prevenda_pct": 10}, parent_id=rv["id"],
+                 proprietaria="GRAN PACAEMBU ADMINISTRAÇÃO LTDA", descricao_curta="Pré-lançamento com 10% de desconto."),
+        ]
+        await db.loteamentos.insert_many(docs)
+        logger.info("Loteamentos iniciais criados")
+    await db.users.create_index("email", unique=True)
+    await db.users.create_index("id", unique=True)
+    await db.people.create_index("id", unique=True)
+    await db.people.create_index("doc_numero")
+    await db.lots.create_index([("loteamento_id", 1), ("quadra", 1), ("lote", 1)])
+    await db.reservas.create_index([("status", 1), ("expires_at", 1)])
+    await db.notifications.create_index([("user_id", 1), ("created_at", -1)])
+    await db.login_attempts.create_index("identifier")
+    await db.password_tokens.create_index("token")

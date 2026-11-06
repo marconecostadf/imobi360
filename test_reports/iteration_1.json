@@ -1,0 +1,52 @@
+{
+  "summary": "First full test of Central de Vendas LUH (Phases 1-3). Backend: 31/31 pytest pass (/app/backend/tests/test_central_vendas.py, run with -n 0 because tests share state). Covered: auth (login, wrong password, lockout after 5 fails -> 429, forced password change, inactive user -> 403), users (GERENTE/CORRETOR with superior, duplicate CPF/email/invalid CPF rejected, temp password returned), permissions matrix save + 403 for corretor, people (Casado(a) requires spouse, duplicate CPF rejected, corretor sees only own clients, gerente sees subordinate's), loteamentos initial structure, regras save (403 for corretor), planilha modelo, xlsx import -> preview diff -> publish (admin only; gerente 403), reimport with a lot removed -> indisponivel + changed values, import on parent Reserva do Vale blocked, Unique engine BOTH mandatory cases exact (8999.70 / 14999.50 / 23999.20 / 275990.80 / 180x2511.65; 189351 / 9467.55 / 21039 / 2x525.98 / 24x1299 / 1531.35), orçamento with 2 scenarios + PDF (%PDF) + max 3 scenarios + desconto above limit -> aguardando_desconto -> gerente approves -> valido, reservas (simple, limit -> extra pendente, approve/refuse, prorrogar, cancel releases lot, contrato blocks corretor cancel, corretor can't vender, gerente vende -> vendido), notifications/activities/audit. Frontend (Playwright, desktop + one mobile check): admin login/wrong-password error, all admin nav pages, permissions save toast, notification bell, user create via dialog with superior + temp-password dialog + duplicate email toast, corretor forced password change -> dashboard, corretor/gerente menus hide Usuários/Configurações/Tabelas, client form (spouse error toast, CEP 01001-000 autofill, save), espelho (grouping, counters, status filter, Brisas 'Sem lotes disponíveis', reserve -> 'vence em 48h', 2nd -> 'aguardando gerente', Emitir proposta -> 'contrato emitido'), orçamento live recalc (entrada %/R$, desconto %, 3 scenarios, comparison, save -> aguardando aprovação, PDF button), gerente Reservas (aprovar, prorrogar, marcar vendido, cancelar) and discount approval, Atividades feed, Tabelas UI (modelo download, upload preview diff, publish). Found 1 real frontend bug (espelho race condition) and several minor/code-review items.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/files/{fid}", "issue": "No ownership/visibility check: any logged-in user who has a file id can download any file (client documents such as RG/CPF, income proof). Scope it to the person/loteamento the user can see."},
+      {"endpoint": "POST /api/reservas, POST /api/orcamentos", "issue": "cliente_id is looked up without visible_owner_ids scope, so a corretor can reserve or quote for another corretor's client if they know the id."},
+      {"endpoint": "POST /api/auth/login", "issue": "Lockout counter is never reset after the lock expires. Once a user has 5 failures, every later single wrong attempt locks the account again for 15 min (count goes 6, 7...). A success does reset it. No httpOnly cookie is set (the token is a Bearer token kept on the client), and CORS is '*' with allow_credentials=true (the response echoes 'access-control-allow-origin: *')."},
+      {"endpoint": "POST /api/tabelas/{tid}/publicar", "issue": "Publishing overwrites valor_final of lots that are already vendido/reservado (the preview showed sold lots 01/01 and 01/02 changing price). Confirm with the business rules whether sold or reserved lots should keep their price."},
+      {"endpoint": "GET /api/users/options", "issue": "Returns every user (name/role/superior) to any authenticated role, including SDR. Low risk."},
+      {"endpoint": "POST /api/calc (Unique plano_facil)", "issue": "Spec mismatch to confirm: with entrada_parcelas=2 the engine gives 154 Price installments (180-2-24), but the spec text says 156. The installment value 1531.35 matches the spec."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Espelho.jsx load()", "issue": "Race condition: when the page opens it auto-selects the first loteamento and fires GET /lots. If the user switches loteamento before that response arrives, the late response overwrites the list. The select then shows TEST_Loteamento but the cards are Unique's lots (reproduced 1 of 3 attempts). Actions in the sheet would then use ids from the wrong loteamento (orçar link with mismatched l/lote, reserving the wrong lot). Fix: ignore stale responses (an 'active' flag in the useEffect cleanup, or AbortController keyed by lid). Orcamento.jsx's lots effect has the same pattern.", "selector": "[data-testid=espelho-loteamento-select], [data-testid^=espelho-lot-card-]", "priority": "HIGH"},
+      {"component": "App.js routes", "issue": "No permission guard on routes: a corretor opening /usuarios (or /configuracoes, /tabelas) directly gets the page rendered (usuarios-page present). The backend protects writes, but the UI should redirect or show 'sem permissão'.", "selector": "[data-testid=usuarios-page]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Cliente CEP 72870-000", "issue": "ViaCEP itself returns {erro:true} for 72870000 (generic CEP for Valparaíso de Goiás), so nothing is filled and the toast says 'CEP não encontrado'. 01001-000 works. Consider a fallback (e.g. BrasilAPI CEP v2) or a list of known generic city CEPs so city/UF still fill.", "affected_selectors": ["[data-testid=endereco-cep]", "[data-testid=endereco-cidade]"]}
+    ],
+    "design_issues": [
+      {"screen": "Global header", "issues": ["The sonner toast (top-right) covers the notification bell and user chip for several seconds after every action.", "After a failed login and then a successful one, the old 'E-mail ou senha inválidos' toast stays visible on the dashboard."]},
+      {"screen": "Loteamentos", "issues": ["Cards show only an empty green gradient when there is no main photo. Acceptable for now, but a placeholder image or icon would look better."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_central_vendas.py", "/app/backend/tests/ui_setup_users.py", "/app/backend/tests/ui_cleanup_users.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Fix the Espelho (and Orcamento) lots-loading race condition: ignore stale responses when lid changes",
+    "Add route-level permission guards in App.js (usuarios.gerenciar, config.gerenciar, tabelas.gerenciar)",
+    "Scope GET /api/files/{fid} to what the user is allowed to see",
+    "Scope cliente_id visibility in POST /reservas and POST /orcamentos",
+    "Reset login_attempts count after the lock expires",
+    "Confirm with the spec whether publishing a table should change prices of vendido/reservado lots, and whether Plano Fácil should show 154 or 156 Price installments",
+    "Optional: CEP fallback for generic CEPs like 72870-000; move toasts so they don't cover the header; clear the login error toast after a successful login"
+  ],
+  "critical_code_review_comments": [
+    "Espelho.jsx/Orcamento.jsx: useEffect fetches have no cancellation or stale-response guard",
+    "routes_people.get_file: missing authorization scope (IDOR)",
+    "routes_comercial: reservar/criar_orcamento don't check client ownership",
+    "routes_users.login: lockout counter logic; CORS '*' + credentials in .env",
+    "There are no delete endpoints for users, people, loteamentos or reservas, so test data can only be deactivated, not removed"
+  ],
+  "updated_files": ["/app/backend/tests/test_central_vendas.py", "/app/backend/tests/ui_setup_users.py", "/app/backend/tests/ui_cleanup_users.py"],
+  "success_rate": {"backend": "100% (31/31)", "frontend": "~93% (all flows work; 1 race-condition bug, 1 missing route guard)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (from /app/memory/test_credentials.md). Test users are created per run; all were deactivated at the end.",
+  "seed_data_creation": "Created and left in place (there is no delete API): one TEST_Loteamento (motor botanico, regras.limite_reservas=1) with 3 published table versions plus 1 draft v3 that was later published; 5 lots (01/01 and 01/02 vendido); several TEST_ people, orçamentos, reservas, notifications and audit entries; deactivated TEST_ users (Gerente/Corretor/Inativo/UI*). Permissions matrix was re-saved with its existing values. Seeded loteamentos, Botânico/Unique lots and global settings were NOT changed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run backend tests with: cd /app/backend && REACT_APP_BACKEND_URL=... python -m pytest tests/test_central_vendas.py -n 0 (they share state, so they must run serially). The suite creates its own TEST_ loteamento each run and does not touch Botânico/Unique lots except read-only calc on Unique lots 17 (299990) and 18 (210390). To test the UI, create users with tests/ui_setup_users.py and deactivate them with tests/ui_cleanup_users.py <emails>. Next time, retest the Espelho race fix (open the espelho, switch loteamento immediately, check the cards match the selection) and the route guards.",
+  "rca of the issue": "Espelho race: Espelho.jsx sets lid from the first leaf with a tabela_vigente on mount (setSp) and calls load(), which runs api.get('/lots').then(setLots) with no cleanup. When the user switches loteamento, a second request starts; whichever response arrives last wins. Repro: log in as admin, click Espelho, pick another loteamento in the first ~300 ms, wait 3 s; sometimes the cards belong to the default loteamento. Fix: in useEffect, `let alive = true; api.get(...).then(r => alive && setLots(r.data)); return () => { alive = false; }`."
+}

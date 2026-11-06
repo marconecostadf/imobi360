@@ -1,0 +1,53 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { api, errMsg, maskPhone, fileUrl, maskCPF } from "@/lib/api";
+import { useAuth } from "@/context/Auth";
+import { PageHead, Card, TextField } from "@/components/Kit";
+import { Button } from "@/components/ui/button";
+import { PasswordForm } from "@/pages/FirstAccess";
+
+export default function MeuPerfil() {
+  const { user, refresh, meta } = useAuth();
+  const [phone, setPhone] = useState(maskPhone(user.phone));
+  const save = async () => {
+    try {
+      await api.put("/me/profile", { phone });
+      toast.success("Telefone atualizado");
+      refresh();
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  const photo = async (f) => {
+    const fd = new FormData();
+    fd.append("file", f);
+    try { await api.post("/me/photo", fd); toast.success("Foto atualizada"); refresh(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <div data-testid="perfil-page">
+      <PageHead title="Meu perfil" sub="Você pode alterar seu telefone e sua foto. Demais dados são mantidos pelo administrador." />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="space-y-4">
+          <div className="flex items-center gap-4">
+            {user.photo_id ? <img src={fileUrl(user.photo_id)} alt="" className="h-20 w-20 rounded-full object-cover" /> : <div className="grid h-20 w-20 place-items-center rounded-full bg-primary text-2xl font-bold text-white">{user.name[0]}</div>}
+            <label className="cursor-pointer text-sm font-semibold text-primary hover:underline">
+              Alterar foto
+              <input type="file" accept="image/*" className="hidden" data-testid="perfil-photo-input" onChange={(e) => e.target.files[0] && photo(e.target.files[0])} />
+            </label>
+          </div>
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            {[["Nome", user.name], ["E-mail", user.email], ["CPF", maskCPF(user.cpf)], ["CRECI", user.creci || "-"], ["Perfil", meta?.role_label?.[user.role]], ["Região", user.region || "-"]].map(([k, v]) => (
+              <div key={k}><dt className="text-xs uppercase text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
+            ))}
+          </dl>
+          <div className="flex items-end gap-2">
+            <TextField className="flex-1" label="Telefone / WhatsApp" value={phone} onChange={(v) => setPhone(maskPhone(v))} testid="perfil-phone-input" />
+            <Button onClick={save} data-testid="perfil-save-btn">Salvar</Button>
+          </div>
+        </Card>
+        <Card>
+          <h3 className="mb-4 font-display text-lg font-semibold">Alterar senha</h3>
+          <PasswordForm askCurrent onSubmit={async (p, cur) => { await api.post("/auth/change-password", { current_password: cur, new_password: p }); toast.success("Senha alterada"); }} />
+        </Card>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,130 @@
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { api, errMsg, fileUrl } from "@/lib/api";
+import { useAuth } from "@/context/Auth";
+import { PageHead, Card, TextField } from "@/components/Kit";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+function useSetting(key) {
+  const [v, setV] = useState(null);
+  const load = () => api.get(`/settings/${key}`).then((r) => setV(r.data));
+  useEffect(() => { load(); }, []); // eslint-disable-line
+  const save = async (body) => {
+    try { await api.put(`/settings/${key}`, body || v); toast.success("Configuração salva"); load(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  return [v, setV, save, load];
+}
+
+function Empresa() {
+  const [c, setC, save, load] = useSetting("company");
+  if (!c) return null;
+  const s = (k) => (val) => setC({ ...c, [k]: val });
+  const logo = async (f) => { const fd = new FormData(); fd.append("file", f); await api.post("/settings/company/logo", fd); load(); };
+  return (
+    <Card className="grid gap-4 sm:grid-cols-2">
+      {[["razao_social", "Razão social"], ["nome_fantasia", "Nome fantasia"], ["cnpj", "CNPJ"], ["creci", "CRECI jurídico"], ["email", "E-mail"], ["telefone", "Telefone"], ["endereco", "Endereço"], ["foro", "Foro"]].map(([k, l]) => (
+        <TextField key={k} label={l} value={c[k]} onChange={s(k)} testid={`company-${k}-input`} />
+      ))}
+      <div className="flex items-center gap-4">
+        {c.logo_id && <img src={fileUrl(c.logo_id)} alt="logo" className="h-14 rounded border bg-white p-1" />}
+        <label className="cursor-pointer text-sm font-semibold text-primary hover:underline">Enviar logotipo<input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files[0] && logo(e.target.files[0])} /></label>
+      </div>
+      <div className="sm:col-span-2"><Button onClick={() => save()} data-testid="company-save-btn">Salvar</Button></div>
+    </Card>
+  );
+}
+
+function Permissoes() {
+  const { meta } = useAuth();
+  const [p, setP, save] = useSetting("permissions");
+  if (!p || !meta) return null;
+  const toggle = (role, perm) => {
+    const cur = new Set(p.roles[role] || []);
+    cur.has(perm) ? cur.delete(perm) : cur.add(perm);
+    setP({ roles: { ...p.roles, [role]: [...cur] } });
+  };
+  const roles = meta.roles;
+  return (
+    <Card className="overflow-x-auto p-0">
+      <table className="w-full text-sm" data-testid="perm-matrix">
+        <thead className="bg-secondary/60 text-xs uppercase text-muted-foreground">
+          <tr><th className="px-4 py-3 text-left">Tela / ação</th>{roles.map((r) => <th key={r} className="px-3 py-3">{meta.role_label[r]}</th>)}</tr>
+        </thead>
+        <tbody>
+          {Object.entries(meta.permissions).map(([k, label]) => (
+            <tr key={k} className="border-t">
+              <td className="px-4 py-2.5">{label}<span className="ml-2 font-mono text-[10px] text-muted-foreground">{k}</span></td>
+              {roles.map((r) => (
+                <td key={r} className="px-3 py-2.5 text-center">
+                  <Checkbox checked={(p.roles[r] || []).includes(k)} disabled={r === "ADMIN"} onCheckedChange={() => toggle(r, k)} data-testid={`perm-${r}-${k}`} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="p-4"><Button onClick={() => save()} data-testid="perm-save-btn">Salvar permissões</Button></div>
+    </Card>
+  );
+}
+
+function Geral() {
+  const [g, setG, save] = useSetting("general");
+  const [r, setR, saveR] = useSetting("regions");
+  if (!g || !r) return null;
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card className="space-y-4">
+        <h3 className="font-display font-semibold">Reservas e aprovações</h3>
+        <TextField label="Limite geral de reservas simultâneas por corretor" type="number" value={g.limite_reservas_geral} onChange={(v) => setG({ ...g, limite_reservas_geral: Number(v) })} testid="general-limite-input" />
+        <div className="flex items-center gap-2"><Switch checked={!!g.imovel_requer_aprovacao} onCheckedChange={(v) => setG({ ...g, imovel_requer_aprovacao: v })} /><span className="text-sm">Imóveis de terceiros exigem aprovação do gerente</span></div>
+        <Button onClick={() => save()} data-testid="general-save-btn">Salvar</Button>
+      </Card>
+      <Card className="space-y-4">
+        <h3 className="font-display font-semibold">Regiões de atuação</h3>
+        <textarea className="min-h-40 w-full rounded-md border p-3 text-sm" value={r.items.join("\n")} onChange={(e) => setR({ ...r, items: e.target.value.split("\n") })} data-testid="regions-textarea" />
+        <p className="text-xs text-muted-foreground">Uma região por linha.</p>
+        <Button onClick={() => saveR({ items: r.items.map((x) => x.trim()).filter(Boolean) })} data-testid="regions-save-btn">Salvar regiões</Button>
+      </Card>
+    </div>
+  );
+}
+
+function IA() {
+  const [a, setA, save] = useSetting("ai");
+  if (!a) return null;
+  return (
+    <Card className="max-w-xl space-y-4">
+      <p className="text-sm text-muted-foreground">As funções de IA (leitura de documentos, boletos e tabelas) usam o Claude (Anthropic). {a.usando_chave_universal ? <b className="text-emerald-700">Usando a chave universal Emergent.</b> : <b>Usando a chave própria da Anthropic.</b>}</p>
+      <TextField label="Chave da API Anthropic (opcional)" value={a.anthropic_key} onChange={(v) => setA({ ...a, anthropic_key: v })} placeholder="sk-ant-…" testid="ai-key-input" />
+      <TextField label="Modelo" value={a.model} onChange={(v) => setA({ ...a, model: v })} testid="ai-model-input" />
+      <div className="flex gap-2">
+        <Button onClick={() => save()} data-testid="ai-save-btn">Salvar</Button>
+        {!a.usando_chave_universal && <Button variant="outline" onClick={() => save({ ...a, anthropic_key: "" })}>Voltar à chave universal</Button>}
+      </div>
+    </Card>
+  );
+}
+
+export default function Configuracoes() {
+  return (
+    <div data-testid="config-page">
+      <PageHead title="Configurações" sub="Dados da imobiliária, permissões por perfil, parâmetros gerais e IA." />
+      <Tabs defaultValue="empresa">
+        <TabsList className="mb-4">
+          <TabsTrigger value="empresa" data-testid="tab-empresa">Imobiliária</TabsTrigger>
+          <TabsTrigger value="perm" data-testid="tab-permissoes">Permissões</TabsTrigger>
+          <TabsTrigger value="geral" data-testid="tab-geral">Geral</TabsTrigger>
+          <TabsTrigger value="ia" data-testid="tab-ia">IA</TabsTrigger>
+        </TabsList>
+        <TabsContent value="empresa"><Empresa /></TabsContent>
+        <TabsContent value="perm"><Permissoes /></TabsContent>
+        <TabsContent value="geral"><Geral /></TabsContent>
+        <TabsContent value="ia"><IA /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}

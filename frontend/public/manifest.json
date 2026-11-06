@@ -1,0 +1,10 @@
+{
+  "short_name": "Central LUH",
+  "name": "Central de Vendas - LUH IMÓVEIS",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }],
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#0D5C3A",
+  "background_color": "#F7F7F4",
+  "lang": "pt-BR"
+}

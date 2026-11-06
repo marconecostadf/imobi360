@@ -1,0 +1,223 @@
+import os
+import secrets
+import string
+from datetime import timedelta
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
+from pydantic import BaseModel
+
+from core import (db, now, iso, new_id, hash_password, verify_password, create_token, get_current_user, require,
+                  valid_cpf, only_digits, audit, notify, send_email, email_template, store_file, role_perms,
+                  visible_owner_ids, ROLES)
+
+router = APIRouter()
+
+USER_PUBLIC = {"_id": 0, "password_hash": 0}
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class ChangePwIn(BaseModel):
+    current_password: Optional[str] = None
+    new_password: str
+
+
+class FirstAccessIn(BaseModel):
+    token: str
+    new_password: str
+
+
+class UserIn(BaseModel):
+    name: str
+    cpf: str
+    creci: Optional[str] = ""
+    phone: str
+    email: str
+    birth_date: Optional[str] = ""
+    region: Optional[str] = ""
+    role: str
+    superior_id: Optional[str] = None
+    active: bool = True
+    photo_id: Optional[str] = None
+
+
+def _check_pw(pw):
+    if len(pw) < 8 or not any(c.isdigit() for c in pw) or not any(c.isalpha() for c in pw):
+        raise HTTPException(400, "A senha deve ter ao menos 8 caracteres, com letras e números.")
+
+
+@router.post("/auth/login")
+async def login(body: LoginIn, request: Request):
+    email = body.email.strip().lower()
+    ident = f"login:{email}"
+    att = await db.login_attempts.find_one({"identifier": ident})
+    if att and att.get("count", 0) >= 5:
+        if att.get("locked_until", "") > iso():
+            raise HTTPException(429, "Muitas tentativas. Tente novamente em 15 minutos.")
+        await db.login_attempts.delete_one({"identifier": ident})
+        att = None
+    user = await db.users.find_one({"email": email}, {"_id": 0})
+    if not user or not verify_password(body.password, user.get("password_hash", "")):
+        cnt = (att or {}).get("count", 0) + 1
+        await db.login_attempts.update_one({"identifier": ident}, {"$set": {"count": cnt, "locked_until": iso(now() + timedelta(minutes=15))}}, upsert=True)
+        raise HTTPException(401, "E-mail ou senha inválidos")
+    if not user.get("active", True):
+        raise HTTPException(403, "Usuário inativo. Procure o administrador.")
+    await db.login_attempts.delete_one({"identifier": ident})
+    user.pop("password_hash", None)
+    user["permissions"] = await role_perms(user["role"])
+    return {"token": create_token(user["id"], email), "user": user}
+
+
+@router.get("/auth/me")
+async def me(user=Depends(get_current_user)):
+    return user
+
+
+@router.post("/auth/change-password")
+async def change_password(body: ChangePwIn, user=Depends(get_current_user)):
+    full = await db.users.find_one({"id": user["id"]})
+    if not user.get("must_change_password") and not verify_password(body.current_password or "", full["password_hash"]):
+        raise HTTPException(400, "Senha atual incorreta")
+    if user.get("must_change_password") and body.current_password and not verify_password(body.current_password, full["password_hash"]):
+        raise HTTPException(400, "Senha provisória incorreta")
+    _check_pw(body.new_password)
+    if verify_password(body.new_password, full["password_hash"]):
+        raise HTTPException(400, "A nova senha deve ser diferente da atual")
+    await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_password(body.new_password), "must_change_password": False}})
+    return {"ok": True}
+
+
+@router.post("/auth/first-access")
+async def first_access(body: FirstAccessIn):
+    t = await db.password_tokens.find_one({"token": body.token, "used": False}, {"_id": 0})
+    if not t or t["expires_at"] < iso():
+        raise HTTPException(400, "Link inválido ou expirado. Solicite um novo ao administrador.")
+    _check_pw(body.new_password)
+    await db.users.update_one({"id": t["user_id"]}, {"$set": {"password_hash": hash_password(body.new_password), "must_change_password": False}})
+    await db.password_tokens.update_one({"token": body.token}, {"$set": {"used": True}})
+    return {"ok": True}
+
+
+async def _issue_access(user_id, email, name):
+    temp = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(6)) + "@" + str(secrets.randbelow(90) + 10)
+    await db.users.update_one({"id": user_id}, {"$set": {"password_hash": hash_password(temp), "must_change_password": True}})
+    token = secrets.token_urlsafe(32)
+    await db.password_tokens.insert_one({"token": token, "user_id": user_id, "used": False, "expires_at": iso(now() + timedelta(hours=72))})
+    url = f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/primeiro-acesso?token={token}"
+    html = email_template("Seu acesso à Central de Vendas", [
+        f"Olá, {name.split()[0]}! Seu acesso à Central de Vendas da LUH IMÓVEIS foi criado.",
+        f"Seu login é o seu e-mail: <strong>{email}</strong>.",
+        "Clique no botão abaixo para definir sua senha (link válido por 72 horas). Você também pode entrar com a senha provisória entregue pelo administrador; a troca será exigida no primeiro acesso."],
+        "Definir minha senha", url)
+    ok, _ = await send_email(to=email, subject="Acesso à Central de Vendas - LUH IMÓVEIS", html=html)
+    return temp, ok
+
+
+async def _validate_user(body: UserIn, uid=None):
+    if body.role not in ROLES:
+        raise HTTPException(400, "Perfil inválido")
+    if not valid_cpf(body.cpf):
+        raise HTTPException(400, "CPF inválido")
+    cpf = only_digits(body.cpf)
+    q = {"id": {"$ne": uid}} if uid else {}
+    if await db.users.find_one({**q, "cpf": cpf}):
+        raise HTTPException(400, "CPF já cadastrado para outro usuário")
+    if body.creci and await db.users.find_one({**q, "creci": body.creci.strip().upper()}):
+        raise HTTPException(400, "CRECI já cadastrado para outro usuário")
+    if await db.users.find_one({**q, "email": body.email.strip().lower()}):
+        raise HTTPException(400, "E-mail já cadastrado")
+    if body.superior_id == uid and uid:
+        raise HTTPException(400, "O usuário não pode ser superior de si mesmo")
+    d = body.model_dump()
+    d.update(cpf=cpf, email=body.email.strip().lower(), creci=(body.creci or "").strip().upper(), phone=only_digits(body.phone))
+    return d
+
+
+@router.get("/users")
+async def list_users(user=Depends(get_current_user)):
+    ids = await visible_owner_ids(user)
+    q = {} if ids is None or "usuarios.gerenciar" in user["permissions"] else {"id": {"$in": ids}}
+    return await db.users.find(q, USER_PUBLIC).sort("name", 1).to_list(2000)
+
+
+@router.get("/users/options")
+async def user_options(user=Depends(get_current_user)):
+    return await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1, "active": 1, "superior_id": 1}).sort("name", 1).to_list(2000)
+
+
+@router.post("/users")
+async def create_user(body: UserIn, user=Depends(require("usuarios.gerenciar"))):
+    d = await _validate_user(body)
+    d.update(id=new_id(), created_at=iso(), must_change_password=True, password_hash="")
+    await db.users.insert_one(dict(d))
+    temp, sent = await _issue_access(d["id"], d["email"], d["name"])
+    await audit(user, "usuario.criado", "user", d["id"], {"email": d["email"], "role": d["role"]})
+    return {"id": d["id"], "temp_password": temp, "email_sent": sent}
+
+
+@router.put("/users/{uid}")
+async def update_user(uid: str, body: UserIn, user=Depends(require("usuarios.gerenciar"))):
+    if not await db.users.find_one({"id": uid}):
+        raise HTTPException(404, "Usuário não encontrado")
+    d = await _validate_user(body, uid)
+    await db.users.update_one({"id": uid}, {"$set": d})
+    await audit(user, "usuario.atualizado", "user", uid, {"active": d["active"], "role": d["role"]})
+    return {"ok": True}
+
+
+@router.post("/users/{uid}/reset-access")
+async def reset_access(uid: str, user=Depends(require("usuarios.gerenciar"))):
+    u = await db.users.find_one({"id": uid}, {"_id": 0})
+    if not u:
+        raise HTTPException(404, "Usuário não encontrado")
+    temp, sent = await _issue_access(uid, u["email"], u["name"])
+    await audit(user, "usuario.acesso_reenviado", "user", uid)
+    return {"temp_password": temp, "email_sent": sent}
+
+
+class TransferIn(BaseModel):
+    to_user_id: str
+
+
+@router.post("/users/{uid}/transfer")
+async def transfer(uid: str, body: TransferIn, user=Depends(require("usuarios.transferir"))):
+    if not await db.users.find_one({"id": body.to_user_id, "active": True}):
+        raise HTTPException(400, "Usuário de destino inválido ou inativo")
+    ids = await visible_owner_ids(user)
+    if ids is not None and (uid not in ids or body.to_user_id not in ids):
+        raise HTTPException(403, "Fora da sua equipe")
+    r = await db.people.update_many({"owner_id": uid}, {"$set": {"owner_id": body.to_user_id}})
+    await audit(user, "carteira.transferida", "user", uid, {"para": body.to_user_id, "qtd": r.modified_count})
+    return {"transferidos": r.modified_count}
+
+
+class ProfileIn(BaseModel):
+    phone: str
+
+
+@router.put("/me/profile")
+async def my_profile(body: ProfileIn, user=Depends(get_current_user)):
+    await db.users.update_one({"id": user["id"]}, {"$set": {"phone": only_digits(body.phone)}})
+    return {"ok": True}
+
+
+@router.post("/me/photo")
+async def my_photo(file: UploadFile = File(...), user=Depends(get_current_user)):
+    data = await file.read()
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(400, "Foto deve ter até 5MB")
+    rec = await store_file(data, file.filename, file.content_type, "fotos-usuarios", user["id"])
+    await db.users.update_one({"id": user["id"]}, {"$set": {"photo_id": rec["id"]}})
+    return {"photo_id": rec["id"]}
+
+
+@router.post("/users/{uid}/photo")
+async def user_photo(uid: str, file: UploadFile = File(...), user=Depends(require("usuarios.gerenciar"))):
+    rec = await store_file(await file.read(), file.filename, file.content_type, "fotos-usuarios", user["id"])
+    await db.users.update_one({"id": uid}, {"$set": {"photo_id": rec["id"]}})
+    return {"photo_id": rec["id"]}

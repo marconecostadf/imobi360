@@ -1,0 +1,87 @@
+import axios from "axios";
+
+export const BASE = process.env.REACT_APP_BACKEND_URL;
+export const api = axios.create({ baseURL: `${BASE}/api` });
+
+api.interceptors.request.use((cfg) => {
+  const t = localStorage.getItem("cv_token");
+  if (t) cfg.headers.Authorization = `Bearer ${t}`;
+  return cfg;
+});
+api.interceptors.response.use(
+  (r) => r,
+  (e) => {
+    if (e.response?.status === 401 && !e.config.url.includes("/auth/login")) {
+      localStorage.removeItem("cv_token");
+      if (!window.location.pathname.startsWith("/login")) window.location.href = "/login";
+    }
+    return Promise.reject(e);
+  }
+);
+
+export function errMsg(e) {
+  const d = e?.response?.data?.detail;
+  if (d == null) return e?.message || "Algo deu errado. Tente novamente.";
+  if (typeof d === "string") return d;
+  if (Array.isArray(d)) return d.map((x) => x?.msg || JSON.stringify(x)).join(" ");
+  return d.msg || String(d);
+}
+
+export const fileUrl = (id) => (id ? `${BASE}/api/files/${id}?auth=${localStorage.getItem("cv_token")}` : null);
+export const publicFileUrl = (id) => (id ? `${BASE}/api/public/files/${id}` : null);
+
+export const brl = (v) =>
+  v == null || isNaN(v) ? "-" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+export const num = (v, d = 2) => (v == null || v === "" ? "-" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: d }));
+export const fmtDate = (s) => {
+  if (!s) return "-";
+  if (/^\d{2}\/\d{2}\/\d{4}/.test(s)) return s.slice(0, 10);
+  const d = new Date(s.length === 10 ? s + "T12:00:00" : s);
+  return isNaN(d) ? s : d.toLocaleDateString("pt-BR");
+};
+export const fmtDateTime = (s) => (s ? new Date(s).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "-");
+
+export const digits = (s) => (s || "").replace(/\D/g, "");
+export const maskCPF = (v) => digits(v).slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+export const maskCNPJ = (v) =>
+  digits(v).slice(0, 14).replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2");
+export const maskDoc = (v) => (digits(v).length > 11 ? maskCNPJ(v) : maskCPF(v));
+export const maskPhone = (v) => {
+  const d = digits(v).slice(0, 11);
+  if (d.length <= 10) return d.replace(/(\d{2})(\d)/, "($1) $2").replace(/(\d{4})(\d)/, "$1-$2");
+  return d.replace(/(\d{2})(\d)/, "($1) $2").replace(/(\d{5})(\d)/, "$1-$2");
+};
+export const maskCEP = (v) => digits(v).slice(0, 8).replace(/(\d{5})(\d)/, "$1-$2");
+
+export function validCPF(cpf) {
+  const c = digits(cpf);
+  if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false;
+  for (const i of [9, 10]) {
+    let s = 0;
+    for (let n = 0; n < i; n++) s += Number(c[n]) * (i + 1 - n);
+    if (((s * 10) % 11) % 10 !== Number(c[i])) return false;
+  }
+  return true;
+}
+
+export async function viaCep(cep) {
+  const d = digits(cep);
+  if (d.length !== 8) return null;
+  const j = await fetch(`https://viacep.com.br/ws/${d}/json/`).then((r) => r.json()).catch(() => ({ erro: true }));
+  if (!j.erro) return j;
+  const b = await fetch(`https://brasilapi.com.br/api/cep/v2/${d}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return b ? { logradouro: b.street || "", bairro: b.neighborhood || "", localidade: b.city, uf: b.state } : null;
+}
+
+export const hoursLeft = (iso) => (iso ? Math.round((new Date(iso) - new Date()) / 36e5) : null);
+
+export async function openBlob(path, filename) {
+  const r = await api.get(path, { responseType: "blob" });
+  const url = URL.createObjectURL(r.data);
+  if (filename) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+  } else window.open(url, "_blank");
+}

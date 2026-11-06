@@ -1,0 +1,125 @@
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Plus, KeyRound, ArrowRightLeft } from "lucide-react";
+import { api, errMsg, maskCPF, maskPhone, validCPF, fmtDate } from "@/lib/api";
+import { useAuth } from "@/context/Auth";
+import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+
+const EMPTY = { name: "", cpf: "", creci: "", phone: "", email: "", birth_date: "", region: "", role: "CORRETOR", superior_id: "", active: true };
+const SUPERIOR_ROLE = { SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], CORRETOR: ["SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: ["ADMIN"], ADMIN: [] };
+
+function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
+  const [f, setF] = useState(EMPTY);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setF(initial ? { ...EMPTY, ...initial, cpf: maskCPF(initial.cpf), phone: maskPhone(initial.phone), superior_id: initial.superior_id || "" } : EMPTY), [initial, open]);
+  const s = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
+  const sups = users.filter((u) => (SUPERIOR_ROLE[f.role] || []).includes(u.role) && u.id !== f.id && u.active);
+  const save = async () => {
+    if (!validCPF(f.cpf)) return toast.error("CPF inválido");
+    setBusy(true);
+    try {
+      const body = { ...f, superior_id: f.superior_id || null };
+      if (f.id) {
+        await api.put(`/users/${f.id}`, body);
+        toast.success("Usuário atualizado");
+      } else {
+        const { data } = await api.post("/users", body);
+        onSaved(data);
+      }
+      onClose(true);
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog open={open} onOpenChange={() => onClose(false)}>
+      <DialogContent className="max-w-2xl" data-testid="user-dialog">
+        <DialogHeader><DialogTitle>{f.id ? "Editar usuário" : "Novo usuário"}</DialogTitle></DialogHeader>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField className="sm:col-span-2" label="Nome completo" value={f.name} onChange={s("name")} testid="user-name-input" />
+          <TextField label="CPF" value={f.cpf} onChange={(v) => s("cpf")(maskCPF(v))} testid="user-cpf-input" />
+          <TextField label="CRECI" value={f.creci} onChange={s("creci")} testid="user-creci-input" />
+          <TextField label="Telefone / WhatsApp" value={f.phone} onChange={(v) => s("phone")(maskPhone(v))} testid="user-phone-input" />
+          <TextField label="E-mail (login)" type="email" value={f.email} onChange={s("email")} testid="user-email-input" />
+          <TextField label="Data de nascimento" type="date" value={f.birth_date} onChange={s("birth_date")} testid="user-birth-input" />
+          <NativeSelect label="Região de atuação" value={f.region} onChange={s("region")} options={meta?.regions || []} testid="user-region-select" />
+          <NativeSelect label="Perfil" value={f.role} onChange={(v) => setF((p) => ({ ...p, role: v, superior_id: "" }))} options={(meta?.roles || []).map((r) => ({ value: r, label: meta.role_label[r] }))} testid="user-role-select" />
+          <NativeSelect label="Superior imediato" value={f.superior_id} onChange={s("superior_id")} options={sups.map((u) => ({ value: u.id, label: `${u.name} (${meta.role_label[u.role]})` }))} testid="user-superior-select" placeholder="Nenhum" />
+          <Field label="Status"><div className="flex h-9 items-center gap-2"><Switch checked={f.active} onCheckedChange={s("active")} data-testid="user-active-switch" /><span className="text-sm">{f.active ? "Ativo" : "Inativo"}</span></div></Field>
+        </div>
+        <DialogFooter><Button onClick={save} disabled={busy} data-testid="user-save-btn">{busy ? "Salvando…" : "Salvar"}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function Usuarios() {
+  const { meta } = useAuth();
+  const [users, setUsers] = useState([]);
+  const [dlg, setDlg] = useState({ open: false, initial: null });
+  const [cred, setCred] = useState(null);
+  const [transfer, setTransfer] = useState(null);
+  const [q, setQ] = useState("");
+  const load = () => api.get("/users").then((r) => setUsers(r.data));
+  useEffect(() => { load(); }, []);
+  const name = (id) => users.find((u) => u.id === id)?.name || "-";
+  const reset = async (u) => {
+    try { const { data } = await api.post(`/users/${u.id}/reset-access`); setCred({ ...data, email: u.email }); } catch (e) { toast.error(errMsg(e)); }
+  };
+  const doTransfer = async () => {
+    try { const { data } = await api.post(`/users/${transfer.from.id}/transfer`, { to_user_id: transfer.to }); toast.success(`${data.transferidos} cadastro(s) transferido(s)`); setTransfer(null); } catch (e) { toast.error(errMsg(e)); }
+  };
+  const list = users.filter((u) => !q || u.name.toLowerCase().includes(q.toLowerCase()) || u.email.includes(q.toLowerCase()));
+  return (
+    <div data-testid="usuarios-page">
+      <PageHead title="Usuários e corretores" sub="Hierarquia: SDR → Corretor → Supervisor → Gerente.">
+        <input placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 rounded-full border px-4 text-sm" data-testid="users-search" />
+        <Button className="rounded-full" onClick={() => setDlg({ open: true, initial: null })} data-testid="user-new-btn"><Plus className="mr-1 h-4 w-4" /> Novo usuário</Button>
+      </PageHead>
+      <Card className="overflow-x-auto p-0">
+        <table className="w-full text-sm">
+          <thead className="bg-secondary/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <tr>{["Nome", "Perfil", "Superior", "CRECI", "Telefone", "Nascimento", "Status", ""].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {list.map((u) => (
+              <tr key={u.id} className="border-t hover:bg-secondary/30" data-testid={`user-row-${u.email}`}>
+                <td className="px-4 py-3"><p className="font-medium">{u.name}</p><p className="text-xs text-muted-foreground">{u.email}</p></td>
+                <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">{meta?.role_label?.[u.role]}</span></td>
+                <td className="px-4 py-3">{name(u.superior_id)}</td>
+                <td className="px-4 py-3 tabular">{u.creci || "-"}</td>
+                <td className="px-4 py-3 tabular">{maskPhone(u.phone)}</td>
+                <td className="px-4 py-3 tabular">{fmtDate(u.birth_date)}</td>
+                <td className="px-4 py-3">{u.active ? <span className="text-emerald-700">Ativo</span> : <span className="text-slate-500">Inativo</span>}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right">
+                  <Button size="sm" variant="ghost" onClick={() => setDlg({ open: true, initial: u })} data-testid={`user-edit-${u.email}`}>Editar</Button>
+                  <Button size="sm" variant="ghost" title="Reenviar acesso" onClick={() => reset(u)} data-testid={`user-reset-${u.email}`}><KeyRound className="h-4 w-4" /></Button>
+                  <Button size="sm" variant="ghost" title="Transferir clientes/leads" onClick={() => setTransfer({ from: u, to: "" })} data-testid={`user-transfer-${u.email}`}><ArrowRightLeft className="h-4 w-4" /></Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+      <UserDialog open={dlg.open} initial={dlg.initial} users={users} meta={meta} onSaved={(d) => setCred(d)} onClose={(ok) => { setDlg({ open: false, initial: null }); ok && load(); }} />
+      <Dialog open={!!cred} onOpenChange={() => setCred(null)}>
+        <DialogContent data-testid="cred-dialog">
+          <DialogHeader><DialogTitle>Acesso criado</DialogTitle></DialogHeader>
+          <p className="text-sm">{cred?.email_sent ? "Enviamos ao usuário um e-mail com o link para definir a senha." : "Não foi possível enviar o e-mail agora; entregue a senha provisória ao usuário."}</p>
+          <div className="rounded-lg bg-secondary p-4">
+            <p className="text-xs uppercase text-muted-foreground">Senha provisória (troca obrigatória no 1º acesso)</p>
+            <p className="font-mono text-xl font-bold" data-testid="cred-temp-password">{cred?.temp_password}</p>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!transfer} onOpenChange={() => setTransfer(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Transferir clientes/leads de {transfer?.from.name}</DialogTitle></DialogHeader>
+          <NativeSelect label="Para" value={transfer?.to} onChange={(v) => setTransfer((t) => ({ ...t, to: v }))} options={users.filter((u) => u.active && u.id !== transfer?.from.id).map((u) => ({ value: u.id, label: u.name }))} testid="transfer-to-select" />
+          <DialogFooter><Button onClick={doTransfer} disabled={!transfer?.to} data-testid="transfer-confirm-btn">Transferir</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

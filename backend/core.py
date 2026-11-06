@@ -1,0 +1,401 @@
+import os
+import re
+import uuid
+import ipaddress
+import logging
+import asyncio
+from html import escape
+from html.parser import HTMLParser
+from urllib.parse import urlparse
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+
+import bcrypt
+import jwt
+import httpx
+import requests
+from dotenv import load_dotenv
+from fastapi import HTTPException, Request, Depends
+from motor.motor_asyncio import AsyncIOMotorClient
+
+load_dotenv(Path(__file__).parent / ".env")
+logger = logging.getLogger("central")
+
+client = AsyncIOMotorClient(os.environ["MONGO_URL"])
+db = client[os.environ["DB_NAME"]]
+
+ROLES = ["ADMIN", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"]
+ROLE_LABEL = {"ADMIN": "Administrador", "GERENTE": "Gerente", "SUPERVISOR": "Supervisor", "CORRETOR": "Corretor", "SDR": "SDR"}
+
+PERMISSIONS = {
+    "painel.ver": "Ver painel",
+    "painel.gestor": "Painel de gestão (equipe)",
+    "usuarios.gerenciar": "Cadastrar/editar usuários",
+    "usuarios.transferir": "Transferir clientes/leads",
+    "pessoas.ver": "Ver clientes/proprietários",
+    "pessoas.editar": "Cadastrar/editar pessoas",
+    "pessoas.ia": "Leitura de documentos por IA",
+    "loteamentos.ver": "Ver loteamentos",
+    "loteamentos.gerenciar": "Cadastrar/editar loteamentos e regras",
+    "tabelas.gerenciar": "Importar/publicar tabelas de preços",
+    "espelho.ver": "Ver espelho de lotes",
+    "card.enviar": "Enviar card de apresentação",
+    "orcamento.criar": "Criar orçamentos",
+    "desconto.aprovar": "Aprovar descontos acima do limite",
+    "reserva.criar": "Reservar lotes",
+    "reserva.aprovar": "Aprovar reservas extras",
+    "reserva.prorrogar": "Prorrogar reservas",
+    "lote.status": "Marcar vendido/cancelar reserva por contrato",
+    "notificacoes.ver": "Ver feed e notificações",
+    "auditoria.ver": "Ver log de auditoria",
+    "config.gerenciar": "Configurações do sistema",
+}
+
+ALL = list(PERMISSIONS.keys())
+DEFAULT_ROLE_PERMS = {
+    "ADMIN": ALL,
+    "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar")],
+    "SUPERVISOR": ["painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
+    "CORRETOR": ["painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
+    "SDR": ["painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver"],
+}
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def iso(dt=None):
+    return (dt or now()).isoformat()
+
+
+def new_id():
+    return str(uuid.uuid4())
+
+
+def only_digits(s):
+    return re.sub(r"\D", "", s or "")
+
+
+def valid_cpf(cpf):
+    c = only_digits(cpf)
+    if len(c) != 11 or c == c[0] * 11:
+        return False
+    for i in (9, 10):
+        s = sum(int(c[n]) * ((i + 1) - n) for n in range(i))
+        d = (s * 10) % 11 % 10
+        if d != int(c[i]):
+            return False
+    return True
+
+
+def valid_cnpj(cnpj):
+    c = only_digits(cnpj)
+    if len(c) != 14 or c == c[0] * 14:
+        return False
+    def dig(base, w):
+        s = sum(int(a) * b for a, b in zip(base, w))
+        r = s % 11
+        return "0" if r < 2 else str(11 - r)
+    w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+    w2 = [6] + w1
+    return c[12] == dig(c[:12], w1) and c[13] == dig(c[:13], w2)
+
+
+# ---------- auth ----------
+JWT_ALG = "HS256"
+
+
+def hash_password(p):
+    return bcrypt.hashpw(p.encode(), bcrypt.gensalt()).decode()
+
+
+def verify_password(p, h):
+    try:
+        return bcrypt.checkpw(p.encode(), h.encode())
+    except Exception:
+        return False
+
+
+def create_token(user_id, email):
+    payload = {"sub": user_id, "email": email, "exp": now() + timedelta(hours=12), "type": "access"}
+    return jwt.encode(payload, os.environ["JWT_SECRET"], algorithm=JWT_ALG)
+
+
+async def role_perms(role):
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    roles = (doc or {}).get("roles") or DEFAULT_ROLE_PERMS
+    return roles.get(role, [])
+
+
+async def get_current_user(request: Request):
+    token = None
+    h = request.headers.get("Authorization", "")
+    if h.startswith("Bearer "):
+        token = h[7:]
+    token = token or request.cookies.get("access_token") or request.query_params.get("auth")
+    if not token:
+        raise HTTPException(401, "Não autenticado")
+    try:
+        payload = jwt.decode(token, os.environ["JWT_SECRET"], algorithms=[JWT_ALG])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(401, "Sessão expirada")
+    except jwt.InvalidTokenError:
+        raise HTTPException(401, "Token inválido")
+    user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0})
+    if not user or not user.get("active", True):
+        raise HTTPException(401, "Usuário inativo ou inexistente")
+    user["permissions"] = await role_perms(user["role"])
+    return user
+
+
+def require(perm):
+    async def dep(user=Depends(get_current_user)):
+        if perm not in user["permissions"]:
+            raise HTTPException(403, "Sem permissão para esta ação")
+        return user
+    return dep
+
+
+async def subordinate_ids(user_id):
+    ids, frontier = set(), [user_id]
+    while frontier:
+        subs = await db.users.find({"superior_id": {"$in": frontier}}, {"_id": 0, "id": 1}).to_list(5000)
+        frontier = [s["id"] for s in subs if s["id"] not in ids]
+        ids.update(frontier)
+    return ids
+
+
+async def visible_owner_ids(user):
+    """None = everything."""
+    if user["role"] == "ADMIN":
+        return None
+    if user["role"] in ("GERENTE", "SUPERVISOR"):
+        return list(await subordinate_ids(user["id"]) | {user["id"]})
+    return [user["id"]]
+
+
+async def manager_of(user_id):
+    """Walk up the hierarchy to find the GERENTE."""
+    seen = set()
+    cur = await db.users.find_one({"id": user_id}, {"_id": 0})
+    while cur and cur.get("superior_id") and cur["id"] not in seen:
+        seen.add(cur["id"])
+        cur = await db.users.find_one({"id": cur["superior_id"]}, {"_id": 0})
+        if cur and cur["role"] == "GERENTE":
+            return cur
+    return None
+
+
+# ---------- audit & notifications ----------
+async def audit(user, action, entity, entity_id, details=None):
+    await db.audit.insert_one({
+        "id": new_id(), "actor_id": user.get("id") if user else None,
+        "actor_name": user.get("name") if user else "Sistema", "action": action,
+        "entity": entity, "entity_id": entity_id, "details": details or {}, "created_at": iso(),
+    })
+
+
+async def notify(event, title, message, actor_id=None, extra_users=None, link=None):
+    targets = set(extra_users or [])
+    admins = await db.users.find({"role": "ADMIN", "active": True}, {"_id": 0, "id": 1}).to_list(100)
+    targets.update(a["id"] for a in admins)
+    if actor_id:
+        g = await manager_of(actor_id)
+        if g:
+            targets.add(g["id"])
+    created = iso()
+    feed_id = new_id()
+    await db.activities.insert_one({"id": feed_id, "event": event, "title": title, "message": message,
+                                    "actor_id": actor_id, "link": link, "created_at": created})
+    docs = [{"id": new_id(), "user_id": t, "event": event, "title": title, "message": message,
+             "link": link, "read": False, "created_at": created} for t in targets]
+    if docs:
+        await db.notifications.insert_many(docs)
+
+
+# ---------- storage (S3-compatible proxy, endpoint configurable) ----------
+STORAGE_BASE = (os.environ.get("STORAGE_ENDPOINT") or os.environ.get("INTEGRATION_PROXY_URL") or "").strip() or "https://integrations.emergentagent.com"
+STORAGE_URL = STORAGE_BASE.rstrip("/") + "/objstore/api/v1/storage"
+STORAGE_PREFIX = os.environ.get("STORAGE_APP_PREFIX", "central-vendas")
+_storage_key = None
+
+
+def init_storage(force=False):
+    global _storage_key
+    if _storage_key and not force:
+        return _storage_key
+    r = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": os.environ.get("EMERGENT_LLM_KEY")}, timeout=30)
+    r.raise_for_status()
+    _storage_key = r.json()["storage_key"]
+    return _storage_key
+
+
+def _put(path, data, ct):
+    r = requests.put(f"{STORAGE_URL}/objects/{path}", headers={"X-Storage-Key": init_storage(), "Content-Type": ct}, data=data, timeout=120)
+    if r.status_code == 404:
+        r = requests.put(f"{STORAGE_URL}/objects/{path}", headers={"X-Storage-Key": init_storage(True), "Content-Type": ct}, data=data, timeout=120)
+    r.raise_for_status()
+    return r.json()
+
+
+def _get(path):
+    r = requests.get(f"{STORAGE_URL}/objects/{path}", headers={"X-Storage-Key": init_storage()}, timeout=60)
+    r.raise_for_status()
+    return r.content, r.headers.get("Content-Type", "application/octet-stream")
+
+
+async def store_file(data, filename, content_type, folder, owner_id, meta=None):
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "bin"
+    path = f"{STORAGE_PREFIX}/{folder}/{new_id()}.{ext}"
+    res = await asyncio.to_thread(_put, path, data, content_type or "application/octet-stream")
+    rec = {"id": new_id(), "storage_path": res["path"], "filename": filename, "content_type": content_type,
+           "size": res.get("size", len(data)), "owner_id": owner_id, "folder": folder, "is_deleted": False,
+           "meta": meta or {}, "created_at": iso()}
+    await db.files.insert_one(dict(rec))
+    return rec
+
+
+async def read_file(file_id):
+    rec = await db.files.find_one({"id": file_id, "is_deleted": False}, {"_id": 0})
+    if not rec:
+        raise HTTPException(404, "Arquivo não encontrado")
+    data, ct = await asyncio.to_thread(_get, rec["storage_path"])
+    return rec, data, rec.get("content_type") or ct
+
+
+# ---------- email (Emergent managed Resend) ----------
+EMAIL_BASE_URL = "https://integrations.emergentagent.com"
+_SHORTENERS = ("bit.ly", "tinyurl.com", "t.co", "is.gd", "cutt.ly", "goo.gl", "rebrand.ly")
+_CRED_ASK = ("reply with your password", "reply with the code", "send your password", "cvv",
+             "send us your password", "enter your password below", "confirm your card number",
+             "your full card number", "seed phrase", "recovery phrase", "verify your card",
+             "social security number", "confirm your bank details")
+_HOSTISH = re.compile(r"\b(?:https?://)?((?:[a-z0-9-]+\.)+[a-z]{2,})", re.I)
+
+
+def _host_ok(host):
+    if not host or "xn--" in host:
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        pass
+    return not any(host == s or host.endswith("." + s) for s in _SHORTENERS)
+
+
+def _same_site(shown, real):
+    return shown == real or real.endswith("." + shown) or shown.endswith("." + real)
+
+
+class _EmailScan(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags, self.urls, self.anchors = set(), [], []
+        self._href, self._text = None, []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.add(tag.lower())
+        self.urls += [v for k, v in attrs if k.lower() in ("href", "src") and v]
+        if tag.lower() == "a":
+            self._href = dict((k.lower(), v) for k, v in attrs).get("href")
+            self._text = []
+
+    def handle_data(self, data):
+        if self._href is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "a" and self._href is not None:
+            self.anchors.append((self._href, "".join(self._text)))
+            self._href, self._text = None, []
+
+
+def _assert_safe_email(subject, html):
+    scan = _EmailScan()
+    scan.feed(html)
+    if scan.tags & {"form", "input", "textarea", "select"}:
+        raise ValueError("No forms or input fields in email (G2)")
+    body = f"{subject}\n{html}".lower()
+    for p in _CRED_ASK:
+        if p in body:
+            raise ValueError(f"Email asks the recipient for credentials: {p!r} (G2)")
+    for url in scan.urls:
+        low = url.strip().lower()
+        if low.startswith(("mailto:", "tel:", "cid:", "#")):
+            continue
+        if not low.startswith("https://"):
+            raise ValueError(f"Email links/assets must be absolute https: {url!r} (G3)")
+        host = urlparse(low).hostname or ""
+        if not _host_ok(host) or urlparse(low).username is not None:
+            raise ValueError(f"Shortened, numeric-host or credential-bearing URL: {url!r} (G3)")
+    for href, text in scan.anchors:
+        real = urlparse(href.strip().lower()).hostname or ""
+        if not real:
+            continue
+        for m in _HOSTISH.finditer(text):
+            if not _same_site(m.group(1).lower(), real):
+                raise ValueError(f"Anchor text {m.group(1)!r} != real link host {real!r} (G3)")
+
+
+async def send_email(*, to, subject, html):
+    """Returns (ok, message). Never raises to callers."""
+    try:
+        _assert_safe_email(subject, html)
+        payload = {"to": [to], "subject": subject, "html": html, "from_name": os.environ["EMAIL_FROM_NAME"]}
+        async with httpx.AsyncClient(timeout=30) as c:
+            r = await c.post(f"{EMAIL_BASE_URL}/api/v1/email/send", headers={"X-Email-Key": os.environ["EMERGENT_EMAIL_KEY"]}, json=payload)
+        r.raise_for_status()
+        return True, r.json().get("id")
+    except httpx.HTTPStatusError as e:
+        logger.warning(f"Email falhou: {e.response.status_code} {e.response.text}")
+        return False, "Falha no envio de e-mail"
+    except Exception as e:
+        logger.error(f"Email erro: {e}")
+        return False, str(e)
+
+
+def email_template(title, paragraphs, button_text=None, button_url=None):
+    name = escape(os.environ["EMAIL_FROM_NAME"])
+    body = "".join(f'<p style="margin:0 0 14px;font-size:15px;color:#1e293b">{p}</p>' for p in paragraphs)
+    btn = ""
+    if button_url:
+        btn = (f'<p style="margin:22px 0"><a href="{escape(button_url)}" style="background:#0D5C3A;color:#fff;'
+               f'padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">{escape(button_text)}</a></p>')
+    return (f'<table role="presentation" width="100%" style="background:#f8fafc"><tr><td style="padding:28px;font-family:Arial,sans-serif">'
+            f'<table role="presentation" width="560" style="background:#fff;border-radius:12px;border:1px solid #e2e8f0"><tr><td style="padding:28px">'
+            f'<h2 style="margin:0 0 18px;color:#0D5C3A">{escape(title)}</h2>{body}{btn}'
+            f'<p style="font-size:12px;color:#64748b;margin-top:24px">Enviado por {name}. Nunca pedimos sua senha por e-mail.</p>'
+            f'</td></tr></table></td></tr></table>')
+
+
+# ---------- AI (Claude) ----------
+async def ai_settings():
+    doc = await db.settings.find_one({"id": "ai"}, {"_id": 0}) or {}
+    key = doc.get("anthropic_key") or os.environ.get("EMERGENT_LLM_KEY")
+    model = doc.get("model") or "claude-sonnet-5-5"
+    return key, model
+
+
+async def ai_extract_json(instruction, text=None, image_b64=None, pdf_b64=None):
+    import json
+    from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent, FileContent
+    key, model = await ai_settings()
+    chat = LlmChat(api_key=key, session_id=new_id(),
+                   system_message="Você extrai dados de documentos brasileiros. Responda SOMENTE com JSON válido, sem comentários nem markdown.").with_model("anthropic", model)
+    files = []
+    if image_b64:
+        files.append(ImageContent(image_base64=image_b64))
+    if pdf_b64:
+        files.append(FileContent("application/pdf", pdf_b64))
+    prompt = instruction + (f"\n\nCONTEÚDO:\n{text}" if text else "")
+    resp = await chat.send_message(UserMessage(text=prompt, file_contents=files))
+    raw = resp if isinstance(resp, str) else str(resp)
+    m = re.search(r"(\{.*\}|\[.*\])", raw, re.S)
+    if not m:
+        raise HTTPException(502, "A IA não retornou dados estruturados")
+    try:
+        return json.loads(m.group(1))
+    except Exception:
+        raise HTTPException(502, "Não foi possível interpretar a resposta da IA")

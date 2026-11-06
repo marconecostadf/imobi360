@@ -32,6 +32,7 @@ PERMISSIONS = {
     "painel.gestor": "Painel de gestão (equipe)",
     "usuarios.gerenciar": "Cadastrar/editar usuários",
     "usuarios.transferir": "Transferir clientes/leads",
+    "usuarios.resetar_senha": "Resetar senha da equipe (senha provisória via WhatsApp)",
     "pessoas.ver": "Ver clientes/proprietários",
     "pessoas.editar": "Cadastrar/editar pessoas",
     "pessoas.ia": "Leitura de documentos por IA",

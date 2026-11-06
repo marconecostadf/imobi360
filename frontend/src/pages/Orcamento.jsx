@@ -45,6 +45,17 @@ function Params({ motor, regras, p, set }) {
         <NativeSelect label={`Tipo pgto. ${regras.gestora_nome}`} value={p.tipo_pagamento_ideal} onChange={s("tipo_pagamento_ideal")} options={TIPOS} testid="param-tipo-ideal" />
         <NativeSelect label="Tipo pgto. LUH" value={p.tipo_pagamento_luh} onChange={s("tipo_pagamento_luh")} options={TIPOS} testid="param-tipo-luh" />
       </>}
+      {motor === "casas_vale" && <>
+        <NativeSelect label="Modelo da casa" value={p.modelo || regras.modelos?.[0]?.nome} onChange={s("modelo")} options={(regras.modelos || []).map((m) => ({ value: m.nome, label: `${m.nome} · ${m.area_construida} m²` }))} testid="param-modelo" />
+        <NativeSelect label="Condição" value={p.condicao || "normal"} onChange={s("condicao")} options={Object.keys(regras.condicoes || { normal: 1 }).map((k) => ({ value: k, label: `${k} (sinal ${regras.condicoes?.[k]?.sinal_pct}%)` }))} testid="param-condicao" />
+        <TextField label={`Sinal em até ${regras.sinal_parcelas_max}x`} type="number" value={p.sinal_parcelas} onChange={s("sinal_parcelas")} testid="param-sinal-parcelas" />
+        <TextField label="Parcelas da entrada" type="number" value={p.parc_entrada_qtd} onChange={s("parc_entrada_qtd")} testid="param-parc-entrada" />
+        <Field label={`Desconto promocional (${regras.desconto_vagas} primeiras casas)`}><div className="flex h-9 items-center"><Switch checked={!!p.desconto_promocional} onCheckedChange={s("desconto_promocional")} data-testid="param-desconto-promo" /></div></Field>
+        <Field label="Entrada maior"><div className="flex h-9 items-center gap-2"><Switch checked={!!p.entrada_maior} onCheckedChange={s("entrada_maior")} data-testid="param-entrada-maior" />
+          {p.entrada_maior && <Input type="number" placeholder="valor do modelo" value={n(p.entrada_maior_valor)} onChange={(e) => s("entrada_maior_valor")(e.target.value)} data-testid="param-entrada-maior-valor" />}</div></Field>
+        <NativeSelect label={`Tipo pgto. ${regras.gestora_nome}`} value={p.tipo_pagamento_ideal} onChange={s("tipo_pagamento_ideal")} options={TIPOS} testid="param-tipo-ideal-casas" />
+        <NativeSelect label="Tipo pgto. LUH" value={p.tipo_pagamento_luh} onChange={s("tipo_pagamento_luh")} options={TIPOS} testid="param-tipo-luh-casas" />
+      </>}
       {motor === "unique" && <>
         <TextField label={`Prazo (até ${regras.prazo_max} meses)`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
         <TextField label="Parcelas da entrada (0 = à vista)" type="number" value={p.entrada_parcelas} onChange={s("entrada_parcelas")} testid="param-entrada-parcelas" />

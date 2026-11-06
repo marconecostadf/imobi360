@@ -35,3 +35,11 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Documentos: Botânico usa Word (pré-contrato) via docx-mailmerge+LibreOffice; Reserva do Vale preenche a planilha original de cada subdivisão (Mirante/Brisas/Vista) → PDF; Intermediação LUH (Word) em TODA proposta; admin pode substituir modelos (por loteamento e /api/settings/modelo-intermediacao). Casas do Vale guardado (templates/rv_casas_vista.xlsx), aguardando definição.
 - Fases 4, 5 e 6 testadas (iteration_3): 48/49 backend; corrigidos número duplicado (contador + índice único), orçamentos com contador, e-mails em segundo plano, assinatura bloqueada em proposta aprovada (UI), contraste do status, texto do card.
 - Backlog: botão de upload do modelo de intermediação na tela Configurações; Casas do Vale; recibo duplicado do Botânico (aguardando usuário).
+
+## Update 2026-11 (rodada: senha, Casas do Vale, tabelas reais)
+- Esqueci a senha (e-mail + nascimento → senha provisória na tela + e-mail, válida 24h, senha atual segue até uso; troca obrigatória) e /equipe (gerente reseta e envia via WhatsApp). Nova permissão usuarios.resetar_senha (ADMIN, GERENTE).
+- Arredondamento Urba normal (525,98 / 499,98). Recibo Botânico: pré-contrato e intermediação em PDFs separados.
+- Casas do Vale: subprojeto da Reserva do Vale, motor casas_vale parametrizável (modelos, condições normal/especial, desconto promocional, entrada maior), proposta no modelo Excel Casas do Vale.
+- Importação de tabelas PDF: leitura direta (tabelas_pdf.py) com fallback IA; disponibilidade lida; comparativo com o motor. Motor calibrado: Botânico anual 2,0170438% e desconto das anuais 7,2% a.a.; Reserva do Vale balões 28% do saldo; Unique usa valor com desconto da tabela. 0 divergências nos 264 lotes.
+- Dados de teste apagados (scripts/cleanup_test_data.py); tabelas reais publicadas: Unique 130, Botânico 70, Mirante 3, Vista 61.
+- Próximo: autocadastro com aprovação do gerente master.

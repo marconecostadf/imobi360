@@ -205,3 +205,13 @@ Ao terminar, apague todos os dados criados para teste durante a implementação 
 - Casas do Vale – planilha de regras enviada pelo usuário: "na aba casas do vale estão as formulas de calculo": https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/5899835d5deea9d1_CALCULAR_PLANOS_PRODUTOS_NOVOOOO.xlsx (aba "CASAS DO VALE"). Cadastrar Casas do Vale como projeto independente dentro da Reserva do Vale, com motor de cálculo conforme essas fórmulas (parametrizável) e proposta no modelo PROPOSTA - CASAS DO VALE - VISTA.xlsx.
 - Esqueci a senha – decisão do usuário: "pensei em uma senha provisoria quando confimasse os dados e aparecesse na tela para copiar e entrar no app assim pedir para trocar a senha de imediato;criar rotina aonde o gerente reseta a senha e manda a senha provisõria pelo whatsapp do corretor" — após confirmar e-mail + data de nascimento, gerar senha provisória exibida na tela (com botão copiar) e também enviada por e-mail; no login com ela, troca obrigatória imediata. Gerente pode resetar a senha de um usuário da sua equipe e enviar a senha provisória pelo WhatsApp do corretor (botão que abre a conversa com a mensagem).
 - Limpeza pendente: ainda há dados de teste (loteamentos TEST_*, clientes, propostas, 228 notificações). Apagar ao final conforme "FINALIZAÇÃO".
+
+## Rodada atual
+- Arredondamento Urba – decisão do usuário: "R$ 525,98" (arredondar para cima/normal as parcelas da entrada; aceitar que o caso 3 passe a mostrar 2 × R$ 499,98).
+- Recibo Botânico – decisão do usuário: "Manter os dois; preencher os dois e enviar em separado" (pré-contrato com recibo e intermediação LUH, como PDFs separados).
+- Construir também os itens já anotados acima: Esqueci a senha + reset pelo gerente via WhatsApp; Casas do Vale; limpeza dos dados de teste.
+
+## Próxima rodada (após a atual)
+- Autocadastro (palavras do usuário): "na tela de login, deve ter um link criar a sua conta, o proprio usuario de cadastra, e gera uma notificação para o gerente aprovar" — conta criada pelo próprio usuário fica pendente até aprovação do gerente (complementa o cadastro feito pelo ADMINISTRADOR).
+- Autocadastro – aprovação (palavras do usuário): "o aviso vai para o gerente master" — o pedido de nova conta vai para o gerente master (gerente principal, definido nas Configurações), que aprova e define o superior/perfil do novo usuário.
+- Gerente master = o próprio dono (usuário ADMINISTRADOR principal, palavras: "eu"). Pedidos de autocadastro vão para o administrador principal, que aprova.

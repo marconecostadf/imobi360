@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, Navigate } from "react-router-dom";
+import { useNavigate, Navigate, Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,7 +40,8 @@ export const AuthShell = ({ children, title, sub }) => (
 export default function Login() {
   const { login, user } = useAuth();
   const nav = useNavigate();
-  const [email, setEmail] = useState("");
+  const [sp] = useSearchParams();
+  const [email, setEmail] = useState(sp.get("email") || "");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -73,6 +74,7 @@ export default function Login() {
         </div>
         {error && <p className="text-sm text-red-600" data-testid="login-error">{error}</p>}
         <Button data-testid="login-submit-button" className="h-11 w-full rounded-full" disabled={loading}>{loading ? "Entrando…" : "Entrar"}</Button>
+        <Link to="/esqueci-senha" className="block text-center text-sm text-primary hover:underline" data-testid="login-forgot-link">Esqueci a senha</Link>
       </form>
     </AuthShell>
   );

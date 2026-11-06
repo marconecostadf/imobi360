@@ -76,6 +76,12 @@ async def seed():
         ]
         await db.loteamentos.insert_many(docs)
         logger.info("Loteamentos iniciais criados")
+    rv = await db.loteamentos.find_one({"nome": "Reserva do Vale", "parent_id": None}, {"_id": 0, "id": 1})
+    if rv and not await db.loteamentos.find_one({"motor": "casas_vale"}):
+        await db.loteamentos.insert_one(_lot("Casas do Vale", "casas_vale", "Quadra", parent_id=rv["id"],
+                                             proprietaria="PLANO URBANO INCORPORACAO E CONSTRUCAO LTDA",
+                                             descricao_curta="Projeto independente de casas no condomínio Vista do Vale."))
+        logger.info("Casas do Vale criado")
     await db.users.create_index("email", unique=True)
     await db.users.create_index("id", unique=True)
     await db.people.create_index("id", unique=True)

@@ -156,27 +156,36 @@ def fill_rv(xlsx_bytes, p):
     }
     if p["loteamento"].get("proprietaria"):
         vals["F22"] = p["loteamento"]["proprietaria"]
-    if p["loteamento"]["nome"] not in RV_MODELOS:
+    if p["loteamento"]["nome"] not in RV_MODELOS and p["loteamento"]["motor"] != "casas_vale":
         vals["F23"] = p["loteamento"]["nome"].upper()
     inter = [x for x in r["entrada"]["partes"] if "excedente" not in x["nome"].lower()]
     vals["X26"] = sum(x["valor"] for x in inter)
     vals["AL26"] = r["saldo"]
+    casas = p["loteamento"]["motor"] == "casas_vale"
     linhas = [g for parte in inter for g in _grupos(parte)]
-    for i, row in enumerate(range(29, 34)):
+    for i, row in enumerate(range(29, 33 if casas else 34)):
         g = linhas[i] if i < len(linhas) else [""] * 5
         for col, v in zip(["A", "H", "R", "AA", "AL"], g):
             vals[f"{col}{row}"] = v
-    for i, row in enumerate(range(36, 38)):
+    for i, row in enumerate(range(35, 38) if casas else range(36, 38)):
         s = pl["series"][i] if i < len(pl["series"]) else None
         g = [s["qtd"], s["valor"], (s.get("periodicidade") or "").upper(), _dt(s.get("inicio")), "REAJUSTÁVEL" if r.get("indice") else "FIXA"] if s else [""] * 5
         for col, v in zip(["A", "H", "R", "AA", "AL"], g):
             vals[f"{col}{row}"] = v
     br = lambda v: f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") if isinstance(v, (int, float)) and not isinstance(v, bool) else v
-    for k in [f"H{i}" for i in (29, 30, 31, 32, 33, 36, 37)] + ["AP11", "AP17"]:
+    for k in [f"H{i}" for i in (29, 30, 31, 32, 33, 35, 36, 37) if f"H{i}" in vals] + ["AP11", "AP17"]:
         vals[k] = br(vals[k])
     if vals["Y24"]:
         vals["Y24"] = br(vals["Y24"]) + " m²"
+    for k in ("F26", "X26", "AL26"):
+        vals[k] = "R$ " + br(vals[k])
     vals["U45"] = vals["X45"] = ""
+    if casas:
+        ren = {"F39": "F40", "V39": "V40", "AL39": "AL40", "E41": "E42", "A50": "A51", "J50": "J51", "P50": "P51", "A52": "A53", "J52": "J53",
+               "P52": "P53", "E55": "E56", "G55": "G56", "J55": "J56", "U45": "U46", "X45": "X46"}
+        vals = {ren.get(k, k): v for k, v in vals.items() if k != "F23"}
+        mod = r.get("modelo") or {}
+        vals.update({"Q23": (mod.get("nome") or "").upper(), "AE23": f"{br(mod['area_construida'])} m²" if mod.get("area_construida") else ""})
     for k in ("F19", "AD19"):
         vals[k] = vals[k].strip(" -") or ""
     for k, v in vals.items():
@@ -214,7 +223,7 @@ def _with_sigs(pdf, p, sig_images):
 
 
 def rv_pdf(p, sig_images):
-    fn = RV_MODELOS.get(p["loteamento"]["nome"], "rv_mirante.xlsx")
+    fn = "rv_casas_vista.xlsx" if p["loteamento"]["motor"] == "casas_vale" else RV_MODELOS.get(p["loteamento"]["nome"], "rv_mirante.xlsx")
     with open(os.path.join(TEMPLATES_DIR, fn), "rb") as fh:
         return _with_sigs(xlsx_to_pdf(fill_rv(fh.read(), p)), p, sig_images)
 
@@ -337,7 +346,7 @@ def gerar_documentos(p, sig_images):
               ("sec", "RECIBO"), ("p", f"Recebemos de {f['CLIENTE']} a importância de {f['TOTAL_INTERMEDIACAO']} ({f['INTERMEDIACAO_EXTENSO']}), referente à intermediação imobiliária, conforme parcelas acima, cuja quitação se dará com a compensação de cada pagamento."),
               ("p", f"Foro: {f['LOCAL']}. {f['LOCAL']}, {f['DATA_CONTRATO']}.")]
         docs.append(("contrato_corretagem_recibo.pdf", _pdf("CONTRATO DE PRESTAÇÃO DE SERVIÇO DE CORRETAGEM / RECIBO", p["empresa"].get("razao_social") or "LUH IMÓVEIS", b2, p, sig_images)))
-    elif motor == "reserva_vale":
+    elif motor in ("reserva_vale", "casas_vale"):
         rows = []
         for parte in r["entrada"]["partes"]:
             rows += _parcelas_rows(parte)

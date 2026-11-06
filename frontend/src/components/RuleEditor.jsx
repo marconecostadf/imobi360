@@ -21,6 +21,11 @@ const LABELS = {
   faixas_desconto: "Faixas de desconto por entrada", taxas_prazo: "Taxas por prazo", taxa_plano_facil_pct: "Taxa Plano Fácil (%)", plano_facil_ativo: "Plano Fácil ativo",
   pf_qtd: "Plano Fácil — qtd. parcelas", pf_valor: "Plano Fácil — valor (R$)", prazo_max: "Prazo máximo (meses)", prazos_exibir: "Prazos exibidos",
   acrescimo_entrada_parcelada_pct: "Acréscimo entrada parcelada (% tabela)", max_faixas_entrada: "Máx. faixas de parcelas de entrada", inter_taxa_pct: "Taxa intermediárias (% a.m.)",
+  modelos: "Modelos de casa (valor p/ lote base, desconto promocional, entrada maior, parcelas de chaves)", condicoes: "Condições (sinal, entrada e entrada mínima em %)",
+  lote_base_m2: "Lote base (m²)", valor_m2_adicional: "Valor por m² adicional de lote (R$)", gestao_pct: "Gestão de vendas (% do sinal)", sinal_parcelas_max: "Sinal em até (x)",
+  entrada_chaves_pct: "Chaves/intermediária (% do valor)", parc_entrada_qtd: "Parcelas da entrada", chaves_qtd: "Parcelas de chaves (padrão)", mensais_qtd: "Mensais (sem desconto)",
+  mensais_qtd_desconto: "Mensais (com desconto)", desconto_vagas: "Casas com desconto promocional", previsao_chaves: "Previsão das chaves (aaaa-mm-dd)",
+  taxa_anuais_aa_pct: "Taxa de desconto das anuais (% a.a.)",
   inter_max_pct: "Intermediárias — total máx. (% valor)", inter_max_mult: "Intermediária — máx. × parcela", idade_max: "Idade máxima ao fim (anos)",
 };
 
@@ -32,8 +37,8 @@ function ObjList({ value, onChange, k }) {
         <div key={i} className="flex items-center gap-2">
           {fields.map((f) => (
             <label key={f} className="flex items-center gap-1 text-xs text-muted-foreground">{f}
-              <Input className="h-8 w-24" type="number" step="any" value={row[f]} data-testid={`rule-${k}-${i}-${f}`}
-                onChange={(e) => onChange(value.map((r, j) => (j === i ? { ...r, [f]: Number(e.target.value) } : r)))} />
+              <Input className={typeof row[f] === "string" ? "h-8 w-44" : "h-8 w-28"} type={typeof row[f] === "string" ? "text" : "number"} step="any" value={row[f]} data-testid={`rule-${k}-${i}-${f}`}
+                onChange={(e) => onChange(value.map((r, j) => (j === i ? { ...r, [f]: typeof row[f] === "string" ? e.target.value : Number(e.target.value) } : r)))} />
             </label>
           ))}
           <button onClick={() => onChange(value.filter((_, j) => j !== i))}><X className="h-4 w-4 text-muted-foreground" /></button>
@@ -53,11 +58,17 @@ export default function RuleEditor({ regras, onChange }) {
         let input;
         if (typeof v === "boolean") input = <Switch checked={v} onCheckedChange={(x) => set(k, x)} data-testid={`rule-${k}`} />;
         else if (Array.isArray(v) && typeof v[0] === "object") input = <ObjList value={v} onChange={(x) => set(k, x)} k={k} />;
+        else if (v && typeof v === "object" && !Array.isArray(v)) input = (
+          <div className="space-y-1 rounded-lg border p-2">{Object.entries(v).map(([sk, sv]) => (
+            <div key={sk} className="flex flex-wrap items-center gap-2 text-xs"><span className="w-20 font-semibold">{sk}</span>
+              {Object.entries(sv || {}).map(([f, fv]) => <label key={f} className="flex items-center gap-1 text-muted-foreground">{f}
+                <Input className="h-8 w-20" type="number" step="any" value={fv} data-testid={`rule-${k}-${sk}-${f}`} onChange={(e) => set(k, { ...v, [sk]: { ...sv, [f]: Number(e.target.value) } })} /></label>)}
+            </div>))}</div>);
         else if (Array.isArray(v)) input = <Input value={v.join(", ")} data-testid={`rule-${k}`} onChange={(e) => set(k, e.target.value.split(",").map((s) => s.trim()).filter(Boolean).map(Number).filter((n) => !isNaN(n)))} />;
         else if (typeof v === "number") input = <Input type="number" step="any" value={v} data-testid={`rule-${k}`} onChange={(e) => set(k, e.target.value === "" ? 0 : Number(e.target.value))} />;
         else input = <Input value={v ?? ""} data-testid={`rule-${k}`} onChange={(e) => set(k, e.target.value)} />;
         return (
-          <div key={k} className={Array.isArray(v) && typeof v[0] === "object" ? "md:col-span-2" : ""}>
+          <div key={k} className={(Array.isArray(v) && typeof v[0] === "object") || (v && typeof v === "object" && !Array.isArray(v)) ? "md:col-span-2" : ""}>
             <p className="mb-1 text-xs font-semibold text-muted-foreground">{label}</p>
             {input}
           </div>

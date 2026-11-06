@@ -24,6 +24,8 @@ import Propostas from "@/pages/Propostas";
 import Assinar from "@/pages/Assinar";
 import Imoveis from "@/pages/Imoveis";
 import PublicImovel from "@/pages/PublicImovel";
+import EsqueciSenha from "@/pages/EsqueciSenha";
+import Equipe from "@/pages/Equipe";
 
 function Private({ children, perm }) {
   const { user, can } = useAuth();
@@ -43,6 +45,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/primeiro-acesso" element={<FirstAccess />} />
+          <Route path="/esqueci-senha" element={<EsqueciSenha />} />
           <Route path="/p/l/:id" element={<PublicLoteamento />} />
           <Route path="/p/i/:id" element={<PublicImovel />} />
           <Route path="/assinar/:token" element={<Assinar />} />
@@ -64,6 +67,7 @@ export default function App() {
           <Route path="/loteamentos/:id" element={P(<LoteamentoDetail />, "loteamentos.ver")} />
           <Route path="/tabelas" element={P(<Tabelas />, "tabelas.gerenciar")} />
           <Route path="/usuarios" element={P(<Usuarios />, "usuarios.gerenciar")} />
+          <Route path="/equipe" element={P(<Equipe />, "usuarios.resetar_senha")} />
           <Route path="/perfil" element={P(<MeuPerfil />)} />
           <Route path="/configuracoes" element={P(<Configuracoes />, "config.gerenciar")} />
           <Route path="/atividades" element={P(<Atividades />, "notificacoes.ver")} />

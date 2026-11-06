@@ -170,7 +170,7 @@ def calc_botanico(lot, regras, p):
     qa, qm = int(regras.get("anual_qtd", 18)), int(regras.get("anual_mensal_qtd", 216))
     ref_saldo = final * (1 - float(regras.get("entrada_padrao_pct", 8)) / 100)
     anual = final * float(regras.get("anual_pct", 2.017)) / 100 * (saldo / ref_saldo if ref_saldo else 1)
-    ia = (1 + i) ** 12 - 1
+    ia = float(regras.get("taxa_anuais_aa_pct") or i * 1200) / 100
     pv_an = annuity_pv(anual, ia, qa)
     mens = price(saldo - pv_an, i, qm)
     planos.append({"id": "anual", "nome": f"{qa} anuais + {qm} mensais", "taxa_mensal": i * 100,
@@ -294,8 +294,8 @@ def _faixa_desconto(regras, e):
 def calc_unique(lot, regras, p):
     hoje = parse_date(p.get("data_base")) or date.today()
     mem, alert, err = [], [], []
-    T = float(lot.get("valor_tabela") or lot.get("valor_final") or 0)
-    mem.append(f"Valor de tabela (base Urba): {brl(T)}")
+    T = float(lot.get("valor_final") or lot.get("valor_tabela") or 0)
+    mem.append(f"Valor de tabela (base Urba){' com desconto da tabela' if lot.get('desconto_tabela') else ''}: {brl(T)}")
     com_pct = float(regras.get("comissao_pct", 5))
     e_min = float(regras.get("entrada_min_pct", 8))
     tipo = p.get("entrada_tipo") or "pct"
@@ -322,7 +322,7 @@ def calc_unique(lot, regras, p):
     mem.append(f"Ato do cliente = {brl(urba)} + {brl(com)} = {brl(ato)}")
     n_e = int(p.get("entrada_parcelas") or 0)
     acres_bruto = T * float(regras.get("acrescimo_entrada_parcelada_pct", 0.5)) / 100 if n_e else 0
-    pe = math.floor(acres_bruto / n_e * 100 + 1e-6) / 100 if n_e else 0
+    pe = math.floor(acres_bruto / n_e * 100 + 0.5 + 1e-6) / 100 if n_e else 0
     acres = round(pe * n_e, 2)
     dia = int(p.get("dia_vencimento") or 0)
     pv = parse_date(p.get("primeiro_vencimento"))
@@ -439,7 +439,92 @@ def calc_unique(lot, regras, p):
                    cri=lot.get("cri") or regras.get("cri_operacoes"))
 
 
-ENGINES = {"botanico": calc_botanico, "reserva_vale": calc_reserva_vale, "unique": calc_unique}
+def calc_casas_vale(lot, regras, p):
+    hoje = parse_date(p.get("data_base")) or date.today()
+    mem, alert, err = [], [], []
+    modelos = regras.get("modelos") or []
+    if not modelos:
+        return _result(erros=["Cadastre os modelos de casa nas regras do Casas do Vale."])
+    nome = p.get("modelo") or lot.get("modelo") or modelos[0]["nome"]
+    m = next((x for x in modelos if x["nome"] == nome), modelos[0])
+    cond_key = p.get("condicao") or "normal"
+    cond = (regras.get("condicoes") or {}).get(cond_key) or {"sinal_pct": 10, "entrada_pct": 10, "entrada_min_pct": 5}
+    base_m2 = float(regras.get("lote_base_m2", 200))
+    area = float(lot.get("area") or base_m2)
+    adic = max(area - base_m2, 0) * float(regras.get("valor_m2_adicional", 600))
+    V0 = float(m["valor_200"]) + adic
+    mem.append(f"Casa {m['nome']} ({m.get('area_construida', '-')} m² construídos) em lote de {base_m2:g} m²: {brl(m['valor_200'])}")
+    if area < base_m2:
+        alert.append(f"Lote com {area:g} m², menor que {base_m2:g} m²: confira o valor da casa.")
+    if adic:
+        mem.append(f"(+) Lote maior: ({area:g} − {base_m2:g}) m² × {brl(regras.get('valor_m2_adicional', 600))} = {brl(adic)} → {brl(V0)}")
+    com_desc = bool(p.get("desconto_promocional"))
+    V = V0 - (float(m.get("desconto") or 0) if com_desc else 0)
+    if com_desc:
+        mem.append(f"(−) Desconto promocional ({regras.get('desconto_vagas', 10)} primeiras casas): {brl(m.get('desconto') or 0)} → {brl(V)}")
+    dneg = desconto_negociado(p, V)
+    V -= dneg
+    if dneg:
+        mem.append(f"(−) Desconto negociado: {brl(dneg)} → {brl(V)}")
+    sinal = V * float(cond["sinal_pct"]) / 100
+    g_pct, i_pct = float(regras.get("gestao_pct", 5)), float(regras.get("intermediacao_pct", 5))
+    gest = sinal * g_pct / (g_pct + i_pct)
+    luh = sinal - gest
+    luh_c = luh * float(regras.get("luh_corretor_pct", 60)) / 100
+    ns = min(max(int(p.get("sinal_parcelas") or 1), 1), int(regras.get("sinal_parcelas_max", 3)))
+    mem.append(f"Sinal ({cond_key}) {pct(cond['sinal_pct'])} × {brl(V)} = {brl(sinal)} → {regras.get('gestora_nome', 'IDEAL')} {brl(gest)} + LUH IMÓVEIS {brl(luh)} em {ns}x")
+    partes = [
+        {"nome": regras.get("gestora_nome", "IDEAL"), "valor": r2(gest), "extenso": extenso(gest), "parcelas": parcelas(gest, ns, hoje, p.get("tipo_pagamento_ideal") or "Boleto")},
+        {"nome": "LUH IMÓVEIS", "valor": r2(luh), "extenso": extenso(luh), "parcelas": parcelas(luh, ns, hoje, p.get("tipo_pagamento_luh") or "Pix"),
+         "divisao": {"corretor": r2(luh_c), "gerente": r2(luh - luh_c)}},
+    ]
+    n_ent = int(p.get("parc_entrada_qtd") or regras.get("parc_entrada_qtd", 24))
+    n_ch = int(p.get("chaves_qtd") or m.get("chaves_qtd") or regras.get("chaves_qtd", 1))
+    n_m = int(regras.get("mensais_qtd_desconto", 220) if com_desc else regras.get("mensais_qtd", 215))
+    prev = parse_date(regras.get("previsao_chaves")) or add_months(hoje, n_ent + 1)
+    ini_ent, ini_m = add_months(hoje, 1), add_months(hoje, n_ent + 1)
+    em = float(p.get("entrada_maior_valor") or m.get("entrada_maior") or 0) if p.get("entrada_maior") else 0
+    serie = lambda d, q, v, ini, per="mensal": {"descricao": d, "qtd": q, "valor": r2(v), "inicio": fmt_d(ini), "periodicidade": per}
+    planos = []
+    ent_pct, min_pct, ch_pct = float(cond["entrada_pct"]), float(cond["entrada_min_pct"]), float(regras.get("entrada_chaves_pct", 5))
+    if em:
+        if em <= sinal:
+            err.append(f"Entrada maior ({brl(em)}) deve superar o sinal ({brl(sinal)}).")
+        if com_desc:
+            ent = em - sinal
+            fin = V - em
+            planos.append({"id": "em_unica", "nome": "Entrada maior em parcela única", "series": [serie("Entrada (INCC)", 1, ent, ini_ent), serie("Mensais (1% a.m. + IPCA)", n_m, fin / n_m, ini_m)]})
+            mn = V * min_pct / 100
+            planos.append({"id": "em_minima", "nome": "Entrada mínima + chaves", "series": [serie("Entrada mínima (INCC)", 1, mn, ini_ent), serie("Chaves/intermediária (INCC)", 1, ent - mn, prev, "única"),
+                                                                                              serie("Mensais (1% a.m. + IPCA)", n_m, fin / n_m, ini_m)]})
+            mem.append(f"Entrada maior {brl(em)}: entrada = {brl(em)} − sinal {brl(sinal)} = {brl(ent)}; mensais = ({brl(V)} − {brl(em)}) ÷ {n_m} = {brl(fin / n_m)}")
+        else:
+            ent = V * ent_pct / 100
+            adic_ch = em - sinal - ent
+            fin = V - sinal - ent - adic_ch
+            planos.append({"id": "em_24", "nome": f"Entrada em {n_ent}x + chaves adicional", "series": [serie("Entrada (INCC)", n_ent, ent / n_ent, ini_ent), serie("Chaves adicional (INCC)", 1, adic_ch, prev, "única"),
+                                                                                                    serie("Mensais (1% a.m. + IPCA)", n_m, fin / n_m, ini_m)]})
+            mem.append(f"Entrada {pct(ent_pct)} = {brl(ent)} em {n_ent}x; chaves adicional = {brl(em)} − {brl(sinal)} − {brl(ent)} = {brl(adic_ch)}; mensais = {brl(fin)} ÷ {n_m} = {brl(fin / n_m)}")
+            if adic_ch < 0:
+                err.append("Entrada maior menor que sinal + entrada normal.")
+    else:
+        ent = V * ent_pct / 100
+        fin = V - sinal - ent
+        mn, ch = V * min_pct / 100, V * ch_pct / 100
+        planos.append({"id": "entrada_total", "nome": f"Entrada total em {n_ent}x", "series": [serie("Entrada (INCC)", n_ent, ent / n_ent, ini_ent), serie("Mensais (1% a.m. + IPCA)", n_m, fin / n_m, ini_m)]})
+        planos.append({"id": "entrada_minima", "nome": f"Entrada mínima {n_ent}x + chaves", "series": [serie("Entrada mínima (INCC)", n_ent, mn / n_ent, ini_ent), serie("Chaves/intermediária (INCC)", n_ch, ch / n_ch, prev, "única" if n_ch == 1 else "mensal"),
+                                                                                                    serie("Mensais (1% a.m. + IPCA)", n_m, fin / n_m, ini_m)]})
+        mem.append(f"Entrada {pct(ent_pct)} = {brl(ent)} ({n_ent} × {brl(ent / n_ent)}) ou mínima {pct(min_pct)} ({n_ent} × {brl(mn / n_ent)}) + chaves {pct(ch_pct)} ({n_ch} × {brl(ch / n_ch)})")
+        mem.append(f"Mensais = ({brl(V)} − {brl(sinal)} − {brl(ent)}) ÷ {n_m} = {brl(fin / n_m)}")
+    for pl in planos:
+        pl["taxa_mensal"] = float(regras.get("taxa_mensal_pct", 1))
+        pl["total"] = r2(sum(s["qtd"] * s["valor"] for s in pl["series"]) + sinal)
+    return _result(valor_base=r2(V0), valor_final=r2(V), desconto_total=r2(V0 - V), desconto_negociado_pct=(dneg / (V + dneg) * 100) if dneg else 0,
+                   entrada={"total": r2(sinal), "partes": partes}, saldo=r2(V - sinal), planos=planos, memoria=mem, alertas=alert, erros=err,
+                   indice=regras.get("indice", "INCC até as chaves; IPCA + 1% a.m. após"), modelo=m)
+
+
+ENGINES = {"botanico": calc_botanico, "reserva_vale": calc_reserva_vale, "unique": calc_unique, "casas_vale": calc_casas_vale}
 
 
 def calcular(motor, lot, regras, p):
@@ -458,7 +543,7 @@ DEFAULT_RULES = {
     "botanico": {
         "loteadora_sigla": "GRUPOCAP", "desconto_campanha_nome": "Black Friday", "desconto_campanha_valor": 35000,
         "desconto_campanha_validade": "", "entrada_min_pct": 6, "entrada_padrao_pct": 8, "atalhos_entrada": [6, 8],
-        "taxa_mensal_pct": 0.6, "planos": [60, 190, 228], "anual_qtd": 18, "anual_mensal_qtd": 216, "anual_pct": 2.017,
+        "taxa_mensal_pct": 0.6, "planos": [60, 190, 228], "anual_qtd": 18, "anual_mensal_qtd": 216, "anual_pct": 2.0170438, "taxa_anuais_aa_pct": 7.2,
         "intermediacao_pct": 4.5, "div_corretor_pct": 2.5, "div_imobiliaria_pct": 1.5, "div_gerente_pct": 0.5,
         "max_parc_loteadora": 6, "max_parc_intermediacao": 8, "indice": "INCC", "periodicidade_correcao": "anual",
         "projecao_indice_pct": 5.0},
@@ -466,7 +551,7 @@ DEFAULT_RULES = {
         "gestora_nome": "IDEAL", "desconto_prevenda_pct": 0, "desconto_campanha_pct": 0, "entrada_pct": 10,
         "intermediacao_pct": 10, "div_ideal_pct": 50, "luh_corretor_pct": 60, "planos_sem_juros": [12],
         "planos_price": [24, 36, 48, 60, 84, 120, 180, 240], "taxa_mensal_pct": 0.5, "baloes_qtd": 20,
-        "baloes_mensais_qtd": 220, "baloes_pct_saldo": 30, "indice": "IPCA", "periodicidade_correcao": "anual",
+        "baloes_mensais_qtd": 220, "baloes_pct_saldo": 28, "indice": "IPCA", "periodicidade_correcao": "anual",
         "projecao_indice_pct": 4.5},
     "unique": {
         "entrada_min_pct": 8, "ato_min_pct": 2, "comissao_pct": 5,
@@ -477,6 +562,18 @@ DEFAULT_RULES = {
         "inter_taxa_pct": 0.5, "inter_max_pct": 30, "inter_max_mult": 6, "idade_max": 80, "indice": "IPCA",
         "periodicidade_correcao": "mensal", "projecao_indice_pct": 4.5},
     "padrao": {},
+    "casas_vale": {
+        "gestora_nome": "IDEAL", "lote_base_m2": 200, "valor_m2_adicional": 600, "gestao_pct": 5, "intermediacao_pct": 5,
+        "sinal_parcelas_max": 3, "entrada_chaves_pct": 5, "parc_entrada_qtd": 24, "chaves_qtd": 1, "mensais_qtd": 215,
+        "mensais_qtd_desconto": 220, "taxa_mensal_pct": 1, "luh_corretor_pct": 60, "desconto_vagas": 10, "previsao_chaves": "",
+        "indice": "INCC até as chaves; IPCA + 1% a.m. após",
+        "condicoes": {"normal": {"sinal_pct": 10, "entrada_pct": 10, "entrada_min_pct": 5},
+                      "especial": {"sinal_pct": 6.5, "entrada_pct": 13.5, "entrada_min_pct": 8.5}},
+        "modelos": [
+            {"nome": "Buriti (térrea)", "area_construida": 109.72, "valor_200": 901010, "desconto": 20000, "entrada_maior": 300000, "chaves_qtd": 2},
+            {"nome": "Ipê (térrea)", "area_construida": 127.20, "valor_200": 1064970, "desconto": 50000, "entrada_maior": 400000, "chaves_qtd": 1},
+            {"nome": "Jacarandá (sobrado)", "area_construida": 146.21, "valor_200": 1166040, "desconto": 20000, "entrada_maior": 300000, "chaves_qtd": 2},
+            {"nome": "Copaíba", "area_construida": 189.30, "valor_200": 1396600, "desconto": 50000, "entrada_maior": 400000, "chaves_qtd": 1}]},
 }
 
 COMMON_RULES = {"prazo_reserva_h": 48, "limite_reservas": 0, "limite_desconto_corretor_pct": 2, "validade_orcamento_dias": 7,

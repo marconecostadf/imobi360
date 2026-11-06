@@ -43,6 +43,11 @@ app.add_middleware(
 @app.on_event("startup")
 async def startup():
     await seed()
+    perm = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if perm and perm.get("roles"):
+        for r in ("ADMIN", "GERENTE"):
+            if "usuarios.resetar_senha" not in perm["roles"].get(r, []):
+                await db.settings.update_one({"id": "permissions"}, {"$addToSet": {f"roles.{r}": "usuarios.resetar_senha"}})
     for col in ("propostas", "orcamentos"):
         top = await db[col].find_one({}, {"_id": 0, "numero": 1}, sort=[("numero", -1)])
         await db.counters.update_one({"id": col}, {"$max": {"seq": (top or {}).get("numero") or 0}}, upsert=True)

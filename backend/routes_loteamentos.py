@@ -1,6 +1,8 @@
 import io
 import os
 import csv
+import asyncio
+import logging
 from typing import Optional
 from html import escape
 
@@ -11,6 +13,7 @@ from pydantic import BaseModel, ConfigDict
 from core import db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, ai_extract_json
 from calc import calcular, brl, r2, DEFAULT_RULES
 from routes_people import ai_read
+import tabelas_pdf
 
 router = APIRouter()
 
@@ -295,12 +298,21 @@ async def _diff(l, items):
             if ex["status"] != "vendido" and abs((ex.get("valor_final") or 0) - it["valor_final"]) > 0.005:
                 mudou.append({"lote": k, "de": ex.get("valor_final"), "para": it["valor_final"], "status": ex["status"]})
         if it.get("planos_impressos"):
-            res = calcular(l["motor"], it, l["regras"], {})
+            res = calcular(l["motor"], it, l["regras"], {"plano_facil": True} if l["motor"] == "unique" else {})
+            got, nomes = {"entrada": res["entrada"].get("ato") or res["entrada"]["total"], "ato": res["entrada"].get("ato"),
+                          "valor_com_desconto": res.get("valor_final")}, {"entrada": "Entrada", "ato": "Ato", "valor_com_desconto": "Valor com desconto"}
             for pl in res["planos"]:
-                v = it["planos_impressos"].get(pl["id"])
-                calc_v = pl["series"][0]["valor"] if pl.get("valor_tabela") is None else None
-                if v and calc_v is not None and abs(calc_v - v) > 0.05:
-                    diverg.append({"lote": k, "plano": pl["nome"], "tabela": v, "calculado": calc_v})
+                if pl.get("valor_tabela") is not None:
+                    continue
+                ser = pl["series"]
+                got[pl["id"]], nomes[pl["id"]] = ser[-1 if pl["id"] == "plano_facil" else 0]["valor"], pl["nome"]
+                if len(ser) > 1:
+                    got[pl["id"] + "_b"], nomes[pl["id"] + "_b"] = ser[1]["valor"], f'{pl["nome"]} ({ser[1]["descricao"]})'
+                if pl["id"] == "plano_facil":
+                    got["pf_24"], nomes["pf_24"] = ser[0]["valor"], f'{pl["nome"]} ({ser[0]["descricao"]})'
+            for pk, v in it["planos_impressos"].items():
+                if pk in got and got[pk] is not None and abs(got[pk] - v) > 0.011:
+                    diverg.append({"lote": k, "plano": nomes.get(pk, pk), "tabela": v, "calculado": got[pk]})
     for k, ex in cur.items():
         if k in keys:
             continue
@@ -327,8 +339,13 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
         except Exception:
             raise HTTPException(400, "Planilha inválida. Use o modelo para download.")
     else:
-        out = await ai_read(data, file.content_type, AI_TABLE)
-        items = []
+        items, cri, layout = [], None, None
+        if file.filename.lower().endswith(".pdf"):
+            try:
+                items, cri, layout = await asyncio.to_thread(tabelas_pdf.ler, data)
+            except Exception as e:
+                logging.getLogger(__name__).warning("leitura direta do PDF falhou: %s", e)
+        out = {} if items else await ai_read(data, file.content_type, AI_TABLE)
         for x in out.get("lotes", []):
             it = {"quadra": _norm(x.get("quadra")), "lote": _norm(x.get("lote")), "area": _num(x.get("area")),
                   "valor_tabela": _num(x.get("valor_tabela")), "desconto_tabela": _num(x.get("desconto_tabela")), "valor_final": _num(x.get("valor_final"))}
@@ -338,7 +355,7 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
                 it["valor_tabela"] = it["valor_final"] + it["desconto_tabela"]
             it["planos_impressos"] = {str(k).lower().replace("x", "").strip(): _num(v) for k, v in (x.get("planos") or {}).items() if _num(v)}
             items.append(it)
-        cri = out.get("cri")
+        cri = cri or out.get("cri")
     if not items:
         raise HTTPException(400, "Nenhum lote encontrado no arquivo")
     versao = await db.price_tables.count_documents({"loteamento_id": loteamento_id}) + 1
@@ -367,9 +384,12 @@ async def get_tabela(tid: str, user=Depends(require("loteamentos.ver"))):
 
 @router.delete("/tabelas/{tid}")
 async def descartar(tid: str, user=Depends(require("tabelas.gerenciar"))):
+    t = await db.price_tables.find_one({"id": tid, "status": "rascunho"}, {"_id": 0, "arquivo_id": 1})
     r = await db.price_tables.delete_one({"id": tid, "status": "rascunho"})
     if not r.deleted_count:
         raise HTTPException(400, "Apenas rascunhos podem ser descartados")
+    if t and t.get("arquivo_id"):
+        await db.files.update_one({"id": t["arquivo_id"]}, {"$set": {"is_deleted": True}})
     return {"ok": True}
 
 
@@ -388,16 +408,19 @@ async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
     for it in t["items"]:
         k = f'{it["quadra"]}|{it["lote"]}'
         keys.add(k)
+        indisp = (it.get("disponibilidade") or "Disponível").lower() not in ("disponível", "disponivel")
         vals = {"area": it["area"], "valor_tabela": it["valor_tabela"], "desconto_tabela": it["desconto_tabela"],
                 "valor_final": it["valor_final"], "planos_impressos": it.get("planos_impressos") or {}, "tabela_id": tid, "updated_at": iso()}
         ex = cur.get(k)
         if ex and ex["status"] == "vendido":
             continue
         if not ex:
-            await db.lots.insert_one({"id": new_id(), "loteamento_id": lid, "quadra": it["quadra"], "lote": it["lote"], "status": "disponivel", **vals})
+            await db.lots.insert_one({"id": new_id(), "loteamento_id": lid, "quadra": it["quadra"], "lote": it["lote"], "status": "indisponivel" if indisp else "disponivel", **vals})
         else:
-            if ex["status"] in ("indisponivel",):
+            if ex["status"] == "indisponivel" and not indisp:
                 vals["status"] = "disponivel"
+            elif ex["status"] == "disponivel" and indisp:
+                vals["status"] = "indisponivel"
             await db.lots.update_one({"id": ex["id"]}, {"$set": vals})
             if abs((ex.get("valor_final") or 0) - it["valor_final"]) > 0.005:
                 await audit(user, "lote.valor_alterado", "lot", ex["id"], {"de": ex.get("valor_final"), "para": it["valor_final"]})

@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 4: new pytest suite test_iter4_forgot_reset_casas_pdf.py passed 28/28. It covers: the forgot-password flow (wrong date or unknown email gives 400, correct data gives a temp password, the old password stops working, a password change is forced, and the 5-attempt lockout returns 429); reset-senha scoping (GERENTE own team 200; other team, self and ADMIN 403; CORRETOR 403; ADMIN any user 200; unknown id 404); Urba rounding (2x525.98 and 156x1531.35; 2x499.98, saldo 151814.84 and 156x1836.11); the Casas do Vale engine (real loteamento is a child of Reserva do Vale with proprietária PLANO URBANO; Buriti 925010 with sinal 92501; plans 24x3854.21+215x3441.90 and 24x1927.10+2x23125.25+215x3441.90; promo 220 mensais; entrada_maior gives a single plan with chaves adicional; condição especial 6.5%); a Casas proposal producing [proposta_de_compra.pdf, intermediacao_luh_imoveis.pdf] with the PDF showing client, PLANO URBANO and BURITI; and PDF import with metodo=ia giving unique 130, botanico 70, mirante 3, vista 61, all with empty divergencias. All drafts were deleted and none were published. Regression: test_central_vendas 32/32. test_iter3 was 18/20: one failure was the outdated 499.97 expectation (updated to 499.98); the other is gerente envios being empty, an environment problem caused by Resend 429 rate limiting. UI checks done: login 'Esqueci a senha' link, error message, temp password with copy button, prefilled email, forced password change, landing on the dashboard; /equipe as GERENTE (lists only own team, reset dialog, temp password, WhatsApp opens wa.me with phone 55+digits and the message); Orçamento for Casas shows param-modelo, param-condicao, param-desconto-promo and param-entrada-maior with correct values and toggles; Botânico espelho and orçamento still work. FAILED: the RuleEditor for Casas do Vale cannot edit modelos.nome or condicoes.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "docs.py fill_rv (casas_vale layout)", "issue": "The Casas do Vale proposal PDF shows US number format: 'VALOR DE VENDA: R$ 925,010.00', 'VALOR DA INTERMEDIAÇÃO: R$ 92,501.00', 'SALDO A FINANCIAR: R$ 832,509.00' and 'ÁREA CONSTRUIDA: 109.72 M²'. Cells X26 and AL26 (and the valor de venda cell) plus AE23 are written as raw numbers without the br() formatting, while the parcel rows correctly show 3.854,21. Apply br() to these cells or set a pt-BR number_format."},
+      {"endpoint": "POST /api/auth/forgot", "issue": "Security/UX: anyone who knows a user's e-mail and birth date can immediately replace that user's password, including the ADMIN account if a birth_date is set. The old password stops working at once, so this also lets someone lock a user out. Consider keeping the current password valid until the temp password is used, blocking this flow for ADMIN, or notifying the user/manager."},
+      {"endpoint": "DELETE /api/tabelas/{id}", "issue": "Discarding a draft leaves the uploaded file stored by store_file in /tabelas/importar (orphaned files)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "RuleEditor (LoteamentoDetail > Regras comerciais, Casas do Vale)", "issue": "The modelos list renders every field as type=number, so 'nome' shows EMPTY and typing sets Number(...)=NaN, which corrupts the model names. 'condicoes' (an object) falls into the generic text Input and shows '[object Object]'; editing it replaces the object with a string and breaks calc_casas_vale. The review request said 'modelos list (text field nome) and condicoes object editable', but RuleEditor.jsx was not changed in this round.", "selector": "[data-testid='rule-modelos-0-nome'], [data-testid='rule-condicoes']", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Orçamento (Casas do Vale)", "issues": ["The 'Modelo da casa' select shows 'Selecione...' while the result is already calculated for Buriti (the first model is the default). Preselect the first model or show it as selected.", "'1º vencimento' uses the native browser date input (mm/dd/yyyy, US format) instead of a shadcn date picker."]},
+      {"screen": "Esqueci a senha", "issues": ["The birth-date field is a native <input type=date> (browser default picker, US format mm/dd/yyyy in en browsers)."]},
+      {"screen": "RuleEditor Casas do Vale", "issues": ["Many keys have no pt-BR label (lote_base_m2, valor_m2_adicional, gestao_pct, sinal_parcelas_max, entrada_chaves_pct, parc_entrada_qtd, chaves_qtd, mensais_qtd, mensais_qtd_desconto, desconto_vagas, previsao_chaves, condicoes, modelos).", "The w-24 inputs in the modelos rows truncate values such as 1064970 and 300000."]},
+      {"screen": "ForceChange", "issues": ["After login with the temp password the user must type the temp password again in 'Senha provisória' (minor UX)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter4_forgot_reset_casas_pdf.py", "/app/backend/tests/ui_setup_iter4.py", "/app/test_reports/pytest/iter4.xml"],
+  "action_items": [
+    "Fix RuleEditor: text input for string fields in object lists (modelos.nome) and a nested editor for plain objects (condicoes.normal/especial: sinal_pct, entrada_pct, entrada_min_pct). Never render objects in a text Input.",
+    "Casas do Vale proposal PDF: format valor de venda, intermediação, saldo and área construída in pt-BR.",
+    "Orçamento Casas: preselect the default model in param-modelo.",
+    "Add pt-BR LABELS for the casas_vale rule keys.",
+    "Optional: review the security of the forgot-password flow (ADMIN exclusion, notification)."
+  ],
+  "critical_code_review_comments": [
+    "routes_users.forgot: the lockout is keyed by email only, so brute force across many e-mails from one IP is not limited. A birth date is a low-entropy secret.",
+    "RuleEditor.ObjList coerces every field with Number(), so any string field is lost on edit.",
+    "test_iter3 expectation for Urba caso 3 updated to 499.98, matching the new rounding decision."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter4_forgot_reset_casas_pdf.py", "/app/backend/tests/ui_setup_iter4.py", "/app/backend/tests/test_iter3_docs_calc_imoveis.py"],
+  "success_rate": {"backend": "100% (28/28 new; 32/32 central; 19/20 iter3, the remaining failure caused by the e-mail rate limit)", "frontend": "~85% (all flows OK except RuleEditor modelos/condicoes editing)"},
+  "flaky_tests": ["test_iter3 TestCDocs::test_gerente_email_internal_link: envios empty while Resend returns 429 rate_limited"],
+  "seed_data_creation": "TEST_I4_* / TEST_UI4_* users (deactivated), TEST loteamentos (deleted), and one TEST Casas proposal (deleted). The PDF import drafts on the real Unique/Botânico/Mirante/Vista were deleted and none were published. The login_attempts entries for test e-mails were deleted. Admin and seed data were not touched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend/tests && REACT_APP_BACKEND_URL=... python -m pytest test_iter4_forgot_reset_casas_pdf.py -n 0 (about 40s; it cleans up by id). ui_setup_iter4.py prints a gerente/corretor (password Teste@1234; the corretor has birth 1990-05-15) and a TEST casas_vale loteamento with one 240 m² lot. Retest: RuleEditor modelos.nome/condicoes editing and saving on a TEST casas_vale loteamento, and pt-BR formatting in the Casas proposal PDF."
+}

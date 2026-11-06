@@ -61,7 +61,13 @@ async def login(body: LoginIn, request: Request):
         await db.login_attempts.delete_one({"identifier": ident})
         att = None
     user = await db.users.find_one({"email": email}, {"_id": 0})
-    if not user or not verify_password(body.password, user.get("password_hash", "")):
+    tmp_ok = bool(user and user.get("temp_password_hash") and user.get("temp_expires", "") > iso()
+                  and verify_password(body.password, user["temp_password_hash"]))
+    if tmp_ok:
+        await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": user["temp_password_hash"], "must_change_password": True},
+                                                       "$unset": {"temp_password_hash": "", "temp_expires": ""}})
+        user["must_change_password"] = True
+    elif not user or not verify_password(body.password, user.get("password_hash", "")):
         cnt = (att or {}).get("count", 0) + 1
         await db.login_attempts.update_one({"identifier": ident}, {"$set": {"count": cnt, "locked_until": iso(now() + timedelta(minutes=15))}}, upsert=True)
         raise HTTPException(401, "E-mail ou senha inválidos")
@@ -69,6 +75,7 @@ async def login(body: LoginIn, request: Request):
         raise HTTPException(403, "Usuário inativo. Procure o administrador.")
     await db.login_attempts.delete_one({"identifier": ident})
     user.pop("password_hash", None)
+    user.pop("temp_password_hash", None)
     user["permissions"] = await role_perms(user["role"])
     return {"token": create_token(user["id"], email), "user": user}
 
@@ -168,6 +175,58 @@ async def update_user(uid: str, body: UserIn, user=Depends(require("usuarios.ger
     await db.users.update_one({"id": uid}, {"$set": d})
     await audit(user, "usuario.atualizado", "user", uid, {"active": d["active"], "role": d["role"]})
     return {"ok": True}
+
+
+async def _issue_temp(user_id):
+    temp = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(6)) + "@" + str(secrets.randbelow(90) + 10)
+    await db.users.update_one({"id": user_id}, {"$set": {"password_hash": hash_password(temp), "must_change_password": True}})
+    await db.password_tokens.update_many({"user_id": user_id, "used": False}, {"$set": {"used": True}})
+    return temp
+
+
+class ForgotIn(BaseModel):
+    email: str
+    birth_date: str
+
+
+@router.post("/auth/forgot")
+async def forgot(body: ForgotIn):
+    from calc import parse_date
+    email = body.email.strip().lower()
+    ident = f"forgot:{email}"
+    att = await db.login_attempts.find_one({"identifier": ident})
+    if att and att.get("count", 0) >= 5 and att.get("locked_until", "") > iso():
+        raise HTTPException(429, "Muitas tentativas. Tente novamente em 15 minutos.")
+    u = await db.users.find_one({"email": email, "active": True}, {"_id": 0})
+    bd = parse_date(body.birth_date)
+    if not u or not bd or parse_date(u.get("birth_date")) != bd:
+        cnt = (att or {}).get("count", 0) + 1
+        await db.login_attempts.update_one({"identifier": ident}, {"$set": {"count": cnt, "locked_until": iso(now() + timedelta(minutes=15))}}, upsert=True)
+        raise HTTPException(400, "Os dados não conferem. Verifique o e-mail e a data de nascimento ou procure seu gerente.")
+    await db.login_attempts.delete_one({"identifier": ident})
+    temp = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(6)) + "@" + str(secrets.randbelow(90) + 10)
+    await db.users.update_one({"id": u["id"]}, {"$set": {"temp_password_hash": hash_password(temp), "temp_expires": iso(now() + timedelta(hours=24))}})
+    html = email_template("Senha provisória", [f"Olá, {u['name'].split()[0]}! Recebemos um pedido de nova senha.",
+                          f"Sua senha provisória é: <strong>{temp}</strong>", "Ao entrar, o sistema pedirá que você crie uma nova senha imediatamente.",
+                          "Se não foi você, ignore este e-mail: sua senha atual continua valendo e a provisória expira em 24 horas."],
+                          "Entrar na Central", f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/login")
+    ok, _ = await send_email(to=email, subject="Senha provisória - Central de Vendas LUH IMÓVEIS", html=html)
+    await audit({"id": u["id"], "name": u["name"]}, "usuario.esqueci_senha", "user", u["id"])
+    return {"temp_password": temp, "email_sent": ok}
+
+
+@router.post("/users/{uid}/reset-senha")
+async def reset_senha(uid: str, user=Depends(require("usuarios.resetar_senha"))):
+    u = await db.users.find_one({"id": uid}, {"_id": 0})
+    if not u:
+        raise HTTPException(404, "Usuário não encontrado")
+    if user["role"] != "ADMIN":
+        ids = await visible_owner_ids(user)
+        if uid == user["id"] or (ids is not None and uid not in ids) or u["role"] == "ADMIN":
+            raise HTTPException(403, "Você só pode resetar a senha de usuários da sua equipe")
+    temp = await _issue_temp(uid)
+    await audit(user, "usuario.senha_resetada", "user", uid)
+    return {"temp_password": temp, "name": u["name"], "phone": u.get("phone"), "email": u["email"]}
 
 
 @router.post("/users/{uid}/reset-access")

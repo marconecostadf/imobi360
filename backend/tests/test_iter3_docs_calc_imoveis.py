@@ -80,7 +80,7 @@ class TestBCalcUrba:
         pf = next(x for x in d["planos"] if x["id"] == "plano_facil")
         print("PF:", pf["financiamento"], pf["series"])
         ent = [x for x in d["entrada"]["partes"] if x["nome"] == "Parcelas de entrada"][0]
-        assert [q["valor"] for q in ent["parcelas"]] == [499.97, 499.97]
+        assert [q["valor"] for q in ent["parcelas"]] == [499.98, 499.98]
         s_pf, s_m = pf["series"]
         assert (s_pf["qtd"], s_pf["valor"], s_pf["inicio"]) == (24, 1299, "25/02/2027"), s_pf
         assert (s_m["qtd"], s_m["valor"], s_m["inicio"]) == (156, 1836.11, "25/02/2029"), s_m

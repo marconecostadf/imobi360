@@ -21,6 +21,8 @@ CAMPOS_PADRAO = {
     "botanico": ["nome", "doc_numero", "data_nascimento", "profissao", "whatsapp", "estado_civil", "email", "endereco.cep", "endereco.logradouro", "endereco.cidade", "endereco.uf"],
     "reserva_vale": ["nome", "doc_numero", "rg", "orgao_expedidor", "data_nascimento", "nacionalidade", "naturalidade_cidade", "estado_civil", "profissao", "renda", "email", "whatsapp",
                      "motivo_compra", "endereco.cep", "endereco.logradouro", "endereco.bairro", "endereco.cidade", "endereco.uf"],
+    "casas_vale": ["nome", "doc_numero", "rg", "orgao_expedidor", "data_nascimento", "nacionalidade", "naturalidade_cidade", "estado_civil", "profissao", "renda", "email", "whatsapp",
+                   "motivo_compra", "endereco.cep", "endereco.logradouro", "endereco.bairro", "endereco.cidade", "endereco.uf"],
     "unique": ["nome", "doc_numero", "rg", "data_nascimento", "estado_civil", "profissao", "email", "whatsapp", "endereco.cep", "endereco.logradouro", "endereco.cidade", "endereco.uf"],
 }
 LABEL = {"doc_numero": "CPF/CNPJ", "data_nascimento": "data de nascimento", "orgao_expedidor": "órgão expedidor", "naturalidade_cidade": "naturalidade",
@@ -130,7 +132,7 @@ async def _docs(p):
             modelos = [(n, ler(fn)) for n, fn in BOTANICO_PADRAO]
         else:
             modelos = []
-        rv = [("proposta_de_compra.pdf", await asyncio.to_thread(rv_pdf, p, sig))] if (p["loteamento"]["motor"] == "reserva_vale" and not tpls) else []
+        rv = [("proposta_de_compra.pdf", await asyncio.to_thread(rv_pdf, p, sig))] if (p["loteamento"]["motor"] in ("reserva_vale", "casas_vale") and not tpls) else []
         inter = (await db.settings.find_one({"id": "modelo_intermediacao"}, {"_id": 0})) or {}
         modelos.append((INTERMEDIACAO_PADRAO[0], (await read_file(inter["file_id"]))[1] if inter.get("file_id") else ler(INTERMEDIACAO_PADRAO[1])))
         word = [(n, await asyncio.to_thread(word_pdf, data, p, sig)) for n, data in modelos]

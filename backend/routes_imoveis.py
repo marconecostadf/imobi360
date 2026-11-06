@@ -1,0 +1,273 @@
+import asyncio
+from datetime import timedelta
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Response
+from pydantic import BaseModel, ConfigDict
+
+from core import db, now, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, visible_owner_ids, manager_of, logger
+from routes_people import ai_read, AI_PROMPTS
+
+router = APIRouter()
+
+DOC_TIPOS = ["Certidão de matrícula", "Certidão de ônus", "Contrato de exclusividade", "Boleto do financiamento"]
+COM_VENC = ("Certidão de ônus", "Contrato de exclusividade")
+
+
+class ImovelIn(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    titulo: str
+    tipo: str
+    status: str = "disponivel"
+    dados: dict = {}
+    endereco: dict = {}
+    situacao: dict = {}
+    proprietarios: list = []
+    comissao: dict = {}
+    descricao: str = ""
+
+
+def _valores(i):
+    s = i.get("situacao") or {}
+    f = lambda k: float(s.get(k) or 0)
+    if s.get("tipo") == "agio":
+        total = f("valor_agio") + f("saldo_devedor")
+    else:
+        total = f("valor_venda")
+    return total
+
+
+def _comissao(i, g):
+    c = i.get("comissao") or {}
+    total_neg = _valores(i)
+    base = float(c.get("valor") or 0)
+    total = total_neg * base / 100 if (c.get("modo") or "pct") == "pct" else base
+    pc = float(c.get("captador_pct", g.get("comissao_captador_pct", 30)))
+    pv = float(c.get("vendedor_pct", g.get("comissao_vendedor_pct", 40)))
+    pi = float(c.get("imobiliaria_pct", g.get("comissao_imobiliaria_pct", 30)))
+    return {"total": round(total, 2), "captador": round(total * pc / 100, 2), "vendedor": round(total * pv / 100, 2), "imobiliaria": round(total * pi / 100, 2),
+            "mesmo_corretor": bool(i.get("vendedor_id") and i.get("vendedor_id") == i.get("captador_id")), "valor_negocio": round(total_neg, 2)}
+
+
+async def _validate(body: ImovelIn):
+    if body.status not in ("disponivel", "reservado", "vendido", "suspenso"):
+        raise HTTPException(400, "Status inválido")
+    tot = 0
+    props = []
+    for p in body.proprietarios:
+        pes = await db.people.find_one({"id": p.get("pessoa_id")}, {"_id": 0, "id": 1, "nome": 1})
+        if not pes:
+            raise HTTPException(400, "Proprietário não encontrado na base de pessoas")
+        await db.people.update_one({"id": pes["id"]}, {"$addToSet": {"tipos": "proprietario"}})
+        props.append({"pessoa_id": pes["id"], "nome": pes["nome"], "pct": float(p.get("pct") or 0)})
+        tot += float(p.get("pct") or 0)
+    if props and abs(tot - 100) > 0.01:
+        raise HTTPException(400, "A soma dos percentuais dos proprietários deve ser 100%")
+    c = body.comissao or {}
+    if all(k in c for k in ("captador_pct", "vendedor_pct", "imobiliaria_pct")) and abs(sum(float(c.get(k) or 0) for k in ("captador_pct", "vendedor_pct", "imobiliaria_pct")) - 100) > 0.01:
+        raise HTTPException(400, "A divisão da comissão (captador + vendedor + imobiliária) deve somar 100%")
+    return props
+
+
+async def _visible(user):
+    if user["role"] == "ADMIN":
+        return {}
+    ids = await visible_owner_ids(user)
+    return {"$or": [{"publicacao": "aprovado"}, {"captador_id": {"$in": ids}}]}
+
+
+async def _get(iid, user):
+    i = await db.imoveis.find_one({"id": iid, **(await _visible(user))}, {"_id": 0})
+    if not i:
+        raise HTTPException(404, "Imóvel não encontrado")
+    return i
+
+
+def _can_edit(i, user):
+    return user["role"] in ("ADMIN", "GERENTE") or i["captador_id"] == user["id"]
+
+
+@router.get("/imoveis")
+async def listar(tipo: Optional[str] = None, status: Optional[str] = None, user=Depends(require("imoveis.ver"))):
+    q = await _visible(user)
+    if tipo:
+        q["tipo"] = tipo
+    if status:
+        q["status"] = status
+    g = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
+    items = await db.imoveis.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    for i in items:
+        i["valor_negocio"] = _valores(i)
+        i["comissao_calc"] = _comissao(i, g)
+    return items
+
+
+@router.get("/imoveis/{iid}")
+async def detalhe(iid: str, user=Depends(require("imoveis.ver"))):
+    i = await _get(iid, user)
+    g = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
+    i["comissao_calc"] = _comissao(i, g)
+    i["pode_editar"] = _can_edit(i, user)
+    return i
+
+
+@router.post("/imoveis")
+async def criar(body: ImovelIn, user=Depends(require("imoveis.editar"))):
+    props = await _validate(body)
+    g = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
+    d = body.model_dump()
+    d.update(id=new_id(), proprietarios=props, captador_id=user["id"], captador_name=user["name"], vendedor_id=None, fotos=[], documentos=[],
+             foto_principal_id=None, publicacao="pendente" if g.get("imovel_requer_aprovacao", True) and user["role"] not in ("ADMIN", "GERENTE") else "aprovado",
+             created_at=iso())
+    c = d.get("comissao") or {}
+    for k, dk in (("captador_pct", "comissao_captador_pct"), ("vendedor_pct", "comissao_vendedor_pct"), ("imobiliaria_pct", "comissao_imobiliaria_pct")):
+        c.setdefault(k, g.get(dk, 30))
+    c.setdefault("modo", "pct")
+    d["comissao"] = c
+    await db.imoveis.insert_one(dict(d))
+    await audit(user, "imovel.cadastrado", "imovel", d["id"], {"titulo": d["titulo"]})
+    if d["publicacao"] == "pendente":
+        await notify("aprovacao.imovel", "Imóvel aguardando aprovação", f"{user['name']} cadastrou {d['titulo']} — publicação pendente", user["id"], link=f"/imoveis/{d['id']}")
+    else:
+        await notify("imovel.cadastrado", "Imóvel cadastrado", f"{user['name']} cadastrou {d['titulo']}", user["id"], link=f"/imoveis/{d['id']}")
+    return {"id": d["id"], "publicacao": d["publicacao"]}
+
+
+@router.put("/imoveis/{iid}")
+async def atualizar(iid: str, body: ImovelIn, user=Depends(require("imoveis.editar"))):
+    i = await _get(iid, user)
+    if not _can_edit(i, user):
+        raise HTTPException(403, "Somente o captador ou o gerente podem editar")
+    props = await _validate(body)
+    d = body.model_dump()
+    for k in ("id", "captador_id", "captador_name", "fotos", "documentos", "publicacao", "created_at", "comissao_calc", "pode_editar", "foto_principal_id", "valor_negocio"):
+        d.pop(k, None)
+    d["proprietarios"] = props
+    if i.get("publicacao") == "recusado" and i["captador_id"] == user["id"]:
+        d["publicacao"] = "pendente"
+        await notify("aprovacao.imovel", "Imóvel reenviado para aprovação", f"{user['name']} atualizou {i['titulo']}", user["id"], link=f"/imoveis/{iid}")
+    if user["role"] not in ("ADMIN", "GERENTE"):
+        d["comissao"] = {**i.get("comissao", {}), **{k: v for k, v in (d.get("comissao") or {}).items() if k in ("modo", "valor")}}
+    await db.imoveis.update_one({"id": iid}, {"$set": d})
+    if d.get("status") != i["status"]:
+        await audit(user, "imovel.status", "imovel", iid, {"de": i["status"], "para": d.get("status")})
+    return {"ok": True}
+
+
+class DecisaoIn(BaseModel):
+    aprovar: bool
+    motivo: str = ""
+
+
+@router.post("/imoveis/{iid}/publicacao")
+async def publicar(iid: str, body: DecisaoIn, user=Depends(require("imoveis.aprovar"))):
+    i = await _get(iid, user)
+    st = "aprovado" if body.aprovar else "recusado"
+    await db.imoveis.update_one({"id": iid}, {"$set": {"publicacao": st, "publicacao_por": user["name"], "publicacao_motivo": body.motivo}})
+    await audit(user, f"imovel.publicacao_{st}", "imovel", iid, {"motivo": body.motivo})
+    await notify("aprovacao.imovel", f"Publicação {st}", f"{i['titulo']}: publicação {st} por {user['name']}", extra_users=[i["captador_id"]], link=f"/imoveis/{iid}")
+    return {"ok": True}
+
+
+class TransfIn(BaseModel):
+    captador_id: Optional[str] = None
+    vendedor_id: Optional[str] = None
+    comissao: Optional[dict] = None
+
+
+@router.post("/imoveis/{iid}/gestao")
+async def gestao(iid: str, body: TransfIn, user=Depends(require("imoveis.aprovar"))):
+    i = await _get(iid, user)
+    upd = {}
+    if body.captador_id:
+        u = await db.users.find_one({"id": body.captador_id, "active": True}, {"_id": 0, "id": 1, "name": 1})
+        if not u:
+            raise HTTPException(400, "Captador inválido")
+        upd.update(captador_id=u["id"], captador_name=u["name"])
+    if body.vendedor_id is not None:
+        u = await db.users.find_one({"id": body.vendedor_id}, {"_id": 0, "id": 1, "name": 1}) if body.vendedor_id else None
+        upd.update(vendedor_id=u["id"] if u else None, vendedor_name=u["name"] if u else None)
+    if body.comissao:
+        c = {**i.get("comissao", {}), **body.comissao}
+        if abs(sum(float(c.get(k) or 0) for k in ("captador_pct", "vendedor_pct", "imobiliaria_pct")) - 100) > 0.01:
+            raise HTTPException(400, "A divisão da comissão deve somar 100%")
+        upd["comissao"] = c
+    await db.imoveis.update_one({"id": iid}, {"$set": upd})
+    await audit(user, "imovel.gestao", "imovel", iid, {k: v for k, v in upd.items() if k != "comissao"})
+    return {"ok": True}
+
+
+@router.post("/imoveis/{iid}/fotos")
+async def foto(iid: str, file: UploadFile = File(...), user=Depends(require("imoveis.editar"))):
+    i = await _get(iid, user)
+    if not _can_edit(i, user):
+        raise HTTPException(403, "Sem permissão")
+    rec = await store_file(await file.read(), file.filename, file.content_type, f"imoveis/{iid}", user["id"], {"public": True})
+    upd = {"$push": {"fotos": rec["id"]}}
+    if not i.get("foto_principal_id"):
+        upd["$set"] = {"foto_principal_id": rec["id"]}
+    await db.imoveis.update_one({"id": iid}, upd)
+    return {"id": rec["id"]}
+
+
+@router.put("/imoveis/{iid}/foto-principal/{fid}")
+async def principal(iid: str, fid: str, user=Depends(require("imoveis.editar"))):
+    i = await _get(iid, user)
+    if not _can_edit(i, user) or fid not in i.get("fotos", []):
+        raise HTTPException(403, "Sem permissão ou foto inválida")
+    await db.imoveis.update_one({"id": iid}, {"$set": {"foto_principal_id": fid}})
+    return {"ok": True}
+
+
+@router.post("/imoveis/{iid}/documentos")
+async def documento(iid: str, tipo: str = Form(...), validade: str = Form(""), ler_ia: bool = Form(False), file: UploadFile = File(...), user=Depends(require("imoveis.editar"))):
+    i = await _get(iid, user)
+    if not _can_edit(i, user):
+        raise HTTPException(403, "Sem permissão")
+    if tipo not in DOC_TIPOS:
+        raise HTTPException(400, "Tipo inválido")
+    data = await file.read()
+    rec = await store_file(data, file.filename, file.content_type, f"imoveis-docs/{iid}", user["id"], {"tipo": tipo})
+    item = {"id": rec["id"], "tipo": tipo, "filename": file.filename, "content_type": file.content_type, "validade": validade or None, "uploaded_at": iso(), "alertado": False}
+    await db.imoveis.update_one({"id": iid}, {"$push": {"documentos": item}})
+    extraido = None
+    if ler_ia and tipo == "Boleto do financiamento":
+        extraido = await ai_read(data, file.content_type, AI_PROMPTS["Boleto"])
+        await audit(user, "ia.leitura_boleto", "imovel", iid)
+    return {"documento": item, "extraido": extraido}
+
+
+@router.delete("/imoveis/{iid}/documentos/{fid}")
+async def del_doc(iid: str, fid: str, user=Depends(require("imoveis.editar"))):
+    i = await _get(iid, user)
+    if not _can_edit(i, user):
+        raise HTTPException(403, "Sem permissão")
+    await db.imoveis.update_one({"id": iid}, {"$pull": {"documentos": {"id": fid}}})
+    return {"ok": True}
+
+
+@router.get("/public/imoveis/{iid}")
+async def publico(iid: str, c: Optional[str] = None):
+    i = await db.imoveis.find_one({"id": iid, "publicacao": "aprovado"}, {"_id": 0, "documentos": 0, "proprietarios": 0, "comissao": 0})
+    if not i:
+        raise HTTPException(404, "Imóvel não encontrado")
+    e = i.get("endereco") or {}
+    i["endereco"] = {k: e.get(k) for k in ("bairro", "cidade", "uf", "condominio")}
+    cor = await db.users.find_one({"id": c, "active": True}, {"_id": 0, "name": 1, "phone": 1, "creci": 1}) if c else None
+    return {"imovel": i, "valor_negocio": _valores(i), "corretor": cor}
+
+
+async def documentos_job():
+    while True:
+        try:
+            g = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
+            lim = (now() + timedelta(days=int(g.get("alerta_documentos_dias", 15)))).date().isoformat()
+            async for i in db.imoveis.find({"documentos": {"$elemMatch": {"tipo": {"$in": list(COM_VENC)}, "alertado": False, "validade": {"$ne": None, "$lte": lim}}}}, {"_id": 0}):
+                for d in i["documentos"]:
+                    if d["tipo"] in COM_VENC and not d.get("alertado") and d.get("validade") and d["validade"] <= lim:
+                        await db.imoveis.update_one({"id": i["id"], "documentos.id": d["id"]}, {"$set": {"documentos.$.alertado": True}})
+                        await notify("documento.vencendo", "Documento vencendo", f"{d['tipo']} do imóvel {i['titulo']} vence em {d['validade'][8:10]}/{d['validade'][5:7]}/{d['validade'][:4]}",
+                                     i["captador_id"], extra_users=[i["captador_id"]], link=f"/imoveis/{i['id']}")
+        except Exception as e:
+            logger.error(f"documentos_job: {e}")
+        await asyncio.sleep(3600)

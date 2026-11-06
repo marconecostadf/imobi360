@@ -1,0 +1,175 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { FileDown, Send, MessageCircle, CheckCircle2, Circle, XCircle, AlertTriangle, Copy } from "lucide-react";
+import { api, errMsg, brl, fmtDateTime, openBlob, digits } from "@/lib/api";
+import { useAuth } from "@/context/Auth";
+import { PageHead, Card, Empty, NativeSelect, TextField, Field } from "@/components/Kit";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import CalcResult from "@/components/CalcResult";
+import { useLeaves } from "@/pages/Tabelas";
+
+const ST = { emitida: "Emitida", assinada: "Assinada", aprovada: "Aprovada pela loteadora", cancelada: "Cancelada" };
+const stTone = { emitida: "st-reservado", assinada: "st-reservado", aprovada: "st-vendido", cancelada: "st-indisponivel" };
+
+function Nova() {
+  const [sp] = useSearchParams();
+  const nav = useNavigate();
+  const { user } = useAuth();
+  const { options } = useLeaves();
+  const [clientes, setClientes] = useState([]);
+  const [orcs, setOrcs] = useState([]);
+  const [f, setF] = useState({ cliente_id: "", orcamento_id: sp.get("orc") || "", cenario: 0, loteamento_id: sp.get("l") || "", lote_id: sp.get("lote") || "", observacoes: "" });
+  const [lots, setLots] = useState([]);
+  const [val, setVal] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get("/people", { params: { tipo: "cliente" } }).then((r) => setClientes(r.data)); api.get("/orcamentos").then((r) => setOrcs(r.data)); }, []);
+  useEffect(() => {
+    let alive = true;
+    f.loteamento_id && api.get("/lots", { params: { loteamento_id: f.loteamento_id } }).then((r) => alive && setLots(r.data.filter((x) => x.status === "disponivel" || x.reserva?.corretor_id === user.id)));
+    return () => { alive = false; };
+  }, [f.loteamento_id, user.id]);
+  const orc = orcs.find((o) => o.id === f.orcamento_id);
+  const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: {}, plano_id: val?.plano_id, observacoes: f.observacoes });
+  const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
+  useEffect(() => {
+    if (!ready) return setVal(null);
+    api.post("/propostas/validar", body()).then((r) => setVal(r.data)).catch((e) => toast.error(errMsg(e)));
+  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id]); // eslint-disable-line
+  const emitir = async () => {
+    setBusy(true);
+    try {
+      const { data } = await api.post("/propostas", body());
+      toast.success(`Proposta #${data.numero} emitida e enviada por e-mail`);
+      nav(`/propostas/${data.id}`);
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  const clienteOrcs = orcs.filter((o) => !f.cliente_id || o.cliente_id === f.cliente_id);
+  return (
+    <div data-testid="proposta-nova-page">
+      <PageHead title="Emitir proposta" sub="Tudo por seleção: cliente, orçamento salvo ou lote do espelho. O sistema valida antes de gerar.">
+        <Button className="rounded-full" disabled={!val || val.erros.length > 0 || val.faltantes.length > 0 || busy} onClick={emitir} data-testid="proposta-emitir-btn">{busy ? "Gerando…" : "Gerar PDFs e enviar"}</Button>
+      </PageHead>
+      <Card className="mb-6 grid gap-4 md:grid-cols-3">
+        <NativeSelect label="Cliente" value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "" })} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testid="prop-cliente-select" />
+        <NativeSelect label="Orçamento salvo (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0 })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem orçamento — usar tabela vigente)" testid="prop-orcamento-select" />
+        {orc ? <NativeSelect label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: v })} options={orc.cenarios.map((c, i) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testid="prop-cenario-select" placeholder="Cenário" /> : <>
+          <NativeSelect label="Loteamento" value={f.loteamento_id} onChange={(v) => setF({ ...f, loteamento_id: v, lote_id: "" })} options={options} testid="prop-loteamento-select" />
+          <NativeSelect label="Lote" value={f.lote_id} onChange={(v) => setF({ ...f, lote_id: v })} options={lots.map((x) => ({ value: x.id, label: `${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}` }))} testid="prop-lote-select" />
+        </>}
+        <Field label="Observações" className="md:col-span-3"><Textarea value={f.observacoes} onChange={(e) => setF({ ...f, observacoes: e.target.value })} data-testid="prop-obs-input" /></Field>
+      </Card>
+      {val && (
+        <div className="space-y-4">
+          {(val.erros.length > 0 || val.faltantes.length > 0) ? (
+            <div className="space-y-1 rounded-lg bg-red-50 p-4 text-sm text-red-800" data-testid="prop-validacao-erros">
+              {val.erros.map((e) => <p key={e} className="flex gap-2"><XCircle className="h-4 w-4" />{e}</p>)}
+              {val.faltantes.length > 0 && <p className="flex gap-2"><AlertTriangle className="h-4 w-4" />Campos faltando no cadastro do cliente: {val.faltantes.join(", ")}.</p>}
+            </div>
+          ) : <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" data-testid="prop-validacao-ok">Tudo certo: tabela vigente, lote, desconto e campos obrigatórios conferidos.</div>}
+          <CalcResult r={val.resultado} plano={orc ? orc.cenarios[f.cenario]?.plano_id : val.plano_id} onPlano={orc ? undefined : (id) => setVal({ ...val, plano_id: id })} compact />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Detalhe({ id }) {
+  const { can } = useAuth();
+  const [p, setP] = useState(null);
+  const [cancel, setCancel] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const load = () => api.get(`/propostas/${id}`).then((r) => setP(r.data));
+  useEffect(() => { load(); }, [id]); // eslint-disable-line
+  if (!p) return null;
+  const act = async (fn, msg) => { try { await fn(); toast.success(msg); setCancel(false); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const fin = ["cancelada", "aprovada"].includes(p.status);
+  const link = p.assinaturas[0]?.link;
+  const msg = `Olá, ${p.cliente.nome.split(" ")[0]}! Segue a proposta nº ${p.numero} do ${p.loteamento.nome} (${p.loteamento.organizacao} ${p.lote.quadra}, Lote ${p.lote.lote}). Veja os PDFs e assine na tela: ${link}`;
+  const whats = (phone, text) => { window.open(`https://wa.me/${phone ? "55" + digits(phone) : ""}?text=${encodeURIComponent(text)}`, "_blank"); api.post(`/propostas/${id}/registro-envio`, { canal: "whatsapp" }); };
+  const cj = p.cliente.conjuge || {};
+  return (
+    <div data-testid="proposta-detail">
+      <PageHead title={`Proposta nº ${p.numero}`} sub={`${p.cliente.nome} · ${p.loteamento.nome} · ${p.loteamento.organizacao} ${p.lote.quadra} Lote ${p.lote.lote} · ${fmtDateTime(p.created_at)}`}>
+        {["emitida", "assinada"].includes(p.status) && can("propostas.aprovar") && <>
+          <Button className="rounded-full bg-red-600 hover:bg-red-700" onClick={() => act(() => api.post(`/propostas/${id}/aprovar`), "Aprovada — lote vendido")} data-testid="prop-aprovar-btn">Aprovada pela loteadora</Button>
+          <Button variant="outline" className="rounded-full" onClick={() => setCancel(true)} data-testid="prop-cancelar-btn">Cancelar</Button>
+        </>}
+      </PageHead>
+      <span className={`${stTone[p.status]} mb-6 inline-block rounded-full border px-3 py-1 text-xs font-bold`} data-testid="prop-status">{ST[p.status]}</span>
+      {p.motivo_cancelamento && <p className="mb-4 text-sm text-muted-foreground">Motivo: {p.motivo_cancelamento}</p>}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card>
+          <h3 className="mb-3 font-display font-semibold">Documentos</h3>
+          {p.documentos.map((d, i) => (
+            <button key={d.nome} onClick={() => openBlob(`/propostas/${id}/doc/${i}`)} className="mb-2 flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm hover:bg-secondary" data-testid={`prop-doc-${i}`}><FileDown className="h-4 w-4" />{d.nome}</button>
+          ))}
+          <p className="mt-2 text-xs text-muted-foreground">Os PDFs incluem a folha de assinaturas atualizada.</p>
+        </Card>
+        <Card data-testid="prop-assinaturas">
+          <h3 className="mb-3 font-display font-semibold">Assinaturas</h3>
+          {p.assinaturas.map((a) => (
+            <div key={a.papel} className="mb-3 border-b pb-3 last:border-0">
+              <p className="flex items-center gap-2 text-sm font-medium">{a.signed_at ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Circle className="h-4 w-4 text-slate-300" />}{a.rotulo}: {a.nome}</p>
+              <p className="text-xs text-muted-foreground">{a.signed_at ? `Assinado em ${fmtDateTime(a.signed_at)}` : "Pendente"}</p>
+              {!a.signed_at && !fin && <button className="mt-1 flex items-center gap-1 text-xs text-primary hover:underline" onClick={() => { navigator.clipboard.writeText(a.link); toast.success("Link copiado"); }} data-testid={`prop-link-${a.papel}`}><Copy className="h-3 w-3" />copiar link de assinatura</button>}
+            </div>
+          ))}
+        </Card>
+        <Card>
+          <h3 className="mb-3 font-display font-semibold">Envio</h3>
+          {!fin && <div className="flex flex-wrap gap-2"><Button size="sm" className="bg-[#1fa855] hover:bg-[#168a45]" onClick={() => whats(p.cliente.whatsapp, msg)} data-testid="prop-whatsapp-cliente"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp cliente</Button>
+            {cj.whatsapp && p.assinaturas.find((a) => a.papel === "conjuge") && <Button size="sm" variant="outline" onClick={() => whats(cj.whatsapp, msg.replace(link, p.assinaturas.find((a) => a.papel === "conjuge").link))} data-testid="prop-whatsapp-conjuge"><MessageCircle className="mr-1 h-4 w-4" />Cônjuge</Button>}
+            <Button size="sm" variant="outline" onClick={() => act(() => api.post(`/propostas/${id}/reenviar`), "E-mails reenviados")} data-testid="prop-reenviar-btn"><Send className="mr-1 h-4 w-4" />Reenviar e-mails</Button>
+          </div>}
+          <div className="mt-4 max-h-48 space-y-1 overflow-auto text-xs">
+            {p.envios.map((e, i) => <p key={i} className={e.ok ? "" : "text-red-600"}>{fmtDateTime(e.data)} · {e.canal} {e.email || ""} {e.ok ? "✓" : "falhou"}</p>)}
+          </div>
+        </Card>
+      </div>
+      <div className="mt-8"><CalcResult r={p.resultado} plano={p.plano_id} /></div>
+      <Dialog open={cancel} onOpenChange={setCancel}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Cancelar proposta</DialogTitle></DialogHeader>
+          <TextField label="Motivo" value={motivo} onChange={setMotivo} testid="prop-motivo-input" />
+          <DialogFooter><Button onClick={() => act(() => api.post(`/propostas/${id}/cancelar`, { motivo }), "Proposta cancelada — lote disponível")} data-testid="prop-cancelar-confirm">Confirmar</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+export default function Propostas() {
+  const { id } = useParams();
+  const [items, setItems] = useState([]);
+  useEffect(() => { !id && api.get("/propostas").then((r) => setItems(r.data)); }, [id]);
+  if (id === "nova") return <Nova />;
+  if (id) return <Detalhe id={id} />;
+  return (
+    <div data-testid="propostas-page">
+      <PageHead title="Propostas e contratos"><Button asChild className="rounded-full" data-testid="proposta-new-btn"><Link to="/propostas/nova">Emitir proposta</Link></Button></PageHead>
+      {items.length === 0 ? <Empty>Nenhuma proposta emitida.</Empty> : (
+        <Card className="overflow-x-auto p-0">
+          <table className="w-full text-sm">
+            <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["Nº", "Cliente", "Lote", "Corretor", "Assinaturas", "Status", "Emitida"].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>
+            <tbody>
+              {items.map((p) => (
+                <tr key={p.id} className="border-t hover:bg-secondary/30">
+                  <td className="px-4 py-3"><Link to={`/propostas/${p.id}`} className="font-semibold text-primary hover:underline" data-testid={`prop-row-link-${p.numero}`}>#{p.numero}</Link></td>
+                  <td className="px-4 py-3">{p.cliente.nome}</td>
+                  <td className="px-4 py-3">{p.loteamento.nome} · {p.lote.quadra}/{p.lote.lote}</td>
+                  <td className="px-4 py-3">{p.corretor.name}</td>
+                  <td className="px-4 py-3 tabular">{p.assinaturas.filter((a) => a.signed_at).length}/{p.assinaturas.length}</td>
+                  <td className="px-4 py-3"><span className={`${stTone[p.status]} rounded-full border px-2 py-0.5 text-xs font-semibold`}>{ST[p.status]}</span></td>
+                  <td className="px-4 py-3 tabular">{fmtDateTime(p.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+    </div>
+  );
+}

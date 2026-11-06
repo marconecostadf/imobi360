@@ -43,7 +43,7 @@ export default function Dashboard() {
         <Stat label="Vendidos" value={tot.vend} tone="st-vendido" testid="stat-vendidos" />
         <Stat label="Reservas ativas" value={d.reservas_ativas} testid="stat-reservas-ativas" />
         <Stat label={gestor ? "Clientes (equipe)" : "Meus clientes"} value={d.clientes} testid="stat-clientes" />
-        <Stat label="Orçamentos" value={d.orcamentos} testid="stat-orcamentos" />
+        <Stat label="Propostas pendentes" value={d.propostas_pendentes} testid="stat-propostas" />
       </div>
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.6fr_1fr]">
         <Card>
@@ -81,6 +81,7 @@ export default function Dashboard() {
         </Card>
         <Card>
           <h3 className="mb-3 font-display text-lg font-semibold">Vendas do mês</h3>
+          <p className="mb-3 text-sm">Comissões previstas (propostas em andamento): <b className="tabular" data-testid="dash-comissoes">{brl(d.comissoes_previstas)}</b></p>
           {d.vendas_mes.length ? d.vendas_mes.map((v) => (
             <div key={v.corretor} className="flex justify-between border-b py-2 text-sm last:border-0"><span>{v.corretor} ({v.qtd})</span><span className="tabular font-semibold">{brl(v.vgv)}</span></div>
           )) : <Empty>Nenhuma venda registrada neste mês.</Empty>}

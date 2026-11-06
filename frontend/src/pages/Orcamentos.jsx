@@ -22,6 +22,7 @@ function Detail({ id }) {
     <div data-testid="orcamento-detail">
       <PageHead title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.organizacao} ${o.quadra} Lote ${o.lote} · válido até ${fmtDate(o.validade)}`}>
         <Button variant="outline" className="rounded-full" onClick={() => nav("/orcamentos")}>Voltar</Button>
+        {can("propostas.emitir") && o.status === "valido" && <Button variant="outline" className="rounded-full" onClick={() => nav(`/propostas/nova?orc=${id}`)} data-testid="orc-emitir-proposta">Emitir proposta</Button>}
         <Button className="rounded-full" onClick={() => openBlob(`/orcamentos/${id}/pdf`)} data-testid="orcamento-pdf-btn"><FileDown className="mr-1 h-4 w-4" /> PDF</Button>
       </PageHead>
       {o.tabela_mudou && <div className="mb-4 flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="orc-tabela-mudou"><AlertTriangle className="h-4 w-4" />A tabela deste loteamento mudou desde a emissão. O orçamento permanece válido até o vencimento.</div>}

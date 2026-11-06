@@ -20,6 +20,10 @@ import MeuPerfil from "@/pages/MeuPerfil";
 import Configuracoes from "@/pages/Configuracoes";
 import Atividades from "@/pages/Atividades";
 import PublicLoteamento from "@/pages/PublicLoteamento";
+import Propostas from "@/pages/Propostas";
+import Assinar from "@/pages/Assinar";
+import Imoveis from "@/pages/Imoveis";
+import PublicImovel from "@/pages/PublicImovel";
 
 function Private({ children, perm }) {
   const { user, can } = useAuth();
@@ -40,6 +44,12 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/primeiro-acesso" element={<FirstAccess />} />
           <Route path="/p/l/:id" element={<PublicLoteamento />} />
+          <Route path="/p/i/:id" element={<PublicImovel />} />
+          <Route path="/assinar/:token" element={<Assinar />} />
+          <Route path="/propostas" element={P(<Propostas />, "propostas.emitir")} />
+          <Route path="/propostas/:id" element={P(<Propostas />, "propostas.emitir")} />
+          <Route path="/imoveis" element={P(<Imoveis />, "imoveis.ver")} />
+          <Route path="/imoveis/:id" element={P(<Imoveis />, "imoveis.ver")} />
           <Route path="/" element={P(<Dashboard />)} />
           <Route path="/espelho" element={P(<Espelho />, "espelho.ver")} />
           <Route path="/orcamento/novo" element={P(<Orcamento />, "orcamento.criar")} />

@@ -191,3 +191,17 @@ Configurações da imobiliária (razão social, CNPJ, e-mail, foro, logotipo) em
 FINALIZAÇÃO
 Inclua todas as telas, rotinas e funções novas criadas nesta implementação nos perfis de acesso (Administrador, Gerente, Supervisor, Corretor e SDR, com as permissões descritas acima) e nos planos do sistema.
 Ao terminar, apague todos os dados criados para teste durante a implementação (usuários, pessoas, loteamentos, lotes, tabelas, orçamentos, reservas, propostas, imóveis, documentos e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal e a estrutura do sistema.
+
+## Próxima rodada (fases 4, 5 e 6) – pedido do usuário
+- "Propostas e Contratos: Gere os PDFs do Botânico e da Reserva do Vale, com envio e assinatura na tela" (seção 9 acima). Modelos ainda não enviados: usar layout padrão com os mesmos campos até o administrador subir os modelos.
+- "Imóveis de Terceiros: Adicione a carteira de imóveis captados, com proprietários, comissões e documentos" (seção 10 acima).
+- "Notificações Push: Ligue os avisos no celular para reservas vencendo e aprovações do gerente" (seção 11 acima).
+- Correção Urba (palavras do usuário): "O PLANO MAXIMO PARA A URBA É 180 MESES NO PLANO DIRETO E NO PLANO FACIL 24 X E MAIS 156 X; LEMBRANDO QUE NO PLANO DIRETO PODEMOS TER OUTROS PRAZO QUE SÃO FLEXIVEIS E CALCULADOS NA HORA QUANDO SE INFORMA O PRAZO NA TELA"
+
+## Próxima rodada após fases 4-6
+- Esqueci a senha (palavras do usuário): "colocar na tela de login o link esqueci a senha, e no caso enviar o no email depois da confirmação do e-mail mais a data de nascimento, pode enviar por email e na tela"
+- Intermediação (palavras do usuário): "a intermedição vai sair para qualquer proposta de qualquer construtora de loteamento" — o documento de Intermediação LUH Imóveis / Contrato de Corretagem é gerado em toda proposta, de todos os loteamentos.
+- Casas do Vale (palavras do usuário): "casas do vale é um projeto independente dentro do reserva do vale e tem regras proprias vou mandar aqui a planilha de la" — nova subdivisão/projeto da Reserva do Vale com regras próprias; aguardando planilha de regras do usuário. Modelo de proposta: PROPOSTA - CASAS DO VALE - VISTA.xlsx (já enviado).
+- Casas do Vale – planilha de regras enviada pelo usuário: "na aba casas do vale estão as formulas de calculo": https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/5899835d5deea9d1_CALCULAR_PLANOS_PRODUTOS_NOVOOOO.xlsx (aba "CASAS DO VALE"). Cadastrar Casas do Vale como projeto independente dentro da Reserva do Vale, com motor de cálculo conforme essas fórmulas (parametrizável) e proposta no modelo PROPOSTA - CASAS DO VALE - VISTA.xlsx.
+- Esqueci a senha – decisão do usuário: "pensei em uma senha provisoria quando confimasse os dados e aparecesse na tela para copiar e entrar no app assim pedir para trocar a senha de imediato;criar rotina aonde o gerente reseta a senha e manda a senha provisõria pelo whatsapp do corretor" — após confirmar e-mail + data de nascimento, gerar senha provisória exibida na tela (com botão copiar) e também enviada por e-mail; no login com ela, troca obrigatória imediata. Gerente pode resetar a senha de um usuário da sua equipe e enviar a senha provisória pelo WhatsApp do corretor (botão que abre a conversa com a mensagem).
+- Limpeza pendente: ainda há dados de teste (loteamentos TEST_*, clientes, propostas, 228 notificações). Apagar ao final conforme "FINALIZAÇÃO".

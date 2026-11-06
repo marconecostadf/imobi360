@@ -204,6 +204,10 @@ async def get_file(fid: str, user=Depends(get_current_user)):
             ids = await visible_owner_ids(user)
             if rec.get("owner_id") not in ids:
                 raise HTTPException(404, "Arquivo não encontrado")
+        elif folder.startswith("imoveis-docs/") and "imoveis.ver" not in user["permissions"]:
+            raise HTTPException(404, "Arquivo não encontrado")
+        elif folder.startswith("propostas/") and "propostas.emitir" not in user["permissions"]:
+            raise HTTPException(404, "Arquivo não encontrado")
         elif folder.startswith("tabelas/") and "loteamentos.ver" not in user["permissions"]:
             raise HTTPException(404, "Arquivo não encontrado")
     rec, data, ct = await read_file(fid)

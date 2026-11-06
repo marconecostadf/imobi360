@@ -1,0 +1,370 @@
+import io
+import os
+import base64
+import asyncio
+import zipfile
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel
+
+from core import (db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, visible_owner_ids,
+                  manager_of, send_email, email_template)
+from calc import calcular, brl
+from routes_loteamentos import get_lot
+import logging
+from docs import gerar_documentos, campos, merge_docx, word_pdf, TEMPLATES_DIR, BOTANICO_PADRAO, INTERMEDIACAO_PADRAO, rv_pdf
+
+router = APIRouter()
+
+CAMPOS_PADRAO = {
+    "botanico": ["nome", "doc_numero", "data_nascimento", "profissao", "whatsapp", "estado_civil", "email", "endereco.cep", "endereco.logradouro", "endereco.cidade", "endereco.uf"],
+    "reserva_vale": ["nome", "doc_numero", "rg", "orgao_expedidor", "data_nascimento", "nacionalidade", "naturalidade_cidade", "estado_civil", "profissao", "renda", "email", "whatsapp",
+                     "motivo_compra", "endereco.cep", "endereco.logradouro", "endereco.bairro", "endereco.cidade", "endereco.uf"],
+    "unique": ["nome", "doc_numero", "rg", "data_nascimento", "estado_civil", "profissao", "email", "whatsapp", "endereco.cep", "endereco.logradouro", "endereco.cidade", "endereco.uf"],
+}
+LABEL = {"doc_numero": "CPF/CNPJ", "data_nascimento": "data de nascimento", "orgao_expedidor": "órgão expedidor", "naturalidade_cidade": "naturalidade",
+         "profissao": "profissão", "whatsapp": "WhatsApp", "rg": "RG", "email": "e-mail",
+         "motivo_compra": "motivo da compra", "estado_civil": "estado civil", "endereco.cep": "CEP", "endereco.logradouro": "logradouro",
+         "endereco.bairro": "bairro", "endereco.cidade": "cidade", "endereco.uf": "UF"}
+
+
+class PropostaIn(BaseModel):
+    orcamento_id: Optional[str] = None
+    cenario: int = 0
+    cliente_id: Optional[str] = None
+    loteamento_id: Optional[str] = None
+    lote_id: Optional[str] = None
+    params: dict = {}
+    plano_id: Optional[str] = None
+    observacoes: str = ""
+
+
+async def _scope(user, field="corretor_id"):
+    ids = await visible_owner_ids(user)
+    return {} if ids is None else {field: {"$in": ids}}
+
+
+async def _montar(body: PropostaIn, user):
+    erros = []
+    orc = None
+    if body.orcamento_id:
+        orc = await db.orcamentos.find_one({"id": body.orcamento_id, **(await _scope(user))}, {"_id": 0})
+        if not orc:
+            raise HTTPException(404, "Orçamento não encontrado")
+        cen = orc["cenarios"][min(body.cenario, len(orc["cenarios"]) - 1)]
+        cliente_id, lid, lote_id, params, plano_id = orc["cliente_id"], orc["loteamento_id"], orc["lote_id"], cen["params"], cen.get("plano_id")
+        if orc["status"] == "aguardando_desconto":
+            erros.append("O desconto deste orçamento ainda aguarda aprovação do gerente.")
+        if orc["status"] == "desconto_recusado":
+            erros.append("O desconto deste orçamento foi recusado pelo gerente.")
+        if orc["validade"] < iso():
+            erros.append("Orçamento vencido. Gere um novo orçamento.")
+    else:
+        cliente_id, lid, lote_id, params, plano_id = body.cliente_id, body.loteamento_id, body.lote_id, body.params, body.plano_id
+    l = await get_lot(lid)
+    lot = await db.lots.find_one({"id": lote_id, "loteamento_id": lid}, {"_id": 0})
+    cli = await db.people.find_one({"id": cliente_id, **(await _scope(user, "owner_id"))}, {"_id": 0, "historico": 0})
+    if not lot or not cli:
+        raise HTTPException(400, "Lote ou cliente inválido")
+    if not await db.price_tables.find_one({"loteamento_id": lid, "status": "publicada"}):
+        erros.append("Loteamento sem tabela vigente.")
+    reserva = None
+    if lot["status"] == "reservado":
+        reserva = await db.reservas.find_one({"id": lot.get("reserva_id")}, {"_id": 0})
+        if not reserva or reserva["corretor_id"] != user["id"] or reserva["status"] != "ativa":
+            erros.append("Lote reservado por outro corretor ou aguardando autorização.")
+        elif reserva["tipo"] == "contrato":
+            erros.append("Já existe contrato emitido para este lote.")
+    elif lot["status"] != "disponivel":
+        erros.append("Lote não está disponível.")
+    res = calcular(l["motor"], lot, l["regras"], {**params, "cliente_nascimento": cli.get("data_nascimento")})
+    erros += res["erros"]
+    if res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE") and not (orc and orc["status"] == "valido"):
+        erros.append("Desconto acima do limite do corretor: salve um orçamento e aguarde a aprovação do gerente.")
+    faltantes = []
+    for k in l["regras"].get("campos_proposta") or CAMPOS_PADRAO.get(l["motor"], ["nome", "doc_numero"]):
+        v = (cli.get("endereco") or {}).get(k.split(".")[1]) if k.startswith("endereco.") else cli.get(k)
+        if v in (None, "", []):
+            faltantes.append(LABEL.get(k, k.replace("_", " ")))
+    cj = cli.get("conjuge") or {}
+    if cli.get("estado_civil") in ("Casado(a)", "União estável") and not (cj.get("nome") and cj.get("cpf")):
+        faltantes.append("dados do cônjuge")
+    return {"orc": orc, "l": l, "lot": lot, "cli": cli, "reserva": reserva, "res": res, "params": params,
+            "plano_id": plano_id or (res["planos"][0]["id"] if res["planos"] else None), "erros": erros, "faltantes": faltantes}
+
+
+@router.post("/propostas/validar")
+async def validar(body: PropostaIn, user=Depends(require("propostas.emitir"))):
+    m = await _montar(body, user)
+    return {"erros": m["erros"], "faltantes": m["faltantes"], "resultado": m["res"], "plano_id": m["plano_id"],
+            "cliente": m["cli"]["nome"], "lote": f'{m["lot"]["quadra"]}/{m["lot"]["lote"]}', "loteamento": m["l"]["nome"]}
+
+
+def _pub(u):
+    return {k: (u or {}).get(k) for k in ("id", "name", "creci", "phone", "email", "cpf")} if u else None
+
+
+async def _sig_images(p):
+    out = {}
+    for a in p.get("assinaturas", []):
+        if a.get("file_id"):
+            try:
+                _, data, _ = await read_file(a["file_id"])
+                out[a["papel"]] = data
+            except Exception:
+                pass
+    return out
+
+
+async def _docs(p):
+    sig = await _sig_images(p)
+    files = await asyncio.to_thread(gerar_documentos, p, sig)
+    l = await db.loteamentos.find_one({"id": p["loteamento"]["id"]}, {"_id": 0, "arquivos": 1})
+    tpls = [a for a in (l or {}).get("arquivos", []) if a["pasta"] == "Modelos de proposta" and a["filename"].lower().endswith(".docx")]
+    ler = lambda fn: open(os.path.join(TEMPLATES_DIR, fn), "rb").read()
+    try:
+        if tpls:
+            modelos = [(a["filename"].rsplit(".", 1)[0] + ".pdf", (await read_file(a["id"]))[1]) for a in tpls]
+        elif p["loteamento"]["motor"] == "botanico":
+            modelos = [(n, ler(fn)) for n, fn in BOTANICO_PADRAO]
+        else:
+            modelos = []
+        rv = [("proposta_de_compra.pdf", await asyncio.to_thread(rv_pdf, p, sig))] if (p["loteamento"]["motor"] == "reserva_vale" and not tpls) else []
+        inter = (await db.settings.find_one({"id": "modelo_intermediacao"}, {"_id": 0})) or {}
+        modelos.append((INTERMEDIACAO_PADRAO[0], (await read_file(inter["file_id"]))[1] if inter.get("file_id") else ler(INTERMEDIACAO_PADRAO[1])))
+        word = [(n, await asyncio.to_thread(word_pdf, data, p, sig)) for n, data in modelos]
+        base = [] if (tpls or rv or p["loteamento"]["motor"] == "botanico") else files
+        return base + rv + word
+    except Exception as e:
+        logging.getLogger(__name__).warning("Modelo Word falhou, usando layout padrão: %s", e)
+        return files
+
+
+@router.post("/propostas")
+async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
+    m = await _montar(body, user)
+    if m["erros"] or m["faltantes"]:
+        raise HTTPException(400, " ".join(m["erros"]) + (f" Campos obrigatórios faltando no cadastro: {', '.join(m['faltantes'])}." if m["faltantes"] else ""))
+    l, lot, cli = m["l"], m["lot"], m["cli"]
+    ger = await manager_of(user["id"]) if user["role"] != "GERENTE" else user
+    empresa = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    cj = cli.get("conjuge") or {}
+    sigs = [{"papel": "adquirente", "rotulo": "Adquirente", "nome": cli["nome"], "token": new_id()}]
+    if cj.get("nome"):
+        sigs.append({"papel": "conjuge", "rotulo": "Cônjuge / 2º proponente", "nome": cj["nome"], "token": new_id()})
+    sigs.append({"papel": "corretor", "rotulo": "Corretor", "nome": user["name"], "token": new_id()})
+    p = {"id": new_id(), "numero": (await db.counters.find_one_and_update({"id": "propostas"}, {"$inc": {"seq": 1}}, upsert=True, return_document=True))["seq"], "status": "emitida", "orcamento_id": m["orc"]["id"] if m["orc"] else None,
+         "cliente_id": cli["id"], "cliente": cli, "loteamento": {k: l.get(k) for k in ("id", "nome", "motor", "organizacao", "proprietaria", "loteadora", "endereco")},
+         "lote": {k: lot.get(k) for k in ("id", "quadra", "lote", "area", "valor_final")}, "params": m["params"], "plano_id": m["plano_id"], "resultado": m["res"],
+         "observacoes": body.observacoes, "corretor_id": user["id"], "corretor": _pub(user), "gerente": _pub(ger), "empresa": empresa,
+         "assinaturas": sigs, "envios": [], "created_at": iso()}
+    files = await _docs(p)
+    p["documentos"] = []
+    for name, data in files:
+        rec = await store_file(data, name, "application/pdf" if name.endswith(".pdf") else "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                               f"propostas/{p['id']}", user["id"])
+        p["documentos"].append({"nome": name, "file_id": rec["id"]})
+    r = m["reserva"]
+    if r:
+        await db.reservas.update_one({"id": r["id"]}, {"$set": {"tipo": "contrato", "expires_at": None, "proposta_id": p["id"]},
+                                                     "$push": {"historico": {"data": iso(), "acao": "contrato emitido", "usuario": user["name"], "obs": f"Proposta #{p['numero']}"}}})
+        res_id = r["id"]
+    else:
+        res_id = new_id()
+        ok = await db.lots.update_one({"id": lot["id"], "status": "disponivel"}, {"$set": {"status": "reservado", "reserva_id": res_id, "reserva_tipo": "contrato", "reserva_corretor_id": user["id"]}})
+        if not ok.modified_count:
+            raise HTTPException(409, "Lote acabou de ser reservado")
+        await db.reservas.insert_one({"id": res_id, "lote_id": lot["id"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "quadra": lot["quadra"], "lote": lot["lote"],
+                                      "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": user["id"], "corretor_name": user["name"],
+                                      "cliente_id": cli["id"], "cliente_nome": cli["nome"], "tipo": "contrato", "status": "ativa", "expires_at": None, "proposta_id": p["id"],
+                                      "created_at": iso(), "historico": [{"data": iso(), "acao": "reserva por contrato", "usuario": user["name"], "obs": f"Proposta #{p['numero']}"}]})
+    await db.lots.update_one({"id": lot["id"]}, {"$set": {"reserva_tipo": "contrato"}})
+    p["reserva_id"] = res_id
+    await db.propostas.insert_one(dict(p))
+    await db.people.update_one({"id": cli["id"]}, {"$push": {"historico": {"data": iso(), "tipo": "proposta", "descricao": f"Proposta #{p['numero']} emitida — {l['nome']} {lot['quadra']}/{lot['lote']}", "usuario": user["name"]}},
+                                                 "$set": {"funil": "Proposta"}})
+    await audit(user, "proposta.emitida", "proposta", p["id"], {"lote": f"{lot['quadra']}/{lot['lote']}", "loteamento": l["nome"]})
+    await notify("contrato.emitido", "Contrato emitido", f"{user['name']} emitiu a proposta #{p['numero']} — {l['nome']} {lot['quadra']}/{lot['lote']} ({cli['nome']})", user["id"], link=f"/propostas/{p['id']}")
+    asyncio.create_task(_enviar(p))
+    return {"id": p["id"], "numero": p["numero"], "envio": "em_andamento"}
+
+
+def _link(token):
+    return f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/assinar/{token}"
+
+
+async def _enviar(p):
+    """E-mail ao cliente, cônjuge (quando houver contato) e cópias ao corretor e gerente."""
+    cli, cj = p["cliente"], p["cliente"].get("conjuge") or {}
+    tok = {a["papel"]: a["token"] for a in p["assinaturas"]}
+    alvo = []
+    if cli.get("email"):
+        alvo.append((cli["email"], cli["nome"], tok["adquirente"]))
+    if cj.get("email") and "conjuge" in tok:
+        alvo.append((cj["email"], cj["nome"], tok["conjuge"]))
+    if p["corretor"].get("email"):
+        alvo.append((p["corretor"]["email"], p["corretor"]["name"], tok["corretor"]))
+    if (p.get("gerente") or {}).get("email"):
+        alvo.append((p["gerente"]["email"], p["gerente"]["name"], None))
+    out = []
+    base = os.environ["APP_PUBLIC_URL"].rstrip("/")
+    for email, nome, t in alvo:
+        texto = "No link abaixo você visualiza os documentos em PDF e assina na tela." if t else "Cópia para acompanhamento: acesse a proposta na Central de Vendas."
+        html = email_template(f"Proposta nº {p['numero']} — {p['loteamento']['nome']}", [
+            f"Olá, {nome.split()[0]}!",
+            f"Segue a proposta do {p['loteamento']['organizacao']} {p['lote']['quadra']}, Lote {p['lote']['lote']} do {p['loteamento']['nome']}, para {p['cliente']['nome']}.",
+            texto], "Ver documentos e assinar" if t else "Abrir proposta", _link(t) if t else f"{base}/propostas/{p['id']}")
+        ok = False
+        for tentativa in range(3):
+            ok, _ = await send_email(to=email, subject=f"Proposta nº {p['numero']} - {p['loteamento']['nome']}", html=html)
+            if ok:
+                break
+            await asyncio.sleep(1.5 * (tentativa + 1))
+        out.append({"email": email, "ok": ok, "data": iso()})
+        await asyncio.sleep(0.7)
+    await db.propostas.update_one({"id": p["id"]}, {"$push": {"envios": {"$each": [{"canal": "email", **o} for o in out]}}})
+    return out
+
+
+@router.get("/propostas")
+async def listar(user=Depends(require("propostas.emitir"))):
+    items = await db.propostas.find(await _scope(user), {"_id": 0, "resultado.memoria": 0, "empresa": 0}).sort("created_at", -1).to_list(1000)
+    for p in items:
+        for a in p["assinaturas"]:
+            a.pop("token", None)
+        p["cliente"] = {"nome": p["cliente"]["nome"]}
+    return items
+
+
+async def _get(pid, user):
+    p = await db.propostas.find_one({"id": pid, **(await _scope(user))}, {"_id": 0})
+    if not p:
+        raise HTTPException(404, "Proposta não encontrada")
+    return p
+
+
+@router.get("/propostas/{pid}")
+async def detalhe(pid: str, user=Depends(require("propostas.emitir"))):
+    p = await _get(pid, user)
+    for a in p["assinaturas"]:
+        a["link"] = _link(a.pop("token"))
+    return p
+
+
+async def _doc_response(p, idx):
+    files = await _docs(p)
+    if idx >= len(files):
+        raise HTTPException(404, "Documento não encontrado")
+    name, data = files[idx]
+    return Response(data, media_type="application/pdf" if name.endswith(".pdf") else "application/octet-stream", headers={"Content-Disposition": f'inline; filename="{name}"'})
+
+
+@router.get("/propostas/{pid}/doc/{idx}")
+async def doc(pid: str, idx: int, user=Depends(require("propostas.emitir"))):
+    return await _doc_response(await _get(pid, user), idx)
+
+
+@router.post("/propostas/{pid}/reenviar")
+async def reenviar(pid: str, user=Depends(require("propostas.emitir"))):
+    return {"envio": await _enviar(await _get(pid, user))}
+
+
+class CanalIn(BaseModel):
+    canal: str = "whatsapp"
+
+
+@router.post("/propostas/{pid}/registro-envio")
+async def registro(pid: str, body: CanalIn, user=Depends(require("propostas.emitir"))):
+    await _get(pid, user)
+    await db.propostas.update_one({"id": pid}, {"$push": {"envios": {"canal": body.canal, "ok": True, "data": iso(), "por": user["name"]}}})
+    return {"ok": True}
+
+
+class MotivoIn(BaseModel):
+    motivo: str = ""
+
+
+@router.post("/propostas/{pid}/aprovar")
+async def aprovar(pid: str, user=Depends(require("propostas.aprovar"))):
+    p = await _get(pid, user)
+    if p["status"] not in ("emitida", "assinada"):
+        raise HTTPException(400, "Proposta já finalizada")
+    await db.propostas.update_one({"id": pid}, {"$set": {"status": "aprovada", "aprovada_por": user["name"], "aprovada_em": iso()}})
+    await db.reservas.update_one({"id": p["reserva_id"]}, {"$set": {"status": "vendida", "sold_at": iso(), "sold_by": user["name"]},
+                                                         "$push": {"historico": {"data": iso(), "acao": "vendido (aprovada pela loteadora)", "usuario": user["name"], "obs": ""}}})
+    await db.lots.update_one({"id": p["lote"]["id"]}, {"$set": {"status": "vendido"}})
+    await db.people.update_one({"id": p["cliente_id"]}, {"$set": {"funil": "Fechado"}})
+    await audit(user, "proposta.aprovada", "proposta", pid)
+    await notify("lote.vendido", "Proposta aprovada pela loteadora", f"Proposta #{p['numero']} — lote {p['lote']['quadra']}/{p['lote']['lote']} vendido", extra_users=[p["corretor_id"]], link=f"/propostas/{pid}")
+    return {"ok": True}
+
+
+@router.post("/propostas/{pid}/cancelar")
+async def cancelar(pid: str, body: MotivoIn, user=Depends(require("propostas.aprovar"))):
+    p = await _get(pid, user)
+    if not body.motivo.strip():
+        raise HTTPException(400, "Informe o motivo do cancelamento")
+    if p["status"] in ("aprovada", "cancelada"):
+        raise HTTPException(400, "Proposta já finalizada")
+    await db.propostas.update_one({"id": pid}, {"$set": {"status": "cancelada", "motivo_cancelamento": body.motivo, "cancelada_por": user["name"]}})
+    await db.reservas.update_one({"id": p["reserva_id"]}, {"$set": {"status": "cancelada", "motivo_cancelamento": body.motivo},
+                                                         "$push": {"historico": {"data": iso(), "acao": "cancelada (proposta)", "usuario": user["name"], "obs": body.motivo}}})
+    await db.lots.update_one({"id": p["lote"]["id"], "reserva_id": p["reserva_id"]}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None}})
+    await audit(user, "proposta.cancelada", "proposta", pid, {"motivo": body.motivo})
+    await notify("contrato.cancelado", "Proposta cancelada", f"Proposta #{p['numero']} cancelada: {body.motivo}", extra_users=[p["corretor_id"]], link=f"/propostas/{pid}")
+    return {"ok": True}
+
+
+# ---------- assinatura eletrônica (pública, por token) ----------
+async def _by_token(token):
+    p = await db.propostas.find_one({"assinaturas.token": token}, {"_id": 0})
+    if not p:
+        raise HTTPException(404, "Link de assinatura inválido")
+    return p, next(a for a in p["assinaturas"] if a["token"] == token)
+
+
+@router.get("/public/assinatura/{token}")
+async def ver_assinatura(token: str):
+    p, a = await _by_token(token)
+    files = await _docs(p)
+    return {"numero": p["numero"], "status": p["status"], "loteamento": p["loteamento"]["nome"], "lote": p["lote"], "organizacao": p["loteamento"]["organizacao"],
+            "cliente": p["cliente"]["nome"], "valor": p["resultado"]["valor_final"], "entrada": p["resultado"]["entrada"]["total"],
+            "eu": {"papel": a["papel"], "rotulo": a["rotulo"], "nome": a["nome"], "signed_at": a.get("signed_at")},
+            "assinaturas": [{"rotulo": x["rotulo"], "nome": x["nome"], "signed_at": x.get("signed_at")} for x in p["assinaturas"]],
+            "documentos": [n for n, _ in files]}
+
+
+@router.get("/public/assinatura/{token}/doc/{idx}")
+async def doc_publico(token: str, idx: int):
+    p, _ = await _by_token(token)
+    return await _doc_response(p, idx)
+
+
+class AssinarIn(BaseModel):
+    imagem: str
+    aceite: bool
+
+
+@router.post("/public/assinatura/{token}")
+async def assinar(token: str, body: AssinarIn, request: Request):
+    p, a = await _by_token(token)
+    if p["status"] in ("cancelada", "aprovada"):
+        raise HTTPException(400, "Proposta já finalizada")
+    if a.get("signed_at"):
+        raise HTTPException(400, "Documento já assinado por você")
+    if not body.aceite or not body.imagem.startswith("data:image/png;base64,"):
+        raise HTTPException(400, "Desenhe sua assinatura e confirme o aceite")
+    data = base64.b64decode(body.imagem.split(",", 1)[1])
+    if len(data) < 500 or len(data) > 2 * 1024 * 1024:
+        raise HTTPException(400, "Assinatura inválida")
+    rec = await store_file(data, f"assinatura_{a['papel']}.png", "image/png", f"propostas/{p['id']}", None)
+    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "").split(",")[0].strip()
+    await db.propostas.update_one({"id": p["id"], "assinaturas.token": token},
+                                  {"$set": {"assinaturas.$.signed_at": iso(), "assinaturas.$.file_id": rec["id"], "assinaturas.$.ip": ip}})
+    p = await db.propostas.find_one({"id": p["id"]}, {"_id": 0})
+    if all(x.get("signed_at") for x in p["assinaturas"]) and p["status"] == "emitida":
+        await db.propostas.update_one({"id": p["id"]}, {"$set": {"status": "assinada"}})
+    await audit({"id": None, "name": a["nome"]}, "proposta.assinada", "proposta", p["id"], {"papel": a["papel"], "ip": ip})
+    await notify("contrato.assinado", "Proposta assinada", f"{a['nome']} ({a['rotulo']}) assinou a proposta #{p['numero']}", p["corretor_id"], extra_users=[p["corretor_id"]], link=f"/propostas/{p['id']}")
+    return {"ok": True}

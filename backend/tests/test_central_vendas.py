@@ -225,30 +225,39 @@ class TestLoteamentos:
 
 # ---------- Calc engine Unique ----------
 class TestCalcUnique:
-    def _lot(self, admin, valor):
-        lots = requests.get(f"{API}/lots", params={"loteamento_id": S["unique"]}, headers=admin).json()
-        return next(l for l in lots if abs(l["valor_tabela"] - valor) < 0.01)["id"]
+    def _calc(self, valor, params):
+        import sys
+        sys.path.insert(0, "/app/backend")
+        from calc import calc_unique, DEFAULT_RULES
+        return calc_unique({"valor_tabela": valor}, DEFAULT_RULES["unique"], params)
 
-    def test_case1(self, admin):
-        lid = self._lot(admin, 299990)
-        r = requests.post(f"{API}/calc", json={"loteamento_id": S["unique"], "lote_id": lid, "params": {"entrada_valor": 8, "prazo": 180}}, headers=admin)
-        d = r.json()
+    def test_case1(self):
+        d = self._calc(299990, {"entrada_valor": 8, "prazo": 180})
         assert d["entrada"]["urba"] == 8999.70 and d["entrada"]["comissao"] == 14999.50 and d["entrada"]["ato"] == 23999.20
         assert d["saldo"] == 275990.80
         p = next(x for x in d["planos"] if x["id"] == "180")
         assert p["series"][0]["qtd"] == 180 and p["series"][0]["valor"] == 2511.65
 
-    def test_case2_plano_facil(self, admin):
-        lid = self._lot(admin, 210390)
-        r = requests.post(f"{API}/calc", json={"loteamento_id": S["unique"], "lote_id": lid,
-                          "params": {"entrada_valor": 15, "entrada_parcelas": 2, "plano_facil": True}}, headers=admin)
-        d = r.json()
+    def test_case2_plano_facil(self):
+        d = self._calc(210390, {"entrada_valor": 15, "entrada_parcelas": 2, "plano_facil": True})
         assert d["valor_final"] == 189351 and d["entrada"]["comissao"] == 9467.55 and d["entrada"]["urba"] == 21039
         pe = next(p for p in d["entrada"]["partes"] if p["nome"] == "Parcelas de entrada")
-        assert len(pe["parcelas"]) == 2 and pe["parcelas"][0]["valor"] == 525.98
+        assert len(pe["parcelas"]) == 2 and pe["parcelas"][0]["valor"] == 525.97
         pf = next(x for x in d["planos"] if x["id"] == "plano_facil")
         assert pf["series"][0]["qtd"] == 24 and pf["series"][0]["valor"] == 1299
-        assert pf["series"][1]["valor"] == 1531.35, pf["series"][1]
+        assert pf["series"][1]["qtd"] == 156 and pf["series"][1]["valor"] == 1531.35, pf["series"][1]
+
+    def test_case3_simulador_urba(self):
+        import sys
+        sys.path.insert(0, "/app/backend")
+        from calc import calc_unique, DEFAULT_RULES
+        d = calc_unique({"valor_tabela": 199990}, DEFAULT_RULES["unique"], {"entrada_valor": 8, "entrada_parcelas": 2, "plano_facil": True,
+                        "dia_vencimento": 25, "data_base": "2026-11-06", "cliente_nascimento": "1963-05-17"})
+        assert d["entrada"]["urba"] == 5999.70 and d["entrada"]["comissao"] == 9999.50 and d["saldo"] == 151814.86 and not d["erros"]
+        pe = next(p for p in d["entrada"]["partes"] if p["nome"] == "Parcelas de entrada")
+        assert [(x["valor"], x["vencimento"]) for x in pe["parcelas"]] == [(499.97, "25/12/2026"), (499.97, "25/01/2027")]
+        pf = next(x for x in d["planos"] if x["id"] == "plano_facil")
+        assert [(s["qtd"], s["valor"], s["inicio"]) for s in pf["series"]] == [(24, 1299.0, "25/02/2027"), (156, 1836.11, "25/02/2029")]
 
 
 # ---------- Orçamento ----------

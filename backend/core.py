@@ -47,6 +47,11 @@ PERMISSIONS = {
     "reserva.prorrogar": "Prorrogar reservas",
     "lote.status": "Marcar vendido/cancelar reserva por contrato",
     "notificacoes.ver": "Ver feed e notificações",
+    "propostas.emitir": "Emitir propostas/contratos",
+    "propostas.aprovar": "Aprovar/cancelar propostas (loteadora)",
+    "imoveis.ver": "Ver carteira de imóveis de terceiros",
+    "imoveis.editar": "Cadastrar/captar imóveis",
+    "imoveis.aprovar": "Aprovar publicação e transferir captação",
     "auditoria.ver": "Ver log de auditoria",
     "config.gerenciar": "Configurações do sistema",
 }
@@ -55,9 +60,9 @@ ALL = list(PERMISSIONS.keys())
 DEFAULT_ROLE_PERMS = {
     "ADMIN": ALL,
     "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar")],
-    "SUPERVISOR": ["painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
-    "CORRETOR": ["painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
-    "SDR": ["painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver"],
+    "SUPERVISOR": ["propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
+    "CORRETOR": ["propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
+    "SDR": ["imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver"],
 }
 
 
@@ -212,6 +217,25 @@ async def notify(event, title, message, actor_id=None, extra_users=None, link=No
              "link": link, "read": False, "created_at": created} for t in targets]
     if docs:
         await db.notifications.insert_many(docs)
+        asyncio.create_task(send_push(list(targets), title, message, link))
+
+
+async def send_push(user_ids, title, body, link=None):
+    import json
+    from pywebpush import webpush, WebPushException
+    subs = await db.push_subs.find({"user_id": {"$in": user_ids}}, {"_id": 0}).to_list(1000)
+    payload = json.dumps({"title": title, "body": body, "link": link or "/"})
+    for s in subs:
+        try:
+            await asyncio.to_thread(webpush, subscription_info=s["subscription"], data=payload,
+                                    vapid_private_key=os.environ["VAPID_PRIVATE_KEY"],
+                                    vapid_claims={"sub": os.environ["VAPID_SUBJECT"]})
+        except WebPushException as e:
+            if e.response is not None and e.response.status_code in (404, 410):
+                await db.push_subs.delete_one({"endpoint": s["endpoint"]})
+            logger.warning(f"push falhou: {e}")
+        except Exception as e:
+            logger.warning(f"push erro: {e}")
 
 
 # ---------- storage (S3-compatible proxy, endpoint configurable) ----------

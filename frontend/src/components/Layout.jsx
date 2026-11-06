@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download } from "lucide-react";
+import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home } from "lucide-react";
+import PushToggle from "@/components/PushToggle";
 import { useAuth } from "@/context/Auth";
 import { api, fmtDateTime, fileUrl } from "@/lib/api";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -11,6 +12,8 @@ const NAV = [
   { to: "/espelho", label: "Espelho", icon: Grid3x3, perm: "espelho.ver" },
   { to: "/orcamentos", label: "Orçamentos", icon: Calculator, perm: "orcamento.criar" },
   { to: "/reservas", label: "Reservas", icon: CalendarClock, perm: "reserva.criar" },
+  { to: "/propostas", label: "Propostas", icon: FileSignature, perm: "propostas.emitir" },
+  { to: "/imoveis", label: "Imóveis de terceiros", icon: Home, perm: "imoveis.ver" },
   { to: "/clientes", label: "Clientes", icon: Users, perm: "pessoas.ver" },
   { to: "/proprietarios", label: "Proprietários", icon: UserRound, perm: "pessoas.ver" },
   { to: "/loteamentos", label: "Loteamentos", icon: MapPinned, perm: "loteamentos.ver" },
@@ -117,6 +120,7 @@ export default function Layout({ children }) {
         <div className="hidden text-sm text-muted-foreground lg:block">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })}</div>
         <div className="flex items-center gap-2">
           <InstallBtn />
+          <PushToggle />
           {can("notificacoes.ver") && <Bellbox />}
           <NavLink to="/perfil" data-testid="nav-perfil" className="flex items-center gap-2 rounded-full border bg-card py-1 pl-1 pr-3 hover:bg-secondary">
             {user.photo_id ? <img src={fileUrl(user.photo_id)} alt="" className="h-7 w-7 rounded-full object-cover" /> : <span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-xs font-bold text-white">{user.name[0]}</span>}

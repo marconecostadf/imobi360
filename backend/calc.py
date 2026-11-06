@@ -1,5 +1,6 @@
 """Motor de cálculo por loteamento. Todos os parâmetros vêm de `regras` (editáveis)."""
 from decimal import Decimal, ROUND_HALF_UP
+import math
 from datetime import date, datetime, timedelta
 from num2words import num2words
 
@@ -320,19 +321,31 @@ def calc_unique(lot, regras, p):
     ato = urba + com
     mem.append(f"Ato do cliente = {brl(urba)} + {brl(com)} = {brl(ato)}")
     n_e = int(p.get("entrada_parcelas") or 0)
-    acres = T * float(regras.get("acrescimo_entrada_parcelada_pct", 0.5)) / 100 if n_e else 0
-    pv = parse_date(p.get("primeiro_vencimento")) or add_months(hoje, 1)
-    dia = int(p.get("dia_vencimento") or pv.day)
-    try:
-        pv = pv.replace(day=dia)
-    except ValueError:
-        pass
+    acres_bruto = T * float(regras.get("acrescimo_entrada_parcelada_pct", 0.5)) / 100 if n_e else 0
+    pe = math.floor(acres_bruto / n_e * 100 + 1e-6) / 100 if n_e else 0
+    acres = round(pe * n_e, 2)
+    dia = int(p.get("dia_vencimento") or 0)
+    pv = parse_date(p.get("primeiro_vencimento"))
+    if not pv:
+        pv = add_months(hoje, 1)
+        if dia:
+            try:
+                pv = pv.replace(day=dia)
+            except ValueError:
+                pass
+            if (pv - hoje).days < 30:
+                pv = add_months(pv, 1)
+    elif dia:
+        try:
+            pv = pv.replace(day=dia)
+        except ValueError:
+            pass
     partes = [{"nome": "Entrada Urba (sinal)", "valor": r2(urba), "extenso": extenso(max(urba, 0)), "parcelas": parcelas(max(urba, 0), 1, hoje, "Boleto")},
               {"nome": "Comissão imobiliária", "valor": r2(com), "extenso": extenso(com), "parcelas": parcelas(com, 1, hoje, "Pix")}]
     if n_e:
         partes.append({"nome": "Parcelas de entrada", "valor": r2(acres), "extenso": extenso(acres),
-                       "parcelas": parcelas(acres, n_e, pv, "Boleto", iguais=True)})
-        mem.append(f"Entrada parcelada: acréscimo {pct(regras.get('acrescimo_entrada_parcelada_pct', 0.5))} × {brl(T)} = {brl(acres)} em {n_e} × {brl(r2(acres / n_e))}")
+                       "parcelas": [{"n": k + 1, "valor": pe, "vencimento": fmt_d(add_months(pv, k)), "tipo": "Boleto"} for k in range(n_e)]})
+        mem.append(f"Entrada parcelada: acréscimo {pct(regras.get('acrescimo_entrada_parcelada_pct', 0.5))} × {brl(T)} = {brl(acres_bruto)} em {n_e} × {brl(pe)}")
     it = float(regras.get("inter_taxa_pct", 0.5)) / 100
     inters = p.get("intermediarias") or []
     pv_inter, tot_inter, cnt_inter = 0.0, 0.0, 0
@@ -378,17 +391,19 @@ def calc_unique(lot, regras, p):
                 "total": r2(pm * nm + ato + acres + tot_inter), "_pm": pm, "_n": nm}
 
     def plano_facil():
-        icap = _taxa_prazo(regras, prazo_max)
         ipf = float(regras.get("taxa_plano_facil_pct", 0.65)) / 100
-        s = fin * (1 + icap) ** pf_q - fv_annuity(pf_v, icap, pf_q)
-        nm = prazo_max - n_e - pf_q
+        nm = int(regras.get("pf_parcelas_financiamento", prazo_max - pf_q))
+        base = fin - pf_q * pf_v
+        k = n_e + pf_q
+        s = base * (1 + ipf) ** k
         pm = r2(price(s, ipf, nm))
-        m = [f"Plano Fácil: {pf_q} × {brl(pf_v)} após a entrada; saldo capitalizado a {pct(icap * 100)} a.m. = {brl(s)}",
+        m = [f"Plano Fácil: financiamento {brl(fin)} − {pf_q} × {brl(pf_v)} = {brl(base)}",
+             f"Saldo capitalizado a {pct(ipf * 100)} a.m. durante o período da entrada ({n_e} parcelas de entrada + {pf_q} do Plano Fácil = {k} meses) = {brl(s)}",
              f"Price({brl(s)}; {pct(ipf * 100)}; {nm}) = {brl(pm)}"]
-        return {"id": "plano_facil", "nome": f"Plano Fácil ({pct(ipf * 100)} a.m.)", "taxa_mensal": ipf * 100, "memoria": m,
+        return {"id": "plano_facil", "nome": f"Plano Fácil {pf_q}x + {nm}x ({pct(ipf * 100)} a.m.)", "taxa_mensal": ipf * 100, "memoria": m, "financiamento": r2(base),
                 "series": [{"descricao": "Plano Fácil", "qtd": pf_q, "valor": r2(pf_v), "inicio": fmt_d(add_months(pv, n_e)), "periodicidade": "mensal"},
-                           {"descricao": "Mensais (Price)", "qtd": nm, "valor": pm, "inicio": fmt_d(add_months(pv, n_e + pf_q)), "periodicidade": "mensal"}],
-                "total": r2(pm * nm + pf_v * pf_q + ato + acres + tot_inter), "_pm": pm, "_n": nm + pf_q}
+                           {"descricao": "Mensais (Price)", "qtd": nm, "valor": pm, "inicio": fmt_d(add_months(pv, k)), "periodicidade": "mensal"}],
+                "total": r2(pm * nm + pf_v * pf_q + ato + acres + tot_inter), "_pm": pm, "_n": nm + k}
 
     planos = []
     prazos = sorted(set([int(x) for x in regras.get("prazos_exibir", [36, 48, 60, 120, 180])] + ([] if pf else [prazo])))
@@ -419,7 +434,7 @@ def calc_unique(lot, regras, p):
     return _result(valor_base=r2(T), valor_final=r2(V), desconto_total=r2(desc + extra), desconto_negociado=r2(extra),
                    desconto_negociado_pct=(extra / T * 100 if T else 0), desconto_faixa_pct=d_pct,
                    entrada={"total": r2(ato), "pct": e, "urba": r2(urba), "comissao": r2(com), "ato": r2(ato), "partes": partes},
-                   saldo=r2(fin), planos=planos, memoria=mem, alertas=alert, erros=err,
+                   saldo=r2(sel["financiamento"]) if (pf and sel and sel.get("financiamento") is not None) else r2(fin), planos=planos, memoria=mem, alertas=alert, erros=err,
                    indice=f"{regras.get('indice', 'IPCA')} {regras.get('periodicidade_correcao', 'mensal')}",
                    cri=lot.get("cri") or regras.get("cri_operacoes"))
 

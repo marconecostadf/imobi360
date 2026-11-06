@@ -29,3 +29,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - P1 Phase 5: imóveis de terceiros + proprietários, comissões, docs/alerts, boleto AI
 - P1 Phase 6: Web Push (VAPID) for gerente/admin, richer panels (comissões previstas, retornos do dia)
 - P2: Vale do Sol rules/table; Unique "até 3 faixas" de parcelas de entrada; CRI list UI
+
+## Update 2026-11-06 (fases 4-6 + correções)
+- Urba Plano Fácil: entrada parcelada + 24×1.299 + 156 mensais (0,65%, capitaliza n_e+24 meses); 3 casos obrigatórios validados (caso 2: entrada 525,97 pela regra de truncamento do simulador oficial; aguardando confirmação).
+- Documentos: Botânico usa Word (pré-contrato) via docx-mailmerge+LibreOffice; Reserva do Vale preenche a planilha original de cada subdivisão (Mirante/Brisas/Vista) → PDF; Intermediação LUH (Word) em TODA proposta; admin pode substituir modelos (por loteamento e /api/settings/modelo-intermediacao). Casas do Vale guardado (templates/rv_casas_vista.xlsx), aguardando definição.
+- Fases 4, 5 e 6 testadas (iteration_3): 48/49 backend; corrigidos número duplicado (contador + índice único), orçamentos com contador, e-mails em segundo plano, assinatura bloqueada em proposta aprovada (UI), contraste do status, texto do card.
+- Backlog: botão de upload do modelo de intermediação na tela Configurações; Casas do Vale; recibo duplicado do Botânico (aguardando usuário).

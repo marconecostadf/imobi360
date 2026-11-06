@@ -1,0 +1,58 @@
+{
+  "summary": "Iteration 2 tested Phases 4-6 (Propostas/contratos, e-signature, Imóveis de terceiros, Web Push, new permissions) on both backend and UI. New pytest suite /app/backend/tests/test_propostas_imoveis_push.py: 29/29 pass. It covers validation (complete vs incomplete client, lot reserved by another broker, lot already under contract), Botânico emission (pre_contrato.pdf + contrato_corretagem_recibo.pdf, lot reservado/contrato, reservation tipo contrato), public signing by token (validation, double-sign blocked, status becomes Assinada, PDF grows with the signature page), orçamento with a pending discount blocked and emitted after approval with its conditions, gerente approve (lot vendido) and cancel with motivo (lot disponível, signing blocked after cancel), Reserva do Vale motor -> proposta_de_compra.pdf, Unique motor -> proposta.pdf, Imóveis (owners must sum to 100%, publicação pendente, visibility before/after approval, commission split 30/40/30, docs with validity, photos and main photo, public endpoint hides docs/owners/street, gestão transfer), Push (public-key, subscribe, test; a 410 subscription gets deleted), permissions (new keys present; SDR can see imóveis but not propostas). A .docx MERGEFIELD template in 'Modelos de proposta' produced a merged modelo_preenchido.docx (QUADRA merged correctly), and a married client produced 3 signers (adquirente, cônjuge, corretor). UI (Playwright) checked end to end: incomplete client shows the missing fields and the button is disabled; complete client shows OK and emits, then redirects to the detail page with 2 docs and status Emitida; espelho shows 'contrato emitido'; /assinar/:token works without login (canvas draw + aceite + sign) for both signers, status becomes Assinada, invalid token shows 'Link inválido'; Orçamento 'Emitir proposta' prefills the orçamento and cenário and emits; gerente 'Aprovada pela loteadora' -> Vendido in espelho; cancel with empty motivo is rejected, with motivo -> Cancelada; imóvel capture (Casa em condomínio shows condomínio + casa fields, CEP autofill, Ágio total R$ 350.000,00, owner 80% rejected with a toast, 100% saves as pendente), doc upload with validity alert, 2 photos with PRINCIPAL badge, other corretor can't see it until the gerente approves, then sees it read-only, card message link -> public /p/i/:id page renders ('Imóvel indisponível' before approval); Configurações > Permissões shows the 5 new permissions; SDR nav has Imóveis but no Propostas. Regression suite test_central_vendas.py (-n 0): 29/31 pass. The 2 failures (TestCalcUnique) are caused by data, not code: the Condomínio Unique loteamento currently has 0 lots and no price table in this DB, so the hardcoded lots 299990/210390 don't exist.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/propostas (_enviar) and /propostas/{id}/reenviar", "issue": "The gerente's copy email uses the ADQUIRENTE's signing token (routes_propostas.py line 196: tok['adquirente']). Anyone who receives the gerente email can sign as the buyer. Send the gerente a non-signing link (e.g. the internal /propostas/{id}) instead.", "priority": "HIGH"},
+      {"endpoint": "PUT /api/imoveis/{iid}/foto-principal/{fid}", "issue": "No _can_edit check and no check that fid belongs to i['fotos']. Verified: a second corretor (not the captador) set foto_principal_id='xyz' on another captador's approved imóvel and got 200. This breaks the main photo on the list and public page.", "priority": "HIGH"},
+      {"endpoint": "POST /api/propostas (email sending)", "issue": "Resend returns 429 'email rate limit exceeded' when 3 or more emails go out in a row. _enviar sends them back to back with no throttle or retry, so client/cônjuge emails are often marked 'falhou' (seen in the UI Envio panel and in backend.err.log). Add a ~0.6s delay between sends and retry on 429.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/propostas", "issue": "numero = count_documents({})+1 is not atomic: concurrent emissions, or any deleted proposal, produce duplicate numbers. Use an atomic counter (find_one_and_update $inc)."},
+      {"endpoint": "GET /api/propostas/{id}/doc/{idx}, GET /api/public/assinatura/{token}", "issue": "PDFs are regenerated on every request, including the public GET just to list file names. The files stored at emission are never served. This is slow, and documents can drift from what was emitted (e.g. a template uploaded later adds a 3rd doc not in p.documentos)."},
+      {"endpoint": "POST /api/public/assinatura/{token}", "issue": "Signing is still allowed after the proposal is 'aprovada' (only 'cancelada' is blocked)."},
+      {"endpoint": "POST /api/propostas/validar", "issue": "An empty body returns 404 (loteamento não encontrado) instead of 400/422."},
+      {"endpoint": "GET /api/files/{doc_id}", "issue": "Any corretor who can see an approved imóvel can download its private documents (certidão de ônus, owner boletos) uploaded by another captador. Confirm this is intended."},
+      {"endpoint": "PUT /api/imoveis/{iid}", "issue": "A 'recusado' imóvel has no resubmission path: editing never puts publicacao back to 'pendente'."},
+      {"endpoint": "LABEL map (routes_propostas.py)", "issue": "Missing labels: 'profissao' shows without the accent ('profissao') and 'whatsapp'/'rg' are lowercase in the missing-fields message."},
+      {"endpoint": "Loteamentos", "issue": "There is no delete/archive endpoint for loteamentos. Each run of the regression suite leaves a TEST_Loteamento that shows up in every user's dashboard chart."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Proposta detail (cancelled/approved)", "issue": "On a cancelled proposal, 'copiar link de assinatura', WhatsApp and 'Reenviar e-mails' are still shown and active (re-sending emails for a cancelled proposal).", "selector": "[data-testid^='prop-link-'], [data-testid='prop-reenviar-btn']", "priority": "LOW"},
+      {"component": "Propostas list", "issue": "The row link uses data-testid prop-link-{numero}, which clashes with prop-link-{papel} on the detail page.", "selector": "[data-testid^='prop-link-']", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Push toggle (headless)", "issue": "In headless Chromium with notifications granted, clicking the button calls GET /push/public-key (200) but pushManager.subscribe never resolves or rejects. There is no toast, and the button stays on 'Ativar avisos'. This is expected headless; it needs a manual check on a real device. Consider a timeout and an error toast.", "affected_selectors": ["[data-testid='push-toggle-btn']"]}
+    ],
+    "design_issues": [
+      {"screen": "Imóvel detail header", "issues": ["Shows the raw value 'Publicação: pendente/aprovado'; use a styled badge or label instead."]},
+      {"screen": "Imóvel card message", "issues": ["Grammar: 'Tenho um casa em condomínio' (gender agreement)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_propostas_imoveis_push.py", "/app/backend/tests/ui_setup_propostas.py", "/app/test_reports/pytest/propostas_it2.xml", "/app/test_reports/pytest/regression_it2.xml"],
+  "action_items": [
+    "Do not send the adquirente signing token in the gerente's copy email (routes_propostas._enviar).",
+    "Add a _can_edit check and validate fid in i['fotos'] in PUT /imoveis/{iid}/foto-principal/{fid}.",
+    "Throttle/retry Resend sends in _enviar (429 rate limit makes client emails fail).",
+    "Use an atomic counter for proposta numero.",
+    "Block signing on approved proposals; hide signing links and resend actions on cancelled/approved proposals in the UI.",
+    "Fix accents/capitalisation in the missing-field labels (profissão, WhatsApp, RG).",
+    "Make TestCalcUnique in test_central_vendas.py independent of seeded Unique lots (create its own unique-motor TEST loteamento), or re-import the Unique table."
+  ],
+  "critical_code_review_comments": [
+    "routes_propostas._enviar: the gerente receives the adquirente token; that is a signature impersonation risk.",
+    "routes_imoveis.principal: missing authorization (any viewer can change the main photo).",
+    "Proposal PDFs are regenerated on each request (CPU-heavy reportlab inside to_thread); serve the stored file_ids, or cache them and regenerate only after a signature.",
+    "fileUrl puts the bearer token in the query string (?auth=); it leaks through logs, history and referrers.",
+    "Imoveis.jsx Docs: after the AI boleto read, PUT sends the whole i object (including comissao_calc, pode_editar). The backend strips these, but it is fragile."
+  ],
+  "updated_files": ["/app/backend/tests/test_propostas_imoveis_push.py", "/app/backend/tests/ui_setup_propostas.py"],
+  "success_rate": {"backend": "96% (58/60 incl. regression; the 2 failures are a seed-data dependency)", "frontend": "95% (all requested flows work; push not verifiable headless)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (from /app/memory/test_credentials.md). Test users are created per run with password Teste@1234 and deactivated afterwards.",
+  "seed_data_creation": "Created TEST_ loteamentos (botanico/reserva_vale/unique motors) with their own tables, TEST_ users, clients, imóveis and proposals. All of them were deleted by id/suffix afterwards (loteamentos + lots + price_tables + reservas + orcamentos + propostas + imoveis + people), and the users were deactivated. The real Botânico/Unique/Reserva do Vale data was not modified. Audit/notification entries from the test runs remain.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the new suite with: cd /app/backend/tests && REACT_APP_BACKEND_URL=... python -m pytest test_propostas_imoveis_push.py -n 0 (self-contained: it creates its own users and TEST loteamentos per motor; it does NOT delete loteamentos, so clean them up by id afterwards). ui_setup_propostas.py prints JSON with UI users, a TEST botanico loteamento, clients and an orçamento. Unique currently has no lots in the DB, so TestCalcUnique in test_central_vendas.py fails. Mirante do Vale also has no lots, so the Reserva do Vale motor was tested on a TEST loteamento with motor reserva_vale. Retest: gerente email token, foto-principal auth, Resend throttling, numero uniqueness.",
+  "rca of the issue": "Email failures: backend.err.log shows 'Email falhou: 429 rate_limited' from integrations.emergentagent.com/api/v1/email/send because sends are sequential with no delay. foto-principal: the endpoint only calls _get (visibility) and never _can_edit. Gerente token: _enviar builds the gerente tuple with tok['adquirente']."
+}

@@ -69,9 +69,6 @@ export default function Espelho() {
   const count = (s) => lots.filter((l) => l.status === s).length;
   const org = lot?.organizacao || "Quadra";
   const mine = sel?.reserva && sel.reserva.corretor_id === user.id;
-  const proposta = async () => {
-    try { await api.post(`/reservas/${sel.reserva.id}/contrato`); toast.success("Lote em Reservado – contrato emitido"); setSel(null); load(); } catch (e) { toast.error(errMsg(e)); }
-  };
   const bloquear = async (st) => { try { await api.put(`/lots/${sel.id}/status`, { status: st }); setSel(null); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <div data-testid="espelho-page">
@@ -127,7 +124,7 @@ export default function Espelho() {
               <div className="mt-8 grid gap-2">
                 {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Button onClick={() => nav(`/orcamento/novo?l=${lid}&lote=${sel.id}`)} data-testid="lot-action-orcar"><Calculator className="mr-1 h-4 w-4" /> Orçar</Button>}
                 {can("reserva.criar") && sel.status === "disponivel" && <Button variant="outline" className="border-amber-400" onClick={() => setResv(true)} data-testid="lot-action-reservar">Reservar</Button>}
-                {mine && sel.reserva.status === "ativa" && sel.reserva.tipo !== "contrato" && <Button variant="outline" onClick={proposta} data-testid="lot-action-proposta"><FileText className="mr-1 h-4 w-4" /> Emitir proposta</Button>}
+                {can("propostas.emitir") && (sel.status === "disponivel" || (mine && sel.reserva.status === "ativa" && sel.reserva.tipo !== "contrato")) && <Button variant="outline" onClick={() => nav(`/propostas/nova?l=${lid}&lote=${sel.id}`)} data-testid="lot-action-proposta"><FileText className="mr-1 h-4 w-4" /> Emitir proposta</Button>}
                 {can("tabelas.gerenciar") && ["disponivel", "bloqueado"].includes(sel.status) && (
                   <Button variant="ghost" onClick={() => bloquear(sel.status === "bloqueado" ? "disponivel" : "bloqueado")} data-testid="lot-action-bloquear">{sel.status === "bloqueado" ? "Desbloquear" : "Bloquear lote"}</Button>
                 )}

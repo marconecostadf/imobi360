@@ -79,7 +79,7 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
         pend = pend or (res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE"))
         cen.append({"nome": c.nome, "params": params, "plano_id": c.plano_id, "resultado": res})
     validade = now() + timedelta(days=int(l["regras"].get("validade_orcamento_dias", 7)))
-    doc = {"id": new_id(), "numero": await db.orcamentos.count_documents({}) + 1, "cliente_id": body.cliente_id, "cliente_nome": cli["nome"],
+    doc = {"id": new_id(), "numero": (await db.counters.find_one_and_update({"id": "orcamentos"}, {"$inc": {"seq": 1}}, upsert=True, return_document=True))["seq"], "cliente_id": body.cliente_id, "cliente_nome": cli["nome"],
            "corretor_id": user["id"], "corretor_name": user["name"], "loteamento_id": l["id"], "loteamento_nome": l["nome"],
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "organizacao": l["organizacao"],
            "tabela_id": lot.get("tabela_id"), "cenarios": cen, "status": "aguardando_desconto" if pend else "valido",

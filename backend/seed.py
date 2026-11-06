@@ -1,5 +1,5 @@
 import os
-from core import db, hash_password, new_id, iso, DEFAULT_ROLE_PERMS, logger
+from core import db, hash_password, new_id, iso, DEFAULT_ROLE_PERMS, PERMISSIONS, logger
 from calc import DEFAULT_RULES, COMMON_RULES
 
 MSG_PADRAO = ("Olá, {cliente}! Aqui é {corretor}, da LUH IMÓVEIS. Conheça o {loteamento}: lotes a partir de {a_partir_de}, "
@@ -41,6 +41,21 @@ async def seed():
     for k, v in defaults.items():
         if not await db.settings.find_one({"id": k}):
             await db.settings.insert_one({"id": k, **v})
+    perm = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    known = set(perm.get("known") or [p for r in perm["roles"].values() for p in r])
+    roles = perm["roles"]
+    for p in PERMISSIONS:
+        if p not in known:
+            for r, lst in DEFAULT_ROLE_PERMS.items():
+                if p in lst and p not in roles.setdefault(r, []):
+                    roles[r].append(p)
+    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "known": list(PERMISSIONS)}})
+    g = await db.settings.find_one({"id": "general"}, {"_id": 0})
+    for k, v in {"comissao_captador_pct": 30, "comissao_vendedor_pct": 40, "comissao_imobiliaria_pct": 30, "alerta_documentos_dias": 15,
+                 "imovel_tipos": ["Casa em condomínio", "Apartamento em condomínio", "Lote em condomínio", "Casa de rua", "Apartamento de rua",
+                                  "Lote em loteamento aberto", "Sala comercial", "Loja", "Chácara"]}.items():
+        if k not in g:
+            await db.settings.update_one({"id": "general"}, {"$set": {k: v}})
     if await db.loteamentos.count_documents({}) == 0:
         docs = [
             _lot("Residencial Horizontal Botânico", "botanico", "Quadra", loteadora="GRUPOCAP / Brasal Incorporações",
@@ -70,3 +85,7 @@ async def seed():
     await db.notifications.create_index([("user_id", 1), ("created_at", -1)])
     await db.login_attempts.create_index("identifier")
     await db.password_tokens.create_index("token")
+    await db.propostas.create_index("id", unique=True)
+    await db.propostas.create_index("assinaturas.token")
+    await db.imoveis.create_index("id", unique=True)
+    await db.push_subs.create_index("endpoint", unique=True)

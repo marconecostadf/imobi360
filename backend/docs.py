@@ -228,6 +228,52 @@ def rv_pdf(p, sig_images):
         return _with_sigs(xlsx_to_pdf(fill_rv(fh.read(), p)), p, sig_images)
 
 
+def unique_pdf(p, sig_images):
+    """Preenche a Ficha de Fluxo de Pagamento (modelo URBA/Unique) e anexa o registro de assinaturas."""
+    from datetime import timedelta
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import NameObject
+    r, c, corr = p["resultado"], p["cliente"], p["corretor"]
+    ent, pl = r["entrada"], plano_sel(p) or {"series": []}
+    m = lambda v: brl(v) if v not in (None, "") else "-"
+    pe = next((x for x in ent["partes"] if x["nome"] == "Parcelas de entrada"), None)
+    pz = pe["parcelas"] if pe else []
+    ser = [s for s in pl["series"] if s["descricao"] != "Intermediárias"]
+    inter = next((s for s in pl["series"] if s["descricao"] == "Intermediárias"), None)
+    qv = lambda s: f"{s['qtd']} x {brl(s['valor'])}" if s else "-"
+    dia = int((p.get("params") or {}).get("dia_vencimento") or (ser[0]["inicio"][:2] if ser and ser[0].get("inicio") else 0) or 0)
+    hoje = parse_date(f_data := campos(p)["DATA_CONTRATO"]) or date.today()
+    valid = (p.get("params") or {}).get("validade_dias") or 7
+    vt = float(p["lote"].get("valor_tabela") or r.get("valor_base") or r["valor_final"])
+    vals = {
+        "imobiliaria": p["empresa"].get("nome_fantasia") or p["empresa"].get("razao_social") or "LUH IMÓVEIS",
+        "corretor": f"{corr['name']}{' · CRECI ' + corr['creci'] if corr.get('creci') else ''}",
+        "empreendimento": p["loteamento"]["nome"], "cliente": c.get("nome", ""), "cpf": _cpf(c.get("doc_numero")),
+        "telefone": _tel(c.get("whatsapp") or c.get("telefone")), "email": _v(c.get("email")),
+        "quadra": p["lote"]["quadra"], "lote": p["lote"]["lote"], "metragem": f"{float(p['lote'].get('area') or 0):,.2f}".replace(",", "X").replace(".", ",").replace("X", "."),
+        "valor_tabela": m(vt), "desconto": m(vt - r["valor_final"]), "liquido": m(r["valor_final"]),
+        "ato": m(ent.get("urba")), "comissao": m(ent.get("comissao")), "entrada_total": m((ent.get("ato") or 0) + sum(x["valor"] for x in pz)),
+        "parc_entrada": f"{len(pz)} x {brl(pz[0]['valor'])}" if pz else "-", "venc_entrada": pz[0]["vencimento"] if pz else "-",
+        "saldo": m(r["saldo"]), "serie1": qv(ser[0] if ser else None), "venc1": ser[0]["inicio"] if ser else "-",
+        "serie2": qv(ser[1] if len(ser) > 1 else None), "venc2": ser[1]["inicio"] if len(ser) > 1 else "-",
+        "inter": qv(inter), "venc_inter": (inter or {}).get("inicio") or "-",
+        "obs": " ".join(x for x in [f"Plano: {pl.get('nome', '')}.", p.get("observacoes") or ""] if x).strip(),
+        "responsavel": corr["name"], "data_simulacao": f_data, "validade": (hoje + timedelta(days=int(valid))).strftime("%d/%m/%Y"),
+    }
+    checks = {"vista": not pz, "parcelado": bool(pz), "d06": dia == 6, "d09": dia == 9, "d15": dia == 15, "d25": dia == 25,
+              "anual": bool(inter) and "anual" in (inter.get("periodicidade") or ""), "semestral": bool(inter) and "semestral" in (inter.get("periodicidade") or ""),
+              "efetivada": p.get("status") == "aprovada", "aguardando": p.get("status") != "aprovada"}
+    with open(os.path.join(TEMPLATES_DIR, "unique_ficha.pdf"), "rb") as fh:
+        w = PdfWriter(clone_from=PdfReader(io.BytesIO(fh.read())))
+    w.update_page_form_field_values(w.pages[0], {**{k: str(v) for k, v in vals.items()}, **{k: "/Yes" for k, on in checks.items() if on}}, auto_regenerate=False, flatten=True)
+    w.remove_annotations(subtypes="/Widget")
+    if "/AcroForm" in w._root_object:
+        del w._root_object[NameObject("/AcroForm")]
+    out = io.BytesIO()
+    w.write(out)
+    return _with_sigs(out.getvalue(), p, sig_images)
+
+
 def word_pdf(template_bytes, p, sig_images):
     return _with_sigs(docx_to_pdf(merge_docx(template_bytes, campos(p))), p, sig_images)
 

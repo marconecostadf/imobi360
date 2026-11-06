@@ -48,3 +48,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Autocadastro: /criar-conta (link no login) → conta pendente (sem login) → notificação + e-mail ao gerente master (ADMIN principal) → aprova definindo perfil/superior (hierarquia validada) ou recusa. Rate limit por IP (X-Real-IP), CPF/e-mail/CRECI únicos sem vazar existência.
 - Aviso de tabela: ao publicar, diff recalculado; lotes alterados recebem preco_anterior; notificação/push a todos os usuários ativos com link /espelho?l=..&aviso=1; banner + diálogo de mudanças (de/para/variação) e selo "antes R$" com seta no card. Endpoint GET /api/avisos-tabela.
 - Limpeza (scripts/cleanup_test_data.py) agora preserva loteamentos/lotes/tabelas reais.
+
+## Update 2026-11 (ficha Unique)
+- Proposta do Unique agora usa a "Ficha de Fluxo de Pagamento" oficial (templates/unique_ficha.pdf, formulário PDF preenchido e achatado via pypdf) + página de assinaturas + intermediação LUH. Arquivo: ficha_fluxo_pagamento_urba.pdf.

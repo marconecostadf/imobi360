@@ -122,7 +122,7 @@ class TestCDocs:
         j = self._emit("un", "02")
         S["pun"] = j["id"]
         d = requests.get(f"{API}/propostas/{j['id']}", headers=S["cor"]["h"]).json()
-        assert [x["nome"] for x in d["documentos"]] == ["proposta.pdf", "intermediacao_luh_imoveis.pdf"]
+        assert [x["nome"] for x in d["documentos"]] == ["ficha_fluxo_pagamento_urba.pdf", "intermediacao_luh_imoveis.pdf"]
         assert j["numero"] > S["nb"]
         nums = [p["numero"] for p in requests.get(f"{API}/propostas", headers=admin_h()).json()]
         assert len(nums) == len(set(nums)), "duplicated proposal numbers"

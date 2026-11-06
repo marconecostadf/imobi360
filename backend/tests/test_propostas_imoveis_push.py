@@ -230,7 +230,7 @@ class TestEDecisao:
 
 # ---------- Other motors ----------
 class TestFMotores:
-    @pytest.mark.parametrize("key,docs", [("rv", ["proposta_de_compra.pdf", "intermediacao_luh_imoveis.pdf"]), ("un", ["proposta.pdf", "intermediacao_luh_imoveis.pdf"])])
+    @pytest.mark.parametrize("key,docs", [("rv", ["proposta_de_compra.pdf", "intermediacao_luh_imoveis.pdf"]), ("un", ["ficha_fluxo_pagamento_urba.pdf", "intermediacao_luh_imoveis.pdf"])])
     def test_docs_by_motor(self, key, docs):
         body = {"cliente_id": S["cli"], "loteamento_id": S[key]["id"], "lote_id": S[key]["lots"]["03"]}
         v = requests.post(f"{API}/propostas/validar", json=body, headers=S["cor"]["h"]).json()

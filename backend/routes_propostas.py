@@ -13,7 +13,7 @@ from core import (db, iso, new_id, get_current_user, require, audit, notify, sto
 from calc import calcular, brl
 from routes_loteamentos import get_lot
 import logging
-from docs import gerar_documentos, campos, merge_docx, word_pdf, TEMPLATES_DIR, BOTANICO_PADRAO, INTERMEDIACAO_PADRAO, rv_pdf
+from docs import gerar_documentos, campos, merge_docx, word_pdf, TEMPLATES_DIR, BOTANICO_PADRAO, INTERMEDIACAO_PADRAO, rv_pdf, unique_pdf
 
 router = APIRouter()
 
@@ -133,6 +133,8 @@ async def _docs(p):
         else:
             modelos = []
         rv = [("proposta_de_compra.pdf", await asyncio.to_thread(rv_pdf, p, sig))] if (p["loteamento"]["motor"] in ("reserva_vale", "casas_vale") and not tpls) else []
+        if p["loteamento"]["motor"] == "unique" and not tpls:
+            rv = [("ficha_fluxo_pagamento_urba.pdf", await asyncio.to_thread(unique_pdf, p, sig))]
         inter = (await db.settings.find_one({"id": "modelo_intermediacao"}, {"_id": 0})) or {}
         modelos.append((INTERMEDIACAO_PADRAO[0], (await read_file(inter["file_id"]))[1] if inter.get("file_id") else ler(INTERMEDIACAO_PADRAO[1])))
         word = [(n, await asyncio.to_thread(word_pdf, data, p, sig)) for n, data in modelos]
@@ -158,7 +160,7 @@ async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
     sigs.append({"papel": "corretor", "rotulo": "Corretor", "nome": user["name"], "token": new_id()})
     p = {"id": new_id(), "numero": (await db.counters.find_one_and_update({"id": "propostas"}, {"$inc": {"seq": 1}}, upsert=True, return_document=True))["seq"], "status": "emitida", "orcamento_id": m["orc"]["id"] if m["orc"] else None,
          "cliente_id": cli["id"], "cliente": cli, "loteamento": {k: l.get(k) for k in ("id", "nome", "motor", "organizacao", "proprietaria", "loteadora", "endereco")},
-         "lote": {k: lot.get(k) for k in ("id", "quadra", "lote", "area", "valor_final")}, "params": m["params"], "plano_id": m["plano_id"], "resultado": m["res"],
+         "lote": {k: lot.get(k) for k in ("id", "quadra", "lote", "area", "valor_tabela", "desconto_tabela", "valor_final")}, "params": m["params"], "plano_id": m["plano_id"], "resultado": m["res"],
          "observacoes": body.observacoes, "corretor_id": user["id"], "corretor": _pub(user), "gerente": _pub(ger), "empresa": empresa,
          "assinaturas": sigs, "envios": [], "created_at": iso()}
     files = await _docs(p)

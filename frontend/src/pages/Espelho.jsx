@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useLeaves } from "@/pages/Tabelas";
+import { AvisoTabela, PrecoBadge } from "@/components/AvisoTabela";
 
 export const ResBadge = ({ r }) => {
   if (!r) return null;
@@ -75,6 +76,7 @@ export default function Espelho() {
       <PageHead title="Espelho de lotes" sub="Disponibilidade em tempo real por quadra/conjunto.">
         <NativeSelect className="w-72" label="" value={lid} onChange={(v) => setSp({ l: v })} options={options} testid="espelho-loteamento-select" placeholder="Loteamento" />
       </PageHead>
+      <AvisoTabela lid={lid} org={org} autoOpen={sp.get("aviso") === "1"} />
       <div className="mb-4 flex flex-wrap gap-2">
         {STS.map((s) => (
           <button key={s} onClick={() => setF({ ...f, status: f.status === s ? "" : s })} data-testid={`filter-status-${s}`}
@@ -102,6 +104,7 @@ export default function Espelho() {
                   <p className="font-display text-xl font-bold leading-tight">Lote {l.lote}</p>
                   <p className="text-[11px] opacity-80">{num(l.area)} m²</p>
                   <p className="tabular mt-1 text-xs font-semibold">{brl(l.valor_final)}</p>
+                  <PrecoBadge l={l} />
                   {l.status === "reservado" && <div className="mt-1"><ResBadge r={l.reserva} /></div>}
                 </button>
               ))}

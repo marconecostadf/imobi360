@@ -43,3 +43,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Importação de tabelas PDF: leitura direta (tabelas_pdf.py) com fallback IA; disponibilidade lida; comparativo com o motor. Motor calibrado: Botânico anual 2,0170438% e desconto das anuais 7,2% a.a.; Reserva do Vale balões 28% do saldo; Unique usa valor com desconto da tabela. 0 divergências nos 264 lotes.
 - Dados de teste apagados (scripts/cleanup_test_data.py); tabelas reais publicadas: Unique 130, Botânico 70, Mirante 3, Vista 61.
 - Próximo: autocadastro com aprovação do gerente master.
+
+## Update 2026-11 (autocadastro + aviso de tabela)
+- Autocadastro: /criar-conta (link no login) → conta pendente (sem login) → notificação + e-mail ao gerente master (ADMIN principal) → aprova definindo perfil/superior (hierarquia validada) ou recusa. Rate limit por IP (X-Real-IP), CPF/e-mail/CRECI únicos sem vazar existência.
+- Aviso de tabela: ao publicar, diff recalculado; lotes alterados recebem preco_anterior; notificação/push a todos os usuários ativos com link /espelho?l=..&aviso=1; banner + diálogo de mudanças (de/para/variação) e selo "antes R$" com seta no card. Endpoint GET /api/avisos-tabela.
+- Limpeza (scripts/cleanup_test_data.py) agora preserva loteamentos/lotes/tabelas reais.

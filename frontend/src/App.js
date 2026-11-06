@@ -25,6 +25,7 @@ import Assinar from "@/pages/Assinar";
 import Imoveis from "@/pages/Imoveis";
 import PublicImovel from "@/pages/PublicImovel";
 import EsqueciSenha from "@/pages/EsqueciSenha";
+import CriarConta from "@/pages/CriarConta";
 import Equipe from "@/pages/Equipe";
 
 function Private({ children, perm }) {
@@ -46,6 +47,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/primeiro-acesso" element={<FirstAccess />} />
           <Route path="/esqueci-senha" element={<EsqueciSenha />} />
+          <Route path="/criar-conta" element={<CriarConta />} />
           <Route path="/p/l/:id" element={<PublicLoteamento />} />
           <Route path="/p/i/:id" element={<PublicImovel />} />
           <Route path="/assinar/:token" element={<Assinar />} />

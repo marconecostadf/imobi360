@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 5 covered self-signup with master approval and the price-change notice. The new pytest suite test_iter5_signup_aviso_tabela.py passed 18/18. Signup: CPF and weak-password validation give 400. A valid signup is stored as pending, inactive CORRETOR with a $2b$ hash. A pending user's login returns 403 'aguardando aprovação'. The master gets 'Novo pedido de conta' with link /usuarios?pendentes=1. A duplicate e-mail gets the same generic success and no second record is created. GERENTE gets 403 on aprovar and recusar. CORRETOR without a superior gets 400, ADMIN role gets 400, and approving twice gives 404. After approval the user logs in with their own password, with no forced password change. Recusar deletes the request, and a second recusar gives 404. The 6th signup from one IP gets 429. Aviso: a TEST_ reserva_vale loteamento got v1 published, then v2 with 2 price changes and 1 new lot. GERENTE and CORRETOR get 403 on publish. preco_anterior and preco_tabela_id == tabela_id are set only on the changed lots. /avisos-tabela returns versao 2 with the correct de/para pairs. Every active user (TEST corretor, gerente, the approved signup user, admin) got exactly one 'Nova tabela' notification per version, with link /espelho?l=<id>&aviso=1. Pending users got none. Extra check: publishing an identical v3 gives mudou 0 and all preço-alterado badges disappear. UI (Playwright): the login 'Criar sua conta' link opens /criar-conta. The signup form shows the right errors for mismatched passwords, invalid CPF and weak password, and masks CPF and phone. signup-done appears after submitting. A pending login shows the 403 message on login-error. The admin sees pendentes-card on /usuarios?pendentes=1, and the pending user is not in the main table. In the approve dialog, confirm is disabled until a superior is chosen; after approval the row moves to the main list. Recusar via UI (window.confirm) removes the row. As the TEST corretor: the notification click opens the espelho with the dialog already open. The banner shows mudou=2. aviso-row-01-01 shows 100k→110k +10,0% and 01-02 shows 120k→108k -10,0%, with 'de' struck through; 01-03 has no row; 'Novos: 01/04' is listed. Badges preco-alterado-01-01 and 01-02 show 'antes R$ ...'. The ver-btn reopens the dialog, and the dialog does not auto-open without aviso=1. Regression: test_central_vendas 32/32. Iter4 forgot/reset tests 28/28. The forgot link is visible. /equipe as a TEST gerente lists their team, including the newly approved user. Real loteamentos are intact (Unique 130, Botânico 70, Mirante 3, Vista 61, each with only v1 published). Nothing was imported or published on real loteamentos by iter5.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/signup (rate limit)", "issue": "SECURITY: the rate limit can be bypassed. The IP is taken from the first X-Forwarded-For entry, which the client controls. Sending 'X-Forwarded-For: 9.9.9.9' created the identifier 'signup:9.9.9.9', so an attacker can rotate this header and send unlimited signups and notification/e-mail spam to the master. Use the right-most entry added by the trusted ingress (or X-Real-IP set by the ingress), not split(',')[0]."},
+      {"endpoint": "POST /api/auth/signup", "issue": "The counter is incremented before validation, so invalid submissions (typo in CPF, weak password) use up the 5/hour budget. A real user who makes a few mistakes gets blocked for 1 hour. The window also slides (locked_until is reset on every hit)."},
+      {"endpoint": "POST /api/auth/signup", "issue": "CRECI is not normalized (strip/upper) and its uniqueness is not checked, unlike _validate_user. A duplicate CRECI can be approved. E-mail validation only checks for '@'."},
+      {"endpoint": "POST /api/users/{uid}/aprovar", "issue": "The superior's role is not checked against the hierarchy on the backend. Any active user, for example a CORRETOR or SDR, can be set as the superior of a CORRETOR via the API. Only the UI restricts this (SUP map)."},
+      {"endpoint": "GET /api/users/options", "issue": "Returns pending signup users (active=false, no pending flag in the projection). Any dropdown built from it may list unapproved people."},
+      {"endpoint": "POST /api/tabelas/importar + publicar", "issue": "The diff (mudou/novos) is calculated at import time and stored. If two drafts exist, or another table is published between import and publish, the stored diff is stale. The aviso banner and notification will then show changes against an older table, while preco_anterior in publicar is calculated fresh. Recalculate the diff in publicar. The same applies to versao = count_documents, which can repeat after drafts are discarded."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Espelho (real loteamentos with only v1)", "issues": ["The banner always shows 'Tabela v1 ...: 0 lote(s) mudaram de preço, 130 novo(s).' for the initial table, which is noise for corretores. Hide the banner when versao==1 or when mudou==0 (and novos==0), or set it to expire after N days."]},
+      {"screen": "Criar conta", "issues": ["Nascimento uses the native <input type=date>, which shows US mm/dd/yyyy in en browsers, instead of a shadcn date picker."]},
+      {"screen": "Espelho lot card", "issues": ["The 'antes R$ ...' badge does not show whether the price went up or down. An arrow or colour, as in the dialog, would help."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter5_signup_aviso_tabela.py", "/app/test_reports/pytest/iter5.xml"],
+  "action_items": [
+    "Fix the signup rate-limit IP source (X-Forwarded-For spoofing bypasses the limit).",
+    "Count only successful (or validated) signups toward the rate limit.",
+    "Normalize CRECI and check its uniqueness on signup; validate the superior's role/hierarchy in aprovar.",
+    "Exclude pending users from /users/options (or include the pending flag).",
+    "Recalculate the diff at publish time so avisos/notifications always compare against the table that is actually being replaced.",
+    "Optional UX: hide the aviso banner for v1 or when nothing changed."
+  ],
+  "critical_code_review_comments": [
+    "routes_users.signup: ip = x-forwarded-for.split(',')[0] trusts the client-supplied header.",
+    "routes_users.signup: the rate-limit upsert happens before validation.",
+    "routes_loteamentos.publicar uses the stale t['diff'] for the notification text and /avisos-tabela, while preco_anterior uses the live lots, so the two can disagree.",
+    "notify() always adds all admins, so the 'Novo pedido de conta' notification goes to every ADMIN, not just the master. That is acceptable, but any ADMIN (not only the master) can approve."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter5_signup_aviso_tabela.py"],
+  "success_rate": {"backend": "100% (18/18 new; 32/32 central; 28/28 iter4)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "TEST_I5 users created: gerente, corretor, the signup user approved via API, and the UI signup test_i5ui_*@x.com approved as CORRETOR under the TEST_I5 gerente. The test_i5recusa signup was rejected (deleted), and the 5 pending rate-limit users were deleted. TEST_I5 Lot <suf> loteamento with 3 published tables (v1, v2, v3 identical to v2) and 4 lots. TEST notifications. The login_attempts signup:* entries I created were deleted. The pre-existing signup:35.193.209.116 (main agent) entry was kept. Real loteamentos and tables were untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with REACT_APP_BACKEND_URL exported and -n 0. The iter5 suite uses unique X-Forwarded-For values per test. Because of the XFF-spoof bug this isolates the rate limit; if the main agent fixes the IP source, the test_rate_limit/test signups will share the real IP, so the test needs adapting (for example, clear the signup:<ip> login_attempts first). State file /tmp/iter5_state.json holds the TEST lid and user e-mails (password Teste@1234)."
+}

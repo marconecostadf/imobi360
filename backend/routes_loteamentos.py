@@ -358,7 +358,7 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
         cri = cri or out.get("cri")
     if not items:
         raise HTTPException(400, "Nenhum lote encontrado no arquivo")
-    versao = await db.price_tables.count_documents({"loteamento_id": loteamento_id}) + 1
+    versao = ((await db.price_tables.find_one({"loteamento_id": loteamento_id}, {"_id": 0, "versao": 1}, sort=[("versao", -1)])) or {}).get("versao", 0) + 1
     diff = await _diff(l, items)
     doc = {"id": new_id(), "loteamento_id": loteamento_id, "versao": versao, "status": "rascunho", "metodo": metodo,
            "arquivo_id": rec["id"], "arquivo_nome": file.filename, "vigencia_inicio": vigencia or iso()[:10], "items": items,
@@ -402,6 +402,8 @@ async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
         raise HTTPException(404, "Rascunho não encontrado")
     l = await get_lot(t["loteamento_id"])
     lid = l["id"]
+    t["diff"] = await _diff(l, t["items"])
+    await db.price_tables.update_one({"id": tid}, {"$set": {"diff": t["diff"]}})
     await db.price_tables.update_many({"loteamento_id": lid, "status": "publicada"}, {"$set": {"status": "substituida", "vigencia_fim": iso()[:10]}})
     cur = {f'{x["quadra"]}|{x["lote"]}': x for x in await db.lots.find({"loteamento_id": lid}, {"_id": 0}).to_list(20000)}
     keys = set()
@@ -423,6 +425,7 @@ async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
                 vals["status"] = "indisponivel"
             await db.lots.update_one({"id": ex["id"]}, {"$set": vals})
             if abs((ex.get("valor_final") or 0) - it["valor_final"]) > 0.005:
+                await db.lots.update_one({"id": ex["id"]}, {"$set": {"preco_anterior": ex.get("valor_final"), "preco_tabela_id": tid, "preco_alterado_em": iso()}})
                 await audit(user, "lote.valor_alterado", "lot", ex["id"], {"de": ex.get("valor_final"), "para": it["valor_final"]})
     for k, ex in cur.items():
         if k not in keys and ex["status"] == "disponivel":
@@ -431,8 +434,25 @@ async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
     if t.get("cri"):
         await db.loteamentos.update_one({"id": lid}, {"$set": {"regras.cri_operacoes": t["cri"]}})
     await audit(user, "tabela.publicada", "price_table", tid, {"loteamento": l["nome"], "versao": t["versao"], **t["diff"]["resumo"]})
-    await notify("tabela.publicada", "Tabela publicada", f"Nova tabela v{t['versao']} do {l['nome']} em vigor", user["id"], link=f"/espelho?l={lid}")
+    rs = t["diff"]["resumo"]
+    partes = [f"{rs['mudou']} lote(s) mudaram de preço" if rs["mudou"] else "nenhum lote mudou de preço"]
+    if rs["novos"]:
+        partes.append(f"{rs['novos']} novo(s)")
+    if rs["saiu"]:
+        partes.append(f"{rs['saiu']} saíram da tabela")
+    todos = [u["id"] for u in await db.users.find({"active": True}, {"_id": 0, "id": 1}).to_list(5000)]
+    await notify("tabela.publicada", f"Nova tabela: {l['nome']}", f"Tabela v{t['versao']} em vigor: {', '.join(partes)}. Toque para ver.",
+                 user["id"], extra_users=todos, link=f"/espelho?l={lid}&aviso=1")
     return {"ok": True}
+
+
+@router.get("/avisos-tabela")
+async def aviso_tabela(loteamento_id: str, user=Depends(require("espelho.ver"))):
+    t = await db.price_tables.find_one({"loteamento_id": loteamento_id, "status": "publicada"}, {"_id": 0, "items": 0}, sort=[("published_at", -1)])
+    if not t:
+        return None
+    return {"id": t["id"], "versao": t["versao"], "published_at": t.get("published_at"), "vigencia_inicio": t.get("vigencia_inicio"),
+            "resumo": t["diff"]["resumo"], "mudou": t["diff"]["mudou"], "novos": t["diff"]["novos"], "saiu": t["diff"]["saiu"]}
 
 
 # -------- espelho --------

@@ -215,3 +215,7 @@ Ao terminar, apague todos os dados criados para teste durante a implementação 
 - Autocadastro (palavras do usuário): "na tela de login, deve ter um link criar a sua conta, o proprio usuario de cadastra, e gera uma notificação para o gerente aprovar" — conta criada pelo próprio usuário fica pendente até aprovação do gerente (complementa o cadastro feito pelo ADMINISTRADOR).
 - Autocadastro – aprovação (palavras do usuário): "o aviso vai para o gerente master" — o pedido de nova conta vai para o gerente master (gerente principal, definido nas Configurações), que aprova e define o superior/perfil do novo usuário.
 - Gerente master = o próprio dono (usuário ADMINISTRADOR principal, palavras: "eu"). Pedidos de autocadastro vão para o administrador principal, que aprova.
+
+## Rodada atual (nova)
+- "Criar Sua Conta: Adicione o autocadastro na tela de login, com aprovação sua como gerente master" (ver itens de autocadastro e gerente master acima).
+- "Aviso de Tabela: Mostre aos corretores quais lotes mudaram de preço a cada tabela nova publicada"

@@ -75,6 +75,7 @@ export default function Login() {
         {error && <p className="text-sm text-red-600" data-testid="login-error">{error}</p>}
         <Button data-testid="login-submit-button" className="h-11 w-full rounded-full" disabled={loading}>{loading ? "Entrando…" : "Entrar"}</Button>
         <Link to="/esqueci-senha" className="block text-center text-sm text-primary hover:underline" data-testid="login-forgot-link">Esqueci a senha</Link>
+        <p className="text-center text-sm text-muted-foreground">Novo por aqui? <Link to="/criar-conta" className="font-semibold text-primary hover:underline" data-testid="login-signup-link">Criar sua conta</Link></p>
       </form>
     </AuthShell>
   );

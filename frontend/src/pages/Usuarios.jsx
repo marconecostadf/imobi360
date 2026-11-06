@@ -4,6 +4,7 @@ import { Plus, KeyRound, ArrowRightLeft } from "lucide-react";
 import { api, errMsg, maskCPF, maskPhone, validCPF, fmtDate } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit";
+import { PendentesCadastro } from "@/components/PendentesCadastro";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -70,13 +71,14 @@ export default function Usuarios() {
   const doTransfer = async () => {
     try { const { data } = await api.post(`/users/${transfer.from.id}/transfer`, { to_user_id: transfer.to }); toast.success(`${data.transferidos} cadastro(s) transferido(s)`); setTransfer(null); } catch (e) { toast.error(errMsg(e)); }
   };
-  const list = users.filter((u) => !q || u.name.toLowerCase().includes(q.toLowerCase()) || u.email.includes(q.toLowerCase()));
+  const list = users.filter((u) => !u.pending && (!q || u.name.toLowerCase().includes(q.toLowerCase()) || u.email.includes(q.toLowerCase())));
   return (
     <div data-testid="usuarios-page">
       <PageHead title="Usuários e corretores" sub="Hierarquia: SDR → Corretor → Supervisor → Gerente.">
         <input placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 rounded-full border px-4 text-sm" data-testid="users-search" />
         <Button className="rounded-full" onClick={() => setDlg({ open: true, initial: null })} data-testid="user-new-btn"><Plus className="mr-1 h-4 w-4" /> Novo usuário</Button>
       </PageHead>
+      <PendentesCadastro users={users} meta={meta} onDone={load} />
       <Card className="overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead className="bg-secondary/60 text-left text-xs uppercase tracking-wide text-muted-foreground">

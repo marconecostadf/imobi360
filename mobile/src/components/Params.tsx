@@ -1,0 +1,86 @@
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Plus, X } from "lucide-react-native";
+import { brl } from "@/src/format";
+import { C, F } from "@/src/theme";
+import { Btn, Chip, DateInput, Input, Select, Toggle, s } from "@/src/ui";
+
+const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
+const n = (v: any) => (v === "" || v == null ? "" : String(v));
+
+function Seg({ value, onChange, opts, testID }: { value: string; onChange: (v: string) => void; opts: [string, string][]; testID: string }) {
+  return <View style={st.seg}>{opts.map(([v, l]) => <Pressable key={v} onPress={() => onChange(v)} testID={`${testID}-${v}`} style={[st.segBtn, value === v && st.segOn]}><Text style={[st.segTxt, value === v && st.segTxtOn]}>{l}</Text></Pressable>)}</View>;
+}
+
+export function Params({ motor, regras, p, set }: { motor: string; regras: any; p: any; set: (x: any) => void }) {
+  const sv = (k: string) => (v: any) => set({ ...p, [k]: v });
+  const nv = (k: string) => (v: string) => set({ ...p, [k]: v.replace(",", ".") });
+  const I = (k: string, label: string, testID: string) => <Input style={s.half} label={label} keyboardType="numeric" value={n(p[k])} onChange={nv(k)} testID={testID} />;
+  const inter = p.intermediarias || [];
+  const setInter = (i: number, patch: any) => set({ ...p, intermediarias: inter.map((x: any, j: number) => (j === i ? { ...x, ...patch } : x)) });
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={s.row}>
+        <Input style={s.flex} label="Entrada" keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" />
+        <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={sv("entrada_tipo")} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-entrada-tipo" /></View>
+      </View>
+      {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} onPress={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a })} testID={`atalho-entrada-${a}`} />)}</View>}
+      <View style={s.row}>
+        <Input style={s.flex} label="Desconto negociado" keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />
+        <View style={{ paddingTop: 20 }}><Seg value={p.desconto_tipo} onChange={sv("desconto_tipo")} opts={[["valor", "R$"], ["pct", "%"]]} testID="param-desconto-tipo" /></View>
+      </View>
+      <Text style={[s.p, s.muted]}>Limite do corretor: {regras?.limite_desconto_corretor_pct}%</Text>
+      <DateInput label="1º vencimento" value={p.primeiro_vencimento} onChange={sv("primeiro_vencimento")} testID="param-primeiro-venc" />
+      {motor === "botanico" && <View style={s.grid2}>
+        {I("parc_loteadora_qtd", `Parcelas ${regras.loteadora_sigla} (até ${regras.max_parc_loteadora})`, "param-parc-loteadora")}
+        {I("parc_inter_qtd", `Parc. intermediação (até ${regras.max_parc_intermediacao})`, "param-parc-inter")}
+        <Select style={s.half} label="Pgto. loteadora" value={p.tipo_pagamento_loteadora} onChange={sv("tipo_pagamento_loteadora")} options={TIPOS} testID="param-tipo-loteadora" />
+        <Select style={s.half} label="Pgto. intermediação" value={p.tipo_pagamento_inter} onChange={sv("tipo_pagamento_inter")} options={TIPOS} testID="param-tipo-inter" />
+      </View>}
+      {motor === "reserva_vale" && <View style={s.grid2}>
+        {I("parc_ideal_qtd", `Parcelas ${regras.gestora_nome}`, "param-parc-ideal")}
+        {I("parc_luh_qtd", "Parcelas LUH IMÓVEIS", "param-parc-luh")}
+        <Select style={s.half} label={`Pgto. ${regras.gestora_nome}`} value={p.tipo_pagamento_ideal} onChange={sv("tipo_pagamento_ideal")} options={TIPOS} testID="param-tipo-ideal" />
+        <Select style={s.half} label="Pgto. LUH" value={p.tipo_pagamento_luh} onChange={sv("tipo_pagamento_luh")} options={TIPOS} testID="param-tipo-luh" />
+      </View>}
+      {motor === "casas_vale" && <View style={{ gap: 12 }}>
+        <Select label="Modelo da casa" value={p.modelo || regras.modelos?.[0]?.nome} onChange={sv("modelo")} options={(regras.modelos || []).map((m: any) => ({ value: m.nome, label: `${m.nome} · ${m.area_construida} m²` }))} testID="param-modelo" />
+        <Select label="Condição" value={p.condicao || "normal"} onChange={sv("condicao")} options={Object.keys(regras.condicoes || { normal: 1 }).map((k) => ({ value: k, label: `${k} (sinal ${regras.condicoes?.[k]?.sinal_pct}%)` }))} testID="param-condicao" />
+        <View style={s.grid2}>{I("sinal_parcelas", `Sinal em até ${regras.sinal_parcelas_max}x`, "param-sinal-parcelas")}{I("parc_entrada_qtd", "Parcelas da entrada", "param-parc-entrada")}</View>
+        <Toggle label={`Desconto promocional (${regras.desconto_vagas} primeiras casas)`} value={!!p.desconto_promocional} onChange={sv("desconto_promocional")} testID="param-desconto-promo" />
+        <Toggle label="Entrada maior" value={!!p.entrada_maior} onChange={sv("entrada_maior")} testID="param-entrada-maior" />
+        {p.entrada_maior && <Input label="Valor da entrada maior" keyboardType="numeric" placeholder="valor do modelo" value={n(p.entrada_maior_valor)} onChange={nv("entrada_maior_valor")} testID="param-entrada-maior-valor" />}
+        <View style={s.grid2}>
+          <Select style={s.half} label={`Pgto. ${regras.gestora_nome}`} value={p.tipo_pagamento_ideal} onChange={sv("tipo_pagamento_ideal")} options={TIPOS} testID="param-tipo-ideal-casas" />
+          <Select style={s.half} label="Pgto. LUH" value={p.tipo_pagamento_luh} onChange={sv("tipo_pagamento_luh")} options={TIPOS} testID="param-tipo-luh-casas" />
+        </View>
+      </View>}
+      {motor === "unique" && <View style={{ gap: 12 }}>
+        <View style={s.grid2}>
+          {I("prazo", `Prazo (até ${regras.prazo_max} meses)`, "param-prazo")}
+          {I("entrada_parcelas", "Parc. entrada (0 = à vista)", "param-entrada-parcelas")}
+          {I("dia_vencimento", "Dia de vencimento", "param-dia-venc")}
+        </View>
+        <Toggle label={`Plano Fácil (${regras.pf_qtd} × ${brl(regras.pf_valor)})`} value={!!p.plano_facil} onChange={sv("plano_facil")} testID="param-plano-facil" />
+        <Text style={s.label}>Intermediárias ({regras.inter_taxa_pct}% a.m.)</Text>
+        {inter.map((it: any, i: number) => (
+          <View key={i} style={[s.row, { alignItems: "flex-end" }]}>
+            <Input style={{ width: 70 }} label="Qtd" keyboardType="numeric" value={n(it.qtd)} onChange={(v) => setInter(i, { qtd: v })} testID={`param-inter-${i}-qtd`} />
+            <Select style={s.flex} label="Período" value={it.periodicidade} onChange={(v) => setInter(i, { periodicidade: v })} options={["anual", "semestral"]} allowEmpty={false} testID={`param-inter-${i}-per`} />
+            <Input style={s.flex} label="Valor" keyboardType="numeric" value={n(it.valor)} onChange={(v) => setInter(i, { valor: v.replace(",", ".") })} testID={`param-inter-${i}-valor`} />
+            <Pressable style={st.x} onPress={() => set({ ...p, intermediarias: inter.filter((_: any, j: number) => j !== i) })} testID={`param-inter-${i}-remove`}><X size={18} color={C.muted} /></Pressable>
+          </View>
+        ))}
+        <Btn small variant="outline" label="Intermediária" icon={<Plus size={14} color={C.onSurface} />} onPress={() => set({ ...p, intermediarias: [...inter, { qtd: 1, periodicidade: "anual", valor: "" }] })} testID="param-inter-add" />
+      </View>}
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  seg: { flexDirection: "row", borderRadius: 12, borderWidth: 1, borderColor: C.border, overflow: "hidden", height: 48 },
+  segBtn: { minWidth: 48, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", backgroundColor: C.surfaceSecondary },
+  segOn: { backgroundColor: C.brandPrimary },
+  segTxt: { fontFamily: F.bodyBold, fontSize: 14, color: C.onSurfaceSecondary },
+  segTxtOn: { color: C.onBrandPrimary },
+  x: { width: 44, height: 48, alignItems: "center", justifyContent: "center" },
+});

@@ -1,0 +1,48 @@
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
+import { api, errMsg, fileUrl, upload } from "@/src/api";
+import { useAuth } from "@/src/auth";
+import { maskCPF, maskPhone } from "@/src/format";
+import { pickFile } from "@/src/pick";
+import { C, F } from "@/src/theme";
+import { Btn, Card, H, Input, KV, Screen, s } from "@/src/ui";
+import { PasswordForm } from "@/src/components/PasswordForm";
+import { toast } from "@/src/toast";
+
+export default function Perfil() {
+  const { user, refresh, meta, logout } = useAuth();
+  const [phone, setPhone] = useState(maskPhone(user?.phone));
+  if (!user) return null;
+  const save = async () => { try { await api.put("/me/profile", { phone }); toast.success("Telefone atualizado"); refresh(); } catch (e) { toast.error(errMsg(e)); } };
+  const photo = async () => {
+    try { const f = await pickFile({ pdf: false }); if (!f) return; await upload("/me/photo", f); toast.success("Foto atualizada"); refresh(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <Screen back title="Meu perfil" sub="Você pode alterar seu telefone e sua foto. Demais dados são mantidos pelo administrador." testID="perfil-page">
+      <Card>
+        <View style={s.row}>
+          {user.photo_id ? <Image source={{ uri: fileUrl(user.photo_id) }} style={st.av} /> : <View style={[st.av, st.avFb]}><Text style={st.avTxt}>{user.name[0]}</Text></View>}
+          <Pressable onPress={photo} testID="perfil-photo-btn" style={st.link}><Text style={st.linkTxt}>Alterar foto</Text></Pressable>
+        </View>
+        <KV k="Nome" v={user.name} /><KV k="E-mail" v={user.email} /><KV k="CPF" v={maskCPF(user.cpf)} />
+        <KV k="CRECI" v={user.creci || "-"} /><KV k="Perfil" v={meta?.role_label?.[user.role]} testID="user-role-badge" /><KV k="Região" v={user.region || "-"} />
+        <Input label="Telefone / WhatsApp" value={phone} onChange={setPhone} mask={maskPhone} keyboardType="phone-pad" testID="perfil-phone-input" />
+        <Btn label="Salvar telefone" onPress={save} testID="perfil-save-btn" />
+      </Card>
+      <Card>
+        <H>Alterar senha</H>
+        <PasswordForm askCurrent onSubmit={async (p, cur) => { await api.post("/auth/change-password", { current_password: cur, new_password: p }); toast.success("Senha alterada"); }} />
+      </Card>
+      <Btn variant="outline" label="Sair" onPress={logout} testID="perfil-logout-btn" />
+    </Screen>
+  );
+}
+
+const st = StyleSheet.create({
+  av: { width: 72, height: 72, borderRadius: 36 },
+  avFb: { backgroundColor: C.brandPrimary, alignItems: "center", justifyContent: "center" },
+  avTxt: { fontFamily: F.display, fontSize: 28, color: C.onBrand },
+  link: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
+  linkTxt: { fontFamily: F.bodyBold, color: C.brandPrimary, fontSize: 15 },
+});

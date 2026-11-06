@@ -1,0 +1,45 @@
+import { useCallback, useEffect, useState } from "react";
+import { Linking, Platform } from "react-native";
+import * as Clipboard from "expo-clipboard";
+import { api } from "@/src/api";
+import { digits } from "@/src/format";
+import { toast } from "@/src/toast";
+
+/** Loteamentos "folha" (sem subdivisões) — mesmo critério do web (useLeaves). */
+export function useLeaves() {
+  const [all, setAll] = useState<any[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { api.get("/loteamentos").then((d) => setAll(d || [])).catch(() => {}).finally(() => setLoaded(true)); }, []);
+  const leaves = all.filter((l) => !all.some((s) => s.parent_id === l.id));
+  const label = (l: any) => { const p = all.find((x) => x.id === l.parent_id); return p ? `${p.nome} › ${l.nome}` : l.nome; };
+  return { all, leaves, loaded, options: leaves.map((l) => ({ value: l.id, label: label(l) })), label };
+}
+
+export function useClientes() {
+  const [list, setList] = useState<any[]>([]);
+  useEffect(() => { api.get("/people", { tipo: "cliente" }).then(setList).catch(() => {}); }, []);
+  return list;
+}
+
+/** Carrega um recurso; devolve [data, reload, error]. */
+export function useLoad<T = any>(fn: () => Promise<T>, deps: any[] = []): [T | null, () => Promise<void>, string] {
+  const [d, setD] = useState<T | null>(null);
+  const [err, setErr] = useState("");
+  const load = useCallback(async () => {
+    try { setD(await fn()); setErr(""); } catch (e: any) { setErr(e?.message || "Erro ao carregar"); }
+  }, deps); // eslint-disable-line
+  useEffect(() => { load(); }, [load]);
+  return [d, load, err];
+}
+
+export function openWhatsApp(phone: string | undefined, text: string) {
+  const ph = digits(phone);
+  const url = `https://wa.me/${ph ? "55" + ph : ""}?text=${encodeURIComponent(text)}`;
+  if (Platform.OS === "web") window.open(url, "_blank");
+  else Linking.openURL(url).catch(() => toast.error("Não foi possível abrir o WhatsApp"));
+}
+
+export async function copy(text: string, msg = "Copiado") {
+  await Clipboard.setStringAsync(text);
+  toast.success(msg);
+}

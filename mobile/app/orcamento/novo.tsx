@@ -1,0 +1,110 @@
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Plus } from "lucide-react-native";
+import { api, errMsg } from "@/src/api";
+import { useAuth } from "@/src/auth";
+import { useClientes, useLeaves } from "@/src/hooks";
+import { brl } from "@/src/format";
+import { C, F } from "@/src/theme";
+import { Btn, Card, Empty, H, Input, Screen, Select, s } from "@/src/ui";
+import { CalcResult } from "@/src/components/CalcResult";
+import { Params } from "@/src/components/Params";
+import { toast } from "@/src/toast";
+
+const NEW = () => ({ nome: "", plano_id: null as any, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 } as any, res: null as any });
+
+export default function NovoOrcamento() {
+  const sp = useLocalSearchParams<{ l?: string; lote?: string }>();
+  const router = useRouter();
+  const { user } = useAuth();
+  const { leaves, options } = useLeaves();
+  const clientes = useClientes();
+  const [lid, setLid] = useState(sp.l || "");
+  const [loteId, setLoteId] = useState(sp.lote || "");
+  const [cli, setCli] = useState("");
+  const [lots, setLots] = useState<any[]>([]);
+  const [cens, setCens] = useState([NEW()]);
+  const [tab, setTab] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const lot = leaves.find((l) => l.id === lid);
+  useEffect(() => {
+    let alive = true;
+    setLots([]);
+    if (lid) api.get("/lots", { loteamento_id: lid }).then((r) => alive && setLots(r.filter((x: any) => x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user?.id))));
+    return () => { alive = false; };
+  }, [lid, user?.id]);
+  const paramsKey = JSON.stringify(cens.map((c) => c.params));
+  useEffect(() => {
+    if (!lid || !loteId) return;
+    const t = setTimeout(async () => {
+      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } }).catch(() => null)));
+      setCens((cs) => cs.map((c, i) => {
+        const pl = out[i]?.planos || [];
+        const want = lot?.motor === "unique" ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
+        const keep = pl.some((x: any) => x.id === c.plano_id) && !want ? c.plano_id : null;
+        return { ...c, res: out[i], plano_id: keep || pl.find((x: any) => x.id === want)?.id || c.plano_id || pl[0]?.id };
+      }));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [lid, loteId, paramsKey, cli, lot?.motor]); // eslint-disable-line
+  const upd = (i: number, patch: any) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  const save = async () => {
+    setBusy(true);
+    try {
+      const d = await api.post("/orcamentos", { cliente_id: cli, loteamento_id: lid, lote_id: loteId, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
+      toast.success(d.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : "Orçamento salvo");
+      router.replace(`/orcamento/${d.id}`);
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  const c = cens[Math.min(tab, cens.length - 1)];
+  const canSave = !!cli && !!loteId && !cens.some((x) => x.res?.erros?.length);
+  return (
+    <Screen back title="Novo orçamento" sub="Entrada em R$ ou %, desconto, parcelas e até 3 cenários." testID="orcamento-page"
+      footer={<Btn label="Salvar orçamento" onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />}>
+      <Card>
+        <Select label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testID="orc-cliente-select" />
+        <Select label="Loteamento / subdivisão" value={lid} onChange={(v) => { setLid(v); setLoteId(""); }} options={options} testID="orc-loteamento-select" />
+        <Select label="Lote" value={loteId} onChange={setLoteId} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testID="orc-lote-select" />
+      </Card>
+      {!(lot && loteId) ? <Empty>Escolha o loteamento e o lote para calcular.</Empty> : (
+        <>
+          <View style={st.tabs}>
+            {cens.map((x, i) => <Pressable key={i} onPress={() => setTab(i)} testID={`cenario-tab-${i}`} style={[st.tab, tab === i && st.tabOn]}><Text style={[st.tabTxt, tab === i && st.tabTxtOn]}>{x.nome || `Cenário ${i + 1}`}</Text></Pressable>)}
+            {cens.length < 3 && <Pressable onPress={() => { setCens([...cens, { ...NEW(), params: { ...c.params } }]); setTab(cens.length); }} testID="cenario-add-btn" style={st.tab}><Plus size={14} color={C.onSurface} /><Text style={st.tabTxt}>cenário</Text></Pressable>}
+            {cens.length > 1 && <Pressable onPress={() => { setCens(cens.filter((_, j) => j !== tab)); setTab(0); }} testID="cenario-remove-btn" style={st.tab}><Text style={[st.tabTxt, { color: C.error }]}>remover</Text></Pressable>}
+          </View>
+          <Card>
+            <Input label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testID="cenario-nome-input" />
+            <Params motor={lot.motor} regras={lot.regras || {}} p={c.params} set={(params) => upd(tab, { params })} />
+          </Card>
+          <CalcResult r={c.res} plano={c.plano_id} onPlano={(id) => upd(tab, { plano_id: id })} />
+          {cens.length > 1 && (
+            <Card testID="cenarios-comparacao">
+              <H>Comparação de cenários</H>
+              {cens.map((x, i) => {
+                const pl = x.res?.planos?.find((y: any) => y.id === x.plano_id);
+                return (
+                  <View key={i} style={st.cmp}>
+                    <Text style={s.bold}>{x.nome || `Cenário ${i + 1}`}</Text>
+                    <Text style={s.p}>Valor final {brl(x.res?.valor_final)} · Entrada {brl(x.res?.entrada?.total)} · Saldo {brl(x.res?.saldo)}</Text>
+                    <Text style={[s.p, s.muted]}>{pl ? `${pl.nome}: ${pl.series.map((z: any) => `${z.qtd}×${brl(z.valor)}`).join(" + ")}` : "-"}</Text>
+                  </View>
+                );
+              })}
+            </Card>
+          )}
+        </>
+      )}
+    </Screen>
+  );
+}
+
+const st = StyleSheet.create({
+  tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  tab: { minHeight: 40, borderRadius: 999, borderWidth: 1, borderColor: C.border, backgroundColor: C.surfaceSecondary, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 4 },
+  tabOn: { backgroundColor: C.brandPrimary, borderColor: C.brandPrimary },
+  tabTxt: { fontFamily: F.bodyBold, fontSize: 13, color: C.onSurface },
+  tabTxtOn: { color: C.onBrandPrimary },
+  cmp: { borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 8, gap: 2 },
+});

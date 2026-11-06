@@ -223,3 +223,6 @@ Ao terminar, apague todos os dados criados para teste durante a implementação 
 ## Rodada atual (Unique – modelo)
 - Usuário enviou o modelo da Unique ("ficha de cadastro da urba unique"): https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/d811262344a0ee75_Ficha_Fluxo_Pagamento_DIGITAVEL_v3.pdf — este é o modelo de proposta da Unique (seção 9.2: "Unique: modelo a ser enviado"). Gerar a proposta da Unique preenchida neste layout, mantendo a intermediação LUH junto.
 - Uso da ficha Unique (palavras do usuário): "somente preencher para entrega na mesa para cadastro no sistema" — a ficha só é preenchida para entrega na mesa da Urba, para cadastro no sistema deles; não enviar cópia para a Urba.
+
+## Rodada: aplicativo móvel
+- Pedido do usuário: "Continue with building a mobile app" — app Expo (em /app/mobile) espelhando o sistema web já construído, usando o mesmo backend, mesmo login e mesmos perfis/permissões. Interface pt-BR, R$, dd/mm/aaaa.

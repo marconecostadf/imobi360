@@ -9,14 +9,23 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.emergent.luhimoveis.rrafk1"
+      "bundleIdentifier": "com.emergent.luhimoveis.rrafk1",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Fotografe documentos para preencher cadastros",
+        "NSPhotoLibraryUsageDescription": "Envie fotos de documentos e imóveis"
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#000000"
       },
-      "package": "com.emergent.luhimoveis.rrafk1"
+      "package": "com.emergent.luhimoveis.rrafk1",
+      "permissions": [
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "bundler": "metro",

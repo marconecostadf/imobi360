@@ -1,0 +1,46 @@
+import { Text, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { AlertTriangle, FileDown, Share2 } from "lucide-react-native";
+import { api, errMsg, openFile, shareFile } from "@/src/api";
+import { useAuth } from "@/src/auth";
+import { useLoad } from "@/src/hooks";
+import { fmtDate } from "@/src/format";
+import { C } from "@/src/theme";
+import { Banner, Btn, H, Loading, Screen, StatusPill, s } from "@/src/ui";
+import { CalcResult } from "@/src/components/CalcResult";
+import { toast } from "@/src/toast";
+
+export const ORC_STATUS: Record<string, string> = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
+
+export default function OrcamentoDetalhe() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { can } = useAuth();
+  const router = useRouter();
+  const [o, load] = useLoad(() => api.get(`/orcamentos/${id}`), [id]);
+  if (!o) return <Screen back title="Orçamento"><Loading /></Screen>;
+  const decidir = async (aprovar: boolean) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const pdf = (share: boolean) => (share ? shareFile(`/orcamentos/${id}/pdf`, `orcamento_${o.numero}.pdf`) : openFile(`/orcamentos/${id}/pdf`)).catch((e) => toast.error(errMsg(e)));
+  return (
+    <Screen back title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.organizacao} ${o.quadra} Lote ${o.lote} · válido até ${fmtDate(o.validade)}`} onRefresh={load} testID="orcamento-detail">
+      <View style={s.row}>
+        <Btn small style={s.flex} label="Abrir PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
+        <Btn small style={s.flex} variant="outline" label="Compartilhar" icon={<Share2 size={16} color={C.onSurface} />} onPress={() => pdf(true)} testID="orcamento-share-btn" />
+      </View>
+      {can("propostas.emitir") && o.status === "valido" && <Btn variant="outline" label="Emitir proposta" onPress={() => router.push(`/proposta/nova?orc=${id}`)} testID="orc-emitir-proposta" />}
+      {o.tabela_mudou && <Banner testID="orc-tabela-mudou"><View style={s.row}><AlertTriangle size={16} color={C.warning} /><Text style={[s.p, s.flex, { color: C.warning }]}>A tabela deste loteamento mudou desde a emissão. O orçamento permanece válido até o vencimento.</Text></View></Banner>}
+      <StatusPill status={o.status === "valido" ? "disponivel" : o.status === "aguardando_desconto" ? "reservado" : "vendido"} label={ORC_STATUS[o.status]} testID="orc-status" />
+      {o.status === "aguardando_desconto" && can("desconto.aprovar") && (
+        <View style={s.row}>
+          <Btn style={s.flex} small label="Aprovar desconto" onPress={() => decidir(true)} testID="orc-aprovar-desconto" />
+          <Btn style={s.flex} small variant="outline" label="Recusar" onPress={() => decidir(false)} testID="orc-recusar-desconto" />
+        </View>
+      )}
+      {o.cenarios.map((c: any, i: number) => (
+        <View key={i} style={{ gap: 10 }}>
+          <H style={{ fontSize: 20, marginTop: 8 }}>{c.nome}</H>
+          <CalcResult r={c.resultado} plano={c.plano_id} />
+        </View>
+      ))}
+    </Screen>
+  );
+}

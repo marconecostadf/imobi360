@@ -237,6 +237,24 @@ async def send_push(user_ids, title, body, link=None):
             logger.warning(f"push falhou: {e}")
         except Exception as e:
             logger.warning(f"push erro: {e}")
+    await send_expo_push(user_ids, title, body, link)
+
+
+async def send_expo_push(user_ids, title, body, link=None):
+    """Push para o app móvel (Expo push tokens)."""
+    import httpx
+    toks = await db.expo_push_tokens.find({"user_id": {"$in": user_ids}}, {"_id": 0}).to_list(1000)
+    if not toks:
+        return
+    msgs = [{"to": t["token"], "title": title, "body": body, "sound": "default", "data": {"link": link or "/"}} for t in toks]
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            r = await c.post("https://exp.host/--/api/v2/push/send", json=msgs, headers={"Accept": "application/json"})
+            for t, res in zip(toks, (r.json() or {}).get("data", [])):
+                if res.get("status") == "error" and (res.get("details") or {}).get("error") == "DeviceNotRegistered":
+                    await db.expo_push_tokens.delete_one({"token": t["token"]})
+    except Exception as e:
+        logger.warning(f"expo push erro: {e}")
 
 
 # ---------- storage (S3-compatible proxy, endpoint configurable) ----------

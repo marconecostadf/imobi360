@@ -1,0 +1,111 @@
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Image } from "expo-image";
+import { FileText, Star, Trash2, Upload } from "lucide-react-native";
+import { api, errMsg, fileUrl, openFile, upload } from "@/src/api";
+import { useAuth } from "@/src/auth";
+import { useLoad } from "@/src/hooks";
+import { pickDocument, pickImages } from "@/src/pick";
+import { C, F } from "@/src/theme";
+import { Btn, Card, Chip, Chips, H, Input, Loading, P, Screen, Select, confirm, s } from "@/src/ui";
+import { MOTORES, RuleEditor } from "@/src/components/RuleEditor";
+import { CardEnvio } from "@/src/components/CardEnvio";
+import { toast } from "@/src/toast";
+
+const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
+const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["lat", "Latitude"], ["lng", "Longitude"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
+const TEXTOS = [["descricao_curta", "Descrição curta (card)"], ["descricao", "Descrição"], ["diferenciais", "Diferenciais"], ["infraestrutura", "Infraestrutura"]];
+
+function Arquivos({ l, reload, edit }: { l: any; reload: () => void; edit: boolean }) {
+  const [pasta, setPasta] = useState(PASTAS[0]);
+  const send = async (fotos: boolean) => {
+    try {
+      const files = fotos ? await pickImages() : [await pickDocument(["*/*"])].filter(Boolean);
+      for (const f of files as any[]) await upload(`/loteamentos/${l.id}/arquivos`, f, { pasta });
+      if (files.length) { toast.success("Arquivo(s) enviado(s)"); reload(); }
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  const del = async (fid: string) => { if (await confirm("Remover arquivo", "Deseja remover este arquivo?")) { await api.del(`/loteamentos/${l.id}/arquivos/${fid}`).catch((e) => toast.error(errMsg(e))); reload(); } };
+  const principal = async (fid: string) => { await api.put(`/loteamentos/${l.id}/foto-principal/${fid}`).catch((e) => toast.error(errMsg(e))); reload(); };
+  return (
+    <View style={{ gap: 12 }}>
+      {edit && <Card><Select label="Pasta" value={pasta} onChange={setPasta} options={PASTAS} allowEmpty={false} testID="arq-pasta-select" />
+        <View style={s.row}><Btn style={s.flex} small label="Fotos" icon={<Upload size={14} color={C.onBrandPrimary} />} onPress={() => send(true)} testID="arq-upload-fotos" /><Btn style={s.flex} small variant="outline" label="Arquivo" onPress={() => send(false)} testID="arq-upload-input" /></View></Card>}
+      {PASTAS.map((p) => {
+        const fs = (l.arquivos || []).filter((a: any) => a.pasta === p);
+        if (!fs.length) return null;
+        return (
+          <Card key={p}>
+            <H>{p}</H>
+            <View style={st.grid}>{fs.map((a: any) => (
+              <View key={a.id} style={st.file}>
+                <Pressable onPress={() => openFile(`/files/${a.id}`)} style={st.fileMain} testID={`arq-${a.id}`}>
+                  {a.content_type?.startsWith("image/") ? <Image source={{ uri: fileUrl(a.id) }} style={st.thumb} contentFit="cover" /> : <View style={st.fileIc}><FileText size={22} color={C.muted} /><Text style={st.fname} numberOfLines={2}>{a.filename}</Text></View>}
+                </Pressable>
+                {l.foto_principal_id === a.id && <Text style={st.princ}>PRINCIPAL</Text>}
+                {edit && <View style={st.fileAct}>
+                  {a.content_type?.startsWith("image/") && <Pressable onPress={() => principal(a.id)} style={st.mini} testID={`arq-principal-${a.id}`}><Star size={14} color={C.accentDeep} /></Pressable>}
+                  <Pressable onPress={() => del(a.id)} style={st.mini} testID={`arq-del-${a.id}`}><Trash2 size={14} color={C.muted} /></Pressable>
+                </View>}
+              </View>
+            ))}</View>
+          </Card>
+        );
+      })}
+    </View>
+  );
+}
+
+export default function LoteamentoDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { can } = useAuth();
+  const router = useRouter();
+  const [tab, setTab] = useState("dados");
+  const [l, setL] = useState<any>(null);
+  const [regras, setRegras] = useState<any>(null);
+  const [, load] = useLoad(async () => { const d = await api.get(`/loteamentos/${id}`); setL(d); setRegras(d.regras); return d; }, [id]);
+  const edit = can("loteamentos.gerenciar");
+  if (!l) return <Screen back title="Loteamento"><Loading /></Screen>;
+  const save = async (body = l) => { try { await api.put(`/loteamentos/${id}`, body); toast.success("Salvo"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const saveRegras = async () => { try { await api.put(`/loteamentos/${id}/regras`, regras); toast.success("Regras salvas"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const leaf = !l.subdivisoes?.length;
+  const tabs = [["dados", "Dados"], ...(leaf ? [["regras", "Regras comerciais"]] : []), ["arquivos", "Arquivos"], ...(leaf && can("card.enviar") ? [["card", "Card de apresentação"]] : [])];
+  return (
+    <Screen back title={l.nome} sub={`${l.cidade || ""}/${l.uf || ""} · ${l.organizacao} · ${l.loteadora || l.proprietaria || ""}`} onRefresh={load} testID="loteamento-detail-page">
+      {leaf && <Btn variant="outline" label="Ver espelho" onPress={() => router.push(`/espelho?l=${l.id}`)} testID="lot-ver-espelho" />}
+      {l.subdivisoes?.length > 0 && <Chips>{l.subdivisoes.map((x: any) => <Chip key={x.id} label={`${x.nome} — ${x.proprietaria || ""}`} onPress={() => router.push(`/loteamento/${x.id}`)} testID={`lot-sub-${x.id}`} />)}</Chips>}
+      <Chips>{tabs.map(([k, lb]) => <Chip key={k} label={lb} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k}`} />)}</Chips>
+      {tab === "dados" && (
+        <Card>
+          {DADOS.map(([k, lb]) => <Input key={k} label={lb} value={l[k] == null ? "" : String(l[k])} editable={edit} onChange={(v) => setL({ ...l, [k]: v })} testID={`lot-${k}-input`} />)}
+          <Select label="Motor de cálculo" value={l.motor} onChange={(v) => edit && setL({ ...l, motor: v })} options={MOTORES} allowEmpty={false} testID="lot-motor-select" />
+          <Select label="Organização" value={l.organizacao} onChange={(v) => edit && setL({ ...l, organizacao: v })} options={["Quadra", "Conjunto", "Condomínio"]} allowEmpty={false} testID="lot-org-select" />
+          {TEXTOS.map(([k, lb]) => <Input key={k} label={lb} multiline value={l[k] || ""} editable={edit} onChange={(v) => setL({ ...l, [k]: v })} testID={`lot-${k}-input`} />)}
+          {edit && <Btn label="Salvar dados" onPress={() => save()} testID="lot-save-btn" />}
+        </Card>
+      )}
+      {tab === "regras" && regras && (
+        <Card>
+          <P muted>Todos os percentuais, prazos, limites, taxas e faixas são parâmetros deste loteamento/subdivisão.</P>
+          <RuleEditor regras={regras} onChange={setRegras} edit={edit} />
+          {edit && <Btn label="Salvar regras" onPress={saveRegras} testID="regras-save-btn" />}
+        </Card>
+      )}
+      {tab === "arquivos" && <Arquivos l={l} reload={load} edit={edit} />}
+      {tab === "card" && <CardEnvio l={l} edit={edit} onSaveMsg={(m) => save({ ...l, mensagem_card: m })} />}
+    </Screen>
+  );
+}
+
+const st = StyleSheet.create({
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  file: { width: "31.5%", borderRadius: 12, borderWidth: 1, borderColor: C.border, overflow: "hidden", backgroundColor: C.surfaceTertiary },
+  fileMain: { height: 96 },
+  thumb: { width: "100%", height: "100%" },
+  fileIc: { flex: 1, alignItems: "center", justifyContent: "center", padding: 6, gap: 4 },
+  fname: { fontFamily: F.body, fontSize: 10, color: C.onSurfaceSecondary, textAlign: "center" },
+  princ: { position: "absolute", top: 4, left: 4, backgroundColor: C.accent, color: "#FFFFFF", fontFamily: F.bodyBold, fontSize: 9, paddingHorizontal: 5, borderRadius: 4, overflow: "hidden" },
+  fileAct: { flexDirection: "row", justifyContent: "flex-end" },
+  mini: { width: 40, height: 36, alignItems: "center", justifyContent: "center" },
+});

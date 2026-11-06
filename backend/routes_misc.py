@@ -85,10 +85,29 @@ async def push_subscribe(body: PushSubIn, user=Depends(get_current_user)):
     return {"ok": True}
 
 
+class ExpoTokenIn(BaseModel):
+    token: str
+    platform: str | None = None
+
+
+@router.post("/push/expo-register")
+async def push_expo_register(body: ExpoTokenIn, user=Depends(get_current_user)):
+    if not body.token.startswith(("ExponentPushToken[", "ExpoPushToken[")):
+        raise HTTPException(400, "Token de push inválido")
+    await db.expo_push_tokens.update_one({"token": body.token}, {"$set": {"token": body.token, "user_id": user["id"], "platform": body.platform, "created_at": iso()}}, upsert=True)
+    return {"ok": True}
+
+
+@router.post("/push/expo-unregister")
+async def push_expo_unregister(body: ExpoTokenIn, user=Depends(get_current_user)):
+    await db.expo_push_tokens.delete_one({"token": body.token, "user_id": user["id"]})
+    return {"ok": True}
+
+
 @router.post("/push/test")
 async def push_test(user=Depends(get_current_user)):
     from core import send_push
-    n = await db.push_subs.count_documents({"user_id": user["id"]})
+    n = await db.push_subs.count_documents({"user_id": user["id"]}) + await db.expo_push_tokens.count_documents({"user_id": user["id"]})
     if not n:
         raise HTTPException(400, "Nenhum dispositivo ativado")
     await send_push([user["id"]], "Central de Vendas", "Notificações ativadas neste dispositivo.", "/")

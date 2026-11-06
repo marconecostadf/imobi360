@@ -1,0 +1,260 @@
+import { ReactNode, useEffect, useState } from "react";
+import {
+  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl,
+  ScrollView, StyleSheet, Switch, Text, TextInput, TextInputProps, View, ViewStyle,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import { Bell, ChevronDown, ChevronLeft, Check, Search, X } from "lucide-react-native";
+import { Image } from "expo-image";
+import { C, F, STATUS_COLORS } from "@/src/theme";
+import { useAuth } from "@/src/auth";
+import { fileUrl } from "@/src/api";
+import { brToISO, isoToBR, maskDateBR, STATUS_LABEL } from "@/src/format";
+
+export function HeaderActions() {
+  const { user, unread, can } = useAuth();
+  const router = useRouter();
+  if (!user) return null;
+  return (
+    <View style={s.row}>
+      {can("notificacoes.ver") && (
+        <Pressable testID="notif-bell" onPress={() => router.push("/notificacoes")} style={s.iconBtn} hitSlop={6}>
+          <Bell size={21} color={C.onSurface} />
+          {unread > 0 && <View style={s.badge}><Text style={s.badgeTxt} testID="notif-count">{unread > 99 ? "99+" : unread}</Text></View>}
+        </Pressable>
+      )}
+      <Pressable testID="nav-perfil" onPress={() => router.push("/perfil")} style={s.avatarBtn}>
+        {user.photo_id ? <Image source={{ uri: fileUrl(user.photo_id) }} style={s.avatar} /> : <View style={[s.avatar, s.avatarFb]}><Text style={s.avatarTxt}>{user.name?.[0]}</Text></View>}
+      </Pressable>
+    </View>
+  );
+}
+
+type ScreenP = { title: string; sub?: string; back?: boolean; right?: ReactNode; children: ReactNode; scroll?: boolean; onRefresh?: () => Promise<any> | void; testID?: string; footer?: ReactNode };
+export function Screen({ title, sub, back, right, children, scroll = true, onRefresh, testID, footer }: ScreenP) {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const [ref, setRef] = useState(false);
+  const doRefresh = async () => { setRef(true); try { await onRefresh?.(); } finally { setRef(false); } };
+  return (
+    <View style={[s.screen, { paddingTop: insets.top }]} testID={testID}>
+      <View style={s.header}>
+        {back && <Pressable testID="header-back-btn" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={s.iconBtn} hitSlop={8}><ChevronLeft size={26} color={C.onSurface} /></Pressable>}
+        <View style={s.flex}>
+          <Text style={s.title} numberOfLines={1}>{title}</Text>
+          {!!sub && <Text style={s.sub} numberOfLines={2}>{sub}</Text>}
+        </View>
+        {right ?? (!back && <HeaderActions />)}
+      </View>
+      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        {scroll ? (
+          <ScrollView contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled"
+            refreshControl={onRefresh ? <RefreshControl refreshing={ref} onRefresh={doRefresh} tintColor={C.brandPrimary} /> : undefined}>
+            {children}
+          </ScrollView>
+        ) : <View style={s.flex}>{children}</View>}
+        {footer && <View style={[s.footer, { paddingBottom: insets.bottom + 12 }]}>{footer}</View>}
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+export const Card = ({ children, style, testID }: { children: ReactNode; style?: ViewStyle | ViewStyle[]; testID?: string }) => <View style={[s.card, style as any]} testID={testID}>{children}</View>;
+export const H = ({ children, style }: { children: ReactNode; style?: any }) => <Text style={[s.h, style]}>{children}</Text>;
+export const P = ({ children, muted, style, testID }: { children: ReactNode; muted?: boolean; style?: any; testID?: string }) => <Text testID={testID} style={[s.p, muted && s.muted, style]}>{children}</Text>;
+export const Label = ({ children }: { children: ReactNode }) => <Text style={s.label}>{children}</Text>;
+
+type BtnP = { label: string; onPress?: () => any; variant?: "primary" | "outline" | "ghost" | "danger" | "whatsapp" | "amber"; icon?: ReactNode; disabled?: boolean; loading?: boolean; testID?: string; small?: boolean; style?: any };
+export function Btn({ label, onPress, variant = "primary", icon, disabled, loading, testID, small, style }: BtnP) {
+  const v = BTN[variant];
+  return (
+    <Pressable testID={testID} disabled={disabled || loading} onPress={onPress}
+      style={({ pressed }) => [s.btn, small && s.btnSm, { backgroundColor: v.bg, borderColor: v.border }, (disabled || loading) && s.disabled, pressed && s.pressed, style]}>
+      {loading ? <ActivityIndicator color={v.fg} size="small" /> : icon}
+      <Text style={[s.btnTxt, small && s.btnTxtSm, { color: v.fg }]}>{label}</Text>
+    </Pressable>
+  );
+}
+const BTN = {
+  primary: { bg: C.brandPrimary, fg: C.onBrandPrimary, border: C.brandPrimary },
+  outline: { bg: C.surfaceSecondary, fg: C.onSurface, border: C.borderStrong },
+  ghost: { bg: "transparent", fg: C.brandPrimary, border: "transparent" },
+  danger: { bg: C.error, fg: C.onError, border: C.error },
+  whatsapp: { bg: C.whatsapp, fg: "#FFFFFF", border: C.whatsapp },
+  amber: { bg: C.accentSoft, fg: C.onAccentSoft, border: C.accent },
+};
+
+type InputP = Omit<TextInputProps, "onChange" | "style"> & { label?: string; onChange?: (v: string) => void; testID?: string; style?: any; mask?: (v: string) => string };
+export function Input({ label, value, onChange, mask, style, ...rest }: InputP) {
+  return (
+    <View style={[s.field, style]}>
+      {!!label && <Label>{label}</Label>}
+      <TextInput placeholderTextColor={C.muted} value={value == null ? "" : String(value)} onChangeText={(t) => onChange?.(mask ? mask(t) : t)}
+        style={[s.input, rest.multiline && s.inputMulti, rest.editable === false && s.inputOff]} {...rest} />
+    </View>
+  );
+}
+
+/** Data no formato dd/mm/aaaa na tela; valor ISO (aaaa-mm-dd) para a API. */
+export function DateInput({ label, value, onChange, testID, style }: { label?: string; value?: string; onChange: (iso: string) => void; testID?: string; style?: any }) {
+  const [t, setT] = useState(isoToBR(value));
+  useEffect(() => { if (brToISO(t) !== (value || "")) setT(isoToBR(value)); }, [value]); // eslint-disable-line
+  return <Input label={label} value={t} placeholder="dd/mm/aaaa" keyboardType="number-pad" testID={testID} style={style}
+    onChange={(v) => { const m = maskDateBR(v); setT(m); const iso = brToISO(m); if (iso || !m) onChange(iso); }} />;
+}
+
+type Opt = string | { value: string; label: string };
+type SelectP = { label?: string; value?: string | null; onChange: (v: string) => void; options: Opt[]; testID?: string; placeholder?: string; style?: any; allowEmpty?: boolean };
+export function Select({ label, value, onChange, options, testID, placeholder = "Selecione…", style, allowEmpty = true }: SelectP) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const opts = options.map((o) => (typeof o === "string" ? { value: o, label: o } : o));
+  const cur = opts.find((o) => o.value === value);
+  const list = [...(allowEmpty ? [{ value: "", label: placeholder }] : []), ...opts].filter((o) => !q || o.label.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <View style={[s.field, style]}>
+      {!!label && <Label>{label}</Label>}
+      <Pressable testID={testID} onPress={() => setOpen(true)} style={s.select}>
+        <Text style={[s.selectTxt, !cur && s.muted]} numberOfLines={1}>{cur?.label || placeholder}</Text>
+        <ChevronDown size={18} color={C.muted} />
+      </Pressable>
+      <Sheet visible={open} onClose={() => { setOpen(false); setQ(""); }} title={label || placeholder} scroll={false} testID={testID ? `${testID}-sheet` : undefined}>
+        {opts.length > 8 && (
+          <View style={s.search}><Search size={16} color={C.muted} /><TextInput testID={testID ? `${testID}-search` : undefined} placeholder="Buscar…" placeholderTextColor={C.muted} value={q} onChangeText={setQ} style={s.searchInput} /></View>
+        )}
+        <FlatList data={list} keyExtractor={(o, i) => `${o.value}-${i}`} keyboardShouldPersistTaps="handled" style={s.optList}
+          renderItem={({ item, index }) => (
+            <Pressable testID={testID ? `${testID}-opt-${index}` : undefined} onPress={() => { onChange(item.value); setOpen(false); setQ(""); }} style={({ pressed }) => [s.opt, pressed && s.optPressed]}>
+              <Text style={[s.optTxt, item.value === (value || "") && s.optSel]}>{item.label}</Text>
+              {item.value === (value || "") && <Check size={18} color={C.brandPrimary} />}
+            </Pressable>
+          )} />
+      </Sheet>
+    </View>
+  );
+}
+
+export function Sheet({ visible, onClose, title, children, testID, scroll = true }: { visible: boolean; onClose: () => void; title?: string; children: ReactNode; testID?: string; scroll?: boolean }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <Pressable style={s.overlay} onPress={onClose} testID={testID ? `${testID}-overlay` : undefined} />
+        <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]} testID={testID}>
+          <View style={s.grab} />
+          <View style={s.sheetHead}>
+            <Text style={s.sheetTitle} numberOfLines={2}>{title}</Text>
+            <Pressable onPress={onClose} hitSlop={10} testID={testID ? `${testID}-close` : "sheet-close"} style={s.iconBtn}><X size={22} color={C.onSurface} /></Pressable>
+          </View>
+          {scroll ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.sheetBody}>{children}</ScrollView> : <View style={[s.sheetBody, s.flexShrink]}>{children}</View>}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+export function Chip({ label, active, onPress, testID, status }: { label: string; active?: boolean; onPress?: () => void; testID?: string; status?: string }) {
+  const st = status ? STATUS_COLORS[status] : null;
+  return (
+    <Pressable testID={testID} onPress={onPress} style={({ pressed }) => [s.chip, st && { backgroundColor: st.bg, borderColor: st.border },
+      active && !st && s.chipActive, active && st && { borderColor: st.text, borderWidth: 2 }, pressed && s.pressed]}>
+      <Text style={[s.chipTxt, st && { color: st.text }, active && !st && s.chipTxtActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export const Chips = ({ children }: { children: ReactNode }) => <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>{children}</ScrollView>;
+
+export function StatusPill({ status, label, testID }: { status: string; label?: string; testID?: string }) {
+  const st = STATUS_COLORS[status] || STATUS_COLORS.indisponivel;
+  return <View testID={testID} style={[s.pill, { backgroundColor: st.bg, borderColor: st.border }]}><Text style={[s.pillTxt, { color: st.text }]}>{label || STATUS_LABEL[status] || status}</Text></View>;
+}
+
+export const Empty = ({ children, testID }: { children: ReactNode; testID?: string }) => <View style={s.empty} testID={testID}><Text style={s.emptyTxt}>{children}</Text></View>;
+export const Loading = ({ label = "Carregando…" }: { label?: string }) => <View style={s.loading} testID="loading"><ActivityIndicator color={C.brandPrimary} /><Text style={s.muted}>{label}</Text></View>;
+
+export const KV = ({ k, v, testID, bold }: { k: string; v: ReactNode; testID?: string; bold?: boolean }) => (
+  <View style={s.kv}><Text style={s.kvK}>{k}</Text><Text style={[s.kvV, bold && s.bold]} testID={testID}>{v}</Text></View>
+);
+
+export const Toggle = ({ label, value, onChange, testID, disabled }: { label: string; value: boolean; onChange: (v: boolean) => void; testID?: string; disabled?: boolean }) => (
+  <View style={s.toggle}><Text style={[s.p, s.flex]}>{label}</Text><Switch testID={testID} value={!!value} disabled={disabled} onValueChange={onChange} trackColor={{ true: C.brandPrimary, false: C.borderStrong }} thumbColor="#FFFFFF" /></View>
+);
+
+export const Banner = ({ children, tone = "warning", testID }: { children: ReactNode; tone?: "warning" | "error" | "success"; testID?: string }) => {
+  const t = { warning: [C.warningSoft, C.warning, C.accent], error: [C.errorSoft, C.error, "#FCA5A5"], success: [C.successSoft, C.success, "#6EE7B7"] }[tone];
+  return <View testID={testID} style={[s.banner, { backgroundColor: t[0], borderColor: t[2] }]}>{typeof children === "string" ? <Text style={[s.p, { color: t[1] }]}>{children}</Text> : children}</View>;
+};
+
+export function confirm(title: string, msg: string): Promise<boolean> {
+  if (Platform.OS === "web") return Promise.resolve(window.confirm(`${title}\n\n${msg}`));
+  return new Promise((res) => Alert.alert(title, msg, [{ text: "Cancelar", style: "cancel", onPress: () => res(false) }, { text: "Confirmar", onPress: () => res(true) }]));
+}
+
+export const s = StyleSheet.create({
+  flex: { flex: 1 },
+  flexShrink: { flexShrink: 1 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  screen: { flex: 1, backgroundColor: C.surface },
+  header: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
+  title: { fontFamily: F.display, fontSize: 26, color: C.onSurface, letterSpacing: -0.4 },
+  sub: { fontFamily: F.body, fontSize: 13, color: C.muted, marginTop: 2 },
+  content: { paddingHorizontal: 16, gap: 14 },
+  footer: { paddingHorizontal: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.surfaceSecondary, gap: 8 },
+  iconBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  badge: { position: "absolute", top: 4, right: 2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  badgeTxt: { color: "#FFFFFF", fontFamily: F.bodyBold, fontSize: 10 },
+  avatarBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  avatar: { width: 34, height: 34, borderRadius: 17 },
+  avatarFb: { backgroundColor: C.brandPrimary, alignItems: "center", justifyContent: "center" },
+  avatarTxt: { color: C.onBrand, fontFamily: F.bodyBold, fontSize: 14 },
+  card: { backgroundColor: C.surfaceSecondary, borderRadius: 18, borderWidth: 1, borderColor: C.border, padding: 16, gap: 10 },
+  h: { fontFamily: F.displaySemi, fontSize: 18, color: C.onSurface },
+  p: { fontFamily: F.body, fontSize: 14, color: C.onSurfaceSecondary, lineHeight: 20 },
+  muted: { color: C.muted },
+  bold: { fontFamily: F.bodyBold },
+  label: { fontFamily: F.bodyBold, fontSize: 11, color: C.muted, letterSpacing: 0.8, textTransform: "uppercase", marginBottom: 6 },
+  btn: { minHeight: 48, borderRadius: 999, paddingHorizontal: 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1 },
+  btnSm: { minHeight: 40, paddingHorizontal: 14 },
+  btnTxt: { fontFamily: F.bodyBold, fontSize: 15 },
+  btnTxtSm: { fontSize: 13 },
+  disabled: { opacity: 0.45 },
+  pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
+  field: { gap: 0 },
+  input: { minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: C.surfaceSecondary, paddingHorizontal: 14, fontFamily: F.body, fontSize: 15, color: C.onSurface },
+  inputMulti: { minHeight: 96, paddingTop: 12, textAlignVertical: "top" },
+  inputOff: { backgroundColor: C.surfaceTertiary, color: C.muted },
+  select: { minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: C.surfaceSecondary, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  selectTxt: { flex: 1, fontFamily: F.body, fontSize: 15, color: C.onSurface },
+  overlay: { flex: 1, backgroundColor: C.overlay },
+  sheet: { backgroundColor: C.surface, borderTopLeftRadius: 26, borderTopRightRadius: 26, maxHeight: "88%", paddingTop: 8 },
+  grab: { alignSelf: "center", width: 44, height: 5, borderRadius: 3, backgroundColor: C.borderStrong },
+  sheetHead: { flexDirection: "row", alignItems: "center", paddingLeft: 20, paddingRight: 8, paddingTop: 4 },
+  sheetTitle: { flex: 1, fontFamily: F.display, fontSize: 20, color: C.onSurface },
+  sheetBody: { paddingHorizontal: 20, paddingBottom: 8, gap: 12 },
+  search: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingHorizontal: 12, backgroundColor: C.surfaceSecondary },
+  searchInput: { flex: 1, minHeight: 44, fontFamily: F.body, fontSize: 15, color: C.onSurface },
+  optList: { maxHeight: 460 },
+  opt: { minHeight: 50, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: C.divider, paddingVertical: 10 },
+  optPressed: { backgroundColor: C.surfaceTertiary },
+  optTxt: { flex: 1, fontFamily: F.body, fontSize: 15, color: C.onSurface },
+  optSel: { fontFamily: F.bodyBold, color: C.brandPrimary },
+  chips: { gap: 8, paddingVertical: 2 },
+  chip: { minHeight: 38, borderRadius: 999, borderWidth: 1, borderColor: C.border, backgroundColor: C.surfaceSecondary, paddingHorizontal: 14, justifyContent: "center" },
+  chipActive: { backgroundColor: C.brandPrimary, borderColor: C.brandPrimary },
+  chipTxt: { fontFamily: F.bodyBold, fontSize: 12, color: C.onSurfaceSecondary },
+  chipTxtActive: { color: C.onBrandPrimary },
+  pill: { alignSelf: "flex-start", borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4 },
+  pillTxt: { fontFamily: F.bodyBold, fontSize: 11 },
+  empty: { borderWidth: 1, borderStyle: "dashed", borderColor: C.borderStrong, borderRadius: 18, padding: 28, alignItems: "center" },
+  emptyTxt: { fontFamily: F.body, fontSize: 14, color: C.muted, textAlign: "center" },
+  loading: { padding: 40, alignItems: "center", gap: 10 },
+  kv: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.divider },
+  kvK: { fontFamily: F.body, fontSize: 14, color: C.muted, flexShrink: 1 },
+  kvV: { fontFamily: F.bodyMed, fontSize: 14, color: C.onSurface, textAlign: "right", flexShrink: 1 },
+  toggle: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 },
+  banner: { borderRadius: 14, borderWidth: 1, padding: 12, gap: 6 },
+  grid2: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  half: { flexBasis: "47%", flexGrow: 1 },
+});

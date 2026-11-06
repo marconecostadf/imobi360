@@ -1,0 +1,81 @@
+import { Fragment } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { AlertTriangle, XCircle, CheckCircle2, Circle } from "lucide-react-native";
+import { C, F } from "@/src/theme";
+import { brl } from "@/src/format";
+import { Card } from "@/src/ui";
+
+export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: string | null; onPlano?: (id: string) => void; compact?: boolean }) {
+  if (!r) return null;
+  return (
+    <View style={st.wrap} testID="calc-result">
+      {r.erros?.length > 0 && <View style={[st.box, st.err]} testID="calc-erros">{r.erros.map((e: string) => <View key={e} style={st.line}><XCircle size={16} color={C.error} /><Text style={[st.txt, { color: C.error }]}>{e}</Text></View>)}</View>}
+      {r.alertas?.length > 0 && <View style={[st.box, st.warn]} testID="calc-alertas">{r.alertas.map((e: string) => <View key={e} style={st.line}><AlertTriangle size={16} color={C.warning} /><Text style={[st.txt, { color: C.warning }]}>{e}</Text></View>)}</View>}
+      <View style={st.stats}>
+        {[["Valor base", r.valor_base, "calc-valor-base"], ["Valor final", r.valor_final, "calc-valor-final"], ["Entrada / ato", r.entrada?.total, "calc-entrada-total"], ["Saldo / financ.", r.saldo, "calc-saldo"]].map(([k, v, t]) => (
+          <View key={k} style={st.stat}><Text style={st.statK}>{k}</Text><Text style={st.statV} testID={t}>{brl(v)}</Text></View>
+        ))}
+      </View>
+      {r.entrada?.partes?.length > 0 && (
+        <Card>
+          <Text style={st.sec}>Entrada — composição e parcelas</Text>
+          {r.entrada.partes.map((p: any) => (
+            <View key={p.nome} style={st.parte} testID={`entrada-parte-${p.nome}`}>
+              <View style={st.between}><Text style={st.bold}>{p.nome}</Text><Text style={st.bold}>{brl(p.valor)}</Text></View>
+              {!!p.extenso && <Text style={st.ext}>{p.extenso}</Text>}
+              <Text style={st.small}>{(p.parcelas || []).map((x: any) => `${x.n}ª ${brl(x.valor)} em ${x.vencimento} (${x.tipo})`).join(" · ")}</Text>
+              {p.divisao && <Text style={[st.small, { color: C.success }]}>Divisão: {Object.entries(p.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</Text>}
+            </View>
+          ))}
+        </Card>
+      )}
+      <Text style={st.sec}>Planos {onPlano ? "— toque para escolher" : ""}</Text>
+      {r.planos?.map((p: any) => {
+        const sel = plano === p.id;
+        return (
+          <Pressable key={p.id} disabled={!onPlano} onPress={() => onPlano?.(p.id)} testID={`plano-row-${p.id}`} style={[st.plano, sel && st.planoSel]}>
+            <View style={st.between}>
+              <View style={st.line}>{sel ? <CheckCircle2 size={18} color={C.brandPrimary} /> : <Circle size={18} color={C.borderStrong} />}<Text style={st.planoNome}>{p.nome}</Text></View>
+              <Text style={st.small}>Total {brl(p.total)}</Text>
+            </View>
+            <Text style={st.series}>
+              {p.series.map((x: any, i: number) => <Fragment key={i}>{i > 0 && " + "}<Text testID={`plano-${p.id}-serie-${i}`} style={st.bold}>{x.qtd} × {brl(x.valor)}</Text><Text style={st.small}> ({x.descricao}{x.inicio ? `, 1ª ${x.inicio}` : ""})</Text></Fragment>)}
+            </Text>
+            {p.projecao && <Text style={st.small}>Projeção {p.projecao.indice} {p.projecao.taxa_estimada_aa}% a.a.: última ≈ {brl(p.projecao.ultima_parcela_estimada)} (informativo)</Text>}
+          </Pressable>
+        );
+      })}
+      {!compact && (
+        <Card testID="calc-memoria">
+          <Text style={st.sec}>Memória de cálculo · Correção: {r.indice}</Text>
+          {r.memoria?.map((m: string, i: number) => <Text key={i} style={st.mono}>{i + 1}. {m}</Text>)}
+          {r.cri?.length > 0 && <View style={{ gap: 4 }}><Text style={st.bold}>Operações CRI (informativo):</Text>{r.cri.map((c: any, i: number) => <Text key={i} style={st.small}>{c.descricao} — parcelamento máx. {c.parcelamento_max}, mín. {c.pct_min_escrituracao}% p/ escrituração</Text>)}</View>}
+        </Card>
+      )}
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  wrap: { gap: 12 },
+  box: { borderRadius: 12, padding: 12, gap: 6 },
+  err: { backgroundColor: C.errorSoft },
+  warn: { backgroundColor: C.warningSoft },
+  line: { flexDirection: "row", gap: 8, alignItems: "flex-start", flexShrink: 1 },
+  txt: { fontFamily: F.body, fontSize: 13, flex: 1 },
+  stats: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  stat: { flexBasis: "47%", flexGrow: 1, backgroundColor: C.surfaceTertiary, borderRadius: 14, padding: 12 },
+  statK: { fontFamily: F.bodyBold, fontSize: 10, letterSpacing: 0.6, textTransform: "uppercase", color: C.muted },
+  statV: { fontFamily: F.display, fontSize: 17, color: C.onSurface, marginTop: 2 },
+  sec: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 0.8, textTransform: "uppercase", color: C.muted },
+  parte: { borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 8, gap: 2 },
+  between: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  bold: { fontFamily: F.bodyBold, fontSize: 14, color: C.onSurface },
+  ext: { fontFamily: F.body, fontStyle: "italic", fontSize: 12, color: C.muted },
+  small: { fontFamily: F.body, fontSize: 12, color: C.muted },
+  plano: { borderRadius: 16, borderWidth: 1, borderColor: C.border, backgroundColor: C.surfaceSecondary, padding: 14, gap: 6 },
+  planoSel: { borderColor: C.brandPrimary, backgroundColor: C.brandTertiary, borderWidth: 1.5 },
+  planoNome: { fontFamily: F.bodyBold, fontSize: 15, color: C.onSurface, flexShrink: 1 },
+  series: { fontFamily: F.body, fontSize: 14, color: C.onSurface, lineHeight: 21 },
+  mono: { fontFamily: "monospace", fontSize: 11.5, color: C.onSurfaceSecondary, lineHeight: 17 },
+});

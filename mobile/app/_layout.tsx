@@ -1,35 +1,76 @@
+import { useEffect } from "react";
+import { ActivityIndicator, LogBox, Platform, StyleSheet, View } from "react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
-import { LogBox, StyleSheet } from "react-native";
+import { Stack, useRouter, useSegments } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import * as Notifications from "expo-notifications";
+import { useFonts, Outfit_600SemiBold, Outfit_700Bold } from "@expo-google-fonts/outfit";
+import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from "@expo-google-fonts/dm-sans";
 
 import { ErrorBoundary } from "@/src/components/error-boundary";
 import { queryClient } from "@/src/query-client";
+import { AuthProvider, useAuth } from "@/src/auth";
+import { ToastHost } from "@/src/toast";
+import { C } from "@/src/theme";
+import { mapLink } from "@/src/format";
 
-// Disable logbox errors etc so that users can see the app
-// and agent works as expected.
-LogBox.ignoreAllLogs(true)
+LogBox.ignoreAllLogs(true);
+
+const PUBLIC = ["login", "esqueci-senha", "criar-conta"];
+
+function Gate() {
+  const { user, loadNotifs } = useAuth();
+  const seg = useSegments() as string[];
+  const router = useRouter();
+  const first = seg[0] || "";
+  useEffect(() => {
+    if (user === null) return;
+    const isPublic = PUBLIC.includes(first);
+    if (!user && !isPublic) router.replace("/login");
+    else if (user && user.must_change_password && first !== "trocar-senha") router.replace("/trocar-senha");
+    else if (user && !user.must_change_password && (isPublic || first === "trocar-senha")) router.replace("/");
+  }, [user, first]); // eslint-disable-line
+
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+      const to = mapLink((r.notification.request.content.data as any)?.link);
+      loadNotifs();
+      if (to) router.push(to as any);
+    });
+    return () => sub.remove();
+  }, [loadNotifs, router]);
+
+  return (
+    <>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.surface } }} />
+      {user === null && <View style={styles.splash} testID="app-loading"><ActivityIndicator color={C.accent} size="large" /></View>}
+    </>
+  );
+}
 
 export default function RootLayout() {
-  // One app level ErrorBoundary; a render crash shows a reload screen
-  // instead of a blank app. GestureHandlerRootView must wrap the whole tree
-  // or any gesture/swipe/drawer screen crashes in Expo Go.
+  const [loaded] = useFonts({ Outfit_600SemiBold, Outfit_700Bold, DMSans_400Regular, DMSans_500Medium, DMSans_700Bold });
   return (
     <GestureHandlerRootView style={styles.root}>
-      <ErrorBoundary>
-        <QueryClientProvider client={queryClient}>
-          <KeyboardProvider>
-            <Stack screenOptions={{ headerShown: false }} />
-          </KeyboardProvider>
-        </QueryClientProvider>
-      </ErrorBoundary>
+      <SafeAreaProvider>
+        <ErrorBoundary>
+          <QueryClientProvider client={queryClient}>
+            <KeyboardProvider>
+              <StatusBar style="dark" />
+              {loaded ? <AuthProvider><Gate /><ToastHost /></AuthProvider> : <View style={styles.splash}><ActivityIndicator color={C.accent} size="large" /></View>}
+            </KeyboardProvider>
+          </QueryClientProvider>
+        </ErrorBoundary>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
+  root: { flex: 1, backgroundColor: C.surface },
+  splash: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" },
 });

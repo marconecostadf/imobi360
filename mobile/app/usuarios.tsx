@@ -1,0 +1,129 @@
+import { useEffect, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { ArrowRightLeft, KeyRound, Plus, UserPlus } from "lucide-react-native";
+import { api, errMsg } from "@/src/api";
+import { useAuth } from "@/src/auth";
+import { useLoad } from "@/src/hooks";
+import { fmtDate, maskCPF, maskPhone, validCPF } from "@/src/format";
+import { C, F } from "@/src/theme";
+import { Btn, Card, DateInput, Input, Loading, P, Screen, Select, Sheet, Toggle, confirm, s } from "@/src/ui";
+import { toast } from "@/src/toast";
+
+const EMPTY = { name: "", cpf: "", creci: "", phone: "", email: "", birth_date: "", region: "", role: "CORRETOR", superior_id: "", active: true };
+const SUPERIOR_ROLE: Record<string, string[]> = { SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], CORRETOR: ["SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: ["ADMIN"], ADMIN: [] };
+const SUP_APROV: Record<string, string[]> = { CORRETOR: ["SUPERVISOR", "GERENTE"], SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: [] };
+
+function UserSheet({ open, initial, users, meta, onClose, onSaved }: any) {
+  const [f, setF] = useState<any>(EMPTY);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setF(initial ? { ...EMPTY, ...initial, cpf: maskCPF(initial.cpf), phone: maskPhone(initial.phone), superior_id: initial.superior_id || "" } : EMPTY), [initial, open]);
+  const sv = (k: string) => (v: any) => setF((p: any) => ({ ...p, [k]: v }));
+  const sups = users.filter((u: any) => (SUPERIOR_ROLE[f.role] || []).includes(u.role) && u.id !== f.id && u.active);
+  const save = async () => {
+    if (!validCPF(f.cpf)) return toast.error("CPF inválido");
+    setBusy(true);
+    try {
+      const body = { ...f, email: f.email.trim(), superior_id: f.superior_id || null };
+      if (f.id) { await api.put(`/users/${f.id}`, body); toast.success("Usuário atualizado"); } else onSaved(await api.post("/users", body));
+      onClose(true);
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Sheet visible={open} onClose={() => onClose(false)} title={f.id ? "Editar usuário" : "Novo usuário"} testID="user-dialog">
+      <Input label="Nome completo" value={f.name} onChange={sv("name")} testID="user-name-input" />
+      <Input label="CPF" value={f.cpf} onChange={sv("cpf")} mask={maskCPF} keyboardType="number-pad" testID="user-cpf-input" />
+      <Input label="CRECI" value={f.creci} onChange={sv("creci")} testID="user-creci-input" />
+      <Input label="Telefone / WhatsApp" value={f.phone} onChange={sv("phone")} mask={maskPhone} keyboardType="phone-pad" testID="user-phone-input" />
+      <Input label="E-mail (login)" value={f.email} onChange={sv("email")} keyboardType="email-address" autoCapitalize="none" testID="user-email-input" />
+      <DateInput label="Data de nascimento" value={f.birth_date} onChange={sv("birth_date")} testID="user-birth-input" />
+      <Select label="Região de atuação" value={f.region} onChange={sv("region")} options={meta?.regions || []} testID="user-region-select" />
+      <Select label="Perfil" value={f.role} onChange={(v) => setF((p: any) => ({ ...p, role: v, superior_id: "" }))} allowEmpty={false} options={(meta?.roles || []).map((r: string) => ({ value: r, label: meta.role_label[r] }))} testID="user-role-select" />
+      <Select label="Superior imediato" value={f.superior_id} onChange={sv("superior_id")} options={sups.map((u: any) => ({ value: u.id, label: `${u.name} (${meta.role_label[u.role]})` }))} placeholder="Nenhum" testID="user-superior-select" />
+      <Toggle label={f.active ? "Ativo" : "Inativo"} value={f.active} onChange={sv("active")} testID="user-active-switch" />
+      <Btn label={busy ? "Salvando…" : "Salvar"} onPress={save} loading={busy} testID="user-save-btn" />
+    </Sheet>
+  );
+}
+
+function Pendentes({ users, meta, onDone }: any) {
+  const pend = users.filter((u: any) => u.pending);
+  const [sel, setSel] = useState<any>(null);
+  const [f, setF] = useState({ role: "CORRETOR", superior_id: "" });
+  if (!pend.length) return null;
+  const sups = users.filter((u: any) => u.active && (SUP_APROV[f.role] || []).includes(u.role));
+  const aprovar = async () => { try { await api.post(`/users/${sel.id}/aprovar`, { role: f.role, superior_id: f.superior_id || null }); toast.success("Acesso aprovado"); setSel(null); onDone(); } catch (e) { toast.error(errMsg(e)); } };
+  const recusar = async (u: any) => { if (!(await confirm("Recusar pedido", `Recusar o pedido de ${u.name}?`))) return; try { await api.post(`/users/${u.id}/recusar`); toast.success("Pedido recusado"); onDone(); } catch (e) { toast.error(errMsg(e)); } };
+  return (
+    <Card style={{ borderColor: C.accent, backgroundColor: C.warningSoft }} testID="pendentes-card">
+      <View style={s.row}><UserPlus size={18} color={C.warning} /><Text style={[s.p, s.bold, s.flex]}>Pedidos de conta aguardando aprovação ({pend.length})</Text></View>
+      {pend.map((u: any) => (
+        <View key={u.id} style={st.pend} testID={`pendente-row-${u.email}`}>
+          <Text style={st.n}>{u.name}</Text>
+          <Text style={st.m}>{u.email} · CPF {maskCPF(u.cpf)} · {maskPhone(u.phone)} · nasc. {fmtDate(u.birth_date)}{u.creci ? ` · CRECI ${u.creci}` : ""} · pedido em {fmtDate(u.created_at)}</Text>
+          <View style={s.row}>
+            <Btn small label="Aprovar" onPress={() => { setSel(u); setF({ role: "CORRETOR", superior_id: "" }); }} testID={`pendente-aprovar-${u.email}`} />
+            <Btn small variant="ghost" label="Recusar" onPress={() => recusar(u)} testID={`pendente-recusar-${u.email}`} />
+          </View>
+        </View>
+      ))}
+      <Sheet visible={!!sel} onClose={() => setSel(null)} title={`Aprovar ${sel?.name || ""}`} testID="aprovar-dialog">
+        <Select label="Perfil" value={f.role} onChange={(v) => setF({ role: v, superior_id: "" })} allowEmpty={false} options={Object.keys(SUP_APROV).map((r) => ({ value: r, label: meta?.role_label?.[r] || r }))} testID="aprovar-role-select" />
+        {f.role !== "GERENTE" && <Select label="Superior" value={f.superior_id} onChange={(v) => setF({ ...f, superior_id: v })} options={sups.map((u: any) => ({ value: u.id, label: `${u.name} (${meta?.role_label?.[u.role]})` }))} testID="aprovar-superior-select" />}
+        <Btn label="Aprovar acesso" onPress={aprovar} disabled={f.role !== "GERENTE" && !f.superior_id} testID="aprovar-confirm-btn" />
+      </Sheet>
+    </Card>
+  );
+}
+
+export default function Usuarios() {
+  const { meta } = useAuth();
+  const [users, load] = useLoad(() => api.get("/users"), []);
+  const [dlg, setDlg] = useState<any>({ open: false, initial: null });
+  const [cred, setCred] = useState<any>(null);
+  const [transfer, setTransfer] = useState<any>(null);
+  const [q, setQ] = useState("");
+  if (!users) return <Screen back title="Usuários"><Loading /></Screen>;
+  const name = (id: string) => users.find((u: any) => u.id === id)?.name || "-";
+  const reset = async (u: any) => { try { setCred({ ...(await api.post(`/users/${u.id}/reset-access`)), email: u.email }); } catch (e) { toast.error(errMsg(e)); } };
+  const doTransfer = async () => { try { const d = await api.post(`/users/${transfer.from.id}/transfer`, { to_user_id: transfer.to }); toast.success(`${d.transferidos} cadastro(s) transferido(s)`); setTransfer(null); } catch (e) { toast.error(errMsg(e)); } };
+  const list = users.filter((u: any) => !u.pending && (!q || u.name.toLowerCase().includes(q.toLowerCase()) || u.email.includes(q.toLowerCase())));
+  return (
+    <Screen back title="Usuários e corretores" sub="Hierarquia: SDR → Corretor → Supervisor → Gerente." onRefresh={load} testID="usuarios-page">
+      <Pendentes users={users} meta={meta} onDone={load} />
+      <Input value={q} onChange={setQ} placeholder="Buscar…" testID="users-search" />
+      <Btn label="Novo usuário" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setDlg({ open: true, initial: null })} testID="user-new-btn" />
+      {list.map((u: any) => (
+        <View key={u.id} style={st.card} testID={`user-row-${u.email}`}>
+          <View style={s.row}><Text style={[st.n, s.flex]}>{u.name}</Text><Text style={st.role}>{meta?.role_label?.[u.role]}</Text></View>
+          <Text style={st.m}>{u.email} · {maskPhone(u.phone)}</Text>
+          <Text style={st.m}>Superior: {name(u.superior_id)} · CRECI {u.creci || "-"} · nasc. {fmtDate(u.birth_date)} · <Text style={{ color: u.active ? C.success : C.muted }}>{u.active ? "Ativo" : "Inativo"}</Text></Text>
+          <View style={s.row}>
+            <Btn small variant="outline" label="Editar" onPress={() => setDlg({ open: true, initial: u })} testID={`user-edit-${u.email}`} />
+            <Btn small variant="ghost" label="Acesso" icon={<KeyRound size={14} color={C.brandPrimary} />} onPress={() => reset(u)} testID={`user-reset-${u.email}`} />
+            <Btn small variant="ghost" label="Transferir" icon={<ArrowRightLeft size={14} color={C.brandPrimary} />} onPress={() => setTransfer({ from: u, to: "" })} testID={`user-transfer-${u.email}`} />
+          </View>
+        </View>
+      ))}
+      <UserSheet open={dlg.open} initial={dlg.initial} users={users} meta={meta} onSaved={(d: any) => setCred(d)} onClose={(ok: boolean) => { setDlg({ open: false, initial: null }); if (ok) load(); }} />
+      <Sheet visible={!!cred} onClose={() => setCred(null)} title="Acesso criado" testID="cred-dialog">
+        <P>{cred?.email_sent ? "Enviamos ao usuário um e-mail com o link para definir a senha." : "Não foi possível enviar o e-mail agora; entregue a senha provisória ao usuário."}</P>
+        <View style={st.pwBox}><Text style={st.k}>Senha provisória (troca obrigatória no 1º acesso)</Text><Text style={st.pw} selectable testID="cred-temp-password">{cred?.temp_password}</Text></View>
+      </Sheet>
+      <Sheet visible={!!transfer} onClose={() => setTransfer(null)} title={`Transferir clientes/leads de ${transfer?.from?.name || ""}`} testID="transfer-dialog">
+        <Select label="Para" value={transfer?.to} onChange={(v) => setTransfer((t: any) => ({ ...t, to: v }))} options={users.filter((u: any) => u.active && u.id !== transfer?.from?.id).map((u: any) => ({ value: u.id, label: u.name }))} testID="transfer-to-select" />
+        <Btn label="Transferir" onPress={doTransfer} disabled={!transfer?.to} testID="transfer-confirm-btn" />
+      </Sheet>
+    </Screen>
+  );
+}
+
+const st = StyleSheet.create({
+  card: { backgroundColor: C.surfaceSecondary, borderRadius: 16, borderWidth: 1, borderColor: C.border, padding: 14, gap: 4 },
+  pend: { backgroundColor: "#FFFFFF", borderRadius: 12, padding: 10, gap: 4 },
+  n: { fontFamily: F.bodyBold, fontSize: 15, color: C.onSurface },
+  m: { fontFamily: F.body, fontSize: 12, color: C.muted },
+  role: { fontFamily: F.bodyBold, fontSize: 11, color: C.onBrandTertiary, backgroundColor: C.brandTertiary, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, overflow: "hidden" },
+  pwBox: { backgroundColor: C.surfaceTertiary, borderRadius: 14, padding: 14, gap: 4 },
+  k: { fontFamily: F.bodyBold, fontSize: 10, textTransform: "uppercase", color: C.muted },
+  pw: { fontFamily: "monospace", fontSize: 20, fontWeight: "700", color: C.onSurface },
+});

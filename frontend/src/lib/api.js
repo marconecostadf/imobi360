@@ -1,18 +1,34 @@
 import axios from "axios";
+import { getToken, getRefresh, updateTokens, clearSession } from "@/lib/session";
 
 export const BASE = process.env.REACT_APP_BACKEND_URL;
 export const api = axios.create({ baseURL: `${BASE}/api` });
 
 api.interceptors.request.use((cfg) => {
-  const t = localStorage.getItem("cv_token");
+  const t = getToken();
   if (t) cfg.headers.Authorization = `Bearer ${t}`;
   return cfg;
 });
+
+let refreshing = null;
+const PUBLIC = ["/auth/login", "/auth/refresh", "/auth/webauthn/login", "/auth/signup", "/auth/forgot"];
 api.interceptors.response.use(
   (r) => r,
-  (e) => {
-    if (e.response?.status === 401 && !e.config.url.includes("/auth/login")) {
-      localStorage.removeItem("cv_token");
+  async (e) => {
+    const cfg = e.config || {};
+    if (e.response?.status === 401 && !PUBLIC.some((p) => cfg.url?.includes(p))) {
+      const rt = getRefresh();
+      if (rt && !cfg._retry) {
+        cfg._retry = true;
+        try {
+          refreshing = refreshing || axios.post(`${BASE}/api/auth/refresh`, { refresh_token: rt }).finally(() => { setTimeout(() => { refreshing = null; }, 0); });
+          const { data } = await refreshing;
+          updateTokens(data.token, data.refresh_token);
+          cfg.headers.Authorization = `Bearer ${data.token}`;
+          return api(cfg);
+        } catch { /* sessão encerrada */ }
+      }
+      clearSession();
       if (!window.location.pathname.startsWith("/login")) window.location.href = "/login";
     }
     return Promise.reject(e);
@@ -27,7 +43,7 @@ export function errMsg(e) {
   return d.msg || String(d);
 }
 
-export const fileUrl = (id) => (id ? `${BASE}/api/files/${id}?auth=${localStorage.getItem("cv_token")}` : null);
+export const fileUrl = (id) => (id ? `${BASE}/api/files/${id}?auth=${getToken()}` : null);
 export const publicFileUrl = (id) => (id ? `${BASE}/api/public/files/${id}` : null);
 
 export const brl = (v) =>

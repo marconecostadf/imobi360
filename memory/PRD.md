@@ -51,3 +51,15 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## Update 2026-11 (ficha Unique)
 - Proposta do Unique agora usa a "Ficha de Fluxo de Pagamento" oficial (templates/unique_ficha.pdf, formulário PDF preenchido e achatado via pypdf) + página de assinaturas + intermediação LUH. Arquivo: ficha_fluxo_pagamento_urba.pdf.
+
+## Update 2026-11 (Rodada: ajustes)
+- Olho de mostrar/ocultar senha em todos os campos de senha (PasswordInput).
+- Composição dos pagamentos (loteadora/construtora × imobiliária, subtotais e total; divisão interna só nas telas internas) na tela, proposta e PDF do orçamento.
+- Orçamento: mudar entrada/desconto recalcula e zera parcelamentos dependentes (aviso na tela).
+- Datas: 1º vencimento livre (≥ data do orçamento) digitado ou por calendário; dias de vencimento permitidos por loteamento (regra dias_vencimento: Botânico 05/10/18/24, Unique 05/06/09/25, Reserva/Casas livre); demais parcelas no dia escolhido (último dia do mês quando não existir). DateField com calendário (mês/ano em lista) em todos os campos de data.
+- Unique: sequência 1-7 (tabela → entrada Urba sobre tabela → desconto faixa+tabela → valor final → comissão 5% s/ final → ato → saldo) na memória de cálculo. Lotes com desconto impresso na tabela (8) divergem da tabela impressa por seguir essa regra.
+
+## Update 2026-11 (ajustes de acesso)
+- Manter conectado: sessões com refresh token rotativo (coleção sessions; detecção de reuso revoga a sessão), prazo máximo configurável pelo ADMIN (Configurações > Sessão, padrão 30 dias); sem marcar, sessão no sessionStorage (fecha com o navegador, máx. 12h). Revogação em desativação, resets, senha provisória, troca de senha (outras sessões) e "Remover biometrias e encerrar sessões".
+- Biometria (WebAuthn/passkeys, py_webauthn + @simplewebauthn/browser): oferta após login com senha, botão "Entrar com biometria" no login, ativar/desativar e lista de dispositivos em Meu perfil, 3 falhas → senha. RP ID = hostname da origem.
+- Unique: base da entrada Urba = valor final impresso (com desconto da tabela); 130/130 lotes batem com a tabela.

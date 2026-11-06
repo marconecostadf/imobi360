@@ -123,9 +123,37 @@ def verify_password(p, h):
         return False
 
 
-def create_token(user_id, email):
-    payload = {"sub": user_id, "email": email, "exp": now() + timedelta(hours=12), "type": "access"}
+def create_token(user_id, email, sid=None):
+    payload = {"sub": user_id, "email": email, "exp": now() + timedelta(minutes=30 if sid else 12 * 60), "type": "access", **({"sid": sid} if sid else {})}
     return jwt.encode(payload, os.environ["JWT_SECRET"], algorithm=JWT_ALG)
+
+
+async def revoke_sessions(user_id, motivo):
+    await db.sessions.update_many({"user_id": user_id, "revoked": False}, {"$set": {"revoked": True, "revoked_at": iso(), "motivo": motivo}})
+    await db.users.update_one({"id": user_id}, {"$set": {"sessions_valid_after": iso()}})
+
+
+async def session_days():
+    s = await db.settings.find_one({"id": "sessao"}, {"_id": 0})
+    return int((s or {}).get("dias") or 30)
+
+
+def _hash_rt(rt):
+    import hashlib
+    return hashlib.sha256(rt.encode()).hexdigest()
+
+
+async def issue_session(user, persistent, request, via="senha"):
+    import secrets as _s
+    rt = _s.token_urlsafe(48)
+    exp = now() + (timedelta(days=await session_days()) if persistent else timedelta(hours=12))
+    ua = (request.headers.get("user-agent") or "")[:200] if request else ""
+    sid = new_id()
+    await db.sessions.insert_one({"id": sid, "user_id": user["id"], "refresh_hash": _hash_rt(rt), "persistent": bool(persistent), "via": via,
+                                  "user_agent": ua, "created_at": iso(), "last_used": iso(), "expires_at": iso(exp), "revoked": False})
+    u = {k: v for k, v in user.items() if k not in ("password_hash", "temp_password_hash", "sessions_valid_after")}
+    u["permissions"] = await role_perms(u["role"])
+    return {"token": create_token(u["id"], u["email"], sid), "refresh_token": rt, "persistent": bool(persistent), "user": u}
 
 
 async def role_perms(role):
@@ -148,9 +176,16 @@ async def get_current_user(request: Request):
         raise HTTPException(401, "Sessão expirada")
     except jwt.InvalidTokenError:
         raise HTTPException(401, "Token inválido")
-    user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0})
+    user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0, "temp_password_hash": 0})
     if not user or not user.get("active", True):
         raise HTTPException(401, "Usuário inativo ou inexistente")
+    if payload.get("sid"):
+        if not await db.sessions.find_one({"id": payload["sid"], "revoked": False}, {"_id": 0, "id": 1}):
+            raise HTTPException(401, "Sessão encerrada")
+    elif user.get("sessions_valid_after") and datetime.fromtimestamp(payload["exp"], timezone.utc) - timedelta(hours=12) < datetime.fromisoformat(user["sessions_valid_after"]):
+        raise HTTPException(401, "Sessão encerrada")
+    user.pop("sessions_valid_after", None)
+    request.state.sid = payload.get("sid")
     user["permissions"] = await role_perms(user["role"])
     return user
 

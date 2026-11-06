@@ -8,6 +8,7 @@ import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { DateField } from "@/components/Inputs";
 
 const EC = ["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Separado(a)", "Viúvo(a)"];
 const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens", "Participação final nos aquestos"];
@@ -40,6 +41,8 @@ function Fields({ defs, obj, set, prefix }) {
     const tid = `${prefix}-${k}`;
     return opts ? (
       <NativeSelect key={k} className={cls} label={l} value={obj[k]} onChange={(v) => set(k, v)} options={opts} testid={tid} />
+    ) : type === "date" ? (
+      <DateField key={k} className={cls} label={l} value={obj[k]} onChange={(v) => set(k, v)} max={new Date().toISOString().slice(0, 10)} testid={tid} />
     ) : (
       <TextField key={k} className={cls} label={l} type={type || "text"} value={mask ? mask(obj[k] || "") : obj[k]} onChange={(v) => set(k, mask ? (["cep"].includes(k) ? maskCEP(v) : mask(v)) : v)} testid={tid} />
     );

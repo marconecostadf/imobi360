@@ -9,13 +9,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import CalcResult from "@/components/CalcResult";
+import { DateField } from "@/components/Inputs";
 import { useLeaves } from "@/pages/Tabelas";
 
 const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
 const n = (v) => (v === "" || v == null ? "" : v);
+const today = () => new Date().toISOString().slice(0, 10);
+const FIN_KEYS = ["entrada_valor", "entrada_tipo", "desconto_valor", "desconto_tipo"];
+const DEFAULTS = { parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, entrada_parcelas: 0, intermediarias: [], plano_facil: false, sinal_parcelas: "", parc_entrada_qtd: "", entrada_maior: false, entrada_maior_valor: "" };
 
 function Params({ motor, regras, p, set }) {
-  const s = (k) => (v) => set({ ...p, [k]: v });
+  const dias = (regras?.dias_vencimento || []).map(Number);
+  const s = (k) => (v) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label="Entrada">
@@ -23,7 +28,7 @@ function Params({ motor, regras, p, set }) {
           <Input type="number" step="any" value={n(p.entrada_valor)} onChange={(e) => s("entrada_valor")(e.target.value)} placeholder="padrão da tabela" data-testid="param-entrada-valor" />
           <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} onChange={(e) => s("entrada_tipo")(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
         </div>
-        {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" className="rounded-full border px-2 text-xs" onClick={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a })} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
+        {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" className="rounded-full border px-2 text-xs" onClick={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a }, true)} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
       </Field>
       <Field label="Desconto negociado">
         <div className="flex gap-1">
@@ -32,7 +37,9 @@ function Params({ motor, regras, p, set }) {
         </div>
         <p className="mt-1 text-[11px] text-muted-foreground">Limite do corretor: {regras?.limite_desconto_corretor_pct}%</p>
       </Field>
-      <TextField label="1º vencimento" type="date" value={p.primeiro_vencimento} onChange={s("primeiro_vencimento")} testid="param-primeiro-venc" />
+      <DateField label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={s("primeiro_vencimento")} min={today()} testid="param-primeiro-venc" />
+      <NativeSelect label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento || ""} onChange={s("dia_vencimento")}
+        options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testid="param-dia-venc" />
       {motor === "botanico" && <>
         <TextField label={`Parcelas ${regras.loteadora_sigla} (até ${regras.max_parc_loteadora})`} type="number" value={p.parc_loteadora_qtd} onChange={s("parc_loteadora_qtd")} testid="param-parc-loteadora" />
         <TextField label={`Parcelas intermediação (até ${regras.max_parc_intermediacao})`} type="number" value={p.parc_inter_qtd} onChange={s("parc_inter_qtd")} testid="param-parc-inter" />
@@ -59,7 +66,6 @@ function Params({ motor, regras, p, set }) {
       {motor === "unique" && <>
         <TextField label={`Prazo (até ${regras.prazo_max} meses)`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
         <TextField label="Parcelas da entrada (0 = à vista)" type="number" value={p.entrada_parcelas} onChange={s("entrada_parcelas")} testid="param-entrada-parcelas" />
-        <TextField label="Dia de vencimento" type="number" value={p.dia_vencimento} onChange={s("dia_vencimento")} testid="param-dia-venc" />
         <Field label={`Plano Fácil (${regras.pf_qtd} × ${brl(regras.pf_valor)})`}><div className="flex h-9 items-center"><Switch checked={!!p.plano_facil} onCheckedChange={s("plano_facil")} data-testid="param-plano-facil" /></div></Field>
         <div className="sm:col-span-2">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Intermediárias ({regras.inter_taxa_pct}% a.m.)</p>
@@ -145,7 +151,12 @@ export default function Orcamento() {
           <div className="grid gap-6 xl:grid-cols-[380px_1fr]">
             <Card className="h-fit space-y-4">
               <TextField label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testid="cenario-nome-input" />
-              <Params motor={lot.motor} regras={lot.regras} p={c.params} set={(params) => upd(tab, { params })} />
+              <Params motor={lot.motor} regras={lot.regras} p={c.params} set={(params, reset) => {
+                if (reset) {
+                  upd(tab, { params: { ...params, ...DEFAULTS, prazo: lot.regras?.prazo_max || 180 }, plano_id: null, res: null });
+                  toast.info("Condições recalculadas com a nova entrada/desconto", { id: "recalc", duration: 2500 });
+                } else upd(tab, { params });
+              }} />
             </Card>
             <CalcResult r={c.res} plano={c.plano_id} onPlano={(id) => upd(tab, { plano_id: id })} />
           </div>

@@ -3,6 +3,31 @@ import { brl } from "@/lib/api";
 import { Card } from "@/components/Kit";
 import { AlertTriangle, XCircle } from "lucide-react";
 
+const Lado = ({ b, tid, interno }) => (
+  <div className="rounded-lg border p-3" data-testid={tid}>
+    <p className="mb-2 text-xs font-bold uppercase tracking-wide">{b.nome}</p>
+    {b.itens.map((x, i) => (
+      <div key={i} className="border-b py-1.5 text-xs last:border-0">
+        <div className="flex justify-between gap-2"><span>{x.descricao}</span><span className="tabular font-semibold">{x.qtd} × {brl(x.valor)}</span></div>
+        <div className="flex justify-between text-muted-foreground"><span>{x.qtd > 1 ? "1º venc." : "Venc."} {x.vencimento}{x.periodicidade && x.qtd > 1 ? ` · ${x.periodicidade}` : ""}</span><span className="tabular">{brl(x.total)}</span></div>
+        {interno && x.divisao && <p className="text-[11px] text-emerald-800" data-testid={`${tid}-divisao`}>Divisão interna: {Object.entries(x.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</p>}
+      </div>
+    ))}
+    <div className="mt-2 flex justify-between text-sm font-bold"><span>Subtotal</span><span className="tabular" data-testid={`${tid}-subtotal`}>{brl(b.subtotal)}</span></div>
+  </div>
+);
+
+export const Composicao = ({ c, interno = true }) => (!c ? null : (
+  <Card className="p-4" data-testid="composicao-card">
+    <h4 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Composição dos pagamentos</h4>
+    <div className="grid gap-3 md:grid-cols-2">
+      <Lado b={c.loteadora} tid="composicao-loteadora" interno={interno} />
+      <Lado b={c.imobiliaria} tid="composicao-imobiliaria" interno={interno} />
+    </div>
+    <div className="mt-3 flex justify-between rounded-lg bg-secondary px-3 py-2 font-bold"><span>Total geral</span><span className="tabular" data-testid="composicao-total">{brl(c.total)}</span></div>
+  </Card>
+));
+
 export default function CalcResult({ r, plano, onPlano, compact }) {
   if (!r) return null;
   return (
@@ -42,6 +67,7 @@ export default function CalcResult({ r, plano, onPlano, compact }) {
           </tbody>
         </table>
       </Card>
+      <Composicao c={r.composicoes?.[plano] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />
       {!compact && (
         <details className="rounded-lg border p-3 text-sm" open data-testid="calc-memoria">
           <summary className="cursor-pointer font-semibold">Memória de cálculo · Correção: {r.indice}</summary>

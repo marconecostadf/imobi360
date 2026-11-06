@@ -8,11 +8,13 @@ import { PendentesCadastro } from "@/components/PendentesCadastro";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { DateField } from "@/components/Inputs";
 
 const EMPTY = { name: "", cpf: "", creci: "", phone: "", email: "", birth_date: "", region: "", role: "CORRETOR", superior_id: "", active: true };
 const SUPERIOR_ROLE = { SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], CORRETOR: ["SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: ["ADMIN"], ADMIN: [] };
 
 function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
+  const { user: me } = useAuth();
   const [f, setF] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   useEffect(() => setF(initial ? { ...EMPTY, ...initial, cpf: maskCPF(initial.cpf), phone: maskPhone(initial.phone), superior_id: initial.superior_id || "" } : EMPTY), [initial, open]);
@@ -43,13 +45,18 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
           <TextField label="CRECI" value={f.creci} onChange={s("creci")} testid="user-creci-input" />
           <TextField label="Telefone / WhatsApp" value={f.phone} onChange={(v) => s("phone")(maskPhone(v))} testid="user-phone-input" />
           <TextField label="E-mail (login)" type="email" value={f.email} onChange={s("email")} testid="user-email-input" />
-          <TextField label="Data de nascimento" type="date" value={f.birth_date} onChange={s("birth_date")} testid="user-birth-input" />
+          <DateField label="Data de nascimento" value={f.birth_date} onChange={s("birth_date")} max={new Date().toISOString().slice(0, 10)} testid="user-birth-input" />
           <NativeSelect label="Região de atuação" value={f.region} onChange={s("region")} options={meta?.regions || []} testid="user-region-select" />
           <NativeSelect label="Perfil" value={f.role} onChange={(v) => setF((p) => ({ ...p, role: v, superior_id: "" }))} options={(meta?.roles || []).map((r) => ({ value: r, label: meta.role_label[r] }))} testid="user-role-select" />
           <NativeSelect label="Superior imediato" value={f.superior_id} onChange={s("superior_id")} options={sups.map((u) => ({ value: u.id, label: `${u.name} (${meta.role_label[u.role]})` }))} testid="user-superior-select" placeholder="Nenhum" />
           <Field label="Status"><div className="flex h-9 items-center gap-2"><Switch checked={f.active} onCheckedChange={s("active")} data-testid="user-active-switch" /><span className="text-sm">{f.active ? "Ativo" : "Inativo"}</span></div></Field>
         </div>
-        <DialogFooter><Button onClick={save} disabled={busy} data-testid="user-save-btn">{busy ? "Salvando…" : "Salvar"}</Button></DialogFooter>
+        <DialogFooter className="gap-2">
+          {f.id && f.id !== me?.id && <Button variant="outline" className="text-red-700" data-testid="user-encerrar-btn" onClick={async () => {
+            if (!window.confirm("Remover todas as biometrias e encerrar todas as sessões deste usuário?")) return;
+            try { const { data } = await api.post(`/users/${f.id}/encerrar-acessos`); toast.success(`Sessões encerradas · ${data.biometrias_removidas} biometria(s) removida(s)`); } catch (e) { toast.error(errMsg(e)); }
+          }}>Remover biometrias e encerrar sessões</Button>}
+          <Button onClick={save} disabled={busy} data-testid="user-save-btn">{busy ? "Salvando…" : "Salvar"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

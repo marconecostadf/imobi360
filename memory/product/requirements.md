@@ -226,3 +226,80 @@ Ao terminar, apague todos os dados criados para teste durante a implementação 
 
 ## Rodada: aplicativo móvel
 - Pedido do usuário: "Continue with building a mobile app" — app Expo (em /app/mobile) espelhando o sistema web já construído, usando o mesmo backend, mesmo login e mesmos perfis/permissões. Interface pt-BR, R$, dd/mm/aaaa.
+
+## Rodada: ajustes (pedido do usuário, verbatim)
+1. TELA DE LOGIN – MOSTRAR/OCULTAR SENHA
+- Adicione no campo de senha o ícone de olho para mostrar/ocultar a senha (clicou mostra, clicou de novo oculta).
+- Aplique o mesmo ícone em todos os campos de senha do sistema: login, troca de senha no primeiro acesso, redefinição de senha e cadastro de usuário.
+2. ORÇAMENTO – REINÍCIO DOS CAMPOS FINANCEIROS
+- Sempre que o corretor alterar o campo ENTRADA (valor ou percentual) ou o campo DESCONTO, o sistema deve reiniciar todos os demais campos financeiros que dependem deles: plano selecionado, valores das parcelas, parcelas da entrada, parcelas da intermediação, intermediárias/balões, saldo a financiar, composição dos pagamentos e memória de cálculo.
+- Após reiniciar, recalcular tudo automaticamente com a nova entrada/desconto, voltando para o padrão do loteamento. Nenhum valor calculado com a entrada ou o desconto anterior pode permanecer na tela.
+- Exibir um aviso discreto: "Condições recalculadas com a nova entrada/desconto".
+- A mesma regra vale no preenchimento da proposta.
+3. DIAS DE VENCIMENTO DOS BOLETOS (POR LOTEAMENTO)
+- Transforme os dias de vencimento em parâmetro do cadastro de cada loteamento, com lista de dias permitidos editável pelo ADMINISTRADOR.
+- Valores iniciais: Residencial Botânico: dias 05, 10, 18 e 24; Unique Club Residence One: dias 05, 06, 09 e 25; Reserva do Vale (Mirante, Brisas e Vista do Vale): livre, qualquer dia de 01 a 31
+- PRIMEIRO VENCIMENTO: data livre, qualquer dia pode ser escolhido.
+- DEMAIS VENCIMENTOS: obrigatoriamente em um dos dias pré-determinados do loteamento. O corretor escolhe um desses dias e o sistema gera todas as parcelas seguintes (entrada, intermediação, mensais e anuais/balões) nesse dia, mês a mês ou ano a ano.
+- Em meses que não têm o dia escolhido (ex.: 31), usar o último dia do mês.
+4. CAMPOS DE DATA COM CALENDÁRIO
+- Em todos os campos de data da tela de orçamento, adicione o ícone de calendário ao lado do campo. Ao clicar, abre um calendário para selecionar a data. O campo continua aceitando digitação no formato dd/mm/aaaa.
+- No primeiro vencimento, o calendário permite qualquer dia.
+- Nos demais vencimentos, o calendário deixa selecionáveis apenas os dias permitidos do loteamento; os demais aparecem desabilitados.
+- Não permitir datas anteriores à data do orçamento, e cada vencimento deve ser posterior ao anterior.
+- Aplicar o mesmo padrão no preenchimento da proposta e nos demais campos de data do sistema.
+5. ORÇAMENTO – VALORES SEPARADOS: LOTEADORA/CONSTRUTORA × IMOBILIÁRIA
+- Exiba um quadro "Composição dos pagamentos" mostrando separadamente o que o cliente paga à LOTEADORA/CONSTRUTORA e o que paga à IMOBILIÁRIA, com subtotal de cada um e o total geral.
+- Para cada lado, mostrar: valor à vista/ato, parcelas (quantidade × valor), vencimentos e total.
+- O quadro é recalculado sempre que entrada, desconto ou plano mudarem.
+Por loteamento:
+- Botânico — Loteadora (GRUPOCAP): parte da entrada da GRUPOCAP (parcelas e vencimentos) + financiamento (mensais e anuais). Imobiliária: intermediação (4,5% do valor promocional), com parcelas e vencimentos.
+- Unique — Loteadora (URBA): entrada da Urba (sinal) + parcelas da entrada parcelada + Plano Fácil (quando houver) + financiamento + intermediárias. Imobiliária: comissão apartada (5% do valor final, após desconto).
+- Reserva do Vale (Mirante, Brisas, Vista) — Proprietária (Mirante do Vale SPE ou Gran Pacaembu): saldo a financiar (mensais e anuais/balões) + excedente de entrada, quando houver. Imobiliária: intermediação de 10%, mostrando a divisão IDEAL (50%) e LUH IMÓVEIS (50%), cada uma com parcelas e vencimentos.
+- A divisão interna da comissão (corretor, gerente e imobiliária) aparece apenas para os perfis internos, na tela; NÃO sai no PDF do orçamento enviado ao cliente. No PDF do cliente aparecem só os dois blocos: loteadora/construtora e intermediação imobiliária.
+- Os mesmos valores separados devem ser levados para o preenchimento da proposta e dos contratos.
+6. CORREÇÃO – SALDO A FINANCIAR DO UNIQUE (URBA)
+O cálculo atual está ERRADO: valor base − desconto = valor final − entrada = saldo a financiar
+O cálculo correto é, nesta ordem:
+1. VALOR DE TABELA (valor base da tabela da Urba)
+2. ENTRADA DA URBA (sinal) = (entrada % − 5%) × VALOR DE TABELA → sempre sobre o valor de tabela, ANTES do desconto
+3. DESCONTO = conforme a faixa de entrada, sobre o valor de tabela
+4. VALOR FINAL = VALOR DE TABELA − DESCONTO
+5. COMISSÃO DA IMOBILIÁRIA = 5% × VALOR FINAL → DEPOIS do desconto
+6. ATO DO CLIENTE = ENTRADA DA URBA + COMISSÃO DA IMOBILIÁRIA
+7. SALDO A FINANCIAR = VALOR DE TABELA − DESCONTO − ENTRADA DA URBA − COMISSÃO DA IMOBILIÁRIA (− parcelas da entrada parcelada, − Plano Fácil e − intermediárias, quando houver)
+A entrada NÃO é um percentual aplicado sobre o valor final: é a soma da entrada da Urba (sobre o valor de tabela) com a comissão da imobiliária (sobre o valor final).
+Caso 1 – sem desconto (Conjunto 01 Lote 17, entrada 8%, 180x a 0,60%): tabela R$ 299.990,00; Entrada Urba (3%) R$ 8.999,70; Desconto R$ 0,00; Comissão (5%) R$ 14.999,50; Ato R$ 23.999,20; Saldo R$ 275.990,80; 180 × R$ 2.511,65
+Caso 2 – com desconto (entrada 15%, desconto 10%, entrada parcelada 2x + Plano Fácil): tabela R$ 210.390,00; Entrada Urba (10%) R$ 21.039,00; Desconto (10%) R$ 21.039,00; Valor final R$ 189.351,00; Comissão (5% do valor final) R$ 9.467,55; Ato R$ 30.506,55; Entrada parcelada 2 × R$ 525,98; Plano Fácil 24 × R$ 1.299,00; Saldo a financiar R$ 126.616,49 (antes da capitalização); 156 × R$ 1.531,35 (0,65% a.m., saldo capitalizado durante os 26 meses)
+- Mostrar essa sequência na memória de cálculo do orçamento, linha a linha.
+- Aplicar a mesma correção no preenchimento da proposta.
+- Rodar os dois casos de teste e mostrar o resultado antes de concluir.
+FINALIZAÇÃO
+- Inclua todos os ajustes e o novo parâmetro de dias de vencimento nos perfis de acesso (ADMINISTRADOR edita os dias permitidos; demais perfis apenas selecionam; composição interna da comissão visível só para perfis internos) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação, mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.
+- Observação: existe também o app Expo em /app/mobile; estes ajustes serão espelhados nele depois, numa etapa separada.
+
+## Próxima rodada: ajustes de acesso (pedido do usuário, verbatim)
+1. MANTER CONECTADO
+- Na tela de login, adicione a opção "Manter conectado" (caixa de seleção, marcada por padrão no celular).
+- Marcada: o usuário continua logado ao fechar e reabrir o app/navegador, sem digitar e-mail e senha de novo, até sair manualmente ou a sessão expirar (prazo parametrizável pelo ADMINISTRADOR, padrão 30 dias).
+- Desmarcada: a sessão termina ao fechar o app/navegador.
+- Use token de atualização seguro (refresh token) armazenado de forma segura; nunca guardar a senha no dispositivo.
+- Se o usuário for desativado ou tiver a senha redefinida pelo ADMINISTRADOR, todas as sessões "mantidas" dele são encerradas imediatamente.
+2. LOGIN POR BIOMETRIA
+- Habilite login por biometria (digital ou reconhecimento facial) usando WebAuthn / passkeys, compatível com o app instalado no celular (PWA) e navegadores Android, iPhone e computador com biometria.
+- Após o primeiro login com e-mail e senha, o sistema oferece: "Deseja entrar com biometria nas próximas vezes?". Se aceitar, registra a biometria daquele dispositivo.
+- Nos próximos acessos, a tela de login mostra o botão "Entrar com biometria"; o login por e-mail e senha continua disponível.
+- A biometria é registrada por dispositivo; o usuário pode ter mais de um dispositivo cadastrado.
+- Se a biometria falhar 3 vezes, pedir e-mail e senha.
+3. SAIR SEM CONFIRMAR BIOMETRIA
+- Ao clicar em "Sair", o sistema encerra a sessão direto, sem pedir confirmação da biometria.
+- Sair não remove a biometria cadastrada: no próximo acesso, o botão "Entrar com biometria" continua disponível.
+4. CONFIGURAÇÃO DA BIOMETRIA
+- Em "Configurações" (ou "Meu perfil"), adicione o botão liga/desliga "Entrar com biometria". Ligado: registra a biometria do dispositivo atual (se ainda não registrada). Desligado: remove a biometria do dispositivo atual; o login volta a ser só por e-mail e senha.
+- Mostrar a lista de dispositivos com biometria cadastrada (nome do dispositivo e data do cadastro), com opção de remover cada um.
+- O ADMINISTRADOR pode, no cadastro do usuário, remover todas as biometrias e encerrar todas as sessões dele (ex.: celular perdido).
+FINALIZAÇÃO
+- Inclua as novas funções nos perfis de acesso (todos os perfis podem usar "manter conectado" e biometria e gerenciar seus próprios dispositivos; só o ADMINISTRADOR define o prazo da sessão e remove biometrias/sessões de outros usuários) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (sessões, dispositivos e biometrias de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.
+- Unique desconto impresso – decisão do usuário: "O valor já com o desconto impresso" é a base da entrada Urba.

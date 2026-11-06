@@ -8,6 +8,7 @@ import { PageHead, Card, Empty, TextField, NativeSelect, Field } from "@/compone
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DateField } from "@/components/Inputs";
 
 const ST = { disponivel: "Disponível", reservado: "Reservado", vendido: "Vendido", suspenso: "Suspenso" };
 const stCls = { disponivel: "st-disponivel", reservado: "st-reservado", vendido: "st-vendido", suspenso: "st-indisponivel" };
@@ -141,7 +142,7 @@ function Docs({ i, reload }) {
       {i.pode_editar && (
         <div className="mt-4 flex flex-wrap items-end gap-2">
           <NativeSelect className="w-60" label="Tipo" value={tipo} onChange={setTipo} options={DOCS} placeholder="Tipo" testid="imovel-doc-tipo" />
-          {["Certidão de ônus", "Contrato de exclusividade"].includes(tipo) && <TextField label="Validade" type="date" value={val} onChange={setVal} testid="imovel-doc-validade" />}
+          {["Certidão de ônus", "Contrato de exclusividade"].includes(tipo) && <DateField label="Validade" value={val} onChange={setVal} min={new Date().toISOString().slice(0, 10)} testid="imovel-doc-validade" />}
           <label className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-white ${busy ? "opacity-60" : ""}`}><Upload className="h-4 w-4" />{busy ? "Enviando…" : tipo === "Boleto do financiamento" ? "Enviar (IA lê o boleto)" : "Enviar"}
             <input type="file" accept="image/*,application/pdf" capture="environment" className="hidden" disabled={busy} onChange={(e) => e.target.files[0] && up(e.target.files[0])} data-testid="imovel-doc-upload" /></label>
         </div>

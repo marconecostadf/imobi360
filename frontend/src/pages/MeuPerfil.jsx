@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { api, errMsg, maskPhone, fileUrl, maskCPF } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField } from "@/components/Kit";
+import { BiometriaCard } from "@/components/Biometria";
 import { Button } from "@/components/ui/button";
 import { PasswordForm } from "@/pages/FirstAccess";
 
@@ -47,6 +48,7 @@ export default function MeuPerfil() {
           <h3 className="mb-4 font-display text-lg font-semibold">Alterar senha</h3>
           <PasswordForm askCurrent onSubmit={async (p, cur) => { await api.post("/auth/change-password", { current_password: cur, new_password: p }); toast.success("Senha alterada"); }} />
         </Card>
+        <BiometriaCard />
       </div>
     </div>
   );

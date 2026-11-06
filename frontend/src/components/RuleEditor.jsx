@@ -21,7 +21,7 @@ const LABELS = {
   faixas_desconto: "Faixas de desconto por entrada", taxas_prazo: "Taxas por prazo", taxa_plano_facil_pct: "Taxa Plano Fácil (%)", plano_facil_ativo: "Plano Fácil ativo",
   pf_qtd: "Plano Fácil — qtd. parcelas", pf_valor: "Plano Fácil — valor (R$)", prazo_max: "Prazo máximo (meses)", prazos_exibir: "Prazos exibidos",
   acrescimo_entrada_parcelada_pct: "Acréscimo entrada parcelada (% tabela)", max_faixas_entrada: "Máx. faixas de parcelas de entrada", inter_taxa_pct: "Taxa intermediárias (% a.m.)",
-  modelos: "Modelos de casa (valor p/ lote base, desconto promocional, entrada maior, parcelas de chaves)", condicoes: "Condições (sinal, entrada e entrada mínima em %)",
+  modelos: "Modelos de casa (valor p/ lote base, desconto promocional, entrada maior, parcelas de chaves)", dias_vencimento: "Dias de vencimento permitidos (vazio = livre, 01 a 31)", condicoes: "Condições (sinal, entrada e entrada mínima em %)",
   lote_base_m2: "Lote base (m²)", valor_m2_adicional: "Valor por m² adicional de lote (R$)", gestao_pct: "Gestão de vendas (% do sinal)", sinal_parcelas_max: "Sinal em até (x)",
   entrada_chaves_pct: "Chaves/intermediária (% do valor)", parc_entrada_qtd: "Parcelas da entrada", chaves_qtd: "Parcelas de chaves (padrão)", mensais_qtd: "Mensais (sem desconto)",
   mensais_qtd_desconto: "Mensais (com desconto)", desconto_vagas: "Casas com desconto promocional", previsao_chaves: "Previsão das chaves (aaaa-mm-dd)",

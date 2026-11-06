@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthShell } from "@/pages/Login";
 import { api, errMsg, maskCPF, maskPhone } from "@/lib/api";
+import { PasswordInput, DateInput } from "@/components/Inputs";
 
 const F = ({ label, children }) => <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
 
@@ -37,7 +38,7 @@ export default function CriarConta() {
         <F label="Nome completo"><Input data-testid="signup-name-input" value={f.name} onChange={s("name")} required /></F>
         <div className="grid grid-cols-2 gap-3">
           <F label="CPF"><Input data-testid="signup-cpf-input" value={f.cpf} onChange={s("cpf", maskCPF)} required /></F>
-          <F label="Nascimento"><Input data-testid="signup-birth-input" type="date" value={f.birth_date} onChange={s("birth_date")} required /></F>
+          <F label="Nascimento"><DateInput testid="signup-birth-input" value={f.birth_date} onChange={(v) => setF({ ...f, birth_date: v })} max={new Date().toISOString().slice(0, 10)} required /></F>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <F label="WhatsApp"><Input data-testid="signup-phone-input" value={f.phone} onChange={s("phone", maskPhone)} required /></F>
@@ -45,8 +46,8 @@ export default function CriarConta() {
         </div>
         <F label="E-mail"><Input data-testid="signup-email-input" type="email" value={f.email} onChange={s("email")} required /></F>
         <div className="grid grid-cols-2 gap-3">
-          <F label="Senha"><Input data-testid="signup-password-input" type="password" value={f.password} onChange={s("password")} required /></F>
-          <F label="Confirmar senha"><Input data-testid="signup-confirm-input" type="password" value={f.confirm} onChange={s("confirm")} required /></F>
+          <F label="Senha"><PasswordInput testid="signup-password-input" value={f.password} onChange={s("password")} required /></F>
+          <F label="Confirmar senha"><PasswordInput testid="signup-confirm-input" value={f.confirm} onChange={s("confirm")} required /></F>
         </div>
         <p className="text-xs text-muted-foreground">Mínimo de 8 caracteres, com letras e números.</p>
         {error && <p className="text-sm text-red-600" data-testid="signup-error">{error}</p>}

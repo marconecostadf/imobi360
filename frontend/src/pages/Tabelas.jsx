@@ -5,6 +5,7 @@ import { api, errMsg, brl, fmtDate, fmtDateTime, openBlob, fileUrl } from "@/lib
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, NativeSelect, TextField, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
+import { DateField } from "@/components/Inputs";
 
 export const useLeaves = () => {
   const [all, setAll] = useState([]);
@@ -79,7 +80,7 @@ export default function Tabelas() {
       <Card className="mb-6 grid items-end gap-4 md:grid-cols-4">
         <NativeSelect label="Loteamento / subdivisão" value={lid} onChange={setLid} options={options} testid="tabela-loteamento-select" />
         <NativeSelect label="Método" value={metodo} onChange={setMetodo} options={[{ value: "planilha", label: "Planilha (XLSX/CSV)" }, { value: "ia", label: "PDF/Imagem com IA (Claude)" }]} testid="tabela-metodo-select" />
-        <TextField label="Início da vigência" type="date" value={vig} onChange={setVig} testid="tabela-vigencia-input" />
+        <DateField label="Início da vigência" value={vig} onChange={setVig} testid="tabela-vigencia-input" />
         <label className={`inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-white ${busy ? "opacity-60" : ""}`}>
           <Upload className="h-4 w-4" /> {busy ? (metodo === "ia" ? "IA lendo a tabela…" : "Importando…") : "Enviar arquivo"}
           <input type="file" className="hidden" disabled={busy} accept={metodo === "ia" ? "application/pdf,image/*" : ".xlsx,.csv"} data-testid="tabela-upload-input" onChange={(e) => { e.target.files[0] && send(e.target.files[0]); e.target.value = ""; }} />

@@ -9,6 +9,7 @@ from starlette.middleware.cors import CORSMiddleware
 from core import db, client, init_storage, logger
 from seed import seed
 import routes_users
+import routes_auth
 import routes_people
 import routes_loteamentos
 import routes_comercial
@@ -27,7 +28,7 @@ async def root():
     return {"app": "Central de Vendas", "ok": True}
 
 
-for m in (routes_users, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis):
+for m in (routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis):
     api.include_router(m.router)
 app.include_router(api)
 
@@ -43,6 +44,12 @@ app.add_middleware(
 @app.on_event("startup")
 async def startup():
     await seed()
+    from datetime import datetime as _dt, timezone as _tz, timedelta as _td
+    agora = _dt.now(_tz.utc)
+    await db.webauthn_challenges.delete_many({"expires_at": {"$lt": agora.isoformat()}})
+    await db.sessions.delete_many({"$or": [{"expires_at": {"$lt": agora.isoformat()}}, {"revoked": True, "revoked_at": {"$lt": (agora - _td(days=30)).isoformat()}}]})
+    await db.sessions.create_index("refresh_hash")
+    await db.webauthn_credentials.create_index("credential_id", unique=True)
     perm = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
     if perm and perm.get("roles"):
         for r in ("ADMIN", "GERENTE"):

@@ -1,0 +1,37 @@
+{
+  "summary": "Iteration 6 (Rodada: ajustes). Backend: new pytest suite tests/test_iter6_ajustes_calc_datas_composicao.py, 14/14 pass. It covers the Unique 7-step calc for Case1 and Case2 (all expected values match exactly), dia de vencimento validation and placement (Unique dia 7 error; Botânico 31/12/2026 + dia 18 gives 31/12/2026, 18/01/2027, 18/02/2027; without a dia the next allowed day >= pv.day is used, else the first allowed day; pv before data_base gives an error; Reserva do Vale accepts any day and day 31 falls on 28/02), composicoes for Botânico/Unique/Reserva (names, items, subtotal+subtotal=total), /api/calc on real Unique/Botânico/Vista lots, the invalid-day API error, and the orçamento PDF ('Composição dos pagamentos' present, no corretor/gerente/divisão). Lot mirror counts are intact (Unique 130, Botânico 70, Mirante 3, Vista 61). Regression run of the older suites: 76 passed, 5 failed. All 5 failures come from e-mail delivery (envios ok=False, provider rate limit, already known) and the KeyErrors that follow from it. Frontend: found and fixed a CRITICAL bug. Orcamento.jsx used <DateField> without importing it, so the page would throw ReferenceError as soon as a lote was picked (webpack still compiled). After the fix, these work: param-primeiro-venc typing (dd/mm/aaaa mask) and the calendar (past days disabled); param-dia-venc (Botânico 05/10/18/24, Unique 05/06/09/25, Vista 01-31); the composicao card (loteadora/imobiliaria/total; Unique = URBA vs Comissão; Vista = proprietária vs IDEAL+LUH; internal division shown only on the imobiliária side); the reset logic (Botânico parc_loteadora 3→1 on the atalho-entrada-6 click; Unique entrada_parcelas 2→0, plano_facil off, prazo 180, result cleared then recalculated, toast 'Condições recalculadas…'; pv/dia kept); typing a past pv shows an error and disables Save; saving an orçamento in the UI works and the result matches Case1. The password eye toggles work on Login, CriarConta, FirstAccess (pw-new/confirm) and Perfil (pw-current/new/confirm). DateField with a calendar works on signup-birth, forgot-birth, tabela-vigencia, user-birth (inside a dialog, clicking a day sets the value, future days disabled) and pessoa/conjuge data_nascimento. No native type=date inputs remain.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "calc.calc_unique memoria", "issue": "The 'Entrada parcelada: acréscimo…' line has no number and sits between step 6 and step 7, so the 7 numbered steps are not consecutive lines (cosmetic)."},
+      {"endpoint": "CORS", "issue": "access-control-allow-origin: * together with allow-credentials: true (pre-existing; auth uses a Bearer token, not cookies)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Orcamento.jsx", "issue": "DateField used but not imported → ReferenceError and the page crashes after a lote is selected. FIXED by the testing agent (added import { DateField } from '@/components/Inputs').", "selector": "[data-testid=param-primeiro-venc]", "priority": "CRITICAL (fixed)"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Birth-date calendars (user-birth, pessoa data_nascimento, signup/forgot birth)", "issues": ["The calendar opens on the current month and has only month arrows (no year/month dropdown). Picking a birth date decades back takes hundreds of clicks. Suggest captionLayout='dropdown-buttons' with fromYear/toYear (react-day-picker 8.10.1), or defaultMonth around 30 years ago when max is set. Typing dd/mm/aaaa works."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter6_ajustes_calc_datas_composicao.py", "/app/test_reports/pytest/pytest_iter6.xml"],
+  "action_items": [
+    "Keep the DateField import fix in Orcamento.jsx and check other pages for components used without an import (CRA lint did not flag it).",
+    "Add a year/month dropdown (captionLayout) to DateInput for birth-date fields.",
+    "Optional: number the 'Entrada parcelada' memória line for Unique or merge it into step 7."
+  ],
+  "critical_code_review_comments": [
+    "Orcamento.jsx: every keystroke in entrada/desconto triggers a full reset and a toast. It works (the toast is deduped by id), but typing '15' resets twice. Consider resetting on blur/debounce.",
+    "Orcamento reset keeps primeiro_vencimento and dia_vencimento (intended), and also resets tipo_pagamento only for its listed keys. Fine.",
+    "calc.dia_venc: an explicit dia that is not allowed returns an error but is still used for the dates. Acceptable, since saving is blocked on erros.",
+    "Unique: Entrada Urba and Comissão are always due 'hoje', whatever the primeiro_vencimento. Confirm with the business that this is intended."
+  ],
+  "updated_files": ["/app/frontend/src/pages/Orcamento.jsx", "/app/backend/tests/test_iter6_ajustes_calc_datas_composicao.py"],
+  "success_rate": {"backend": "100% of new iteration-6 tests (14/14); regression 76/81, 5 failures from the e-mail provider", "frontend": "100% after the import fix"},
+  "seed_data_creation": "Created TEST_I6 Cliente (people id 4c7df668-c8ec-4027-b768-75f48b1cc1a1) and 2 orçamentos (d0fb95ca-1107-4fa2-bdf8-a8d1ae6f8c8a Botânico; 250bfdb8-e1a4-4b2e-8f55-81c67c317a1a Unique #5). There is no delete endpoint, so the main agent's cleanup_test_data.py should remove them. The regression suites also created their usual TEST_ data. No real tables or lots were changed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: export REACT_APP_BACKEND_URL=...; pytest tests/test_iter6_ajustes_calc_datas_composicao.py -n 0. Pure-calc tests use data_base=2026-01-15. The server clock is ~2026-11-06, so API tests derive pv from date.today(). The UI orçamento flow needs waits for option count >1 on the selects. The Imóveis doc validade DateField was only code-reviewed, not exercised in the UI."
+}

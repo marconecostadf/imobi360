@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthShell } from "@/pages/Login";
 import { api, errMsg } from "@/lib/api";
+import { PasswordInput, DateInput } from "@/components/Inputs";
 
 export default function EsqueciSenha() {
   const [email, setEmail] = useState("");
@@ -37,7 +38,7 @@ export default function EsqueciSenha() {
     <AuthShell title="Esqueci a senha" sub="Confirme seu e-mail e data de nascimento para gerar uma senha provisória.">
       <form onSubmit={submit} className="space-y-4">
         <div className="space-y-1.5"><Label>E-mail</Label><Input data-testid="forgot-email-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
-        <div className="space-y-1.5"><Label>Data de nascimento</Label><Input data-testid="forgot-birth-input" type="date" value={birth} onChange={(e) => setBirth(e.target.value)} required /></div>
+        <div className="space-y-1.5"><Label>Data de nascimento</Label><DateInput testid="forgot-birth-input" value={birth} onChange={setBirth} max={new Date().toISOString().slice(0, 10)} required /></div>
         {error && <p className="text-sm text-red-600" data-testid="forgot-error">{error}</p>}
         <Button data-testid="forgot-submit-btn" className="h-11 w-full rounded-full" disabled={loading}>{loading ? "Verificando…" : "Gerar senha provisória"}</Button>
         <Link to="/login" className="block text-center text-sm text-primary hover:underline" data-testid="forgot-back-link">Voltar ao login</Link>

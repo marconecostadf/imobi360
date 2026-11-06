@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from core import db, now, iso, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of, logger
-from calc import calcular, brl, pct, fmt_d, parse_date
+from calc import calcular, composicao, brl, pct, fmt_d, parse_date
 from routes_loteamentos import get_lot
 
 router = APIRouter()
@@ -35,7 +35,7 @@ async def _lot_and_rules(lid, lote_id):
 @router.post("/calc")
 async def calc(body: CalcIn, user=Depends(require("orcamento.criar"))):
     l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id)
-    return calcular(l["motor"], lot, l["regras"], body.params)
+    return calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], body.params)
 
 
 class Cenario(BaseModel):
@@ -73,7 +73,7 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
     for c in body.cenarios:
         params = dict(c.params)
         params.setdefault("cliente_nascimento", cli.get("data_nascimento"))
-        res = calcular(l["motor"], lot, l["regras"], params)
+        res = calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], params)
         if res["erros"]:
             raise HTTPException(400, f"{c.nome or 'Cenário'}: " + " ".join(res["erros"]))
         pend = pend or (res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE"))
@@ -164,6 +164,14 @@ def _orc_pdf(o, company):
             mark = " ★" if p["id"] == c.get("plano_id") else ""
             rows.append([p["nome"] + mark, " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({s['descricao']})" for s in p["series"]), brl(p["total"])])
         t = Table(rows, colWidths=[130, 310, 80]); t.setStyle(ts); el += [t, Spacer(1, 6)]
+        comp = (r.get("composicoes") or {}).get(c.get("plano_id")) or composicao(r, {}, c.get("plano_id"))
+        rows = [["Composição dos pagamentos", "Parcelas", "1º venc.", "Total"]]
+        for lado in ("loteadora", "imobiliaria"):
+            b = comp[lado]
+            rows.append([b["nome"].upper(), "", "", brl(b["subtotal"])])
+            rows += [[f"   {x['descricao']}", f"{x['qtd']} × {brl(x['valor'])}", x["vencimento"], brl(x["total"])] for x in b["itens"]]
+        rows.append(["TOTAL GERAL", "", "", brl(comp["total"])])
+        t = Table(rows, colWidths=[200, 130, 80, 110]); t.setStyle(ts); el += [t, Spacer(1, 6)]
         el.append(Paragraph("<b>Memória de cálculo</b>", small))
         for m in r["memoria"]:
             el.append(Paragraph(m, small))

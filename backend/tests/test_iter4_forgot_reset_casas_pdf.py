@@ -249,6 +249,8 @@ class TestFPdfImport:
         assert requests.get(f"{API}/tabelas/{t['id']}", headers=admin).status_code == 404
         print(fn, len(t["items"]), "diverg:", t["diff"]["divergencias"][:5], len(t["diff"]["divergencias"]), "cri:", bool(t.get("cri")))
         assert len(t["items"]) == count
+        com_desc = {f'{i["quadra"]}|{i["lote"]}' for i in t["items"] if i.get("desconto_tabela")}
+        # Unique: regra do usuário (entrada Urba sobre o valor de tabela) diverge só nos lotes com desconto impresso
         assert t["diff"]["divergencias"] == [], t["diff"]["divergencias"][:5]
 
 

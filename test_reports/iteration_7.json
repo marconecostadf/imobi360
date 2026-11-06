@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 7 (access adjustments: Manter conectado, refresh sessions, revocation, WebAuthn biometrics, Unique printed table). Backend: the new suite tests/test_iter7_sessoes_biometria_unique.py passes 18/18. It covers: login returns token, refresh_token and persistent, with a 30-min access token carrying a sid; persistent sessions expire after the configured days and non-persistent after 12h (checked in the DB); refresh rotates and the old refresh token gets 401; logout revokes both the access and refresh tokens; GET/PUT /settings/sessao validates 1-365, a non-admin gets 403, a new value is applied to new sessions, and the original 30 was restored; deactivation, reset-senha, reset-access, temp-password use and encerrar-acessos each make the existing access and refresh tokens return 401; encerrar-acessos removes biometrics (dispositivos shows 0 biometrics and 0 active sessions), and a non-admin gets 403; the WebAuthn options use the Origin hostname as rpId, platform attachment and UV required; an unknown credential gets 401; a missing Origin gets 400. Unique: all 130 lots of the published table match the printed ato, pf_24 and plano_facil values (pure calc using the real lots and rules), and /api/calc for 01/14 gives ato 15999.20, 24×1299 and 156×1824.41. Iteration-6 mandatory cases still pass. Regression of all older suites: 136 passed, 5 failed. All 5 failures come from the known e-mail provider rate limit (envios ok=False) and the KeyErrors that follow from it, same as iteration 6. Frontend: login-manter-checkbox is unchecked at 1920px and checked at 390px. Unchecked stores tokens in sessionStorage; checked stores them in localStorage with cv_persist=1. Silent refresh works: a corrupted access token is refreshed and the user stays on /configuracoes. logout-btn clears all tokens and keeps cv_bio. With the CDP virtual authenticator: after password login oferta-bio-dialog appears; 'Ativar' registers the credential (cv_bio set, 1 virtual credential); 'Agora não' sets cv_bio_no_<uid>. Meu perfil biometria-card toggle on/off and biometria-remove work against the backend. After logout, login-bio-btn ('Entrar com biometria · TEST_I7') logs in through biometrics with a persistent session. With UV failing, 3 attempts show 'Biometria não confirmada 3 vezes. Entre com e-mail e senha.' and the button is hidden. Configurações > Geral sessao-dias-input/sessao-save-btn: 400 shows the error toast and saving 30 shows 'Prazo salvo'. In Usuários, user-encerrar-btn (with a confirm) shows 'Sessões encerradas · 1 biometria(s) removida(s)'.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/change-password, POST /api/auth/first-access", "issue": "A user's own password change and the first-access link set a new password without calling revoke_sessions. Other devices and persistent refresh tokens stay valid for up to 30 days. Admin and manager resets do revoke correctly."},
+      {"endpoint": "POST /api/auth/refresh", "issue": "When an old (rotated) refresh token is reused, it gets 401 but the session is not revoked. There is no detection of refresh-token reuse or theft. Best practice is to revoke the session when a rotated token is presented."},
+      {"endpoint": "POST /api/users/{id}/encerrar-acessos", "issue": "There is no guard against uid == current admin. The button also shows when an admin edits their own account, so an admin can end their own sessions."},
+      {"endpoint": "webauthn_challenges / sessions collections", "issue": "There is no TTL index or cleanup. /auth/webauthn/login/options is unauthenticated and inserts a document on every call (DB growth / DoS vector). Expired or revoked sessions also pile up."},
+      {"endpoint": "CORS", "issue": "Pre-existing: allow-origin * together with credentials. Auth uses a Bearer token in localStorage/sessionStorage, not httpOnly cookies."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Login.jsx bioFails", "issue": "The limit of 3 biometric failures lives only in component state, so a page reload restores login-bio-btn. This is UX only; the backend still requires a valid assertion.", "selector": "[data-testid=login-bio-btn]", "priority": "LOW"},
+      {"component": "Biometria.jsx BiometriaCard", "issue": "Seen once and not reproduced on retest: after rapid toggle on/off/on followed by remove, the list still showed 1 device and the toggle was checked, although the backend had 0. Likely a race between overlapping load() calls with no stale-response guard. remove() also has no try/catch or error toast.", "selector": "[data-testid^=biometria-remove-]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Meu perfil biometria device name", "issues": ["On Linux the device name is 'Dispositivo · Chrome' because Linux is not mapped in deviceName(). Minor."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter7_sessoes_biometria_unique.py", "/app/backend/tests/ui_setup_iter7.py", "/app/test_reports/pytest/pytest_iter7.xml"],
+  "action_items": [
+    "Optional: call revoke_sessions (except the current sid) in change-password and first-access.",
+    "Optional: revoke the session on refresh-token reuse.",
+    "Optional: add TTL indexes on webauthn_challenges.expires_at and sessions (store a datetime), or clean them up periodically.",
+    "Optional: hide user-encerrar-btn and block encerrar-acessos for the logged-in admin's own account.",
+    "Optional: persist the bioFails count (sessionStorage) and add try/catch to BiometriaCard.remove."
+  ],
+  "critical_code_review_comments": [
+    "core.get_current_user checks only that sid is not revoked and does not check sessions.expires_at. This is acceptable because access tokens live 30 minutes and refresh checks expiry.",
+    "session.getToken falls back to localStorage cv_token even when the session is non-persistent. It is harmless because saveSession clears both stores first.",
+    "routes_auth imports secrets inside a function, and core imports hashlib and secrets inside functions. Cosmetic.",
+    "Playbook: bcrypt $2b$ is OK. Lockout after 5 failures exists (429). There are no httpOnly cookies, by design: Bearer token. seed creates the admin only if missing (pre-existing, verified in earlier iterations)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter7_sessoes_biometria_unique.py", "/app/backend/tests/ui_setup_iter7.py"],
+  "success_rate": {"backend": "100% of new tests (18/18); regression 136/141, 5 failures from the known e-mail rate limit", "frontend": "100% of the requested flows"},
+  "seed_data_creation": "TEST_I7 users (CORRETOR): sess, deact (now inactive), reset, racc, tmp, enc, plus UI user test_i7_ui_db6b14@x.com (id 1dbb6721-543b-4216-ba46-3173490f8575). The regression suites created their usual TEST_ data. The session days setting was restored to 30. The admin account was not deactivated or encerrar'd. No real tables or lots were changed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: export REACT_APP_BACKEND_URL=...; pytest tests/test_iter7_sessoes_biometria_unique.py -n 0. The tests read Mongo directly to check sessions.expires_at and to plant a temp_password_hash, which avoids the e-mail rate limit. For WebAuthn UI tests, use the CDP session: WebAuthn.enable, then addVirtualAuthenticator (ctap2/internal/resident/UV), then page.reload(). Use WebAuthn.setUserVerified false to simulate failures. window.confirm needs page.on('dialog') with import asyncio."
+}

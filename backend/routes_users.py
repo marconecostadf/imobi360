@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from core import (db, now, iso, new_id, hash_password, verify_password, create_token, get_current_user, require,
                   valid_cpf, only_digits, audit, notify, send_email, email_template, store_file, role_perms,
-                  visible_owner_ids, ROLES)
+                  visible_owner_ids, ROLES, revoke_sessions, issue_session)
 
 router = APIRouter()
 
@@ -20,6 +20,7 @@ USER_PUBLIC = {"_id": 0, "password_hash": 0}
 class LoginIn(BaseModel):
     email: str
     password: str
+    manter: Optional[bool] = False
 
 
 class ChangePwIn(BaseModel):
@@ -67,6 +68,7 @@ async def login(body: LoginIn, request: Request):
     if tmp_ok:
         await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": user["temp_password_hash"], "must_change_password": True},
                                                        "$unset": {"temp_password_hash": "", "temp_expires": ""}})
+        await revoke_sessions(user["id"], "senha_provisoria_usada")
         user["must_change_password"] = True
     elif not user or not verify_password(body.password, user.get("password_hash", "")):
         cnt = (att or {}).get("count", 0) + 1
@@ -77,10 +79,7 @@ async def login(body: LoginIn, request: Request):
             raise HTTPException(403, "Seu cadastro está aguardando aprovação do gerente master.")
         raise HTTPException(403, "Usuário inativo. Procure o administrador.")
     await db.login_attempts.delete_one({"identifier": ident})
-    user.pop("password_hash", None)
-    user.pop("temp_password_hash", None)
-    user["permissions"] = await role_perms(user["role"])
-    return {"token": create_token(user["id"], email), "user": user}
+    return await issue_session(user, bool(body.manter), request)
 
 
 @router.get("/auth/me")
@@ -89,7 +88,7 @@ async def me(user=Depends(get_current_user)):
 
 
 @router.post("/auth/change-password")
-async def change_password(body: ChangePwIn, user=Depends(get_current_user)):
+async def change_password(body: ChangePwIn, request: Request, user=Depends(get_current_user)):
     full = await db.users.find_one({"id": user["id"]})
     if not user.get("must_change_password") and not verify_password(body.current_password or "", full["password_hash"]):
         raise HTTPException(400, "Senha atual incorreta")
@@ -99,6 +98,8 @@ async def change_password(body: ChangePwIn, user=Depends(get_current_user)):
     if verify_password(body.new_password, full["password_hash"]):
         raise HTTPException(400, "A nova senha deve ser diferente da atual")
     await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_password(body.new_password), "must_change_password": False}})
+    sid = getattr(request.state, "sid", None)
+    await db.sessions.update_many({"user_id": user["id"], "revoked": False, "id": {"$ne": sid}}, {"$set": {"revoked": True, "revoked_at": iso(), "motivo": "senha_alterada"}})
     return {"ok": True}
 
 
@@ -110,12 +111,14 @@ async def first_access(body: FirstAccessIn):
     _check_pw(body.new_password)
     await db.users.update_one({"id": t["user_id"]}, {"$set": {"password_hash": hash_password(body.new_password), "must_change_password": False}})
     await db.password_tokens.update_one({"token": body.token}, {"$set": {"used": True}})
+    await revoke_sessions(t["user_id"], "senha_definida")
     return {"ok": True}
 
 
 async def _issue_access(user_id, email, name):
     temp = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(6)) + "@" + str(secrets.randbelow(90) + 10)
     await db.users.update_one({"id": user_id}, {"$set": {"password_hash": hash_password(temp), "must_change_password": True}})
+    await revoke_sessions(user_id, "senha_redefinida")
     token = secrets.token_urlsafe(32)
     await db.password_tokens.insert_one({"token": token, "user_id": user_id, "used": False, "expires_at": iso(now() + timedelta(hours=72))})
     url = f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/primeiro-acesso?token={token}"
@@ -176,6 +179,8 @@ async def update_user(uid: str, body: UserIn, user=Depends(require("usuarios.ger
         raise HTTPException(404, "Usuário não encontrado")
     d = await _validate_user(body, uid)
     await db.users.update_one({"id": uid}, {"$set": d})
+    if not d["active"]:
+        await revoke_sessions(uid, "usuario_desativado")
     await audit(user, "usuario.atualizado", "user", uid, {"active": d["active"], "role": d["role"]})
     return {"ok": True}
 
@@ -184,6 +189,7 @@ async def _issue_temp(user_id):
     temp = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(6)) + "@" + str(secrets.randbelow(90) + 10)
     await db.users.update_one({"id": user_id}, {"$set": {"password_hash": hash_password(temp), "must_change_password": True}})
     await db.password_tokens.update_many({"user_id": user_id, "used": False}, {"$set": {"used": True}})
+    await revoke_sessions(user_id, "senha_redefinida")
     return temp
 
 

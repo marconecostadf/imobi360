@@ -6,6 +6,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/Auth";
 import { errMsg } from "@/lib/api";
+import { PasswordInput, DateInput } from "@/components/Inputs";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Fingerprint } from "lucide-react";
+import { bioInfo, setBioInfo } from "@/lib/session";
 
 const BG = "https://static.prod-images.emergentagent.com/jobs/c0ed8e16-edb0-4c57-bc3e-069d385d79f3/images/3861a63aa9bc93630376edf50a599794cc5e6f4b647e926122e6e29cb66bf40e.jpeg";
 
@@ -38,20 +42,24 @@ export const AuthShell = ({ children, title, sub }) => (
 );
 
 export default function Login() {
-  const { login, user } = useAuth();
+  const { login, loginBio, user } = useAuth();
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const [email, setEmail] = useState(sp.get("email") || "");
   const [password, setPassword] = useState("");
+  const [manter, setManter] = useState(() => window.matchMedia?.("(pointer: coarse)").matches || window.innerWidth < 768);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [bioFails, setBioFails] = useState(() => Number(sessionStorage.getItem("cv_bio_fails") || 0));
+  const bio = bioInfo();
+  const bioOk = !!bio && !!window.PublicKeyCredential && bioFails < 3;
   if (user) return <Navigate to="/" replace />;
   const submit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError("");
     try {
-      await login(email, password);
+      await login(email, password, manter);
       toast.dismiss();
       nav("/");
     } catch (err) {
@@ -61,8 +69,28 @@ export default function Login() {
       setLoading(false);
     }
   };
+  const entrarBio = async () => {
+    setError("");
+    try {
+      await loginBio(true);
+      sessionStorage.removeItem("cv_bio_fails");
+      nav("/");
+    } catch (err) {
+      const n = bioFails + 1;
+      setBioFails(n);
+      sessionStorage.setItem("cv_bio_fails", String(n));
+      if (err?.response?.status === 401 && /não reconhecida/.test(errMsg(err))) setBioInfo(null);
+      setError(n >= 3 ? "Biometria não confirmada 3 vezes. Entre com e-mail e senha." : err?.name === "NotAllowedError" ? "Biometria cancelada ou não confirmada. Tente de novo." : errMsg(err));
+    }
+  };
   return (
     <AuthShell title="Acesso ao sistema" sub="Entre com seu e-mail e senha.">
+      {bioOk && (
+        <div className="mb-5 space-y-3">
+          <Button type="button" onClick={entrarBio} className="h-12 w-full rounded-full" data-testid="login-bio-btn"><Fingerprint className="mr-2 h-5 w-5" />Entrar com biometria{bio.name ? ` · ${bio.name.split(" ")[0]}` : ""}</Button>
+          <p className="text-center text-xs text-muted-foreground">ou use e-mail e senha</p>
+        </div>
+      )}
       <form onSubmit={submit} className="space-y-4">
         <div className="space-y-1.5">
           <Label>E-mail</Label>
@@ -70,8 +98,11 @@ export default function Login() {
         </div>
         <div className="space-y-1.5">
           <Label>Senha</Label>
-          <Input data-testid="login-password-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+          <PasswordInput testid="login-password-input" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
         </div>
+        <label className="flex cursor-pointer items-center gap-2 text-sm" data-testid="login-manter-label">
+          <Checkbox checked={manter} onCheckedChange={(v) => setManter(!!v)} data-testid="login-manter-checkbox" />Manter conectado neste dispositivo
+        </label>
         {error && <p className="text-sm text-red-600" data-testid="login-error">{error}</p>}
         <Button data-testid="login-submit-button" className="h-11 w-full rounded-full" disabled={loading}>{loading ? "Entrando…" : "Entrar"}</Button>
         <Link to="/esqueci-senha" className="block text-center text-sm text-primary hover:underline" data-testid="login-forgot-link">Esqueci a senha</Link>

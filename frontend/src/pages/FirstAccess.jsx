@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, errMsg } from "@/lib/api";
 import { AuthShell } from "@/pages/Login";
+import { PasswordInput, DateInput } from "@/components/Inputs";
 
 export function PasswordForm({ onSubmit, askCurrent, currentLabel = "Senha atual" }) {
   const [cur, setCur] = useState("");
@@ -27,10 +28,10 @@ export function PasswordForm({ onSubmit, askCurrent, currentLabel = "Senha atual
   return (
     <form onSubmit={submit} className="space-y-4">
       {askCurrent && (
-        <div className="space-y-1.5"><Label>{currentLabel}</Label><Input type="password" data-testid="pw-current-input" value={cur} onChange={(e) => setCur(e.target.value)} required /></div>
+        <div className="space-y-1.5"><Label>{currentLabel}</Label><PasswordInput testid="pw-current-input" value={cur} onChange={(e) => setCur(e.target.value)} required /></div>
       )}
-      <div className="space-y-1.5"><Label>Nova senha</Label><Input type="password" data-testid="pw-new-input" value={p1} onChange={(e) => setP1(e.target.value)} required /></div>
-      <div className="space-y-1.5"><Label>Confirmar nova senha</Label><Input type="password" data-testid="pw-confirm-input" value={p2} onChange={(e) => setP2(e.target.value)} required /></div>
+      <div className="space-y-1.5"><Label>Nova senha</Label><PasswordInput testid="pw-new-input" value={p1} onChange={(e) => setP1(e.target.value)} required /></div>
+      <div className="space-y-1.5"><Label>Confirmar nova senha</Label><PasswordInput testid="pw-confirm-input" value={p2} onChange={(e) => setP2(e.target.value)} required /></div>
       <p className="text-xs text-muted-foreground">Mínimo 8 caracteres, com letras e números.</p>
       <Button className="h-11 w-full rounded-full" disabled={busy} data-testid="pw-submit-btn">{busy ? "Salvando…" : "Salvar senha"}</Button>
     </form>

@@ -89,7 +89,22 @@ function Geral() {
         <p className="text-xs text-muted-foreground">Uma região por linha.</p>
         <Button onClick={() => saveR({ items: r.items.map((x) => x.trim()).filter(Boolean) })} data-testid="regions-save-btn">Salvar regiões</Button>
       </Card>
+      <SessaoCfg />
     </div>
+  );
+}
+
+function SessaoCfg() {
+  const [d, setD] = useState(null);
+  useEffect(() => { api.get("/settings/sessao").then((r) => setD(r.data.dias)); }, []);
+  if (d == null) return null;
+  return (
+    <Card className="space-y-4">
+      <h3 className="font-display font-semibold">Sessão e acesso</h3>
+      <TextField label="Prazo máximo do 'Manter conectado' (dias)" type="number" value={d} onChange={(v) => setD(v)} testid="sessao-dias-input" />
+      <p className="text-xs text-muted-foreground">Depois desse prazo o usuário precisa entrar de novo com senha ou biometria. Sem "manter conectado", a sessão acaba ao fechar o navegador.</p>
+      <Button onClick={async () => { try { await api.put("/settings/sessao", { dias: Number(d) }); toast.success("Prazo salvo"); } catch (e) { toast.error(errMsg(e)); } }} data-testid="sessao-save-btn">Salvar</Button>
+    </Card>
   );
 }
 

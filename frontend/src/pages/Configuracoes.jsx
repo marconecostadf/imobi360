@@ -179,6 +179,41 @@ function Mensagens() {
   );
 }
 
+function LeadsCfg() {
+  const [c, setC] = useState(null);
+  const [prods, setProds] = useState([]);
+  const [rols, setRols] = useState([]);
+  useEffect(() => { api.get("/config/leads").then((r) => setC(r.data)); api.get("/produtos").then((r) => setProds(r.data)); api.get("/roletas").then((r) => setRols(r.data)).catch(() => {}); }, []);
+  if (!c) return null;
+  const s = (k) => (v) => setC({ ...c, [k]: v });
+  const h = (k) => (v) => setC({ ...c, horario: { ...c.horario, [k]: v } });
+  const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+  const save = async () => { try { await api.put("/config/leads", c); toast.success("Configurações de leads salvas"); } catch (e) { toast.error(errMsg(e)); } };
+  return (
+    <Card className="max-w-3xl space-y-5" data-testid="leads-config">
+      <div className="flex items-center gap-2"><Switch checked={c.ia_whatsapp_ativo} onCheckedChange={s("ia_whatsapp_ativo")} data-testid="cfg-ia-whatsapp" /><span className="text-sm">Criar lead a partir do WhatsApp com IA</span></div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <TextField label="Timer padrão (minutos)" type="number" value={c.timer_min_padrao} onChange={(v) => s("timer_min_padrao")(Number(v))} testid="cfg-timer-padrao" />
+        <TextField label="Aviso quando faltar (%)" type="number" value={c.aviso_pct} onChange={(v) => s("aviso_pct")(Number(v))} testid="cfg-aviso-pct" />
+        <div><p className="mb-1 text-xs font-semibold">Contagem</p><select className="h-9 w-full rounded-md border px-2 text-sm" value={c.timer_modo} onChange={(e) => s("timer_modo")(e.target.value)} data-testid="cfg-timer-modo">
+          <option value="corrido">Tempo corrido</option><option value="horario">Só no horário de atendimento</option></select></div>
+      </div>
+      {c.timer_modo === "horario" && <div className="space-y-2"><p className="text-xs font-semibold">Horário de atendimento (leads da roleta usam o horário da roleta)</p>
+        <div className="flex flex-wrap items-center gap-3">{DIAS.map((d, i) => <label key={d} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={c.horario.dias.includes(i)} onChange={() => h("dias")(c.horario.dias.includes(i) ? c.horario.dias.filter((x) => x !== i) : [...c.horario.dias, i])} />{d}</label>)}
+          <input type="time" className="h-8 rounded border px-2" value={c.horario.hora_ini} onChange={(e) => h("hora_ini")(e.target.value)} /> às <input type="time" className="h-8 rounded border px-2" value={c.horario.hora_fim} onChange={(e) => h("hora_fim")(e.target.value)} /></div></div>}
+      <div><p className="mb-1 text-xs font-semibold">Timer por produto (min, vazio = padrão)</p><div className="grid gap-2 sm:grid-cols-2">{prods.map((p) => (
+        <label key={p.id} className="flex items-center justify-between gap-2 text-sm">{p.nome}<input type="number" className="h-8 w-24 rounded border px-2" value={c.timer_por_produto[p.id] ?? ""} onChange={(e) => s("timer_por_produto")({ ...c.timer_por_produto, [p.id]: e.target.value })} data-testid={`cfg-timer-produto-${p.id}`} /></label>))}</div></div>
+      {rols.length > 0 && <div><p className="mb-1 text-xs font-semibold">Timer por roleta (min, tem prioridade)</p><div className="grid gap-2 sm:grid-cols-2">{rols.map((r) => (
+        <label key={r.id} className="flex items-center justify-between gap-2 text-sm">{r.nome}<input type="number" className="h-8 w-24 rounded border px-2" value={c.timer_por_roleta[r.id] ?? ""} onChange={(e) => s("timer_por_roleta")({ ...c.timer_por_roleta, [r.id]: e.target.value })} data-testid={`cfg-timer-roleta-${r.id}`} /></label>))}</div></div>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextField label="Orçamento: novo push de reabertura após (h)" type="number" value={c.orc_reabertura_h} onChange={(v) => s("orc_reabertura_h")(Number(v))} testid="cfg-orc-reabertura" />
+        <TextField label="Orçamento: alerta se não aberto em (h)" type="number" value={c.orc_nao_aberto_h} onChange={(v) => s("orc_nao_aberto_h")(Number(v))} testid="cfg-orc-nao-aberto" />
+      </div>
+      <Button onClick={save} data-testid="cfg-leads-save">Salvar</Button>
+    </Card>
+  );
+}
+
 export default function Configuracoes() {
   return (
     <div data-testid="config-page">
@@ -191,7 +226,9 @@ export default function Configuracoes() {
           <TabsTrigger value="ia" data-testid="tab-ia">IA</TabsTrigger>
           <TabsTrigger value="estrutura" data-testid="tab-estrutura">Estrutura da equipe</TabsTrigger>
           <TabsTrigger value="mensagens" data-testid="tab-mensagens">Mensagens WhatsApp</TabsTrigger>
+          <TabsTrigger value="leads" data-testid="tab-leads-cfg">Leads e timer</TabsTrigger>
         </TabsList>
+        <TabsContent value="leads"><LeadsCfg /></TabsContent>
         <TabsContent value="estrutura"><Estrutura /></TabsContent>
         <TabsContent value="mensagens"><Mensagens /></TabsContent>
         <TabsContent value="empresa"><Empresa /></TabsContent>

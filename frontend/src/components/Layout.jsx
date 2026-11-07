@@ -62,11 +62,15 @@ function Bellbox() {
         <div className="max-h-96 overflow-auto">
           {data.items.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">Nenhuma notificação.</p>}
           {data.items.map((n) => (
-            <button key={n.id} onClick={() => n.link && nav(n.link)} className={`block w-full border-b px-4 py-3 text-left hover:bg-secondary/60 ${n.read ? "" : "bg-emerald-50/70"}`} data-testid={`notif-item-${n.id}`}>
+            <div key={n.id} role="button" onClick={() => n.link && nav(n.link)} className={`block w-full cursor-pointer border-b px-4 py-3 text-left hover:bg-secondary/60 ${n.read ? "" : "bg-emerald-50/70"}`} data-testid={`notif-item-${n.id}`}>
               <p className="text-sm font-semibold">{n.title}</p>
               <p className="text-xs text-muted-foreground">{n.message}</p>
+              {n.telefone && <div className="mt-1.5 flex gap-2" onClick={(e) => e.stopPropagation()}>
+                <a href={`tel:+${n.telefone}`} className="rounded-full border px-2 py-0.5 text-[11px] font-semibold" data-testid={`notif-ligar-${n.id}`}>Ligar</a>
+                <a href={`https://wa.me/${n.telefone}`} target="_blank" rel="noreferrer" className="rounded-full bg-[#1fa855] px-2 py-0.5 text-[11px] font-semibold text-white" data-testid={`notif-whats-${n.id}`}>WhatsApp</a>
+              </div>}
               <p className="mt-1 text-[10px] text-muted-foreground">{fmtDateTime(n.created_at)}</p>
-            </button>
+            </div>
           ))}
         </div>
       </PopoverContent>

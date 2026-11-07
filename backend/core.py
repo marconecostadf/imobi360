@@ -58,6 +58,7 @@ PERMISSIONS = {
     "agenda.ver": "Agenda (próprios agendamentos)",
     "agenda.equipe": "Agenda e indicadores da equipe",
     "equipe.editar": "Editar cadastro dos corretores da equipe",
+    "leads.whatsapp": "Criar lead a partir do WhatsApp (IA)",
     "roleta.gerenciar": "Montar e gerenciar roletas de leads",
     "orcamento.solicitar": "Solicitar orçamento ao SDR",
     "solicitacoes.atender": "Atender solicitações de orçamento",
@@ -70,9 +71,9 @@ ALL = list(PERMISSIONS.keys())
 DEFAULT_ROLE_PERMS = {
     "ADMIN": ALL,
     "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar")],
-    "SUPERVISOR": ["orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
-    "CORRETOR": ["orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
-    "SDR": ["roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver"],
+    "SUPERVISOR": ["leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
+    "CORRETOR": ["leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
+    "SDR": ["leads.whatsapp", "roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver"],
 }
 
 
@@ -246,7 +247,7 @@ async def audit(user, action, entity, entity_id, details=None):
     })
 
 
-async def notify(event, title, message, actor_id=None, extra_users=None, link=None, admins=True):
+async def notify(event, title, message, actor_id=None, extra_users=None, link=None, admins=True, telefone=None):
     targets = set(extra_users or [])
     if admins:
         adm = await db.users.find({"role": "ADMIN", "active": True}, {"_id": 0, "id": 1}).to_list(100)
@@ -260,7 +261,7 @@ async def notify(event, title, message, actor_id=None, extra_users=None, link=No
     await db.activities.insert_one({"id": feed_id, "event": event, "title": title, "message": message,
                                     "actor_id": actor_id, "link": link, "created_at": created})
     docs = [{"id": new_id(), "user_id": t, "event": event, "title": title, "message": message,
-             "link": link, "read": False, "created_at": created} for t in targets]
+             "link": link, "read": False, "created_at": created, **({"telefone": telefone} if telefone else {})} for t in targets]
     if docs:
         await db.notifications.insert_many(docs)
         asyncio.create_task(send_push(list(targets), title, message, link))
@@ -466,13 +467,13 @@ async def ai_settings():
     return key, model
 
 
-async def ai_extract_json(instruction, text=None, image_b64=None, pdf_b64=None):
+async def ai_extract_json(instruction, text=None, image_b64=None, pdf_b64=None, images=None):
     import json
     from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent, FileContent
     key, model = await ai_settings()
     chat = LlmChat(api_key=key, session_id=new_id(),
                    system_message="Você extrai dados de documentos brasileiros. Responda SOMENTE com JSON válido, sem comentários nem markdown.").with_model("anthropic", model)
-    files = []
+    files = [ImageContent(image_base64=b) for b in (images or [])]
     if image_b64:
         files.append(ImageContent(image_base64=image_b64))
     if pdf_b64:

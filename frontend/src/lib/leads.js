@@ -5,6 +5,7 @@ export const LEAD_STATUS = {
   agendado: { label: "Agendado", cls: "bg-blue-50 border-blue-400 text-blue-900" },
   convertido: { label: "Convertido em cliente", cls: "bg-emerald-50 border-emerald-400 text-emerald-900" },
   perdido: { label: "Perdido", cls: "bg-stone-100 border-stone-300 text-stone-600" },
+  vencido: { label: "Vencido", cls: "bg-red-50 border-red-500 text-red-900" },
 };
 export const AG_STATUS = {
   agendado: { label: "Agendado", cls: "bg-blue-100 border-blue-500 text-blue-900", dot: "#3b82f6" },

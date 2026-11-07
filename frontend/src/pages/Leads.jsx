@@ -8,12 +8,43 @@ import { PageHead, Card, Empty, NativeSelect, TextField, Field } from "@/compone
 import { DateInput } from "@/components/Inputs";
 import { useProdutos } from "@/components/CadastroCorretor";
 import LeadDetail from "@/components/LeadDetail";
+import LeadTimer from "@/components/LeadTimer";
+import LeadWhatsApp from "@/components/LeadWhatsApp";
+
+function IAButton({ onDone }) {
+  const { can } = useAuth();
+  const [open, setOpen] = useState(false);
+  if (!can("leads.whatsapp")) return null;
+  return (
+    <>
+      <Button variant="outline" className="rounded-full border-amber-400" onClick={() => setOpen(true)} data-testid="lead-whatsapp-btn-open"><Sparkles className="mr-1 h-4 w-4 text-amber-500" />Criar lead a partir do WhatsApp</Button>
+      <LeadWhatsApp open={open} onClose={(ok) => { setOpen(false); ok && onDone(); }} />
+    </>
+  );
+}
+
+function PainelTimer() {
+  const [rows, setRows] = useState([]);
+  useEffect(() => { api.get("/leads-timer-painel").then((r) => setRows(r.data)).catch(() => {}); }, []);
+  const cols = [["em_andamento", "Timer em andamento"], ["no_prazo", "Atendidos no prazo"], ["atrasados", "Atendidos após vencer"], ["vencidos", "Vencidos"], ["reatribuidos", "Reatribuídos"]];
+  return (
+    <Card className="overflow-x-auto p-0" data-testid="painel-timer">
+      <table className="w-full text-sm">
+        <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr><th className="px-3 py-2">Corretor</th>{cols.map(([, l]) => <th key={l} className="px-3 py-2">{l}</th>)}<th className="px-3 py-2">Tempo médio 1º atendimento</th></tr></thead>
+        <tbody>
+          {rows.map((r) => <tr key={r.corretor_id} className="border-t" data-testid={`painel-timer-${r.corretor_id}`}><td className="px-3 py-2 font-medium">{r.corretor_nome}</td>{cols.map(([k]) => <td key={k} className="px-3 py-2 tabular">{r[k]}</td>)}<td className="px-3 py-2 tabular">{r.tempo_medio_min == null ? "-" : `${r.tempo_medio_min} min`}</td></tr>)}
+          {!rows.length && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">Sem dados ainda.</td></tr>}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
-const statusOpts = Object.entries(LEAD_STATUS).map(([value, s]) => ({ value, label: s.label }));
+const statusOpts = [...Object.entries(LEAD_STATUS).map(([value, s]) => ({ value, label: s.label })), { value: "timer", label: "Com timer em andamento" }];
 
 function NovoLead({ open, onClose, produtos }) {
   const [f, setF] = useState({ nome: "", email: "", telefone: "", produto_id: "", imovel_id: "", origem: "" });
@@ -53,7 +84,8 @@ export function LeadCard({ l, onOpen }) {
       <p className="font-display text-lg font-bold leading-tight">{l.nome}</p>
       <p className="tabular text-sm">{maskPhone(l.telefone)}</p>
       <p className="mt-2 text-xs font-semibold">{l.produto.imovel_nome || l.produto.nome}</p>
-      <div className="mt-2 flex items-center justify-between text-[11px]"><span className="font-bold uppercase">{LEAD_STATUS[l.status].label}</span><span>{fmtDate(l.created_at)}</span></div>
+      <div className="mt-2 flex items-center justify-between text-[11px]"><span className="font-bold uppercase">{LEAD_STATUS[l.status].label}</span><LeadTimer l={l} testid={`lead-timer-${l.id}`} /><span>{fmtDate(l.created_at)}</span></div>
+      {l.ultimo_orc && <p className="mt-1 text-[11px] font-semibold" data-testid={`lead-orc-status-${l.id}`}>Orçamento #{l.ultimo_orc.numero}: {l.ultimo_orc.status === "aberto" ? `aberto ${l.ultimo_orc.qtd}×` : "enviado, não aberto"}</p>}
       {l.alerta_contato && <p className="mt-1 text-[11px] font-bold text-red-700">Novo contato necessário</p>}
     </button>
   );
@@ -89,8 +121,9 @@ function MeusLeads({ onOpen, tick }) {
   return (
     <div data-testid="meus-leads">
       <Ofertas tick={tick} onChange={() => setT2((x) => x + 1)} />
+      <div className="mb-3"><IAButton onDone={() => setT2((x) => x + 1)} /></div>
       <div className="mb-4 flex flex-wrap gap-2">
-        {[["", "Ativos"], ...statusOpts.map((o) => [o.value, o.label])].map(([k, l]) => (
+        {[["", "Ativos"], ...statusOpts.filter((o) => o.value !== "timer").map((o) => [o.value, o.label])].map(([k, l]) => (
           <button key={k} onClick={() => setSt(k)} data-testid={`meus-leads-filtro-${k || "ativos"}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${st === k ? "bg-primary text-white" : "bg-card"}`}>
             {l} · {k ? items.filter((x) => x.status === k).length : items.filter((x) => !["perdido", "convertido"].includes(x.status)).length}
           </button>
@@ -112,13 +145,17 @@ function Consulta({ onOpen, tick, refresh }) {
   const [alvo, setAlvo] = useState("");
   const [crit, setCrit] = useState(null);
   const [novo, setNovo] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const roleta = async () => {
+    try { const { data } = await api.post("/leads/reatribuir-roleta", { lead_ids: sel, motivo }); toast.success(`${data.reatribuidos.length} lead(s) devolvido(s) à roleta`); refresh(); } catch (e) { toast.error(errMsg(e)); }
+  };
   useEffect(() => { api.get("/leads-corretores").then((r) => setCors(r.data)); }, []);
   useEffect(() => { api.get("/leads", { params: Object.fromEntries(Object.entries(f).filter(([, v]) => v)) }).then((r) => { setItems(r.data); setSel([]); }); }, [f, tick]);
   const atribuir = async (confirmar = false) => {
     try {
-      const { data } = await api.post("/leads/atribuir", { lead_ids: sel, corretor_id: alvo, confirmar_excecao: confirmar });
+      const { data } = await api.post("/leads/atribuir", { lead_ids: sel, corretor_id: alvo, confirmar_excecao: confirmar, motivo });
       toast.success(`${data.atribuidos} lead(s) atribuído(s)${data.excecoes ? ` · ${data.excecoes} com exceção de produto` : ""}`);
-      setCrit(null); refresh();
+      setCrit(null); setMotivo(""); refresh();
     } catch (e) {
       const d = e.response?.data?.detail;
       if (e.response?.status === 409 && d?.code === "produto_nao_atendido") setCrit(d.message); else toast.error(errMsg(e));
@@ -137,8 +174,11 @@ function Consulta({ onOpen, tick, refresh }) {
       </Card>
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <Button className="rounded-full" onClick={() => setNovo(true)} data-testid="novo-lead-btn"><Plus className="mr-1 h-4 w-4" />Novo lead</Button>
+        <IAButton onDone={refresh} />
         <div className="ml-auto flex flex-wrap items-end gap-2" data-testid="atribuir-bar">
           <span className="pb-2 text-sm text-muted-foreground" data-testid="leads-selecionados">{sel.length} selecionado(s)</span>
+          <input className="h-9 w-40 rounded-md border px-2 text-sm" placeholder="Motivo (opcional)" value={motivo} onChange={(e) => setMotivo(e.target.value)} data-testid="reatribuir-motivo" />
+          <Button variant="outline" onClick={roleta} disabled={!sel.length} data-testid="reatribuir-roleta-btn">Devolver à roleta</Button>
           <NativeSelect className="w-64" label="" value={alvo} onChange={setAlvo} placeholder="Atribuir a…" options={cors.map((c) => ({ value: c.id, label: `${c.name}${c.produto?.modo === "focado" ? " (focado)" : ""}` }))} testid="atribuir-corretor-select" />
           <Button onClick={() => atribuir(false)} disabled={!sel.length || !alvo} data-testid="atribuir-btn">Atribuir</Button>
         </div>
@@ -148,7 +188,7 @@ function Consulta({ onOpen, tick, refresh }) {
           <table className="w-full text-sm">
             <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground">
               <tr><th className="px-3 py-2"><Checkbox checked={all} onCheckedChange={() => setSel(all ? [] : items.map((l) => l.id))} data-testid="leads-select-all" /></th>
-                {["Nome", "Telefone", "Produto", "Origem", "Entrada", "Status", "Corretor"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr>
+                {["Nome", "Telefone", "Produto", "Origem", "Cadastro", "Status", "Timer", "Corretor"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr>
             </thead>
             <tbody>
               {items.map((l) => (
@@ -160,6 +200,7 @@ function Consulta({ onOpen, tick, refresh }) {
                   <td className="px-3 py-2">{l.origem || "-"}</td>
                   <td className="px-3 py-2 tabular">{fmtDate(l.created_at)}</td>
                   <td className="px-3 py-2"><span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${LEAD_STATUS[l.status].cls}`}>{LEAD_STATUS[l.status].label}</span></td>
+                  <td className="px-3 py-2"><LeadTimer l={l} testid={`lead-row-timer-${l.id}`} /></td>
                   <td className="px-3 py-2">{l.corretor_nome || (l.oferta ? <span className="text-amber-700">aguardando {l.oferta.nome}</span> : l.roleta_fila ? <span className="text-amber-700">fila da roleta</span> : <span className="text-muted-foreground">—</span>)}{l.excecao_produto && <span className="ml-1 text-[10px] text-orange-700" title={`Exceção confirmada por ${l.excecao_produto.por_nome}`}>exceção</span>}</td>
                 </tr>
               ))}
@@ -195,7 +236,8 @@ export default function Leads() {
       <PageHead title={gestor ? "Consulta de leads" : "Meus leads"} sub={gestor ? "Cadastre, filtre e atribua leads aos corretores." : "Leads atribuídos a você. Toque no card para atender."} />
       {gestor && meus ? (
         <Tabs defaultValue="consulta">
-          <TabsList className="mb-4"><TabsTrigger value="consulta" data-testid="tab-consulta">Consulta</TabsTrigger><TabsTrigger value="meus" data-testid="tab-meus-leads">Meus leads</TabsTrigger></TabsList>
+          <TabsList className="mb-4"><TabsTrigger value="consulta" data-testid="tab-consulta">Consulta</TabsTrigger><TabsTrigger value="meus" data-testid="tab-meus-leads">Meus leads</TabsTrigger><TabsTrigger value="indicadores" data-testid="tab-leads-indicadores">Indicadores de atendimento</TabsTrigger></TabsList>
+          <TabsContent value="indicadores"><PainelTimer /></TabsContent>
           <TabsContent value="consulta"><Consulta onOpen={setOpen} tick={tick} refresh={refresh} /></TabsContent>
           <TabsContent value="meus"><MeusLeads onOpen={setOpen} tick={tick} /></TabsContent>
         </Tabs>

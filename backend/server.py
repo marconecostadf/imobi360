@@ -18,6 +18,7 @@ import routes_propostas
 import routes_imoveis
 import routes_leads
 import routes_sdr
+import routes_crm
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 
@@ -30,7 +31,7 @@ async def root():
     return {"app": "Central de Vendas", "ok": True}
 
 
-for m in (routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr):
+for m in (routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm):
     api.include_router(m.router)
 app.include_router(api)
 
@@ -55,7 +56,7 @@ async def startup():
     perm = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
     if perm and perm.get("roles"):
         from core import DEFAULT_ROLE_PERMS
-        novas = ["usuarios.resetar_senha", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "equipe.editar", "roleta.gerenciar", "orcamento.solicitar", "solicitacoes.atender", "comissao.ver"]
+        novas = ["usuarios.resetar_senha", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "equipe.editar", "roleta.gerenciar", "orcamento.solicitar", "solicitacoes.atender", "comissao.ver", "leads.whatsapp"]
         for r, ps in DEFAULT_ROLE_PERMS.items():
             add = [p for p in novas if p in ps and p not in perm["roles"].get(r, []) and p not in perm.get("migrated", [])]
             if add:
@@ -86,6 +87,8 @@ async def startup():
     app.state.job3 = asyncio.create_task(routes_leads.agenda_job())
     await db.agenda.create_index([("corretor_id", 1), ("inicio", 1)])
     await db.leads.create_index([("corretor_id", 1), ("created_at", -1)])
+    await db.orc_links.create_index("token", unique=True)
+    await db.orc_links.create_index("orcamento_id")
 
 
 @app.on_event("shutdown")

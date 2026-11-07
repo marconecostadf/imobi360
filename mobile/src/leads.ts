@@ -10,6 +10,7 @@ export const LEAD_STATUS: Record<string, Tone> = {
   agendado: { label: "Agendado", bg: "#EFF6FF", border: "#60A5FA", text: "#1E3A8A" },
   convertido: { label: "Convertido em cliente", bg: "#ECFDF5", border: "#34D399", text: "#064E3B" },
   perdido: { label: "Perdido", bg: "#F5F5F4", border: "#D6D3D1", text: "#57534E" },
+  vencido: { label: "Vencido", bg: "#FEF2F2", border: "#EF4444", text: "#7F1D1D" },
 };
 export const AG_STATUS: Record<string, Tone> = {
   agendado: { label: "Agendado", bg: "#DBEAFE", border: "#3B82F6", text: "#1E3A8A", dot: "#3B82F6" },

@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Calculator, MessageCircle, FileDown, Clock } from "lucide-react";
-import { api, errMsg, fmtDateTime, maskPhone, openBlob, BASE } from "@/lib/api";
+import { api, errMsg, fmtDateTime, maskPhone, openBlob } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Empty, NativeSelect, Field } from "@/components/Kit";
 import { DateInput } from "@/components/Inputs";
 import { fillMsg, waUrl, getMensagens } from "@/components/WhatsAcesso";
+import { LinksPainel } from "@/components/EnvioOrcamento";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -26,13 +27,13 @@ function Envio({ s, o, reload }) {
     const m = await getMensagens();
     setPara(alvo);
     setTxt(fillMsg(m.orcamento_whatsapp, { NOME_CLIENTE: s.cliente_nome.split(" ")[0], NOME_CORRETOR: s.corretor_nome, QUADRA: o.quadra, LOTE: o.lote, LOTEAMENTO: s.loteamento_nome,
-      LINK_DO_ORCAMENTO: o.public_token ? `${BASE}/api/public/orcamentos/${o.public_token}/pdf` : "{LINK_DO_ORCAMENTO}", TELEFONE_CORRETOR: maskPhone(s.corretor_phone) }));
+      LINK_DO_ORCAMENTO: "{LINK_DO_ORCAMENTO}", TELEFONE_CORRETOR: maskPhone(s.corretor_phone) }));
   };
   const enviar = async () => {
     const numero = para === "cliente" ? s.cliente_telefone : s.corretor_phone;
     try {
       const { data } = await api.post(`/solicitacoes/${s.id}/envio`, { orcamento_id: o.id, para, numero });
-      window.open(waUrl(numero, txt.split("{LINK_DO_ORCAMENTO}").join(`${BASE}/api/public/orcamentos/${data.public_token}/pdf`)), "_blank");
+      window.open(waUrl(numero, txt.split("{LINK_DO_ORCAMENTO}").join(data.url)), "_blank");
       toast.success("WhatsApp aberto — é só clicar em enviar"); setPara(null); reload();
     } catch (e) { toast.error(errMsg(e)); }
   };
@@ -132,6 +133,7 @@ export default function Solicitacoes() {
     <div data-testid="solicitacoes-page">
       <PageHead title="Solicitações de orçamento" sub={atende ? "Pedidos dos corretores: monte o orçamento e envie ao cliente pelo WhatsApp." : "Seus pedidos de orçamento ao SDR."} />
       {atende && <Painel key={tick} />}
+      {atende && <LinksPainel />}
       <Card className="mb-4 grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
         {atende && <NativeSelect label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={cors.map(([value, label]) => ({ value, label }))} placeholder="Todos" testid="sol-filtro-corretor" />}
         <NativeSelect label="Loteamento" value={f.loteamento_id} onChange={(v) => setF({ ...f, loteamento_id: v })} options={lots.map(([value, label]) => ({ value, label }))} placeholder="Todos" testid="sol-filtro-loteamento" />

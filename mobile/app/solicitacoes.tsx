@@ -9,6 +9,7 @@ import { fillMsg, getMensagens, openUrl, waUrl } from "@/src/components/WhatsAce
 import { C, F } from "@/src/theme";
 import { Btn, Card, Chip, Chips, Empty, H, Input, KV, Loading, P, Screen, Sheet, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { LinksPainel } from "@/src/components/EnvioOrcamento";
 
 export const SOL_ST: Record<string, { label: string; bg: string; border: string }> = {
   nova: { label: "Nova", bg: "#FFFBEB", border: "#FBBF24" },
@@ -26,13 +27,13 @@ function Envio({ sol, o, reload }: { sol: any; o: any; reload: () => void }) {
     const m = await getMensagens();
     setPara(alvo);
     setTxt(fillMsg(m.orcamento_whatsapp, { NOME_CLIENTE: sol.cliente_nome.split(" ")[0], NOME_CORRETOR: sol.corretor_nome, QUADRA: o.quadra, LOTE: o.lote, LOTEAMENTO: sol.loteamento_nome,
-      LINK_DO_ORCAMENTO: o.public_token ? pdfUrl(o.public_token) : "{LINK_DO_ORCAMENTO}", TELEFONE_CORRETOR: maskPhone(sol.corretor_phone) }));
+      LINK_DO_ORCAMENTO: "{LINK_DO_ORCAMENTO}", TELEFONE_CORRETOR: maskPhone(sol.corretor_phone) }));
   };
   const enviar = async () => {
     const numero = para === "cliente" ? sol.cliente_telefone : sol.corretor_phone;
     try {
       const d = await api.post(`/solicitacoes/${sol.id}/envio`, { orcamento_id: o.id, para, numero });
-      openUrl(waUrl(numero, txt.split("{LINK_DO_ORCAMENTO}").join(pdfUrl(d.public_token))));
+      openUrl(waUrl(numero, txt.split("{LINK_DO_ORCAMENTO}").join(d.url)));
       toast.success("WhatsApp aberto — é só tocar em enviar"); setPara(null); reload();
     } catch (e) { toast.error(errMsg(e)); }
   };
@@ -118,6 +119,7 @@ export default function Solicitacoes() {
   return (
     <Screen back title="Solicitações de orçamento" sub={atende ? "Quadro do SDR: assuma, monte e envie os orçamentos." : "Seus pedidos de orçamento ao SDR."} onRefresh={load} testID="solicitacoes-page">
       {atende && <Painel />}
+      {atende && <LinksPainel />}
       <Chips>{Object.entries(SOL_ST).map(([k, v]) => <Chip key={k} label={`${v.label} · ${(items || []).filter((x) => x.status === k).length}`} active={col === k} onPress={() => setCol(k)} testID={`sol-col-${k}`} />)}</Chips>
       {!items ? <Loading /> : !shown.length ? <Empty>Nenhuma solicitação aqui.</Empty> : shown.map((x) => {
         const t = SOL_ST[x.status];

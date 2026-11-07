@@ -1,0 +1,48 @@
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { FileDown, Phone, MessageCircle } from "lucide-react";
+import { BASE, maskPhone, fmtDate } from "@/lib/api";
+import { getToken } from "@/lib/session";
+
+export default function PublicOrc() {
+  const { token } = useParams();
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    fetch(`${BASE}/api/public/orc/${token}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((x) => {
+      setD(x);
+      if (!x.vencido) {
+        const t = getToken?.();
+        fetch(`${BASE}/api/public/orc/${token}/aberto`, { method: "POST", headers: t ? { Authorization: `Bearer ${t}` } : {} }).catch(() => {});
+      }
+    }).catch(() => setErr(true));
+  }, [token]);
+  const tel = d?.corretor?.telefone?.replace(/\D/g, "");
+  const Contato = () => d?.corretor && (
+    <div className="mt-6 rounded-2xl border bg-white p-5" data-testid="pub-orc-corretor">
+      <p className="text-xs uppercase tracking-wide text-stone-500">Seu corretor</p>
+      <p className="font-display text-xl font-bold">{d.corretor.nome}</p>
+      {tel && <div className="mt-3 flex gap-2">
+        <a href={`tel:+55${tel}`} className="flex items-center gap-1 rounded-full border px-4 py-2 text-sm font-semibold"><Phone className="h-4 w-4" />{maskPhone(tel)}</a>
+        <a href={`https://wa.me/55${tel}`} className="flex items-center gap-1 rounded-full bg-[#1fa855] px-4 py-2 text-sm font-semibold text-white" data-testid="pub-orc-whats"><MessageCircle className="h-4 w-4" />WhatsApp</a>
+      </div>}
+    </div>
+  );
+  return (
+    <div className="min-h-screen bg-[#f4f1ea] px-5 py-10">
+      <div className="mx-auto max-w-lg">
+        <p className="text-[11px] tracking-[0.25em] text-amber-700">LUH IMÓVEIS</p>
+        {err && <h1 className="mt-3 font-display text-3xl font-bold" data-testid="pub-orc-invalido">Link inválido</h1>}
+        {d?.vencido && <><h1 className="mt-3 font-display text-3xl font-bold" data-testid="pub-orc-vencido">Orçamento vencido – fale com seu corretor</h1><Contato /></>}
+        {d && !d.vencido && (
+          <div data-testid="pub-orc-page">
+            <h1 className="mt-3 font-display text-3xl font-bold sm:text-4xl">Olá, {d.cliente}!</h1>
+            <p className="mt-2 text-stone-600">Seu orçamento do {d.organizacao || "lote"} {d.quadra}, lote {d.lote} no <b>{d.loteamento}</b>. Válido até {fmtDate(d.validade)}.</p>
+            <a href={`${BASE}${d.pdf}`} target="_blank" rel="noreferrer" className="mt-6 flex items-center justify-center gap-2 rounded-full bg-[#0D5C3A] px-6 py-4 font-semibold text-white transition-transform hover:scale-[1.02]" data-testid="pub-orc-pdf"><FileDown className="h-5 w-5" />Ver orçamento (PDF)</a>
+            <Contato />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

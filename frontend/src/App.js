@@ -29,6 +29,7 @@ import CriarConta from "@/pages/CriarConta";
 import Equipe from "@/pages/Equipe";
 import Leads from "@/pages/Leads";
 import Agenda from "@/pages/Agenda";
+import PublicOrc from "@/pages/PublicOrc";
 import Roleta from "@/pages/Roleta";
 import Solicitacoes from "@/pages/Solicitacoes";
 import { CompletarCadastro, EmAnalise } from "@/pages/CompletarCadastro";
@@ -58,6 +59,7 @@ export default function App() {
           <Route path="/p/l/:id" element={<PublicLoteamento />} />
           <Route path="/p/i/:id" element={<PublicImovel />} />
           <Route path="/assinar/:token" element={<Assinar />} />
+          <Route path="/o/:token" element={<PublicOrc />} />
           <Route path="/propostas" element={P(<Propostas />, "propostas.emitir")} />
           <Route path="/propostas/:id" element={P(<Propostas />, "propostas.emitir")} />
           <Route path="/imoveis" element={P(<Imoveis />, "imoveis.ver")} />

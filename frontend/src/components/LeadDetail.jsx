@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Phone, MessageCircle, UserCheck, CalendarPlus, AlertTriangle } from "lucide-react";
-import { api, errMsg, maskPhone, fmtDateTime } from "@/lib/api";
+import { api, errMsg, maskPhone, fmtDateTime, fileUrl } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { LEAD_STATUS, AG_STATUS, AG_TIPOS } from "@/lib/leads";
 import { NativeSelect, TextField, Field } from "@/components/Kit";
@@ -112,6 +112,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
     try { await api.post(`/leads/${id}/observacoes`, { texto: obs }); setObs(""); load(); } catch (e) { toast.error(errMsg(e)); }
   };
   const tel = ld && `55${ld.telefone}`;
+  const contato = (tipo) => api.post(`/leads/${id}/contato`, { tipo }).then(() => setTimeout(reload, 500)).catch(() => {});
   return (
     <Sheet open={!!id} onOpenChange={onClose}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl" data-testid="lead-detail-sheet">
@@ -127,10 +128,14 @@ export default function LeadDetail({ id, onClose, onChange }) {
                 <div key={k}><dt className="text-xs uppercase text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
               ))}
               {ld.motivo_perda && <div className="col-span-2"><dt className="text-xs uppercase text-muted-foreground">Motivo da perda</dt><dd>{ld.motivo_perda}</dd></div>}
+              {ld.interesse_detalhe && <div className="col-span-2"><dt className="text-xs uppercase text-muted-foreground">Imóvel/lote citado</dt><dd>{ld.interesse_detalhe}</dd></div>}
+              {Object.entries(ld.info_comercial || {}).map(([k, v]) => <div key={k}><dt className="text-xs uppercase text-muted-foreground">{k.replace(/_/g, " ")}</dt><dd className="font-medium">{v}</dd></div>)}
             </dl>
+            {ld.timer && <p className="text-xs text-muted-foreground" data-testid="lead-timer-info">{ld.timer.atendido_em ? `1º atendimento em ${fmtDateTime(ld.timer.atendido_em)} (${ld.timer.no_prazo ? "no prazo" : "após vencer"})` : ld.timer.vencido_em ? `Timer vencido em ${fmtDateTime(ld.timer.vencido_em)}` : `Timer iniciado em ${fmtDateTime(ld.timer.inicio)} · prazo ${Math.round(ld.timer.prazo_s / 60)} min${ld.timer.modo === "horario" ? " (horário de atendimento)" : ""}`}</p>}
+            {ld.anexos?.length > 0 && <div className="flex flex-wrap gap-2" data-testid="lead-anexos">{ld.anexos.map((a) => <a key={a.file_id} href={fileUrl(a.file_id)} target="_blank" rel="noreferrer" className="rounded-full border px-3 py-1 text-xs hover:bg-secondary">{a.nome}</a>)}</div>}
             <div className="flex flex-wrap gap-2">
-              <Button asChild size="sm" variant="outline"><a href={`tel:+${tel}`} data-testid="lead-call-btn"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
-              <Button asChild size="sm" className="bg-[#1fa855] hover:bg-[#168a45]"><a href={`https://wa.me/${tel}`} target="_blank" rel="noreferrer" data-testid="lead-whatsapp-btn"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
+              <Button asChild size="sm" variant="outline"><a href={`tel:+${tel}`} onClick={() => contato("ligacao")} data-testid="lead-call-btn"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
+              <Button asChild size="sm" className="bg-[#1fa855] hover:bg-[#168a45]"><a href={`https://wa.me/${tel}`} onClick={() => contato("whatsapp")} target="_blank" rel="noreferrer" data-testid="lead-whatsapp-btn"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
               {ld.status !== "convertido" && can("pessoas.editar") && <Button size="sm" variant="outline" onClick={() => nav(`/clientes/novo?lead=${ld.id}`)} data-testid="lead-converter-btn"><UserCheck className="mr-1 h-4 w-4" />Converter em cliente</Button>}
               {ld.cliente_id && <Button size="sm" variant="ghost" onClick={() => nav(`/clientes/${ld.cliente_id}`)} data-testid="lead-ver-cliente">Ver cliente</Button>}
               {ld.corretor_id && <SolicitarOrcamentoBtn leadId={ld.id} />}

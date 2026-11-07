@@ -51,3 +51,15 @@ export async function pickDocument(accept: string[]): Promise<LocalFile | null> 
   const a = r.assets[0];
   return { uri: a.uri, name: a.name, mimeType: a.mimeType || undefined };
 }
+
+export async function takePhoto(): Promise<LocalFile | null> {
+  const p = await ImagePicker.requestCameraPermissionsAsync();
+  if (!p.granted) throw new Error("Permissão da câmera negada");
+  const r = await ImagePicker.launchCameraAsync({ quality: 0.7, mediaTypes: ["images"] });
+  return r.canceled ? null : fromAsset(r.assets[0]);
+}
+
+export async function pickDocuments(accept: string[]): Promise<LocalFile[]> {
+  const r = await DocumentPicker.getDocumentAsync({ type: accept, copyToCacheDirectory: true, multiple: true });
+  return r.canceled ? [] : r.assets.map((a) => ({ uri: a.uri, name: a.name, mimeType: a.mimeType || undefined }));
+}

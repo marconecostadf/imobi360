@@ -7,6 +7,7 @@ import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import CalcResult from "@/components/CalcResult";
+import EnvioOrcamento, { EnvioBadge, LinksPainel } from "@/components/EnvioOrcamento";
 
 const STATUS = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
 
@@ -33,6 +34,7 @@ function Detail({ id }) {
           <Button size="sm" variant="outline" onClick={() => decidir(false)} data-testid="orc-recusar-desconto">Recusar</Button>
         </>}
       </div>
+      {o.status === "valido" && <EnvioOrcamento o={o} />}
       <div className="space-y-10">
         {o.cenarios.map((c, i) => (
           <section key={i}>
@@ -55,10 +57,11 @@ export default function Orcamentos() {
       <PageHead title="Orçamentos">
         <Button asChild className="rounded-full" data-testid="orcamento-new-btn"><Link to="/orcamento/novo"><Plus className="mr-1 h-4 w-4" /> Novo orçamento</Link></Button>
       </PageHead>
+      <LinksPainel />
       {items.length === 0 ? <Empty>Nenhum orçamento ainda.</Empty> : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["#", "Cliente", "Lote", "Corretor", "Entrada", "Validade", "Status"].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>
+            <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["#", "Cliente", "Lote", "Corretor", "Entrada", "Validade", "Status", "Envio"].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>
             <tbody>
               {items.map((o) => (
                 <tr key={o.id} className="border-t hover:bg-secondary/30">
@@ -69,6 +72,7 @@ export default function Orcamentos() {
                   <td className="tabular px-4 py-3">{brl(o.cenarios[0]?.resultado?.entrada?.total)}</td>
                   <td className="tabular px-4 py-3">{fmtDate(o.validade)}{o.vencido && <span className="ml-1 text-xs text-red-600">vencido</span>}</td>
                   <td className="px-4 py-3 text-xs">{STATUS[o.status]}{o.tabela_mudou && <span className="ml-1 text-amber-700">· tabela mudou</span>}</td>
+                  <td className="px-4 py-3"><EnvioBadge e={o.envio} testid={`orc-envio-${o.numero}`} /></td>
                 </tr>
               ))}
             </tbody>

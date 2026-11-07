@@ -6,6 +6,7 @@ import { useLoad } from "@/src/hooks";
 import { brl, fmtDate } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, Empty, Loading, Screen, s } from "@/src/ui";
+import { EnvioBadge, LinksPainel } from "@/src/components/EnvioOrcamento";
 
 const STATUS: Record<string, string> = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
 
@@ -15,6 +16,7 @@ export default function Orcamentos() {
   return (
     <Screen title="Orçamentos" onRefresh={load} testID="orcamentos-page">
       <Btn label="Novo orçamento" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => router.push("/orcamento/novo")} testID="orcamento-new-btn" />
+      <LinksPainel />
       {!items ? <Loading /> : items.length === 0 ? <Empty>Nenhum orçamento ainda.</Empty> : items.map((o: any) => (
         <Pressable key={o.id} onPress={() => router.push(`/orcamento/${o.id}`)} testID={`orc-link-${o.numero}`} style={({ pressed }) => [st.card, pressed && st.pressed]}>
           <View style={st.top}><Text style={st.num}>#{o.numero}</Text><Text style={st.val}>{brl(o.cenarios[0]?.resultado?.entrada?.total)}<Text style={st.small}> entrada</Text></Text></View>
@@ -25,6 +27,7 @@ export default function Orcamentos() {
             <Text style={[st.small, { color: o.status === "valido" ? C.success : C.warning }]}>· {STATUS[o.status]}</Text>
             {o.tabela_mudou && <Text style={[st.small, { color: C.warning }]}>· tabela mudou</Text>}
           </View>
+          <EnvioBadge e={o.envio} testID={`orc-envio-${o.numero}`} />
         </Pressable>
       ))}
     </Screen>

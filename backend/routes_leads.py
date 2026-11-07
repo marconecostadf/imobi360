@@ -10,7 +10,7 @@ from core import (db, iso, now, new_id, get_current_user, require, audit, notify
 
 router = APIRouter()
 
-LEAD_STATUS = ["novo", "atribuido", "em_atendimento", "agendado", "convertido", "perdido"]
+LEAD_STATUS = ["novo", "atribuido", "em_atendimento", "agendado", "convertido", "perdido", "vencido"]
 AG_STATUS = ["agendado", "confirmado", "visitou", "no_show", "remarcado"]
 AG_TIPOS = ["ligacao", "visita", "reuniao", "retorno"]
 AG_LABEL = {"agendado": "Agendado", "confirmado": "Confirmado", "visitou": "Visitou", "no_show": "No show", "remarcado": "Remarcado"}
@@ -144,6 +144,11 @@ class LeadIn(BaseModel):
     produto_id: str
     imovel_id: Optional[str] = None
     origem: str = ""
+    interesse_detalhe: str = ""
+    info_comercial: dict = {}
+    observacao: str = ""
+    anexos: list = []
+    origem_ia: bool = False
 
 
 async def lead_scope(user):
@@ -152,7 +157,7 @@ async def lead_scope(user):
         ids = await equipe_ids(user)
         if ids is None:
             return {}
-        return {"$or": [{"corretor_id": {"$in": ids}}, {"corretor_id": None}, {"created_by": user["id"]}, {"roleta.sdr_id": user["id"]}]}
+        return {"$or": [{"corretor_id": {"$in": ids}}, {"corretor_id": None, "created_by": {"$in": ids + [user["id"]]}}, {"created_by": user["id"]}, {"roleta.sdr_id": user["id"]}]}
     return {"corretor_id": user["id"]}
 
 
@@ -180,17 +185,20 @@ async def _produto(body: LeadIn):
 async def list_leads(status: Optional[str] = None, produto: Optional[str] = None, origem: Optional[str] = None, de: Optional[str] = None,
                      ate: Optional[str] = None, corretor_id: Optional[str] = None, user=Depends(require_any("leads.gerenciar", "leads.ver"))):
     f = await lead_scope(user)
-    if status:
-        f["status"] = status
     if produto:
         f["produto.id"] = produto
     if origem:
         f["origem"] = origem
     if corretor_id:
         f["corretor_id"] = None if corretor_id == "sem" else corretor_id
+    if status == "timer":
+        f["timer.atendido_em"], f["timer.vencido_em"], f["timer.inicio"] = None, None, {"$exists": True}
+    elif status:
+        f["status"] = status
     if de or ate:
         f["created_at"] = {**({"$gte": de} if de else {}), **({"$lte": ate + "T23:59:59.999999+00:00"} if ate else {})}
-    return await db.leads.find(f, {"_id": 0, "historico": 0, "observacoes": 0}).sort("created_at", -1).to_list(5000)
+    from routes_crm import enriquecer
+    return [enriquecer(x) for x in await db.leads.find(f, {"_id": 0, "historico": 0, "observacoes": 0}).sort("created_at", -1).to_list(5000)]
 
 
 @router.get("/leads/{lid}")
@@ -201,18 +209,34 @@ async def lead_detail(lid: str, user=Depends(require_any("leads.gerenciar", "lea
 
 
 @router.post("/leads")
-async def create_lead(body: LeadIn, user=Depends(require("leads.gerenciar"))):
+async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", "leads.whatsapp"))):
     if not body.nome.strip() or len(only_digits(body.telefone)) < 10:
         raise HTTPException(400, "Informe nome e telefone/WhatsApp com DDD")
-    d = {"id": new_id(), "nome": body.nome.strip(), "email": body.email.strip().lower(), "telefone": only_digits(body.telefone),
-         "produto": await _produto(body), "origem": body.origem, "status": "novo", "corretor_id": None, "corretor_nome": None,
-         "created_by": user["id"], "created_at": iso(), "observacoes": [], "historico": [hist(user, "Lead cadastrado")]}
+    if body.origem_ia and "leads.whatsapp" not in user["permissions"]:
+        raise HTTPException(403, "Sem permissão para criar lead pelo WhatsApp")
+    if not body.origem_ia and "leads.gerenciar" not in user["permissions"]:
+        raise HTTPException(403, "Sem permissão para cadastrar leads")
+    tel = only_digits(body.telefone)
+    tel = tel[2:] if tel.startswith("55") and len(tel) in (12, 13) else tel
+    proprio = "leads.gerenciar" not in user["permissions"]
+    obs = [{"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": ("[IA · WhatsApp] " if body.origem_ia else "") + body.observacao.strip()}] if body.observacao.strip() else []
+    d = {"id": new_id(), "nome": body.nome.strip(), "email": body.email.strip().lower(), "telefone": tel,
+         "produto": await _produto(body), "origem": body.origem, "status": "atribuido" if proprio else "novo",
+         "corretor_id": user["id"] if proprio else None, "corretor_nome": user["name"] if proprio else None,
+         "interesse_detalhe": body.interesse_detalhe, "info_comercial": {k: v for k, v in body.info_comercial.items() if v}, "origem_ia": body.origem_ia,
+         "created_by": user["id"], "created_at": iso(), "observacoes": obs,
+         "historico": [hist(user, "Lead criado por IA a partir do WhatsApp" if body.origem_ia else "Lead cadastrado")]}
     await db.leads.insert_one(dict(d))
-    await audit(user, "lead.criado", "lead", d["id"], {"nome": d["nome"]})
+    await audit(user, "lead.criado", "lead", d["id"], {"nome": d["nome"], "ia": body.origem_ia})
+    from routes_crm import anexar, iniciar_timer
+    await anexar(d["id"], body.anexos, user)
+    if proprio:
+        await iniciar_timer(d["id"])
+        return {"id": d["id"], "roleta": None, "ofertado_a": None, "corretor_id": user["id"]}
     from routes_sdr import roleta_do_produto, enviar_para_roleta
     r = await roleta_do_produto(d["produto"]["id"])
     m = await enviar_para_roleta(d, r, user) if r else None
-    return {"id": d["id"], "roleta": r["nome"] if r else None, "ofertado_a": m["nome"] if m else None}
+    return {"id": d["id"], "roleta": r["nome"] if r else None, "ofertado_a": m["nome"] if m else None, "corretor_id": None}
 
 
 @router.put("/leads/{lid}")
@@ -238,6 +262,7 @@ class AtribuirIn(BaseModel):
     lead_ids: list
     corretor_id: str
     confirmar_excecao: bool = False
+    motivo: str = ""
 
 
 @router.post("/leads/atribuir")
@@ -261,14 +286,19 @@ async def atribuir(body: AtribuirIn, user=Depends(require("leads.gerenciar"))):
                                   "produtos": nomes, "leads": [ld["id"] for ld in conflitos]})
     cids = {ld["id"] for ld in conflitos}
     for ld in leads:
+        from routes_crm import transferir_saida, iniciar_timer
+        if ld.get("corretor_id") and ld["corretor_id"] != c["id"]:
+            await transferir_saida(ld, user, c["name"], body.motivo)
         desc = (f"Reatribuído de {ld['corretor_nome']} para {c['name']}" if ld.get("corretor_id") else f"Atribuído a {c['name']}")
         if ld["id"] in cids:
             desc += f" (exceção confirmada por {user['name']}: corretor não atende {ld['produto']['nome']})"
-        st = ld["status"] if ld["status"] not in ("novo",) else "atribuido"
-        await db.leads.update_one({"id": ld["id"]}, {"$set": {"corretor_id": c["id"], "corretor_nome": c["name"], "status": st, "atribuido_em": iso(), "visto": False,
+        st = ld["status"] if ld["status"] in ("convertido", "perdido") else "atribuido"
+        await db.leads.update_one({"id": ld["id"]}, {"$set": {"corretor_id": c["id"], "corretor_nome": c["name"], "status": st, "atribuido_em": iso(), "visto": False, "oferta": None,
                                                               **({"excecao_produto": {"por_id": user["id"], "por_nome": user["name"], "em": iso()}} if ld["id"] in cids else {})},
                                                      **({} if ld["id"] in cids else {"$unset": {"excecao_produto": ""}}),
                                                      "$push": {"historico": hist(user, desc)}})
+        if st == "atribuido":
+            await iniciar_timer(ld["id"])
     await audit(user, "lead.atribuido", "lead", ",".join(body.lead_ids), {"corretor": c["id"], "excecoes": list(cids), "confirmado_por": user["id"] if cids else None})
     n = len(leads)
     await notify("lead.atribuido", "Novo lead para você" if n == 1 else f"{n} novos leads para você",
@@ -288,6 +318,8 @@ async def lead_status(lid: str, body: LeadStatusIn, user=Depends(require_any("le
         raise HTTPException(400, "Status inválido")
     if body.status == "perdido" and not body.motivo.strip():
         raise HTTPException(400, "Informe o motivo da perda")
+    from routes_crm import parar_timer
+    await parar_timer(lid, user, "mudança de status")
     await db.leads.update_one({"id": lid}, {"$set": {"status": body.status, "motivo_perda": body.motivo if body.status == "perdido" else None, "alerta_contato": False},
                                             "$push": {"historico": hist(user, f"Status: {ld['status']} → {body.status}" + (f" (motivo: {body.motivo})" if body.motivo else ""))}})
     return {"ok": True}
@@ -305,6 +337,8 @@ async def lead_obs(lid: str, body: ObsIn, user=Depends(require_any("leads.gerenc
     o = {"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": body.texto.strip()}
     upd = {"$push": {"observacoes": o}}
     await db.leads.update_one({"id": lid}, upd)
+    from routes_crm import parar_timer
+    await parar_timer(lid, user, "observação")
     return o
 
 
@@ -371,6 +405,8 @@ async def _novo_ag(ld, inicio, tipo, descricao, user, origem_id=None):
         raise HTTPException(400, "Tipo de agendamento inválido")
     if not ld.get("corretor_id"):
         raise HTTPException(400, "Atribua o lead a um corretor antes de agendar")
+    if to_utc(inicio) < (now() - timedelta(minutes=5)).isoformat():
+        raise HTTPException(400, "A data do agendamento já passou")
     a = {"id": new_id(), "lead_id": ld["id"], "lead_nome": ld["nome"], "lead_telefone": ld["telefone"], "produto_nome": ld["produto"]["nome"],
          "corretor_id": ld["corretor_id"], "corretor_nome": ld["corretor_nome"], "inicio": to_utc(inicio), "tipo": tipo, "descricao": descricao,
          "status": "agendado", "alertas": [], "remarcado_de": origem_id, "created_by": user["id"], "created_at": iso(),
@@ -399,7 +435,10 @@ async def list_agenda(de: Optional[str] = None, ate: Optional[str] = None, corre
 @router.post("/agenda")
 async def create_ag(body: AgIn, user=Depends(require("agenda.ver"))):
     ld = await get_lead(body.lead_id, user)
-    return await _novo_ag(ld, body.inicio, body.tipo, body.descricao, user)
+    a = await _novo_ag(ld, body.inicio, body.tipo, body.descricao, user)
+    from routes_crm import parar_timer
+    await parar_timer(ld["id"], user, "agendamento")
+    return a
 
 
 @router.put("/agenda/{aid}")
@@ -522,7 +561,9 @@ async def agenda_job():
     while True:
         try:
             from routes_sdr import roleta_tick
+            from routes_crm import crm_tick
             await roleta_tick()
+            await crm_tick()
             await agenda_tick()
         except Exception as e:
             logger.error(f"agenda job: {e}")

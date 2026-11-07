@@ -474,3 +474,61 @@ FINALIZAÇÃO
 - Inclua todas as telas e funções novas nos perfis de acesso (ADMINISTRADOR define a estrutura da equipe e edita as mensagens de WhatsApp; GERENTE cadastra SDRs e corretores da sua equipe, envia acessos e gerencia roletas; SDR monta e gerencia roletas, define a regra de distribuição, distribui leads, monta e envia orçamentos, sem acesso a propostas, contratos e comissões; CORRETOR recebe e aceita leads da roleta e solicita orçamentos ao SDR) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (SDRs, corretores, roletas, regras de distribuição, leads, distribuições, solicitações de orçamento, orçamentos, envios de acesso e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.
 - Roleta: usuário pretende usar uma roleta por loteamento (palavras: "uma por loteamento"). Não criar roletas automaticamente; apenas informação de uso.
+
+## Rodada: lead pelo WhatsApp com IA, aviso de orçamento aberto e timer de atendimento (pedido do usuário, verbatim)
+Regra permanente: web E app de celular (o app será espelhado depois pelo especialista mobile).
+1. LEAD PELO WHATSAPP – PREENCHIMENTO AUTOMÁTICO POR IA
+- Na tela de cadastro de leads, adicionar o botão "Criar lead a partir do WhatsApp".
+- O SDR (e também corretor, gerente e ADMINISTRADOR) pode: colar o texto da conversa copiado do WhatsApp; ou enviar o arquivo da conversa exportada do WhatsApp (.txt ou .zip); ou enviar prints da conversa (imagens).
+- A IA (API da Anthropic – Claude, com a chave já configurada no sistema) lê a conversa e preenche o lead:
+  - Nome, telefone/WhatsApp (formato 55 + DDD + número), e-mail (se houver).
+  - Produto de interesse (associar a um dos loteamentos cadastrados ou a "Imóvel"; se citar quadra/lote, conjunto ou imóvel específico, preencher também).
+  - Informações comerciais citadas: faixa de valor, entrada disponível, parcela desejada, forma de pagamento, prazo de compra, finalidade (morar/investir).
+  - Origem: "WhatsApp" (ou a origem citada na conversa, ex.: anúncio do Instagram).
+  - Resumo da conversa em poucas linhas, gravado nas OBSERVAÇÕES do lead.
+  - Próximo passo sugerido (ex.: "agendar visita sábado de manhã"), com opção de já criar o agendamento.
+- Tela de CONFERÊNCIA antes de salvar: dados extraídos à esquerda e conversa à direita, com os campos em que a IA não teve certeza destacados em amarelo. Nada é salvo sem confirmação do usuário.
+- Antes de salvar, o sistema verifica duplicidade pelo telefone e pelo e-mail; se o lead já existir, oferece atualizar o lead existente (acrescentando o novo resumo às observações) em vez de criar outro.
+- Após salvar, o lead segue o fluxo normal: atribuição manual ou entrada na roleta do produto.
+- A conversa original fica anexada ao lead (visível só para quem tem acesso ao lead).
+- Registrar no histórico: quem criou, data/hora e "criado por IA a partir do WhatsApp".
+- A função pode ser ligada/desligada pelo ADMINISTRADOR em Configurações.
+2. AVISO DE ORÇAMENTO ABERTO
+- Todo orçamento enviado ao cliente (por WhatsApp, e-mail ou cópia de link, pelo corretor ou pelo SDR) passa a ter um LINK RASTREÁVEL ÚNICO por envio.
+- Quando o cliente abrir o link:
+  - O CORRETOR responsável recebe notificação no painel e por push: "{NOME_CLIENTE} abriu o orçamento do lote {QUADRA}/{LOTE} – {LOTEAMENTO} agora", com botões "Ligar" e "WhatsApp".
+  - Se o orçamento foi enviado pelo SDR, o SDR também é notificado.
+  - Registrar data e hora da primeira abertura, quantidade de aberturas e data/hora da última.
+- Só notificar por push na PRIMEIRA abertura e em reaberturas após um intervalo (parametrizável, padrão 24 horas), para não incomodar o corretor a cada clique; todas as aberturas ficam no histórico.
+- IMPORTANTE – evitar falso aviso: o WhatsApp, o e-mail e outros aplicativos acessam o link automaticamente para gerar a prévia (miniatura). Esses acessos NÃO podem contar como abertura. Ignorar robôs de prévia (ex.: WhatsApp, facebookexternalhit, Telegram, Slack, Google e outros crawlers) e só registrar a abertura quando a página do orçamento for realmente carregada no navegador do cliente (confirmação via script da página).
+- O acesso de quem enviou (corretor/SDR) não conta como abertura quando a pessoa está logada no sistema.
+- Status do orçamento: Enviado, Aberto (com quantidade de aberturas), Sem abertura.
+- Alerta de orçamento NÃO aberto: se o cliente não abrir em X horas (parametrizável, padrão 24 horas), avisar o corretor para fazer contato.
+- Exibir o status de abertura nos cards do lead/cliente, na lista de orçamentos e no painel (taxa de abertura por corretor e por SDR).
+- O link do orçamento expira junto com a validade do orçamento; após expirar, a página mostra "Orçamento vencido – fale com seu corretor" com o contato do corretor.
+3. TIMER DE ATENDIMENTO NO CARD DO LEAD
+- Todo lead atribuído a um corretor (manualmente ou pela roleta) exibe no seu card um TIMER DECRESCENTE (contagem regressiva), mostrando o tempo restante para o corretor atender (ex.: "02:45:10").
+- O tempo do timer é PARAMETRIZÁVEL pelo ADMINISTRADOR em Configurações: valor padrão geral e, opcionalmente, um tempo diferente por produto (loteamento/imóveis) ou por roleta. Padrão inicial: 2 horas.
+- Este timer é independente do prazo de aceite da roleta: na roleta, o corretor primeiro aceita o lead (prazo de aceite) e, ao aceitar, começa o timer de atendimento.
+- Contagem:
+  - O timer começa no momento da atribuição do lead ao corretor (ou do aceite, quando vier da roleta).
+  - O timer PARA (lead atendido) quando o corretor registra o primeiro atendimento: observação, ligação ou WhatsApp registrado pelos botões do card, ou agendamento.
+  - Opção parametrizável: contar só dentro do horário de funcionamento da roleta/imobiliária (pausa fora do horário) ou contar corrido.
+- Cores do card conforme o tempo restante: verde (mais de 50%), amarelo (entre 50% e 20%), vermelho piscando (menos de 20%).
+- Avisos ao corretor no painel e por push quando faltar 20% do tempo (parametrizável).
+- FIM DO TIMER:
+  - Se o timer zerar sem atendimento, o lead passa automaticamente para o status VENCIDO.
+  - O card do lead vencido fica em vermelho com a etiqueta "Vencido" e continua visível para o corretor, que ainda pode atendê-lo até ser reatribuído.
+  - O SDR e o gerente da equipe recebem notificação no painel e por push: "Lead {NOME} vencido com {CORRETOR}".
+  - Registrar no histórico do lead e nos indicadores do corretor (leads vencidos).
+- REATRIBUIÇÃO PELO SDR:
+  - Na tela "Consulta de Leads", o SDR (e também GERENTE e ADMINISTRADOR) pode, A QUALQUER MOMENTO, filtrar os leads por corretor e por status (inclusive Vencido e com timer em andamento) e SELECIONAR um ou vários leads (caixa de seleção em cada card + "selecionar todos") para ATRIBUIR A OUTRO CORRETOR.
+  - Ao reatribuir, aplicar a mesma crítica de produto (corretor Focado que não atende o produto exige confirmação).
+  - Ao reatribuir, o TIMER REINICIA do zero com o tempo completo para o novo corretor, e o status volta para "Atribuído".
+  - O novo corretor recebe notificação no app e por push; o corretor anterior recebe aviso de que o lead foi transferido e deixa de vê-lo.
+  - Opcional: ao reatribuir, enviar o lead de volta para a roleta do produto, em vez de escolher um corretor (o timer reinicia com o próximo da vez).
+  - Registrar no histórico: de qual corretor saiu, para qual foi, quem reatribuiu, data/hora e motivo (opcional).
+- Painel: por corretor, leads com timer em andamento, atendidos no prazo, vencidos, tempo médio até o primeiro atendimento e quantidade de leads reatribuídos.
+FINALIZAÇÃO
+- Inclua todas as funções novas nos perfis de acesso (SDR, CORRETOR, GERENTE e ADMINISTRADOR podem criar lead pelo WhatsApp; ADMINISTRADOR liga/desliga a função de IA e define os tempos e regras do timer e dos avisos; SDR, GERENTE e ADMINISTRADOR selecionam e reatribuem leads; CORRETOR vê o timer dos seus leads e recebe os avisos de timer e de abertura dos seus orçamentos; SDR recebe os avisos de abertura dos orçamentos que enviou; GERENTE vê os indicadores da equipe) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (leads, conversas anexadas, orçamentos, links rastreáveis, registros de abertura, timers, reatribuições, históricos e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.

@@ -85,3 +85,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - SDR sem propostas/comissões; divisão interna da comissão oculta (permissão comissao.ver).
 - Novas permissões: roleta.gerenciar, orcamento.solicitar, solicitacoes.atender, comissao.ver.
 - Limpeza: scripts/cleanup_round_sdr.py (só dados teste.*/TESTE).
+
+## Update 2026-11 (lead WhatsApp IA, orçamento rastreável, timer)
+- routes_crm.py: /api/leads/whatsapp/extrair (IA Claude, .txt/.zip/prints), /api/leads/{id}/whatsapp-merge, /api/leads/{id}/contato, /api/leads/reatribuir-roleta, /api/leads-timer-painel, /api/config/leads.
+- Links rastreáveis: /api/orcamentos/{id}/links, página pública /o/{token} (/api/public/orc/{token}, /aberto, /pdf), /api/orc-links-painel; push na 1ª abertura e após 24h; alerta de não aberto.
+- Timer de atendimento (corrido ou horário; padrão/produto/roleta), aviso em 20%, status vencido, transferência com motivo.

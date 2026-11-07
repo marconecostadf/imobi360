@@ -9,8 +9,11 @@ import { LEAD_STATUS, ORIGENS, useProdutos } from "@/src/leads";
 import { C, F } from "@/src/theme";
 import { Btn, Chip, Chips, DateInput, Empty, Input, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { LeadTimer } from "@/src/components/LeadTimer";
+import { LeadWhatsAppBtn } from "@/src/components/LeadWhatsApp";
 
-const statusOpts = Object.entries(LEAD_STATUS).map(([value, x]) => ({ value, label: x.label }));
+const statusBase = Object.entries(LEAD_STATUS).map(([value, x]) => ({ value, label: x.label }));
+const statusOpts = [...statusBase, { value: "timer", label: "Com timer em andamento" }];
 const ATIVO = (l: any) => !["perdido", "convertido"].includes(l.status);
 const prodNome = (l: any) => l.produto?.imovel_nome || l.produto?.nome;
 
@@ -24,6 +27,8 @@ function LeadCard({ l, onOpen }: { l: any; onOpen: () => void }) {
       <Text style={[st.small, { color: t.text }]}>{maskPhone(l.telefone)}</Text>
       <Text style={[st.prod, { color: t.text }]} numberOfLines={1}>{prodNome(l)}</Text>
       <View style={s.between}><Text style={[st.st, { color: t.text }]} numberOfLines={1}>{t.label.toUpperCase()}</Text><Text style={[st.small, { color: t.text }]}>{fmtDate(l.created_at)}</Text></View>
+      <LeadTimer l={l} testID={`lead-timer-${l.id}`} />
+      {l.ultimo_orc && <Text style={[st.orc, { color: t.text }]} testID={`lead-orc-status-${l.id}`}>Orçamento #{l.ultimo_orc.numero}: {l.ultimo_orc.status === "aberto" ? `aberto ${l.ultimo_orc.qtd}×` : "enviado, não aberto"}</Text>}
       {l.alerta_contato && <Text style={st.alerta}>Novo contato necessário</Text>}
     </Pressable>
   );
@@ -60,8 +65,9 @@ function MeusLeads({ tick }: { tick: number }) {
           ))}
         </View>
       )}
+      <LeadWhatsAppBtn onDone={() => api.get("/leads", { corretor_id: user.id }).then(setItems).catch(() => {})} />
       <Chips>
-        {[["", "Ativos"], ...statusOpts.map((o) => [o.value, o.label])].map(([k, l]) => (
+        {[["", "Ativos"], ...statusBase.map((o) => [o.value, o.label])].map(([k, l]) => (
           <Chip key={k || "ativos"} label={`${l} · ${k ? items.filter((x) => x.status === k).length : items.filter(ATIVO).length}`} active={f === k} onPress={() => setF(k)} testID={`meus-leads-filtro-${k || "ativos"}`} />
         ))}
       </Chips>
@@ -111,14 +117,19 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
   const [crit, setCrit] = useState<string | null>(null);
   const [novo, setNovo] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const roleta = async () => {
+    setBusy(true);
+    try { const d = await api.post("/leads/reatribuir-roleta", { lead_ids: sel, motivo }); toast.success(`${d.reatribuidos.length} lead(s) devolvido(s) à roleta`); setMotivo(""); refresh(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
   useEffect(() => { api.get("/leads-corretores").then(setCors).catch(() => {}); }, []);
   useEffect(() => { api.get("/leads", Object.fromEntries(Object.entries(f).filter(([, v]) => v))).then((r: any[]) => { setItems(r); setSel([]); }).catch(() => setItems([])); }, [f, tick]);
   const atribuir = async (confirmar = false) => {
     setBusy(true);
     try {
-      const d = await api.post("/leads/atribuir", { lead_ids: sel, corretor_id: alvo, confirmar_excecao: confirmar });
+      const d = await api.post("/leads/atribuir", { lead_ids: sel, corretor_id: alvo, confirmar_excecao: confirmar, motivo });
       toast.success(`${d.atribuidos} lead(s) atribuído(s)${d.excecoes ? ` · ${d.excecoes} com exceção de produto` : ""}`);
-      setCrit(null); refresh();
+      setCrit(null); setMotivo(""); refresh();
     } catch (e: any) {
       if (e?.status === 409 && e?.detail?.code === "produto_nao_atendido") setCrit(e.detail.message); else toast.error(errMsg(e));
     } finally { setBusy(false); }
@@ -132,13 +143,18 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
         <Btn style={s.flex} label="Novo lead" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setNovo(true)} testID="novo-lead-btn" />
         <Pressable onPress={() => setShowF(true)} style={st.filterBtn} testID="leads-filtros-btn"><SlidersHorizontal size={20} color={C.onSurface} />{nFil > 0 && <View style={st.dot}><Text style={st.dotTxt}>{nFil}</Text></View>}</Pressable>
       </View>
+      <LeadWhatsAppBtn onDone={refresh} />
       <View style={st.bar} testID="atribuir-bar">
         <View style={s.between}>
           <Pressable onPress={() => setSel(all ? [] : (items || []).map((l) => l.id))} style={st.chkRow} testID="leads-select-all"><Box on={all} /><Text style={s.p}>Todos</Text></Pressable>
           <Text style={[s.p, s.muted]} testID="leads-selecionados">{sel.length} selecionado(s)</Text>
         </View>
         <Select value={alvo} onChange={setAlvo} placeholder="Atribuir a…" options={cors.map((c) => ({ value: c.id, label: `${c.name}${c.produto?.modo === "focado" ? " (focado)" : ""}` }))} testID="atribuir-corretor-select" />
-        <Btn label="Atribuir" onPress={() => atribuir(false)} loading={busy} disabled={!sel.length || !alvo} testID="atribuir-btn" />
+        <Input value={motivo} onChange={setMotivo} placeholder="Motivo da reatribuição (opcional)" testID="reatribuir-motivo" />
+        <View style={s.row}>
+          <Btn style={s.flex} variant="outline" label="Devolver à roleta" onPress={roleta} loading={busy} disabled={!sel.length} testID="reatribuir-roleta-btn" />
+          <Btn style={s.flex} label="Atribuir" onPress={() => atribuir(false)} loading={busy} disabled={!sel.length || !alvo} testID="atribuir-btn" />
+        </View>
       </View>
       {!items ? <Loading /> : !items.length ? <Empty>Nenhum lead para os filtros.</Empty> : items.map((l) => {
         const t = LEAD_STATUS[l.status] || LEAD_STATUS.novo;
@@ -150,6 +166,7 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
               <Text style={st.small}>{maskPhone(l.telefone)} · {prodNome(l)} · {l.origem || "-"} · {fmtDate(l.created_at)}</Text>
               <View style={[s.row, { marginTop: 4, flexWrap: "wrap" }]}>
                 <Text style={[st.pill, { backgroundColor: t.bg, borderColor: t.border, color: t.text }]}>{t.label}</Text>
+                <LeadTimer l={l} testID={`lead-row-timer-${l.id}`} />
                 <Text style={st.small}>{l.corretor_nome || (l.oferta ? `aguardando ${l.oferta.nome}` : l.roleta_fila ? "fila da roleta" : "—")}</Text>
                 {l.excecao_produto && <Text style={[st.small, { color: "#C2410C" }]}>exceção ({l.excecao_produto.por_nome})</Text>}
               </View>
@@ -184,13 +201,36 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
   );
 }
 
+const PCOLS = [["em_andamento", "Timer em andamento"], ["no_prazo", "Atendidos no prazo"], ["atrasados", "Atendidos após vencer"], ["vencidos", "Vencidos"], ["reatribuidos", "Reatribuídos"]];
+function PainelTimer({ tick }: { tick: number }) {
+  const [rows, setRows] = useState<any[] | null>(null);
+  useEffect(() => { api.get("/leads-timer-painel").then(setRows).catch(() => setRows([])); }, [tick]);
+  if (!rows) return <Loading />;
+  if (!rows.length) return <Empty testID="painel-timer">Sem dados ainda.</Empty>;
+  return (
+    <View style={{ gap: 12 }} testID="painel-timer">
+      {rows.map((r) => (
+        <View key={r.corretor_id} style={st.pt} testID={`painel-timer-${r.corretor_id}`}>
+          <Text style={st.rowN}>{r.corretor_nome}</Text>
+          <View style={st.ptGrid}>
+            {PCOLS.map(([k, l]) => <View key={k} style={st.ptCell}><Text style={[st.ptV, k === "vencidos" && r[k] > 0 && { color: C.error }]}>{r[k]}</Text><Text style={st.ptL}>{l}</Text></View>)}
+            <View style={st.ptCell}><Text style={st.ptV}>{r.tempo_medio_min == null ? "-" : `${r.tempo_medio_min} min`}</Text><Text style={st.ptL}>Tempo médio 1º atendimento</Text></View>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const Box = ({ on }: { on: boolean }) => <View style={[st.box, on && st.boxOn]}>{on && <Check size={14} color={C.onBrandPrimary} strokeWidth={3} />}</View>;
 
 export default function Leads() {
   const { can } = useAuth();
   const gestor = can("leads.gerenciar");
   const meus = can("leads.ver");
-  const [tab, setTab] = useState(gestor ? "consulta" : "meus");
+  // Aba escolhida pelo usuário; até lá, o padrão segue as permissões (que podem chegar depois do 1º render).
+  const [picked, setTab] = useState<string | null>(null);
+  const tab = picked || (gestor ? "consulta" : "meus");
   const [tick, setTick] = useState(0);
   const refresh = () => setTick((t) => t + 1);
   const first = useState({ v: true })[0];
@@ -201,9 +241,10 @@ export default function Leads() {
         <View style={s.row}>
           <Chip label="Consulta" active={tab === "consulta"} onPress={() => setTab("consulta")} testID="tab-consulta" />
           <Chip label="Meus leads" active={tab === "meus"} onPress={() => setTab("meus")} testID="tab-meus-leads" />
+          <Chip label="Indicadores" active={tab === "indicadores"} onPress={() => setTab("indicadores")} testID="tab-leads-indicadores" />
         </View>
       )}
-      {gestor && tab === "consulta" ? <Consulta tick={tick} refresh={refresh} /> : meus ? <MeusLeads tick={tick} /> : <Empty>Sem permissão.</Empty>}
+      {gestor && meus && tab === "indicadores" ? <PainelTimer tick={tick} /> : gestor && tab === "consulta" ? <Consulta tick={tick} refresh={refresh} /> : meus ? <MeusLeads tick={tick} /> : <Empty>Sem permissão.</Empty>}
     </Screen>
   );
 }
@@ -234,4 +275,10 @@ const st = StyleSheet.create({
   ofT: { fontFamily: F.bodyBold, fontSize: 11, color: "#B45309", textTransform: "uppercase" },
   ofRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   ofCount: { fontFamily: F.bodyBold, color: "#B45309" },
+  orc: { fontFamily: F.bodyBold, fontSize: 11 },
+  pt: { gap: 10, backgroundColor: C.surfaceSecondary, borderWidth: 1, borderColor: C.border, borderRadius: 16, padding: 14 },
+  ptGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  ptCell: { flexBasis: "30%", flexGrow: 1, backgroundColor: C.surfaceTertiary, borderRadius: 12, padding: 10 },
+  ptV: { fontFamily: F.display, fontSize: 20, color: C.onSurface },
+  ptL: { fontFamily: F.body, fontSize: 10.5, color: C.muted },
 });

@@ -242,7 +242,7 @@ class TestSolicitacao:
         r = requests.post(f"{API}/solicitacoes/{sid}/envio", json={"orcamento_id": oid, "para": "cliente", "numero": "61988887777"}, headers=sdr["h"])
         assert r.status_code == 200, r.text
         tok = r.json()["public_token"]
-        pdf = requests.get(f"{API}/public/orcamentos/{tok}/pdf")
+        pdf = requests.get(f"{API}/public/orc/{tok}/pdf")
         assert pdf.status_code == 200 and pdf.headers["content-type"].startswith("application/pdf") and pdf.content[:4] == b"%PDF"
         s = requests.get(f"{API}/solicitacoes/{sid}", headers=A["h"]).json()
         assert s["status"] == "enviada" and len(s["envios"]) == 1

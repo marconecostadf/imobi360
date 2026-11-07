@@ -203,6 +203,11 @@ async def get_file(fid: str, user=Depends(get_current_user)):
     if user["role"] != "ADMIN":
         if folder.startswith("pessoas/"):
             await _get_visible(folder.split("/", 1)[1], user)
+        elif folder.startswith("leads/"):
+            from routes_leads import get_lead
+            await get_lead(folder.split("/", 1)[1], user)
+        elif folder == "leads-tmp" and rec.get("owner_id") != user["id"]:
+            raise HTTPException(404, "Arquivo não encontrado")
         elif folder == "ia-leituras":
             ids = await visible_owner_ids(user)
             if rec.get("owner_id") not in ids:

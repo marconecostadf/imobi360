@@ -138,6 +138,10 @@ async def list_orc(user=Depends(require("orcamento.criar"))):
     for i in items:
         i["tabela_mudou"] = cur.get(i["lote_id"]) != i.get("tabela_id")
         i["vencido"] = i["validade"] < iso()
+    from routes_crm import status_envio
+    st = await status_envio([i["id"] for i in items])
+    for i in items:
+        i["envio"] = st.get(i["id"])
     return items
 
 

@@ -3,7 +3,8 @@ import * as WebBrowser from "expo-web-browser";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 import { storage } from "@/src/utils/storage";
-import { uploadForm, LocalFile } from "@/src/utils/upload";
+import { fetch as expoFetch } from "expo/fetch";
+import { uploadForm, toFormDataPart, fileNameFor, LocalFile } from "@/src/utils/upload";
 
 export const BASE = process.env.EXPO_PUBLIC_BACKEND_URL as string;
 // Sessão: "Manter conectado" guarda token + refresh token no armazenamento seguro (Keychain/Keystore);
@@ -116,6 +117,19 @@ export async function upload(path: string, file: LocalFile, fields: Record<strin
   const r = await uploadForm(`${BASE}/api${path}`, { fields, files: { file }, headers: token ? { Authorization: `Bearer ${token}` } : undefined });
   if (r.status === 401 && retry && refreshToken && (await refreshSession())) return upload(path, file, fields, false);
   return handle(r, path);
+}
+
+/** Multipart com vários arquivos no mesmo campo (ex.: files[]) + campos de texto. */
+export async function uploadMany(path: string, fields: Record<string, string>, files: LocalFile[], field = "files", retry = true): Promise<any> {
+  await tokenReady;
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  for (const f of files) form.append(field, await toFormDataPart(f), fileNameFor(f));
+  const init = { method: "POST", body: form, headers: token ? { Authorization: `Bearer ${token}` } : undefined };
+  const url = `${BASE}/api${path}`;
+  const r = Platform.OS === "web" ? await fetch(url, init) : await expoFetch(url, init as any);
+  if (r.status === 401 && retry && refreshToken && (await refreshSession())) return uploadMany(path, fields, files, field, false);
+  return handle(r as any, path);
 }
 
 export function errMsg(e: any) {

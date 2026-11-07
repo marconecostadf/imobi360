@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Linking, Platform, StyleSheet, Text, View } from "react-native";
+import { AppState, Linking, Platform, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { AlertTriangle, CalendarPlus, MessageCircle, Phone, UserCheck } from "lucide-react-native";
-import { api, errMsg } from "@/src/api";
+import { AlertTriangle, CalendarPlus, CheckCircle2, MessageCircle, Paperclip, Phone, UserCheck } from "lucide-react-native";
+import { api, errMsg, openFile } from "@/src/api";
+import { LeadTimer } from "@/src/components/LeadTimer";
 import { useAuth } from "@/src/auth";
 import { openWhatsApp } from "@/src/hooks";
 import { digits, fmtDateTime, maskPhone } from "@/src/format";
@@ -59,6 +60,8 @@ export default function LeadDetail() {
   const [perda, setPerda] = useState<string | null>(null);
   const load = () => api.get(`/leads/${id}`).then(setLd).catch((e: any) => toast.error(errMsg(e)));
   useEffect(() => { setLd(null); load(); api.post(`/leads/${id}/visto`).catch(() => {}); }, [id]); // eslint-disable-line
+  // Ao voltar do WhatsApp/discador, recarrega para refletir o timer parado pelo backend.
+  useEffect(() => { const sub = AppState.addEventListener("change", (s2) => { if (s2 === "active") load(); }); return () => sub.remove(); }, [id]); // eslint-disable-line
   const status = async (x: string, motivo = "") => {
     try { await api.post(`/leads/${id}/status`, { status: x, motivo }); setPerda(null); load(); } catch (e) { toast.error(errMsg(e)); }
   };
@@ -66,7 +69,9 @@ export default function LeadDetail() {
   if (!ld) return <Screen back title="Lead"><Loading /></Screen>;
   const t = LEAD_STATUS[ld.status] || LEAD_STATUS.novo;
   const tel = `55${digits(ld.telefone)}`;
-  const ligar = () => (Platform.OS === "web" ? window.open(`tel:+${tel}`) : Linking.openURL(`tel:+${tel}`).catch(() => toast.error("Não foi possível ligar")));
+  const contato = (tipo: string) => api.post(`/leads/${id}/contato`, { tipo }).then(() => setTimeout(load, 500)).catch(() => {});
+  const ligar = () => { contato("ligacao"); if (Platform.OS === "web") window.open(`tel:+${tel}`); else Linking.openURL(`tel:+${tel}`).catch(() => toast.error("Não foi possível ligar")); };
+  const tm = ld.timer;
   const ativo = !["convertido", "perdido"].includes(ld.status);
   return (
     <Screen back title={ld.nome} sub="Detalhe do lead" onRefresh={load} testID="lead-detail-sheet">
@@ -79,10 +84,18 @@ export default function LeadDetail() {
         <KV k="Produto" v={ld.produto.imovel_nome ? `${ld.produto.nome}: ${ld.produto.imovel_nome}` : ld.produto.nome} /><KV k="Origem" v={ld.origem || "-"} />
         <KV k="Entrada" v={fmtDateTime(ld.created_at)} /><KV k="Corretor" v={ld.corretor_nome || "Não atribuído"} testID="lead-detail-corretor" />
         {!!ld.motivo_perda && <KV k="Motivo da perda" v={ld.motivo_perda} />}
+        {!!ld.interesse_detalhe && <KV k="Imóvel/lote citado" v={ld.interesse_detalhe} testID="lead-interesse-detalhe" />}
+        {Object.entries(ld.info_comercial || {}).filter(([, v]) => !!v).map(([k, v]) => <KV key={k} k={k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())} v={String(v)} />)}
       </Card>
+      {!!tm && <View style={s.row}>{tm.atendido_em ? <View style={st.ok} testID="lead-timer-atendido"><CheckCircle2 size={12} color="#FFFFFF" /><Text style={st.okTxt}>ATENDIDO</Text></View> : <LeadTimer l={ld} testID="lead-detail-timer" />}<P muted testID="lead-timer-info" style={s.flex}>{tm.atendido_em ? `1º atendimento em ${fmtDateTime(tm.atendido_em)} (${tm.no_prazo ? "no prazo" : "após vencer"})` : tm.vencido_em ? `Timer vencido em ${fmtDateTime(tm.vencido_em)}` : `Timer iniciado em ${fmtDateTime(tm.inicio)} · prazo ${Math.round(tm.prazo_s / 60)} min${tm.modo === "horario" ? " (horário de atendimento)" : ""}`}</P></View>}
+      {!!ld.anexos?.length && (
+        <View style={[s.row, { flexWrap: "wrap" }]} testID="lead-anexos">
+          {ld.anexos.map((a: any) => <Btn key={a.file_id} small variant="outline" label={a.nome} icon={<Paperclip size={14} color={C.onSurface} />} onPress={() => openFile(`/files/${a.file_id}`).catch((e) => toast.error(errMsg(e)))} testID={`lead-anexo-${a.file_id}`} />)}
+        </View>
+      )}
       <View style={s.row}>
         <Btn style={s.flex} variant="outline" label="Ligar" icon={<Phone size={16} color={C.onSurface} />} onPress={ligar} testID="lead-call-btn" />
-        <Btn style={s.flex} variant="whatsapp" label="WhatsApp" icon={<MessageCircle size={16} color="#FFFFFF" />} onPress={() => openWhatsApp(ld.telefone, "")} testID="lead-whatsapp-btn" />
+        <Btn style={s.flex} variant="whatsapp" label="WhatsApp" icon={<MessageCircle size={16} color="#FFFFFF" />} onPress={() => { contato("whatsapp"); openWhatsApp(ld.telefone, ""); }} testID="lead-whatsapp-btn" />
       </View>
       {ld.status !== "convertido" && can("pessoas.editar") && <Btn variant="outline" label="Converter em cliente" icon={<UserCheck size={16} color={C.onSurface} />} onPress={() => router.push(`/pessoa/novo?tipo=cliente&lead=${ld.id}`)} testID="lead-converter-btn" />}
       {!!ld.cliente_id && <Btn variant="ghost" label="Ver cliente" onPress={() => router.push(`/pessoa/${ld.cliente_id}?tipo=cliente`)} testID="lead-ver-cliente" />}
@@ -143,4 +156,6 @@ const st = StyleSheet.create({
   obs: { backgroundColor: C.surfaceTertiary, borderRadius: 12, padding: 12, gap: 4 },
   hist: { borderLeftWidth: 2, borderLeftColor: C.border, paddingLeft: 12, gap: 6 },
   histTxt: { fontFamily: F.body, fontSize: 12, color: C.onSurface },
+  ok: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: C.success, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  okTxt: { fontFamily: F.bodyBold, fontSize: 11, color: "#FFFFFF" },
 });

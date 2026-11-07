@@ -389,6 +389,8 @@ async def aceitar(lid: str, user=Depends(require("leads.ver"))):
     await _resolver_oferta(ld, "aceito")
     await db.leads.update_one({"id": lid}, {"$set": {"corretor_id": user["id"], "corretor_nome": user["name"], "status": "atribuido", "atribuido_em": iso(), "visto": False},
                                             "$push": {"historico": hist(user, "Aceitou o lead da roleta")}})
+    from routes_crm import iniciar_timer
+    await iniciar_timer(lid)
     return {"ok": True}
 
 
@@ -637,11 +639,11 @@ async def envio_sol(sid: str, body: EnvioIn, user=Depends(require("solicitacoes.
     num = only_digits(body.numero)
     if len(num) < 10:
         raise HTTPException(400, "Número de WhatsApp inválido")
-    o = await db.orcamentos.find_one({"id": body.orcamento_id}, {"_id": 0, "public_token": 1, "numero": 1, "quadra": 1, "lote": 1, "status": 1})
+    o = await db.orcamentos.find_one({"id": body.orcamento_id}, {"_id": 0})
     if o.get("status") != "valido":
         raise HTTPException(400, "Orçamento aguardando aprovação de desconto — envie após a aprovação")
-    tok = o.get("public_token") or secrets.token_urlsafe(20)
-    await db.orcamentos.update_one({"id": body.orcamento_id}, {"$set": {"public_token": tok}})
+    from routes_crm import criar_link, _url
+    tok = await criar_link(o, user, "whatsapp", body.para, num, sol_id=sid)
     ev = {"data": iso(), "usuario": user["name"], "para": body.para, "numero": num, "orcamento": o["numero"]}
     await db.solicitacoes.update_one({"id": sid}, {"$set": {"status": "enviada", "enviada_em": s.get("enviada_em") or iso(), "sdr_id": s.get("sdr_id") or user["id"], "sdr_nome": s.get("sdr_nome") or user["name"]},
                                                    "$push": {"envios": ev, "historico": hist(user, f"Orçamento #{o['numero']} enviado por WhatsApp ao {body.para} ({num})")}})
@@ -650,7 +652,7 @@ async def envio_sol(sid: str, body: EnvioIn, user=Depends(require("solicitacoes.
     if body.para == "cliente":
         await notify("solicitacao.enviada", "Orçamento enviado ao cliente", f"{user['name']} enviou o orçamento #{o['numero']} (lote {o['quadra']}/{o['lote']}) para {s['cliente_nome']}.",
                      None, extra_users=[s["corretor_id"]], link=f"/orcamentos/{body.orcamento_id}", admins=False)
-    return {"public_token": tok}
+    return {"public_token": tok, "url": _url(tok)}
 
 
 @router.get("/solicitacoes-painel")

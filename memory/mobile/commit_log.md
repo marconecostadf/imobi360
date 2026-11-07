@@ -76,3 +76,21 @@
   - Fixes: lead/[id].tsx parse error (stray brace), equipe.tsx duplicate msg/imports
 - **Files modified**: mobile/app/{roleta,solicitacoes}.tsx (new), mobile/src/components/{WhatsAcesso,SolicitarOrcamento}.tsx (new), mobile/app/{usuarios,equipe,configuracoes,lead/[id],pessoa/[id],orcamento/novo,(tabs)/espelho,(tabs)/mais}.tsx, mobile/src/components/{CalcResult,Lots}.tsx
 - **Web files referenced**: frontend/src/pages/{Roleta,Solicitacoes,Usuarios,Equipe,Configuracoes,Orcamento,Espelho,PessoaForm}.jsx, frontend/src/components/{WhatsAcesso,SolicitarOrcamento,LeadDetail,CalcResult,PendentesCadastro}.jsx
+
+## Iteration 6 — Lead pelo WhatsApp com IA, timer de atendimento, links rastreáveis de orçamento
+- **Commit**: 7e567fd55d9d54b2c3aa167fdf44b114088ada34 (base HEAD; mobile changes in working tree, auto-committed by platform; backend NOT touched)
+- **Date**: 2026-11-07
+- **Changes**:
+  - LeadWhatsApp (POST /leads/whatsapp/extrair multipart texto + files[]): paste text, pick .txt/.zip/images (document picker), gallery prints, camera; review with yellow uncertain fields + conversation tab; save POST /leads (origem_ia, observacao, anexos, info_comercial, interesse_detalhe) or POST /leads/{id}/whatsapp-merge on duplicado; offers agendamento from suggested next step; shown only with leads.whatsapp AND config ia_whatsapp_ativo
+  - LeadTimer: live hh:mm:ss countdown, green/yellow/red-blinking, VENCIDO, pause icon; on cards (Meus leads) and Consulta rows; status filter "timer"; Indicadores tab (GET /leads-timer-painel)
+  - Lead detail: POST /leads/{id}/contato on Ligar/WhatsApp, reload after contact AND on AppState→active; ATENDIDO badge + "1º atendimento…" text; interesse_detalhe, info_comercial, anexos
+  - Consulta: motivo on atribuir, "Devolver à roleta" (POST /leads/reatribuir-roleta)
+  - EnvioOrcamento: tracked links GET/POST /orcamentos/{id}/links (WhatsApp/e-mail/copiar), opening history; EnvioBadge (Enviado / Aberto n× / Sem abertura) on quote list; LinksPainel (GET /orc-links-painel) on quotes + Solicitações; lead card "Orçamento #n: aberto n×/enviado"
+  - Solicitações SDR send uses tracked d.url from /solicitacoes/{id}/envio
+  - Notificações: Ligar/WhatsApp buttons when n.telefone
+  - Configurações: new tabs Estrutura da equipe, Mensagens WhatsApp (missing since iter 5), Leads e timer (GET/PUT /config/leads)
+  - Fix: Leads default tab now derived from permissions (admin no longer lands on "Meus leads" when perms load late)
+  - Fix: quote WhatsApp text no longer ends "pelo ." (uses own phone when sender is the broker, else drops the empty phrase)
+  - api.ts uploadMany(); pick.ts takePhoto(), pickDocuments()
+- **Files modified**: mobile/src/components/{LeadTimer,LeadWhatsApp,EnvioOrcamento,ConfigExtra}.tsx (new), mobile/app/{leads,lead/[id],configuracoes,notificacoes,solicitacoes,(tabs)/orcamentos,orcamento/[id]}.tsx, mobile/src/{api.ts,leads.ts,pick.ts}
+- **Web files referenced**: frontend/src/components/{LeadTimer,LeadWhatsApp,EnvioOrcamento,Layout,LeadDetail}.jsx, frontend/src/pages/{Leads,Orcamentos,Solicitacoes,Configuracoes,PublicOrc}.jsx

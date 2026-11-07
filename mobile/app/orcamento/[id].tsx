@@ -9,6 +9,7 @@ import { C } from "@/src/theme";
 import { Banner, Btn, H, Loading, Screen, StatusPill, s } from "@/src/ui";
 import { CalcResult } from "@/src/components/CalcResult";
 import { toast } from "@/src/toast";
+import { EnvioOrcamento } from "@/src/components/EnvioOrcamento";
 
 export const ORC_STATUS: Record<string, string> = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
 
@@ -35,6 +36,7 @@ export default function OrcamentoDetalhe() {
           <Btn style={s.flex} small variant="outline" label="Recusar" onPress={() => decidir(false)} testID="orc-recusar-desconto" />
         </View>
       )}
+      {o.status === "valido" && <EnvioOrcamento o={o} />}
       {o.cenarios.map((c: any, i: number) => (
         <View key={i} style={{ gap: 10 }}>
           <H style={{ fontSize: 20, marginTop: 8 }}>{c.nome}</H>

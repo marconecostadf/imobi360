@@ -8,6 +8,7 @@ import { pickFile } from "@/src/pick";
 import { C } from "@/src/theme";
 import { Btn, Card, Chip, Chips, H, Input, Loading, P, Screen, Select, Toggle, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { Estrutura, LeadsCfg, Mensagens } from "@/src/components/ConfigExtra";
 
 function useSetting(key: string): [any, (v: any) => void, (b?: any) => Promise<void>, () => void] {
   const [v, setV] = useState<any>(null);
@@ -119,14 +120,17 @@ function IA() {
 
 export default function Configuracoes() {
   const [tab, setTab] = useState("empresa");
-  const tabs = [["empresa", "Imobiliária"], ["perm", "Permissões"], ["geral", "Geral"], ["ia", "IA"]];
+  const tabs = [["empresa", "Imobiliária"], ["perm", "Permissões"], ["geral", "Geral"], ["ia", "IA"], ["estrutura", "Estrutura da equipe"], ["mensagens", "Mensagens WhatsApp"], ["leads", "Leads e timer"]];
   return (
     <Screen back title="Configurações" sub="Dados da imobiliária, permissões por perfil, parâmetros gerais e IA." testID="config-page">
-      <Chips>{tabs.map(([k, l]) => <Chip key={k} label={l} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k === "perm" ? "permissoes" : k}`} />)}</Chips>
+      <Chips>{tabs.map(([k, l]) => <Chip key={k} label={l} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k === "perm" ? "permissoes" : k === "leads" ? "leads-cfg" : k}`} />)}</Chips>
       {tab === "empresa" && <Empresa />}
       {tab === "perm" && <Permissoes />}
       {tab === "geral" && <Geral />}
       {tab === "ia" && <IA />}
+      {tab === "estrutura" && <Estrutura />}
+      {tab === "mensagens" && <Mensagens />}
+      {tab === "leads" && <LeadsCfg />}
     </Screen>
   );
 }

@@ -29,20 +29,22 @@ export const Composicao = ({ c, interno = true }) => (!c ? null : (
   </Card>
 ));
 
-export const QuadroEntrada = ({ q, interno }) => (!q ? null : (
-  <div className="mb-3 divide-y rounded-lg border" data-testid="quadro-entrada">
+const formaParcelada = (f) => (f?.length > 1 || (f?.length === 1 && !f[0].endsWith("à vista no ato")) ? f.map((x) => x.replace(" à vista no ato", " no ato")).join(" + ") : null);
+
+export const QuadroEntrada = ({ q }) => (!q ? null : (
+  <div className="mb-2 border-b pb-1" data-testid="quadro-entrada">
     {[["total", "quadro-entrada-total"], ["loteadora", "quadro-entrada-loteadora"], ["imobiliaria", "quadro-entrada-imobiliaria"]].map(([k, tid]) => {
       const ln = q[k];
+      const forma = formaParcelada(ln.forma);
       return (
-        <div key={k} className={`px-3 py-2 ${k === "total" ? "bg-secondary/60" : ""}`} data-testid={tid}>
-          <div className="flex justify-between gap-2 text-sm"><b className="uppercase">{ln.rotulo}</b><span className="tabular font-bold" data-testid={`${tid}-valor`}>{ln.valor == null ? "—" : brl(ln.valor)}</span></div>
-          {ln.forma?.length > 0 && <p className="tabular text-xs text-muted-foreground">{ln.forma.join(" + ")}</p>}
-          {ln.partes?.length > 0 && <p className="tabular text-xs">{ln.partes.map((x) => `${x.nome} ${brl(x.valor)}`).join(" · ")}</p>}
-          {interno && ln.divisao_interna && <p className="text-[11px] text-emerald-800">Divisão interna: {Object.entries(ln.divisao_interna).map(([a, v]) => `${a} ${brl(v)}`).join(" · ")}</p>}
+        <div key={k} className="border-b py-2 text-sm last:border-0" data-testid={tid}>
+          <div className="flex justify-between gap-2"><b>{ln.rotulo}</b><span className="tabular font-semibold" data-testid={`${tid}-valor`}>{ln.valor == null ? "—" : brl(ln.valor)}</span></div>
+          {forma && <p className="tabular text-xs" data-testid={`${tid}-forma`}>{forma}</p>}
+          {k === "imobiliaria" && ln.partes?.length > 1 && <p className="tabular text-xs" data-testid={`${tid}-partes`}>{ln.partes.map((x) => `${x.nome} ${brl(x.valor)}`).join(" · ")}</p>}
         </div>
       );
     })}
-    {q.aviso && <p className="px-3 py-2 text-xs font-semibold text-amber-800" data-testid="quadro-entrada-aviso">{q.aviso}</p>}
+    {q.aviso && <p className="py-2 text-xs font-semibold text-amber-800" data-testid="quadro-entrada-aviso">{q.aviso}</p>}
   </div>
 ));
 
@@ -62,7 +64,7 @@ export default function CalcResult({ r, plano, onPlano, compact }) {
       </div>
       <Card className="p-4">
         <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Entrada — composição e parcelas</h4>
-        <QuadroEntrada q={r.entrada?.quadro} interno={interno} />
+        <QuadroEntrada q={r.entrada?.quadro} />
         {r.entrada?.partes?.map((p) => (
           <div key={p.nome} className="border-b py-2 text-sm last:border-0" data-testid={`entrada-parte-${p.nome}`}>
             <div className="flex justify-between"><b>{p.nome}</b><span className="tabular font-semibold">{brl(p.valor)}</span></div>

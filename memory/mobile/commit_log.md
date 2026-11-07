@@ -160,3 +160,13 @@
 - **Files modified**: mobile/src/components/CalcResult.tsx, mobile/src/components/RuleEditor.tsx
 - **Web files referenced**: frontend/src/components/CalcResult.jsx, frontend/src/components/RuleEditor.jsx, memory/product/requirements.md (§Próxima rodada: quadro de entrada)
 
+
+## Iteration 13 — Ajuste do quadro de entrada (só 3 linhas)
+- **Commit**: addc1830b91735e38df810631fae086f29ac3427 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-07
+- **Changes**:
+  - CalcResult.tsx QuadroEntrada: only 3 lines (rótulo with name GRUPOCAP/URBA/Proprietária + value) in st.bold (same style as the parte rows); removed parte repeat line, "à vista no ato", divisão interna (no `interno` prop anymore); forma shown only when parcelada via formaParcelada() (same as web: " à vista no ato" → " no ato"); Reserva IDEAL/LUH line under imobiliária only when partes > 1; plain dividers instead of the bordered box; entrada parts blocks below unchanged
+  - Verified 390px: Botânico 8% (9.197,08 / 4.023,72 / 5.173,36, no extra text); Unique C01 L14 3x (no discount 16.999,16 / 6.999,66 / 9.999,50; with 3% 16.699,18 / 6.999,66 / 9.699,52, forma lines on total+loteadora); Vista do Vale QD92 L01 10% (29.437,09 / 0,00 / 29.437,09 + IDEAL 14.718,54 · LUH IMÓVEIS 14.718,55); scrollWidth 390; no quotes saved
+- **Files modified**: mobile/src/components/CalcResult.tsx
+- **Web files referenced**: frontend/src/components/CalcResult.jsx, memory/product/requirements.md (§Ajuste – quadro de entrada)
+

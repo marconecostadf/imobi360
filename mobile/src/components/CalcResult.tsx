@@ -50,21 +50,23 @@ export function Composicao({ c, interno = true, coord }: { c: any; interno?: boo
   );
 }
 
-/** Quadro de entrada em 3 linhas: total, loteadora, imobiliária (forma de pagamento e partes abaixo de cada valor). */
+/** Quadro de entrada: só as 3 linhas (total, loteadora, imobiliária) no mesmo padrão das demais linhas. */
 const QLINHAS: [string, string][] = [["total", "quadro-entrada-total"], ["loteadora", "quadro-entrada-loteadora"], ["imobiliaria", "quadro-entrada-imobiliaria"]];
-export function QuadroEntrada({ q, interno }: { q: any; interno: boolean }) {
+// Forma de pagamento só quando a entrada é parcelada ("R$ x no ato + 3 × R$ y a partir de …"); à vista não mostra nada.
+const formaParcelada = (f?: string[]) => (f && (f.length > 1 || (f.length === 1 && !f[0].endsWith("à vista no ato"))) ? f.map((x) => x.replace(" à vista no ato", " no ato")).join(" + ") : null);
+export function QuadroEntrada({ q }: { q: any }) {
   if (!q) return null;
   return (
     <View style={st.quadro} testID="quadro-entrada">
       {QLINHAS.map(([k, tid], i) => {
         const ln = q[k];
         if (!ln) return null;
+        const forma = formaParcelada(ln.forma);
         return (
-          <View key={k} style={[st.qLinha, i > 0 && st.qSep, k === "total" && st.qTotal]} testID={tid}>
-            <View style={st.between}><Text style={[st.qRot, st.flex]}>{ln.rotulo}</Text><Text style={st.qVal} testID={`${tid}-valor`}>{ln.valor == null ? "—" : brl(ln.valor)}</Text></View>
-            {ln.forma?.length > 0 && <Text style={st.small} testID={`${tid}-forma`}>{ln.forma.join(" + ")}</Text>}
-            {ln.partes?.length > 0 && <Text style={[st.small, { color: C.onSurface }]} testID={`${tid}-partes`}>{ln.partes.map((x: any) => `${x.nome} ${brl(x.valor)}`).join(" · ")}</Text>}
-            {interno && ln.divisao_interna && <Text style={[st.small, { color: C.success }]} testID={`${tid}-divisao`}>Divisão interna: {Object.entries(ln.divisao_interna).map(([a, v]) => `${a} ${brl(v)}`).join(" · ")}</Text>}
+          <View key={k} style={[st.qLinha, i > 0 && st.qSep]} testID={tid}>
+            <View style={st.between}><Text style={[st.bold, st.flex]}>{ln.rotulo}</Text><Text style={[st.bold, { flexShrink: 0 }]} testID={`${tid}-valor`}>{ln.valor == null ? "—" : brl(ln.valor)}</Text></View>
+            {!!forma && <Text style={st.small} testID={`${tid}-forma`}>{forma}</Text>}
+            {k === "imobiliaria" && ln.partes?.length > 1 && <Text style={st.small} testID={`${tid}-partes`}>{ln.partes.map((x: any) => `${x.nome} ${brl(x.valor)}`).join(" · ")}</Text>}
           </View>
         );
       })}
@@ -101,7 +103,7 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
       {(r.entrada?.partes?.length > 0 || r.entrada?.quadro) && (
         <Card testID="entrada-card">
           <Text style={st.sec}>Entrada — composição e parcelas</Text>
-          <QuadroEntrada q={r.entrada.quadro} interno={interno} />
+          <QuadroEntrada q={r.entrada.quadro} />
           {(r.entrada.partes || []).map((p: any) => (
             <View key={p.nome} style={st.parte} testID={`entrada-parte-${p.nome}`}>
               <View style={st.between}><Text style={[st.bold, st.flex]}>{p.nome}</Text><Text style={st.bold}>{brl(p.valor)}</Text></View>
@@ -152,12 +154,9 @@ const fmtPct = (v: number) => Number(v).toLocaleString("pt-BR", { maximumFractio
 
 const st = StyleSheet.create({
   wrap: { gap: 12, minWidth: 0, maxWidth: "100%" },
-  quadro: { borderWidth: 1, borderColor: C.border, borderRadius: 12, overflow: "hidden" },
-  qLinha: { paddingHorizontal: 12, paddingVertical: 9, gap: 3 },
+  quadro: { paddingBottom: 2 },
+  qLinha: { paddingVertical: 8, gap: 2 },
   qSep: { borderTopWidth: 1, borderTopColor: C.divider },
-  qTotal: { backgroundColor: C.surfaceTertiary },
-  qRot: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 0.4, textTransform: "uppercase", color: C.onSurface },
-  qVal: { fontFamily: F.bodyBold, fontSize: 15, color: C.onSurface, flexShrink: 0 },
   coord: { gap: 10, alignItems: "center", backgroundColor: C.surfaceSecondary, borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: 10 },
   uniq: { gap: 2, backgroundColor: C.surfaceSecondary, borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: 10 },
   box: { borderRadius: 12, padding: 12, gap: 6 },

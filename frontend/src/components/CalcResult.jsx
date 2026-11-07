@@ -32,7 +32,7 @@ export const Composicao = ({ c, interno = true }) => (!c ? null : (
 const formaParcelada = (f) => (f?.length > 1 || (f?.length === 1 && !f[0].endsWith("à vista no ato")) ? f.map((x) => x.replace(" à vista no ato", " no ato")).join(" + ") : null);
 
 export const QuadroEntrada = ({ q }) => (!q ? null : (
-  <div className="mb-2 border-b pb-1" data-testid="quadro-entrada">
+  <div className="mb-2" data-testid="quadro-entrada">
     {[["total", "quadro-entrada-total"], ["loteadora", "quadro-entrada-loteadora"], ["imobiliaria", "quadro-entrada-imobiliaria"]].map(([k, tid]) => {
       const ln = q[k];
       const forma = formaParcelada(ln.forma);
@@ -65,7 +65,7 @@ export default function CalcResult({ r, plano, onPlano, compact }) {
       <Card className="p-4">
         <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Entrada — composição e parcelas</h4>
         <QuadroEntrada q={r.entrada?.quadro} />
-        {r.entrada?.partes?.map((p) => (
+        {!r.entrada?.quadro && r.entrada?.partes?.map((p) => (
           <div key={p.nome} className="border-b py-2 text-sm last:border-0" data-testid={`entrada-parte-${p.nome}`}>
             <div className="flex justify-between"><b>{p.nome}</b><span className="tabular font-semibold">{brl(p.valor)}</span></div>
             <p className="text-xs italic text-muted-foreground">{p.extenso}</p>

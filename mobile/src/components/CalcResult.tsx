@@ -104,7 +104,8 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
         <Card testID="entrada-card">
           <Text style={st.sec}>Entrada — composição e parcelas</Text>
           <QuadroEntrada q={r.entrada.quadro} />
-          {(r.entrada.partes || []).map((p: any) => (
+          {/* Blocos das partes só para orçamentos antigos sem quadro (o quadro de 3 linhas já os substitui). */}
+          {!r.entrada.quadro && (r.entrada.partes || []).map((p: any) => (
             <View key={p.nome} style={st.parte} testID={`entrada-parte-${p.nome}`}>
               <View style={st.between}><Text style={[st.bold, st.flex]}>{p.nome}</Text><Text style={st.bold}>{brl(p.valor)}</Text></View>
               {!!p.extenso && <Text style={st.ext}>{p.extenso}</Text>}

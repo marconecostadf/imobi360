@@ -170,3 +170,13 @@
 - **Files modified**: mobile/src/components/CalcResult.tsx
 - **Web files referenced**: frontend/src/components/CalcResult.jsx, memory/product/requirements.md (§Ajuste – quadro de entrada)
 
+
+## Iteration 14 — Ajuste 2: só o quadro de 3 linhas na entrada
+- **Commit**: addc1830b91735e38df810631fae086f29ac3427 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-07
+- **Changes**:
+  - CalcResult.tsx: entrada parts blocks (entrada-parte-*: nome, valor, extenso, parcelas, green Divisão) render only when r.entrada.quadro is absent (old saved quotes fallback, same as web `!r.entrada?.quadro &&`); with quadro, the Entrada card shows only the 3-line quadro (forma parcelada + IDEAL/LUH kept). Composição dos pagamentos untouched.
+  - Verified 390px: Unique C01 L14 3% 3x (16.699,18 / 6.999,66 / 9.699,52 + forma), Botânico 8% (9.197,08 / 4.023,72 / 5.173,36), Vista do Vale QD92 L01 10% (29.437,09 / 0,00 / 29.437,09 + IDEAL/LUH); 0 entrada-parte blocks, composicao-card present, scrollWidth 390; no quotes saved
+- **Files modified**: mobile/src/components/CalcResult.tsx
+- **Web files referenced**: frontend/src/components/CalcResult.jsx, memory/product/requirements.md (§Ajuste – quadro de entrada, Ajuste 2)
+

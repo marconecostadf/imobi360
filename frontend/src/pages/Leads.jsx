@@ -194,12 +194,12 @@ function Consulta({ onOpen, tick, refresh }) {
               {items.map((l) => (
                 <tr key={l.id} className="border-t hover:bg-secondary/30" data-testid={`lead-row-${l.id}`}>
                   <td className="px-3 py-2"><Checkbox checked={sel.includes(l.id)} onCheckedChange={() => setSel(sel.includes(l.id) ? sel.filter((x) => x !== l.id) : [...sel, l.id])} data-testid={`lead-check-${l.id}`} /></td>
-                  <td className="px-3 py-2"><button className="font-medium text-primary hover:underline" onClick={() => onOpen(l.id)} data-testid={`lead-open-${l.id}`}>{l.nome}</button></td>
-                  <td className="px-3 py-2 tabular">{maskPhone(l.telefone)}</td>
+                  <td className="px-3 py-2"><button className="text-left font-medium text-primary hover:underline" onClick={() => onOpen(l.id)} data-testid={`lead-open-${l.id}`}>{l.nome}</button></td>
+                  <td className="whitespace-nowrap px-3 py-2 tabular">{maskPhone(l.telefone)}</td>
                   <td className="px-3 py-2">{l.produto.imovel_nome || l.produto.nome}</td>
                   <td className="px-3 py-2">{l.origem || "-"}</td>
                   <td className="px-3 py-2 tabular">{fmtDate(l.created_at)}</td>
-                  <td className="px-3 py-2"><span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${LEAD_STATUS[l.status].cls}`}>{LEAD_STATUS[l.status].label}</span></td>
+                  <td className="px-3 py-2"><span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${LEAD_STATUS[l.status].cls}`}>{LEAD_STATUS[l.status].label}</span></td>
                   <td className="px-3 py-2"><LeadTimer l={l} testid={`lead-row-timer-${l.id}`} /></td>
                   <td className="px-3 py-2">{l.corretor_nome || (l.oferta ? <span className="text-amber-700">aguardando {l.oferta.nome}</span> : l.roleta_fila ? <span className="text-amber-700">fila da roleta</span> : <span className="text-muted-foreground">—</span>)}{l.excecao_produto && <span className="ml-1 text-[10px] text-orange-700" title={`Exceção confirmada por ${l.excecao_produto.por_nome}`}>exceção</span>}</td>
                 </tr>

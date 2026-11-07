@@ -13,7 +13,7 @@ import { DateField } from "@/components/Inputs";
 
 const EC = ["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Separado(a)", "Viúvo(a)"];
 const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens", "Participação final nos aquestos"];
-const DOCS = ["RG/CNH", "CPF", "Comprovante de residência", "Certidão de casamento", "Comprovante de renda"];
+const DOCS = ["RG/CNH", "CPF", "Comprovante de residência", "Certidão de casamento", "Declaração de união estável", "Certidão de casamento com averbação", "Certidão de nascimento", "Comprovante de renda"];
 const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
 const FUNIL = ["Novo", "Em atendimento", "Visita agendada", "Proposta", "Fechado", "Perdido"];
 const ORIGENS = ["Indicação", "Instagram", "Facebook", "Google", "Placa/Plantão", "Site", "WhatsApp", "Outros"];
@@ -127,7 +127,7 @@ export default function PessoaForm({ tipo }) {
   const [docTipo, setDocTipo] = useState("RG/CNH");
   const load = async () => {
     const { data } = await api.get(`/people/${id}`);
-    const { conjuge, endereco, bancario, documentos, historico, ...rest } = data;
+    const { conjuge, endereco, bancario, documentos, historico, checklist_documentos, ...rest } = data;
     setP(rest); setC(conjuge || {}); setE(endereco || {}); setB(bancario || {}); setDocs(documentos || []); setHist(historico || []);
   };
   useEffect(() => { if (!isNew) load(); }, [id]); // eslint-disable-line
@@ -135,6 +135,10 @@ export default function PessoaForm({ tipo }) {
   useEffect(() => {
     if (isNew && leadId) api.get(`/leads/${leadId}`).then(({ data: l }) => setP((x) => ({ ...x, nome: l.nome, email: l.email, whatsapp: l.telefone, origem: ORIGENS.includes(l.origem) ? l.origem : x.origem, funil: "Em atendimento", lead_id: l.id }))).catch(() => {});
   }, [leadId]); // eslint-disable-line
+  const [ckl, setCkl] = useState([]);
+  useEffect(() => {
+    api.get("/documentos/checklist", { params: { estado_civil: p.estado_civil || "", pessoa_id: isNew ? "" : id } }).then(({ data }) => setCkl(data.itens)).catch(() => {});
+  }, [p.estado_civil, id]); // eslint-disable-line
   const sp = (k, v) => setP((x) => ({ ...x, [k]: v }));
   const casado = ["Casado(a)", "União estável"].includes(p.estado_civil);
   const setEnd = async (k, v) => {
@@ -168,11 +172,10 @@ export default function PessoaForm({ tipo }) {
   };
   const upload = async (f) => {
     const fd = new FormData(); fd.append("tipo", docTipo); fd.append("file", f);
-    try { await api.post(`/people/${id}/documentos`, fd); toast.success("Documento anexado"); load(); } catch (err) { toast.error(errMsg(err)); }
+    try { const { data } = await api.post(`/people/${id}/documentos`, fd); setDocs((x) => [...x, data]); toast.success("Documento anexado"); } catch (err) { toast.error(errMsg(err)); }
   };
-  const delDoc = async (fid) => { await api.delete(`/people/${id}/documentos/${fid}`); load(); };
+  const delDoc = async (fid) => { await api.delete(`/people/${id}/documentos/${fid}`); setDocs((x) => x.filter((d) => d.id !== fid)); };
   const allDocs = [...docs, ...pend.map((d) => ({ ...d, id: d.file_id, pendente: true }))];
-  const checklist = DOCS.filter((d) => d !== "Certidão de casamento" || casado);
   return (
     <div data-testid="pessoa-form-page">
       <PageHead title={isNew ? "Novo cadastro" : p.nome} sub="Proponente, cônjuge/2º proponente, endereço e documentos.">
@@ -212,13 +215,20 @@ export default function PessoaForm({ tipo }) {
         <div className="space-y-6">
           <Card data-testid="doc-checklist">
             <h3 className="mb-3 font-display font-semibold">Checklist de documentos</h3>
-            {checklist.map((d) => {
-              const ok = allDocs.some((x) => x.tipo === d);
-              return <div key={d} className="flex items-center gap-2 py-1 text-sm">{ok ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Circle className="h-4 w-4 text-slate-300" />}{d}</div>;
+            {ckl.map((d) => {
+              const ok = allDocs.some((x) => d.aceita.includes(x.tipo));
+              const ec = d.item === "Comprovante de estado civil";
+              return (
+                <div key={d.item} className="flex items-start gap-2 py-1 text-sm" data-testid={ec ? "checklist-estado-civil" : `checklist-${d.item.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase()}`}>
+                  {ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> : <Circle className="mt-0.5 h-4 w-4 shrink-0 text-slate-300" />}
+                  <div>{ec ? <><span className="font-medium">Comprovante de estado civil</span><span className="block text-xs text-slate-500">{d.descricao}</span></> : d.item}
+                    {d.nota && <span className="block text-[11px] text-amber-700" data-testid="checklist-estado-civil-nota">{d.nota}</span>}</div>
+                </div>
+              );
             })}
             <div className="mt-4 space-y-2">
               {allDocs.map((d) => (
-                <div key={d.id} className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
+                <div key={d.id} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
                   <a href={fileUrl(d.id)} target="_blank" rel="noreferrer" className="flex items-center gap-2 truncate hover:underline"><FileText className="h-4 w-4" />{d.tipo}{d.pendente && <span className="text-[10px] text-amber-700">(salvar)</span>}</a>
                   {!d.pendente && can("pessoas.editar") && <button onClick={() => delDoc(d.id)}><Trash2 className="h-4 w-4 text-muted-foreground" /></button>}
                 </div>
@@ -227,7 +237,7 @@ export default function PessoaForm({ tipo }) {
             {!isNew && can("pessoas.editar") && (
               <div className="mt-4 flex items-end gap-2">
                 <NativeSelect className="flex-1" label="Anexar sem IA" value={docTipo} onChange={setDocTipo} options={DOCS} placeholder="Tipo" testid="doc-tipo-select" />
-                <label className="inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-sm"><Upload className="h-4 w-4" /><input type="file" accept="image/*,application/pdf" capture="environment" className="hidden" onChange={(ev) => ev.target.files[0] && upload(ev.target.files[0])} data-testid="doc-upload-input" /></label>
+                <label className="inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-sm"><Upload className="h-4 w-4" /><input type="file" accept="image/*,application/pdf" capture="environment" className="hidden" onChange={(ev) => { const f = ev.target.files[0]; ev.target.value = ""; if (f) upload(f); }} data-testid="doc-upload-input" /></label>
               </div>
             )}
           </Card>

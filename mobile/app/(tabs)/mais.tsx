@@ -1,10 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Activity, BellRing, CalendarClock, CalendarDays, ChevronRight, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users } from "lucide-react-native";
+import { Activity, CalendarClock, CalendarDays, ChevronRight, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users } from "lucide-react-native";
 import { useAuth } from "@/src/auth";
-import { api, errMsg } from "@/src/api";
-import { registerPush } from "@/src/push";
-import { toast } from "@/src/toast";
+import { PushItem } from "@/src/components/PushItem";
 import { C, F } from "@/src/theme";
 import { Screen, s } from "@/src/ui";
 
@@ -37,9 +35,6 @@ export default function Mais() {
   const { can, logout, user, meta } = useAuth();
   const router = useRouter();
   const items = NAV.filter((n: any) => [].concat(n.perm).some(can));
-  const ativar = async () => {
-    try { await registerPush(true); await api.post("/push/test"); toast.success("Notificações ativadas neste dispositivo"); } catch (e) { toast.error(errMsg(e)); }
-  };
   const group = (admin: boolean) => items.filter((n) => !!n.admin === admin);
   const id = (n: any) => n.id || n.to.replace("/", "");
   return (
@@ -50,7 +45,7 @@ export default function Mais() {
       <Text style={s.label}>Conta</Text>
       <View style={st.group}>
         <Item label="Meu perfil" Icon={UserRound} onPress={() => router.push("/perfil")} testID="nav-meu-perfil" />
-        <Item label="Ativar avisos no celular" Icon={BellRing} onPress={ativar} testID="push-toggle-btn" />
+        <PushItem />
         <Item label="Sair" Icon={LogOut} onPress={logout} testID="logout-btn" danger />
       </View>
     </Screen>

@@ -43,6 +43,26 @@ function Fields({ defs, obj, set, prefix }: { defs: Def[]; obj: any; set: (k: st
 
 const clean = (o: any) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== undefined && v !== null && v !== ""));
 
+const slug = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase();
+function CheckItem({ d, ok }: { d: any; ok: boolean }) {
+  const ec = d.item === "Comprovante de estado civil";
+  const tid = ec ? "checklist-estado-civil" : `checklist-${slug(d.item)}`;
+  return (
+    <View style={[s.row, { alignItems: "flex-start" }]} testID={tid}>
+      <View style={{ paddingTop: 1 }} testID={`${tid}-${ok ? "ok" : "pendente"}`}>{ok ? <CheckCircle2 size={18} color={C.success} /> : <Circle size={18} color={C.borderStrong} />}</View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[s.p, ec && s.bold]}>{d.item}</Text>
+        {!!d.descricao && d.descricao !== d.item && <Text style={ckS.desc} testID={`${tid}-descricao`}>{d.descricao}</Text>}
+        {!!d.nota && <Text style={ckS.nota} testID={`${tid}-nota`}>{d.nota}</Text>}
+      </View>
+    </View>
+  );
+}
+const ckS = StyleSheet.create({
+  desc: { fontFamily: F.body, fontSize: 12, lineHeight: 16, color: C.muted },
+  nota: { fontFamily: F.body, fontSize: 11.5, lineHeight: 15, color: "#B45309" },
+});
+
 export default function PessoaForm() {
   const { id, tipo = "cliente", lead } = useLocalSearchParams<{ id: string; tipo?: string; lead?: string }>();
   const isNew = id === "novo";
@@ -61,12 +81,21 @@ export default function PessoaForm() {
   const [docs, setDocs] = useState<any[]>([]);
   const [hist, setHist] = useState<any[]>([]);
   const [docTipo, setDocTipo] = useState("RG/CNH");
+  const [ckl, setCkl] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
   const load = async () => {
-    const { conjuge, endereco, bancario, documentos, historico, ...rest } = await api.get(`/people/${id}`);
+    // checklist_documentos vem calculado pelo backend: fica só em estado local e nunca volta no salvar.
+    const { conjuge, endereco, bancario, documentos, historico, checklist_documentos, ...rest } = await api.get(`/people/${id}`);
     setP(rest); setC(conjuge || {}); setE(endereco || {}); setB(bancario || {}); setDocs(documentos || []); setHist(historico || []);
+    if (checklist_documentos) setCkl(checklist_documentos);
   };
   useEffect(() => { if (!isNew) load().catch((x) => toast.error(errMsg(x))); }, [id]); // eslint-disable-line
+  // Recalcula o checklist ao mudar o estado civil no formulário (antes de salvar), como no web.
+  const ec = p?.estado_civil;
+  useEffect(() => {
+    if (!p) return;
+    api.get("/documentos/checklist", { estado_civil: ec || "", pessoa_id: isNew ? "" : id }).then((d: any) => setCkl(d.itens || [])).catch(() => {});
+  }, [ec, id, !!p]); // eslint-disable-line
   if (!p) return <Screen back title="Cadastro"><Loading /></Screen>;
   const sp = (k: string, v: any) => setP((x: any) => ({ ...x, [k]: v }));
   const casado = ["Casado(a)", "União estável"].includes(p.estado_civil);
@@ -105,7 +134,6 @@ export default function PessoaForm() {
   };
   const delDoc = async (fid: string) => { if (await confirm("Remover documento", "Deseja remover este documento?")) { await api.del(`/people/${id}/documentos/${fid}`).catch((x) => toast.error(errMsg(x))); load(); } };
   const allDocs = [...docs, ...pend.map((d) => ({ ...d, id: d.file_id, pendente: true }))];
-  const checklist = DOCS.filter((d) => d !== "Certidão de casamento" || casado);
   const edit = can("pessoas.editar");
   return (
     <Screen back title={isNew ? "Novo cadastro" : p.nome} sub="Proponente, cônjuge/2º proponente, endereço e documentos." testID="pessoa-form-page"
@@ -128,7 +156,7 @@ export default function PessoaForm() {
       {p.tipos?.includes("proprietario") && <Card><H>Dados bancários / Pix para repasse</H><Fields defs={BANC} obj={b} set={(k, v) => setB((x: any) => ({ ...x, [k]: v }))} prefix="banco" /></Card>}
       <Card testID="doc-checklist">
         <H>Checklist de documentos</H>
-        {checklist.map((d) => <View key={d} style={s.row}>{allDocs.some((x) => x.tipo === d) ? <CheckCircle2 size={18} color={C.success} /> : <Circle size={18} color={C.borderStrong} />}<Text style={s.p}>{d}</Text></View>)}
+        {ckl.map((d) => <CheckItem key={d.item} d={d} ok={!!d.ok || allDocs.some((x) => (d.aceita || []).includes(x.tipo))} />)}
         {allDocs.map((d) => (
           <View key={d.id} style={st.doc}>
             <Pressable style={st.docMain} onPress={() => openFile(`/files/${d.id}`)} testID={`pessoa-doc-${d.id}`}><FileText size={16} color={C.brandPrimary} /><Text style={st.docTxt} numberOfLines={1}>{d.tipo}{d.pendente ? " (salvar)" : ""}</Text></Pressable>

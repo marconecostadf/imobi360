@@ -532,3 +532,9 @@ Regra permanente: web E app de celular (o app será espelhado depois pelo especi
 FINALIZAÇÃO
 - Inclua todas as funções novas nos perfis de acesso (SDR, CORRETOR, GERENTE e ADMINISTRADOR podem criar lead pelo WhatsApp; ADMINISTRADOR liga/desliga a função de IA e define os tempos e regras do timer e dos avisos; SDR, GERENTE e ADMINISTRADOR selecionam e reatribuem leads; CORRETOR vê o timer dos seus leads e recebe os avisos de timer e de abertura dos seus orçamentos; SDR recebe os avisos de abertura dos orçamentos que enviou; GERENTE vê os indicadores da equipe) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (leads, conversas anexadas, orçamentos, links rastreáveis, registros de abertura, timers, reatribuições, históricos e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.
+
+## Rodada: correções reportadas (usuário, iPhone, app Expo Go, preview e publicado)
+- "o link ativar avisos no celular não está funcionando" — no app Expo Go no iPhone, tocar em "Ativar avisos" não faz nada (preview e publicado).
+- "na tela solicitações orçamento na tela do app está cortada, quebrar em duas linhas o titulo"
+- "no checklist faltou comprovante estado civil" — regra do usuário: "casado, união estável e divorciado, nascimento para unique, vale do sol e reserva do vale; casado, união estável e divorciado para botanico". Ou seja: comprovante de estado civil no checklist da pessoa — casado/união estável (certidão de casamento/declaração) e divorciado (certidão com averbação) em todos os loteamentos; solteiro → certidão de nascimento exigida apenas para Unique, Vale do Sol e Reserva do Vale (no Botânico, solteiro não exige).
+- "crie alguns leads para testarmos" — criar alguns leads de exemplo (dados fictícios, claramente de teste) no preview, para o usuário testar; NÃO apagar estes na limpeza.

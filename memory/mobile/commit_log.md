@@ -94,3 +94,24 @@
   - api.ts uploadMany(); pick.ts takePhoto(), pickDocuments()
 - **Files modified**: mobile/src/components/{LeadTimer,LeadWhatsApp,EnvioOrcamento,ConfigExtra}.tsx (new), mobile/app/{leads,lead/[id],configuracoes,notificacoes,solicitacoes,(tabs)/orcamentos,orcamento/[id]}.tsx, mobile/src/{api.ts,leads.ts,pick.ts}
 - **Web files referenced**: frontend/src/components/{LeadTimer,LeadWhatsApp,EnvioOrcamento,Layout,LeadDetail}.jsx, frontend/src/pages/{Leads,Orcamentos,Solicitacoes,Configuracoes,PublicOrc}.jsx
+
+## Iteration 7 — Correções: "Ativar avisos" no iPhone (Expo Go) e títulos cortados
+- **Commit**: a638bad8121598699e798e17fbc190c4ede8ba2b (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-07
+- **Changes**:
+  - Root cause push: dev-server manifest has extra.eas = {} (anonymous owner, no EAS projectId) → getExpoPushTokenAsync rejects (ERR_NOTIFICATIONS_NO_EXPERIENCE_ID); UI only had a 3s toast with Expo's English error and no progress → "nada acontece"
+  - push.ts rewritten: PushError with pt-BR messages per step (web, simulator, Android+Expo Go unsupported, permission denied → open Ajustes, missing/invalid projectId, Expo server timeout/offline, backend register failure), timeouts on each step, projectId from expoConfig.extra.eas → easConfig → EXPO_PUBLIC_EAS_PROJECT_ID
+  - New src/components/PushItem.tsx (Mais tab): spinner + step text, native Alert (window.alert on web) on success/failure, persistent inline status (push-status-ok / push-status-erro), sends /push/test after registering
+  - ui.tsx Screen title: numberOfLines 1 → 2 (+ lineHeight, flexShrink) — fixes "Solicitações de orçamento" and all long titles
+- **Files modified**: mobile/src/push.ts, mobile/src/components/PushItem.tsx (new), mobile/app/(tabs)/mais.tsx, mobile/src/ui.tsx
+- **Web files referenced**: none (mobile-only bugs)
+
+## Iteration 8 — Checklist: Comprovante de estado civil
+- **Commit**: a638bad8121598699e798e17fbc190c4ede8ba2b (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-07
+- **Changes**:
+  - pessoa/[id].tsx: checklist now from backend — initial from GET /people/{pid}.checklist_documentos (stripped from form state, never sent on save), refreshed via GET /documentos/checklist?estado_civil=&pessoa_id= whenever estado civil changes (live, before saving)
+  - CheckItem row: item, descricao (hidden when equal to item), nota (amber); done when item.ok OR any attached/pending doc tipo ∈ aceita; testIDs checklist-estado-civil(-ok|-pendente|-descricao|-nota), checklist-<slug>
+  - DOCS (AIReader.tsx, used by AI reader + "Anexar sem IA"): + Declaração de união estável, Certidão de casamento com averbação, Certidão de nascimento
+- **Files modified**: mobile/app/pessoa/[id].tsx, mobile/src/components/AIReader.tsx
+- **Web files referenced**: frontend/src/pages/PessoaForm.jsx

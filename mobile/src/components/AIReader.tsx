@@ -8,7 +8,7 @@ import { C } from "@/src/theme";
 import { Btn, Card, H, Input, P, Select, Sheet, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 
-export const DOCS = ["RG/CNH", "CPF", "Comprovante de residência", "Certidão de casamento", "Comprovante de renda"];
+export const DOCS = ["RG/CNH", "CPF", "Comprovante de residência", "Certidão de casamento", "Declaração de união estável", "Certidão de casamento com averbação", "Certidão de nascimento", "Comprovante de renda"];
 const toISO = (v: string) => (/^\d{2}\/\d{2}\/\d{4}$/.test(v || "") ? `${v.slice(6)}-${v.slice(3, 5)}-${v.slice(0, 2)}` : v);
 
 export function mapExtracted(tipo: string, d: any) {

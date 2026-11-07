@@ -90,3 +90,10 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - routes_crm.py: /api/leads/whatsapp/extrair (IA Claude, .txt/.zip/prints), /api/leads/{id}/whatsapp-merge, /api/leads/{id}/contato, /api/leads/reatribuir-roleta, /api/leads-timer-painel, /api/config/leads.
 - Links rastreáveis: /api/orcamentos/{id}/links, página pública /o/{token} (/api/public/orc/{token}, /aberto, /pdf), /api/orc-links-painel; push na 1ª abertura e após 24h; alerta de não aberto.
 - Timer de atendimento (corrido ou horário; padrão/produto/roleta), aviso em 20%, status vencido, transferência com motivo.
+
+## Update 2026-11 (correções reportadas)
+- Checklist "Comprovante de estado civil": casado → certidão de casamento; união estável → declaração ou certidão de casamento; divorciado → certidão de casamento com averbação (all loteamentos); solteiro → certidão de nascimento only for Unique, Vale do Sol, Reserva do Vale. Without a loteamento it shows as conditional with a note.
+- New doc types: Declaração de união estável, Certidão de casamento com averbação, Certidão de nascimento.
+- GET /api/documentos/checklist (estado_civil, pessoa_id, loteamento_id); GET /api/people/{pid} adds checklist_documentos.
+- 8 demo leads "TESTE – ..." (demo_teste=true, keep) via backend/scripts/seed_demo_leads.py.
+- Mobile push/title fixes delegated to Expo specialist.

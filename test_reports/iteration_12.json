@@ -1,0 +1,29 @@
+{
+  "summary": "Iteration 12 retest of the iteration_11 fixes. Backend: 26/26 pass, 1 skip (new test_iter12 plus the iter11 regression). POST /api/people and PUT /api/people/{pid} no longer persist checklist_documentos. This was checked with a raw DB lookup and a GET, which returns the freshly computed checklist. Other fields still save on PUT. The rule matrix regression passes. UI: opened a saved Solteiro person, changed Estado civil to Divorciado(a) and Profissão without saving, then attached 'Certidão de casamento com averbação'. The select stayed Divorciado(a), the unsaved Profissão was kept, and the checklist-estado-civil row turned green. The file input value resets after upload. Uploading the same file again as RG/CNH triggered a second upload, and checklist-rg-cnh turned green. Deleting the averbação doc turned the row grey again, with the unsaved edits still kept. The server still had Solteiro, so nothing was auto-saved. Leads table name buttons are text-align:left. The 8 'TESTE –' demo leads are intact (demo_teste count = 8).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PessoaForm checklist slug", "issue": "The slug for 'Comprovante de residência' is 'checklist-comprovante-de-reside-ncia', not 'checklist-comprovante-de-residencia'. normalize('NFD') splits ê into e plus a combining mark, and the regex then turns the mark into '-'. Fix: strip diacritics first with .normalize('NFD').replace(/[\\u0300-\\u036f]/g,'') and then slugify.", "selector": "[data-testid='checklist-comprovante-de-reside-ncia']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Leads > Consulta table", "issues": ["Phone numbers wrap onto two lines ('(11) 99990-' / '0000'). The 'Em atendimento' status badge and corretor names also wrap. Add whitespace-nowrap to the telefone cell and the status badge."]},
+      {"screen": "PessoaForm doc list", "issues": ["Long doc type names ('Certidão de casamento com averbação') are truncated and touch the trash icon. Add a gap or min-w-0 between them."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter12_checklist_persist_fix.py", "/app/backend/tests/test_iter11_checklist_estado_civil.py", "/app/test_reports/pytest/pytest_iter12.xml"],
+  "action_items": [
+    "Fix the slug in PessoaForm.jsx line ~222 so accented letters don't become '-' (residência -> residencia)",
+    "Optional: whitespace-nowrap on the Leads telefone and status cells, and a gap between the doc name and the trash button"
+  ],
+  "critical_code_review_comments": [
+    "There is no DELETE /api/people/{pid} endpoint, so test cleanups via the API silently fail. The iter11 test cleanup was switched to a delete-by-id in the DB.",
+    "delDoc has no try/catch or error toast. If the delete fails, it throws an unhandled rejection."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter12_checklist_persist_fix.py", "/app/backend/tests/test_iter11_checklist_estado_civil.py (cleanup now deletes the created person by id via mongo)"],
+  "success_rate": {"backend": "100%", "frontend": "95% (all requested flows pass; one slug testid is off)"},
+  "seed_data_creation": "Created temporary TEST_ people (It12 Post, It12 Put, It12 UI Solteiro) and an iter11 TEST_Checklist Solteiro. All were deleted by id along with their docs. 0 TEST_ people remain. The demo leads were untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Person UI route is /clientes/{pid}. The estado civil select testid is pessoa-estado_civil, and profissão is pessoa-profissao. Use doc-tipo-select and doc-upload-input for uploads. There is no DELETE /people endpoint: clean up via db.people.delete_one({id}). Never touch leads with demo_teste=true (8 of them)."
+}

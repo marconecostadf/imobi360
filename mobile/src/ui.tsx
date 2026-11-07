@@ -43,7 +43,7 @@ export function Screen({ title, sub, back, right, children, scroll = true, onRef
       <View style={s.header}>
         {back && <Pressable testID="header-back-btn" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={s.iconBtn} hitSlop={8}><ChevronLeft size={26} color={C.onSurface} /></Pressable>}
         <View style={s.flex}>
-          <Text style={s.title} numberOfLines={1}>{title}</Text>
+          <Text style={s.title} numberOfLines={2} testID="screen-title">{title}</Text>
           {!!sub && <Text style={s.sub} numberOfLines={2}>{sub}</Text>}
         </View>
         {right ?? (!back && <HeaderActions />)}
@@ -235,7 +235,7 @@ export const s = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
   screen: { flex: 1, backgroundColor: C.surface },
   header: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
-  title: { fontFamily: F.display, fontSize: 26, color: C.onSurface, letterSpacing: -0.4 },
+  title: { fontFamily: F.display, fontSize: 26, lineHeight: 31, color: C.onSurface, letterSpacing: -0.4, flexShrink: 1 },
   sub: { fontFamily: F.body, fontSize: 13, color: C.muted, marginTop: 2 },
   content: { paddingHorizontal: 16, gap: 14 },
   footer: { paddingHorizontal: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.surfaceSecondary, gap: 8 },

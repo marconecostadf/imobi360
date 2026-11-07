@@ -10,7 +10,12 @@ from core import (db, iso, new_id, get_current_user, require, valid_cpf, valid_c
 
 router = APIRouter()
 
-DOC_TIPOS = ["RG/CNH", "CPF", "Comprovante de residência", "Certidão de casamento", "Comprovante de renda"]
+DOC_TIPOS = ["RG/CNH", "CPF", "Comprovante de residência", "Certidão de casamento", "Declaração de união estável",
+             "Certidão de casamento com averbação", "Certidão de nascimento", "Comprovante de renda"]
+EC_DOC = {"Casado(a)": ("Certidão de casamento", ["Certidão de casamento"]),
+          "União estável": ("Declaração de união estável ou certidão de casamento", ["Declaração de união estável", "Certidão de casamento"]),
+          "Divorciado(a)": ("Certidão de casamento com averbação do divórcio", ["Certidão de casamento com averbação"])}
+NASC_NOTA = "Exigida para Unique, Vale do Sol e Reserva do Vale (não exigida no Botânico)"
 
 AI_PROMPTS = {
     "RG/CNH": 'Extraia do documento de identidade (RG ou CNH) os campos em JSON: {"nome":"","cpf":"","rg":"","orgao_expedidor":"","data_nascimento":"dd/mm/aaaa","naturalidade_cidade":"","naturalidade_uf":"","sexo":"M|F|"}. Campos ausentes como "".',
@@ -75,9 +80,43 @@ async def list_people(tipo: Optional[str] = None, q: Optional[str] = None, user=
     return await db.people.find(f, {"_id": 0, "historico": 0}).sort("nome", 1).to_list(3000)
 
 
+async def _motores(pid, loteamento_id=None):
+    ids = {loteamento_id} if loteamento_id else set()
+    if pid and not loteamento_id:
+        for col in (db.orcamentos, db.reservas):
+            ids |= set(await col.distinct("loteamento_id", {"cliente_id": pid}))
+        ids |= set(await db.propostas.distinct("loteamento.id", {"cliente_id": pid}))
+    ids.discard(None)
+    return set(await db.loteamentos.distinct("motor", {"id": {"$in": list(ids)}})) if ids else set()
+
+
+def montar_checklist(estado_civil, docs, motores):
+    tipos = {d.get("tipo") for d in docs or []}
+    itens = [{"item": t, "descricao": t, "aceita": [t], "condicional": False, "nota": ""} for t in ("RG/CNH", "CPF", "Comprovante de residência", "Comprovante de renda")]
+    if estado_civil in EC_DOC:
+        desc, aceita = EC_DOC[estado_civil]
+        itens.append({"item": "Comprovante de estado civil", "descricao": desc, "aceita": aceita, "condicional": False, "nota": ""})
+    elif estado_civil == "Solteiro(a)" and (not motores or motores - {"botanico"}):
+        itens.append({"item": "Comprovante de estado civil", "descricao": "Certidão de nascimento", "aceita": ["Certidão de nascimento"],
+                      "condicional": not motores, "nota": NASC_NOTA if not motores else ""})
+    for i in itens:
+        i["ok"] = bool(tipos & set(i["aceita"]))
+    return itens
+
+
+@router.get("/documentos/checklist")
+async def checklist_docs(estado_civil: str = "", pessoa_id: str = "", loteamento_id: str = "", user=Depends(require("pessoas.ver"))):
+    p = await _get_visible(pessoa_id, user) if pessoa_id else {}
+    ec = estado_civil or p.get("estado_civil", "")
+    motores = await _motores(pessoa_id, loteamento_id or None)
+    return {"estado_civil": ec, "motores": sorted(motores), "itens": montar_checklist(ec, p.get("documentos"), motores)}
+
+
 @router.get("/people/{pid}")
 async def get_person(pid: str, user=Depends(require("pessoas.ver"))):
-    return await _get_visible(pid, user)
+    p = await _get_visible(pid, user)
+    p["checklist_documentos"] = montar_checklist(p.get("estado_civil"), p.get("documentos"), await _motores(pid))
+    return p
 
 
 @router.post("/people")
@@ -87,6 +126,7 @@ async def create_person(body: PersonIn, user=Depends(require("pessoas.editar")))
     if ex:
         raise HTTPException(400, "CPF/CNPJ já cadastrado na base de pessoas" + (" (pode marcar o cadastro existente como Cliente/Proprietário)" if ex else ""))
     d = body.model_dump()
+    d.pop("checklist_documentos", None)
     d.update(id=new_id(), doc_numero=doc, owner_id=body.owner_id if (body.owner_id and user["role"] in ("ADMIN", "GERENTE", "SUPERVISOR")) else user["id"],
              created_by=user["id"], created_at=iso(), documentos=[], historico=[{"data": iso(), "tipo": "cadastro", "descricao": "Cadastro criado", "usuario": user["name"]}],
              funil=d.get("funil") or "Novo")
@@ -107,7 +147,7 @@ async def update_person(pid: str, body: PersonIn, user=Depends(require("pessoas.
     if await db.people.find_one({"doc_numero": doc, "id": {"$ne": pid}}):
         raise HTTPException(400, "CPF/CNPJ já cadastrado em outro registro")
     d = body.model_dump()
-    for k in ("id", "documentos", "historico", "created_at", "created_by"):
+    for k in ("id", "documentos", "historico", "created_at", "created_by", "checklist_documentos"):
         d.pop(k, None)
     d["doc_numero"] = doc
     d["owner_id"] = body.owner_id if (body.owner_id and user["role"] in ("ADMIN", "GERENTE", "SUPERVISOR")) else cur["owner_id"]

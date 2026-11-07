@@ -16,6 +16,8 @@ import routes_comercial
 import routes_misc
 import routes_propostas
 import routes_imoveis
+import routes_leads
+import routes_sdr
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 
@@ -28,7 +30,7 @@ async def root():
     return {"app": "Central de Vendas", "ok": True}
 
 
-for m in (routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis):
+for m in (routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr):
     api.include_router(m.router)
 app.include_router(api)
 
@@ -52,9 +54,16 @@ async def startup():
     await db.webauthn_credentials.create_index("credential_id", unique=True)
     perm = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
     if perm and perm.get("roles"):
-        for r in ("ADMIN", "GERENTE"):
-            if "usuarios.resetar_senha" not in perm["roles"].get(r, []):
-                await db.settings.update_one({"id": "permissions"}, {"$addToSet": {f"roles.{r}": "usuarios.resetar_senha"}})
+        from core import DEFAULT_ROLE_PERMS
+        novas = ["usuarios.resetar_senha", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "equipe.editar", "roleta.gerenciar", "orcamento.solicitar", "solicitacoes.atender", "comissao.ver"]
+        for r, ps in DEFAULT_ROLE_PERMS.items():
+            add = [p for p in novas if p in ps and p not in perm["roles"].get(r, []) and p not in perm.get("migrated", [])]
+            if add:
+                await db.settings.update_one({"id": "permissions"}, {"$addToSet": {f"roles.{r}": {"$each": add}}})
+        await db.settings.update_one({"id": "permissions"}, {"$addToSet": {"migrated": {"$each": novas}}})
+        if "sdr_r2" not in perm.get("migrated", []):
+            await db.settings.update_one({"id": "permissions"}, {"$pull": {"roles.SDR": "propostas.emitir"}})
+            await db.settings.update_one({"id": "permissions"}, {"$addToSet": {"roles.SDR": {"$each": ["agenda.ver", "orcamento.criar"]}, "migrated": "sdr_r2"}})
     for col in ("propostas", "orcamentos"):
         top = await db[col].find_one({}, {"_id": 0, "numero": 1}, sort=[("numero", -1)])
         await db.counters.update_one({"id": col}, {"$max": {"seq": (top or {}).get("numero") or 0}}, upsert=True)
@@ -74,12 +83,16 @@ async def startup():
         logger.error(f"Storage init falhou: {e}")
     app.state.job = asyncio.create_task(routes_comercial.reservas_job())
     app.state.job2 = asyncio.create_task(routes_imoveis.documentos_job())
+    app.state.job3 = asyncio.create_task(routes_leads.agenda_job())
+    await db.agenda.create_index([("corretor_id", 1), ("inicio", 1)])
+    await db.leads.create_index([("corretor_id", 1), ("created_at", -1)])
 
 
 @app.on_event("shutdown")
 async def shutdown():
     app.state.job.cancel()
     app.state.job2.cancel()
+    app.state.job3.cancel()
     with suppress(asyncio.CancelledError):
         await app.state.job
     client.close()

@@ -12,7 +12,10 @@ router = APIRouter()
 @router.get("/meta")
 async def meta(user=Depends(get_current_user)):
     regions = await db.settings.find_one({"id": "regions"}, {"_id": 0}) or {}
-    return {"permissions": PERMISSIONS, "roles": ROLES, "role_label": ROLE_LABEL, "regions": regions.get("items", [])}
+    from routes_sdr import estrutura, roles_ativos
+    e = await estrutura()
+    return {"permissions": PERMISSIONS, "roles": ROLES, "role_label": ROLE_LABEL, "regions": regions.get("items", []),
+            "roles_ativos": roles_ativos(e), "estrutura": {k: e[k] for k in ("usa_gerente", "usa_supervisor", "usa_sdr")}}
 
 
 @router.get("/dashboard")

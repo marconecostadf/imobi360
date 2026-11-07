@@ -9,7 +9,7 @@ import { api, errMsg, fmtDate, maskPhone, maskCPF } from "@/lib/api";
 const SUP = { CORRETOR: ["SUPERVISOR", "GERENTE"], SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: [] };
 
 export function PendentesCadastro({ users, meta, onDone }) {
-  const pend = users.filter((u) => u.pending);
+  const pend = users.filter((u) => u.pending && u.cadastro_completo !== false);
   const [sel, setSel] = useState(null);
   const [f, setF] = useState({ role: "CORRETOR", superior_id: "" });
   if (!pend.length) return null;
@@ -27,7 +27,8 @@ export function PendentesCadastro({ users, meta, onDone }) {
       <div className="divide-y rounded-lg border bg-white">
         {pend.map((u) => (
           <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm" data-testid={`pendente-row-${u.email}`}>
-            <div><p className="font-medium">{u.name}</p><p className="text-xs text-muted-foreground">{u.email} · CPF {maskCPF(u.cpf)} · {maskPhone(u.phone)} · nasc. {fmtDate(u.birth_date)}{u.creci ? ` · CRECI ${u.creci}` : ""} · pedido em {fmtDate(u.created_at)}</p></div>
+            <div><p className="font-medium">{u.name}</p><p className="text-xs text-muted-foreground">{u.email} · CPF {maskCPF(u.cpf)} · {maskPhone(u.phone)} · nasc. {fmtDate(u.birth_date)}{u.creci ? ` · CRECI ${u.creci}` : ""} · pedido em {fmtDate(u.created_at)}</p>
+              {u.endereco && <p className="text-xs text-muted-foreground">{u.endereco.logradouro}, {u.endereco.numero} {u.endereco.complemento} · {u.endereco.bairro} · {u.endereco.cidade}/{u.endereco.uf} · Produto: {u.produto?.modo === "focado" ? `focado (${u.produto.itens.length})` : "todos"}</p>}</div>
             <div className="flex gap-2">
               <Button size="sm" onClick={() => { setSel(u); setF({ role: "CORRETOR", superior_id: "" }); }} data-testid={`pendente-aprovar-${u.email}`}>Aprovar</Button>
               <Button size="sm" variant="ghost" className="text-red-700" onClick={() => recusar(u)} data-testid={`pendente-recusar-${u.email}`}>Recusar</Button>

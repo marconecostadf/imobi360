@@ -5,6 +5,7 @@ import { ScanLine, Upload, FileText, Trash2, CheckCircle2, Circle } from "lucide
 import { api, errMsg, maskDoc, maskCPF, maskPhone, maskCEP, viaCep, digits, fileUrl, fmtDateTime } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit";
+import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -130,6 +131,10 @@ export default function PessoaForm({ tipo }) {
     setP(rest); setC(conjuge || {}); setE(endereco || {}); setB(bancario || {}); setDocs(documentos || []); setHist(historico || []);
   };
   useEffect(() => { if (!isNew) load(); }, [id]); // eslint-disable-line
+  const leadId = new URLSearchParams(window.location.search).get("lead");
+  useEffect(() => {
+    if (isNew && leadId) api.get(`/leads/${leadId}`).then(({ data: l }) => setP((x) => ({ ...x, nome: l.nome, email: l.email, whatsapp: l.telefone, origem: ORIGENS.includes(l.origem) ? l.origem : x.origem, funil: "Em atendimento", lead_id: l.id }))).catch(() => {});
+  }, [leadId]); // eslint-disable-line
   const sp = (k, v) => setP((x) => ({ ...x, [k]: v }));
   const casado = ["Casado(a)", "União estável"].includes(p.estado_civil);
   const setEnd = async (k, v) => {
@@ -171,6 +176,7 @@ export default function PessoaForm({ tipo }) {
   return (
     <div data-testid="pessoa-form-page">
       <PageHead title={isNew ? "Novo cadastro" : p.nome} sub="Proponente, cônjuge/2º proponente, endereço e documentos.">
+        {!isNew && p.tipos?.includes("cliente") && <SolicitarOrcamentoBtn clienteId={id} />}
         {can("pessoas.editar") && <Button className="rounded-full" onClick={save} data-testid="pessoa-save-btn">Salvar cadastro</Button>}
       </PageHead>
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">

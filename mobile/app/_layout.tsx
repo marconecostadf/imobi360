@@ -20,6 +20,9 @@ import { mapLink } from "@/src/format";
 LogBox.ignoreAllLogs(true);
 
 const PUBLIC = ["login", "esqueci-senha", "criar-conta"];
+const HOLD = ["trocar-senha", "completar-cadastro", "em-analise"];
+/** Mesma ordem do web: troca de senha → completar cadastro → cadastro em análise → app. */
+const holdFor = (u: any) => (u.must_change_password ? "trocar-senha" : u.pending && u.cadastro_completo === false ? "completar-cadastro" : u.pending ? "em-analise" : "");
 
 function Gate() {
   const { user, loadNotifs } = useAuth();
@@ -29,9 +32,10 @@ function Gate() {
   useEffect(() => {
     if (user === null) return;
     const isPublic = PUBLIC.includes(first);
+    const hold = user ? holdFor(user) : "";
     if (!user && !isPublic) router.replace("/login");
-    else if (user && user.must_change_password && first !== "trocar-senha") router.replace("/trocar-senha");
-    else if (user && !user.must_change_password && (isPublic || first === "trocar-senha")) router.replace("/");
+    else if (user && hold && first !== hold) router.replace(`/${hold}` as any);
+    else if (user && !hold && (isPublic || HOLD.includes(first))) router.replace("/");
   }, [user, first]); // eslint-disable-line
 
   useEffect(() => {

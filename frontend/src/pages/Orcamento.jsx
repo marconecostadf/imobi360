@@ -66,6 +66,8 @@ function Params({ motor, regras, p, set }) {
       {motor === "unique" && <>
         <TextField label={`Prazo (até ${regras.prazo_max} meses)`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
         <TextField label="Parcelas da entrada (0 = à vista)" type="number" value={p.entrada_parcelas} onChange={s("entrada_parcelas")} testid="param-entrada-parcelas" />
+        <Field label="Entrada da Urba paga à vista (dá o desconto)"><div className="flex h-9 items-center"><Switch checked={p.urba_avista !== false} onCheckedChange={s("urba_avista")} data-testid="param-urba-avista" /></div></Field>
+        {p.urba_avista !== false && Number(p.entrada_parcelas) > 0 && <TextField label="Parte da entrada Urba paga à vista (R$, vazio = toda)" type="number" value={n(p.urba_avista_valor)} onChange={s("urba_avista_valor")} testid="param-urba-avista-valor" />}
         <Field label={`Plano Fácil (${regras.pf_qtd} × ${brl(regras.pf_valor)})`}><div className="flex h-9 items-center"><Switch checked={!!p.plano_facil} onCheckedChange={s("plano_facil")} data-testid="param-plano-facil" /></div></Field>
         <div className="sm:col-span-2">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Intermediárias ({regras.inter_taxa_pct}% a.m.)</p>
@@ -98,14 +100,24 @@ export default function Orcamento() {
   const [lots, setLots] = useState([]);
   const [cens, setCens] = useState([NEW()]);
   const [tab, setTab] = useState(0);
+  const [sol, setSol] = useState(null);
+  const solId = sp.get("sol");
   const lot = leaves.find((l) => l.id === lid);
+  useEffect(() => {
+    solId && api.get(`/solicitacoes/${solId}`).then(({ data }) => {
+      setSol(data); setLid(data.loteamento_id); setLoteId((x) => x || data.lote_ids[0]);
+      const ent = parseFloat(String(data.condicao.entrada).replace(",", "."));
+      const pz = parseInt(data.condicao.prazo, 10);
+      setCens([{ ...NEW(), params: { ...NEW().params, ...(ent ? { entrada_valor: ent, entrada_tipo: "pct" } : {}), ...(pz ? { prazo: pz } : {}) } }]);
+    }).catch((e) => toast.error(errMsg(e)));
+  }, [solId]);
   useEffect(() => { api.get("/people", { params: { tipo: "cliente" } }).then((r) => setClientes(r.data)); }, []);
   useEffect(() => {
     let alive = true;
     setLots([]);
-    lid && api.get("/lots", { params: { loteamento_id: lid } }).then((r) => alive && setLots(r.data.filter((x) => x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user.id))));
+    lid && api.get("/lots", { params: { loteamento_id: lid } }).then((r) => alive && setLots(r.data.filter((x) => (sol ? sol.lote_ids.includes(x.id) : x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user.id)))));
     return () => { alive = false; };
-  }, [lid, user.id]);
+  }, [lid, user.id, sol]);
   const paramsKey = JSON.stringify(cens.map((c) => c.params));
   useEffect(() => {
     if (!lid || !loteId) return;
@@ -123,19 +135,21 @@ export default function Orcamento() {
   const upd = (i, patch) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const save = async () => {
     try {
-      const { data } = await api.post("/orcamentos", { cliente_id: cli, loteamento_id: lid, lote_id: loteId, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
+      const { data } = await api.post("/orcamentos", { cliente_id: sol ? null : cli, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: loteId, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
       toast.success(data.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : "Orçamento salvo");
-      nav(`/orcamentos/${data.id}`);
+      nav(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamentos/${data.id}`);
     } catch (e) { toast.error(errMsg(e)); }
   };
   const c = cens[tab];
   return (
     <div data-testid="orcamento-page">
       <PageHead title="Novo orçamento" sub="Entrada em R$ ou %, desconto, parcelas e até 3 cenários comparados.">
-        <Button className="rounded-full" onClick={save} disabled={!cli || !loteId || cens.some((x) => x.res?.erros?.length)} data-testid="orcamento-save-btn">Salvar orçamento</Button>
+        <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || !loteId || cens.some((x) => x.res?.erros?.length)} data-testid="orcamento-save-btn">Salvar orçamento</Button>
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
-        <NativeSelect label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testid="orc-cliente-select" />
+        {sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
+          <p className="text-xs text-muted-foreground">{[sol.condicao.entrada && `entrada ${sol.condicao.entrada}`, sol.condicao.prazo && `prazo ${sol.condicao.prazo}`, sol.condicao.observacoes].filter(Boolean).join(" · ")}</p></div>
+          : <NativeSelect label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testid="orc-cliente-select" />}
         <NativeSelect label="Loteamento / subdivisão" value={lid} onChange={(v) => { setLid(v); setLoteId(""); }} options={options} testid="orc-loteamento-select" />
         <NativeSelect label="Lote" value={loteId} onChange={setLoteId} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
       </Card>

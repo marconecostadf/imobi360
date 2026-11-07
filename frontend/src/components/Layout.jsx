@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound } from "lucide-react";
+import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send } from "lucide-react";
 import PushToggle from "@/components/PushToggle";
 import { useAuth } from "@/context/Auth";
 import { api, fmtDateTime, fileUrl } from "@/lib/api";
@@ -11,6 +11,10 @@ import { OfertaBiometria } from "@/components/Biometria";
 const NAV = [
   { to: "/", label: "Painel", icon: LayoutDashboard, perm: "painel.ver" },
   { to: "/espelho", label: "Espelho", icon: Grid3x3, perm: "espelho.ver" },
+  { to: "/leads", label: "Leads", icon: Inbox, perm: ["leads.gerenciar", "leads.ver"] },
+  { to: "/agenda", label: "Agenda", icon: CalendarDays, perm: "agenda.ver" },
+  { to: "/roleta", label: "Roleta", icon: Shuffle, perm: "roleta.gerenciar" },
+  { to: "/solicitacoes", label: "Solicitações", icon: Send, perm: ["solicitacoes.atender", "orcamento.solicitar"] },
   { to: "/orcamentos", label: "Orçamentos", icon: Calculator, perm: "orcamento.criar" },
   { to: "/reservas", label: "Reservas", icon: CalendarClock, perm: "reserva.criar" },
   { to: "/propostas", label: "Propostas", icon: FileSignature, perm: "propostas.emitir" },
@@ -20,7 +24,7 @@ const NAV = [
   { to: "/loteamentos", label: "Loteamentos", icon: MapPinned, perm: "loteamentos.ver" },
   { to: "/tabelas", label: "Tabelas de preços", icon: FileSpreadsheet, perm: "tabelas.gerenciar" },
   { to: "/usuarios", label: "Usuários", icon: UserCog, perm: "usuarios.gerenciar" },
-  { to: "/equipe", label: "Minha equipe", icon: KeyRound, perm: "usuarios.resetar_senha" },
+  { to: "/equipe", label: "Minha equipe", icon: KeyRound, perm: ["usuarios.resetar_senha", "equipe.editar"] },
   { to: "/atividades", label: "Atividades", icon: Activity, perm: "notificacoes.ver" },
   { to: "/configuracoes", label: "Configurações", icon: Settings, perm: "config.gerenciar" },
 ];
@@ -90,7 +94,7 @@ export default function Layout({ children }) {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
-  const items = NAV.filter((n) => can(n.perm));
+  const items = NAV.filter((n) => [].concat(n.perm).some(can));
   const side = (
     <nav className="flex flex-col gap-1">
       {items.map(({ to, label, icon: I }) => (

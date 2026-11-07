@@ -7,10 +7,10 @@ import { toast } from "@/src/toast";
 import { C } from "@/src/theme";
 
 export default function TrocarSenha() {
-  const { refresh, logout } = useAuth();
+  const { user, refresh, logout } = useAuth();
   return (
     <AuthShell title="Troque sua senha" sub="Por segurança, defina uma nova senha no primeiro acesso." testID="force-change-screen">
-      <PasswordForm askCurrent currentLabel="Senha provisória" onSubmit={async (p, cur) => {
+      <PasswordForm askCurrent currentLabel={user?.self_signup ? "Senha atual" : "Senha provisória"} onSubmit={async (p, cur) => {
         await api.post("/auth/change-password", { current_password: cur, new_password: p });
         toast.success("Senha alterada");
         await refresh();

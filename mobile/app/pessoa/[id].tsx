@@ -15,6 +15,9 @@ const EC = ["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Sep
 const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens", "Participação final nos aquestos"];
 const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
 const SEXO = ["Masculino", "Feminino", "Outro"];
+const ORIGENS_P = ["Indicação", "Instagram", "Facebook", "Google", "Placa/Plantão", "Site", "WhatsApp", "Outros"];
+// eslint-disable-next-line import/first
+import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
 type Def = [string, string, ((v: any) => string)?, string?, string[]?];
 const PROP: Def[] = [["nome", "Nome completo"], ["doc_numero", "CPF/CNPJ", maskDoc, "num"], ["rg", "RG"], ["orgao_expedidor", "Órgão expedidor"], ["data_nascimento", "Data de nascimento", undefined, "date"], ["sexo", "Sexo", undefined, undefined, SEXO],
   ["nacionalidade", "Nacionalidade"], ["naturalidade_cidade", "Naturalidade (cidade)"], ["naturalidade_uf", "UF natural.", undefined, undefined, UFS], ["estado_civil", "Estado civil", undefined, undefined, EC], ["regime_casamento", "Regime de casamento", undefined, undefined, REGIMES],
@@ -41,11 +44,16 @@ function Fields({ defs, obj, set, prefix }: { defs: Def[]; obj: any; set: (k: st
 const clean = (o: any) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== undefined && v !== null && v !== ""));
 
 export default function PessoaForm() {
-  const { id, tipo = "cliente" } = useLocalSearchParams<{ id: string; tipo?: string }>();
+  const { id, tipo = "cliente", lead } = useLocalSearchParams<{ id: string; tipo?: string; lead?: string }>();
   const isNew = id === "novo";
   const router = useRouter();
   const { can } = useAuth();
   const [p, setP] = useState<any>(isNew ? { tipos: [tipo], nacionalidade: "Brasileira", funil: "Novo" } : null);
+  // Converter lead em cliente: dados do lead já preenchidos, sem redigitar.
+  useEffect(() => {
+    if (isNew && lead) api.get(`/leads/${lead}`).then((l: any) => setP((x: any) => ({ ...x, nome: l.nome, email: l.email, whatsapp: maskPhone(l.telefone || ""),
+      origem: ORIGENS_P.includes(l.origem) ? l.origem : x.origem, funil: "Em atendimento", lead_id: l.id }))).catch(() => {});
+  }, [lead]); // eslint-disable-line
   const [c, setC] = useState<any>({});
   const [e, setE] = useState<any>({});
   const [b, setB] = useState<any>({});
@@ -134,6 +142,7 @@ export default function PessoaForm() {
           </View>
         )}
         {isNew && <Banner>Salve o cadastro para anexar documentos sem IA.</Banner>}
+        {!isNew && p.tipos?.includes("cliente") && <SolicitarOrcamentoBtn clienteId={id} />}
       </Card>
       {!isNew && (
         <Card>

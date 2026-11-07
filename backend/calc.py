@@ -335,21 +335,34 @@ def calc_unique(lot, regras, p):
     if urba < ato_min - 0.005:
         err.append(f"Ato mínimo da Urba é {pct(regras.get('ato_min_pct', 2))} do valor de tabela ({brl(ato_min)}).")
     mem.append(f"2. Entrada da Urba (sinal) = ({pct(e)} − {pct(com_pct)}) × {brl(T)} (valor de tabela, antes do desconto) = {brl(urba)}")
-    d_pct = _faixa_desconto(regras, e)
-    desc = T * d_pct / 100 + d_tab
+    n_e = int(p.get("entrada_parcelas") or 0)
+    avista_flag = p.get("urba_avista") not in (False, "false", 0, "0")
+    av_in = p.get("urba_avista_valor")
+    avista = (min(float(av_in), urba) if (av_in not in (None, "") and n_e) else urba) if avista_flag else 0.0
+    if avista < 0:
+        avista = 0.0
+    urba_parc = r2(urba - avista) if n_e else 0.0
+    d_pct = _faixa_desconto(regras, e) if regras.get("desconto_modo") == "faixas" else max(e - com_pct, 0)
+    d_regra = T * d_pct / 100
+    desc = r2(min(d_regra, avista)) if regras.get("desconto_avista_ativo", True) else 0.0
     extra = desconto_negociado(p, T)
     V = T - desc - extra
-    det = [f"faixa de entrada {pct(e)} → {pct(d_pct)} = {brl(T * d_pct / 100)}"] + ([f"tabela {brl(d_tab)}"] if d_tab else []) + ([f"negociado {brl(extra)}"] if extra else [])
+    if not avista:
+        det = ["entrada da Urba não paga à vista → sem desconto (vale o valor de tabela)"]
+    elif desc < d_regra - 0.005:
+        det = [f"{pct(d_pct)} = {brl(d_regra)} limitado à parte da entrada da Urba paga à vista {brl(avista)}"]
+    else:
+        det = [f"entrada da Urba paga à vista: {pct(e)} − {pct(com_pct)} = {pct(d_pct)} × {brl(T)} = {brl(desc)}"]
+    det += [f"negociado {brl(extra)}"] if extra else []
     mem.append(f"3. Desconto sobre o valor de tabela ({'; '.join(det)}) = {brl(desc + extra)}")
     mem.append(f"4. Valor final = {brl(T)} − {brl(desc + extra)} = {brl(V)}")
-    com = com_pct / 100 * V
+    com = r2(com_pct / 100 * V)
     mem.append(f"5. Comissão da imobiliária = {pct(com_pct)} × {brl(V)} (valor final, após o desconto) = {brl(com)}")
     ato = urba + com
     mem.append(f"6. Ato do cliente = entrada Urba {brl(urba)} + comissão {brl(com)} = {brl(ato)}")
-    n_e = int(p.get("entrada_parcelas") or 0)
     acres_bruto = T * float(regras.get("acrescimo_entrada_parcelada_pct", 0.5)) / 100 if n_e else 0
-    pe = math.floor(acres_bruto / n_e * 100 + 0.5 + 1e-6) / 100 if n_e else 0
-    acres = round(pe * n_e, 2)
+    pe = math.floor((acres_bruto + urba_parc) / n_e * 100 + 0.5 + 1e-6) / 100 if n_e else 0
+    acres = round(pe * n_e, 2) - urba_parc
     dia = int(p.get("dia_vencimento") or 0)
     pv = parse_date(p.get("primeiro_vencimento"))
     if not pv:
@@ -357,12 +370,16 @@ def calc_unique(lot, regras, p):
         if (pv - hoje).days < 30:
             pv = vm(pv, 1, dia or hoje.day)
     dia = dia_venc(regras, {**p, "dia_vencimento": dia}, pv, hoje, err)
-    partes = [{"nome": "Entrada Urba (sinal)", "valor": r2(urba), "extenso": extenso(max(urba, 0)), "parcelas": parcelas(max(urba, 0), 1, hoje, "Boleto")},
+    urba_ato = r2(urba - urba_parc)
+    ato = urba_ato + com
+    if urba_parc:
+        mem[-1] = f"6. Ato do cliente = entrada Urba à vista {brl(urba_ato)} + comissão {brl(com)} = {brl(ato)} (restante da entrada Urba {brl(urba_parc)} nas parcelas de entrada)"
+    partes = [{"nome": "Entrada Urba (sinal)", "valor": r2(urba_ato), "extenso": extenso(max(urba_ato, 0)), "parcelas": parcelas(max(urba_ato, 0), 1, hoje, "Boleto")},
               {"nome": "Comissão imobiliária", "valor": r2(com), "extenso": extenso(com), "parcelas": parcelas(com, 1, hoje, "Pix")}]
     if n_e:
-        partes.append({"nome": "Parcelas de entrada", "valor": r2(acres), "extenso": extenso(acres),
+        partes.append({"nome": "Parcelas de entrada", "valor": r2(acres + urba_parc), "extenso": extenso(acres + urba_parc),
                        "parcelas": [{"n": k + 1, "valor": pe, "vencimento": fmt_d(vm(pv, k, dia)), "tipo": "Boleto"} for k in range(n_e)]})
-        mem.append(f"6a. Entrada parcelada: acréscimo {pct(regras.get('acrescimo_entrada_parcelada_pct', 0.5))} × {brl(T)} = {brl(acres_bruto)} em {n_e} × {brl(pe)}")
+        mem.append(f"6a. Entrada parcelada: acréscimo {pct(regras.get('acrescimo_entrada_parcelada_pct', 0.5))} × {brl(T)} = {brl(acres_bruto)} (arredondado para {brl(acres)})" + (f" + entrada Urba parcelada {brl(urba_parc)}" if urba_parc else "") + f" em {n_e} × {brl(pe)}")
     it = float(regras.get("inter_taxa_pct", 0.5)) / 100
     inters = p.get("intermediarias") or []
     pv_inter, tot_inter, cnt_inter = 0.0, 0.0, 0
@@ -380,7 +397,7 @@ def calc_unique(lot, regras, p):
         cnt_inter += q
         if q and (n_e + step * q) > prazo:
             err.append("As intermediárias devem estar dentro do período das parcelas mensais.")
-    fin = V - urba - com - acres - pv_inter
+    fin = r2(V - urba - com - acres) - pv_inter
     pf_txt = f" − Plano Fácil {pf_q} × {brl(pf_v)}" if p.get("plano_facil") else ""
     mem.append(f"7. Saldo a financiar = tabela {brl(T)} − desconto {brl(desc + extra)} − entrada Urba {brl(urba)} − comissão {brl(com)}" + (f" − entrada parcelada {brl(acres)}" if acres else "") +
                (f" − VP intermediárias {brl(pv_inter)}" if pv_inter else "") + pf_txt +
@@ -407,7 +424,7 @@ def calc_unique(lot, regras, p):
         m.append(f"Price({brl(s)}; {pct(i * 100)}; {nm}) = {brl(pm)}")
         return {"id": str(n), "nome": f"{n}x ({pct(i * 100)} a.m.)", "taxa_mensal": i * 100, "memoria": m,
                 "series": [{"descricao": "Mensais (Price)", "qtd": nm, "valor": pm, "inicio": fmt_d(vm(pv, n_e, dia)), "periodicidade": "mensal"}],
-                "total": r2(pm * nm + ato + acres + tot_inter), "_pm": pm, "_n": nm}
+                "total": r2(pm * nm + urba + com + acres + tot_inter), "_pm": pm, "_n": nm}
 
     def plano_facil():
         ipf = float(regras.get("taxa_plano_facil_pct", 0.65)) / 100
@@ -422,7 +439,7 @@ def calc_unique(lot, regras, p):
         return {"id": "plano_facil", "nome": f"Plano Fácil {pf_q}x + {nm}x ({pct(ipf * 100)} a.m.)", "taxa_mensal": ipf * 100, "memoria": m, "financiamento": r2(base),
                 "series": [{"descricao": "Plano Fácil", "qtd": pf_q, "valor": r2(pf_v), "inicio": fmt_d(vm(pv, n_e, dia)), "periodicidade": "mensal"},
                            {"descricao": "Mensais (Price)", "qtd": nm, "valor": pm, "inicio": fmt_d(vm(pv, k, dia)), "periodicidade": "mensal"}],
-                "total": r2(pm * nm + pf_v * pf_q + ato + acres + tot_inter), "_pm": pm, "_n": nm + k}
+                "total": r2(pm * nm + pf_v * pf_q + urba + com + acres + tot_inter), "_pm": pm, "_n": nm + k}
 
     planos = []
     prazos = sorted(set([int(x) for x in regras.get("prazos_exibir", [36, 48, 60, 120, 180])] + ([] if pf else [prazo])))
@@ -452,7 +469,7 @@ def calc_unique(lot, regras, p):
     for pl in planos:
         pl.pop("_pm", None); pl.pop("_n", None)
     return _result(valor_base=r2(T), valor_final=r2(V), desconto_total=r2(desc + extra), desconto_negociado=r2(extra), loteadora_nome="URBA",
-                   desconto_negociado_pct=(extra / T * 100 if T else 0), desconto_faixa_pct=d_pct,
+                   desconto_negociado_pct=(extra / T * 100 if T else 0), desconto_faixa_pct=(desc / T * 100 if T else 0), urba_avista=r2(avista),
                    entrada={"total": r2(ato), "pct": e, "urba": r2(urba), "comissao": r2(com), "ato": r2(ato), "partes": partes},
                    saldo=r2(sel["financiamento"]) if (pf and sel and sel.get("financiamento") is not None) else r2(fin), planos=planos, memoria=mem, alertas=alert, erros=err,
                    indice=f"{regras.get('indice', 'IPCA')} {regras.get('periodicidade_correcao', 'mensal')}",
@@ -613,7 +630,8 @@ DEFAULT_RULES = {
     "unique": {
         "dias_vencimento": [5, 6, 9, 25],
         "entrada_min_pct": 8, "ato_min_pct": 2, "comissao_pct": 5,
-        "faixas_desconto": [{"entrada": 8, "desconto": 0}, {"entrada": 9, "desconto": 4}, {"entrada": 10, "desconto": 5}, {"entrada": 15, "desconto": 10}],
+        "desconto_modo": "entrada_menos_comissao", "desconto_avista_ativo": True,
+        "faixas_desconto": [{"entrada": 8, "desconto": 3}, {"entrada": 9, "desconto": 4}, {"entrada": 10, "desconto": 5}, {"entrada": 15, "desconto": 10}],
         "taxas_prazo": [{"ate": 36, "taxa": 0}, {"ate": 48, "taxa": 0.5}, {"ate": 180, "taxa": 0.6}],
         "taxa_plano_facil_pct": 0.65, "plano_facil_ativo": True, "pf_qtd": 24, "pf_valor": 1299, "prazo_max": 180,
         "prazos_exibir": [36, 48, 60, 120, 180], "acrescimo_entrada_parcelada_pct": 0.5, "max_faixas_entrada": 3,

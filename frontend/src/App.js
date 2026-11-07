@@ -27,12 +27,19 @@ import PublicImovel from "@/pages/PublicImovel";
 import EsqueciSenha from "@/pages/EsqueciSenha";
 import CriarConta from "@/pages/CriarConta";
 import Equipe from "@/pages/Equipe";
+import Leads from "@/pages/Leads";
+import Agenda from "@/pages/Agenda";
+import Roleta from "@/pages/Roleta";
+import Solicitacoes from "@/pages/Solicitacoes";
+import { CompletarCadastro, EmAnalise } from "@/pages/CompletarCadastro";
 
 function Private({ children, perm }) {
   const { user, can } = useAuth();
   if (user === null) return <div className="grid h-screen place-items-center text-muted-foreground" data-testid="app-loading">Carregando…</div>;
   if (!user) return <Navigate to="/login" replace />;
   if (user.must_change_password) return <ForceChange />;
+  if (user.pending && user.cadastro_completo === false) return <CompletarCadastro />;
+  if (user.pending) return <EmAnalise />;
   if (perm && !can(perm)) return <Layout><div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground" data-testid="sem-permissao">Sem permissão para acessar esta tela.</div></Layout>;
   return <Layout>{children}</Layout>;
 }
@@ -69,7 +76,11 @@ export default function App() {
           <Route path="/loteamentos/:id" element={P(<LoteamentoDetail />, "loteamentos.ver")} />
           <Route path="/tabelas" element={P(<Tabelas />, "tabelas.gerenciar")} />
           <Route path="/usuarios" element={P(<Usuarios />, "usuarios.gerenciar")} />
-          <Route path="/equipe" element={P(<Equipe />, "usuarios.resetar_senha")} />
+          <Route path="/equipe" element={P(<Equipe />)} />
+          <Route path="/leads" element={P(<Leads />)} />
+          <Route path="/agenda" element={P(<Agenda />, "agenda.ver")} />
+          <Route path="/roleta" element={P(<Roleta />, "roleta.gerenciar")} />
+          <Route path="/solicitacoes" element={P(<Solicitacoes />)} />
           <Route path="/perfil" element={P(<MeuPerfil />)} />
           <Route path="/configuracoes" element={P(<Configuracoes />, "config.gerenciar")} />
           <Route path="/atividades" element={P(<Atividades />, "notificacoes.ver")} />

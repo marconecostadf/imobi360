@@ -8,6 +8,7 @@ import { PageHead, NativeSelect, Field, STATUS_LABEL, Empty, Card } from "@/comp
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useLeaves } from "@/pages/Tabelas";
 import { AvisoTabela, PrecoBadge } from "@/components/AvisoTabela";
@@ -127,6 +128,7 @@ export default function Espelho() {
               <div className="mt-8 grid gap-2">
                 {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Button onClick={() => nav(`/orcamento/novo?l=${lid}&lote=${sel.id}`)} data-testid="lot-action-orcar"><Calculator className="mr-1 h-4 w-4" /> Orçar</Button>}
                 {can("reserva.criar") && sel.status === "disponivel" && <Button variant="outline" className="border-amber-400" onClick={() => setResv(true)} data-testid="lot-action-reservar">Reservar</Button>}
+                {(sel.status === "disponivel" || mine) && <SolicitarOrcamentoBtn loteamentoId={lid} loteId={sel.id} />}
                 {can("propostas.emitir") && (sel.status === "disponivel" || (mine && sel.reserva.status === "ativa" && sel.reserva.tipo !== "contrato")) && <Button variant="outline" onClick={() => nav(`/propostas/nova?l=${lid}&lote=${sel.id}`)} data-testid="lot-action-proposta"><FileText className="mr-1 h-4 w-4" /> Emitir proposta</Button>}
                 {can("tabelas.gerenciar") && ["disponivel", "bloqueado"].includes(sel.status) && (
                   <Button variant="ghost" onClick={() => bloquear(sel.status === "bloqueado" ? "disponivel" : "bloqueado")} data-testid="lot-action-bloquear">{sel.status === "bloqueado" ? "Desbloquear" : "Bloquear lote"}</Button>

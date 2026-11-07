@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { api, errMsg, fileUrl, upload } from "@/src/api";
 import { useAuth } from "@/src/auth";
-import { maskCPF, maskPhone } from "@/src/format";
+import { fmtDate, maskCEP, maskCPF, maskPhone } from "@/src/format";
+import { produtoResumo, useProdutos } from "@/src/leads";
 import { pickFile } from "@/src/pick";
 import { C, F } from "@/src/theme";
 import { Btn, Card, H, Input, KV, Screen, s } from "@/src/ui";
@@ -14,6 +15,7 @@ import { toast } from "@/src/toast";
 export default function Perfil() {
   const { user, refresh, meta, logout } = useAuth();
   const [phone, setPhone] = useState(maskPhone(user?.phone));
+  const produtos = useProdutos();
   if (!user) return null;
   const save = async () => { try { await api.put("/me/profile", { phone }); toast.success("Telefone atualizado"); refresh(); } catch (e) { toast.error(errMsg(e)); } };
   const photo = async () => {
@@ -27,7 +29,9 @@ export default function Perfil() {
           <Pressable onPress={photo} testID="perfil-photo-btn" style={st.link}><Text style={st.linkTxt}>Alterar foto</Text></Pressable>
         </View>
         <KV k="Nome" v={user.name} /><KV k="E-mail" v={user.email} /><KV k="CPF" v={maskCPF(user.cpf)} />
-        <KV k="CRECI" v={user.creci || "-"} /><KV k="Perfil" v={meta?.role_label?.[user.role]} testID="user-role-badge" /><KV k="Região" v={user.region || "-"} />
+        <KV k="CRECI" v={user.creci || "-"} /><KV k="Perfil" v={meta?.role_label?.[user.role]} testID="user-role-badge" /><KV k="Nascimento" v={fmtDate(user.birth_date)} />
+        <KV k="Endereço" testID="perfil-endereco" v={user.endereco ? `${user.endereco.logradouro}, ${user.endereco.numero}${user.endereco.complemento ? " " + user.endereco.complemento : ""} · ${user.endereco.bairro} · ${user.endereco.cidade}/${user.endereco.uf} · CEP ${maskCEP(user.endereco.cep)}` : "-"} />
+        <KV k="Produto" v={produtoResumo(user.produto, produtos)} testID="produto-resumo" />
         <Input label="Telefone / WhatsApp" value={phone} onChange={setPhone} mask={maskPhone} keyboardType="phone-pad" testID="perfil-phone-input" />
         <Btn label="Salvar telefone" onPress={save} testID="perfil-save-btn" />
       </Card>

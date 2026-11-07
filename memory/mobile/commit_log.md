@@ -46,3 +46,33 @@
   - `app/(tabs)/espelho.tsx`: lots sorted with `lotCmp`; groups built as an ordered array (no object keys — JS reorders integer-like keys such as "92"/"100"); Quadra filter list follows the same order; group testID `espelho-group-<quadra>`
 - **Files modified**: mobile/src/format.ts, mobile/app/(tabs)/espelho.tsx
 - **Web files referenced**: requirements "Rodada: ordenação do espelho"; backend /api/lots order
+
+## Iteration 4 — Unique definitivo, Botânico, equipe, autocadastro, leads e agenda
+- **Commit**: 386826ca7814084f47df2915ee832c7b5379d62a (base HEAD; mobile changes in working tree, auto-committed by platform; backend NOT touched — another agent works on it in parallel)
+- **Date**: 2026-11-07
+- **Changes**:
+  - Unique: switch "Entrada da Urba paga à vista (dá o desconto)" (`urba_avista`, default on) + "Parte da entrada Urba paga à vista" (`urba_avista_valor`, only when entrada parcelada); memória shown as returned (1–7 + Price line)
+  - Minha equipe: CadastroCorretor (CPF, nascimento, WhatsApp, CRECI, endereço com CEP automático, Produto Todos/Focado), "cadastro incompleto" tag, perms `equipe.editar` / `usuarios.resetar_senha`; Meu perfil shows nascimento/endereço/produto
+  - Autocadastro: signup = nome/e-mail/senha; Gate order trocar-senha → completar-cadastro → em-analise; Usuários pendentes only with cadastro completo (+ endereço/produto)
+  - Leads: Consulta (filters sheet, Novo lead, seleção em lote, atribuir, crítica de produto 409 → confirmar exceção) and Meus leads (cards by status color, NOVO highlight, alerta novo contato); Lead detail route with ligar/WhatsApp, converter em cliente (pessoa/novo?lead=), status em atendimento/perdido, agendar (date picker + time picker), status do agendamento, observações, histórico
+  - Agenda: Dia/Semana/Mês/Lista, filters (corretor for equipe, status), legend, Agendar, event sheet with status actions + abrir lead, Remarcou with new date/time; Indicadores tab (agenda.equipe); Alertas config (config.gerenciar)
+  - Painel: "Seus agendamentos de hoje" (agenda.ver) and month indicators card (agenda.equipe)
+  - TimeInput/TimeButton (native time picker; 30-min slot grid on web); s.between style; errMsg reads detail.message
+- **Files modified**: mobile/app/{leads,agenda,completar-cadastro,em-analise,lead/[id]}.tsx (new), mobile/app/{_layout,criar-conta,trocar-senha,equipe,perfil,usuarios,pessoa/[id],(tabs)/index,(tabs)/mais}.tsx, mobile/src/{leads.ts(new),api.ts,format.ts,ui.tsx}, mobile/src/components/{AgendaKit(new),CadastroCorretor(new),DatePicker,Params,Biometria}.tsx
+- **Web files referenced**: frontend/src/pages/{Leads,Agenda,CompletarCadastro,CriarConta,Equipe,MeuPerfil,Dashboard,ForceChange,PessoaForm,Orcamento}.jsx, frontend/src/components/{LeadDetail,CadastroCorretor,PendentesCadastro,Layout}.jsx, frontend/src/lib/leads.js, frontend/src/App.js
+
+## Iteration 5 — SDR, roleta, estrutura hierárquica e solicitação de orçamento
+- **Commit**: 386826ca7814084f47df2915ee832c7b5379d62a (base HEAD; mobile changes in working tree, auto-committed by platform; backend NOT touched)
+- **Date**: 2026-11-07
+- **Changes**:
+  - WhatsAcesso (fillMsg/waUrl/getMensagens/openUrl + EnviarAcessoBtn → POST /users/{id}/acesso-whatsapp) used in Equipe (reset/novo) and Usuários (criar/reenviar acesso)
+  - Roleta screen (/roleta, perm roleta.gerenciar): CRUD, produto gate, membros with arrows (replaces web drag), qtd por membro, dias (wrapping chips), horário, fora_horario, painel (fila, da vez, ausente/presente, histórico)
+  - Solicitações screen (/solicitacoes): indicadores, board by status, detail sheet (assumir, montar orçamento → /orcamento/novo?sol=&lote=&l=, cancelar, orçamentos with PDF + WhatsApp cliente/corretor, histórico)
+  - SolicitarOrcamentoBtn (perm orcamento.solicitar) in lead detail, cliente detail and espelho lot sheet
+  - Lead detail: Enviar para roleta, oferta pendente, passagens pela roleta
+  - orcamento/novo: solicitação mode (cliente from sol, returns to /solicitacoes?abrir=)
+  - CalcResult hides internal commission split per permission; Configurações: estrutura + mensagens
+  - Usuários: SUPERIOR_ROLE allows ADMIN, roles_ativos filter, cred carries id/name/phone, WhatsApp access button
+  - Fixes: lead/[id].tsx parse error (stray brace), equipe.tsx duplicate msg/imports
+- **Files modified**: mobile/app/{roleta,solicitacoes}.tsx (new), mobile/src/components/{WhatsAcesso,SolicitarOrcamento}.tsx (new), mobile/app/{usuarios,equipe,configuracoes,lead/[id],pessoa/[id],orcamento/novo,(tabs)/espelho,(tabs)/mais}.tsx, mobile/src/components/{CalcResult,Lots}.tsx
+- **Web files referenced**: frontend/src/pages/{Roleta,Solicitacoes,Usuarios,Equipe,Configuracoes,Orcamento,Espelho,PessoaForm}.jsx, frontend/src/components/{WhatsAcesso,SolicitarOrcamento,LeadDetail,CalcResult,PendentesCadastro}.jsx

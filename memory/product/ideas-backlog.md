@@ -1,0 +1,1 @@
+- (not pitched yet) Colar conversa/contato do WhatsApp e a IA preencher o lead automaticamente — pitch after current build round.

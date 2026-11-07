@@ -35,7 +35,7 @@ async def _lot_and_rules(lid, lote_id):
 @router.post("/calc")
 async def calc(body: CalcIn, user=Depends(require("orcamento.criar"))):
     l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id)
-    return calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], body.params)
+    return sem_divisao(calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], body.params), user)
 
 
 class Cenario(BaseModel):
@@ -45,7 +45,8 @@ class Cenario(BaseModel):
 
 
 class OrcIn(BaseModel):
-    cliente_id: str
+    cliente_id: Optional[str] = None
+    solicitacao_id: Optional[str] = None
     loteamento_id: str
     lote_id: str
     cenarios: list[Cenario]
@@ -61,9 +62,20 @@ def _lote_ok_for(lot, user):
 @router.post("/orcamentos")
 async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar"))):
     l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id)
-    if not _lote_ok_for(lot, user):
-        raise HTTPException(400, "Lote não está disponível nem reservado por você")
-    cli = await db.people.find_one({"id": body.cliente_id, **(await _pessoa_scope(user))}, {"_id": 0, "nome": 1, "data_nascimento": 1})
+    sol, dono = None, user
+    if body.solicitacao_id:
+        from routes_sdr import get_sol
+        sol = await get_sol(body.solicitacao_id, user, atender=True)
+        if lot["id"] not in sol["lote_ids"]:
+            raise HTTPException(400, "Lote não faz parte da solicitação")
+        dono = {"id": sol["corretor_id"], "name": sol["corretor_nome"], "role": "CORRETOR"}
+        body.cliente_id = sol.get("cliente_id")
+    if not _lote_ok_for(lot, dono):
+        raise HTTPException(400, "Lote não está disponível nem reservado " + ("pelo corretor" if sol else "por você"))
+    if sol and not body.cliente_id:
+        cli = {"nome": sol["cliente_nome"], "data_nascimento": None}
+    else:
+        cli = await db.people.find_one({"id": body.cliente_id, **({} if sol else await _pessoa_scope(user))}, {"_id": 0, "nome": 1, "data_nascimento": 1})
     if not cli:
         raise HTTPException(400, "Cliente não encontrado")
     if not body.cenarios or len(body.cenarios) > 3:
@@ -80,12 +92,20 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
         cen.append({"nome": c.nome, "params": params, "plano_id": c.plano_id, "resultado": res})
     validade = now() + timedelta(days=int(l["regras"].get("validade_orcamento_dias", 7)))
     doc = {"id": new_id(), "numero": (await db.counters.find_one_and_update({"id": "orcamentos"}, {"$inc": {"seq": 1}}, upsert=True, return_document=True))["seq"], "cliente_id": body.cliente_id, "cliente_nome": cli["nome"],
-           "corretor_id": user["id"], "corretor_name": user["name"], "loteamento_id": l["id"], "loteamento_nome": l["nome"],
+           "corretor_id": dono["id"], "corretor_name": dono["name"], "loteamento_id": l["id"],
+           "solicitacao_id": body.solicitacao_id, "lead_id": (sol or {}).get("lead_id"), "montado_por_id": user["id"], "montado_por_nome": user["name"], "loteamento_nome": l["nome"],
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "organizacao": l["organizacao"],
            "tabela_id": lot.get("tabela_id"), "cenarios": cen, "status": "aguardando_desconto" if pend else "valido",
            "validade": iso(validade), "created_at": iso()}
     await db.orcamentos.insert_one(dict(doc))
-    await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": f"Orçamento #{doc['numero']} — {l['nome']} {l['organizacao']} {lot['quadra']} Lote {lot['lote']}", "usuario": user["name"]}}})
+    hdesc = f"Orçamento #{doc['numero']} — {l['nome']} {l['organizacao']} {lot['quadra']} Lote {lot['lote']}" + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else "")
+    if body.cliente_id:
+        await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": hdesc, "usuario": user["name"]}}})
+    if sol:
+        await db.solicitacoes.update_one({"id": sol["id"]}, {"$addToSet": {"orcamento_ids": doc["id"]}, "$set": {"status": "em_elaboracao", "sdr_id": user["id"], "sdr_nome": user["name"]},
+                                                             "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Orçamento #{doc['numero']} montado (lote {lot['quadra']}/{lot['lote']})"}}})
+        if sol.get("lead_id"):
+            await db.leads.update_one({"id": sol["lead_id"]}, {"$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": hdesc}}})
     await audit(user, "orcamento.criado", "orcamento", doc["id"], {"desconto_acima_limite": pend})
     if pend:
         await notify("aprovacao.desconto", "Aprovação de desconto", f"{user['name']} solicitou desconto acima do limite no orçamento #{doc['numero']}", user["id"], link="/orcamentos")
@@ -94,7 +114,21 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
 
 async def _orc_scope(user):
     ids = await visible_owner_ids(user)
-    return {} if ids is None else {"corretor_id": {"$in": ids}}
+    if ids is None:
+        return {}
+    return {"$or": [{"corretor_id": {"$in": ids}}, {"montado_por_id": user["id"]}]}
+
+
+def sem_divisao(res, user):
+    if "comissao.ver" in user["permissions"] or not res:
+        return res
+    for c in (res.get("composicoes") or {}).values():
+        for lado in ("loteadora", "imobiliaria"):
+            for it in (c.get(lado) or {}).get("itens", []):
+                it.pop("divisao", None)
+    for pt in (res.get("entrada") or {}).get("partes", []):
+        pt.pop("divisao", None)
+    return res
 
 
 @router.get("/orcamentos")
@@ -114,6 +148,8 @@ async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
         raise HTTPException(404, "Orçamento não encontrado")
     lot = await db.lots.find_one({"id": o["lote_id"]}, {"_id": 0, "tabela_id": 1})
     o["tabela_mudou"] = (lot or {}).get("tabela_id") != o.get("tabela_id")
+    for c in o["cenarios"]:
+        sem_divisao(c.get("resultado"), user)
     return o
 
 
@@ -184,6 +220,16 @@ def _orc_pdf(o, company):
 @router.get("/orcamentos/{oid}/pdf")
 async def orc_pdf(oid: str, user=Depends(require("orcamento.criar"))):
     o = await get_orc(oid, user)
+    company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    pdf = await asyncio.to_thread(_orc_pdf, o, company)
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="orcamento_{o["numero"]}.pdf"'})
+
+
+@router.get("/public/orcamentos/{token}/pdf")
+async def orc_pdf_publico(token: str):
+    o = await db.orcamentos.find_one({"public_token": token}, {"_id": 0}) if token else None
+    if not o:
+        raise HTTPException(404, "Orçamento não encontrado")
     company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="orcamento_{o["numero"]}.pdf"'})

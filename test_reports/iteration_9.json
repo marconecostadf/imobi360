@@ -1,0 +1,50 @@
+{
+  "summary": "Iteration 9 tested the SDR, roleta, estrutura and solicitação round on backend and frontend. Backend: new pytest suite tests/test_iter9_sdr_roleta_solicitacao.py passed 19/19 (one test assumption was fixed: the Unique engine has no 'divisao', so Botânico is used). It covers: gerente creating CORRETOR/SDR via /api/equipe/usuarios, temp password and forced change, expired temp password giving 403 'Senha provisória expirada', the acesso-whatsapp log, SDR getting 403 on propostas, no 'divisao' in calc for SDR (present for admin), roleta distribution A,A,B,A,A,B, refuse passing to the next corretor, the expiry job (~60s) marking 'expirado' and passing to the next, ausente skip, 409 produto_nao_atendido then confirmar_excecao, painel counts, the full solicitação flow (orçamento owned by corretor with montado_por SDR, lot outside the request gives 400, envio, public PDF 200 %PDF, invalid token 404, corretor notification 'Orçamento enviado ao cliente', painel stats), and estrutura (409 listing affected SDRs, saving supervisor off, roles_ativos excluding SDR when no SDR is active, restored to all true). Regression: check_unique.py Caso1 saldo 267441.08 and 180x2433.84 are OK. iter8 suite 30/30 after updating one obsolete assertion (SDR now has agenda.ver per requirements). Frontend (Playwright, desktop): Equipe Novo usuário creates SDR, temp password dialog, WhatsApp wa.me URL with the filled template; Equipe reset dialog has the WhatsApp button; SDR /roleta creates a roleta with add buttons, per-member qtd badge x2, hours, save, painel; corretor /leads ofertas-roleta accept; lead detail 'Solicitar orçamento ao SDR' dialog submitted (#3); SDR /solicitacoes kanban (4 columns), sheet, Montar orçamento goes to /orcamento/novo?sol= with lots restricted and no divisão shown, save, redirect back, Enviar por WhatsApp with the public PDF link, status Enviada; Configurações tab-estrutura (toggles, commission matrix, 409 affected list rendered) and tab-mensagens edit persisted then restored. Two real bugs were found (SDR cadastro edit blocked by CRECI; SDR scope too wide), plus several minor issues.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "PUT /api/equipe/{uid}/cadastro (and POST /api/me/completar-cadastro) for SDR users", "issue": "_cadastro() always requires CRECI ('Informe o CRECI'). SDRs are created with creci='' (criar_usuario_equipe uses an 'SDR-<cpf>' workaround and then blanks it), so the gerente can never edit an SDR's cadastro without typing a fake CRECI. Reproduced: 400 {'detail':'Informe o CRECI'}. Fix: skip the CRECI requirement when the target user's role is SDR, and hide or make optional the cad-creci field for SDR in CadastroCorretor/Equipe new and edit dialogs.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/leads (lead_scope)", "issue": "For an SDR, lead_scope returns {}, so the SDR sees ALL leads of every team (12 seen, 11 neither created nor distributed by them). The requirement says the SDR sees 'os leads que recebeu' / leads of their team. Consider scoping to created_by=SDR, roleta.sdr_id=SDR or the team's corretores."},
+      {"endpoint": "GET /api/roletas-corretores and _montar (_corretores_scope)", "issue": "For an SDR the scope is skipped, so the SDR sees and can add corretores from all teams (including the other agent's corretor.teste.mobile). It should probably be limited to the SDR's gerente team."},
+      {"endpoint": "GET/PUT/DELETE /api/roletas", "issue": "No ownership or team scope: any user with roleta.gerenciar (any gerente, supervisor or SDR) can list, view and DELETE roletas of other teams. Only edits are indirectly blocked by member validation."},
+      {"endpoint": "GET /api/roletas/{rid}/painel", "issue": "The 'hoje' counter compares an SP-local ISO string ('...T00:00:00-03:00') with UTC ISO strings ('+00:00') as plain strings, so offers made between 21:00 and 24:00 SP time on the previous day count as 'hoje'. The de/ate filters have the same mixed-offset string compare. Compare datetimes or convert hoje to UTC."},
+      {"endpoint": "roleta pointer updates (_avancar/_salvar_ponteiros)", "issue": "Read-modify-write of roleta pointers is not atomic: concurrent lead creation and the 60s tick can overwrite pos/na_vez. Acceptable for MVP, but can skip or double-assign under concurrency."},
+      {"endpoint": "dentro_horario", "issue": "The check is hora < hora_fim, so 23:59 itself is excluded. Minor."},
+      {"endpoint": "backend startup", "issue": "Storage init to integrations.emergentagent.com times out (30s) on every hot reload, which delays startup. During that window the API returned non-JSON, so tests run right after a file write can fail. Environment issue, not this round's code."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Equipe Novo usuário / Editar cadastro (CadastroCorretor)", "issue": "The CRECI field is still shown when role=SDR. Combined with the backend rule, editing an SDR fails with 'Informe o CRECI'.", "selector": "[data-testid='cad-creci']", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/roleta painel", "issues": ["Each corretor row always shows both the 'Ausente' and 'Presente' buttons, with no clear indicator of the current state other than row content. Consider a single toggle or badge."]},
+      {"screen": "SolicitarOrcamento dialog", "issues": ["The Loteamento select lists parent and subdivision items that have 0 available lots (Reserva do Vale, Brisas, Casas, Vale do Sol), so the user picks one and sees an empty lot list. Consider filtering or showing a message."]},
+      {"screen": "WhatsApp messages", "issues": ["{NOME} and {NOME_CLIENTE} use only the first name ('Olá, TESTE!'). Fine, just confirm this is intended."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter9_sdr_roleta_solicitacao.py", "/app/backend/tests/ui_setup_iter9.py", "/app/test_reports/pytest/iter9.xml"],
+  "action_items": [
+    "Allow SDR cadastro without CRECI in _cadastro (PUT /equipe/{uid}/cadastro and /me/completar-cadastro) and hide or make optional cad-creci when role is SDR",
+    "Scope SDR visibility: lead_scope and _corretores_scope for SDR should be limited to their team, per requirements",
+    "Add a team/ownership scope to GET/PUT/DELETE /api/roletas",
+    "Fix the painel 'hoje' and de/ate comparisons (mixed timezone ISO string comparison)"
+  ],
+  "critical_code_review_comments": [
+    "routes_sdr.py: criar_usuario_equipe sets creci='SDR-<cpf>' only to pass validation and then blanks it. Later edits break (see critical issue). Put the role-awareness into _cadastro instead.",
+    "routes_sdr.py: roleta pointer state is mutated in Python and saved with $set (not atomic). Consider find_one_and_update or a per-roleta lock if many leads arrive concurrently.",
+    "routes_sdr.py: excluir_roleta has no scope check and no audit entry.",
+    "routes_comercial.py criar_orcamento with solicitacao_id: the discount-approval 'pend' check uses the SDR's role (SDR is not GERENTE), so an SDR's discount above the limit goes to approval. Correct, but the notify actor is the SDR, so the approval goes to the SDR's manager, not the corretor's. Verify this is intended.",
+    "routes_sdr.py file is 656 lines, close to the 700-line limit. Consider splitting roleta and solicitacoes into separate modules."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter9_sdr_roleta_solicitacao.py", "/app/backend/tests/ui_setup_iter9.py", "/app/backend/tests/test_iter8_unique_leads_agenda.py (SDR agenda now 200)"],
+  "success_rate": {"backend": "100% (19/19 iter9 + 30/30 iter8 regression); 1 HIGH bug found via an extra probe (SDR cadastro edit)", "frontend": "95% (all requested flows work; CRECI issue for SDR)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (from /app/memory/test_credentials.md). Test users (password TestPw1234) are in /tmp/ui9.json: teste.gerente.2e2cc.2578@example.com, teste.corretor.2e2cc.6dab@example.com (A), teste.corretor.2e2cc.08b4@example.com (B), teste.sdr.2e2cc.0e28@example.com; also teste.sdrui.1501@example.com (created via UI, temp password only).",
+  "seed_data_creation": "Created only 'teste.*' users, 'TESTE*' leads, roletas (TESTE roletas deleted at the end), solicitações #1-3 and orçamentos for teste users. Estrutura restored to all levels enabled with empty comissoes_nivel. Mensagens WhatsApp were saved with the default text, so the settings doc now exists with default values. No real lots or tabelas were modified. Main agent: run /app/backend/scripts/cleanup_round_sdr.py.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the backend suites with REACT_APP_BACKEND_URL exported and -n 0. The iter9 suite takes about 60s (the expiry test waits for the 60s agenda_job/roleta_tick). Writing files under /app/backend/tests triggers a backend hot reload with a 30s storage-init delay, so wait before running. Roleta tests use the Botânico product to avoid interfering with the mobile agent's Unique-focused corretor. Delete TESTE roletas after the tests, because an active roleta on a product captures every new lead of that product.",
+  "rca of the issue": "SDR cadastro edit: routes_leads._cadastro is shared by corretor signup, equipe edit and completar-cadastro, and it unconditionally raises 400 'Informe o CRECI' when creci is empty. SDRs are stored with creci='' by design (routes_sdr.criar_usuario_equipe), so any later save of the SDR's cadastro fails. Reproduction: as gerente, PUT /api/equipe/{sdr_id}/cadastro with the existing data returns 400. Mitigation: pass the role to _cadastro and skip the CRECI requirement and uniqueness check for SDR."
+}

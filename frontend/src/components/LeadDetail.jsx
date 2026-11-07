@@ -1,0 +1,193 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { Phone, MessageCircle, UserCheck, CalendarPlus, AlertTriangle } from "lucide-react";
+import { api, errMsg, maskPhone, fmtDateTime } from "@/lib/api";
+import { useAuth } from "@/context/Auth";
+import { LEAD_STATUS, AG_STATUS, AG_TIPOS } from "@/lib/leads";
+import { NativeSelect, TextField, Field } from "@/components/Kit";
+import { DateInput } from "@/components/Inputs";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
+
+const today = () => new Date().toISOString().slice(0, 10);
+const toIso = (d, t) => new Date(`${d}T${t || "09:00"}`).toISOString();
+
+export function DataHora({ d, t, setD, setT, testid }) {
+  return (
+    <div className="flex gap-2">
+      <div className="flex-1"><DateInput value={d} onChange={setD} min={today()} testid={`${testid}-date`} /></div>
+      <Input type="time" className="w-28" value={t} onChange={(e) => setT(e.target.value)} data-testid={`${testid}-time`} />
+    </div>
+  );
+}
+
+export function AgStatusActions({ ag, onDone }) {
+  const [st, setSt] = useState(null);
+  const [obs, setObs] = useState("");
+  const [d, setD] = useState("");
+  const [t, setT] = useState("09:00");
+  const [real, setReal] = useState("");
+  if (["visitou", "no_show", "remarcado"].includes(ag.status)) return null;
+  const open = (s) => { setSt(s); setObs(""); setD(""); setReal(""); };
+  const go = async (s = st) => {
+    try {
+      await api.post(`/agenda/${ag.id}/status`, { status: s, observacao: obs, nova_data: s === "remarcado" ? toIso(d, t) : null, realizado_em: real ? new Date(real).toISOString() : null });
+      toast.success(`Status: ${AG_STATUS[s].label}`);
+      setSt(null);
+      onDone?.();
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <>
+      <div className="flex flex-wrap gap-1">
+        {ag.status === "agendado" && <Button size="sm" variant="outline" className="h-7 border-lime-500 text-xs" onClick={() => go("confirmado")} data-testid={`ag-${ag.id}-confirmar`}>Confirmado</Button>}
+        <Button size="sm" variant="outline" className="h-7 border-emerald-600 text-xs" onClick={() => open("visitou")} data-testid={`ag-${ag.id}-visitou`}>Visitou</Button>
+        <Button size="sm" variant="outline" className="h-7 border-red-500 text-xs" onClick={() => open("no_show")} data-testid={`ag-${ag.id}-noshow`}>No show</Button>
+        <Button size="sm" variant="outline" className="h-7 border-orange-500 text-xs" onClick={() => open("remarcado")} data-testid={`ag-${ag.id}-remarcar`}>Remarcou</Button>
+      </div>
+      <Dialog open={!!st} onOpenChange={() => setSt(null)}>
+        <DialogContent data-testid="ag-status-dialog">
+          <DialogHeader><DialogTitle>{st && AG_STATUS[st].label} · {ag.lead_nome}</DialogTitle></DialogHeader>
+          {st === "remarcado" && <Field label="Nova data e horário"><DataHora d={d} t={t} setD={setD} setT={setT} testid="ag-remarcar" /></Field>}
+          {st === "visitou" && <Field label="Data/hora real do comparecimento (opcional)"><Input type="datetime-local" value={real} onChange={(e) => setReal(e.target.value)} data-testid="ag-realizado-input" /></Field>}
+          <Field label={st === "remarcado" ? "Observação (opcional)" : "Observação do atendimento"}><Textarea value={obs} onChange={(e) => setObs(e.target.value)} data-testid="ag-obs-input" /></Field>
+          <DialogFooter><Button onClick={() => go()} disabled={(st === "remarcado" && !d) || (st !== "remarcado" && !obs.trim())} data-testid="ag-status-confirm">Salvar</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function NovoAgendamento({ lead, onDone }) {
+  const [f, setF] = useState({ d: "", t: "09:00", tipo: "visita", descricao: "" });
+  const save = async () => {
+    try { await api.post("/agenda", { lead_id: lead.id, inicio: toIso(f.d, f.t), tipo: f.tipo, descricao: f.descricao }); toast.success("Agendamento criado"); setF({ ...f, d: "", descricao: "" }); onDone(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <div className="space-y-2 rounded-lg border bg-secondary/30 p-3" data-testid="novo-agendamento">
+      <p className="flex items-center gap-1 text-xs font-semibold uppercase text-muted-foreground"><CalendarPlus className="h-3.5 w-3.5" />Agendar</p>
+      <DataHora d={f.d} t={f.t} setD={(v) => setF((x) => ({ ...x, d: v }))} setT={(v) => setF((x) => ({ ...x, t: v }))} testid="ag-novo" />
+      <NativeSelect label="" value={f.tipo} onChange={(v) => setF({ ...f, tipo: v })} options={Object.entries(AG_TIPOS).map(([value, label]) => ({ value, label }))} testid="ag-novo-tipo" />
+      <Input placeholder="Descrição" value={f.descricao} onChange={(e) => setF({ ...f, descricao: e.target.value })} data-testid="ag-novo-descricao" />
+      <Button size="sm" onClick={save} disabled={!f.d || !lead.corretor_id} data-testid="ag-novo-salvar">Agendar</Button>
+      {!lead.corretor_id && <p className="text-xs text-muted-foreground">Atribua o lead a um corretor para agendar.</p>}
+    </div>
+  );
+}
+
+function EnviarRoleta({ lead, onDone }) {
+  const [rs, setRs] = useState([]);
+  const [rid, setRid] = useState("");
+  useEffect(() => { api.get("/roletas").then((r) => setRs(r.data.filter((x) => x.status === "ativa"))).catch(() => {}); }, []);
+  if (!rs.length) return null;
+  const go = async () => {
+    try { const { data } = await api.post(`/leads/${lead.id}/roleta`, { roleta_id: rid }); toast.success(data.ofertado_a ? `Ofertado a ${data.ofertado_a}` : "Lead na fila da roleta"); onDone(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <div className="flex items-end gap-1">
+      <NativeSelect className="w-44" label="" value={rid} onChange={setRid} placeholder="Enviar para roleta…" options={rs.map((r) => ({ value: r.id, label: r.nome }))} testid="lead-roleta-select" />
+      <Button size="sm" onClick={go} disabled={!rid} data-testid="lead-roleta-enviar">Enviar</Button>
+    </div>
+  );
+}
+
+export default function LeadDetail({ id, onClose, onChange }) {
+  const nav = useNavigate();
+  const { can } = useAuth();
+  const [ld, setLd] = useState(null);
+  const [obs, setObs] = useState("");
+  const [perda, setPerda] = useState(null);
+  const load = () => api.get(`/leads/${id}`).then((r) => setLd(r.data)).catch((e) => toast.error(errMsg(e)));
+  useEffect(() => { if (id) { setLd(null); load(); api.post(`/leads/${id}/visto`).catch(() => {}); } }, [id]); // eslint-disable-line
+  const reload = () => { load(); onChange?.(); };
+  const status = async (s, motivo = "") => {
+    try { await api.post(`/leads/${id}/status`, { status: s, motivo }); setPerda(null); reload(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  const addObs = async () => {
+    try { await api.post(`/leads/${id}/observacoes`, { texto: obs }); setObs(""); load(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  const tel = ld && `55${ld.telefone}`;
+  return (
+    <Sheet open={!!id} onOpenChange={onClose}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl" data-testid="lead-detail-sheet">
+        {!ld ? <p className="text-sm text-muted-foreground">Carregando…</p> : (
+          <div className="space-y-6">
+            <SheetHeader><SheetTitle className="font-display text-2xl" data-testid="lead-detail-nome">{ld.nome}</SheetTitle></SheetHeader>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`rounded-full border px-3 py-1 text-xs font-bold ${LEAD_STATUS[ld.status].cls}`} data-testid="lead-detail-status">{LEAD_STATUS[ld.status].label}</span>
+              {ld.alerta_contato && <span className="flex items-center gap-1 rounded-full bg-red-100 px-2 py-1 text-xs font-semibold text-red-800"><AlertTriangle className="h-3 w-3" />Faça novo contato</span>}
+            </div>
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              {[["Telefone", maskPhone(ld.telefone)], ["E-mail", ld.email || "-"], ["Produto", ld.produto.imovel_nome ? `${ld.produto.nome}: ${ld.produto.imovel_nome}` : ld.produto.nome], ["Origem", ld.origem || "-"], ["Entrada", fmtDateTime(ld.created_at)], ["Corretor", ld.corretor_nome || "Não atribuído"]].map(([k, v]) => (
+                <div key={k}><dt className="text-xs uppercase text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
+              ))}
+              {ld.motivo_perda && <div className="col-span-2"><dt className="text-xs uppercase text-muted-foreground">Motivo da perda</dt><dd>{ld.motivo_perda}</dd></div>}
+            </dl>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm" variant="outline"><a href={`tel:+${tel}`} data-testid="lead-call-btn"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
+              <Button asChild size="sm" className="bg-[#1fa855] hover:bg-[#168a45]"><a href={`https://wa.me/${tel}`} target="_blank" rel="noreferrer" data-testid="lead-whatsapp-btn"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
+              {ld.status !== "convertido" && can("pessoas.editar") && <Button size="sm" variant="outline" onClick={() => nav(`/clientes/novo?lead=${ld.id}`)} data-testid="lead-converter-btn"><UserCheck className="mr-1 h-4 w-4" />Converter em cliente</Button>}
+              {ld.cliente_id && <Button size="sm" variant="ghost" onClick={() => nav(`/clientes/${ld.cliente_id}`)} data-testid="lead-ver-cliente">Ver cliente</Button>}
+              {ld.corretor_id && <SolicitarOrcamentoBtn leadId={ld.id} />}
+              {!ld.corretor_id && !ld.oferta && can("roleta.gerenciar") && <EnviarRoleta lead={ld} onDone={reload} />}
+            </div>
+            {ld.oferta && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="lead-oferta-info">Aguardando aceite de {ld.oferta.nome} até {fmtDateTime(ld.oferta.expira_em)} (roleta)</p>}
+            {ld.passagens?.length > 0 && (
+              <section><h4 className="mb-2 font-display font-semibold">Passagens pela roleta</h4>
+                <ol className="space-y-1 text-xs" data-testid="lead-passagens">{ld.passagens.map((p, i) => <li key={i}>{fmtDateTime(p.ofertado_em)} · {p.nome}: <b>{{ pendente: "aguardando", aceito: "aceitou", recusado: "recusou", expirado: "não atendido (expirou)" }[p.resultado]}</b>{p.resolvido_em ? ` às ${fmtDateTime(p.resolvido_em)}` : ""}</li>)}</ol>
+              </section>
+            )}
+            {ld.status !== "convertido" && (
+              <div className="flex flex-wrap gap-1" data-testid="lead-status-actions">
+                {["em_atendimento", "perdido"].filter((s) => s !== ld.status).map((s) => (
+                  <Button key={s} size="sm" variant="ghost" className="h-7 text-xs" onClick={() => (s === "perdido" ? setPerda("") : status(s))} data-testid={`lead-status-${s}`}>Marcar {LEAD_STATUS[s].label.toLowerCase()}</Button>
+                ))}
+              </div>
+            )}
+            <section>
+              <h4 className="mb-2 font-display font-semibold">Agendamentos</h4>
+              {ld.status !== "convertido" && ld.status !== "perdido" && <NovoAgendamento lead={ld} onDone={reload} />}
+              <div className="mt-3 space-y-2">
+                {ld.agendamentos.map((a) => (
+                  <div key={a.id} className={`rounded-lg border-l-4 p-3 text-sm ${AG_STATUS[a.status].cls}`} data-testid={`lead-ag-${a.id}`}>
+                    <div className="flex justify-between gap-2"><p className="font-semibold">{AG_TIPOS[a.tipo]} · {fmtDateTime(a.inicio)}</p><span className="text-xs font-bold">{AG_STATUS[a.status].label}</span></div>
+                    {a.descricao && <p className="text-xs">{a.descricao}</p>}
+                    {a.observacao && <p className="mt-1 text-xs italic">“{a.observacao}”</p>}
+                    <div className="mt-2"><AgStatusActions ag={a} onDone={reload} /></div>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section>
+              <h4 className="mb-2 font-display font-semibold">Observações</h4>
+              <div className="flex gap-2"><Textarea value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Nova anotação…" data-testid="lead-obs-input" /><Button onClick={addObs} disabled={!obs.trim()} data-testid="lead-obs-add">Salvar</Button></div>
+              <div className="mt-3 space-y-2">
+                {[...(ld.observacoes || [])].reverse().map((o) => (
+                  <div key={o.id} className="rounded-lg bg-secondary/50 p-3 text-sm"><p>{o.texto}</p><p className="mt-1 text-[11px] text-muted-foreground">{o.autor} · {fmtDateTime(o.data)}</p></div>
+                ))}
+              </div>
+            </section>
+            <section>
+              <h4 className="mb-2 font-display font-semibold">Histórico</h4>
+              <ol className="space-y-1.5 border-l pl-4 text-xs" data-testid="lead-historico">
+                {[...(ld.historico || [])].reverse().map((h, i) => <li key={i}><span className="text-muted-foreground">{fmtDateTime(h.data)} · {h.usuario}:</span> {h.descricao}</li>)}
+              </ol>
+            </section>
+          </div>
+        )}
+        <Dialog open={perda !== null} onOpenChange={() => setPerda(null)}>
+          <DialogContent data-testid="lead-perda-dialog">
+            <DialogHeader><DialogTitle>Motivo da perda</DialogTitle></DialogHeader>
+            <TextField label="Motivo" value={perda || ""} onChange={setPerda} testid="lead-perda-motivo" />
+            <DialogFooter><Button onClick={() => status("perdido", perda)} disabled={!perda?.trim()} data-testid="lead-perda-confirm">Marcar como perdido</Button></DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </SheetContent>
+    </Sheet>
+  );
+}

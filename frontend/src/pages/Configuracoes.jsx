@@ -124,6 +124,61 @@ function IA() {
   );
 }
 
+function Estrutura() {
+  const { meta } = useAuth();
+  const [e, setE] = useState(null);
+  const [prods, setProds] = useState([]);
+  const [afet, setAfet] = useState(null);
+  useEffect(() => { api.get("/config/estrutura").then((r) => setE(r.data)); api.get("/produtos").then((r) => setProds(r.data)); }, []);
+  if (!e) return null;
+  const s = (k) => (v) => setE({ ...e, [k]: v });
+  const com = (pid, nivel, v) => setE({ ...e, comissoes_nivel: { ...e.comissoes_nivel, [pid]: { ...(e.comissoes_nivel[pid] || {}), [nivel]: v === "" ? "" : Number(v) } } });
+  const niveis = [["corretor", "Corretor", true], ["supervisor", "Supervisor", e.usa_supervisor], ["gerente", "Gerente", e.usa_gerente], ["imobiliaria", "Imobiliária", true]];
+  const save = async () => {
+    try { await api.put("/config/estrutura", e); setAfet(null); toast.success("Estrutura salva — recarregue a página para atualizar os menus"); }
+    catch (err) { const d = err.response?.data?.detail; if (err.response?.status === 409 && d?.usuarios) setAfet(d.usuarios); else toast.error(errMsg(err)); }
+  };
+  return (
+    <div className="space-y-6" data-testid="estrutura-config">
+      <Card className="space-y-4">
+        <h3 className="font-display font-semibold">Níveis usados pela imobiliária</h3>
+        {[["usa_gerente", "Gerente"], ["usa_supervisor", "Supervisor"], ["usa_sdr", "SDR"]].map(([k, l]) => (
+          <div key={k} className="flex items-center gap-2"><Switch checked={!!e[k]} onCheckedChange={s(k)} data-testid={`estrutura-${k}`} /><span className="text-sm">{l} {e[k] ? "usa" : "não usa"}</span></div>
+        ))}
+        <p className="text-xs text-muted-foreground">Corretor sempre ativo. Aprovações e notificações sobem para o próximo nível existente; sem SDR, roleta e solicitações de orçamento ficam com o nível superior.</p>
+        <TextField label="Validade da senha provisória (horas)" type="number" value={e.senha_provisoria_h} onChange={(v) => s("senha_provisoria_h")(Number(v))} testid="estrutura-senha-h" />
+      </Card>
+      <Card className="overflow-x-auto p-0">
+        <div className="p-4"><h3 className="font-display font-semibold">Comissões por nível e produto (%)</h3>
+          <div className="mt-2 flex items-center gap-2"><Switch checked={!!e.nivel_off_volta_imobiliaria} onCheckedChange={s("nivel_off_volta_imobiliaria")} data-testid="estrutura-volta-imobiliaria" /><span className="text-sm">Parte de nível desativado volta para a imobiliária</span></div></div>
+        <table className="w-full text-sm"><thead className="bg-secondary/60 text-xs uppercase text-muted-foreground"><tr><th className="px-4 py-2 text-left">Produto</th>{niveis.filter((n) => n[2]).map(([k, l]) => <th key={k} className="px-3 py-2">{l}</th>)}</tr></thead>
+          <tbody>{prods.map((p) => (
+            <tr key={p.id} className="border-t"><td className="px-4 py-2">{p.nome}</td>
+              {niveis.filter((n) => n[2]).map(([k]) => <td key={k} className="px-3 py-2"><input type="number" step="0.01" className="h-8 w-20 rounded border px-2" value={e.comissoes_nivel[p.id]?.[k] ?? ""} onChange={(ev) => com(p.id, k, ev.target.value)} data-testid={`comissao-${p.id}-${k}`} /></td>)}</tr>
+          ))}</tbody></table>
+      </Card>
+      {afet && <Card className="border-amber-400 bg-amber-50" data-testid="estrutura-afetados"><p className="mb-2 font-semibold">Reatribua estes vínculos em Usuários antes de salvar:</p>
+        {afet.map((u) => <p key={u.id} className="text-sm">{u.name} ({meta?.role_label?.[u.role]}) — {u.motivo}</p>)}</Card>}
+      <Button onClick={save} data-testid="estrutura-save-btn">Salvar estrutura</Button>
+    </div>
+  );
+}
+
+function Mensagens() {
+  const [m, setM] = useState(null);
+  useEffect(() => { api.get("/config/mensagens").then((r) => setM(r.data)); }, []);
+  if (!m) return null;
+  return (
+    <Card className="max-w-3xl space-y-4" data-testid="mensagens-config">
+      <div><p className="mb-1 text-sm font-semibold">Envio de acesso por WhatsApp</p><p className="mb-1 text-xs text-muted-foreground">Variáveis: {"{NOME} {LINK_DO_SISTEMA} {EMAIL} {SENHA_PROVISORIA}"}</p>
+        <textarea className="min-h-36 w-full rounded-md border p-3 text-sm" value={m.acesso_whatsapp} onChange={(e) => setM({ ...m, acesso_whatsapp: e.target.value })} data-testid="msg-acesso-textarea" /></div>
+      <div><p className="mb-1 text-sm font-semibold">Envio de orçamento por WhatsApp</p><p className="mb-1 text-xs text-muted-foreground">Variáveis: {"{NOME_CLIENTE} {NOME_CORRETOR} {QUADRA} {LOTE} {LOTEAMENTO} {LINK_DO_ORCAMENTO} {TELEFONE_CORRETOR}"}</p>
+        <textarea className="min-h-28 w-full rounded-md border p-3 text-sm" value={m.orcamento_whatsapp} onChange={(e) => setM({ ...m, orcamento_whatsapp: e.target.value })} data-testid="msg-orcamento-textarea" /></div>
+      <Button onClick={async () => { try { await api.put("/config/mensagens", m); toast.success("Mensagens salvas"); } catch (e) { toast.error(errMsg(e)); } }} data-testid="msg-save-btn">Salvar mensagens</Button>
+    </Card>
+  );
+}
+
 export default function Configuracoes() {
   return (
     <div data-testid="config-page">
@@ -134,7 +189,11 @@ export default function Configuracoes() {
           <TabsTrigger value="perm" data-testid="tab-permissoes">Permissões</TabsTrigger>
           <TabsTrigger value="geral" data-testid="tab-geral">Geral</TabsTrigger>
           <TabsTrigger value="ia" data-testid="tab-ia">IA</TabsTrigger>
+          <TabsTrigger value="estrutura" data-testid="tab-estrutura">Estrutura da equipe</TabsTrigger>
+          <TabsTrigger value="mensagens" data-testid="tab-mensagens">Mensagens WhatsApp</TabsTrigger>
         </TabsList>
+        <TabsContent value="estrutura"><Estrutura /></TabsContent>
+        <TabsContent value="mensagens"><Mensagens /></TabsContent>
         <TabsContent value="empresa"><Empresa /></TabsContent>
         <TabsContent value="perm"><Permissoes /></TabsContent>
         <TabsContent value="geral"><Geral /></TabsContent>

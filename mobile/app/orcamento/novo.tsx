@@ -21,7 +21,7 @@ const notifyRecalc = () => {
 const NEW = () => ({ nome: "", plano_id: null as any, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 } as any, res: null as any });
 
 export default function NovoOrcamento() {
-  const sp = useLocalSearchParams<{ l?: string; lote?: string }>();
+  const sp = useLocalSearchParams<{ l?: string; lote?: string; sol?: string }>();
   const router = useRouter();
   const { user } = useAuth();
   const { leaves, options } = useLeaves();
@@ -33,13 +33,16 @@ export default function NovoOrcamento() {
   const [cens, setCens] = useState([NEW()]);
   const [tab, setTab] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [sol, setSol] = useState<any>(null);
+  // Orçamento montado pelo SDR a partir de uma solicitação: cliente/lotes vêm da solicitação.
+  useEffect(() => { if (sp.sol) api.get(`/solicitacoes/${sp.sol}`).then((x: any) => { setSol(x); setLid(x.loteamento_id); }).catch(() => {}); }, [sp.sol]); // eslint-disable-line
   const lot = leaves.find((l) => l.id === lid);
   useEffect(() => {
     let alive = true;
     setLots([]);
-    if (lid) api.get("/lots", { loteamento_id: lid }).then((r) => alive && setLots(r.filter((x: any) => x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user?.id))));
+    if (lid) api.get("/lots", { loteamento_id: lid }).then((r) => alive && setLots(r.filter((x: any) => (sol ? sol.lote_ids.includes(x.id) : x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user?.id)))));
     return () => { alive = false; };
-  }, [lid, user?.id]);
+  }, [lid, user?.id, sol]);
   const paramsKey = JSON.stringify(cens.map((c) => c.params));
   useEffect(() => {
     if (!lid || !loteId) return;
@@ -58,18 +61,19 @@ export default function NovoOrcamento() {
   const save = async () => {
     setBusy(true);
     try {
-      const d = await api.post("/orcamentos", { cliente_id: cli, loteamento_id: lid, lote_id: loteId, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
+      const d = await api.post("/orcamentos", { cliente_id: sol ? null : cli, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: loteId, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
       toast.success(d.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : "Orçamento salvo");
-      router.replace(`/orcamento/${d.id}`);
+      router.replace(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamento/${d.id}`);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   const c = cens[Math.min(tab, cens.length - 1)];
-  const canSave = !!cli && !!loteId && !cens.some((x) => x.res?.erros?.length);
+  const canSave = (!!cli || !!sol) && !!loteId && !cens.some((x) => x.res?.erros?.length);
   return (
     <Screen back title="Novo orçamento" sub="Entrada em R$ ou %, desconto, parcelas e até 3 cenários." testID="orcamento-page"
       footer={<Btn label="Salvar orçamento" onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />}>
       <Card>
-        <Select label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testID="orc-cliente-select" />
+        {sol ? <View testID="orc-solicitacao-info"><Text style={s.label}>Solicitação #{sol.numero} · {sol.corretor_nome}</Text><Text style={[s.p, s.bold]}>{sol.cliente_nome}</Text></View>
+          : <Select label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testID="orc-cliente-select" />}
         <Select label="Loteamento / subdivisão" value={lid} onChange={(v) => { setLid(v); setLoteId(""); }} options={options} testID="orc-loteamento-select" />
         <Select label="Lote" value={loteId} onChange={setLoteId} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testID="orc-lote-select" />
       </Card>

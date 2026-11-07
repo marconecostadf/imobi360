@@ -9,9 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DateField } from "@/components/Inputs";
+import { EnviarAcessoWhats } from "@/components/WhatsAcesso";
 
 const EMPTY = { name: "", cpf: "", creci: "", phone: "", email: "", birth_date: "", region: "", role: "CORRETOR", superior_id: "", active: true };
-const SUPERIOR_ROLE = { SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], CORRETOR: ["SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: ["ADMIN"], ADMIN: [] };
+const SUPERIOR_ROLE = { SDR: ["CORRETOR", "SUPERVISOR", "GERENTE", "ADMIN"], CORRETOR: ["SUPERVISOR", "GERENTE", "ADMIN"], SUPERVISOR: ["GERENTE", "ADMIN"], GERENTE: ["ADMIN"], ADMIN: [] };
+const ROLES_ALL = ["ADMIN", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"];
 
 function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
   const { user: me } = useAuth();
@@ -19,7 +21,7 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => setF(initial ? { ...EMPTY, ...initial, cpf: maskCPF(initial.cpf), phone: maskPhone(initial.phone), superior_id: initial.superior_id || "" } : EMPTY), [initial, open]);
   const s = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
-  const sups = users.filter((u) => (SUPERIOR_ROLE[f.role] || []).includes(u.role) && u.id !== f.id && u.active);
+  const sups = users.filter((u) => (SUPERIOR_ROLE[f.role] || []).includes(u.role) && (meta?.roles_ativos || ROLES_ALL).includes(u.role) && u.id !== f.id && u.active);
   const save = async () => {
     if (!validCPF(f.cpf)) return toast.error("CPF inválido");
     setBusy(true);
@@ -30,7 +32,7 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
         toast.success("Usuário atualizado");
       } else {
         const { data } = await api.post("/users", body);
-        onSaved(data);
+        onSaved({ ...data, name: f.name, email: f.email, phone: f.phone });
       }
       onClose(true);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
@@ -47,7 +49,7 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
           <TextField label="E-mail (login)" type="email" value={f.email} onChange={s("email")} testid="user-email-input" />
           <DateField label="Data de nascimento" value={f.birth_date} onChange={s("birth_date")} max={new Date().toISOString().slice(0, 10)} testid="user-birth-input" />
           <NativeSelect label="Região de atuação" value={f.region} onChange={s("region")} options={meta?.regions || []} testid="user-region-select" />
-          <NativeSelect label="Perfil" value={f.role} onChange={(v) => setF((p) => ({ ...p, role: v, superior_id: "" }))} options={(meta?.roles || []).map((r) => ({ value: r, label: meta.role_label[r] }))} testid="user-role-select" />
+          <NativeSelect label="Perfil" value={f.role} onChange={(v) => setF((p) => ({ ...p, role: v, superior_id: "" }))} options={(meta?.roles_ativos || meta?.roles || []).map((r) => ({ value: r, label: meta.role_label[r] }))} testid="user-role-select" />
           <NativeSelect label="Superior imediato" value={f.superior_id} onChange={s("superior_id")} options={sups.map((u) => ({ value: u.id, label: `${u.name} (${meta.role_label[u.role]})` }))} testid="user-superior-select" placeholder="Nenhum" />
           <Field label="Status"><div className="flex h-9 items-center gap-2"><Switch checked={f.active} onCheckedChange={s("active")} data-testid="user-active-switch" /><span className="text-sm">{f.active ? "Ativo" : "Inativo"}</span></div></Field>
         </div>
@@ -73,7 +75,7 @@ export default function Usuarios() {
   useEffect(() => { load(); }, []);
   const name = (id) => users.find((u) => u.id === id)?.name || "-";
   const reset = async (u) => {
-    try { const { data } = await api.post(`/users/${u.id}/reset-access`); setCred({ ...data, email: u.email }); } catch (e) { toast.error(errMsg(e)); }
+    try { const { data } = await api.post(`/users/${u.id}/reset-access`); setCred({ ...data, id: u.id, name: u.name, phone: u.phone, email: u.email }); } catch (e) { toast.error(errMsg(e)); }
   };
   const doTransfer = async () => {
     try { const { data } = await api.post(`/users/${transfer.from.id}/transfer`, { to_user_id: transfer.to }); toast.success(`${data.transferidos} cadastro(s) transferido(s)`); setTransfer(null); } catch (e) { toast.error(errMsg(e)); }
@@ -120,6 +122,7 @@ export default function Usuarios() {
             <p className="text-xs uppercase text-muted-foreground">Senha provisória (troca obrigatória no 1º acesso)</p>
             <p className="font-mono text-xl font-bold" data-testid="cred-temp-password">{cred?.temp_password}</p>
           </div>
+          <EnviarAcessoWhats cred={cred} />
         </DialogContent>
       </Dialog>
       <Dialog open={!!transfer} onOpenChange={() => setTransfer(null)}>

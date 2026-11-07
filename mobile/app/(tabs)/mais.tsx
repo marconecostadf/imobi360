@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Activity, BellRing, CalendarClock, ChevronRight, FileSpreadsheet, Home, KeyRound, LogOut, MapPinned, Settings, UserCog, UserRound, Users } from "lucide-react-native";
+import { Activity, BellRing, CalendarClock, CalendarDays, ChevronRight, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users } from "lucide-react-native";
 import { useAuth } from "@/src/auth";
 import { api, errMsg } from "@/src/api";
 import { registerPush } from "@/src/push";
@@ -9,13 +9,17 @@ import { C, F } from "@/src/theme";
 import { Screen, s } from "@/src/ui";
 
 const NAV = [
+  { to: "/leads", label: "Leads", icon: Inbox, perm: ["leads.gerenciar", "leads.ver"] },
+  { to: "/agenda", label: "Agenda", icon: CalendarDays, perm: "agenda.ver" },
+  { to: "/roleta", label: "Roleta", icon: Shuffle, perm: "roleta.gerenciar" },
+  { to: "/solicitacoes", label: "Solicitações", icon: Send, perm: ["solicitacoes.atender", "orcamento.solicitar"] },
   { to: "/reservas", label: "Reservas", icon: CalendarClock, perm: "reserva.criar" },
   { to: "/imoveis", label: "Imóveis de terceiros", icon: Home, perm: "imoveis.ver" },
   { to: "/pessoas?tipo=cliente", label: "Clientes", icon: Users, perm: "pessoas.ver", id: "clientes" },
   { to: "/pessoas?tipo=proprietario", label: "Proprietários", icon: UserRound, perm: "pessoas.ver", id: "proprietarios" },
   { to: "/loteamentos", label: "Loteamentos", icon: MapPinned, perm: "loteamentos.ver" },
   { to: "/atividades", label: "Atividades", icon: Activity, perm: "notificacoes.ver" },
-  { to: "/equipe", label: "Minha equipe", icon: KeyRound, perm: "usuarios.resetar_senha" },
+  { to: "/equipe", label: "Minha equipe", icon: KeyRound, perm: ["usuarios.resetar_senha", "equipe.editar"] },
   { to: "/tabelas", label: "Tabelas de preços", icon: FileSpreadsheet, perm: "tabelas.gerenciar", admin: true },
   { to: "/usuarios", label: "Usuários e aprovações", icon: UserCog, perm: "usuarios.gerenciar", admin: true },
   { to: "/configuracoes", label: "Configurações", icon: Settings, perm: "config.gerenciar", admin: true },
@@ -32,7 +36,7 @@ const Item = ({ label, Icon, onPress, testID, danger }: any) => (
 export default function Mais() {
   const { can, logout, user, meta } = useAuth();
   const router = useRouter();
-  const items = NAV.filter((n) => can(n.perm));
+  const items = NAV.filter((n: any) => [].concat(n.perm).some(can));
   const ativar = async () => {
     try { await registerPush(true); await api.post("/push/test"); toast.success("Notificações ativadas neste dispositivo"); } catch (e) { toast.error(errMsg(e)); }
   };

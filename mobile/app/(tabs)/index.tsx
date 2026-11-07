@@ -7,6 +7,8 @@ import { useLoad } from "@/src/hooks";
 import { brl, firstName, hoursLeft } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { Banner, Btn, Card, Empty, H, Loading, P, Screen, s } from "@/src/ui";
+import { AgendaHoje } from "@/src/components/AgendaKit";
+import { Indicadores } from "@/app/agenda";
 
 const ResRow = ({ r }: { r: any }) => {
   const h = hoursLeft(r.expires_at);
@@ -62,6 +64,13 @@ export default function Painel() {
         {can("orcamento.criar") && <Btn style={s.flex} label="Novo orçamento" onPress={() => router.push("/orcamento/novo")} testID="dash-new-orcamento" />}
         {can("espelho.ver") && <Btn style={s.flex} variant="outline" label="Abrir espelho" onPress={() => router.push("/espelho")} testID="dash-open-espelho" />}
       </View>
+      {can("agenda.ver") && <AgendaHoje />}
+      {can("agenda.equipe") && (
+        <Card testID="dash-indicadores-card">
+          <View style={s.between}><H>Indicadores do mês (agenda)</H><Btn small variant="ghost" label="Ver tudo" onPress={() => router.push("/agenda")} testID="dash-indicadores-ver" /></View>
+          <Indicadores compact />
+        </Card>
+      )}
       {!allowed ? <Empty>Use o menu para acessar suas telas.</Empty> : !d ? <Loading label="Carregando painel…" /> : (
         <>
           <View style={st.stats}>

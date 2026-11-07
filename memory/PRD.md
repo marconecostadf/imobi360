@@ -67,3 +67,21 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## Update 2026-11 (ordenação do espelho)
 - Espelho: quadras/conjuntos e lotes em ordem natural crescente (1, 2, 10; 92A, 92B, 92D) no backend (/api/lots, natkey) e na web (Intl.Collator numeric, filtro de quadra também ordenado).
 - Regra permanente: toda mudança deve ser feita nas duas plataformas (web e app de celular).
+
+## Update 2026-11 (Unique definitivo, equipe, leads e agenda)
+- Unique/URBA: desconto % = entrada % − comissão %, limitado à entrada Urba paga à vista (params urba_avista / urba_avista_valor); comissão arredondada antes do saldo; modo faixas parametrizável (desconto_modo). 4 casos obrigatórios batem; Botânico/Reserva inalterados; 130 lotes sem divergência (comparativo de tabela usa urba_avista=false).
+- Minha equipe: cadastro do corretor (CPF, nascimento, endereço ViaCEP, CRECI, Produto Todos/Focado) — PUT /api/equipe/{uid}/cadastro.
+- Autocadastro: só nome/e-mail/senha → troca de senha → completar cadastro (/api/me/completar-cadastro) → "Cadastro em análise"; aprovação/recusa notificam no app, push e e-mail.
+- Leads (routes_leads.py): CRUD, consulta com filtros, atribuição em lote com crítica de produto (409 + confirmar exceção), cards do corretor, observações, conversão em cliente.
+- Agenda: calendário dia/semana/mês/lista, arrastar = remarcar, status Agendado/Confirmado/Visitou/No show/Remarcou, alertas (1 dia/30 min, configuráveis) e alerta de atraso, indicadores por corretor, card "agendamentos de hoje".
+- Novas permissões: leads.gerenciar, leads.ver, agenda.ver, agenda.equipe, equipe.editar.
+- Dados de teste removidos; resta só o ADMIN principal + dados reais.
+- Backlog: espelhar no app Expo; "planos do sistema" não existe como módulo — confirmar.
+
+## Update 2026-11 (SDR, roleta, estrutura, solicitação de orçamento)
+- routes_sdr.py: estrutura da equipe (/api/config/estrutura, 409 com vínculos afetados), mensagens WhatsApp (/api/config/mensagens), cadastro de usuários pela equipe (/api/equipe/usuarios), registro de envio de acesso por WhatsApp, senha provisória com validade (padrão 48h).
+- Roleta: CRUD com escopo de equipe, arrastar e soltar, quantidade por vez padrão/individual (vale na próxima volta), prazo de aceite, ausentes, horário, fora do horário fila/SDR, perde a vez, painel e histórico; distribuição automática de leads novos; job de expiração a cada 60s.
+- Solicitações de orçamento: corretor → SDR (ou fila), quadro Kanban, orçamento montado pelo SDR fica na carteira do corretor, envio por WhatsApp com link público do PDF, painel e alerta de atraso.
+- SDR sem propostas/comissões; divisão interna da comissão oculta (permissão comissao.ver).
+- Novas permissões: roleta.gerenciar, orcamento.solicitar, solicitacoes.atender, comissao.ver.
+- Limpeza: scripts/cleanup_round_sdr.py (só dados teste.*/TESTE).

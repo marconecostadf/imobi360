@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { brl } from "@/lib/api";
 import { Card } from "@/components/Kit";
 import { AlertTriangle, XCircle } from "lucide-react";
+import { useAuth } from "@/context/Auth";
 
 const Lado = ({ b, tid, interno }) => (
   <div className="rounded-lg border p-3" data-testid={tid}>
@@ -29,7 +30,9 @@ export const Composicao = ({ c, interno = true }) => (!c ? null : (
 ));
 
 export default function CalcResult({ r, plano, onPlano, compact }) {
+  const { can } = useAuth();
   if (!r) return null;
+  const interno = can("comissao.ver");
   return (
     <div className="space-y-4" data-testid="calc-result">
       {r.erros?.length > 0 && <div className="space-y-1 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="calc-erros">{r.erros.map((e) => <p key={e} className="flex gap-2"><XCircle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>}
@@ -46,7 +49,7 @@ export default function CalcResult({ r, plano, onPlano, compact }) {
             <div className="flex justify-between"><b>{p.nome}</b><span className="tabular font-semibold">{brl(p.valor)}</span></div>
             <p className="text-xs italic text-muted-foreground">{p.extenso}</p>
             <p className="tabular text-xs">{p.parcelas.map((x) => `${x.n}ª ${brl(x.valor)} em ${x.vencimento} (${x.tipo})`).join(" · ")}</p>
-            {p.divisao && <p className="text-xs text-emerald-800">Divisão: {Object.entries(p.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</p>}
+            {interno && p.divisao && <p className="text-xs text-emerald-800">Divisão: {Object.entries(p.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</p>}
           </div>
         ))}
       </Card>
@@ -67,7 +70,7 @@ export default function CalcResult({ r, plano, onPlano, compact }) {
           </tbody>
         </table>
       </Card>
-      <Composicao c={r.composicoes?.[plano] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />
+      <Composicao interno={interno} c={r.composicoes?.[plano] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />
       {!compact && (
         <details className="rounded-lg border p-3 text-sm" open data-testid="calc-memoria">
           <summary className="cursor-pointer font-semibold">Memória de cálculo · Correção: {r.indice}</summary>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { api, errMsg, maskPhone, fileUrl, maskCPF } from "@/lib/api";
+import { api, errMsg, maskPhone, fileUrl, maskCPF, maskCEP, fmtDate } from "@/lib/api";
+import { ProdutoResumo, useProdutos } from "@/components/CadastroCorretor";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField } from "@/components/Kit";
 import { BiometriaCard } from "@/components/Biometria";
@@ -9,6 +10,7 @@ import { PasswordForm } from "@/pages/FirstAccess";
 
 export default function MeuPerfil() {
   const { user, refresh, meta } = useAuth();
+  const produtos = useProdutos();
   const [phone, setPhone] = useState(maskPhone(user.phone));
   const save = async () => {
     try {
@@ -35,8 +37,10 @@ export default function MeuPerfil() {
             </label>
           </div>
           <dl className="grid grid-cols-2 gap-3 text-sm">
-            {[["Nome", user.name], ["E-mail", user.email], ["CPF", maskCPF(user.cpf)], ["CRECI", user.creci || "-"], ["Perfil", meta?.role_label?.[user.role]], ["Região", user.region || "-"]].map(([k, v]) => (
-              <div key={k}><dt className="text-xs uppercase text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
+            {[["Nome", user.name], ["E-mail", user.email], ["CPF", maskCPF(user.cpf)], ["CRECI", user.creci || "-"], ["Perfil", meta?.role_label?.[user.role]], ["Nascimento", fmtDate(user.birth_date)],
+              ["Endereço", user.endereco ? `${user.endereco.logradouro}, ${user.endereco.numero}${user.endereco.complemento ? " " + user.endereco.complemento : ""} · ${user.endereco.bairro} · ${user.endereco.cidade}/${user.endereco.uf} · CEP ${maskCEP(user.endereco.cep)}` : "-"],
+              ["Produto", <ProdutoResumo key="p" produto={user.produto} produtos={produtos} />]].map(([k, v]) => (
+              <div key={k} className={k === "Endereço" ? "col-span-2" : ""}><dt className="text-xs uppercase text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
             ))}
           </dl>
           <div className="flex items-end gap-2">

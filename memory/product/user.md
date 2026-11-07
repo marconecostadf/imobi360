@@ -7,3 +7,6 @@
 - User is owner/admin and also the "gerente master" (approves self-signups).
 - Unique: a ficha Urba é impressa e entregue na mesa da Urba para cadastro no CRM deles; não há envio digital para a Urba.
 - Preference: every change must be applied to BOTH web and mobile app at once.
+- Leads: maioria entra por digitação manual (não vêm de anúncios integrados).
+- Leads: SDR cadastra, transcrevendo conversas do WhatsApp.
+- Roletas: uma por loteamento no início.

@@ -6,7 +6,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Bell, ChevronDown, ChevronLeft, Check, Eye, EyeOff, Search, X } from "lucide-react-native";
-import { CalendarButton, dateBlocked } from "@/src/components/DatePicker";
+import { CalendarButton, TimeButton, dateBlocked } from "@/src/components/DatePicker";
 import { Image } from "expo-image";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { useAuth } from "@/src/auth";
@@ -130,6 +130,13 @@ export function DateInput({ label, value, onChange, testID, style, min, max, all
       {!!err && <Text style={s.fieldErr} testID={testID ? `${testID}-error` : undefined}>{err}</Text>}
     </View>
   );
+}
+
+/** Horário HH:MM (digitação) + seletor de hora. */
+export function TimeInput({ label, value, onChange, testID, style }: { label?: string; value?: string; onChange: (v: string) => void; testID?: string; style?: any }) {
+  const mask = (v: string) => { const d = v.replace(/\D/g, "").slice(0, 4); return d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d; };
+  return <Input label={label} value={value} placeholder="hh:mm" keyboardType="number-pad" testID={testID} style={style} onChange={(v) => onChange(mask(v))}
+    right={<TimeButton value={value} testID={testID} Sheet={Sheet} onPick={onChange} />} />;
 }
 
 export { todayISO } from "@/src/format";
@@ -256,6 +263,7 @@ export const s = StyleSheet.create({
   inputMulti: { minHeight: 96, paddingTop: 12, textAlignVertical: "top" },
   inputOff: { backgroundColor: C.surfaceTertiary, color: C.muted },
   inputPw: { paddingRight: 52 },
+  between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   inputGrow: { flex: 1, minWidth: 0, width: 0, paddingHorizontal: 10 },
   eye: { position: "absolute", right: 2, top: 0, bottom: 0, width: 48, alignItems: "center", justifyContent: "center" },
   fieldErr: { fontFamily: F.body, fontSize: 12, color: C.error, marginTop: 4 },

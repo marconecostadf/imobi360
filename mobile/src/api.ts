@@ -123,7 +123,7 @@ export function errMsg(e: any) {
   if (d == null) return e?.message || "Algo deu errado. Tente novamente.";
   if (typeof d === "string") return d;
   if (Array.isArray(d)) return d.map((x) => x?.msg || JSON.stringify(x)).join(" ");
-  return d.msg || String(d);
+  return d.msg || d.message || String(d);
 }
 
 export const fileUrl = (id?: string | null) => (id ? `${BASE}/api/files/${id}?auth=${token}` : undefined);

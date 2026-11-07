@@ -97,7 +97,7 @@ function SessaoCfg() {
     <Card testID="sessao-card">
       <H>Sessão e acesso</H>
       <Input label="Prazo máximo do 'Manter conectado' (dias)" keyboardType="number-pad" value={d} onChange={setD} testID="sessao-dias-input" />
-      <P muted>Depois desse prazo o usuário precisa entrar de novo com senha ou biometria. Sem "manter conectado", a sessão acaba ao fechar o app.</P>
+      <P muted>Depois desse prazo o usuário precisa entrar de novo com senha ou biometria. Sem “manter conectado”, a sessão acaba ao fechar o app.</P>
       <Btn label="Salvar" onPress={save} testID="sessao-save-btn" />
     </Card>
   );

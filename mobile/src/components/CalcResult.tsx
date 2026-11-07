@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { AlertTriangle, XCircle, CheckCircle2, Circle } from "lucide-react-native";
 import { C, F } from "@/src/theme";
 import { brl } from "@/src/format";
+import { useAuth } from "@/src/auth";
 import { Card } from "@/src/ui";
 
 // Memória do Unique já vem numerada passo a passo (1 a 7) pelo backend; as demais são numeradas aqui.
@@ -38,8 +39,10 @@ export function Composicao({ c, interno = true }: { c: any; interno?: boolean })
 }
 
 export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: string | null; onPlano?: (id: string) => void; compact?: boolean }) {
+  const { can } = useAuth(); // divisão interna da comissão só com comissao.ver (SDR não vê)
   if (!r) return null;
   const steps = r.memoria?.some((m: string) => STEP.test(m));
+  const interno = can("comissao.ver");
   return (
     <View style={st.wrap} testID="calc-result">
       {r.erros?.length > 0 && <View style={[st.box, st.err]} testID="calc-erros">{r.erros.map((e: string) => <View key={e} style={st.line}><XCircle size={16} color={C.error} /><Text style={[st.txt, { color: C.error }]}>{e}</Text></View>)}</View>}
@@ -57,7 +60,7 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
               <View style={st.between}><Text style={st.bold}>{p.nome}</Text><Text style={st.bold}>{brl(p.valor)}</Text></View>
               {!!p.extenso && <Text style={st.ext}>{p.extenso}</Text>}
               <Text style={st.small}>{(p.parcelas || []).map((x: any) => `${x.n}ª ${brl(x.valor)} em ${x.vencimento} (${x.tipo})`).join(" · ")}</Text>
-              {p.divisao && <Text style={[st.small, { color: C.success }]}>Divisão: {Object.entries(p.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</Text>}
+              {interno && p.divisao && <Text style={[st.small, { color: C.success }]}>Divisão: {Object.entries(p.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</Text>}
             </View>
           ))}
         </Card>
@@ -78,7 +81,7 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
           </Pressable>
         );
       })}
-      <Composicao c={r.composicoes?.[plano as string] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />
+      <Composicao interno={interno} c={r.composicoes?.[plano as string] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />
       {!compact && (
         <Card testID="calc-memoria">
           <Text style={st.sec}>Memória de cálculo · Correção: {r.indice}</Text>

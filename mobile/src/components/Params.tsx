@@ -65,6 +65,8 @@ export function Params({ motor, regras, p, set }: { motor: string; regras: any; 
           {I("prazo", `Prazo (até ${regras.prazo_max} meses)`, "param-prazo")}
           {I("entrada_parcelas", "Parc. entrada (0 = à vista)", "param-entrada-parcelas")}
         </View>
+        <Toggle label="Entrada da Urba paga à vista (dá o desconto)" value={p.urba_avista !== false} onChange={sv("urba_avista")} testID="param-urba-avista" />
+        {p.urba_avista !== false && Number(p.entrada_parcelas) > 0 && I("urba_avista_valor", "Parte da entrada Urba paga à vista (R$, vazio = toda)", "param-urba-avista-valor")}
         <Toggle label={`Plano Fácil (${regras.pf_qtd} × ${brl(regras.pf_valor)})`} value={!!p.plano_facil} onChange={sv("plano_facil")} testID="param-plano-facil" />
         <Text style={s.label}>Intermediárias ({regras.inter_taxa_pct}% a.m.)</Text>
         {inter.map((it: any, i: number) => (

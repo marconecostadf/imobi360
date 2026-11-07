@@ -1,0 +1,206 @@
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Plus, Sparkles } from "lucide-react";
+import { api, errMsg, maskPhone, fmtDate } from "@/lib/api";
+import { useAuth } from "@/context/Auth";
+import { LEAD_STATUS, ORIGENS } from "@/lib/leads";
+import { PageHead, Card, Empty, NativeSelect, TextField, Field } from "@/components/Kit";
+import { DateInput } from "@/components/Inputs";
+import { useProdutos } from "@/components/CadastroCorretor";
+import LeadDetail from "@/components/LeadDetail";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+
+const statusOpts = Object.entries(LEAD_STATUS).map(([value, s]) => ({ value, label: s.label }));
+
+function NovoLead({ open, onClose, produtos }) {
+  const [f, setF] = useState({ nome: "", email: "", telefone: "", produto_id: "", imovel_id: "", origem: "" });
+  const [imoveis, setImoveis] = useState([]);
+  useEffect(() => { if (open) setF({ nome: "", email: "", telefone: "", produto_id: "", imovel_id: "", origem: "" }); }, [open]);
+  useEffect(() => { f.produto_id === "imoveis" && !imoveis.length && api.get("/imoveis").then((r) => setImoveis(r.data)).catch(() => {}); }, [f.produto_id]); // eslint-disable-line
+  const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  const save = async () => {
+    try { const { data } = await api.post("/leads", { ...f, imovel_id: f.imovel_id || null }); toast.success(data.ofertado_a ? `Lead cadastrado e ofertado a ${data.ofertado_a} (roleta ${data.roleta})` : data.roleta ? `Lead cadastrado na fila da roleta ${data.roleta}` : "Lead cadastrado"); onClose(true); } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <Dialog open={open} onOpenChange={() => onClose(false)}>
+      <DialogContent data-testid="novo-lead-dialog">
+        <DialogHeader><DialogTitle>Novo lead</DialogTitle></DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField className="sm:col-span-2" label="Nome" value={f.nome} onChange={s("nome")} testid="lead-nome-input" />
+          <TextField label="Telefone / WhatsApp" value={f.telefone} onChange={(v) => s("telefone")(maskPhone(v))} testid="lead-telefone-input" />
+          <TextField label="E-mail" type="email" value={f.email} onChange={s("email")} testid="lead-email-input" />
+          <NativeSelect label="Produto de interesse" value={f.produto_id} onChange={(v) => setF((x) => ({ ...x, produto_id: v, imovel_id: "" }))} options={produtos.map((p) => ({ value: p.id, label: p.id === "imoveis" ? "Imóvel" : p.nome }))} testid="lead-produto-select" />
+          <NativeSelect label="Origem" value={f.origem} onChange={s("origem")} options={ORIGENS} testid="lead-origem-select" />
+          {f.produto_id === "imoveis" && <NativeSelect className="sm:col-span-2" label="Imóvel da carteira" placeholder="Genérico (sem imóvel definido)" value={f.imovel_id} onChange={s("imovel_id")}
+            options={imoveis.map((i) => ({ value: i.id, label: `${i.codigo || ""} ${i.titulo || i.tipo || ""}`.trim() }))} testid="lead-imovel-select" />}
+        </div>
+        <p className="text-xs text-muted-foreground">A data de entrada é registrada automaticamente.</p>
+        <DialogFooter><Button onClick={save} disabled={!f.nome || !f.telefone || !f.produto_id} data-testid="lead-save-btn">Cadastrar lead</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function LeadCard({ l, onOpen }) {
+  const novo = l.status === "novo" || l.visto === false;
+  return (
+    <button onClick={() => onOpen(l.id)} data-testid={`lead-card-${l.id}`}
+      className={`tile relative rounded-xl border-2 p-4 text-left ${LEAD_STATUS[l.status].cls} ${novo ? "ring-2 ring-amber-400 ring-offset-2" : ""}`}>
+      {novo && <span className="absolute -top-2 right-3 flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold uppercase text-white"><Sparkles className="h-3 w-3" />novo</span>}
+      <p className="font-display text-lg font-bold leading-tight">{l.nome}</p>
+      <p className="tabular text-sm">{maskPhone(l.telefone)}</p>
+      <p className="mt-2 text-xs font-semibold">{l.produto.imovel_nome || l.produto.nome}</p>
+      <div className="mt-2 flex items-center justify-between text-[11px]"><span className="font-bold uppercase">{LEAD_STATUS[l.status].label}</span><span>{fmtDate(l.created_at)}</span></div>
+      {l.alerta_contato && <p className="mt-1 text-[11px] font-bold text-red-700">Novo contato necessário</p>}
+    </button>
+  );
+}
+
+function Ofertas({ onChange, tick }) {
+  const [of, setOf] = useState([]);
+  const load = () => api.get("/leads-ofertas").then((r) => setOf(r.data)).catch(() => {});
+  useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [tick]); // eslint-disable-line
+  const act = async (id, a) => { try { await api.post(`/leads/${id}/${a}`); toast.success(a === "aceitar" ? "Lead aceito" : "Lead recusado"); load(); onChange(); } catch (e) { toast.error(errMsg(e)); load(); } };
+  if (!of.length) return null;
+  return (
+    <div className="mb-6 space-y-2" data-testid="ofertas-roleta">
+      <p className="text-xs font-bold uppercase tracking-wide text-amber-700">Leads da roleta aguardando seu aceite</p>
+      {of.map((l) => (
+        <Card key={l.id} className="flex flex-wrap items-center gap-3 border-2 border-amber-400 bg-amber-50 p-3" data-testid={`oferta-${l.id}`}>
+          <div className="flex-1"><p className="font-semibold">{l.nome}</p><p className="text-xs">{l.produto.nome} · aceite até {new Date(l.oferta.expira_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</p></div>
+          <Button size="sm" onClick={() => act(l.id, "aceitar")} data-testid={`oferta-aceitar-${l.id}`}>Aceitar</Button>
+          <Button size="sm" variant="ghost" onClick={() => act(l.id, "recusar")} data-testid={`oferta-recusar-${l.id}`}>Recusar</Button>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+function MeusLeads({ onOpen, tick }) {
+  const { user } = useAuth();
+  const [items, setItems] = useState([]);
+  const [st, setSt] = useState("");
+  const [t2, setT2] = useState(0);
+  useEffect(() => { api.get("/leads", { params: { corretor_id: user.id } }).then((r) => setItems(r.data)); }, [tick, t2, user.id]);
+  const shown = items.filter((l) => (st ? l.status === st : l.status !== "perdido" && l.status !== "convertido"));
+  return (
+    <div data-testid="meus-leads">
+      <Ofertas tick={tick} onChange={() => setT2((x) => x + 1)} />
+      <div className="mb-4 flex flex-wrap gap-2">
+        {[["", "Ativos"], ...statusOpts.map((o) => [o.value, o.label])].map(([k, l]) => (
+          <button key={k} onClick={() => setSt(k)} data-testid={`meus-leads-filtro-${k || "ativos"}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${st === k ? "bg-primary text-white" : "bg-card"}`}>
+            {l} · {k ? items.filter((x) => x.status === k).length : items.filter((x) => !["perdido", "convertido"].includes(x.status)).length}
+          </button>
+        ))}
+      </div>
+      {!shown.length ? <Empty>Nenhum lead aqui.</Empty> : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{shown.map((l) => <LeadCard key={l.id} l={l} onOpen={onOpen} />)}</div>
+      )}
+    </div>
+  );
+}
+
+function Consulta({ onOpen, tick, refresh }) {
+  const produtos = useProdutos();
+  const [items, setItems] = useState([]);
+  const [cors, setCors] = useState([]);
+  const [f, setF] = useState({ status: "", produto: "", origem: "", de: "", ate: "", corretor_id: "" });
+  const [sel, setSel] = useState([]);
+  const [alvo, setAlvo] = useState("");
+  const [crit, setCrit] = useState(null);
+  const [novo, setNovo] = useState(false);
+  useEffect(() => { api.get("/leads-corretores").then((r) => setCors(r.data)); }, []);
+  useEffect(() => { api.get("/leads", { params: Object.fromEntries(Object.entries(f).filter(([, v]) => v)) }).then((r) => { setItems(r.data); setSel([]); }); }, [f, tick]);
+  const atribuir = async (confirmar = false) => {
+    try {
+      const { data } = await api.post("/leads/atribuir", { lead_ids: sel, corretor_id: alvo, confirmar_excecao: confirmar });
+      toast.success(`${data.atribuidos} lead(s) atribuído(s)${data.excecoes ? ` · ${data.excecoes} com exceção de produto` : ""}`);
+      setCrit(null); refresh();
+    } catch (e) {
+      const d = e.response?.data?.detail;
+      if (e.response?.status === 409 && d?.code === "produto_nao_atendido") setCrit(d.message); else toast.error(errMsg(e));
+    }
+  };
+  const all = items.length > 0 && sel.length === items.length;
+  return (
+    <div data-testid="consulta-leads">
+      <Card className="mb-4 grid grid-cols-2 gap-3 p-4 md:grid-cols-6">
+        <NativeSelect label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={statusOpts} placeholder="Todos" testid="filtro-lead-status" />
+        <NativeSelect label="Produto" value={f.produto} onChange={(v) => setF({ ...f, produto: v })} options={produtos.map((p) => ({ value: p.id, label: p.nome }))} placeholder="Todos" testid="filtro-lead-produto" />
+        <NativeSelect label="Origem" value={f.origem} onChange={(v) => setF({ ...f, origem: v })} options={ORIGENS} placeholder="Todas" testid="filtro-lead-origem" />
+        <NativeSelect label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={[{ value: "sem", label: "Sem corretor" }, ...cors.map((c) => ({ value: c.id, label: c.name }))]} placeholder="Todos" testid="filtro-lead-corretor" />
+        <Field label="De"><DateInput value={f.de} onChange={(v) => setF({ ...f, de: v })} testid="filtro-lead-de" /></Field>
+        <Field label="Até"><DateInput value={f.ate} onChange={(v) => setF({ ...f, ate: v })} testid="filtro-lead-ate" /></Field>
+      </Card>
+      <div className="mb-3 flex flex-wrap items-end gap-2">
+        <Button className="rounded-full" onClick={() => setNovo(true)} data-testid="novo-lead-btn"><Plus className="mr-1 h-4 w-4" />Novo lead</Button>
+        <div className="ml-auto flex flex-wrap items-end gap-2" data-testid="atribuir-bar">
+          <span className="pb-2 text-sm text-muted-foreground" data-testid="leads-selecionados">{sel.length} selecionado(s)</span>
+          <NativeSelect className="w-64" label="" value={alvo} onChange={setAlvo} placeholder="Atribuir a…" options={cors.map((c) => ({ value: c.id, label: `${c.name}${c.produto?.modo === "focado" ? " (focado)" : ""}` }))} testid="atribuir-corretor-select" />
+          <Button onClick={() => atribuir(false)} disabled={!sel.length || !alvo} data-testid="atribuir-btn">Atribuir</Button>
+        </div>
+      </div>
+      {!items.length ? <Empty>Nenhum lead para os filtros.</Empty> : (
+        <Card className="overflow-x-auto p-0">
+          <table className="w-full text-sm">
+            <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground">
+              <tr><th className="px-3 py-2"><Checkbox checked={all} onCheckedChange={() => setSel(all ? [] : items.map((l) => l.id))} data-testid="leads-select-all" /></th>
+                {["Nome", "Telefone", "Produto", "Origem", "Entrada", "Status", "Corretor"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {items.map((l) => (
+                <tr key={l.id} className="border-t hover:bg-secondary/30" data-testid={`lead-row-${l.id}`}>
+                  <td className="px-3 py-2"><Checkbox checked={sel.includes(l.id)} onCheckedChange={() => setSel(sel.includes(l.id) ? sel.filter((x) => x !== l.id) : [...sel, l.id])} data-testid={`lead-check-${l.id}`} /></td>
+                  <td className="px-3 py-2"><button className="font-medium text-primary hover:underline" onClick={() => onOpen(l.id)} data-testid={`lead-open-${l.id}`}>{l.nome}</button></td>
+                  <td className="px-3 py-2 tabular">{maskPhone(l.telefone)}</td>
+                  <td className="px-3 py-2">{l.produto.imovel_nome || l.produto.nome}</td>
+                  <td className="px-3 py-2">{l.origem || "-"}</td>
+                  <td className="px-3 py-2 tabular">{fmtDate(l.created_at)}</td>
+                  <td className="px-3 py-2"><span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${LEAD_STATUS[l.status].cls}`}>{LEAD_STATUS[l.status].label}</span></td>
+                  <td className="px-3 py-2">{l.corretor_nome || (l.oferta ? <span className="text-amber-700">aguardando {l.oferta.nome}</span> : l.roleta_fila ? <span className="text-amber-700">fila da roleta</span> : <span className="text-muted-foreground">—</span>)}{l.excecao_produto && <span className="ml-1 text-[10px] text-orange-700" title={`Exceção confirmada por ${l.excecao_produto.por_nome}`}>exceção</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+      <Dialog open={!!crit} onOpenChange={() => setCrit(null)}>
+        <DialogContent data-testid="critica-produto-dialog">
+          <DialogHeader><DialogTitle>Atenção</DialogTitle></DialogHeader>
+          <p className="text-sm" data-testid="critica-produto-msg">{crit}.</p>
+          <p className="text-sm text-muted-foreground">Deseja atribuir mesmo assim? A exceção ficará registrada com o seu nome.</p>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setCrit(null)} data-testid="critica-cancelar">Cancelar</Button>
+            <Button onClick={() => atribuir(true)} data-testid="critica-confirmar">Confirmar exceção</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <NovoLead open={novo} produtos={produtos} onClose={(ok) => { setNovo(false); ok && refresh(); }} />
+    </div>
+  );
+}
+
+export default function Leads() {
+  const { can } = useAuth();
+  const [open, setOpen] = useState(null);
+  const [tick, setTick] = useState(0);
+  const refresh = () => setTick((t) => t + 1);
+  const gestor = can("leads.gerenciar");
+  const meus = can("leads.ver");
+  return (
+    <div data-testid="leads-page">
+      <PageHead title={gestor ? "Consulta de leads" : "Meus leads"} sub={gestor ? "Cadastre, filtre e atribua leads aos corretores." : "Leads atribuídos a você. Toque no card para atender."} />
+      {gestor && meus ? (
+        <Tabs defaultValue="consulta">
+          <TabsList className="mb-4"><TabsTrigger value="consulta" data-testid="tab-consulta">Consulta</TabsTrigger><TabsTrigger value="meus" data-testid="tab-meus-leads">Meus leads</TabsTrigger></TabsList>
+          <TabsContent value="consulta"><Consulta onOpen={setOpen} tick={tick} refresh={refresh} /></TabsContent>
+          <TabsContent value="meus"><MeusLeads onOpen={setOpen} tick={tick} /></TabsContent>
+        </Tabs>
+      ) : gestor ? <Consulta onOpen={setOpen} tick={tick} refresh={refresh} /> : <MeusLeads onOpen={setOpen} tick={tick} />}
+      <LeadDetail id={open} onClose={() => setOpen(null)} onChange={refresh} />
+    </div>
+  );
+}

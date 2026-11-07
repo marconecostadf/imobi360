@@ -9,6 +9,7 @@ import { brl, lotCmp, num, STATUS_LABEL } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { Btn, Chip, Chips, Empty, Input, KV, Loading, Screen, Select, Sheet, StatusPill, s } from "@/src/ui";
 import { AvisoTabela, PrecoBadge, ResBadge, ReservarSheet } from "@/src/components/Lots";
+import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
 import { toast } from "@/src/toast";
 
 const STS = ["disponivel", "reservado", "vendido", "indisponivel", "bloqueado"];
@@ -100,6 +101,7 @@ export default function Espelho() {
             </View>
             {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Btn label="Orçar" icon={<Calculator size={18} color={C.onBrandPrimary} />} onPress={() => go(`/orcamento/novo?l=${lid}&lote=${sel.id}`)} testID="lot-action-orcar" />}
             {can("reserva.criar") && sel.status === "disponivel" && <Btn variant="amber" label="Reservar" onPress={() => setResv(true)} testID="lot-action-reservar" />}
+            {(sel.status === "disponivel" || mine) && <SolicitarOrcamentoBtn loteamentoId={lid} loteId={sel.id} />}
             {can("propostas.emitir") && (sel.status === "disponivel" || (mine && sel.reserva.status === "ativa" && sel.reserva.tipo !== "contrato")) && <Btn variant="outline" label="Emitir proposta" icon={<FileText size={18} color={C.onSurface} />} onPress={() => go(`/proposta/nova?l=${lid}&lote=${sel.id}`)} testID="lot-action-proposta" />}
             {can("tabelas.gerenciar") && ["disponivel", "bloqueado"].includes(sel.status) && <Btn variant="ghost" label={sel.status === "bloqueado" ? "Desbloquear" : "Bloquear lote"} onPress={() => bloquear(sel.status === "bloqueado" ? "disponivel" : "bloqueado")} testID="lot-action-bloquear" />}
           </>

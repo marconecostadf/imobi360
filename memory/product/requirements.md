@@ -310,3 +310,167 @@ FINALIZAÇÃO
 ## Rodada: ordenação do espelho
 - Pedido do usuário: "quando implementar já faça nas duas plataformas o espelho de lotes as quadras devem estar ordenados por quadra" — no espelho (web e app de celular), quadras/conjuntos em ordem crescente (ordem numérica natural, ex.: 1, 2, 10; 92A, 92B, 92D), e lotes dentro de cada quadra também em ordem.
 - Regra permanente: toda mudança deve ser feita nas duas plataformas (web e app de celular).
+
+## Rodada: Unique definitivo, Botânico, equipe, leads e agenda (pedido do usuário, verbatim)
+Regra permanente: fazer no web E no app de celular (o app será espelhado logo depois, pelo especialista mobile).
+
+1. CORREÇÃO DEFINITIVA – SALDO A FINANCIAR DO UNIQUE (URBA)
+ATENÇÃO: esta regra de cálculo (entrada da Urba, desconto vinculado à entrada à vista e comissão apartada sobre o valor final) vale SOMENTE para o loteamento UNIQUE CLUB RESIDENCE ONE (URBA). Não alterar o cálculo do Residencial Botânico nem do Reserva do Vale (Mirante, Brisas e Vista do Vale), que continuam com as regras próprias já implementadas. Após a correção, rodar também um orçamento do Botânico e um do Reserva do Vale e confirmar que os valores não mudaram.
+O saldo a financiar do Unique continua calculando errado. Antes de alterar, mostre a fórmula que está implementada hoje e a memória de cálculo de um orçamento do Unique, para identificarmos a diferença. Depois corrija para a regra abaixo, sem exceção, no orçamento E na proposta:
+1) VALOR DE TABELA = valor base do lote na tabela da Urba
+2) ENTRADA DA URBA (sinal) = (entrada % − 5%) × VALOR DE TABELA (antes do desconto)
+3) DESCONTO: concedido somente quando a ENTRADA DA URBA é paga À VISTA (no ato).
+   - O desconto é igual ao valor da entrada da Urba paga à vista: desconto % = entrada % − 5% (8% = 3%; 9% = 4%; 10% = 5%; 15% = 10%), sempre sobre o VALOR DE TABELA.
+   - O desconto nunca pode ser maior que o valor da entrada da Urba efetivamente paga à vista.
+   - Se parte da entrada da Urba for parcelada, o desconto cai para o valor da parte paga à vista.
+   - Sem entrada da Urba à vista, não há desconto: vale o valor de tabela (igual à tabela da Urba).
+   - O acréscimo de 0,5% da entrada parcelada não interfere no desconto.
+   - Faixas e regra parametrizáveis pelo ADMINISTRADOR.
+4) VALOR FINAL = VALOR DE TABELA − DESCONTO
+5) COMISSÃO DA IMOBILIÁRIA = 5% × VALOR FINAL (depois do desconto)
+6) ATO DO CLIENTE = ENTRADA DA URBA + COMISSÃO DA IMOBILIÁRIA
+7) SALDO A FINANCIAR = VALOR DE TABELA − DESCONTO − ENTRADA DA URBA − COMISSÃO DA IMOBILIÁRIA − parcelas da entrada parcelada − Plano Fácil − intermediárias (quando houver)
+8) Parcela = Price sobre o saldo (taxa por prazo: até 36x 0%; 37–48x 0,50%; 49–180x 0,60%; Plano Fácil 0,65%). Na entrada parcelada e no Plano Fácil, o saldo é capitalizado durante o período da entrada antes da Price.
+Erros proibidos: aplicar o % de entrada sobre o valor final; calcular a comissão sobre o valor de tabela quando houver desconto; descontar o ato inteiro E também a comissão (descontar duas vezes); deixar de descontar o desconto.
+Casos de teste obrigatórios (devem bater ao centavo; rodar e mostrar o resultado antes de concluir):
+- Caso 1 – tabela R$ 299.990,00, entrada 8% à vista (desconto 3%), 180x: entrada Urba R$ 8.999,70; desconto R$ 8.999,70; valor final R$ 290.990,30; comissão R$ 14.549,52; ato R$ 23.549,22; saldo R$ 267.441,08; parcela 180 × R$ 2.433,84.
+- Caso 1-A – mesmo lote, sem entrada da Urba à vista (sem desconto): comissão R$ 14.999,50; saldo R$ 275.990,80; parcela 180 × R$ 2.511,65 (igual à tabela da Urba).
+- Caso 2 – tabela R$ 299.990,00, entrada 10% à vista (desconto 5%), 180x: entrada Urba R$ 14.999,50; desconto R$ 14.999,50; valor final R$ 284.990,50; comissão R$ 14.249,53; ato R$ 29.249,03; saldo R$ 255.741,47; parcela 180 × R$ 2.327,37.
+- Caso 3 – tabela R$ 210.390,00, entrada 15% (entrada da Urba de 10% à vista, desconto 10%), entrada parcelada 2x + Plano Fácil: entrada Urba R$ 21.039,00; desconto R$ 21.039,00; valor final R$ 189.351,00; comissão R$ 9.467,55; ato R$ 30.506,55; entrada 2 × R$ 525,98; Plano Fácil 24 × R$ 1.299,00; saldo R$ 126.616,49 (antes da capitalização); parcela 156 × R$ 1.531,35.
+- Exibir a memória de cálculo do orçamento exatamente nessa sequência, linha a linha.
+(Nota do E1: decisão anterior do usuário — nos lotes com desconto impresso na tabela, o "valor de tabela" é o valor já com o desconto impresso. Se houver conflito com a regra nova, reportar.)
+
+2. BOTÂNICO – APRESENTAÇÃO E ORDENAÇÃO DOS LOTES
+- A tela de lotes do Botânico deve usar o MESMO modelo de apresentação do Unique (mesmos cards, layout, cores por status, filtros e detalhe ao clicar), agrupando por QUADRA no lugar de conjunto.
+- Ordenação: primeiro por QUADRA e, dentro de cada quadra, pelos LOTES em ordem numérica crescente. Usar ordenação numérica, não alfabética (lote 2 antes do lote 10; quadra 3 antes da quadra 12). Se houver quadra com letra, ordenar pelo número e depois pela letra.
+- Aplicar a mesma ordenação em todos os loteamentos, listas, filtros e relatórios.
+
+3. MINHA EQUIPE – ATUALIZAÇÃO DE CORRETORES
+- Em "Minha Equipe", criar a rotina de cadastro/atualização dos corretores com os campos: nome, CPF (máscara e validação, sem duplicidade), data de nascimento, endereço com CEP automático (ViaCEP preenche logradouro, bairro, cidade e UF; o usuário completa número e complemento), CRECI e PRODUTO.
+- PRODUTO: opções "Todos" ou "Focado". Se "Focado", abrir a seleção de quais produtos ele atende (um ou mais: cada loteamento cadastrado — Botânico, Unique, Reserva do Vale, Vale do Sol — e/ou Imóveis de terceiros).
+- Gerente e ADMINISTRADOR editam os corretores da equipe; o corretor vê os próprios dados em "Meu perfil".
+
+4. CRIAR A SUA CONTA (AUTOCADASTRO)
+- Na tela de login, o link "Criar a sua conta" pede apenas: nome, e-mail e senha.
+- No PRIMEIRO acesso, o sistema obriga a completar o cadastro (todos os campos do item 3) e a alterar a senha antes de liberar qualquer tela.
+- Ao salvar, a conta fica com status "Aguardando aprovação" e é enviada notificação no painel e por push ao GERENTE MASTER (ADMINISTRADOR) para aprovar ou recusar, definindo perfil e superior imediato.
+- Enquanto não aprovado, o usuário só vê a tela "Cadastro em análise". Aprovado ou recusado, ele recebe notificação no app, por push e por e-mail.
+
+5. CADASTRO DE LEADS
+- Campos: nome, e-mail, telefone/WhatsApp (máscara), PRODUTO de interesse (seleção: um dos loteamentos cadastrados ou "Imóvel" — neste caso, permitir escolher o imóvel da carteira ou deixar genérico), origem do lead e data de entrada (automática).
+- Status do lead: Novo, Atribuído, Em atendimento, Agendado, Convertido em cliente, Perdido (com motivo).
+- Botão "Converter em cliente": leva os dados para o cadastro de clientes, sem redigitar.
+
+6. CONSULTA E ATRIBUIÇÃO DE LEADS
+- Tela "Consulta de Leads" (ADMINISTRADOR, GERENTE, SUPERVISOR e SDR) com filtros por status, produto, origem, período e corretor, para cadastrar e ATRIBUIR leads a um corretor.
+- Ao atribuir, o sistema verifica o PRODUTO do corretor: Corretor "Todos": não critica. Corretor "Focado" e o produto do lead está entre os dele: atribui normalmente. Corretor "Focado" e o produto do lead NÃO está entre os dele: exibe a crítica "Este corretor não atende o produto X" e só permite atribuir se o usuário confirmar a exceção (registrar quem confirmou).
+- Permitir atribuição em lote (vários leads para um corretor) e reatribuição.
+- Ao atribuir, enviar notificação ao corretor no app (painel/sino) e por push.
+
+7. LEADS NA TELA DO CORRETOR
+- Apresentar os leads ao corretor no mesmo formato dos lotes: cards tipo janela, com nome, telefone, produto, status e data de entrada; cor do card por status; lead novo com destaque.
+- Ao clicar no card, abre o detalhe com: Botões de ligar e WhatsApp. Campo de OBSERVAÇÕES (histórico de anotações com data, hora e autor). AGENDAMENTO: data e horário (com calendário e seletor de hora), tipo (ligação, visita ao loteamento, reunião, retorno) e descrição.
+- Alertas do agendamento: aviso no painel e por push no horário e com antecedência (padrão 1 dia antes e 30 minutos antes, parametrizável).
+- O corretor vê apenas os leads atribuídos a ele.
+
+8. AGENDA EM CALENDÁRIO
+- Criar a tela "Agenda" com visualização em calendário (dia, semana e mês) e em lista.
+- CORRETOR: vê apenas os próprios agendamentos.
+- IMOBILIÁRIA (ADMINISTRADOR e GERENTE veem todos; SUPERVISOR vê os do seu grupo): vê os agendamentos de todos os corretores, com filtro por corretor e por status, e cor diferente por corretor.
+- Clicar no agendamento abre o lead/cliente vinculado. Permitir criar, remarcar (arrastando no calendário ou editando) e atualizar o status (item 9).
+- Agendamentos do dia aparecem no painel de cada corretor.
+
+9. STATUS DO AGENDAMENTO DO LEAD
+- Todo agendamento de lead tem status, atualizado pelo corretor no detalhe do lead ou direto na agenda: AGENDADO (status inicial); CONFIRMADO (o cliente confirmou que vai comparecer); VISITOU (o cliente compareceu — registrar data/hora real e observação do atendimento); NO SHOW (não compareceu — registrar observação); REMARCOU (abre na hora o campo de nova data e horário; o agendamento original fica no histórico como "Remarcado" e o novo é criado como "Agendado", vinculado ao mesmo lead).
+- Cada status tem cor própria no calendário e nos cards (Agendado azul, Confirmado verde-claro, Visitou verde, No show vermelho, Remarcou laranja).
+- O status aparece na AGENDA DO CORRETOR (só os dele) e na AGENDA DA IMOBILIÁRIA (ADMINISTRADOR e GERENTE veem todos; SUPERVISOR vê os do seu grupo).
+- O status do agendamento atualiza o status do lead (ex.: Visitou → lead "Em atendimento"; No show → lead continua ativo com alerta para novo contato).
+- Notificações no painel e por push: ao confirmar, visitou, no show ou remarcou, avisar o gerente da equipe; agendamento que passou do horário sem status atualizado gera alerta ao corretor e ao gerente.
+- O histórico do lead mostra todos os agendamentos e mudanças de status (data, hora e quem alterou).
+- Painel da imobiliária: indicadores por corretor e por período — agendados, confirmados, visitas realizadas, no shows e remarcações, com taxa de comparecimento (visitou ÷ agendamentos com data vencida).
+
+FINALIZAÇÃO
+- Inclua todas as telas e funções novas nos perfis de acesso (ADMINISTRADOR/gerente master aprova contas, define faixas de desconto e vê tudo; GERENTE e SUPERVISOR atribuem leads e veem a agenda e os indicadores da equipe; SDR cadastra e atribui leads; CORRETOR vê só os próprios leads, a própria agenda e atualiza o status dos seus agendamentos) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (usuários, contas aguardando aprovação, corretores, leads, observações, agendamentos, status, orçamentos e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.
+
+## Próxima rodada: SDR, roleta, estrutura hierárquica e solicitação de orçamento (pedido do usuário, verbatim)
+Regra permanente: web E app de celular.
+1. PERFIL SDR – ACESSO PRÓPRIO
+- O SDR tem login próprio no sistema.
+- Quem cadastra os SDRs são os GERENTES (e o ADMINISTRADOR), em "Minha Equipe", com os campos: nome, CPF, data de nascimento, telefone/WhatsApp, e-mail (login), endereço com CEP automático, produto (Todos ou Focado, como nos corretores) e gerente responsável.
+- Ao cadastrar, o sistema cria o acesso com senha provisória enviada por e-mail, exigindo troca no primeiro acesso.
+- Além do e-mail, a senha provisória também deve ser enviada por WhatsApp:
+  - Após salvar o cadastro, exibir o botão "Enviar acesso por WhatsApp".
+  - Ao clicar, abre o WhatsApp (app no celular ou WhatsApp Web no computador) já na conversa com o número do usuário cadastrado e com a mensagem pronta; quem cadastrou só precisa clicar em enviar.
+  - Mensagem padrão (editável pelo ADMINISTRADOR em Configurações):
+    "Olá, {NOME}! Seu acesso à Central de Vendas da LUH Imóveis foi criado.
+    Acesse: {LINK_DO_SISTEMA}
+    Login: {EMAIL}
+    Senha provisória: {SENHA_PROVISORIA}
+    No primeiro acesso você deverá trocar a senha. Dica: instale o app na tela inicial do celular para receber as notificações."
+  - Usar o link wa.me com o número no formato internacional (55 + DDD + número) e o texto codificado.
+  - Registrar no histórico do usuário que o acesso foi enviado por WhatsApp (data, hora e quem enviou).
+- A senha provisória expira em 48 horas (parametrizável) se não for usada; o gerente pode gerar uma nova e reenviar pelo mesmo botão.
+- Aplicar o mesmo envio por WhatsApp em todos os cadastros de usuários (corretores, supervisores, gerentes e SDRs) e na redefinição de senha feita pelo gerente ou ADMINISTRADOR.
+- O SDR acessa: cadastro e consulta de leads, montagem e gestão da roleta, atribuição de leads, agenda dos leads que ele distribuiu e a tela de ORÇAMENTO (para montar e enviar orçamentos – item 4). Não acessa propostas, contratos nem comissões; no orçamento, não vê a divisão interna da comissão (só os blocos loteadora/construtora e intermediação imobiliária).
+2. ROLETA DE LEADS ENTRE CORRETORES
+- Criar a tela "Roleta", montada e gerida pelo SDR (GERENTE e ADMINISTRADOR também podem).
+- Montagem da roleta (tela de arrastar e soltar):
+  1. Primeiro o SDR informa o nome da roleta e escolhe o PRODUTO a que ela pertence (um loteamento, imóveis ou "Todos"). Enquanto o produto não for escolhido, a área de montagem fica bloqueada.
+  2. Escolhido o produto, a tela se divide em duas áreas:
+     - À esquerda, "Corretores disponíveis": um botão para cada corretor ativo, com foto, nome e produto (Todos ou Focado). Só aparecem os corretores que atendem o produto escolhido (Todos ou Focado nesse produto). Os corretores que não atendem o produto ficam listados à parte, desabilitados, com o aviso "não atende este produto"; se o SDR arrastar um deles, o sistema exibe a crítica e só inclui após confirmação, registrando quem confirmou.
+     - À direita, a "Área da Roleta": o SDR arrasta os botões dos corretores para dentro dela.
+  3. Dentro da Área da Roleta, a ordem dos botões é a ordem do rodízio; o SDR reorganiza arrastando. Cada botão mostra a posição na fila e a quantidade de leads por vez daquele corretor (ver regra de distribuição).
+  4. Para tirar um corretor da roleta, basta arrastar o botão de volta para "Corretores disponíveis" (ou clicar no X do botão).
+  5. Um mesmo corretor pode participar de mais de uma roleta (produtos diferentes).
+  6. Na tela de celular, além de arrastar, permitir tocar no botão do corretor e escolher "Adicionar à roleta".
+  - Definir também os dias e horários de funcionamento (ex.: seg a sáb, 08h às 20h) e o status: ativa ou pausada.
+  - Com a roleta em funcionamento, o botão do corretor da vez fica destacado na Área da Roleta, e o corretor ausente aparece esmaecido.
+- Regra de distribuição (configurável em cada roleta):
+  - QUANTIDADE POR VEZ (padrão da roleta): quantos leads cada corretor recebe quando chega a sua vez, antes de passar ao próximo. Opções: 1 a 1, 2 a 2 ou outro número informado pelo SDR. Exemplo 1 a 1: A recebe 1, B 1, C 1, volta para A. Exemplo 2 a 2: A recebe 2 seguidos, B 2, C 2, volta para A.
+  - QUANTIDADE INDIVIDUAL (exceção por corretor): no botão de cada corretor dentro da Área da Roleta, o SDR pode definir uma quantidade diferente do padrão. Exemplo: padrão 1 a 1, mas o Corretor A configurado com 3 → a cada volta: A recebe 3, B 1, C 1.
+  - O botão do corretor mostra a quantidade dele por vez (ex.: "x1", "x2", "x3"); quando for diferente do padrão, aparece destacado.
+  - Se o corretor não aceitar um lead no prazo, aquele lead vai para o próximo da fila; se ele ainda tinha leads a receber naquela vez, eles também passam adiante (ele perde a vez daquela volta), conforme parâmetro.
+  - Alterações na regra de distribuição passam a valer a partir da próxima volta e ficam registradas no histórico da roleta (quem alterou e quando).
+- Funcionamento:
+  - Cada lead novo do produto da roleta é distribuído automaticamente ao corretor da vez, seguindo a regra de distribuição. O SDR também pode mandar um lead manualmente para a roleta.
+  - O corretor da vez recebe notificação no app e por push e tem um PRAZO PARA ACEITAR o lead (parametrizável, padrão 15 minutos). Se não aceitar no prazo, o lead passa automaticamente ao próximo da fila e fica registrado como "não atendido" para aquele corretor.
+  - Corretor pode ser marcado como ausente (folga, férias, pausa) e é pulado sem perder a vez.
+  - Fora do horário de funcionamento, os leads ficam na fila e são distribuídos no início do próximo período (ou vão para o SDR, conforme parâmetro).
+- Painel da roleta: posição atual da fila, corretor da vez, por corretor a quantidade configurada, leads recebidos na volta atual, total no dia e no período, aceitos, recusados/expirados e tempo médio de aceite.
+- Histórico completo: cada lead mostra por quais corretores passou, horários e quem aceitou.
+- Notificações ao SDR e ao gerente: lead expirado sem aceite, roleta sem corretores disponíveis.
+3. ESTRUTURA HIERÁRQUICA PARAMETRIZÁVEL
+- Criar em Configurações a "Estrutura da Equipe", onde o ADMINISTRADOR define quais níveis a imobiliária usa: GERENTE usa/não usa; SUPERVISOR usa/não usa; SDR usa/não usa; CORRETOR sempre ativo.
+- Exemplos de estrutura possível: só Corretores; Gerente + Corretores; Gerente + Supervisor + Corretores; com ou sem SDR.
+- O sistema se adapta à estrutura escolhida:
+  - Níveis não usados somem dos cadastros, menus, filtros, relatórios e documentos.
+  - As aprovações sobem para o próximo nível existente (ex.: sem supervisor, vai ao gerente; sem gerente, vai ao ADMINISTRADOR).
+  - A visibilidade segue a hierarquia ativa (cada nível vê o seu e os abaixo).
+  - Notificações vão para o nível superior existente.
+  - Sem SDR ativo, a montagem da roleta, a distribuição de leads e as solicitações de orçamento ficam com o nível superior existente.
+- Permitir mais de um gerente e mais de um supervisor, cada um com sua equipe; o vínculo é feito no cadastro (corretor → supervisor → gerente, conforme os níveis ativos).
+- Comissões por nível (corretor, supervisor, gerente, imobiliária) parametrizáveis por produto; nível desativado não recebe comissão e sua parte volta para a imobiliária (parametrizável).
+- Ao mudar a estrutura com equipe já cadastrada, o sistema pede para reatribuir os vínculos afetados antes de salvar.
+4. SOLICITAÇÃO DE ORÇAMENTO DO CORRETOR AO SDR
+- Solicitação pelo corretor:
+  - No detalhe do lead/cliente ou no espelho de lotes, o corretor clica em "Solicitar orçamento ao SDR".
+  - Informa: cliente/lead, loteamento e um ou mais LOTES (selecionados do espelho, só disponíveis ou reservados por ele), plano ou condição desejada (entrada, prazo, observações) e prazo de retorno desejado.
+  - Escolhe o SDR (ou envia para a fila de SDRs da sua equipe).
+  - O SDR recebe notificação no painel e por push.
+- Fila de solicitações do SDR:
+  - Tela "Solicitações de Orçamento" com cards por status: Nova, Em elaboração, Enviada, Cancelada; filtro por corretor, loteamento e data.
+  - O SDR abre a solicitação e o sistema já carrega o orçamento com cliente, loteamento e lotes indicados. Quando houver mais de um lote, gerar um orçamento por lote ou um comparativo dos lotes lado a lado.
+  - O SDR ajusta as condições dentro das regras do loteamento (descontos acima do limite seguem para aprovação, como para o corretor) e gera o PDF.
+- Envio por WhatsApp:
+  - Botão "Enviar por WhatsApp": abre a conversa com o número do cliente/lead e mensagem pronta (editável), com o link do PDF do orçamento; o SDR só clica em enviar.
+  - Mensagem padrão (editável pelo ADMINISTRADOR): "Olá, {NOME_CLIENTE}! Conforme solicitado por {NOME_CORRETOR}, segue o orçamento do lote {QUADRA}/{LOTE} no {LOTEAMENTO}: {LINK_DO_ORCAMENTO}. Qualquer dúvida, fale com {NOME_CORRETOR} pelo {TELEFONE_CORRETOR}."
+  - Opção de enviar também ao corretor solicitante (mesmo botão, para o número dele).
+  - O orçamento fica salvo no cadastro do cliente/lead e na carteira do CORRETOR solicitante (o corretor continua sendo o responsável pelo atendimento e pode usar o orçamento para emitir a proposta).
+  - Registrar no histórico: quem solicitou, quem montou, quando foi enviado e para qual número.
+  - Ao enviar, o corretor recebe notificação no app e por push ("Orçamento enviado ao cliente").
+- Painel: quantidade de solicitações por SDR e por corretor, tempo médio de atendimento e solicitações pendentes fora do prazo (com alerta ao SDR e ao gerente).
+FINALIZAÇÃO
+- Inclua todas as telas e funções novas nos perfis de acesso (ADMINISTRADOR define a estrutura da equipe e edita as mensagens de WhatsApp; GERENTE cadastra SDRs e corretores da sua equipe, envia acessos e gerencia roletas; SDR monta e gerencia roletas, define a regra de distribuição, distribui leads, monta e envia orçamentos, sem acesso a propostas, contratos e comissões; CORRETOR recebe e aceita leads da roleta e solicita orçamentos ao SDR) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (SDRs, corretores, roletas, regras de distribuição, leads, distribuições, solicitações de orçamento, orçamentos, envios de acesso e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.
+- Roleta: usuário pretende usar uma roleta por loteamento (palavras: "uma por loteamento"). Não criar roletas automaticamente; apenas informação de uso.

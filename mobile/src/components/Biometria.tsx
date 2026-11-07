@@ -71,7 +71,7 @@ export function OfertaBiometria() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!user || !offerBio || user.must_change_password) return;
+    if (!user || !offerBio || user.must_change_password || user.pending) return;
     clearOfferBio();
     (async () => {
       const b = await bioInfo();

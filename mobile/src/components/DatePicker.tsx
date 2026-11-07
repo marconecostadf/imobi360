@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react-native";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react-native";
 import { C, F } from "@/src/theme";
 
 // Calendário dos campos de data: nativo no iPhone/Android; no navegador (pré-visualização) um calendário simples.
@@ -12,6 +12,50 @@ export const dateBlocked = (iso: string, min?: string, max?: string, allowedDays
 
 type P = { value?: string; min?: string; max?: string; allowedDays?: number[]; onPick: (iso: string) => void; testID?: string; Sheet: any };
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const SLOTS = Array.from({ length: 30 }, (_, i) => `${pad2(7 + Math.floor(i / 2))}:${i % 2 ? "30" : "00"}`);
+
+/** Seletor de hora: nativo no iPhone/Android; no navegador, grade de horários de 30 em 30 min. */
+export function TimeButton({ value, onPick, testID, Sheet }: { value?: string; onPick: (hhmm: string) => void; testID?: string; Sheet: any }) {
+  const [open, setOpen] = useState(false);
+  const [h, m] = (value || "09:00").split(":").map(Number);
+  const initial = new Date(2000, 0, 1, h || 9, m || 0);
+  const fmt = (d: Date) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const press = () => {
+    if (Platform.OS === "android") DateTimePickerAndroid.open({ value: initial, mode: "time", is24Hour: true, onChange: (e, d) => { if (e.type === "set" && d) onPick(fmt(d)); } });
+    else setOpen(true);
+  };
+  return (
+    <>
+      <Pressable onPress={press} style={st.btn} testID={testID ? `${testID}-clock-btn` : undefined} accessibilityLabel="Escolher horário" hitSlop={4}>
+        <Clock size={20} color={C.onSurface} />
+      </Pressable>
+      {open && (
+        <Sheet visible onClose={() => setOpen(false)} title="Escolha o horário" testID={testID ? `${testID}-clock` : undefined}>
+          {Platform.OS === "ios" ? <IOSTime initial={initial} onPick={(x) => { onPick(fmt(x)); setOpen(false); }} /> : (
+            <View style={st.slots}>
+              {SLOTS.map((t) => (
+                <Pressable key={t} onPress={() => { onPick(t); setOpen(false); }} style={[st.slot, t === value && st.cellSel]} testID={`${testID || "time"}-slot-${t.replace(":", "")}`}>
+                  <Text style={[st.day, t === value && st.daySel]}>{t}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+function IOSTime({ initial, onPick }: { initial: Date; onPick: (d: Date) => void }) {
+  const [d, setD] = useState(initial);
+  return (
+    <View style={{ gap: 12 }}>
+      <DateTimePicker value={d} mode="time" display="spinner" locale="pt-BR" is24Hour minuteInterval={5} onChange={(_, x) => x && setD(x)} />
+      <Pressable onPress={() => onPick(d)} style={st.ok} testID="time-confirm-btn"><Text style={st.okTxt}>Confirmar</Text></Pressable>
+    </View>
+  );
+}
 
 export function CalendarButton({ value, min, max, allowedDays, onPick, testID, Sheet }: P) {
   const [open, setOpen] = useState(false);
@@ -97,4 +141,6 @@ const st = StyleSheet.create({
   day: { fontFamily: F.bodyMed, fontSize: 15, color: C.onSurface },
   dayOff: { color: C.borderStrong, textDecorationLine: "line-through" },
   daySel: { color: C.onBrandPrimary, fontFamily: F.bodyBold },
+  slots: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  slot: { width: "22%", height: 44, borderRadius: 12, borderWidth: 1, borderColor: C.border, alignItems: "center", justifyContent: "center" },
 });

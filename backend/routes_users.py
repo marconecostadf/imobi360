@@ -77,7 +77,11 @@ async def login(body: LoginIn, request: Request):
     if not user.get("active", True):
         if user.get("pending"):
             raise HTTPException(403, "Seu cadastro está aguardando aprovação do gerente master.")
+        if user.get("recusado"):
+            raise HTTPException(403, "Seu pedido de cadastro foi recusado. Procure a LUH IMÓVEIS.")
         raise HTTPException(403, "Usuário inativo. Procure o administrador.")
+    if not tmp_ok and user.get("must_change_password") and user.get("temp_access_expires") and user["temp_access_expires"] < iso():
+        raise HTTPException(403, "Senha provisória expirada. Peça ao seu gerente um novo acesso.")
     await db.login_attempts.delete_one({"identifier": ident})
     return await issue_session(user, bool(body.manter), request)
 
@@ -97,7 +101,7 @@ async def change_password(body: ChangePwIn, request: Request, user=Depends(get_c
     _check_pw(body.new_password)
     if verify_password(body.new_password, full["password_hash"]):
         raise HTTPException(400, "A nova senha deve ser diferente da atual")
-    await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_password(body.new_password), "must_change_password": False}})
+    await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_password(body.new_password), "must_change_password": False}, "$unset": {"temp_access_expires": ""}})
     sid = getattr(request.state, "sid", None)
     await db.sessions.update_many({"user_id": user["id"], "revoked": False, "id": {"$ne": sid}}, {"$set": {"revoked": True, "revoked_at": iso(), "motivo": "senha_alterada"}})
     return {"ok": True}
@@ -115,9 +119,14 @@ async def first_access(body: FirstAccessIn):
     return {"ok": True}
 
 
+async def _temp_exp():
+    from routes_sdr import estrutura
+    return iso(now() + timedelta(hours=int((await estrutura())["senha_provisoria_h"])))
+
+
 async def _issue_access(user_id, email, name):
     temp = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(6)) + "@" + str(secrets.randbelow(90) + 10)
-    await db.users.update_one({"id": user_id}, {"$set": {"password_hash": hash_password(temp), "must_change_password": True}})
+    await db.users.update_one({"id": user_id}, {"$set": {"password_hash": hash_password(temp), "must_change_password": True, "temp_access_expires": await _temp_exp()}})
     await revoke_sessions(user_id, "senha_redefinida")
     token = secrets.token_urlsafe(32)
     await db.password_tokens.insert_one({"token": token, "user_id": user_id, "used": False, "expires_at": iso(now() + timedelta(hours=72))})
@@ -187,7 +196,7 @@ async def update_user(uid: str, body: UserIn, user=Depends(require("usuarios.ger
 
 async def _issue_temp(user_id):
     temp = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(6)) + "@" + str(secrets.randbelow(90) + 10)
-    await db.users.update_one({"id": user_id}, {"$set": {"password_hash": hash_password(temp), "must_change_password": True}})
+    await db.users.update_one({"id": user_id}, {"$set": {"password_hash": hash_password(temp), "must_change_password": True, "temp_access_expires": await _temp_exp()}})
     await db.password_tokens.update_many({"user_id": user_id, "used": False}, {"$set": {"used": True}})
     await revoke_sessions(user_id, "senha_redefinida")
     return temp
@@ -226,12 +235,7 @@ async def forgot(body: ForgotIn):
 
 class SignupIn(BaseModel):
     name: str
-    cpf: str
-    phone: str
     email: str
-    birth_date: str
-    creci: Optional[str] = ""
-    region: Optional[str] = ""
     password: str
 
 
@@ -250,36 +254,30 @@ async def signup(body: SignupIn, request: Request):
     email = body.email.strip().lower()
     if not body.name.strip() or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise HTTPException(400, "Informe nome e e-mail válidos")
-    if not valid_cpf(body.cpf):
-        raise HTTPException(400, "CPF inválido")
-    if len(only_digits(body.phone)) < 10:
-        raise HTTPException(400, "Informe um WhatsApp válido com DDD")
-    if not body.birth_date:
-        raise HTTPException(400, "Informe a data de nascimento")
     _check_pw(body.password)
-    creci = (body.creci or "").strip().upper()
     if att and att.get("locked_until", "") > iso():
         await db.login_attempts.update_one({"identifier": ident}, {"$inc": {"count": 1}})
     else:
         await db.login_attempts.update_one({"identifier": ident}, {"$set": {"count": 1, "locked_until": iso(now() + timedelta(hours=1))}}, upsert=True)
-    msg = {"ok": True, "message": "Pedido enviado! Você receberá um e-mail quando o gerente master aprovar seu acesso."}
-    dup = [{"email": email}, {"cpf": only_digits(body.cpf)}] + ([{"creci": creci}] if creci else [])
-    if await db.users.find_one({"$or": dup}, {"_id": 0, "id": 1}):
+    msg = {"ok": True, "message": "Conta criada! Entre com seu e-mail e senha para completar o cadastro. O acesso é liberado após aprovação do gerente master."}
+    if await db.users.find_one({"email": email}, {"_id": 0, "id": 1}):
         return msg
-    d = {"id": new_id(), "name": body.name.strip(), "cpf": only_digits(body.cpf), "creci": creci, "phone": only_digits(body.phone),
-         "email": email, "birth_date": body.birth_date, "region": body.region or "", "role": "CORRETOR", "superior_id": None,
-         "active": False, "pending": True, "self_signup": True, "must_change_password": False, "password_hash": hash_password(body.password),
-         "photo_id": None, "created_at": iso()}
+    d = {"id": new_id(), "name": body.name.strip(), "cpf": "", "creci": "", "phone": "", "email": email, "birth_date": "", "region": "",
+         "role": "CORRETOR", "superior_id": None, "active": True, "pending": True, "cadastro_completo": False, "self_signup": True,
+         "must_change_password": True, "password_hash": hash_password(body.password), "photo_id": None, "created_at": iso()}
     await db.users.insert_one(dict(d))
+    await audit({"id": d["id"], "name": d["name"]}, "usuario.autocadastro", "user", d["id"], {"email": email})
+    return msg
+
+
+async def aviso_novo_pedido(u):
     m = await _master()
-    await notify("usuario.autocadastro", "Novo pedido de conta", f"{d['name']} ({email}) pediu acesso à Central. Aprove e defina perfil e superior.",
+    await notify("usuario.autocadastro", "Novo pedido de conta", f"{u['name']} ({u['email']}) completou o cadastro e aguarda aprovação. Defina perfil e superior.",
                  None, extra_users=[m["id"]] if m else None, link="/usuarios?pendentes=1")
     if m:
         await send_email(to=m["email"], subject="Novo pedido de conta - Central de Vendas", html=email_template(
-            "Novo pedido de conta", [f"{d['name']} ({email}, WhatsApp {d['phone']}) se cadastrou e aguarda sua aprovação."],
+            "Novo pedido de conta", [f"{u['name']} ({u['email']}, WhatsApp {u.get('phone')}) completou o cadastro e aguarda sua aprovação."],
             "Revisar pedidos", f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/usuarios?pendentes=1"))
-    await audit({"id": d["id"], "name": d["name"]}, "usuario.autocadastro", "user", d["id"], {"email": email})
-    return msg
 
 
 class AprovarIn(BaseModel):
@@ -292,6 +290,8 @@ async def aprovar_cadastro(uid: str, body: AprovarIn, user=Depends(require("usua
     u = await db.users.find_one({"id": uid, "pending": True}, {"_id": 0})
     if not u:
         raise HTTPException(404, "Pedido não encontrado")
+    if u.get("cadastro_completo") is False:
+        raise HTTPException(400, "O usuário ainda não completou o cadastro")
     if body.role not in ROLES or body.role == "ADMIN":
         raise HTTPException(400, "Perfil inválido")
     if body.role != "GERENTE" and not body.superior_id:
@@ -303,6 +303,7 @@ async def aprovar_cadastro(uid: str, body: AprovarIn, user=Depends(require("usua
             raise HTTPException(400, "Superior inválido para este perfil")
     await db.users.update_one({"id": uid}, {"$set": {"role": body.role, "superior_id": body.superior_id, "active": True, "approved_by": user["id"], "approved_at": iso()},
                                             "$unset": {"pending": ""}})
+    await notify("usuario.aprovado", "Cadastro aprovado", "Seu acesso à Central de Vendas foi liberado. Bom trabalho!", None, extra_users=[uid], link="/", admins=False)
     await send_email(to=u["email"], subject="Acesso aprovado - Central de Vendas LUH IMÓVEIS", html=email_template(
         "Acesso aprovado", [f"Olá, {u['name'].split()[0]}! Seu acesso à Central de Vendas foi aprovado.", "Entre com o e-mail e a senha que você cadastrou."],
         "Entrar", f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/login"))
@@ -312,9 +313,14 @@ async def aprovar_cadastro(uid: str, body: AprovarIn, user=Depends(require("usua
 
 @router.post("/users/{uid}/recusar")
 async def recusar_cadastro(uid: str, user=Depends(require("usuarios.gerenciar"))):
-    r = await db.users.delete_one({"id": uid, "pending": True})
-    if not r.deleted_count:
+    u = await db.users.find_one({"id": uid, "pending": True}, {"_id": 0})
+    if not u:
         raise HTTPException(404, "Pedido não encontrado")
+    await db.users.update_one({"id": uid}, {"$set": {"active": False, "recusado": True, "recusado_em": iso(), "recusado_por": user["id"]}, "$unset": {"pending": ""}})
+    await revoke_sessions(uid, "cadastro_recusado")
+    await notify("usuario.recusado", "Cadastro recusado", "Seu pedido de acesso à Central de Vendas não foi aprovado.", None, extra_users=[uid], admins=False)
+    await send_email(to=u["email"], subject="Pedido de acesso - Central de Vendas LUH IMÓVEIS", html=email_template(
+        "Pedido de acesso não aprovado", [f"Olá, {u['name'].split()[0]}. Seu pedido de acesso à Central de Vendas não foi aprovado.", "Em caso de dúvida, procure a LUH IMÓVEIS."]))
     await audit(user, "usuario.autocadastro_recusado", "user", uid)
     return {"ok": True}
 

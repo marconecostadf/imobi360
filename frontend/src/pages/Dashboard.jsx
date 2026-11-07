@@ -6,6 +6,7 @@ import { api, brl, hoursLeft } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Stat, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
+import { AgendaHoje } from "@/pages/Agenda";
 
 const ResRow = ({ r }) => {
   const h = hoursLeft(r.expires_at);
@@ -37,6 +38,7 @@ export default function Dashboard() {
         {can("orcamento.criar") && <Button asChild className="rounded-full" data-testid="dash-new-orcamento"><Link to="/orcamento/novo">Novo orçamento</Link></Button>}
         {can("espelho.ver") && <Button asChild variant="outline" className="rounded-full"><Link to="/espelho">Abrir espelho</Link></Button>}
       </PageHead>
+      {can("agenda.ver") && <div className="mb-6"><AgendaHoje /></div>}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="Disponíveis" value={tot.disp} tone="st-disponivel" testid="stat-disponiveis" />
         <Stat label="Reservados" value={tot.res} tone="st-reservado" testid="stat-reservados" />

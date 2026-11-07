@@ -304,7 +304,7 @@ async def _diff(l, items):
             if ex["status"] != "vendido" and abs((ex.get("valor_final") or 0) - it["valor_final"]) > 0.005:
                 mudou.append({"lote": k, "de": ex.get("valor_final"), "para": it["valor_final"], "status": ex["status"]})
         if it.get("planos_impressos"):
-            res = calcular(l["motor"], it, l["regras"], {"plano_facil": True} if l["motor"] == "unique" else {})
+            res = calcular(l["motor"], it, l["regras"], {"plano_facil": True, "urba_avista": False} if l["motor"] == "unique" else {})
             got, nomes = {"entrada": res["entrada"].get("ato") or res["entrada"]["total"], "ato": res["entrada"].get("ato"),
                           "valor_com_desconto": res.get("valor_final")}, {"entrada": "Entrada", "ato": "Ato", "valor_com_desconto": "Valor com desconto"}
             for pl in res["planos"]:

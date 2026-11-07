@@ -53,6 +53,15 @@ PERMISSIONS = {
     "imoveis.ver": "Ver carteira de imóveis de terceiros",
     "imoveis.editar": "Cadastrar/captar imóveis",
     "imoveis.aprovar": "Aprovar publicação e transferir captação",
+    "leads.gerenciar": "Cadastrar, consultar e atribuir leads",
+    "leads.ver": "Ver os próprios leads",
+    "agenda.ver": "Agenda (próprios agendamentos)",
+    "agenda.equipe": "Agenda e indicadores da equipe",
+    "equipe.editar": "Editar cadastro dos corretores da equipe",
+    "roleta.gerenciar": "Montar e gerenciar roletas de leads",
+    "orcamento.solicitar": "Solicitar orçamento ao SDR",
+    "solicitacoes.atender": "Atender solicitações de orçamento",
+    "comissao.ver": "Ver divisão interna da comissão",
     "auditoria.ver": "Ver log de auditoria",
     "config.gerenciar": "Configurações do sistema",
 }
@@ -61,9 +70,9 @@ ALL = list(PERMISSIONS.keys())
 DEFAULT_ROLE_PERMS = {
     "ADMIN": ALL,
     "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar")],
-    "SUPERVISOR": ["propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
-    "CORRETOR": ["propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
-    "SDR": ["imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver"],
+    "SUPERVISOR": ["orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
+    "CORRETOR": ["orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
+    "SDR": ["roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver"],
 }
 
 
@@ -152,7 +161,7 @@ async def issue_session(user, persistent, request, via="senha"):
     await db.sessions.insert_one({"id": sid, "user_id": user["id"], "refresh_hash": _hash_rt(rt), "persistent": bool(persistent), "via": via,
                                   "user_agent": ua, "created_at": iso(), "last_used": iso(), "expires_at": iso(exp), "revoked": False})
     u = {k: v for k, v in user.items() if k not in ("password_hash", "temp_password_hash", "sessions_valid_after")}
-    u["permissions"] = await role_perms(u["role"])
+    u["permissions"] = [] if u.get("pending") else await role_perms(u["role"])
     return {"token": create_token(u["id"], u["email"], sid), "refresh_token": rt, "persistent": bool(persistent), "user": u}
 
 
@@ -186,7 +195,7 @@ async def get_current_user(request: Request):
         raise HTTPException(401, "Sessão encerrada")
     user.pop("sessions_valid_after", None)
     request.state.sid = payload.get("sid")
-    user["permissions"] = await role_perms(user["role"])
+    user["permissions"] = [] if user.get("pending") else await role_perms(user["role"])
     return user
 
 
@@ -237,10 +246,11 @@ async def audit(user, action, entity, entity_id, details=None):
     })
 
 
-async def notify(event, title, message, actor_id=None, extra_users=None, link=None):
+async def notify(event, title, message, actor_id=None, extra_users=None, link=None, admins=True):
     targets = set(extra_users or [])
-    admins = await db.users.find({"role": "ADMIN", "active": True}, {"_id": 0, "id": 1}).to_list(100)
-    targets.update(a["id"] for a in admins)
+    if admins:
+        adm = await db.users.find({"role": "ADMIN", "active": True}, {"_id": 0, "id": 1}).to_list(100)
+        targets.update(a["id"] for a in adm)
     if actor_id:
         g = await manager_of(actor_id)
         if g:

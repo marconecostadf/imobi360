@@ -1,0 +1,91 @@
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Check } from "lucide-react-native";
+import { errMsg } from "@/src/api";
+import { digits, maskCEP, maskCPF, maskPhone, validCPF, viaCep } from "@/src/format";
+import { useProdutos } from "@/src/leads";
+import { C, F } from "@/src/theme";
+import { Btn, Chip, DateInput, Input, Label, s, todayISO } from "@/src/ui";
+import { toast } from "@/src/toast";
+
+const fromUser = (u: any) => ({
+  name: u.name || "", cpf: maskCPF(u.cpf || ""), birth_date: u.birth_date || "", phone: maskPhone(u.phone || ""), creci: u.creci || "",
+  endereco: { logradouro: "", numero: "", complemento: "", bairro: "", cidade: "", uf: "", ...(u.endereco || {}), cep: maskCEP(u.endereco?.cep || "") },
+  produto: u.produto || { modo: "todos", itens: [] },
+});
+
+/** Cadastro do corretor (Minha equipe, primeiro acesso): CPF, nascimento, WhatsApp, CRECI, endereço com CEP automático e produto. */
+export function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro", sdr = user?.role === "SDR" }: { user: any; onSave: (d: any) => Promise<any>; submitLabel?: string; sdr?: boolean }) {
+  const produtos = useProdutos();
+  const [f, setF] = useState<any>(fromUser(user));
+  const [busy, setBusy] = useState(false);
+  const sv = (k: string) => (v: any) => setF((x: any) => ({ ...x, [k]: v }));
+  const se = (k: string) => async (v: string) => {
+    const val = k === "cep" ? maskCEP(v) : v;
+    setF((x: any) => ({ ...x, endereco: { ...x.endereco, [k]: val } }));
+    if (k === "cep" && digits(val).length === 8) {
+      const r = await viaCep(val).catch(() => null);
+      if (r && !r.erro) setF((x: any) => ({ ...x, endereco: { ...x.endereco, logradouro: r.logradouro, bairro: r.bairro, cidade: r.localidade, uf: r.uf } }));
+      else toast.error("CEP não encontrado");
+    }
+  };
+  const toggle = (id: string) => setF((x: any) => ({ ...x, produto: { ...x.produto, itens: x.produto.itens.includes(id) ? x.produto.itens.filter((i: string) => i !== id) : [...x.produto.itens, id] } }));
+  const submit = async () => {
+    if (!validCPF(f.cpf)) return toast.error("CPF inválido");
+    setBusy(true);
+    try { await onSave({ ...f, cpf: digits(f.cpf) }); } catch (e) { toast.error(errMsg(e)); }
+    setBusy(false);
+  };
+  const E = (k: string, l: string, style?: any, kb?: any) => <Input style={style} label={l} value={f.endereco[k]} onChange={se(k)} keyboardType={kb} testID={`cad-${k}`} />;
+  return (
+    <View style={{ gap: 12 }} testID="cadastro-corretor-form">
+      <Input label="Nome completo" value={f.name} onChange={sv("name")} testID="cad-name" />
+      <View style={s.grid2}>
+        <Input style={s.half} label="CPF" value={f.cpf} onChange={(v) => sv("cpf")(maskCPF(v))} keyboardType="number-pad" testID="cad-cpf" />
+        <DateInput style={s.half} label="Data de nascimento" value={f.birth_date} onChange={sv("birth_date")} max={todayISO()} testID="cad-birth" />
+        <Input style={s.half} label="WhatsApp" value={f.phone} onChange={(v) => sv("phone")(maskPhone(v))} keyboardType="phone-pad" testID="cad-phone" />
+        {!sdr && <Input style={s.half} label="CRECI" value={f.creci} onChange={sv("creci")} testID="cad-creci" />}
+      </View>
+      <Label>Endereço (CEP preenche automaticamente)</Label>
+      <View style={s.grid2}>
+        {E("cep", "CEP", s.half, "number-pad")}
+        {E("numero", "Número", s.half)}
+      </View>
+      {E("logradouro", "Logradouro")}
+      <View style={s.grid2}>
+        {E("complemento", "Complemento", s.half)}
+        {E("bairro", "Bairro", s.half)}
+        {E("cidade", "Cidade", s.half)}
+        {E("uf", "UF", s.half)}
+      </View>
+      <Label>Produto</Label>
+      <View style={s.row}>
+        {[["todos", "Todos"], ["focado", "Focado"]].map(([k, l]) => (
+          <Chip key={k} label={l} active={f.produto.modo === k} onPress={() => setF((x: any) => ({ ...x, produto: { ...x.produto, modo: k } }))} testID={`cad-produto-${k}`} />
+        ))}
+      </View>
+      {f.produto.modo === "focado" && (
+        <View style={st.box} testID="cad-produtos-lista">
+          {produtos.map((p) => {
+            const on = f.produto.itens.includes(p.id);
+            return (
+              <Pressable key={p.id} onPress={() => toggle(p.id)} style={st.opt} testID={`cad-produto-item-${p.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+                <View style={[st.chk, on && st.chkOn]}>{on && <Check size={14} color={C.onBrandPrimary} strokeWidth={3} />}</View>
+                <Text style={st.optTxt}>{p.nome}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      <Btn label={busy ? "Salvando…" : submitLabel} onPress={submit} loading={busy} testID="cad-submit-btn" />
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  box: { borderWidth: 1, borderColor: C.border, borderRadius: 14, padding: 8 },
+  opt: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 6 },
+  chk: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: C.borderStrong, alignItems: "center", justifyContent: "center" },
+  chkOn: { backgroundColor: C.brandPrimary, borderColor: C.brandPrimary },
+  optTxt: { fontFamily: F.bodyMed, fontSize: 14, color: C.onSurface },
+});

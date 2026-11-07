@@ -92,6 +92,9 @@ async def create_person(body: PersonIn, user=Depends(require("pessoas.editar")))
              funil=d.get("funil") or "Novo")
     await db.people.insert_one(dict(d))
     await audit(user, "pessoa.criada", "person", d["id"], {"nome": d["nome"]})
+    if d.get("lead_id"):
+        from routes_leads import converter_lead
+        await converter_lead(d["lead_id"], d["id"], user)
     if "cliente" in d["tipos"]:
         await notify("cliente.cadastrado", "Cliente cadastrado", f"{user['name']} cadastrou {d['nome']}", user["id"], link=f"/clientes/{d['id']}")
     return {"id": d["id"]}

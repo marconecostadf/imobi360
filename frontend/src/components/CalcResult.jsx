@@ -32,6 +32,7 @@ export const Composicao = ({ c, interno = true }) => (!c ? null : (
 export default function CalcResult({ r, plano, onPlano, compact }) {
   const { can } = useAuth();
   if (!r) return null;
+  if (r.erros?.length) return <div className="h-fit space-y-1 self-start rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="calc-erros">{r.erros.map((e) => <p key={e} className="flex gap-2"><XCircle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>;
   const interno = can("comissao.ver");
   return (
     <div className="space-y-4" data-testid="calc-result">
@@ -62,7 +63,7 @@ export default function CalcResult({ r, plano, onPlano, compact }) {
                 <td className="px-3 py-2"><input type="radio" readOnly checked={plano === p.id} /></td>
                 <td className="px-3 py-2 font-medium">{p.nome}</td>
                 <td className="tabular px-3 py-2">{p.series.map((s, i) => <Fragment key={i}>{i > 0 && " + "}<span data-testid={`plano-${p.id}-serie-${i}`}>{s.qtd} × {brl(s.valor)}</span> <span className="text-xs text-muted-foreground">({s.descricao}{s.inicio && `, 1ª ${s.inicio}`})</span></Fragment>)}
-                  {p.projecao && <p className="text-[11px] text-muted-foreground">Projeção {p.projecao.indice} {p.projecao.taxa_estimada_aa}% a.a.: última ≈ {brl(p.projecao.ultima_parcela_estimada)} (informativo)</p>}
+                  {p.projecao && <p className="text-[11px] text-muted-foreground">Projeção {p.projecao.indice} {p.projecao.taxa_estimada_am != null ? `${String(p.projecao.taxa_estimada_am.toFixed(4)).replace(".", ",")}% a.m.` : `${p.projecao.taxa_estimada_aa}% a.a.`}: última ≈ {brl(p.projecao.ultima_parcela_estimada)} (informativo)</p>}
                 </td>
                 <td className="tabular px-3 py-2 text-right">{brl(p.total)}</td>
               </tr>

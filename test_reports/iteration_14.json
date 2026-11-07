@@ -1,0 +1,25 @@
+{
+  "summary": "Retested the iteration_13 fixes. All of them pass. Backend: the new suite tests/test_iter14_inter_coercion_regras_merge.py passes 16/16 against the public URL. Unique intermediárias sent as strings ({qtd:'4', periodicidade:'anual', total:'20000'}) return 200 from POST /api/calc. The saldo goes down by exactly 20000 and the Price series is correct. A comma decimal also works. Invalid values (qtd '1.5', total 'x', '', null, 'abc', '-5', qtd '0') never give a 500: they are ignored or coerced. The full flow also works with string intermediárias: POST /api/orcamentos, then /api/propostas/validar, then POST /api/propostas. PUT /regras now merges: a partial {taxa_mensal_pct:0.65} keeps every other field and records history (de/para), and calc still works. Non-numeric values ('abc', '0.6' as a string, true, null, [1]) return 400 and leave regras unchanged. An empty body changes nothing. Regression suites test_motor_v2.py and test_iter13_motor_regras_api.py pass 18/18. UI on the Orçamento page for Unique lot 01/14: after you fill param-inter-0-qtd=4 and param-inter-0-total=20000, calc-result stays and shows 'Intermediárias (anual)' (calc 200). Plano Fácil on, entrada_parcelas 2 and prazo 120 are all kept after you edit desconto (1000) and entrada (4%). The result still shows Plano Fácil and the intermediárias. With a forced /api/calc 500 (page.route), the error appears in calc-erros ('Erro simulado TEST'). It clears when calc works again.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PUT /api/loteamentos/{id}/regras", "issue": "Type validation only applies when the current stored value is a number. A key that is missing or null in the current regras, or a list field like dias_vencimento, still takes any type (e.g. 'abc'). That could break calc later. Suggest an explicit schema of numeric and list keys."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Orçamento – calc error state", "issues": ["When /calc fails, calc-erros shows the message, but the empty cards still render below it: '-' values, 'R$ 0,00' entrada, an empty plan table and 'Memória de cálculo · Correção:' with nothing after it. Consider hiding them, or keeping the last good result, when there are no planos."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter14_inter_coercion_regras_merge.py", "/app/test_reports/pytest/pytest_iter14.xml"],
+  "action_items": ["Optional: validate the regras field types against an explicit schema, not just the type of the current value", "Optional: polish the calc error state (hide the empty cards)"],
+  "critical_code_review_comments": ["calc.py _num coerces with float() and then int(); qtd '1.5' becomes 1, which is accepted (coerced, not ignored). This is acceptable but worth noting.", "routes_loteamentos.update_regras: the merge and history logic is correct; see the minor note on validation gaps."],
+  "updated_files": ["/app/backend/tests/test_iter14_inter_coercion_regras_merge.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Temporary data only, all deleted after the run: a TEST_It14 Cliente person, an orçamento, and a proposta with its reserva, files and notifications. The Unique lot status was restored and the activities feed entries were deleted. Botânico regras were byte-identical before and after (checked in mongo). The 8 'TESTE' leads were untouched. The only side effects are the propostas counter increment and the extra regras_historico rows, which are expected.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run serially: cd /app/backend && REACT_APP_BACKEND_URL=<url> python -m pytest tests/test_motor_v2.py tests/test_iter13_motor_regras_api.py tests/test_iter14_inter_coercion_regras_merge.py -n0. The iter14 proposta test emits a real proposta on a Unique lot; its cleanup fixture restores the lot and deletes the reserva, proposta, files and notifications. Also delete db.activities where the message matches TEST_It14. UI: /orcamento/novo?l=8ccbd960-8fcf-470c-a704-a48252529b7e&lote=<lot id>."
+}

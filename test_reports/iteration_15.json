@@ -1,0 +1,33 @@
+{
+  "summary": "Frontend-only retest of the CalcResult error-only fix on /orcamento/novo, logged in as admin. The fix works. Botânico with Entrada 2% shows only calc-erros ('Entrada mínima do loteamento é 6,00% (R$ 13.653,45).' plus 'Entrada deve cobrir ao menos a intermediação (R$ 10.240,09).'). No calc-result wrapper, plan rows, value cards, entrada parts (GRUPOCAP/Intermediação), composição, memória or negative amounts appear, and Salvar is disabled. Back at 8% the full result returns (4 plans, 2 entrada parts, composição, memória) with no errors. On a fresh Unique page, desconto 5% with the default 3% Urba gives only the error 'Desconto máximo para entrada da Urba de 3,00% paga à vista: 3,00% (R$ 5.999,70).'. Clearing the desconto brings back 6 plans with no errors. The Propostas CalcResult reuse was not verified: it needs a cliente and none exist, and no data was created. Found one state-leak bug, described below.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Orcamento.jsx loteamento select", "issue": "Changing the loteamento keeps the previous scenario params. Steps: Botânico with prazo 228 and entrada 8, then switch to Unique. The params carry over (entrada 8%, prazo 228), so Unique immediately shows the error 'Prazo máximo do financiamento é de 180 meses.' and the user never sees the Unique defaults. Fix: in the orc-loteamento-select onChange, also reset cens to [NEW()] (or prazo = regras.prazo_max) and setTab(0).", "selector": "[data-testid=orc-loteamento-select]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/orcamento/novo error state", "issues": ["The red calc-erros box stretches to the full height of the params card because grid items stretch by default, leaving a large empty pink area. Add self-start or h-fit to the error box."]},
+      {"screen": "/orcamento/novo Unique plans", "issues": ["The projection line reads 'Projeção IPCA % a.a.' with the rate missing (taxa_estimada_aa is empty or null). Hide the rate or show a fallback."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Reset the scenario params (cens) and tab when the loteamento changes on /orcamento/novo",
+    "Add self-start/h-fit to the calc-erros box in CalcResult",
+    "Hide or format the missing taxa_estimada_aa in the projection text",
+    "Remove the now-unreachable inner calc-erros block inside the calc-result wrapper in CalcResult.jsx (dead code after the early return)",
+    "Propostas nova: if val.erros already includes resultado.erros, the errors show twice (prop-validacao-erros and calc-erros). Check and dedupe."
+  ],
+  "critical_code_review_comments": [
+    "CalcResult.jsx: the early return on r.erros?.length is correct. The conditional calc-erros inside calc-result can no longer render, so remove it.",
+    "Orcamento.jsx line 153: onChange resets only loteId, not cens. Params from the previous motor (unique vs grupocap) leak across loteamentos.",
+    "Negative-looking amounts in valid results appear only in memória formulas (e.g. 'R$ 227.557,52 − R$ 18.204,60'). They are subtractions, not negative values, which is acceptable."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "not tested", "frontend": "100% of requested checks (3/3 executed; Propostas skipped because no clientes exist)"},
+  "seed_data_creation": "None. Nothing saved or created.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin: admin@luhimoveis.com.br / Admin@123. Route is /orcamento/novo (not /orcamento). Botânico id 99475aa1-0ad1-428f-8839-e565634a9fc1; Unique id 8ccbd960-8fcf-470c-a704-a48252529b7e. There are no clientes, so Salvar stays disabled anyway and Propostas/nova cannot validate. Test Unique on a fresh page load because of the param-leak bug. Text matching GRUPOCAP also hits the form label 'Parcelas GRUPOCAP', so use the entrada-parte-* testids instead."
+}

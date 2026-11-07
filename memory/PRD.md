@@ -91,7 +91,12 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Links rastreáveis: /api/orcamentos/{id}/links, página pública /o/{token} (/api/public/orc/{token}, /aberto, /pdf), /api/orc-links-painel; push na 1ª abertura e após 24h; alerta de não aberto.
 - Timer de atendimento (corrido ou horário; padrão/produto/roleta), aviso em 20%, status vencido, transferência com motivo.
 
-## Update 2026-11 (correções reportadas)
+## Update 2026-11 (motor de cálculo v2 – todos os loteamentos)
+- Botânico/Reserva/Vale do Sol: VALOR APURADO → ENTRADA → A FINANCIAR → Price (0% = saldo÷n); anuais Price (Botânico 20% do apurado 7,2% a.a.; Reserva 28% do saldo após entrada 6,16778% a.a.). Reserva: entrada = intermediação 50/50 IDEAL/LUH. Vale do Sol: motor padrao (5%, 0%, 300x).
+- Unique: entrada Urba 3% do valor sem desconto, desconto por faixa só com Urba à vista, comissão 5% após desconto, entrada parcelada 0,5%, capitalização mensal à taxa do plano, Price no prazo do financiamento (PF 156x). Intermediárias = total abatido do saldo, parcelas Price 0,5% a.m. por período.
+- Regras v2 migradas (regras_versao=2), PUT regras faz merge + validação, histórico em GET /api/loteamentos/{id}/regras/historico; orçamento guarda snapshot `regras`, usado pela proposta.
+- Testes: backend/tests/test_motor_v2.py (B4, C4, D1, E6 ao centavo); scripts/compare_tabelas.py: 0 divergências em 264 lotes / 1.639 valores.
+
 - Checklist "Comprovante de estado civil": casado → certidão de casamento; união estável → declaração ou certidão de casamento; divorciado → certidão de casamento com averbação (all loteamentos); solteiro → certidão de nascimento only for Unique, Vale do Sol, Reserva do Vale. Without a loteamento it shows as conditional with a note.
 - New doc types: Declaração de união estável, Certidão de casamento com averbação, Certidão de nascimento.
 - GET /api/documentos/checklist (estado_civil, pessoa_id, loteamento_id); GET /api/people/{pid} adds checklist_documentos.

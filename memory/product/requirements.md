@@ -538,3 +538,99 @@ FINALIZAÇÃO
 - "na tela solicitações orçamento na tela do app está cortada, quebrar em duas linhas o titulo"
 - "no checklist faltou comprovante estado civil" — regra do usuário: "casado, união estável e divorciado, nascimento para unique, vale do sol e reserva do vale; casado, união estável e divorciado para botanico". Ou seja: comprovante de estado civil no checklist da pessoa — casado/união estável (certidão de casamento/declaração) e divorciado (certidão com averbação) em todos os loteamentos; solteiro → certidão de nascimento exigida apenas para Unique, Vale do Sol e Reserva do Vale (no Botânico, solteiro não exige).
 - "crie alguns leads para testarmos" — criar alguns leads de exemplo (dados fictícios, claramente de teste) no preview, para o usuário testar; NÃO apagar estes na limpeza.
+
+## Rodada: CORREÇÃO DO MOTOR DE CÁLCULO – TODOS OS LOTEAMENTOS + TAXAS NAS CONFIGURAÇÕES (pedido do usuário, verbatim; substitui a versão anterior "só Unique", que o usuário pausou)
+Regra permanente: web E app de celular. Esta especificação PREVALECE sobre regras de cálculo anteriores deste documento quando houver conflito.
+
+Antes de alterar, mostre a fórmula implementada hoje para cada loteamento (Botânico, Reserva do Vale, Vale do Sol e Unique). Depois aplique as regras abaixo no ORÇAMENTO e no PREENCHIMENTO DA PROPOSTA.
+Cada loteamento tem a SUA regra. Não misturar as regras entre loteamentos.
+Todas as taxas, prazos e percentuais devem ser LIDOS DA TELA DE CONFIGURAÇÕES de cada loteamento (parte F), nunca fixos no código.
+A. REGRAS GERAIS (todos os loteamentos)
+1) Parcelas pela Tabela Price: PARCELA = SALDO × i ÷ (1 − (1 + i)^−n). Quando a taxa for 0%, PARCELA = SALDO ÷ n (não usar a fórmula Price, que divide por zero).
+2) DESCONTO pode ser informado em % ou em valor (R$), à escolha do corretor.
+3) A entrada pode ser maior que a padrão (em % ou R$), nunca menor que o mínimo do loteamento.
+4) Arredondar cada valor monetário a 2 casas decimais na etapa em que é calculado.
+5) Mostrar a memória de cálculo linha a linha, na mesma sequência das regras de cada loteamento.
+6) Índices de correção (INCC/IPCA) são aplicados às parcelas conforme a periodicidade de cada loteamento; NÃO entram no cálculo da parcela contratada nem na capitalização.
+B. RESIDENCIAL BOTÂNICO (GRUPOCAP)
+B1. Plano direto (60, 190 ou 228 meses, ou outro prazo até o máximo)
+- VALOR APURADO = VALOR DO LOTE − DESCONTO (% sobre o valor do lote ou R$)
+- ENTRADA = VALOR APURADO × % entrada escolhido
+- VALOR A FINANCIAR = VALOR APURADO − ENTRADA
+- PARCELA = Price(VALOR A FINANCIAR; taxa mensal 0,6% a.m.; prazo)
+B2. Plano com anuais (até 216 mensais + 18 anuais)
+- VALOR APURADO = VALOR DO LOTE − DESCONTO
+- ENTRADA = VALOR APURADO × % entrada escolhido
+- VALOR DAS ANUAIS = VALOR APURADO × % anual (20%) — no Botânico, o % anual incide sobre o VALOR APURADO
+- VALOR A FINANCIAR (MENSAIS) = VALOR APURADO − VALOR DAS ANUAIS − ENTRADA
+- PARCELA MENSAL = Price(VALOR A FINANCIAR; 0,6% a.m.; nº de mensais)
+- PARCELA ANUAL = Price(VALOR DAS ANUAIS; 7,20% a.a.; nº de anuais)
+B3. Divisão da entrada: intermediação imobiliária = 4,5% do valor apurado; GRUPOCAP = entrada − intermediação.
+B4. Casos de teste – Botânico
+- Plano direto: lote R$ 149.963,48; desconto R$ 35.000,00; entrada 8% → valor apurado R$ 114.963,48; entrada R$ 9.197,08; a financiar R$ 105.766,40; 228 × R$ 852,56.
+- Plano com anuais: mesmo lote → entrada R$ 9.197,08; anuais R$ 22.992,70; a financiar R$ 82.773,70; 216 × R$ 684,73 + 18 × R$ 2.318,87.
+- Validação com a tabela da GRUPOCAP (valor apurado R$ 183.702,73):
+  - Entrada 6%: 60 × R$ 3.435,60; 190 × R$ 1.525,69; 228 × R$ 1.391,95; 216 × R$ 1.124,53 + 18 × R$ 3.705,37.
+  - Entrada 8%: 60 × R$ 3.362,50; 190 × R$ 1.493,23; 228 × R$ 1.362,33; 216 × R$ 1.094,14 + 18 × R$ 3.705,37.
+C. RESERVA DO VALE (Mirante do Vale, Vista do Vale e Brisas do Vale)
+A ENTRADA é a intermediação, dividida 50% IDEAL / 50% LUH IMÓVEIS.
+C1. Plano sem juros (12x): VALOR APURADO = VALOR DO LOTE − DESCONTO; ENTRADA = VALOR APURADO × % entrada escolhido; VALOR A FINANCIAR = VALOR APURADO − ENTRADA; PARCELA = VALOR A FINANCIAR ÷ 12
+C2. Plano direto (24, 36, 48, 60, 84, 120, 180 ou 240 meses): VALOR APURADO = VALOR DO LOTE − DESCONTO; ENTRADA = VALOR APURADO × % entrada escolhido; VALOR A FINANCIAR = VALOR APURADO − ENTRADA; PARCELA = Price(VALOR A FINANCIAR; 0,5% a.m.; prazo)
+C3. Plano com anuais (até 220 mensais + 20 anuais)
+- VALOR APURADO = VALOR DO LOTE − DESCONTO
+- ENTRADA = VALOR APURADO × % entrada escolhido
+- SALDO APÓS A ENTRADA = VALOR APURADO − ENTRADA
+- VALOR DAS ANUAIS = SALDO APÓS A ENTRADA × % anual (28%) — ATENÇÃO: no Reserva do Vale, o % anual incide sobre o SALDO APÓS A ENTRADA, e NÃO sobre o valor apurado (diferente do Botânico)
+- VALOR A FINANCIAR (MENSAIS) = SALDO APÓS A ENTRADA − VALOR DAS ANUAIS
+- PARCELA MENSAL = Price(VALOR A FINANCIAR; 0,5% a.m.; nº de mensais)
+- PARCELA ANUAL = Price(VALOR DAS ANUAIS; 6,16778% a.a.; nº de anuais)
+C4. Casos de teste – Reserva do Vale
+- Plano direto: lote R$ 294.370,89; sem desconto; entrada 10% → entrada R$ 29.437,09; a financiar R$ 264.933,80; 240 × R$ 1.898,07.
+- Plano com anuais: mesmo lote → saldo após a entrada R$ 264.933,80; anuais R$ 74.181,46; a financiar R$ 190.752,34; 220 × R$ 1.431,61 + 20 × R$ 6.555,85.
+- Validação com a tabela da loteadora (Vista do Vale, saldo após a entrada R$ 161.100,00): 12 × R$ 13.425,00; 24 × R$ 7.140,05; 240 × R$ 1.154,17; 220 × R$ 870,53 + 20 × R$ 3.986,46.
+D. VALE DO SOL
+- VALOR APURADO = VALOR DO LOTE − DESCONTO; ENTRADA = VALOR APURADO × % entrada escolhido; VALOR A FINANCIAR = VALOR APURADO − ENTRADA; PARCELA = Price(VALOR A FINANCIAR; taxa; prazo). Com taxa 0%: PARCELA = VALOR A FINANCIAR ÷ PRAZO.
+D1. Caso de teste – Vale do Sol: Lote R$ 215.160,00; sem desconto; entrada 5% → entrada R$ 10.758,00; a financiar R$ 204.402,00; 300 × R$ 681,34.
+E. UNIQUE CLUB RESIDENCE ONE (URBA)
+E1. Sequência do cálculo
+1) VALOR DO LOTE SEM DESCONTO = valor da tabela vigente da Urba.
+2) ENTRADA DA URBA = VALOR DO LOTE SEM DESCONTO × % ENTRADA URBA (padrão 3%). Calculada SEMPRE sobre o valor sem desconto; o desconto não altera a entrada da Urba. O corretor pode informar % ou valor maior.
+3) DESCONTO = % (sobre o valor do lote sem desconto) ou R$, limitado pela faixa de desconto (E2).
+4) VALOR COM DESCONTO = VALOR DO LOTE SEM DESCONTO − DESCONTO.
+5) COMISSÃO DA IMOBILIÁRIA = VALOR COM DESCONTO × % COMISSÃO (5%). Calculada DEPOIS do desconto.
+6) ATO DO CLIENTE = ENTRADA DA URBA + COMISSÃO DA IMOBILIÁRIA.
+7) ENTRADA PARCELADA (opcional) = VALOR DO LOTE SEM DESCONTO × % ACRÉSCIMO DA ENTRADA PARCELADA (0,5%) ÷ nº de parcelas escolhido. É um acréscimo; não altera a comissão nem a entrada da Urba.
+8) PLANO FÁCIL (opcional) = 24 × R$ 1.299,00 (parâmetros).
+9) SALDO A FINANCIAR = VALOR DO LOTE SEM DESCONTO − DESCONTO − ENTRADA DA URBA − COMISSÃO DA IMOBILIÁRIA − total da ENTRADA PARCELADA − total do PLANO FÁCIL − total das INTERMEDIÁRIAS.
+10) CAPITALIZAÇÃO: quando houver entrada parcelada e/ou Plano Fácil, o saldo é capitalizado MENSALMENTE, com juros compostos, à TAXA MENSAL DO PLANO escolhido, durante todo o período da entrada (nº de parcelas da entrada parcelada + nº de parcelas do Plano Fácil): SALDO CAPITALIZADO = SALDO A FINANCIAR × (1 + taxa mensal)^(meses do período da entrada). Ex.: Plano Fácil com entrada em 3x → 27 meses a 0,65% a.m. → fator 1,0065^27 = 1,191165.
+11) PARCELA DO FINANCIAMENTO = Price(SALDO CAPITALIZADO; taxa mensal do plano; nº de parcelas do financiamento). Sem entrada parcelada nem Plano Fácil, usar o SALDO A FINANCIAR sem capitalização.
+12) Ordem das parcelas para o cliente: ato → parcelas da entrada → Plano Fácil → financiamento (com intermediárias, se houver).
+13) Correção: IPCA MENSAL sobre as parcelas (projeção com IPCA estimado, apenas informativa). O IPCA NÃO entra na capitalização.
+E2. Faixas de desconto
+- O desconto só é concedido quando a ENTRADA DA URBA é paga À VISTA (no ato) e nunca pode ser maior que o percentual da entrada da Urba paga à vista.
+- Faixas iniciais (parametrizáveis): entrada da Urba 3% → desconto até 3%; 4% → até 4%; 5% → até 5%; 10% → até 10%.
+- Sem entrada da Urba à vista, não há desconto.
+E3. Taxa de juros conforme o plano/prazo do financiamento: Até 36 meses: 0,00% a.m.; 37 a 48 meses: 0,50% a.m.; 49 a 180 meses: 0,60% a.m.; Plano Fácil: 0,65% a.m. (financiamento em 156 meses após as 24 parcelas do Plano Fácil). A mesma taxa do plano é usada na capitalização (E1, item 10) e na Price (E1, item 11). Prazo máximo do financiamento: 180 meses.
+E4. Intermediárias: Periodicidade anual ou semestral; taxa 0,50% a.m.; total máximo 30% do valor de venda; cada uma até 6× a parcela mensal; até 6 intermediárias (financiamento ≥ 72 meses) ou 4 (< 72 meses); todas dentro do período das mensais.
+E5. Validações: Entrada mínima: 8% (entrada da Urba + comissão). Ato mínimo da Urba: 1% do valor sem desconto. Idade do cliente no fim do financiamento: no máximo 80 anos. Mensagens de erro claras, bloqueando o orçamento/proposta fora da política (aceitar 0,65% como taxa válida do Plano Fácil).
+E6. Casos de teste – Unique
+- Caso 1 – lote R$ 199.990,00; sem desconto; Plano Fácil; entrada à vista: entrada Urba R$ 5.999,70; comissão R$ 9.999,50; ato R$ 15.999,20; Plano Fácil 24 × R$ 1.299,00; saldo R$ 152.814,80; capitalização 24 meses (fator 1,168236) R$ 25.709,00; saldo capitalizado R$ 178.523,80; parcela 156 × R$ 1.824,41.
+- Caso 2 – lote R$ 199.990,00; sem desconto; entrada parcelada 3x + Plano Fácil: ato R$ 15.999,20; entrada 3 × R$ 333,32; Plano Fácil 24 × R$ 1.299,00; saldo R$ 151.814,84; capitalização 27 meses (fator 1,191165) R$ 29.021,73; saldo capitalizado R$ 180.836,57; parcela 156 × R$ 1.848,05.
+- Caso 3 – lote R$ 199.990,00; desconto 3%; entrada parcelada 3x + Plano Fácil: entrada Urba R$ 5.999,70; desconto R$ 5.999,70; valor com desconto R$ 193.990,30; comissão R$ 9.699,52; ato R$ 15.699,22; entrada 3 × R$ 333,32; Plano Fácil 24 × R$ 1.299,00; saldo R$ 146.115,12; capitalização 27 meses R$ 27.932,14; saldo capitalizado R$ 174.047,26; parcela 156 × R$ 1.778,67.
+- Caso 4 – lote R$ 299.990,00; sem desconto; plano direto 180x; entrada à vista: entrada Urba R$ 8.999,70; comissão R$ 14.999,50; ato R$ 23.999,20; saldo R$ 275.990,80; parcela 180 × R$ 2.511,65 (igual à tabela da Urba).
+- Caso 5 – lote R$ 299.990,00; desconto 3%; plano direto 180x; entrada à vista: entrada Urba R$ 8.999,70; desconto R$ 8.999,70; valor com desconto R$ 290.990,30; comissão R$ 14.549,52; ato R$ 23.549,22; saldo R$ 267.441,08; parcela 180 × R$ 2.433,84.
+- Caso 6 – lote R$ 210.390,00; entrada da Urba 10% à vista; desconto 10%; entrada parcelada 2x + Plano Fácil: entrada Urba R$ 21.039,00; desconto R$ 21.039,00; valor com desconto R$ 189.351,00; comissão R$ 9.467,55; ato R$ 30.506,55; entrada 2 × R$ 525,98; Plano Fácil 24 × R$ 1.299,00; saldo R$ 126.616,49; capitalização 26 meses; parcela 156 × R$ 1.531,35.
+F. TELA DE CONFIGURAÇÕES – CADASTRAR TODAS AS TAXAS E PERCENTUAIS POR LOTEAMENTO
+Cadastrar JÁ PREENCHIDOS na base de configurações os parâmetros abaixo, editáveis pelo ADMINISTRADOR, para que o motor de cálculo de cada loteamento leia daqui.
+F1. RESIDENCIAL BOTÂNICO (GRUPOCAP): Taxa de juros mensal 0,6% a.m.; Taxa de juros anual 7,20% a.a.; % anual 20%; base do % anual: VALOR APURADO; % de entrada padrão 8% (atalhos 6% e 8%); entrada mínima 6%; Plano direto: prazos 60, 190 e 228 meses; máximo 228 meses; Plano com anuais: até 216 mensais + 18 anuais; Intermediação imobiliária: 4,5% do valor apurado (corretor 2,5%; imobiliária 1,5%; gerente 0,5%); GRUPOCAP = entrada − intermediação; Índice de correção: INCC, anual; Dias de vencimento: 05, 10, 18 e 24
+F2. RESERVA DO VALE – Mirante do Vale, Vista do Vale e Brisas do Vale (cadastrar em cada subdivisão): Taxa de juros mensal 0,5% a.m.; Taxa de juros anual 6,16778% a.a.; % anual 28%; base do % anual: SALDO APÓS A ENTRADA; % de entrada padrão 10%; entrada mínima 10%; Plano sem juros: 12 parcelas; Plano direto: prazos 24, 36, 48, 60, 84, 120, 180 e 240 meses; máximo 240 meses; Plano com anuais: até 220 mensais + 20 anuais; Intermediação: igual à entrada, dividida 50% IDEAL / 50% LUH IMÓVEIS; Índice de correção: IPCA, anual; Dias de vencimento: livre; Vista do Vale: desconto de pré-venda de 10% (campanha parametrizável)
+F3. VALE DO SOL: Taxa de juros mensal 0,0% a.m.; % de entrada padrão 5%; entrada mínima 5%; Plano direto: máximo 300 meses; Índice de correção, divisão da entrada e dias de vencimento: campos criados e em branco, para preencher depois
+F4. UNIQUE CLUB RESIDENCE ONE (URBA): % entrada da Urba (padrão) 3% (sobre o valor sem desconto); % comissão da imobiliária 5% (sobre o valor com desconto); Entrada mínima 8%; Ato mínimo da Urba 1% do valor sem desconto; Faixas de desconto: Urba 3% → 3%; 4% → 4%; 5% → 5%; 10% → 10%; % acréscimo da entrada parcelada 0,5% do valor sem desconto; Taxas por prazo: até 36 meses 0,00% a.m.; 37 a 48 meses 0,50% a.m.; 49 a 180 meses 0,60% a.m.; Plano Fácil: 24 parcelas de R$ 1.299,00; taxa 0,65% a.m.; financiamento em 156 meses; Capitalização: mensal, juros compostos, à taxa do plano escolhido; Prazo máximo do financiamento 180 meses; Intermediárias: anual ou semestral; taxa 0,50% a.m.; máximo 30% do valor; até 6× a parcela mensal; até 6 (prazo ≥ 72) ou 4 (prazo < 72); Idade máxima no fim do financiamento 80 anos; Índice de correção: IPCA, mensal; IPCA estimado para projeção 0,3634623% a.m.; Dias de vencimento: 06, 09, 15 e 25
+F5. Campos da tela (por loteamento/subdivisão): Taxa de juros mensal; taxas por faixa de prazo; taxa de juros anual; % anual e base do % anual (VALOR APURADO ou SALDO APÓS A ENTRADA); % de entrada padrão e mínimo; % entrada da loteadora (Urba); % comissão da imobiliária e base (valor com ou sem desconto); faixas de desconto; ato mínimo; % acréscimo da entrada parcelada; Plano Fácil (nº de parcelas, valor, taxa, prazo do financiamento); tipo de capitalização; prazos permitidos e prazo máximo; quantidade máxima de mensais e anuais; plano sem juros; regras das intermediárias; idade máxima do cliente; divisão da entrada/intermediação; índice, periodicidade e estimativa de correção; dias de vencimento.
+- Toda alteração de parâmetro fica registrada no histórico (valor anterior, valor novo, quem alterou e quando).
+- Alterações valem para novos orçamentos; orçamentos e propostas já emitidos mantêm os parâmetros da época.
+G. VALIDAÇÃO OBRIGATÓRIA
+- Rodar TODOS os casos de teste (B4, C4, D1 e E6) e mostrar uma tabela com valor esperado × valor calculado, por loteamento. Todos devem bater ao centavo antes de concluir.
+FINALIZAÇÃO
+- Inclua as alterações e todos os parâmetros nos perfis de acesso (ADMINISTRADOR edita as taxas e percentuais de cada loteamento; demais perfis apenas usam no orçamento e na proposta) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos, simulações e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados. Manter os 8 leads "TESTE –" de demonstração.

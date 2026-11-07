@@ -23,19 +23,19 @@ function Params({ motor, regras, p, set }) {
   const s = (k) => (v) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field label="Entrada">
+      <Field label={motor === "unique" ? `Entrada da Urba (padrão ${regras?.entrada_urba_pct}% do valor sem desconto)` : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`}>
         <div className="flex gap-1">
           <Input type="number" step="any" value={n(p.entrada_valor)} onChange={(e) => s("entrada_valor")(e.target.value)} placeholder="padrão da tabela" data-testid="param-entrada-valor" />
           <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} onChange={(e) => s("entrada_tipo")(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
         </div>
         {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" className="rounded-full border px-2 text-xs" onClick={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a }, true)} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
       </Field>
-      <Field label="Desconto negociado">
+      <Field label={motor === "unique" ? "Desconto (só com entrada da Urba à vista)" : "Desconto"}>
         <div className="flex gap-1">
           <Input type="number" step="any" value={n(p.desconto_valor)} onChange={(e) => s("desconto_valor")(e.target.value)} placeholder="0" data-testid="param-desconto-valor" />
           <select className="rounded-md border px-2 text-sm" value={p.desconto_tipo} onChange={(e) => s("desconto_tipo")(e.target.value)} data-testid="param-desconto-tipo"><option value="valor">R$</option><option value="pct">%</option></select>
         </div>
-        <p className="mt-1 text-[11px] text-muted-foreground">Limite do corretor: {regras?.limite_desconto_corretor_pct}%</p>
+        <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">{motor === "unique" ? `Faixas: ${(regras?.faixas_desconto || []).map((f) => `Urba ${f.entrada}% → até ${f.desconto}%`).join("; ")}` : `Limite do corretor: ${regras?.limite_desconto_corretor_pct}%`}</p>
       </Field>
       <DateField label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={s("primeiro_vencimento")} min={today()} testid="param-primeiro-venc" />
       <NativeSelect label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento || ""} onChange={s("dia_vencimento")}
@@ -63,23 +63,23 @@ function Params({ motor, regras, p, set }) {
         <NativeSelect label={`Tipo pgto. ${regras.gestora_nome}`} value={p.tipo_pagamento_ideal} onChange={s("tipo_pagamento_ideal")} options={TIPOS} testid="param-tipo-ideal-casas" />
         <NativeSelect label="Tipo pgto. LUH" value={p.tipo_pagamento_luh} onChange={s("tipo_pagamento_luh")} options={TIPOS} testid="param-tipo-luh-casas" />
       </>}
+      {["botanico", "reserva_vale", "padrao"].includes(motor) && <TextField label={`Outro prazo do plano direto (até ${regras.prazo_max} meses)`} type="number" value={n(p.prazo_direto)} onChange={s("prazo_direto")} testid="param-prazo-direto" />}
       {motor === "unique" && <>
-        <TextField label={`Prazo (até ${regras.prazo_max} meses)`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
+        <TextField label={`Prazo do financiamento (até ${regras.prazo_max} meses)`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
         <TextField label="Parcelas da entrada (0 = à vista)" type="number" value={p.entrada_parcelas} onChange={s("entrada_parcelas")} testid="param-entrada-parcelas" />
         <Field label="Entrada da Urba paga à vista (dá o desconto)"><div className="flex h-9 items-center"><Switch checked={p.urba_avista !== false} onCheckedChange={s("urba_avista")} data-testid="param-urba-avista" /></div></Field>
-        {p.urba_avista !== false && Number(p.entrada_parcelas) > 0 && <TextField label="Parte da entrada Urba paga à vista (R$, vazio = toda)" type="number" value={n(p.urba_avista_valor)} onChange={s("urba_avista_valor")} testid="param-urba-avista-valor" />}
         <Field label={`Plano Fácil (${regras.pf_qtd} × ${brl(regras.pf_valor)})`}><div className="flex h-9 items-center"><Switch checked={!!p.plano_facil} onCheckedChange={s("plano_facil")} data-testid="param-plano-facil" /></div></Field>
         <div className="sm:col-span-2">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Intermediárias ({regras.inter_taxa_pct}% a.m.)</p>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Intermediárias — valor total abatido do saldo; parcelas pela Price a {regras.inter_taxa_pct}% a.m. (máx. {regras.inter_max_pct}% do valor)</p>
           {(p.intermediarias || []).map((it, i) => (
             <div key={i} className="mb-1 flex gap-1">
               <Input type="number" placeholder="qtd" value={it.qtd} onChange={(e) => set({ ...p, intermediarias: p.intermediarias.map((x, j) => (j === i ? { ...x, qtd: e.target.value } : x)) })} data-testid={`param-inter-${i}-qtd`} />
               <select className="rounded-md border px-2 text-sm" value={it.periodicidade} onChange={(e) => set({ ...p, intermediarias: p.intermediarias.map((x, j) => (j === i ? { ...x, periodicidade: e.target.value } : x)) })}><option value="anual">anual</option><option value="semestral">semestral</option></select>
-              <Input type="number" placeholder="valor" value={it.valor} onChange={(e) => set({ ...p, intermediarias: p.intermediarias.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)) })} data-testid={`param-inter-${i}-valor`} />
+              <Input type="number" placeholder="total (R$)" value={it.total} onChange={(e) => set({ ...p, intermediarias: p.intermediarias.map((x, j) => (j === i ? { ...x, total: e.target.value } : x)) })} data-testid={`param-inter-${i}-total`} />
               <button onClick={() => set({ ...p, intermediarias: p.intermediarias.filter((_, j) => j !== i) })}><X className="h-4 w-4" /></button>
             </div>
           ))}
-          <Button size="sm" variant="outline" onClick={() => set({ ...p, intermediarias: [...(p.intermediarias || []), { qtd: 1, periodicidade: "anual", valor: "" }] })} data-testid="param-inter-add"><Plus className="h-3 w-3" /> intermediária</Button>
+          <Button size="sm" variant="outline" onClick={() => set({ ...p, intermediarias: [...(p.intermediarias || []), { qtd: 1, periodicidade: "anual", total: "" }] })} data-testid="param-inter-add"><Plus className="h-3 w-3" /> intermediária</Button>
         </div>
       </>}
     </div>
@@ -122,7 +122,7 @@ export default function Orcamento() {
   useEffect(() => {
     if (!lid || !loteId) return;
     const t = setTimeout(async () => {
-      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } }).then((r) => r.data).catch(() => null)));
+      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } }).then((r) => r.data).catch((e) => ({ erros: [errMsg(e)], alertas: [], memoria: [], planos: [], entrada: { total: 0, partes: [] }, composicoes: {} }))));
       setCens((cs) => cs.map((c, i) => {
         const pl = out[i]?.planos || [];
         const want = lot?.motor === "unique" ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
@@ -150,7 +150,7 @@ export default function Orcamento() {
         {sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
           <p className="text-xs text-muted-foreground">{[sol.condicao.entrada && `entrada ${sol.condicao.entrada}`, sol.condicao.prazo && `prazo ${sol.condicao.prazo}`, sol.condicao.observacoes].filter(Boolean).join(" · ")}</p></div>
           : <NativeSelect label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testid="orc-cliente-select" />}
-        <NativeSelect label="Loteamento / subdivisão" value={lid} onChange={(v) => { setLid(v); setLoteId(""); }} options={options} testid="orc-loteamento-select" />
+        <NativeSelect label="Loteamento / subdivisão" value={lid} onChange={(v) => { setLid(v); setLoteId(""); if (!sol) { setCens([NEW()]); setTab(0); } }} options={options} testid="orc-loteamento-select" />
         <NativeSelect label="Lote" value={loteId} onChange={setLoteId} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
       </Card>
       {lot && loteId && (
@@ -167,7 +167,8 @@ export default function Orcamento() {
               <TextField label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testid="cenario-nome-input" />
               <Params motor={lot.motor} regras={lot.regras} p={c.params} set={(params, reset) => {
                 if (reset) {
-                  upd(tab, { params: { ...params, ...DEFAULTS, prazo: lot.regras?.prazo_max || 180 }, plano_id: null, res: null });
+                  const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, intermediarias: params.intermediarias, prazo: params.prazo } : {};
+                  upd(tab, { params: { ...params, ...DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep }, plano_id: null, res: null });
                   toast.info("Condições recalculadas com a nova entrada/desconto", { id: "recalc", duration: 2500 });
                 } else upd(tab, { params });
               }} />

@@ -95,7 +95,7 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
            "corretor_id": dono["id"], "corretor_name": dono["name"], "loteamento_id": l["id"],
            "solicitacao_id": body.solicitacao_id, "lead_id": (sol or {}).get("lead_id"), "montado_por_id": user["id"], "montado_por_nome": user["name"], "loteamento_nome": l["nome"],
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "organizacao": l["organizacao"],
-           "tabela_id": lot.get("tabela_id"), "cenarios": cen, "status": "aguardando_desconto" if pend else "valido",
+           "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"], "status": "aguardando_desconto" if pend else "valido",
            "validade": iso(validade), "created_at": iso()}
     await db.orcamentos.insert_one(dict(doc))
     hdesc = f"Orçamento #{doc['numero']} — {l['nome']} {l['organizacao']} {lot['quadra']} Lote {lot['lote']}" + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else "")
@@ -133,7 +133,7 @@ def sem_divisao(res, user):
 
 @router.get("/orcamentos")
 async def list_orc(user=Depends(require("orcamento.criar"))):
-    items = await db.orcamentos.find(await _orc_scope(user), {"_id": 0, "cenarios.resultado.memoria": 0}).sort("created_at", -1).to_list(1000)
+    items = await db.orcamentos.find(await _orc_scope(user), {"_id": 0, "cenarios.resultado.memoria": 0, "regras": 0}).sort("created_at", -1).to_list(1000)
     cur = {l["id"]: l.get("tabela_id") for l in await db.lots.find({"id": {"$in": [i["lote_id"] for i in items]}}, {"_id": 0, "id": 1, "tabela_id": 1}).to_list(5000)}
     for i in items:
         i["tabela_mudou"] = cur.get(i["lote_id"]) != i.get("tabela_id")

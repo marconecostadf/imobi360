@@ -47,7 +47,9 @@ export default function NovoOrcamento() {
   useEffect(() => {
     if (!lid || !loteId) return;
     const t = setTimeout(async () => {
-      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } }).catch(() => null)));
+      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } })
+        // Cálculo recusado: mostra só a mensagem do motor (CalcResult exibe apenas os erros quando não há planos).
+        .catch((e) => ({ erros: [errMsg(e)], alertas: [], memoria: [], planos: [], entrada: { total: 0, partes: [] }, composicoes: {} }))));
       setCens((cs) => cs.map((c, i) => {
         const pl = out[i]?.planos || [];
         const want = lot?.motor === "unique" ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
@@ -88,7 +90,8 @@ export default function NovoOrcamento() {
             <Input label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testID="cenario-nome-input" />
             <Params motor={lot.motor} regras={lot.regras || {}} p={c.params} set={(params, reset) => {
               if (!reset) return upd(tab, { params });
-              upd(tab, { params: { ...params, ...FIN_DEFAULTS, prazo: lot.regras?.prazo_max || 180 }, plano_id: null, res: null });
+              const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, intermediarias: params.intermediarias, prazo: params.prazo } : {};
+              upd(tab, { params: { ...params, ...FIN_DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep }, plano_id: null, res: null });
               notifyRecalc();
             }} />
           </Card>

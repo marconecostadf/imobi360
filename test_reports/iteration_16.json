@@ -1,0 +1,26 @@
+{
+  "summary": "Frontend-only retest on /orcamento/novo, logged in as admin. Nothing was saved. All 3 requested checks pass. (1) Botânico with prazo_direto 228 and entrada 8% shows 4 plans. Switching orc-loteamento-select to Unique and picking a lote resets the scenario: prazo 180, entrada empty (default). Unique shows 6 plans with no calc-erros and no 'Prazo máximo' text. (2) Botânico Entrada 2% shows only calc-erros (two messages), with no calc-result and 0 plan rows. The error box is 68px tall against a 646px params card, so it no longer stretches. Back at 8% the full result returns (4 plans, no errors). (3) All Unique projection lines read 'Projeção IPCA 0.3634623% a.m.: ...'.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/orcamento/novo Unique plans", "issues": ["The projection rate shows raw: 7 decimals and a dot decimal separator ('0.3634623%') in a pt-BR UI. Consider formatting it as '0,36% a.m.' (Intl pt-BR, 2 to 4 decimals). Cosmetic."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Optional: format taxa_estimada_am in pt-BR with fewer decimals",
+    "Optional: remove the unreachable inner calc-erros block at CalcResult.jsx line 39 (dead code after the early return at line 35)"
+  ],
+  "critical_code_review_comments": [
+    "Orcamento.jsx line 153: the cens/tab reset is guarded by !sol, so it is skipped when the orçamento comes from a solicitação. Params can still leak across loteamentos in that flow. This is probably intentional, but confirm it.",
+    "CalcResult.jsx line 39: the duplicate calc-erros inside calc-result is dead code."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "not tested", "frontend": "100% (3/3)"},
+  "seed_data_creation": "None. Nothing saved, TESTE leads untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Admin: admin@luhimoveis.com.br / Admin@123. Route is /orcamento/novo. Botânico id 99475aa1-0ad1-428f-8839-e565634a9fc1; Unique id 8ccbd960-8fcf-470c-a704-a48252529b7e. Testids used: param-entrada-valor, param-prazo-direto, param-prazo, orc-lote-select, calc-erros, calc-result, plano-row-*."
+}

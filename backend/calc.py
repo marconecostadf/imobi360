@@ -1,8 +1,7 @@
 """Motor de cálculo por loteamento. Todos os parâmetros vêm de `regras` (editáveis)."""
 from decimal import Decimal, ROUND_HALF_UP
-import math
 import calendar
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from num2words import num2words
 
 
@@ -136,168 +135,168 @@ def _result(**kw):
     return base
 
 
-# ---------------- BOTÂNICO ----------------
-def calc_botanico(lot, regras, p):
-    hoje = parse_date(p.get("data_base")) or date.today()
-    mem, alert, err = [], [], []
+# ---------------- REGRA GERAL PRICE (Botânico, Reserva do Vale, Vale do Sol) ----------------
+def _apurar(lot, regras, p, hoje, mem, alert):
     valor = float(lot.get("valor_final") or lot.get("valor_tabela") or 0)
-    mem.append(f"Valor do lote (tabela vigente): {brl(valor)}")
+    mem.append(f"1. Valor do lote (tabela vigente): {brl(valor)}")
+    base = valor
     camp = float(regras.get("desconto_campanha_valor") or 0)
     val = parse_date(regras.get("desconto_campanha_validade"))
     if camp and val and val < hoje:
         alert.append(f"Campanha {regras.get('desconto_campanha_nome')} vencida em {fmt_d(val)} — desconto não aplicado.")
         camp = 0
-    promo = valor - camp
     if camp:
-        mem.append(f"(−) Desconto de campanha {regras.get('desconto_campanha_nome', '')}: {brl(camp)} → valor promocional {brl(promo)}")
-    dneg = desconto_negociado(p, promo)
-    final = promo - dneg
+        base = r2(base - camp)
+        mem.append(f"   (−) Desconto {regras.get('desconto_campanha_nome') or 'de campanha'}: {brl(camp)}")
+    for k, nome in (("desconto_prevenda_pct", "pré-venda"), ("desconto_campanha_pct", "campanha")):
+        pc = float(regras.get(k) or 0)
+        if pc:
+            d = r2(base * pc / 100)
+            base = r2(base - d)
+            mem.append(f"   (−) Desconto de {nome} {pct(pc)}: {brl(d)}")
+    dneg = r2(desconto_negociado(p, valor))
+    apurado = r2(base - dneg)
     if dneg:
-        mem.append(f"(−) Desconto negociado: {brl(dneg)} ({pct(dneg / promo * 100)}) → {brl(final)}")
-    ent_min = float(regras.get("entrada_min_pct", 6))
-    entrada = entrada_informada(p, final, float(regras.get("entrada_padrao_pct", 8)))
-    if entrada < final * ent_min / 100 - 0.005:
-        err.append(f"Entrada mínima do loteamento é {pct(ent_min)} ({brl(final * ent_min / 100)}).")
-    if entrada >= final:
-        err.append("Entrada não pode ser igual ou maior que o valor do lote.")
-    inter = final * float(regras.get("intermediacao_pct", 4.5)) / 100
-    grupocap = entrada - inter
-    if grupocap < 0:
-        err.append(f"Entrada deve cobrir ao menos a intermediação ({brl(inter)}).")
-    mem.append(f"Entrada informada: {brl(entrada)} ({pct(entrada / final * 100)} do valor promocional)")
-    mem.append(f"Intermediação = {pct(regras.get('intermediacao_pct', 4.5))} × {brl(final)} = {brl(inter)}")
-    mem.append(f"{regras.get('loteadora_sigla', 'GRUPOCAP')} = entrada − intermediação = {brl(grupocap)}")
-    div = {k: final * float(regras.get(k, 0)) / 100 for k in ("div_corretor_pct", "div_imobiliaria_pct", "div_gerente_pct")}
+        mem.append(f"   (−) Desconto informado: {brl(dneg)} ({pct(dneg / valor * 100) if valor else '0%'} do valor do lote)")
+    mem.append(f"2. VALOR APURADO = {brl(valor)} − desconto {brl(valor - apurado)} = {brl(apurado)}")
+    return valor, base, dneg, apurado
+
+
+def _entrada(regras, p, apurado, mem, err):
+    padrao, minimo = float(regras.get("entrada_padrao_pct") or 0), float(regras.get("entrada_min_pct") or 0)
+    entrada = r2(entrada_informada(p, apurado, padrao))
+    if entrada < r2(apurado * minimo / 100) - 0.005:
+        err.append(f"Entrada mínima do loteamento é {pct(minimo)} ({brl(apurado * minimo / 100)}).")
+    if entrada >= apurado:
+        err.append("Entrada não pode ser igual ou maior que o valor apurado.")
+    mem.append(f"3. ENTRADA = {brl(apurado)} × {pct(entrada / apurado * 100 if apurado else 0)} = {brl(entrada)}")
+    return entrada
+
+
+def _planos_price(regras, p, apurado, entrada, pv, dia, mem, err, anual_id="anual"):
+    fin = r2(apurado - entrada)
+    mem.append(f"4. VALOR A FINANCIAR = {brl(apurado)} − {brl(entrada)} = {brl(fin)}")
+    i = float(regras.get("taxa_mensal_pct") or 0) / 100
+    primeira = vm(pv, 1, dia)
+    planos, passo = [], 5
+    for n in regras.get("planos_sem_juros") or []:
+        n = int(n)
+        pm = r2(fin / n)
+        planos.append({"id": str(n), "nome": f"{n}x sem juros", "taxa_mensal": 0,
+                       "series": [{"descricao": "Mensais sem juros", "qtd": n, "valor": pm, "inicio": fmt_d(primeira), "periodicidade": "mensal"}],
+                       "total": r2(pm * n + entrada)})
+        mem.append(f"{passo}. Plano sem juros {n}x: {brl(fin)} ÷ {n} = {brl(pm)}")
+        passo += 1
+    pmax = int(regras.get("prazo_max") or 0)
+    prazos = [int(x) for x in regras.get("planos") or []]
+    extra = int(p.get("prazo_direto") or 0)
+    if extra and extra not in prazos and extra not in [int(x) for x in regras.get("planos_sem_juros") or []]:
+        if pmax and extra > pmax:
+            err.append(f"Prazo máximo do plano direto é de {pmax} meses.")
+        else:
+            prazos.append(extra)
+    for n in sorted(set(prazos)):
+        pm = r2(price(fin, i, n))
+        planos.append({"id": str(n), "nome": f"{n}x mensais" + (f" ({pct(i * 100)} a.m.)" if i else " (0% a.m.)"), "taxa_mensal": i * 100,
+                       "series": [{"descricao": "Mensais (Price)" if i else "Mensais", "qtd": n, "valor": pm, "inicio": fmt_d(primeira), "periodicidade": "mensal"}],
+                       "total": r2(pm * n + entrada), "projecao": _projecao(regras, pm, n)})
+        mem.append(f"{passo}. Plano direto {n}x: " + (f"Price({brl(fin)}; {pct(i * 100)} a.m.; {n}) = {brl(pm)}" if i else f"{brl(fin)} ÷ {n} = {brl(pm)} (taxa 0%)"))
+        passo += 1
+    qa, qm = int(regras.get("anual_qtd") or 0), int(regras.get("anual_mensal_qtd") or 0)
+    if qa and qm:
+        sobre_apurado = (regras.get("anual_base") or "valor_apurado") == "valor_apurado"
+        base = apurado if sobre_apurado else fin
+        ap = float(regras.get("anual_pct") or 0)
+        anuais = r2(base * ap / 100)
+        fin_m = r2(fin - anuais)
+        ia = float(regras.get("taxa_anual_pct") or 0) / 100
+        mens, anual = r2(price(fin_m, i, qm)), r2(price(anuais, ia, qa))
+        planos.append({"id": anual_id, "nome": f"{qm} mensais + {qa} anuais", "taxa_mensal": i * 100, "taxa_anual": ia * 100,
+                       "series": [{"descricao": "Mensais (Price)", "qtd": qm, "valor": mens, "inicio": fmt_d(primeira), "periodicidade": "mensal"},
+                                  {"descricao": "Anuais (Price)", "qtd": qa, "valor": anual, "inicio": fmt_d(vm(pv, 12, dia)), "periodicidade": "anual"}],
+                       "total": r2(mens * qm + anual * qa + entrada), "projecao": _projecao(regras, mens, qm)})
+        mem.append(f"{passo}. Plano com anuais: VALOR DAS ANUAIS = {pct(ap)} × {'VALOR APURADO' if sobre_apurado else 'SALDO APÓS A ENTRADA'} {brl(base)} = {brl(anuais)}")
+        mem.append(f"   VALOR A FINANCIAR (mensais) = {brl(apurado)} − {brl(anuais)} − {brl(entrada)} = {brl(fin_m)}" if sobre_apurado
+                   else f"   VALOR A FINANCIAR (mensais) = {brl(fin)} − {brl(anuais)} = {brl(fin_m)}")
+        mem.append(f"   PARCELA MENSAL = Price({brl(fin_m)}; {pct(i * 100)} a.m.; {qm}) = {brl(mens)}")
+        mem.append(f"   PARCELA ANUAL = Price({brl(anuais)}; {regras.get('taxa_anual_pct')}% a.a.; {qa}) = {brl(anual)}")
+    return fin, planos
+
+
+def _indice(regras):
+    return " ".join(x for x in (regras.get("indice"), regras.get("periodicidade_correcao")) if x)
+
+
+# ---------------- BOTÂNICO ----------------
+def calc_botanico(lot, regras, p):
+    hoje = parse_date(p.get("data_base")) or date.today()
+    mem, alert, err = [], [], []
+    valor, base, dneg, final = _apurar(lot, regras, p, hoje, mem, alert)
+    entrada = _entrada(regras, p, final, mem, err)
     pv = parse_date(p.get("primeiro_vencimento")) or hoje
     dia = dia_venc(regras, p, pv, hoje, err)
+    saldo, planos = _planos_price(regras, p, final, entrada, pv, dia, mem, err, "anual")
+    inter = r2(final * float(regras.get("intermediacao_pct", 4.5)) / 100)
+    grupocap = r2(entrada - inter)
+    if grupocap < 0:
+        err.append(f"Entrada deve cobrir ao menos a intermediação ({brl(inter)}).")
+    sig = regras.get("loteadora_sigla", "GRUPOCAP")
+    mem.append(f"Divisão da entrada: intermediação imobiliária = {pct(regras.get('intermediacao_pct', 4.5))} × {brl(final)} = {brl(inter)}; {sig} = {brl(entrada)} − {brl(inter)} = {brl(grupocap)}")
+    div = {k: r2(final * float(regras.get(k, 0)) / 100) for k in ("div_corretor_pct", "div_imobiliaria_pct", "div_gerente_pct")}
     q_l = min(int(p.get("parc_loteadora_qtd") or 1), int(regras.get("max_parc_loteadora", 6)))
     q_i = min(int(p.get("parc_inter_qtd") or 1), int(regras.get("max_parc_intermediacao", 8)))
     partes = [
-        {"nome": regras.get("loteadora_sigla", "GRUPOCAP"), "valor": r2(grupocap), "extenso": extenso(max(grupocap, 0)),
+        {"nome": sig, "valor": grupocap, "extenso": extenso(max(grupocap, 0)),
          "parcelas": parcelas(max(grupocap, 0), q_l, pv, p.get("tipo_pagamento_loteadora") or "Boleto", dia=dia)},
-        {"nome": "Intermediação imobiliária", "valor": r2(inter), "extenso": extenso(inter),
+        {"nome": "Intermediação imobiliária", "valor": inter, "extenso": extenso(inter),
          "parcelas": parcelas(inter, q_i, pv, p.get("tipo_pagamento_inter") or "Pix", dia=dia),
-         "divisao": {"corretor": r2(div["div_corretor_pct"]), "imobiliaria": r2(div["div_imobiliaria_pct"]), "gerente": r2(div["div_gerente_pct"])}},
+         "divisao": {"corretor": div["div_corretor_pct"], "imobiliaria": div["div_imobiliaria_pct"], "gerente": div["div_gerente_pct"]}},
     ]
-    saldo = final - entrada
-    mem.append(f"Saldo = {brl(final)} − {brl(entrada)} = {brl(saldo)}")
-    i = float(regras.get("taxa_mensal_pct", 0.6)) / 100
-    primeira = vm(pv, 1, dia)
-    planos = []
-    for n in regras.get("planos", [60, 190, 228]):
-        n = int(n)
-        pm = r2(price(saldo, i, n))
-        planos.append({"id": str(n), "nome": f"{n}x mensais", "taxa_mensal": i * 100,
-                       "series": [{"descricao": "Mensais (Price)", "qtd": n, "valor": pm, "inicio": fmt_d(primeira), "periodicidade": "mensal"}],
-                       "total": r2(pm * n + entrada), "projecao": _projecao(regras, pm, n)})
-        mem.append(f"Plano {n}x: {brl(saldo)} × {i:.4f} ÷ (1 − (1 + {i:.4f})^−{n}) = {brl(pm)}")
-    qa, qm = int(regras.get("anual_qtd", 18)), int(regras.get("anual_mensal_qtd", 216))
-    ref_saldo = final * (1 - float(regras.get("entrada_padrao_pct", 8)) / 100)
-    anual = final * float(regras.get("anual_pct", 2.017)) / 100 * (saldo / ref_saldo if ref_saldo else 1)
-    ia = float(regras.get("taxa_anuais_aa_pct") or i * 1200) / 100
-    pv_an = annuity_pv(anual, ia, qa)
-    mens = price(saldo - pv_an, i, qm)
-    planos.append({"id": "anual", "nome": f"{qa} anuais + {qm} mensais", "taxa_mensal": i * 100,
-                   "series": [{"descricao": "Mensais (Price)", "qtd": qm, "valor": r2(mens), "inicio": fmt_d(primeira), "periodicidade": "mensal"},
-                              {"descricao": "Anuais", "qtd": qa, "valor": r2(anual), "inicio": fmt_d(vm(pv, 12, dia)), "periodicidade": "anual"}],
-                   "total": r2(mens * qm + anual * qa + entrada), "projecao": _projecao(regras, mens, qm)})
-    mem.append(f"Anuais = {pct(regras.get('anual_pct', 2.017))} × {brl(final)} × (saldo ÷ saldo padrão) = {brl(anual)}; "
-               f"VP anuais a {pct(ia * 100)} a.a. = {brl(pv_an)}; mensais = Price({brl(saldo - pv_an)}, {qm}) = {brl(mens)}")
-    impressos = lot.get("planos_impressos") or {}
-    padrao = abs(entrada - final * float(regras.get("entrada_padrao_pct", 8)) / 100) < 0.01 and not dneg
-    if impressos and padrao:
-        for pl in planos:
-            v = impressos.get(pl["id"])
-            if v:
-                pl["valor_tabela"] = float(v)
-                pl["series"][0]["valor"] = float(v)
-        alert.append("Sem desconto e com entrada padrão: valores dos planos conforme tabela impressa.")
-    return _result(valor_base=r2(valor), valor_final=r2(final), desconto_total=r2(camp + dneg), desconto_negociado=r2(dneg),
-                   desconto_negociado_pct=(dneg / promo * 100 if promo else 0), entrada={"total": r2(entrada), "pct": entrada / final * 100 if final else 0, "partes": partes},
-                   saldo=r2(saldo), planos=planos, memoria=mem, alertas=alert, erros=err,
-                   indice=f"{regras.get('indice', 'INCC')} {regras.get('periodicidade_correcao', 'anual')}")
+    return _result(valor_base=r2(valor), valor_final=final, desconto_total=r2(valor - final), desconto_negociado=dneg,
+                   desconto_negociado_pct=(dneg / valor * 100 if valor else 0), entrada={"total": entrada, "pct": entrada / final * 100 if final else 0, "partes": partes},
+                   saldo=saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras))
 
 
 # ---------------- RESERVA DO VALE ----------------
 def calc_reserva_vale(lot, regras, p):
     hoje = parse_date(p.get("data_base")) or date.today()
     mem, alert, err = [], [], []
-    valor = float(lot.get("valor_final") or lot.get("valor_tabela") or 0)
-    mem.append(f"Preço à vista do lote: {brl(valor)}")
-    base = valor
-    pre = float(regras.get("desconto_prevenda_pct") or 0)
-    if pre:
-        base = valor * (1 - pre / 100)
-        mem.append(f"(−) Desconto de pré-venda {pct(pre)} → {brl(base)}")
-    camp = float(regras.get("desconto_campanha_pct") or 0)
-    if camp:
-        base = base * (1 - camp / 100)
-        mem.append(f"(−) Desconto de campanha {pct(camp)} → {brl(base)}")
-    dneg = desconto_negociado(p, base)
-    final = base - dneg
-    if dneg:
-        mem.append(f"(−) Desconto negociado: {brl(dneg)} → {brl(final)}")
-    ent_pct = float(regras.get("entrada_pct", 10))
-    entrada = entrada_informada(p, final, ent_pct)
-    inter = final * float(regras.get("intermediacao_pct", 10)) / 100
-    if entrada < final * ent_pct / 100 - 0.005:
-        err.append(f"Entrada mínima é {pct(ent_pct)} ({brl(final * ent_pct / 100)}).")
-    if entrada >= final:
-        err.append("Entrada não pode ser igual ou maior que o valor do lote.")
-    exced = max(entrada - inter, 0)
-    mem.append(f"Intermediação = {pct(regras.get('intermediacao_pct', 10))} × {brl(final)} = {brl(inter)}")
-    if exced:
-        mem.append(f"Excedente de entrada pago ao proprietário: {brl(exced)} (abate o saldo)")
-    ideal = inter * float(regras.get("div_ideal_pct", 50)) / 100
-    luh = inter - ideal
-    luh_c = luh * float(regras.get("luh_corretor_pct", 60)) / 100
+    valor, base, dneg, final = _apurar(lot, regras, p, hoje, mem, alert)
+    entrada = _entrada(regras, p, final, mem, err)
     pv = parse_date(p.get("primeiro_vencimento")) or hoje
     dia = dia_venc(regras, p, pv, hoje, err)
+    saldo, planos = _planos_price(regras, p, final, entrada, pv, dia, mem, err, "baloes")
+    ideal = r2(entrada * float(regras.get("div_ideal_pct", 50)) / 100)
+    luh = r2(entrada - ideal)
+    luh_c = r2(luh * float(regras.get("luh_corretor_pct", 60)) / 100)
+    g = regras.get("gestora_nome", "IDEAL")
+    mem.append(f"Divisão da entrada (intermediação): {g} {pct(regras.get('div_ideal_pct', 50))} = {brl(ideal)}; LUH IMÓVEIS = {brl(luh)}")
     partes = [
-        {"nome": regras.get("gestora_nome", "IDEAL"), "valor": r2(ideal), "extenso": extenso(ideal),
+        {"nome": g, "valor": ideal, "extenso": extenso(ideal),
          "parcelas": parcelas(ideal, p.get("parc_ideal_qtd") or 1, pv, p.get("tipo_pagamento_ideal") or "Boleto", int(p.get("parc_ideal_periodo") or 1), dia=dia)},
-        {"nome": "LUH IMÓVEIS", "valor": r2(luh), "extenso": extenso(luh),
+        {"nome": "LUH IMÓVEIS", "valor": luh, "extenso": extenso(luh),
          "parcelas": parcelas(luh, p.get("parc_luh_qtd") or 1, pv, p.get("tipo_pagamento_luh") or "Pix", int(p.get("parc_luh_periodo") or 1), dia=dia),
-         "divisao": {"corretor": r2(luh_c), "gerente": r2(luh - luh_c)}},
+         "divisao": {"corretor": luh_c, "gerente": r2(luh - luh_c)}},
     ]
-    if exced:
-        partes.append({"nome": "Proprietário (excedente)", "valor": r2(exced), "extenso": extenso(exced),
-                       "parcelas": parcelas(exced, 1, pv, "Boleto", dia=dia)})
-    saldo = final - entrada
-    mem.append(f"Saldo a financiar (boleto com o proprietário) = {brl(final)} − {brl(entrada)} = {brl(saldo)}")
-    i = float(regras.get("taxa_mensal_pct", 0.5)) / 100
-    primeira = vm(pv, 1, dia)
-    planos = []
-    for n in regras.get("planos_sem_juros", [12]):
-        n = int(n)
-        pm = r2(saldo / n)
-        planos.append({"id": str(n), "nome": f"{n}x sem juros", "taxa_mensal": 0,
-                       "series": [{"descricao": "Mensais sem juros", "qtd": n, "valor": pm, "inicio": fmt_d(primeira), "periodicidade": "mensal"}],
-                       "total": r2(pm * n + entrada)})
-        mem.append(f"Plano {n}x sem juros: {brl(saldo)} ÷ {n} = {brl(pm)}")
-    for n in regras.get("planos_price", [24, 36, 48, 60, 84, 120, 180, 240]):
-        n = int(n)
-        pm = r2(price(saldo, i, n))
-        planos.append({"id": str(n), "nome": f"{n}x Price {pct(i * 100)} a.m.", "taxa_mensal": i * 100,
-                       "series": [{"descricao": "Mensais (Price)", "qtd": n, "valor": pm, "inicio": fmt_d(primeira), "periodicidade": "mensal"}],
-                       "total": r2(pm * n + entrada), "projecao": _projecao(regras, pm, n)})
-        mem.append(f"Plano {n}x: Price({brl(saldo)}; {pct(i * 100)}; {n}) = {brl(pm)}")
-    qb, qm = int(regras.get("baloes_qtd", 20)), int(regras.get("baloes_mensais_qtd", 220))
-    if qb:
-        ia = (1 + i) ** 12 - 1
-        pv_b = saldo * float(regras.get("baloes_pct_saldo", 30)) / 100
-        bal = price(pv_b, ia, qb)
-        mens = price(saldo - pv_b, i, qm)
-        planos.append({"id": "baloes", "nome": f"{qb} balões anuais + {qm} mensais", "taxa_mensal": i * 100,
-                       "series": [{"descricao": "Mensais (Price)", "qtd": qm, "valor": r2(mens), "inicio": fmt_d(primeira), "periodicidade": "mensal"},
-                                  {"descricao": "Balões anuais", "qtd": qb, "valor": r2(bal), "inicio": fmt_d(vm(pv, 12, dia)), "periodicidade": "anual"}],
-                       "total": r2(mens * qm + bal * qb + entrada), "projecao": _projecao(regras, mens, qm)})
-        mem.append(f"Balões: {pct(regras.get('baloes_pct_saldo', 30))} do saldo ({brl(pv_b)}) em {qb} balões a {pct(ia * 100)} a.a. = {brl(bal)}; "
-                   f"mensais = Price({brl(saldo - pv_b)}; {qm}) = {brl(mens)}")
-    return _result(valor_base=r2(valor), valor_final=r2(final), desconto_total=r2(valor - final), desconto_negociado=r2(dneg),
-                   desconto_negociado_pct=(dneg / base * 100 if base else 0), entrada={"total": r2(entrada), "pct": entrada / final * 100 if final else 0, "partes": partes},
-                   saldo=r2(saldo), planos=planos, memoria=mem, alertas=alert, erros=err,
-                   indice=f"{regras.get('indice', 'IPCA')} {regras.get('periodicidade_correcao', 'anual')}")
+    return _result(valor_base=r2(valor), valor_final=final, desconto_total=r2(valor - final), desconto_negociado=dneg,
+                   desconto_negociado_pct=(dneg / valor * 100 if valor else 0), entrada={"total": entrada, "pct": entrada / final * 100 if final else 0, "partes": partes},
+                   saldo=saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras))
+
+
+# ---------------- VALE DO SOL (regra simples) ----------------
+def calc_simples(lot, regras, p):
+    hoje = parse_date(p.get("data_base")) or date.today()
+    mem, alert, err = [], [], []
+    valor, base, dneg, final = _apurar(lot, regras, p, hoje, mem, alert)
+    entrada = _entrada(regras, p, final, mem, err)
+    pv = parse_date(p.get("primeiro_vencimento")) or hoje
+    dia = dia_venc(regras, p, pv, hoje, err)
+    saldo, planos = _planos_price(regras, p, final, entrada, pv, dia, mem, err)
+    nome = regras.get("loteadora_sigla") or "Entrada"
+    partes = [{"nome": nome, "valor": entrada, "extenso": extenso(entrada), "parcelas": parcelas(entrada, 1, pv, "Boleto", dia=dia)}]
+    return _result(valor_base=r2(valor), valor_final=final, desconto_total=r2(valor - final), desconto_negociado=dneg,
+                   desconto_negociado_pct=(dneg / valor * 100 if valor else 0), entrada={"total": entrada, "pct": entrada / final * 100 if final else 0, "partes": partes},
+                   saldo=saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras))
 
 
 # ---------------- UNIQUE (URBA) ----------------
@@ -320,49 +319,66 @@ def calc_unique(lot, regras, p):
     hoje = parse_date(p.get("data_base")) or date.today()
     mem, alert, err = [], [], []
     T = float(lot.get("valor_final") or lot.get("valor_tabela") or 0)
-    d_tab = 0
     impresso = lot.get("desconto_tabela") and lot.get("valor_tabela")
-    mem.append(f"1. Valor de tabela (base Urba): {brl(T)}" + (f" (valor impresso {brl(lot['valor_tabela'])} já com desconto de tabela {brl(lot['desconto_tabela'])})" if impresso else ""))
+    mem.append(f"1. VALOR DO LOTE SEM DESCONTO (tabela vigente Urba): {brl(T)}" + (f" (valor impresso, já com o desconto de tabela de {brl(lot['desconto_tabela'])})" if impresso else ""))
     com_pct = float(regras.get("comissao_pct", 5))
-    e_min = float(regras.get("entrada_min_pct", 8))
-    tipo = p.get("entrada_tipo") or "pct"
+    u_def = float(regras.get("entrada_urba_pct", 3))
     ev = p.get("entrada_valor")
-    e = e_min if ev in (None, "") else (float(ev) if tipo == "pct" else float(ev) / T * 100)
-    if e < e_min - 1e-9:
-        err.append(f"Entrada mínima é de {pct(e_min)} do valor de tabela.")
-    urba = (e - com_pct) / 100 * T
-    ato_min = float(regras.get("ato_min_pct", 2)) / 100 * T
+    urba = r2(T * u_def / 100 if ev in (None, "") else (T * float(ev) / 100 if (p.get("entrada_tipo") or "pct") == "pct" else float(ev)))
+    u_pct = urba / T * 100 if T else 0
+    ato_min = r2(T * float(regras.get("ato_min_pct", 1)) / 100)
     if urba < ato_min - 0.005:
-        err.append(f"Ato mínimo da Urba é {pct(regras.get('ato_min_pct', 2))} do valor de tabela ({brl(ato_min)}).")
-    mem.append(f"2. Entrada da Urba (sinal) = ({pct(e)} − {pct(com_pct)}) × {brl(T)} (valor de tabela, antes do desconto) = {brl(urba)}")
+        err.append(f"Ato mínimo da Urba é {pct(regras.get('ato_min_pct', 1))} do valor sem desconto ({brl(ato_min)}).")
+    e_min = float(regras.get("entrada_min_pct", 8))
+    if u_pct + com_pct < e_min - 1e-6:
+        err.append(f"Entrada mínima é {pct(e_min)} (entrada da Urba + comissão de {pct(com_pct)}): informe entrada da Urba de pelo menos {pct(e_min - com_pct)}.")
+    mem.append(f"2. ENTRADA DA URBA = {brl(T)} × {pct(u_pct)} = {brl(urba)} (sempre sobre o valor sem desconto)")
     n_e = int(p.get("entrada_parcelas") or 0)
-    avista_flag = p.get("urba_avista") not in (False, "false", 0, "0")
-    av_in = p.get("urba_avista_valor")
-    avista = (min(float(av_in), urba) if (av_in not in (None, "") and n_e) else urba) if avista_flag else 0.0
-    if avista < 0:
-        avista = 0.0
-    urba_parc = r2(urba - avista) if n_e else 0.0
-    d_pct = _faixa_desconto(regras, e) if regras.get("desconto_modo") == "faixas" else max(e - com_pct, 0)
-    d_regra = T * d_pct / 100
-    desc = r2(min(d_regra, avista)) if regras.get("desconto_avista_ativo", True) else 0.0
-    extra = desconto_negociado(p, T)
-    V = T - desc - extra
-    if not avista:
-        det = ["entrada da Urba não paga à vista → sem desconto (vale o valor de tabela)"]
-    elif desc < d_regra - 0.005:
-        det = [f"{pct(d_pct)} = {brl(d_regra)} limitado à parte da entrada da Urba paga à vista {brl(avista)}"]
-    else:
-        det = [f"entrada da Urba paga à vista: {pct(e)} − {pct(com_pct)} = {pct(d_pct)} × {brl(T)} = {brl(desc)}"]
-    det += [f"negociado {brl(extra)}"] if extra else []
-    mem.append(f"3. Desconto sobre o valor de tabela ({'; '.join(det)}) = {brl(desc + extra)}")
-    mem.append(f"4. Valor final = {brl(T)} − {brl(desc + extra)} = {brl(V)}")
-    com = r2(com_pct / 100 * V)
-    mem.append(f"5. Comissão da imobiliária = {pct(com_pct)} × {brl(V)} (valor final, após o desconto) = {brl(com)}")
-    ato = urba + com
-    mem.append(f"6. Ato do cliente = entrada Urba {brl(urba)} + comissão {brl(com)} = {brl(ato)}")
-    acres_bruto = T * float(regras.get("acrescimo_entrada_parcelada_pct", 0.5)) / 100 if n_e else 0
-    pe = math.floor((acres_bruto + urba_parc) / n_e * 100 + 0.5 + 1e-6) / 100 if n_e else 0
-    acres = round(pe * n_e, 2) - urba_parc
+    avista = p.get("urba_avista") not in (False, "false", 0, "0") or not n_e
+    d = r2(desconto_negociado(p, T))
+    lim = min(_faixa_desconto(regras, u_pct), u_pct) if avista else 0.0
+    if d and not avista:
+        err.append("Desconto só é concedido quando a entrada da Urba é paga à vista (no ato).")
+    elif d > r2(T * lim / 100) + 0.005:
+        err.append(f"Desconto máximo para entrada da Urba de {pct(u_pct)} paga à vista: {pct(lim)} ({brl(T * lim / 100)}).")
+    mem.append(f"3. DESCONTO = {brl(d)} ({pct(d / T * 100 if T else 0)} do valor sem desconto; faixa permitida até {pct(lim)}" + ("" if avista else " — entrada da Urba não paga à vista: sem desconto") + ")")
+    V = r2(T - d)
+    mem.append(f"4. VALOR COM DESCONTO = {brl(T)} − {brl(d)} = {brl(V)}")
+    com = r2(V * com_pct / 100)
+    mem.append(f"5. COMISSÃO DA IMOBILIÁRIA = {brl(V)} × {pct(com_pct)} = {brl(com)}")
+    urba_parc = 0.0 if avista else urba
+    ato = r2(urba - urba_parc + com)
+    mem.append(f"6. ATO DO CLIENTE = entrada da Urba {brl(urba - urba_parc)} + comissão {brl(com)} = {brl(ato)}" + (f" (entrada da Urba {brl(urba_parc)} nas parcelas da entrada)" if urba_parc else ""))
+    acr_pct = float(regras.get("acrescimo_entrada_parcelada_pct", 0.5))
+    acres = T * acr_pct / 100 if n_e else 0
+    pe = r2((acres + urba_parc) / n_e) if n_e else 0
+    acres_tot = r2(pe * n_e - urba_parc) if n_e else 0
+    if n_e:
+        mem.append(f"7. ENTRADA PARCELADA = {brl(T)} × {pct(acr_pct)} = {brl(acres)}" + (f" + entrada da Urba {brl(urba_parc)}" if urba_parc else "") + f" ÷ {n_e} = {n_e} × {brl(pe)}")
+    pf = bool(p.get("plano_facil")) and regras.get("plano_facil_ativo", True)
+    pf_q, pf_v = int(regras.get("pf_qtd", 24)), float(regras.get("pf_valor", 1299))
+    pf_tot = r2(pf_q * pf_v) if pf else 0
+    if pf:
+        mem.append(f"8. PLANO FÁCIL = {pf_q} × {brl(pf_v)} = {brl(pf_tot)}")
+    def _num(x, f):
+        try:
+            return f(float(str(x).replace(",", ".")))
+        except (TypeError, ValueError):
+            return 0
+    inters = [{**x, "qtd": _num(x.get("qtd"), int), "total": _num(x.get("total"), float)} for x in (p.get("intermediarias") or [])]
+    inters = [x for x in inters if x["qtd"] > 0 and x["total"] > 0]
+    tot_inter = r2(sum(float(x["total"]) for x in inters))
+    cnt_inter = sum(int(x["qtd"]) for x in inters)
+    saldo = r2(T - d - urba - com - acres_tot - pf_tot - tot_inter)
+    mem.append(f"9. SALDO A FINANCIAR = {brl(T)} − desconto {brl(d)} − entrada Urba {brl(urba)} − comissão {brl(com)}" + (f" − entrada parcelada {brl(acres_tot)}" if n_e else "") +
+               (f" − Plano Fácil {brl(pf_tot)}" if pf else "") + (f" − intermediárias {brl(tot_inter)}" if tot_inter else "") + f" = {brl(saldo)}")
+    prazo_max = int(regras.get("prazo_max", 180))
+    prazo = int(p.get("prazo") or prazo_max)
+    if not pf and prazo > prazo_max:
+        err.append(f"Prazo máximo do financiamento é de {prazo_max} meses.")
+    it = float(regras.get("inter_taxa_pct", 0.5)) / 100
+    if cnt_inter and tot_inter > r2(V * float(regras.get("inter_max_pct", 30)) / 100) + 0.005:
+        err.append(f"O total das intermediárias não pode ultrapassar {pct(regras.get('inter_max_pct', 30))} do valor de venda.")
     dia = int(p.get("dia_vencimento") or 0)
     pv = parse_date(p.get("primeiro_vencimento"))
     if not pv:
@@ -370,109 +386,85 @@ def calc_unique(lot, regras, p):
         if (pv - hoje).days < 30:
             pv = vm(pv, 1, dia or hoje.day)
     dia = dia_venc(regras, {**p, "dia_vencimento": dia}, pv, hoje, err)
-    urba_ato = r2(urba - urba_parc)
-    ato = urba_ato + com
-    if urba_parc:
-        mem[-1] = f"6. Ato do cliente = entrada Urba à vista {brl(urba_ato)} + comissão {brl(com)} = {brl(ato)} (restante da entrada Urba {brl(urba_parc)} nas parcelas de entrada)"
-    partes = [{"nome": "Entrada Urba (sinal)", "valor": r2(urba_ato), "extenso": extenso(max(urba_ato, 0)), "parcelas": parcelas(max(urba_ato, 0), 1, hoje, "Boleto")},
-              {"nome": "Comissão imobiliária", "valor": r2(com), "extenso": extenso(com), "parcelas": parcelas(com, 1, hoje, "Pix")}]
-    if n_e:
-        partes.append({"nome": "Parcelas de entrada", "valor": r2(acres + urba_parc), "extenso": extenso(acres + urba_parc),
-                       "parcelas": [{"n": k + 1, "valor": pe, "vencimento": fmt_d(vm(pv, k, dia)), "tipo": "Boleto"} for k in range(n_e)]})
-        mem.append(f"6a. Entrada parcelada: acréscimo {pct(regras.get('acrescimo_entrada_parcelada_pct', 0.5))} × {brl(T)} = {brl(acres_bruto)} (arredondado para {brl(acres)})" + (f" + entrada Urba parcelada {brl(urba_parc)}" if urba_parc else "") + f" em {n_e} × {brl(pe)}")
-    it = float(regras.get("inter_taxa_pct", 0.5)) / 100
-    inters = p.get("intermediarias") or []
-    pv_inter, tot_inter, cnt_inter = 0.0, 0.0, 0
-    prazo_max = int(regras.get("prazo_max", 180))
-    prazo = int(p.get("prazo") or prazo_max)
-    pf = bool(p.get("plano_facil"))
-    pf_q, pf_v = int(regras.get("pf_qtd", 24)), float(regras.get("pf_valor", 1299))
-    for ib in inters:
-        q, v = int(ib.get("qtd") or 0), float(ib.get("valor") or 0)
-        step = 12 if (ib.get("periodicidade") or "anual") == "anual" else 6
-        for k in range(q):
-            m = n_e + (pf_q if pf else 0) + step * (k + 1)
-            pv_inter += v / (1 + it) ** m
-        tot_inter += q * v
-        cnt_inter += q
-        if q and (n_e + step * q) > prazo:
-            err.append("As intermediárias devem estar dentro do período das parcelas mensais.")
-    fin = r2(V - urba - com - acres) - pv_inter
-    pf_txt = f" − Plano Fácil {pf_q} × {brl(pf_v)}" if p.get("plano_facil") else ""
-    mem.append(f"7. Saldo a financiar = tabela {brl(T)} − desconto {brl(desc + extra)} − entrada Urba {brl(urba)} − comissão {brl(com)}" + (f" − entrada parcelada {brl(acres)}" if acres else "") +
-               (f" − VP intermediárias {brl(pv_inter)}" if pv_inter else "") + pf_txt +
-               f" = {brl(fin - (pf_q * pf_v if p.get('plano_facil') else 0))}")
-    if prazo > prazo_max:
-        err.append(f"Prazo máximo é de {prazo_max} meses.")
-    if cnt_inter:
-        if tot_inter > V * float(regras.get("inter_max_pct", 30)) / 100 + 0.005:
-            err.append(f"O total das intermediárias não pode ultrapassar {pct(regras.get('inter_max_pct', 30))} do valor.")
-        lim = 6 if prazo >= 72 else 4
-        if cnt_inter > lim:
-            err.append(f"Quantidade máxima de intermediárias para este prazo: {lim}.")
+    ipca = float(regras.get("ipca_estimado_am_pct") or 0) / 100
 
-    def plano_regular(n):
-        i = _taxa_prazo(regras, n)
-        if i is None:
-            return None
-        s = fin * (1 + i) ** n_e if n_e else fin
-        nm = n - n_e
-        pm = r2(price(s, i, nm))
-        m = [f"Prazo {n}x → taxa {pct(i * 100)} a.m."]
-        if n_e:
-            m.append(f"Saldo capitalizado por {n_e} meses da entrada: {brl(s)}")
-        m.append(f"Price({brl(s)}; {pct(i * 100)}; {nm}) = {brl(pm)}")
-        return {"id": str(n), "nome": f"{n}x ({pct(i * 100)} a.m.)", "taxa_mensal": i * 100, "memoria": m,
-                "series": [{"descricao": "Mensais (Price)", "qtd": nm, "valor": pm, "inicio": fmt_d(vm(pv, n_e, dia)), "periodicidade": "mensal"}],
-                "total": r2(pm * nm + urba + com + acres + tot_inter), "_pm": pm, "_n": nm}
-
-    def plano_facil():
-        ipf = float(regras.get("taxa_plano_facil_pct", 0.65)) / 100
-        nm = int(regras.get("pf_parcelas_financiamento", prazo_max - pf_q))
-        base = fin - pf_q * pf_v
-        k = n_e + pf_q
-        s = base * (1 + ipf) ** k
-        pm = r2(price(s, ipf, nm))
-        m = [f"Plano Fácil: financiamento {brl(fin)} − {pf_q} × {brl(pf_v)} = {brl(base)}",
-             f"Saldo capitalizado a {pct(ipf * 100)} a.m. durante o período da entrada ({n_e} parcelas de entrada + {pf_q} do Plano Fácil = {k} meses) = {brl(s)}",
-             f"Price({brl(s)}; {pct(ipf * 100)}; {nm}) = {brl(pm)}"]
-        return {"id": "plano_facil", "nome": f"Plano Fácil {pf_q}x + {nm}x ({pct(ipf * 100)} a.m.)", "taxa_mensal": ipf * 100, "memoria": m, "financiamento": r2(base),
-                "series": [{"descricao": "Plano Fácil", "qtd": pf_q, "valor": r2(pf_v), "inicio": fmt_d(vm(pv, n_e, dia)), "periodicidade": "mensal"},
-                           {"descricao": "Mensais (Price)", "qtd": nm, "valor": pm, "inicio": fmt_d(vm(pv, k, dia)), "periodicidade": "mensal"}],
-                "total": r2(pm * nm + pf_v * pf_q + urba + com + acres + tot_inter), "_pm": pm, "_n": nm + k}
+    def plano(pid, nome, n, i, com_pf):
+        k = n_e + (pf_q if com_pf else 0)
+        m = []
+        if k:
+            fator = (1 + i) ** k
+            juros = r2(saldo * (fator - 1))
+            s = r2(saldo + juros)
+            m.append(f"10. CAPITALIZAÇÃO: {k} meses a {pct(i * 100)} a.m. (fator {fator:.6f}) = {brl(juros)} → SALDO CAPITALIZADO {brl(s)}")
+        else:
+            s = saldo
+            m.append("10. Sem entrada parcelada nem Plano Fácil: sem capitalização")
+        pm = r2(price(s, i, n))
+        m.append(f"11. PARCELA DO FINANCIAMENTO = Price({brl(s)}; {pct(i * 100)} a.m.; {n}) = {brl(pm)}")
+        series = []
+        if com_pf:
+            series.append({"descricao": "Plano Fácil", "qtd": pf_q, "valor": r2(pf_v), "inicio": fmt_d(vm(pv, n_e, dia)), "periodicidade": "mensal"})
+        series.append({"descricao": "Mensais (Price)", "qtd": n, "valor": pm, "inicio": fmt_d(vm(pv, k, dia)), "periodicidade": "mensal"})
+        tot_int_parc = 0.0
+        for ib in inters:
+            q, step = int(ib["qtd"]), 12 if (ib.get("periodicidade") or "anual") == "anual" else 6
+            v = r2(price(float(ib["total"]), (1 + it) ** step - 1, q))
+            tot_int_parc += v * q
+            series.append({"descricao": f"Intermediárias ({ib.get('periodicidade') or 'anual'})", "qtd": q, "valor": v, "inicio": fmt_d(vm(pv, k + step, dia)), "periodicidade": ib.get("periodicidade") or "anual"})
+            m.append(f"    Intermediárias: Price({brl(ib['total'])}; {pct(((1 + it) ** step - 1) * 100)} por período; {q}) = {q} × {brl(v)}")
+        proj = None
+        if ipca:
+            proj = {"indice": regras.get("indice"), "taxa_estimada_am": ipca * 100, "ultima_parcela_estimada": r2(pm * (1 + ipca) ** (k + n)),
+                    "aviso": "Projeção com IPCA estimado, apenas informativa; não entra na capitalização nem na parcela contratada."}
+        return {"id": pid, "nome": nome, "taxa_mensal": i * 100, "memoria": m, "series": series, "saldo_capitalizado": s,
+                "capitalizacao": {"meses": k, "taxa_mensal": i * 100, "saldo_capitalizado": s}, "projecao": proj,
+                "total": r2(pm * n + pf_tot + ato + pe * n_e + tot_int_parc), "_pm": pm, "_n": k + n, "_k": k}
 
     planos = []
-    prazos = sorted(set([int(x) for x in regras.get("prazos_exibir", [36, 48, 60, 120, 180])] + ([] if pf else [prazo])))
-    for n in prazos:
-        if n <= prazo_max:
-            pl = plano_regular(n)
-            if pl:
-                planos.append(pl)
+    for n in sorted({int(x) for x in regras.get("prazos_exibir", [36, 48, 60, 120, 180])} | ({prazo} if not pf else set())):
+        i = _taxa_prazo(regras, n)
+        if n <= prazo_max and i is not None:
+            planos.append(plano(str(n), f"{n}x ({pct(i * 100)} a.m.)", n, i, False))
     if regras.get("plano_facil_ativo", True):
-        planos.append(plano_facil())
+        ipf = float(regras.get("taxa_plano_facil_pct", 0.65)) / 100
+        nf = int(regras.get("pf_parcelas_financiamento", 156))
+        planos.append(plano("plano_facil", f"Plano Fácil {pf_q}x + {nf}x ({pct(ipf * 100)} a.m.)", nf, ipf, True))
     sel = next((x for x in planos if x["id"] == ("plano_facil" if pf else str(prazo))), None)
     if sel:
         mem.extend(sel["memoria"])
-        if inters:
-            for ib in inters:
-                if float(ib.get("valor") or 0) > 6 * sel["_pm"] + 0.005:
-                    err.append(f"Cada intermediária pode ser de no máximo 6× a parcela mensal ({brl(6 * sel['_pm'])}).")
-            st0 = 12 if (inters[0].get("periodicidade") or "anual") == "anual" else 6
-            sel["series"].append({"descricao": "Intermediárias", "qtd": cnt_inter, "valor": r2(tot_inter / cnt_inter) if cnt_inter else 0,
-                                  "inicio": fmt_d(vm(pv, n_e + (pf_q if pf else 0) + st0, dia)), "periodicidade": "/".join(sorted({i.get('periodicidade', 'anual') for i in inters}))})
+        mem.append("12. Ordem das parcelas: ato → parcelas da entrada → Plano Fácil → financiamento" + (" (com intermediárias)" if inters else ""))
+        if ipca:
+            mem.append(f"13. Correção: {regras.get('indice', 'IPCA')} {regras.get('periodicidade_correcao', 'mensal')} sobre as parcelas (projeção com {pct(ipca * 100)} a.m., informativa)")
+        n_fin = sel["_n"] - sel["_k"]
+        mult = float(regras.get("inter_max_mult", 6))
+        lim_q = int(regras.get("inter_max_qtd_longo", 6)) if n_fin >= int(regras.get("inter_prazo_corte", 72)) else int(regras.get("inter_max_qtd_curto", 4))
+        if cnt_inter > lim_q:
+            err.append(f"Quantidade máxima de intermediárias para este prazo: {lim_q}.")
+        for s in sel["series"]:
+            if s["descricao"].startswith("Intermediárias") and s["valor"] > mult * sel["_pm"] + 0.005:
+                err.append(f"Cada intermediária pode ser de no máximo {mult:g}× a parcela mensal ({brl(mult * sel['_pm'])}).")
+        for ib in inters:
+            step = 12 if (ib.get("periodicidade") or "anual") == "anual" else 6
+            if step * int(ib["qtd"]) > n_fin:
+                err.append("As intermediárias devem estar dentro do período das parcelas mensais.")
         nasc = parse_date(p.get("cliente_nascimento"))
         if nasc:
-            fim = add_months(pv, n_e + sel["_n"])
+            fim = add_months(pv, sel["_n"])
             idade = fim.year - nasc.year - ((fim.month, fim.day) < (nasc.month, nasc.day))
             if idade > int(regras.get("idade_max", 80)):
                 err.append(f"O cliente não pode ultrapassar {regras.get('idade_max', 80)} anos ao fim do financiamento (teria {idade}).")
     for pl in planos:
-        pl.pop("_pm", None); pl.pop("_n", None)
-    return _result(valor_base=r2(T), valor_final=r2(V), desconto_total=r2(desc + extra), desconto_negociado=r2(extra), loteadora_nome="URBA",
-                   desconto_negociado_pct=(extra / T * 100 if T else 0), desconto_faixa_pct=(desc / T * 100 if T else 0), urba_avista=r2(avista),
-                   entrada={"total": r2(ato), "pct": e, "urba": r2(urba), "comissao": r2(com), "ato": r2(ato), "partes": partes},
-                   saldo=r2(sel["financiamento"]) if (pf and sel and sel.get("financiamento") is not None) else r2(fin), planos=planos, memoria=mem, alertas=alert, erros=err,
-                   indice=f"{regras.get('indice', 'IPCA')} {regras.get('periodicidade_correcao', 'mensal')}",
+        for k in ("_pm", "_n", "_k"):
+            pl.pop(k, None)
+    partes = [{"nome": "Entrada Urba (sinal)", "valor": r2(urba - urba_parc), "extenso": extenso(urba - urba_parc), "parcelas": parcelas(urba - urba_parc, 1, hoje, "Boleto")},
+              {"nome": "Comissão imobiliária", "valor": com, "extenso": extenso(com), "parcelas": parcelas(com, 1, hoje, "Pix")}]
+    if n_e:
+        partes.append({"nome": "Parcelas de entrada", "valor": r2(pe * n_e), "extenso": extenso(pe * n_e),
+                       "parcelas": [{"n": k + 1, "valor": pe, "vencimento": fmt_d(vm(pv, k, dia)), "tipo": "Boleto"} for k in range(n_e)]})
+    return _result(valor_base=r2(T), valor_final=V, desconto_total=d, desconto_negociado=0.0, loteadora_nome="URBA",
+                   desconto_negociado_pct=0.0, desconto_faixa_pct=(d / T * 100 if T else 0), desconto_max_pct=lim, urba_avista=r2(urba - urba_parc),
+                   entrada={"total": ato, "pct": u_pct + com_pct, "urba": urba, "urba_pct": u_pct, "comissao": com, "ato": ato, "partes": partes},
+                   saldo=saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras),
                    cri=lot.get("cri") or regras.get("cri_operacoes"))
 
 
@@ -561,7 +553,7 @@ def calc_casas_vale(lot, regras, p):
                    indice=regras.get("indice", "INCC até as chaves; IPCA + 1% a.m. após"), modelo=m)
 
 
-ENGINES = {"botanico": calc_botanico, "reserva_vale": calc_reserva_vale, "unique": calc_unique, "casas_vale": calc_casas_vale}
+ENGINES = {"botanico": calc_botanico, "reserva_vale": calc_reserva_vale, "unique": calc_unique, "casas_vale": calc_casas_vale, "padrao": calc_simples}
 
 
 IMOB_PARTES = ("ntermedia", "omissão", "LUH")
@@ -613,31 +605,28 @@ def calcular(motor, lot, regras, p):
 
 DEFAULT_RULES = {
     "botanico": {
-        "dias_vencimento": [5, 10, 18, 24],
-        "loteadora_sigla": "GRUPOCAP", "desconto_campanha_nome": "Black Friday", "desconto_campanha_valor": 35000,
-        "desconto_campanha_validade": "", "entrada_min_pct": 6, "entrada_padrao_pct": 8, "atalhos_entrada": [6, 8],
-        "taxa_mensal_pct": 0.6, "planos": [60, 190, 228], "anual_qtd": 18, "anual_mensal_qtd": 216, "anual_pct": 2.0170438, "taxa_anuais_aa_pct": 7.2,
-        "intermediacao_pct": 4.5, "div_corretor_pct": 2.5, "div_imobiliaria_pct": 1.5, "div_gerente_pct": 0.5,
-        "max_parc_loteadora": 6, "max_parc_intermediacao": 8, "indice": "INCC", "periodicidade_correcao": "anual",
-        "projecao_indice_pct": 5.0},
+        "dias_vencimento": [5, 10, 18, 24], "loteadora_sigla": "GRUPOCAP", "desconto_campanha_nome": "Black Friday", "desconto_campanha_valor": 35000,
+        "desconto_campanha_validade": "", "taxa_mensal_pct": 0.6, "taxa_anual_pct": 7.2, "anual_pct": 20, "anual_base": "valor_apurado",
+        "entrada_padrao_pct": 8, "atalhos_entrada": [6, 8], "entrada_min_pct": 6, "planos": [60, 190, 228], "prazo_max": 228,
+        "anual_mensal_qtd": 216, "anual_qtd": 18, "intermediacao_pct": 4.5, "div_corretor_pct": 2.5, "div_imobiliaria_pct": 1.5, "div_gerente_pct": 0.5,
+        "max_parc_loteadora": 6, "max_parc_intermediacao": 8, "indice": "INCC", "periodicidade_correcao": "anual", "projecao_indice_pct": 5.0},
     "reserva_vale": {
-        "dias_vencimento": [],
-        "gestora_nome": "IDEAL", "desconto_prevenda_pct": 0, "desconto_campanha_pct": 0, "entrada_pct": 10,
-        "intermediacao_pct": 10, "div_ideal_pct": 50, "luh_corretor_pct": 60, "planos_sem_juros": [12],
-        "planos_price": [24, 36, 48, 60, 84, 120, 180, 240], "taxa_mensal_pct": 0.5, "baloes_qtd": 20,
-        "baloes_mensais_qtd": 220, "baloes_pct_saldo": 28, "indice": "IPCA", "periodicidade_correcao": "anual",
-        "projecao_indice_pct": 4.5},
+        "dias_vencimento": [], "gestora_nome": "IDEAL", "taxa_mensal_pct": 0.5, "taxa_anual_pct": 6.16778, "anual_pct": 28, "anual_base": "saldo_apos_entrada",
+        "entrada_padrao_pct": 10, "entrada_min_pct": 10, "planos_sem_juros": [12], "planos": [24, 36, 48, 60, 84, 120, 180, 240], "prazo_max": 240,
+        "anual_mensal_qtd": 220, "anual_qtd": 20, "div_ideal_pct": 50, "luh_corretor_pct": 60, "desconto_prevenda_pct": 0, "desconto_campanha_pct": 0,
+        "indice": "IPCA", "periodicidade_correcao": "anual", "projecao_indice_pct": 4.5},
     "unique": {
-        "dias_vencimento": [5, 6, 9, 25],
-        "entrada_min_pct": 8, "ato_min_pct": 2, "comissao_pct": 5,
-        "desconto_modo": "entrada_menos_comissao", "desconto_avista_ativo": True,
-        "faixas_desconto": [{"entrada": 8, "desconto": 3}, {"entrada": 9, "desconto": 4}, {"entrada": 10, "desconto": 5}, {"entrada": 15, "desconto": 10}],
-        "taxas_prazo": [{"ate": 36, "taxa": 0}, {"ate": 48, "taxa": 0.5}, {"ate": 180, "taxa": 0.6}],
-        "taxa_plano_facil_pct": 0.65, "plano_facil_ativo": True, "pf_qtd": 24, "pf_valor": 1299, "prazo_max": 180,
-        "prazos_exibir": [36, 48, 60, 120, 180], "acrescimo_entrada_parcelada_pct": 0.5, "max_faixas_entrada": 3,
-        "inter_taxa_pct": 0.5, "inter_max_pct": 30, "inter_max_mult": 6, "idade_max": 80, "indice": "IPCA",
-        "periodicidade_correcao": "mensal", "projecao_indice_pct": 4.5},
-    "padrao": {},
+        "dias_vencimento": [6, 9, 15, 25], "entrada_urba_pct": 3, "comissao_pct": 5, "comissao_base": "valor_com_desconto", "entrada_min_pct": 8, "ato_min_pct": 1,
+        "faixas_desconto": [{"entrada": 3, "desconto": 3}, {"entrada": 4, "desconto": 4}, {"entrada": 5, "desconto": 5}, {"entrada": 10, "desconto": 10}],
+        "acrescimo_entrada_parcelada_pct": 0.5, "taxas_prazo": [{"ate": 36, "taxa": 0}, {"ate": 48, "taxa": 0.5}, {"ate": 180, "taxa": 0.6}],
+        "plano_facil_ativo": True, "pf_qtd": 24, "pf_valor": 1299, "taxa_plano_facil_pct": 0.65, "pf_parcelas_financiamento": 156,
+        "capitalizacao": "mensal, juros compostos, à taxa do plano", "prazo_max": 180, "prazos_exibir": [36, 48, 60, 120, 180],
+        "inter_periodicidades": ["anual", "semestral"], "inter_taxa_pct": 0.5, "inter_max_pct": 30, "inter_max_mult": 6,
+        "inter_max_qtd_longo": 6, "inter_max_qtd_curto": 4, "inter_prazo_corte": 72, "idade_max": 80,
+        "indice": "IPCA", "periodicidade_correcao": "mensal", "ipca_estimado_am_pct": 0.3634623},
+    "padrao": {
+        "dias_vencimento": [], "taxa_mensal_pct": 0, "entrada_padrao_pct": 5, "entrada_min_pct": 5, "planos": [300], "prazo_max": 300,
+        "indice": "", "periodicidade_correcao": "", "divisao_entrada": ""},
     "casas_vale": {
         "dias_vencimento": [],
         "gestora_nome": "IDEAL", "lote_base_m2": 200, "valor_m2_adicional": 600, "gestao_pct": 5, "intermediacao_pct": 5,

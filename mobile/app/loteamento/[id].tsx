@@ -9,7 +9,7 @@ import { useLoad } from "@/src/hooks";
 import { pickDocument, pickImages } from "@/src/pick";
 import { C, F } from "@/src/theme";
 import { Btn, Card, Chip, Chips, H, Input, Loading, P, Screen, Select, confirm, s } from "@/src/ui";
-import { MOTORES, RuleEditor } from "@/src/components/RuleEditor";
+import { MOTORES, RegrasHistorico, RuleEditor } from "@/src/components/RuleEditor";
 import { CardEnvio } from "@/src/components/CardEnvio";
 import { toast } from "@/src/toast";
 
@@ -90,6 +90,7 @@ export default function LoteamentoDetail() {
           <P muted>Todos os percentuais, prazos, limites, taxas e faixas são parâmetros deste loteamento/subdivisão.</P>
           <RuleEditor regras={regras} onChange={setRegras} edit={edit} />
           {edit && <Btn label="Salvar regras" onPress={saveRegras} testID="regras-save-btn" />}
+          {edit && <RegrasHistorico key={JSON.stringify(l?.regras)} lid={id as string} />}
         </Card>
       )}
       {tab === "arquivos" && <Arquivos l={l} reload={load} edit={edit} />}

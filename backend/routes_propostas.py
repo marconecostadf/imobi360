@@ -80,7 +80,8 @@ async def _montar(body: PropostaIn, user):
             erros.append("Já existe contrato emitido para este lote.")
     elif lot["status"] != "disponivel":
         erros.append("Lote não está disponível.")
-    res = calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], {**params, "cliente_nascimento": cli.get("data_nascimento")})
+    regras = (orc or {}).get("regras") or l["regras"]
+    res = calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, regras, {**params, "cliente_nascimento": cli.get("data_nascimento")})
     erros += res["erros"]
     if res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE") and not (orc and orc["status"] == "valido"):
         erros.append("Desconto acima do limite do corretor: salve um orçamento e aguarde a aprovação do gerente.")

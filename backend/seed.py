@@ -95,3 +95,32 @@ async def seed():
     await db.propostas.create_index("assinaturas.token")
     await db.imoveis.create_index("id", unique=True)
     await db.push_subs.create_index("endpoint", unique=True)
+    await migrar_regras_v2()
+
+
+OBSOLETAS = ["taxa_anuais_aa_pct", "entrada_pct", "planos_price", "baloes_qtd", "baloes_mensais_qtd", "baloes_pct_saldo", "intermediacao_pct",
+             "desconto_modo", "desconto_avista_ativo", "max_faixas_entrada"]
+MANTER = {"desconto_campanha_valor", "desconto_campanha_nome", "desconto_campanha_validade", "desconto_prevenda_pct", "desconto_campanha_pct", "gestora_nome", "loteadora_sigla"}
+
+
+async def migrar_regras_v2():
+    async for l in db.loteamentos.find({"regras.regras_versao": {"$ne": 2}, "motor": {"$in": ["botanico", "reserva_vale", "unique", "padrao"]}}, {"_id": 0}):
+        cur = dict(l.get("regras") or {})
+        nova = dict(cur)
+        for k in OBSOLETAS:
+            if not (l["motor"] == "botanico" and k == "intermediacao_pct"):
+                nova.pop(k, None)
+        if l["motor"] == "unique":
+            nova.pop("projecao_indice_pct", None)
+        for k, v in DEFAULT_RULES[l["motor"]].items():
+            if k not in MANTER or k not in nova:
+                nova[k] = v
+        for k, v in COMMON_RULES.items():
+            nova.setdefault(k, v)
+        nova["regras_versao"] = 2
+        await db.loteamentos.update_one({"id": l["id"]}, {"$set": {"regras": nova}})
+        hist = [{"id": new_id(), "loteamento_id": l["id"], "campo": k, "de": cur.get(k), "para": nova.get(k), "usuario_id": None,
+                 "usuario": "Sistema (correção do motor de cálculo)", "em": iso()} for k in sorted(set(cur) | set(nova)) if cur.get(k) != nova.get(k)]
+        if hist:
+            await db.regras_historico.insert_many(hist)
+        logger.info("Regras v2 aplicadas em %s", l["nome"])

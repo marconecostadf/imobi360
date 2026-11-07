@@ -41,17 +41,28 @@ export function Composicao({ c, interno = true }: { c: any; interno?: boolean })
 export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: string | null; onPlano?: (id: string) => void; compact?: boolean }) {
   const { can } = useAuth(); // divisão interna da comissão só com comissao.ver (SDR não vê)
   if (!r) return null;
+  // Cálculo fora da política (ou recusado): mostra só a mensagem de erro, sem planos/composição parciais.
+  if (r.erros?.length) return <View style={[st.box, st.err]} testID="calc-erros">{r.erros.map((e: string) => <View key={e} style={st.line}><XCircle size={16} color={C.error} /><Text style={[st.txt, { color: C.error }]}>{e}</Text></View>)}</View>;
+  const pSel = r.planos?.find((x: any) => x.id === plano) || r.planos?.[0];
+  // Linhas próprias do plano escolhido (capitalização/Price) que ainda não estão na memória geral.
+  const memPlano: string[] = (pSel?.memoria || []).filter((m: string) => !(r.memoria || []).includes(m));
   const steps = r.memoria?.some((m: string) => STEP.test(m));
   const interno = can("comissao.ver");
   return (
     <View style={st.wrap} testID="calc-result">
-      {r.erros?.length > 0 && <View style={[st.box, st.err]} testID="calc-erros">{r.erros.map((e: string) => <View key={e} style={st.line}><XCircle size={16} color={C.error} /><Text style={[st.txt, { color: C.error }]}>{e}</Text></View>)}</View>}
       {r.alertas?.length > 0 && <View style={[st.box, st.warn]} testID="calc-alertas">{r.alertas.map((e: string) => <View key={e} style={st.line}><AlertTriangle size={16} color={C.warning} /><Text style={[st.txt, { color: C.warning }]}>{e}</Text></View>)}</View>}
       <View style={st.stats}>
         {[["Valor base", r.valor_base, "calc-valor-base"], ["Valor final", r.valor_final, "calc-valor-final"], ["Entrada / ato", r.entrada?.total, "calc-entrada-total"], ["Saldo / financ.", r.saldo, "calc-saldo"]].map(([k, v, t]) => (
           <View key={k} style={st.stat}><Text style={st.statK}>{k}</Text><Text style={st.statV} testID={t}>{brl(v)}</Text></View>
         ))}
       </View>
+      {r.entrada?.urba_pct != null && (
+        <View style={st.uniq} testID="calc-unique-info">
+          <Text style={st.small}>Entrada da Urba: <Text style={st.bold} testID="calc-urba-pct">{fmtPct(r.entrada.urba_pct)}%</Text> = {brl(r.entrada.urba)}</Text>
+          {r.desconto_max_pct != null && <Text style={st.small}>Desconto máximo pela faixa: <Text style={st.bold} testID="calc-desconto-max">{fmtPct(r.desconto_max_pct)}%</Text></Text>}
+          {r.entrada.comissao != null && <Text style={st.small}>Comissão {brl(r.entrada.comissao)} · Ato {brl(r.entrada.ato)}</Text>}
+        </View>
+      )}
       {r.entrada?.partes?.length > 0 && (
         <Card>
           <Text style={st.sec}>Entrada — composição e parcelas</Text>
@@ -77,7 +88,9 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
             <Text style={st.series}>
               {p.series.map((x: any, i: number) => <Fragment key={i}>{i > 0 && " + "}<Text testID={`plano-${p.id}-serie-${i}`} style={st.bold}>{x.qtd} × {brl(x.valor)}</Text><Text style={st.small}> ({x.descricao}{x.inicio ? `, 1ª ${x.inicio}` : ""})</Text></Fragment>)}
             </Text>
-            {p.projecao && <Text style={st.small}>Projeção {p.projecao.indice} {p.projecao.taxa_estimada_aa}% a.a.: última ≈ {brl(p.projecao.ultima_parcela_estimada)} (informativo)</Text>}
+            {p.capitalizacao?.meses > 0 && <Text style={st.small} testID={`plano-${p.id}-capitalizacao`}>Capitalização: {p.capitalizacao.meses} meses a {fmtPct(p.capitalizacao.taxa_mensal)}% a.m. → saldo capitalizado {brl(p.capitalizacao.saldo_capitalizado)}</Text>}
+            {p.taxa_anual != null && <Text style={st.small} testID={`plano-${p.id}-taxa-anual`}>Taxa das anuais: {fmtPct(p.taxa_anual)}% a.a.</Text>}
+            {p.projecao && <Text style={st.small}>Projeção {p.projecao.indice} {p.projecao.taxa_estimada_am != null ? `${fmtPct(p.projecao.taxa_estimada_am)}% a.m.` : `${p.projecao.taxa_estimada_aa}% a.a.`}: última ≈ {brl(p.projecao.ultima_parcela_estimada)} (informativo)</Text>}
           </Pressable>
         );
       })}
@@ -86,6 +99,11 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
         <Card testID="calc-memoria">
           <Text style={st.sec}>Memória de cálculo · Correção: {r.indice}</Text>
           {r.memoria?.map((m: string, i: number) => <Text key={i} style={st.mono} testID={`calc-memoria-${i}`}>{steps ? (STEP.test(m) ? m : `   ${m}`) : `${i + 1}. ${m}`}</Text>)}
+          {memPlano.length > 0 && <View style={{ gap: 2, marginTop: 6 }} testID="calc-memoria-plano">
+            <Text style={st.bold}>Plano escolhido — {pSel.nome}:</Text>
+            {memPlano.map((m: string, i: number) => <Text key={i} style={st.mono} testID={`calc-memoria-plano-${i}`}>{m}</Text>)}
+            {pSel.saldo_capitalizado != null && <Text style={st.mono} testID="calc-saldo-capitalizado">Saldo capitalizado: {brl(pSel.saldo_capitalizado)}</Text>}
+          </View>}
           {r.cri?.length > 0 && <View style={{ gap: 4 }}><Text style={st.bold}>Operações CRI (informativo):</Text>{r.cri.map((c: any, i: number) => <Text key={i} style={st.small}>{c.descricao} — parcelamento máx. {c.parcelamento_max}, mín. {c.pct_min_escrituracao}% p/ escrituração</Text>)}</View>}
         </Card>
       )}
@@ -93,8 +111,11 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
   );
 }
 
+const fmtPct = (v: number) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 4 });
+
 const st = StyleSheet.create({
   wrap: { gap: 12 },
+  uniq: { gap: 2, backgroundColor: C.surfaceSecondary, borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: 10 },
   box: { borderRadius: 12, padding: 12, gap: 6 },
   err: { backgroundColor: C.errorSoft },
   warn: { backgroundColor: C.warningSoft },

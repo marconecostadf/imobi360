@@ -24,15 +24,15 @@ export function Params({ motor, regras, p, set }: { motor: string; regras: any; 
   return (
     <View style={{ gap: 12 }}>
       <View style={s.row}>
-        <Input style={s.flex} label="Entrada" keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" />
+        <Input style={s.flex} label={motor === "unique" ? `Entrada da Urba (padrão ${regras?.entrada_urba_pct ?? "-"}% do valor sem desconto)` : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`} keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" />
         <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={sv("entrada_tipo")} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-entrada-tipo" /></View>
       </View>
       {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} onPress={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a }, true)} testID={`atalho-entrada-${a}`} />)}</View>}
       <View style={s.row}>
-        <Input style={s.flex} label="Desconto negociado" keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />
+        <Input style={s.flex} label={motor === "unique" ? "Desconto (só com entrada da Urba à vista)" : "Desconto"} keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />
         <View style={{ paddingTop: 20 }}><Seg value={p.desconto_tipo} onChange={sv("desconto_tipo")} opts={[["valor", "R$"], ["pct", "%"]]} testID="param-desconto-tipo" /></View>
       </View>
-      <Text style={[s.p, s.muted]}>Limite do corretor: {regras?.limite_desconto_corretor_pct}%</Text>
+      <Text style={[s.p, s.muted]} testID="param-desconto-hint">{motor === "unique" ? `Faixas: ${(regras?.faixas_desconto || []).map((f: any) => `Urba ${f.entrada}% → até ${f.desconto}%`).join("; ")}` : `Limite do corretor: ${regras?.limite_desconto_corretor_pct}%`}</Text>
       <DateInput label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={sv("primeiro_vencimento")} min={todayISO()} testID="param-primeiro-venc" />
       <Select label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento ? String(p.dia_vencimento) : ""} onChange={sv("dia_vencimento")}
         options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testID="param-dia-venc" />
@@ -60,24 +60,24 @@ export function Params({ motor, regras, p, set }: { motor: string; regras: any; 
           <Select style={s.half} label="Pgto. LUH" value={p.tipo_pagamento_luh} onChange={sv("tipo_pagamento_luh")} options={TIPOS} testID="param-tipo-luh-casas" />
         </View>
       </View>}
+      {["botanico", "reserva_vale", "padrao"].includes(motor) && <Input label={`Outro prazo do plano direto (até ${regras.prazo_max} meses)`} keyboardType="numeric" value={n(p.prazo_direto)} onChange={nv("prazo_direto")} testID="param-prazo-direto" />}
       {motor === "unique" && <View style={{ gap: 12 }}>
         <View style={s.grid2}>
-          {I("prazo", `Prazo (até ${regras.prazo_max} meses)`, "param-prazo")}
+          {I("prazo", `Prazo do financiamento (até ${regras.prazo_max} meses)`, "param-prazo")}
           {I("entrada_parcelas", "Parc. entrada (0 = à vista)", "param-entrada-parcelas")}
         </View>
         <Toggle label="Entrada da Urba paga à vista (dá o desconto)" value={p.urba_avista !== false} onChange={sv("urba_avista")} testID="param-urba-avista" />
-        {p.urba_avista !== false && Number(p.entrada_parcelas) > 0 && I("urba_avista_valor", "Parte da entrada Urba paga à vista (R$, vazio = toda)", "param-urba-avista-valor")}
         <Toggle label={`Plano Fácil (${regras.pf_qtd} × ${brl(regras.pf_valor)})`} value={!!p.plano_facil} onChange={sv("plano_facil")} testID="param-plano-facil" />
-        <Text style={s.label}>Intermediárias ({regras.inter_taxa_pct}% a.m.)</Text>
+        <Text style={s.label}>Intermediárias — valor total abatido do saldo; parcelas pela Price a {regras.inter_taxa_pct}% a.m. (máx. {regras.inter_max_pct}% do valor)</Text>
         {inter.map((it: any, i: number) => (
           <View key={i} style={[s.row, { alignItems: "flex-end" }]}>
             <Input style={{ width: 70 }} label="Qtd" keyboardType="numeric" value={n(it.qtd)} onChange={(v) => setInter(i, { qtd: v })} testID={`param-inter-${i}-qtd`} />
             <Select style={s.flex} label="Período" value={it.periodicidade} onChange={(v) => setInter(i, { periodicidade: v })} options={["anual", "semestral"]} allowEmpty={false} testID={`param-inter-${i}-per`} />
-            <Input style={s.flex} label="Valor" keyboardType="numeric" value={n(it.valor)} onChange={(v) => setInter(i, { valor: v.replace(",", ".") })} testID={`param-inter-${i}-valor`} />
+            <Input style={s.flex} label="Total (R$)" keyboardType="numeric" value={n(it.total)} onChange={(v) => setInter(i, { total: v.replace(",", ".") })} testID={`param-inter-${i}-total`} />
             <Pressable style={st.x} onPress={() => set({ ...p, intermediarias: inter.filter((_: any, j: number) => j !== i) })} testID={`param-inter-${i}-remove`}><X size={18} color={C.muted} /></Pressable>
           </View>
         ))}
-        <Btn small variant="outline" label="Intermediária" icon={<Plus size={14} color={C.onSurface} />} onPress={() => set({ ...p, intermediarias: [...inter, { qtd: 1, periodicidade: "anual", valor: "" }] })} testID="param-inter-add" />
+        <Btn small variant="outline" label="Intermediária" icon={<Plus size={14} color={C.onSurface} />} onPress={() => set({ ...p, intermediarias: [...inter, { qtd: 1, periodicidade: "anual", total: "" }] })} testID="param-inter-add" />
       </View>}
     </View>
   );

@@ -109,10 +109,28 @@ async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("
 @router.put("/loteamentos/{lid}/regras")
 async def update_regras(lid: str, regras: dict, user=Depends(require("loteamentos.gerenciar"))):
     cur = await get_lot(lid)
+    if regras.get("anual_base") not in (None, "valor_apurado", "saldo_apos_entrada"):
+        raise HTTPException(400, "Base do % anual deve ser valor_apurado ou saldo_apos_entrada")
+    for k, v in regras.items():
+        old = cur["regras"].get(k)
+        if (isinstance(old, (int, float)) and not isinstance(old, bool) and (isinstance(v, bool) or not isinstance(v, (int, float)))):
+            raise HTTPException(400, f"Valor inválido para {k}: informe um número")
+        if isinstance(old, list) and not isinstance(v, list):
+            raise HTTPException(400, f"Valor inválido para {k}: informe uma lista")
+    regras = {**cur["regras"], **regras, "regras_versao": cur["regras"].get("regras_versao", 2)}
     await db.loteamentos.update_one({"id": lid}, {"$set": {"regras": regras}})
-    changed = {k: {"de": cur["regras"].get(k), "para": v} for k, v in regras.items() if cur["regras"].get(k) != v}
+    changed = {k: {"de": cur["regras"].get(k), "para": regras.get(k)} for k in set(regras) | set(cur["regras"]) if cur["regras"].get(k) != regras.get(k)}
+    if changed:
+        await db.regras_historico.insert_many([{"id": new_id(), "loteamento_id": lid, "campo": k, "de": v["de"], "para": v["para"], "usuario_id": user["id"],
+                                                "usuario": user["name"], "em": iso()} for k, v in sorted(changed.items())])
     await audit(user, "loteamento.regras_alteradas", "loteamento", lid, changed)
     return {"ok": True}
+
+
+@router.get("/loteamentos/{lid}/regras/historico")
+async def historico_regras(lid: str, user=Depends(require("loteamentos.gerenciar"))):
+    await get_lot(lid)
+    return await db.regras_historico.find({"loteamento_id": lid}, {"_id": 0}).sort("em", -1).to_list(500)
 
 
 PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"]

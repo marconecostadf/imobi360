@@ -115,3 +115,14 @@
   - DOCS (AIReader.tsx, used by AI reader + "Anexar sem IA"): + Declaração de união estável, Certidão de casamento com averbação, Certidão de nascimento
 - **Files modified**: mobile/app/pessoa/[id].tsx, mobile/src/components/AIReader.tsx
 - **Web files referenced**: frontend/src/pages/PessoaForm.jsx
+
+## Iteration 9 — Motor de cálculo v2 (todos os loteamentos)
+- **Commit**: 88de3c1942df9e7a3cf8731a086dad404fac7048 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-07
+- **Changes**:
+  - Params.tsx: Unique entrada = "Entrada da Urba (padrão entrada_urba_pct%)"; others "Entrada (padrão entrada_padrao_pct%, mínimo entrada_min_pct%)"; desconto label + hint (Unique faixas_desconto / others limite corretor); prazo label "Prazo do financiamento"; removed urba_avista_valor; intermediárias {qtd, periodicidade, total}; new prazo_direto input for botanico/reserva_vale/padrao
+  - orcamento/novo.tsx: failed /calc → {erros:[errMsg]}; Unique reset keeps plano_facil/entrada_parcelas/intermediarias/prazo (as web)
+  - CalcResult.tsx: any erros → only the error box; Unique info (entrada.urba_pct, urba, desconto_max_pct, comissão, ato); per-plan capitalização line, taxa_anual line; projection uses taxa_estimada_am; memória adds "Plano escolhido" lines (plan memoria not already in general memória) + saldo capitalizado
+  - RuleEditor.tsx: new/renamed labels, hide regras_versao, anual_base select, string-array input; RegrasHistorico (GET /loteamentos/{id}/regras/historico) under the editor in loteamento/[id].tsx
+- **Files modified**: mobile/src/components/{Params,CalcResult,RuleEditor}.tsx, mobile/app/orcamento/novo.tsx, mobile/app/loteamento/[id].tsx
+- **Web files referenced**: frontend/src/pages/{Orcamento,LoteamentoDetail}.jsx, frontend/src/components/{CalcResult,RuleEditor}.jsx

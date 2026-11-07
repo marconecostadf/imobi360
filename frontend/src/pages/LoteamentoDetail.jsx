@@ -9,7 +9,7 @@ import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import RuleEditor from "@/components/RuleEditor";
+import RuleEditor, { RegrasHistorico } from "@/components/RuleEditor";
 import { MOTORES } from "@/pages/Loteamentos";
 
 const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
@@ -175,6 +175,7 @@ export default function LoteamentoDetail() {
             <p className="mb-4 text-sm text-muted-foreground">Todos os percentuais, prazos, limites, taxas e faixas são parâmetros deste loteamento/subdivisão.</p>
             {regras && <RuleEditor regras={regras} onChange={setRegras} />}
             {edit && <Button className="mt-6" onClick={saveRegras} data-testid="regras-save-btn">Salvar regras</Button>}
+            {edit && <RegrasHistorico key={JSON.stringify(l?.regras)} lid={id} />}
           </Card>
         </TabsContent>
         <TabsContent value="arquivos"><Arquivos l={l} reload={load} edit={edit} /></TabsContent>

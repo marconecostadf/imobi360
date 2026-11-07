@@ -24,8 +24,7 @@ async def dashboard(user=Depends(require("painel.ver"))):
     rq = {} if ids is None else {"corretor_id": {"$in": ids}}
     pq = {} if ids is None else {"owner_id": {"$in": ids}}
     lots = []
-    for l in await db.loteamentos.find({"parent_id": {"$ne": None}}, {"_id": 0, "id": 1, "nome": 1}).to_list(100) + \
-             await db.loteamentos.find({"parent_id": None}, {"_id": 0, "id": 1, "nome": 1}).to_list(100):
+    for l in await db.loteamentos.find({}, {"_id": 0, "id": 1, "nome": 1}).collation({"locale": "pt", "strength": 1}).sort("nome", 1).to_list(200):
         if await db.loteamentos.find_one({"parent_id": l["id"]}):
             continue
         st = {"disponivel": 0, "reservado": 0, "vendido": 0, "indisponivel": 0, "bloqueado": 0}

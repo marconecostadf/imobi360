@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Plus, X } from "lucide-react";
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import CalcResult from "@/components/CalcResult";
 import { DateField } from "@/components/Inputs";
-import { useLeaves } from "@/pages/Tabelas";
+import { useLeaves, AVISO_TROCA } from "@/pages/Tabelas";
 
 const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
 const n = (v) => (v === "" || v == null ? "" : v);
@@ -102,7 +102,26 @@ export default function Orcamento() {
   const [tab, setTab] = useState(0);
   const [sol, setSol] = useState(null);
   const solId = sp.get("sol");
-  const lot = leaves.find((l) => l.id === lid);
+  const [prod, setProd] = useState(null);
+  const lot = prod && prod.id === lid ? { ...leaves.find((l) => l.id === lid), ...prod } : null;
+  const calcSeq = useRef(0);
+  useEffect(() => {
+    let alive = true;
+    setProd(null);
+    lid && api.get(`/loteamentos/${lid}`).then((r) => alive && setProd(r.data)).catch((e) => toast.error(errMsg(e)));
+    return () => { alive = false; };
+  }, [lid]);
+  const reiniciar = () => { calcSeq.current += 1; setCens((cs) => (sol ? [{ ...NEW(), params: { ...cs[0].params, ...NEW().params, entrada_valor: cs[0].params.entrada_valor } }] : [NEW()])); setTab(0); };
+  const preenchido = () => !!loteId || cens.some((x) => x.res || JSON.stringify(x.params) !== JSON.stringify(NEW().params));
+  const trocarProduto = (v) => {
+    if (v === lid || (preenchido() && !window.confirm(AVISO_TROCA))) return;
+    setLid(v); setLoteId(""); setLots([]); reiniciar();
+  };
+  const trocarLote = (v) => {
+    if (v === loteId) return;
+    setLoteId(v); calcSeq.current += 1;
+    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}) } })));
+  };
   useEffect(() => {
     solId && api.get(`/solicitacoes/${solId}`).then(({ data }) => {
       setSol(data); setLid(data.loteamento_id); setLoteId((x) => x || data.lote_ids[0]);
@@ -120,9 +139,11 @@ export default function Orcamento() {
   }, [lid, user.id, sol]);
   const paramsKey = JSON.stringify(cens.map((c) => c.params));
   useEffect(() => {
-    if (!lid || !loteId) return;
+    if (!lid || !loteId || !lot) return;
+    const seq = ++calcSeq.current;
     const t = setTimeout(async () => {
       const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } }).then((r) => r.data).catch((e) => ({ erros: [errMsg(e)], alertas: [], memoria: [], planos: [], entrada: { total: 0, partes: [] }, composicoes: {} }))));
+      if (seq !== calcSeq.current) return;
       setCens((cs) => cs.map((c, i) => {
         const pl = out[i]?.planos || [];
         const want = lot?.motor === "unique" ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
@@ -131,7 +152,7 @@ export default function Orcamento() {
       }));
     }, 350);
     return () => clearTimeout(t);
-  }, [lid, loteId, paramsKey, cli]); // eslint-disable-line
+  }, [lid, loteId, paramsKey, cli, !!lot]); // eslint-disable-line
   const upd = (i, patch) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const save = async () => {
     try {
@@ -150,8 +171,8 @@ export default function Orcamento() {
         {sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
           <p className="text-xs text-muted-foreground">{[sol.condicao.entrada && `entrada ${sol.condicao.entrada}`, sol.condicao.prazo && `prazo ${sol.condicao.prazo}`, sol.condicao.observacoes].filter(Boolean).join(" · ")}</p></div>
           : <NativeSelect label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testid="orc-cliente-select" />}
-        <NativeSelect label="Loteamento / subdivisão" value={lid} onChange={(v) => { setLid(v); setLoteId(""); if (!sol) { setCens([NEW()]); setTab(0); } }} options={options} testid="orc-loteamento-select" />
-        <NativeSelect label="Lote" value={loteId} onChange={setLoteId} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
+        <NativeSelect label="Loteamento / subdivisão" value={lid} onChange={trocarProduto} options={options} testid="orc-loteamento-select" />
+        <NativeSelect label="Lote" value={loteId} onChange={trocarLote} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
       </Card>
       {lot && loteId && (
         <>
@@ -162,8 +183,8 @@ export default function Orcamento() {
             {cens.length < 3 && <Button size="sm" variant="outline" className="rounded-full" onClick={() => { setCens([...cens, { ...NEW(), params: { ...c.params } }]); setTab(cens.length); }} data-testid="cenario-add-btn"><Plus className="h-3 w-3" /> cenário</Button>}
             {cens.length > 1 && <Button size="sm" variant="ghost" onClick={() => { setCens(cens.filter((_, j) => j !== tab)); setTab(0); }}>remover</Button>}
           </div>
-          <div className="grid gap-6 xl:grid-cols-[380px_1fr]">
-            <Card className="h-fit space-y-4">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
+            <Card className="h-fit min-w-0 space-y-4">
               <TextField label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testid="cenario-nome-input" />
               <Params motor={lot.motor} regras={lot.regras} p={c.params} set={(params, reset) => {
                 if (reset) {

@@ -1,0 +1,37 @@
+{
+  "summary": "Tested the Vale do Sol Etapa 1/2 round on backend and frontend. Backend: 9/10 new API tests pass (tests/test_iter17_vale_sol_api.py). Both subdivisions are listed with the right parent and motor 'padrao', with 8 and 97 lots, all 'disponivel'. The calc for E2 QD16/01 matches every expected value: entrada, coordenação 0,5% = 1.039,77, the 6 monthly plans and the 3 anual plans. QD05/06/08/09 have no anual plans. E1 QD18/01 gives 24x 8.516,75 and anual_180 968,90 + 15×2.000. Entrada below 5% returns an error. Importing e2b.pdf to Etapa 2 creates a draft with 97 items (45 with anual plans), empty divergencias and the 'leitura' field; it was then deleted. Importing e1a.pdf to Etapa 1 also worked (8 items, 0 divergences) and was deleted too. compare_tabelas.py shows 0 divergences in every loteamento. test_vale_sol.py and test_motor_v2.py: 7/7 pass. One edge-case bug: when the entrada is large, the anual plans show a negative monthly payment. Frontend: everything requested passed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/calc (calc.py _planos_anuais_fixos)", "issue": "If the saldo is smaller than the sum of the anuais, the monthly payment goes negative. Reproduce: E2 QD16/01 with entrada_tipo=valor and entrada_valor=180000 gives saldo 27.953,90 against 15×2.500 = 37.500, and anual_180 returns 180 × -53,03. The plan is still shown and no error is raised. Suggest skipping the plan, or adding an alert, when the remainder (resto) is <= 0."},
+      {"endpoint": "POST /api/tabelas/importar", "issue": "store_file runs before validation. A 400 from _mesclar_anual (no base table, or anual lots missing from the etapa) therefore leaves an orphan file record."},
+      {"endpoint": "tabelas_vale_sol.ler", "issue": "leitura.pendentes is not empty for Etapa 1. e1.pdf: lote 20 with no quadra. e1a.pdf: lote 21 with no quadra, listed twice, and QD18 lote 42 with no values. These may be hidden or blank rows, or real lots that were not imported. Confirm them with the user. The list is also duplicated (lote 21 appears twice)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Tabelas import review", "issue": "The draft's leitura.pendentes is never shown in the UI (grep finds no use of it in Tabelas.jsx). Lots the parser skipped stay invisible to the admin.", "affected_selectors": []}
+    ],
+    "design_issues": [
+      {"screen": "/orcamento/novo Vale do Sol", "issues": ["The Saldo card shows R$ 197.556,20; the requirement and printed table say 197.556,21 (the printed table rounds 95% of the value). This falls within the 0,011 tolerance, so it is cosmetic only."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter17_vale_sol_api.py", "/app/backend/tests/iter17_mesclar_check.py", "/app/test_reports/pytest/pytest_iter17.xml"],
+  "action_items": [
+    "Guard _planos_anuais_fixos against resto <= 0: drop the plan or add an alert instead of a negative mensal",
+    "Show leitura.pendentes on the draft review screen; de-duplicate the entries",
+    "Confirm with the user whether Etapa 1 lote 20, lote 21 and QD18 lote 42 are hidden rows or real lots"
+  ],
+  "critical_code_review_comments": [
+    "routes_loteamentos.importar: store_file is called before the PDF is parsed and validated, so failed imports leave orphan file records.",
+    "_mesclar_anual uses the latest publicada OR rascunho table by versao. If a stale non-anual draft exists, the anual import merges onto that draft, not onto the published table. This is probably intended, but should be confirmed.",
+    "The 'leitura' field is added only when 'leitura' is truthy; the AI fallback path sets no layout. That is fine."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter17_vale_sol_api.py", "/app/backend/tests/iter17_mesclar_check.py"],
+  "success_rate": {"backend": "90% (9/10; the only failure is the negative-mensal edge case)", "frontend": "100%"},
+  "seed_data_creation": "None. The two import drafts (e2b on Etapa 2, e1a on Etapa 1) were deleted by id. Afterwards each etapa has only the published v2 and no drafts. Nothing was saved in the orçamento UI. Other loteamentos and TESTE leads were not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin: admin@luhimoveis.com.br / Admin@123. Etapa 1 id: 2d4975fc-84ef-4a11-b881-d081faa54c46. Etapa 2 id: bc4b4b80-385f-442d-a407-da8668656f0f. Parent id: 8b1ca920-c88d-4754-8f81-d201c2734f2b. Fixtures are in backend/tests/fixtures/vale_sol. Run the tests with REACT_APP_BACKEND_URL exported and the options -p no:xdist -o addopts=\"\". Testids: orc-loteamento-select, orc-lote-select, calc-coordenacao, plano-row-anual_180, calc-erros, espelho-lot-card-QQ-LL."
+}

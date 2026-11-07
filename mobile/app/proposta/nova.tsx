@@ -7,7 +7,7 @@ import { useAuth } from "@/src/auth";
 import { useClientes, useLeaves } from "@/src/hooks";
 import { brl } from "@/src/format";
 import { C } from "@/src/theme";
-import { Banner, Btn, Card, Input, Screen, Select, s } from "@/src/ui";
+import { Banner, Btn, Card, Input, Screen, Select, s, confirm } from "@/src/ui";
 import { CalcResult } from "@/src/components/CalcResult";
 import { toast } from "@/src/toast";
 
@@ -25,6 +25,7 @@ export default function NovaProposta() {
   useEffect(() => { api.get("/orcamentos").then(setOrcs).catch(() => {}); }, []);
   useEffect(() => {
     let alive = true;
+    setLots([]);
     if (f.loteamento_id) api.get("/lots", { loteamento_id: f.loteamento_id }).then((r) => alive && setLots(r.filter((x: any) => x.status === "disponivel" || x.reserva?.corretor_id === user?.id)));
     return () => { alive = false; };
   }, [f.loteamento_id, user?.id]);
@@ -32,9 +33,13 @@ export default function NovaProposta() {
   const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: {}, plano_id: val?.plano_id, observacoes: f.observacoes });
   const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
   useEffect(() => {
-    if (!ready) { setVal(null); return; }
-    api.post("/propostas/validar", body()).then(setVal).catch((e) => toast.error(errMsg(e)));
-  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id]); // eslint-disable-line
+    let alive = true;
+    setVal(null);
+    if (!ready) return undefined;
+    // Ignora validações que chegam depois de trocar o produto/lote.
+    api.post("/propostas/validar", body()).then((r) => alive && setVal(r)).catch((e) => alive && toast.error(errMsg(e)));
+    return () => { alive = false; };
+  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id]); // eslint-disable-line
   const emitir = async () => {
     setBusy(true);
     try {
@@ -55,7 +60,7 @@ export default function NovaProposta() {
           <Select label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: Number(v) })} allowEmpty={false} options={orc.cenarios.map((c: any, i: number) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testID="prop-cenario-select" />
         ) : (
           <>
-            <Select label="Loteamento" value={f.loteamento_id} onChange={(v) => setF({ ...f, loteamento_id: v, lote_id: "" })} options={options} testID="prop-loteamento-select" />
+            <Select label="Loteamento" value={f.loteamento_id} onChange={async (v) => { if (v !== f.loteamento_id && f.lote_id && !(await confirm("Trocar produto", "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?"))) return; setF((x) => ({ ...x, loteamento_id: v, lote_id: "" })); }} options={options} testID="prop-loteamento-select" />
             <Select label="Lote" value={f.lote_id} onChange={(v) => setF({ ...f, lote_id: v })} options={lots.map((x) => ({ value: x.id, label: `${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}` }))} testID="prop-lote-select" />
           </>
         )}

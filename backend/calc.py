@@ -1,6 +1,7 @@
 """Motor de cálculo por loteamento. Todos os parâmetros vêm de `regras` (editáveis)."""
 from decimal import Decimal, ROUND_HALF_UP
 import calendar
+import math
 from datetime import date, datetime
 from num2words import num2words
 
@@ -266,11 +267,17 @@ def calc_reserva_vale(lot, regras, p):
     pv = parse_date(p.get("primeiro_vencimento")) or hoje
     dia = dia_venc(regras, p, pv, hoje, err)
     saldo, planos = _planos_price(regras, p, final, entrada, pv, dia, mem, err, "baloes")
-    ideal = r2(entrada * float(regras.get("div_ideal_pct", 50)) / 100)
-    luh = r2(entrada - ideal)
+    inter = r2(final * float(regras.get("intermediacao_pct", 10)) / 100)
+    if entrada < inter - 0.005:
+        err.append(f"Entrada deve cobrir ao menos a intermediação ({brl(inter)}).")
+    ideal = math.floor(round(inter * float(regras.get("div_ideal_pct", 50)), 6)) / 100
+    luh = r2(inter - ideal)
+    prop = r2(entrada - inter)
     luh_c = r2(luh * float(regras.get("luh_corretor_pct", 60)) / 100)
     g = regras.get("gestora_nome", "IDEAL")
-    mem.append(f"Divisão da entrada (intermediação): {g} {pct(regras.get('div_ideal_pct', 50))} = {brl(ideal)}; LUH IMÓVEIS = {brl(luh)}")
+    pn = regras.get("proprietaria_nome") or "Proprietária"
+    mem.append(f"Divisão da entrada: intermediação imobiliária = {pct(regras.get('intermediacao_pct', 10))} × {brl(final)} = {brl(inter)} "
+               f"({g} {pct(regras.get('div_ideal_pct', 50))} = {brl(ideal)}; LUH IMÓVEIS = {brl(luh)}); {pn} = {brl(entrada)} − {brl(inter)} = {brl(max(prop, 0))}")
     partes = [
         {"nome": g, "valor": ideal, "extenso": extenso(ideal),
          "parcelas": parcelas(ideal, p.get("parc_ideal_qtd") or 1, pv, p.get("tipo_pagamento_ideal") or "Boleto", int(p.get("parc_ideal_periodo") or 1), dia=dia)},
@@ -278,6 +285,9 @@ def calc_reserva_vale(lot, regras, p):
          "parcelas": parcelas(luh, p.get("parc_luh_qtd") or 1, pv, p.get("tipo_pagamento_luh") or "Pix", int(p.get("parc_luh_periodo") or 1), dia=dia),
          "divisao": {"corretor": luh_c, "gerente": r2(luh - luh_c)}},
     ]
+    if prop > 0.005:
+        partes.append({"nome": pn, "valor": prop, "extenso": extenso(prop), "loteadora": True,
+                       "parcelas": parcelas(prop, 1, pv, p.get("tipo_pagamento_ideal") or "Boleto", dia=dia)})
     return _result(valor_base=r2(valor), valor_final=final, desconto_total=r2(valor - final), desconto_negociado=dneg,
                    desconto_negociado_pct=(dneg / valor * 100 if valor else 0), entrada={"total": entrada, "pct": entrada / final * 100 if final else 0, "partes": partes},
                    saldo=saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras))
@@ -292,11 +302,39 @@ def calc_simples(lot, regras, p):
     pv = parse_date(p.get("primeiro_vencimento")) or hoje
     dia = dia_venc(regras, p, pv, hoje, err)
     saldo, planos = _planos_price(regras, p, final, entrada, pv, dia, mem, err)
+    planos += _planos_anuais_fixos(lot, regras, saldo, entrada, pv, dia, mem, len(mem), alert)
     nome = regras.get("loteadora_sigla") or "Entrada"
     partes = [{"nome": nome, "valor": entrada, "extenso": extenso(entrada), "parcelas": parcelas(entrada, 1, pv, "Boleto", dia=dia)}]
+    cp = float(regras.get("coordenacao_pct") or 0)
+    coord = {"pct": cp, "valor": r2(final * cp / 100)} if cp else None
+    if coord:
+        mem.append(f"Coordenação {pct(cp)} × {brl(final)} = {brl(coord['valor'])} (cobrada à parte; não reduz o saldo a parcelar)")
     return _result(valor_base=r2(valor), valor_final=final, desconto_total=r2(valor - final), desconto_negociado=dneg,
                    desconto_negociado_pct=(dneg / valor * 100 if valor else 0), entrada={"total": entrada, "pct": entrada / final * 100 if final else 0, "partes": partes},
-                   saldo=saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras))
+                   saldo=saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras), coordenacao=coord)
+
+
+def _planos_anuais_fixos(lot, regras, fin, entrada, pv, dia, mem, passo, alert):
+    """Planos com 1 parcela anual fixa por ano (13ª parcela); valor da anual vem da tabela do lote."""
+    out, imp = [], lot.get("planos_impressos") or {}
+    i = float(regras.get("taxa_mensal_pct") or 0) / 100
+    for n in regras.get("planos_anuais") or []:
+        n, q = int(n), int(n) // 12
+        av = float(imp.get(f"anual_{n}_b") or 0)
+        if not av:
+            continue
+        resto = r2(fin - av * q)
+        if resto <= 0:
+            alert.append(f"Plano {n}x + {q} anuais não disponível: o saldo ({brl(fin)}) não cobre as anuais da tabela ({q} × {brl(av)}).")
+            continue
+        pm = r2(price(resto, i, n))
+        out.append({"id": f"anual_{n}", "nome": f"{n} mensais + {q} anuais", "taxa_mensal": i * 100,
+                    "series": [{"descricao": "Mensais", "qtd": n, "valor": pm, "inicio": fmt_d(vm(pv, 1, dia)), "periodicidade": "mensal"},
+                               {"descricao": "Anuais (13ª parcela)", "qtd": q, "valor": av, "inicio": fmt_d(vm(pv, 12, dia)), "periodicidade": "anual"}],
+                    "total": r2(pm * n + av * q + entrada), "projecao": _projecao(regras, pm, n)})
+        mem.append(f"{passo + 1}. Plano {n}x + {q} anuais: anuais da tabela {q} × {brl(av)} = {brl(av * q)}; mensal = ({brl(fin)} − {brl(av * q)}) ÷ {n} = {brl(pm)}" + (f" (Price {pct(i * 100)} a.m.)" if i else " (taxa 0%)"))
+        passo += 1
+    return out
 
 
 # ---------------- UNIQUE (URBA) ----------------
@@ -590,11 +628,66 @@ def composicao(res, regras, plano_id=None, loteadora=None):
     return out
 
 
+def _forma(parcelas_, hoje_s):
+    if not parcelas_:
+        return []
+    ato = [x for x in parcelas_ if x["vencimento"] == hoje_s]
+    resto = [x for x in parcelas_ if x["vencimento"] != hoje_s]
+    out = []
+    if ato:
+        out.append(f"{brl(sum(x['valor'] for x in ato))} à vista no ato")
+    for g in _grp(resto):
+        out.append(f"{g['qtd']} × {brl(g['valor'])}" + (f" a partir de {g['vencimento']}" if g.get("vencimento") else ""))
+    return out
+
+
+def quadro_entrada(motor, res, regras, hoje_s=None):
+    """Quadro da entrada em 3 linhas: total, loteadora e imobiliária (loteadora absorve o centavo)."""
+    hoje_s = hoje_s or fmt_d(date.today())
+    partes = res.get("entrada", {}).get("partes", [])
+    total = r2(res.get("entrada", {}).get("total") or 0)
+    if motor == "unique":  # entrada total = Urba (ato + parcelas da entrada) + comissão; Plano Fácil fica no plano
+        total = r2(sum(x["valor"] for x in partes))
+    gest = regras.get("gestora_nome")
+    imob_p, lot_p, aviso = [], [], None
+    if motor == "padrao":
+        ip = str(regras.get("entrada_imobiliaria_pct") or "").replace(",", ".").strip()
+        try:
+            ip = float(ip) if ip else None
+        except ValueError:
+            ip = None
+        if ip is None:
+            aviso = "Divisão da entrada não configurada"
+        else:
+            iv = r2((res.get("valor_final") or 0) * ip / 100)
+            imob_p = [{"nome": "Intermediação imobiliária", "valor": iv, "parcelas": []}]
+    elif motor == "casas_vale":
+        imob_p = [x for x in partes if x["nome"] == "LUH IMÓVEIS"]
+        lot_p = [x for x in partes if x not in imob_p]
+    else:
+        for x in partes:
+            eh_imob = not x.get("loteadora") and (any(k in x["nome"] for k in IMOB_PARTES) or (motor == "reserva_vale" and gest and x["nome"] == gest))
+            (imob_p if eh_imob else lot_p).append(x)
+    imob = r2(sum(x["valor"] for x in imob_p))
+    lote = r2(total - imob)
+    nome_l = res.get("loteadora_nome") or regras.get("loteadora_sigla") or regras.get("proprietaria_nome") or ("Proprietária" if motor == "reserva_vale" else "")
+    q = {"total": {"rotulo": "Entrada total (loteadora + imobiliária)", "valor": total, "forma": _forma([p for x in partes for p in x["parcelas"]], hoje_s)},
+         "loteadora": {"rotulo": f"Entrada da loteadora ({nome_l})" if nome_l else "Entrada da loteadora", "valor": lote if not aviso else None,
+                       "forma": _forma([p for x in lot_p for p in x["parcelas"]], hoje_s), "partes": [{"nome": x["nome"], "valor": x["valor"]} for x in lot_p]},
+         "imobiliaria": {"rotulo": "Entrada da imobiliária", "valor": imob if not aviso else None,
+                         "forma": _forma([p for x in imob_p for p in x["parcelas"]], hoje_s),
+                         "partes": [{"nome": x["nome"], "valor": x["valor"]} for x in imob_p] if len(imob_p) > 1 else [],
+                         "divisao_interna": next((x["divisao"] for x in imob_p if x.get("divisao")), None)},
+         "aviso": aviso}
+    return q
+
+
 def calcular(motor, lot, regras, p):
     fn = ENGINES.get(motor)
     if not fn:
         return _result(erros=["Regras de cálculo deste loteamento ainda não foram configuradas."])
     res = fn(lot, regras, p or {})
+    res["entrada"]["quadro"] = quadro_entrada(motor, res, regras, fmt_d(parse_date((p or {}).get("data_base")) or date.today()))
     res["composicoes"] = {pl["id"]: composicao(res, regras, pl["id"], lot.get("_loteadora")) for pl in res["planos"]}
     lim = float(regras.get("limite_desconto_corretor_pct", 0) or 0)
     res["desconto_acima_limite"] = bool(res.get("desconto_negociado_pct", 0) > lim + 1e-9)
@@ -613,7 +706,7 @@ DEFAULT_RULES = {
     "reserva_vale": {
         "dias_vencimento": [], "gestora_nome": "IDEAL", "taxa_mensal_pct": 0.5, "taxa_anual_pct": 6.16778, "anual_pct": 28, "anual_base": "saldo_apos_entrada",
         "entrada_padrao_pct": 10, "entrada_min_pct": 10, "planos_sem_juros": [12], "planos": [24, 36, 48, 60, 84, 120, 180, 240], "prazo_max": 240,
-        "anual_mensal_qtd": 220, "anual_qtd": 20, "div_ideal_pct": 50, "luh_corretor_pct": 60, "desconto_prevenda_pct": 0, "desconto_campanha_pct": 0,
+        "anual_mensal_qtd": 220, "anual_qtd": 20, "intermediacao_pct": 10, "div_ideal_pct": 50, "luh_corretor_pct": 60, "desconto_prevenda_pct": 0, "desconto_campanha_pct": 0,
         "indice": "IPCA", "periodicidade_correcao": "anual", "projecao_indice_pct": 4.5},
     "unique": {
         "dias_vencimento": [6, 9, 15, 25], "entrada_urba_pct": 3, "comissao_pct": 5, "comissao_base": "valor_com_desconto", "entrada_min_pct": 8, "ato_min_pct": 1,
@@ -626,7 +719,7 @@ DEFAULT_RULES = {
         "indice": "IPCA", "periodicidade_correcao": "mensal", "ipca_estimado_am_pct": 0.3634623},
     "padrao": {
         "dias_vencimento": [], "taxa_mensal_pct": 0, "entrada_padrao_pct": 5, "entrada_min_pct": 5, "planos": [300], "prazo_max": 300,
-        "indice": "", "periodicidade_correcao": "", "divisao_entrada": ""},
+        "indice": "", "periodicidade_correcao": "", "divisao_entrada": "", "entrada_imobiliaria_pct": ""},
     "casas_vale": {
         "dias_vencimento": [],
         "gestora_nome": "IDEAL", "lote_base_m2": 200, "valor_m2_adicional": 600, "gestao_pct": 5, "intermediacao_pct": 5,

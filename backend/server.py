@@ -19,6 +19,7 @@ import routes_imoveis
 import routes_leads
 import routes_sdr
 import routes_crm
+import routes_escala
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 
@@ -31,7 +32,7 @@ async def root():
     return {"app": "Central de Vendas", "ok": True}
 
 
-for m in (routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm):
+for m in (routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala):
     api.include_router(m.router)
 app.include_router(api)
 

@@ -22,16 +22,26 @@ const LABELS: Record<string, string> = {
   modelos: "Modelos de casa", dias_vencimento: "Dias de vencimento permitidos (vazio = livre, 01 a 31)", condicoes: "Condições (sinal, entrada e entrada mínima em %)", lote_base_m2: "Lote base (m²)", valor_m2_adicional: "Valor por m² adicional (R$)", gestao_pct: "Gestão de vendas (% do sinal)",
   sinal_parcelas_max: "Sinal em até (x)", entrada_chaves_pct: "Chaves/intermediária (% do valor)", parc_entrada_qtd: "Parcelas da entrada", chaves_qtd: "Parcelas de chaves (padrão)", mensais_qtd: "Mensais (sem desconto)",
   mensais_qtd_desconto: "Mensais (com desconto)", desconto_vagas: "Casas com desconto promocional", previsao_chaves: "Previsão das chaves (aaaa-mm-dd)", taxa_anuais_aa_pct: "Taxa de desconto das anuais (% a.a.)",
+  planos_anuais: "Planos com 1 anual por ano (mensais; valor da anual vem da tabela do lote)", coordenacao_pct: "Coordenação (% do valor, cobrada à parte)",
+  previsao_entrega: "Prazo de entrega",
   taxa_anual_pct: "Taxa de juros anual (% a.a.)", anual_pct: "% anual", anual_base: "Base do % anual", anual_qtd: "Qtd. máx. de anuais", anual_mensal_qtd: "Qtd. máx. de mensais (plano com anuais)",
   planos: "Prazos do plano direto (meses)", entrada_urba_pct: "% entrada da Urba (sobre o valor sem desconto)", comissao_base: "Base da comissão",
   pf_parcelas_financiamento: "Plano Fácil — prazo do financiamento (meses)", capitalizacao: "Tipo de capitalização", inter_periodicidades: "Intermediárias — periodicidades",
   inter_max_qtd_longo: "Intermediárias — qtd. máx. (prazo ≥ corte)", inter_max_qtd_curto: "Intermediárias — qtd. máx. (prazo < corte)", inter_prazo_corte: "Intermediárias — prazo de corte (meses)",
   ipca_estimado_am_pct: "IPCA estimado para projeção (% a.m.)", divisao_entrada: "Divisão da entrada",
+  entrada_imobiliaria_pct: "Entrada da imobiliária (% do valor apurado; vazio = divisão não configurada)",
   inter_max_pct: "Intermediárias — total máx. (% valor)", inter_max_mult: "Intermediária — máx. × parcela", idade_max: "Idade máxima ao fim (anos)",
 };
 export const MOTORES = [{ value: "botanico", label: "Botânico (GRUPOCAP)" }, { value: "reserva_vale", label: "Reserva do Vale" }, { value: "unique", label: "Unique (URBA)" }, { value: "casas_vale", label: "Casas do Vale (casas)" }, { value: "padrao", label: "Sem regras (a definir)" }];
 const BASES = [{ value: "valor_apurado", label: "VALOR APURADO" }, { value: "saldo_apos_entrada", label: "SALDO APÓS A ENTRADA" }];
 const numStr = (v: string) => (v === "" ? 0 : Number(v.replace(",", ".")));
+
+// Número: guarda o texto digitado para aceitar vírgula/ponto decimal (ex.: "4,5").
+function NumInput({ label, edit, v, k, onChange }: any) {
+  const [t, setT] = useState(String(v).replace(".", ","));
+  useEffect(() => { if (numStr(t) !== v) setT(String(v).replace(".", ",")); }, [v]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <Input label={label} editable={edit} value={t} keyboardType="decimal-pad" testID={`rule-${k}`} onChange={(x) => { setT(x); onChange(numStr(x)); }} />;
+}
 
 // Lista de números (ex.: dias de vencimento "5, 10, 18, 24"); guarda o texto para permitir digitar a vírgula.
 function ArrInput({ label, edit, v, k, onChange }: any) {
@@ -84,7 +94,9 @@ export function RuleEditor({ regras, onChange, edit }: { regras: any; onChange: 
         );
         if (Array.isArray(v) && typeof v[0] === "string") return <StrArrInput key={k} label={label} edit={edit} v={v} k={k} onChange={(x: string[]) => set(k, x)} />;
         if (Array.isArray(v)) return <ArrInput key={k} label={label} edit={edit} v={v} k={k} onChange={(x: number[]) => set(k, x)} />;
-        if (typeof v === "number") return <Input key={k} label={label} editable={edit} keyboardType="numeric" value={String(v)} testID={`rule-${k}`} onChange={(x) => set(k, numStr(x))} />;
+        if (typeof v === "number") return <NumInput key={k} label={label} edit={edit} v={v} k={k} onChange={(x: number) => set(k, x)} />;
+        // Percentual opcional guardado como texto ("2,5" ou vazio = não configurado); o backend valida.
+        if (k === "entrada_imobiliaria_pct") return <Input key={k} label={label} editable={edit} value={v == null ? "" : String(v)} placeholder="vazio = não configurado" keyboardType="decimal-pad" testID={`rule-${k}`} onChange={(x) => set(k, x.replace(/[^\d.,]/g, ""))} />;
         return <Input key={k} label={label} editable={edit} value={v ?? ""} testID={`rule-${k}`} onChange={(x) => set(k, x)} />;
       })}
     </View>

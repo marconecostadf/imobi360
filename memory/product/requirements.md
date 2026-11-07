@@ -634,3 +634,112 @@ G. VALIDAÇÃO OBRIGATÓRIA
 FINALIZAÇÃO
 - Inclua as alterações e todos os parâmetros nos perfis de acesso (ADMINISTRADOR edita as taxas e percentuais de cada loteamento; demais perfis apenas usam no orçamento e na proposta) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos, simulações e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados. Manter os 8 leads "TESTE –" de demonstração.
+
+## Rodada: tabelas do Vale do Sol
+- Pedido do usuário: "Tabela do Vale do Sol: Importe a tabela do Vale do Sol para orçar os lotes com as regras novas; servem também como disponibilidade"
+- Arquivos (outubro/2026):
+  - OUTUBRO VALE DO SOL - ETAPA 1.pdf: https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/71cd5fb480a48991_OUTUBRO%20VALE%20DO%20SOL%20-%20ETAPA%201.pdf
+  - OUTUBRO VALE DO SOL - ETAPA 1 COM ANUAL.pdf: https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/ba830d788d7001f3_OUTUBRO%20VALE%20DO%20SOL%20-%20ETAPA%201%20COM%20ANUAL.pdf
+  - ETAPA 2 - QD 05, 06, 08, 09, 16 E 17 (JUROS 6%A.A + IPCA a cada 12 MESES) - PRAZO DE ENTREGA 24 MESES - OUTUBRO 2026.pdf: https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/726ec2c71b93388c_ETAPA%202%20-%20QD%2005%2C%2006%2C%2008%2C%2009%2C%2016%20E%2017%20%20%20%28JUROS%206%25A.A%20%2B%20IPCA%20a%20cada%2012%20MESES%29%20-%20PRAZO%20DE%20ENTREGA%2024%20MESES%20-%202%20ANOS%20OUTUBRO%202026.pdf
+  - ETAPA 2 ... OUTUBRO.pdf: https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/5ddde04029957e69_ETAPA%202%20-%20QD%2005%2C%2006%2C%2008%2C%2009%2C%2016%20E%2017%20%20%20%28JUROS%206%25A.A%20%2B%20IPCA%20a%20cada%2012%20MESES%29%20-%20PRAZO%20DE%20ENTREGA%2024%20MESES%20-%202%20ANOS%20OUTUBRO.pdf
+- Observação do E1: os nomes indicam Etapa 1 (com e sem anual) e Etapa 2 (quadras 05, 06, 08, 09, 16 e 17; juros 6% a.a. + IPCA a cada 12 meses; entrega em 24 meses), possivelmente com regras diferentes das já configuradas (0% a.m., 5%, 300x). Se a tabela mostrar regras diferentes, cadastrar as etapas como subdivisões com regras próprias lidas das tabelas (parametrizáveis), sem alterar os outros loteamentos, e reportar ao usuário o que foi deduzido. Comparar planos impressos × motor e reportar divergências.
+
+## Rodada: escala de plantões, ordem alfabética e nova tabela Botânico (pedido do usuário, verbatim)
+Regra permanente: web E app de celular.
+- Nova tabela do Botânico enviada pelo usuário ("arquivo com os valores do botanico e com desconto de tabela"): https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/849d6adecab81c6d_2026.11%20-%20Tabela%20Bot%C3%A2nico%208%25%20-%20BlackFriday.pdf — importar como nova versão (pré-visualização, comparar com o motor, reportar divergências e como o desconto de tabela aparece; não aplicar desconto duas vezes com a campanha Black Friday).
+- Pendente de confirmação do usuário: lotes do Vale do Sol destacados em vermelho/laranja nos PDFs (E2 QD05 L3 e L4, QD08 L3; E1 QD18 L01 e L38) — continuam disponíveis até o usuário confirmar.
+
+ESCALA DE PLANTÕES DOS CORRETORES
+1. LOCAIS DE PLANTÃO (cadastro)
+- Os locais de plantão são os EMPREENDIMENTOS cadastrados no sistema: loteamentos (Botânico, Unique, Reserva do Vale, Vale do Sol) e condomínios/edifícios (ex.: GARDEN – condomínio de apartamentos de alto padrão), além de locais avulsos (stand, escritório), se necessário.
+- Cadastrar o GARDEN como empreendimento do tipo "Condomínio de apartamentos – alto padrão", para que ele apareça como local de plantão, como produto na roleta, nos leads e no produto dos corretores (Todos/Focado).
+- Para cada local: dias da semana em que há plantão, PERÍODOS do dia (um ou dois períodos, ex.: Manhã 08h–13h e Tarde 13h–18h, com horários editáveis) e quantidade de corretores por período (vagas). Lista editável pelo ADMINISTRADOR/GERENTE.
+2. MONTAGEM DA ESCALA (GERENTE e ADMINISTRADOR)
+- Escolher o PERÍODO a montar (data inicial e final, ex.: semana, quinzena ou mês).
+- Escolher UM ou MAIS locais de plantão.
+- Escolher os corretores participantes: TODOS ou corretores específicos (por local; o sistema mostra o produto de cada corretor, Todos ou Focado, e critica corretor Focado em local que ele não atende, permitindo confirmar a exceção).
+- MODO DE DISTRIBUIÇÃO: IGUALITÁRIO: o sistema distribui os plantões de forma equilibrada entre os participantes. PERSONALIZADO: permite dar MAIS (ou menos) plantões a um corretor específico, informando a quantidade ou o peso dele no período.
+- REGRAS DE PARTICIPAÇÃO POR CORRETOR (opcionais, várias regras por corretor):
+  - Plantão FIXO: dia da semana + local + período (ex.: Dionélia, toda terça no Botânico).
+  - Plantão ADICIONAL LIVRE: quantidade de plantões extras em qualquer outro dia/local (ex.: + 1 plantão por semana em qualquer outro dia).
+  - Plantão RECORRENTE: dia da semana + local + frequência (semanal, a cada 15 dias, mensal) (ex.: Garden na sexta, a cada 15 dias).
+  - Restrição de PERÍODO: só manhã, só tarde ou ambos (quando o local tiver dois períodos).
+  - INDISPONIBILIDADE: dias/períodos em que o corretor não pode (folga, férias, compromisso).
+  - Limite máximo de plantões no período e por semana.
+- Botão "Gerar escala": o sistema monta a escala automaticamente respeitando primeiro os plantões fixos e recorrentes, depois as restrições e indisponibilidades, e por fim distribui as vagas restantes conforme o modo (igualitário ou personalizado). Vagas que não puderam ser preenchidas ficam destacadas.
+- Após gerar, o GERENTE pode ajustar manualmente (arrastar o corretor para outro dia/período ou trocar nomes) antes de PUBLICAR.
+- Ao publicar, cada corretor recebe notificação no app e por push: "Sua escala de {período} foi publicada".
+- Salvar modelos de regras para reutilizar nos próximos períodos.
+3. VISUALIZAÇÃO
+- MINHA ESCALA (corretor): mostra os seus plantões em caixinhas (cards por dia, com local, período e horário) ou em lista, à escolha do usuário; destaque para o próximo plantão.
+- ESCALA GERAL: grade por dia × local × período com os nomes dos corretores, filtro por local, corretor e período; visualização semanal e mensal. Todos os corretores podem ver a escala geral (para saber com quem trocar); só o GERENTE e o ADMINISTRADOR editam.
+- Exportar/compartilhar a escala geral em PDF e imagem (para enviar no grupo).
+4. TROCA E CESSÃO DE PLANTÕES
+- O corretor pode, em um plantão seu: TROCAR com um colega (escolhe o colega e o plantão dele que deseja receber em troca; o colega recebe notificação e aceita ou recusa); CEDER a um colega (o colega recebe notificação e aceita ou recusa); ou oferecer o plantão a todos os elegíveis (o primeiro que aceitar fica com ele).
+- O sistema só permite troca/cessão com corretores elegíveis para aquele local e período (produto e restrições).
+- Toda troca ou cessão concluída é NOTIFICADA à CADEIA ACIMA (supervisor e gerente, conforme a estrutura da equipe ativa), no painel e por push, informando quem trocou/cedeu, com quem, local, data e período.
+- Parâmetro: trocas/cessões apenas notificam a cadeia acima (padrão) ou exigem aprovação do gerente antes de valer.
+- Histórico de trocas e cessões por corretor.
+5. LEMBRETE E AUSÊNCIA
+- No DIA ANTERIOR ao plantão, o corretor recebe notificação no app e por push (horário parametrizável, padrão 18h): "Amanhã você está de plantão no {local}, período {período} ({horário})".
+- Botão "Não poderei comparecer" em cada plantão: o corretor informa o motivo; a CADEIA ACIMA é notificada no painel e por push; o plantão fica como VAGO (destacado em vermelho na escala geral).
+- Ao ficar vago, o sistema pode oferecer a vaga aos colegas elegíveis (parametrizável) e o gerente pode designar um substituto.
+- Registrar a ausência no histórico do corretor (com aviso antecipado ou não, conforme o horário em que avisou).
+6. SOLICITAÇÃO DE ALTERAÇÃO NA ESCALA PELO CORRETOR
+- Botão "Solicitar alteração" na Minha Escala e em cada plantão, disponível antes e depois da publicação da escala.
+- Tipos de solicitação: Mudar o dia e/ou o período de um plantão (indicando a preferência); Mudar o local de um plantão; Folga/indisponibilidade em uma data ou período; Plantão extra (pedir mais plantões em um dia, local ou período); Alterar uma regra fixa ou recorrente para os próximos períodos; Outro (texto livre).
+- O corretor informa o motivo/observação; a solicitação vai para a CADEIA ACIMA (supervisor e/ou gerente, conforme a estrutura ativa), com notificação no painel e por push.
+- O GERENTE (ou ADMINISTRADOR) analisa e decide: ATENDIDA (o sistema aplica a alteração na escala, mostrando antes quem é afetado) ou NÃO ATENDIDA (com justificativa obrigatória). Também pode atender parcialmente, ajustando a sugestão.
+- O corretor recebe notificação no app e por push com a decisão e a justificativa; os colegas afetados por uma alteração atendida também são notificados.
+- Status da solicitação: Pendente, Atendida, Atendida parcialmente, Não atendida, Cancelada (o corretor pode cancelar enquanto estiver pendente).
+- Tela "Solicitações de escala" para o gerente, com filtro por status, corretor, local e período; solicitações pendentes aparecem destacadas no painel do gerente.
+- Histórico das solicitações por corretor.
+7. ALTERAÇÕES PELO GERENTE
+- O GERENTE (e o ADMINISTRADOR) pode alterar a escala a qualquer momento, conforme a necessidade: incluir, remover, mover ou substituir corretores.
+- Os corretores afetados por qualquer alteração recebem notificação no app e por push.
+- Toda alteração fica registrada (quem alterou, o que mudou e quando).
+8. PAINEL
+- Por corretor e por período: plantões escalados, realizados, trocados, cedidos, ausências, solicitações de alteração (atendidas e não atendidas) e vagas não preenchidas.
+9. CONSULTA DE LOTEAMENTOS – ORDEM ALFABÉTICA
+- Na tela de consulta de loteamentos/empreendimentos, exibir a lista em ordem alfabética pelo nome (A → Z), ignorando maiúsculas/minúsculas e acentos.
+- Subdivisões (ex.: Mirante do Vale, Brisas do Vale e Vista do Vale, dentro do Reserva do Vale) também em ordem alfabética dentro do empreendimento.
+- Aplicar a mesma ordem alfabética em todas as listas de seleção de loteamento/empreendimento do sistema (orçamento, proposta, leads, roleta, escala, filtros e relatórios).
+- A ordenação dos lotes dentro de cada loteamento continua como está (quadra/conjunto e lote em ordem numérica).
+FINALIZAÇÃO
+- Inclua todas as telas e funções novas nos perfis de acesso (ADMINISTRADOR e GERENTE cadastram locais, montam, publicam e alteram escalas e decidem as solicitações de alteração; SUPERVISOR vê a escala e recebe as notificações e solicitações do seu grupo; CORRETOR vê a sua escala e a geral, troca, cede, avisa ausência e solicita alterações) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (locais, escalas, regras, trocas, cessões, ausências, solicitações de alteração e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.
+- Decisões do usuário: tabela Botânico repetida (rascunho v2) → "Descartar". Campanha Black Friday R$ 35.000 válida até 30/11/2026.
+
+## Correção (bug) – troca de produto no orçamento não carrega os dados (pedido do usuário, verbatim)
+Problema: na tela de orçamento, ao mudar o produto (loteamento/empreendimento/subdivisão), a tela não carrega os dados do novo produto e continua com as informações do anterior.
+Corrigir para que, ao trocar o produto, o sistema:
+- LIMPE todos os campos dependentes do produto anterior: lote selecionado, valor do lote, desconto, entrada (% e valor), entrada parcelada, Plano Fácil, plano/prazo, intermediárias/anuais, dias de vencimento, datas, quadro de entrada, composição dos pagamentos, quadro de parcelas e memória de cálculo.
+- CARREGUE do zero os dados do NOVO produto: lista de lotes/unidades disponíveis (espelho da tabela vigente), na ordem correta; parâmetros de cálculo das Configurações do novo produto (taxas, % de entrada padrão e mínimo, faixas de desconto, planos e prazos permitidos, % anual e base, regras de entrada parcelada/Plano Fácil, divisão da entrada); planos disponíveis do novo produto (ex.: Botânico 60/190/228 e anuais; Reserva do Vale 12x, prazos e anuais; Unique taxas por prazo e Plano Fácil; Vale do Sol até 300x); dias de vencimento permitidos; regra de cálculo própria do novo produto (não reaproveitar a regra do produto anterior).
+- Ao selecionar o lote do novo produto, recalcular tudo com os parâmetros dele.
+- Manter apenas os dados do cliente/lead, que não dependem do produto.
+- Se já houver valores preenchidos, exibir antes o aviso "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?".
+- Corrigir também o mesmo comportamento na troca de subdivisão (ex.: de Mirante do Vale para Vista do Vale), na troca de lote e no preenchimento da proposta.
+- Garantir que não haja dados em cache do produto anterior (recarregar do servidor ao trocar).
+Teste obrigatório: abrir um orçamento do Botânico com lote e plano preenchidos, trocar para o Unique, depois para o Reserva do Vale (Vista do Vale) e depois para o Vale do Sol, confirmando a cada troca que lotes, parâmetros, planos, dias de vencimento e cálculos são os do novo produto, e que nenhum valor do produto anterior permaneceu.
+
+## Próxima rodada: quadro de entrada com 3 linhas (pedido do usuário, verbatim)
+1. NOVO ORÇAMENTO – INCLUIR A ENTRADA DA LOTEADORA
+- A tela de novo orçamento já mostra os valores da entrada. Falta a informação da ENTRADA DA LOTEADORA.
+- O quadro de entrada deve ficar com estas três linhas, nesta ordem: ENTRADA TOTAL (LOTEADORA + IMOBILIÁRIA); ENTRADA DA LOTEADORA; ENTRADA DA IMOBILIÁRIA
+- Manter os valores que já estão na tela; apenas incluir a linha da entrada da loteadora e ajustar o rótulo da entrada total.
+- Os três valores são recalculados na hora sempre que mudarem o produto, o lote, o desconto, o % ou valor da entrada, a entrada parcelada ou o plano.
+- Quando a entrada for parcelada, mostrar abaixo de cada valor a forma de pagamento (à vista no ato e/ou nº de parcelas × valor).
+Composição por loteamento (usar os parâmetros já cadastrados em Configurações):
+- RESIDENCIAL BOTÂNICO: Entrada da imobiliária = intermediação (4,5% do valor apurado). Entrada da loteadora (GRUPOCAP) = entrada total − entrada da imobiliária. Entrada total = valor apurado × % de entrada escolhido (ou valor informado).
+- RESERVA DO VALE (Mirante, Brisas e Vista do Vale): Entrada da imobiliária = intermediação (10% do valor apurado), mostrando abaixo a divisão IDEAL (50%) e LUH IMÓVEIS (50%). Entrada da loteadora (proprietária) = entrada total − entrada da imobiliária (R$ 0,00 quando a entrada for de 10%; aparece valor só quando a entrada for maior que 10%). Entrada total = valor apurado × % de entrada escolhido (ou valor informado).
+- UNIQUE (URBA): Entrada da loteadora = entrada da Urba (% Urba sobre o valor sem desconto) + parcelas da entrada parcelada, quando houver. Entrada da imobiliária = comissão da imobiliária (5% sobre o valor com desconto). Entrada total = entrada da loteadora + entrada da imobiliária. O Plano Fácil NÃO entra no quadro de entrada (aparece no plano de pagamento).
+- VALE DO SOL: Entrada total = valor apurado × % de entrada escolhido. Entrada da loteadora e da imobiliária conforme a divisão cadastrada em Configurações; enquanto a divisão não estiver cadastrada, mostrar o total e o aviso "divisão da entrada não configurada".
+- A soma ENTRADA DA LOTEADORA + ENTRADA DA IMOBILIÁRIA deve ser sempre igual à ENTRADA TOTAL; se houver diferença de arredondamento, ajustar o centavo na entrada da loteadora.
+- Levar as três linhas para o preenchimento da proposta e para o PDF do orçamento (no PDF do cliente, sem a divisão interna de comissão entre corretor, gerente e imobiliária).
+Casos de teste:
+- Botânico: lote R$ 149.963,48; desconto R$ 35.000,00; entrada 8% → total R$ 9.197,08; loteadora R$ 4.023,72; imobiliária R$ 5.173,36.
+- Reserva do Vale: lote R$ 294.370,89; entrada 10% → total R$ 29.437,09; loteadora R$ 0,00; imobiliária R$ 29.437,09 (IDEAL R$ 14.718,54 / LUH R$ 14.718,55).
+- Unique: lote R$ 199.990,00; desconto 3%; entrada parcelada 3x → total R$ 16.699,18; loteadora R$ 6.999,66 (R$ 5.999,70 no ato + 3 × R$ 333,32); imobiliária R$ 9.699,52.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (todos os perfis com acesso ao orçamento veem as três linhas de entrada e usam a troca de produto corrigida) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.

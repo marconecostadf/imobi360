@@ -128,6 +128,7 @@ def sem_divisao(res, user):
                 it.pop("divisao", None)
     for pt in (res.get("entrada") or {}).get("partes", []):
         pt.pop("divisao", None)
+    ((res.get("entrada") or {}).get("quadro") or {}).get("imobiliaria", {}).pop("divisao_interna", None)
     return res
 
 
@@ -195,6 +196,16 @@ def _orc_pdf(o, company):
     for c in o["cenarios"]:
         r = c["resultado"]
         el.append(Paragraph(f"<b>{c['nome'] or 'Cenário'}</b> — Valor: {brl(r['valor_final'])} · Entrada: {brl(r['entrada']['total'])} · Saldo: {brl(r['saldo'])} · Correção: {r.get('indice', '')}", n))
+        q = r["entrada"].get("quadro")
+        if q:
+            rows = [["Quadro de entrada", "Valor", "Forma de pagamento"]]
+            for k in ("total", "loteadora", "imobiliaria"):
+                ln = q[k]
+                det = "; ".join(ln.get("forma") or []) + ("".join(f" · {x['nome']} {brl(x['valor'])}" for x in ln.get("partes") or []) if k == "imobiliaria" else "")
+                rows.append([ln["rotulo"].upper(), brl(ln["valor"]) if ln["valor"] is not None else "—", det[:200] or ("—" if ln["valor"] else "")])
+            if q.get("aviso"):
+                rows.append([q["aviso"], "", ""])
+            t = Table(rows, colWidths=[200, 80, 240]); t.setStyle(ts); el += [Spacer(1, 4), t]
         rows = [["Entrada — parte", "Valor", "Parcelas"]]
         for p in r["entrada"]["partes"]:
             rows.append([p["nome"], brl(p["valor"]), "; ".join(f"{x['n']}ª {brl(x['valor'])} {x['vencimento']} ({x['tipo']})" for x in p["parcelas"])[:180]])

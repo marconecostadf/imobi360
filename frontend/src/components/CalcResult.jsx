@@ -29,22 +29,40 @@ export const Composicao = ({ c, interno = true }) => (!c ? null : (
   </Card>
 ));
 
+export const QuadroEntrada = ({ q, interno }) => (!q ? null : (
+  <div className="mb-3 divide-y rounded-lg border" data-testid="quadro-entrada">
+    {[["total", "quadro-entrada-total"], ["loteadora", "quadro-entrada-loteadora"], ["imobiliaria", "quadro-entrada-imobiliaria"]].map(([k, tid]) => {
+      const ln = q[k];
+      return (
+        <div key={k} className={`px-3 py-2 ${k === "total" ? "bg-secondary/60" : ""}`} data-testid={tid}>
+          <div className="flex justify-between gap-2 text-sm"><b className="uppercase">{ln.rotulo}</b><span className="tabular font-bold" data-testid={`${tid}-valor`}>{ln.valor == null ? "—" : brl(ln.valor)}</span></div>
+          {ln.forma?.length > 0 && <p className="tabular text-xs text-muted-foreground">{ln.forma.join(" + ")}</p>}
+          {ln.partes?.length > 0 && <p className="tabular text-xs">{ln.partes.map((x) => `${x.nome} ${brl(x.valor)}`).join(" · ")}</p>}
+          {interno && ln.divisao_interna && <p className="text-[11px] text-emerald-800">Divisão interna: {Object.entries(ln.divisao_interna).map(([a, v]) => `${a} ${brl(v)}`).join(" · ")}</p>}
+        </div>
+      );
+    })}
+    {q.aviso && <p className="px-3 py-2 text-xs font-semibold text-amber-800" data-testid="quadro-entrada-aviso">{q.aviso}</p>}
+  </div>
+));
+
 export default function CalcResult({ r, plano, onPlano, compact }) {
   const { can } = useAuth();
   if (!r) return null;
   if (r.erros?.length) return <div className="h-fit space-y-1 self-start rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="calc-erros">{r.erros.map((e) => <p key={e} className="flex gap-2"><XCircle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>;
   const interno = can("comissao.ver");
   return (
-    <div className="space-y-4" data-testid="calc-result">
+    <div className="min-w-0 space-y-4" data-testid="calc-result">
       {r.erros?.length > 0 && <div className="space-y-1 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="calc-erros">{r.erros.map((e) => <p key={e} className="flex gap-2"><XCircle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>}
       {r.alertas?.length > 0 && <div className="space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="calc-alertas">{r.alertas.map((e) => <p key={e} className="flex gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[["Valor base", r.valor_base, "calc-valor-base"], ["Valor final", r.valor_final, "calc-valor-final"], ["Entrada / ato", r.entrada?.total, "calc-entrada-total"], ["Saldo / financiamento", r.saldo, "calc-saldo"]].map(([k, v, t]) => (
-          <div key={k} className="rounded-lg bg-secondary p-3"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">{k}</p><p className="tabular text-lg font-bold" data-testid={t}>{brl(v)}</p></div>
+        {[["Valor base", r.valor_base, "calc-valor-base"], ["Valor final", r.valor_final, "calc-valor-final"], ["Entrada / ato", r.entrada?.quadro && r.entrada.quadro.total.valor !== r.entrada.total ? r.entrada.quadro.total.valor : r.entrada?.total, "calc-entrada-total"], ["Saldo / financiamento", r.saldo, "calc-saldo"]].map(([k, v, t]) => (
+          <div key={k} className="min-w-0 rounded-lg bg-secondary p-3"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">{k}</p><p className="tabular break-words text-base font-bold sm:text-lg" data-testid={t}>{brl(v)}</p></div>
         ))}
       </div>
       <Card className="p-4">
         <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Entrada — composição e parcelas</h4>
+        <QuadroEntrada q={r.entrada?.quadro} interno={interno} />
         {r.entrada?.partes?.map((p) => (
           <div key={p.nome} className="border-b py-2 text-sm last:border-0" data-testid={`entrada-parte-${p.nome}`}>
             <div className="flex justify-between"><b>{p.nome}</b><span className="tabular font-semibold">{brl(p.valor)}</span></div>
@@ -53,6 +71,7 @@ export default function CalcResult({ r, plano, onPlano, compact }) {
             {interno && p.divisao && <p className="text-xs text-emerald-800">Divisão: {Object.entries(p.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</p>}
           </div>
         ))}
+        {r.coordenacao && <div className="flex justify-between py-2 text-sm" data-testid="calc-coordenacao"><span><b>Coordenação {String(r.coordenacao.pct).replace(".", ",")}%</b> <span className="text-xs text-muted-foreground">(cobrada à parte, não reduz o saldo)</span></span><span className="tabular font-semibold">{brl(r.coordenacao.valor)}</span></div>}
       </Card>
       <Card className="overflow-x-auto p-0">
         <table className="w-full text-sm">
@@ -75,7 +94,7 @@ export default function CalcResult({ r, plano, onPlano, compact }) {
       {!compact && (
         <details className="rounded-lg border p-3 text-sm" open data-testid="calc-memoria">
           <summary className="cursor-pointer font-semibold">Memória de cálculo · Correção: {r.indice}</summary>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 font-mono text-xs">{r.memoria?.map((m, i) => <li key={i}>{m}</li>)}</ol>
+          <ol className="mt-2 list-decimal space-y-1 break-words pl-5 font-mono text-xs">{r.memoria?.map((m, i) => <li key={i}>{m}</li>)}</ol>
           {r.cri?.length > 0 && <div className="mt-3 text-xs"><b>Operações CRI (informativo):</b>{r.cri.map((c, i) => <p key={i}>{c.descricao} — parcelamento máx. {c.parcelamento_max}, mín. {c.pct_min_escrituracao}% p/ escrituração</p>)}</div>}
         </details>
       )}

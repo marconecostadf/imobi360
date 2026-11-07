@@ -1,0 +1,161 @@
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Wand2, Send, Save, Trash2, Plus } from "lucide-react";
+import { api, errMsg, fmtDateTime } from "@/lib/api";
+import { addDays, br, DIAS, hoje, inicioSemana, range } from "@/lib/escala";
+import { Card, NativeSelect, TextField } from "@/components/Kit";
+import { Grade } from "@/components/escala/EscalaGeral";
+import { Button } from "@/components/ui/button";
+import { DateField } from "@/components/Inputs";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+const TIPOS = { fixo: "Plantão fixo", recorrente: "Plantão recorrente", adicional: "Adicional livre (por semana)", periodo: "Restrição de período", indisponivel: "Indisponibilidade", limite: "Limite máximo" };
+
+function Regra({ r, locais, onChange, onRemove, i }) {
+  const s = (k) => (v) => onChange({ ...r, [k]: v });
+  const lc = locais.find((x) => x.id === r.local_id);
+  const sel = (label, k, opts, w = "w-36") => <NativeSelect label={label} value={r[k] ?? ""} onChange={s(k)} options={opts} className={w} testid={`regra-${i}-${k}`} />;
+  return (
+    <div className="flex flex-wrap items-end gap-2 rounded-lg border p-2" data-testid={`regra-${i}`}>
+      <span className="pb-2 text-xs font-semibold">{TIPOS[r.tipo]}</span>
+      {["fixo", "recorrente"].includes(r.tipo) && <>
+        {sel("Dia", "dia_semana", DIAS.map((d, j) => ({ value: String(j), label: d })), "w-24")}
+        {sel("Local", "local_id", locais.map((x) => ({ value: x.id, label: x.nome })), "w-44")}
+        {lc && sel("Período", "periodo_id", lc.periodos.map((x) => ({ value: x.id, label: x.nome })), "w-28")}
+      </>}
+      {r.tipo === "recorrente" && <>{sel("Frequência", "frequencia", [{ value: "semanal", label: "Semanal" }, { value: "quinzenal", label: "A cada 15 dias" }, { value: "mensal", label: "Mensal" }])}
+        <DateField label="A partir de" value={r.data_ref} onChange={s("data_ref")} className="w-40" testid={`regra-${i}-ref`} /></>}
+      {r.tipo === "adicional" && <TextField label="Plantões extras/semana" type="number" value={r.qtd} onChange={(v) => s("qtd")(Number(v))} className="w-32" testid={`regra-${i}-qtd`} />}
+      {r.tipo === "periodo" && sel("Só", "periodo", [{ value: "manha", label: "Manhã" }, { value: "tarde", label: "Tarde" }])}
+      {r.tipo === "indisponivel" && <><DateField label="De" value={r.data_inicio} onChange={s("data_inicio")} className="w-40" testid={`regra-${i}-de`} />
+        <DateField label="Até" value={r.data_fim} onChange={s("data_fim")} className="w-40" testid={`regra-${i}-ate`} /></>}
+      {r.tipo === "limite" && <><TextField label="Máx. no período" type="number" value={r.max_periodo} onChange={(v) => s("max_periodo")(v ? Number(v) : "")} className="w-28" testid={`regra-${i}-maxp`} />
+        <TextField label="Máx. por semana" type="number" value={r.max_semana} onChange={(v) => s("max_semana")(v ? Number(v) : "")} className="w-28" testid={`regra-${i}-maxs`} /></>}
+      <Button size="icon" variant="ghost" onClick={onRemove} data-testid={`regra-${i}-rem`}><Trash2 className="h-4 w-4" /></Button>
+    </div>
+  );
+}
+
+function Participante({ c, cfg, setCfg, locais }) {
+  const on = cfg.participantes.includes(c.id);
+  const focoFora = c.produto?.modo === "focado" ? locais.filter((l) => cfg.local_ids.includes(l.id) && l.empreendimento_id && !(c.produto.itens || []).includes(l.empreendimento_id)) : [];
+  const regras = cfg.regras.map((r, i) => [r, i]).filter(([r]) => r.corretor_id === c.id);
+  const set = (k, v) => setCfg((x) => ({ ...x, [k]: v }));
+  const exc = (lid) => `${c.id}|${lid}`;
+  return (
+    <div className="rounded-lg border p-3" data-testid={`part-${c.id}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Checkbox checked={on} onCheckedChange={(v) => set("participantes", v ? [...cfg.participantes, c.id] : cfg.participantes.filter((x) => x !== c.id))} data-testid={`part-check-${c.id}`} />
+        <b className="text-sm">{c.name}</b><span className="text-xs text-muted-foreground">{c.produto?.modo === "focado" ? "Focado" : "Todos"}</span>
+        {on && cfg.modo === "personalizado" && <>
+          <span className="text-xs">peso</span><Input className="h-7 w-16" type="number" value={cfg.pesos[c.id] ?? 1} onChange={(e) => set("pesos", { ...cfg.pesos, [c.id]: Number(e.target.value) })} data-testid={`part-peso-${c.id}`} />
+          <span className="text-xs">ou qtd.</span><Input className="h-7 w-16" type="number" value={cfg.quantidades[c.id] ?? ""} onChange={(e) => set("quantidades", { ...cfg.quantidades, [c.id]: e.target.value === "" ? "" : Number(e.target.value) })} data-testid={`part-qtd-${c.id}`} /></>}
+        {on && <select className="ml-auto h-7 rounded-md border text-xs" value="" onChange={(e) => e.target.value && set("regras", [...cfg.regras, { corretor_id: c.id, tipo: e.target.value, frequencia: "semanal" }])} data-testid={`part-addregra-${c.id}`}>
+          <option value="">+ regra…</option>{Object.entries(TIPOS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
+      </div>
+      {on && focoFora.map((l) => (
+        <label key={l.id} className="mt-2 flex items-center gap-2 text-xs text-amber-800" data-testid={`part-focado-${c.id}-${l.id}`}>
+          <Checkbox checked={cfg.excecoes.includes(exc(l.id))} onCheckedChange={(v) => set("excecoes", v ? [...cfg.excecoes, exc(l.id)] : cfg.excecoes.filter((x) => x !== exc(l.id)))} />
+          Focado: não atende {l.nome}. Marque para confirmar a exceção e permitir plantão lá.
+        </label>
+      ))}
+      {on && regras.length > 0 && <div className="mt-2 space-y-2">{regras.map(([r, i]) => <Regra key={i} i={i} r={r} locais={locais.filter((l) => cfg.local_ids.includes(l.id))}
+        onChange={(nr) => set("regras", cfg.regras.map((x, j) => (j === i ? nr : x)))} onRemove={() => set("regras", cfg.regras.filter((_, j) => j !== i))} />)}</div>}
+    </div>
+  );
+}
+
+function AjustePlantao({ p, cors, onClose, onDone }) {
+  const [uid, setUid] = useState(p.corretor_id || "");
+  const salvar = async () => { try { await api.put(`/plantoes/${p.id}`, { corretor_id: uid || null }); onDone(); } catch (e) { toast.error(errMsg(e)); } };
+  const excluir = async () => { await api.delete(`/plantoes/${p.id}`); onDone(); };
+  return (
+    <Dialog open onOpenChange={onClose}><DialogContent data-testid="ajuste-dialog">
+      <DialogHeader><DialogTitle>{p.local_nome} · {br(p.data)} · {p.periodo_nome}</DialogTitle></DialogHeader>
+      <NativeSelect label="Corretor" value={uid} onChange={setUid} options={cors.map((c) => ({ value: c.id, label: c.name }))} placeholder="(vago)" testid="ajuste-corretor" />
+      <div className="flex gap-2"><Button onClick={salvar} data-testid="ajuste-salvar">Salvar</Button><Button variant="outline" onClick={excluir} data-testid="ajuste-excluir">Excluir vaga</Button></div>
+    </DialogContent></Dialog>
+  );
+}
+
+const CFG0 = () => ({ nome: "", inicio: inicioSemana(addDays(hoje(), 7)), fim: addDays(inicioSemana(addDays(hoje(), 7)), 6), local_ids: [], participantes: [], modo: "igualitario", pesos: {}, quantidades: {}, regras: [], excecoes: [] });
+
+export default function Montar() {
+  const [locais, setLocais] = useState([]);
+  const [cors, setCors] = useState([]);
+  const [cfg, setCfg] = useState(CFG0());
+  const [esc, setEsc] = useState(null);
+  const [lista, setLista] = useState([]);
+  const [modelos, setModelos] = useState([]);
+  const [aj, setAj] = useState(null);
+  const [extra, setExtra] = useState({ data: "", local_id: "", periodo_id: "" });
+  const loadAux = () => { api.get("/escalas").then((r) => setLista(r.data)); api.get("/escala/modelos").then((r) => setModelos(r.data)); };
+  useEffect(() => { api.get("/plantao-locais").then((r) => setLocais(r.data.filter((x) => x.ativo))); api.get("/escala/corretores").then((r) => setCors(r.data)); loadAux(); }, []);
+  const s = (k) => (v) => setCfg((x) => ({ ...x, [k]: v }));
+  const abrir = async (id) => { const e = (await api.get(`/escalas/${id}`)).data; setEsc(e); setCfg({ ...CFG0(), ...e, escala_id: e.id }); };
+  const recarregar = async () => { if (esc) setEsc((await api.get(`/escalas/${esc.id}`)).data); };
+  const gerar = async () => {
+    try { const e = (await api.post("/escalas/gerar", { ...cfg, participantes: cfg.participantes.length ? cfg.participantes : [], escala_id: esc?.status === "rascunho" ? esc.id : null })).data; setEsc(e); setCfg((x) => ({ ...x, escala_id: e.id })); loadAux(); toast.success(`Escala gerada: ${e.plantoes.length} vagas, ${e.vagas_abertas} sem corretor`); } catch (e) { toast.error(errMsg(e)); }
+  };
+  const publicar = async () => { try { await api.post(`/escalas/${esc.id}/publicar`); toast.success("Escala publicada e corretores notificados"); recarregar(); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
+  const excluir = async () => { if (!window.confirm("Excluir este rascunho?")) return; await api.delete(`/escalas/${esc.id}`); setEsc(null); setCfg(CFG0()); loadAux(); };
+  const salvarModelo = async () => { const nome = window.prompt("Nome do modelo de regras"); if (!nome) return; await api.post("/escala/modelos", { ...cfg, nome }); toast.success("Modelo salvo"); loadAux(); };
+  const usarModelo = (id) => { const m = modelos.find((x) => x.id === id); if (m) setCfg((x) => ({ ...x, ...Object.fromEntries(Object.entries(m.config).filter(([, v]) => v != null)) })); };
+  const mover = async (a, b) => { try { await api.post(`/plantoes/${a}/trocar-com/${b}`); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
+  const incluir = async () => { try { await api.post("/plantoes", { escala_id: esc.id, ...extra }); toast.success("Vaga incluída"); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
+  const lx = locais.find((x) => x.id === extra.local_id);
+  return (
+    <div className="space-y-5" data-testid="montar-escala">
+      <Card className="flex flex-wrap items-end gap-3 p-4">
+        <NativeSelect label="Abrir escala" value={esc?.id || ""} onChange={(v) => (v ? abrir(v) : (setEsc(null), setCfg(CFG0())))} options={lista.map((e) => ({ value: e.id, label: `${e.nome} — ${e.status === "publicada" ? "publicada" : "rascunho"}` }))} placeholder="(nova escala)" testid="montar-abrir" className="w-80" />
+        <NativeSelect label="Aplicar modelo" value="" onChange={usarModelo} options={modelos.map((m) => ({ value: m.id, label: m.nome }))} testid="montar-modelo" className="w-56" />
+        <Button variant="outline" onClick={salvarModelo} data-testid="montar-salvar-modelo"><Save className="mr-1 h-4 w-4" />Salvar como modelo</Button>
+      </Card>
+      {(!esc || esc.status === "rascunho") && (
+        <Card className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <TextField label="Nome (opcional)" value={cfg.nome} onChange={s("nome")} testid="montar-nome" />
+            <DateField label="Data inicial" value={cfg.inicio} onChange={s("inicio")} testid="montar-inicio" />
+            <DateField label="Data final" value={cfg.fim} onChange={s("fim")} testid="montar-fim" />
+            <NativeSelect label="Distribuição" value={cfg.modo} onChange={s("modo")} options={[{ value: "igualitario", label: "Igualitário" }, { value: "personalizado", label: "Personalizado (peso/quantidade)" }]} testid="montar-modo" placeholder="" />
+          </div>
+          <div><p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Locais</p>
+            <div className="flex flex-wrap gap-2">{locais.map((l) => (
+              <label key={l.id} className="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm" data-testid={`montar-local-${l.id}`}>
+                <Checkbox checked={cfg.local_ids.includes(l.id)} onCheckedChange={(v) => s("local_ids")(v ? [...cfg.local_ids, l.id] : cfg.local_ids.filter((x) => x !== l.id))} />{l.nome}</label>))}
+              {!locais.length && <p className="text-sm text-muted-foreground">Cadastre locais na aba "Locais e parâmetros".</p>}</div></div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between"><p className="text-xs font-semibold uppercase text-muted-foreground">Participantes (nenhum marcado = todos)</p>
+              <Button size="sm" variant="ghost" onClick={() => s("participantes")(cfg.participantes.length === cors.length ? [] : cors.map((c) => c.id))} data-testid="montar-todos">{cfg.participantes.length === cors.length ? "Desmarcar todos" : "Marcar todos"}</Button></div>
+            {cors.map((c) => <Participante key={c.id} c={c} cfg={cfg} setCfg={setCfg} locais={locais} />)}
+            {!cors.length && <p className="text-sm text-muted-foreground">Nenhum corretor ativo.</p>}
+          </div>
+          <Button onClick={gerar} data-testid="montar-gerar"><Wand2 className="mr-1 h-4 w-4" />Gerar escala</Button>
+        </Card>
+      )}
+      {esc && (
+        <Card className="space-y-3" data-testid="montar-resultado">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h3 className="font-display text-lg font-semibold">{esc.nome}</h3>
+              <p className="text-xs text-muted-foreground">{esc.status === "publicada" ? `Publicada em ${fmtDateTime(esc.published_at)} — alterações notificam os corretores afetados` : "Rascunho — arraste um nome para outra célula para mover/trocar; clique para trocar o nome"}</p></div>
+            <div className="flex gap-2">
+              <span className={`rounded-full px-3 py-1 text-xs font-bold ${esc.vagas_abertas ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-800"}`} data-testid="montar-vagas-abertas">{esc.vagas_abertas} vaga(s) sem corretor</span>
+              {esc.status === "rascunho" && <><Button variant="outline" onClick={excluir} data-testid="montar-excluir">Excluir rascunho</Button><Button onClick={publicar} data-testid="montar-publicar"><Send className="mr-1 h-4 w-4" />Publicar</Button></>}
+            </div>
+          </div>
+          {esc.avisos?.length > 0 && <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900" data-testid="montar-avisos">{esc.avisos.map((a, i) => <p key={i}>{a.mensagem}</p>)}</div>}
+          <Grade plantoes={esc.plantoes} dias={range(esc.inicio, esc.fim)} gerenciar onDrop={mover} onCell={setAj} />
+          <div className="flex flex-wrap items-end gap-2 border-t pt-3">
+            <DateField label="Incluir vaga em" value={extra.data} onChange={(v) => setExtra({ ...extra, data: v })} testid="extra-data" className="w-40" />
+            <NativeSelect label="Local" value={extra.local_id} onChange={(v) => setExtra({ ...extra, local_id: v, periodo_id: "" })} options={locais.filter((l) => esc.local_ids.includes(l.id)).map((l) => ({ value: l.id, label: l.nome }))} testid="extra-local" className="w-48" />
+            {lx && <NativeSelect label="Período" value={extra.periodo_id} onChange={(v) => setExtra({ ...extra, periodo_id: v })} options={lx.periodos.map((p) => ({ value: p.id, label: p.nome }))} testid="extra-periodo" className="w-32" />}
+            <Button variant="outline" onClick={incluir} disabled={!extra.data || !extra.periodo_id} data-testid="extra-incluir"><Plus className="mr-1 h-4 w-4" />Incluir</Button>
+          </div>
+        </Card>
+      )}
+      {aj && <AjustePlantao p={aj} cors={cors} onClose={() => setAj(null)} onDone={() => { setAj(null); recarregar(); }} />}
+    </div>
+  );
+}

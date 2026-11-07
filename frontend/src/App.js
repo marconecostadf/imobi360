@@ -31,6 +31,7 @@ import Leads from "@/pages/Leads";
 import Agenda from "@/pages/Agenda";
 import PublicOrc from "@/pages/PublicOrc";
 import Roleta from "@/pages/Roleta";
+import Escala from "@/pages/Escala";
 import Solicitacoes from "@/pages/Solicitacoes";
 import { CompletarCadastro, EmAnalise } from "@/pages/CompletarCadastro";
 
@@ -85,6 +86,7 @@ export default function App() {
           <Route path="/solicitacoes" element={P(<Solicitacoes />)} />
           <Route path="/perfil" element={P(<MeuPerfil />)} />
           <Route path="/configuracoes" element={P(<Configuracoes />, "config.gerenciar")} />
+          <Route path="/escala" element={P(<Escala />, "escala.ver")} />
           <Route path="/atividades" element={P(<Atividades />, "notificacoes.ver")} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

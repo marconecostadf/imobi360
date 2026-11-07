@@ -126,3 +126,37 @@
   - RuleEditor.tsx: new/renamed labels, hide regras_versao, anual_base select, string-array input; RegrasHistorico (GET /loteamentos/{id}/regras/historico) under the editor in loteamento/[id].tsx
 - **Files modified**: mobile/src/components/{Params,CalcResult,RuleEditor}.tsx, mobile/app/orcamento/novo.tsx, mobile/app/loteamento/[id].tsx
 - **Web files referenced**: frontend/src/pages/{Orcamento,LoteamentoDetail}.jsx, frontend/src/components/{CalcResult,RuleEditor}.jsx
+
+## Iteration 10 — Vale do Sol (Etapa 1 / Etapa 2): coordenação, planos anuais, pendências de leitura
+- **Commit**: addc1830b91735e38df810631fae086f29ac3427 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-07
+- **Changes**:
+  - CalcResult.tsx: Coordenacao block (pct, valor, "cobrada à parte, não reduz o saldo") after the plans (calc-coordenacao) and inside Composição dos pagamentos (composicao-coordenacao); Composicao gets optional coord prop
+  - RuleEditor.tsx: labels planos_anuais, coordenacao_pct, previsao_entrega
+  - tabelas.tsx: Preview shows t.leitura.pendentes (leitura-pendentes); history row wraps + file button maxWidth (long PDF names overflowed 390px and scrolled the page sideways)
+  - ui.tsx: Btn label flexShrink 1 + textAlign center (long labels wrap inside the button)
+  - anual_180/240/300 two-series plans and "plano omitido" alertas already rendered generically — verified
+- **Files modified**: mobile/src/components/{CalcResult,RuleEditor}.tsx, mobile/app/tabelas.tsx, mobile/src/ui.tsx
+- **Web files referenced**: frontend/src/components/{CalcResult,RuleEditor}.jsx, frontend/src/pages/Tabelas.jsx
+
+## Iteration 11 — Escala de plantões + aviso ao trocar produto
+- **Commit**: addc1830b91735e38df810631fae086f29ac3427 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-07
+- **Changes**:
+  - New screen app/escala.tsx (link "Escala de plantões" in Mais, perm escala.ver) with tabs Minha, Geral, Trocas, Solicitações, Montar, Locais/parâmetros, Painel (components in src/components/escala/*, API helpers in src/escala.ts) — same /api/escala*, /api/escalas*, /api/plantoes/*, /api/plantao-locais endpoints as web
+  - orcamento/novo.tsx + proposta/nova.tsx: changing product/subdivision (and lot on orçamento) asks "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?" (web AVISO_TROCA); cancel keeps everything, confirm clears dependent fields and keeps only the client
+  - Alphabetical product/loteamento order comes from backend (verified in selects)
+- **Verified**: Proposta — select Unique + lote 01/14, switch to Mirante: cancel keeps both, confirm switches and clears lote. Earlier timeout was because Brisas do Vale has 0 lots (no options), not a UI bug. TSC=0, lint clean. No test data left (orçamentos/propostas/escalas/locais empty; GARDEN is a real product)
+- **Files modified**: mobile/app/escala.tsx, mobile/src/escala.ts, mobile/src/components/escala/*, mobile/app/(tabs)/mais.tsx, mobile/app/orcamento/novo.tsx, mobile/app/proposta/nova.tsx
+- **Web files referenced**: frontend/src/pages/Escala*.jsx, frontend/src/pages/{Orcamento,Proposta*,Tabelas}.jsx
+
+## Iteration 12 — Quadro de entrada com 3 linhas
+- **Commit**: addc1830b91735e38df810631fae086f29ac3427 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-07
+- **Changes**:
+  - CalcResult.tsx: QuadroEntrada (total → loteadora → imobiliária; forma, partes, divisão interna only when returned + comissao.ver, aviso) at top of the Entrada card; "Entrada / ato" = quadro.total.valor; overflow hardening (no sideways scroll at 390px)
+  - RuleEditor.tsx: entrada_imobiliaria_pct label + decimal text input ("2,5" or empty); NumInput for numeric rules so decimals (intermediacao_pct 4,5/10,5) can be typed
+  - Verified 3 user cases + Vale do Sol aviso to the cent; no quotes saved; rules not saved
+- **Files modified**: mobile/src/components/CalcResult.tsx, mobile/src/components/RuleEditor.tsx
+- **Web files referenced**: frontend/src/components/CalcResult.jsx, frontend/src/components/RuleEditor.jsx, memory/product/requirements.md (§Próxima rodada: quadro de entrada)
+

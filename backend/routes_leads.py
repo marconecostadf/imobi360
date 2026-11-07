@@ -40,7 +40,7 @@ def hist(user, descricao):
 
 # ---------- produtos & cadastro do corretor ----------
 async def produtos():
-    ls = await db.loteamentos.find({"$or": [{"parent_id": None}, {"parent_id": {"$exists": False}}, {"parent_id": ""}]}, {"_id": 0, "id": 1, "nome": 1}).sort("nome", 1).to_list(200)
+    ls = await db.loteamentos.find({"$or": [{"parent_id": None}, {"parent_id": {"$exists": False}}, {"parent_id": ""}]}, {"_id": 0, "id": 1, "nome": 1}).collation({"locale": "pt", "strength": 1}).sort("nome", 1).to_list(200)
     return ls + [IMOVEIS]
 
 
@@ -565,6 +565,8 @@ async def agenda_job():
             await roleta_tick()
             await crm_tick()
             await agenda_tick()
+            from routes_escala import escala_tick
+            await escala_tick()
         except Exception as e:
             logger.error(f"agenda job: {e}")
         await asyncio.sleep(60)

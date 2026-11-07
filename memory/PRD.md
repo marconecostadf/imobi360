@@ -102,3 +102,30 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - GET /api/documentos/checklist (estado_civil, pessoa_id, loteamento_id); GET /api/people/{pid} adds checklist_documentos.
 - 8 demo leads "TESTE – ..." (demo_teste=true, keep) via backend/scripts/seed_demo_leads.py.
 - Mobile push/title fixes delegated to Expo specialist.
+
+## 2026-10 Rodada: tabelas do Vale do Sol
+- Vale do Sol agora tem 2 subdivisões (motor padrao): Etapa 1 (8 lotes, QD18/19, planos 24/120/180/240/300, entrega 180 dias) e Etapa 2 (97 lotes, QD05/06/08/09/16/17, 24/48/120/180/240/300, entrega 24 meses). As duas têm entrada de 5%, coordenação de 0,5% cobrada à parte, taxa de 0% e correção IPCA + 6% a.a. a cada 12 meses.
+- Os planos com anual (180+15, 240+20, 300+25) usam o valor da anual impresso para cada lote (R$ 2.000 ou R$ 2.500). Eles só existem para os lotes das tabelas "com anual".
+- Novos arquivos: parser backend/tabelas_vale_sol.py (ignora as linhas ocultas) e scripts/setup_vale_sol.py. A tabela "com anual" é mesclada na tabela da etapa que já existe. O rascunho ganhou o campo `leitura`. Testes em tests/test_vale_sol.py.
+- Comparação: 1.255 valores; todas as parcelas iguais; 7 diferenças de 1 centavo no "valor a parcelar".
+
+## 2026-11 Rodada: escala de plantões, ordem alfabética, tabela Botânico, bug troca de produto
+- Botânico: o PDF Black Friday é idêntico à v1; o rascunho v2 foi descartado. A campanha agora vale até 30/11/2026.
+- Escala de plantões (web + backend):
+  - Locais de plantão com 1 ou 2 períodos e número de vagas.
+  - Geração automática igualitária ou personalizada, com regras: fixo, recorrente, adicional, restrição de período, indisponibilidade e limite.
+  - Corretores Focados têm aviso e exceção; ajuste manual por arrastar ou clique; publicação; modelos de regras.
+  - Telas: minha escala (caixinhas ou lista), escala geral com exportação em PDF e imagem.
+  - Trocas, cessões e ofertas com aprovação opcional do gerente; ausência com vaga oferecida aos colegas.
+  - Solicitações com decisão e prévia dos afetados; painel com histórico; lembrete na véspera.
+  - Permissões novas: escala.ver, escala.equipe e escala.gerenciar. Código em routes_escala.py e escala_gen.py; testes em tests/test_escala_gen.py e test_escala_api.py.
+- Ordem alfabética (pt, sem diferenciar acento e maiúscula) nas listas de loteamentos e produtos. Novo produto GARDEN, um condomínio de apartamentos de alto padrão, ainda sem tabela.
+- Bug corrigido na tela de orçamento: ao trocar o produto, as regras são recarregadas do servidor e as condições reiniciadas, com confirmação; resultados de cálculo antigos são ignorados; ao trocar o lote, o plano é reiniciado. Na proposta, trocar o loteamento limpa o lote e a validação.
+- Próxima rodada: quadro de entrada com 3 linhas.
+
+## 2026-11 Rodada: quadro de entrada com 3 linhas
+- O cálculo (POST /calc) agora devolve `entrada.quadro` com três linhas: entrada total, entrada da loteadora e entrada da imobiliária. Cada linha traz rótulo, valor, forma de pagamento e as partes; a da imobiliária traz também a divisão interna, e o quadro pode trazer um aviso. A loteadora fica com o centavo do arredondamento.
+- Reserva do Vale: a imobiliária recebe a intermediação, 10% do valor apurado (campo intermediacao_pct), dividida entre IDEAL (arredondada para baixo) e LUH (que fica com o centavo). O que passar disso vai para a parte "Proprietária".
+- Unique: a entrada total = sinal URBA + parcelas da entrada + comissão.
+- Vale do Sol: novo campo entrada_imobiliaria_pct. Vazio = aviso "Divisão da entrada não configurada"; aceita vírgula.
+- O quadro aparece na tela de cálculo, na proposta e no PDF do orçamento (o PDF não mostra a divisão interna). Os 3 casos de teste batem no centavo.

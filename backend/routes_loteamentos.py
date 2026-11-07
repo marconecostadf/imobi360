@@ -15,6 +15,10 @@ from core import db, iso, new_id, get_current_user, require, audit, notify, stor
 from calc import calcular, brl, r2, DEFAULT_RULES
 from routes_people import ai_read
 import tabelas_pdf
+import tabelas_vale_sol
+
+PT = {"locale": "pt", "strength": 1}
+OPCIONAIS_NUM = ("entrada_imobiliaria_pct",)  # número ou vazio (= não configurado); guardado como texto
 
 
 def natkey(s):
@@ -51,7 +55,7 @@ async def minimos(l):
 
 @router.get("/loteamentos")
 async def list_loteamentos(user=Depends(require("loteamentos.ver"))):
-    items = await db.loteamentos.find({}, {"_id": 0}).sort("nome", 1).to_list(500)
+    items = await db.loteamentos.find({}, {"_id": 0}).collation(PT).sort("nome", 1).to_list(500)
     tab = {t["loteamento_id"]: t for t in await db.price_tables.find({"status": "publicada"}, {"_id": 0, "items": 0, "diff": 0}).to_list(500)}
     for l in items:
         l["stats"] = await stats_for(l["id"])
@@ -65,7 +69,7 @@ async def get_loteamento(lid: str, user=Depends(require("loteamentos.ver"))):
     l = await get_lot(lid)
     l["stats"] = await stats_for(lid)
     l["minimos"] = await minimos(l)
-    l["subdivisoes"] = await db.loteamentos.find({"parent_id": lid}, {"_id": 0, "id": 1, "nome": 1, "proprietaria": 1, "motor": 1}).to_list(50)
+    l["subdivisoes"] = await db.loteamentos.find({"parent_id": lid}, {"_id": 0, "id": 1, "nome": 1, "proprietaria": 1, "motor": 1}).collation(PT).sort("nome", 1).to_list(50)
     return l
 
 
@@ -111,8 +115,20 @@ async def update_regras(lid: str, regras: dict, user=Depends(require("loteamento
     cur = await get_lot(lid)
     if regras.get("anual_base") not in (None, "valor_apurado", "saldo_apos_entrada"):
         raise HTTPException(400, "Base do % anual deve ser valor_apurado ou saldo_apos_entrada")
+    for k in OPCIONAIS_NUM:
+        if k in regras:
+            v = regras[k]
+            if v in (None, ""):
+                regras[k] = ""
+            else:
+                try:
+                    regras[k] = str(float(str(v).replace(",", ".")))
+                except ValueError:
+                    raise HTTPException(400, f"Valor inválido para {k}: informe um número ou deixe vazio")
     for k, v in regras.items():
         old = cur["regras"].get(k)
+        if k in OPCIONAIS_NUM:
+            continue
         if (isinstance(old, (int, float)) and not isinstance(old, bool) and (isinstance(v, bool) or not isinstance(v, (int, float)))):
             raise HTTPException(400, f"Valor inválido para {k}: informe um número")
         if isinstance(old, list) and not isinstance(v, list):
@@ -324,7 +340,8 @@ async def _diff(l, items):
         if it.get("planos_impressos"):
             res = calcular(l["motor"], it, l["regras"], {"plano_facil": True, "urba_avista": False} if l["motor"] == "unique" else {})
             got, nomes = {"entrada": res["entrada"].get("ato") or res["entrada"]["total"], "ato": res["entrada"].get("ato"),
-                          "valor_com_desconto": res.get("valor_final")}, {"entrada": "Entrada", "ato": "Ato", "valor_com_desconto": "Valor com desconto"}
+                          "valor_com_desconto": res.get("valor_final"), "a_parcelar": res.get("saldo"), "coordenacao": (res.get("coordenacao") or {}).get("valor")}, \
+                {"entrada": "Entrada", "ato": "Ato", "valor_com_desconto": "Valor com desconto", "a_parcelar": "Valor a parcelar", "coordenacao": "Coordenação"}
             for pl in res["planos"]:
                 if pl.get("valor_tabela") is not None:
                     continue
@@ -348,6 +365,25 @@ async def _diff(l, items):
             "resumo": {"total": len(items), "mudou": len(mudou), "novos": len(novos), "voltou": len(voltou), "saiu": len(saiu)}}
 
 
+async def _mesclar_anual(lid, anuais):
+    """Tabela 'com anual' cobre só parte dos lotes: soma os planos anuais à última tabela (publicada ou rascunho) sem anual."""
+    base = await db.price_tables.find_one({"loteamento_id": lid, "status": {"$in": ["publicada", "rascunho"]}}, {"_id": 0, "items": 1},
+                                          sort=[("versao", -1)])
+    if not base:
+        raise HTTPException(400, "Importe primeiro a tabela sem parcela anual desta etapa; a tabela com anual complementa os planos dos lotes já cadastrados.")
+    por = {f'{x["quadra"]}|{x["lote"]}': x for x in anuais}
+    items = []
+    for it in base["items"]:
+        a = por.pop(f'{it["quadra"]}|{it["lote"]}', None)
+        pi = {k: v for k, v in (it.get("planos_impressos") or {}).items() if not k.startswith("anual_")}
+        if a:
+            pi.update({k: v for k, v in a["planos_impressos"].items() if k.startswith("anual_")})
+        items.append({**it, "planos_impressos": pi})
+    if por:
+        raise HTTPException(400, f"Lotes da tabela com anual que não estão na tabela da etapa: {', '.join(k.replace('|', ' / ') for k in por)}")
+    return items
+
+
 @router.post("/tabelas/importar")
 async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vigencia: str = Form(""), file: UploadFile = File(...),
                    user=Depends(require("tabelas.gerenciar"))):
@@ -355,7 +391,6 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
     if await db.loteamentos.find_one({"parent_id": loteamento_id}):
         raise HTTPException(400, "Selecione a subdivisão (a tabela é por subdivisão)")
     data = await file.read()
-    rec = await store_file(data, file.filename, file.content_type, f"tabelas/{loteamento_id}", user["id"])
     cri = None
     if metodo == "planilha":
         try:
@@ -364,9 +399,18 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
             raise HTTPException(400, "Planilha inválida. Use o modelo para download.")
     else:
         items, cri, layout = [], None, None
+        leitura = None
         if file.filename.lower().endswith(".pdf"):
             try:
-                items, cri, layout = await asyncio.to_thread(tabelas_pdf.ler, data)
+                leitura = await asyncio.to_thread(tabelas_vale_sol.ler, data)
+                if leitura and leitura["items"]:
+                    items, layout = leitura["items"], "vale_sol"
+                    if leitura["layout"]["anual"]:
+                        items = await _mesclar_anual(loteamento_id, items)
+                else:
+                    items, cri, layout = await asyncio.to_thread(tabelas_pdf.ler, data)
+            except HTTPException:
+                raise
             except Exception as e:
                 logging.getLogger(__name__).warning("leitura direta do PDF falhou: %s", e)
         out = {} if items else await ai_read(data, file.content_type, AI_TABLE)
@@ -382,11 +426,14 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
         cri = cri or out.get("cri")
     if not items:
         raise HTTPException(400, "Nenhum lote encontrado no arquivo")
+    rec = await store_file(data, file.filename, file.content_type, f"tabelas/{loteamento_id}", user["id"])
     versao = ((await db.price_tables.find_one({"loteamento_id": loteamento_id}, {"_id": 0, "versao": 1}, sort=[("versao", -1)])) or {}).get("versao", 0) + 1
     diff = await _diff(l, items)
     doc = {"id": new_id(), "loteamento_id": loteamento_id, "versao": versao, "status": "rascunho", "metodo": metodo,
            "arquivo_id": rec["id"], "arquivo_nome": file.filename, "vigencia_inicio": vigencia or iso()[:10], "items": items,
            "cri": cri, "diff": diff, "created_by": user["id"], "created_by_name": user["name"], "created_at": iso()}
+    if metodo != "planilha" and leitura:
+        doc["leitura"] = {"layout": leitura["layout"], "pendentes": leitura["pendentes"]}
     await db.price_tables.insert_one(dict(doc))
     doc.pop("_id", None)
     return doc

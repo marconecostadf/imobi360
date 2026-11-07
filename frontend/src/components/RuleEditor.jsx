@@ -28,11 +28,14 @@ const LABELS = {
   entrada_chaves_pct: "Chaves/intermediária (% do valor)", parc_entrada_qtd: "Parcelas da entrada", chaves_qtd: "Parcelas de chaves (padrão)", mensais_qtd: "Mensais (sem desconto)",
   mensais_qtd_desconto: "Mensais (com desconto)", desconto_vagas: "Casas com desconto promocional", previsao_chaves: "Previsão das chaves (aaaa-mm-dd)",
   taxa_anuais_aa_pct: "Taxa de desconto das anuais (% a.a.)",
+  planos_anuais: "Planos com 1 anual por ano (mensais; valor da anual vem da tabela do lote)", coordenacao_pct: "Coordenação (% do valor, cobrada à parte)",
+  previsao_entrega: "Prazo de entrega",
   taxa_anual_pct: "Taxa de juros anual (% a.a.)", anual_pct: "% anual", anual_base: "Base do % anual", anual_qtd: "Qtd. máx. de anuais", anual_mensal_qtd: "Qtd. máx. de mensais (plano com anuais)",
   planos: "Prazos do plano direto (meses)", entrada_urba_pct: "% entrada da Urba (sobre o valor sem desconto)", comissao_base: "Base da comissão",
   pf_parcelas_financiamento: "Plano Fácil — prazo do financiamento (meses)", capitalizacao: "Tipo de capitalização", inter_periodicidades: "Intermediárias — periodicidades",
   inter_max_qtd_longo: "Intermediárias — qtd. máx. (prazo ≥ corte)", inter_max_qtd_curto: "Intermediárias — qtd. máx. (prazo < corte)", inter_prazo_corte: "Intermediárias — prazo de corte (meses)",
   ipca_estimado_am_pct: "IPCA estimado para projeção (% a.m.)", divisao_entrada: "Divisão da entrada",
+  entrada_imobiliaria_pct: "Entrada da imobiliária (% do valor apurado; vazio = divisão não configurada)",
   inter_max_pct: "Intermediárias — total máx. (% valor)", inter_max_mult: "Intermediária — máx. × parcela", idade_max: "Idade máxima ao fim (anos)",
 };
 

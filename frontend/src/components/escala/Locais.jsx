@@ -1,0 +1,97 @@
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Plus, Trash2, Pencil } from "lucide-react";
+import { api, errMsg } from "@/lib/api";
+import { DIAS } from "@/lib/escala";
+import { useProdutos } from "@/components/CadastroCorretor";
+import { Card, NativeSelect, TextField } from "@/components/Kit";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+
+const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1, 2, 3, 4, 5, 6], ativo: true,
+  periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }] };
+
+function Editor({ inicial, onSaved, onCancel }) {
+  const produtos = useProdutos().filter((p) => p.id !== "imoveis");
+  const [f, setF] = useState(inicial);
+  const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  const per = (i, k, v) => setF((x) => ({ ...x, periodos: x.periodos.map((p, j) => (j === i ? { ...p, [k]: k === "vagas" ? Number(v) : v } : p)) }));
+  const salvar = async () => {
+    try { f.id ? await api.put(`/plantao-locais/${f.id}`, f) : await api.post("/plantao-locais", f); toast.success("Local salvo"); onSaved(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <Card className="space-y-4" data-testid="local-editor">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <NativeSelect label="Tipo" value={f.tipo} onChange={s("tipo")} options={[{ value: "empreendimento", label: "Empreendimento" }, { value: "avulso", label: "Local avulso (stand, escritório)" }]} testid="local-tipo" />
+        {f.tipo === "empreendimento" && <NativeSelect label="Empreendimento" value={f.empreendimento_id} onChange={s("empreendimento_id")} options={produtos.map((p) => ({ value: p.id, label: p.nome }))} testid="local-emp" />}
+        <TextField label={f.tipo === "empreendimento" ? "Nome (opcional)" : "Nome do local"} value={f.nome} onChange={s("nome")} testid="local-nome" />
+      </div>
+      <div><p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Dias com plantão</p>
+        <div className="flex flex-wrap gap-1">{DIAS.map((d, i) => (
+          <button key={d} type="button" onClick={() => s("dias")(f.dias.includes(i) ? f.dias.filter((x) => x !== i) : [...f.dias, i])} data-testid={`local-dia-${i}`}
+            className={`rounded-full border px-3 py-1 text-xs font-semibold ${f.dias.includes(i) ? "bg-primary text-primary-foreground" : ""}`}>{d}</button>))}</div></div>
+      <div className="space-y-2"><p className="text-xs font-semibold uppercase text-muted-foreground">Períodos (1 ou 2)</p>
+        {f.periodos.map((p, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-2">
+            <Input className="w-28" value={p.nome} onChange={(e) => per(i, "nome", e.target.value)} data-testid={`local-per-nome-${i}`} />
+            <Input className="w-28" type="time" value={p.inicio} onChange={(e) => per(i, "inicio", e.target.value)} data-testid={`local-per-ini-${i}`} />
+            <Input className="w-28" type="time" value={p.fim} onChange={(e) => per(i, "fim", e.target.value)} data-testid={`local-per-fim-${i}`} />
+            <span className="text-xs">vagas</span><Input className="w-16" type="number" min={1} value={p.vagas} onChange={(e) => per(i, "vagas", e.target.value)} data-testid={`local-per-vagas-${i}`} />
+            {f.periodos.length > 1 && <Button size="icon" variant="ghost" onClick={() => s("periodos")(f.periodos.filter((_, j) => j !== i))} data-testid={`local-per-rem-${i}`}><Trash2 className="h-4 w-4" /></Button>}
+          </div>
+        ))}
+        {f.periodos.length < 2 && <Button size="sm" variant="outline" onClick={() => s("periodos")([...f.periodos, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }])} data-testid="local-per-add">+ período</Button>}
+      </div>
+      <div className="flex items-center gap-2"><Switch checked={f.ativo} onCheckedChange={s("ativo")} data-testid="local-ativo" /><span className="text-sm">Ativo</span></div>
+      <div className="flex gap-2"><Button onClick={salvar} data-testid="local-salvar">Salvar local</Button><Button variant="ghost" onClick={onCancel}>Cancelar</Button></div>
+    </Card>
+  );
+}
+
+function Parametros() {
+  const [c, setC] = useState(null);
+  useEffect(() => { api.get("/escala/config").then((r) => setC(r.data)); }, []);
+  if (!c) return null;
+  const salvar = async () => { try { setC((await api.put("/escala/config", c)).data); toast.success("Parâmetros salvos"); } catch (e) { toast.error(errMsg(e)); } };
+  return (
+    <Card className="space-y-3" data-testid="escala-parametros">
+      <h3 className="font-display text-lg font-semibold">Parâmetros da escala</h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextField label="Horário do lembrete (dia anterior)" type="time" value={c.lembrete_hora} onChange={(v) => setC({ ...c, lembrete_hora: v })} testid="param-lembrete" />
+        <TextField label="Aviso antecipado de ausência (horas)" type="number" value={c.aviso_antecipado_h} onChange={(v) => setC({ ...c, aviso_antecipado_h: Number(v) })} testid="param-antecedencia" />
+      </div>
+      <label className="flex items-center gap-2 text-sm"><Switch checked={c.trocas_aprovacao} onCheckedChange={(v) => setC({ ...c, trocas_aprovacao: v })} data-testid="param-aprovacao" />Trocas e cessões exigem aprovação do gerente (padrão: só notificar a cadeia acima)</label>
+      <label className="flex items-center gap-2 text-sm"><Switch checked={c.oferecer_vaga} onCheckedChange={(v) => setC({ ...c, oferecer_vaga: v })} data-testid="param-oferecer" />Oferecer plantões vagos (ausência) aos colegas elegíveis</label>
+      <Button onClick={salvar} data-testid="param-salvar">Salvar parâmetros</Button>
+    </Card>
+  );
+}
+
+export default function Locais() {
+  const [items, setItems] = useState([]);
+  const [ed, setEd] = useState(null);
+  const produtos = useProdutos();
+  const load = () => api.get("/plantao-locais").then((r) => setItems(r.data));
+  useEffect(() => { load(); }, []);
+  const rem = async (l) => { if (!window.confirm(`Remover ${l.nome}?`)) return; const r = await api.delete(`/plantao-locais/${l.id}`); toast.success(r.data.desativado ? "Local tem plantões: foi desativado" : "Local removido"); load(); };
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+      <div className="space-y-3">
+        <div className="flex justify-between"><h3 className="font-display text-lg font-semibold">Locais de plantão</h3><Button onClick={() => setEd(NOVO)} data-testid="local-novo"><Plus className="mr-1 h-4 w-4" />Novo local</Button></div>
+        {ed && <Editor inicial={ed} onSaved={() => { setEd(null); load(); }} onCancel={() => setEd(null)} />}
+        {items.map((l) => (
+          <Card key={l.id} className={`flex items-start justify-between p-4 ${l.ativo ? "" : "opacity-60"}`} data-testid={`local-${l.id}`}>
+            <div><p className="font-semibold">{l.nome} {!l.ativo && <span className="text-xs">(inativo)</span>}</p>
+              <p className="text-xs text-muted-foreground">{l.tipo === "avulso" ? "Local avulso" : `Empreendimento: ${produtos.find((p) => p.id === l.empreendimento_id)?.nome || "-"}`} · {l.dias.map((d) => DIAS[d]).join(", ")}</p>
+              <p className="text-xs">{l.periodos.map((p) => `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})`).join(" · ")}</p></div>
+            <div className="flex gap-1"><Button size="icon" variant="ghost" onClick={() => setEd(l)} data-testid={`local-editar-${l.id}`}><Pencil className="h-4 w-4" /></Button>
+              <Button size="icon" variant="ghost" onClick={() => rem(l)} data-testid={`local-remover-${l.id}`}><Trash2 className="h-4 w-4" /></Button></div>
+          </Card>
+        ))}
+        {!items.length && !ed && <p className="text-sm text-muted-foreground">Nenhum local cadastrado.</p>}
+      </div>
+      <Parametros />
+    </div>
+  );
+}

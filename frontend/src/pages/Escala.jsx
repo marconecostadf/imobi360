@@ -1,0 +1,35 @@
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useAuth } from "@/context/Auth";
+import { PageHead } from "@/components/Kit";
+import MinhaEscala from "@/components/escala/MinhaEscala";
+import EscalaGeral from "@/components/escala/EscalaGeral";
+import Montar from "@/components/escala/Montar";
+import Locais from "@/components/escala/Locais";
+import Solicitacoes from "@/components/escala/Solicitacoes";
+import Trocas from "@/components/escala/Trocas";
+import Painel from "@/components/escala/Painel";
+
+export default function Escala() {
+  const { can } = useAuth();
+  const [sp, setSp] = useSearchParams();
+  const ger = can("escala.gerenciar");
+  const abas = [["minha", "Minha escala", true], ["geral", "Escala geral", true], ["trocas", "Trocas e cessões", true], ["solicitacoes", "Solicitações", true],
+    ["montar", "Montar escala", ger], ["locais", "Locais e parâmetros", ger], ["painel", "Painel", ger || can("escala.equipe")]].filter((a) => a[2]);
+  const [aba, setAba] = useState(sp.get("aba") || "minha");
+  useEffect(() => { if (sp.get("aba")) setAba(sp.get("aba")); }, [sp]);
+  const ir = (a) => { setAba(a); setSp({ aba: a }); };
+  const C = { minha: MinhaEscala, geral: EscalaGeral, montar: Montar, locais: Locais, solicitacoes: Solicitacoes, trocas: Trocas, painel: Painel }[abas.some((a) => a[0] === aba) ? aba : "minha"];
+  return (
+    <div>
+      <PageHead title="Escala de plantões" sub="Plantões dos corretores nos empreendimentos" />
+      <div className="mb-6 flex flex-wrap gap-1 rounded-xl border bg-card p-1" data-testid="escala-abas">
+        {abas.map(([k, l]) => (
+          <button key={k} onClick={() => ir(k)} data-testid={`escala-aba-${k}`}
+            className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${aba === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-secondary"}`}>{l}</button>
+        ))}
+      </div>
+      <C />
+    </div>
+  );
+}

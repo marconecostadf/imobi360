@@ -254,7 +254,7 @@ export const s = StyleSheet.create({
   label: { fontFamily: F.bodyBold, fontSize: 11, color: C.muted, letterSpacing: 0.8, textTransform: "uppercase", marginBottom: 6 },
   btn: { minHeight: 48, borderRadius: 999, paddingHorizontal: 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1 },
   btnSm: { minHeight: 40, paddingHorizontal: 14 },
-  btnTxt: { fontFamily: F.bodyBold, fontSize: 15 },
+  btnTxt: { fontFamily: F.bodyBold, fontSize: 15, flexShrink: 1, textAlign: "center" },
   btnTxtSm: { fontSize: 13 },
   disabled: { opacity: 0.45 },
   pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },

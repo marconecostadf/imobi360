@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send } from "lucide-react";
+import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send, CalendarCheck } from "lucide-react";
 import PushToggle from "@/components/PushToggle";
 import { useAuth } from "@/context/Auth";
 import { api, fmtDateTime, fileUrl } from "@/lib/api";
@@ -13,6 +13,7 @@ const NAV = [
   { to: "/espelho", label: "Espelho", icon: Grid3x3, perm: "espelho.ver" },
   { to: "/leads", label: "Leads", icon: Inbox, perm: ["leads.gerenciar", "leads.ver"] },
   { to: "/agenda", label: "Agenda", icon: CalendarDays, perm: "agenda.ver" },
+  { to: "/escala", label: "Escala de plantões", icon: CalendarCheck, perm: "escala.ver" },
   { to: "/roleta", label: "Roleta", icon: Shuffle, perm: "roleta.gerenciar" },
   { to: "/solicitacoes", label: "Solicitações", icon: Send, perm: ["solicitacoes.atender", "orcamento.solicitar"] },
   { to: "/orcamentos", label: "Orçamentos", icon: Calculator, perm: "orcamento.criar" },

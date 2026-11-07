@@ -65,14 +65,17 @@ PERMISSIONS = {
     "comissao.ver": "Ver divisão interna da comissão",
     "auditoria.ver": "Ver log de auditoria",
     "config.gerenciar": "Configurações do sistema",
+    "escala.ver": "Ver a própria escala e a escala geral; trocar, ceder, avisar ausência e solicitar alterações",
+    "escala.equipe": "Acompanhar a escala e as solicitações da equipe",
+    "escala.gerenciar": "Cadastrar locais, montar, publicar e alterar escalas e decidir solicitações",
 }
 
 ALL = list(PERMISSIONS.keys())
 DEFAULT_ROLE_PERMS = {
     "ADMIN": ALL,
     "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar")],
-    "SUPERVISOR": ["leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
-    "CORRETOR": ["leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
+    "SUPERVISOR": ["escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
+    "CORRETOR": ["escala.ver", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
     "SDR": ["leads.whatsapp", "roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver"],
 }
 

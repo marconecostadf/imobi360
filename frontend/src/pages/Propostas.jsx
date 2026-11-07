@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import CalcResult from "@/components/CalcResult";
-import { useLeaves } from "@/pages/Tabelas";
+import { useLeaves, AVISO_TROCA } from "@/pages/Tabelas";
 
 const ST = { emitida: "Emitida", assinada: "Assinada", aprovada: "Aprovada pela loteadora", cancelada: "Cancelada" };
 const stTone = { emitida: "st-reservado", assinada: "st-reservado", aprovada: "st-vendido", cancelada: "st-indisponivel" };
@@ -18,7 +18,7 @@ function Nova() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const { user } = useAuth();
-  const { options } = useLeaves();
+  const { options, leaves } = useLeaves();
   const [clientes, setClientes] = useState([]);
   const [orcs, setOrcs] = useState([]);
   const [f, setF] = useState({ cliente_id: "", orcamento_id: sp.get("orc") || "", cenario: 0, loteamento_id: sp.get("l") || "", lote_id: sp.get("lote") || "", observacoes: "" });
@@ -28,16 +28,23 @@ function Nova() {
   useEffect(() => { api.get("/people", { params: { tipo: "cliente" } }).then((r) => setClientes(r.data)); api.get("/orcamentos").then((r) => setOrcs(r.data)); }, []);
   useEffect(() => {
     let alive = true;
+    setLots([]);
     f.loteamento_id && api.get("/lots", { params: { loteamento_id: f.loteamento_id } }).then((r) => alive && setLots(r.data.filter((x) => x.status === "disponivel" || x.reserva?.corretor_id === user.id)));
     return () => { alive = false; };
   }, [f.loteamento_id, user.id]);
   const orc = orcs.find((o) => o.id === f.orcamento_id);
+  useEffect(() => {
+    if (orc && (f.cliente_id !== orc.cliente_id || f.lote_id !== orc.lote_id)) setF((x) => ({ ...x, cliente_id: orc.cliente_id, loteamento_id: orc.loteamento_id, lote_id: orc.lote_id }));
+  }, [orc]); // eslint-disable-line
   const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: {}, plano_id: val?.plano_id, observacoes: f.observacoes });
   const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
   useEffect(() => {
-    if (!ready) return setVal(null);
-    api.post("/propostas/validar", body()).then((r) => setVal(r.data)).catch((e) => toast.error(errMsg(e)));
-  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id]); // eslint-disable-line
+    let alive = true;
+    setVal(null);
+    if (!ready) return;
+    api.post("/propostas/validar", body()).then((r) => alive && setVal(r.data)).catch((e) => alive && toast.error(errMsg(e)));
+    return () => { alive = false; };
+  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id]); // eslint-disable-line
   const emitir = async () => {
     setBusy(true);
     try {
@@ -55,9 +62,14 @@ function Nova() {
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
         <NativeSelect label="Cliente" value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "" })} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testid="prop-cliente-select" />
         <NativeSelect label="Orçamento salvo (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0 })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem orçamento — usar tabela vigente)" testid="prop-orcamento-select" />
-        {orc ? <NativeSelect label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: v })} options={orc.cenarios.map((c, i) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testid="prop-cenario-select" placeholder="Cenário" /> : <>
-          <NativeSelect label="Loteamento" value={f.loteamento_id} onChange={(v) => setF({ ...f, loteamento_id: v, lote_id: "" })} options={options} testid="prop-loteamento-select" />
-          <NativeSelect label="Lote" value={f.lote_id} onChange={(v) => setF({ ...f, lote_id: v })} options={lots.map((x) => ({ value: x.id, label: `${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}` }))} testid="prop-lote-select" />
+        {orc ? <>
+          <NativeSelect label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: v })} options={orc.cenarios.map((c, i) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testid="prop-cenario-select" placeholder="Cenário" />
+          <div className="md:col-span-3 rounded-lg bg-secondary/60 px-3 py-2 text-sm" data-testid="prop-orc-resumo">
+            <b>{orc.loteamento_nome}</b> · {orc.organizacao} {orc.quadra} · Lote {orc.lote} · condições do {orc.cenarios[f.cenario]?.nome || `Cenário ${Number(f.cenario) + 1}`} do orçamento #{orc.numero}
+          </div>
+        </> : <>
+          <NativeSelect label="Loteamento" value={f.loteamento_id} onChange={(v) => { if (v !== f.loteamento_id && f.lote_id && !window.confirm(AVISO_TROCA)) return; setF({ ...f, loteamento_id: v, lote_id: "" }); }} options={options} testid="prop-loteamento-select" />
+          <NativeSelect label="Lote" value={f.lote_id} onChange={(v) => setF({ ...f, lote_id: v })} options={lots.map((x) => ({ value: x.id, label: `${leaves.find((l) => l.id === f.loteamento_id)?.organizacao || "Quadra"} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}` }))} testid="prop-lote-select" />
         </>}
         <Field label="Observações" className="md:col-span-3"><Textarea value={f.observacoes} onChange={(e) => setF({ ...f, observacoes: e.target.value })} data-testid="prop-obs-input" /></Field>
       </Card>

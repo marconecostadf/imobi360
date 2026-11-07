@@ -1,0 +1,897 @@
+import io
+from datetime import datetime, timedelta, date
+from typing import Optional
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
+from pydantic import BaseModel
+
+from core import db, iso, new_id, audit, notify, require, subordinate_ids, logger
+import escala_gen
+
+router = APIRouter()
+TZ = ZoneInfo("America/Sao_Paulo")
+CFG_PADRAO = {"lembrete_hora": "18:00", "trocas_aprovacao": False, "oferecer_vaga": True, "aviso_antecipado_h": 24}
+SOL_TIPOS = {"mudar_dia": "Mudar dia/período", "mudar_local": "Mudar local", "folga": "Folga/indisponibilidade", "extra": "Plantão extra",
+             "regra": "Alterar regra fixa/recorrente", "outro": "Outro"}
+SOL_STATUS = ["pendente", "atendida", "parcial", "nao_atendida", "cancelada"]
+P = {"_id": 0}
+
+
+def br(d):
+    return date.fromisoformat(d).strftime("%d/%m/%Y")
+
+
+def desc_pl(p):
+    return f"{p['local_nome']} · {br(p['data'])} · {p['periodo_nome']} ({p['inicio']}–{p['fim']})"
+
+
+def gestor(user):
+    return "escala.gerenciar" in user["permissions"]
+
+
+async def cfg():
+    return {**CFG_PADRAO, **((await db.settings.find_one({"id": "escala"}, P)) or {})}
+
+
+async def cadeia(uid):
+    """Supervisor e gerente acima do corretor (estrutura ativa)."""
+    out, seen = [], set()
+    cur = await db.users.find_one({"id": uid}, P)
+    while cur and cur.get("superior_id") and cur["superior_id"] not in seen:
+        seen.add(cur["superior_id"])
+        cur = await db.users.find_one({"id": cur["superior_id"], "active": True}, P)
+        if cur and cur["role"] in ("SUPERVISOR", "GERENTE"):
+            out.append(cur["id"])
+    return out
+
+
+async def avisar(uids, titulo, msg, link="/escala", admins=False, evento="escala"):
+    uids = [u for u in set(uids) if u]
+    if uids or admins:
+        await notify(evento, titulo, msg, extra_users=uids, link=link, admins=admins)
+
+
+async def log(escala_id, plantao_id, user, descricao):
+    await db.escala_log.insert_one({"id": new_id(), "escala_id": escala_id, "plantao_id": plantao_id, "usuario_id": user["id"] if user else None,
+                                    "usuario": user["name"] if user else "Sistema", "descricao": descricao, "em": iso()})
+
+
+async def get_pl(pid):
+    p = await db.plantoes.find_one({"id": pid}, P)
+    if not p:
+        raise HTTPException(404, "Plantão não encontrado")
+    return p
+
+
+async def get_esc(eid):
+    e = await db.escalas.find_one({"id": eid}, P)
+    if not e:
+        raise HTTPException(404, "Escala não encontrada")
+    return e
+
+
+# ---------- locais ----------
+class Periodo(BaseModel):
+    id: Optional[str] = None
+    nome: str
+    inicio: str
+    fim: str
+    vagas: int = 1
+
+
+class LocalIn(BaseModel):
+    nome: str = ""
+    tipo: str = "empreendimento"
+    empreendimento_id: Optional[str] = None
+    dias: list[int] = []
+    periodos: list[Periodo] = []
+    ativo: bool = True
+
+
+async def _local_doc(body: LocalIn):
+    if body.tipo not in ("empreendimento", "avulso"):
+        raise HTTPException(400, "Tipo de local inválido")
+    nome = body.nome.strip()
+    if body.tipo == "empreendimento":
+        emp = await db.loteamentos.find_one({"id": body.empreendimento_id, "parent_id": None}, {"_id": 0, "nome": 1})
+        if not emp:
+            raise HTTPException(400, "Selecione o empreendimento")
+        nome = nome or emp["nome"]
+    if not nome:
+        raise HTTPException(400, "Informe o nome do local")
+    if not body.periodos or len(body.periodos) > 2:
+        raise HTTPException(400, "Informe um ou dois períodos")
+    if any(d < 0 or d > 6 for d in body.dias) or not body.dias:
+        raise HTTPException(400, "Selecione os dias da semana com plantão")
+    pers = []
+    for p in body.periodos:
+        if not p.nome.strip() or len(p.inicio) != 5 or len(p.fim) != 5 or p.inicio >= p.fim or p.vagas < 1:
+            raise HTTPException(400, "Período inválido: nome, horário inicial < final e vagas ≥ 1")
+        pers.append({**p.model_dump(), "id": p.id or new_id(), "nome": p.nome.strip()})
+    return {"nome": nome, "tipo": body.tipo, "empreendimento_id": body.empreendimento_id if body.tipo == "empreendimento" else None,
+            "dias": sorted(set(body.dias)), "periodos": pers, "ativo": body.ativo}
+
+
+@router.get("/plantao-locais")
+async def list_locais(user=Depends(require("escala.ver"))):
+    return await db.plantao_locais.find({}, P).collation({"locale": "pt", "strength": 1}).sort("nome", 1).to_list(200)
+
+
+@router.post("/plantao-locais")
+async def criar_local(body: LocalIn, user=Depends(require("escala.gerenciar"))):
+    d = {"id": new_id(), **await _local_doc(body), "created_at": iso()}
+    await db.plantao_locais.insert_one(dict(d))
+    await audit(user, "escala.local_criado", "plantao_local", d["id"], {"nome": d["nome"]})
+    return d
+
+
+@router.put("/plantao-locais/{lid}")
+async def editar_local(lid: str, body: LocalIn, user=Depends(require("escala.gerenciar"))):
+    d = await _local_doc(body)
+    r = await db.plantao_locais.update_one({"id": lid}, {"$set": d})
+    if not r.matched_count:
+        raise HTTPException(404, "Local não encontrado")
+    await audit(user, "escala.local_editado", "plantao_local", lid, {"nome": d["nome"]})
+    return {"ok": True}
+
+
+@router.delete("/plantao-locais/{lid}")
+async def remover_local(lid: str, user=Depends(require("escala.gerenciar"))):
+    if await db.plantoes.find_one({"local_id": lid}):
+        await db.plantao_locais.update_one({"id": lid}, {"$set": {"ativo": False}})
+        return {"ok": True, "desativado": True}
+    await db.plantao_locais.delete_one({"id": lid})
+    return {"ok": True}
+
+
+# ---------- configuração e modelos ----------
+@router.get("/escala/config")
+async def get_cfg(user=Depends(require("escala.ver"))):
+    return await cfg()
+
+
+@router.put("/escala/config")
+async def put_cfg(body: dict, user=Depends(require("escala.gerenciar"))):
+    d = {k: body[k] for k in CFG_PADRAO if k in body}
+    h = str(d.get("lembrete_hora", "18:00"))
+    if len(h) != 5 or not h[:2].isdigit() or not h[3:].isdigit() or int(h[:2]) > 23 or int(h[3:]) > 59:
+        raise HTTPException(400, "Horário do lembrete inválido (HH:MM)")
+    await db.settings.update_one({"id": "escala"}, {"$set": d}, upsert=True)
+    return await cfg()
+
+
+@router.get("/escala/modelos")
+async def list_modelos(user=Depends(require("escala.gerenciar"))):
+    return await db.escala_modelos.find({}, P).sort("nome", 1).to_list(100)
+
+
+@router.post("/escala/modelos")
+async def salvar_modelo(body: dict, user=Depends(require("escala.gerenciar"))):
+    nome = (body.get("nome") or "").strip()
+    if not nome:
+        raise HTTPException(400, "Informe o nome do modelo")
+    cfgm = {k: body.get(k) for k in ("local_ids", "participantes", "modo", "pesos", "quantidades", "regras", "excecoes")}
+    d = {"id": new_id(), "nome": nome, "config": cfgm, "created_by": user["name"], "created_at": iso()}
+    await db.escala_modelos.insert_one(dict(d))
+    return d
+
+
+@router.delete("/escala/modelos/{mid}")
+async def remover_modelo(mid: str, user=Depends(require("escala.gerenciar"))):
+    await db.escala_modelos.delete_one({"id": mid})
+    return {"ok": True}
+
+
+# ---------- montagem ----------
+async def corretores_ativos():
+    return await db.users.find({"role": "CORRETOR", "active": True, "pending": {"$ne": True}},
+                               {"_id": 0, "id": 1, "name": 1, "produto": 1, "photo_id": 1, "superior_id": 1}).sort("name", 1).to_list(1000)
+
+
+@router.get("/escala/corretores")
+async def list_corretores(user=Depends(require("escala.ver"))):
+    return await corretores_ativos()
+
+
+class GerarIn(BaseModel):
+    escala_id: Optional[str] = None
+    nome: str = ""
+    inicio: str
+    fim: str
+    local_ids: list[str]
+    participantes: list[str] = []  # vazio = todos
+    modo: str = "igualitario"
+    pesos: dict = {}
+    quantidades: dict = {}
+    regras: list[dict] = []
+    excecoes: list[str] = []
+
+
+@router.post("/escalas/gerar")
+async def gerar(body: GerarIn, user=Depends(require("escala.gerenciar"))):
+    try:
+        ini, fim = date.fromisoformat(body.inicio), date.fromisoformat(body.fim)
+    except ValueError:
+        raise HTTPException(400, "Datas inválidas")
+    if fim < ini or (fim - ini).days > 62:
+        raise HTTPException(400, "Período inválido (a data final deve ser após a inicial, até 2 meses)")
+    if body.modo not in ("igualitario", "personalizado"):
+        raise HTTPException(400, "Modo de distribuição inválido")
+    locais = await db.plantao_locais.find({"id": {"$in": body.local_ids}, "ativo": True}, P).to_list(100)
+    if not locais:
+        raise HTTPException(400, "Selecione ao menos um local de plantão")
+    todos = {c["id"]: c for c in await corretores_ativos()}
+    part = [p for p in body.participantes if p in todos] if body.participantes else list(todos)
+    if not part:
+        raise HTTPException(400, "Nenhum corretor participante")
+    for r in body.regras:
+        if r.get("tipo") not in ("fixo", "recorrente", "adicional", "periodo", "indisponivel", "limite") or r.get("corretor_id") not in part:
+            raise HTTPException(400, "Regra inválida ou de corretor que não participa")
+        if r["tipo"] in ("fixo", "recorrente") and (r.get("dia_semana") in (None, "") or r.get("local_id") not in body.local_ids):
+            raise HTTPException(400, "Plantão fixo/recorrente exige dia da semana e um dos locais escolhidos")
+    slots, avisos = escala_gen.gerar(body.inicio, body.fim, locais, {c: todos[c] for c in part}, body.regras, body.modo,
+                                     body.pesos, body.quantidades, body.excecoes)
+    if body.escala_id:
+        e = await get_esc(body.escala_id)
+        if e["status"] != "rascunho":
+            raise HTTPException(400, "Escala publicada: ajuste os plantões manualmente")
+        await db.plantoes.delete_many({"escala_id": e["id"]})
+        eid = e["id"]
+    else:
+        eid = new_id()
+    nome = body.nome.strip() or f"{br(body.inicio)} a {br(body.fim)}"
+    doc = {"id": eid, "nome": nome, "inicio": body.inicio, "fim": body.fim, "local_ids": body.local_ids, "participantes": part, "modo": body.modo,
+           "pesos": body.pesos, "quantidades": body.quantidades, "regras": body.regras, "excecoes": body.excecoes, "avisos": avisos,
+           "status": "rascunho", "created_by": user["name"], "updated_at": iso()}
+    await db.escalas.update_one({"id": eid}, {"$set": doc, "$setOnInsert": {"created_at": iso()}}, upsert=True)
+    for s in slots:
+        s.update({"id": new_id(), "escala_id": eid, "status": "escalado" if s["corretor_id"] else "vago", "historico": [], "lembrete": False})
+        s.setdefault("corretor_nome", None)
+    if slots:
+        await db.plantoes.insert_many([dict(s) for s in slots])
+    return await escala_full(eid)
+
+
+async def escala_full(eid):
+    e = await get_esc(eid)
+    e["plantoes"] = await db.plantoes.find({"escala_id": eid}, P).sort([("data", 1), ("local_nome", 1), ("inicio", 1), ("vaga", 1)]).to_list(5000)
+    e["vagas_abertas"] = sum(1 for p in e["plantoes"] if not p["corretor_id"])
+    return e
+
+
+@router.get("/escalas")
+async def list_escalas(user=Depends(require("escala.ver"))):
+    q = {} if gestor(user) else {"status": "publicada"}
+    return await db.escalas.find(q, {"_id": 0, "regras": 0, "avisos": 0}).sort("inicio", -1).to_list(200)
+
+
+@router.get("/escalas/{eid}")
+async def ver_escala(eid: str, user=Depends(require("escala.ver"))):
+    e = await escala_full(eid)
+    if e["status"] != "publicada" and not gestor(user):
+        raise HTTPException(403, "Escala ainda não publicada")
+    return e
+
+
+@router.delete("/escalas/{eid}")
+async def remover_escala(eid: str, user=Depends(require("escala.gerenciar"))):
+    e = await get_esc(eid)
+    if e["status"] != "rascunho":
+        raise HTTPException(400, "Só rascunhos podem ser excluídos")
+    await db.plantoes.delete_many({"escala_id": eid})
+    await db.escalas.delete_one({"id": eid})
+    return {"ok": True}
+
+
+@router.post("/escalas/{eid}/publicar")
+async def publicar(eid: str, user=Depends(require("escala.gerenciar"))):
+    e = await get_esc(eid)
+    if e["status"] == "publicada":
+        raise HTTPException(400, "Escala já publicada")
+    await db.escalas.update_one({"id": eid}, {"$set": {"status": "publicada", "published_at": iso(), "published_by": user["name"]}})
+    pls = await db.plantoes.find({"escala_id": eid}, P).to_list(5000)
+    per = f"{br(e['inicio'])} a {br(e['fim'])}"
+    await avisar({p["corretor_id"] for p in pls}, "Escala de plantões publicada", f"Sua escala de {per} foi publicada", link="/escala")
+    await log(eid, None, user, f"Escala {per} publicada")
+    await audit(user, "escala.publicada", "escala", eid, {"periodo": per})
+    return {"ok": True}
+
+
+# ---------- alterações (gerente) ----------
+async def _ocupado(uid, data, inicio, fim, exceto=None):
+    """Conflito de horário: qualquer plantão do corretor no mesmo dia com intervalo sobreposto."""
+    ex = exceto if isinstance(exceto, list) else [exceto]
+    return await db.plantoes.find_one({"corretor_id": uid, "data": data, "inicio": {"$lt": fim}, "fim": {"$gt": inicio}, "id": {"$nin": ex}})
+
+
+async def elegivel(uid, p, ignorar=None):
+    u = await db.users.find_one({"id": uid, "active": True}, P)
+    if not u or u["role"] != "CORRETOR":
+        return False, "Corretor inválido"
+    lc = await db.plantao_locais.find_one({"id": p["local_id"]}, P) or {}
+    e = await db.escalas.find_one({"id": p["escala_id"]}, P) or {}
+    if not escala_gen.atende(u, lc) and f"{uid}|{p['local_id']}" not in (e.get("excecoes") or []):
+        return False, f"{u['name']} é Focado e não atende {p['local_nome']}"
+    for r in e.get("regras") or []:
+        if r.get("corretor_id") != uid:
+            continue
+        if r["tipo"] == "indisponivel" and r.get("data_inicio", "") <= p["data"] <= (r.get("data_fim") or r.get("data_inicio", "")) \
+                and (not r.get("periodo_id") or r["periodo_id"] == p["periodo_id"]):
+            return False, f"{u['name']} está indisponível nesta data"
+        if r["tipo"] == "periodo" and r.get("periodo") in escala_gen.PERIODO_IDX:
+            pers = lc.get("periodos") or []
+            idx = next((i for i, x in enumerate(pers) if x["id"] == p["periodo_id"]), 0)
+            if len(pers) > 1 and escala_gen.PERIODO_IDX[r["periodo"]] != idx:
+                return False, f"{u['name']} só faz plantão no período da {'manhã' if r['periodo'] == 'manha' else 'tarde'}"
+    if await _ocupado(uid, p["data"], p["inicio"], p["fim"], exceto=ignorar):
+        return False, f"{u['name']} já tem plantão neste dia e horário"
+    return True, u
+
+
+async def _set_corretor(p, uid, user, motivo, notificar=True):
+    """Atribui/remove o corretor do plantão; retorna ids afetados."""
+    e = await get_esc(p["escala_id"])
+    antigo = p.get("corretor_id")
+    nome = None
+    if uid:
+        ok, u = await elegivel(uid, p, ignorar=p["id"])
+        if not ok:
+            raise HTTPException(400, u)
+        nome = u["name"]
+    h = {"data": iso(), "usuario": user["name"] if user else "Sistema", "descricao": motivo}
+    await db.plantoes.update_one({"id": p["id"]}, {"$set": {"corretor_id": uid, "corretor_nome": nome, "status": "escalado" if uid else "vago",
+                                                            "origem": "manual", "lembrete": False}, "$push": {"historico": h}})
+    await log(p["escala_id"], p["id"], user, f"{motivo} — {desc_pl(p)}")
+    if notificar and e["status"] == "publicada":
+        if antigo and antigo != uid:
+            await avisar([antigo], "Alteração na sua escala", f"Você foi retirado do plantão {desc_pl(p)}. {motivo}")
+        if uid and uid != antigo:
+            await avisar([uid], "Alteração na sua escala", f"Você foi escalado no plantão {desc_pl(p)}. {motivo}")
+    return [x for x in (antigo, uid) if x]
+
+
+class PlantaoPut(BaseModel):
+    corretor_id: Optional[str] = None
+
+
+@router.put("/plantoes/{pid}")
+async def atribuir(pid: str, body: PlantaoPut, user=Depends(require("escala.gerenciar"))):
+    p = await get_pl(pid)
+    novo = body.corretor_id or None
+    nome = (await db.users.find_one({"id": novo}, {"_id": 0, "name": 1}) or {}).get("name") if novo else None
+    await _set_corretor(p, novo, user, f"Gerente {'designou ' + nome if novo else 'removeu o corretor'}")
+    return await get_pl(pid)
+
+
+@router.post("/plantoes/{pid}/trocar-com/{outro}")
+async def trocar_posicao(pid: str, outro: str, user=Depends(require("escala.gerenciar"))):
+    """Arrastar: troca os corretores de dois plantões (ou move para uma vaga vazia)."""
+    a, b = await get_pl(pid), await get_pl(outro)
+    ca, cb = a.get("corretor_id"), b.get("corretor_id")
+    await db.plantoes.update_many({"id": {"$in": [a["id"], b["id"]]}}, {"$set": {"corretor_id": None, "corretor_nome": None, "status": "vago"}})
+    try:
+        if ca:
+            await _set_corretor({**b, "corretor_id": None}, ca, user, "Gerente moveu o plantão", notificar=False)
+        if cb:
+            await _set_corretor({**a, "corretor_id": None}, cb, user, "Gerente moveu o plantão", notificar=False)
+    except HTTPException:
+        for x, c in ((a, ca), (b, cb)):
+            await db.plantoes.update_one({"id": x["id"]}, {"$set": {"corretor_id": c, "corretor_nome": x.get("corretor_nome"), "status": "escalado" if c else "vago"}})
+        raise
+    if (await get_esc(a["escala_id"]))["status"] == "publicada":
+        for c, de, para in ((ca, a, b), (cb, b, a)):
+            if c:
+                await avisar([c], "Alteração na sua escala", f"Seu plantão {desc_pl(de)} foi movido para {desc_pl(para)}.")
+    return {"ok": True}
+
+
+class PlantaoNovo(BaseModel):
+    escala_id: str
+    data: str
+    local_id: str
+    periodo_id: str
+    corretor_id: Optional[str] = None
+
+
+async def _incluir(body: PlantaoNovo, user):
+    e = await get_esc(body.escala_id)
+    lc = await db.plantao_locais.find_one({"id": body.local_id}, P)
+    per = next((x for x in (lc or {}).get("periodos", []) if x["id"] == body.periodo_id), None)
+    if not lc or not per:
+        raise HTTPException(400, "Local ou período inválido")
+    if not (e["inicio"] <= body.data <= e["fim"]):
+        raise HTTPException(400, "Data fora do período da escala")
+    n = await db.plantoes.count_documents({"escala_id": e["id"], "data": body.data, "local_id": lc["id"], "periodo_id": per["id"]})
+    p = {"id": new_id(), "escala_id": e["id"], "data": body.data, "local_id": lc["id"], "local_nome": lc["nome"], "periodo_id": per["id"],
+         "periodo_nome": per["nome"], "inicio": per["inicio"], "fim": per["fim"], "vaga": n, "corretor_id": None, "corretor_nome": None,
+         "origem": "manual", "status": "vago", "historico": [], "lembrete": False}
+    await db.plantoes.insert_one(dict(p))
+    if body.corretor_id:
+        await _set_corretor(p, body.corretor_id, user, "Plantão incluído")
+    return await get_pl(p["id"])
+
+
+@router.post("/plantoes")
+async def incluir(body: PlantaoNovo, user=Depends(require("escala.gerenciar"))):
+    return await _incluir(body, user)
+
+
+@router.delete("/plantoes/{pid}")
+async def excluir_plantao(pid: str, user=Depends(require("escala.gerenciar"))):
+    p = await get_pl(pid)
+    if p.get("corretor_id") and (await get_esc(p["escala_id"]))["status"] == "publicada":
+        await avisar([p["corretor_id"]], "Alteração na sua escala", f"O plantão {desc_pl(p)} foi excluído da escala.")
+    await db.plantoes.delete_one({"id": pid})
+    await log(p["escala_id"], pid, user, f"Plantão excluído — {desc_pl(p)}")
+    return {"ok": True}
+
+
+@router.get("/escalas/{eid}/log")
+async def log_escala(eid: str, user=Depends(require("escala.gerenciar"))):
+    return await db.escala_log.find({"escala_id": eid}, P).sort("em", -1).to_list(1000)
+
+
+# ---------- visualização ----------
+async def _publicados(q):
+    pub = [e["id"] for e in await db.escalas.find({"status": "publicada"}, {"_id": 0, "id": 1}).to_list(500)]
+    return await db.plantoes.find({**q, "escala_id": {"$in": pub}}, P).sort([("data", 1), ("inicio", 1), ("local_nome", 1), ("vaga", 1)]).to_list(5000)
+
+
+@router.get("/escala/minha")
+async def minha(inicio: Optional[str] = None, fim: Optional[str] = None, user=Depends(require("escala.ver"))):
+    hoje = datetime.now(TZ).date().isoformat()
+    q = {"$or": [{"corretor_id": user["id"]}, {"ausente_id": user["id"]}], "data": {"$gte": inicio or hoje}}
+    if fim:
+        q["data"]["$lte"] = fim
+    pls = await _publicados(q)
+    return {"plantoes": pls, "proximo": next((p["id"] for p in pls if p["corretor_id"] == user["id"] and (p["data"] > hoje or (p["data"] == hoje and p["fim"] > datetime.now(TZ).strftime("%H:%M")))), None)}
+
+
+@router.get("/escala/geral")
+async def geral(inicio: str, fim: str, local_id: Optional[str] = None, corretor_id: Optional[str] = None, periodo_id: Optional[str] = None,
+                user=Depends(require("escala.ver"))):
+    q = {"data": {"$gte": inicio, "$lte": fim}}
+    for k, v in (("local_id", local_id), ("corretor_id", corretor_id), ("periodo_id", periodo_id)):
+        if v:
+            q[k] = v
+    return await _publicados(q)
+
+
+@router.get("/escala/geral.pdf")
+async def geral_pdf(inicio: str, fim: str, local_id: Optional[str] = None, corretor_id: Optional[str] = None, periodo_id: Optional[str] = None,
+                    user=Depends(require("escala.ver"))):
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+    pls = await geral(inicio, fim, local_id, corretor_id, periodo_id, user)
+    linhas = {}
+    for p in pls:
+        k = (p["data"], p["local_nome"], f"{p['periodo_nome']} {p['inicio']}–{p['fim']}")
+        linhas.setdefault(k, []).append(p["corretor_nome"] or "VAGO")
+    st = getSampleStyleSheet()
+    rows = [["Data", "Local", "Período", "Corretores"]] + [[date.fromisoformat(d).strftime("%a %d/%m"), lc, pe, ", ".join(ns)] for (d, lc, pe), ns in sorted(linhas.items())]
+    t = Table(rows, repeatRows=1, colWidths=[70, 170, 120, 420])
+    sty = [("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f3d2b")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+           ("GRID", (0, 0), (-1, -1), 0.3, colors.grey), ("FONTSIZE", (0, 0), (-1, -1), 8)]
+    sty += [("TEXTCOLOR", (3, i), (3, i), colors.red) for i, r in enumerate(rows) if i and "VAGO" in r[3]]
+    t.setStyle(TableStyle(sty))
+    buf = io.BytesIO()
+    SimpleDocTemplate(buf, pagesize=landscape(A4), topMargin=24, bottomMargin=24).build(
+        [Paragraph(f"Escala de plantões — {br(inicio)} a {br(fim)}", st["Title"]), Spacer(1, 6), t])
+    return Response(buf.getvalue(), media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="escala_{inicio}_{fim}.pdf"'})
+
+
+# ---------- trocas e cessões ----------
+class TrocaIn(BaseModel):
+    tipo: str  # troca | cessao | oferta
+    colega_id: Optional[str] = None
+    plantao_colega_id: Optional[str] = None
+
+
+@router.get("/plantoes/{pid}/elegiveis")
+async def elegiveis(pid: str, user=Depends(require("escala.ver"))):
+    p = await get_pl(pid)
+    out = []
+    for c in await corretores_ativos():
+        if c["id"] == p.get("corretor_id"):
+            continue
+        ok, _ = await elegivel(c["id"], p, ignorar=p["id"])
+        if ok:
+            hoje = datetime.now(TZ).date().isoformat()
+            seus = await _publicados({"corretor_id": c["id"], "data": {"$gte": hoje}})
+            out.append({"id": c["id"], "name": c["name"], "plantoes": [{"id": x["id"], "descricao": desc_pl(x)} for x in seus]})
+    return out
+
+
+async def _troca_doc(tid):
+    t = await db.escala_trocas.find_one({"id": tid}, P)
+    if not t:
+        raise HTTPException(404, "Solicitação de troca não encontrada")
+    return t
+
+
+@router.post("/plantoes/{pid}/troca")
+async def pedir_troca(pid: str, body: TrocaIn, user=Depends(require("escala.ver"))):
+    p = await get_pl(pid)
+    if p.get("corretor_id") != user["id"]:
+        raise HTTPException(403, "Este plantão não é seu")
+    if body.tipo not in ("troca", "cessao", "oferta"):
+        raise HTTPException(400, "Tipo inválido")
+    if await db.escala_trocas.find_one({"plantao_id": pid, "status": {"$in": ["pendente", "aguardando_gerente"]}}):
+        raise HTTPException(400, "Já existe uma troca/cessão em andamento para este plantão")
+    contra = None
+    if body.tipo in ("troca", "cessao"):
+        ok, u = await elegivel(body.colega_id or "", p, ignorar=p["id"])
+        if not ok:
+            raise HTTPException(400, u)
+        if body.tipo == "troca":
+            contra = await get_pl(body.plantao_colega_id or "")
+            if contra.get("corretor_id") != body.colega_id:
+                raise HTTPException(400, "Escolha um plantão do colega")
+            ok2, m2 = await elegivel(user["id"], contra, ignorar=p["id"])
+            if not ok2:
+                raise HTTPException(400, f"Você não pode assumir o plantão do colega: {m2}")
+    t = {"id": new_id(), "tipo": body.tipo, "plantao_id": pid, "plantao_desc": desc_pl(p), "de_id": user["id"], "de_nome": user["name"],
+         "para_id": body.colega_id if body.tipo != "oferta" else None, "plantao_contra_id": contra["id"] if contra else None,
+         "plantao_contra_desc": desc_pl(contra) if contra else None, "status": "pendente", "created_at": iso(), "historico": []}
+    await db.escala_trocas.insert_one(dict(t))
+    if body.tipo == "oferta":
+        alvos = [x["id"] for x in await elegiveis(pid, user)]
+        await avisar(alvos, "Plantão disponível", f"{user['name']} está oferecendo o plantão {desc_pl(p)}. O primeiro que aceitar fica com ele.")
+    else:
+        verbo = f"propôs trocar o plantão {desc_pl(p)} pelo seu {desc_pl(contra)}" if contra else f"quer ceder a você o plantão {desc_pl(p)}"
+        await avisar([body.colega_id], "Troca de plantão" if contra else "Cessão de plantão", f"{user['name']} {verbo}. Aceite ou recuse em Minha escala.")
+    t.pop("_id", None)
+    return t
+
+
+async def _concluir(t, user):
+    p = await get_pl(t["plantao_id"])
+    para = t["para_id"]
+    if p.get("corretor_id") != t["de_id"]:
+        raise HTTPException(400, "O plantão mudou desde o pedido; a troca foi cancelada")
+    if t["plantao_contra_id"]:
+        c = await get_pl(t["plantao_contra_id"])
+        if c.get("corretor_id") != para:
+            raise HTTPException(400, "O plantão do colega mudou desde o pedido")
+        for uid, alvo in ((para, p), (t["de_id"], c)):
+            ok, m = await elegivel(uid, alvo, ignorar=[p["id"], c["id"]])
+            if not ok:
+                raise HTTPException(400, m)
+        await db.plantoes.update_many({"id": {"$in": [p["id"], c["id"]]}}, {"$set": {"corretor_id": None}})
+        await _set_corretor({**p, "corretor_id": None}, para, user, f"Troca: {t['de_nome']} ⇄ colega", notificar=False)
+        await _set_corretor({**c, "corretor_id": None}, t["de_id"], user, "Troca com colega", notificar=False)
+    else:
+        ok, m = await elegivel(para, p, ignorar=p["id"])
+        if not ok:
+            raise HTTPException(400, m)
+        await _set_corretor(p, para, user, f"{'Cessão' if t['tipo'] == 'cessao' else 'Oferta'} de {t['de_nome']}", notificar=False)
+    await db.escala_trocas.update_one({"id": t["id"]}, {"$set": {"status": "concluida", "concluida_em": iso()}})
+    nome_para = (await db.users.find_one({"id": para}, {"_id": 0, "name": 1}))["name"]
+    acao = "trocou" if t["plantao_contra_id"] else "cedeu"
+    msg = f"{t['de_nome']} {acao} o plantão {t['plantao_desc']} com {nome_para}" + (f" (recebeu {t['plantao_contra_desc']})" if t["plantao_contra_id"] else "")
+    await avisar(set(await cadeia(t["de_id"])) | set(await cadeia(para)), "Troca/cessão de plantão concluída", msg, link="/escala?aba=trocas")
+    await avisar([t["de_id"], para], "Troca/cessão concluída", msg)
+
+
+@router.get("/escala/trocas")
+async def list_trocas(user=Depends(require("escala.ver"))):
+    if gestor(user):
+        q = {}
+    else:
+        abertas = []
+        for t in await db.escala_trocas.find({"tipo": {"$in": ["oferta", "vaga"]}, "status": "pendente"}, P).to_list(200):
+            p = await db.plantoes.find_one({"id": t["plantao_id"]}, P)
+            if p and t["de_id"] != user["id"] and (await elegivel(user["id"], p, ignorar=p["id"]))[0]:
+                abertas.append(t["id"])
+        q = {"$or": [{"de_id": user["id"]}, {"para_id": user["id"]}, {"id": {"$in": abertas}}]}
+    return await db.escala_trocas.find(q, P).sort("created_at", -1).to_list(300)
+
+
+@router.post("/escala/trocas/{tid}/responder")
+async def responder_troca(tid: str, body: dict, user=Depends(require("escala.ver"))):
+    t = await _troca_doc(tid)
+    if t["status"] != "pendente":
+        raise HTTPException(400, "Esta solicitação já foi respondida")
+    aceitar = bool(body.get("aceitar"))
+    if t["tipo"] in ("oferta", "vaga"):
+        if not aceitar:
+            return {"ok": True}
+        if t["de_id"] == user["id"]:
+            raise HTTPException(400, "Você não pode aceitar o próprio plantão")
+        p = await get_pl(t["plantao_id"])
+        ok, m = await elegivel(user["id"], p, ignorar=p["id"])
+        if not ok:
+            raise HTTPException(400, m)
+        r = await db.escala_trocas.update_one({"id": tid, "status": "pendente", "para_id": None}, {"$set": {"para_id": user["id"]}})
+        if not r.modified_count:
+            raise HTTPException(400, "Outro corretor já aceitou")
+        t["para_id"] = user["id"]
+    elif t["para_id"] != user["id"]:
+        raise HTTPException(403, "Esta solicitação não é para você")
+    if not aceitar:
+        await db.escala_trocas.update_one({"id": tid}, {"$set": {"status": "recusada", "respondida_em": iso()}})
+        await avisar([t["de_id"]], "Troca/cessão recusada", f"{user['name']} recusou o pedido para o plantão {t['plantao_desc']}.")
+        return {"ok": True}
+    if t["tipo"] == "vaga":
+        p = await get_pl(t["plantao_id"])
+        await _set_corretor(p, user["id"], user, "Assumiu plantão vago")
+        await db.escala_trocas.update_one({"id": tid}, {"$set": {"status": "concluida", "concluida_em": iso()}})
+        await avisar(await cadeia(user["id"]), "Plantão vago preenchido", f"{user['name']} assumiu o plantão vago {t['plantao_desc']}.", link="/escala")
+        return {"ok": True}
+    if (await cfg())["trocas_aprovacao"]:
+        await db.escala_trocas.update_one({"id": tid}, {"$set": {"status": "aguardando_gerente", "para_id": t["para_id"]}})
+        await avisar(set(await cadeia(t["de_id"])), "Troca de plantão aguardando aprovação", f"{t['de_nome']} → {user['name']}: {t['plantao_desc']}", link="/escala?aba=trocas")
+        return {"ok": True, "aguardando_gerente": True}
+    await _concluir(t, user)
+    return {"ok": True}
+
+
+@router.post("/escala/trocas/{tid}/aprovar")
+async def aprovar_troca(tid: str, body: dict, user=Depends(require("escala.gerenciar"))):
+    t = await _troca_doc(tid)
+    if t["status"] != "aguardando_gerente":
+        raise HTTPException(400, "Não está aguardando aprovação")
+    if body.get("aprovar"):
+        await _concluir(t, user)
+    else:
+        await db.escala_trocas.update_one({"id": tid}, {"$set": {"status": "recusada", "recusada_por": user["name"]}})
+        await avisar([t["de_id"], t["para_id"]], "Troca de plantão não aprovada", f"O gerente não aprovou a troca do plantão {t['plantao_desc']}.")
+    return {"ok": True}
+
+
+@router.post("/escala/trocas/{tid}/cancelar")
+async def cancelar_troca(tid: str, user=Depends(require("escala.ver"))):
+    t = await _troca_doc(tid)
+    if t["de_id"] != user["id"] and not gestor(user):
+        raise HTTPException(403, "Sem permissão")
+    if t["status"] not in ("pendente", "aguardando_gerente"):
+        raise HTTPException(400, "Não pode mais ser cancelada")
+    await db.escala_trocas.update_one({"id": tid}, {"$set": {"status": "cancelada"}})
+    return {"ok": True}
+
+
+# ---------- ausência ----------
+@router.post("/plantoes/{pid}/ausencia")
+async def ausencia(pid: str, body: dict, user=Depends(require("escala.ver"))):
+    p = await get_pl(pid)
+    if p.get("corretor_id") != user["id"]:
+        raise HTTPException(403, "Este plantão não é seu")
+    motivo = (body.get("motivo") or "").strip()
+    if not motivo:
+        raise HTTPException(400, "Informe o motivo")
+    c = await cfg()
+    ini = datetime.fromisoformat(f"{p['data']}T{p['inicio']}").replace(tzinfo=TZ)
+    horas = round((ini - datetime.now(TZ)).total_seconds() / 3600, 1)
+    antecipado = horas >= float(c["aviso_antecipado_h"])
+    await db.escala_ausencias.insert_one({"id": new_id(), "plantao_id": pid, "escala_id": p["escala_id"], "corretor_id": user["id"], "corretor_nome": user["name"],
+                                          "plantao_desc": desc_pl(p), "data": p["data"], "motivo": motivo, "horas_antes": horas, "antecipado": antecipado, "created_at": iso()})
+    await db.plantoes.update_one({"id": pid}, {"$set": {"corretor_id": None, "corretor_nome": None, "status": "vago", "ausente_id": user["id"],
+                                                        "ausente_nome": user["name"], "ausencia_motivo": motivo},
+                                               "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Não poderá comparecer: {motivo}"}}})
+    await log(p["escala_id"], pid, user, f"Ausência avisada ({'antecipada' if antecipado else 'em cima da hora'}) — {desc_pl(p)}")
+    await avisar(await cadeia(user["id"]), "Plantão vago: ausência avisada",
+                 f"{user['name']} não poderá comparecer ao plantão {desc_pl(p)}. Motivo: {motivo}" + ("" if antecipado else f" (aviso com {horas}h de antecedência)"), link="/escala?aba=geral")
+    if c["oferecer_vaga"]:
+        await db.escala_trocas.insert_one({"id": new_id(), "tipo": "vaga", "plantao_id": pid, "plantao_desc": desc_pl(p), "de_id": user["id"], "de_nome": user["name"],
+                                           "para_id": None, "plantao_contra_id": None, "status": "pendente", "created_at": iso(), "historico": []})
+        alvos = [x["id"] for x in await elegiveis(pid, user) if x["id"] != user["id"]]
+        await avisar(alvos, "Plantão vago disponível", f"O plantão {desc_pl(p)} ficou vago. Quer assumir? Veja em Minha escala.")
+    return {"ok": True, "antecipado": antecipado}
+
+
+# ---------- solicitações de alteração ----------
+class SolIn(BaseModel):
+    tipo: str
+    plantao_id: Optional[str] = None
+    data: Optional[str] = None
+    local_id: Optional[str] = None
+    periodo_id: Optional[str] = None
+    preferencia: str = ""
+    motivo: str = ""
+
+
+@router.post("/escala/solicitacoes")
+async def solicitar(body: SolIn, user=Depends(require("escala.ver"))):
+    if body.tipo not in SOL_TIPOS:
+        raise HTTPException(400, "Tipo de solicitação inválido")
+    if not body.motivo.strip():
+        raise HTTPException(400, "Informe o motivo/observação")
+    pl = None
+    if body.plantao_id:
+        pl = await get_pl(body.plantao_id)
+        if pl.get("corretor_id") != user["id"]:
+            raise HTTPException(403, "Este plantão não é seu")
+    elif body.tipo in ("mudar_dia", "mudar_local"):
+        raise HTTPException(400, "Escolha o plantão a alterar")
+    lc = await db.plantao_locais.find_one({"id": body.local_id}, P) if body.local_id else None
+    d = {"id": new_id(), "corretor_id": user["id"], "corretor_nome": user["name"], **body.model_dump(), "motivo": body.motivo.strip(),
+         "plantao_desc": desc_pl(pl) if pl else None, "local_nome": lc["nome"] if lc else (pl or {}).get("local_nome"),
+         "data_ref": body.data or (pl or {}).get("data"), "status": "pendente", "created_at": iso(), "historico": [{"data": iso(), "usuario": user["name"], "descricao": "Solicitação criada"}]}
+    await db.escala_solicitacoes.insert_one(dict(d))
+    await avisar(await cadeia(user["id"]), "Solicitação de alteração na escala", f"{user['name']}: {SOL_TIPOS[body.tipo]}" + (f" — {d['plantao_desc']}" if pl else "") + f". {d['motivo']}",
+                 link="/escala?aba=solicitacoes")
+    d.pop("_id", None)
+    return d
+
+
+@router.get("/escala/solicitacoes")
+async def list_sol(status: Optional[str] = None, corretor_id: Optional[str] = None, local_id: Optional[str] = None, inicio: Optional[str] = None,
+                   fim: Optional[str] = None, user=Depends(require("escala.ver"))):
+    q = {}
+    if gestor(user):
+        pass
+    elif "escala.equipe" in user["permissions"]:
+        q["corretor_id"] = {"$in": list(await subordinate_ids(user["id"]) | {user["id"]})}
+    else:
+        q["corretor_id"] = user["id"]
+    if corretor_id:
+        q["corretor_id"] = corretor_id if not isinstance(q.get("corretor_id"), dict) or corretor_id in q["corretor_id"]["$in"] else "__none__"
+    if status:
+        q["status"] = status
+    if local_id:
+        q["local_id"] = local_id
+    if inicio or fim:
+        q["data_ref"] = {**({"$gte": inicio} if inicio else {}), **({"$lte": fim} if fim else {})}
+    return await db.escala_solicitacoes.find(q, P).sort("created_at", -1).to_list(500)
+
+
+@router.post("/escala/solicitacoes/{sid}/cancelar")
+async def cancelar_sol(sid: str, user=Depends(require("escala.ver"))):
+    s = await db.escala_solicitacoes.find_one({"id": sid}, P)
+    if not s or s["corretor_id"] != user["id"]:
+        raise HTTPException(404, "Solicitação não encontrada")
+    if s["status"] != "pendente":
+        raise HTTPException(400, "Só solicitações pendentes podem ser canceladas")
+    await db.escala_solicitacoes.update_one({"id": sid}, {"$set": {"status": "cancelada"}, "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": "Cancelada pelo corretor"}}})
+    return {"ok": True}
+
+
+class Alteracao(BaseModel):
+    acao: str  # remover | atribuir | mover | incluir
+    plantao_id: Optional[str] = None
+    corretor_id: Optional[str] = None
+    escala_id: Optional[str] = None
+    data: Optional[str] = None
+    local_id: Optional[str] = None
+    periodo_id: Optional[str] = None
+
+
+async def _afetados(a: Alteracao):
+    out = []
+    if a.plantao_id:
+        p = await get_pl(a.plantao_id)
+        if p.get("corretor_id"):
+            out.append({"id": p["corretor_id"], "nome": p["corretor_nome"], "efeito": f"sai de {desc_pl(p)}" if a.acao in ("remover", "atribuir", "mover") else ""})
+        if a.acao == "atribuir" and a.corretor_id:
+            u = await db.users.find_one({"id": a.corretor_id}, {"_id": 0, "name": 1}) or {}
+            out.append({"id": a.corretor_id, "nome": u.get("name"), "efeito": f"assume {desc_pl(p)}"})
+    if a.acao == "incluir" and a.corretor_id:
+        u = await db.users.find_one({"id": a.corretor_id}, {"_id": 0, "name": 1}) or {}
+        out.append({"id": a.corretor_id, "nome": u.get("name"), "efeito": f"novo plantão em {a.data and br(a.data)}"})
+    return out
+
+
+async def _aplicar(a: Alteracao, user):
+    if a.acao in ("remover", "atribuir"):
+        p = await get_pl(a.plantao_id or "")
+        return await _set_corretor(p, a.corretor_id if a.acao == "atribuir" else None, user, "Alteração atendida pelo gerente")
+    if a.acao in ("mover", "incluir"):
+        uid = a.corretor_id
+        if a.acao == "mover":
+            p = await get_pl(a.plantao_id or "")
+            uid = p["corretor_id"]
+            esc = p["escala_id"]
+            lc = await db.plantao_locais.find_one({"id": a.local_id}, P) or {}
+            per = next((x for x in lc.get("periodos", []) if x["id"] == a.periodo_id), None)
+            if not per or not uid:
+                raise HTTPException(400, "Destino inválido")
+            ok, m = await elegivel(uid, {"escala_id": esc, "data": a.data, "local_id": a.local_id, "local_nome": lc["nome"], "periodo_id": per["id"],
+                                         "inicio": per["inicio"], "fim": per["fim"]}, ignorar=p["id"])
+            if not ok:
+                raise HTTPException(400, m)
+            await _set_corretor(p, None, user, "Plantão movido (solicitação atendida)", notificar=False)
+        else:
+            esc = a.escala_id
+        vazio = await db.plantoes.find_one({"escala_id": esc, "data": a.data, "local_id": a.local_id, "periodo_id": a.periodo_id, "corretor_id": None}, P)
+        if vazio:
+            await _set_corretor(vazio, uid, user, "Alteração atendida pelo gerente")
+        else:
+            await _incluir(PlantaoNovo(escala_id=esc, data=a.data or "", local_id=a.local_id or "", periodo_id=a.periodo_id or "", corretor_id=uid), user)
+        return [uid]
+    raise HTTPException(400, "Ação inválida")
+
+
+@router.post("/escala/solicitacoes/{sid}/previa")
+async def previa(sid: str, body: Alteracao, user=Depends(require("escala.gerenciar"))):
+    return {"afetados": await _afetados(body)}
+
+
+class DecisaoIn(BaseModel):
+    decisao: str  # atendida | parcial | nao_atendida
+    justificativa: str = ""
+    alteracoes: list[Alteracao] = []
+
+
+@router.post("/escala/solicitacoes/{sid}/decidir")
+async def decidir(sid: str, body: DecisaoIn, user=Depends(require("escala.gerenciar"))):
+    s = await db.escala_solicitacoes.find_one({"id": sid}, P)
+    if not s:
+        raise HTTPException(404, "Solicitação não encontrada")
+    if s["status"] != "pendente":
+        raise HTTPException(400, "Solicitação já decidida ou cancelada")
+    if body.decisao not in ("atendida", "parcial", "nao_atendida"):
+        raise HTTPException(400, "Decisão inválida")
+    if body.decisao != "atendida" and not body.justificativa.strip():
+        raise HTTPException(400, "Justificativa obrigatória")
+    afetados = set()
+    if body.decisao != "nao_atendida":
+        for a in body.alteracoes:
+            afetados.update(await _aplicar(a, user))
+    lbl = {"atendida": "ATENDIDA", "parcial": "ATENDIDA PARCIALMENTE", "nao_atendida": "NÃO ATENDIDA"}[body.decisao]
+    await db.escala_solicitacoes.update_one({"id": sid}, {"$set": {"status": body.decisao, "justificativa": body.justificativa.strip(), "decidido_por": user["name"],
+                                                                   "decidido_em": iso()}, "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"{lbl}. {body.justificativa}"}}})
+    await avisar([s["corretor_id"]], f"Solicitação de escala {lbl.lower()}", f"{SOL_TIPOS[s['tipo']]}: {lbl}" + (f" — {body.justificativa.strip()}" if body.justificativa.strip() else ""),
+                 link="/escala?aba=solicitacoes")
+    outros = afetados - {s["corretor_id"]}
+    if outros:
+        await avisar(outros, "Alteração na sua escala", f"Sua escala foi alterada ao atender uma solicitação de {s['corretor_nome']}. Confira em Minha escala.")
+    return {"ok": True}
+
+
+# ---------- histórico e painel ----------
+@router.get("/escala/historico/{uid}")
+async def historico(uid: str, user=Depends(require("escala.ver"))):
+    if uid != user["id"] and not gestor(user) and uid not in await subordinate_ids(user["id"]):
+        raise HTTPException(403, "Sem permissão")
+    return {"trocas": await db.escala_trocas.find({"$or": [{"de_id": uid}, {"para_id": uid}]}, P).sort("created_at", -1).to_list(300),
+            "ausencias": await db.escala_ausencias.find({"corretor_id": uid}, P).sort("created_at", -1).to_list(300),
+            "solicitacoes": await db.escala_solicitacoes.find({"corretor_id": uid}, P).sort("created_at", -1).to_list(300)}
+
+
+@router.get("/escala/painel")
+async def painel(inicio: str, fim: str, user=Depends(require("escala.ver"))):
+    if not gestor(user) and "escala.equipe" not in user["permissions"]:
+        raise HTTPException(403, "Sem permissão")
+    ids = None if gestor(user) else await subordinate_ids(user["id"])
+    hoje = datetime.now(TZ).date().isoformat()
+    pls = await _publicados({"data": {"$gte": inicio, "$lte": fim}})
+    rng = {"$gte": inicio, "$lte": fim + "T99"}
+    ids_pl = [p["id"] for p in pls]
+    trocas = await db.escala_trocas.find({"status": "concluida", "$or": [{"plantao_id": {"$in": ids_pl}}, {"plantao_contra_id": {"$in": ids_pl}}]}, P).to_list(2000)
+    aus = await db.escala_ausencias.find({"data": {"$gte": inicio, "$lte": fim}}, P).to_list(2000)
+    sols = await db.escala_solicitacoes.find({"$or": [{"data_ref": {"$gte": inicio, "$lte": fim}}, {"data_ref": None, "created_at": rng}]}, P).to_list(2000)
+    out = {}
+    for c in await corretores_ativos():
+        if ids is not None and c["id"] not in ids:
+            continue
+        mine = [p for p in pls if p["corretor_id"] == c["id"]]
+        out[c["id"]] = {"corretor_id": c["id"], "nome": c["name"], "escalados": len(mine), "realizados": sum(1 for p in mine if p["data"] < hoje),
+                        "trocados": sum(1 for t in trocas if t["tipo"] == "troca" and c["id"] in (t["de_id"], t["para_id"])),
+                        "cedidos": sum(1 for t in trocas if t["tipo"] in ("cessao", "oferta") and t["de_id"] == c["id"]),
+                        "ausencias": sum(1 for a in aus if a["corretor_id"] == c["id"]),
+                        "sol_atendidas": sum(1 for s in sols if s["corretor_id"] == c["id"] and s["status"] in ("atendida", "parcial")),
+                        "sol_nao_atendidas": sum(1 for s in sols if s["corretor_id"] == c["id"] and s["status"] == "nao_atendida"),
+                        "sol_pendentes": sum(1 for s in sols if s["corretor_id"] == c["id"] and s["status"] == "pendente")}
+    return {"corretores": list(out.values()), "vagas_nao_preenchidas": sum(1 for p in pls if not p["corretor_id"]),
+            "solicitacoes_pendentes": await db.escala_solicitacoes.count_documents({"status": "pendente", **({} if ids is None else {"corretor_id": {"$in": list(ids)}})})}
+
+
+# ---------- lembrete do dia anterior ----------
+async def escala_tick():
+    c = await cfg()
+    agora = datetime.now(TZ)
+    if agora.strftime("%H:%M") < c["lembrete_hora"]:
+        return
+    amanha = (agora.date() + timedelta(days=1)).isoformat()
+    for p in await _publicados({"data": amanha, "lembrete": False, "corretor_id": {"$ne": None}}):
+        r = await db.plantoes.update_one({"id": p["id"], "lembrete": False}, {"$set": {"lembrete": True}})
+        if r.modified_count:
+            try:
+                await avisar([p["corretor_id"]], "Lembrete de plantão",
+                             f"Amanhã você está de plantão no {p['local_nome']}, período {p['periodo_nome']} ({p['inicio']}–{p['fim']})")
+            except Exception as e:
+                logger.warning(f"lembrete plantão: {e}")

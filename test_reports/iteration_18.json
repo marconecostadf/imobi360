@@ -1,0 +1,50 @@
+{
+  "summary": "Tested the plantões round on backend and frontend: the orçamento product-switch fix, alphabetical ordering with GARDEN, and the escala de plantões (gerente, corretor, supervisor). Backend: test_escala_gen.py 4/4 pass. The new tests/test_escala_api.py passes 16/16. It covers ordering, GARDEN, permissions (corretor and supervisor get 403), locais CRUD and validation, config, gerar with fixo + adicional / indisponível / período-tarde rules, the Focado warning and exception, swap, atribuir validation, incluir vaga, modelos, publicar (with notifications), troca, cessão with gerente approval, ausência (vaga offered and accepted by a colleague), solicitações (decidir / justificativa / prévia / atribuir / cancelar, plus the supervisor's scope), painel, histórico, geral filter and the PDF. Frontend: all requested flows work. Orçamento: the confirm appears and dismissing it keeps the previous product. Switching Botânico → Unique → Vista do Vale → Vale do Sol E1 clears the lote, entrada, params and plans each time, and each product shows its own fields. Changing the lote resets the plan and recalculates. In Propostas, switching loteamento clears the lote and the validation. The selects in orçamento, propostas and tabelas are sorted A-Z. Escala UI: local creation and params work. Montar works end to end: rules, Davi's Focado warning and exception checkbox, gerar, the grid with red VAGO cells, the click dialog, drag-to-swap, incluir vaga, saving and applying a modelo. Ana: cards and list views, próximo plantão, troca dialog with eligible colleagues and their plantões, solicitar alteração, não poderei comparecer. Bruno accepts a cessão in Trocas. Gerente: decidir dialog (justificativa required, mover with afetados preview), painel and histórico, geral monthly view, image export. Supervisor sees Solicitações and Painel without Decidir, scoped to his team. One real business bug: overlapping plantões are allowed.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "escala_gen.gerar / routes_escala._ocupado + elegivel", "issue": "Time conflicts are checked only by exact (data, inicio), not by interval overlap. Reproduced: after a cessão, Bruno holds Sáb 21/11 TEST_Botanico Manhã 08–13 and TEST_Garden 09–17 at the same time. The generator, troca/cessão/oferta, atribuir and incluir all have the same gap.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/escala/solicitacoes/{sid}/decidir (acao mover)", "issue": "_aplicar removes the corretor from the origin plantão before checking that they are eligible for the destination. If the destination raises a 400 (indisponível, Focado, conflict), the origin stays vago, the solicitação stays pendente and nothing is rolled back."},
+      {"endpoint": "_concluir (troca accepted or approved)", "issue": "update_many sets both plantões to corretor_id None, then calls _set_corretor. If the second eligibility check fails (the state changed since the request), both plantões are left vago with no rollback."},
+      {"endpoint": "POST /api/escala/trocas/{tid}/responder (oferta/vaga)", "issue": "The first-acceptor guard is update_one({id, status:'pendente'}, {$set: para_id}). A concurrent second acceptor also matches and gets modified_count=1. Add para_id: None to the filter. The ausente can also accept their own vaga, because responder does not check de_id."},
+      {"endpoint": "GET /api/escala/geral.pdf", "issue": "Ignores the periodo_id filter that the UI offers."},
+      {"endpoint": "GET /api/escala/painel", "issue": "Plantões are counted by plantão date, but solicitações and trocas are counted by created_at/concluida_em, so the counts mix two different time bases."},
+      {"endpoint": "POST /api/auth/login (pre-existing)", "issue": "CORS returns Access-Control-Allow-Origin * with allow-credentials true. Auth uses a Bearer token, not an httpOnly cookie. bcrypt is $2b$ and the lockout returns 429 after 5 failures (OK)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Escala tabs", "issue": "/escala?aba=montar (or aba=locais) renders Montar/Locais for supervisor and corretor even though the tab is hidden; the backend returns 403 on the actions. Guard C against the allowed abas.", "selector": "[data-testid=montar-escala]", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Decidir > mover/incluir", "issue": "The local select lists every plantão_local, including ones outside the escala and inactive ones; it should be filtered to the escala's local_ids.", "affected_selectors": ["[data-testid=decidir-local]"]}
+    ],
+    "design_issues": [
+      {"screen": "Escala Montar, Regras, Painel, Solicitações filters, Incluir vaga, Decidir", "issues": ["Uses native <input type=date> and type=time pickers (mm/dd/yyyy shown in an en-US browser) instead of the shadcn calendar that Orçamento uses (param-primeiro-venc-calendar-btn)"]},
+      {"screen": "Locais e parâmetros", "issues": ["Local cards do not show the linked empreendimento, so locais with the same name are indistinguishable"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_escala_api.py", "/app/backend/tests/test_escala_gen.py", "/app/test_reports/pytest/escala_api.xml"],
+  "action_items": [
+    "HIGH: check time-interval overlap (inicio < other.fim && other.inicio < fim on the same date) in escala_gen.ocupado, routes_escala._ocupado and elegivel",
+    "Make decidir/mover and _concluir atomic: validate the destination before vacating the origin, or roll back on HTTPException",
+    "Add para_id None to the oferta/vaga accept filter, and block de_id from accepting their own vaga",
+    "Guard the Escala page's aba against the allowed list (no Montar/Locais for non-gestores)",
+    "Filter the decidir-local options to the escala's local_ids and to active locais",
+    "Optional: apply periodo_id in geral.pdf; use the shadcn date picker in the escala screens"
+  ],
+  "critical_code_review_comments": [
+    "routes_escala.py is 874 lines (over 700); split it into locais/montagem/trocas/solicitações modules",
+    "GET /api/escala/config returns the internal 'id':'escala' key (harmless)",
+    "corretores_ativos() makes every active CORRETOR in the DB a participant when none are checked; on production data that includes real corretores (intended, but worth a UI hint)",
+    "Orcamento.trocarProduto/trocarLote and calcSeq are correct: stale calc responses are discarded, the plan resets on lote change, and the confirm only fires when there is filled state"
+  ],
+  "updated_files": ["/app/backend/tests/test_escala_api.py"],
+  "success_rate": {"backend": "100% (20/20 tests; 1 HIGH logic bug found by inspection and data)", "frontend": "~95% (all requested flows pass; overlap bug visible in Minha escala)"},
+  "seed_data_creation": "Left in place: the published escala 'TEST_escala' 5444d4c6-a5e2-40cd-898f-d9477357824b (16–29/11/2026) with its plantões, trocas, ausências and TEST_ solicitações for Ana/Bruno/Carla/Davi, and its 2 locais (TEST_Botanico 352fd866…, TEST_Garden 5aba990c…), now deactivated. Removed: the UI draft escala, the TEST_ modelos, the TEST_UI Garden local, and a published past escala I created by mistake (117fc374…, 2026-03), deleted by id together with its plantões and logs. Escala config restored to the defaults (18:00 / no approval / oferecer on). No loteamentos or price tables were changed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Server date is Nov 2026, so use future dates. Run tests/test_escala_api.py with -n 0, because the tests are sequential and share module STATE. Each run creates 2 TEST locais and publishes a TEST_escala for 16–29/11/2026, which cannot be deleted through the API. Orçamento confirm: accept it with page.on('dialog'). The orçamento lote select testid is orc-lote-select and the loteamento select is orc-loteamento-select.",
+  "rca of the issue": "Overlap bug: escala_gen.por_() records ocupado as (corretor, data, inicio), and routes_escala._ocupado queries {corretor_id, data, inicio}. A Garden 09:00 slot and a Botânico 08:00 slot on the same Saturday never collide. Reproduction: two locais with different start times on the same day, then cede or assign one to a corretor who already holds the other. Fix: compare intervals, e.g. a query with data and inicio < fim_new and fim > inicio_new."
+}

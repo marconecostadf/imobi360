@@ -7,12 +7,14 @@ import { PageHead, Card, NativeSelect, TextField, Empty } from "@/components/Kit
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/Inputs";
 
+export const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
 export const useLeaves = () => {
   const [all, setAll] = useState([]);
   useEffect(() => { api.get("/loteamentos").then((r) => setAll(r.data)); }, []);
   const leaves = all.filter((l) => !all.some((s) => s.parent_id === l.id));
   const label = (l) => { const p = all.find((x) => x.id === l.parent_id); return p ? `${p.nome} › ${l.nome}` : l.nome; };
-  return { all, leaves, options: leaves.map((l) => ({ value: l.id, label: label(l) })), label };
+  const options = leaves.map((l) => ({ value: l.id, label: label(l) })).sort((a, b) => a.label.localeCompare(b.label, "pt", { sensitivity: "base", numeric: true }));
+  return { all, leaves, options, label };
 };
 
 function Preview({ t, onDone }) {
@@ -35,6 +37,12 @@ function Preview({ t, onDone }) {
         ))}
       </div>
       {d.alertas.length > 0 && <div className="space-y-1 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="diff-alertas">{d.alertas.map((a) => <p key={a} className="flex gap-2"><AlertTriangle className="h-4 w-4" />{a}</p>)}</div>}
+      {t.leitura?.pendentes?.length > 0 && (
+        <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="leitura-pendentes">
+          <p className="mb-1 font-semibold">Linhas do PDF não importadas ({t.leitura.pendentes.length}) — normalmente linhas ocultas na planilha; confira no arquivo</p>
+          {t.leitura.pendentes.map((x, i) => <p key={i} className="tabular">Pág. {x.pagina} · {x.quadra ? `Quadra ${x.quadra}` : "quadra não identificada"} · lote {x.lote} ({String(x.area).replace(".", ",")} m²): {x.motivo}</p>)}
+        </div>
+      )}
       {d.divergencias.length > 0 && (
         <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="diff-divergencias">
           <p className="mb-2 font-semibold">Divergências entre planos impressos e recalculados ({d.divergencias.length})</p>

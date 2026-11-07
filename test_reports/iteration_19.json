@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 19 – Quadro de entrada (3 linhas). Backend: /api/calc quadro verified for all 4 motors with the requirement test cases (Botânico 9.197,08/4.023,72/5.173,36; Vista do Vale QD92 L01 10% → 29.437,09 / 0,00 / 29.437,09 with IDEAL 14.718,54 + LUH 14.718,55, plus unit check with apurado 294.370,89; 15% → Proprietária 14.718,54 = total − 10% intermediação; Unique 3% pct + 3 parcelas → 16.699,18 / 6.999,66 ('R$ 5.999,70 à vista no ato' + '3 × R$ 333,32') / 9.699,52, Plano Fácil not in board; Vale do Sol aviso + null values, then loteadora = total − imobiliária after setting entrada_imobiliaria_pct). loteadora+imobiliária == total in every case. Orçamento PDF (private /api/orcamentos/{id}/pdf and public /api/public/orc/{tok}/pdf) contains 'Quadro de entrada' with the 3 lines in order and no 'Divisão interna'. /api/propostas/validar returns the quadro. Frontend /orcamento/novo (admin desktop + corretor mobile): quadro-entrada-total/-loteadora/-imobiliaria in order, live recalculation on product/lote/desconto/entrada %/parcelas loteadora/Unique 'Parcelas da entrada'/Plano Fácil verified; Vale do Sol shows quadro-entrada-aviso and '—'. /propostas/nova?orc=… shows the same quadro. Regression: test_motor_v2, test_vale_sol, test_escala_gen, test_escala_api all pass on a clean escala DB; compare_tabelas.py 0 divergences. Bugs found: (1) 500 on /api/calc when entrada_imobiliaria_pct is saved as '2,5' (pt-BR comma); (2) once entrada_imobiliaria_pct is saved as a number it can't be cleared back to '' (API 400 + RuleEditor number input turns '' into 0).",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/calc (motor padrao / Vale do Sol)", "issue": "RuleEditor renders entrada_imobiliaria_pct as a text input (default ''), so a user can save '2,5'. PUT /regras accepts it, then calc.quadro_entrada does float('2,5') → ValueError → 500 Internal Server Error on every calc/orçamento of that loteamento. Reproduced: PUT {entrada_imobiliaria_pct:'2,5'} → /api/calc 500. Fix: parse with replace(',', '.') and validate in update_regras (number or empty), or coerce in RuleEditor.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "PUT /api/loteamentos/{lid}/regras", "issue": "If entrada_imobiliaria_pct is saved as a number (e.g. via API {entrada_imobiliaria_pct: 2}), resetting it to '' is rejected with 400 'Valor inválido para entrada_imobiliaria_pct: informe um número', and RuleEditor would then show a number input whose empty value becomes 0, so 'divisão não configurada' can't be restored. Allow '' / null for this key (and divisao_entrada)."},
+      {"endpoint": "routes_comercial.sem_divisao", "issue": "Strips 'divisao' from entrada.partes and composições but not entrada.quadro.imobiliaria.divisao_interna. All current roles that have orcamento.criar also have comissao.ver, so there's no leak today, but a custom profile without comissao.ver would get the internal split from the API. The frontend hides it in that case."},
+      {"endpoint": "docs.py fill_rv (proposta Reserva do Vale)", "issue": "Code review: X26 (entrada) only counts the non-loteadora parts and AL26 = saldo, so with entrada > 10% the Proprietária part (e.g. R$ 14.718,54 at 15%) appears nowhere on the ficha (X26 + AL26 ≠ valor). This matches the brief ('excludes loteadora parte'), but the business should confirm the ficha doesn't need to show the proprietária entrada. Not run end-to-end: no proposta was emitted."},
+      {"endpoint": "tests/test_escala_api.py", "issue": "Not idempotent: it leaves a published escala and plantões behind, so a 2nd run (or a parallel xdist run with test_escala_gen) fails test_troca_cessao_flow, test_troca_aprovacao_gerente and test_solicitacoes_flow with KeyError or 'já tem plantão'. Passes 16/16 on a clean DB. Add a teardown."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Orçamento / Vale do Sol quadro", "issues": ["Loteadora label shows 'ENTRADA DA LOTEADORA (LOTEADORA)'. The redundant fallback name happens because padrao loteamentos have no loteadora_sigla/proprietaria_nome."]},
+      {"screen": "Orçamento Unique", "issues": ["Summary card 'Entrada / ato' shows R$ 15.699,22 (entrada.total = ato) while the quadro's ENTRADA TOTAL shows R$ 16.699,18. The two 'entrada' numbers side by side can confuse users; consider renaming the card to 'Ato' for Unique."]},
+      {"screen": "Propostas nova (?orc=...)", "issues": ["Cliente select stays 'Selecione…' even though the selected orçamento belongs to a client (cosmetic)."]},
+      {"screen": "Orçamento novo – mobile 390px", "issues": ["After scrolling the result into view, the page content shifted horizontally (cards cut at the right edge). The wide plans table probably causes horizontal scroll; scrollWidth was 390 before the result rendered. Low priority."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter19_quadro_entrada.py", "/app/backend/tests/test_iter19_orc_pdf_quadro.py", "/app/test_reports/pytest/pytest_iter19.xml"],
+  "action_items": [
+    "Parse entrada_imobiliaria_pct safely in calc.quadro_entrada (accept '2,5', ignore invalid) and validate it in update_regras: number or empty, no 500",
+    "Allow clearing entrada_imobiliaria_pct back to '' (update_regras type check and RuleEditor number→'' handling)",
+    "Also strip quadro.imobiliaria.divisao_interna in sem_divisao for users without comissao.ver",
+    "Confirm with the business whether the Reserva do Vale ficha (fill_rv) should show the Proprietária entrada when entrada > 10%",
+    "Optional: add teardown to test_escala_api.py; fix the 'ENTRADA DA LOTEADORA (LOTEADORA)' label for Vale do Sol"
+  ],
+  "critical_code_review_comments": [
+    "calc.quadro_entrada: float(ip) on user-entered string → 500 risk (confirmed)",
+    "sem_divisao misses the new quadro.divisao_interna field",
+    "No DELETE endpoints for orçamentos/people; test data had to be removed directly in MongoDB by id"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter19_quadro_entrada.py", "/app/backend/tests/test_iter19_orc_pdf_quadro.py"],
+  "success_rate": {"backend": "95% (feature tests 9/10; the 1 failure is the reset-to-empty bug; regression 38/38 on a clean DB)", "frontend": "100% of tested flows"},
+  "seed_data_creation": "Created and then deleted by id: 3 TEST_ clientes, 5 TEST_ orçamentos and 1 orc_link. DB is back to 0 orçamentos, 0 propostas, 0 people. The orçamento counter advanced (next número ≈ 12). Vale do Sol – Etapa 1 entrada_imobiliaria_pct was set to 2 and to '2,5' during tests and restored to '' (the API could not reset it from the number, so it was restored directly in MongoDB). regras_historico/audit entries from these changes remain. Escala data from my test runs (escalas, plantões, TEST_ locais, trocas, solicitações, ausências, log) was deleted. NOTE: my first cleanup (by created_at ≥ 14:14) also deleted a 'TESTE Stand Mobile' plantão local and its escala (09–15/11) that the Admin user had created at 14:15, apparently from a concurrent process. They were recreated at 14:18 and I left that second instance untouched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "IDs: Botânico 99475aa1… lot QD10 L45 536548f2-6907-45b1-9c8f-ed38fae9011f; Vista do Vale 3456a73e… lot QD92 L01 3ed8563c-8a08-4ed4-9282-b93441db9142; Unique 8ccbd960… lot 01/14 a72b7cb6-1e5d-4c6b-af63-f948df46c3f2 (199.990); Vale do Sol Etapa 1 2d4975fc… lot 002c7c2a-f6c4-4d33-ab54-a22acc7c83fb. PUT /loteamentos/{id}/regras takes the rules dict directly (not {regras:..}). Public PDF via link token is /api/public/orc/{tok}/pdf. The orçamento page asks window.confirm when switching products after params are filled: accept dialogs in Playwright. Run escala tests with -n 0 on a clean escala DB. System date is 2026-11-07.",
+  "rca of the issue": "500: quadro_entrada does float(regras['entrada_imobiliaria_pct']) and the key defaults to '' (string), so RuleEditor shows a free-text input and the backend accepts any string. Reset bug: update_regras rejects non-numeric values when the stored value is numeric, and '' counts as non-numeric."
+}

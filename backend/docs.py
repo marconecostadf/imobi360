@@ -158,7 +158,7 @@ def fill_rv(xlsx_bytes, p):
         vals["F22"] = p["loteamento"]["proprietaria"]
     if p["loteamento"]["nome"] not in RV_MODELOS and p["loteamento"]["motor"] != "casas_vale":
         vals["F23"] = p["loteamento"]["nome"].upper()
-    inter = [x for x in r["entrada"]["partes"] if "excedente" not in x["nome"].lower()]
+    inter = [x for x in r["entrada"]["partes"] if "excedente" not in x["nome"].lower() and not x.get("loteadora")]
     vals["X26"] = sum(x["valor"] for x in inter)
     vals["AL26"] = r["saldo"]
     casas = p["loteamento"]["motor"] == "casas_vale"

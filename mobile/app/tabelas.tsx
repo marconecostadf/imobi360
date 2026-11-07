@@ -25,6 +25,12 @@ function Preview({ t, onDone }: { t: any; onDone: () => void }) {
         ))}
       </View>
       {d.alertas.length > 0 && <Banner tone="error" testID="diff-alertas">{d.alertas.map((a: string) => <View key={a} style={s.row}><AlertTriangle size={14} color={C.error} /><Text style={[s.p, s.flex, { color: C.error }]}>{a}</Text></View>)}</Banner>}
+      {t.leitura?.pendentes?.length > 0 && (
+        <Banner testID="leitura-pendentes">
+          <Text style={[s.p, s.bold]}>Linhas do PDF não importadas ({t.leitura.pendentes.length}) — normalmente linhas ocultas na planilha; confira no arquivo</Text>
+          {t.leitura.pendentes.map((x: any, i: number) => <Text key={i} style={s.p} testID={`leitura-pendente-${i}`}>Pág. {x.pagina} · {x.quadra ? `Quadra ${x.quadra}` : "quadra não identificada"} · lote {x.lote} ({String(x.area).replace(".", ",")} m²): {x.motivo}</Text>)}
+        </Banner>
+      )}
       {d.divergencias.length > 0 && <Banner testID="diff-divergencias"><Text style={[s.p, s.bold]}>Divergências entre planos impressos e recalculados ({d.divergencias.length})</Text>{d.divergencias.slice(0, 30).map((x: any, i: number) => <Text key={i} style={st.small}>{x.lote.replace("|", " / ")} · {x.plano}: tabela {brl(x.tabela)} × calculado {brl(x.calculado)}</Text>)}</Banner>}
       {d.mudou.slice(0, 60).map((m: any) => <View key={m.lote} style={st.row}><Text style={[s.p, s.flex]}>{m.lote.replace("|", " / ")}</Text><Text style={st.small}>{brl(m.de)} → <Text style={s.bold}>{brl(m.para)}</Text> · {m.status}</Text></View>)}
       <Btn small variant="ghost" label={all ? "Ocultar lotes extraídos" : `Ver lotes extraídos (${t.items.length})`} onPress={() => setAll(!all)} testID="tabela-ver-lotes" />
@@ -70,8 +76,8 @@ export default function Tabelas() {
         <View key={t.id} style={st.hist} testID={`tabela-row-${t.versao}`}>
           <View style={s.row}><Text style={[s.p, s.bold, s.flex]}>{nome(t.loteamento_id)} · v{t.versao}</Text>{t.status === "publicada" ? <View style={s.row}><CheckCircle2 size={14} color={C.success} /><Text style={[st.small, { color: C.success }]}>vigente</Text></View> : <Text style={st.small}>{t.status}</Text>}</View>
           <Text style={st.small}>Vigência {fmtDate(t.vigencia_inicio)}{t.vigencia_fim ? ` → ${fmtDate(t.vigencia_fim)}` : ""} · {t.metodo} · {t.created_by_name} · {fmtDateTime(t.created_at)}</Text>
-          <View style={s.row}>
-            {t.arquivo_id && <Btn small variant="ghost" label={t.arquivo_nome || "Arquivo"} onPress={() => openFile(`/files/${t.arquivo_id}`)} testID={`tabela-arquivo-${t.versao}`} />}
+          <View style={[s.row, { flexWrap: "wrap" }]}>
+            {t.arquivo_id && <Btn small variant="ghost" style={{ maxWidth: "100%" }} label={t.arquivo_nome || "Arquivo"} onPress={() => openFile(`/files/${t.arquivo_id}`)} testID={`tabela-arquivo-${t.versao}`} />}
             {t.status === "rascunho" && <Btn small variant="outline" label="Revisar" onPress={async () => setDraft(await api.get(`/tabelas/${t.id}`))} testID={`tabela-revisar-${t.versao}`} />}
           </View>
         </View>

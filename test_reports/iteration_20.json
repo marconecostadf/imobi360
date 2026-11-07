@@ -1,0 +1,21 @@
+{
+  "summary": "Frontend-only retest of the 2 design issues from iteration_19. Both are fixed. (1) I created 2 TEST_ clientes, then saved orçamento #12 through the UI (cliente A, Botânico Quadra 01 Lote 02). Clicking 'Emitir proposta' (orc-emitir-proposta) opened /propostas/nova?orc=<id>. prop-cliente-select shows 'TEST_Cliente Iter20 A', prop-orcamento-select shows the quote, prop-cenario-select is visible, and prop-orc-resumo reads 'Residencial Horizontal Botânico · Quadra 01 · Lote 02 · condições do Cenário 1 do orçamento #12'. Validation and CalcResult load with the quote's values (identical to the saved orçamento). It still works after a page reload. Changing Cliente to B clears the orçamento (value ''), hides the summary and shows the Loteamento/Lote selects again. (2) At 390x800 on /orcamento/novo with Unique, Botânico, Reserva do Vale › Vista do Vale and Vale do Sol › Etapa 2, documentElement.scrollWidth is 390 both after the result renders and after scrolling down plus a horizontal wheel gesture. window.scrollX stayed 0 and no element outside a scroll container overflows. The plans table scrolls only inside its own card (scrollWidth ~393-404 vs clientWidth 356). On desktop at 1920 the grid is still '380px 932px'.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Orçamento novo – mobile 390px", "issues": ["The plans table is cramped: the table is only ~40px wider than its card, so the radio column partly scrolls out of view. The 'Quadro de parcelas' text wraps over 8+ lines per row. A stacked card layout for each plan on narrow screens would read better. Low priority, not a page overflow."]},
+      {"screen": "Propostas nova", "issues": ["The Lote option labels are missing the 'Quadra' prefix ('01 · Lote 02 — R$ ...'), while the orçamento page shows 'Quadra 01 · Lote 02'. Cosmetic."]}
+    ]
+  },
+  "test_report_links": ["/app/tests/setup_iter20.py"],
+  "action_items": [],
+  "critical_code_review_comments": ["Propostas.jsx Nova: after the cliente is changed, loteamento_id and lote_id from the old orçamento stay prefilled, so the user keeps the same lot with the price table. That seems intended, but it is worth confirming with the user."],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "100%"},
+  "seed_data_creation": "Created 2 TEST_ clientes (7f3401c1..., e86887c6...) and orçamento #12 (951db679...). All 3 were deleted by id afterwards. DB is back to 0 orçamentos, 0 propostas, 0 people. Lot 5dc9b6a0 is still 'disponivel'. No proposta was emitted.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "There are no DELETE endpoints for people or orçamentos, so clean up through Mongo by id. Leaf ids: Unique 8ccbd960, Botânico 99475aa1, Vista do Vale 3456a73e, Vale do Sol Etapa 2 bc4b4b80, Etapa 1 2d4975fc. The orçamento counter is already at #12, even though the collection is empty. In Playwright, page.on('dialog') with asyncio needs an explicit 'import asyncio'."
+}

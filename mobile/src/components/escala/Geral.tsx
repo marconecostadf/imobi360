@@ -1,0 +1,45 @@
+import { useEffect, useState } from "react";
+import { Text, View } from "react-native";
+import { ChevronLeft, ChevronRight, FileDown } from "lucide-react-native";
+import { api, errMsg, shareFile } from "@/src/api";
+import { addDays, addMonths, br, fimMes, hoje, inicioMes, inicioSemana, opts, range } from "@/src/escala";
+import { C } from "@/src/theme";
+import { Btn, Card, Empty, Select, s } from "@/src/ui";
+import { toast } from "@/src/toast";
+import { Grade } from "@/src/components/escala/Grade";
+
+export function EscalaGeral() {
+  const [vis, setVis] = useState("semana");
+  const [ref, setRef] = useState(inicioSemana(hoje()));
+  const [f, setF] = useState({ local_id: "", corretor_id: "", periodo_id: "" });
+  const [pls, setPls] = useState<any[]>([]);
+  const [locais, setLocais] = useState<any[]>([]);
+  const [cors, setCors] = useState<any[]>([]);
+  const ini = vis === "semana" ? inicioSemana(ref) : inicioMes(ref);
+  const fim = vis === "semana" ? addDays(ini, 6) : fimMes(ini);
+  const filtros = Object.fromEntries(Object.entries(f).filter(([, v]) => v));
+  useEffect(() => { api.get("/plantao-locais").then(setLocais).catch(() => {}); api.get("/escala/corretores").then(setCors).catch(() => {}); }, []);
+  useEffect(() => { api.get("/escala/geral", { inicio: ini, fim, ...filtros }).then(setPls).catch(() => setPls([])); }, [ini, fim, JSON.stringify(f)]); // eslint-disable-line
+  const nav = (n: number) => setRef(vis === "semana" ? addDays(ini, 7 * n) : addMonths(ini, n));
+  const pdf = () => shareFile(`/escala/geral.pdf?${new URLSearchParams({ inicio: ini, fim, ...filtros }).toString()}`, `escala_${ini}_${fim}.pdf`).catch((e) => toast.error(errMsg(e)));
+  const lc = locais.find((x) => x.id === f.local_id);
+  return (
+    <View style={{ gap: 12 }} testID="escala-geral">
+      <Card>
+        <View style={s.row}>
+          {["semana", "mes"].map((v) => <Btn key={v} small style={s.flex} variant={vis === v ? "primary" : "outline"} label={v === "semana" ? "Semanal" : "Mensal"} onPress={() => setVis(v)} testID={`geral-vis-${v}`} />)}
+        </View>
+        <View style={[s.row, { justifyContent: "space-between" }]}>
+          <Btn small variant="outline" label="" icon={<ChevronLeft size={18} color={C.onSurface} />} onPress={() => nav(-1)} testID="geral-ant" />
+          <Text style={[s.p, s.bold]} testID="geral-intervalo">{br(ini)} a {br(fim)}</Text>
+          <Btn small variant="outline" label="" icon={<ChevronRight size={18} color={C.onSurface} />} onPress={() => nav(1)} testID="geral-prox" />
+        </View>
+        <Select label="Local" value={f.local_id} onChange={(v) => setF({ ...f, local_id: v, periodo_id: "" })} options={opts(locais)} placeholder="Todos" testID="geral-f-local" />
+        {lc && <Select label="Período" value={f.periodo_id} onChange={(v) => setF({ ...f, periodo_id: v })} options={opts(lc.periodos)} placeholder="Todos" testID="geral-f-periodo" />}
+        <Select label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={opts(cors)} placeholder="Todos" testID="geral-f-corretor" />
+        <Btn variant="outline" label="Compartilhar PDF" icon={<FileDown size={16} color={C.onSurface} />} onPress={pdf} testID="geral-pdf" />
+      </Card>
+      {pls.length ? <Grade plantoes={pls} dias={range(ini, fim)} /> : <Empty testID="geral-vazia">Nenhum plantão publicado neste período.</Empty>}
+    </View>
+  );
+}

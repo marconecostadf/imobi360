@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
@@ -7,7 +7,9 @@ import { useAuth } from "@/src/auth";
 import { useClientes, useLeaves } from "@/src/hooks";
 import { brl } from "@/src/format";
 import { C, F } from "@/src/theme";
-import { Btn, Card, Empty, H, Input, Screen, Select, s } from "@/src/ui";
+import { Btn, Card, Empty, H, Input, Screen, Select, confirm, s } from "@/src/ui";
+
+const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
 import { CalcResult } from "@/src/components/CalcResult";
 import { FIN_DEFAULTS, Params } from "@/src/components/Params";
 import { toast } from "@/src/toast";
@@ -36,7 +38,27 @@ export default function NovoOrcamento() {
   const [sol, setSol] = useState<any>(null);
   // Orçamento montado pelo SDR a partir de uma solicitação: cliente/lotes vêm da solicitação.
   useEffect(() => { if (sp.sol) api.get(`/solicitacoes/${sp.sol}`).then((x: any) => { setSol(x); setLid(x.loteamento_id); }).catch(() => {}); }, [sp.sol]); // eslint-disable-line
-  const lot = leaves.find((l) => l.id === lid);
+  // Regras sempre recarregadas do servidor ao trocar de produto/subdivisão (sem cache do anterior).
+  const [prod, setProd] = useState<any>(null);
+  const lot = prod && prod.id === lid ? { ...leaves.find((l) => l.id === lid), ...prod } : null;
+  const calcSeq = useRef(0);
+  useEffect(() => {
+    let alive = true;
+    setProd(null);
+    if (lid) api.get(`/loteamentos/${lid}`).then((r) => alive && setProd(r)).catch((e) => toast.error(errMsg(e)));
+    return () => { alive = false; };
+  }, [lid]);
+  const reiniciar = () => { calcSeq.current += 1; setCens((cs) => (sol ? [{ ...NEW(), params: { ...cs[0].params, ...NEW().params, entrada_valor: cs[0].params.entrada_valor } }] : [NEW()])); setTab(0); };
+  const preenchido = () => !!loteId || cens.some((x) => x.res || JSON.stringify(x.params) !== JSON.stringify(NEW().params));
+  const trocarProduto = async (v: string) => {
+    if (v === lid || (preenchido() && !(await confirm("Trocar produto", AVISO_TROCA)))) return;
+    setLid(v); setLoteId(""); setLots([]); reiniciar();
+  };
+  const trocarLote = (v: string) => {
+    if (v === loteId) return;
+    setLoteId(v); calcSeq.current += 1;
+    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}) } })));
+  };
   useEffect(() => {
     let alive = true;
     setLots([]);
@@ -45,11 +67,13 @@ export default function NovoOrcamento() {
   }, [lid, user?.id, sol]);
   const paramsKey = JSON.stringify(cens.map((c) => c.params));
   useEffect(() => {
-    if (!lid || !loteId) return;
+    if (!lid || !loteId || !lot) return;
+    const seq = ++calcSeq.current;
     const t = setTimeout(async () => {
       const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } })
         // Cálculo recusado: mostra só a mensagem do motor (CalcResult exibe apenas os erros quando não há planos).
         .catch((e) => ({ erros: [errMsg(e)], alertas: [], memoria: [], planos: [], entrada: { total: 0, partes: [] }, composicoes: {} }))));
+      if (seq !== calcSeq.current) return; // resposta de um produto/lote anterior: descarta
       setCens((cs) => cs.map((c, i) => {
         const pl = out[i]?.planos || [];
         const want = lot?.motor === "unique" ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
@@ -58,7 +82,7 @@ export default function NovoOrcamento() {
       }));
     }, 400);
     return () => clearTimeout(t);
-  }, [lid, loteId, paramsKey, cli, lot?.motor]); // eslint-disable-line
+  }, [lid, loteId, paramsKey, cli, !!lot]); // eslint-disable-line
   const upd = (i: number, patch: any) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const save = async () => {
     setBusy(true);
@@ -76,8 +100,8 @@ export default function NovoOrcamento() {
       <Card>
         {sol ? <View testID="orc-solicitacao-info"><Text style={s.label}>Solicitação #{sol.numero} · {sol.corretor_nome}</Text><Text style={[s.p, s.bold]}>{sol.cliente_nome}</Text></View>
           : <Select label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testID="orc-cliente-select" />}
-        <Select label="Loteamento / subdivisão" value={lid} onChange={(v) => { setLid(v); setLoteId(""); }} options={options} testID="orc-loteamento-select" />
-        <Select label="Lote" value={loteId} onChange={setLoteId} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testID="orc-lote-select" />
+        <Select label="Loteamento / subdivisão" value={lid} onChange={trocarProduto} options={options} testID="orc-loteamento-select" />
+        <Select label="Lote" value={loteId} onChange={trocarLote} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testID="orc-lote-select" />
       </Card>
       {!(lot && loteId) ? <Empty>Escolha o loteamento e o lote para calcular.</Empty> : (
         <>

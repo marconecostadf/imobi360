@@ -1,0 +1,75 @@
+import { useEffect, useRef, useState } from "react";
+import { toPng } from "html-to-image";
+import { FileDown, ImageDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { api, openBlob } from "@/lib/api";
+import { addDays, br, diaSemana, fimMes, hoje, inicioMes, inicioSemana, range } from "@/lib/escala";
+import { Card, NativeSelect } from "@/components/Kit";
+import { Button } from "@/components/ui/button";
+
+export function Grade({ plantoes, dias, onDrop, onCell, gerenciar }) {
+  const locais = [...new Map(plantoes.map((p) => [p.local_id, p.local_nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt", { sensitivity: "base" }));
+  const pers = (lid) => [...new Map(plantoes.filter((p) => p.local_id === lid).map((p) => [p.periodo_id, `${p.periodo_nome} ${p.inicio}–${p.fim}`])).entries()];
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-xs" data-testid="escala-grade">
+        <thead><tr><th className="sticky left-0 bg-card p-2 text-left">Local / período</th>{dias.map((d) => <th key={d} className={`p-2 text-center ${d === hoje() ? "text-primary" : ""}`}>{diaSemana(d)}<br />{br(d).slice(0, 5)}</th>)}</tr></thead>
+        <tbody>
+          {locais.map(([lid, ln]) => pers(lid).map(([pid, pn], i) => (
+            <tr key={lid + pid} className="border-t">
+              <td className="sticky left-0 bg-card p-2 align-top">{i === 0 && <b className="block">{ln}</b>}<span className="text-muted-foreground">{pn}</span></td>
+              {dias.map((d) => (
+                <td key={d} className="min-w-[96px] p-1 align-top">
+                  {plantoes.filter((p) => p.data === d && p.local_id === lid && p.periodo_id === pid).map((p) => (
+                    <div key={p.id} draggable={gerenciar && !!p.corretor_id} data-testid={`grade-pl-${p.id}`}
+                      onDragStart={(e) => e.dataTransfer.setData("text/plain", p.id)} onDragOver={(e) => gerenciar && e.preventDefault()}
+                      onDrop={(e) => { e.preventDefault(); const a = e.dataTransfer.getData("text/plain"); if (a && a !== p.id) onDrop?.(a, p.id); }}
+                      onClick={() => onCell?.(p)}
+                      className={`mb-1 rounded-md px-1.5 py-1 font-semibold ${p.corretor_id ? "bg-primary/10 text-foreground" : "border border-dashed border-red-400 bg-red-50 text-red-700"} ${gerenciar ? "cursor-pointer" : ""}`}>
+                      {p.corretor_nome || (p.ausente_nome ? `VAGO (${p.ausente_nome})` : "VAGO")}
+                    </div>
+                  ))}
+                </td>
+              ))}
+            </tr>
+          )))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function EscalaGeral() {
+  const [vis, setVis] = useState("semana");
+  const [ref, setRef] = useState(inicioSemana(hoje()));
+  const [f, setF] = useState({ local_id: "", corretor_id: "", periodo_id: "" });
+  const [pls, setPls] = useState([]);
+  const [locais, setLocais] = useState([]);
+  const [cors, setCors] = useState([]);
+  const box = useRef(null);
+  const ini = vis === "semana" ? inicioSemana(ref) : inicioMes(ref);
+  const fim = vis === "semana" ? addDays(ini, 6) : fimMes(ini);
+  useEffect(() => { api.get("/plantao-locais").then((r) => setLocais(r.data)); api.get("/escala/corretores").then((r) => setCors(r.data)); }, []);
+  useEffect(() => { api.get("/escala/geral", { params: { inicio: ini, fim, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) } }).then((r) => setPls(r.data)); }, [ini, fim, f]);
+  const nav = (n) => setRef(vis === "semana" ? addDays(ini, 7 * n) : (() => { const d = new Date(ini + "T00:00"); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); })());
+  const img = async () => { const url = await toPng(box.current, { cacheBust: true, pixelRatio: 2, backgroundColor: "#fff" }); const a = document.createElement("a"); a.href = url; a.download = `escala_${ini}_${fim}.png`; a.click(); };
+  const pdf = () => openBlob(`/escala/geral.pdf?inicio=${ini}&fim=${fim}${f.local_id ? `&local_id=${f.local_id}` : ""}${f.corretor_id ? `&corretor_id=${f.corretor_id}` : ""}${f.periodo_id ? `&periodo_id=${f.periodo_id}` : ""}`, `escala_${ini}_${fim}.pdf`);
+  const lc = locais.find((x) => x.id === f.local_id);
+  return (
+    <div className="space-y-4" data-testid="escala-geral">
+      <Card className="flex flex-wrap items-end gap-3 p-4">
+        <div className="flex gap-1 rounded-lg border p-1">{["semana", "mes"].map((v) => <Button key={v} size="sm" variant={vis === v ? "default" : "ghost"} onClick={() => setVis(v)} data-testid={`geral-vis-${v}`}>{v === "semana" ? "Semanal" : "Mensal"}</Button>)}</div>
+        <div className="flex items-center gap-1"><Button size="icon" variant="outline" onClick={() => nav(-1)} data-testid="geral-ant"><ChevronLeft className="h-4 w-4" /></Button>
+          <span className="min-w-[170px] text-center text-sm font-semibold" data-testid="geral-intervalo">{br(ini)} a {br(fim)}</span>
+          <Button size="icon" variant="outline" onClick={() => nav(1)} data-testid="geral-prox"><ChevronRight className="h-4 w-4" /></Button></div>
+        <NativeSelect label="Local" value={f.local_id} onChange={(v) => setF({ ...f, local_id: v, periodo_id: "" })} options={locais.map((x) => ({ value: x.id, label: x.nome }))} placeholder="Todos" testid="geral-f-local" className="w-48" />
+        {lc && <NativeSelect label="Período" value={f.periodo_id} onChange={(v) => setF({ ...f, periodo_id: v })} options={lc.periodos.map((x) => ({ value: x.id, label: x.nome }))} placeholder="Todos" testid="geral-f-periodo" className="w-36" />}
+        <NativeSelect label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={cors.map((x) => ({ value: x.id, label: x.name }))} placeholder="Todos" testid="geral-f-corretor" className="w-48" />
+        <div className="ml-auto flex gap-2"><Button variant="outline" onClick={pdf} data-testid="geral-pdf"><FileDown className="mr-1 h-4 w-4" />PDF</Button><Button variant="outline" onClick={img} data-testid="geral-img"><ImageDown className="mr-1 h-4 w-4" />Imagem</Button></div>
+      </Card>
+      <div ref={box} className="rounded-xl border bg-card p-3">
+        <p className="mb-2 font-display text-lg font-bold">Escala de plantões — {br(ini)} a {br(fim)}</p>
+        {pls.length ? <Grade plantoes={pls} dias={range(ini, fim)} /> : <p className="p-6 text-center text-sm text-muted-foreground" data-testid="geral-vazia">Nenhum plantão publicado neste período.</p>}
+      </div>
+    </div>
+  );
+}

@@ -20,21 +20,56 @@ function Lado({ b, tid, interno }: { b: any; tid: string; interno: boolean }) {
           {interno && x.divisao && <Text style={[st.small, { color: C.success }]} testID={`${tid}-divisao`}>Divisão interna: {Object.entries(x.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</Text>}
         </View>
       ))}
-      <View style={st.between}><Text style={st.bold}>Subtotal</Text><Text style={st.bold} testID={`${tid}-subtotal`}>{brl(b.subtotal)}</Text></View>
+      <View style={st.between}><Text style={[st.bold, st.flex]}>Subtotal</Text><Text style={st.bold} testID={`${tid}-subtotal`}>{brl(b.subtotal)}</Text></View>
     </View>
   );
 }
 
 /** Quadro "Composição dos pagamentos": loteadora/construtora × imobiliária. Divisão interna só para perfis internos. */
-export function Composicao({ c, interno = true }: { c: any; interno?: boolean }) {
+// Coordenação (Vale do Sol): cobrada à parte, fora do saldo e do total geral.
+function Coordenacao({ k, tid }: { k: any; tid: string }) {
+  if (!k) return null;
+  return (
+    <View style={[st.between, st.coord]} testID={tid}>
+      <View style={st.flex}><Text style={st.bold}>Coordenação {String(k.pct).replace(".", ",")}%</Text><Text style={st.small}>cobrada à parte, não reduz o saldo</Text></View>
+      <Text style={st.bold} testID={`${tid}-valor`}>{brl(k.valor)}</Text>
+    </View>
+  );
+}
+
+export function Composicao({ c, interno = true, coord }: { c: any; interno?: boolean; coord?: any }) {
   if (!c) return null;
   return (
     <Card testID="composicao-card">
       <Text style={st.sec}>Composição dos pagamentos</Text>
       <Lado b={c.loteadora} tid="composicao-loteadora" interno={interno} />
       <Lado b={c.imobiliaria} tid="composicao-imobiliaria" interno={interno} />
-      <View style={[st.between, st.total]}><Text style={st.bold}>Total geral</Text><Text style={st.bold} testID="composicao-total">{brl(c.total)}</Text></View>
+      <View style={[st.between, st.total]}><Text style={[st.bold, st.flex]}>Total geral</Text><Text style={st.bold} testID="composicao-total">{brl(c.total)}</Text></View>
+      <Coordenacao k={coord} tid="composicao-coordenacao" />
     </Card>
+  );
+}
+
+/** Quadro de entrada em 3 linhas: total, loteadora, imobiliária (forma de pagamento e partes abaixo de cada valor). */
+const QLINHAS: [string, string][] = [["total", "quadro-entrada-total"], ["loteadora", "quadro-entrada-loteadora"], ["imobiliaria", "quadro-entrada-imobiliaria"]];
+export function QuadroEntrada({ q, interno }: { q: any; interno: boolean }) {
+  if (!q) return null;
+  return (
+    <View style={st.quadro} testID="quadro-entrada">
+      {QLINHAS.map(([k, tid], i) => {
+        const ln = q[k];
+        if (!ln) return null;
+        return (
+          <View key={k} style={[st.qLinha, i > 0 && st.qSep, k === "total" && st.qTotal]} testID={tid}>
+            <View style={st.between}><Text style={[st.qRot, st.flex]}>{ln.rotulo}</Text><Text style={st.qVal} testID={`${tid}-valor`}>{ln.valor == null ? "—" : brl(ln.valor)}</Text></View>
+            {ln.forma?.length > 0 && <Text style={st.small} testID={`${tid}-forma`}>{ln.forma.join(" + ")}</Text>}
+            {ln.partes?.length > 0 && <Text style={[st.small, { color: C.onSurface }]} testID={`${tid}-partes`}>{ln.partes.map((x: any) => `${x.nome} ${brl(x.valor)}`).join(" · ")}</Text>}
+            {interno && ln.divisao_interna && <Text style={[st.small, { color: C.success }]} testID={`${tid}-divisao`}>Divisão interna: {Object.entries(ln.divisao_interna).map(([a, v]) => `${a} ${brl(v)}`).join(" · ")}</Text>}
+          </View>
+        );
+      })}
+      {!!q.aviso && <View style={[st.qLinha, st.qSep, st.line]} testID="quadro-entrada-aviso"><AlertTriangle size={14} color={C.warning} /><Text style={[st.txt, st.boldSm, { color: C.warning }]}>{q.aviso}</Text></View>}
+    </View>
   );
 }
 
@@ -52,7 +87,7 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
     <View style={st.wrap} testID="calc-result">
       {r.alertas?.length > 0 && <View style={[st.box, st.warn]} testID="calc-alertas">{r.alertas.map((e: string) => <View key={e} style={st.line}><AlertTriangle size={16} color={C.warning} /><Text style={[st.txt, { color: C.warning }]}>{e}</Text></View>)}</View>}
       <View style={st.stats}>
-        {[["Valor base", r.valor_base, "calc-valor-base"], ["Valor final", r.valor_final, "calc-valor-final"], ["Entrada / ato", r.entrada?.total, "calc-entrada-total"], ["Saldo / financ.", r.saldo, "calc-saldo"]].map(([k, v, t]) => (
+        {[["Valor base", r.valor_base, "calc-valor-base"], ["Valor final", r.valor_final, "calc-valor-final"], ["Entrada / ato", r.entrada?.quadro ? r.entrada.quadro.total?.valor ?? r.entrada.total : r.entrada?.total, "calc-entrada-total"], ["Saldo / financ.", r.saldo, "calc-saldo"]].map(([k, v, t]) => (
           <View key={k} style={st.stat}><Text style={st.statK}>{k}</Text><Text style={st.statV} testID={t}>{brl(v)}</Text></View>
         ))}
       </View>
@@ -63,12 +98,13 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
           {r.entrada.comissao != null && <Text style={st.small}>Comissão {brl(r.entrada.comissao)} · Ato {brl(r.entrada.ato)}</Text>}
         </View>
       )}
-      {r.entrada?.partes?.length > 0 && (
-        <Card>
+      {(r.entrada?.partes?.length > 0 || r.entrada?.quadro) && (
+        <Card testID="entrada-card">
           <Text style={st.sec}>Entrada — composição e parcelas</Text>
-          {r.entrada.partes.map((p: any) => (
+          <QuadroEntrada q={r.entrada.quadro} interno={interno} />
+          {(r.entrada.partes || []).map((p: any) => (
             <View key={p.nome} style={st.parte} testID={`entrada-parte-${p.nome}`}>
-              <View style={st.between}><Text style={st.bold}>{p.nome}</Text><Text style={st.bold}>{brl(p.valor)}</Text></View>
+              <View style={st.between}><Text style={[st.bold, st.flex]}>{p.nome}</Text><Text style={st.bold}>{brl(p.valor)}</Text></View>
               {!!p.extenso && <Text style={st.ext}>{p.extenso}</Text>}
               <Text style={st.small}>{(p.parcelas || []).map((x: any) => `${x.n}ª ${brl(x.valor)} em ${x.vencimento} (${x.tipo})`).join(" · ")}</Text>
               {interno && p.divisao && <Text style={[st.small, { color: C.success }]}>Divisão: {Object.entries(p.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</Text>}
@@ -83,7 +119,7 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
           <Pressable key={p.id} disabled={!onPlano} onPress={() => onPlano?.(p.id)} testID={`plano-row-${p.id}`} style={[st.plano, sel && st.planoSel]}>
             <View style={st.between}>
               <View style={st.line}>{sel ? <CheckCircle2 size={18} color={C.brandPrimary} /> : <Circle size={18} color={C.borderStrong} />}<Text style={st.planoNome}>{p.nome}</Text></View>
-              <Text style={st.small}>Total {brl(p.total)}</Text>
+              <Text style={[st.small, { flexShrink: 0 }]}>Total {brl(p.total)}</Text>
             </View>
             <Text style={st.series}>
               {p.series.map((x: any, i: number) => <Fragment key={i}>{i > 0 && " + "}<Text testID={`plano-${p.id}-serie-${i}`} style={st.bold}>{x.qtd} × {brl(x.valor)}</Text><Text style={st.small}> ({x.descricao}{x.inicio ? `, 1ª ${x.inicio}` : ""})</Text></Fragment>)}
@@ -94,7 +130,8 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
           </Pressable>
         );
       })}
-      <Composicao interno={interno} c={r.composicoes?.[plano as string] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />
+      <Coordenacao k={r.coordenacao} tid="calc-coordenacao" />
+      <Composicao interno={interno} coord={r.coordenacao} c={r.composicoes?.[plano as string] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />
       {!compact && (
         <Card testID="calc-memoria">
           <Text style={st.sec}>Memória de cálculo · Correção: {r.indice}</Text>
@@ -114,7 +151,14 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
 const fmtPct = (v: number) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 4 });
 
 const st = StyleSheet.create({
-  wrap: { gap: 12 },
+  wrap: { gap: 12, minWidth: 0, maxWidth: "100%" },
+  quadro: { borderWidth: 1, borderColor: C.border, borderRadius: 12, overflow: "hidden" },
+  qLinha: { paddingHorizontal: 12, paddingVertical: 9, gap: 3 },
+  qSep: { borderTopWidth: 1, borderTopColor: C.divider },
+  qTotal: { backgroundColor: C.surfaceTertiary },
+  qRot: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 0.4, textTransform: "uppercase", color: C.onSurface },
+  qVal: { fontFamily: F.bodyBold, fontSize: 15, color: C.onSurface, flexShrink: 0 },
+  coord: { gap: 10, alignItems: "center", backgroundColor: C.surfaceSecondary, borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: 10 },
   uniq: { gap: 2, backgroundColor: C.surfaceSecondary, borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: 10 },
   box: { borderRadius: 12, padding: 12, gap: 6 },
   err: { backgroundColor: C.errorSoft },

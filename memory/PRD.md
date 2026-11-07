@@ -129,3 +129,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Unique: a entrada total = sinal URBA + parcelas da entrada + comissão.
 - Vale do Sol: novo campo entrada_imobiliaria_pct. Vazio = aviso "Divisão da entrada não configurada"; aceita vírgula.
 - O quadro aparece na tela de cálculo, na proposta e no PDF do orçamento (o PDF não mostra a divisão interna). Os 3 casos de teste batem no centavo.
+
+## 2026-11 Rodada: Unique – Ato Urba, Desconto Urba, À VISTA, Prazo Máximo
+- O Ato Urba tem mínimo de 1% e referência de 3%. Abaixo de 3%, a diferença é dividida nas parcelas da entrada, com o centavo de ajuste na última (campo `entrada.diferenca_urba` e parte "Parcelas da diferença até 3%").
+- O botão À VISTA (`urba_avista`, agora precisa ser ligado explicitamente) só fica disponível com Ato Urba a partir de 3%. Ele aplica o Desconto Urba automaticamente pela faixa (`faixas_desconto`); o desconto manual não vale mais para o Unique.
+- A entrada mínima de 8% passa a considerar o total pago à Urba (Ato Urba + diferença) mais a comissão.
+- O quadro de entrada ganha `quadro.itens` (só no Unique). O campo de prazo agora se chama "Prazo Máximo 180".

@@ -43,10 +43,10 @@ def test_e6_unique():
     casos = [
         (199990, {"plano_facil": True}, (15999.20, None, 152814.80, 178523.80, 1824.41)),
         (199990, {"plano_facil": True, "entrada_parcelas": 3}, (15999.20, 333.32, 151814.84, 180836.57, 1848.05)),
-        (199990, {"plano_facil": True, "entrada_parcelas": 3, "desconto_tipo": "pct", "desconto_valor": 3}, (15699.22, 333.32, 146115.12, 174047.26, 1778.67)),
+        (199990, {"plano_facil": True, "entrada_parcelas": 3, "urba_avista": True}, (15699.22, 333.32, 146115.12, 174047.26, 1778.67)),
         (299990, {"prazo": 180}, (23999.20, None, 275990.80, 275990.80, 2511.65)),
-        (299990, {"prazo": 180, "desconto_tipo": "pct", "desconto_valor": 3}, (23549.22, None, 267441.08, 267441.08, 2433.84)),
-        (210390, {"plano_facil": True, "entrada_parcelas": 2, "entrada_valor": 10, "desconto_tipo": "pct", "desconto_valor": 10}, (30506.55, 525.98, 126616.49, 149847.16, 1531.35)),
+        (299990, {"prazo": 180, "urba_avista": True}, (23549.22, None, 267441.08, 267441.08, 2433.84)),
+        (210390, {"plano_facil": True, "entrada_parcelas": 2, "entrada_valor": 10, "urba_avista": True}, (30506.55, 525.98, 126616.49, 149847.16, 1531.35)),
     ]
     for v, p, (ato, pe, saldo, cap, parc) in casos:
         r = calcular("unique", {"valor_final": v}, ru, {**p, "data_base": "2026-11-10"})
@@ -59,9 +59,18 @@ def test_e6_unique():
 
 def test_unique_validacoes():
     ru = R("unique")
-    r = calcular("unique", {"valor_final": 199990}, ru, {"desconto_tipo": "pct", "desconto_valor": 4, "data_base": "2026-11-10"})
-    assert any("Desconto máximo" in e for e in r["erros"])
     r = calcular("unique", {"valor_final": 199990}, ru, {"entrada_valor": 2, "data_base": "2026-11-10"})
-    assert any("Entrada mínima" in e for e in r["erros"])
-    r = calcular("unique", {"valor_final": 199990}, ru, {"entrada_parcelas": 2, "urba_avista": False, "desconto_tipo": "pct", "desconto_valor": 3, "data_base": "2026-11-10"})
-    assert any("à vista" in e for e in r["erros"])
+    assert any("nº de parcelas da entrada" in e for e in r["erros"])
+    r = calcular("unique", {"valor_final": 199990}, ru, {"entrada_valor": 0.5, "entrada_parcelas": 3, "data_base": "2026-11-10"})
+    assert any("Ato Urba mínimo" in e for e in r["erros"])
+    r = calcular("unique", {"valor_final": 199990}, ru, {"entrada_valor": 2, "entrada_parcelas": 3, "urba_avista": True, "data_base": "2026-11-10"})
+    assert not r["erros"] and r["desconto_total"] == 0 and r["entrada"]["diferenca_urba"] == 1999.90
+
+
+def test_unique_ato_desconto_urba():
+    ru = R("unique")
+    for ato, av, desc in ((3, True, 5999.70), (4, True, 7999.60), (7, True, 9999.50), (10, True, 19999.00), (12, True, 19999.00), (5, False, 0)):
+        r = calcular("unique", {"valor_final": 199990}, ru, {"entrada_valor": ato, "urba_avista": av, "data_base": "2026-11-10"})
+        assert not r["erros"] and r["desconto_total"] == desc, (ato, r["desconto_total"], r["erros"])
+    r = calcular("unique", {"valor_final": 199990}, ru, {"entrada_valor": 3, "urba_avista": True, "data_base": "2026-11-10"})
+    assert r["entrada"]["comissao"] == 9699.52

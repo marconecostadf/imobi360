@@ -58,12 +58,22 @@ export function QuadroEntrada({ q }: { q: any }) {
   if (!q) return null;
   return (
     <View style={st.quadro} testID="quadro-entrada">
+      {/* Unique: itens do Ato Urba (ato, entrada equivalente, diferença até 3%, entrada parcelada, Desconto Urba, comissão) acima das 3 linhas. */}
+      {q.itens?.map((it: any, i: number) => (
+        <View key={i} style={[st.qLinha, i > 0 && st.qSep, st.between, { alignItems: "flex-start" }]} testID={`quadro-item-${i}`}>
+          <View style={st.flex}>
+            <Text style={st.bold} testID={`quadro-item-${i}-rotulo`}>{it.rotulo}</Text>
+            {!!it.detalhe && <Text style={st.small} testID={`quadro-item-${i}-detalhe`}>{it.detalhe}</Text>}
+          </View>
+          {it.valor != null && <Text style={[st.bold, { flexShrink: 0 }]} testID={`quadro-item-${i}-valor`}>{brl(it.valor)}</Text>}
+        </View>
+      ))}
       {QLINHAS.map(([k, tid], i) => {
         const ln = q[k];
         if (!ln) return null;
         const forma = formaParcelada(ln.forma);
         return (
-          <View key={k} style={[st.qLinha, i > 0 && st.qSep]} testID={tid}>
+          <View key={k} style={[st.qLinha, (i > 0 || q.itens?.length > 0) && st.qSep]} testID={tid}>
             <View style={st.between}><Text style={[st.bold, st.flex]}>{ln.rotulo}</Text><Text style={[st.bold, { flexShrink: 0 }]} testID={`${tid}-valor`}>{ln.valor == null ? "—" : brl(ln.valor)}</Text></View>
             {!!forma && <Text style={st.small} testID={`${tid}-forma`}>{forma}</Text>}
             {k === "imobiliaria" && ln.partes?.length > 1 && <Text style={st.small} testID={`${tid}-partes`}>{ln.partes.map((x: any) => `${x.nome} ${brl(x.valor)}`).join(" · ")}</Text>}
@@ -93,9 +103,9 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
           <View key={k} style={st.stat}><Text style={st.statK}>{k}</Text><Text style={st.statV} testID={t}>{brl(v)}</Text></View>
         ))}
       </View>
-      {r.entrada?.urba_pct != null && (
+      {r.entrada?.urba_pct != null && !r.entrada?.quadro?.itens && (
         <View style={st.uniq} testID="calc-unique-info">
-          <Text style={st.small}>Entrada da Urba: <Text style={st.bold} testID="calc-urba-pct">{fmtPct(r.entrada.urba_pct)}%</Text> = {brl(r.entrada.urba)}</Text>
+          <Text style={st.small}>Ato Urba: <Text style={st.bold} testID="calc-urba-pct">{fmtPct(r.entrada.urba_pct)}%</Text> = {brl(r.entrada.urba)}</Text>
           {r.desconto_max_pct != null && <Text style={st.small}>Desconto máximo pela faixa: <Text style={st.bold} testID="calc-desconto-max">{fmtPct(r.desconto_max_pct)}%</Text></Text>}
           {r.entrada.comissao != null && <Text style={st.small}>Comissão {brl(r.entrada.comissao)} · Ato {brl(r.entrada.ato)}</Text>}
         </View>

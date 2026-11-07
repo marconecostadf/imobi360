@@ -18,25 +18,35 @@ const today = () => new Date().toISOString().slice(0, 10);
 const FIN_KEYS = ["entrada_valor", "entrada_tipo", "desconto_valor", "desconto_tipo"];
 const DEFAULTS = { parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, entrada_parcelas: 0, intermediarias: [], plano_facil: false, sinal_parcelas: "", parc_entrada_qtd: "", entrada_maior: false, entrada_maior_valor: "" };
 
-function Params({ motor, regras, p, set }) {
+function Params({ motor, regras, p, set, res }) {
+  const uRef = Number(regras?.entrada_urba_pct ?? 3);
+  const atoPct = res?.entrada?.urba_pct ?? (p.entrada_tipo !== "valor" ? Number(p.entrada_valor === "" || p.entrada_valor == null ? uRef : p.entrada_valor) : null);
+  const podeAvista = atoPct != null && atoPct >= uRef - 1e-9;
+  useEffect(() => { if (motor === "unique" && p.urba_avista && atoPct != null && !podeAvista) set({ ...p, urba_avista: false }); }, [atoPct]); // eslint-disable-line
   const dias = (regras?.dias_vencimento || []).map(Number);
   const s = (k) => (v) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field label={motor === "unique" ? `Entrada da Urba (padrão ${regras?.entrada_urba_pct}% do valor sem desconto)` : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`}>
+      <Field label={motor === "unique" ? `Ato Urba (mínimo ${regras?.ato_min_pct ?? 1}%, padrão ${uRef}% do valor do lote sem desconto)` : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`}>
         <div className="flex gap-1">
           <Input type="number" step="any" value={n(p.entrada_valor)} onChange={(e) => s("entrada_valor")(e.target.value)} placeholder="padrão da tabela" data-testid="param-entrada-valor" />
           <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} onChange={(e) => s("entrada_tipo")(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
         </div>
+        {motor === "unique" && atoPct != null && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-entrada-equivalente">Ato Urba {String(+atoPct.toFixed(2)).replace(".", ",")}% = entrada total {String(+(atoPct + Number(regras?.comissao_pct ?? 5)).toFixed(2)).replace(".", ",")}%{atoPct < uRef ? ` · diferença até ${uRef}% parcelada na entrada` : ""}</p>}
         {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" className="rounded-full border px-2 text-xs" onClick={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a }, true)} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
       </Field>
-      <Field label={motor === "unique" ? "Desconto (só com entrada da Urba à vista)" : "Desconto"}>
+      {motor === "unique" ? (p.urba_avista && podeAvista ? (
+        <Field label="Desconto Urba (À VISTA, automático)">
+          <p className="tabular flex h-9 items-center text-sm font-semibold" data-testid="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "—"}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Faixas: {(regras?.faixas_desconto || []).map((f) => `Ato ${f.entrada}% → ${f.desconto}%`).join("; ")}</p>
+        </Field>) : <div className="hidden sm:block" />) : (
+      <Field label="Desconto">
         <div className="flex gap-1">
           <Input type="number" step="any" value={n(p.desconto_valor)} onChange={(e) => s("desconto_valor")(e.target.value)} placeholder="0" data-testid="param-desconto-valor" />
           <select className="rounded-md border px-2 text-sm" value={p.desconto_tipo} onChange={(e) => s("desconto_tipo")(e.target.value)} data-testid="param-desconto-tipo"><option value="valor">R$</option><option value="pct">%</option></select>
         </div>
-        <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">{motor === "unique" ? `Faixas: ${(regras?.faixas_desconto || []).map((f) => `Urba ${f.entrada}% → até ${f.desconto}%`).join("; ")}` : `Limite do corretor: ${regras?.limite_desconto_corretor_pct}%`}</p>
-      </Field>
+        <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">{`Limite do corretor: ${regras?.limite_desconto_corretor_pct}%`}</p>
+      </Field>)}
       <DateField label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={s("primeiro_vencimento")} min={today()} testid="param-primeiro-venc" />
       <NativeSelect label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento || ""} onChange={s("dia_vencimento")}
         options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testid="param-dia-venc" />
@@ -65,9 +75,9 @@ function Params({ motor, regras, p, set }) {
       </>}
       {["botanico", "reserva_vale", "padrao"].includes(motor) && <TextField label={`Outro prazo do plano direto (até ${regras.prazo_max} meses)`} type="number" value={n(p.prazo_direto)} onChange={s("prazo_direto")} testid="param-prazo-direto" />}
       {motor === "unique" && <>
-        <TextField label={`Prazo do financiamento (até ${regras.prazo_max} meses)`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
+        <TextField label={`Prazo Máximo ${regras.prazo_max}`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
         <TextField label="Parcelas da entrada (0 = à vista)" type="number" value={p.entrada_parcelas} onChange={s("entrada_parcelas")} testid="param-entrada-parcelas" />
-        <Field label="Entrada da Urba paga à vista (dá o desconto)"><div className="flex h-9 items-center"><Switch checked={p.urba_avista !== false} onCheckedChange={s("urba_avista")} data-testid="param-urba-avista" /></div></Field>
+        <Field label={podeAvista ? "À VISTA (dá o Desconto Urba)" : "À VISTA"}><div className="flex h-9 items-center gap-2"><Switch checked={!!p.urba_avista && podeAvista} disabled={!podeAvista} onCheckedChange={s("urba_avista")} data-testid="param-urba-avista" />{!podeAvista && <span className="text-[11px] text-muted-foreground" data-testid="param-urba-avista-hint">Desconto disponível a partir de {uRef}% de Ato Urba à vista</span>}</div></Field>
         <Field label={`Plano Fácil (${regras.pf_qtd} × ${brl(regras.pf_valor)})`}><div className="flex h-9 items-center"><Switch checked={!!p.plano_facil} onCheckedChange={s("plano_facil")} data-testid="param-plano-facil" /></div></Field>
         <div className="sm:col-span-2">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Intermediárias — valor total abatido do saldo; parcelas pela Price a {regras.inter_taxa_pct}% a.m. (máx. {regras.inter_max_pct}% do valor)</p>
@@ -186,9 +196,9 @@ export default function Orcamento() {
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
             <Card className="h-fit min-w-0 space-y-4">
               <TextField label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testid="cenario-nome-input" />
-              <Params motor={lot.motor} regras={lot.regras} p={c.params} set={(params, reset) => {
+              <Params motor={lot.motor} regras={lot.regras} p={c.params} res={c.res} set={(params, reset) => {
                 if (reset) {
-                  const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, intermediarias: params.intermediarias, prazo: params.prazo } : {};
+                  const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, urba_avista: params.urba_avista, intermediarias: params.intermediarias, prazo: params.prazo } : {};
                   upd(tab, { params: { ...params, ...DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep }, plano_id: null, res: null });
                   toast.info("Condições recalculadas com a nova entrada/desconto", { id: "recalc", duration: 2500 });
                 } else upd(tab, { params });

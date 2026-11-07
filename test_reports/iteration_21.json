@@ -1,0 +1,34 @@
+{
+  "summary": "Unique Ato Urba / Desconto Urba / À VISTA / Prazo Máximo round. Backend: the new test_iter21_unique_ato_urba.py (13 tests) plus test_motor_v2.py and test_iter19_quadro_entrada.py give 26/26 passing. Lot R$199.990 (Conjunto 01 Lote 14) tests: Ato 2% with 3 parcelas and À VISTA returns no error, desconto 0, urba 3.999,80, diferença 1.999,90 split 666,63+666,63+666,64, the À VISTA alert and quadro loteadora 6.999,66. Ato 2% without parcelas returns the 'informe o nº de parcelas da entrada' error. Ato 0,5% returns 'Ato Urba mínimo'. Faixas for 3/4/7/10/12 give 5.999,70 / 7.999,60 / 9.999,50 / 19.999,00 / 19.999,00. Ato 3% gives comissão 9.699,52. Ato 5% without À VISTA gives desconto 0. Ato entered as R$7.999,60 gives 4%. quadro.itens is present. compare_tabelas.py shows 0 divergences for all 6 loteamentos (369 lotes). Frontend (admin, /orcamento/novo, Unique C01 L14): label 'ATO URBA (MÍNIMO 1%, PADRÃO 3%...)', hint 'Ato Urba 3% = entrada total 8%', prazo label 'Prazo Máximo 180'. The À VISTA switch is disabled at 2% and enabled at 3%. Turned on at 3% the field shows 'R$ 5.999,70 (3%)', and at 10% it shows 'R$ 19.999,00 (10%)'. Turned off, the desconto field is hidden. With 2% and 3 parcelas the quadro shows 'Parcelas da diferença até 3,00%' with R$666,63 + R$666,63 + R$666,64 and loteadora R$6.999,66. Botânico and Vista do Vale still show the normal param-desconto-valor field, with no À VISTA and no equivalente hint. In the Unique rules tab the faixas label 'Desconto Urba por faixa de Ato Urba mínimo (%) — À VISTA' appears with 3→3, 4→4, 5→5, 10→10, editable, not saved.",
+  "backend_issues": {"critical": [], "minor": [
+    {"endpoint": "/api/calc (Unique)", "issue": "Due dates of the diferença and entrada parcelas mix days: the 1st is 07/12/2026 (today's day) and the next are 09/01/2027 and 09/02/2027 (allowed dia 09). Because of this the quadro forma reads '2 × R$666,63 a partir de 07/12/2026 + 1 × R$666,64 a partir de 09/02/2027', which is confusing. This comes from existing dia_venc / primeiro vencimento behaviour, not from this round."}
+  ]},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Orcamento Params À VISTA switch", "issue": "Spec says that when Ato Urba drops below 3% the button 'desliga sozinho'. In the UI it only appears unchecked: p.urba_avista stays true. Raising Ato back to 5% re-checks it automatically and applies the 5% desconto without the user turning it on. Fix: set urba_avista=false in state when atoPct < uRef.", "selector": "[data-testid='param-urba-avista']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Novo orçamento Unique", "issues": [
+        "Disabled hint reads 'À VISTA (só com Ato Urba ≥ 3%)' instead of the spec text 'Desconto disponível a partir de 3% de Ato Urba à vista'.",
+        "Inconsistent % formatting: the hint shows '2%' while the quadro item shows '2,00%'. Minor.",
+        "In the RuleEditor, faixas_desconto row sub-labels are still 'entrada'/'desconto'. 'Ato Urba'/'Desconto Urba' would match the new naming."
+      ]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter21_unique_ato_urba.py", "/app/backend/tests/test_iter19_quadro_entrada.py", "/app/test_reports/pytest/iter21.xml"],
+  "action_items": [
+    "Optional: reset urba_avista to false in the Params state when Ato Urba < 3%, so it doesn't silently turn back on",
+    "Optional: use the spec's disabled-hint text 'Desconto disponível a partir de 3% de Ato Urba à vista'"
+  ],
+  "critical_code_review_comments": [
+    "Params.atoPct prefers the stale res.entrada.urba_pct over the newly typed value until recalculation finishes. It works after the debounce, but podeAvista can briefly reflect the old value.",
+    "Orcamento.jsx and calc.py contain dense one-liners; calc.py is 763 lines (>700) and could be split per motor."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter21_unique_ato_urba.py (new)", "/app/backend/tests/test_iter19_quadro_entrada.py (test_unique_parcelada updated: Unique desconto is now via urba_avista, not desconto_valor)"],
+  "success_rate": {"backend": "100%", "frontend": "100% of requested checks (1 low-priority behaviour deviation)"},
+  "seed_data_creation": "None. No orçamento/proposta/cliente created; rules not saved.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Unique leaf 8ccbd960..., lot C01 L14 a72b7cb6... (199.990). Unique desconto is now driven only by params.urba_avista plus faixas_desconto (keyed on Ato Urba %). desconto_valor is ignored. Run pytest with the default pytest.ini (xdist); do not add -p no:xdist."
+}

@@ -114,7 +114,7 @@ def test_vista_15pct_proprietaria(adm):
 
 # ---- Unique ----
 def test_unique_parcelada(adm):
-    res = calc(adm, UNI, UNI_LOT, {"desconto_valor": 3, "desconto_tipo": "pct", "entrada_parcelas": 3})
+    res = calc(adm, UNI, UNI_LOT, {"urba_avista": True, "entrada_parcelas": 3})  # iter21: desconto Urba agora automático via À VISTA
     q = res["entrada"]["quadro"]
     print(res.get("erros"), q)
     assert q["total"]["valor"] == 16699.18

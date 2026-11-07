@@ -180,3 +180,16 @@
 - **Files modified**: mobile/src/components/CalcResult.tsx
 - **Web files referenced**: frontend/src/components/CalcResult.jsx, memory/product/requirements.md (§Ajuste – quadro de entrada, Ajuste 2)
 
+
+## Iteration 15 — Unique: Ato Urba, Desconto Urba, À VISTA, Prazo Máximo
+- **Commit**: c7314bd21f0ab728c1d85cd8d5f7b3188083a48b (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-07
+- **Changes**:
+  - Params.tsx (new `res` prop): Unique label "Ato Urba (mínimo {ato_min_pct}%, padrão {entrada_urba_pct}% do valor do lote sem desconto)" (% or R$); hint param-entrada-equivalente "Ato Urba X% = entrada total Y%" (+ "diferença até 3% parcelada" below ref); manual desconto input removed for Unique, read-only Desconto Urba box (param-desconto-urba, from res.desconto_total + desconto_faixa_pct, faixas hint) only when À VISTA on; toggle "À VISTA" disabled below ref % with hint param-urba-avista-hint, auto-off via useEffect when atoPct drops below; "Prazo Máximo {prazo_max}"; other motors keep Desconto + limite hint
+  - novo.tsx: passes res; Unique reset keeps urba_avista; /calc sends urba_avista explicitly (!!) for Unique
+  - CalcResult.tsx: quadro.itens rows (quadro-item-N[-rotulo|-detalhe|-valor]) above the 3 lines; old calc-unique-info box only when quadro.itens absent (old quotes), renamed "Ato Urba"
+  - RuleEditor.tsx: faixas_desconto "Desconto Urba por faixa de Ato Urba mínimo (%) — À VISTA"; entrada_urba_pct "% de referência do Ato Urba …"
+  - Verified 390px C01 L14 (199.990): 2% 3x (switch disabled, ato 3.999,80, diferença 1.999,90 = 666,63+666,63+666,64), 3% (desc 5.999,70, comissão 9.699,52), 4% (7.999,60), 7% (9.999,50), 10%/12% (19.999,00), drop to 2% auto-off, 5% off (no desconto field, valor final 199.990), R$ 13.999,30 → 7%; Botânico/Vista unchanged; no quotes saved
+- **Files modified**: mobile/src/components/{Params,CalcResult,RuleEditor}.tsx, mobile/app/orcamento/novo.tsx
+- **Web files referenced**: frontend/src/pages/Orcamento.jsx, frontend/src/components/{CalcResult,RuleEditor}.jsx, memory/product/requirements.md (§Rodada: Unique – Ato Urba…)
+

@@ -70,7 +70,7 @@ export default function NovoOrcamento() {
     if (!lid || !loteId || !lot) return;
     const seq = ++calcSeq.current;
     const t = setTimeout(async () => {
-      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } })
+      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, ...(lot?.motor === "unique" ? { urba_avista: !!c.params.urba_avista } : {}), cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } })
         // Cálculo recusado: mostra só a mensagem do motor (CalcResult exibe apenas os erros quando não há planos).
         .catch((e) => ({ erros: [errMsg(e)], alertas: [], memoria: [], planos: [], entrada: { total: 0, partes: [] }, composicoes: {} }))));
       if (seq !== calcSeq.current) return; // resposta de um produto/lote anterior: descarta
@@ -112,9 +112,9 @@ export default function NovoOrcamento() {
           </View>
           <Card>
             <Input label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testID="cenario-nome-input" />
-            <Params motor={lot.motor} regras={lot.regras || {}} p={c.params} set={(params, reset) => {
+            <Params motor={lot.motor} regras={lot.regras || {}} p={c.params} res={c.res} set={(params, reset) => {
               if (!reset) return upd(tab, { params });
-              const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, intermediarias: params.intermediarias, prazo: params.prazo } : {};
+              const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, urba_avista: params.urba_avista, intermediarias: params.intermediarias, prazo: params.prazo } : {};
               upd(tab, { params: { ...params, ...FIN_DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep }, plano_id: null, res: null });
               notifyRecalc();
             }} />

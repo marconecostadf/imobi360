@@ -748,3 +748,48 @@ FINALIZAÇÃO
 "a tela novo orçamento as informações "Entrada da loteadora (GRUPOCAP)R$ 4.023,72 / R$ 4.023,72 à vista no ato / GRUPOCAP R$ 4.023,72 / Entrada da imobiliáriaR$ 5.173,36 / R$ 5.173,36 à vista no ato / Divisão interna: corretor R$ 2.874,09 · imobiliaria R$ 1.724,45 · gerente R$ 574,82" devem sair e a que vai ficar deve ter o mesmo padrão de letras que estão na tela"
 Interpretação do E1: o quadro de entrada fica só com as 3 linhas (Entrada total, Entrada da loteadora, Entrada da imobiliária) e seus valores, no mesmo padrão de fonte/tamanho das demais linhas da tela. Remover do quadro: a linha repetida da parte (ex.: "GRUPOCAP R$ …"), o texto "à vista no ato" quando a entrada for à vista, e a "Divisão interna" (corretor/imobiliária/gerente). A forma de pagamento só aparece quando a entrada for parcelada (ex.: "R$ 5.999,70 no ato + 3 × R$ 333,32"). Na Reserva do Vale, manter a divisão IDEAL/LUH abaixo da imobiliária (pedido anterior), no mesmo padrão de letra. Aplicar no orçamento e na proposta, web e celular.
 - Ajuste 2 (palavras do usuário): "estas linhas no novo orçamento deve sair da tela, estão repetidas "Entrada da loteadora (URBA)R$ 5.999,70 / Entrada da imobiliáriaR$ 9.699,52"" — remover os blocos das partes da entrada que ficam logo abaixo do quadro de entrada (repetem as linhas do quadro), incluindo a linha verde de divisão corretor/gerente. Fica só o quadro de 3 linhas. Orçamento e proposta, web e celular. Não mexer no quadro "Composição dos pagamentos" nem no PDF.
+
+## Rodada: Unique – Ato Urba, Desconto Urba, À VISTA e rótulo do prazo (pedido do usuário, verbatim; só Unique)
+Regra permanente: web E app de celular. Para o Unique, o item 3 abaixo (itens do quadro de entrada) prevalece sobre o "Ajuste – quadro de entrada" anterior.
+Faça os seguintes ajustes na tela NOVO ORÇAMENTO do UNIQUE (URBA). Não alterar os demais loteamentos.
+1. CAMPO "ATO URBA"
+- Renomear o campo "Entrada da Urba (padrão 3% do valor sem desconto)" para "ATO URBA".
+- O campo aceita percentual a partir de 1% (1%, 2%, 3%, 4%, 5%... sem limite superior), sempre calculado sobre o VALOR DO LOTE SEM DESCONTO. Também aceita valor em R$, convertido em %.
+- Valor padrão ao abrir o orçamento: 3%.
+- ATO URBA MENOR QUE 3%: a diferença até 3% é PARCELADA junto com a entrada, no mesmo número de parcelas do parcelamento da entrada:
+  - Diferença = (3% − % do Ato Urba) × valor do lote sem desconto.
+  - Cada parcela da entrada recebe: diferença ÷ nº de parcelas da entrada (ajuste de centavos na última).
+  - Se o Ato Urba for menor que 3% e não houver parcelamento da entrada, exigir que o corretor informe o nº de parcelas da entrada.
+  - O total pago à Urba continua sendo de no mínimo 3% (ato + parcelas da diferença).
+- O saldo a financiar desconta o Ato Urba e as parcelas da diferença (regra do saldo já implementada).
+2. CAMPO "DESCONTO URBA"
+- Renomear o campo "Desconto (só com entrada da Urba à vista)" para "DESCONTO URBA".
+- Usar o botão liga/desliga JÁ EXISTENTE "Entrada da Urba paga à vista (dá o desconto)" (não criar um novo botão) e renomeá-lo para "À VISTA":
+  - O botão só pode ser LIGADO se o Ato Urba for igual ou maior que 3%. Com Ato Urba de 1% ou 2%, o botão fica desabilitado, com a dica "Desconto disponível a partir de 3% de Ato Urba à vista".
+  - O campo DESCONTO URBA só aparece quando o botão À VISTA estiver LIGADO. Desligado, o desconto é R$ 0,00 e o campo fica oculto.
+- O DESCONTO URBA só pode assumir os percentuais 3%, 4%, 5% ou 10% (sobre o valor do lote sem desconto). Não existem outros percentuais de desconto.
+- Correlação automática entre Ato Urba e Desconto Urba (com o botão ligado) – vale a MAIOR faixa de desconto que o Ato Urba alcança: Ato Urba 1% ou 2% → Desconto Urba 0% (botão desabilitado); Ato Urba de 3% até menos de 4% → 3%; de 4% até menos de 5% → 4%; de 5% até menos de 10% → 5%; de 10% ou mais → 10%.
+- Correspondência com a ENTRADA TOTAL (Ato Urba + 5% de comissão da imobiliária): entrada total 8% = Ato Urba 3% → desconto 3%; 9% = Ato Urba 4% → 4%; 10% = Ato Urba 5% → 5%; 15% = Ato Urba 10% → 10%. Exibir na tela, ao lado do Ato Urba, a entrada total equivalente (ex.: "Ato Urba 10% = entrada total 15%").
+- DESCONTO MÁXIMO: 10%. Entrada total acima de 15% (Ato Urba acima de 10%), informada em percentual ou em valor (R$), continua com Desconto Urba de 10%; o valor excedente apenas reduz o saldo a financiar.
+- Faixas parametrizáveis em Configurações (tabela Ato Urba mínimo % → Desconto Urba %), já cadastradas com os valores acima.
+- O Desconto Urba é preenchido automaticamente ao informar o Ato Urba e ligar o botão, sem edição manual de outro percentual. Ao mudar o Ato Urba, o desconto é recalculado conforme a faixa; se o Ato Urba cair abaixo de 3%, o botão desliga sozinho e o desconto volta a zero.
+- A comissão da imobiliária continua calculada sobre o valor com desconto (5%), e todos os planos são recalculados (regra de reinício já existente).
+3. QUADRO DE ENTRADA E DOCUMENTOS
+- No quadro de entrada, mostrar: Ato Urba (valor e %), entrada total equivalente, parcelas da diferença até 3% (quando houver), parcelas da entrada parcelada, Desconto Urba (quando ligado), Comissão da imobiliária, Entrada total, Entrada da loteadora e Entrada da imobiliária.
+- Usar os novos nomes "Ato Urba", "Desconto Urba" e "À VISTA" também na memória de cálculo, no preenchimento da proposta e no PDF do orçamento.
+4. RÓTULO DO PRAZO
+- Na tela de novo orçamento do Unique, trocar o texto "Prazo do financiamento (até 180 meses)" por "Prazo Máximo 180".
+- Usar o mesmo rótulo no preenchimento da proposta.
+- O número exibido no rótulo deve vir do parâmetro de prazo máximo cadastrado em Configurações (se o prazo máximo mudar, o rótulo muda junto, ex.: "Prazo Máximo 200").
+Casos de teste (lote R$ 199.990,00):
+- Ato Urba 2% → botão À VISTA desabilitado; Desconto Urba R$ 0,00; ato R$ 3.999,80; diferença de 1% (R$ 1.999,90) dividida nas parcelas da entrada.
+- Ato Urba 3% (entrada total 8%) + À VISTA ligado → Desconto Urba 3% (R$ 5.999,70); comissão R$ 9.699,52.
+- Ato Urba 4% (entrada total 9%) + À VISTA ligado → Desconto Urba 4% (R$ 7.999,60).
+- Ato Urba 7% (entrada total 12%) + À VISTA ligado → Desconto Urba 5% (R$ 9.999,50).
+- Ato Urba 10% (entrada total 15%) + À VISTA ligado → Desconto Urba 10% (R$ 19.999,00).
+- Ato Urba 12% (entrada total 17%) + À VISTA ligado → Desconto Urba 10% (R$ 19.999,00), desconto máximo.
+- Ato Urba 5% com À VISTA desligado → Desconto Urba R$ 0,00 e campo oculto.
+- Rótulo do prazo exibido como "Prazo Máximo 180".
+FINALIZAÇÃO
+- Inclua os ajustes e a tabela de faixas Ato Urba → Desconto Urba nos perfis de acesso (ADMINISTRADOR edita as faixas e o prazo máximo; demais perfis usam no orçamento e na proposta) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.

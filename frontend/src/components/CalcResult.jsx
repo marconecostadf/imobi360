@@ -33,6 +33,12 @@ const formaParcelada = (f) => (f?.length > 1 || (f?.length === 1 && !f[0].endsWi
 
 export const QuadroEntrada = ({ q }) => (!q ? null : (
   <div className="mb-2" data-testid="quadro-entrada">
+    {q.itens?.map((it, i) => (
+      <div key={i} className="flex justify-between gap-2 border-b py-2 text-sm" data-testid={`quadro-item-${i}`}>
+        <span><b>{it.rotulo}</b>{it.detalhe && <span className="tabular block text-xs">{it.detalhe}</span>}</span>
+        {it.valor != null && <span className="tabular font-semibold">{brl(it.valor)}</span>}
+      </div>
+    ))}
     {[["total", "quadro-entrada-total"], ["loteadora", "quadro-entrada-loteadora"], ["imobiliaria", "quadro-entrada-imobiliaria"]].map(([k, tid]) => {
       const ln = q[k];
       const forma = formaParcelada(ln.forma);

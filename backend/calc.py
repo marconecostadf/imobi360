@@ -366,33 +366,41 @@ def calc_unique(lot, regras, p):
     u_pct = urba / T * 100 if T else 0
     ato_min = r2(T * float(regras.get("ato_min_pct", 1)) / 100)
     if urba < ato_min - 0.005:
-        err.append(f"Ato mínimo da Urba é {pct(regras.get('ato_min_pct', 1))} do valor sem desconto ({brl(ato_min)}).")
+        err.append(f"Ato Urba mínimo é {pct(regras.get('ato_min_pct', 1))} do valor do lote sem desconto ({brl(ato_min)}).")
     e_min = float(regras.get("entrada_min_pct", 8))
-    if u_pct + com_pct < e_min - 1e-6:
-        err.append(f"Entrada mínima é {pct(e_min)} (entrada da Urba + comissão de {pct(com_pct)}): informe entrada da Urba de pelo menos {pct(e_min - com_pct)}.")
-    mem.append(f"2. ENTRADA DA URBA = {brl(T)} × {pct(u_pct)} = {brl(urba)} (sempre sobre o valor sem desconto)")
+    # entrada mínima considera o total pago à Urba (Ato Urba + diferença parcelada até 3%) + comissão
+    if max(u_pct, float(regras.get("entrada_urba_pct", 3))) + com_pct < e_min - 1e-6:
+        err.append(f"Entrada mínima é {pct(e_min)} (Ato Urba + diferença até 3% + comissão de {pct(com_pct)}).")
     n_e = int(p.get("entrada_parcelas") or 0)
-    avista = p.get("urba_avista") not in (False, "false", 0, "0") or not n_e
-    d = r2(desconto_negociado(p, T))
-    lim = min(_faixa_desconto(regras, u_pct), u_pct) if avista else 0.0
-    if d and not avista:
-        err.append("Desconto só é concedido quando a entrada da Urba é paga à vista (no ato).")
-    elif d > r2(T * lim / 100) + 0.005:
-        err.append(f"Desconto máximo para entrada da Urba de {pct(u_pct)} paga à vista: {pct(lim)} ({brl(T * lim / 100)}).")
-    mem.append(f"3. DESCONTO = {brl(d)} ({pct(d / T * 100 if T else 0)} do valor sem desconto; faixa permitida até {pct(lim)}" + ("" if avista else " — entrada da Urba não paga à vista: sem desconto") + ")")
+    u_ref = float(regras.get("entrada_urba_pct", 3))
+    dif = r2(T * u_ref / 100 - urba) if u_pct < u_ref - 1e-9 else 0.0
+    if dif and not n_e:
+        err.append(f"Ato Urba menor que {pct(u_ref)}: informe o nº de parcelas da entrada para parcelar a diferença ({brl(dif)}).")
+    mem.append(f"2. ATO URBA = {brl(T)} × {pct(u_pct)} = {brl(urba)} (sempre sobre o valor do lote sem desconto) — entrada total equivalente {pct(u_pct + com_pct)}")
+    if dif:
+        mem.append(f"   Diferença até {pct(u_ref)} = ({pct(u_ref)} − {pct(u_pct)}) × {brl(T)} = {brl(dif)}, parcelada junto com a entrada")
+    avista = p.get("urba_avista") in (True, "true", 1, "1")
+    if avista and u_pct < u_ref - 1e-9:
+        alert.append(f"À VISTA desligado: desconto disponível a partir de {pct(u_ref)} de Ato Urba à vista.")
+        avista = False
+    lim = _faixa_desconto(regras, u_pct) if avista else 0.0
+    d = r2(T * lim / 100)
+    mem.append(f"3. DESCONTO URBA = " + (f"{pct(lim)} × {brl(T)} = {brl(d)} (À VISTA ligado; faixa do Ato Urba de {pct(u_pct)})" if avista else "R$ 0,00 (À VISTA desligado)"))
     V = r2(T - d)
     mem.append(f"4. VALOR COM DESCONTO = {brl(T)} − {brl(d)} = {brl(V)}")
     com = r2(V * com_pct / 100)
     mem.append(f"5. COMISSÃO DA IMOBILIÁRIA = {brl(V)} × {pct(com_pct)} = {brl(com)}")
-    urba_parc = 0.0 if avista else urba
-    ato = r2(urba - urba_parc + com)
-    mem.append(f"6. ATO DO CLIENTE = entrada da Urba {brl(urba - urba_parc)} + comissão {brl(com)} = {brl(ato)}" + (f" (entrada da Urba {brl(urba_parc)} nas parcelas da entrada)" if urba_parc else ""))
+    ato = r2(urba + com)
+    mem.append(f"6. ATO DO CLIENTE = Ato Urba {brl(urba)} + comissão {brl(com)} = {brl(ato)}")
     acr_pct = float(regras.get("acrescimo_entrada_parcelada_pct", 0.5))
     acres = T * acr_pct / 100 if n_e else 0
-    pe = r2((acres + urba_parc) / n_e) if n_e else 0
-    acres_tot = r2(pe * n_e - urba_parc) if n_e else 0
+    pe = r2(acres / n_e) if n_e else 0
+    acres_tot = r2(pe * n_e) if n_e else 0
+    pd = r2(dif / n_e) if n_e and dif else 0.0
+    dif_parc = [pd] * (n_e - 1) + [r2(dif - pd * (n_e - 1))] if pd else []
     if n_e:
-        mem.append(f"7. ENTRADA PARCELADA = {brl(T)} × {pct(acr_pct)} = {brl(acres)}" + (f" + entrada da Urba {brl(urba_parc)}" if urba_parc else "") + f" ÷ {n_e} = {n_e} × {brl(pe)}")
+        mem.append(f"7. ENTRADA PARCELADA = {brl(T)} × {pct(acr_pct)} = {brl(acres)} ÷ {n_e} = {n_e} × {brl(pe)}" +
+                   (f"; diferença do Ato Urba {brl(dif)} ÷ {n_e} = " + " + ".join(brl(x) for x in dif_parc) if dif_parc else ""))
     pf = bool(p.get("plano_facil")) and regras.get("plano_facil_ativo", True)
     pf_q, pf_v = int(regras.get("pf_qtd", 24)), float(regras.get("pf_valor", 1299))
     pf_tot = r2(pf_q * pf_v) if pf else 0
@@ -407,8 +415,8 @@ def calc_unique(lot, regras, p):
     inters = [x for x in inters if x["qtd"] > 0 and x["total"] > 0]
     tot_inter = r2(sum(float(x["total"]) for x in inters))
     cnt_inter = sum(int(x["qtd"]) for x in inters)
-    saldo = r2(T - d - urba - com - acres_tot - pf_tot - tot_inter)
-    mem.append(f"9. SALDO A FINANCIAR = {brl(T)} − desconto {brl(d)} − entrada Urba {brl(urba)} − comissão {brl(com)}" + (f" − entrada parcelada {brl(acres_tot)}" if n_e else "") +
+    saldo = r2(T - d - urba - dif - com - acres_tot - pf_tot - tot_inter)
+    mem.append(f"9. SALDO A FINANCIAR = {brl(T)} − Desconto Urba {brl(d)} − Ato Urba {brl(urba)}" + (f" − diferença até 3% {brl(dif)}" if dif else "") + f" − comissão {brl(com)}" + (f" − entrada parcelada {brl(acres_tot)}" if n_e else "") +
                (f" − Plano Fácil {brl(pf_tot)}" if pf else "") + (f" − intermediárias {brl(tot_inter)}" if tot_inter else "") + f" = {brl(saldo)}")
     prazo_max = int(regras.get("prazo_max", 180))
     prazo = int(p.get("prazo") or prazo_max)
@@ -456,7 +464,7 @@ def calc_unique(lot, regras, p):
                     "aviso": "Projeção com IPCA estimado, apenas informativa; não entra na capitalização nem na parcela contratada."}
         return {"id": pid, "nome": nome, "taxa_mensal": i * 100, "memoria": m, "series": series, "saldo_capitalizado": s,
                 "capitalizacao": {"meses": k, "taxa_mensal": i * 100, "saldo_capitalizado": s}, "projecao": proj,
-                "total": r2(pm * n + pf_tot + ato + pe * n_e + tot_int_parc), "_pm": pm, "_n": k + n, "_k": k}
+                "total": r2(pm * n + pf_tot + ato + pe * n_e + dif + tot_int_parc), "_pm": pm, "_n": k + n, "_k": k}
 
     planos = []
     for n in sorted({int(x) for x in regras.get("prazos_exibir", [36, 48, 60, 120, 180])} | ({prazo} if not pf else set())):
@@ -494,14 +502,27 @@ def calc_unique(lot, regras, p):
     for pl in planos:
         for k in ("_pm", "_n", "_k"):
             pl.pop(k, None)
-    partes = [{"nome": "Entrada Urba (sinal)", "valor": r2(urba - urba_parc), "extenso": extenso(urba - urba_parc), "parcelas": parcelas(urba - urba_parc, 1, hoje, "Boleto")},
+    partes = [{"nome": "Ato Urba", "valor": urba, "extenso": extenso(urba), "parcelas": parcelas(urba, 1, hoje, "Boleto")},
               {"nome": "Comissão imobiliária", "valor": com, "extenso": extenso(com), "parcelas": parcelas(com, 1, hoje, "Pix")}]
+    if dif_parc:
+        partes.append({"nome": f"Parcelas da diferença até {u_ref:g}%", "valor": dif, "extenso": extenso(dif),
+                       "parcelas": [{"n": k + 1, "valor": x, "vencimento": fmt_d(vm(pv, k, dia)), "tipo": "Boleto"} for k, x in enumerate(dif_parc)]})
     if n_e:
-        partes.append({"nome": "Parcelas de entrada", "valor": r2(pe * n_e), "extenso": extenso(pe * n_e),
+        partes.append({"nome": "Parcelas de entrada", "valor": acres_tot, "extenso": extenso(acres_tot),
                        "parcelas": [{"n": k + 1, "valor": pe, "vencimento": fmt_d(vm(pv, k, dia)), "tipo": "Boleto"} for k in range(n_e)]})
+    itens = [{"rotulo": "Ato Urba", "valor": urba, "detalhe": f"{u_pct:.2f}".rstrip("0").rstrip(".").replace(".", ",") + "% do valor do lote sem desconto"},
+             {"rotulo": "Entrada total equivalente", "valor": None, "detalhe": f"Ato Urba {pct(u_pct)} = entrada total {pct(u_pct + com_pct)}"}]
+    if dif_parc:
+        itens.append({"rotulo": f"Parcelas da diferença até {u_ref:g}%", "valor": dif, "detalhe": " + ".join(brl(x) for x in dif_parc) if len(set(dif_parc)) > 1 else f"{n_e} × {brl(pd)}"})
+    if n_e:
+        itens.append({"rotulo": "Parcelas da entrada parcelada", "valor": acres_tot, "detalhe": f"{n_e} × {brl(pe)}"})
+    if avista:
+        itens.append({"rotulo": "Desconto Urba (À VISTA)", "valor": d, "detalhe": f"{pct(lim)} do valor do lote sem desconto"})
+    itens.append({"rotulo": "Comissão da imobiliária", "valor": com, "detalhe": f"{pct(com_pct)} do valor com desconto"})
     return _result(valor_base=r2(T), valor_final=V, desconto_total=d, desconto_negociado=0.0, loteadora_nome="URBA",
-                   desconto_negociado_pct=0.0, desconto_faixa_pct=(d / T * 100 if T else 0), desconto_max_pct=lim, urba_avista=r2(urba - urba_parc),
-                   entrada={"total": ato, "pct": u_pct + com_pct, "urba": urba, "urba_pct": u_pct, "comissao": com, "ato": ato, "partes": partes},
+                   desconto_negociado_pct=0.0, desconto_faixa_pct=(d / T * 100 if T else 0), desconto_max_pct=lim, urba_avista=avista,
+                   entrada={"total": ato, "pct": u_pct + com_pct, "urba": urba, "urba_pct": u_pct, "comissao": com, "ato": ato, "diferenca_urba": dif,
+                            "partes": partes, "itens_unique": itens},
                    saldo=saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras),
                    cri=lot.get("cri") or regras.get("cri_operacoes"))
 
@@ -679,6 +700,8 @@ def quadro_entrada(motor, res, regras, hoje_s=None):
                          "partes": [{"nome": x["nome"], "valor": x["valor"]} for x in imob_p] if len(imob_p) > 1 else [],
                          "divisao_interna": next((x["divisao"] for x in imob_p if x.get("divisao")), None)},
          "aviso": aviso}
+    if res.get("entrada", {}).get("itens_unique"):
+        q["itens"] = res["entrada"].pop("itens_unique")
     return q
 
 

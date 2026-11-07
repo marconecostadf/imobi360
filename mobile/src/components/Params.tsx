@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Plus, X } from "lucide-react-native";
 import { brl } from "@/src/format";
@@ -13,8 +14,17 @@ function Seg({ value, onChange, opts, testID }: { value: string; onChange: (v: s
   return <View style={st.seg}>{opts.map(([v, l]) => <Pressable key={v} onPress={() => onChange(v)} testID={`${testID}-${v}`} style={[st.segBtn, value === v && st.segOn]}><Text style={[st.segTxt, value === v && st.segTxtOn]}>{l}</Text></Pressable>)}</View>;
 }
 
-/** set(params, reset): reset = true quando entrada/desconto mudam (reinicia os demais campos financeiros). */
-export function Params({ motor, regras, p, set }: { motor: string; regras: any; p: any; set: (x: any, reset?: boolean) => void }) {
+const pctTxt = (v: number) => String(+Number(v).toFixed(2)).replace(".", ",");
+
+/** set(params, reset): reset = true quando entrada/desconto mudam (reinicia os demais campos financeiros). res = último cálculo (Unique: % efetivo do Ato Urba e Desconto Urba). */
+export function Params({ motor, regras, p, set, res }: { motor: string; regras: any; p: any; set: (x: any, reset?: boolean) => void; res?: any }) {
+  const uni = motor === "unique";
+  const uRef = Number(regras?.entrada_urba_pct ?? 3);
+  // % do Ato Urba: do cálculo; antes dele, do campo (vazio = padrão); em R$ sem cálculo ainda = desconhecido.
+  const atoPct: number | null = res?.entrada?.urba_pct ?? (p.entrada_tipo !== "valor" ? Number(p.entrada_valor === "" || p.entrada_valor == null ? uRef : p.entrada_valor) : null);
+  const podeAvista = atoPct != null && atoPct >= uRef - 1e-9;
+  // Ato Urba abaixo de 3%: À VISTA desliga sozinho (desconto volta a zero).
+  useEffect(() => { if (uni && p.urba_avista && atoPct != null && !podeAvista) set({ ...p, urba_avista: false }); }, [atoPct]); // eslint-disable-line react-hooks/exhaustive-deps
   const dias: number[] = (regras?.dias_vencimento || []).map(Number);
   const sv = (k: string) => (v: any) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
   const nv = (k: string) => (v: string) => set({ ...p, [k]: v.replace(",", ".") }, FIN_KEYS.includes(k));
@@ -24,15 +34,26 @@ export function Params({ motor, regras, p, set }: { motor: string; regras: any; 
   return (
     <View style={{ gap: 12 }}>
       <View style={s.row}>
-        <Input style={s.flex} label={motor === "unique" ? `Entrada da Urba (padrão ${regras?.entrada_urba_pct ?? "-"}% do valor sem desconto)` : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`} keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" />
+        <Input style={s.flex} label={uni ? `Ato Urba (mínimo ${regras?.ato_min_pct ?? 1}%, padrão ${pctTxt(uRef)}% do valor do lote sem desconto)` : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`} keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" />
         <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={sv("entrada_tipo")} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-entrada-tipo" /></View>
       </View>
+      {uni && atoPct != null && <Text style={[s.p, s.muted]} testID="param-entrada-equivalente">Ato Urba {pctTxt(atoPct)}% = entrada total {pctTxt(atoPct + Number(regras?.comissao_pct ?? 5))}%{atoPct < uRef ? ` · diferença até ${pctTxt(uRef)}% parcelada na entrada` : ""}</Text>}
       {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} onPress={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a }, true)} testID={`atalho-entrada-${a}`} />)}</View>}
-      <View style={s.row}>
-        <Input style={s.flex} label={motor === "unique" ? "Desconto (só com entrada da Urba à vista)" : "Desconto"} keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />
-        <View style={{ paddingTop: 20 }}><Seg value={p.desconto_tipo} onChange={sv("desconto_tipo")} opts={[["valor", "R$"], ["pct", "%"]]} testID="param-desconto-tipo" /></View>
-      </View>
-      <Text style={[s.p, s.muted]} testID="param-desconto-hint">{motor === "unique" ? `Faixas: ${(regras?.faixas_desconto || []).map((f: any) => `Urba ${f.entrada}% → até ${f.desconto}%`).join("; ")}` : `Limite do corretor: ${regras?.limite_desconto_corretor_pct}%`}</Text>
+      {uni ? (p.urba_avista && podeAvista && (
+        <View style={st.ro} testID="param-desconto-urba-box">
+          <Text style={s.label}>Desconto Urba (À VISTA, automático)</Text>
+          <Text style={[s.p, s.bold]} testID="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${pctTxt(res.desconto_faixa_pct || 0)}%)` : "—"}</Text>
+          <Text style={[s.p, s.muted]} testID="param-desconto-hint">Faixas: {(regras?.faixas_desconto || []).map((f: any) => `Ato ${f.entrada}% → ${f.desconto}%`).join("; ")}</Text>
+        </View>
+      )) : (
+        <>
+          <View style={s.row}>
+            <Input style={s.flex} label="Desconto" keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />
+            <View style={{ paddingTop: 20 }}><Seg value={p.desconto_tipo} onChange={sv("desconto_tipo")} opts={[["valor", "R$"], ["pct", "%"]]} testID="param-desconto-tipo" /></View>
+          </View>
+          <Text style={[s.p, s.muted]} testID="param-desconto-hint">{`Limite do corretor: ${regras?.limite_desconto_corretor_pct}%`}</Text>
+        </>
+      )}
       <DateInput label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={sv("primeiro_vencimento")} min={todayISO()} testID="param-primeiro-venc" />
       <Select label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento ? String(p.dia_vencimento) : ""} onChange={sv("dia_vencimento")}
         options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testID="param-dia-venc" />
@@ -63,10 +84,11 @@ export function Params({ motor, regras, p, set }: { motor: string; regras: any; 
       {["botanico", "reserva_vale", "padrao"].includes(motor) && <Input label={`Outro prazo do plano direto (até ${regras.prazo_max} meses)`} keyboardType="numeric" value={n(p.prazo_direto)} onChange={nv("prazo_direto")} testID="param-prazo-direto" />}
       {motor === "unique" && <View style={{ gap: 12 }}>
         <View style={s.grid2}>
-          {I("prazo", `Prazo do financiamento (até ${regras.prazo_max} meses)`, "param-prazo")}
+          {I("prazo", `Prazo Máximo ${regras.prazo_max}`, "param-prazo")}
           {I("entrada_parcelas", "Parc. entrada (0 = à vista)", "param-entrada-parcelas")}
         </View>
-        <Toggle label="Entrada da Urba paga à vista (dá o desconto)" value={p.urba_avista !== false} onChange={sv("urba_avista")} testID="param-urba-avista" />
+        <Toggle label={podeAvista ? "À VISTA (dá o Desconto Urba)" : "À VISTA"} value={!!p.urba_avista && podeAvista} disabled={!podeAvista} onChange={sv("urba_avista")} testID="param-urba-avista" />
+        {!podeAvista && <Text style={[s.p, s.muted]} testID="param-urba-avista-hint">Desconto disponível a partir de {pctTxt(uRef)}% de Ato Urba à vista</Text>}
         <Toggle label={`Plano Fácil (${regras.pf_qtd} × ${brl(regras.pf_valor)})`} value={!!p.plano_facil} onChange={sv("plano_facil")} testID="param-plano-facil" />
         <Text style={s.label}>Intermediárias — valor total abatido do saldo; parcelas pela Price a {regras.inter_taxa_pct}% a.m. (máx. {regras.inter_max_pct}% do valor)</Text>
         {inter.map((it: any, i: number) => (
@@ -90,4 +112,5 @@ const st = StyleSheet.create({
   segTxt: { fontFamily: F.bodyBold, fontSize: 14, color: C.onSurfaceSecondary },
   segTxtOn: { color: C.onBrandPrimary },
   x: { width: 44, height: 48, alignItems: "center", justifyContent: "center" },
+  ro: { gap: 4, backgroundColor: C.surfaceSecondary, borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: 12 },
 });

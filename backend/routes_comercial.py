@@ -61,35 +61,7 @@ def _lote_ok_for(lot, user):
 
 @router.post("/orcamentos")
 async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar"))):
-    l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id)
-    sol, dono = None, user
-    if body.solicitacao_id:
-        from routes_sdr import get_sol
-        sol = await get_sol(body.solicitacao_id, user, atender=True)
-        if lot["id"] not in sol["lote_ids"]:
-            raise HTTPException(400, "Lote não faz parte da solicitação")
-        dono = {"id": sol["corretor_id"], "name": sol["corretor_nome"], "role": "CORRETOR"}
-        body.cliente_id = sol.get("cliente_id")
-    if not _lote_ok_for(lot, dono):
-        raise HTTPException(400, "Lote não está disponível nem reservado " + ("pelo corretor" if sol else "por você"))
-    if sol and not body.cliente_id:
-        cli = {"nome": sol["cliente_nome"], "data_nascimento": None}
-    else:
-        cli = await db.people.find_one({"id": body.cliente_id, **({} if sol else await _pessoa_scope(user))}, {"_id": 0, "nome": 1, "data_nascimento": 1})
-    if not cli:
-        raise HTTPException(400, "Cliente não encontrado")
-    if not body.cenarios or len(body.cenarios) > 3:
-        raise HTTPException(400, "Informe de 1 a 3 cenários")
-    cen = []
-    pend = False
-    for c in body.cenarios:
-        params = dict(c.params)
-        params.setdefault("cliente_nascimento", cli.get("data_nascimento"))
-        res = calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], params)
-        if res["erros"]:
-            raise HTTPException(400, f"{c.nome or 'Cenário'}: " + " ".join(res["erros"]))
-        pend = pend or (res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE"))
-        cen.append({"nome": c.nome, "params": params, "plano_id": c.plano_id, "resultado": res})
+    l, lot, sol, dono, cli, cen, pend = await _montar(body, user)
     validade = now() + timedelta(days=int(l["regras"].get("validade_orcamento_dias", 7)))
     doc = {"id": new_id(), "numero": (await db.counters.find_one_and_update({"id": "orcamentos"}, {"$inc": {"seq": 1}}, upsert=True, return_document=True))["seq"], "cliente_id": body.cliente_id, "cliente_nome": cli["nome"],
            "corretor_id": dono["id"], "corretor_name": dono["name"], "loteamento_id": l["id"],
@@ -110,6 +82,68 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
     if pend:
         await notify("aprovacao.desconto", "Aprovação de desconto", f"{user['name']} solicitou desconto acima do limite no orçamento #{doc['numero']}", user["id"], link="/orcamentos")
     return {"id": doc["id"], "status": doc["status"]}
+
+
+@router.put("/orcamentos/{oid}")
+async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcamento.criar"))):
+    o = await db.orcamentos.find_one({"id": oid, **(await _orc_scope(user))}, {"_id": 0})
+    if not o:
+        raise HTTPException(404, "Orçamento não encontrado")
+    if o.get("solicitacao_id"):
+        raise HTTPException(400, "Orçamento de solicitação não pode ser editado")
+    body.solicitacao_id = None
+    l, lot, _, _, cli, cen, pend = await _montar(body, user, o["lote_id"])
+    validade = now() + timedelta(days=int(l["regras"].get("validade_orcamento_dias", 7)))
+    antes = f"{o['loteamento_nome']} {o['quadra']}/{o['lote']}"
+    depois = f"{l['nome']} {lot['quadra']}/{lot['lote']}"
+    desc = f"Orçamento #{o['numero']} editado por {user['name']}" + (f" ({antes} → {depois})" if antes != depois else "")
+    hist = {"data": iso(), "usuario": user["name"], "descricao": desc, "anterior": {"loteamento_id": o["loteamento_id"], "lote_id": o["lote_id"], "cliente_id": o.get("cliente_id"),
+                                                                                  "cenarios": [{"nome": c["nome"], "params": c["params"], "plano_id": c.get("plano_id")} for c in o["cenarios"]]}}
+    upd = {"cliente_id": body.cliente_id, "cliente_nome": cli["nome"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "organizacao": l["organizacao"],
+           "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"],
+           "status": "aguardando_desconto" if pend else "valido", "validade": iso(validade), "updated_at": iso(), "editado_por_nome": user["name"]}
+    await db.orcamentos.update_one({"id": oid}, {"$set": upd, "$push": {"historico": hist}})
+    if body.cliente_id:
+        await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": desc, "usuario": user["name"]}}})
+    await audit(user, "orcamento.editado", "orcamento", oid, {"numero": o["numero"], "antes": antes, "depois": depois, "desconto_acima_limite": pend})
+    if pend:
+        await notify("aprovacao.desconto", "Aprovação de desconto", f"{user['name']} solicitou desconto acima do limite no orçamento #{o['numero']}", user["id"], link="/orcamentos")
+    return {"id": oid, "numero": o["numero"], "status": upd["status"]}
+
+
+async def _montar(body, user, lote_atual=None):
+    l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id)
+    sol, dono = None, user
+    if body.solicitacao_id:
+        from routes_sdr import get_sol
+        sol = await get_sol(body.solicitacao_id, user, atender=True)
+        if lot["id"] not in sol["lote_ids"]:
+            raise HTTPException(400, "Lote não faz parte da solicitação")
+        dono = {"id": sol["corretor_id"], "name": sol["corretor_nome"], "role": "CORRETOR"}
+        body.cliente_id = sol.get("cliente_id")
+    if lot["id"] != lote_atual and not _lote_ok_for(lot, dono):
+        raise HTTPException(400, "Lote não está disponível nem reservado " + ("pelo corretor" if sol else "por você"))
+    if sol and not body.cliente_id:
+        cli = {"nome": sol["cliente_nome"], "data_nascimento": None}
+    else:
+        cli = await db.people.find_one({"id": body.cliente_id, **({} if sol else await _pessoa_scope(user))}, {"_id": 0, "nome": 1, "data_nascimento": 1})
+    if not cli:
+        raise HTTPException(400, "Cliente não encontrado")
+    if not body.cenarios or len(body.cenarios) > 3:
+        raise HTTPException(400, "Informe de 1 a 3 cenários")
+    cen = []
+    pend = False
+    for c in body.cenarios:
+        params = dict(c.params)
+        params.setdefault("cliente_nascimento", cli.get("data_nascimento"))
+        res = calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], params)
+        if res["erros"]:
+            raise HTTPException(400, f"{c.nome or 'Cenário'}: " + " ".join(res["erros"]))
+        pend = pend or (res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE"))
+        cen.append({"nome": c.nome, "params": params, "plano_id": c.plano_id, "resultado": res})
+    return l, lot, sol, dono, cli, cen, pend
+
+
 
 
 async def _orc_scope(user):

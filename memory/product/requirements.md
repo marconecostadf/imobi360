@@ -833,3 +833,8 @@ Testes:
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (todos os perfis com acesso ao orçamento, ao espelho e à proposta) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.
+
+## Rodada: editar o mesmo orçamento e outro prazo na Unique (pedido do usuário, verbatim)
+Regra permanente: web E app de celular.
+- "Editar o Mesmo Orçamento: Deixe o "Editar" atualizar o orçamento salvo, mantendo o mesmo número"
+- "colocar na tela no orcamento do unique o campo Outro prazo do plano direto (até 180 meses)" — na tela de orçamento da Unique, incluir o campo "Outro prazo do plano direto" (como já existe nos outros loteamentos), limitado ao prazo máximo das Configurações (180), calculado na hora com a taxa da faixa de prazo.

@@ -77,6 +77,7 @@ function Params({ motor, regras, p, set, res }) {
       {["botanico", "reserva_vale", "padrao"].includes(motor) && <TextField label={`Outro prazo do plano direto (até ${regras.prazo_max} meses)`} type="number" value={n(p.prazo_direto)} onChange={s("prazo_direto")} testid="param-prazo-direto" />}
       {motor === "unique" && <>
         <TextField label={`Prazo Máximo ${regras.prazo_max}`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
+        <TextField label={`Outro prazo do plano direto (até ${regras.prazo_max} meses)`} type="number" value={n(p.prazo_direto)} onChange={(v) => set({ ...p, prazo_direto: v, ...(v && Number(v) <= Number(regras.prazo_max) ? { prazo: v } : {}) })} testid="param-prazo-direto-unique" />
         <TextField label="Parcelas da entrada (0 = à vista)" type="number" value={p.entrada_parcelas} onChange={s("entrada_parcelas")} testid="param-entrada-parcelas" />
         <Field label="À VISTA" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><div className="flex h-9 items-center gap-2" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><Switch checked={!!p.urba_avista && podeAvista} disabled={!podeAvista} onCheckedChange={s("urba_avista")} data-testid="param-urba-avista" />{!podeAvista && <span className="text-[11px] text-amber-800" data-testid="param-urba-avista-hint">À VISTA desligado: Ato Urba abaixo de {uRef}%</span>}</div></Field>
         <Field label="Plano Fácil" title={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`}><div className="flex h-9 items-center" title={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`}><Switch checked={!!p.plano_facil} onCheckedChange={s("plano_facil")} data-testid="param-plano-facil" /></div></Field>
@@ -113,6 +114,8 @@ export default function Orcamento() {
   const [tab, setTab] = useState(0);
   const [sol, setSol] = useState(null);
   const solId = sp.get("sol");
+  const editId = sp.get("de");
+  const [editNum, setEditNum] = useState(null);
   const [prod, setProd] = useState(null);
   const lot = prod && prod.id === lid ? { ...leaves.find((l) => l.id === lid), ...prod } : null;
   const calcSeq = useRef(0);
@@ -139,6 +142,7 @@ export default function Orcamento() {
     if (d) { setLid(d.lid); setLoteId(d.loteId); setCli(d.cli); setCens(d.cens); setTab(d.tab || 0); }
     const de = sp.get("de");
     de && api.get(`/orcamentos/${de}`).then(({ data: o }) => {
+      setEditNum(o.numero);
       setLid(o.loteamento_id); setLoteId(o.lote_id); setCli(o.cliente_id || "");
       setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, res: null })));
     }).catch((e) => toast.error(errMsg(e)));
@@ -182,15 +186,17 @@ export default function Orcamento() {
   const upd = (i, patch) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const save = async () => {
     try {
-      const { data } = await api.post("/orcamentos", { cliente_id: sol ? null : cli, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: loteId, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
-      toast.success(data.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : "Orçamento salvo");
+      const corpo = { cliente_id: sol ? null : cli, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: loteId, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) };
+      const { data } = editId ? await api.put(`/orcamentos/${editId}`, corpo) : await api.post("/orcamentos", corpo);
+      toast.success(data.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : editId ? `Orçamento #${data.numero} atualizado` : "Orçamento salvo");
       nav(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamentos/${data.id}`);
     } catch (e) { toast.error(errMsg(e)); }
   };
   const c = cens[tab];
   return (
     <div data-testid="orcamento-page">
-      <PageHead title="Novo orçamento" sub="Entrada em R$ ou %, desconto, parcelas e até 3 cenários comparados.">
+      <PageHead title={editId ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 3 cenários comparados.">
+        {editId && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamentos/${editId}`)} data-testid="orcamento-cancelar-edicao">Cancelar</Button>}
         <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || !loteId || cens.some((x) => x.res?.erros?.length)} data-testid="orcamento-save-btn">Salvar orçamento</Button>
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">

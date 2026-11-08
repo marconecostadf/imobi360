@@ -1,0 +1,23 @@
+{
+  "summary": "Iteration 23: tested quote editing (PUT /api/orcamentos/{id}) and the Unique 'Outro prazo do plano direto' field. Backend: 8/8 pytest pass. Frontend: the Editar flow (title, restored fields, Cancelar, toast, same id/number, Histórico card, no new quote) and the Unique prazo_direto field (150 -> 150x plan at 0,60% selected right away; 200 -> error with no plan rows and save disabled) both work. Regression checks pass: Botânico still shows param-prazo-direto and a new quote can be created with POST.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter23_editar_orcamento_prazo_direto.py", "/app/test_reports/pytest/pytest_iter23.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Orcamento.jsx edit mode: the lot list only shows 'disponivel' lots or lots reserved by the user. The backend allows keeping the current lot even when it is no longer available, but in that case the Lote select shows an empty value because the current lot is not among the options. Suggestion: always include the quote's current lote_id in the options when editId is set.",
+    "Orcamento.jsx edit mode: changing the loteamento calls irAoEspelho/rascunho, which leaves the ?de= edit context (this was not tested). Check that the user does not end up creating a new quote without noticing.",
+    "Unique prazo_direto: typing a value also overwrites the 'Prazo Máximo' field (param-prazo). Clearing prazo_direto later leaves prazo at the last typed value. This is minor UX behaviour and may be intentional.",
+    "PUT /orcamentos re-sets 'validade' to now+N days on every edit. This extends the validity, which may be intended but is worth confirming."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter23_editar_orcamento_prazo_direto.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created temporary quotes #38/#39 (UI) and pytest quotes with client TEST_Edit Cliente (b3e8cc81), all deleted by id together with their orc_links and the matching person historico entries. Lots 01/14 and 01/18 of Unique were temporarily set to 'bloqueado' through PUT /api/lots/{id}/status and restored to 'disponivel' (verified). Audit entries remain. Main agent's quote #36 was not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run with: export REACT_APP_BACKEND_URL=...; pytest tests/test_iter23_editar_orcamento_prazo_direto.py -p no:xdist -o addopts=''. The solicitação 400 case is simulated by temporarily setting solicitacao_id on our own quote in mongo, because there are no solicitação-based quotes in the DB. The out-of-scope case uses teste.ana (CORRETOR, Teste@123)."
+}

@@ -1,12 +1,13 @@
+import { useCallback, useRef } from "react";
 import { Text, View } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { AlertTriangle, FileDown, Share2 } from "lucide-react-native";
 import { api, errMsg, openFile, shareFile } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useLoad } from "@/src/hooks";
-import { fmtDate } from "@/src/format";
+import { fmtDate, fmtDateTime } from "@/src/format";
 import { C } from "@/src/theme";
-import { Banner, Btn, H, Loading, Screen, StatusPill, s } from "@/src/ui";
+import { Banner, Btn, Card, H, Loading, Screen, StatusPill, s } from "@/src/ui";
 import { CalcResult } from "@/src/components/CalcResult";
 import { toast } from "@/src/toast";
 import { EnvioOrcamento } from "@/src/components/EnvioOrcamento";
@@ -18,6 +19,9 @@ export default function OrcamentoDetalhe() {
   const { can } = useAuth();
   const router = useRouter();
   const [o, load] = useLoad(() => api.get(`/orcamentos/${id}`), [id]);
+  // Ao voltar da edição (mesmo orçamento), recarrega para mostrar as condições e o histórico atualizados.
+  const primeiro = useRef(true);
+  useFocusEffect(useCallback(() => { if (primeiro.current) { primeiro.current = false; return; } load(); }, [load]));
   if (!o) return <Screen back title="Orçamento"><Loading /></Screen>;
   const decidir = async (aprovar: boolean) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const pdf = (share: boolean) => (share ? shareFile(`/orcamentos/${id}/pdf`, `orcamento_${o.numero}.pdf`) : openFile(`/orcamentos/${id}/pdf`)).catch((e) => toast.error(errMsg(e)));
@@ -44,6 +48,13 @@ export default function OrcamentoDetalhe() {
           <CalcResult r={c.resultado} plano={c.plano_id} />
         </View>
       ))}
+      {(o.historico?.length > 0 || o.editado_por_nome) && (
+        <Card testID="orc-historico">
+          <Text style={s.label}>Histórico de edições</Text>
+          {!!o.updated_at && <Text style={[s.p, s.muted]} testID="orc-historico-ultima">Última edição: {fmtDateTime(o.updated_at)}{o.editado_por_nome ? ` por ${o.editado_por_nome}` : ""}</Text>}
+          {(o.historico || []).map((h: any, i: number) => <Text key={i} style={s.p} testID={`orc-historico-${i}`}>{fmtDateTime(h.data)} · {h.descricao}</Text>)}
+        </Card>
+      )}
     </Screen>
   );
 }

@@ -467,7 +467,12 @@ def calc_unique(lot, regras, p):
                 "total": r2(pm * n + pf_tot + ato + pe * n_e + dif + tot_int_parc), "_pm": pm, "_n": k + n, "_k": k}
 
     planos = []
-    for n in sorted({int(x) for x in regras.get("prazos_exibir", [36, 48, 60, 120, 180])} | ({prazo} if not pf else set())):
+    extra = int(p.get("prazo_direto") or 0)
+    if extra and extra > prazo_max:
+        err.append(f"Prazo máximo do plano direto é de {prazo_max} meses.")
+    elif extra and _taxa_prazo(regras, extra) is None:
+        err.append(f"Sem taxa configurada para {extra} meses.")
+    for n in sorted({int(x) for x in regras.get("prazos_exibir", [36, 48, 60, 120, 180])} | ({prazo} if not pf else set()) | ({extra} if 0 < extra <= prazo_max else set())):
         i = _taxa_prazo(regras, n)
         if n <= prazo_max and i is not None:
             planos.append(plano(str(n), f"{n}x ({pct(i * 100)} a.m.)", n, i, False))

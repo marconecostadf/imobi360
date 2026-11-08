@@ -44,6 +44,12 @@ function Detail({ id }) {
           </section>
         ))}
       </div>
+      {o.historico?.length > 0 && (
+        <Card className="mt-8" data-testid="orc-historico">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Histórico de edições</p>
+          {o.historico.map((h, i) => <p key={i} className="text-sm" data-testid={`orc-historico-${i}`}>{fmtDate(h.data)} · {h.descricao}</p>)}
+        </Card>
+      )}
     </div>
   );
 }

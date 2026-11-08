@@ -211,3 +211,16 @@
 - **Files modified**: mobile/src/{draft.ts (new),ui.tsx}, mobile/src/components/{Params,CalcResult}.tsx, mobile/app/orcamento/{novo,[id]}.tsx, mobile/app/proposta/nova.tsx, mobile/app/(tabs)/espelho.tsx
 - **Web files referenced**: frontend/src/pages/{Orcamento,Orcamentos,Propostas,Espelho,Tabelas}.jsx, frontend/src/components/Kit.jsx, memory/product/requirements.md (§Rodada: ajustes Unique (quadro/botões)…)
 
+
+## Iteration 17 — Editar o mesmo orçamento + Outro prazo na Unique
+- **Commit**: e33d5cc98d6d9cb9738f4bc42ac243b1017838c7 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-08
+- **Changes**:
+  - orcamento/novo.tsx: with ?de=<id> title "Editar orçamento #N" (editNum from GET), footer Cancelar (orcamento-cancelar-edicao) + Salvar; save → PUT /api/orcamentos/{id} (same body as POST), toast "Orçamento #N atualizado", router.back() to the same detail (replace if no history)
+  - orcamento/[id].tsx: reload on re-focus (useFocusEffect, skips first focus); card "Histórico de edições" (orc-historico: "Última edição: {updated_at} por {editado_por_nome}" + orc-historico-N "{data} · {descricao}"); Editar still hidden for solicitação quotes
+  - Params.tsx (Unique): "Outro prazo do plano direto (até {prazo_max} meses)" (param-prazo-direto-unique) → sends prazo_direto and, when ≤ prazo_max, also sets prazo so the plan is auto-selected (same as web); > max → calc returns only the error (CalcResult shows only calc-erros, save disabled)
+  - Verified 390px: test quote #40 → Editar (À VISTA ON, ato 5, prazo 120 prefilled) → Cancelar returns; Editar → 150 → plan 150x (0,60% a.m.) selected → Salvar → back on Orçamento #40, still 1 quote in DB, historico 1 entry; Unique 150 → 150x 0,60%; 200 → only "Prazo máximo do plano direto é de 180 meses."
+  - Test client + quote deleted from DB (people, orcamentos, activities, audit, notifications)
+- **Files modified**: mobile/app/orcamento/{novo,[id]}.tsx, mobile/src/components/Params.tsx
+- **Web files referenced**: frontend/src/pages/{Orcamento,Orcamentos}.jsx, memory/product/requirements.md (§Rodada: editar o mesmo orçamento…)
+

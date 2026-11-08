@@ -39,12 +39,14 @@ export default function NovoOrcamento() {
   const [tab, setTab] = useState<number>(draft?.tab ?? 0);
   const [busy, setBusy] = useState(false);
   const [sol, setSol] = useState<any>(null);
+  const [editNum, setEditNum] = useState<number | null>(null);
   // Orçamento montado pelo SDR a partir de uma solicitação: cliente/lotes vêm da solicitação.
   useEffect(() => { if (sp.sol) api.get(`/solicitacoes/${sp.sol}`).then((x: any) => { setSol(x); setLid(x.loteamento_id); }).catch(() => {}); }, [sp.sol]); // eslint-disable-line
   // "Editar" de um orçamento salvo: novo orçamento já preenchido com os cenários (inclui À VISTA e Plano Fácil).
   useEffect(() => {
     if (!sp.de) return;
     api.get(`/orcamentos/${sp.de}`).then((o: any) => {
+      setEditNum(o.numero);
       setLid(o.loteamento_id); setLoteId(o.lote_id); setCli(o.cliente_id || "");
       setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, res: null })));
     }).catch((e) => toast.error(errMsg(e)));
@@ -106,16 +108,21 @@ export default function NovoOrcamento() {
   const save = async () => {
     setBusy(true);
     try {
-      const d = await api.post("/orcamentos", { cliente_id: sol ? null : cli, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: loteId, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
-      toast.success(d.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : "Orçamento salvo");
+      const corpo = { cliente_id: sol ? null : cli, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: loteId, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) };
+      // "Editar": atualiza o mesmo orçamento (mesmo número) e volta ao detalhe dele.
+      const d = sp.de ? await api.put(`/orcamentos/${sp.de}`, corpo) : await api.post("/orcamentos", corpo);
+      toast.success(d.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : sp.de ? `Orçamento #${d.numero} atualizado` : "Orçamento salvo");
+      if (sp.de) return voltarDetalhe();
       router.replace(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamento/${d.id}`);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
+  const voltarDetalhe = () => (router.canGoBack() ? router.back() : router.replace(`/orcamento/${sp.de}`));
   const c = cens[Math.min(tab, cens.length - 1)];
   const canSave = (!!cli || !!sol) && !!loteId && !cens.some((x) => x.res?.erros?.length);
+  const salvarBtn = <Btn style={s.flex} label="Salvar orçamento" onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
   return (
-    <Screen back title="Novo orçamento" sub="Entrada em R$ ou %, desconto, parcelas e até 3 cenários." testID="orcamento-page"
-      footer={<Btn label="Salvar orçamento" onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />}>
+    <Screen back title={sp.de ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 3 cenários." testID="orcamento-page"
+      footer={sp.de ? <View style={s.row}><Btn style={s.flex} variant="outline" label="Cancelar" onPress={voltarDetalhe} testID="orcamento-cancelar-edicao" />{salvarBtn}</View> : salvarBtn}>
       <Card>
         {sol ? <View testID="orc-solicitacao-info"><Text style={s.label}>Solicitação #{sol.numero} · {sol.corretor_nome}</Text><Text style={[s.p, s.bold]}>{sol.cliente_nome}</Text></View>
           : <Select label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testID="orc-cliente-select" />}

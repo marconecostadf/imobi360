@@ -142,3 +142,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Quote detail "Editar" → /orcamento/novo?de=<id> restores params incl. switches
 - Changing loteamento in orçamento/proposta → espelho (para, cli) with banner + Voltar (restaurar=1)
 - Botânico entrada label "Entrada"
+
+## 2026-11 Rodada: editar o mesmo orçamento e outro prazo na Unique — DONE (iteration_23)
+- PUT /api/orcamentos/{id}: updates in place (same id/numero/links), historico + audit "orcamento.editado"
+- Unique "Outro prazo do plano direto" (param prazo_direto, ≤ prazo_max)

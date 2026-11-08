@@ -77,7 +77,6 @@ function Params({ motor, regras, p, set, res }) {
       {["botanico", "reserva_vale", "padrao"].includes(motor) && <TextField label={`Outro prazo do plano direto (até ${regras.prazo_max} meses)`} type="number" value={n(p.prazo_direto)} onChange={s("prazo_direto")} testid="param-prazo-direto" />}
       {motor === "unique" && <>
         <TextField label={`Prazo Máximo ${regras.prazo_max}`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
-        <TextField label={`Outro prazo do plano direto (até ${regras.prazo_max} meses)`} type="number" value={n(p.prazo_direto)} onChange={(v) => set({ ...p, prazo_direto: v, ...(v && Number(v) <= Number(regras.prazo_max) ? { prazo: v } : {}) })} testid="param-prazo-direto-unique" />
         <TextField label="Parcelas da entrada (0 = à vista)" type="number" value={p.entrada_parcelas} onChange={s("entrada_parcelas")} testid="param-entrada-parcelas" />
         <Field label="À VISTA" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><div className="flex h-9 items-center gap-2" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><Switch checked={!!p.urba_avista && podeAvista} disabled={!podeAvista} onCheckedChange={s("urba_avista")} data-testid="param-urba-avista" />{!podeAvista && <span className="text-[11px] text-amber-800" data-testid="param-urba-avista-hint">À VISTA desligado: Ato Urba abaixo de {uRef}%</span>}</div></Field>
         <Field label="Plano Fácil" title={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`}><div className="flex h-9 items-center" title={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`}><Switch checked={!!p.plano_facil} onCheckedChange={s("plano_facil")} data-testid="param-plano-facil" /></div></Field>
@@ -144,7 +143,7 @@ export default function Orcamento() {
     de && api.get(`/orcamentos/${de}`).then(({ data: o }) => {
       setEditNum(o.numero);
       setLid(o.loteamento_id); setLoteId(o.lote_id); setCli(o.cliente_id || "");
-      setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, res: null })));
+      setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: c.params.plano_facil ? "plano_facil" : String(c.params.prazo), res: null })));
     }).catch((e) => toast.error(errMsg(e)));
   }, []); // eslint-disable-line
   const trocarLote = (v) => {
@@ -167,18 +166,20 @@ export default function Orcamento() {
     lid && api.get("/lots", { params: { loteamento_id: lid } }).then((r) => alive && setLots(r.data.filter((x) => (sol ? sol.lote_ids.includes(x.id) : x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user.id)))));
     return () => { alive = false; };
   }, [lid, user.id, sol]);
-  const paramsKey = JSON.stringify(cens.map((c) => c.params));
+  const uniq = lot?.motor === "unique";
+  const paramsKey = JSON.stringify(cens.map((c) => (uniq ? { ...c.params, plano_id: c.plano_id } : c.params)));
   useEffect(() => {
     if (!lid || !loteId || !lot) return;
     const seq = ++calcSeq.current;
     const t = setTimeout(async () => {
-      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } }).then((r) => r.data).catch((e) => ({ erros: [errMsg(e)], alertas: [], memoria: [], planos: [], entrada: { total: 0, partes: [] }, composicoes: {} }))));
+      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, ...(uniq && c.plano_id ? { plano_id: c.plano_id } : {}), cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } }).then((r) => r.data).catch((e) => ({ erros: [errMsg(e)], alertas: [], memoria: [], planos: [], entrada: { total: 0, partes: [] }, composicoes: {} }))));
       if (seq !== calcSeq.current) return;
       setCens((cs) => cs.map((c, i) => {
         const pl = out[i]?.planos || [];
         const want = lot?.motor === "unique" ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
-        const keep = pl.some((x) => x.id === c.plano_id) && !want ? c.plano_id : null;
-        return { ...c, res: out[i], plano_id: keep || pl.find((x) => x.id === want)?.id || c.plano_id || pl[0]?.id };
+        const mudou = want && want !== c.want;
+        const keep = pl.some((x) => x.id === c.plano_id) && !mudou ? c.plano_id : null;
+        return { ...c, res: out[i], want, plano_id: keep || pl.find((x) => x.id === want)?.id || pl.find((x) => x.id === String(c.params.prazo))?.id || pl[0]?.id };
       }));
     }, 350);
     return () => clearTimeout(t);

@@ -21,7 +21,7 @@ const notifyRecalc = () => {
   lastRecalc = Date.now();
 };
 
-const NEW = () => ({ nome: "", plano_id: null as any, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 } as any, res: null as any });
+const NEW = () => ({ nome: "", plano_id: null as any, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 } as any, res: null as any, want: null as string | null });
 
 export default function NovoOrcamento() {
   const sp = useLocalSearchParams<{ l?: string; lote?: string; sol?: string; cli?: string; de?: string; restaurar?: string }>();
@@ -48,7 +48,7 @@ export default function NovoOrcamento() {
     api.get(`/orcamentos/${sp.de}`).then((o: any) => {
       setEditNum(o.numero);
       setLid(o.loteamento_id); setLoteId(o.lote_id); setCli(o.cliente_id || "");
-      setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, res: null })));
+      setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: c.params.plano_facil ? "plano_facil" : String(c.params.prazo), res: null })));
     }).catch((e) => toast.error(errMsg(e)));
   }, [sp.de]);
   // Regras sempre recarregadas do servidor ao trocar de produto/subdivisão (sem cache do anterior).
@@ -86,20 +86,24 @@ export default function NovoOrcamento() {
     if (lid) api.get("/lots", { loteamento_id: lid }).then((r) => alive && setLots(r.filter((x: any) => (sol ? sol.lote_ids.includes(x.id) : x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user?.id)))));
     return () => { alive = false; };
   }, [lid, user?.id, sol]);
-  const paramsKey = JSON.stringify(cens.map((c) => c.params));
+  // Unique: o plano escolhido vai no cálculo (saldo/memória seguem o plano selecionado).
+  const uniq = lot?.motor === "unique";
+  const paramsKey = JSON.stringify(cens.map((c) => (uniq ? { ...c.params, plano_id: c.plano_id } : c.params)));
   useEffect(() => {
     if (!lid || !loteId || !lot) return;
     const seq = ++calcSeq.current;
     const t = setTimeout(async () => {
-      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, ...(lot?.motor === "unique" ? { urba_avista: !!c.params.urba_avista } : {}), cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } })
+      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, ...(uniq ? { urba_avista: !!c.params.urba_avista, ...(c.plano_id ? { plano_id: c.plano_id } : {}) } : {}), cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } })
         // Cálculo recusado: mostra só a mensagem do motor (CalcResult exibe apenas os erros quando não há planos).
         .catch((e) => ({ erros: [errMsg(e)], alertas: [], memoria: [], planos: [], entrada: { total: 0, partes: [] }, composicoes: {} }))));
       if (seq !== calcSeq.current) return; // resposta de um produto/lote anterior: descarta
       setCens((cs) => cs.map((c, i) => {
         const pl = out[i]?.planos || [];
-        const want = lot?.motor === "unique" ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
-        const keep = pl.some((x: any) => x.id === c.plano_id) && !want ? c.plano_id : null;
-        return { ...c, res: out[i], plano_id: keep || pl.find((x: any) => x.id === want)?.id || c.plano_id || pl[0]?.id };
+        // Unique: troca de prazo ou do Plano Fácil seleciona o plano correspondente; senão mantém o plano escolhido pelo corretor.
+        const want = uniq ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
+        const mudou = !!want && want !== c.want;
+        const keep = pl.some((x: any) => x.id === c.plano_id) && (uniq ? !mudou : true) ? c.plano_id : null;
+        return { ...c, res: out[i], want, plano_id: keep || pl.find((x: any) => x.id === want)?.id || (uniq ? pl.find((x: any) => x.id === String(c.params.prazo))?.id : c.plano_id) || pl[0]?.id };
       }));
     }, 400);
     return () => clearTimeout(t);

@@ -26,7 +26,12 @@ def _login(email, pwd):
 @pytest.fixture(scope="module")
 def adm():
     s = _login("admin@luhimoveis.com.br", "Admin@123")
+    criou = not DB.people.find_one({"id": CLI})
+    if criou:
+        DB.people.insert_one({"id": CLI, "nome": "TEST_Edit Cliente", "tipos": ["cliente"], "doc_numero": "TEST-" + CLI[:8], "historico": [], "created_at": "2026-01-01T00:00:00+00:00"})
     yield s
+    if criou:
+        DB.people.delete_one({"id": CLI})
     if CREATED:
         nums = [d["numero"] for d in DB.orcamentos.find({"id": {"$in": CREATED}}, {"numero": 1})]
         DB.orcamentos.delete_many({"id": {"$in": CREATED}})
@@ -120,19 +125,16 @@ def test_put_solicitacao_quote_400(adm, quote):
         DB.orcamentos.update_one({"id": quote["id"]}, {"$set": {"solicitacao_id": None}})
 
 
-def test_calc_prazo_direto_150(adm):
-    r = adm.post(f"{BASE_URL}/api/calc", json={"loteamento_id": UNI, "lote_id": LOT_A, "params": {"entrada_tipo": "pct", "entrada_valor": 5, "prazo_direto": 150}})
-    d = r.json()
-    assert not d["erros"], d["erros"]
-    p = next((x for x in d["planos"] if x["id"] == "150"), None)
-    assert p and abs(p["taxa_mensal"] - 0.6) < 1e-9, [x["id"] for x in d["planos"]]
-    r = adm.post(f"{BASE_URL}/api/calc", json={"loteamento_id": UNI, "lote_id": LOT_A, "params": {"entrada_tipo": "pct", "entrada_valor": 5, "prazo_direto": 40}})
-    p = next((x for x in r.json()["planos"] if x["id"] == "40"), None)
-    assert p and abs(p["taxa_mensal"] - 0.5) < 1e-9
+def test_calc_prazo_campo_unico(adm):
+    for n, taxa in ((150, 0.6), (48, 0.5), (36, 0.0)):
+        d = adm.post(f"{BASE_URL}/api/calc", json={"loteamento_id": UNI, "lote_id": LOT_A, "params": {"entrada_tipo": "pct", "entrada_valor": 5, "prazo": n}}).json()
+        assert not d["erros"], d["erros"]
+        p = next((x for x in d["planos"] if x["id"] == str(n)), None)
+        assert p and abs(p["taxa_mensal"] - taxa) < 1e-9, [x["id"] for x in d["planos"]]
 
 
-def test_calc_prazo_direto_200_error(adm):
-    r = adm.post(f"{BASE_URL}/api/calc", json={"loteamento_id": UNI, "lote_id": LOT_A, "params": {"entrada_tipo": "pct", "entrada_valor": 5, "prazo_direto": 200}})
+def test_calc_prazo_200_error(adm):
+    r = adm.post(f"{BASE_URL}/api/calc", json={"loteamento_id": UNI, "lote_id": LOT_A, "params": {"entrada_tipo": "pct", "entrada_valor": 5, "prazo": 200}})
     d = r.json()
-    assert "Prazo máximo do plano direto é de 180 meses." in d["erros"]
+    assert any("1 a 180 meses" in e for e in d["erros"])
     assert not any(x["id"] == "200" for x in d["planos"])

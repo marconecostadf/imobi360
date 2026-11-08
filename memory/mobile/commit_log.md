@@ -224,3 +224,17 @@
 - **Files modified**: mobile/app/orcamento/{novo,[id]}.tsx, mobile/src/components/Params.tsx
 - **Web files referenced**: frontend/src/pages/{Orcamento,Orcamentos}.jsx, memory/product/requirements.md (§Rodada: editar o mesmo orçamento…)
 
+
+## Iteration 18 — Unique: Plano Fácil só no 24+156, parcelas da entrada < 3%, prazo único
+- **Commit**: a03c5442a6199f3d755d929b4a1ecbb49bfbdad6 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-08
+- **Changes**:
+  - Params.tsx: removed Unique "Outro prazo do plano direto" (param-prazo-direto-unique); "Prazo Máximo {prazo_max}" (param-prazo) is the prazo input. Other motors keep param-prazo-direto
+  - novo.tsx (Unique): plano_id included in paramsKey and sent in /calc params (saldo/memória follow the picked plan); per-cenário `want` (plano_facil | String(prazo)) — when want changes (prazo typed / PF toggled) the matching plan is auto-selected, otherwise the user's pick is kept; edit prefill sets want so the saved plan stays. POST/PUT already send cenarios[].plano_id
+  - CalcResult.tsx: composição item "N × valor (última X)" when `ultima`; old entrada parts blocks group parcelas by `serie` (grupoParcelas)
+  - Plano Fácil plan only in the list when the switch is on (comes from the API)
+  - Verified 390px: 199.990 Ato 2%: 3x/4x/6x → "3 parcelas: 2 × R$ 666,63 + 1 × R$ 666,64" / "4 parcelas: 3 × R$ 499,98 + 1 × R$ 499,96" / "6 parcelas: 5 × R$ 333,32 + 1 × R$ 333,30"; composição "3 × R$ 666,63 (última R$ 666,64)" etc.; 299.990 (C01 L17) Ato 3%: 180 × 2.511,65 PF off/on; PF on auto-selects PF (saldo 244.814,80), picking 180x → saldo 275.990,80; prazo 48 → 0,50%, 36 → 0,00%, 200 → only the error; no sideways scroll
+  - No test data created (nothing saved)
+- **Files modified**: mobile/app/orcamento/novo.tsx, mobile/src/components/{Params,CalcResult}.tsx
+- **Web files referenced**: frontend/src/pages/Orcamento.jsx, frontend/src/components/CalcResult.jsx, memory/product/requirements.md (§Rodada: Unique – Plano Fácil só no 24+156…)
+

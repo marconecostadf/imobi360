@@ -135,6 +135,8 @@ async def _montar(body, user, lote_atual=None):
     pend = False
     for c in body.cenarios:
         params = dict(c.params)
+        if l["motor"] == "unique" and c.plano_id:
+            params["plano_id"] = c.plano_id
         params.setdefault("cliente_nascimento", cli.get("data_nascimento"))
         res = calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], params)
         if res["erros"]:
@@ -256,7 +258,7 @@ def _orc_pdf(o, company):
         for lado in ("loteadora", "imobiliaria"):
             b = comp[lado]
             rows.append([b["nome"].upper(), "", "", brl(b["subtotal"])])
-            rows += [[f"   {x['descricao']}", f"{x['qtd']} × {brl(x['valor'])}", x["vencimento"], brl(x["total"])] for x in b["itens"]]
+            rows += [[f"   {x['descricao']}", f"{x['qtd']} × {brl(x['valor'])}" + (f" (última {brl(x['ultima'])})" if x.get("ultima") is not None else ""), x["vencimento"], brl(x["total"])] for x in b["itens"]]
         rows.append(["TOTAL GERAL", "", "", brl(comp["total"])])
         t = Table(rows, colWidths=[200, 130, 80, 110]); t.setStyle(ts); el += [t, Spacer(1, 6)]
         el.append(Paragraph("<b>Memória de cálculo</b>", small))

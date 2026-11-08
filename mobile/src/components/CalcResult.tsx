@@ -15,7 +15,7 @@ function Lado({ b, tid, interno }: { b: any; tid: string; interno: boolean }) {
       <Text style={st.ladoNome}>{b.nome}</Text>
       {b.itens.map((x: any, i: number) => (
         <View key={i} style={st.item}>
-          <View style={st.between}><Text style={[st.small, st.flex, { color: C.onSurface }]}>{x.descricao}</Text><Text style={st.boldSm}>{x.qtd} × {brl(x.valor)}</Text></View>
+          <View style={st.between}><Text style={[st.small, st.flex, { color: C.onSurface }]}>{x.descricao}</Text><Text style={[st.boldSm, { flexShrink: 1, textAlign: "right" }]}>{x.qtd} × {brl(x.valor)}{x.ultima != null ? ` (última ${brl(x.ultima)})` : ""}</Text></View>
           <View style={st.between}><Text style={[st.small, st.flex]}>{x.qtd > 1 ? "1º venc." : "Venc."} {x.vencimento}{x.periodicidade && x.qtd > 1 ? ` · ${x.periodicidade}` : ""}</Text><Text style={st.small}>{brl(x.total)}</Text></View>
           {interno && x.divisao && <Text style={[st.small, { color: C.success }]} testID={`${tid}-divisao`}>Divisão interna: {Object.entries(x.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</Text>}
         </View>
@@ -48,6 +48,17 @@ export function Composicao({ c, interno = true, coord }: { c: any; interno?: boo
       <Coordenacao k={coord} tid="composicao-coordenacao" />
     </Card>
   );
+}
+
+/** Parcelas da mesma série (ex.: diferença até 3%) viram um grupo só: "3 × R$ 666,63 (última R$ 666,64) a partir de …". */
+function grupoParcelas(ps: any[]): string[] {
+  const gs: { serie?: string; itens: any[] }[] = [];
+  ps.forEach((x) => { const g = x.serie && gs.find((y) => y.serie === x.serie); if (g) g.itens.push(x); else gs.push({ serie: x.serie, itens: [x] }); });
+  return gs.map(({ itens: [a, ...rest] }) => {
+    if (!rest.length) return `${a.n}ª ${brl(a.valor)} em ${a.vencimento} (${a.tipo})`;
+    const ult = rest[rest.length - 1];
+    return `${rest.length + 1} × ${brl(a.valor)}${ult.valor !== a.valor ? ` (última ${brl(ult.valor)})` : ""} a partir de ${a.vencimento} (${a.tipo})`;
+  });
 }
 
 /** Quadro de entrada: só as 3 linhas (total, loteadora, imobiliária) no mesmo padrão das demais linhas. */
@@ -119,7 +130,7 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
             <View key={p.nome} style={st.parte} testID={`entrada-parte-${p.nome}`}>
               <View style={st.between}><Text style={[st.bold, st.flex]}>{p.nome}</Text><Text style={st.bold}>{brl(p.valor)}</Text></View>
               {!!p.extenso && <Text style={st.ext}>{p.extenso}</Text>}
-              <Text style={st.small}>{(p.parcelas || []).map((x: any) => `${x.n}ª ${brl(x.valor)} em ${x.vencimento} (${x.tipo})`).join(" · ")}</Text>
+              <Text style={st.small}>{grupoParcelas(p.parcelas || []).join(" · ")}</Text>
               {interno && p.divisao && <Text style={[st.small, { color: C.success }]}>Divisão: {Object.entries(p.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</Text>}
             </View>
           ))}

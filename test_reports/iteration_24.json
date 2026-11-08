@@ -1,0 +1,31 @@
+{
+  "summary": "Iteration 24 (Unique: Plano Fácil only in 24+156, entrada parcels with Ato Urba < 3%, single prazo field). Backend: new file test_iter24 has 20/20 passing; the regression files test_motor_v2 + iter21/22/23 + iter24 have 51/51 passing. UI checks: Ato 2% with 2x/3x/4x/6x gives the exact split text, a single 'N × valor (última X)' row in Composição, N parcels, all parcel dates on day 09, and capitalização = N. Ato 3% gives the same N. 299.990 lot: 180x = R$ 2.511,65 with PF off and on; the 'Plano Fácil – 24 + 156' row appears selected when PF is on and goes away when PF is off; clicking 180x keeps it selected after recalculation; the saved plano_id is 180; Editar keeps #56 and 180 selected. Prazo field: 48 -> 0,50% selected, 36 -> 0%, 200 -> error with no plan rows and save disabled. The 'Outro prazo' field is gone for Unique and still there for Botânico (150x plan appears). ONE BUG: with PF on and a non-PF plan selected, the saldo and memória still come from the PF plan.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/calc and POST/PUT /api/orcamentos (calc_unique result)", "issue": "With plano_facil=true and the 180x plan selected (plano_id=180), result.saldo = R$ 244.814,80 (saldo minus PF) and result.memoria shows the PF plan's memória ('Saldo do plano = 275.990,80 − Plano Fácil 31.176,00', 'CAPITALIZAÇÃO: 24 meses a 0,65%', 'Price(...;156)'). It should be saldo R$ 275.990,80 with the 180x memória. Cause: calc_unique picks `sel` from params.plano_id, but the frontend never sends plano_id in the calc params, and _montar in routes_comercial.py (~line 137) doesn't copy Cenario.plano_id into params. So sel falls back to 'plano_facil' whenever PF is on. You can see it in the Novo orçamento 'Saldo / financiamento' card, the saved quote detail card (#56 showed 244.814,80 with 180x ★), and the PDF line 'Saldo: R$ 244.814,80' plus the PF memória. This breaks requirement 1.4: 'Com o Plano Fácil ligado e outro plano selecionado, o orçamento usa o plano selecionado sem Plano Fácil'.", "priority": "HIGH"}
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Orcamento.jsx calc call / CalcResult saldo card + memória", "issue": "Saldo card and memória don't follow the selected plan when PF is on: they show the PF values while the 180x row is selected. The Composição card is correct because it uses composicoes[plano].", "selector": "[data-testid=calc-saldo], [data-testid=calc-memoria]", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter24_unique_pf_entrada_prazo.py", "/app/test_reports/pytest/pytest_iter24.xml"],
+  "action_items": [
+    "Make the Unique saldo and memória follow the selected plan. Option A: in _montar (routes_comercial.py) set params['plano_id']=c.plano_id before calcular, and in Orcamento.jsx send plano_id with /calc (or recompute saldo/memória on the client from planos[sel]). Option B: calc_unique returns per-plan saldo/memória (it already has plan['memoria']), and the UI/PDF use the selected plan's values. Then check that the PDF 'Saldo:' and memória for a PF-on + 180x quote show R$ 275.990,80."
+  ],
+  "critical_code_review_comments": [
+    "calc_unique: result-level 'saldo' and 'memoria' depend on params.plano_id, which no caller sets. The selected plan only lives in cenario.plano_id, so the top-level fields go stale whenever the selected plan differs from the default.",
+    "Orcamento.jsx 'want' logic works as intended: clicking another plan doesn't change params, so the selection is kept across recalculations."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter24_unique_pf_entrada_prazo.py"],
+  "success_rate": {"backend": "100% of the 51 pytest tests pass (the bug above is not covered by them)", "frontend": "~92% (saldo/memória with PF on and a non-PF plan selected is wrong)"},
+  "seed_data_creation": "Created TEST_iter24 Cliente (pytest, auto-deleted), TEST_iter24 UI Cliente a743fedc... and orçamento #56 46f49e4b... (UI). All deleted by id. orcamentos=0, propostas=0, TEST_ people=0 afterwards.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: export REACT_APP_BACKEND_URL=$(grep REACT_APP_BACKEND_URL /app/frontend/.env|cut -d= -f2); pytest tests/test_motor_v2.py tests/test_iter2{1,2,3,4}*.py -p no:xdist -o addopts=''. Lots: 199.990 = a72b7cb6 (C01 L14); 299.990 = 2d25096f-5a2d-46b0-bbd2-77342851682d (C01 L17); Botânico lot 5dc9b6a0. UI shortcut: /orcamento/novo?l=<lid>&lote=<lot>&cli=<cli> (choosing a loteamento in the select redirects to Espelho). The DB had 0 people, so create a TEST_ client via POST /api/people first. To retest the bug: PF on + click plano-row-180 -> calc-saldo should be R$ 275.990,80.",
+  "rca of the issue": "Repro: 299.990 lot, Ato 3%, turn PF on, click the 180x row: Saldo card shows R$ 244.814,80. Save: the stored resultado.saldo is 244814.8 and the memória is the PF plan's, and the PDF prints the same. Root cause: calc.py line 483 picks sel from p.get('plano_id'), defaulting to 'plano_facil' when pf; line 530 saldo and lines 485 memória come from sel. Neither the frontend /calc call nor the backend _montar passes the chosen plano_id into params."
+}

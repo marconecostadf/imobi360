@@ -9,7 +9,7 @@ const Lado = ({ b, tid, interno }) => (
     <p className="mb-2 text-xs font-bold uppercase tracking-wide">{b.nome}</p>
     {b.itens.map((x, i) => (
       <div key={i} className="border-b py-1.5 text-xs last:border-0">
-        <div className="flex justify-between gap-2"><span>{x.descricao}</span><span className="tabular font-semibold">{x.qtd} × {brl(x.valor)}</span></div>
+        <div className="flex justify-between gap-2"><span>{x.descricao}</span><span className="tabular font-semibold">{x.qtd} × {brl(x.valor)}{x.ultima != null ? ` (última ${brl(x.ultima)})` : ""}</span></div>
         <div className="flex justify-between text-muted-foreground"><span>{x.qtd > 1 ? "1º venc." : "Venc."} {x.vencimento}{x.periodicidade && x.qtd > 1 ? ` · ${x.periodicidade}` : ""}</span><span className="tabular">{brl(x.total)}</span></div>
         {interno && x.divisao && <p className="text-[11px] text-emerald-800" data-testid={`${tid}-divisao`}>Divisão interna: {Object.entries(x.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</p>}
       </div>

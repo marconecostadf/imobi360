@@ -18,8 +18,23 @@ def adm():
     if r.status_code != 200:
         pytest.skip("login failed")
     s.headers["Authorization"] = "Bearer " + r.json()["token"]
+    global CLI
+    import random
+    d = [random.randint(0, 9) for _ in range(9)]
+    for _ in range(2):
+        v = sum(x * w for x, w in zip(d, range(len(d) + 1, 1, -1))) % 11
+        d.append(0 if v < 2 else 11 - v)
+    pr = s.post(f"{BASE_URL}/api/people", json={"nome": "TEST_iter22 Cliente", "doc_numero": "".join(map(str, d)), "tipos": ["cliente"]})
+    CLI = pr.json()["id"]
     yield s
-    # cleanup: delete only quotes created here (no DELETE endpoint -> by id in mongo)
+    env = dict(l.strip().split("=", 1) for l in open("/app/backend/.env") if "=" in l)
+    db = MongoClient(env["MONGO_URL"].strip('"'))[env["DB_NAME"].strip('"')]
+    db.people.delete_one({"id": CLI})
+    if CREATED:
+        db.orcamentos.delete_many({"id": {"$in": CREATED}})
+
+
+def _old_cleanup():
     if CREATED:
         env = dict(l.strip().split("=", 1) for l in open("/app/backend/.env") if "=" in l)
         db = MongoClient(env["MONGO_URL"].strip('"'))[env["DB_NAME"].strip('"')]

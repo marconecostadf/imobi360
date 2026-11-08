@@ -146,3 +146,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11 Rodada: editar o mesmo orçamento e outro prazo na Unique — DONE (iteration_23)
 - PUT /api/orcamentos/{id}: updates in place (same id/numero/links), historico + audit "orcamento.editado"
 - Unique "Outro prazo do plano direto" (param prazo_direto, ≤ prazo_max)
+
+## 2026-11 Rodada: Unique – Plano Fácil só no 24+156, parcelas da entrada < 3%, prazo único — DONE (iteration_24 + fix)
+- PF only changes the "Plano Fácil – 24 + 156" plan (shown only when on); other plans unchanged
+- Entrada series grouped as "N × valor (última X)"; dates aligned to due day
+- "Outro prazo" removed; "Prazo Máximo 180" is the prazo (1..max); calc/orçamento use selected plano_id for saldo/memória

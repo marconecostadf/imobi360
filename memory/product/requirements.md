@@ -838,3 +838,40 @@ FINALIZAÇÃO
 Regra permanente: web E app de celular.
 - "Editar o Mesmo Orçamento: Deixe o "Editar" atualizar o orçamento salvo, mantendo o mesmo número"
 - "colocar na tela no orcamento do unique o campo Outro prazo do plano direto (até 180 meses)" — na tela de orçamento da Unique, incluir o campo "Outro prazo do plano direto" (como já existe nos outros loteamentos), limitado ao prazo máximo das Configurações (180), calculado na hora com a taxa da faixa de prazo.
+
+## Rodada: Unique – Plano Fácil só no 24+156, correção das parcelas da entrada com Ato Urba < 3%, prazo único (pedido do usuário, verbatim; só Unique)
+Regra permanente: web E app de celular. Prevalece sobre a rodada anterior "outro prazo na Unique" (o campo sai).
+1. PLANO FÁCIL – SÓ NO PLANO 24 + 156
+- O Plano Fácil só existe no plano de 24 parcelas do Plano Fácil + 156 parcelas do financiamento (taxa 0,65% a.m.).
+- Ao ligar o botão "Plano Fácil", SOMENTE o plano 24 + 156 deve ter os valores alterados/calculados com o Plano Fácil. Os demais planos e prazos (até 36x, 48x, 180x ou qualquer prazo informado) NÃO podem sofrer nenhuma alteração de valor e continuam calculados sem o Plano Fácil, cada um com a sua taxa.
+- Na lista/quadro de planos, o Plano Fácil aparece como uma opção própria ("Plano Fácil – 24 + 156"), visível/ativa apenas quando o botão estiver ligado.
+- Com o Plano Fácil ligado e outro plano selecionado, o orçamento usa o plano selecionado sem Plano Fácil.
+2. CORREÇÃO – ATO URBA MENOR QUE 3% COM PARCELAMENTO DA ENTRADA
+Problema: na tela de novo orçamento, quando o Ato Urba é de 2% (abaixo de 3%) e o parcelamento da entrada é de 3 parcelas ou mais, o cálculo está diminuindo 1 parcela (ex.: informado 3x, calcula 2; informado 4x, calcula 3; informado 6x, calcula 5), o que também altera os valores das parcelas, do saldo e do financiamento. Com 1 ou 2 parcelas, conferir se o mesmo erro ocorre.
+Provável causa: a regra do "sinal com valor e data próprios" está tratando a primeira parcela como sinal e consumindo uma das parcelas. No Unique, o SINAL é o próprio ATO URBA, pago no ato; as parcelas da entrada são SEPARADAS e devem ser exatamente na quantidade informada.
+Corrigir para que:
+- O número de parcelas da entrada exibidas e calculadas seja EXATAMENTE o informado (3x = 3 parcelas; 4x = 4 parcelas), além do Ato Urba no ato.
+- A diferença até 3% [(3% − % do Ato Urba) × valor do lote sem desconto] seja dividida igualmente por TODAS as parcelas informadas, com ajuste de centavos na última.
+- O acréscimo da entrada parcelada, quando aplicado, também seja dividido pelo mesmo número de parcelas informado.
+- O saldo a financiar e a capitalização considerem o número correto de parcelas (meses do período da entrada = nº de parcelas informado + 24, quando houver Plano Fácil).
+- A soma de todas as parcelas da entrada bata exatamente com o total calculado.
+Testes (lote R$ 199.990,00; Ato Urba 2% = R$ 3.999,80; diferença de 1% = R$ 1.999,90):
+- Entrada em 2x → 2 parcelas; diferença em 2 × R$ 999,95.
+- Entrada em 3x → 3 parcelas; diferença em 2 × R$ 666,63 + 1 × R$ 666,64.
+- Entrada em 4x → 4 parcelas; diferença em 3 × R$ 499,98 + 1 × R$ 499,96.
+- Entrada em 6x → 6 parcelas; diferença em 5 × R$ 333,32 + 1 × R$ 333,30.
+- Em todos os casos: a quantidade de parcelas exibidas e usadas no cálculo é igual à informada; o período de capitalização usa a quantidade informada; o mesmo teste com Ato Urba de 3% dá a mesma quantidade de parcelas.
+3. PRAZO – REMOVER "OUTRO PRAZO DO PLANO DIRETO"
+- Retirar o campo "Outro prazo do plano direto (até 180 meses)".
+- Qualquer cálculo com prazo diferente de 180 meses deve usar o campo "Prazo Máximo 180": ele passa a ser o campo onde o corretor informa o prazo do plano direto (padrão 180; aceita qualquer prazo de 1 até o prazo máximo das Configurações).
+- O rótulo continua "Prazo Máximo 180" (número vindo das Configurações).
+- A taxa de juros é aplicada conforme a faixa do prazo informado: até 36 meses 0%; 37 a 48 meses 0,50%; 49 a 180 meses 0,60%.
+- Bloquear prazo acima do máximo, com aviso.
+Testes:
+- Lote R$ 299.990,00; Ato Urba 3%; sem desconto; Prazo 180 → 180 × R$ 2.511,65 (com o Plano Fácil desligado ou ligado, este valor NÃO muda).
+- Mesmo lote; ligar o Plano Fácil → só o plano 24 + 156 é calculado com Plano Fácil; o plano de 180x continua 180 × R$ 2.511,65.
+- Informar 48 no campo "Prazo Máximo 180" → cálculo em 48x a 0,50% a.m.; informar 36 → 36x sem juros.
+- O campo "Outro prazo do plano direto" não aparece mais.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (todos os perfis com acesso ao orçamento e à proposta) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.

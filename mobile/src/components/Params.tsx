@@ -93,9 +93,6 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
           {I("prazo", `Prazo Máximo ${regras.prazo_max}`, "param-prazo")}
           {I("entrada_parcelas", "Parc. entrada (0 = à vista)", "param-entrada-parcelas")}
         </View>
-        {/* Outro prazo do plano direto: calculado na hora com a taxa da faixa; vira o prazo escolhido (plano selecionado automaticamente). Acima do máximo, o cálculo só mostra o erro. */}
-        <Input label={`Outro prazo do plano direto (até ${regras.prazo_max} meses)`} keyboardType="numeric" value={n(p.prazo_direto)} testID="param-prazo-direto-unique"
-          onChange={(v) => { const x = v.replace(/\D/g, ""); set({ ...p, prazo_direto: x, ...(x && Number(x) <= Number(regras.prazo_max) ? { prazo: x } : {}) }); }} />
         <Toggle label="À VISTA" hint={`Dá o Desconto Urba (a partir de ${pctTxt(uRef)}% de Ato Urba)`} value={!!p.urba_avista && podeAvista} disabled={!podeAvista} onChange={sv("urba_avista")} testID="param-urba-avista" />
         {!podeAvista && <Text style={[s.p, { color: C.warning }]} testID="param-urba-avista-hint">À VISTA desligado: Ato Urba abaixo de {pctTxt(uRef)}%</Text>}
         <Toggle label="Plano Fácil" hint={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`} value={!!p.plano_facil} onChange={sv("plano_facil")} testID="param-plano-facil" />

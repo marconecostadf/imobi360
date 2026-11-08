@@ -875,3 +875,4 @@ Testes:
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (todos os perfis com acesso ao orçamento e à proposta) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.
+- Regra dos 8% (Unique) confirmada pelo usuário: "a diferença vai para o parcelamento da entrada" — Ato Urba 1% ou 2% aceito com a diferença até 3% nas parcelas da entrada (já implementado).

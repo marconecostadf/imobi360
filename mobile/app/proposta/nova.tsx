@@ -10,15 +10,16 @@ import { C } from "@/src/theme";
 import { Banner, Btn, Card, Input, Screen, Select, s, confirm } from "@/src/ui";
 import { CalcResult } from "@/src/components/CalcResult";
 import { toast } from "@/src/toast";
+import { AVISO_ESPELHO, irAoEspelho, lerRascunho, salvarRascunho } from "@/src/draft";
 
 export default function NovaProposta() {
-  const sp = useLocalSearchParams<{ orc?: string; l?: string; lote?: string }>();
+  const sp = useLocalSearchParams<{ orc?: string; l?: string; lote?: string; cli?: string; restaurar?: string }>();
   const router = useRouter();
   const { user } = useAuth();
   const { options } = useLeaves();
   const clientes = useClientes();
   const [orcs, setOrcs] = useState<any[]>([]);
-  const [f, setF] = useState({ cliente_id: "", orcamento_id: sp.orc || "", cenario: 0, loteamento_id: sp.l || "", lote_id: sp.lote || "", observacoes: "" });
+  const [f, setF] = useState(() => (sp.restaurar && lerRascunho("proposta")) || { cliente_id: sp.cli || "", orcamento_id: sp.orc || "", cenario: 0, loteamento_id: sp.l || "", lote_id: sp.lote || "", observacoes: "" });
   const [lots, setLots] = useState<any[]>([]);
   const [val, setVal] = useState<any>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +61,13 @@ export default function NovaProposta() {
           <Select label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: Number(v) })} allowEmpty={false} options={orc.cenarios.map((c: any, i: number) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testID="prop-cenario-select" />
         ) : (
           <>
-            <Select label="Loteamento" value={f.loteamento_id} onChange={async (v) => { if (v !== f.loteamento_id && f.lote_id && !(await confirm("Trocar produto", "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?"))) return; setF((x) => ({ ...x, loteamento_id: v, lote_id: "" })); }} options={options} testID="prop-loteamento-select" />
+            <Select label="Loteamento" value={f.loteamento_id} onChange={async (v) => {
+              if (v === f.loteamento_id) return;
+              // Troca de loteamento: escolhe o lote no espelho (mantém o cliente); rascunho permite "Voltar à proposta".
+              if (f.lote_id && !(await confirm("Trocar loteamento", AVISO_ESPELHO))) return;
+              salvarRascunho("proposta", f);
+              irAoEspelho(router, v, "proposta", f.cliente_id);
+            }} options={options} testID="prop-loteamento-select" />
             <Select label="Lote" value={f.lote_id} onChange={(v) => setF({ ...f, lote_id: v })} options={lots.map((x) => ({ value: x.id, label: `${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}` }))} testID="prop-lote-select" />
           </>
         )}

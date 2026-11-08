@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import CalcResult from "@/components/CalcResult";
 import { DateField } from "@/components/Inputs";
-import { useLeaves, AVISO_TROCA } from "@/pages/Tabelas";
+import { useLeaves, AVISO_TROCA, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 
 const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
 const n = (v) => (v === "" || v == null ? "" : v);
@@ -27,12 +27,13 @@ function Params({ motor, regras, p, set, res }) {
   const s = (k) => (v) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field label={motor === "unique" ? `Ato Urba (mínimo ${regras?.ato_min_pct ?? 1}%, padrão ${uRef}% do valor do lote sem desconto)` : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`}>
+      <Field label={motor === "unique" ? "Ato Urba" : motor === "botanico" ? "Entrada" : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`}
+        title={motor === "unique" ? `Mínimo ${regras?.ato_min_pct ?? 1}%, padrão ${uRef}% do valor do lote sem desconto` : `Padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%`}>
         <div className="flex gap-1">
           <Input type="number" step="any" value={n(p.entrada_valor)} onChange={(e) => s("entrada_valor")(e.target.value)} placeholder="padrão da tabela" data-testid="param-entrada-valor" />
           <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} onChange={(e) => s("entrada_tipo")(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
         </div>
-        {motor === "unique" && atoPct != null && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-entrada-equivalente">Ato Urba {String(+atoPct.toFixed(2)).replace(".", ",")}% = entrada total {String(+(atoPct + Number(regras?.comissao_pct ?? 5)).toFixed(2)).replace(".", ",")}%{atoPct < uRef ? ` · diferença até ${uRef}% parcelada na entrada` : ""}</p>}
+        {motor === "unique" && atoPct != null && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-entrada-equivalente">{atoPct < uRef ? `Diferença até ${uRef}% parcelada na entrada` : ""}</p>}
         {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" className="rounded-full border px-2 text-xs" onClick={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a }, true)} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
       </Field>
       {motor === "unique" ? (p.urba_avista && podeAvista ? (
@@ -77,8 +78,8 @@ function Params({ motor, regras, p, set, res }) {
       {motor === "unique" && <>
         <TextField label={`Prazo Máximo ${regras.prazo_max}`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
         <TextField label="Parcelas da entrada (0 = à vista)" type="number" value={p.entrada_parcelas} onChange={s("entrada_parcelas")} testid="param-entrada-parcelas" />
-        <Field label={podeAvista ? "À VISTA (dá o Desconto Urba)" : "À VISTA"}><div className="flex h-9 items-center gap-2"><Switch checked={!!p.urba_avista && podeAvista} disabled={!podeAvista} onCheckedChange={s("urba_avista")} data-testid="param-urba-avista" />{!podeAvista && <span className="text-[11px] text-muted-foreground" data-testid="param-urba-avista-hint">Desconto disponível a partir de {uRef}% de Ato Urba à vista</span>}</div></Field>
-        <Field label={`Plano Fácil (${regras.pf_qtd} × ${brl(regras.pf_valor)})`}><div className="flex h-9 items-center"><Switch checked={!!p.plano_facil} onCheckedChange={s("plano_facil")} data-testid="param-plano-facil" /></div></Field>
+        <Field label="À VISTA" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><div className="flex h-9 items-center gap-2" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><Switch checked={!!p.urba_avista && podeAvista} disabled={!podeAvista} onCheckedChange={s("urba_avista")} data-testid="param-urba-avista" />{!podeAvista && <span className="text-[11px] text-amber-800" data-testid="param-urba-avista-hint">À VISTA desligado: Ato Urba abaixo de {uRef}%</span>}</div></Field>
+        <Field label="Plano Fácil" title={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`}><div className="flex h-9 items-center" title={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`}><Switch checked={!!p.plano_facil} onCheckedChange={s("plano_facil")} data-testid="param-plano-facil" /></div></Field>
         <div className="sm:col-span-2">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Intermediárias — valor total abatido do saldo; parcelas pela Price a {regras.inter_taxa_pct}% a.m. (máx. {regras.inter_max_pct}% do valor)</p>
           {(p.intermediarias || []).map((it, i) => (
@@ -105,7 +106,7 @@ export default function Orcamento() {
   const { leaves, options } = useLeaves();
   const [lid, setLid] = useState(sp.get("l") || "");
   const [loteId, setLoteId] = useState(sp.get("lote") || "");
-  const [cli, setCli] = useState("");
+  const [cli, setCli] = useState(sp.get("cli") || "");
   const [clientes, setClientes] = useState([]);
   const [lots, setLots] = useState([]);
   const [cens, setCens] = useState([NEW()]);
@@ -124,9 +125,24 @@ export default function Orcamento() {
   const reiniciar = () => { calcSeq.current += 1; setCens((cs) => (sol ? [{ ...NEW(), params: { ...cs[0].params, ...NEW().params, entrada_valor: cs[0].params.entrada_valor } }] : [NEW()])); setTab(0); };
   const preenchido = () => !!loteId || cens.some((x) => x.res || JSON.stringify(x.params) !== JSON.stringify(NEW().params));
   const trocarProduto = (v) => {
-    if (v === lid || (preenchido() && !window.confirm(AVISO_TROCA))) return;
-    setLid(v); setLoteId(""); setLots([]); reiniciar();
+    if (v === lid) return;
+    if (sol) {
+      if (preenchido() && !window.confirm(AVISO_TROCA)) return;
+      setLid(v); setLoteId(""); setLots([]); reiniciar();
+      return;
+    }
+    if (preenchido() && !window.confirm(AVISO_ESPELHO)) return;
+    irAoEspelho(nav, v, "orcamento", cli, { lid, loteId, cli, cens: cens.map((x) => ({ ...x, res: null })), tab });
   };
+  useEffect(() => {
+    const d = sp.get("restaurar") && lerRascunho("orcamento");
+    if (d) { setLid(d.lid); setLoteId(d.loteId); setCli(d.cli); setCens(d.cens); setTab(d.tab || 0); }
+    const de = sp.get("de");
+    de && api.get(`/orcamentos/${de}`).then(({ data: o }) => {
+      setLid(o.loteamento_id); setLoteId(o.lote_id); setCli(o.cliente_id || "");
+      setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, res: null })));
+    }).catch((e) => toast.error(errMsg(e)));
+  }, []); // eslint-disable-line
   const trocarLote = (v) => {
     if (v === loteId) return;
     setLoteId(v); calcSeq.current += 1;

@@ -1,0 +1,31 @@
+{
+  "summary": "Round: Unique quadro/switches, changing loteamento via espelho, Botânico label. Backend: the new test_iter22_unique_quadro_switches.py (5 tests) plus regressions test_motor_v2, test_vale_sol, test_iter21, test_iter19_quadro_entrada and test_iter19_orc_pdf_quadro all pass (47/47 after updating the obsolete test_iter21::test_ato3_comissao). Quadro order is Ato Urba → Desconto Urba (À VISTA) → diferença → entrada parcelada → Comissão. 'Entrada total equivalente' is gone from the quadro, the memória and the PDF. In the memória, DESCONTO URBA comes right after ATO URBA. Switch state persists in the saved quote params. The PDF returns 200 with the same order. Frontend (admin, all checks passed): switch labels are exactly 'À VISTA' and 'Plano Fácil', with conditions only in title. Both switches stay ON through prazo 120/60/180/96, 3 plan-row clicks and entrada_parcelas 2/0. Ato 3→5 keeps À VISTA on and the desconto goes from R$5.999,70 (3%) to R$9.999,50 (5%). Ato 2 turns À VISTA off and disables it, with the hint 'À VISTA desligado: Ato Urba abaixo de 3%'. Back at 4% the switch is enabled but stays off. A new quote opens with both off. Changing loteamento shows the exact confirm text. Cancel keeps the quote unchanged. Accept goes to /espelho?l=VISTA&para=orcamento&cli=… with the banner 'Escolha o lote para o orçamento de TEST_Cliente Admin'. 'Voltar ao orçamento' restores Unique, the lot, the client, prazo 120 and À VISTA on. Picking 102A-20 and clicking Orçar returns with Vista do Vale, that lot and the same client. The proposta flow works the same way ('Usar na proposta', 'Voltar à proposta', confirm only when a lot is chosen). The Botânico entrada label is 'ENTRADA' with title 'Padrão 8%, mínimo 6%'. The proposta has no 'padrão' text. Editing a saved Unique quote (À VISTA+PF on) via orc-editar restores both switches as checked, plus prazo and client.",
+  "backend_issues": {"critical": [], "minor": [
+    {"endpoint": "/api/calc (Unique)", "issue": "Alert text when À VISTA is requested below 3% is 'À VISTA desligado: desconto disponível a partir de 3% de Ato Urba à vista.', which differs slightly from the UI hint 'À VISTA desligado: Ato Urba abaixo de 3%'. Cosmetic."}
+  ]},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Espelho in 'para' mode", "issue": "Changing the espelho's own loteamento select calls setSp({ l: v }), which drops para/cli. The 'Escolha o lote…' banner disappears and Orçar no longer returns with the client (code review; not run in UI).", "selector": "[data-testid='espelho-loteamento-select']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Espelho lot sheet (para=orcamento)", "issues": ["The 'Emitir proposta' and 'Solicitar orçamento' buttons still show next to 'Orçar'. This could confuse the user in the choose-lot flow. Minor."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter22_unique_quadro_switches.py", "/app/backend/tests/test_iter21_unique_ato_urba.py", "/app/test_reports/pytest/iter22.xml"],
+  "action_items": [
+    "Optional: in Espelho, keep para/cli when the loteamento select changes (setSp({ l: v, ...(para ? { para } : {}), ...(cliId ? { cli: cliId } : {}) }))",
+    "Optional: align the backend alert text with the UI hint"
+  ],
+  "critical_code_review_comments": [
+    "Orcamento Params: when entrada_tipo='valor' and res is null (during recalculation), atoPct is null, so podeAvista is false. The switch briefly renders disabled with the hint until /calc returns (flicker).",
+    "The draft is stored in sessionStorage without a timestamp or owner. Opening /orcamento/novo?restaurar=1 later restores an old draft. Acceptable.",
+    "There is no DELETE /api/orcamentos endpoint, so test cleanup had to delete quotes by id directly in Mongo."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter22_unique_quadro_switches.py (new)", "/app/backend/tests/test_iter21_unique_ato_urba.py (test_ato3_comissao now asserts 'Entrada total equivalente' is absent)"],
+  "success_rate": {"backend": "100%", "frontend": "100% of requested checks"},
+  "seed_data_creation": "Created 2 Unique orçamentos (pytest + UI, client TEST_Cliente Admin). Both were deleted by id, along with their historico entries in the client record. Pre-existing 3 orçamentos kept. No propostas created.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Unique 8ccbd960…, lot C01 L14 a72b7cb6… (199.990). Vista do Vale 3456a73e…, lot 102A-20 4e411d1b…. Botânico 99475aa1…, lot 01-02 5dc9b6a0…. Client TEST_Cliente Admin 4b43d588…. The espelho choose-lot flow uses sessionStorage keys orcamento_draft/proposta_draft. Export REACT_APP_BACKEND_URL before running pytest."
+}

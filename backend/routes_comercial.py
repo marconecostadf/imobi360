@@ -199,6 +199,8 @@ def _orc_pdf(o, company):
         q = r["entrada"].get("quadro")
         if q:
             rows = [["Quadro de entrada", "Valor", "Forma de pagamento"]]
+            for it in q.get("itens") or []:
+                rows.append([it["rotulo"], brl(it["valor"]) if it["valor"] is not None else "—", (it.get("detalhe") or "")[:200]])
             for k in ("total", "loteadora", "imobiliaria"):
                 ln = q[k]
                 det = "; ".join(ln.get("forma") or []) + ("".join(f" · {x['nome']} {brl(x['valor'])}" for x in ln.get("partes") or []) if k == "imobiliaria" else "")

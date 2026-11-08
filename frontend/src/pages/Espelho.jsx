@@ -52,6 +52,11 @@ export default function Espelho() {
   const { user, can } = useAuth();
   const { options, leaves } = useLeaves();
   const lid = sp.get("l") || "";
+  const para = sp.get("para");
+  const cliId = sp.get("cli") || "";
+  const cliQ = cliId ? `&cli=${cliId}` : "";
+  const [cliNome, setCliNome] = useState("");
+  useEffect(() => { cliId && api.get(`/people/${cliId}`).then((r) => setCliNome(r.data.nome)).catch(() => {}); }, [cliId]);
   const [lots, setLots] = useState([]);
   const [f, setF] = useState({ quadra: "", status: "", min: "", max: "", amin: "", amax: "" });
   const [sel, setSel] = useState(null);
@@ -75,9 +80,15 @@ export default function Espelho() {
   return (
     <div data-testid="espelho-page">
       <PageHead title="Espelho de lotes" sub="Disponibilidade em tempo real por quadra/conjunto.">
-        <NativeSelect className="w-72" label="" value={lid} onChange={(v) => setSp({ l: v })} options={options} testid="espelho-loteamento-select" placeholder="Loteamento" />
+        <NativeSelect className="w-72" label="" value={lid} onChange={(v) => setSp({ l: v, ...(para ? { para } : {}), ...(cliId ? { cli: cliId } : {}) })} options={options} testid="espelho-loteamento-select" placeholder="Loteamento" />
       </PageHead>
       <AvisoTabela lid={lid} org={org} autoOpen={sp.get("aviso") === "1"} />
+      {para && (
+        <Card className="mb-4 flex flex-wrap items-center justify-between gap-2 border-primary bg-primary/5 p-3" data-testid="espelho-escolha-banner">
+          <p className="text-sm font-semibold">Escolha o lote para {para === "proposta" ? "a proposta" : "o orçamento"}{cliNome ? ` de ${cliNome}` : ""}</p>
+          <Button variant="outline" size="sm" onClick={() => nav(para === "proposta" ? "/propostas/nova?restaurar=1" : "/orcamento/novo?restaurar=1")} data-testid="espelho-voltar-orcamento">Voltar {para === "proposta" ? "à proposta" : "ao orçamento"}</Button>
+        </Card>
+      )}
       <div className="mb-4 flex flex-wrap gap-2">
         {STS.map((s) => (
           <button key={s} onClick={() => setF({ ...f, status: f.status === s ? "" : s })} data-testid={`filter-status-${s}`}
@@ -126,10 +137,10 @@ export default function Espelho() {
                 ))}
               </dl>
               <div className="mt-8 grid gap-2">
-                {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Button onClick={() => nav(`/orcamento/novo?l=${lid}&lote=${sel.id}`)} data-testid="lot-action-orcar"><Calculator className="mr-1 h-4 w-4" /> Orçar</Button>}
+                {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Button onClick={() => nav(para === "proposta" ? `/propostas/nova?l=${lid}&lote=${sel.id}${cliQ}` : `/orcamento/novo?l=${lid}&lote=${sel.id}${cliQ}`)} data-testid="lot-action-orcar"><Calculator className="mr-1 h-4 w-4" /> {para === "proposta" ? "Usar na proposta" : "Orçar"}</Button>}
                 {can("reserva.criar") && sel.status === "disponivel" && <Button variant="outline" className="border-amber-400" onClick={() => setResv(true)} data-testid="lot-action-reservar">Reservar</Button>}
-                {(sel.status === "disponivel" || mine) && <SolicitarOrcamentoBtn loteamentoId={lid} loteId={sel.id} />}
-                {can("propostas.emitir") && (sel.status === "disponivel" || (mine && sel.reserva.status === "ativa" && sel.reserva.tipo !== "contrato")) && <Button variant="outline" onClick={() => nav(`/propostas/nova?l=${lid}&lote=${sel.id}`)} data-testid="lot-action-proposta"><FileText className="mr-1 h-4 w-4" /> Emitir proposta</Button>}
+                {!para && (sel.status === "disponivel" || mine) && <SolicitarOrcamentoBtn loteamentoId={lid} loteId={sel.id} />}
+                {!para && can("propostas.emitir") && (sel.status === "disponivel" || (mine && sel.reserva.status === "ativa" && sel.reserva.tipo !== "contrato")) && <Button variant="outline" onClick={() => nav(`/propostas/nova?l=${lid}&lote=${sel.id}`)} data-testid="lot-action-proposta"><FileText className="mr-1 h-4 w-4" /> Emitir proposta</Button>}
                 {can("tabelas.gerenciar") && ["disponivel", "bloqueado"].includes(sel.status) && (
                   <Button variant="ghost" onClick={() => bloquear(sel.status === "bloqueado" ? "disponivel" : "bloqueado")} data-testid="lot-action-bloquear">{sel.status === "bloqueado" ? "Desbloquear" : "Bloquear lote"}</Button>
                 )}

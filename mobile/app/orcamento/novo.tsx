@@ -13,6 +13,7 @@ const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão re
 import { CalcResult } from "@/src/components/CalcResult";
 import { FIN_DEFAULTS, Params } from "@/src/components/Params";
 import { toast } from "@/src/toast";
+import { AVISO_ESPELHO, irAoEspelho, lerRascunho, salvarRascunho } from "@/src/draft";
 
 let lastRecalc = 0;
 const notifyRecalc = () => {
@@ -23,21 +24,31 @@ const notifyRecalc = () => {
 const NEW = () => ({ nome: "", plano_id: null as any, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 } as any, res: null as any });
 
 export default function NovoOrcamento() {
-  const sp = useLocalSearchParams<{ l?: string; lote?: string; sol?: string }>();
+  const sp = useLocalSearchParams<{ l?: string; lote?: string; sol?: string; cli?: string; de?: string; restaurar?: string }>();
   const router = useRouter();
   const { user } = useAuth();
   const { leaves, options } = useLeaves();
   const clientes = useClientes();
-  const [lid, setLid] = useState(sp.l || "");
-  const [loteId, setLoteId] = useState(sp.lote || "");
-  const [cli, setCli] = useState("");
+  // Volta do espelho por "Voltar ao orçamento": restaura o rascunho salvo antes de trocar o loteamento.
+  const [draft] = useState(() => (sp.restaurar ? lerRascunho("orcamento") : null));
+  const [lid, setLid] = useState(draft?.lid ?? sp.l ?? "");
+  const [loteId, setLoteId] = useState(draft?.loteId ?? sp.lote ?? "");
+  const [cli, setCli] = useState(draft?.cli ?? sp.cli ?? "");
   const [lots, setLots] = useState<any[]>([]);
-  const [cens, setCens] = useState([NEW()]);
-  const [tab, setTab] = useState(0);
+  const [cens, setCens] = useState<ReturnType<typeof NEW>[]>(draft?.cens ?? [NEW()]);
+  const [tab, setTab] = useState<number>(draft?.tab ?? 0);
   const [busy, setBusy] = useState(false);
   const [sol, setSol] = useState<any>(null);
   // Orçamento montado pelo SDR a partir de uma solicitação: cliente/lotes vêm da solicitação.
   useEffect(() => { if (sp.sol) api.get(`/solicitacoes/${sp.sol}`).then((x: any) => { setSol(x); setLid(x.loteamento_id); }).catch(() => {}); }, [sp.sol]); // eslint-disable-line
+  // "Editar" de um orçamento salvo: novo orçamento já preenchido com os cenários (inclui À VISTA e Plano Fácil).
+  useEffect(() => {
+    if (!sp.de) return;
+    api.get(`/orcamentos/${sp.de}`).then((o: any) => {
+      setLid(o.loteamento_id); setLoteId(o.lote_id); setCli(o.cliente_id || "");
+      setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, res: null })));
+    }).catch((e) => toast.error(errMsg(e)));
+  }, [sp.de]);
   // Regras sempre recarregadas do servidor ao trocar de produto/subdivisão (sem cache do anterior).
   const [prod, setProd] = useState<any>(null);
   const lot = prod && prod.id === lid ? { ...leaves.find((l) => l.id === lid), ...prod } : null;
@@ -51,8 +62,16 @@ export default function NovoOrcamento() {
   const reiniciar = () => { calcSeq.current += 1; setCens((cs) => (sol ? [{ ...NEW(), params: { ...cs[0].params, ...NEW().params, entrada_valor: cs[0].params.entrada_valor } }] : [NEW()])); setTab(0); };
   const preenchido = () => !!loteId || cens.some((x) => x.res || JSON.stringify(x.params) !== JSON.stringify(NEW().params));
   const trocarProduto = async (v: string) => {
-    if (v === lid || (preenchido() && !(await confirm("Trocar produto", AVISO_TROCA)))) return;
-    setLid(v); setLoteId(""); setLots([]); reiniciar();
+    if (v === lid) return;
+    if (sol) {
+      if (preenchido() && !(await confirm("Trocar produto", AVISO_TROCA))) return;
+      setLid(v); setLoteId(""); setLots([]); reiniciar();
+      return;
+    }
+    // Troca de loteamento: escolhe o lote no espelho (mantém o cliente); rascunho permite "Voltar ao orçamento".
+    if (preenchido() && !(await confirm("Trocar loteamento", AVISO_ESPELHO))) return;
+    salvarRascunho("orcamento", { lid, loteId, cli, cens: cens.map((x: any) => ({ ...x, res: null })), tab });
+    irAoEspelho(router, v, "orcamento", cli);
   };
   const trocarLote = (v: string) => {
     if (v === loteId) return;

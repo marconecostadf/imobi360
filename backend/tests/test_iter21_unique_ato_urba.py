@@ -74,8 +74,8 @@ def test_faixas_desconto(adm, ato, desc):
 def test_ato3_comissao(adm):
     d = calc(adm, {"entrada_tipo": "pct", "entrada_valor": 3, "urba_avista": True})
     assert d["entrada"]["comissao"] == 9699.52
-    eq = next(i for i in d["entrada"]["quadro"]["itens"] if i["rotulo"] == "Entrada total equivalente")
-    assert "Ato Urba 3" in eq["detalhe"] and "entrada total 8" in eq["detalhe"]
+    # iter22: 'Entrada total equivalente' line removed from quadro
+    assert not any(i["rotulo"] == "Entrada total equivalente" for i in d["entrada"]["quadro"]["itens"])
 
 
 def test_ato5_sem_avista(adm):

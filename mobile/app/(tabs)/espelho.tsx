@@ -7,7 +7,7 @@ import { useAuth } from "@/src/auth";
 import { useClientes, useLeaves } from "@/src/hooks";
 import { brl, lotCmp, num, STATUS_LABEL } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
-import { Btn, Chip, Chips, Empty, Input, KV, Loading, Screen, Select, Sheet, StatusPill, s } from "@/src/ui";
+import { Banner, Btn, Chip, Chips, Empty, Input, KV, Loading, Screen, Select, Sheet, StatusPill, s } from "@/src/ui";
 import { AvisoTabela, PrecoBadge, ResBadge, ReservarSheet } from "@/src/components/Lots";
 import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
 import { toast } from "@/src/toast";
@@ -30,19 +30,23 @@ function Tile({ l, org, onPress }: { l: any; org: string; onPress: () => void })
 }
 
 export default function Espelho() {
-  const p = useLocalSearchParams<{ l?: string; aviso?: string }>();
+  const p = useLocalSearchParams<{ l?: string; aviso?: string; para?: string; cli?: string; t?: string }>();
   const router = useRouter();
   const { user, can } = useAuth();
   const { options, leaves, loaded } = useLeaves();
   const clientes = useClientes();
   const [lid, setLid] = useState(p.l || "");
+  // Modo "escolher lote" (veio da troca de loteamento no orçamento/proposta): mantido ao mudar o filtro.
+  const para = p.para === "orcamento" || p.para === "proposta" ? p.para : "";
+  const [cliNome, setCliNome] = useState("");
+  useEffect(() => { setCliNome(""); if (para && p.cli) api.get(`/people/${p.cli}`).then((r: any) => setCliNome(r.nome)).catch(() => {}); }, [para, p.cli]);
   const [lots, setLots] = useState<any[] | null>(null);
   const [f, setF] = useState(EMPTY_F);
   const [showF, setShowF] = useState(false);
   const [sel, setSel] = useState<any>(null);
   const [resv, setResv] = useState(false);
   const lot = leaves.find((l) => l.id === lid);
-  useEffect(() => { if (p.l && p.l !== lid) setLid(p.l); }, [p.l]); // eslint-disable-line
+  useEffect(() => { if (p.l && p.l !== lid) setLid(p.l); }, [p.l, p.t]); // eslint-disable-line
   useEffect(() => { if (!lid && leaves.length) setLid((leaves.find((l) => l.tabela_vigente) || leaves[0]).id); }, [leaves]); // eslint-disable-line
   const load = async () => { if (lid) setLots(await api.get("/lots", { loteamento_id: lid }).catch(() => [])); };
   useEffect(() => { setLots(null); setF(EMPTY_F); load(); }, [lid]); // eslint-disable-line
@@ -57,9 +61,18 @@ export default function Espelho() {
   const mine = sel?.reserva && sel.reserva.corretor_id === user?.id;
   const nFil = [f.quadra, f.min, f.max, f.amin, f.amax].filter(Boolean).length;
   const bloquear = async (stt: string) => { try { await api.put(`/lots/${sel.id}/status`, { status: stt }); setSel(null); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const go = (path: string) => { setSel(null); router.push(path as any); };
+  // Sai do modo "escolher lote" antes de navegar (a aba guarda os parâmetros).
+  const go = (path: string) => { setSel(null); if (para) router.setParams({ para: "", cli: "" }); router.push(path as any); };
+  const cliQ = para && p.cli ? `&cli=${p.cli}` : "";
+  const voltar = () => go(para === "proposta" ? "/proposta/nova?restaurar=1" : "/orcamento/novo?restaurar=1");
   return (
     <Screen title="Espelho de lotes" sub="Disponibilidade em tempo real por quadra/conjunto." onRefresh={load} testID="espelho-page">
+      {!!para && (
+        <Banner tone="success" testID="espelho-escolha-banner">
+          <Text style={[s.p, s.bold, { color: C.success }]} testID="espelho-escolha-texto">Escolha o lote para {para === "proposta" ? "a proposta" : "o orçamento"}{cliNome ? ` de ${cliNome}` : ""}</Text>
+          <Btn small variant="outline" label={para === "proposta" ? "Voltar à proposta" : "Voltar ao orçamento"} onPress={voltar} testID="espelho-voltar-orcamento" />
+        </Banner>
+      )}
       <View style={s.row}>
         <Select style={s.flex} value={lid} onChange={setLid} options={options} allowEmpty={false} placeholder="Loteamento" testID="espelho-loteamento-select" />
         <Pressable onPress={() => setShowF(true)} style={st.filterBtn} testID="espelho-filtros-btn"><SlidersHorizontal size={20} color={C.onSurface} />{nFil > 0 && <View style={st.dot}><Text style={st.dotTxt}>{nFil}</Text></View>}</Pressable>
@@ -99,10 +112,10 @@ export default function Espelho() {
               <KV k="Desconto da tabela" v={brl(sel.desconto_tabela)} />
               <KV k="Valor final" v={brl(sel.valor_final)} bold testID="lot-detail-valor" />
             </View>
-            {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Btn label="Orçar" icon={<Calculator size={18} color={C.onBrandPrimary} />} onPress={() => go(`/orcamento/novo?l=${lid}&lote=${sel.id}`)} testID="lot-action-orcar" />}
+            {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Btn label={para === "proposta" ? "Usar na proposta" : "Orçar"} icon={<Calculator size={18} color={C.onBrandPrimary} />} onPress={() => go(para === "proposta" ? `/proposta/nova?l=${lid}&lote=${sel.id}${cliQ}` : `/orcamento/novo?l=${lid}&lote=${sel.id}${cliQ}`)} testID="lot-action-orcar" />}
             {can("reserva.criar") && sel.status === "disponivel" && <Btn variant="amber" label="Reservar" onPress={() => setResv(true)} testID="lot-action-reservar" />}
-            {(sel.status === "disponivel" || mine) && <SolicitarOrcamentoBtn loteamentoId={lid} loteId={sel.id} />}
-            {can("propostas.emitir") && (sel.status === "disponivel" || (mine && sel.reserva.status === "ativa" && sel.reserva.tipo !== "contrato")) && <Btn variant="outline" label="Emitir proposta" icon={<FileText size={18} color={C.onSurface} />} onPress={() => go(`/proposta/nova?l=${lid}&lote=${sel.id}`)} testID="lot-action-proposta" />}
+            {!para && (sel.status === "disponivel" || mine) && <SolicitarOrcamentoBtn loteamentoId={lid} loteId={sel.id} />}
+            {!para && can("propostas.emitir") && (sel.status === "disponivel" || (mine && sel.reserva.status === "ativa" && sel.reserva.tipo !== "contrato")) && <Btn variant="outline" label="Emitir proposta" icon={<FileText size={18} color={C.onSurface} />} onPress={() => go(`/proposta/nova?l=${lid}&lote=${sel.id}`)} testID="lot-action-proposta" />}
             {can("tabelas.gerenciar") && ["disponivel", "bloqueado"].includes(sel.status) && <Btn variant="ghost" label={sel.status === "bloqueado" ? "Desbloquear" : "Bloquear lote"} onPress={() => bloquear(sel.status === "bloqueado" ? "disponivel" : "bloqueado")} testID="lot-action-bloquear" />}
           </>
         )}

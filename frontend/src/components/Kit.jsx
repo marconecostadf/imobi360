@@ -11,8 +11,8 @@ export const PageHead = ({ title, sub, children }) => (
   </div>
 );
 
-export const Field = ({ label, children, className = "" }) => (
-  <div className={`space-y-1.5 ${className}`}>
+export const Field = ({ label, children, className = "", title }) => (
+  <div className={`space-y-1.5 ${className}`} title={title}>
     <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</Label>
     {children}
   </div>

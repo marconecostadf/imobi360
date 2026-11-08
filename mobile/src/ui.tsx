@@ -5,7 +5,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Bell, ChevronDown, ChevronLeft, Check, Eye, EyeOff, Search, X } from "lucide-react-native";
+import { Bell, ChevronDown, ChevronLeft, Check, Eye, EyeOff, Info, Search, X } from "lucide-react-native";
 import { CalendarButton, TimeButton, dateBlocked } from "@/src/components/DatePicker";
 import { Image } from "expo-image";
 import { C, F, STATUS_COLORS } from "@/src/theme";
@@ -215,9 +215,21 @@ export const KV = ({ k, v, testID, bold }: { k: string; v: ReactNode; testID?: s
   <View style={s.kv}><Text style={s.kvK}>{k}</Text><Text style={[s.kvV, bold && s.bold]} testID={testID}>{v}</Text></View>
 );
 
-export const Toggle = ({ label, value, onChange, testID, disabled }: { label: string; value: boolean; onChange: (v: boolean) => void; testID?: string; disabled?: boolean }) => (
-  <View style={s.toggle}><Text style={[s.p, s.flex]}>{label}</Text><Switch testID={testID} value={!!value} disabled={disabled} onValueChange={onChange} trackColor={{ true: C.brandPrimary, false: C.borderStrong }} thumbColor="#FFFFFF" /></View>
-);
+// hint: dica opcional exibida ao tocar/pressionar o rótulo (ex.: condições do Plano Fácil), fora do texto do botão.
+export const Toggle = ({ label, value, onChange, testID, disabled, hint }: { label: string; value: boolean; onChange: (v: boolean) => void; testID?: string; disabled?: boolean; hint?: string }) => {
+  const [tip, setTip] = useState(false);
+  return (
+    <View>
+      <View style={s.toggle}>
+        <Pressable style={[s.flex, s.row]} disabled={!hint} onPress={() => setTip((v) => !v)} onLongPress={() => setTip(true)} testID={testID && hint ? `${testID}-label` : undefined} accessibilityHint={hint}>
+          <Text style={[s.p, s.flexShrink]}>{label}</Text>{!!hint && <Info size={15} color={C.muted} />}
+        </Pressable>
+        <Switch testID={testID} value={!!value} disabled={disabled} onValueChange={onChange} trackColor={{ true: C.brandPrimary, false: C.borderStrong }} thumbColor="#FFFFFF" />
+      </View>
+      {tip && !!hint && <Text style={[s.p, s.muted]} testID={testID ? `${testID}-tip` : undefined}>{hint}</Text>}
+    </View>
+  );
+};
 
 export const Banner = ({ children, tone = "warning", testID }: { children: ReactNode; tone?: "warning" | "error" | "success"; testID?: string }) => {
   const t = { warning: [C.warningSoft, C.warning, C.accent], error: [C.errorSoft, C.error, "#FCA5A5"], success: [C.successSoft, C.success, "#6EE7B7"] }[tone];

@@ -27,6 +27,7 @@ export default function OrcamentoDetalhe() {
         <Btn small style={s.flex} label="Abrir PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
         <Btn small style={s.flex} variant="outline" label="Compartilhar" icon={<Share2 size={16} color={C.onSurface} />} onPress={() => pdf(true)} testID="orcamento-share-btn" />
       </View>
+      {can("orcamento.criar") && !o.solicitacao_id && <Btn variant="outline" label="Editar" onPress={() => router.push(`/orcamento/novo?de=${id}`)} testID="orc-editar" />}
       {can("propostas.emitir") && o.status === "valido" && <Btn variant="outline" label="Emitir proposta" onPress={() => router.push(`/proposta/nova?orc=${id}`)} testID="orc-emitir-proposta" />}
       {o.tabela_mudou && <Banner testID="orc-tabela-mudou"><View style={s.row}><AlertTriangle size={16} color={C.warning} /><Text style={[s.p, s.flex, { color: C.warning }]}>A tabela deste loteamento mudou desde a emissão. O orçamento permanece válido até o vencimento.</Text></View></Banner>}
       <StatusPill status={o.status === "valido" ? "disponivel" : o.status === "aguardando_desconto" ? "reservado" : "vendido"} label={ORC_STATUS[o.status]} testID="orc-status" />

@@ -59,7 +59,7 @@ export function QuadroEntrada({ q }: { q: any }) {
   return (
     <View style={st.quadro} testID="quadro-entrada">
       {/* Unique: itens do Ato Urba (ato, entrada equivalente, diferença até 3%, entrada parcelada, Desconto Urba, comissão) acima das 3 linhas. */}
-      {q.itens?.map((it: any, i: number) => (
+      {q.itens?.filter((it: any) => it.rotulo !== "Entrada total equivalente").map((it: any, i: number) => (
         <View key={i} style={[st.qLinha, i > 0 && st.qSep, st.between, { alignItems: "flex-start" }]} testID={`quadro-item-${i}`}>
           <View style={st.flex}>
             <Text style={st.bold} testID={`quadro-item-${i}-rotulo`}>{it.rotulo}</Text>

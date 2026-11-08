@@ -135,3 +135,10 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - O botão À VISTA (`urba_avista`, agora precisa ser ligado explicitamente) só fica disponível com Ato Urba a partir de 3%. Ele aplica o Desconto Urba automaticamente pela faixa (`faixas_desconto`); o desconto manual não vale mais para o Unique.
 - A entrada mínima de 8% passa a considerar o total pago à Urba (Ato Urba + diferença) mais a comissão.
 - O quadro de entrada ganha `quadro.itens` (só no Unique). O campo de prazo agora se chama "Prazo Máximo 180".
+
+## 2026-11 Rodada: ajustes Unique (quadro/botões), troca de loteamento via espelho, rótulo Botânico — DONE (iteration_22)
+- Unique quadro: no "Entrada total equivalente"; Desconto Urba right below Ato Urba (calc/memória/PDF/proposta)
+- Switches "À VISTA"/"Plano Fácil" (conditions in tooltip), persist across recalcs; <3% Ato Urba disables À VISTA
+- Quote detail "Editar" → /orcamento/novo?de=<id> restores params incl. switches
+- Changing loteamento in orçamento/proposta → espelho (para, cli) with banner + Voltar (restaurar=1)
+- Botânico entrada label "Entrada"

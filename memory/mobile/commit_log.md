@@ -193,3 +193,21 @@
 - **Files modified**: mobile/src/components/{Params,CalcResult,RuleEditor}.tsx, mobile/app/orcamento/novo.tsx
 - **Web files referenced**: frontend/src/pages/Orcamento.jsx, frontend/src/components/{CalcResult,RuleEditor}.jsx, memory/product/requirements.md (§Rodada: Unique – Ato Urba…)
 
+
+## Iteration 16 — Unique botões/quadro, troca de loteamento via espelho, rótulo Botânico, Editar orçamento
+- **Commit**: d945b3c1ef8d1abb8da3e2a736756421145a55d9 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-08
+- **Changes**:
+  - Params.tsx: labels "Ato Urba" (Unique) / "Entrada" (Botânico); padrão/mínimo hint only while the field is focused (param-entrada-dica); removed "Ato Urba X% = entrada total Y%" (only "Diferença até 3% parcelada na entrada" below 3%); switches "À VISTA" / "Plano Fácil" with tap/long-press tips (…-label, …-tip); À VISTA disabled hint "À VISTA desligado: Ato Urba abaixo de 3%"; auto-off now driven by the calculated res.entrada.urba_pct (not each keystroke)
+  - ui.tsx Toggle: optional `hint` (Info icon, tip text on tap/long-press)
+  - CalcResult.tsx: quadro.itens in API order, filters any "Entrada total equivalente" row (old quotes)
+  - orcamento/[id].tsx: "Editar" (orc-editar; orcamento.criar and no solicitacao_id) → /orcamento/novo?de=<id>
+  - orcamento/novo.tsx: params cli / de (prefill cenarios incl. urba_avista, plano_facil) / restaurar (draft); loteamento change (non-solicitação) → confirm AVISO_ESPELHO when filled → draft + espelho in choose mode; solicitação keeps old in-place switch
+  - proposta/nova.tsx: cli / restaurar params; loteamento change → confirm (when lote set) → draft + espelho
+  - src/draft.ts (new): in-memory rascunho, AVISO_ESPELHO, irAoEspelho (dismissAll+navigate, or replace when nothing to dismiss → no duplicate stacked screens)
+  - (tabs)/espelho.tsx: para/cli/t params; banner espelho-escolha-banner "Escolha o lote para o orçamento|a proposta de {cliente}" + "Voltar ao orçamento|à proposta" (espelho-voltar-orcamento → ?restaurar=1); hides Solicitar orçamento + Emitir proposta; "Orçar"/"Usar na proposta" returns with l/lote/cli; mode kept on filter change; cleared (setParams) when leaving
+  - Verified 390px: switches stay on through prazo 120/60/180, plan picks, parcelas, Ato 3→5 (desconto 3%→5%); Ato 2% off+disabled+hint; back to 4% enabled but off; new orçamento both off; Unique+client → Vista → filtered espelho → Orçar → Vista Q92 L01 + same client (1 screen in stack); Voltar restores draft (nome, À VISTA); proposta flow same; Editar prefill (ato 5, prazo 120, both ON, desconto 5%); Botânico "Entrada" + focus hint
+  - Test data: TESTE client + 1 quote created for verification, then deleted from DB with their activity/audit/notification rows
+- **Files modified**: mobile/src/{draft.ts (new),ui.tsx}, mobile/src/components/{Params,CalcResult}.tsx, mobile/app/orcamento/{novo,[id]}.tsx, mobile/app/proposta/nova.tsx, mobile/app/(tabs)/espelho.tsx
+- **Web files referenced**: frontend/src/pages/{Orcamento,Orcamentos,Propostas,Espelho,Tabelas}.jsx, frontend/src/components/Kit.jsx, memory/product/requirements.md (§Rodada: ajustes Unique (quadro/botões)…)
+

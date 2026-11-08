@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Plus, X } from "lucide-react-native";
 import { brl } from "@/src/format";
@@ -23,8 +23,13 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   // % do Ato Urba: do cálculo; antes dele, do campo (vazio = padrão); em R$ sem cálculo ainda = desconhecido.
   const atoPct: number | null = res?.entrada?.urba_pct ?? (p.entrada_tipo !== "valor" ? Number(p.entrada_valor === "" || p.entrada_valor == null ? uRef : p.entrada_valor) : null);
   const podeAvista = atoPct != null && atoPct >= uRef - 1e-9;
-  // Ato Urba abaixo de 3%: À VISTA desliga sozinho (desconto volta a zero).
-  useEffect(() => { if (uni && p.urba_avista && atoPct != null && !podeAvista) set({ ...p, urba_avista: false }); }, [atoPct]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Ato Urba abaixo de 3% (confirmado pelo cálculo, não a cada tecla): À VISTA desliga sozinho; acima de novo, só religa pelo operador.
+  const resAto = res?.entrada?.urba_pct;
+  useEffect(() => { if (uni && p.urba_avista && resAto != null && resAto < uRef - 1e-9) set({ ...p, urba_avista: false }); }, [resAto]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [foco, setFoco] = useState(false);
+  // Padrão/mínimo só como dica ao tocar no campo (Unique e Botânico); demais loteamentos mantêm o rótulo completo.
+  const dicaEntrada = uni ? `Mínimo ${regras?.ato_min_pct ?? 1}%, padrão ${pctTxt(uRef)}% do valor do lote sem desconto` : `Padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%`;
+  const rotEntrada = uni ? "Ato Urba" : motor === "botanico" ? "Entrada" : `Entrada (${dicaEntrada.charAt(0).toLowerCase()}${dicaEntrada.slice(1)})`;
   const dias: number[] = (regras?.dias_vencimento || []).map(Number);
   const sv = (k: string) => (v: any) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
   const nv = (k: string) => (v: string) => set({ ...p, [k]: v.replace(",", ".") }, FIN_KEYS.includes(k));
@@ -34,10 +39,11 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   return (
     <View style={{ gap: 12 }}>
       <View style={s.row}>
-        <Input style={s.flex} label={uni ? `Ato Urba (mínimo ${regras?.ato_min_pct ?? 1}%, padrão ${pctTxt(uRef)}% do valor do lote sem desconto)` : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`} keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" />
+        <Input style={s.flex} label={rotEntrada} keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" onFocus={() => setFoco(true)} onBlur={() => setFoco(false)} />
         <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={sv("entrada_tipo")} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-entrada-tipo" /></View>
       </View>
-      {uni && atoPct != null && <Text style={[s.p, s.muted]} testID="param-entrada-equivalente">Ato Urba {pctTxt(atoPct)}% = entrada total {pctTxt(atoPct + Number(regras?.comissao_pct ?? 5))}%{atoPct < uRef ? ` · diferença até ${pctTxt(uRef)}% parcelada na entrada` : ""}</Text>}
+      {foco && (uni || motor === "botanico") && <Text style={[s.p, s.muted]} testID="param-entrada-dica">{dicaEntrada}</Text>}
+      {uni && atoPct != null && atoPct < uRef && <Text style={[s.p, s.muted]} testID="param-entrada-equivalente">Diferença até {pctTxt(uRef)}% parcelada na entrada</Text>}
       {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} onPress={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a }, true)} testID={`atalho-entrada-${a}`} />)}</View>}
       {uni ? (p.urba_avista && podeAvista && (
         <View style={st.ro} testID="param-desconto-urba-box">
@@ -87,9 +93,9 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
           {I("prazo", `Prazo Máximo ${regras.prazo_max}`, "param-prazo")}
           {I("entrada_parcelas", "Parc. entrada (0 = à vista)", "param-entrada-parcelas")}
         </View>
-        <Toggle label={podeAvista ? "À VISTA (dá o Desconto Urba)" : "À VISTA"} value={!!p.urba_avista && podeAvista} disabled={!podeAvista} onChange={sv("urba_avista")} testID="param-urba-avista" />
-        {!podeAvista && <Text style={[s.p, s.muted]} testID="param-urba-avista-hint">Desconto disponível a partir de {pctTxt(uRef)}% de Ato Urba à vista</Text>}
-        <Toggle label={`Plano Fácil (${regras.pf_qtd} × ${brl(regras.pf_valor)})`} value={!!p.plano_facil} onChange={sv("plano_facil")} testID="param-plano-facil" />
+        <Toggle label="À VISTA" hint={`Dá o Desconto Urba (a partir de ${pctTxt(uRef)}% de Ato Urba)`} value={!!p.urba_avista && podeAvista} disabled={!podeAvista} onChange={sv("urba_avista")} testID="param-urba-avista" />
+        {!podeAvista && <Text style={[s.p, { color: C.warning }]} testID="param-urba-avista-hint">À VISTA desligado: Ato Urba abaixo de {pctTxt(uRef)}%</Text>}
+        <Toggle label="Plano Fácil" hint={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`} value={!!p.plano_facil} onChange={sv("plano_facil")} testID="param-plano-facil" />
         <Text style={s.label}>Intermediárias — valor total abatido do saldo; parcelas pela Price a {regras.inter_taxa_pct}% a.m. (máx. {regras.inter_max_pct}% do valor)</Text>
         {inter.map((it: any, i: number) => (
           <View key={i} style={[s.row, { alignItems: "flex-end" }]}>

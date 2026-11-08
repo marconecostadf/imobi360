@@ -793,3 +793,43 @@ Casos de teste (lote R$ 199.990,00):
 FINALIZAÇÃO
 - Inclua os ajustes e a tabela de faixas Ato Urba → Desconto Urba nos perfis de acesso (ADMINISTRADOR edita as faixas e o prazo máximo; demais perfis usam no orçamento e na proposta) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.
+
+## Rodada: ajustes Unique (quadro/botões), troca de loteamento via espelho e rótulo Botânico (pedido do usuário, verbatim)
+Regra permanente: web E app de celular.
+1. QUADRO "ENTRADA — COMPOSIÇÃO E PARCELAS" (UNIQUE)
+- Remover a linha "Entrada total equivalente" do quadro.
+- Posicionar a linha "Desconto Urba (À VISTA)" logo ABAIXO da linha "Ato Urba".
+- Ordem final das linhas do quadro (Unique): 1. Ato Urba; 2. Desconto Urba (À VISTA) — só aparece com o botão À VISTA ligado; 3. Parcelas da diferença até 3% (quando houver); 4. Parcelas da entrada parcelada (quando houver); 5. Comissão da imobiliária; 6. Entrada total (loteadora + imobiliária); 7. Entrada da loteadora; 8. Entrada da imobiliária.
+- Aplicar a mesma ordem na memória de cálculo, no preenchimento da proposta e no PDF do orçamento.
+2. DESCRIÇÃO DOS BOTÕES (UNIQUE)
+- Botão "À VISTA (dá o Desconto Urba)" → descrição somente "À VISTA".
+- Botão "Plano Fácil (24 × R$ 1.299,00)" → descrição somente "Plano Fácil".
+- As condições (ex.: 24 × R$ 1.299,00) podem aparecer como dica ao passar o mouse/tocar no botão, mas não no texto do botão.
+3. ESTADO DOS BOTÕES "À VISTA" E "PLANO FÁCIL" (UNIQUE)
+- Uma vez LIGADOS pelo operador, os botões À VISTA e Plano Fácil devem PERMANECER LIGADOS quando a tela recalcular ou atualizar por mudança de plano, prazo, entrada, desconto, entrada parcelada, datas ou qualquer outro campo.
+- A regra de reinício dos campos financeiros (ao mudar entrada ou desconto) NÃO deve desligar esses botões; ela recalcula os valores mantendo os botões no estado em que estão.
+- Os botões só voltam a ficar DESLIGADOS quando: o operador desligar manualmente; ou o operador sair e entrar novamente na tela de novo orçamento (abre com os botões no padrão, desligados); ou o operador trocar de loteamento (item 4).
+- Exceção de regra do À VISTA: se o Ato Urba for alterado para menos de 3%, o botão À VISTA é desligado e desabilitado (não há desconto abaixo de 3%), com o aviso "À VISTA desligado: Ato Urba abaixo de 3%". Ao voltar o Ato Urba para 3% ou mais, o botão fica habilitado, mas só religa pelo operador.
+- Guardar o estado dos botões no orçamento salvo: ao reabrir um orçamento salvo para edição, os botões vêm no estado em que foram salvos.
+4. TROCA DE LOTEAMENTO NO NOVO ORÇAMENTO → VOLTAR AO ESPELHO DE LOTES
+- Na tela de novo orçamento, ao selecionar/mudar o campo "Loteamento / subdivisão", o sistema deve levar o usuário de volta para a tela "ESPELHO DE LOTES", já com o loteamento/subdivisão escolhido selecionado no filtro.
+- No espelho, o usuário escolhe o lote; ao clicar em "Orçar" no card do lote, volta para a tela de novo orçamento com o novo loteamento e o lote já carregados, e todos os parâmetros, planos e dias de vencimento do novo loteamento (regra de troca de produto já implementada).
+- Os dados do cliente/lead já preenchidos no orçamento são mantidos ao voltar.
+- Se já houver condições preenchidas, exibir antes o aviso "Ao trocar o loteamento, as condições do orçamento serão reiniciadas e você escolherá o lote no espelho. Deseja continuar?". Se cancelar, permanece no orçamento atual sem alterações.
+- No espelho aberto por esse caminho, mostrar um aviso no topo "Escolha o lote para o orçamento de {NOME DO CLIENTE}" e um botão "Voltar ao orçamento" (que retorna sem trocar o loteamento).
+- Aplicar o mesmo comportamento no preenchimento da proposta.
+5. RÓTULO DO CAMPO ENTRADA (BOTÂNICO)
+- Na tela de novo orçamento do Botânico, trocar a descrição do campo "Entrada (padrão 8%, mínimo 6%)" para somente "Entrada".
+- Os valores padrão e mínimo continuam valendo pelas Configurações; podem aparecer como dica ao passar o mouse/tocar no campo, mas não no rótulo.
+- Aplicar o mesmo rótulo no preenchimento da proposta.
+Testes:
+- Ligar À VISTA e Plano Fácil, trocar o prazo e o plano várias vezes → os dois continuam ligados e os valores são recalculados.
+- Alterar o Ato Urba de 3% para 5% → À VISTA continua ligado e o Desconto Urba passa de 3% para 5%.
+- Alterar o Ato Urba para 2% → À VISTA desliga e fica desabilitado, com o aviso.
+- Sair da tela e abrir um novo orçamento → botões desligados.
+- Conferir que a linha "Entrada total equivalente" não aparece mais e que "Desconto Urba (À VISTA)" está logo abaixo de "Ato Urba".
+- Em um orçamento do Unique com cliente preenchido, trocar o loteamento para Vista do Vale → abre o espelho filtrado no Vista do Vale; escolher um lote e clicar em Orçar → volta ao orçamento com o Vista do Vale, o lote escolhido e o mesmo cliente.
+- No Botânico, o campo de entrada aparece apenas como "Entrada".
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (todos os perfis com acesso ao orçamento, ao espelho e à proposta) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.

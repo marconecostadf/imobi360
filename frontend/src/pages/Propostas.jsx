@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import CalcResult from "@/components/CalcResult";
-import { useLeaves, AVISO_TROCA } from "@/pages/Tabelas";
+import { useLeaves, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 
 const ST = { emitida: "Emitida", assinada: "Assinada", aprovada: "Aprovada pela loteadora", cancelada: "Cancelada" };
 const stTone = { emitida: "st-reservado", assinada: "st-reservado", aprovada: "st-vendido", cancelada: "st-indisponivel" };
@@ -21,7 +21,7 @@ function Nova() {
   const { options, leaves } = useLeaves();
   const [clientes, setClientes] = useState([]);
   const [orcs, setOrcs] = useState([]);
-  const [f, setF] = useState({ cliente_id: "", orcamento_id: sp.get("orc") || "", cenario: 0, loteamento_id: sp.get("l") || "", lote_id: sp.get("lote") || "", observacoes: "" });
+  const [f, setF] = useState(() => (sp.get("restaurar") && lerRascunho("proposta")) || { cliente_id: sp.get("cli") || "", orcamento_id: sp.get("orc") || "", cenario: 0, loteamento_id: sp.get("l") || "", lote_id: sp.get("lote") || "", observacoes: "" });
   const [lots, setLots] = useState([]);
   const [val, setVal] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -68,7 +68,11 @@ function Nova() {
             <b>{orc.loteamento_nome}</b> · {orc.organizacao} {orc.quadra} · Lote {orc.lote} · condições do {orc.cenarios[f.cenario]?.nome || `Cenário ${Number(f.cenario) + 1}`} do orçamento #{orc.numero}
           </div>
         </> : <>
-          <NativeSelect label="Loteamento" value={f.loteamento_id} onChange={(v) => { if (v !== f.loteamento_id && f.lote_id && !window.confirm(AVISO_TROCA)) return; setF({ ...f, loteamento_id: v, lote_id: "" }); }} options={options} testid="prop-loteamento-select" />
+          <NativeSelect label="Loteamento" value={f.loteamento_id} onChange={(v) => {
+            if (v === f.loteamento_id) return;
+            if (f.lote_id && !window.confirm(AVISO_ESPELHO)) return;
+            irAoEspelho(nav, v, "proposta", f.cliente_id, f);
+          }} options={options} testid="prop-loteamento-select" />
           <NativeSelect label="Lote" value={f.lote_id} onChange={(v) => setF({ ...f, lote_id: v })} options={lots.map((x) => ({ value: x.id, label: `${leaves.find((l) => l.id === f.loteamento_id)?.organizacao || "Quadra"} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}` }))} testid="prop-lote-select" />
         </>}
         <Field label="Observações" className="md:col-span-3"><Textarea value={f.observacoes} onChange={(e) => setF({ ...f, observacoes: e.target.value })} data-testid="prop-obs-input" /></Field>

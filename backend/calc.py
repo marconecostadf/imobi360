@@ -376,16 +376,16 @@ def calc_unique(lot, regras, p):
     dif = r2(T * u_ref / 100 - urba) if u_pct < u_ref - 1e-9 else 0.0
     if dif and not n_e:
         err.append(f"Ato Urba menor que {pct(u_ref)}: informe o nº de parcelas da entrada para parcelar a diferença ({brl(dif)}).")
-    mem.append(f"2. ATO URBA = {brl(T)} × {pct(u_pct)} = {brl(urba)} (sempre sobre o valor do lote sem desconto) — entrada total equivalente {pct(u_pct + com_pct)}")
-    if dif:
-        mem.append(f"   Diferença até {pct(u_ref)} = ({pct(u_ref)} − {pct(u_pct)}) × {brl(T)} = {brl(dif)}, parcelada junto com a entrada")
+    mem.append(f"2. ATO URBA = {brl(T)} × {pct(u_pct)} = {brl(urba)} (sempre sobre o valor do lote sem desconto)")
     avista = p.get("urba_avista") in (True, "true", 1, "1")
     if avista and u_pct < u_ref - 1e-9:
-        alert.append(f"À VISTA desligado: desconto disponível a partir de {pct(u_ref)} de Ato Urba à vista.")
+        alert.append(f"À VISTA desligado: Ato Urba abaixo de {u_ref:g}%")
         avista = False
     lim = _faixa_desconto(regras, u_pct) if avista else 0.0
     d = r2(T * lim / 100)
     mem.append(f"3. DESCONTO URBA = " + (f"{pct(lim)} × {brl(T)} = {brl(d)} (À VISTA ligado; faixa do Ato Urba de {pct(u_pct)})" if avista else "R$ 0,00 (À VISTA desligado)"))
+    if dif:
+        mem.append(f"   Diferença até {pct(u_ref)} = ({pct(u_ref)} − {pct(u_pct)}) × {brl(T)} = {brl(dif)}, parcelada junto com a entrada")
     V = r2(T - d)
     mem.append(f"4. VALOR COM DESCONTO = {brl(T)} − {brl(d)} = {brl(V)}")
     com = r2(V * com_pct / 100)
@@ -510,14 +510,13 @@ def calc_unique(lot, regras, p):
     if n_e:
         partes.append({"nome": "Parcelas de entrada", "valor": acres_tot, "extenso": extenso(acres_tot),
                        "parcelas": [{"n": k + 1, "valor": pe, "vencimento": fmt_d(vm(pv, k, dia)), "tipo": "Boleto"} for k in range(n_e)]})
-    itens = [{"rotulo": "Ato Urba", "valor": urba, "detalhe": f"{u_pct:.2f}".rstrip("0").rstrip(".").replace(".", ",") + "% do valor do lote sem desconto"},
-             {"rotulo": "Entrada total equivalente", "valor": None, "detalhe": f"Ato Urba {pct(u_pct)} = entrada total {pct(u_pct + com_pct)}"}]
+    itens = [{"rotulo": "Ato Urba", "valor": urba, "detalhe": f"{u_pct:.2f}".rstrip("0").rstrip(".").replace(".", ",") + "% do valor do lote sem desconto"}]
+    if avista:
+        itens.append({"rotulo": "Desconto Urba (À VISTA)", "valor": d, "detalhe": f"{pct(lim)} do valor do lote sem desconto"})
     if dif_parc:
         itens.append({"rotulo": f"Parcelas da diferença até {u_ref:g}%", "valor": dif, "detalhe": " + ".join(brl(x) for x in dif_parc) if len(set(dif_parc)) > 1 else f"{n_e} × {brl(pd)}"})
     if n_e:
         itens.append({"rotulo": "Parcelas da entrada parcelada", "valor": acres_tot, "detalhe": f"{n_e} × {brl(pe)}"})
-    if avista:
-        itens.append({"rotulo": "Desconto Urba (À VISTA)", "valor": d, "detalhe": f"{pct(lim)} do valor do lote sem desconto"})
     itens.append({"rotulo": "Comissão da imobiliária", "valor": com, "detalhe": f"{pct(com_pct)} do valor com desconto"})
     return _result(valor_base=r2(T), valor_final=V, desconto_total=d, desconto_negociado=0.0, loteadora_nome="URBA",
                    desconto_negociado_pct=0.0, desconto_faixa_pct=(d / T * 100 if T else 0), desconto_max_pct=lim, urba_avista=avista,

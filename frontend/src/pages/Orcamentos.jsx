@@ -23,6 +23,7 @@ function Detail({ id }) {
     <div data-testid="orcamento-detail">
       <PageHead title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.organizacao} ${o.quadra} Lote ${o.lote} · válido até ${fmtDate(o.validade)}`}>
         <Button variant="outline" className="rounded-full" onClick={() => nav("/orcamentos")}>Voltar</Button>
+        {can("orcamento.criar") && !o.solicitacao_id && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamento/novo?de=${id}`)} data-testid="orc-editar">Editar</Button>}
         {can("propostas.emitir") && o.status === "valido" && <Button variant="outline" className="rounded-full" onClick={() => nav(`/propostas/nova?orc=${id}`)} data-testid="orc-emitir-proposta">Emitir proposta</Button>}
         <Button className="rounded-full" onClick={() => openBlob(`/orcamentos/${id}/pdf`)} data-testid="orcamento-pdf-btn"><FileDown className="mr-1 h-4 w-4" /> PDF</Button>
       </PageHead>

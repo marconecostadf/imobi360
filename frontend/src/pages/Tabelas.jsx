@@ -8,6 +8,12 @@ import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/Inputs";
 
 export const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
+export const AVISO_ESPELHO = "Ao trocar o loteamento, as condições do orçamento serão reiniciadas e você escolherá o lote no espelho. Deseja continuar?";
+export const irAoEspelho = (nav, lid, para, cli, draft) => {
+  sessionStorage.setItem(`${para}_draft`, JSON.stringify(draft));
+  nav(`/espelho?l=${lid}&para=${para}${cli ? `&cli=${cli}` : ""}`);
+};
+export const lerRascunho = (para) => { try { return JSON.parse(sessionStorage.getItem(`${para}_draft`) || "null"); } catch { return null; } };
 export const useLeaves = () => {
   const [all, setAll] = useState([]);
   useEffect(() => { api.get("/loteamentos").then((r) => setAll(r.data)); }, []);

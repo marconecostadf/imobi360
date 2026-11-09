@@ -9,6 +9,7 @@ import { Btn, Chip, Chips, Loading, Screen, Select, s } from "@/src/ui";
 import { LeadTimer } from "@/src/components/LeadTimer";
 import { DetalheCRM } from "@/src/components/crm/Detalhe";
 import { ConfigCRM, Encerrados } from "@/src/components/crm/Extras";
+import { ResumoDia } from "@/src/components/crm/ResumoDia";
 import { toast } from "@/src/toast";
 
 const COR: any = { verde: "#10B981", amarelo: "#FBBF24", vermelho: "#EF4444" };
@@ -47,14 +48,17 @@ export default function MeuCRM() {
   const [colIdx, setColIdx] = useState(0);
   const sc = useRef<any>(null);
   const equipe = can("leads.gerenciar") && user?.role !== "SDR";
-  const load = () => api.get("/crm", corr ? { corretor_id: corr } : {}).then(setD).catch((e) => toast.error(errMsg(e)));
+  const [ver, setVer] = useState(0);
+  const load = () => api.get("/crm", corr ? { corretor_id: corr } : {}).then((x) => { setD(x); setVer((v) => v + 1); }).catch((e) => toast.error(errMsg(e)));
+  const abrirLead = (lid: string) => { const ld = d?.leads.find((x: any) => x.id === lid); if (ld) setSel(ld); else toast.info("Lead fora do quadro atual"); };
   const loadEnc = () => api.get("/crm/encerrados", Object.fromEntries(Object.entries(fEnc).filter(([, v]) => v))).then(setEnc).catch(() => {});
   useEffect(() => { load(); }, [corr, aba]); // eslint-disable-line
   useEffect(() => { if (aba === "encerrados") loadEnc(); }, [aba, JSON.stringify(fEnc)]); // eslint-disable-line
   useEffect(() => {
+    if (!user) return;
     api.get("/crm/config").then((r: any) => setTipos(r.tipos_imovel || [])).catch(() => {});
     if (can("leads.gerenciar")) api.get("/leads-corretores").then(setCorretores).catch(() => {});
-  }, []); // eslint-disable-line
+  }, [user?.id]); // eslint-disable-line
   if (!d) return <Screen back title="Meu CRM"><Loading /></Screen>;
   const cfg = { ...d.config, tipos_imovel: tipos };
   const irCol = (i: number) => { setColIdx(i); sc.current?.scrollTo({ x: i * (colW + 12), animated: true }); };
@@ -67,6 +71,7 @@ export default function MeuCRM() {
       {equipe && aba === "kanban" && <Select label="Corretor" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testID="crm-filtro-corretor" />}
       {aba === "encerrados" ? <Encerrados d={enc} cfg={cfg} corretores={corretores} reload={loadEnc} filtro={fEnc} setFiltro={setFEnc} /> : (
         <>
+          <ResumoDia corr={corr} ver={ver} abrir={abrirLead} />
           <Chips>{cfg.colunas.map((col: any, i: number) => <Chip key={col.id} label={`${col.nome} (${d.leads.filter((l: any) => l.crm_etapa === col.id).length})`} active={colIdx === i} onPress={() => irCol(i)} testID={`crm-chip-${col.id}`} />)}</Chips>
           <ScrollView ref={sc} horizontal showsHorizontalScrollIndicator={false} snapToInterval={colW + 12} decelerationRate="fast" contentContainerStyle={{ gap: 12, paddingRight: 24 }}
             onMomentumScrollEnd={(e) => setColIdx(Math.round(e.nativeEvent.contentOffset.x / (colW + 12)))} testID="crm-kanban">

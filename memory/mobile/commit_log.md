@@ -289,3 +289,20 @@
 - **Files modified**: mobile/app/configuracoes.tsx, mobile/src/components/LogoEmpresa.tsx
 - **Web files referenced**: frontend/src/pages/Configuracoes.jsx, backend/routes_misc.py
 
+
+
+## Iteration 22 — Resumo do dia no Meu CRM
+- **Commit**: 67f2834e90a8de5e310136a6d4355bf185728da1 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-09
+- **Changes**:
+  - NEW src/components/crm/ResumoDia.tsx: card at top of the kanban (crm-resumo-dia) → GET /api/crm/resumo-dia (?corretor_id when filtered). Header "Resumo do dia" + "<weekday>, dd/mm · N item(ns) | tudo em dia" (crm-resumo-total) from backend `data` (Brasília date); 3 sections Atrasados (red, "nome · N dia(s) · corretor"), Follow-ups de hoje (amber, "HH:MM · nome · produto"), Visitas de hoje (green, "HH:MM · lead · local/produto"); times converted to Brasília (UTC−3) without relying on device tz; corretor name only when "Toda a equipe"
+  - Tap item → opens DetalheCRM for that lead (visits use lead_id); not on board → toast "Lead fora do quadro atual"
+  - Ocultar/Mostrar (crm-resumo-toggle) stored in AsyncStorage key `crm-resumo-<Brasília date>` (only that day)
+  - meu-crm.tsx: `ver` counter bumped on every /crm load → resumo refetches after situação change, contato, follow-up, visita, encerrar (all call reload) and pull-to-refresh
+  - Fix: /leads-corretores + /crm/config effect now waits for user (on direct load the corretor filter list was empty)
+  - Scope: CORRETOR/SDR restricted server-side to own leads; GERENTE/ADMIN see team + Corretor filter
+  - Verified 390px as admin with seeded leads: 3 items, 2 dia(s) atraso, 16:30/15:00 Brasília; hide persisted after reload; tap opens sheet; etapa → Em contato removed atrasado (3→2); registrar contato removed hoje (2→1); filter IRENE → only visita
+  - Cleanup: 3 test leads, 1 agenda visit, 3 notifications, 3 activities deleted; users 12 intact
+- **Files modified**: mobile/app/meu-crm.tsx, mobile/src/components/crm/ResumoDia.tsx
+- **Web files referenced**: frontend/src/pages/MeuCRM.jsx (ResumoDia), backend/routes_meucrm.py (/crm/resumo-dia)
+

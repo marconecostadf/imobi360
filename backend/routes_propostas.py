@@ -129,6 +129,8 @@ async def _sig_images(p):
 
 async def _docs(p):
     sig = await _sig_images(p)
+    from routes_comercial import _company
+    p = {**p, "_logo": (await _company()).get("_logo")}
     files = await asyncio.to_thread(gerar_documentos, p, sig)
     l = await db.loteamentos.find_one({"id": p["loteamento"]["id"]}, {"_id": 0, "arquivos": 1})
     tpls = [a for a in (l or {}).get("arquivos", []) if a["pasta"] == "Modelos de proposta" and a["filename"].lower().endswith(".docx")]

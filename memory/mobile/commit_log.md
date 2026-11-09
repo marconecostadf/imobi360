@@ -273,3 +273,19 @@
 - **Files modified**: mobile/app/{pessoas,meu-crm,equipe,leads}.tsx, mobile/app/pessoa/[id].tsx, mobile/app/loteamento/[id].tsx, mobile/app/imovel/[id].tsx, mobile/app/proposta/nova.tsx, mobile/app/(tabs)/mais.tsx, mobile/src/format.ts, mobile/src/components/DocsExigidos.tsx, mobile/src/components/crm/{Detalhe,Extras}.tsx
 - **Web files referenced**: frontend/src/pages/{MeuCRM,Pessoas,PessoaForm,Equipe,Leads,LoteamentoDetail,Imoveis,Propostas}.jsx, frontend/src/components/{DocsExigidos,Layout}.jsx, backend routes_meucrm.py / routes_people.py / routes_equipe
 
+
+
+## Iteration 21 — Logotipo da LUH (Configurações → Imobiliária)
+- **Commit**: 5b4ce6739b162d182a8ae1835614f90c014f6b14 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-09
+- **Changes**:
+  - NEW src/components/LogoEmpresa.tsx: dashed card "Logotipo da LUH" (company-logo-card) with the web copy, preview (company-logo-preview, expo-image via fileUrl) or "Nenhum logotipo enviado" (company-logo-vazio), "Enviar logotipo"/"Trocar logotipo" (company-logo-enviar), "Remover" (company-logo-remover)
+  - Picker: native Alert Galeria/Arquivo (ImagePicker quality 1 / DocumentPicker type png/jpeg/webp); web → DocumentPicker
+  - Client validation: mime (picker or extension) in png/jpeg/webp and size ≤ 3 MB (picker size, else measured via blob) → inline company-logo-erro + toast "Formato não aceito. Envie PNG, JPG ou WEBP de até 3 MB."
+  - POST /api/settings/company/logo (multipart `file`, via upload()) → toast "Logotipo enviado — já sai nos orçamentos e propostas impressos"; DELETE /api/settings/company/logo → "Logotipo removido"; reload /settings/company
+  - configuracoes.tsx Empresa: section shown only for user.role === "ADMIN"; old minimal logo button removed
+  - Verified 390px (web preview): GIF and 3.2 MB file → error; 791 B PNG → preview + "Trocar logotipo"; Remover → empty state
+  - Cleanup: logo_id null; test file records soft-deleted (is_deleted); logotipo audit entries removed; 6 price tables untouched
+- **Files modified**: mobile/app/configuracoes.tsx, mobile/src/components/LogoEmpresa.tsx
+- **Web files referenced**: frontend/src/pages/Configuracoes.jsx, backend/routes_misc.py
+

@@ -1,3 +1,4 @@
+import io
 from datetime import timedelta
 from typing import Optional
 
@@ -182,9 +183,32 @@ async def put_setting(key: str, body: dict, user=Depends(require("config.gerenci
 
 @router.post("/settings/company/logo")
 async def logo(file: UploadFile = File(...), user=Depends(require("config.gerenciar"))):
-    rec = await store_file(await file.read(), file.filename, file.content_type, "empresa", user["id"], {"public": True})
+    data = await file.read()
+    if len(data) > 3 * 1024 * 1024:
+        raise HTTPException(400, "Logotipo muito grande (máximo 3 MB)")
+    try:
+        from PIL import Image as PILImage
+        im = PILImage.open(io.BytesIO(data))
+        im.load()
+        if im.mode not in ("RGB", "RGBA"):
+            im = im.convert("RGBA")
+        im.thumbnail((1200, 1200))
+        buf = io.BytesIO()
+        im.save(buf, "PNG")
+        data = buf.getvalue()
+    except Exception:
+        raise HTTPException(400, "Envie uma imagem PNG, JPG ou WEBP")
+    rec = await store_file(data, "logotipo.png", "image/png", "empresa", user["id"], {"public": True})
     await db.settings.update_one({"id": "company"}, {"$set": {"logo_id": rec["id"]}}, upsert=True)
+    await audit(user, "config.logotipo", "settings", "company", {"logo_id": rec["id"]})
     return {"logo_id": rec["id"]}
+
+
+@router.delete("/settings/company/logo")
+async def remover_logo(user=Depends(require("config.gerenciar"))):
+    await db.settings.update_one({"id": "company"}, {"$set": {"logo_id": None}}, upsert=True)
+    await audit(user, "config.logotipo_removido", "settings", "company")
+    return {"ok": True}
 
 
 @router.post("/settings/modelo-intermediacao")

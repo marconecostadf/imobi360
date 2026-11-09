@@ -302,6 +302,11 @@ def _pdf(title, subtitle, blocks, p, sig_images):
     cell = ParagraphStyle("c", parent=ss["Normal"], fontSize=7.8, leading=9.5)
     body = ParagraphStyle("b", parent=ss["Normal"], fontSize=8.5, leading=11)
     el = [Paragraph(title, h), Paragraph(subtitle, sub), Spacer(1, 6)]
+    if p.get("_logo"):
+        try:
+            el.insert(0, Image(io.BytesIO(p["_logo"]), width=120, height=44, kind="proportional"))
+        except Exception:
+            pass
     for b in blocks:
         if b[0] == "sec":
             el.append(Paragraph(b[1], sec))

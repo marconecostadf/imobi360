@@ -162,3 +162,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - 8: Clientes e Proprietários unified (/pessoas, filter, abas, papel on/off, CPF existente dialog, vínculos)
 - 9: Meu CRM kanban (/meu-crm; routes_meucrm.py): etapas, follow-ups auto, visitas w/ lembretes+avisos imobiliária, encerrados+reativar, perfil de atendimento, plantão follow-ups
 - 10: scripts/setup_equipe_real.py — test users removed, 11 real corretores (incomplete, no access yet)
+
+## 2026-11 Logotipo no PDF — DONE (web)
+- Configurações → Imobiliária → "Logotipo da LUH": enviar/trocar/remover (PNG/JPG/WEBP ≤3MB, normalized to PNG); DELETE /api/settings/company/logo
+- Logo printed on orçamento PDF (Imprimir/preview, saved, public link) and generated proposal docs (pré-contrato, registro de assinaturas)

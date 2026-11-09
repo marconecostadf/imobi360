@@ -22,15 +22,24 @@ function Empresa() {
   const [c, setC, save, load] = useSetting("company");
   if (!c) return null;
   const s = (k) => (val) => setC({ ...c, [k]: val });
-  const logo = async (f) => { const fd = new FormData(); fd.append("file", f); await api.post("/settings/company/logo", fd); load(); };
+  const logo = async (f) => {
+    const fd = new FormData(); fd.append("file", f);
+    try { await api.post("/settings/company/logo", fd); toast.success("Logotipo enviado — já sai nos orçamentos e propostas impressos"); load(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  const remover = async () => { try { await api.delete("/settings/company/logo"); toast.success("Logotipo removido"); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <Card className="grid gap-4 sm:grid-cols-2">
       {[["razao_social", "Razão social"], ["nome_fantasia", "Nome fantasia"], ["cnpj", "CNPJ"], ["creci", "CRECI jurídico"], ["email", "E-mail"], ["telefone", "Telefone"], ["endereco", "Endereço"], ["foro", "Foro"]].map(([k, l]) => (
         <TextField key={k} label={l} value={c[k]} onChange={s(k)} testid={`company-${k}-input`} />
       ))}
-      <div className="flex items-center gap-4">
-        {c.logo_id && <img src={fileUrl(c.logo_id)} alt="logo" className="h-14 rounded border bg-white p-1" />}
-        <label className="cursor-pointer text-sm font-semibold text-primary hover:underline">Enviar logotipo<input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files[0] && logo(e.target.files[0])} /></label>
+      <div className="rounded-xl border border-dashed p-4 sm:col-span-2" data-testid="company-logo-card">
+        <p className="font-semibold">Logotipo da LUH</p>
+        <p className="mb-3 text-xs text-muted-foreground">Sai no topo dos orçamentos impressos (Imprimir/PDF e link do cliente) e dos documentos gerados da proposta (pré-contrato e registro de assinaturas). PNG, JPG ou WEBP, até 3 MB; fundo transparente fica melhor.</p>
+        <div className="flex flex-wrap items-center gap-4">
+          {c.logo_id ? <img src={fileUrl(c.logo_id)} alt="Logotipo LUH" className="h-16 max-w-[220px] rounded border bg-white object-contain p-1" data-testid="company-logo-preview" /> : <span className="text-sm text-muted-foreground" data-testid="company-logo-vazio">Nenhum logotipo enviado</span>}
+          <label className="cursor-pointer rounded-full border px-4 py-1.5 text-sm font-semibold text-primary hover:bg-primary/5" data-testid="company-logo-enviar">{c.logo_id ? "Trocar logotipo" : "Enviar logotipo"}<input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files[0] && logo(e.target.files[0])} data-testid="company-logo-input" /></label>
+          {c.logo_id && <Button variant="ghost" size="sm" onClick={remover} data-testid="company-logo-remover">Remover</Button>}
+        </div>
       </div>
       <div className="sm:col-span-2"><Button onClick={() => save()} data-testid="company-save-btn">Salvar</Button></div>
     </Card>

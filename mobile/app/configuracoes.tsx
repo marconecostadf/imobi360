@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Image } from "expo-image";
 import { Check } from "lucide-react-native";
-import { api, errMsg, fileUrl, upload } from "@/src/api";
+import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
-import { pickFile } from "@/src/pick";
 import { C } from "@/src/theme";
 import { Btn, Card, Chip, Chips, H, Input, Loading, P, Screen, Select, Toggle, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { Estrutura, LeadsCfg, Mensagens } from "@/src/components/ConfigExtra";
+import { LogoEmpresa } from "@/src/components/LogoEmpresa";
 
 function useSetting(key: string): [any, (v: any) => void, (b?: any) => Promise<void>, () => void] {
   const [v, setV] = useState<any>(null);
@@ -19,18 +18,15 @@ function useSetting(key: string): [any, (v: any) => void, (b?: any) => Promise<v
 }
 
 function Empresa() {
+  const { user } = useAuth();
   const [c, setC, save, load] = useSetting("company");
   if (!c) return <Loading />;
-  const logo = async () => { try { const f = await pickFile({ pdf: false }); if (!f) return; await upload("/settings/company/logo", f); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <Card>
       {[["razao_social", "Razão social"], ["nome_fantasia", "Nome fantasia"], ["cnpj", "CNPJ"], ["creci", "CRECI jurídico"], ["email", "E-mail"], ["telefone", "Telefone"], ["endereco", "Endereço"], ["foro", "Foro"]].map(([k, l]) => (
         <Input key={k} label={l} value={c[k]} onChange={(val) => setC({ ...c, [k]: val })} testID={`company-${k}-input`} />
       ))}
-      <View style={s.row}>
-        {c.logo_id && <Image source={{ uri: fileUrl(c.logo_id) }} style={st.logo} contentFit="contain" />}
-        <Btn small variant="ghost" label="Enviar logotipo" onPress={logo} testID="company-logo-btn" />
-      </View>
+      {user?.role === "ADMIN" && <LogoEmpresa logoId={c.logo_id} onChange={load} />}
       <Btn label="Salvar" onPress={() => save()} testID="company-save-btn" />
     </Card>
   );
@@ -136,7 +132,6 @@ export default function Configuracoes() {
 }
 
 const st = StyleSheet.create({
-  logo: { width: 80, height: 48, borderRadius: 6, borderWidth: 1, borderColor: C.border, backgroundColor: "#FFFFFF" },
   perm: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, borderBottomWidth: 1, borderBottomColor: C.divider },
   box: { width: 24, height: 24, borderRadius: 6, borderWidth: 1.5, borderColor: C.borderStrong, alignItems: "center", justifyContent: "center" },
   boxOn: { backgroundColor: C.brandPrimary, borderColor: C.brandPrimary },

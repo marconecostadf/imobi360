@@ -143,6 +143,24 @@ export function errMsg(e: any) {
 export const fileUrl = (id?: string | null) => (id ? `${BASE}/api/files/${id}?auth=${token}` : undefined);
 export const authUrl = (path: string) => `${BASE}/api${path}${path.includes("?") ? "&" : "?"}auth=${token}`;
 
+/** POST que devolve um PDF sem salvar nada (ex.: "Imprimir" do novo orçamento): no navegador abre em nova aba; no celular abre a folha do sistema (imprimir, WhatsApp, salvar). */
+export async function postPdf(path: string, body: any, filename: string) {
+  const doFetch: any = Platform.OS === "web" ? fetch : expoFetch;
+  const r = await doFetch(`${BASE}/api${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  if (!r.ok) {
+    let msg = "Não foi possível gerar o PDF";
+    try { const j = await r.json(); if (typeof j?.detail === "string") msg = j.detail; } catch { /* corpo não é JSON */ }
+    throw new Error(msg);
+  }
+  if (Platform.OS === "web") { window.open(URL.createObjectURL(await r.blob()), "_blank"); return; }
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...Array.from(bytes.subarray(i, i + 0x8000)));
+  const dest = `${FileSystem.cacheDirectory}${filename.replace(/[^\w.-]+/g, "_")}`;
+  await FileSystem.writeAsStringAsync(dest, btoa(bin), { encoding: FileSystem.EncodingType.Base64 });
+  await Sharing.shareAsync(dest, { mimeType: "application/pdf", dialogTitle: filename, UTI: "com.adobe.pdf" });
+}
+
 /** Abre um PDF/arquivo autenticado no navegador do aparelho. */
 export async function openFile(path: string) {
   const url = authUrl(path);

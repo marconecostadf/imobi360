@@ -81,6 +81,7 @@ export function mapLink(link?: string | null): string | null {
   if (m(/^\/imoveis\/(.+)$/)) return `/imovel/${m(/^\/imoveis\/(.+)$/)}`;
   if (m(/^\/clientes\/(.+)$/)) return `/pessoa/${m(/^\/clientes\/(.+)$/)}?tipo=cliente`;
   if (m(/^\/proprietarios\/(.+)$/)) return `/pessoa/${m(/^\/proprietarios\/(.+)$/)}?tipo=proprietario`;
+  if (m(/^\/pessoas\/(.+)$/)) return `/pessoa/${m(/^\/pessoas\/(.+)$/)}${q}`;
   if (path === "/espelho") return `/espelho${q}`;
   if (path === "/" || path === "") return "/";
   if (path === "/clientes") return "/pessoas?tipo=cliente";

@@ -76,7 +76,7 @@ function MeusLeads({ tick }: { tick: number }) {
   );
 }
 
-const EMPTY_LEAD = { nome: "", email: "", telefone: "", produto_id: "", imovel_id: "", origem: "" };
+const EMPTY_LEAD = { nome: "", email: "", telefone: "", produto_id: "", imovel_id: "", origem: "", tipo_imovel: "" };
 function NovoLead({ open, onClose, produtos }: { open: boolean; onClose: (ok: boolean) => void; produtos: any[] }) {
   const [f, setF] = useState<any>(EMPTY_LEAD);
   const [imoveis, setImoveis] = useState<any[]>([]);
@@ -96,6 +96,7 @@ function NovoLead({ open, onClose, produtos }: { open: boolean; onClose: (ok: bo
       <Select label="Produto de interesse" value={f.produto_id} onChange={(v) => setF((x: any) => ({ ...x, produto_id: v, imovel_id: "" }))}
         options={produtos.map((p) => ({ value: p.id, label: p.id === "imoveis" ? "Imóvel" : p.nome }))} testID="lead-produto-select" />
       <Select label="Origem" value={f.origem} onChange={sv("origem")} options={ORIGENS} testID="lead-origem-select" />
+      <Select label="Tipo de imóvel de interesse" value={f.tipo_imovel || ""} onChange={sv("tipo_imovel")} options={["Loteamento", "Apartamento", "Casa", "Usados", "Chácara", "Fazenda"]} placeholder="Não informado" testID="lead-tipo-imovel-select" />
       {f.produto_id === "imoveis" && <Select label="Imóvel da carteira" placeholder="Genérico (sem imóvel definido)" value={f.imovel_id} onChange={sv("imovel_id")}
         options={imoveis.map((i) => ({ value: i.id, label: `${i.codigo || ""} ${i.titulo || i.tipo || ""}`.trim() }))} testID="lead-imovel-select" />}
       <P muted>A data de entrada é registrada automaticamente.</P>

@@ -280,10 +280,15 @@ def _qtd(r, m):
     return m.get("qtd") or r.get("qtd_padrao") or 1
 
 
-async def _avancar(r):
+async def _avancar(r, lead=None):
     """Escolhe o corretor da vez e atualiza ponteiros da roleta (in-place)."""
     ms = r["membros"]
-    if not any(not m.get("ausente") for m in ms):
+    apto = {m["user_id"]: True for m in ms}
+    if lead:
+        from routes_meucrm import perfil_ok
+        us = {u["id"]: u async for u in db.users.find({"id": {"$in": [m["user_id"] for m in ms]}}, {"_id": 0, "id": 1, "produto": 1, "perfil_atendimento": 1})}
+        apto = {m["user_id"]: bool(us.get(m["user_id"])) and _atende(us[m["user_id"]], lead["produto"]["id"]) and perfil_ok(us[m["user_id"]], lead.get("tipo_imovel")) for m in ms}
+    if not any(not m.get("ausente") and apto[m["user_id"]] for m in ms):
         return None
     for _ in range(len(ms) * 2 + 2):
         if r["pos"] >= len(ms):
@@ -295,7 +300,7 @@ async def _avancar(r):
                 r["pendente"] = None
                 r.setdefault("historico", []).append({"data": iso(), "usuario": "Sistema", "descricao": "Nova regra de distribuição em vigor (nova volta)"})
         m = ms[r["pos"]]
-        if m.get("ausente") or r["na_vez"] >= _qtd(r, m):
+        if m.get("ausente") or not apto[m["user_id"]] or r["na_vez"] >= _qtd(r, m):
             r["pos"] += 1
             r["na_vez"] = 0
             continue
@@ -318,7 +323,7 @@ async def _avisar_gestores(r, titulo, msg, corretor_id=None):
 
 
 async def ofertar(lead, r):
-    m = await _avancar(r)
+    m = await _avancar(r, lead)
     await _salvar_ponteiros(r)
     if not m:
         await db.leads.update_one({"id": lead["id"]}, {"$set": {"roleta_fila": True, "oferta": None}})

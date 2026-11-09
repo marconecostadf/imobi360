@@ -33,6 +33,7 @@ import PublicOrc from "@/pages/PublicOrc";
 import Roleta from "@/pages/Roleta";
 import Escala from "@/pages/Escala";
 import Solicitacoes from "@/pages/Solicitacoes";
+import MeuCRM from "@/pages/MeuCRM";
 import { CompletarCadastro, EmAnalise } from "@/pages/CompletarCadastro";
 
 function Private({ children, perm }) {
@@ -71,10 +72,13 @@ export default function App() {
           <Route path="/orcamentos" element={P(<Orcamentos />, "orcamento.criar")} />
           <Route path="/orcamentos/:id" element={P(<Orcamentos />, "orcamento.criar")} />
           <Route path="/reservas" element={P(<Reservas />, "reserva.criar")} />
-          <Route path="/clientes" element={P(<Pessoas tipo="cliente" />, "pessoas.ver")} />
-          <Route path="/proprietarios" element={P(<Pessoas tipo="proprietario" />, "pessoas.ver")} />
+          <Route path="/clientes" element={<Navigate to="/pessoas?papel=cliente" replace />} />
+          <Route path="/proprietarios" element={<Navigate to="/pessoas?papel=proprietario" replace />} />
+          <Route path="/pessoas" element={P(<Pessoas />, "pessoas.ver")} />
+          <Route path="/pessoas/:id" element={P(<PessoaForm />, "pessoas.ver")} />
           <Route path="/clientes/:id" element={P(<PessoaForm tipo="cliente" />, "pessoas.ver")} />
           <Route path="/proprietarios/:id" element={P(<PessoaForm tipo="proprietario" />, "pessoas.ver")} />
+          <Route path="/meu-crm" element={P(<MeuCRM />)} />
           <Route path="/loteamentos" element={P(<Loteamentos />, "loteamentos.ver")} />
           <Route path="/loteamentos/:id" element={P(<LoteamentoDetail />, "loteamentos.ver")} />
           <Route path="/tabelas" element={P(<Tabelas />, "tabelas.gerenciar")} />

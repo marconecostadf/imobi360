@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { FileDown, Send, MessageCircle, CheckCircle2, Circle, XCircle, AlertTriangle, Copy } from "lucide-react";
@@ -38,12 +38,19 @@ function Nova() {
   }, [orc]); // eslint-disable-line
   const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: {}, plano_id: val?.plano_id, observacoes: f.observacoes });
   const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
+  const [validando, setValidando] = useState(false);
+  const [valErro, setValErro] = useState("");
+  const vSeq = useRef(0);
   useEffect(() => {
-    let alive = true;
-    setVal(null);
-    if (!ready) return;
-    api.post("/propostas/validar", body()).then((r) => alive && setVal(r.data)).catch((e) => alive && toast.error(errMsg(e)));
-    return () => { alive = false; };
+    if (!ready) { setVal(null); return; }
+    const seq = ++vSeq.current;
+    const t = setTimeout(() => {
+      setValidando(true);
+      api.post("/propostas/validar", body()).then((r) => { if (seq === vSeq.current) { setVal(r.data); setValErro(""); } })
+        .catch((e) => seq === vSeq.current && setValErro(`Não foi possível recalcular: ${errMsg(e)}. Valores anteriores mantidos.`))
+        .finally(() => seq === vSeq.current && setValidando(false));
+    }, 300);
+    return () => clearTimeout(t);
   }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id]); // eslint-disable-line
   const emitir = async () => {
     setBusy(true);
@@ -77,8 +84,10 @@ function Nova() {
         </>}
         <Field label="Observações" className="md:col-span-3"><Textarea value={f.observacoes} onChange={(e) => setF({ ...f, observacoes: e.target.value })} data-testid="prop-obs-input" /></Field>
       </Card>
+      {validando && <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground" data-testid="prop-calculando"><span className="h-2 w-2 animate-pulse rounded-full bg-primary" />calculando…</p>}
+      {valErro && <p className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="prop-erro-rede">{valErro}</p>}
       {val && (
-        <div className="space-y-4">
+        <div className={`space-y-4 transition-opacity ${validando ? "opacity-70" : ""}`}>
           {(val.erros.length > 0 || val.faltantes.length > 0) ? (
             <div className="space-y-1 rounded-lg bg-red-50 p-4 text-sm text-red-800" data-testid="prop-validacao-erros">
               {val.erros.map((e) => <p key={e} className="flex gap-2"><XCircle className="h-4 w-4" />{e}</p>)}

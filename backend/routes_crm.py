@@ -419,11 +419,13 @@ async def pub_info(tok: str):
 @router.get("/public/orc/{tok}/pdf")
 async def pub_pdf(tok: str):
     import asyncio
-    from routes_comercial import _orc_pdf
+    from routes_comercial import _orc_pdf, _company, sem_divisao
     _, o = await _link(tok)
     if o["validade"] < iso():
         raise HTTPException(410, "Orçamento vencido – fale com seu corretor")
-    company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    for c in o["cenarios"]:
+        sem_divisao(c.get("resultado"), {"permissions": []})
+    company = await _company()
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="orcamento_{o["numero"]}.pdf"'})
 

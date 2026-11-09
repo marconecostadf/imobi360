@@ -10,3 +10,4 @@
 - Leads: maioria entra por digitação manual (não vêm de anúncios integrados).
 - Leads: SDR cadastra, transcrevendo conversas do WhatsApp.
 - Roletas: uma por loteamento no início.
+- Equipe real: 11 corretores (Dionelia, Irene, Pollyanna, Jacy, Paula, Priscila, Evandro, Klesia, Jones, Naiara, Iury).

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Activity, CalendarClock, CalendarRange, CalendarDays, ChevronRight, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users } from "lucide-react-native";
+import { Activity, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users } from "lucide-react-native";
 import { useAuth } from "@/src/auth";
 import { PushItem } from "@/src/components/PushItem";
 import { C, F } from "@/src/theme";
@@ -14,8 +14,8 @@ const NAV = [
   { to: "/solicitacoes", label: "Solicitações", icon: Send, perm: ["solicitacoes.atender", "orcamento.solicitar"] },
   { to: "/reservas", label: "Reservas", icon: CalendarClock, perm: "reserva.criar" },
   { to: "/imoveis", label: "Imóveis de terceiros", icon: Home, perm: "imoveis.ver" },
-  { to: "/pessoas?tipo=cliente", label: "Clientes", icon: Users, perm: "pessoas.ver", id: "clientes" },
-  { to: "/pessoas?tipo=proprietario", label: "Proprietários", icon: UserRound, perm: "pessoas.ver", id: "proprietarios" },
+  { to: "/pessoas", label: "Clientes e Proprietários", icon: Users, perm: "pessoas.ver", id: "pessoas" },
+  { to: "/meu-crm", label: "Meu CRM", icon: Columns3, perm: ["leads.gerenciar", "leads.ver"], id: "meu-crm" },
   { to: "/loteamentos", label: "Loteamentos", icon: MapPinned, perm: "loteamentos.ver" },
   { to: "/atividades", label: "Atividades", icon: Activity, perm: "notificacoes.ver" },
   { to: "/equipe", label: "Minha equipe", icon: KeyRound, perm: ["usuarios.resetar_senha", "equipe.editar"] },

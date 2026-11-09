@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Archive, Settings2 } from "lucide-react-native";
+import { api, errMsg } from "@/src/api";
+import { useAuth } from "@/src/auth";
+import { fmtDateTime, maskPhone } from "@/src/format";
+import { C, F } from "@/src/theme";
+import { Btn, Chip, Chips, Loading, Screen, Select, s } from "@/src/ui";
+import { LeadTimer } from "@/src/components/LeadTimer";
+import { DetalheCRM } from "@/src/components/crm/Detalhe";
+import { ConfigCRM, Encerrados } from "@/src/components/crm/Extras";
+import { toast } from "@/src/toast";
+
+const COR: any = { verde: "#10B981", amarelo: "#FBBF24", vermelho: "#EF4444" };
+const COR_TXT: any = { verde: "No prazo", amarelo: "Vence hoje", vermelho: "Atrasado" };
+
+function CardLead({ ld, onOpen }: { ld: any; onOpen: (x: any) => void }) {
+  return (
+    <Pressable onPress={() => onOpen(ld)} style={({ pressed }) => [st.card, pressed && { opacity: 0.85 }]} testID={`crm-card-${ld.id}`}>
+      <View style={st.top}>
+        <Text style={st.nome} numberOfLines={2}>{ld.nome}</Text>
+        {!!ld.followup_cor && <View style={[st.dot, { backgroundColor: COR[ld.followup_cor] }]} accessibilityLabel={COR_TXT[ld.followup_cor]} testID={`crm-fu-cor-${ld.id}`} />}
+      </View>
+      <Text style={st.small}>{maskPhone(ld.telefone)}</Text>
+      <Text style={st.txt}>{ld.produto?.nome}{ld.tipo_imovel ? ` · ${ld.tipo_imovel}` : ""}</Text>
+      <Text style={st.small}>Último contato: {ld.ultimo_contato ? fmtDateTime(ld.ultimo_contato) : "—"}</Text>
+      <Text style={st.small}>Próximo follow-up: {ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}</Text>
+      {!!ld.corretor_nome && <Text style={st.small}>{ld.corretor_nome}</Text>}
+      {ld.timer_restante_s != null && <LeadTimer l={ld} testID={`crm-timer-${ld.id}`} />}
+    </Pressable>
+  );
+}
+
+export default function MeuCRM() {
+  const { can, user } = useAuth();
+  const { width } = useWindowDimensions();
+  const colW = Math.min(width - 56, 340);
+  const [d, setD] = useState<any>(null);
+  const [aba, setAba] = useState<"kanban" | "encerrados">("kanban");
+  const [sel, setSel] = useState<any>(null);
+  const [corr, setCorr] = useState("");
+  const [corretores, setCorretores] = useState<any[]>([]);
+  const [tipos, setTipos] = useState<any[]>([]);
+  const [cfgOpen, setCfgOpen] = useState(false);
+  const [enc, setEnc] = useState<any>({ leads: [], painel: [] });
+  const [fEnc, setFEnc] = useState<any>({ motivo: "", corretor_id: "" });
+  const [colIdx, setColIdx] = useState(0);
+  const sc = useRef<any>(null);
+  const equipe = can("leads.gerenciar") && user?.role !== "SDR";
+  const load = () => api.get("/crm", corr ? { corretor_id: corr } : {}).then(setD).catch((e) => toast.error(errMsg(e)));
+  const loadEnc = () => api.get("/crm/encerrados", Object.fromEntries(Object.entries(fEnc).filter(([, v]) => v))).then(setEnc).catch(() => {});
+  useEffect(() => { load(); }, [corr, aba]); // eslint-disable-line
+  useEffect(() => { if (aba === "encerrados") loadEnc(); }, [aba, JSON.stringify(fEnc)]); // eslint-disable-line
+  useEffect(() => {
+    api.get("/crm/config").then((r: any) => setTipos(r.tipos_imovel || [])).catch(() => {});
+    if (can("leads.gerenciar")) api.get("/leads-corretores").then(setCorretores).catch(() => {});
+  }, []); // eslint-disable-line
+  if (!d) return <Screen back title="Meu CRM"><Loading /></Screen>;
+  const cfg = { ...d.config, tipos_imovel: tipos };
+  const irCol = (i: number) => { setColIdx(i); sc.current?.scrollTo({ x: i * (colW + 12), animated: true }); };
+  return (
+    <Screen back title="Meu CRM" sub="Deslize entre as situações; toque no lead para mudar a situação. Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado." onRefresh={aba === "kanban" ? load : loadEnc} testID="meu-crm-page">
+      <View style={[s.row, { flexWrap: "wrap" }]}>
+        {can("leads.gerenciar") && <Btn small variant={aba === "encerrados" ? "primary" : "outline"} label="Encerrados" icon={<Archive size={16} color={aba === "encerrados" ? C.onBrandPrimary : C.onSurface} />} onPress={() => setAba(aba === "encerrados" ? "kanban" : "encerrados")} testID="crm-aba-encerrados" />}
+        {can("config.gerenciar") && <Btn small variant="outline" label="Configurar" icon={<Settings2 size={16} color={C.onSurface} />} onPress={() => setCfgOpen(true)} testID="crm-config-btn" />}
+      </View>
+      {equipe && aba === "kanban" && <Select label="Corretor" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testID="crm-filtro-corretor" />}
+      {aba === "encerrados" ? <Encerrados d={enc} cfg={cfg} corretores={corretores} reload={loadEnc} filtro={fEnc} setFiltro={setFEnc} /> : (
+        <>
+          <Chips>{cfg.colunas.map((col: any, i: number) => <Chip key={col.id} label={`${col.nome} (${d.leads.filter((l: any) => l.crm_etapa === col.id).length})`} active={colIdx === i} onPress={() => irCol(i)} testID={`crm-chip-${col.id}`} />)}</Chips>
+          <ScrollView ref={sc} horizontal showsHorizontalScrollIndicator={false} snapToInterval={colW + 12} decelerationRate="fast" contentContainerStyle={{ gap: 12, paddingRight: 24 }}
+            onMomentumScrollEnd={(e) => setColIdx(Math.round(e.nativeEvent.contentOffset.x / (colW + 12)))} testID="crm-kanban">
+            {cfg.colunas.map((col: any) => {
+              const items = d.leads.filter((l: any) => l.crm_etapa === col.id);
+              return (
+                <View key={col.id} style={[st.col, { width: colW }]} testID={`crm-coluna-${col.id}`}>
+                  <Text style={st.colTit}>{col.nome} ({items.length})</Text>
+                  {items.length === 0 ? <Text style={st.small}>Nenhum lead nesta situação.</Text> : items.map((ld: any) => <CardLead key={ld.id} ld={ld} onOpen={setSel} />)}
+                </View>
+              );
+            })}
+          </ScrollView>
+        </>
+      )}
+      {!!sel && <DetalheCRM ld={sel} cfg={cfg} onClose={() => { setSel(null); load(); }} reload={load} />}
+      {cfgOpen && <ConfigCRM cfg={cfg} onClose={(ok) => { setCfgOpen(false); if (ok) load(); }} />}
+    </Screen>
+  );
+}
+
+const st = StyleSheet.create({
+  col: { backgroundColor: C.surfaceTertiary, borderRadius: 18, padding: 10, gap: 8, alignSelf: "flex-start" },
+  colTit: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 0.5, textTransform: "uppercase", color: C.muted, paddingHorizontal: 4 },
+  card: { backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, padding: 12, gap: 2 },
+  top: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  nome: { flex: 1, fontFamily: F.bodyBold, fontSize: 14, color: C.onSurface },
+  dot: { width: 12, height: 12, borderRadius: 6, marginTop: 3 },
+  txt: { fontFamily: F.body, fontSize: 13, color: C.onSurface },
+  small: { fontFamily: F.body, fontSize: 11.5, color: C.muted },
+});

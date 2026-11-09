@@ -34,6 +34,35 @@ function NovoUsuario({ open, onClose, users, onCreated }) {
   );
 }
 
+const PERFIS = ["Todos", "Loteamento", "Apartamento", "Casa", "Usados", "Chácara", "Fazenda"];
+
+function AcessoPerfil({ u, onDone }) {
+  const [perfil, setPerfil] = useState(u.perfil_atendimento || ["Todos"]);
+  const [c, setC] = useState({ email: (u.email || "").endsWith("@sem-email.local") ? "" : u.email || "", phone: u.phone || "" });
+  const tog = (t) => setPerfil((p) => (t === "Todos" ? ["Todos"] : p.includes(t) ? p.filter((x) => x !== t) : [...p.filter((x) => x !== "Todos"), t]));
+  return (
+    <div className="space-y-4">
+      <div>
+        <p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Perfil de atendimento (tipos de imóvel)</p>
+        <div className="flex flex-wrap gap-2" data-testid="equipe-perfil-atendimento">
+          {PERFIS.map((t) => <button key={t} type="button" onClick={() => tog(t)} className={`rounded-full border px-3 py-1 text-xs ${perfil.includes(t) ? "border-primary bg-primary/10 font-semibold text-primary" : ""}`} data-testid={`perfil-${t}`}>{t}</button>)}
+        </div>
+        <Button size="sm" className="mt-2" onClick={async () => { try { await api.put(`/equipe/${u.id}/perfil-atendimento`, { perfil }); toast.success("Perfil de atendimento salvo"); onDone(); } catch (e) { toast.error(errMsg(e)); } }} data-testid="equipe-perfil-salvar">Salvar perfil</Button>
+      </div>
+      {(u.acesso_pendente || !u.email) && (
+        <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
+          <p className="text-sm font-semibold">Gerar acesso (exige e-mail e WhatsApp)</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <TextField label="E-mail" value={c.email} onChange={(v) => setC({ ...c, email: v })} testid="equipe-acesso-email" />
+            <TextField label="WhatsApp" value={maskPhone(c.phone)} onChange={(v) => setC({ ...c, phone: v })} testid="equipe-acesso-phone" />
+          </div>
+          <Button size="sm" disabled={!c.email || c.phone.replace(/\D/g, "").length < 10} onClick={async () => { try { const { data } = await api.post(`/equipe/${u.id}/gerar-acesso`, c); onDone(data); } catch (e) { toast.error(errMsg(e)); } }} data-testid="equipe-gerar-acesso">Gerar acesso</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Equipe() {
   const { user, meta, can } = useAuth();
   const produtos = useProdutos();
@@ -41,6 +70,7 @@ export default function Equipe() {
   const [res, setRes] = useState(null);
   const [edit, setEdit] = useState(null);
   const [novo, setNovo] = useState(false);
+  const [ap, setAp] = useState(null);
   const load = () => api.get("/users").then((r) => setUsers(r.data.filter((u) => u.id !== user.id && u.role !== "ADMIN" && !u.pending && !u.recusado)));
   useEffect(() => { load(); }, [user.id]); // eslint-disable-line
   const reset = async (u) => {
@@ -57,17 +87,26 @@ export default function Equipe() {
         {users.map((u) => (
           <div key={u.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-testid={`equipe-row-${u.email}`}>
             <div>
-              <p className="font-medium">{u.name} {u.cadastro_completo === false || !u.endereco ? <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">cadastro incompleto</span> : null}</p>
-              <p className="text-xs text-muted-foreground">{meta?.role_label?.[u.role]} · {u.email} · {maskPhone(u.phone)}{u.creci ? ` · CRECI ${u.creci}` : ""} · <ProdutoResumo produto={u.produto} produtos={produtos} /></p>
+              <p className="font-medium">{u.name} {u.cadastro_completo === false || !u.endereco ? <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800" data-testid={`equipe-incompleto-${u.id}`}>Cadastro incompleto</span> : null}
+                {u.produto?.modo === "focado" && !(u.produto.itens || []).length ? <span className="ml-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800" data-testid={`equipe-sem-produtos-${u.id}`}>Focado sem produtos — não recebe leads</span> : null}
+                {u.acesso_pendente ? <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold">sem acesso</span> : null}</p>
+              <p className="text-xs text-muted-foreground">{meta?.role_label?.[u.role]} · {u.acesso_pendente ? "sem e-mail" : u.email} · {maskPhone(u.phone)}{u.creci ? ` · CRECI ${u.creci}` : ""} · <ProdutoResumo produto={u.produto} produtos={produtos} /> · Perfil: {(u.perfil_atendimento || ["Todos"]).join(", ")}</p>
             </div>
             <div className="flex gap-2">
-              {can("equipe.editar") && <Button size="sm" variant="outline" onClick={() => setEdit(u)} data-testid={`equipe-edit-${u.email}`}><Pencil className="mr-1 h-4 w-4" />Editar cadastro</Button>}
+              {can("equipe.editar") && <Button size="sm" variant="outline" onClick={() => setEdit(u)} data-testid={`equipe-edit-${u.email || u.id}`}><Pencil className="mr-1 h-4 w-4" />{u.cadastro_completo === false || !u.endereco ? "Completar cadastro" : "Editar cadastro"}</Button>}
+              {can("equipe.editar") && <Button size="sm" variant="outline" onClick={() => setAp(u)} data-testid={`equipe-perfil-${u.id}`}>Perfil/acesso</Button>}
               {can("usuarios.resetar_senha") && <Button size="sm" variant="outline" onClick={() => reset(u)} disabled={!u.active} data-testid={`equipe-reset-${u.email}`}><KeyRound className="mr-1 h-4 w-4" />Resetar senha</Button>}
             </div>
           </div>
         ))}
         {!users.length && <p className="p-6 text-sm text-muted-foreground">Nenhum usuário na sua equipe.</p>}
       </Card>
+      <Dialog open={!!ap} onOpenChange={() => setAp(null)}>
+        <DialogContent className="max-w-xl" data-testid="equipe-perfil-dialog">
+          <DialogHeader><DialogTitle>Perfil de atendimento e acesso — {ap?.name}</DialogTitle></DialogHeader>
+          {ap && <AcessoPerfil u={ap} onDone={(d) => { setAp(null); load(); if (d?.temp_password) setRes(d); }} />}
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!edit} onOpenChange={() => setEdit(null)}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" data-testid="equipe-edit-dialog">
           <DialogHeader><DialogTitle>Cadastro de {edit?.name}</DialogTitle></DialogHeader>

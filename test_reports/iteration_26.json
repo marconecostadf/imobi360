@@ -1,0 +1,46 @@
+{
+  "summary": "Tested items 7-9 (backend + UI). New pytest file: 12/12 passed. Regression (test_motor_v2 + test_iter22-25): 60/60 passed. Checks: checklist per product (Botânico Solteiro has no estado-civil item; Vista do Vale Solteiro requires Certidão de nascimento as obrigatório; Casado adds Certidão de casamento and the cônjuge/2º proponente items; CPF marked Dispensado when RG/CNH is attached); documentos-exigidos GET/PUT (CORRETOR gets 403); propostas/validar blocks with 'Documentos obrigatórios não anexados: ...Comprovante de endereço'; people 409 cpf_existente, people-por-doc, papel on/off, tipo=ambos and search; perfil de atendimento 409 'fora do perfil' then confirmar_excecao; full CRM API flow; Ana's scope and 403s. UI: kanban shows 7 columns; changing situação via the select and by drag-and-drop both work, with auto follow-up of +2 days (Em contato) and +3 days (Em negociação); register contact, agendar visita (notified admin, gerente and supervisor; lembretes are 18:00 BRT the day before and 2h before, stored as UTC); anotação; encerrar ('Outro' without text is blocked, MCMV goes through); Encerrados tab with painel and motivo filter; reativar to Ana; Configurar dialog; /pessoas chips and search by name, CPF and phone; /pessoas/novo?papel=proprietario with an existing CPF opens the dialog and 'Abrir e ativar como Proprietário' works; the lead form has lead-tipo-imovel-select; the Loteamento 'Documentos exigidos' tab shows the Botânico defaults; Equipe 'Perfil/acesso' dialog; Ana's CRM hides Encerrados and Configurar. Found 1 real backend bug (reativar + perfil conflict) and a few minor UX bugs.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/crm/leads/{lid}/reativar", "issue": "Not atomic. The lead is first updated (encerrado=None, corretor_id=None, status novo), then atribuir() runs. If atribuir raises 409 produto_nao_atendido (perfil/produto conflict), the lead is already reactivated but unassigned. The frontend's confirm-retry with confirmar_excecao=true then gets 400 'Lead não está encerrado', so the 'Atribuir mesmo assim?' path can never succeed. The same happens with roleta=true when there is no active roleta (400 after the lead was already reset). Reproduced via /tmp/reativar_bug.py.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/crm/leads/{lid}/encerrar", "issue": "Pending visita agenda items for the lead stay 'agendado'. visita_tick does not check lead.encerrado, so the day-before and 2h reminders, plus the imobiliária notifications, still fire for a closed lead. Cancel the pending visits on encerrar, or skip them in visita_tick."},
+      {"endpoint": "POST /api/people/{pid}/papel", "issue": "Allows activating a role on a person outside the user's scope (ativo=true bypasses the scope check). The frontend then navigates to /pessoas/{id}, which returns 404 for users who cannot see the record. people-por-doc returns 'visivel', but PessoaForm ignores it."},
+      {"endpoint": "PUT /api/crm/config", "issue": "If a column is removed or renamed with a new id, leads whose crm_etapa points to that id disappear from the kanban (there is no fallback to the first column)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "MeuCRM Encerrados -> Kanban", "issue": "After reactivating a lead in the Encerrados tab and switching back to the kanban, the lead is missing until the page reloads. load() only runs when corr changes, not when aba changes or after reativar.", "selector": "[data-testid=crm-aba-encerrados]", "priority": "MEDIUM"},
+      {"component": "MeuCRM Detalhe dialog", "issue": "Histórico, observações and the visit list are fetched only on mount ('full'), so they do not refresh after Registrar contato, Agendar visita or Salvar anotação. The title still shows the old situação after the visit is scheduled.", "selector": "[data-testid=crm-detalhe]", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Reativar with perfil conflict", "issue": "window.confirm retry always fails with 'Lead não está encerrado' (backend bug above).", "affected_selectors": ["[data-testid=enc-reativar-atribuir]"]}
+    ],
+    "design_issues": [
+      {"screen": "Meu CRM", "issues": ["At 1920px only 5 of the 7 columns are visible; Proposta and Vendido need horizontal scroll, with no visual hint.", "The Canal select in the detail dialog is too narrow; it shows 'Ligaç' truncated.", "Native datetime-local and date inputs are used instead of the shadcn calendar (crm-proximo, crm-ajustar-fu, crm-visita-inicio, enc-de, enc-ate)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter26_docs_pessoas_meucrm.py", "/app/backend/tests/ui_setup_iter26.py", "/app/test_reports/pytest/iter26.xml", "/app/test_reports/pytest/iter26_regression.xml"],
+  "action_items": [
+    "Make /crm/leads/{lid}/reativar validate first: run the perfil/produto conflict check and the roleta existence check BEFORE resetting the lead, or roll back on failure, so the confirmar_excecao retry works.",
+    "On encerrar, cancel the lead's pending visitas, or make visita_tick skip encerrado leads.",
+    "MeuCRM: call load() when returning from the Encerrados tab or after reativar. Refresh 'full' in Detalhe after each action.",
+    "Optional: in PessoaForm, handle cpfEx.visivel=false (show a message instead of navigating to a 404). Add a fallback column for unknown crm_etapa."
+  ],
+  "critical_code_review_comments": [
+    "routes_meucrm.reativar is not atomic: it mutates the lead before steps that can fail.",
+    "montar_checklist: rg_cpf uses d.get('traz_cpf', True), so any RG/CNH waives the CPF even when the RG has no CPF number. This is acceptable per the spec, but note it.",
+    "The /crm/leads/{lid}/visita endpoint does not call parar_timer, unlike POST /agenda.",
+    "lead_scope for corretor is fine; /api/crm is correctly forced to corretor_id=user for CORRETOR and SDR."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter26_docs_pessoas_meucrm.py", "/app/backend/tests/ui_setup_iter26.py"],
+  "success_rate": {"backend": "95% (12/12 new + 60/60 regression; 1 bug found by an extra reproduction)", "frontend": "90%"},
+  "test_credentials": "admin@luhimoveis.com.br/Admin@123, teste.ana@ and teste.gerente@luhimoveis.com.br/Teste@123 (all worked)",
+  "seed_data_creation": "None persisted. All TEST_iter26 and TEST_UI26 leads, people, agenda, notifications and activities were deleted by id. Botânico documentos_exigidos was unset (restored to default). crm_cfg was never changed. Ana's perfil_atendimento was restored to ['Todos'] (previously absent, functionally identical). The main agent's 'TEST_CRM Lead' still exists; it is not mine.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: export REACT_APP_BACKEND_URL from /app/frontend/.env, then pytest tests/test_iter26_docs_pessoas_meucrm.py. Note pytest.ini forces -n 2 --dist loadscope. Datetimes sent to the CRM visita endpoint must carry a TZ offset; naive values are treated as UTC. To retest the reativar bug: set Ana's perfil to ['Loteamento'], encerrar a Chácara lead, reativar to Ana -> 409, then retry with confirmar_excecao -> should return 200 (currently 400). Do not run backend/scripts/setup_equipe_real.py.",
+  "rca of the issue": "reativar() runs db.leads.update_one(... encerrado None, corretor_id None ...) before atribuir(). atribuir raises HTTPException 409 on a conflict, but the reset is already committed. On the retry, ld.encerrado is None, which triggers the 'Lead não está encerrado' guard. Fix: compute the conflicts (or call a validation helper) before the update, or move the reset after a successful atribuir/roleta lookup."
+}

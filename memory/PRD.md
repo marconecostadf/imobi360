@@ -151,3 +151,14 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - PF only changes the "Plano Fácil – 24 + 156" plan (shown only when on); other plans unchanged
 - Entrada series grouped as "N × valor (última X)"; dates aligned to due day
 - "Outro prazo" removed; "Prazo Máximo 180" is the prazo (1..max); calc/orçamento use selected plano_id for saldo/memória
+
+## 2026-11 Rodada: entrada/desconto pré-preenchidos, sem taxa, imprimir, validade, refresh — DONE (iteration_25 + fixes)
+- Item 6: no blank/refresh, same-click no-op, serialized debounced calc, "calculando…", errors keep previous values (orçamento + proposta)
+- Entrada % prefilled from printed plan (entrada_pct_tabela); named table discounts (quadro.descontos) in screen/PDF; campanha from AI upload + PUT /tabelas/{tid}/campanha
+- Rates hidden in plan names/memória/índice/PDF; Imprimir (POST /orcamentos/preview/pdf); validade field (body.validade) + Vencido
+
+## 2026-11 Itens 7–10 — DONE (iteration_26 + fixes)
+- 7: Documentos exigidos per loteamento (GET/PUT /loteamentos/{lid}/documentos-exigidos), checklist by produtos de interesse (Pendente/Anexado/Dispensado, cônjuge), proposta blocks obrigatórios
+- 8: Clientes e Proprietários unified (/pessoas, filter, abas, papel on/off, CPF existente dialog, vínculos)
+- 9: Meu CRM kanban (/meu-crm; routes_meucrm.py): etapas, follow-ups auto, visitas w/ lembretes+avisos imobiliária, encerrados+reativar, perfil de atendimento, plantão follow-ups
+- 10: scripts/setup_equipe_real.py — test users removed, 11 real corretores (incomplete, no access yet)

@@ -877,3 +877,71 @@ FINALIZAÇÃO
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal e os dados reais já cadastrados.
 - Regra dos 8% (Unique) confirmada pelo usuário: "a diferença vai para o parcelamento da entrada" — Ato Urba 1% ou 2% aceito com a diferença até 3% nas parcelas da entrada (já implementado).
 - Regra do plantão fixo confirmada pelo usuário: "fixos mais os adicionais" — quem tem plantão fixo/recorrente recebe os fixos + a cota adicional, sem entrar na divisão automática (já implementado).
+
+## Rodada: entrada e desconto pré-preenchidos, sem taxa de juros, imprimir, validade e correção de refresh (pedido do usuário, verbatim; TODOS os produtos)
+Regra permanente: web E app de celular.
+1. LOTE/UNIDADE ESCOLHIDO NA DISPONIBILIDADE → ENTRADA JÁ PREENCHIDA (QUALQUER PRODUTO)
+- Ao escolher o lote/unidade/imóvel na tela de disponibilidade (espelho) ou na carteira e abrir o novo orçamento, trazer JÁ PREENCHIDO o percentual de entrada com o qual foi calculado o plano apresentado no card/detalhe (o mesmo da tabela vigente).
+- Vale para QUALQUER produto: todos os loteamentos e subdivisões, condomínios/empreendimentos (ex.: Garden) e imóveis de terceiros, além de qualquer produto cadastrado no futuro.
+- Exemplos: Botânico → % de entrada do plano apresentado (6% ou 8%, conforme a tabela exibida); Reserva do Vale → 10%; Vale do Sol → 5%; Unique → Ato Urba 3% (entrada total 8%).
+- Se o card não indicar o %, usar o % de entrada padrão das Configurações do produto.
+- O corretor pode alterar a entrada depois, seguindo as regras de cada produto.
+2. DESCONTO DA TABELA PRÉ-PREENCHIDO E COM NOME
+- Quando a tabela vigente já trouxer desconto para o lote (ex.: Botânico neste mês – desconto Black Friday de R$ 35.000,00; descontos por lote da Urba; pré-venda do Vista do Vale), trazer o desconto JÁ PREENCHIDO na tela de novo orçamento, na seção "Entrada — composição e parcelas".
+- O nome da linha do desconto deve trazer o nome do desconto/campanha da tabela (ex.: "Desconto Black Friday – R$ 35.000,00", "Desconto da tabela", "Desconto pré-venda 10%").
+- Na rotina de upload da tabela, gravar o nome do desconto/campanha e a validade junto com o valor (a IA extrai do PDF; o ADMINISTRADOR pode editar).
+- Sem desconto na tabela, a linha não aparece.
+- O desconto da tabela também aparece com o nome no PDF do orçamento e na proposta.
+3. QUADRO DE COMPARAÇÃO E MEMÓRIA DE CÁLCULO – RETIRAR A TAXA DE JUROS
+- No quadro de comparação de planos da tela de novo orçamento, retirar a coluna/linha da taxa de juros.
+- Retirar também a taxa de juros da memória de cálculo (os valores continuam calculados com as taxas das Configurações; apenas não são exibidas).
+- Retirar a taxa de juros do PDF do orçamento enviado ao cliente.
+- As taxas continuam visíveis e editáveis apenas na tela de Configurações (ADMINISTRADOR).
+4. BOTÃO IMPRIMIR
+- Incluir o botão "Imprimir" na tela de novo orçamento (e no orçamento salvo), que abre a versão para impressão do orçamento em layout A4, com logotipo, dados do cliente, lote, entrada (total, loteadora e imobiliária), plano de pagamento, parcelas, vencimentos e validade do orçamento, sem taxa de juros e sem a divisão interna da comissão.
+5. VALIDADE DO ORÇAMENTO
+- Incluir o campo "Validade do orçamento" na tela de novo orçamento, preenchido automaticamente com a data do orçamento + o prazo de validade definido nas Configurações; o corretor pode reduzir a data, mas não ultrapassar o prazo máximo.
+- Em Configurações (parâmetros de cada produto), incluir o campo "Prazo de validade do orçamento (dias)", com padrão de 7 dias, editável pelo ADMINISTRADOR.
+- A validade aparece no PDF, na impressão e no link enviado ao cliente; após vencer, o orçamento fica com status "Vencido", o link mostra "Orçamento vencido – fale com seu corretor" e, para gerar proposta, o sistema pede para recalcular com a tabela vigente.
+6. CORREÇÃO – REFRESH E TRAVAMENTO AO MUDAR OS PARÂMETROS DOS PLANOS
+Problema: na tela de novo orçamento, ao mudar os parâmetros dos planos (painel à direita), a tela inteira dá refresh; e ao clicar duas vezes no mesmo percentual, a tela trava e o conteúdo some.
+Corrigir para que:
+- A tela NÃO recarregue nem redesenhe por inteiro ao mudar qualquer parâmetro (percentual de entrada, Ato Urba, desconto, prazo, plano, botões À VISTA e Plano Fácil, parcelamento da entrada, datas). A tela permanece como está e SÓ OS VALORES são atualizados nos campos e quadros afetados.
+- Manter a posição de rolagem, os campos preenchidos, os botões ligados e o foco do campo em que o usuário está.
+- Clicar novamente no MESMO percentual/opção já selecionado não deve disparar novo cálculo nem recarregar a tela (ação sem efeito).
+- Cliques repetidos ou rápidos: ignorar [mensagem do usuário cortada aqui]
+- Complemento do item 6 (usuário): "Cliques repetidos ou rápidos: ignorar cliques enquanto um cálculo estiver em andamento e usar apenas o último valor escolhido (debounce), sem cálculos simultâneos. Durante o recálculo, mostrar só um indicador discreto de "calculando" nos valores que vão mudar, sem esconder o conteúdo. Se ocorrer algum erro no cálculo, manter a tela e os valores anteriores e exibir a mensagem de erro, nunca deixar a tela em branco. Aplicar a mesma correção no preenchimento da proposta."
+
+## Próxima rodada (itens 7–10 do mesmo pedido do usuário; texto do usuário, condensado sem perder regras)
+Regra permanente: web E app de celular.
+7. CHECKLIST DE DOCUMENTOS POR LOTEAMENTO
+- No CADASTRO DO CLIENTE, campo "Loteamento/Produto de interesse" (um ou mais). O checklist é montado conforme o(s) produto(s); com mais de um, junta as exigências. Ao gerar orçamento/proposta de um produto, o checklist daquele produto é aplicado automaticamente mesmo sem estar marcado no cadastro.
+- No CADASTRO DO LOTEAMENTO/PRODUTO, seção "Documentos exigidos": para cada documento, marcações NECESSÁRIO (aparece no checklist) e OBRIGATÓRIO (bloqueia a emissão da proposta enquanto não anexado), e CONDIÇÃO por estado civil quando houver. Opção por documento "exigir também do cônjuge/2º proponente" (padrão sim para documentos pessoais).
+- Lista (editável pelo ADMINISTRADOR, podendo incluir outros): CNH ou RG (a CNH dispensa o RG); CPF (dispensado quando CNH/RG trazem o CPF); Comprovante de endereço; Comprovante de estado civil (solteiro: certidão de nascimento; casado: certidão de casamento; divorciado: certidão de casamento com averbação do divórcio; viúvo: certidão de óbito do cônjuge; união estável: declaração ou escritura de união estável); Comprovante de renda.
+- Configuração inicial: BOTÂNICO: CNH/RG + CPF (necessário e obrigatório); endereço (necessário e obrigatório); estado civil (necessário e obrigatório SOMENTE se casado, divorciado ou união estável); renda (na lista, desmarcado). RESERVA DO VALE (Mirante, Brisas, Vista), UNIQUE e VALE DO SOL: CNH/RG + CPF e endereço (necessário e obrigatório); estado civil necessário e obrigatório para TODOS os estados civis (solteiro, casado, divorciado, viúvo, união estável); renda (na lista, desmarcado). (Isto substitui a regra anterior do comprovante de estado civil.)
+- Aba de documentos do cliente: checklist com status (Pendente, Anexado, Dispensado), tipo de comprovante de estado civil esperado, leitura por IA ao anexar; ao mudar o estado civil o checklist atualiza na hora. Na emissão da proposta: falta de OBRIGATÓRIO bloqueia e lista o que falta; NECESSÁRIO só avisa.
+8. CADASTRO ÚNICO DE CLIENTES E PROPRIETÁRIOS
+- Unificar "Clientes" e "Proprietários" em um único menu "Clientes e Proprietários". Na tela, botões "Cliente" e "Proprietário" funcionam como ABAS (só uma selecionada por vez). Aba Cliente: produto de interesse, checklist, orçamentos, propostas, histórico de compra. Aba Proprietário: dados bancários/Pix, imóveis vinculados e documentos dos imóveis. Dados pessoais (nome, CPF, contatos, endereço, estado civil, cônjuge, documentos pessoais) no topo, comuns.
+- A mesma pessoa pode ter os dois papéis: marcação "Ativo como Cliente" / "Ativo como Proprietário" em cada aba; pelo menos um papel ativo para salvar.
+- CPF sem duplicidade: ao digitar CPF já cadastrado, abre o cadastro existente e oferece ativar o outro papel.
+- Lista com filtro por papel (Todos, Clientes, Proprietários, Ambos), busca por nome/CPF/telefone e etiquetas de papel. Escolha de cliente (orçamento, proposta, leads) mostra ativos como Cliente; escolha de proprietário (imóveis) mostra ativos como Proprietário.
+- Migrar registros existentes sem perder dados nem vínculos; mesma pessoa duplicada com o mesmo CPF → unificar com os dois papéis.
+9. CRM DO CORRETOR ("Meu CRM", kanban)
+- Colunas iniciais (editáveis pelo ADMINISTRADOR): Novo → Em contato → Visita agendada → Visitou → Em negociação → Proposta → Vendido. Arrastar caixinha muda a situação (no celular, tocar e escolher); cada mudança vai ao histórico.
+- Caixinha: nome, telefone, produto/perfil de interesse, situação, data do último contato, próximo follow-up (verde no prazo, amarelo vence hoje, vermelho atrasado) e timer de atendimento quando houver.
+- Ao abrir: ANOTAÇÕES (data, hora, texto; perfil do cliente: renda aproximada, entrada disponível, tipo de imóvel buscado, região, finalidade; observações livres). AGENDAR VISITA (data, horário, local/produto; usa os status Agendado/Confirmado/Visitou/No show/Remarcou; aparece na agenda): ao salvar, notificar a imobiliária no painel e por push (GERENTE da equipe e ADMINISTRADOR; SUPERVISOR do grupo se a estrutura usar): "{CORRETOR} agendou visita de {CLIENTE} no {PRODUTO} em {DATA} às {HORA}". Lembretes ao corretor E à imobiliária: no dia anterior (padrão 18h) e 2 horas antes. Ao remarcar/cancelar, lembretes refeitos/cancelados e imobiliária notificada. Antecedências parametrizáveis (padrão 1 dia e 2 horas), valendo para visitas no lugar do padrão geral. FOLLOW-UP: registrar contato (ligação, WhatsApp, e-mail, visita) e agendar o próximo; botões ligar e WhatsApp. Atalhos: novo orçamento, solicitar orçamento ao SDR, converter em cliente.
+- Corretor vê só os seus; GERENTE e SUPERVISOR veem o CRM da equipe com filtro por corretor.
+- PRAZOS DE FOLLOW-UP por situação definidos pelo ADMINISTRADOR (ex.: Novo 1 dia; Em contato 2; Visitou 1; Em negociação 3; Proposta 2). Ao entrar numa situação ou registrar contato, agenda automaticamente o próximo; corretor pode ajustar.
+- AVISOS: painel e push no dia do follow-up e quando atrasado. Integração com a escala: no aviso de início do plantão, lista "Follow-ups para fazer hoje no plantão" (do dia e atrasados), e sugerir concentrar no plantão os follow-ups dos dias próximos (parametrizável: antecipar até X dias). Atrasado além de X dias (parametrizável) avisa também o gerente.
+- ENCERRAMENTO: corretor encerra com MOTIVO obrigatório (lista editável): Sem perfil; Minha Casa Minha Vida; Comprou com terceiros; Sem renda/crédito; Não atende/sem contato; Desistiu da compra; Comprou outro produto da imobiliária; Duplicado; Outro (texto obrigatório). Lead sai do CRM do corretor e vai para a base de encerrados (motivo, data, quem). SDR, GERENTE e ADMINISTRADOR consultam, filtram por motivo e REATIVAM (atribuindo a corretor ou roleta). Painel de motivos por corretor e período.
+- PERFIL DE ATENDIMENTO: no corretor, "Perfil de atendimento" (múltipla): Loteamento, Apartamento, Casa, Usados, Chácara, Fazenda ou Todos. No lead, "Tipo de imóvel de interesse" com as mesmas opções. Atribuição manual, roleta e reatribuição só sugerem/distribuem para corretor cujo perfil inclua o tipo (ou Todos); fora do perfil, crítica + confirmação. Complementa o Produto (Todos/Focado): o lead precisa atender aos dois.
+10. EQUIPE REAL DE CORRETORES – SUBSTITUIR OS DE TESTE
+- Remover todos os corretores de teste e cadastrar a EQUIPE REAL (perfil CORRETOR): 1 DIONELIA – Todos; 2 IRENE – Focado; 3 POLLYANNA – Focado; 4 JACY – Todos; 5 PAULA – Todos; 6 PRISCILA – Focado; 7 EVANDRO – Todos; 8 KLESIA – Focado; 9 JONES – Todos; 10 NAIARA – Focado; 11 IURY – Todos.
+- Focados: seleção de produtos em aberto para GERENTE/ADMINISTRADOR marcar; até lá, aviso "produtos do corretor focado não definidos" e não elegíveis para roleta e atribuição automática.
+- Perfil de atendimento: "Todos" até o gerente ajustar.
+- Demais dados (nome completo, CPF, CRECI, telefone/WhatsApp, e-mail, nascimento, endereço) com status "Cadastro incompleto"; acesso (login e senha provisória por e-mail e WhatsApp) só gerado quando e-mail e telefone forem preenchidos. Destacar em "Minha Equipe" com botão "Completar cadastro".
+- Antes de remover os de teste, verificar se algum tem registros vinculados que NÃO sejam de teste; se houver, NÃO apagar e listar para o ADMINISTRADOR decidir a transferência.
+- Retirar os de teste de roletas, escalas e equipes (ficam para remontar com a equipe real).
+- Esses 11 corretores são DADOS REAIS e NÃO devem ser apagados em nenhuma limpeza de teste.
+Testes do usuário: solteiro no Botânico → sem comprovante de estado civil; mesmo cliente na Reserva → obrigatório (certidão de nascimento); casado → certidão de casamento + documentos do cônjuge; proposta sem comprovante de endereço → bloqueia e lista; abas Cliente/Proprietário exclusivas; dois papéis no mesmo CPF aparecem nas duas escolhas; CPF de proprietário existente ao criar cliente → abre e oferece ativar; CRM arrastar "Em contato"→"Visita agendada" registra e agenda follow-up; visita amanhã 15h → imobiliária notificada na hora, lembretes hoje 18h e amanhã 13h, remarcar refaz e avisa; plantão amanhã lista follow-ups; encerrar com "Minha Casa Minha Vida" → some do CRM e vai aos encerrados; lead "Chácara" na roleta só para perfil Chácara ou Todos; "Minha Equipe" com só os 11 reais (Irene, Pollyanna, Priscila, Klesia e Naiara Focados; todos "Cadastro incompleto").
+FINALIZAÇÃO: incluir tudo nos perfis de acesso (ADMINISTRADOR edita documentos exigidos, colunas do CRM, prazos de follow-up, antecedências, motivos; GERENTE e SUPERVISOR veem CRM da equipe, recebem avisos e completam cadastros; SDR consulta/reativa encerrados; CORRETOR usa o Meu CRM). Limpar dados de teste mantendo ADMINISTRADOR, os 11 corretores reais e dados reais.

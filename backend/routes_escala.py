@@ -891,7 +891,10 @@ async def escala_tick():
         r = await db.plantoes.update_one({"id": p["id"], "lembrete": False}, {"$set": {"lembrete": True}})
         if r.modified_count:
             try:
+                from routes_meucrm import followups_plantao, msg_followups, crm_cfg
+                ccfg = await crm_cfg()
+                fh, fp = await followups_plantao(p["corretor_id"], ccfg, agora.date() + timedelta(days=1))
                 await avisar([p["corretor_id"]], "Lembrete de plantão",
-                             f"Amanhã você está de plantão no {p['local_nome']}, período {p['periodo_nome']} ({p['inicio']}–{p['fim']})")
+                             f"Amanhã você está de plantão no {p['local_nome']}, período {p['periodo_nome']} ({p['inicio']}–{p['fim']})." + msg_followups(fh, fp, ccfg, "amanhã"), link="/meu-crm")
             except Exception as e:
                 logger.warning(f"lembrete plantão: {e}")

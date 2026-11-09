@@ -25,7 +25,7 @@ export default function ImovelDetalhe() {
   useEffect(() => {
     load();
     api.get("/settings/general").then((r) => setTipos(r.imovel_tipos || [])).catch(() => {});
-    api.get("/people").then(setPessoas).catch(() => {});
+    api.get("/people", { tipo: "proprietario" }).then(setPessoas).catch(() => {});
     api.get("/users/options").then(setUsers).catch(() => {});
   }, [id]); // eslint-disable-line
   if (!i) return <Screen back title="Imóvel"><Loading /></Screen>;

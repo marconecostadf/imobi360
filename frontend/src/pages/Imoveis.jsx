@@ -204,7 +204,7 @@ function Detalhe({ id }) {
   useEffect(() => {
     load();
     api.get("/settings/general").then((r) => setTipos(r.data.imovel_tipos || []));
-    api.get("/people").then((r) => setPessoas(r.data));
+    api.get("/people", { params: { tipo: "proprietario" } }).then((r) => setPessoas(r.data));
     api.get("/users/options").then((r) => setUsers(r.data));
   }, [id]); // eslint-disable-line
   if (!i) return null;

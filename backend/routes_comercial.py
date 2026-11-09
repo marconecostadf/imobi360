@@ -50,6 +50,23 @@ class OrcIn(BaseModel):
     loteamento_id: str
     lote_id: str
     cenarios: list[Cenario]
+    validade: Optional[str] = None
+
+
+def _validade(body, l):
+    dias = int(l["regras"].get("validade_orcamento_dias", 7) or 7)
+    mx = now() + timedelta(days=dias)
+    if not body.validade:
+        return mx
+    v = parse_date(body.validade)
+    if not v:
+        raise HTTPException(400, "Validade do orçamento inválida")
+    if v > mx.date():
+        raise HTTPException(400, f"A validade não pode ultrapassar {dias} dias (até {fmt_d(mx.date())}).")
+    if v < now().date():
+        raise HTTPException(400, "A validade não pode ser anterior a hoje.")
+    from datetime import datetime, time, timezone
+    return datetime.combine(v, time(23, 59, 59), tzinfo=timezone.utc)
 
 
 def _lote_ok_for(lot, user):
@@ -62,7 +79,7 @@ def _lote_ok_for(lot, user):
 @router.post("/orcamentos")
 async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar"))):
     l, lot, sol, dono, cli, cen, pend = await _montar(body, user)
-    validade = now() + timedelta(days=int(l["regras"].get("validade_orcamento_dias", 7)))
+    validade = _validade(body, l)
     doc = {"id": new_id(), "numero": (await db.counters.find_one_and_update({"id": "orcamentos"}, {"$inc": {"seq": 1}}, upsert=True, return_document=True))["seq"], "cliente_id": body.cliente_id, "cliente_nome": cli["nome"],
            "corretor_id": dono["id"], "corretor_name": dono["name"], "loteamento_id": l["id"],
            "solicitacao_id": body.solicitacao_id, "lead_id": (sol or {}).get("lead_id"), "montado_por_id": user["id"], "montado_por_nome": user["name"], "loteamento_nome": l["nome"],
@@ -93,7 +110,7 @@ async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcament
         raise HTTPException(400, "Orçamento de solicitação não pode ser editado")
     body.solicitacao_id = None
     l, lot, _, _, cli, cen, pend = await _montar(body, user, o["lote_id"])
-    validade = now() + timedelta(days=int(l["regras"].get("validade_orcamento_dias", 7)))
+    validade = _validade(body, l)
     antes = f"{o['loteamento_nome']} {o['quadra']}/{o['lote']}"
     depois = f"{l['nome']} {lot['quadra']}/{lot['lote']}"
     desc = f"Orçamento #{o['numero']} editado por {user['name']}" + (f" ({antes} → {depois})" if antes != depois else "")
@@ -189,6 +206,7 @@ async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
         raise HTTPException(404, "Orçamento não encontrado")
     lot = await db.lots.find_one({"id": o["lote_id"]}, {"_id": 0, "tabela_id": 1})
     o["tabela_mudou"] = (lot or {}).get("tabela_id") != o.get("tabela_id")
+    o["vencido"] = o["validade"] < iso()
     for c in o["cenarios"]:
         sem_divisao(c.get("resultado"), user)
     return o
@@ -223,23 +241,32 @@ def _orc_pdf(o, company):
     h = ParagraphStyle("h", parent=ss["Title"], textColor=green, fontSize=16, alignment=0)
     small = ParagraphStyle("s", parent=ss["Normal"], fontSize=8, textColor=colors.HexColor("#475569"))
     n = ss["Normal"]
-    el = [Paragraph(f"{company.get('nome_fantasia') or 'LUH IMÓVEIS'} — Orçamento nº {o['numero']}", h),
+    el = []
+    if company.get("_logo"):
+        from reportlab.platypus import Image
+        try:
+            el.append(Image(io.BytesIO(company["_logo"]), width=110, height=40, kind="proportional"))
+        except Exception:
+            pass
+    el += [Paragraph(f"{company.get('nome_fantasia') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)"), h),
           Paragraph(f"{o['loteamento_nome']} · {o['organizacao']} {o['quadra']} · Lote {o['lote']} · Área {str(o.get('area') or '-').replace('.', ',')} m²", n),
           Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {o['corretor_name']} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", n),
           Spacer(1, 10)]
     ts = TableStyle([("BACKGROUND", (0, 0), (-1, 0), green), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("FONTSIZE", (0, 0), (-1, -1), 8),
                      ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP")])
+    from calc import _sem_taxa
     for c in o["cenarios"]:
         r = c["resultado"]
+        _sem_taxa(r)
         el.append(Paragraph(f"<b>{c['nome'] or 'Cenário'}</b> — Valor: {brl(r['valor_final'])} · Entrada: {brl(r['entrada']['total'])} · Saldo: {brl(r['saldo'])} · Correção: {r.get('indice', '')}", n))
         q = r["entrada"].get("quadro")
         if q:
             rows = [["Quadro de entrada", "Valor", "Forma de pagamento"]]
-            for it in q.get("itens") or []:
+            for it in (q.get("descontos") or []) + (q.get("itens") or []):
                 rows.append([it["rotulo"], brl(it["valor"]) if it["valor"] is not None else "—", (it.get("detalhe") or "")[:200]])
             for k in ("total", "loteadora", "imobiliaria"):
                 ln = q[k]
-                det = "; ".join(ln.get("forma") or []) + ("".join(f" · {x['nome']} {brl(x['valor'])}" for x in ln.get("partes") or []) if k == "imobiliaria" else "")
+                det = "; ".join(ln.get("forma") or [])
                 rows.append([ln["rotulo"].upper(), brl(ln["valor"]) if ln["valor"] is not None else "—", det[:200] or ("—" if ln["valor"] else "")])
             if q.get("aviso"):
                 rows.append([q["aviso"], "", ""])
@@ -270,10 +297,34 @@ def _orc_pdf(o, company):
     return buf.getvalue()
 
 
+async def _company():
+    company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    if company.get("logo_id"):
+        from core import read_file
+        try:
+            company["_logo"] = (await read_file(company["logo_id"]))[1]
+        except Exception:
+            pass
+    return company
+
+
+@router.post("/orcamentos/preview/pdf")
+async def orc_preview_pdf(body: OrcIn, user=Depends(require("orcamento.criar"))):
+    l, lot, sol, dono, cli, cen, _ = await _montar(body, user)
+    for c in cen:
+        sem_divisao(c["resultado"], {"permissions": []})
+    o = {"numero": None, "loteamento_nome": l["nome"], "organizacao": l["organizacao"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"),
+         "cliente_nome": cli["nome"], "corretor_name": dono["name"], "created_at": iso(), "validade": iso(_validade(body, l)), "cenarios": cen}
+    pdf = await asyncio.to_thread(_orc_pdf, o, await _company())
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="orcamento_previa.pdf"'})
+
+
 @router.get("/orcamentos/{oid}/pdf")
 async def orc_pdf(oid: str, user=Depends(require("orcamento.criar"))):
     o = await get_orc(oid, user)
-    company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    for c in o["cenarios"]:
+        sem_divisao(c.get("resultado"), {"permissions": []})
+    company = await _company()
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="orcamento_{o["numero"]}.pdf"'})
 

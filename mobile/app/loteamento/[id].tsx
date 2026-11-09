@@ -10,6 +10,7 @@ import { pickDocument, pickImages } from "@/src/pick";
 import { C, F } from "@/src/theme";
 import { Btn, Card, Chip, Chips, H, Input, Loading, P, Screen, Select, confirm, s } from "@/src/ui";
 import { MOTORES, RegrasHistorico, RuleEditor } from "@/src/components/RuleEditor";
+import { DocsExigidos } from "@/src/components/DocsExigidos";
 import { CardEnvio } from "@/src/components/CardEnvio";
 import { toast } from "@/src/toast";
 
@@ -70,7 +71,7 @@ export default function LoteamentoDetail() {
   const save = async (body = l) => { try { await api.put(`/loteamentos/${id}`, body); toast.success("Salvo"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const saveRegras = async () => { try { await api.put(`/loteamentos/${id}/regras`, regras); toast.success("Regras salvas"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const leaf = !l.subdivisoes?.length;
-  const tabs = [["dados", "Dados"], ...(leaf ? [["regras", "Regras comerciais"]] : []), ["arquivos", "Arquivos"], ...(leaf && can("card.enviar") ? [["card", "Card de apresentação"]] : [])];
+  const tabs = [["dados", "Dados"], ...(leaf ? [["regras", "Regras comerciais"]] : []), ...(leaf && can("config.gerenciar") ? [["docs", "Documentos exigidos"]] : []), ["arquivos", "Arquivos"], ...(leaf && can("card.enviar") ? [["card", "Card de apresentação"]] : [])];
   return (
     <Screen back title={l.nome} sub={`${l.cidade || ""}/${l.uf || ""} · ${l.organizacao} · ${l.loteadora || l.proprietaria || ""}`} onRefresh={load} testID="loteamento-detail-page">
       {leaf && <Btn variant="outline" label="Ver espelho" onPress={() => router.push(`/espelho?l=${l.id}`)} testID="lot-ver-espelho" />}
@@ -93,6 +94,7 @@ export default function LoteamentoDetail() {
           {edit && <RegrasHistorico key={JSON.stringify(l?.regras)} lid={id as string} />}
         </Card>
       )}
+      {tab === "docs" && <DocsExigidos lid={l.id} />}
       {tab === "arquivos" && <Arquivos l={l} reload={load} edit={edit} />}
       {tab === "card" && <CardEnvio l={l} edit={edit} onSaveMsg={(m) => save({ ...l, mensagem_card: m })} />}
     </Screen>

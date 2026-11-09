@@ -34,7 +34,7 @@ function Params({ motor, regras, p, set, res }) {
           <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} onChange={(e) => s("entrada_tipo")(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
         </div>
         {motor === "unique" && atoPct != null && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-entrada-equivalente">{atoPct < uRef ? `Diferença até ${uRef}% parcelada na entrada` : ""}</p>}
-        {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" className="rounded-full border px-2 text-xs" onClick={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a }, true)} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
+        {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" className="rounded-full border px-2 text-xs" onClick={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
       </Field>
       {motor === "unique" ? (p.urba_avista && podeAvista ? (
         <Field label="Desconto Urba (À VISTA, automático)">
@@ -81,7 +81,7 @@ function Params({ motor, regras, p, set, res }) {
         <Field label="À VISTA" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><div className="flex h-9 items-center gap-2" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><Switch checked={!!p.urba_avista && podeAvista} disabled={!podeAvista} onCheckedChange={s("urba_avista")} data-testid="param-urba-avista" />{!podeAvista && <span className="text-[11px] text-amber-800" data-testid="param-urba-avista-hint">À VISTA desligado: Ato Urba abaixo de {uRef}%</span>}</div></Field>
         <Field label="Plano Fácil" title={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`}><div className="flex h-9 items-center" title={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`}><Switch checked={!!p.plano_facil} onCheckedChange={s("plano_facil")} data-testid="param-plano-facil" /></div></Field>
         <div className="sm:col-span-2">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Intermediárias — valor total abatido do saldo; parcelas pela Price a {regras.inter_taxa_pct}% a.m. (máx. {regras.inter_max_pct}% do valor)</p>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Intermediárias — valor total abatido do saldo; parcelas pela Price (máx. {regras.inter_max_pct}% do valor)</p>
           {(p.intermediarias || []).map((it, i) => (
             <div key={i} className="mb-1 flex gap-1">
               <Input type="number" placeholder="qtd" value={it.qtd} onChange={(e) => set({ ...p, intermediarias: p.intermediarias.map((x, j) => (j === i ? { ...x, qtd: e.target.value } : x)) })} data-testid={`param-inter-${i}-qtd`} />
@@ -118,6 +118,16 @@ export default function Orcamento() {
   const [prod, setProd] = useState(null);
   const lot = prod && prod.id === lid ? { ...leaves.find((l) => l.id === lid), ...prod } : null;
   const calcSeq = useRef(0);
+  const censRef = useRef(cens);
+  censRef.current = cens;
+  const running = useRef(false);
+  const pending = useRef(false);
+  const [calculando, setCalculando] = useState(false);
+  const [calcErro, setCalcErro] = useState("");
+  const [validade, setValidade] = useState("");
+  const diasVal = Number(lot?.regras?.validade_orcamento_dias || 7);
+  const maxVal = new Date(Date.now() + diasVal * 864e5).toISOString().slice(0, 10);
+  useEffect(() => { if (lot) setValidade(maxVal); }, [lot?.id]); // eslint-disable-line
   useEffect(() => {
     let alive = true;
     setProd(null);
@@ -168,27 +178,48 @@ export default function Orcamento() {
   }, [lid, user.id, sol]);
   const uniq = lot?.motor === "unique";
   const paramsKey = JSON.stringify(cens.map((c) => (uniq ? { ...c.params, plano_id: c.plano_id } : c.params)));
-  useEffect(() => {
-    if (!lid || !loteId || !lot) return;
-    const seq = ++calcSeq.current;
-    const t = setTimeout(async () => {
-      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, ...(uniq && c.plano_id ? { plano_id: c.plano_id } : {}), cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } }).then((r) => r.data).catch((e) => ({ erros: [errMsg(e)], alertas: [], memoria: [], planos: [], entrada: { total: 0, partes: [] }, composicoes: {} }))));
-      if (seq !== calcSeq.current) return;
-      setCens((cs) => cs.map((c, i) => {
+  const rodar = async (seq) => {
+    if (running.current) { pending.current = true; return; }
+    running.current = true; pending.current = false;
+    setCalculando(true);
+    const snap = censRef.current;
+    let out = null;
+    try {
+      out = await Promise.all(snap.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, ...(uniq && c.plano_id ? { plano_id: c.plano_id } : {}), cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } }).then((r) => r.data)));
+      setCalcErro("");
+    } catch (e) { setCalcErro(`Não foi possível recalcular: ${errMsg(e)}. Valores anteriores mantidos.`); }
+    running.current = false;
+    if (pending.current) { rodar(calcSeq.current); return; }
+    setCalculando(false);
+    if (!out || seq !== calcSeq.current) return;
+    setCens((cs) => cs.map((c, i) => {
+        if (!out[i]) return c;
+        const pre = !editId && !sol && !c.prefill && (c.params.entrada_valor === "" || c.params.entrada_valor == null) && out[i].entrada_pct_tabela != null;
+        if (pre) return { ...c, prefill: true, params: { ...c.params, entrada_tipo: "pct", entrada_valor: String(out[i].entrada_pct_tabela) } };
         const pl = out[i]?.planos || [];
         const want = lot?.motor === "unique" ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
         const mudou = want && want !== c.want;
         const keep = pl.some((x) => x.id === c.plano_id) && !mudou ? c.plano_id : null;
-        return { ...c, res: out[i], want, plano_id: keep || pl.find((x) => x.id === want)?.id || pl.find((x) => x.id === String(c.params.prazo))?.id || pl[0]?.id };
+        return { ...c, prefill: true, res: out[i], want, plano_id: keep || pl.find((x) => x.id === want)?.id || pl.find((x) => x.id === String(c.params.prazo))?.id || pl[0]?.id };
       }));
-    }, 350);
+  };
+  useEffect(() => {
+    if (!lid || !loteId || !lot) return;
+    const seq = ++calcSeq.current;
+    const t = setTimeout(() => rodar(seq), 350);
     return () => clearTimeout(t);
   }, [lid, loteId, paramsKey, cli, !!lot]); // eslint-disable-line
+  const imprimir = async () => {
+    try {
+      const r = await api.post("/orcamentos/preview/pdf", corpo(), { responseType: "blob" });
+      window.open(URL.createObjectURL(r.data), "_blank");
+    } catch (e) { toast.error(e.response?.data instanceof Blob ? JSON.parse(await e.response.data.text()).detail : errMsg(e)); }
+  };
   const upd = (i, patch) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  const corpo = () => ({ cliente_id: sol ? null : cli, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: loteId, validade: validade || null, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
   const save = async () => {
     try {
-      const corpo = { cliente_id: sol ? null : cli, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: loteId, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) };
-      const { data } = editId ? await api.put(`/orcamentos/${editId}`, corpo) : await api.post("/orcamentos", corpo);
+      const { data } = editId ? await api.put(`/orcamentos/${editId}`, corpo()) : await api.post("/orcamentos", corpo());
       toast.success(data.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : editId ? `Orçamento #${data.numero} atualizado` : "Orçamento salvo");
       nav(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamentos/${data.id}`);
     } catch (e) { toast.error(errMsg(e)); }
@@ -198,6 +229,7 @@ export default function Orcamento() {
     <div data-testid="orcamento-page">
       <PageHead title={editId ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 3 cenários comparados.">
         {editId && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamentos/${editId}`)} data-testid="orcamento-cancelar-edicao">Cancelar</Button>}
+        <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={(!cli && !sol) || !loteId || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-imprimir-btn">Imprimir</Button>
         <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || !loteId || cens.some((x) => x.res?.erros?.length)} data-testid="orcamento-save-btn">Salvar orçamento</Button>
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
@@ -205,6 +237,7 @@ export default function Orcamento() {
           <p className="text-xs text-muted-foreground">{[sol.condicao.entrada && `entrada ${sol.condicao.entrada}`, sol.condicao.prazo && `prazo ${sol.condicao.prazo}`, sol.condicao.observacoes].filter(Boolean).join(" · ")}</p></div>
           : <NativeSelect label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testid="orc-cliente-select" />}
         <NativeSelect label="Loteamento / subdivisão" value={lid} onChange={trocarProduto} options={options} testid="orc-loteamento-select" />
+        {lot && loteId && <DateField label={`Validade do orçamento (até ${diasVal} dias)`} value={validade} onChange={(v) => setValidade(v && v > maxVal ? maxVal : v)} min={today()} max={maxVal} testid="orc-validade" />}
         <NativeSelect label="Lote" value={loteId} onChange={trocarLote} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
       </Card>
       {lot && loteId && (
@@ -220,14 +253,20 @@ export default function Orcamento() {
             <Card className="h-fit min-w-0 space-y-4">
               <TextField label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testid="cenario-nome-input" />
               <Params motor={lot.motor} regras={lot.regras} p={c.params} res={c.res} set={(params, reset) => {
+                if (JSON.stringify(params) === JSON.stringify(c.params)) return;
+                if (reset && FIN_KEYS.every((k) => String(params[k] ?? "") === String(c.params[k] ?? ""))) reset = false;
                 if (reset) {
                   const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, urba_avista: params.urba_avista, intermediarias: params.intermediarias, prazo: params.prazo } : {};
-                  upd(tab, { params: { ...params, ...DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep }, plano_id: null, res: null });
+                  upd(tab, { params: { ...params, ...DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep } });
                   toast.info("Condições recalculadas com a nova entrada/desconto", { id: "recalc", duration: 2500 });
                 } else upd(tab, { params });
               }} />
             </Card>
-            <CalcResult r={c.res} plano={c.plano_id} onPlano={(id) => upd(tab, { plano_id: id })} />
+            <div className="min-w-0 space-y-2">
+              {calculando && <p className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="calc-calculando"><span className="h-2 w-2 animate-pulse rounded-full bg-primary" />calculando…</p>}
+              {calcErro && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="calc-erro-rede">{calcErro}</p>}
+              <div className={calculando ? "opacity-70 transition-opacity" : "transition-opacity"}><CalcResult r={c.res} plano={c.plano_id} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} /></div>
+            </div>
           </div>
           {cens.length > 1 && (
             <Card className="mt-6 overflow-x-auto" data-testid="cenarios-comparacao">

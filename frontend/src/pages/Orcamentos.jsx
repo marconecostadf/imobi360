@@ -25,11 +25,13 @@ function Detail({ id }) {
         <Button variant="outline" className="rounded-full" onClick={() => nav("/orcamentos")}>Voltar</Button>
         {can("orcamento.criar") && !o.solicitacao_id && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamento/novo?de=${id}`)} data-testid="orc-editar">Editar</Button>}
         {can("propostas.emitir") && o.status === "valido" && <Button variant="outline" className="rounded-full" onClick={() => nav(`/propostas/nova?orc=${id}`)} data-testid="orc-emitir-proposta">Emitir proposta</Button>}
+        <Button variant="outline" className="rounded-full" onClick={() => openBlob(`/orcamentos/${id}/pdf`)} data-testid="orcamento-imprimir-btn">Imprimir</Button>
         <Button className="rounded-full" onClick={() => openBlob(`/orcamentos/${id}/pdf`)} data-testid="orcamento-pdf-btn"><FileDown className="mr-1 h-4 w-4" /> PDF</Button>
       </PageHead>
       {o.tabela_mudou && <div className="mb-4 flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="orc-tabela-mudou"><AlertTriangle className="h-4 w-4" />A tabela deste loteamento mudou desde a emissão. O orçamento permanece válido até o vencimento.</div>}
       <div className="mb-4 flex items-center gap-3">
-        <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold" data-testid="orc-status">{STATUS[o.status]}</span>
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${o.vencido ? "bg-red-100 text-red-800" : "bg-secondary"}`} data-testid="orc-status">{o.vencido ? "Vencido" : STATUS[o.status]}</span>
+        {o.vencido && <span className="text-xs text-red-700" data-testid="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar).</span>}
         {o.status === "aguardando_desconto" && can("desconto.aprovar") && <>
           <Button size="sm" onClick={() => decidir(true)} data-testid="orc-aprovar-desconto">Aprovar desconto</Button>
           <Button size="sm" variant="outline" onClick={() => decidir(false)} data-testid="orc-recusar-desconto">Recusar</Button>

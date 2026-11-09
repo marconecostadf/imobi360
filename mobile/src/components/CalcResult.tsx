@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { AlertTriangle, XCircle, CheckCircle2, Circle } from "lucide-react-native";
 import { C, F } from "@/src/theme";
 import { brl } from "@/src/format";
@@ -61,6 +61,17 @@ function grupoParcelas(ps: any[]): string[] {
   });
 }
 
+/** Indicador discreto de recálculo + erro de rede (valores anteriores continuam na tela). */
+export function CalcStatus({ calculando, erro, tid }: { calculando: boolean; erro?: string; tid: string }) {
+  if (!calculando && !erro) return null;
+  return (
+    <View style={{ gap: 6 }}>
+      {calculando && <View style={st.line} testID={`${tid}-calculando`}><ActivityIndicator size="small" color={C.brandPrimary} /><Text style={st.small}>calculando…</Text></View>}
+      {!!erro && <View style={[st.box, st.warn]} testID={`${tid}-erro-rede`}><View style={st.line}><AlertTriangle size={14} color={C.warning} /><Text style={[st.txt, { color: C.warning }]}>{erro}</Text></View></View>}
+    </View>
+  );
+}
+
 /** Quadro de entrada: só as 3 linhas (total, loteadora, imobiliária) no mesmo padrão das demais linhas. */
 const QLINHAS: [string, string][] = [["total", "quadro-entrada-total"], ["loteadora", "quadro-entrada-loteadora"], ["imobiliaria", "quadro-entrada-imobiliaria"]];
 // Forma de pagamento só quando a entrada é parcelada ("R$ x no ato + 3 × R$ y a partir de …"); à vista não mostra nada.
@@ -69,9 +80,16 @@ export function QuadroEntrada({ q }: { q: any }) {
   if (!q) return null;
   return (
     <View style={st.quadro} testID="quadro-entrada">
-      {/* Unique: itens do Ato Urba (ato, entrada equivalente, diferença até 3%, entrada parcelada, Desconto Urba, comissão) acima das 3 linhas. */}
+      {/* Descontos da tabela com o nome da campanha (ex.: "Desconto Black Friday – R$ 35.000,00"); sem desconto, sem linha. */}
+      {q.descontos?.map((d: any, i: number) => (
+        <View key={`d${i}`} style={[st.qLinha, i > 0 && st.qSep, st.between]} testID={`quadro-desconto-${i}`}>
+          <Text style={[st.bold, st.flex]}>{d.rotulo}</Text>
+          <Text style={[st.bold, { flexShrink: 0, color: C.success }]} testID={`quadro-desconto-${i}-valor`}>− {brl(d.valor)}</Text>
+        </View>
+      ))}
+      {/* Unique: itens do Ato Urba (ato, diferença até 3%, entrada parcelada, Desconto Urba, comissão) acima das 3 linhas. */}
       {q.itens?.filter((it: any) => it.rotulo !== "Entrada total equivalente").map((it: any, i: number) => (
-        <View key={i} style={[st.qLinha, i > 0 && st.qSep, st.between, { alignItems: "flex-start" }]} testID={`quadro-item-${i}`}>
+        <View key={i} style={[st.qLinha, (i > 0 || q.descontos?.length > 0) && st.qSep, st.between, { alignItems: "flex-start" }]} testID={`quadro-item-${i}`}>
           <View style={st.flex}>
             <Text style={st.bold} testID={`quadro-item-${i}-rotulo`}>{it.rotulo}</Text>
             {!!it.detalhe && <Text style={st.small} testID={`quadro-item-${i}-detalhe`}>{it.detalhe}</Text>}
@@ -84,7 +102,7 @@ export function QuadroEntrada({ q }: { q: any }) {
         if (!ln) return null;
         const forma = formaParcelada(ln.forma);
         return (
-          <View key={k} style={[st.qLinha, (i > 0 || q.itens?.length > 0) && st.qSep]} testID={tid}>
+          <View key={k} style={[st.qLinha, (i > 0 || q.itens?.length > 0 || q.descontos?.length > 0) && st.qSep]} testID={tid}>
             <View style={st.between}><Text style={[st.bold, st.flex]}>{ln.rotulo}</Text><Text style={[st.bold, { flexShrink: 0 }]} testID={`${tid}-valor`}>{ln.valor == null ? "—" : brl(ln.valor)}</Text></View>
             {!!forma && <Text style={st.small} testID={`${tid}-forma`}>{forma}</Text>}
             {k === "imobiliaria" && ln.partes?.length > 1 && <Text style={st.small} testID={`${tid}-partes`}>{ln.partes.map((x: any) => `${x.nome} ${brl(x.valor)}`).join(" · ")}</Text>}
@@ -148,8 +166,8 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
             <Text style={st.series}>
               {p.series.map((x: any, i: number) => <Fragment key={i}>{i > 0 && " + "}<Text testID={`plano-${p.id}-serie-${i}`} style={st.bold}>{x.qtd} × {brl(x.valor)}</Text><Text style={st.small}> ({x.descricao}{x.inicio ? `, 1ª ${x.inicio}` : ""})</Text></Fragment>)}
             </Text>
-            {p.capitalizacao?.meses > 0 && <Text style={st.small} testID={`plano-${p.id}-capitalizacao`}>Capitalização: {p.capitalizacao.meses} meses a {fmtPct(p.capitalizacao.taxa_mensal)}% a.m. → saldo capitalizado {brl(p.capitalizacao.saldo_capitalizado)}</Text>}
-            {p.taxa_anual != null && <Text style={st.small} testID={`plano-${p.id}-taxa-anual`}>Taxa das anuais: {fmtPct(p.taxa_anual)}% a.a.</Text>}
+            {/* Sem taxa de juros nas telas de orçamento (taxas só em Configurações). */}
+            {p.capitalizacao?.meses > 0 && <Text style={st.small} testID={`plano-${p.id}-capitalizacao`}>Capitalização: {p.capitalizacao.meses} meses → saldo capitalizado {brl(p.capitalizacao.saldo_capitalizado)}</Text>}
             {p.projecao && <Text style={st.small}>Projeção {p.projecao.indice} {p.projecao.taxa_estimada_am != null ? `${fmtPct(p.projecao.taxa_estimada_am)}% a.m.` : `${p.projecao.taxa_estimada_aa}% a.a.`}: última ≈ {brl(p.projecao.ultima_parcela_estimada)} (informativo)</Text>}
           </Pressable>
         );

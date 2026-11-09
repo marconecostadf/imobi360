@@ -7,7 +7,7 @@ import { useAuth } from "@/src/auth";
 import { digits, fmtDateTime, maskCEP, maskCPF, maskDoc, maskPhone, viaCep } from "@/src/format";
 import { pickFile } from "@/src/pick";
 import { C, F } from "@/src/theme";
-import { Banner, Btn, Card, DateInput, H, Input, Loading, P, Screen, Select, Toggle, confirm, s, todayISO } from "@/src/ui";
+import { Banner, Btn, Card, Chip, DateInput, H, Input, Loading, P, Screen, Select, Sheet, Toggle, confirm, s, todayISO } from "@/src/ui";
 import { AIReader, DOCS } from "@/src/components/AIReader";
 import { toast } from "@/src/toast";
 
@@ -44,23 +44,41 @@ function Fields({ defs, obj, set, prefix }: { defs: Def[]; obj: any; set: (k: st
 const clean = (o: any) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== undefined && v !== null && v !== ""));
 
 const slug = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase();
-function CheckItem({ d, ok }: { d: any; ok: boolean }) {
-  const ec = d.item === "Comprovante de estado civil";
-  const tid = ec ? "checklist-estado-civil" : `checklist-${slug(d.item)}`;
+// Status do item: Anexado (algum documento aceito), Dispensado (ex.: CPF com CNH/RG) ou Pendente; obrigatório pendente em vermelho.
+const COR_ST: any = { Anexado: ["#065F46", "#D1FAE5"], Dispensado: ["#475569", "#F1F5F9"], Obrigatorio: ["#991B1B", "#FEE2E2"], Pendente: ["#92400E", "#FEF3C7"] };
+function CheckItem({ d, anexado }: { d: any; anexado: boolean }) {
+  const ec = d.id === "estado_civil" || d.item === "Comprovante de estado civil";
+  const tid = ec ? "checklist-estado-civil" : `checklist-${d.id || slug(d.item)}`;
+  const stt = anexado ? "Anexado" : d.status || (d.ok ? "Anexado" : "Pendente");
+  const [fg, bg] = COR_ST[stt === "Pendente" && d.obrigatorio ? "Obrigatorio" : stt] || COR_ST.Pendente;
   return (
     <View style={[s.row, { alignItems: "flex-start" }]} testID={tid}>
-      <View style={{ paddingTop: 1 }} testID={`${tid}-${ok ? "ok" : "pendente"}`}>{ok ? <CheckCircle2 size={18} color={C.success} /> : <Circle size={18} color={C.borderStrong} />}</View>
+      <View style={{ paddingTop: 1 }} testID={`${tid}-${stt !== "Pendente" ? "ok" : "pendente"}`}>{stt !== "Pendente" ? <CheckCircle2 size={18} color={C.success} /> : <Circle size={18} color={C.borderStrong} />}</View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[s.p, ec && s.bold]}>{d.item}</Text>
         {!!d.descricao && d.descricao !== d.item && <Text style={ckS.desc} testID={`${tid}-descricao`}>{d.descricao}</Text>}
+        {d.produtos?.length > 0 && <Text style={ckS.desc}>{d.obrigatorio ? "Obrigatório" : "Necessário"} · {d.produtos.join(", ")}</Text>}
         {!!d.nota && <Text style={ckS.nota} testID={`${tid}-nota`}>{d.nota}</Text>}
       </View>
+      <Text style={[ckS.st, { color: fg, backgroundColor: bg }]} testID={`checklist-status-${d.id || slug(d.item)}`}>{stt}</Text>
+    </View>
+  );
+}
+function Vinculos({ titulo, itens, fmt, link, tid }: { titulo: string; itens: any[]; fmt: (o: any) => string; link?: (o: any) => string; tid: string }) {
+  const router = useRouter();
+  return (
+    <View style={{ gap: 4 }} testID={tid}>
+      <Text style={s.label}>{titulo}</Text>
+      {!itens?.length ? <Text style={[s.p, s.muted]}>Nenhum.</Text> : itens.map((o) => (
+        <Pressable key={o.id} onPress={() => link && router.push(link(o) as any)} style={{ minHeight: 32, justifyContent: "center" }}><Text style={[s.p, link && { color: C.brandPrimary }]}>{fmt(o)}</Text></Pressable>
+      ))}
     </View>
   );
 }
 const ckS = StyleSheet.create({
   desc: { fontFamily: F.body, fontSize: 12, lineHeight: 16, color: C.muted },
   nota: { fontFamily: F.body, fontSize: 11.5, lineHeight: 15, color: "#B45309" },
+  st: { fontFamily: F.bodyBold, fontSize: 11, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, overflow: "hidden" },
 });
 
 export default function PessoaForm() {
@@ -68,7 +86,14 @@ export default function PessoaForm() {
   const isNew = id === "novo";
   const router = useRouter();
   const { can } = useAuth();
-  const [p, setP] = useState<any>(isNew ? { tipos: [tipo], nacionalidade: "Brasileira", funil: "Novo" } : null);
+  const [p, setP] = useState<any>(isNew ? { tipos: [tipo], nacionalidade: "Brasileira", funil: "Novo", produtos_interesse: [] } : null);
+  const [aba, setAba] = useState(tipo === "proprietario" ? "proprietario" : "cliente");
+  const [lots, setLots] = useState<any[]>([]);
+  const [vinc, setVinc] = useState<any>(null);
+  const [tiposDoc, setTiposDoc] = useState<string[]>(DOCS);
+  const [cpfEx, setCpfEx] = useState<any>(null);
+  useEffect(() => { api.get("/produtos").then((r: any[]) => setLots(r.filter((x) => x.id !== "imoveis"))).catch(() => {}); }, []);
+  useEffect(() => { if (!isNew) api.get(`/people/${id}/vinculos`).then(setVinc).catch(() => {}); }, [id]); // eslint-disable-line
   // Converter lead em cliente: dados do lead já preenchidos, sem redigitar.
   useEffect(() => {
     if (isNew && lead) api.get(`/leads/${lead}`).then((l: any) => setP((x: any) => ({ ...x, nome: l.nome, email: l.email, whatsapp: maskPhone(l.telefone || ""),
@@ -90,12 +115,30 @@ export default function PessoaForm() {
     if (checklist_documentos) setCkl(checklist_documentos);
   };
   useEffect(() => { if (!isNew) load().catch((x) => toast.error(errMsg(x))); }, [id]); // eslint-disable-line
-  // Recalcula o checklist ao mudar o estado civil no formulário (antes de salvar), como no web.
+  // Checklist pelos produtos de interesse + estado civil (recalcula antes de salvar), como no web.
   const ec = p?.estado_civil;
+  const prods = (p?.produtos_interesse || []).join(",");
   useEffect(() => {
     if (!p) return;
-    api.get("/documentos/checklist", { estado_civil: ec || "", pessoa_id: isNew ? "" : id }).then((d: any) => setCkl(d.itens || [])).catch(() => {});
-  }, [ec, id, !!p]); // eslint-disable-line
+    api.get("/documentos/checklist", { estado_civil: ec || "", pessoa_id: isNew ? "" : id, produtos: prods }).then((d: any) => { setCkl(d.itens || []); if (d.tipos_documento?.length) setTiposDoc(d.tipos_documento); }).catch(() => {});
+  }, [ec, id, !!p, prods, docs.length]); // eslint-disable-line
+  // CPF/CNPJ já cadastrado: abre o cadastro existente e oferece ativar o outro papel (nunca duplica).
+  const docDig = digits(p?.doc_numero || "");
+  useEffect(() => {
+    if (!isNew || (docDig.length !== 11 && docDig.length !== 14)) return;
+    const t = setTimeout(() => api.get(`/people-por-doc/${docDig}`).then((d: any) => d?.existe && setCpfEx(d)).catch(() => {}), 400);
+    return () => clearTimeout(t);
+  }, [docDig]); // eslint-disable-line
+  const papelTxt = aba === "cliente" ? "Cliente" : "Proprietário";
+  const abrirExistente = async (ativar: boolean) => {
+    const ex = cpfEx; setCpfEx(null);
+    if (ex.visivel === false) { toast.error(`${ex.nome} pertence à carteira de outro corretor. Peça ao gerente/ADMINISTRADOR para ativar o papel.`); return; }
+    try {
+      if (ativar && !ex.tipos.includes(aba)) await api.post(`/people/${ex.id}/papel`, { papel: aba, ativo: true });
+      router.replace(`/pessoa/${ex.id}?tipo=${aba}` as any);
+      toast.success(ativar ? `Cadastro existente aberto e ativado como ${papelTxt}` : "Cadastro existente aberto");
+    } catch (err) { toast.error(errMsg(err)); }
+  };
   if (!p) return <Screen back title="Cadastro"><Loading /></Screen>;
   const sp = (k: string, v: any) => setP((x: any) => ({ ...x, [k]: v }));
   const casado = ["Casado(a)", "União estável"].includes(p.estado_civil);
@@ -125,9 +168,12 @@ export default function PessoaForm() {
       for (const d of pend) await api.post(`/people/${pid}/documentos/anexar`, d);
       setPend([]);
       toast.success("Cadastro salvo");
-      if (isNew) router.replace(`/pessoa/${pid}?tipo=${tipo}`);
+      if (isNew) router.replace(`/pessoa/${pid}?tipo=${aba}`);
       else load();
-    } catch (err) { toast.error(errMsg(err)); } finally { setBusy(false); }
+    } catch (err: any) {
+      if (err?.detail?.code === "cpf_existente") { setCpfEx({ existe: true, id: err.detail.id, nome: err.detail.nome, tipos: err.detail.tipos || [] }); return; }
+      toast.error(errMsg(err));
+    } finally { setBusy(false); }
   };
   const anexar = async () => {
     try { const f = await pickFile(); if (!f) return; await upload(`/people/${id}/documentos`, f, { tipo: docTipo }); toast.success("Documento anexado"); load(); } catch (err) { toast.error(errMsg(err)); }
@@ -139,12 +185,38 @@ export default function PessoaForm() {
     <Screen back title={isNew ? "Novo cadastro" : p.nome} sub="Proponente, cônjuge/2º proponente, endereço e documentos." testID="pessoa-form-page"
       footer={edit ? <Btn label="Salvar cadastro" onPress={save} loading={busy} testID="pessoa-save-btn" /> : undefined}>
       {can("pessoas.ia") && <AIReader onApply={applyAI} />}
+      <View style={s.row} testID="pessoa-abas">
+        {(["cliente", "proprietario"] as const).map((k) => (
+          <Pressable key={k} onPress={() => setAba(k)} style={[st.aba, aba === k && st.abaOn]} accessibilityRole="tab" accessibilityState={{ selected: aba === k }} testID={`pessoa-aba-${k}`}>
+            <Text style={[st.abaTxt, aba === k && { color: "#fff" }]}>{k === "cliente" ? "Cliente" : "Proprietário"}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Card testID={`pessoa-painel-${aba}`}>
+        <Toggle label={`Ativo como ${papelTxt}`} value={!!p.tipos?.includes(aba)} onChange={() => toggleTipo(aba)} testID="pessoa-ativo-papel" />
+        {aba === "cliente" ? (
+          <>
+            <Text style={s.label}>Produtos de interesse</Text>
+            <View style={[s.row, { flexWrap: "wrap" }]} testID="pessoa-produtos-interesse">
+              {lots.map((l) => {
+                const on = (p.produtos_interesse || []).includes(l.id);
+                return <Chip key={l.id} label={l.nome} active={on} onPress={() => sp("produtos_interesse", on ? p.produtos_interesse.filter((x: string) => x !== l.id) : [...(p.produtos_interesse || []), l.id])} testID={`produto-interesse-${l.id}`} />;
+              })}
+            </View>
+            {vinc && <Vinculos titulo="Orçamentos" itens={vinc.orcamentos} fmt={(o) => `#${o.numero} · ${o.loteamento_nome} ${o.quadra}/${o.lote} · ${o.status}`} link={(o) => `/orcamento/${o.id}`} tid="pessoa-orcamentos" />}
+            {vinc && <Vinculos titulo="Propostas" itens={vinc.propostas} fmt={(o) => `#${o.numero || ""} · ${o.loteamento?.nome || ""} ${o.lote?.quadra || ""}/${o.lote?.lote || ""} · ${o.status}`} link={(o) => `/proposta/${o.id}`} tid="pessoa-propostas" />}
+            {vinc && <Vinculos titulo="Histórico de compra" itens={vinc.compras} fmt={(o) => `${o.loteamento?.nome || ""} ${o.lote?.quadra || ""}/${o.lote?.lote || ""} · ${o.status}`} link={(o) => `/proposta/${o.id}`} tid="pessoa-compras" />}
+          </>
+        ) : (
+          <>
+            <H>Dados bancários / Pix para repasse</H>
+            <Fields defs={BANC} obj={b} set={(k, v) => setB((x: any) => ({ ...x, [k]: v }))} prefix="banco" />
+            {vinc && <Vinculos titulo="Imóveis vinculados" itens={vinc.imoveis} fmt={(o) => `${o.codigo || ""} ${o.titulo || ""} · ${o.status} · ${(o.documentos || []).length} documento(s)`} link={(o) => `/imovel/${o.id}`} tid="pessoa-imoveis" />}
+          </>
+        )}
+      </Card>
       <Card>
         <H>Proponente</H>
-        <View style={s.row}>
-          <View style={s.flex}><Toggle label="Cliente" value={p.tipos?.includes("cliente")} onChange={() => toggleTipo("cliente")} testID="pessoa-tipo-cliente" /></View>
-          <View style={s.flex}><Toggle label="Proprietário" value={p.tipos?.includes("proprietario")} onChange={() => toggleTipo("proprietario")} testID="pessoa-tipo-proprietario" /></View>
-        </View>
         <Fields defs={PROP} obj={p} set={sp} prefix="pessoa" />
       </Card>
       <Card style={casado ? { borderColor: C.accent } : undefined}>
@@ -153,10 +225,10 @@ export default function PessoaForm() {
         <Fields defs={CONJ} obj={c} set={(k, v) => setC((x: any) => ({ ...x, [k]: v }))} prefix="conjuge" />
       </Card>
       <Card><H>Endereço</H><P muted>Digite o CEP para preencher o endereço automaticamente.</P><Fields defs={END} obj={e} set={setEnd} prefix="endereco" /></Card>
-      {p.tipos?.includes("proprietario") && <Card><H>Dados bancários / Pix para repasse</H><Fields defs={BANC} obj={b} set={(k, v) => setB((x: any) => ({ ...x, [k]: v }))} prefix="banco" /></Card>}
       <Card testID="doc-checklist">
         <H>Checklist de documentos</H>
-        {ckl.map((d) => <CheckItem key={d.item} d={d} ok={!!d.ok || allDocs.some((x) => (d.aceita || []).includes(x.tipo))} />)}
+        {ckl.length === 0 && <P muted testID="checklist-vazio">Selecione o produto de interesse para montar o checklist.</P>}
+        {ckl.map((d) => <CheckItem key={d.id || d.item} d={d} anexado={allDocs.some((x) => (d.aceita || []).includes(x.tipo))} />)}
         {allDocs.map((d) => (
           <View key={d.id} style={st.doc}>
             <Pressable style={st.docMain} onPress={() => openFile(`/files/${d.id}`)} testID={`pessoa-doc-${d.id}`}><FileText size={16} color={C.brandPrimary} /><Text style={st.docTxt} numberOfLines={1}>{d.tipo}{d.pendente ? " (salvar)" : ""}</Text></Pressable>
@@ -165,7 +237,7 @@ export default function PessoaForm() {
         ))}
         {!isNew && edit && (
           <View style={{ gap: 8 }}>
-            <Select label="Anexar sem IA" value={docTipo} onChange={setDocTipo} options={DOCS} allowEmpty={false} testID="doc-tipo-select" />
+            <Select label="Anexar sem IA" value={docTipo} onChange={setDocTipo} options={tiposDoc} allowEmpty={false} testID="doc-tipo-select" />
             <Btn variant="outline" label="Foto ou arquivo" icon={<Upload size={16} color={C.onSurface} />} onPress={anexar} testID="doc-upload-btn" />
           </View>
         )}
@@ -178,11 +250,21 @@ export default function PessoaForm() {
           {[...hist].reverse().map((h, i) => <View key={i} style={st.hist}><Text style={s.p}>{h.descricao}</Text><Text style={[s.p, s.muted, { fontSize: 12 }]}>{fmtDateTime(h.data)} · {h.usuario}</Text></View>)}
         </Card>
       )}
+      {!!cpfEx && (
+        <Sheet visible onClose={() => setCpfEx(null)} title="CPF/CNPJ já cadastrado" testID="cpf-existente-dialog">
+          <P>{cpfEx.nome} já está cadastrado como {(cpfEx.tipos || []).map((t: string) => (t === "cliente" ? "Cliente" : "Proprietário")).join(" e ") || "—"}. Um CPF/CNPJ nunca se repete.</P>
+          <Btn variant="outline" label="Abrir cadastro existente" onPress={() => abrirExistente(false)} testID="cpf-existente-abrir" />
+          {!(cpfEx.tipos || []).includes(aba) && <Btn label={`Abrir e ativar como ${papelTxt}`} onPress={() => abrirExistente(true)} testID="cpf-existente-ativar" />}
+        </Sheet>
+      )}
     </Screen>
   );
 }
 
 const st = StyleSheet.create({
+  aba: { flex: 1, minHeight: 44, borderRadius: 999, borderWidth: 1, borderColor: C.border, alignItems: "center", justifyContent: "center" },
+  abaOn: { backgroundColor: C.brandPrimary, borderColor: C.brandPrimary },
+  abaTxt: { fontFamily: F.bodyBold, fontSize: 14, color: C.onSurface },
   doc: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: C.border, borderRadius: 12 },
   docMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 46, paddingHorizontal: 12 },
   docTxt: { flex: 1, fontFamily: F.bodyMed, fontSize: 14, color: C.onSurface },

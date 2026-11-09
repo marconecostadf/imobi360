@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import RuleEditor, { RegrasHistorico } from "@/components/RuleEditor";
 import { MOTORES } from "@/pages/Loteamentos";
+import DocsExigidos from "@/components/DocsExigidos";
 
 const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
 const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["lat", "Latitude"], ["lng", "Longitude"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
@@ -166,6 +167,7 @@ export default function LoteamentoDetail() {
         <TabsList className="mb-4 flex-wrap">
           <TabsTrigger value="dados" data-testid="tab-dados">Dados</TabsTrigger>
           {leaf && <TabsTrigger value="regras" data-testid="tab-regras">Regras comerciais</TabsTrigger>}
+          {leaf && can("config.gerenciar") && <TabsTrigger value="docs" data-testid="tab-docs-exigidos">Documentos exigidos</TabsTrigger>}
           <TabsTrigger value="arquivos" data-testid="tab-arquivos">Arquivos</TabsTrigger>
           {leaf && can("card.enviar") && <TabsTrigger value="card" data-testid="tab-card">Card de apresentação</TabsTrigger>}
         </TabsList>
@@ -179,6 +181,7 @@ export default function LoteamentoDetail() {
           </Card>
         </TabsContent>
         <TabsContent value="arquivos"><Arquivos l={l} reload={load} edit={edit} /></TabsContent>
+        <TabsContent value="docs"><DocsExigidos lid={id} /></TabsContent>
         <TabsContent value="card"><CardEnvio l={l} edit={edit} onSaveMsg={(m) => save({ ...l, mensagem_card: m })} /></TabsContent>
       </Tabs>
     </div>

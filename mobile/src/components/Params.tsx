@@ -8,6 +8,7 @@ import { Btn, Chip, DateInput, Input, Select, Toggle, s, todayISO } from "@/src/
 const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
 const n = (v: any) => (v === "" || v == null ? "" : String(v));
 const FIN_KEYS = ["entrada_valor", "entrada_tipo", "desconto_valor", "desconto_tipo"];
+export { FIN_KEYS };
 export const FIN_DEFAULTS = { parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, entrada_parcelas: 0, intermediarias: [], plano_facil: false, sinal_parcelas: "", parc_entrada_qtd: "", entrada_maior: false, entrada_maior_valor: "" };
 
 function Seg({ value, onChange, opts, testID }: { value: string; onChange: (v: string) => void; opts: [string, string][]; testID: string }) {
@@ -44,7 +45,7 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
       </View>
       {foco && (uni || motor === "botanico") && <Text style={[s.p, s.muted]} testID="param-entrada-dica">{dicaEntrada}</Text>}
       {uni && atoPct != null && atoPct < uRef && <Text style={[s.p, s.muted]} testID="param-entrada-equivalente">Diferença até {pctTxt(uRef)}% parcelada na entrada</Text>}
-      {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} onPress={() => set({ ...p, entrada_tipo: "pct", entrada_valor: a }, true)} testID={`atalho-entrada-${a}`} />)}</View>}
+      {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} onPress={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} testID={`atalho-entrada-${a}`} />)}</View>}
       {uni ? (p.urba_avista && podeAvista && (
         <View style={st.ro} testID="param-desconto-urba-box">
           <Text style={s.label}>Desconto Urba (À VISTA, automático)</Text>
@@ -96,7 +97,7 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
         <Toggle label="À VISTA" hint={`Dá o Desconto Urba (a partir de ${pctTxt(uRef)}% de Ato Urba)`} value={!!p.urba_avista && podeAvista} disabled={!podeAvista} onChange={sv("urba_avista")} testID="param-urba-avista" />
         {!podeAvista && <Text style={[s.p, { color: C.warning }]} testID="param-urba-avista-hint">À VISTA desligado: Ato Urba abaixo de {pctTxt(uRef)}%</Text>}
         <Toggle label="Plano Fácil" hint={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`} value={!!p.plano_facil} onChange={sv("plano_facil")} testID="param-plano-facil" />
-        <Text style={s.label}>Intermediárias — valor total abatido do saldo; parcelas pela Price a {regras.inter_taxa_pct}% a.m. (máx. {regras.inter_max_pct}% do valor)</Text>
+        <Text style={s.label}>Intermediárias — valor total abatido do saldo; parcelas pela Price (máx. {regras.inter_max_pct}% do valor)</Text>
         {inter.map((it: any, i: number) => (
           <View key={i} style={[s.row, { alignItems: "flex-end" }]}>
             <Input style={{ width: 70 }} label="Qtd" keyboardType="numeric" value={n(it.qtd)} onChange={(v) => setInter(i, { qtd: v })} testID={`param-inter-${i}-qtd`} />

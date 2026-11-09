@@ -11,11 +11,34 @@ from core import (db, iso, new_id, get_current_user, require, valid_cpf, valid_c
 router = APIRouter()
 
 DOC_TIPOS = ["RG/CNH", "CPF", "Comprovante de residência", "Certidão de casamento", "Declaração de união estável",
-             "Certidão de casamento com averbação", "Certidão de nascimento", "Comprovante de renda"]
-EC_DOC = {"Casado(a)": ("Certidão de casamento", ["Certidão de casamento"]),
-          "União estável": ("Declaração de união estável ou certidão de casamento", ["Declaração de união estável", "Certidão de casamento"]),
-          "Divorciado(a)": ("Certidão de casamento com averbação do divórcio", ["Certidão de casamento com averbação"])}
-NASC_NOTA = "Exigida para Unique, Vale do Sol e Reserva do Vale (não exigida no Botânico)"
+             "Certidão de casamento com averbação", "Certidão de nascimento", "Certidão de óbito do cônjuge", "Comprovante de renda"]
+ESTADOS = ["Solteiro(a)", "Casado(a)", "Divorciado(a)", "Viúvo(a)", "União estável"]
+EC_DOC = {"Solteiro(a)": ("Certidão de nascimento", ["Certidão de nascimento"]),
+          "Casado(a)": ("Certidão de casamento", ["Certidão de casamento"]),
+          "União estável": ("Declaração ou escritura de união estável", ["Declaração de união estável"]),
+          "Divorciado(a)": ("Certidão de casamento com averbação do divórcio", ["Certidão de casamento com averbação"]),
+          "Viúvo(a)": ("Certidão de óbito do cônjuge", ["Certidão de óbito do cônjuge"])}
+DOCS_BASE = [{"id": "identidade", "nome": "CNH ou RG", "aceita": ["RG/CNH"], "pessoal": True},
+             {"id": "cpf", "nome": "CPF", "aceita": ["CPF"], "pessoal": True},
+             {"id": "endereco", "nome": "Comprovante de endereço", "aceita": ["Comprovante de residência"], "pessoal": True},
+             {"id": "estado_civil", "nome": "Comprovante de estado civil", "aceita": [], "pessoal": False},
+             {"id": "renda", "nome": "Comprovante de renda", "aceita": ["Comprovante de renda"], "pessoal": True}]
+
+
+def docs_padrao(motor):
+    no = lambda i, **k: {"id": i, "necessario": True, "obrigatorio": True, "estados": [], "conjuge": i != "estado_civil", **k}  # noqa: E731
+    ec = no("estado_civil", estados=["Casado(a)", "Divorciado(a)", "União estável"]) if motor == "botanico" else no("estado_civil")
+    return [no("identidade"), no("cpf"), no("endereco"), ec, {"id": "renda", "necessario": False, "obrigatorio": False, "estados": [], "conjuge": True}]
+
+
+def docs_exigidos(l):
+    """Configuração 'Documentos exigidos' do loteamento (padrão por motor quando não configurado)."""
+    base = {d["id"]: d for d in DOCS_BASE}
+    out = []
+    for c in (l.get("regras") or {}).get("documentos_exigidos") or docs_padrao(l.get("motor")):
+        b = base.get(c["id"]) or {"id": c["id"], "nome": c.get("nome") or c["id"], "aceita": [c.get("nome") or c["id"]], "pessoal": True}
+        out.append({**b, **c, "nome": c.get("nome") or b["nome"], "aceita": b["aceita"]})
+    return out
 
 AI_PROMPTS = {
     "RG/CNH": 'Extraia do documento de identidade (RG ou CNH) os campos em JSON: {"nome":"","cpf":"","rg":"","orgao_expedidor":"","data_nascimento":"dd/mm/aaaa","naturalidade_cidade":"","naturalidade_uf":"","sexo":"M|F|"}. Campos ausentes como "".',
@@ -73,58 +96,121 @@ def _validate(body: PersonIn):
 @router.get("/people")
 async def list_people(tipo: Optional[str] = None, q: Optional[str] = None, user=Depends(require("pessoas.ver"))):
     f = await _scope(user)
-    if tipo:
+    if tipo == "ambos":
+        f["tipos"] = {"$all": ["cliente", "proprietario"]}
+    elif tipo:
         f["tipos"] = tipo
     if q:
-        f["$or"] = [{"nome": {"$regex": q, "$options": "i"}}, {"doc_numero": {"$regex": only_digits(q) or q}}]
+        import re as _re
+        dig = only_digits(q)
+        f["$or"] = [{"nome": {"$regex": _re.escape(q), "$options": "i"}}] + ([{"doc_numero": {"$regex": dig}}, {"telefone": {"$regex": dig}}, {"whatsapp": {"$regex": dig}}] if dig else [])
     return await db.people.find(f, {"_id": 0, "historico": 0}).sort("nome", 1).to_list(3000)
 
 
-async def _motores(pid, loteamento_id=None):
-    ids = {loteamento_id} if loteamento_id else set()
-    if pid and not loteamento_id:
+async def _loteamentos(p, loteamento_id=None):
+    ids = set(p.get("produtos_interesse") or [])
+    if loteamento_id:
+        ids.add(loteamento_id)
+    elif p.get("id"):
         for col in (db.orcamentos, db.reservas):
-            ids |= set(await col.distinct("loteamento_id", {"cliente_id": pid}))
-        ids |= set(await db.propostas.distinct("loteamento.id", {"cliente_id": pid}))
+            ids |= set(await col.distinct("loteamento_id", {"cliente_id": p["id"]}))
+        ids |= set(await db.propostas.distinct("loteamento.id", {"cliente_id": p["id"]}))
     ids.discard(None)
-    return set(await db.loteamentos.distinct("motor", {"id": {"$in": list(ids)}})) if ids else set()
+    return await db.loteamentos.find({"id": {"$in": list(ids)}}, {"_id": 0, "id": 1, "nome": 1, "motor": 1, "regras.documentos_exigidos": 1}).to_list(50) if ids else []
 
 
-def montar_checklist(estado_civil, docs, motores):
-    tipos = {d.get("tipo") for d in docs or []}
-    itens = [{"item": t, "descricao": t, "aceita": [t], "condicional": False, "nota": ""} for t in ("RG/CNH", "CPF", "Comprovante de residência", "Comprovante de renda")]
-    if estado_civil in EC_DOC:
-        desc, aceita = EC_DOC[estado_civil]
-        itens.append({"item": "Comprovante de estado civil", "descricao": desc, "aceita": aceita, "condicional": False, "nota": ""})
-    elif estado_civil == "Solteiro(a)" and (not motores or motores - {"botanico"}):
-        itens.append({"item": "Comprovante de estado civil", "descricao": "Certidão de nascimento", "aceita": ["Certidão de nascimento"],
-                      "condicional": not motores, "nota": NASC_NOTA if not motores else ""})
-    for i in itens:
-        i["ok"] = bool(tipos & set(i["aceita"]))
+def montar_checklist(estado_civil, docs, lots):
+    """Checklist pela configuração dos produtos (junta exigências de todos). Status: Pendente, Anexado, Dispensado."""
+    docs = docs or []
+    tipos = {d.get("tipo") for d in docs}
+    casal = estado_civil in ("Casado(a)", "União estável")
+    reg = {}
+    for l in lots:
+        for c in docs_exigidos(l):
+            if not c.get("necessario") or (c.get("estados") and estado_civil not in c["estados"]):
+                continue
+            if c["id"] == "estado_civil" and estado_civil not in EC_DOC:
+                continue
+            r = reg.setdefault(c["id"], {**c, "obrigatorio": False, "conjuge": False, "produtos": []})
+            r["obrigatorio"] = r["obrigatorio"] or bool(c.get("obrigatorio"))
+            r["conjuge"] = r["conjuge"] or bool(c.get("conjuge"))
+            r["produtos"].append(l["nome"])
+    rg_cpf = any(d.get("tipo") == "RG/CNH" and ((d.get("dados") or {}).get("cpf") or d.get("traz_cpf", True)) for d in docs)
+    itens = []
+    for c in reg.values():
+        desc, aceita = (EC_DOC[estado_civil] if c["id"] == "estado_civil" else (c["nome"], c["aceita"]))
+        alvos = [("", "")] + ([(" (cônjuge)", " – cônjuge/2º proponente")] if casal and c["conjuge"] and c.get("pessoal") else [])
+        for suf, rot in alvos:
+            ac = [a + suf for a in aceita]
+            st = "Anexado" if tipos & set(ac) else ("Dispensado" if c["id"] == "cpf" and not suf and rg_cpf else "Pendente")
+            if c["id"] == "cpf" and suf and any(d.get("tipo") == "RG/CNH (cônjuge)" for d in docs):
+                st = "Anexado" if st == "Anexado" else "Dispensado"
+            itens.append({"id": c["id"] + ("_conjuge" if suf else ""), "item": (c["nome"] if c["id"] != "estado_civil" else "Comprovante de estado civil") + rot,
+                          "descricao": desc + rot, "aceita": ac, "necessario": True, "obrigatorio": c["obrigatorio"], "produtos": c["produtos"],
+                          "status": st, "ok": st != "Pendente", "condicional": False, "nota": ""})
     return itens
 
 
+def tipos_documento():
+    return DOC_TIPOS + [t + " (cônjuge)" for t in ("RG/CNH", "CPF", "Comprovante de residência", "Comprovante de renda")]
+
+
 @router.get("/documentos/checklist")
-async def checklist_docs(estado_civil: str = "", pessoa_id: str = "", loteamento_id: str = "", user=Depends(require("pessoas.ver"))):
+async def checklist_docs(estado_civil: str = "", pessoa_id: str = "", loteamento_id: str = "", produtos: str = "", user=Depends(require("pessoas.ver"))):
     p = await _get_visible(pessoa_id, user) if pessoa_id else {}
+    if produtos:
+        p = {**p, "produtos_interesse": [x for x in produtos.split(",") if x]}
     ec = estado_civil or p.get("estado_civil", "")
-    motores = await _motores(pessoa_id, loteamento_id or None)
-    return {"estado_civil": ec, "motores": sorted(motores), "itens": montar_checklist(ec, p.get("documentos"), motores)}
+    lots = await _loteamentos(p, loteamento_id or None)
+    return {"estado_civil": ec, "produtos": [x["nome"] for x in lots], "itens": montar_checklist(ec, p.get("documentos"), lots), "tipos_documento": tipos_documento()}
 
 
 @router.get("/people/{pid}")
 async def get_person(pid: str, user=Depends(require("pessoas.ver"))):
     p = await _get_visible(pid, user)
-    p["checklist_documentos"] = montar_checklist(p.get("estado_civil"), p.get("documentos"), await _motores(pid))
+    p["checklist_documentos"] = montar_checklist(p.get("estado_civil"), p.get("documentos"), await _loteamentos(p))
     return p
+
+
+@router.get("/people-por-doc/{doc}")
+async def por_doc(doc: str, user=Depends(require("pessoas.ver"))):
+    p = await db.people.find_one({"doc_numero": only_digits(doc)}, {"_id": 0, "id": 1, "nome": 1, "tipos": 1, "owner_id": 1})
+    if not p:
+        return {"existe": False}
+    vis = await db.people.find_one({"id": p["id"], **(await _scope(user))}, {"_id": 0, "id": 1})
+    return {"existe": True, "id": p["id"], "nome": p["nome"], "tipos": p.get("tipos") or [], "visivel": bool(vis)}
+
+
+class PapelIn(BaseModel):
+    papel: str
+    ativo: bool
+
+
+@router.post("/people/{pid}/papel")
+async def set_papel(pid: str, body: PapelIn, user=Depends(require("pessoas.editar"))):
+    if body.papel not in ("cliente", "proprietario"):
+        raise HTTPException(400, "Papel inválido")
+    p = await db.people.find_one({"id": pid}, {"_id": 0, "tipos": 1, "owner_id": 1, "nome": 1})
+    if not p:
+        raise HTTPException(404, "Cadastro não encontrado")
+    if not await db.people.find_one({"id": pid, **(await _scope(user))}, {"_id": 0, "id": 1}):
+        raise HTTPException(403, "Cadastro de outro corretor: peça ao gerente/ADMINISTRADOR para ativar o papel")
+    tipos = set(p.get("tipos") or [])
+    tipos = tipos | {body.papel} if body.ativo else tipos - {body.papel}
+    if not tipos:
+        raise HTTPException(400, "Mantenha pelo menos um papel ativo (Cliente ou Proprietário)")
+    rot = "Cliente" if body.papel == "cliente" else "Proprietário"
+    await db.people.update_one({"id": pid}, {"$set": {"tipos": sorted(tipos)}, "$push": {"historico": {"data": iso(), "tipo": "papel", "descricao": f"{'Ativado' if body.ativo else 'Desativado'} como {rot}", "usuario": user["name"]}}})
+    return {"ok": True, "tipos": sorted(tipos)}
 
 
 @router.post("/people")
 async def create_person(body: PersonIn, user=Depends(require("pessoas.editar"))):
     doc = _validate(body)
-    ex = await db.people.find_one({"doc_numero": doc}, {"_id": 0, "id": 1, "tipos": 1, "owner_id": 1})
+    ex = await db.people.find_one({"doc_numero": doc}, {"_id": 0, "id": 1, "tipos": 1, "owner_id": 1, "nome": 1})
     if ex:
-        raise HTTPException(400, "CPF/CNPJ já cadastrado na base de pessoas" + (" (pode marcar o cadastro existente como Cliente/Proprietário)" if ex else ""))
+        raise HTTPException(409, {"code": "cpf_existente", "message": f"CPF/CNPJ já cadastrado: {ex['nome']}. Abra o cadastro existente e ative o outro papel.",
+                                  "id": ex["id"], "nome": ex["nome"], "tipos": ex.get("tipos") or []})
     d = body.model_dump()
     d.pop("checklist_documentos", None)
     d.update(id=new_id(), doc_numero=doc, owner_id=body.owner_id if (body.owner_id and user["role"] in ("ADMIN", "GERENTE", "SUPERVISOR")) else user["id"],
@@ -260,3 +346,43 @@ async def get_file(fid: str, user=Depends(get_current_user)):
             raise HTTPException(404, "Arquivo não encontrado")
     rec, data, ct = await read_file(fid)
     return Response(content=data, media_type=ct, headers={"Content-Disposition": f'inline; filename="{rec["filename"]}"'})
+
+
+@router.get("/loteamentos/{lid}/documentos-exigidos")
+async def get_docs_exigidos(lid: str, user=Depends(require("loteamentos.ver"))):
+    l = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "id": 1, "motor": 1, "regras.documentos_exigidos": 1})
+    if not l:
+        raise HTTPException(404, "Loteamento não encontrado")
+    return {"itens": docs_exigidos(l), "estados": ESTADOS, "personalizado": bool((l.get("regras") or {}).get("documentos_exigidos"))}
+
+
+class DocsExigIn(BaseModel):
+    itens: list
+
+
+@router.put("/loteamentos/{lid}/documentos-exigidos")
+async def put_docs_exigidos(lid: str, body: DocsExigIn, user=Depends(require("config.gerenciar"))):
+    if not await db.loteamentos.find_one({"id": lid}, {"_id": 0, "id": 1}):
+        raise HTTPException(404, "Loteamento não encontrado")
+    base = {d["id"] for d in DOCS_BASE}
+    itens = []
+    for c in body.itens:
+        nome = (c.get("nome") or "").strip()
+        cid = c.get("id") or ("doc_" + new_id()[:8])
+        if cid not in base and not nome:
+            raise HTTPException(400, "Informe o nome do documento")
+        est = [e for e in c.get("estados") or [] if e in ESTADOS]
+        itens.append({"id": cid, **({"nome": nome} if nome else {}), "necessario": bool(c.get("necessario")), "obrigatorio": bool(c.get("obrigatorio")) and bool(c.get("necessario")),
+                      "estados": est, "conjuge": bool(c.get("conjuge"))})
+    await db.loteamentos.update_one({"id": lid}, {"$set": {"regras.documentos_exigidos": itens}})
+    await audit(user, "loteamento.documentos_exigidos", "loteamento", lid, {"itens": itens})
+    return {"ok": True}
+
+
+@router.get("/people/{pid}/vinculos")
+async def vinculos(pid: str, user=Depends(require("pessoas.ver"))):
+    await _get_visible(pid, user)
+    orc = await db.orcamentos.find({"cliente_id": pid}, {"_id": 0, "id": 1, "numero": 1, "loteamento_nome": 1, "quadra": 1, "lote": 1, "status": 1, "created_at": 1, "validade": 1}).sort("created_at", -1).to_list(200)
+    prop = await db.propostas.find({"cliente_id": pid}, {"_id": 0, "id": 1, "numero": 1, "status": 1, "created_at": 1, "loteamento.nome": 1, "lote.quadra": 1, "lote.lote": 1}).sort("created_at", -1).to_list(200)
+    imv = await db.imoveis.find({"proprietarios.pessoa_id": pid}, {"_id": 0, "id": 1, "codigo": 1, "titulo": 1, "status": 1, "documentos": 1}).to_list(200)
+    return {"orcamentos": orc, "propostas": prop, "compras": [p for p in prop if p.get("status") in ("assinada", "aprovada", "concluida")], "imoveis": imv}

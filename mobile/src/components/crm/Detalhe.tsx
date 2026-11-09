@@ -1,0 +1,95 @@
+import { useEffect, useState } from "react";
+import { Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import { CalendarDays, MessageCircle, Phone } from "lucide-react-native";
+import { api, errMsg } from "@/src/api";
+import { digits, fmtDateTime } from "@/src/format";
+import { C } from "@/src/theme";
+import { Btn, Card, DateInput, H, Input, Select, Sheet, TimeInput, s, todayISO } from "@/src/ui";
+import { toast } from "@/src/toast";
+import { ligar, whats } from "./Extras";
+
+const CANAIS = [{ value: "ligacao", label: "Ligação" }, { value: "whatsapp", label: "WhatsApp" }, { value: "email", label: "E-mail" }, { value: "visita", label: "Visita" }];
+const PERFIL: [string, string][] = [["renda", "Renda aprox."], ["entrada", "Entrada disponível"], ["regiao", "Região"], ["finalidade", "Finalidade"]];
+const pad = (n: number) => String(n).padStart(2, "0");
+const partes = (iso?: string) => { if (!iso) return { d: "", t: "" }; const x = new Date(iso); return { d: `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`, t: `${pad(x.getHours())}:${pad(x.getMinutes())}` }; };
+const iso = (v: { d: string; t: string }) => (v.d ? new Date(`${v.d}T${v.t || "09:00"}:00`).toISOString() : null);
+
+/** Data + hora (horário local) para follow-up e visita. */
+function DataHora({ label, v, set, tid }: { label: string; v: { d: string; t: string }; set: (x: any) => void; tid: string }) {
+  return (
+    <View style={s.row}>
+      <View style={{ flex: 3 }}><DateInput label={label} value={v.d} onChange={(d) => set({ ...v, d })} min={todayISO()} testID={`${tid}-data`} /></View>
+      <View style={{ flex: 2 }}><TimeInput label="Hora" value={v.t} onChange={(t) => set({ ...v, t })} testID={`${tid}-hora`} /></View>
+    </View>
+  );
+}
+
+/** Lead aberto no Meu CRM: situação, follow-up, visita, anotações/perfil, encerramento e histórico. */
+export function DetalheCRM({ ld, cfg, onClose, reload }: { ld: any; cfg: any; onClose: () => void; reload: () => void }) {
+  const router = useRouter();
+  const [full, setFull] = useState<any>(null);
+  const [nota, setNota] = useState("");
+  const [perfil, setPerfil] = useState<any>(ld.perfil_cliente || {});
+  const [tipoIm, setTipoIm] = useState(ld.tipo_imovel || "");
+  const [canal, setCanal] = useState("whatsapp");
+  const [ctxt, setCtxt] = useState("");
+  const [prox, setProx] = useState({ d: "", t: "" });
+  const [fu, setFu] = useState(partes(ld.proximo_followup));
+  const [vis, setVis] = useState({ d: "", t: "", local: ld.produto?.nome || "" });
+  const [enc, setEnc] = useState({ motivo: "", texto: "" });
+  const carregar = () => api.get(`/leads/${ld.id}`).then(setFull).catch(() => {});
+  useEffect(() => { carregar(); }, [ld.id]); // eslint-disable-line
+  useEffect(() => { if (full?.proximo_followup) setFu(partes(full.proximo_followup)); }, [full?.proximo_followup]);
+  const run = async (fn: () => Promise<any>, ok: string) => { try { await fn(); toast.success(ok); reload(); carregar(); return true; } catch (e) { toast.error(errMsg(e)); return false; } };
+  const tel = digits(ld.telefone);
+  const etapa = full?.crm_etapa || ld.crm_etapa;
+  const visitas = (full?.agendamentos || []).filter((a: any) => a.tipo === "visita").slice(0, 3);
+  return (
+    <Sheet visible onClose={onClose} title={`${ld.nome} · ${cfg.colunas.find((c: any) => c.id === etapa)?.nome || ""}`} testID="crm-detalhe">
+      <View style={[s.row, { flexWrap: "wrap" }]}>
+        <Btn small variant="outline" label="Ligar" icon={<Phone size={16} color={C.onSurface} />} onPress={() => ligar(tel)} testID="crm-ligar" />
+        <Btn small variant="outline" label="WhatsApp" icon={<MessageCircle size={16} color={C.onSurface} />} onPress={() => whats(tel)} testID="crm-whatsapp" />
+        <Btn small variant="outline" label="Novo orçamento" onPress={() => { onClose(); router.push(`/orcamento/novo${ld.cliente_id ? `?cli=${ld.cliente_id}` : ""}` as any); }} testID="crm-novo-orcamento" />
+        {!ld.cliente_id && <Btn small variant="outline" label="Converter em cliente" onPress={() => { onClose(); router.push(`/pessoa/novo?tipo=cliente&lead=${ld.id}` as any); }} testID="crm-converter" />}
+      </View>
+      <Select label="Situação" value={etapa} allowEmpty={false} onChange={(v) => v !== etapa && run(() => api.post(`/crm/leads/${ld.id}/etapa`, { etapa: v }), "Situação alterada")} options={cfg.colunas.map((c: any) => ({ value: c.id, label: c.nome }))} testID="crm-etapa-select" />
+      <Text style={[s.p, s.muted]} testID="crm-proximo-atual">Próximo follow-up: {full?.proximo_followup ? fmtDateTime(full.proximo_followup) : ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}</Text>
+      <Card>
+        <H>Follow-up</H>
+        <Select label="Canal" value={canal} allowEmpty={false} onChange={setCanal} options={CANAIS} testID="crm-canal" />
+        <Input label="O que foi conversado" value={ctxt} onChange={setCtxt} testID="crm-contato-texto" />
+        <DataHora label="Próximo (opcional)" v={prox} set={setProx} tid="crm-proximo" />
+        <Btn small label="Registrar contato" onPress={() => run(() => api.post(`/crm/leads/${ld.id}/contato`, { canal, texto: ctxt, proximo: iso(prox) }), "Contato registrado").then((ok) => ok && setCtxt(""))} testID="crm-registrar-contato" />
+        <DataHora label="Ajustar próximo follow-up" v={fu} set={setFu} tid="crm-ajustar-fu" />
+        <Btn small variant="outline" label="Salvar follow-up" onPress={() => run(() => api.post(`/crm/leads/${ld.id}/followup`, { data: iso(fu) }), "Follow-up ajustado")} testID="crm-salvar-fu" />
+      </Card>
+      <Card>
+        <H>Agendar visita</H>
+        <DataHora label="Data da visita" v={vis} set={(x: any) => setVis({ ...vis, ...x })} tid="crm-visita" />
+        <Input label="Local/produto" value={vis.local} onChange={(v) => setVis({ ...vis, local: v })} testID="crm-visita-local" />
+        <Btn small label="Agendar visita" disabled={!vis.d || !vis.t} onPress={() => run(() => api.post(`/crm/leads/${ld.id}/visita`, { inicio: iso(vis), local: vis.local }), "Visita agendada — imobiliária notificada")} testID="crm-agendar-visita" />
+        {visitas.map((a: any) => <Text key={a.id} style={[s.p, s.muted]} testID={`crm-visita-${a.id}`}>{fmtDateTime(a.inicio)} · {a.status}</Text>)}
+        {visitas.length > 0 && <Btn small variant="ghost" label="Remarcar ou cancelar na Agenda" icon={<CalendarDays size={16} color={C.brandPrimary} />} onPress={() => { onClose(); router.push("/agenda"); }} testID="crm-abrir-agenda" />}
+      </Card>
+      <Card>
+        <H>Anotações e perfil do cliente</H>
+        {PERFIL.map(([k, l]) => <Input key={k} label={l} value={perfil[k] || ""} onChange={(v) => setPerfil({ ...perfil, [k]: v })} testID={`crm-perfil-${k}`} />)}
+        <Select label="Tipo de imóvel de interesse" value={tipoIm} onChange={setTipoIm} options={cfg.tipos_imovel || []} testID="crm-tipo-imovel" />
+        <Input label="Nova anotação" value={nota} onChange={setNota} multiline testID="crm-nota" />
+        <Btn small label="Salvar anotação/perfil" onPress={() => run(() => api.post(`/crm/leads/${ld.id}/anotacao`, { texto: nota, perfil, tipo_imovel: tipoIm }), "Anotação salva").then((ok) => ok && setNota(""))} testID="crm-salvar-nota" />
+        {[...(full?.observacoes || [])].reverse().slice(0, 5).map((o: any) => <Text key={o.id} style={s.p}><Text style={s.bold}>{fmtDateTime(o.data)}</Text> {o.texto}</Text>)}
+      </Card>
+      <Card>
+        <H>Encerrar atendimento</H>
+        <Select label="Motivo (obrigatório)" value={enc.motivo} onChange={(v) => setEnc({ ...enc, motivo: v })} options={cfg.motivos} testID="crm-motivo" />
+        {enc.motivo === "Outro" && <Input label="Descreva o motivo" value={enc.texto} onChange={(v) => setEnc({ ...enc, texto: v })} testID="crm-motivo-texto" />}
+        <Btn small variant="danger" label="Encerrar" disabled={!enc.motivo} onPress={() => run(() => api.post(`/crm/leads/${ld.id}/encerrar`, enc), "Lead encerrado").then((ok) => ok && onClose())} testID="crm-encerrar" />
+      </Card>
+      <Card>
+        <H>Histórico</H>
+        {[...(full?.historico || [])].reverse().slice(0, 10).map((h: any, i: number) => <Text key={i} style={s.p}><Text style={s.bold}>{fmtDateTime(h.data)}</Text> {h.descricao}</Text>)}
+      </Card>
+    </Sheet>
+  );
+}

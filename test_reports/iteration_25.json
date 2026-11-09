@@ -1,0 +1,52 @@
+{
+  "summary": "Tested round 'entrada/desconto pré-preenchidos, sem taxa, imprimir, validade, refresh bug' on backend (new pytest file, 21 tests) and UI (Playwright: Botânico, Unique, Vista do Vale, Vale do Sol, validade, Imprimir, Vencido, public link, proposta). Focused regression suite (motor_v2, iter19/21/22/23/24/25) = 82/82 pass. Almost everything works. One requirement gap: Vale do Sol still shows an interest rate ('IPCA + juros 6% a.a.') in the memória header and in the PDF. The Unique intermediárias label also shows 'Price a 0.5% a.m.'.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/calc (motor padrao / Vale do Sol) + PDFs", "issue": "res.indice = 'IPCA + juros 6% a.a. anual (a cada 12 meses)'. It is rendered in the 'Memória de cálculo · Correção: ...' summary and in the PDF line 'Correção: IPCA + juros 6% a.a. anual'. This interest rate should be hidden (requirement 3). _sem_taxa() does not clean res['indice']."},
+      {"endpoint": "/api/orcamentos/preview/pdf, /orcamentos/{id}/pdf", "issue": "Settings 'company' has logo_id=None, so the PDF has no logo. The code is correct, but no logo is configured."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Orcamento.jsx Params (Unique)", "issue": "Intermediárias label shows the interest rate: 'parcelas pela Price a {regras.inter_taxa_pct}% a.m.' (e.g. 'PRICE A 0.5% A.M.'). This conflicts with 'no interest rate shown'.", "selector": "label text above [data-testid=param-inter-add]", "priority": "MEDIUM"},
+      {"component": "CalcResult memória summary", "issue": "'Correção: {r.indice}' shows 'IPCA + juros 6% a.a.' for Vale do Sol (see backend minor issue).", "selector": "[data-testid=calc-memoria] summary", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Unique Plano Fácil toggle", "issue": "Each Plano Fácil toggle fires 2 sequential /api/calc calls. paramsKey includes plano_id, so selecting the new plano_id after the first result triggers another calc. The screen is never blanked, so this is only a redundant request.", "affected_selectors": ["[data-testid=param-plano-facil]"]}
+    ],
+    "design_issues": []
+  },
+  "passed_checks": [
+    "Prefill entrada: Botânico 8, Unique Ato Urba 3, Vista do Vale 10, Vale do Sol 5 (API entrada_pct_tabela + UI param-entrada-valor)",
+    "quadro-desconto-0: Botânico 'Desconto Black Friday – R$ 35.000,00', Unique 'Desconto da tabela – R$ 8.400,00', Vista do Vale 'Desconto pré-venda 10% – R$ 23.508,21', Vale do Sol no row; Black Friday also in the PDF",
+    "Same atalho-entrada-8 click: 0 /api/calc calls. Rapid 6/8/6/8/6 clicks: 1 calc request, quadro never hidden, scroll kept (400→400), final value = last click (6), calc-calculando shown",
+    "Typing in the desconto field keeps focus and value (10000)",
+    "Unique À VISTA/Plano Fácil/prazo=120 switches: quadro never blanked, prazo 120 plan selected, no errors",
+    "No '% a.m./a.a.' in plan names/memória/composições/quadro for Botânico, Unique, Vista do Vale (projection lines excluded); preview PDFs for Botânico/Unique have no rates and no 'Divisão interna'",
+    "Validade: orc-validade defaults to today+7 (15/11/2026). A date typed beyond the max is clamped back on blur. A shorter date (11/11) is saved and shown in the detail. API: >max → 400 ('7 dias'), past → 400, both on POST /orcamentos and preview/pdf",
+    "Imprimir on the new quote → POST /orcamentos/preview/pdf 200 application/pdf in a new tab; Imprimir on the saved detail → GET /orcamentos/{id}/pdf 200",
+    "Expired quote: orc-status 'Vencido' + orc-vencido-aviso in detail; list shows 'vencido'; proposta validation error 'Orçamento vencido. Recalcule...'; public /o/{tok} shows 'Orçamento vencido – fale com seu corretor'; public PDF 410",
+    "PUT /api/tabelas/{tid}/campanha: admin 200 → loteamento regras desconto_campanha_* updated and the calc shows the new label; CORRETOR 403; unknown id 404. Botânico restored exactly (Black Friday/35000/2026-11-30); table campanha key unset as originally absent",
+    "Proposta: lote change keeps calc-result visible with prop-calculando; rapid lote switches → 1 validar call, final = last; aborted request → prop-erro-rede, content kept",
+    "Orcamento: aborted /api/calc → calc-erro-rede shown, previous values kept, indicator cleared"
+  ],
+  "test_report_links": ["/app/backend/tests/test_iter25_prefill_desconto_validade_imprimir.py", "/app/backend/tests/ui_setup_iter25.py", "/app/test_reports/pytest/pytest_iter25.xml"],
+  "action_items": [
+    "Hide the interest rate in res['indice'] for the padrao motor (Vale do Sol: 'IPCA + juros 6% a.a.'). Apply _limpa/_sem_taxa to indice, or use a no-rate label like 'IPCA + juros anual', in both UI and PDF.",
+    "Remove '{inter_taxa_pct}% a.m.' from the Unique intermediárias label in Orcamento.jsx line 84.",
+    "Optional: avoid the 2nd /api/calc after the Plano Fácil toggle (plano_id is in paramsKey for unique).",
+    "Optional: configure a company logo so the PDF shows it."
+  ],
+  "critical_code_review_comments": [
+    "Orcamento.jsx: today()/maxVal use UTC (toISOString). After 21:00 BRT the default/min date moves one day ahead. Backend now() is UTC too, so they are consistent but off for Brazil local time.",
+    "Orcamento detail: 'Emitir proposta' button is still shown when the quote is vencido. The validation then blocks it with a message, which is acceptable.",
+    "After a calc network error there is no auto-retry. The input shows the new value while the results are stale until the next change."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter25_prefill_desconto_validade_imprimir.py", "/app/backend/tests/ui_setup_iter25.py"],
+  "success_rate": {"backend": "100% (82/82 focused tests); 1 minor requirement gap (indice rate text)", "frontend": "~95% (all flows work; interest rate text remains in 2 places)"},
+  "seed_data_creation": "Created TEST_iter25 clients and orçamentos/links (incl. 1 expired via DB). All deleted by id. Botânico campanha regras restored exactly. Audit log entries for tabela.campanha left as-is.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: export REACT_APP_BACKEND_URL from frontend/.env; pytest tests/test_iter25*.py (use -n 0 or default pytest.ini). For the UI: python3 tests/ui_setup_iter25.py setup|cleanup creates/deletes a TEST client and a valid + expired quote with a public link (/tmp/iter25_ui.json). The sandbox clock is Nov 2026."
+}

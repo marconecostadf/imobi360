@@ -238,3 +238,38 @@
 - **Files modified**: mobile/app/orcamento/novo.tsx, mobile/src/components/{Params,CalcResult}.tsx
 - **Web files referenced**: frontend/src/pages/Orcamento.jsx, frontend/src/components/CalcResult.jsx, memory/product/requirements.md (§Rodada: Unique – Plano Fácil só no 24+156…)
 
+
+## Iteration 19 — Entrada da tabela, descontos nomeados, sem juros, validade, Imprimir, recálculo sem travar
+- **Commit**: 58a69b8951fd293da341ea74fd11bb736c5a55a2 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-08
+- **Changes**:
+  - novo.tsx: calc engine rewritten (debounce 350 ms, single in-flight calc + one rerun with latest state via censRef/running/pending, previous results kept with opacity + CalcStatus "calculando…", request error → "Não foi possível recalcular: … Valores anteriores mantidos."); entrada prefilled once per cenário from res.entrada_pct_tabela (not for ?de= edit or solicitação; NEW().prefill); FIN reset no longer nulls res/plano_id; identical params / same plan → no-op; Validade DateInput (orc-validade, default today + validade_orcamento_dias, min today, max clamp) sent as `validade` in POST/PUT; "Imprimir" (orcamento-imprimir-btn) → POST /orcamentos/preview/pdf; footer [Cancelar]+Imprimir+Salvar
+  - api.ts: postPdf(path, body, filename) (web: blob → new tab; native: expo/fetch → base64 → cache file → Sharing sheet)
+  - CalcResult.tsx: CalcStatus component; quadro.descontos lines (quadro-desconto-N "Desconto Black Friday – R$ 35.000,00" / − valor) above itens/3 lines; removed capitalização rate and "Taxa das anuais"
+  - Params.tsx: intermediárias label without rate; FIN_KEYS exported; atalho chip same % → no-op
+  - proposta/nova.tsx: validar debounced 300 ms with seq, keeps previous `val`, CalcStatus (prop-calculando / prop-erro-rede), same plan no-op
+  - orcamento/[id].tsx: "Vencido" pill + orc-vencido-aviso "Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar)."; buttons PDF / Imprimir / Compartilhar
+  - RuleEditor: "Prazo de validade do orçamento (dias)"
+  - Verified 390px: Botânico Q10 L45 prefill 8 → 9.197,08/4.023,72/5.173,36 + Black Friday line; no "a.m."/juros/taxa; same-% clicks 0 calcs; 4 rapid edits → 1 calc, values kept with calculando; aborted /calc → message + values kept, recovers; Imprimir → 200 application/pdf in new tab; Unique prefill 3, plan names "36x…180x", same plan click 0 calcs, saved #87 with validade 15/11/2026; Vencido badge (validade forced in DB); proposta lot change keeps values, aborted validar → message
+  - Remaining "% a.m./a.a." text = IPCA/INCC projection (correction index; memória text from backend, same as web)
+  - Test client + quote #87 deleted from DB
+- **Files modified**: mobile/app/orcamento/{novo,[id]}.tsx, mobile/app/proposta/nova.tsx, mobile/src/api.ts, mobile/src/components/{CalcResult,Params,RuleEditor}.tsx
+- **Web files referenced**: frontend/src/pages/{Orcamento,Orcamentos,Propostas}.jsx, frontend/src/components/{CalcResult,RuleEditor}.jsx, memory/product/requirements.md (latest round items 1–6)
+
+
+## Iteration 20 — Itens 7–10: checklist por produto, Clientes e Proprietários unificado, Meu CRM, Minha Equipe
+- **Commit**: 58a69b8951fd293da341ea74fd11bb736c5a55a2 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-09
+- **Changes**:
+  - NEW src/components/DocsExigidos.tsx + loteamento/[id].tsx tab "Documentos exigidos" (leaf + config.gerenciar): GET/PUT /api/loteamentos/{lid}/documentos-exigidos (Necessário/Obrigatório/Cônjuge toggles, estado civil chips, add item)
+  - pessoas.tsx: unified "Clientes e Proprietários" (filters Todos/Clientes/Proprietários/Ambos → /people?tipo=…|ambos, PapelTag colored tags, search name/CPF/phone); mais.tsx single menu entry + "Meu CRM"
+  - pessoa/[id].tsx: tabs Cliente/Proprietário with "Ativo como …" switch; Cliente = produtos de interesse chips (/produtos) + vínculos (orçamentos/propostas/compras via /people/{id}/vinculos); Proprietário = banco/Pix + imóveis vinculados; checklist with produtos param + status pill Anexado/Dispensado/Pendente (obrigatório red), tipos_documento for "Anexar sem IA"; CPF existing (people-por-doc on 11/14 digits or save 409 cpf_existente) → sheet "Abrir cadastro existente" / "Abrir e ativar como …" (POST /people/{id}/papel)
+  - imovel/[id].tsx owner picker → /people?tipo=proprietario (client pickers already tipo=cliente)
+  - NEW app/meu-crm.tsx + src/components/crm/{Detalhe,Extras}.tsx: kanban with configured columns as horizontal snap columns + column chips; card follow-up dot (verde/amarelo/vermelho); detail sheet: situação Select (POST /crm/leads/{id}/etapa), registrar contato, ajustar follow-up, agendar visita (+ link to Agenda for remarcar/cancelar), anotação/perfil/tipo de imóvel, encerrar with mandatory motivo (+ texto for "Outro"), histórico; Encerrados (filters, painel por corretor, reativar corretor/roleta with produto/perfil 409 confirm); admin "Configurar" (colunas, prazos, motivos, antecedências) → PUT /crm/config
+  - equipe.tsx: "Cadastro incompleto" / "Focado sem produtos — não recebe leads" / "sem acesso" badges; "Completar cadastro"; AcessoPerfil block (perfil de atendimento chips → PUT /equipe/{id}/perfil-atendimento; "Gerar acesso" only with e-mail + WhatsApp → POST /equipe/{id}/gerar-acesso, shows credentials)
+  - leads.tsx: "Tipo de imóvel de interesse" in new-lead form; proposta/nova.tsx shows val.avisos_docs (necessário docs); obrigatório docs come in erros (blocked)
+  - Verified 390px: Equipe 11 incompletos / 5 focados sem produtos / 11 sem acesso, gerar acesso disabled without e-mail; Botânico docs tab; CPF dedup → ativar Proprietário; checklist Botânico statuses; filters 1/1/1/1 (person with both roles), phone search; CRM: etapa change auto follow-up + green dot, contato, visita (→ Visita agendada), encerrar Outro, Encerrados painel, reativar roleta error "Nenhuma roleta ativa…" shown, Configurar opened (not saved)
+  - Test client + lead (+ agenda, activities, audit, notifications) deleted; users 12 intact; no config saved
+- **Files modified**: mobile/app/{pessoas,meu-crm,equipe,leads}.tsx, mobile/app/pessoa/[id].tsx, mobile/app/loteamento/[id].tsx, mobile/app/imovel/[id].tsx, mobile/app/proposta/nova.tsx, mobile/app/(tabs)/mais.tsx, mobile/src/format.ts, mobile/src/components/DocsExigidos.tsx, mobile/src/components/crm/{Detalhe,Extras}.tsx
+- **Web files referenced**: frontend/src/pages/{MeuCRM,Pessoas,PessoaForm,Equipe,Leads,LoteamentoDetail,Imoveis,Propostas}.jsx, frontend/src/components/{DocsExigidos,Layout}.jsx, backend routes_meucrm.py / routes_people.py / routes_equipe
+

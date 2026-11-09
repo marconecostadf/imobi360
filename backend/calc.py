@@ -1,6 +1,7 @@
 """Motor de cálculo por loteamento. Todos os parâmetros vêm de `regras` (editáveis)."""
 from decimal import Decimal, ROUND_HALF_UP
 import calendar
+import re
 import math
 from datetime import date, datetime
 from num2words import num2words
@@ -717,12 +718,71 @@ def quadro_entrada(motor, res, regras, hoje_s=None):
     return q
 
 
+_TAXA = [re.compile(r"\s*\(\d+(?:[.,]\d+)?% a\.[ma]\.\)"), re.compile(r";\s*\d+(?:[.,]\d+)?% (?:a\.[ma]\.|por período)"),
+         re.compile(r"\s+a\s+\d+(?:[.,]\d+)?% a\.[ma]\."), re.compile(r"\s*\(taxa 0%\)")]
+
+
+def _limpa(t):
+    for rx in _TAXA:
+        t = rx.sub("", t)
+    return t
+
+
+def _sem_taxa(res):
+    """Taxas de juros não são exibidas (só nas Configurações); os valores continuam calculados com elas."""
+    for pl in res.get("planos") or []:
+        pl["nome"] = _limpa(pl["nome"])
+        pl["memoria"] = [_limpa(m) for m in pl.get("memoria") or []]
+    res["memoria"] = [_limpa(m) for m in res.get("memoria") or []]
+    if isinstance(res.get("indice"), str):
+        res["indice"] = re.sub(r"\s*\+\s*juros\s+\d+(?:[.,]\d+)?% a\.[ma]\.", "", res["indice"])
+
+
+def _descontos_tabela(motor, lot, regras, hoje):
+    out = []
+    dt = float(lot.get("desconto_tabela") or 0)
+    if dt:
+        out.append({"rotulo": f"Desconto da tabela – {brl(dt)}", "valor": r2(dt)})
+    if motor not in ("botanico", "reserva_vale", "padrao"):
+        return out
+    base = float(lot.get("valor_final") or lot.get("valor_tabela") or 0)
+    camp = float(regras.get("desconto_campanha_valor") or 0)
+    val = parse_date(regras.get("desconto_campanha_validade"))
+    if camp and not (val and val < hoje):
+        nome = regras.get("desconto_campanha_nome")
+        out.append({"rotulo": f"Desconto {nome or 'de campanha'} – {brl(camp)}", "valor": r2(camp), "validade": fmt_d(val) if val else None})
+        base = r2(base - camp)
+    for k, nome in (("desconto_prevenda_pct", "pré-venda"), ("desconto_campanha_pct", "de campanha")):
+        pc = float(regras.get(k) or 0)
+        if pc:
+            d = r2(base * pc / 100)
+            base = r2(base - d)
+            out.append({"rotulo": f"Desconto {nome} {pc:g}%".replace(".", ",") + f" – {brl(d)}", "valor": d})
+    return out
+
+
+def _entrada_pct_tabela(motor, lot, regras, res):
+    if motor == "unique":
+        return float(regras.get("entrada_urba_pct", 3))
+    ent = (lot.get("planos_impressos") or {}).get("entrada")
+    vf = res.get("valor_final")
+    if ent and vf:
+        x = float(ent) / float(vf) * 100
+        return round(x * 2) / 2 if abs(round(x * 2) / 2 - x) < 0.05 else round(x, 2)
+    v = regras.get("entrada_padrao_pct")
+    return float(v) if v not in (None, "") else None
+
+
 def calcular(motor, lot, regras, p):
     fn = ENGINES.get(motor)
     if not fn:
         return _result(erros=["Regras de cálculo deste loteamento ainda não foram configuradas."])
     res = fn(lot, regras, p or {})
-    res["entrada"]["quadro"] = quadro_entrada(motor, res, regras, fmt_d(parse_date((p or {}).get("data_base")) or date.today()))
+    hoje = parse_date((p or {}).get("data_base")) or date.today()
+    res["entrada"]["quadro"] = quadro_entrada(motor, res, regras, fmt_d(hoje))
+    res["entrada"]["quadro"]["descontos"] = res["descontos_tabela"] = _descontos_tabela(motor, lot, regras, hoje)
+    res["entrada_pct_tabela"] = _entrada_pct_tabela(motor, lot, regras, res)
+    _sem_taxa(res)
     res["composicoes"] = {pl["id"]: composicao(res, regras, pl["id"], lot.get("_loteadora")) for pl in res["planos"]}
     lim = float(regras.get("limite_desconto_corretor_pct", 0) or 0)
     res["desconto_acima_limite"] = bool(res.get("desconto_negociado_pct", 0) > lim + 1e-9)

@@ -1,7 +1,7 @@
 import { useCallback, useRef } from "react";
 import { Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { AlertTriangle, FileDown, Share2 } from "lucide-react-native";
+import { AlertTriangle, FileDown, Printer, Share2 } from "lucide-react-native";
 import { api, errMsg, openFile, shareFile } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useLoad } from "@/src/hooks";
@@ -28,13 +28,15 @@ export default function OrcamentoDetalhe() {
   return (
     <Screen back title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.organizacao} ${o.quadra} Lote ${o.lote} · válido até ${fmtDate(o.validade)}`} onRefresh={load} testID="orcamento-detail">
       <View style={s.row}>
-        <Btn small style={s.flex} label="Abrir PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
+        <Btn small style={s.flex} label="PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
+        <Btn small style={s.flex} variant="outline" label="Imprimir" icon={<Printer size={16} color={C.onSurface} />} onPress={() => pdf(false)} testID="orcamento-imprimir-btn" />
         <Btn small style={s.flex} variant="outline" label="Compartilhar" icon={<Share2 size={16} color={C.onSurface} />} onPress={() => pdf(true)} testID="orcamento-share-btn" />
       </View>
       {can("orcamento.criar") && !o.solicitacao_id && <Btn variant="outline" label="Editar" onPress={() => router.push(`/orcamento/novo?de=${id}`)} testID="orc-editar" />}
       {can("propostas.emitir") && o.status === "valido" && <Btn variant="outline" label="Emitir proposta" onPress={() => router.push(`/proposta/nova?orc=${id}`)} testID="orc-emitir-proposta" />}
       {o.tabela_mudou && <Banner testID="orc-tabela-mudou"><View style={s.row}><AlertTriangle size={16} color={C.warning} /><Text style={[s.p, s.flex, { color: C.warning }]}>A tabela deste loteamento mudou desde a emissão. O orçamento permanece válido até o vencimento.</Text></View></Banner>}
-      <StatusPill status={o.status === "valido" ? "disponivel" : o.status === "aguardando_desconto" ? "reservado" : "vendido"} label={ORC_STATUS[o.status]} testID="orc-status" />
+      <StatusPill status={o.vencido ? "vendido" : o.status === "valido" ? "disponivel" : o.status === "aguardando_desconto" ? "reservado" : "vendido"} label={o.vencido ? "Vencido" : ORC_STATUS[o.status]} testID="orc-status" />
+      {o.vencido && <Text style={[s.p, { color: C.error }]} testID="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar).</Text>}
       {o.status === "aguardando_desconto" && can("desconto.aprovar") && (
         <View style={s.row}>
           <Btn style={s.flex} small label="Aprovar desconto" onPress={() => decidir(true)} testID="orc-aprovar-desconto" />

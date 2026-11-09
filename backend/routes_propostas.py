@@ -61,7 +61,7 @@ async def _montar(body: PropostaIn, user):
         if orc["status"] == "desconto_recusado":
             erros.append("O desconto deste orçamento foi recusado pelo gerente.")
         if orc["validade"] < iso():
-            erros.append("Orçamento vencido. Gere um novo orçamento.")
+            erros.append("Orçamento vencido. Recalcule o orçamento com a tabela vigente (Editar → Salvar) para gerar a proposta.")
     else:
         cliente_id, lid, lote_id, params, plano_id = body.cliente_id, body.loteamento_id, body.lote_id, body.params, body.plano_id
     l = await get_lot(lid)
@@ -93,14 +93,21 @@ async def _montar(body: PropostaIn, user):
     cj = cli.get("conjuge") or {}
     if cli.get("estado_civil") in ("Casado(a)", "União estável") and not (cj.get("nome") and cj.get("cpf")):
         faltantes.append("dados do cônjuge")
+    from routes_people import montar_checklist
+    ck = montar_checklist(cli.get("estado_civil"), cli.get("documentos"), [l]) if cli.get("id") else []
+    docs_falta = [i["descricao"] for i in ck if i["status"] == "Pendente" and i["obrigatorio"]]
+    if docs_falta:
+        erros.append("Documentos obrigatórios não anexados: " + "; ".join(docs_falta))
+    avisos_docs = [i["descricao"] for i in ck if i["status"] == "Pendente" and not i["obrigatorio"]]
     return {"orc": orc, "l": l, "lot": lot, "cli": cli, "reserva": reserva, "res": res, "params": params,
-            "plano_id": plano_id or (res["planos"][0]["id"] if res["planos"] else None), "erros": erros, "faltantes": faltantes}
+            "plano_id": plano_id or (res["planos"][0]["id"] if res["planos"] else None), "erros": erros, "faltantes": faltantes,
+            "checklist": ck, "avisos_docs": avisos_docs}
 
 
 @router.post("/propostas/validar")
 async def validar(body: PropostaIn, user=Depends(require("propostas.emitir"))):
     m = await _montar(body, user)
-    return {"erros": m["erros"], "faltantes": m["faltantes"], "resultado": m["res"], "plano_id": m["plano_id"],
+    return {"erros": m["erros"], "faltantes": m["faltantes"], "checklist": m["checklist"], "avisos_docs": m["avisos_docs"], "resultado": m["res"], "plano_id": m["plano_id"],
             "cliente": m["cli"]["nome"], "lote": f'{m["lot"]["quadra"]}/{m["lot"]["lote"]}', "loteamento": m["l"]["nome"]}
 
 

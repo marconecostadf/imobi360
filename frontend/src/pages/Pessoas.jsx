@@ -10,17 +10,23 @@ export default function Pessoas({ tipo }) {
   const { can } = useAuth();
   const [items, setItems] = useState([]);
   const [q, setQ] = useState("");
-  const base = tipo === "cliente" ? "/clientes" : "/proprietarios";
+  const [papel, setPapel] = useState(tipo || new URLSearchParams(window.location.search).get("papel") || "");
+  const base = "/pessoas";
   useEffect(() => {
-    const t = setTimeout(() => api.get("/people", { params: { tipo, q: q || undefined } }).then((r) => setItems(r.data)), 250);
+    const t = setTimeout(() => api.get("/people", { params: { tipo: papel || undefined, q: q || undefined } }).then((r) => setItems(r.data)), 250);
     return () => clearTimeout(t);
-  }, [q, tipo]);
+  }, [q, papel]);
   return (
-    <div data-testid={`pessoas-page-${tipo}`}>
-      <PageHead title={tipo === "cliente" ? "Clientes" : "Proprietários"} sub="Base única de pessoas — um CPF/CNPJ nunca se repete.">
+    <div data-testid="pessoas-page">
+      <PageHead title="Clientes e Proprietários" sub="Cadastro único de pessoas — um CPF/CNPJ nunca se repete; a mesma pessoa pode ser cliente e proprietário.">
+        <div className="flex rounded-full border p-0.5 text-xs" data-testid="pessoas-filtro-papel">
+          {[["", "Todos"], ["cliente", "Clientes"], ["proprietario", "Proprietários"], ["ambos", "Ambos"]].map(([k, l]) => (
+            <button key={k || "todos"} onClick={() => setPapel(k)} className={`rounded-full px-3 py-1 ${papel === k ? "bg-primary text-white" : ""}`} data-testid={`pessoas-filtro-${k || "todos"}`}>{l}</button>
+          ))}
+        </div>
         <div className="relative">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome ou CPF" className="h-9 rounded-full border pl-9 pr-4 text-sm" data-testid="pessoas-search" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome, CPF ou telefone" className="h-9 rounded-full border pl-9 pr-4 text-sm" data-testid="pessoas-search" />
         </div>
         {can("pessoas.editar") && <Button asChild className="rounded-full" data-testid="pessoa-new-btn"><Link to={`${base}/novo`}><Plus className="mr-1 h-4 w-4" /> Novo cadastro</Link></Button>}
       </PageHead>
@@ -37,7 +43,7 @@ export default function Pessoas({ tipo }) {
                   <td className="px-4 py-3 tabular">{maskDoc(p.doc_numero)}</td>
                   <td className="px-4 py-3 tabular">{maskPhone(p.whatsapp)}</td>
                   <td className="px-4 py-3">{p.endereco?.cidade || "-"}</td>
-                  <td className="px-4 py-3">{p.tipos.map((t) => <span key={t} className="mr-1 rounded-full bg-secondary px-2 py-0.5 text-xs">{t === "cliente" ? "Cliente" : "Proprietário"}</span>)}</td>
+                  <td className="px-4 py-3">{p.tipos.map((t) => <span key={t} className={`mr-1 rounded-full px-2 py-0.5 text-xs ${t === "cliente" ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"}`} data-testid={`pessoa-etiqueta-${t}-${p.doc_numero}`}>{t === "cliente" ? "Cliente" : "Proprietário"}</span>)}</td>
                   <td className="px-4 py-3">{p.funil || "Novo"}</td>
                   <td className="px-4 py-3 tabular">{p.documentos?.length || 0}</td>
                 </tr>

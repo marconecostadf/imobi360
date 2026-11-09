@@ -2,18 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
-import { api, errMsg } from "@/src/api";
+import { api, errMsg, postPdf } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useClientes, useLeaves } from "@/src/hooks";
-import { brl } from "@/src/format";
+import { brl, todayISO } from "@/src/format";
 import { C, F } from "@/src/theme";
-import { Btn, Card, Empty, H, Input, Screen, Select, confirm, s } from "@/src/ui";
+import { Btn, Card, DateInput, Empty, H, Input, Screen, Select, confirm, s } from "@/src/ui";
 
 const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
-import { CalcResult } from "@/src/components/CalcResult";
-import { FIN_DEFAULTS, Params } from "@/src/components/Params";
+import { CalcResult, CalcStatus } from "@/src/components/CalcResult";
+import { FIN_DEFAULTS, FIN_KEYS, Params } from "@/src/components/Params";
 import { toast } from "@/src/toast";
 import { AVISO_ESPELHO, irAoEspelho, lerRascunho, salvarRascunho } from "@/src/draft";
+
+/** Data local (aaaa-mm-dd) daqui a N dias. */
+const isoMais = (dias: number) => { const d = new Date(Date.now() + dias * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 let lastRecalc = 0;
 const notifyRecalc = () => {
@@ -21,7 +24,7 @@ const notifyRecalc = () => {
   lastRecalc = Date.now();
 };
 
-const NEW = () => ({ nome: "", plano_id: null as any, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 } as any, res: null as any, want: null as string | null });
+const NEW = () => ({ nome: "", plano_id: null as any, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 } as any, res: null as any, want: null as string | null, prefill: false });
 
 export default function NovoOrcamento() {
   const sp = useLocalSearchParams<{ l?: string; lote?: string; sol?: string; cli?: string; de?: string; restaurar?: string }>();
@@ -48,7 +51,7 @@ export default function NovoOrcamento() {
     api.get(`/orcamentos/${sp.de}`).then((o: any) => {
       setEditNum(o.numero);
       setLid(o.loteamento_id); setLoteId(o.lote_id); setCli(o.cliente_id || "");
-      setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: c.params.plano_facil ? "plano_facil" : String(c.params.prazo), res: null })));
+      setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: c.params.plano_facil ? "plano_facil" : String(c.params.prazo), prefill: true, res: null })));
     }).catch((e) => toast.error(errMsg(e)));
   }, [sp.de]);
   // Regras sempre recarregadas do servidor ao trocar de produto/subdivisão (sem cache do anterior).
@@ -89,32 +92,65 @@ export default function NovoOrcamento() {
   // Unique: o plano escolhido vai no cálculo (saldo/memória seguem o plano selecionado).
   const uniq = lot?.motor === "unique";
   const paramsKey = JSON.stringify(cens.map((c) => (uniq ? { ...c.params, plano_id: c.plano_id } : c.params)));
+  // Recálculo sem "piscar": debounce de 350 ms, nunca dois cálculos ao mesmo tempo (o último valor roda em seguida),
+  // resultado anterior fica na tela com "calculando…"; erro de rede mantém os valores anteriores.
+  const censRef = useRef(cens);
+  censRef.current = cens;
+  const running = useRef(false);
+  const pending = useRef(false);
+  const [calculando, setCalculando] = useState(false);
+  const [calcErro, setCalcErro] = useState("");
+  const rodar = async (seq: number) => {
+    if (running.current) { pending.current = true; return; }
+    running.current = true; pending.current = false;
+    setCalculando(true);
+    const snap = censRef.current;
+    let out: any[] | null = null;
+    try {
+      out = await Promise.all(snap.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, ...(uniq ? { urba_avista: !!c.params.urba_avista, ...(c.plano_id ? { plano_id: c.plano_id } : {}) } : {}), cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } })));
+      setCalcErro("");
+    } catch (e) { setCalcErro(`Não foi possível recalcular: ${errMsg(e)}. Valores anteriores mantidos.`); }
+    running.current = false;
+    if (pending.current) { rodar(calcSeq.current); return; }
+    setCalculando(false);
+    if (!out || seq !== calcSeq.current) return; // resposta de um produto/lote anterior: descarta
+    const res = out;
+    setCens((cs) => cs.map((c, i) => {
+      if (!res[i]) return c;
+      // Abrindo do espelho/lote: entrada já preenchida com o % da tabela vigente (o corretor pode alterar depois).
+      const pre = !sp.de && !sol && !c.prefill && (c.params.entrada_valor === "" || c.params.entrada_valor == null) && res[i].entrada_pct_tabela != null;
+      if (pre) return { ...c, prefill: true, params: { ...c.params, entrada_tipo: "pct", entrada_valor: String(res[i].entrada_pct_tabela) } };
+      const pl = res[i]?.planos || [];
+      // Unique: troca de prazo ou do Plano Fácil seleciona o plano correspondente; senão mantém o plano escolhido pelo corretor.
+      const want = uniq ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
+      const mudou = !!want && want !== c.want;
+      const keep = pl.some((x: any) => x.id === c.plano_id) && (uniq ? !mudou : true) ? c.plano_id : null;
+      return { ...c, prefill: true, res: res[i], want, plano_id: keep || pl.find((x: any) => x.id === want)?.id || (uniq ? pl.find((x: any) => x.id === String(c.params.prazo))?.id : c.plano_id) || pl[0]?.id };
+    }));
+  };
   useEffect(() => {
     if (!lid || !loteId || !lot) return;
     const seq = ++calcSeq.current;
-    const t = setTimeout(async () => {
-      const out = await Promise.all(cens.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, ...(uniq ? { urba_avista: !!c.params.urba_avista, ...(c.plano_id ? { plano_id: c.plano_id } : {}) } : {}), cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } })
-        // Cálculo recusado: mostra só a mensagem do motor (CalcResult exibe apenas os erros quando não há planos).
-        .catch((e) => ({ erros: [errMsg(e)], alertas: [], memoria: [], planos: [], entrada: { total: 0, partes: [] }, composicoes: {} }))));
-      if (seq !== calcSeq.current) return; // resposta de um produto/lote anterior: descarta
-      setCens((cs) => cs.map((c, i) => {
-        const pl = out[i]?.planos || [];
-        // Unique: troca de prazo ou do Plano Fácil seleciona o plano correspondente; senão mantém o plano escolhido pelo corretor.
-        const want = uniq ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
-        const mudou = !!want && want !== c.want;
-        const keep = pl.some((x: any) => x.id === c.plano_id) && (uniq ? !mudou : true) ? c.plano_id : null;
-        return { ...c, res: out[i], want, plano_id: keep || pl.find((x: any) => x.id === want)?.id || (uniq ? pl.find((x: any) => x.id === String(c.params.prazo))?.id : c.plano_id) || pl[0]?.id };
-      }));
-    }, 400);
+    const t = setTimeout(() => rodar(seq), 350);
     return () => clearTimeout(t);
   }, [lid, loteId, paramsKey, cli, !!lot]); // eslint-disable-line
+  // Validade: padrão hoje + prazo das Configurações; pode encurtar, nunca passar do máximo nem ficar antes de hoje.
+  const diasVal = Number(lot?.regras?.validade_orcamento_dias || 7);
+  const maxVal = isoMais(diasVal);
+  const [validade, setValidade] = useState("");
+  useEffect(() => { if (lot) setValidade(maxVal); }, [lot?.id]); // eslint-disable-line
   const upd = (i: number, patch: any) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  const corpo = () => ({ cliente_id: sol ? null : cli, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: loteId, validade: validade || null, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
+  const [imprimindo, setImprimindo] = useState(false);
+  const imprimir = async () => {
+    setImprimindo(true);
+    try { await postPdf("/orcamentos/preview/pdf", corpo(), "orcamento_previa.pdf"); } catch (e) { toast.error(errMsg(e)); } finally { setImprimindo(false); }
+  };
   const save = async () => {
     setBusy(true);
     try {
-      const corpo = { cliente_id: sol ? null : cli, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: loteId, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) };
       // "Editar": atualiza o mesmo orçamento (mesmo número) e volta ao detalhe dele.
-      const d = sp.de ? await api.put(`/orcamentos/${sp.de}`, corpo) : await api.post("/orcamentos", corpo);
+      const d = sp.de ? await api.put(`/orcamentos/${sp.de}`, corpo()) : await api.post("/orcamentos", corpo());
       toast.success(d.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : sp.de ? `Orçamento #${d.numero} atualizado` : "Orçamento salvo");
       if (sp.de) return voltarDetalhe();
       router.replace(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamento/${d.id}`);
@@ -123,15 +159,18 @@ export default function NovoOrcamento() {
   const voltarDetalhe = () => (router.canGoBack() ? router.back() : router.replace(`/orcamento/${sp.de}`));
   const c = cens[Math.min(tab, cens.length - 1)];
   const canSave = (!!cli || !!sol) && !!loteId && !cens.some((x) => x.res?.erros?.length);
-  const salvarBtn = <Btn style={s.flex} label="Salvar orçamento" onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
+  const canPrint = (!!cli || !!sol) && !!loteId && !cens.some((x) => !x.res || x.res.erros?.length);
+  const salvarBtn = <Btn style={s.flex} label={sp.de ? "Salvar" : "Salvar orçamento"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
+  const imprimirBtn = <Btn style={s.flex} variant="outline" label="Imprimir" onPress={imprimir} loading={imprimindo} disabled={!canPrint} testID="orcamento-imprimir-btn" />;
   return (
     <Screen back title={sp.de ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 3 cenários." testID="orcamento-page"
-      footer={sp.de ? <View style={s.row}><Btn style={s.flex} variant="outline" label="Cancelar" onPress={voltarDetalhe} testID="orcamento-cancelar-edicao" />{salvarBtn}</View> : salvarBtn}>
+      footer={<View style={s.row}>{!!sp.de && <Btn style={s.flex} variant="outline" label="Cancelar" onPress={voltarDetalhe} testID="orcamento-cancelar-edicao" />}{imprimirBtn}{salvarBtn}</View>}>
       <Card>
         {sol ? <View testID="orc-solicitacao-info"><Text style={s.label}>Solicitação #{sol.numero} · {sol.corretor_nome}</Text><Text style={[s.p, s.bold]}>{sol.cliente_nome}</Text></View>
           : <Select label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testID="orc-cliente-select" />}
         <Select label="Loteamento / subdivisão" value={lid} onChange={trocarProduto} options={options} testID="orc-loteamento-select" />
         <Select label="Lote" value={loteId} onChange={trocarLote} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testID="orc-lote-select" />
+        {!!(lot && loteId) && <DateInput label={`Validade do orçamento (até ${diasVal} dias)`} value={validade} onChange={(v) => setValidade(v && v > maxVal ? maxVal : v)} min={todayISO()} max={maxVal} testID="orc-validade" />}
       </Card>
       {!(lot && loteId) ? <Empty>Escolha o loteamento e o lote para calcular.</Empty> : (
         <>
@@ -143,13 +182,20 @@ export default function NovoOrcamento() {
           <Card>
             <Input label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testID="cenario-nome-input" />
             <Params motor={lot.motor} regras={lot.regras || {}} p={c.params} res={c.res} set={(params, reset) => {
+              // Mesmo valor/opção já selecionado: sem efeito (não recalcula nem redesenha).
+              if (JSON.stringify(params) === JSON.stringify(c.params)) return;
+              if (reset && FIN_KEYS.every((k) => String(params[k] ?? "") === String(c.params[k] ?? ""))) reset = false;
               if (!reset) return upd(tab, { params });
               const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, urba_avista: params.urba_avista, intermediarias: params.intermediarias, prazo: params.prazo } : {};
-              upd(tab, { params: { ...params, ...FIN_DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep }, plano_id: null, res: null });
+              // Mantém o resultado anterior na tela até o novo cálculo chegar (nada some).
+              upd(tab, { params: { ...params, ...FIN_DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep } });
               notifyRecalc();
             }} />
           </Card>
-          <CalcResult r={c.res} plano={c.plano_id} onPlano={(id) => upd(tab, { plano_id: id })} />
+          <CalcStatus calculando={calculando} erro={calcErro} tid="calc" />
+          <View style={[{ gap: 12 }, calculando && { opacity: 0.7 }]}>
+            <CalcResult r={c.res} plano={c.plano_id} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} />
+          </View>
           {cens.length > 1 && (
             <Card testID="cenarios-comparacao">
               <H>Comparação de cenários</H>

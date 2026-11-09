@@ -319,7 +319,9 @@ def _rows_from_sheet(data, filename):
 
 AI_TABLE = ('Extraia TODOS os lotes desta tabela de preços em JSON: {"lotes":[{"quadra":"","lote":"","area":0,"valor_tabela":0,'
             '"desconto_tabela":0,"valor_final":0,"planos":{"<qtd parcelas ou nome do plano>":<valor da parcela>}}],'
-            '"cri":[{"descricao":"","parcelamento_max":0,"pct_min_escrituracao":0}]}. Use "quadra" também para conjunto. Números sem formatação (ponto decimal).')
+            '"cri":[{"descricao":"","parcelamento_max":0,"pct_min_escrituracao":0}],'
+            '"campanha":{"nome":"<nome do desconto/campanha impresso, ex. Black Friday, ou vazio>","valor":0,"pct":0,"validade":"aaaa-mm-dd ou vazio"}}. '
+            'Use "quadra" também para conjunto. Números sem formatação (ponto decimal).')
 
 
 async def _diff(l, items):
@@ -432,6 +434,9 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
     doc = {"id": new_id(), "loteamento_id": loteamento_id, "versao": versao, "status": "rascunho", "metodo": metodo,
            "arquivo_id": rec["id"], "arquivo_nome": file.filename, "vigencia_inicio": vigencia or iso()[:10], "items": items,
            "cri": cri, "diff": diff, "created_by": user["id"], "created_by_name": user["name"], "created_at": iso()}
+    camp = out.get("campanha") if metodo != "planilha" and isinstance(locals().get("out"), dict) else None
+    if camp and (camp.get("nome") or _num(camp.get("valor")) or _num(camp.get("pct"))):
+        doc["campanha"] = {"nome": camp.get("nome") or "", "valor": _num(camp.get("valor")), "pct": _num(camp.get("pct")), "validade": camp.get("validade") or ""}
     if metodo != "planilha" and leitura:
         doc["leitura"] = {"layout": leitura["layout"], "pendentes": leitura["pendentes"]}
     await db.price_tables.insert_one(dict(doc))
@@ -464,6 +469,33 @@ async def descartar(tid: str, user=Depends(require("tabelas.gerenciar"))):
     return {"ok": True}
 
 
+class CampanhaIn(BaseModel):
+    nome: str = ""
+    valor: float = 0
+    pct: float = 0
+    validade: str = ""
+
+
+@router.put("/tabelas/{tid}/campanha")
+async def editar_campanha(tid: str, body: CampanhaIn, user=Depends(require("tabelas.gerenciar"))):
+    if user["role"] != "ADMIN":
+        raise HTTPException(403, "Somente o ADMINISTRADOR edita a campanha da tabela")
+    t = await db.price_tables.find_one({"id": tid}, {"_id": 0, "loteamento_id": 1, "status": 1})
+    if not t:
+        raise HTTPException(404, "Tabela não encontrada")
+    camp = body.model_dump()
+    await db.price_tables.update_one({"id": tid}, {"$set": {"campanha": camp}})
+    if t["status"] == "publicada":
+        await _aplicar_campanha(t["loteamento_id"], camp)
+    await audit(user, "tabela.campanha", "price_table", tid, camp)
+    return {"ok": True, "campanha": camp}
+
+
+async def _aplicar_campanha(lid, camp):
+    await db.loteamentos.update_one({"id": lid}, {"$set": {"regras.desconto_campanha_nome": camp.get("nome") or "", "regras.desconto_campanha_valor": camp.get("valor") or 0,
+                                                            "regras.desconto_campanha_validade": camp.get("validade") or ""}})
+
+
 @router.post("/tabelas/{tid}/publicar")
 async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
     if user["role"] != "ADMIN":
@@ -474,6 +506,8 @@ async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
     l = await get_lot(t["loteamento_id"])
     lid = l["id"]
     t["diff"] = await _diff(l, t["items"])
+    if t.get("campanha"):
+        await _aplicar_campanha(lid, t["campanha"])
     await db.price_tables.update_one({"id": tid}, {"$set": {"diff": t["diff"]}})
     await db.price_tables.update_many({"loteamento_id": lid, "status": "publicada"}, {"$set": {"status": "substituida", "vigencia_fim": iso()[:10]}})
     cur = {f'{x["quadra"]}|{x["lote"]}': x for x in await db.lots.find({"loteamento_id": lid}, {"_id": 0}).to_list(20000)}

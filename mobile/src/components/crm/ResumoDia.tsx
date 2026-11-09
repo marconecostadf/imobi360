@@ -4,6 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "@/src/api";
 import { C, F } from "@/src/theme";
 import { Btn } from "@/src/ui";
+import { Resumo8h } from "@/src/components/crm/Resumo8h";
 
 const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -55,6 +56,7 @@ export function ResumoDia({ corr, ver, abrir }: { corr: string; ver: number; abr
             render={(x: any) => [x.lead_id, `${hora(x.inicio)} · ${x.lead_nome}${x.local || x.produto_nome ? ` · ${x.local || x.produto_nome}` : ""}`, `resumo-visita-${x.id}`]} />
         </View>
       )}
+      {!corr && <Resumo8h ver={ver} />}
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, LogBox, Platform, StyleSheet, View } from "react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
@@ -28,6 +28,9 @@ function Gate() {
   const { user, loadNotifs } = useAuth();
   const seg = useSegments() as string[];
   const router = useRouter();
+  const pending = useRef<string | null>(null);
+  const handled = useRef<string | null>(null);
+  const [tick, setTick] = useState(0);
   const first = seg[0] || "";
   useEffect(() => {
     if (user === null) return;
@@ -40,13 +43,27 @@ function Gate() {
 
   useEffect(() => {
     if (Platform.OS === "web") return;
-    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+    const go = (r: Notifications.NotificationResponse | null) => {
+      const id = r?.notification.request.identifier;
+      if (!r || !id || handled.current === id) return;
+      handled.current = id;
       const to = mapLink((r.notification.request.content.data as any)?.link);
       loadNotifs();
-      if (to) router.push(to as any);
-    });
+      if (to) { pending.current = to; setTick((t) => t + 1); }
+    };
+    // App aberto pelo toque no aviso (estava fechado) + toques com o app aberto/em segundo plano.
+    Notifications.getLastNotificationResponseAsync().then(go).catch(() => {});
+    const sub = Notifications.addNotificationResponseReceivedListener(go);
     return () => sub.remove();
-  }, [loadNotifs, router]);
+  }, [loadNotifs]);
+
+  // Só navega para o destino do aviso (ex.: Meu CRM) depois do login e das telas obrigatórias.
+  useEffect(() => {
+    if (!pending.current || !user || holdFor(user) || PUBLIC.includes(first) || HOLD.includes(first)) return;
+    const to = pending.current;
+    pending.current = null;
+    router.push(to as any);
+  }, [user, first, tick]); // eslint-disable-line
 
   return (
     <>

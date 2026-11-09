@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { Archive, Settings2 } from "lucide-react-native";
+import { Archive, Gauge, Settings2 } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { fmtDateTime, maskPhone } from "@/src/format";
@@ -10,6 +10,7 @@ import { LeadTimer } from "@/src/components/LeadTimer";
 import { DetalheCRM } from "@/src/components/crm/Detalhe";
 import { ConfigCRM, Encerrados } from "@/src/components/crm/Extras";
 import { ResumoDia } from "@/src/components/crm/ResumoDia";
+import { MetaDia, PainelGestor } from "@/src/components/crm/Meta";
 import { toast } from "@/src/toast";
 
 const COR: any = { verde: "#10B981", amarelo: "#FBBF24", vermelho: "#EF4444" };
@@ -37,7 +38,7 @@ export default function MeuCRM() {
   const { width } = useWindowDimensions();
   const colW = Math.min(width - 56, 340);
   const [d, setD] = useState<any>(null);
-  const [aba, setAba] = useState<"kanban" | "encerrados">("kanban");
+  const [aba, setAba] = useState<"kanban" | "encerrados" | "gestor">("kanban");
   const [sel, setSel] = useState<any>(null);
   const [corr, setCorr] = useState("");
   const [corretores, setCorretores] = useState<any[]>([]);
@@ -48,6 +49,7 @@ export default function MeuCRM() {
   const [colIdx, setColIdx] = useState(0);
   const sc = useRef<any>(null);
   const equipe = can("leads.gerenciar") && user?.role !== "SDR";
+  const gestor = ["ADMIN", "GERENTE", "SUPERVISOR"].includes(user?.role) && can("leads.gerenciar");
   const [ver, setVer] = useState(0);
   const load = () => api.get("/crm", corr ? { corretor_id: corr } : {}).then((x) => { setD(x); setVer((v) => v + 1); }).catch((e) => toast.error(errMsg(e)));
   const abrirLead = (lid: string) => { const ld = d?.leads.find((x: any) => x.id === lid); if (ld) setSel(ld); else toast.info("Lead fora do quadro atual"); };
@@ -63,14 +65,16 @@ export default function MeuCRM() {
   const cfg = { ...d.config, tipos_imovel: tipos };
   const irCol = (i: number) => { setColIdx(i); sc.current?.scrollTo({ x: i * (colW + 12), animated: true }); };
   return (
-    <Screen back title="Meu CRM" sub="Deslize entre as situações; toque no lead para mudar a situação. Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado." onRefresh={aba === "kanban" ? load : loadEnc} testID="meu-crm-page">
+    <Screen back title="Meu CRM" sub="Deslize entre as situações; toque no lead para mudar a situação. Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado." onRefresh={aba === "encerrados" ? loadEnc : load} testID="meu-crm-page">
       <View style={[s.row, { flexWrap: "wrap" }]}>
+        {gestor && <Btn small variant={aba === "gestor" ? "primary" : "outline"} label="Painel do gestor" icon={<Gauge size={16} color={aba === "gestor" ? C.onBrandPrimary : C.onSurface} />} onPress={() => setAba(aba === "gestor" ? "kanban" : "gestor")} testID="crm-aba-gestor" />}
         {can("leads.gerenciar") && <Btn small variant={aba === "encerrados" ? "primary" : "outline"} label="Encerrados" icon={<Archive size={16} color={aba === "encerrados" ? C.onBrandPrimary : C.onSurface} />} onPress={() => setAba(aba === "encerrados" ? "kanban" : "encerrados")} testID="crm-aba-encerrados" />}
         {can("config.gerenciar") && <Btn small variant="outline" label="Configurar" icon={<Settings2 size={16} color={C.onSurface} />} onPress={() => setCfgOpen(true)} testID="crm-config-btn" />}
       </View>
       {equipe && aba === "kanban" && <Select label="Corretor" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testID="crm-filtro-corretor" />}
-      {aba === "encerrados" ? <Encerrados d={enc} cfg={cfg} corretores={corretores} reload={loadEnc} filtro={fEnc} setFiltro={setFEnc} /> : (
+      {aba === "gestor" ? <PainelGestor ver={ver} abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /> : aba === "encerrados" ? <Encerrados d={enc} cfg={cfg} corretores={corretores} reload={loadEnc} filtro={fEnc} setFiltro={setFEnc} /> : (
         <>
+          {(!equipe || !!corr) && <MetaDia corr={corr} ver={ver} />}
           <ResumoDia corr={corr} ver={ver} abrir={abrirLead} />
           <Chips>{cfg.colunas.map((col: any, i: number) => <Chip key={col.id} label={`${col.nome} (${d.leads.filter((l: any) => l.crm_etapa === col.id).length})`} active={colIdx === i} onPress={() => irCol(i)} testID={`crm-chip-${col.id}`} />)}</Chips>
           <ScrollView ref={sc} horizontal showsHorizontalScrollIndicator={false} snapToInterval={colW + 12} decelerationRate="fast" contentContainerStyle={{ gap: 12, paddingRight: 24 }}

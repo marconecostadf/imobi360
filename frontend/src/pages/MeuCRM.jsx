@@ -171,10 +171,35 @@ function ConfigCRM({ cfg, onClose }) {
           <TextField label="Lembrete de visita (horas antes)" type="number" value={c.visita_horas_antes} onChange={(v) => setC({ ...c, visita_horas_antes: v })} testid="crm-cfg-horas" />
           <TextField label="Antecipar follow-ups no plantão (até X dias)" type="number" value={c.antecipar_plantao_dias} onChange={(v) => setC({ ...c, antecipar_plantao_dias: v })} testid="crm-cfg-antecipar" />
           <TextField label="Avisar gerente após X dias de atraso" type="number" value={c.atraso_gerente_dias} onChange={(v) => setC({ ...c, atraso_gerente_dias: v })} testid="crm-cfg-atraso" />
+          <TextField label="Horário do resumo do dia (push)" value={c.resumo_hora || "08:00"} onChange={(v) => setC({ ...c, resumo_hora: v })} testid="crm-cfg-resumo-hora" />
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.resumo_ativo !== false} onChange={(e) => setC({ ...c, resumo_ativo: e.target.checked })} data-testid="crm-cfg-resumo-ativo" />Enviar resumo do dia automaticamente</label>
         </div>
         <DialogFooter><Button onClick={save} data-testid="crm-cfg-salvar">Salvar</Button></DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Resumo8h() {
+  const [s, setS] = useState(null);
+  const load = () => api.get("/crm/resumo-8h").then((r) => setS(r.data)).catch(() => {});
+  useEffect(() => { load(); }, []);
+  if (!s) return null;
+  const tog = async () => { try { await api.put("/crm/resumo-8h", { receber: !s.receber }); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const teste = async () => {
+    try {
+      const { data } = await api.post("/crm/resumo-8h/teste");
+      toast.success(data.dispositivos_web + data.dispositivos_app ? `Resumo enviado para ${data.dispositivos_web + data.dispositivos_app} dispositivo(s)` : "Resumo salvo nos avisos do sistema. Ative as notificações (sino no topo) para recebê-lo no celular.");
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  const disp = s.dispositivos_web + s.dispositivos_app;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-3 border-t pt-3 text-xs" data-testid="crm-resumo-8h">
+      <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={s.receber} onChange={tog} data-testid="crm-resumo-8h-toggle" />Receber este resumo todo dia às {s.hora} no celular</label>
+      <span className={disp ? "text-emerald-700" : "text-amber-700"} data-testid="crm-resumo-8h-dispositivos">{disp ? `${disp} dispositivo(s) com avisos ativos` : "Nenhum dispositivo com avisos ativos — toque no sino do topo neste celular"}</span>
+      {!s.ativo_geral && <span className="text-red-700">Envio automático desligado pelo ADMINISTRADOR</span>}
+      <Button size="sm" variant="outline" onClick={teste} data-testid="crm-resumo-8h-teste">Enviar teste agora</Button>
+    </div>
   );
 }
 
@@ -215,7 +240,52 @@ function ResumoDia({ corr, abrir, versao }) {
             render={(x) => <Item key={x.id} id={x.lead_id} testid={`resumo-visita-${x.id}`}><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />{hora(x.inicio)} · {x.lead_nome} · {x.local || x.produto_nome}</Item>} />
         </div>
       )}
+      {!corr && <Resumo8h />}
     </Card>
+  );
+}
+
+function MetaDia({ corr, versao }) {
+  const [m, setM] = useState(null);
+  useEffect(() => { api.get("/crm/meta-dia", { params: corr ? { corretor_id: corr } : {} }).then((x) => setM(x.data)).catch(() => {}); }, [corr, versao]);
+  if (!m) return null;
+  const cor = m.pct >= 100 ? "bg-emerald-500" : m.pct >= 50 ? "bg-amber-400" : "bg-red-500";
+  return (
+    <Card className="mb-4 flex flex-wrap items-center gap-4 p-4" data-testid="crm-meta-dia">
+      <p className="font-display font-semibold">Meta do dia</p>
+      <p className="tabular text-2xl font-bold" data-testid="crm-meta-valor">{m.concluidos}<span className="text-base font-normal text-muted-foreground"> de {m.previstos} follow-ups</span></p>
+      <div className="h-2 min-w-[8rem] flex-1 overflow-hidden rounded-full bg-secondary"><div className={`h-full ${cor} transition-all`} style={{ width: `${Math.min(m.pct, 100)}%` }} /></div>
+      <p className="text-xs text-muted-foreground" data-testid="crm-meta-detalhe">{m.pct}% · faltam {m.pendentes_hoje} de hoje e {m.atrasados} atrasado(s)</p>
+    </Card>
+  );
+}
+
+function PainelGestor({ abrir }) {
+  const [d, setD] = useState(null);
+  useEffect(() => { api.get("/crm/painel-gestor").then((x) => setD(x.data)).catch((e) => toast.error(errMsg(e))); }, []);
+  if (!d) return null;
+  return (
+    <div data-testid="crm-painel-gestor">
+      <p className="mb-3 text-sm text-muted-foreground" data-testid="painel-totais">Equipe hoje: {d.totais.concluidos} de {d.totais.previstos} follow-ups concluídos · {d.totais.atrasados} atrasado(s) · {d.totais.pendentes_hoje} pendente(s) de hoje</p>
+      {d.equipe.length === 0 ? <Empty>Nenhum corretor na sua equipe.</Empty> : (
+        <div className="flex gap-3 overflow-x-auto pb-4">
+          {d.equipe.map((r) => (
+            <div key={r.corretor_id} className="w-64 shrink-0 rounded-2xl bg-secondary/50 p-3" data-testid={`painel-corretor-${r.corretor_id}`}>
+              <p className="font-semibold">{r.corretor_nome}</p>
+              <p className="text-xs text-muted-foreground">Meta do dia: <b>{r.concluidos} de {r.previstos}</b> ({r.pct}%) · hoje pendentes {r.pendentes_hoje}</p>
+              <p className={`mt-2 text-xs font-semibold uppercase ${r.atrasados ? "text-red-700" : "text-emerald-700"}`}>Atrasados ({r.atrasados})</p>
+              <div className="mt-1 max-h-80 space-y-1 overflow-auto">
+                {r.atrasados_lista.map((x) => (
+                  <button key={x.id} type="button" onClick={() => abrir(x)} className="block w-full rounded-lg bg-white px-2 py-1 text-left text-xs shadow-sm hover:shadow" data-testid={`painel-atrasado-${x.id}`}>
+                    <span className="mr-1 inline-block h-2 w-2 rounded-full bg-red-500" /><b>{x.nome}</b> · {x.dias_atraso} dia(s)<span className="block truncate text-muted-foreground">{x.produto?.nome}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -229,6 +299,7 @@ export default function MeuCRM() {
   const [cfgOpen, setCfgOpen] = useState(false);
   const [tipos, setTipos] = useState([]);
   const equipe = can("leads.gerenciar") && user.role !== "SDR";
+  const gestor = ["ADMIN", "GERENTE", "SUPERVISOR"].includes(user.role) && can("leads.gerenciar");
   const load = () => api.get("/crm", { params: corr ? { corretor_id: corr } : {} }).then((r) => setD(r.data)).catch((e) => toast.error(errMsg(e)));
   useEffect(() => { load(); }, [corr, aba]); // eslint-disable-line
   useEffect(() => {
@@ -247,11 +318,13 @@ export default function MeuCRM() {
     <div data-testid="meu-crm-page">
       <PageHead title="Meu CRM" sub="Arraste as caixinhas entre as situações (no celular, toque e escolha a situação). Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado.">
         {equipe && <NativeSelect className="w-56" label="" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testid="crm-filtro-corretor" />}
+        {gestor && <Button variant={aba === "gestor" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "gestor" ? "kanban" : "gestor")} data-testid="crm-aba-gestor">Painel do gestor</Button>}
         {can("leads.gerenciar") && <Button variant={aba === "encerrados" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "encerrados" ? "kanban" : "encerrados")} data-testid="crm-aba-encerrados"><Archive className="mr-1 h-4 w-4" />Encerrados</Button>}
         {can("config.gerenciar") && <Button variant="outline" className="rounded-full" onClick={() => setCfgOpen(true)} data-testid="crm-config-btn"><Settings2 className="mr-1 h-4 w-4" />Configurar</Button>}
       </PageHead>
-      {aba === "encerrados" ? <Encerrados cfg={cfg} corretores={corretores} /> : (
+      {aba === "gestor" ? <PainelGestor abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /> : aba === "encerrados" ? <Encerrados cfg={cfg} corretores={corretores} /> : (
         <>
+        {(!equipe || corr) && <MetaDia corr={corr} versao={JSON.stringify(d.leads.map((l) => [l.id, l.proximo_followup]))} />}
         <ResumoDia corr={corr} versao={JSON.stringify(d.leads.map((l) => [l.id, l.proximo_followup, l.crm_etapa]))} abrir={(lid) => { const ld = d.leads.find((x) => x.id === lid); if (ld) setSel(ld); else toast.info("Lead fora do quadro atual"); }} />
         <div className="flex gap-3 overflow-x-auto pb-4" data-testid="crm-kanban">
           {cfg.colunas.map((col) => {

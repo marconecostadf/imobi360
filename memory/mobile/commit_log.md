@@ -306,3 +306,33 @@
 - **Files modified**: mobile/app/meu-crm.tsx, mobile/src/components/crm/ResumoDia.tsx
 - **Web files referenced**: frontend/src/pages/MeuCRM.jsx (ResumoDia), backend/routes_meucrm.py (/crm/resumo-dia)
 
+
+
+## Iteration 23 — Meta do Dia + Painel do Gestor (Meu CRM)
+- **Commit**: 9f2a6a20c0aead868dc3d1e9b60f61a5a62c0140 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-09
+- **Changes**:
+  - NEW src/components/crm/Meta.tsx:
+    - MetaDia (crm-meta-dia): GET /api/crm/meta-dia (?corretor_id) → "X de Y follow-ups" (crm-meta-valor), progress bar (verde ≥100, amarelo ≥50, vermelho), "N% · faltam H de hoje e A atrasado(s)" (crm-meta-detalhe). Shown above Resumo do dia for corretor (not team view) or when gestor picks a corretor in the filter (web rule `!equipe || corr`)
+    - PainelGestor (crm-painel-gestor): GET /api/crm/painel-gestor → team total card (painel-totais) + vertical list of corretor cards (painel-corretor-<id>) in backend order (most atrasados first): name, "N atrasado(s)" badge, "Meta do dia: X de Y (P%) · hoje pendentes H", bar, atrasado items "nome · N dia(s)" + product (painel-atrasado-<id>, 48px) → open DetalheCRM
+  - meu-crm.tsx: aba "gestor" + button "Painel do gestor" (crm-aba-gestor, ADMIN/GERENTE/SUPERVISOR with leads.gerenciar); both components refetch on `ver` (every /crm load: after any sheet action and pull-to-refresh)
+  - Verified 390px admin with seeded leads: no meta on "Toda a equipe"; IRENE → 0 de 3 → contato on hoje → 1 de 3 (33%); painel totais 1 de 4, IRENE (2) before JACY (1) before zeros, 11 cards; tap atrasado opens sheet; contato from painel → IRENE 1 atrasado, 2 de 3, totais 2 de 4
+  - Cleanup: 4 test leads, 2 crm_followups, 3 notifications, 3 activities deleted; users 12
+- **Files modified**: mobile/app/meu-crm.tsx, mobile/src/components/crm/Meta.tsx
+- **Web files referenced**: frontend/src/pages/MeuCRM.jsx (MetaDia, PainelGestor), backend/routes_meucrm.py (/crm/meta-dia, /crm/painel-gestor)
+
+
+
+## Iteration 24 — Resumo do dia às 8h (push) + Configurar + toque no aviso abre Meu CRM
+- **Commit**: 9f2a6a20c0aead868dc3d1e9b60f61a5a62c0140 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-09
+- **Changes**:
+  - NEW src/components/crm/Resumo8h.tsx (inside Resumo do dia card when "Toda a equipe"/own view, like web `!corr`): GET /api/crm/resumo-8h → Toggle "Receber este resumo todo dia às {hora} no celular" (PUT /api/crm/resumo-8h {receber}); "{n} dispositivo(s) com avisos ativos" (web + app) or amber hint to enable avisos; "Envio automático desligado pelo ADMINISTRADOR" when ativo_geral false; "Enviar teste agora" (POST /api/crm/resumo-8h/teste → toast with device count or "salvo nos avisos do sistema…"); native-only "Ativar avisos neste celular" (registerPush; shows the existing clear error when EAS project ID is missing). Refetches on `ver`
+  - Extras.tsx ConfigCRM: Toggle "Enviar resumo do dia automaticamente" (resumo_ativo) + TimeInput "Horário do resumo do dia (push)" (resumo_hora, default 08:00) → PUT /api/crm/config
+  - _layout.tsx: notification tap handling now also covers cold start (getLastNotificationResponseAsync), dedups by request identifier, and defers navigation until logged in and past hold screens (pending ref); backend data.link "/meu-crm" → mapLink → /meu-crm
+  - No EAS project ID added (pushProjectId still reads app config / EXPO_PUBLIC_EAS_PROJECT_ID only)
+  - Verified 390px admin: toggle on→off persisted (resumo_8h false), teste → notification created + toast, 0 devices hint; Configurar off + 07:30 → card "às 07:30" + "desligado pelo ADMINISTRADOR"
+  - Restored: settings crm_cfg doc deleted (did not exist before → defaults true/08:00), admin resumo_8h true; test notification + activity + config.crm audit deleted (notifications back to 62); users 12
+- **Files modified**: mobile/app/_layout.tsx, mobile/src/components/crm/{Resumo8h,ResumoDia,Extras}.tsx
+- **Web files referenced**: frontend/src/pages/MeuCRM.jsx (Resumo8h, ConfigCRM), backend/routes_meucrm.py (/crm/resumo-8h*, resumo8h_tick, enviar_resumo), backend/core.py (send_expo_push data.link)
+

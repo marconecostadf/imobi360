@@ -953,3 +953,15 @@ Pedido do usuário: "Logotipo no PDF: Crie uma tela para enviar o logotipo da LU
 ## Nova rodada: Resumo do Dia
 Pedido do usuário: "Resumo do Dia: Mostre a cada corretor, ao abrir o Meu CRM, os follow-ups, as visitas e os atrasados do dia"
 - Regra permanente: fazer nas duas plataformas (web e app mobile).
+
+## Nova rodada: Painel do Gestor e Meta do Dia
+Pedidos do usuário:
+- "Painel do Gestor: Mostre ao gerente ou supervisor os atrasados de cada corretor da equipe, lado a lado, num só painel"
+- "Meta do Dia: Mostre a cada corretor quantos follow-ups ele concluiu hoje em relação aos previstos"
+- Contexto: quem cobra a equipe no dia a dia é um gerente ou supervisor, que já está entre os 11 corretores cadastrados.
+- Regra permanente: fazer nas duas plataformas (web e app mobile).
+
+## Próxima rodada: Resumo do dia às 8h
+Pedido do usuário: "Resumo no WhatsApp: Envie a cada corretor, todo dia às 8h, o resumo do dia dele pelo WhatsApp"
+- Decisão do usuário: enviar como aviso no celular pelo app (notificação push), sem WhatsApp e sem custo.
+- Regra permanente: fazer nas duas plataformas (web e app mobile).

@@ -169,3 +169,13 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11 Resumo do Dia (Meu CRM) — DONE (web)
 - GET /api/crm/resumo-dia?corretor_id= → {data, followups_hoje, atrasados(dias_atraso), visitas_hoje}; card on top of Meu CRM (ocultar/mostrar per day), click opens lead
+
+## 2026-11 Painel do Gestor e Meta do Dia — DONE (web)
+- Contacts logged in crm_followups (previsto_para); GET /api/crm/meta-dia, GET /api/crm/painel-gestor (ADMIN/GERENTE/SUPERVISOR, team via hierarchy)
+- Meu CRM: "Meta do dia" card (concluídos de previstos) + tab "Painel do gestor" (atrasados side by side per corretor)
+- Pending: which of the 11 corretores is gerente/supervisor (promote in Usuários + set superior of the team)
+
+## 2026-11 Resumo do dia às 8h (push) — DONE (backend + web)
+- resumo8h_tick (once/day/user, crm_cfg resumo_ativo/resumo_hora, user resumo_8h opt-out; skips acesso_pendente) → notify() = in-app + web push + Expo push
+- GET/PUT /api/crm/resumo-8h, POST /api/crm/resumo-8h/teste; Meu CRM toggle + "Enviar teste agora"; Configurar: horário/ativo
+- iPhone app push depends on Expo Project ID (not provided yet)

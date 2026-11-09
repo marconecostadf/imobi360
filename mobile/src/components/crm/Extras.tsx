@@ -3,7 +3,7 @@ import { Linking, Text, View } from "react-native";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { C } from "@/src/theme";
-import { Btn, Card, H, Input, Select, Sheet, s } from "@/src/ui";
+import { Btn, Card, H, Input, Select, Sheet, TimeInput, Toggle, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 
 /** "Configurar CRM" (ADMINISTRADOR): colunas + prazo de follow-up (dias), motivos de encerramento e antecedências. */
@@ -34,6 +34,8 @@ export function ConfigCRM({ cfg, onClose }: { cfg: any; onClose: (ok: boolean) =
       <Input label="Lembrete de visita (horas antes)" keyboardType="numeric" value={String(c.visita_horas_antes ?? "")} onChange={(v) => setC({ ...c, visita_horas_antes: v })} testID="crm-cfg-horas" />
       <Input label="Antecipar follow-ups no plantão (até X dias)" keyboardType="numeric" value={String(c.antecipar_plantao_dias ?? "")} onChange={(v) => setC({ ...c, antecipar_plantao_dias: v })} testID="crm-cfg-antecipar" />
       <Input label="Avisar gerente após X dias de atraso" keyboardType="numeric" value={String(c.atraso_gerente_dias ?? "")} onChange={(v) => setC({ ...c, atraso_gerente_dias: v })} testID="crm-cfg-atraso" />
+      <Toggle label="Enviar resumo do dia automaticamente" value={c.resumo_ativo !== false} onChange={(v) => setC({ ...c, resumo_ativo: v })} testID="crm-cfg-resumo-ativo" />
+      <TimeInput label="Horário do resumo do dia (push)" value={c.resumo_hora || "08:00"} onChange={(v) => setC({ ...c, resumo_hora: v })} testID="crm-cfg-resumo-hora" />
       <Btn label="Salvar" onPress={save} loading={busy} testID="crm-cfg-salvar" />
     </Sheet>
   );

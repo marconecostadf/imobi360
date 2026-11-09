@@ -18,7 +18,7 @@ CFG_PADRAO = {
                 {"id": "visitou", "nome": "Visitou"}, {"id": "em_negociacao", "nome": "Em negociação"}, {"id": "proposta", "nome": "Proposta"},
                 {"id": "vendido", "nome": "Vendido"}],
     "prazos": {"novo": 1, "em_contato": 2, "visitou": 1, "em_negociacao": 3, "proposta": 2},
-    "motivos": MOTIVOS, "visita_dia_anterior_hora": "18:00", "visita_horas_antes": 2, "antecipar_plantao_dias": 2, "atraso_gerente_dias": 3,
+    "motivos": MOTIVOS, "resumo_ativo": True, "resumo_hora": "08:00", "visita_dia_anterior_hora": "18:00", "visita_horas_antes": 2, "antecipar_plantao_dias": 2, "atraso_gerente_dias": 3,
 }
 CANAIS = {"ligacao": "Ligação", "whatsapp": "WhatsApp", "email": "E-mail", "visita": "Visita"}
 
@@ -51,6 +51,8 @@ class CfgIn(BaseModel):
     visita_horas_antes: int = 2
     antecipar_plantao_dias: int = 2
     atraso_gerente_dias: int = 3
+    resumo_ativo: bool = True
+    resumo_hora: str = "08:00"
 
 
 @router.put("/crm/config")
@@ -63,6 +65,9 @@ async def put_cfg(body: CfgIn, user=Depends(require("config.gerenciar"))):
     if "Outro" not in d["motivos"]:
         d["motivos"].append("Outro")
     d["prazos"] = {k: int(v) for k, v in d["prazos"].items() if v not in ("", None) and int(v) > 0}
+    import re
+    if not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", d["resumo_hora"] or ""):
+        raise HTTPException(400, "Horário do resumo inválido (use HH:MM)")
     await db.settings.update_one({"id": "crm_cfg"}, {"$set": d}, upsert=True)
     await audit(user, "config.crm", "settings", "crm_cfg", d)
     return {"ok": True}
@@ -154,6 +159,8 @@ async def registrar_contato(lid: str, body: ContatoIn, user=Depends(require_any(
                {"contatos": {"id": new_id(), "canal": body.canal, "texto": body.texto.strip(), "em": iso(), "por": user["name"]}})
     from routes_crm import parar_timer
     await parar_timer(lid, user, CANAIS[body.canal])
+    await db.crm_followups.insert_one({"id": new_id(), "lead_id": lid, "lead_nome": ld["nome"], "corretor_id": ld.get("corretor_id"), "por_id": user["id"],
+                                       "canal": body.canal, "previsto_para": ld.get("proximo_followup"), "em": iso()})
     return {"ok": True, "proximo_followup": fu}
 
 
@@ -301,7 +308,7 @@ async def plantao_tick():
 
 
 async def meucrm_tick():
-    for f in (visita_tick, followup_tick, plantao_tick):
+    for f in (visita_tick, followup_tick, plantao_tick, resumo8h_tick):
         try:
             await f()
         except Exception as e:
@@ -470,3 +477,127 @@ async def resumo_dia(corretor_id: Optional[str] = None, user=Depends(require_any
     vis = await db.agenda.find({"tipo": "visita", "lead_id": {"$in": lids}, "status": {"$in": ["agendado", "confirmado"]}, "inicio": {"$gte": ini, "$lt": fim}},
                                {"_id": 0, "id": 1, "lead_id": 1, "lead_nome": 1, "produto_nome": 1, "inicio": 1, "local": 1, "status": 1, "corretor_nome": 1}).sort("inicio", 1).to_list(200)
     return {"data": hoje.isoformat(), "followups_hoje": hoje_l, "atrasados": atras, "visitas_hoje": vis}
+
+
+def _dia_utc():
+    hoje = datetime.now(TZ).date()
+    return hoje, _utc(datetime.combine(hoje, datetime.min.time(), TZ)), _utc(datetime.combine(hoje + timedelta(days=1), datetime.min.time(), TZ))
+
+
+async def meta_dia(corretor_ids):
+    """Meta do dia por corretor: concluídos = contatos registrados hoje em follow-ups que venciam até hoje;
+    pendentes = leads com follow-up até hoje ainda sem contato; previstos = concluídos + pendentes."""
+    hoje, ini, fim = _dia_utc()
+    out = {c: {"concluidos": 0, "pendentes_hoje": 0, "atrasados": 0, "atrasados_lista": []} for c in corretor_ids}
+    vistos = set()
+    async for f in db.crm_followups.find({"corretor_id": {"$in": corretor_ids}, "em": {"$gte": ini, "$lt": fim}, "previsto_para": {"$ne": None, "$lt": fim}}, {"_id": 0}).sort("em", 1):
+        if f["lead_id"] in vistos:
+            continue
+        vistos.add(f["lead_id"])
+        out[f["corretor_id"]]["concluidos"] += 1
+    async for ld in db.leads.find({"corretor_id": {"$in": corretor_ids}, "encerrado": None, "status": {"$nin": ["perdido"]}, "proximo_followup": {"$ne": None, "$lt": fim}},
+                                  {"_id": 0, "id": 1, "nome": 1, "telefone": 1, "corretor_id": 1, "proximo_followup": 1, "produto.nome": 1, "crm_etapa": 1}).sort("proximo_followup", 1):
+        o = out[ld["corretor_id"]]
+        if ld["proximo_followup"] >= ini:
+            o["pendentes_hoje"] += 1
+        else:
+            o["atrasados"] += 1
+            o["atrasados_lista"].append({**ld, "dias_atraso": (hoje - datetime.fromisoformat(ld["proximo_followup"]).astimezone(TZ).date()).days})
+    for o in out.values():
+        o["previstos"] = o["concluidos"] + o["pendentes_hoje"] + o["atrasados"]
+        o["pct"] = round(o["concluidos"] / o["previstos"] * 100) if o["previstos"] else 100
+    return out
+
+
+@router.get("/crm/meta-dia")
+async def get_meta(corretor_id: Optional[str] = None, user=Depends(require_any("leads.ver", "leads.gerenciar"))):
+    cid = corretor_id if corretor_id and "leads.gerenciar" in user["permissions"] else user["id"]
+    m = (await meta_dia([cid]))[cid]
+    m.pop("atrasados_lista")
+    return {"data": _dia_utc()[0].isoformat(), **m}
+
+
+@router.get("/crm/painel-gestor")
+async def painel_gestor(user=Depends(require("leads.gerenciar"))):
+    if user["role"] not in ("ADMIN", "GERENTE", "SUPERVISOR"):
+        raise HTTPException(403, "Painel do gestor é para gerente, supervisor ou ADMINISTRADOR")
+    from core import visible_owner_ids
+    ids = await visible_owner_ids(user)
+    f = {"role": {"$in": ["CORRETOR", "SUPERVISOR", "GERENTE"]}, "active": True, "pending": {"$ne": True}}
+    if ids is not None:
+        f["id"] = {"$in": [i for i in ids if i != user["id"]]}
+    us = await db.users.find(f, {"_id": 0, "id": 1, "name": 1, "role": 1}).sort("name", 1).to_list(500)
+    metas = await meta_dia([u["id"] for u in us])
+    linhas = [{"corretor_id": u["id"], "corretor_nome": u["name"], "role": u["role"], **metas[u["id"]]} for u in us]
+    linhas.sort(key=lambda r: (-r["atrasados"], r["corretor_nome"]))
+    tot = {k: sum(r[k] for r in linhas) for k in ("concluidos", "pendentes_hoje", "atrasados", "previstos")}
+    return {"data": _dia_utc()[0].isoformat(), "equipe": linhas, "totais": tot}
+
+
+async def _resumo_txt(uid):
+    hoje, ini, fim = _dia_utc()
+    base = {"corretor_id": uid, "encerrado": None, "status": {"$nin": ["perdido"]}}
+    fus = await db.leads.find({**base, "proximo_followup": {"$ne": None, "$lt": fim}}, {"_id": 0, "nome": 1, "proximo_followup": 1}).sort("proximo_followup", 1).to_list(500)
+    hoje_l = [x for x in fus if x["proximo_followup"] >= ini]
+    atras = [x for x in fus if x["proximo_followup"] < ini]
+    lids = await db.leads.distinct("id", base)
+    vis = await db.agenda.find({"tipo": "visita", "lead_id": {"$in": lids}, "status": {"$in": ["agendado", "confirmado"]}, "inicio": {"$gte": ini, "$lt": fim}},
+                               {"_id": 0, "lead_nome": 1, "inicio": 1}).sort("inicio", 1).to_list(50)
+    partes = [f"{len(hoje_l)} follow-up(s) para hoje", f"{len(atras)} atrasado(s)", f"{len(vis)} visita(s)"]
+    corpo = "Bom dia! Hoje você tem " + ", ".join(partes) + "."
+    if vis:
+        corpo += " Visitas: " + ", ".join(f"{datetime.fromisoformat(v['inicio']).astimezone(TZ).strftime('%H:%M')} {v['lead_nome']}" for v in vis[:5]) + "."
+    if atras:
+        corpo += " Comece pelos atrasados: " + ", ".join(x["nome"] for x in atras[:5]) + "."
+    return corpo, len(hoje_l) + len(atras) + len(vis)
+
+
+async def enviar_resumo(uid):
+    corpo, _ = await _resumo_txt(uid)
+    await notify("crm.resumo_dia", "Resumo do dia", corpo, None, extra_users=[uid], link="/meu-crm", admins=False)
+    return corpo
+
+
+async def resumo8h_tick():
+    cfg = await crm_cfg()
+    if not cfg.get("resumo_ativo", True):
+        return
+    agora = datetime.now(TZ)
+    if agora.strftime("%H:%M") < (cfg.get("resumo_hora") or "08:00") or agora.hour >= 12:
+        return
+    dia = agora.date().isoformat()
+    async for u in db.users.find({"role": {"$in": ["CORRETOR", "SUPERVISOR", "GERENTE"]}, "active": True, "pending": {"$ne": True}, "acesso_pendente": {"$ne": True},
+                                  "resumo_8h": {"$ne": False}, "resumo_enviado": {"$ne": dia}}, {"_id": 0, "id": 1}):
+        r = await db.users.update_one({"id": u["id"], "resumo_enviado": {"$ne": dia}}, {"$set": {"resumo_enviado": dia}})
+        if r.modified_count:
+            try:
+                await enviar_resumo(u["id"])
+            except Exception as e:
+                logger.warning(f"resumo 8h: {e}")
+
+
+@router.get("/crm/resumo-8h")
+async def get_resumo8h(user=Depends(get_current_user)):
+    cfg = await crm_cfg()
+    web = await db.push_subs.count_documents({"user_id": user["id"]})
+    app = await db.expo_push_tokens.count_documents({"user_id": user["id"]})
+    return {"ativo_geral": cfg.get("resumo_ativo", True), "hora": cfg.get("resumo_hora") or "08:00", "receber": user.get("resumo_8h", True) is not False,
+            "dispositivos_web": web, "dispositivos_app": app, "ultimo_envio": user.get("resumo_enviado")}
+
+
+class Resumo8hIn(BaseModel):
+    receber: bool
+
+
+@router.put("/crm/resumo-8h")
+async def put_resumo8h(body: Resumo8hIn, user=Depends(get_current_user)):
+    await db.users.update_one({"id": user["id"]}, {"$set": {"resumo_8h": body.receber}})
+    return {"ok": True}
+
+
+@router.post("/crm/resumo-8h/teste")
+async def teste_resumo8h(user=Depends(get_current_user)):
+    corpo = await enviar_resumo(user["id"])
+    web = await db.push_subs.count_documents({"user_id": user["id"]})
+    app = await db.expo_push_tokens.count_documents({"user_id": user["id"]})
+    return {"mensagem": corpo, "dispositivos_web": web, "dispositivos_app": app}

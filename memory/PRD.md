@@ -166,3 +166,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11 Logotipo no PDF — DONE (web)
 - Configurações → Imobiliária → "Logotipo da LUH": enviar/trocar/remover (PNG/JPG/WEBP ≤3MB, normalized to PNG); DELETE /api/settings/company/logo
 - Logo printed on orçamento PDF (Imprimir/preview, saved, public link) and generated proposal docs (pré-contrato, registro de assinaturas)
+
+## 2026-11 Resumo do Dia (Meu CRM) — DONE (web)
+- GET /api/crm/resumo-dia?corretor_id= → {data, followups_hoje, atrasados(dias_atraso), visitas_hoje}; card on top of Meu CRM (ocultar/mostrar per day), click opens lead

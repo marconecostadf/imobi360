@@ -449,3 +449,24 @@ async def gerar_acesso(uid: str, body: ContatoUIn, user=Depends(require("equipe.
     temp, sent = await _issue_access(uid, email, u["name"])
     await audit(user, "usuario.acesso_gerado", "user", uid)
     return {"temp_password": temp, "email_sent": sent, "name": u["name"], "email": email, "phone": phone, "id": uid}
+
+
+@router.get("/crm/resumo-dia")
+async def resumo_dia(corretor_id: Optional[str] = None, user=Depends(require_any("leads.ver", "leads.gerenciar"))):
+    """Resumo do dia do Meu CRM: follow-ups de hoje, atrasados e visitas de hoje (horário de Brasília)."""
+    hoje = datetime.now(TZ).date()
+    ini = _utc(datetime.combine(hoje, datetime.min.time(), TZ))
+    fim = _utc(datetime.combine(hoje + timedelta(days=1), datetime.min.time(), TZ))
+    f = {**(await lead_scope(user)), "corretor_id": {"$ne": None}, "encerrado": None, "status": {"$nin": ["perdido"]}}
+    if user["role"] in ("CORRETOR", "SDR"):
+        f["corretor_id"] = user["id"]
+    elif corretor_id:
+        f = {"$and": [f, {"corretor_id": corretor_id}]}
+    proj = {"_id": 0, "id": 1, "nome": 1, "telefone": 1, "produto": 1, "proximo_followup": 1, "crm_etapa": 1, "corretor_nome": 1, "corretor_id": 1}
+    fus = await db.leads.find({"$and": [f, {"proximo_followup": {"$ne": None, "$lt": fim}}]}, proj).sort("proximo_followup", 1).to_list(500)
+    hoje_l = [x for x in fus if x["proximo_followup"] >= ini]
+    atras = [{**x, "dias_atraso": (hoje - datetime.fromisoformat(x["proximo_followup"]).astimezone(TZ).date()).days} for x in fus if x["proximo_followup"] < ini]
+    lids = await db.leads.distinct("id", f)
+    vis = await db.agenda.find({"tipo": "visita", "lead_id": {"$in": lids}, "status": {"$in": ["agendado", "confirmado"]}, "inicio": {"$gte": ini, "$lt": fim}},
+                               {"_id": 0, "id": 1, "lead_id": 1, "lead_nome": 1, "produto_nome": 1, "inicio": 1, "local": 1, "status": 1, "corretor_nome": 1}).sort("inicio", 1).to_list(200)
+    return {"data": hoje.isoformat(), "followups_hoje": hoje_l, "atrasados": atras, "visitas_hoje": vis}

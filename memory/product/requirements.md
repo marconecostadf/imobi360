@@ -949,3 +949,7 @@ FINALIZAÇÃO: incluir tudo nos perfis de acesso (ADMINISTRADOR edita documentos
 ## Nova rodada: Logotipo no PDF
 Pedido do usuário: "Logotipo no PDF: Crie uma tela para enviar o logotipo da LUH e colocá-lo nos orçamentos e propostas impressos"
 - Regra permanente: fazer nas duas plataformas (web e app mobile).
+
+## Nova rodada: Resumo do Dia
+Pedido do usuário: "Resumo do Dia: Mostre a cada corretor, ao abrir o Meu CRM, os follow-ups, as visitas e os atrasados do dia"
+- Regra permanente: fazer nas duas plataformas (web e app mobile).

@@ -178,6 +178,47 @@ function ConfigCRM({ cfg, onClose }) {
   );
 }
 
+function ResumoDia({ corr, abrir, versao }) {
+  const [r, setR] = useState(null);
+  const chave = `crm-resumo-${new Date().toISOString().slice(0, 10)}`;
+  const [aberto, setAberto] = useState(() => localStorage.getItem(chave) !== "fechado");
+  useEffect(() => { api.get("/crm/resumo-dia", { params: corr ? { corretor_id: corr } : {} }).then((x) => setR(x.data)).catch(() => {}); }, [corr, versao]);
+  if (!r) return null;
+  const tot = r.followups_hoje.length + r.atrasados.length + r.visitas_hoje.length;
+  const toggle = () => { localStorage.setItem(chave, aberto ? "fechado" : "aberto"); setAberto(!aberto); };
+  const hora = (s) => new Date(s).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+  const Col = ({ titulo, cor, itens, render, testid }) => (
+    <div className="min-w-0" data-testid={testid}>
+      <p className={`mb-2 text-xs font-semibold uppercase tracking-wide ${cor}`}>{titulo} ({itens.length})</p>
+      {itens.length === 0 ? <p className="text-xs text-muted-foreground">Nada por aqui.</p> : (
+        <div className="max-h-48 space-y-1 overflow-auto">{itens.map(render)}</div>
+      )}
+    </div>
+  );
+  const Item = ({ id, children, testid }) => (
+    <button type="button" onClick={() => abrir(id)} className="block w-full truncate rounded-lg px-2 py-1 text-left text-sm hover:bg-secondary" data-testid={testid}>{children}</button>
+  );
+  return (
+    <Card className="mb-4 p-4" data-testid="crm-resumo-dia">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-display font-semibold">Resumo do dia · {new Date(r.data + "T12:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" })}
+          <span className="ml-2 text-sm font-normal text-muted-foreground" data-testid="crm-resumo-total">{tot === 0 ? "tudo em dia" : `${tot} item(ns)`}</span></p>
+        <Button size="sm" variant="ghost" onClick={toggle} data-testid="crm-resumo-toggle">{aberto ? "Ocultar" : "Mostrar"}</Button>
+      </div>
+      {aberto && (
+        <div className="mt-3 grid gap-4 md:grid-cols-3">
+          <Col titulo="Atrasados" cor="text-red-700" itens={r.atrasados} testid="crm-resumo-atrasados"
+            render={(x) => <Item key={x.id} id={x.id} testid={`resumo-atrasado-${x.id}`}><span className="mr-1 inline-block h-2 w-2 rounded-full bg-red-500" />{x.nome} · {x.dias_atraso} dia(s){x.corretor_nome && corr === "" ? ` · ${x.corretor_nome}` : ""}</Item>} />
+          <Col titulo="Follow-ups de hoje" cor="text-amber-700" itens={r.followups_hoje} testid="crm-resumo-hoje"
+            render={(x) => <Item key={x.id} id={x.id} testid={`resumo-hoje-${x.id}`}><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-400" />{hora(x.proximo_followup)} · {x.nome} · {x.produto?.nome}</Item>} />
+          <Col titulo="Visitas de hoje" cor="text-emerald-700" itens={r.visitas_hoje} testid="crm-resumo-visitas"
+            render={(x) => <Item key={x.id} id={x.lead_id} testid={`resumo-visita-${x.id}`}><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />{hora(x.inicio)} · {x.lead_nome} · {x.local || x.produto_nome}</Item>} />
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default function MeuCRM() {
   const { can, user } = useAuth();
   const [d, setD] = useState(null);
@@ -210,6 +251,8 @@ export default function MeuCRM() {
         {can("config.gerenciar") && <Button variant="outline" className="rounded-full" onClick={() => setCfgOpen(true)} data-testid="crm-config-btn"><Settings2 className="mr-1 h-4 w-4" />Configurar</Button>}
       </PageHead>
       {aba === "encerrados" ? <Encerrados cfg={cfg} corretores={corretores} /> : (
+        <>
+        <ResumoDia corr={corr} versao={JSON.stringify(d.leads.map((l) => [l.id, l.proximo_followup, l.crm_etapa]))} abrir={(lid) => { const ld = d.leads.find((x) => x.id === lid); if (ld) setSel(ld); else toast.info("Lead fora do quadro atual"); }} />
         <div className="flex gap-3 overflow-x-auto pb-4" data-testid="crm-kanban">
           {cfg.colunas.map((col) => {
             const items = d.leads.filter((l) => l.crm_etapa === col.id);
@@ -222,6 +265,7 @@ export default function MeuCRM() {
             );
           })}
         </div>
+        </>
       )}
       {sel && <Detalhe ld={sel} cfg={cfg} onClose={() => { setSel(null); load(); }} reload={load} />}
       {cfgOpen && <ConfigCRM cfg={cfg} onClose={(ok) => { setCfgOpen(false); if (ok) load(); }} />}

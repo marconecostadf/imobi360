@@ -11,3 +11,4 @@
 - Leads: SDR cadastra, transcrevendo conversas do WhatsApp.
 - Roletas: uma por loteamento no início.
 - Equipe real: 11 corretores (Dionelia, Irene, Pollyanna, Jacy, Paula, Priscila, Evandro, Klesia, Jones, Naiara, Iury).
+- Cobrança diária da equipe: feita por um gerente ou supervisor (resposta B). Ideia sugerida: painel da equipe para o gestor (resumo do dia da equipe).

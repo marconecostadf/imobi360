@@ -1,1 +1,2 @@
 - (pitched, ACCEPTED and requested) Colar conversa/contato do WhatsApp e a IA preencher o lead automaticamente — pitch after current build round.
+- Painel da equipe para gerente/supervisor com atrasados por corretor (sugerido, aguardando)

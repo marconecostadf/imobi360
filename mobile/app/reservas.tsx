@@ -6,6 +6,7 @@ import { useLoad } from "@/src/hooks";
 import { brl, fmtDateTime, hoursLeft } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { Btn, Chip, Chips, Empty, Input, Loading, Screen, Sheet, s } from "@/src/ui";
+import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { ResBadge } from "@/src/components/Lots";
 import { toast } from "@/src/toast";
 
@@ -56,6 +57,7 @@ export default function Reservas() {
   return (
     <Screen back title="Reservas" sub="Simples (com prazo), extras (aprovação do gerente) e por contrato." onRefresh={load} testID="reservas-page">
       <Chips>{ST.map(([k, l]) => <Chip key={k} label={l} active={stt === k} onPress={() => setSt(k)} testID={`reservas-filter-${l.toLowerCase()}`} />)}</Chips>
+      <LimparFiltros testID="reservas-limpar-filtros" ativo={stt !== "ativa,pendente"} onPress={() => setSt("ativa,pendente")} />
       {!items ? <Loading /> : items.length === 0 ? <Empty>Nenhuma reserva.</Empty> : items.map((r: any) => (
         <ResCard key={r.id} r={r} canX={canX} onAct={(kind) => { setVal(kind === "prorrogar" ? "24" : ""); setAct({ kind, r }); }}
           onVender={() => run(() => api.post(`/reservas/${r.id}/vender`), "Lote marcado como vendido")} />

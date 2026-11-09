@@ -377,6 +377,8 @@ def calc_unique(lot, regras, p):
     dif = r2(T * u_ref / 100 - urba) if u_pct < u_ref - 1e-9 else 0.0
     if dif and not n_e:
         err.append(f"Ato Urba menor que {pct(u_ref)}: informe o nº de parcelas da entrada para parcelar a diferença ({brl(dif)}).")
+    if dif and n_e:
+        alert.append(f"Ato abaixo de {pct(u_ref)} – diferença de {brl(dif)} parcelada em {n_e} vezes de {brl(r2(dif / n_e))}")
     mem.append(f"2. ATO URBA = {brl(T)} × {pct(u_pct)} = {brl(urba)} (sempre sobre o valor do lote sem desconto)")
     avista = p.get("urba_avista") in (True, "true", 1, "1")
     if avista and u_pct < u_ref - 1e-9:

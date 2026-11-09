@@ -1,3 +1,4 @@
+import { LimparFiltros } from "@/components/LimparFiltros";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -139,6 +140,7 @@ export default function Solicitacoes() {
         <NativeSelect label="Loteamento" value={f.loteamento_id} onChange={(v) => setF({ ...f, loteamento_id: v })} options={lots.map(([value, label]) => ({ value, label }))} placeholder="Todos" testid="sol-filtro-loteamento" />
         <Field label="De"><DateInput value={f.de} onChange={(v) => setF({ ...f, de: v })} testid="sol-filtro-de" /></Field>
         <Field label="Até"><DateInput value={f.ate} onChange={(v) => setF({ ...f, ate: v })} testid="sol-filtro-ate" /></Field>
+        <LimparFiltros testid="sol-limpar-filtros" ativo={Object.values(f).some(Boolean)} onClick={() => setF(Object.fromEntries(Object.keys(f).map((k) => [k, ""])))} />
       </Card>
       <div className="grid gap-4 lg:grid-cols-4">
         {Object.entries(ST).map(([k, st]) => {

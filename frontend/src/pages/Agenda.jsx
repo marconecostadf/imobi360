@@ -1,3 +1,4 @@
+import { LimparFiltros } from "@/components/LimparFiltros";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Plus, Settings2 } from "lucide-react";
@@ -123,6 +124,7 @@ function Calendario({ equipe }) {
         <div className="ml-auto flex flex-wrap items-end gap-2">
           {equipe && <NativeSelect className="w-48" label="" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={cors.map((c) => ({ value: c.id, label: c.name }))} placeholder="Todos os corretores" testid="agenda-filtro-corretor" />}
           <NativeSelect className="w-40" label="" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={Object.entries(AG_STATUS).map(([value, s]) => ({ value, label: s.label }))} placeholder="Todos os status" testid="agenda-filtro-status" />
+          <LimparFiltros testid="agenda-limpar-filtros" ativo={!!(f.corretor_id || f.status)} onClick={() => setF({ corretor_id: "", status: "" })} />
           <Button className="rounded-full" onClick={() => setNovo(true)} data-testid="agenda-novo-btn"><Plus className="mr-1 h-4 w-4" />Agendar</Button>
         </div>
       </div>

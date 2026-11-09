@@ -8,6 +8,7 @@ import { fmtDate, maskPhone } from "@/src/format";
 import { LEAD_STATUS, ORIGENS, useProdutos } from "@/src/leads";
 import { C, F } from "@/src/theme";
 import { Btn, Chip, Chips, DateInput, Empty, Input, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
+import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 import { LeadTimer } from "@/src/components/LeadTimer";
 import { LeadWhatsAppBtn } from "@/src/components/LeadWhatsApp";
@@ -71,6 +72,7 @@ function MeusLeads({ tick }: { tick: number }) {
           <Chip key={k || "ativos"} label={`${l} · ${k ? items.filter((x) => x.status === k).length : items.filter(ATIVO).length}`} active={f === k} onPress={() => setF(k)} testID={`meus-leads-filtro-${k || "ativos"}`} />
         ))}
       </Chips>
+      <LimparFiltros testID="meus-leads-limpar-filtros" ativo={!!f} onPress={() => setF("")} />
       {!shown.length ? <Empty>Nenhum lead aqui.</Empty> : <View style={st.grid}>{shown.map((l) => <LeadCard key={l.id} l={l} onOpen={() => router.push(`/lead/${l.id}`)} />)}</View>}
     </View>
   );
@@ -144,6 +146,7 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
         <Btn style={s.flex} label="Novo lead" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setNovo(true)} testID="novo-lead-btn" />
         <Pressable onPress={() => setShowF(true)} style={st.filterBtn} testID="leads-filtros-btn"><SlidersHorizontal size={20} color={C.onSurface} />{nFil > 0 && <View style={st.dot}><Text style={st.dotTxt}>{nFil}</Text></View>}</Pressable>
       </View>
+      <LimparFiltros testID="leads-limpar-filtros" ativo={nFil > 0} onPress={() => setF(EMPTY_F)} />
       <LeadWhatsAppBtn onDone={refresh} />
       <View style={st.bar} testID="atribuir-bar">
         <View style={s.between}>
@@ -185,7 +188,7 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
           <DateInput style={s.half} label="Até" value={f.ate} onChange={(v) => setF({ ...f, ate: v })} testID="filtro-lead-ate" />
         </View>
         <View style={s.row}>
-          <Btn style={s.flex} variant="outline" label="Limpar" onPress={() => setF(EMPTY_F)} testID="filtro-lead-clear" />
+          <Btn style={s.flex} variant="outline" label="Limpar filtros" onPress={() => setF(EMPTY_F)} disabled={!nFil} testID="filtro-lead-clear" />
           <Btn style={s.flex} label={`Ver ${items?.length ?? 0} leads`} onPress={() => setShowF(false)} testID="filtro-lead-apply" />
         </View>
       </Sheet>

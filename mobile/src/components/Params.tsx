@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 import { Plus, X } from "lucide-react-native";
 import { brl } from "@/src/format";
 import { C, F } from "@/src/theme";
@@ -24,9 +25,16 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   // % do Ato Urba: do cálculo; antes dele, do campo (vazio = padrão); em R$ sem cálculo ainda = desconhecido.
   const atoPct: number | null = res?.entrada?.urba_pct ?? (p.entrada_tipo !== "valor" ? Number(p.entrada_valor === "" || p.entrada_valor == null ? uRef : p.entrada_valor) : null);
   const podeAvista = atoPct != null && atoPct >= uRef - 1e-9;
-  // Ato Urba abaixo de 3% (confirmado pelo cálculo, não a cada tecla): À VISTA desliga sozinho; acima de novo, só religa pelo operador.
-  const resAto = res?.entrada?.urba_pct;
-  useEffect(() => { if (uni && p.urba_avista && resAto != null && resAto < uRef - 1e-9) set({ ...p, urba_avista: false }); }, [resAto]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Unique: Ato Urba abaixo do % mínimo → À VISTA desliga (e fica bloqueado); voltou a ≥ mínimo (ou orçamento novo já ≥ mínimo) → liga sozinho, o corretor pode desligar.
+  // Ao duplicar/restaurar um orçamento, respeita o À VISTA salvo na primeira leitura.
+  const sp = useLocalSearchParams<{ de?: string; restaurar?: string }>();
+  const prevPode = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!uni || atoPct == null) return;
+    if (p.urba_avista && !podeAvista) set({ ...p, urba_avista: false });
+    else if (podeAvista && !p.urba_avista && (prevPode.current === false || (prevPode.current === null && !sp.de && !sp.restaurar))) set({ ...p, urba_avista: true });
+    prevPode.current = podeAvista;
+  }, [atoPct]); // eslint-disable-line react-hooks/exhaustive-deps
   const [foco, setFoco] = useState(false);
   // Padrão/mínimo só como dica ao tocar no campo (Unique e Botânico); demais loteamentos mantêm o rótulo completo.
   const dicaEntrada = uni ? `Mínimo ${regras?.ato_min_pct ?? 1}%, padrão ${pctTxt(uRef)}% do valor do lote sem desconto` : `Padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%`;

@@ -22,7 +22,13 @@ function Params({ motor, regras, p, set, res }) {
   const uRef = Number(regras?.entrada_urba_pct ?? 3);
   const atoPct = res?.entrada?.urba_pct ?? (p.entrada_tipo !== "valor" ? Number(p.entrada_valor === "" || p.entrada_valor == null ? uRef : p.entrada_valor) : null);
   const podeAvista = atoPct != null && atoPct >= uRef - 1e-9;
-  useEffect(() => { if (motor === "unique" && p.urba_avista && atoPct != null && !podeAvista) set({ ...p, urba_avista: false }); }, [atoPct]); // eslint-disable-line
+  const prevPode = useRef(null);
+  useEffect(() => {
+    if (motor !== "unique" || atoPct == null) return;
+    if (p.urba_avista && !podeAvista) set({ ...p, urba_avista: false });
+    else if (podeAvista && !p.urba_avista && (prevPode.current === false || (prevPode.current === null && !/[?&](de|restaurar)=/.test(window.location.search)))) set({ ...p, urba_avista: true });
+    prevPode.current = podeAvista;
+  }, [atoPct]); // eslint-disable-line
   const dias = (regras?.dias_vencimento || []).map(Number);
   const s = (k) => (v) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
   return (

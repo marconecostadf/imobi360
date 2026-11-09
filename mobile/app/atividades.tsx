@@ -6,6 +6,7 @@ import { useLoad } from "@/src/hooks";
 import { fmtDateTime } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Chip, Chips, Empty, Loading, Screen } from "@/src/ui";
+import { LimparFiltros } from "@/src/components/LimparFiltros";
 
 const FILTROS = [["", "Todos"], ["lote", "Lotes"], ["reserva", "Reservas"], ["aprovacao", "Aprovações"], ["cliente", "Clientes"], ["tabela", "Tabelas"], ["contrato", "Contratos"]];
 
@@ -21,6 +22,7 @@ export default function Atividades() {
       {tab === "feed" ? (
         <>
           <Chips>{FILTROS.map(([k, l]) => <Chip key={k} label={l} active={ev === k} onPress={() => setEv(k)} testID={`feed-filter-${k || "todos"}`} />)}</Chips>
+          <LimparFiltros testID="feed-limpar-filtros" ativo={!!ev} onPress={() => setEv("")} />
           {!items ? <Loading /> : items.length === 0 ? <Empty>Sem atividades.</Empty> : items.map((a: any) => (
             <View key={a.id} style={st.item}>
               <View style={st.dot} />

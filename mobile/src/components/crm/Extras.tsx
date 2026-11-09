@@ -3,7 +3,8 @@ import { Linking, Text, View } from "react-native";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { C } from "@/src/theme";
-import { Btn, Card, H, Input, Select, Sheet, TimeInput, Toggle, s } from "@/src/ui";
+import { Btn, Card, DateInput, H, Input, Select, Sheet, TimeInput, Toggle, s } from "@/src/ui";
+import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 
 /** "Configurar CRM" (ADMINISTRADOR): colunas + prazo de follow-up (dias), motivos de encerramento e antecedências. */
@@ -59,6 +60,11 @@ export function Encerrados({ d, cfg, corretores, reload, filtro, setFiltro }: an
     <View style={{ gap: 12 }} testID="crm-encerrados">
       <Select label="Motivo" value={filtro.motivo} onChange={(v) => setFiltro({ ...filtro, motivo: v })} options={cfg.motivos} placeholder="Todos" testID="enc-filtro-motivo" />
       {can("leads.gerenciar") && <Select label="Corretor" value={filtro.corretor_id} onChange={(v) => setFiltro({ ...filtro, corretor_id: v })} options={corOpts} placeholder="Todos" testID="enc-filtro-corretor" />}
+      <View style={s.grid2}>
+        <DateInput style={s.half} label="De" value={filtro.de || ""} onChange={(v) => setFiltro({ ...filtro, de: v })} testID="enc-de" />
+        <DateInput style={s.half} label="Até" value={filtro.ate || ""} onChange={(v) => setFiltro({ ...filtro, ate: v })} testID="enc-ate" />
+      </View>
+      <LimparFiltros testID="enc-limpar-filtros" ativo={Object.values(filtro).some(Boolean)} onPress={() => setFiltro({ motivo: "", corretor_id: "", de: "", ate: "" })} />
       {d.painel?.length > 0 && (
         <Card testID="enc-painel">
           <H>Por corretor</H>

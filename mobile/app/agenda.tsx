@@ -9,6 +9,7 @@ import { AG_STATUS, AG_TIPOS, addD, corDe, dayKey, pad, sod, toIso, validTime } 
 import { AgBadge, AgItem, AgStatusActions, DataHora } from "@/src/components/AgendaKit";
 import { C, F } from "@/src/theme";
 import { Btn, Card, Chip, Chips, DateInput, Empty, H, Input, KV, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
+import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -114,6 +115,7 @@ function Calendario({ equipe }: { equipe: boolean }) {
         {equipe && <Select style={s.half} value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={cors.map((c) => ({ value: c.id, label: c.name }))} placeholder="Todos os corretores" testID="agenda-filtro-corretor" />}
         <Select style={s.half} value={f.status} onChange={(v) => setF({ ...f, status: v })} options={Object.entries(AG_STATUS).map(([value, x]) => ({ value, label: x.label }))} placeholder="Todos os status" testID="agenda-filtro-status" />
       </View>
+      <LimparFiltros testID="agenda-limpar-filtros" ativo={!!(f.corretor_id || f.status)} onPress={() => setF({ corretor_id: "", status: "" })} />
       <Btn label="Agendar" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setNovo(true)} testID="agenda-novo-btn" />
       <View style={st.legend}>
         {Object.values(AG_STATUS).map((x) => <View key={x.label} style={s.row}><View style={[st.dotEv, { backgroundColor: x.dot }]} /><Text style={st.legTxt}>{x.label}</Text></View>)}

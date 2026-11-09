@@ -1,3 +1,4 @@
+import { LimparFiltros } from "@/components/LimparFiltros";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Search } from "lucide-react";
@@ -28,6 +29,7 @@ export default function Pessoas({ tipo }) {
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome, CPF ou telefone" className="h-9 rounded-full border pl-9 pr-4 text-sm" data-testid="pessoas-search" />
         </div>
+        <LimparFiltros testid="pessoas-limpar-filtros" ativo={!!(q || papel)} onClick={() => { setQ(""); setPapel(""); window.history.replaceState(null, "", "/pessoas"); }} />
         {can("pessoas.editar") && <Button asChild className="rounded-full" data-testid="pessoa-new-btn"><Link to={`${base}/novo`}><Plus className="mr-1 h-4 w-4" /> Novo cadastro</Link></Button>}
       </PageHead>
       {items.length === 0 ? <Empty>Nenhum cadastro encontrado.</Empty> : (

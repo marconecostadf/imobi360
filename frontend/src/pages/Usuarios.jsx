@@ -1,3 +1,4 @@
+import { LimparFiltros } from "@/components/LimparFiltros";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, KeyRound, ArrowRightLeft } from "lucide-react";
@@ -85,6 +86,7 @@ export default function Usuarios() {
     <div data-testid="usuarios-page">
       <PageHead title="Usuários e corretores" sub="Hierarquia: SDR → Corretor → Supervisor → Gerente.">
         <input placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 rounded-full border px-4 text-sm" data-testid="users-search" />
+        <LimparFiltros testid="users-limpar-filtros" ativo={!!q} onClick={() => setQ("")} />
         <Button className="rounded-full" onClick={() => setDlg({ open: true, initial: null })} data-testid="user-new-btn"><Plus className="mr-1 h-4 w-4" /> Novo usuário</Button>
       </PageHead>
       <PendentesCadastro users={users} meta={meta} onDone={load} />

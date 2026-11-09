@@ -8,6 +8,7 @@ import { useClientes, useLeaves } from "@/src/hooks";
 import { brl, lotCmp, num, STATUS_LABEL } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { Banner, Btn, Chip, Chips, Empty, Input, KV, Loading, Screen, Select, Sheet, StatusPill, s } from "@/src/ui";
+import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { AvisoTabela, PrecoBadge, ResBadge, ReservarSheet } from "@/src/components/Lots";
 import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
 import { toast } from "@/src/toast";
@@ -79,6 +80,7 @@ export default function Espelho() {
       </View>
       {!!lid && <AvisoTabela lid={lid} org={org} autoOpen={p.aviso === "1"} />}
       <Chips>{STS.map((x) => <Chip key={x} status={x} active={f.status === x} label={`${STATUS_LABEL[x]} · ${count(x)}`} onPress={() => setF({ ...f, status: f.status === x ? "" : x })} testID={`filter-status-${x}`} />)}</Chips>
+      <LimparFiltros testID="espelho-limpar-filtros" ativo={Object.values(f).some(Boolean)} onPress={() => setF(EMPTY_F)} />
       {!loaded || (lid && lots === null) ? <Loading /> : lot && !lot.tabela_vigente && count("disponivel") === 0 ? (
         <Empty><Text testID="espelho-sem-lotes">Sem lotes disponíveis no momento.</Text></Empty>
       ) : groups.length === 0 ? <Empty>Nenhum lote para os filtros.</Empty> : (
@@ -97,7 +99,7 @@ export default function Espelho() {
           ))}
         </View>
         <View style={s.row}>
-          <Btn style={s.flex} variant="outline" label="Limpar" onPress={() => setF({ ...EMPTY_F, status: f.status })} testID="filter-clear" />
+          <Btn style={s.flex} variant="outline" label="Limpar filtros" onPress={() => setF(EMPTY_F)} disabled={!Object.values(f).some(Boolean)} testID="filter-clear" />
           <Btn style={s.flex} label={`Ver ${filtered.length} lotes`} onPress={() => setShowF(false)} testID="filter-apply" />
         </View>
       </Sheet>

@@ -7,9 +7,12 @@ import { useAuth } from "@/src/auth";
 import { fmtDateTime, maskPhone } from "@/src/format";
 import { fillMsg, getMensagens, openUrl, waUrl } from "@/src/components/WhatsAcesso";
 import { C, F } from "@/src/theme";
-import { Btn, Card, Chip, Chips, Empty, H, Input, KV, Loading, P, Screen, Sheet, s } from "@/src/ui";
+import { Btn, Card, Chip, Chips, DateInput, Empty, H, Input, KV, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
+import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 import { LinksPainel } from "@/src/components/EnvioOrcamento";
+
+const SOL_F = { corretor_id: "", loteamento_id: "", de: "", ate: "" };
 
 export const SOL_ST: Record<string, { label: string; bg: string; border: string }> = {
   nova: { label: "Nova", bg: "#FFFBEB", border: "#FBBF24" },
@@ -111,15 +114,33 @@ export default function Solicitacoes() {
   const [items, setItems] = useState<any[] | null>(null);
   const [open, setOpen] = useState<string | null>(sp.abrir || null);
   const [col, setCol] = useState("nova");
-  const load = useCallback(() => api.get("/solicitacoes").then(setItems).catch(() => setItems([])), []);
+  const [f, setF] = useState(SOL_F);
+  // Opções de corretor/loteamento acumuladas (não somem ao filtrar).
+  const [opc, setOpc] = useState<{ cors: Record<string, string>; lots: Record<string, string> }>({ cors: {}, lots: {} });
+  const fk = JSON.stringify(f);
+  const load = useCallback(() => api.get("/solicitacoes", Object.fromEntries(Object.entries(f).filter(([, v]) => v))).then((r: any[]) => {
+    setItems(r);
+    setOpc((o) => ({ cors: { ...o.cors, ...Object.fromEntries(r.filter((x) => x.corretor_id).map((x) => [x.corretor_id, x.corretor_nome])) }, lots: { ...o.lots, ...Object.fromEntries(r.filter((x) => x.loteamento_id).map((x) => [x.loteamento_id, x.loteamento_nome])) } }));
+  }).catch(() => setItems([])), [fk]); // eslint-disable-line react-hooks/exhaustive-deps
   useFocusEffect(useCallback(() => { load(); }, [load]));
   useEffect(() => { if (sp.abrir) setOpen(sp.abrir); }, [sp.abrir]);
   const atende = can("solicitacoes.atender");
+  const toOpts = (m: Record<string, string>) => Object.entries(m).map(([value, label]) => ({ value, label }));
+  const sf = (k: string) => (v: string) => setF({ ...f, [k]: v });
   const shown = (items || []).filter((x) => x.status === col);
   return (
     <Screen back title="Solicitações de orçamento" sub={atende ? "Quadro do SDR: assuma, monte e envie os orçamentos." : "Seus pedidos de orçamento ao SDR."} onRefresh={load} testID="solicitacoes-page">
       {atende && <Painel />}
       {atende && <LinksPainel />}
+      <Card testID="sol-filtros">
+        {atende && <Select label="Corretor" value={f.corretor_id} onChange={sf("corretor_id")} options={toOpts(opc.cors)} placeholder="Todos" testID="sol-filtro-corretor" />}
+        <Select label="Loteamento" value={f.loteamento_id} onChange={sf("loteamento_id")} options={toOpts(opc.lots)} placeholder="Todos" testID="sol-filtro-loteamento" />
+        <View style={s.grid2}>
+          <DateInput style={s.half} label="De" value={f.de} onChange={sf("de")} testID="sol-filtro-de" />
+          <DateInput style={s.half} label="Até" value={f.ate} onChange={sf("ate")} testID="sol-filtro-ate" />
+        </View>
+        <LimparFiltros testID="sol-limpar-filtros" ativo={Object.values(f).some(Boolean)} onPress={() => setF(SOL_F)} />
+      </Card>
       <Chips>{Object.entries(SOL_ST).map(([k, v]) => <Chip key={k} label={`${v.label} · ${(items || []).filter((x) => x.status === k).length}`} active={col === k} onPress={() => setCol(k)} testID={`sol-col-${k}`} />)}</Chips>
       {!items ? <Loading /> : !shown.length ? <Empty>Nenhuma solicitação aqui.</Empty> : shown.map((x) => {
         const t = SOL_ST[x.status];

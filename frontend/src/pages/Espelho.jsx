@@ -1,3 +1,4 @@
+import { LimparFiltros } from "@/components/LimparFiltros";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -102,6 +103,7 @@ export default function Espelho() {
         {[["min", "Valor mín."], ["max", "Valor máx."], ["amin", "Área mín. (m²)"], ["amax", "Área máx. (m²)"]].map(([k, l]) => (
           <Field key={k} label={l}><Input type="number" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} data-testid={`filter-${k}`} /></Field>
         ))}
+        <LimparFiltros testid="espelho-limpar-filtros" ativo={Object.values(f).some(Boolean)} onClick={() => setF({ quadra: "", status: "", min: "", max: "", amin: "", amax: "" })} />
       </Card>
       {lot && !lot.tabela_vigente && lots.filter((l) => l.status === "disponivel").length === 0 ? (
         <Empty><span data-testid="espelho-sem-lotes">Sem lotes disponíveis no momento.</span></Empty>

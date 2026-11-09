@@ -183,3 +183,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11 Resumo do Gestor e Ranking Semanal — DONE (backend + web)
 - resumo_gestor_tick at resumo_hora for ADMIN/GERENTE/SUPERVISOR (opt-out resumo_gestor): team atrasados by corretor + visitas; POST /api/crm/resumo-gestor/teste, PUT /api/crm/resumo-gestor
 - GET /api/crm/ranking-semanal?semana=N (Mon–Sun BRT, distinct lead/day contacts on due follow-ups); card in Painel do gestor with week navigation
+
+## 2026-11 Limpar filtros, % mínimo de entrada, regra Ato x entrada mínima (Unique) — DONE (iteration_27 + fixes)
+- LimparFiltros component on Leads (consulta + meus), Agenda, Solicitações, Usuários, Pessoas (clears ?papel), Espelho, Meu CRM, Encerrados
+- loteamento.percentual_minimo_entrada (PUT /api/loteamentos/{lid}/percentual-minimo-entrada, GERENTE/ADMIN); Unique = 3.00, synced both ways with regras.entrada_urba_pct
+- Unique: Ato ≥ min auto-liga À VISTA (broker can turn off); Ato < min: off, parcelas required, alert "Ato abaixo de X% – diferença de R$ … parcelada em N vezes de R$ …"

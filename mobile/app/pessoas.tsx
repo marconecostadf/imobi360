@@ -7,6 +7,7 @@ import { useAuth } from "@/src/auth";
 import { maskDoc, maskPhone } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, Chip, Chips, Empty, Input, Loading, Screen, s } from "@/src/ui";
+import { LimparFiltros } from "@/src/components/LimparFiltros";
 
 const FILTROS: [string, string][] = [["", "Todos"], ["cliente", "Clientes"], ["proprietario", "Proprietários"], ["ambos", "Ambos"]];
 // Etiquetas coloridas por papel (cliente azul, proprietário âmbar).
@@ -31,6 +32,7 @@ export default function Pessoas() {
         <View style={s.flex}><Input value={q} onChange={setQ} placeholder="Buscar por nome, CPF ou telefone" testID="pessoas-search" /></View>
         <Search size={20} color={C.muted} />
       </View>
+      <LimparFiltros testID="pessoas-limpar-filtros" ativo={!!(q || tipo)} onPress={() => { setQ(""); setTipo(""); if (sp.tipo) router.setParams({ tipo: "" }); }} />
       {can("pessoas.editar") && <Btn label="Novo cadastro" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => router.push(`/pessoa/novo?tipo=${tipo === "proprietario" ? "proprietario" : "cliente"}`)} testID="pessoa-new-btn" />}
       {!items ? <Loading /> : items.length === 0 ? <Empty>Nenhum cadastro encontrado.</Empty> : items.map((p) => (
         <Pressable key={p.id} onPress={() => router.push(`/pessoa/${p.id}?tipo=${p.tipos?.includes("cliente") ? "cliente" : "proprietario"}`)} testID={`pessoa-link-${p.doc_numero}`} style={({ pressed }) => [st.card, pressed && { opacity: 0.8 }]}>

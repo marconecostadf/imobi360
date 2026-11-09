@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration 27: tested 'Limpar filtros' on 9 screens, the 'Percentual mínimo de entrada' field and endpoint, and the Unique rule that ties the Ato to the minimum entrada (À VISTA auto on/off, alert, parcelas error). Everything requested passes in backend and UI. Backend: new file test_iter27 has 9 tests, all passed. They cover validations, the 403 for CORRETOR, SUPERVISOR and SDR (temporary users created directly in the database and deleted afterwards), GERENTE allowed, Unique set to 4% changing /api/calc then restored to 3, and Botânico unaffected. Regression on test_motor_v2 + test_iter2[2-6] + iter27: 73 passed, 8 skipped. UI: all Limpar filtros buttons start disabled, turn on when a filter is set, then reset the filter and go back to disabled. Server-side lists reload (leads, agenda, solicitacoes, people, crm, crm/encerrados); Meus leads, Usuários and Espelho filter on the client side. Pessoas from ?papel=cliente: the button is enabled on load, clears the search and papel, and the URL becomes /pessoas. Orçamento Unique: Ato prefills to 3 and À VISTA turns on by itself; the broker can turn it off and it stays off; Ato 2 turns the switch off and disables it, with a hint; with no parcelas the parcelas error shows; with 3 parcelas the exact expected alert shows; Ato back to 3 turns À VISTA on again. LoteamentoDetail PctMin: Unique shows 3 and Botânico is empty; saving empty or 150 shows an error toast; saving 4 persists and the orçamento then uses 4% (prefills 4, alert 'Ato abaixo de 4,00%'). Restored to 3 and checked in the database.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PUT /api/loteamentos/{lid}/regras", "issue": "Found in code review, not reproduced so the real Unique rule history was not touched. This endpoint does not sync percentual_minimo_entrada when regras.entrada_urba_pct changes. The RuleEditor exposes entrada_urba_pct as an editable field, so the two can drift apart: e.g. % mínimo shows 3 while the calc uses 5."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "LoteamentoDetail – PctMin vs Regras tab", "issue": "PctMin.salvar only updates l.percentual_minimo_entrada in local state. The separate 'regras' state still holds the old entrada_urba_pct. If the admin saves % mínimo = 4 and then saves Regras comerciais without reloading, the old entrada_urba_pct (3) is written back and the two values drift apart. Fix: call load() after saving PctMin, or sync on the backend in PUT /regras.", "selector": "[data-testid=lot-pct-min-salvar]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Meu CRM → Encerrados", "issues": ["De/Até use the browser's native date picker (mm/dd/yyyy) instead of the DateInput (dd/mm/aaaa + shadcn calendar) used elsewhere"]},
+      {"screen": "Leads consulta filters", "issues": ["The Limpar filtros button sits alone on a second grid row, slightly indented. Consider placing it inline with the filters or right-aligned."]},
+      {"screen": "Solicitações", "issues": ["Already like this before this round: the Loteamento and Corretor filter options are built from the loaded items, so with no solicitações the selects only have 'Todos', and once a filter is applied the other options disappear"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter27_pct_min_limpar_filtros.py", "/app/test_reports/pytest/pytest_iter27.xml"],
+  "action_items": [
+    "Keep percentual_minimo_entrada and regras.entrada_urba_pct in sync for Unique in PUT /loteamentos/{lid}/regras, or hide entrada_urba_pct from the RuleEditor for Unique",
+    "In LoteamentoDetail, reload or update the regras state after PctMin is saved, so a later save of Regras comerciais does not write back the old value",
+    "Optional: use DateInput for the Encerrados De/Até filters"
+  ],
+  "critical_code_review_comments": [
+    "routes_loteamentos.set_pct_min: validation and Unique sync are correct, and the change is audited",
+    "Orcamento Params auto-on effect: prevPode logic works as specified (turns on automatically only on a below→at-or-above change, or on first load of a new orçamento; respects ?de/?restaurar)",
+    "Pessoas: window.history.replaceState bypasses react-router, so the router location still holds ?papel. Harmless for now because papel is only read on mount."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter27_pct_min_limpar_filtros.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created 4 temporary users (TEST_iter27 CORRETOR/SUPERVISOR/SDR/GERENTE) directly in Mongo inside the pytest fixture; they and their sessions are deleted by id at teardown (verified count 0). No orçamentos, pessoas or leads were created. Unique percentual was restored to 3 (regras.entrada_urba_pct=3, verified in the database). Botânico percentual was set to 10 and restored to its original empty value.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (bcrypt $2b$ verified)",
+  "context_for_next_testing_agent": "test_iter27 changes the Unique percentual temporarily (to 4 and 3.5) and restores it to 3. Under xdist this could flake Unique tests running at the same time (none failed this run). Run it alone with -p no:xdist -o addopts='' if needed."
+}

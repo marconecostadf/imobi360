@@ -7,6 +7,7 @@ import { useLoad } from "@/src/hooks";
 import { fmtDate, maskCPF, maskPhone, validCPF } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, Card, DateInput, Input, Loading, P, Screen, Select, Sheet, Toggle, confirm, s, todayISO } from "@/src/ui";
+import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 import { EnviarAcessoBtn } from "@/src/components/WhatsAcesso";
 
@@ -100,6 +101,7 @@ export default function Usuarios() {
     <Screen back title="Usuários e corretores" sub="Hierarquia: SDR → Corretor → Supervisor → Gerente." onRefresh={load} testID="usuarios-page">
       <Pendentes users={users} meta={meta} onDone={load} />
       <Input value={q} onChange={setQ} placeholder="Buscar…" testID="users-search" />
+      <LimparFiltros testID="users-limpar-filtros" ativo={!!q} onPress={() => setQ("")} />
       <Btn label="Novo usuário" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setDlg({ open: true, initial: null })} testID="user-new-btn" />
       {list.map((u: any) => (
         <View key={u.id} style={st.card} testID={`user-row-${u.email}`}>

@@ -16,9 +16,32 @@ import DocsExigidos from "@/components/DocsExigidos";
 const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
 const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["lat", "Latitude"], ["lng", "Longitude"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
 
-function Dados({ l, setL, save, edit }) {
+function PctMin({ l, setL, reload }) {
+  const { user } = useAuth();
+  const pode = ["ADMIN", "GERENTE"].includes(user?.role);
+  const [v, setV] = useState(l.percentual_minimo_entrada ?? "");
+  const salvar = async () => {
+    try {
+      const n = v === "" ? null : Number(String(v).replace(",", "."));
+      const { data } = await api.put(`/loteamentos/${l.id}/percentual-minimo-entrada`, { percentual: n });
+      setL({ ...l, percentual_minimo_entrada: data.percentual_minimo_entrada });
+      reload?.();
+      toast.success("Percentual mínimo de entrada salvo");
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <div className="flex items-end gap-2" data-testid="lot-pct-min">
+      <TextField className="w-56" label="Percentual mínimo de entrada (%)" type="number" step="0.01" value={v} onChange={setV} disabled={!pode} testid="lot-pct-min-input" />
+      {pode && <Button variant="outline" onClick={salvar} data-testid="lot-pct-min-salvar">Salvar %</Button>}
+      {l.motor === "unique" && <span className="pb-2 text-xs text-muted-foreground">Referência do Ato Urba no orçamento</span>}
+    </div>
+  );
+}
+
+function Dados({ l, setL, save, edit, reload }) {
   return (
     <Card className="space-y-4">
+      <PctMin key={l.id} l={l} setL={setL} reload={reload} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {DADOS.map(([k, lb]) => <TextField key={k} label={lb} value={l[k]} onChange={(v) => setL({ ...l, [k]: v })} disabled={!edit} testid={`lot-${k}-input`} />)}
         <NativeSelect label="Motor de cálculo" value={l.motor} onChange={(v) => setL({ ...l, motor: v })} options={MOTORES} testid="lot-motor-select" />
@@ -171,7 +194,7 @@ export default function LoteamentoDetail() {
           <TabsTrigger value="arquivos" data-testid="tab-arquivos">Arquivos</TabsTrigger>
           {leaf && can("card.enviar") && <TabsTrigger value="card" data-testid="tab-card">Card de apresentação</TabsTrigger>}
         </TabsList>
-        <TabsContent value="dados"><Dados l={l} setL={setL} save={() => save()} edit={edit} /></TabsContent>
+        <TabsContent value="dados"><Dados l={l} setL={setL} save={() => save()} edit={edit} reload={load} /></TabsContent>
         <TabsContent value="regras">
           <Card>
             <p className="mb-4 text-sm text-muted-foreground">Todos os percentuais, prazos, limites, taxas e faixas são parâmetros deste loteamento/subdivisão.</p>

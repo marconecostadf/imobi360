@@ -134,7 +134,10 @@ async def update_regras(lid: str, regras: dict, user=Depends(require("loteamento
         if isinstance(old, list) and not isinstance(v, list):
             raise HTTPException(400, f"Valor inválido para {k}: informe uma lista")
     regras = {**cur["regras"], **regras, "regras_versao": cur["regras"].get("regras_versao", 2)}
-    await db.loteamentos.update_one({"id": lid}, {"$set": {"regras": regras}})
+    sets = {"regras": regras}
+    if cur.get("motor") == "unique" and regras.get("entrada_urba_pct") not in (None, ""):
+        sets["percentual_minimo_entrada"] = round(float(regras["entrada_urba_pct"]), 2)
+    await db.loteamentos.update_one({"id": lid}, {"$set": sets})
     changed = {k: {"de": cur["regras"].get(k), "para": regras.get(k)} for k in set(regras) | set(cur["regras"]) if cur["regras"].get(k) != regras.get(k)}
     if changed:
         await db.regras_historico.insert_many([{"id": new_id(), "loteamento_id": lid, "campo": k, "de": v["de"], "para": v["para"], "usuario_id": user["id"],
@@ -588,3 +591,27 @@ async def lot_status(lot_id: str, body: LotStatusIn, user=Depends(require("tabel
     await db.lots.update_one({"id": lot_id}, {"$set": {"status": body.status}})
     await audit(user, "lote.status", "lot", lot_id, {"de": lot["status"], "para": body.status})
     return {"ok": True}
+
+
+class PctMinIn(BaseModel):
+    percentual: Optional[float] = None
+
+
+@router.put("/loteamentos/{lid}/percentual-minimo-entrada")
+async def set_pct_min(lid: str, body: PctMinIn, user=Depends(get_current_user)):
+    if user["role"] not in ("ADMIN", "GERENTE"):
+        raise HTTPException(403, "Somente Gerente ou ADMINISTRADOR")
+    l = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "id": 1, "motor": 1, "nome": 1, "percentual_minimo_entrada": 1})
+    if not l:
+        raise HTTPException(404, "Loteamento não encontrado")
+    v = None if body.percentual is None else round(float(body.percentual), 2)
+    if v is not None and not (0 < v <= 100):
+        raise HTTPException(400, "Percentual mínimo de entrada deve ser entre 0,01 e 100")
+    sets = {"percentual_minimo_entrada": v}
+    if l["motor"] == "unique":
+        if v is None:
+            raise HTTPException(400, "No Residencial Unique o percentual mínimo de entrada é obrigatório (é a referência do Ato Urba)")
+        sets["regras.entrada_urba_pct"] = v
+    await db.loteamentos.update_one({"id": lid}, {"$set": sets})
+    await audit(user, "loteamento.percentual_minimo_entrada", "loteamento", lid, {"de": l.get("percentual_minimo_entrada"), "para": v})
+    return {"ok": True, "percentual_minimo_entrada": v}

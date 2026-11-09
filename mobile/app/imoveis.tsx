@@ -9,6 +9,7 @@ import { useLoad } from "@/src/hooks";
 import { brl } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, Chip, Chips, Empty, Loading, Screen, StatusPill } from "@/src/ui";
+import { LimparFiltros } from "@/src/components/LimparFiltros";
 
 export const IMV_ST: Record<string, string> = { disponivel: "Disponível", reservado: "Reservado", vendido: "Vendido", suspenso: "Suspenso" };
 
@@ -21,6 +22,7 @@ export default function Imoveis() {
     <Screen back title="Imóveis de terceiros" sub="Carteira captada pela equipe — todos os corretores podem vender." onRefresh={load} testID="imoveis-page">
       {can("imoveis.editar") && <Btn label="Captar imóvel" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => router.push("/imovel/novo")} testID="imovel-new-btn" />}
       <Chips>{[["", "Todos"], ...Object.entries(IMV_ST)].map(([k, l]) => <Chip key={k} label={l} status={k || undefined} active={stt === k} onPress={() => setSt(k)} testID={`imoveis-filter-${k || "todos"}`} />)}</Chips>
+      <LimparFiltros testID="imoveis-limpar-filtros" ativo={!!stt} onPress={() => setSt("")} />
       {!items ? <Loading /> : items.length === 0 ? <Empty>Nenhum imóvel na carteira.</Empty> : items.map((i: any) => (
         <Pressable key={i.id} onPress={() => router.push(`/imovel/${i.id}`)} testID={`imovel-card-${i.id}`} style={({ pressed }) => [st.card, pressed && { opacity: 0.85 }]}>
           <View style={st.img}>

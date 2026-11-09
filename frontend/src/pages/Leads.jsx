@@ -1,3 +1,4 @@
+import { LimparFiltros } from "@/components/LimparFiltros";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Sparkles } from "lucide-react";
@@ -129,6 +130,7 @@ function MeusLeads({ onOpen, tick }) {
             {l} · {k ? items.filter((x) => x.status === k).length : items.filter((x) => !["perdido", "convertido"].includes(x.status)).length}
           </button>
         ))}
+        <LimparFiltros testid="meus-leads-limpar-filtros" ativo={!!st} onClick={() => setSt("")} />
       </div>
       {!shown.length ? <Empty>Nenhum lead aqui.</Empty> : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{shown.map((l) => <LeadCard key={l.id} l={l} onOpen={onOpen} />)}</div>
@@ -172,6 +174,7 @@ function Consulta({ onOpen, tick, refresh }) {
         <NativeSelect label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={[{ value: "sem", label: "Sem corretor" }, ...cors.map((c) => ({ value: c.id, label: c.name }))]} placeholder="Todos" testid="filtro-lead-corretor" />
         <Field label="De"><DateInput value={f.de} onChange={(v) => setF({ ...f, de: v })} testid="filtro-lead-de" /></Field>
         <Field label="Até"><DateInput value={f.ate} onChange={(v) => setF({ ...f, ate: v })} testid="filtro-lead-ate" /></Field>
+        <LimparFiltros testid="leads-limpar-filtros" ativo={Object.values(f).some(Boolean)} onClick={() => setF({ status: "", produto: "", origem: "", de: "", ate: "", corretor_id: "" })} />
       </Card>
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <Button className="rounded-full" onClick={() => setNovo(true)} data-testid="novo-lead-btn"><Plus className="mr-1 h-4 w-4" />Novo lead</Button>

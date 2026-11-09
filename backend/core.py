@@ -37,6 +37,7 @@ PERMISSIONS = {
     "pessoas.editar": "Cadastrar/editar pessoas",
     "pessoas.ia": "Leitura de documentos por IA",
     "loteamentos.ver": "Ver loteamentos",
+    "loteamentos.entrada_min": "Editar o Percentual mínimo de entrada do loteamento",
     "loteamentos.gerenciar": "Cadastrar/editar loteamentos e regras",
     "tabelas.gerenciar": "Importar/publicar tabelas de preços",
     "espelho.ver": "Ver espelho de lotes",

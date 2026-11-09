@@ -972,3 +972,40 @@ Pedidos do usuário:
 - "Ranking Semanal: Mostre no Painel do Gestor o ranking semanal de follow-ups concluídos por corretor"
 - Contexto: o resumo das 8h é enviado como aviso no celular pelo app (push), sem WhatsApp. O gestor (gerente/supervisor) está entre os 11 corretores, mas ainda não foi definido quem é.
 - Regra permanente: fazer nas duas plataformas (web e app mobile).
+
+## Nova rodada: Limpar filtros, Percentual mínimo de entrada e regra Ato x entrada mínima (Unique)
+Pedido do usuário (verbatim):
+1. Botão "Limpar filtros" nas telas de pesquisa
+Em todas as telas de pesquisa ou listagem que têm filtros (lotes, clientes/leads, imóveis, proprietários, corretores, orçamentos, propostas, reservas etc.), incluir um botão "Limpar filtros" ao lado dos filtros. Ao clicar:
+todos os campos de filtro voltam ao valor padrão (vazio ou "Todos");
+a lista é recarregada sem filtro;
+se a tela guarda os filtros na sessão ou na URL, essa memória também é apagada.
+2. Novo campo no cadastro de Loteamentos: "Percentual mínimo de entrada (%)"
+Campo numérico com 2 casas decimais, editável pelo gerente.
+Já cadastrar o Residencial Unique com 3,00%.
+Nos outros loteamentos, deixar em branco até ser preenchido.
+3. Tela Novo Orçamento: regra do Ato x entrada mínima (Residencial Unique)
+A regra vale somente quando o loteamento selecionado for o Residencial Unique. Nesse caso, usar o percentual mínimo de entrada do cadastro do Unique (3%) e calcular automaticamente o percentual do Ato sobre o valor do lote (já com o desconto, se houver). Esse cálculo roda sempre que mudar o valor do Ato, o lote, o desconto ou o plano.
+Ato ≥ percentual mínimo: ligar automaticamente o botão "Entrada à vista". Não há diferença a parcelar.
+Ato < percentual mínimo:
+desligar automaticamente o botão "Entrada à vista";
+calcular a diferença: (valor do lote × % mínimo) − valor do Ato;
+dividir essa diferença pelo número de vezes informado no campo da tela (nº de parcelas da entrada) e mostrar o valor de cada parcela da entrada;
+se o nº de vezes não estiver preenchido, pedir o preenchimento antes de gerar o orçamento;
+mostrar um aviso discreto, por exemplo: "Ato abaixo de 3% – diferença de R$ X parcelada em N vezes de R$ Y".
+Recalcular o saldo a financiar e os planos já considerando o Ato e as parcelas da entrada.
+Levar a mesma regra para o preenchimento da proposta do Unique a partir do orçamento, para os valores saírem iguais no PDF.
+Nos demais loteamentos, essa regra não se aplica. O orçamento continua funcionando como hoje.
+4. Perfis e planos
+Incluir as funções novas nos perfis de acesso (Gerente, Supervisor, Corretor e SDR) e nos planos:
+edição do "Percentual mínimo de entrada": só Gerente;
+"Limpar filtros" e a regra de entrada do orçamento: todos os perfis que já acessam essas telas.
+5. Limpeza
+Ao terminar, apagar todos os dados criados para teste durante esta implementação (loteamentos, orçamentos, clientes, propostas e quaisquer registros de teste), mantendo só os dados reais.
+
+Decisões do usuário (substituem o texto acima onde houver conflito):
+- Base do % do Ato: MANTER sobre o valor do lote SEM desconto, como hoje (não "com desconto").
+- Ato ≥ % mínimo: o botão À VISTA liga sozinho, e o corretor pode desligar manualmente.
+- Edição do "Percentual mínimo de entrada": Gerente E Administrador.
+- O % mínimo do cadastro do Unique (3%) deve ser a mesma referência já usada hoje pela regra do Ato Urba (não criar duas regras divergentes).
+- Regra permanente: fazer nas duas plataformas (web e app mobile).

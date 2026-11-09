@@ -12,6 +12,7 @@ import { DetalheCRM } from "@/src/components/crm/Detalhe";
 import { ConfigCRM, Encerrados } from "@/src/components/crm/Extras";
 import { ResumoDia } from "@/src/components/crm/ResumoDia";
 import { MetaDia, PainelGestor } from "@/src/components/crm/Meta";
+import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 
 const COR: any = { verde: "#10B981", amarelo: "#FBBF24", vermelho: "#EF4444" };
@@ -53,7 +54,7 @@ export default function MeuCRM() {
   const [tipos, setTipos] = useState<any[]>([]);
   const [cfgOpen, setCfgOpen] = useState(false);
   const [enc, setEnc] = useState<any>({ leads: [], painel: [] });
-  const [fEnc, setFEnc] = useState<any>({ motivo: "", corretor_id: "" });
+  const [fEnc, setFEnc] = useState<any>({ motivo: "", corretor_id: "", de: "", ate: "" });
   const [colIdx, setColIdx] = useState(0);
   const sc = useRef<any>(null);
   const equipe = can("leads.gerenciar") && user?.role !== "SDR";
@@ -80,6 +81,7 @@ export default function MeuCRM() {
         {can("config.gerenciar") && <Btn small variant="outline" label="Configurar" icon={<Settings2 size={16} color={C.onSurface} />} onPress={() => setCfgOpen(true)} testID="crm-config-btn" />}
       </View>
       {equipe && aba === "kanban" && <Select label="Corretor" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testID="crm-filtro-corretor" />}
+      {equipe && aba === "kanban" && <LimparFiltros testID="crm-limpar-filtros" ativo={!!corr} onPress={() => setCorr("")} />}
       {aba === "gestor" && gestor ? <PainelGestor ver={ver} abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /> : aba === "encerrados" ? <Encerrados d={enc} cfg={cfg} corretores={corretores} reload={loadEnc} filtro={fEnc} setFiltro={setFEnc} /> : (
         <>
           {(!equipe || !!corr) && <MetaDia corr={corr} ver={ver} />}

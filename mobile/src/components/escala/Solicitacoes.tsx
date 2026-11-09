@@ -6,6 +6,7 @@ import { fmtDateTime } from "@/src/format";
 import { br, opts, SOL_STATUS, SOL_TIPOS } from "@/src/escala";
 import { C } from "@/src/theme";
 import { Btn, Card, DateInput, Empty, Input, P, Select, Sheet, s } from "@/src/ui";
+import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 import { SolicitarSheet } from "@/src/components/escala/Dialogs";
 
@@ -74,6 +75,7 @@ export function SolicitacoesEscala() {
         {(ger || can("escala.equipe")) && <Select label="Corretor" value={f.corretor_id} onChange={sf("corretor_id")} options={opts(cors)} placeholder="Todos" testID="sol-f-corretor" />}
         <Select label="Local" value={f.local_id} onChange={sf("local_id")} options={opts(locais)} placeholder="Todos" testID="sol-f-local" />
         <View style={s.grid2}><DateInput style={s.half} label="De" value={f.inicio} onChange={sf("inicio")} testID="sol-f-inicio" /><DateInput style={s.half} label="Até" value={f.fim} onChange={sf("fim")} testID="sol-f-fim" /></View>
+        <LimparFiltros testID="escala-sol-limpar-filtros" ativo={Object.values(f).some(Boolean)} onPress={() => setF({ status: "", corretor_id: "", local_id: "", inicio: "", fim: "" })} />
       </Card>
       {items.map((x) => (
         <Card key={x.id} style={x.status === "pendente" ? { borderColor: "#FCD34D" } : undefined} testID={`sol-${x.id}`}>

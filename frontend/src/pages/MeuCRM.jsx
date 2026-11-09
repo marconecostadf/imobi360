@@ -1,10 +1,12 @@
+import { DateInput } from "@/components/Inputs";
+import { LimparFiltros } from "@/components/LimparFiltros";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Phone, MessageCircle, Settings2, Archive } from "lucide-react";
 import { api, errMsg, maskPhone, fmtDateTime, digits } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
-import { PageHead, Card, TextField, NativeSelect, Empty } from "@/components/Kit";
+import { PageHead, Card, TextField, NativeSelect, Empty, Field } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import LeadTimer from "@/components/LeadTimer";
@@ -120,8 +122,9 @@ function Encerrados({ cfg, corretores }) {
       <div className="flex flex-wrap gap-2">
         <NativeSelect className="w-56" label="Motivo" value={f.motivo} onChange={(v) => setF({ ...f, motivo: v })} options={cfg.motivos} placeholder="Todos" testid="enc-filtro-motivo" />
         <NativeSelect className="w-56" label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Todos" testid="enc-filtro-corretor" />
-        <TextField label="De" type="date" value={f.de} onChange={(v) => setF({ ...f, de: v })} testid="enc-de" />
-        <TextField label="Até" type="date" value={f.ate} onChange={(v) => setF({ ...f, ate: v })} testid="enc-ate" />
+        <Field label="De"><DateInput value={f.de} onChange={(v) => setF({ ...f, de: v })} testid="enc-de" /></Field>
+        <Field label="Até"><DateInput value={f.ate} onChange={(v) => setF({ ...f, ate: v })} testid="enc-ate" /></Field>
+        <LimparFiltros testid="enc-limpar-filtros" ativo={Object.values(f).some(Boolean)} onClick={() => setF({ motivo: "", corretor_id: "", de: "", ate: "" })} />
       </div>
       <Card className="overflow-x-auto p-0" data-testid="enc-painel">
         <table className="w-full text-sm"><thead className="bg-secondary/60 text-left text-xs uppercase"><tr><th className="px-3 py-2">Corretor</th><th className="px-3 py-2">Total</th><th className="px-3 py-2">Motivos</th></tr></thead>
@@ -353,6 +356,7 @@ export default function MeuCRM() {
     <div data-testid="meu-crm-page">
       <PageHead title="Meu CRM" sub="Arraste as caixinhas entre as situações (no celular, toque e escolha a situação). Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado.">
         {equipe && <NativeSelect className="w-56" label="" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testid="crm-filtro-corretor" />}
+        {equipe && <LimparFiltros testid="crm-limpar-filtros" ativo={!!corr} onClick={() => setCorr("")} />}
         {gestor && <Button variant={aba === "gestor" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "gestor" ? "kanban" : "gestor")} data-testid="crm-aba-gestor">Painel do gestor</Button>}
         {can("leads.gerenciar") && <Button variant={aba === "encerrados" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "encerrados" ? "kanban" : "encerrados")} data-testid="crm-aba-encerrados"><Archive className="mr-1 h-4 w-4" />Encerrados</Button>}
         {can("config.gerenciar") && <Button variant="outline" className="rounded-full" onClick={() => setCfgOpen(true)} data-testid="crm-config-btn"><Settings2 className="mr-1 h-4 w-4" />Configurar</Button>}

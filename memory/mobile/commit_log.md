@@ -350,3 +350,18 @@
 - **Files modified**: mobile/app/meu-crm.tsx, mobile/src/components/crm/{Meta,Resumo8h}.tsx
 - **Web files referenced**: frontend/src/pages/MeuCRM.jsx (Ranking, Resumo8h gestor block, aba param), backend/routes_meucrm.py (/crm/ranking-semanal, /crm/resumo-gestor*, enviar_resumo_gestor link)
 
+
+
+## Iteration 26 — Limpar filtros + Percentual mínimo de entrada + regra Ato x mínimo (Unique)
+- **Commit**: b35a253079f462916351e9529dfe150452b43990 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-09
+- **Changes**:
+  - NEW src/components/LimparFiltros.tsx (ghost pill, FilterX icon, aria-disabled when no filter active, 44px)
+  - Limpar filtros added: Leads Consulta (leads-limpar-filtros + sheet button renamed "Limpar filtros", disabled when none), Meus leads (meus-leads-limpar-filtros), Agenda (agenda-limpar-filtros), Usuários (users-limpar-filtros), Clientes e Proprietários (pessoas-limpar-filtros; also clears ?tipo route param via router.setParams), Espelho (espelho-limpar-filtros, now also resets status chip; sheet "Limpar filtros"), Meu CRM corretor (crm-limpar-filtros), Encerrados (enc-limpar-filtros + NEW De/Até filters like web), Solicitações (NEW filters Corretor [SDR]/Loteamento/De/Até like web + sol-limpar-filtros; options accumulated), Imóveis (imoveis-limpar-filtros), Reservas (reservas-limpar-filtros → back to default "Ativas"), Atividades feed (feed-limpar-filtros), Escala Geral (geral-limpar-filtros), Escala Solicitações (escala-sol-limpar-filtros)
+  - loteamento/[id].tsx Dados: PctMin "Percentual mínimo de entrada (%)" (lot-pct-min-input, 2 decimals on blur, comma ok) + "Salvar %" → PUT /api/loteamentos/{id}/percentual-minimo-entrada; editable only role ADMIN/GERENTE (others read-only + note); Unique: hint "Referência do Ato Urba no orçamento", empty blocked client-side with backend message
+  - Params.tsx (Unique): mirrors web — effect on atoPct: below min → À VISTA off (switch disabled); reaching ≥ min (or new orçamento already ≥ min, not ?de/?restaurar) → À VISTA on automatically; broker can switch off. Error/alert texts come from backend calc (erros block saving; alert "Ato abaixo de 3,00% – diferença de R$ X parcelada em N vezes de R$ Y" in calc-alertas). Proposta from orçamento already shows backend alertas via CalcResult
+  - Verified 390px admin: all 15 Limpar buttons disabled→enabled→reset+disabled; Unique Ato 3% → À VISTA on; 2% → off+disabled, erro pedindo parcelas (R$ 1.999,90), 3x → alerta R$ 666,63; 4% → auto on; manual off persists at 5%; 2%→3% auto on. PctMin Unique 3,00 + empty blocked; Botânico 2,50 save → reload → cleared back
+  - Cleanup: Botânico percentual back to null; 2 audit rows removed; Unique 3% intact; no orçamentos/propostas/pessoas created; users 12
+- **Files modified**: mobile/app/{leads,agenda,usuarios,pessoas,imoveis,reservas,atividades,solicitacoes,meu-crm}.tsx, mobile/app/(tabs)/espelho.tsx, mobile/app/loteamento/[id].tsx, mobile/src/components/{LimparFiltros,Params}.tsx, mobile/src/components/crm/Extras.tsx, mobile/src/components/escala/{Geral,Solicitacoes}.tsx
+- **Web files referenced**: frontend/src/components/LimparFiltros.jsx, pages/{Leads,Agenda,Espelho,MeuCRM,Pessoas,Solicitacoes,Usuarios,LoteamentoDetail,Orcamento}.jsx; backend calc.py (calc_unique alert), routes_loteamentos.py (percentual-minimo-entrada), core.py
+

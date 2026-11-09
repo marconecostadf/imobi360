@@ -58,6 +58,36 @@ function Arquivos({ l, reload, edit }: { l: any; reload: () => void; edit: boole
   );
 }
 
+/** Percentual mínimo de entrada: editável só por Gerente e ADMINISTRADOR; no Unique é a referência do Ato Urba (obrigatório). */
+function PctMin({ l, onSaved }: { l: any; onSaved: (v: number | null) => void }) {
+  const { user } = useAuth();
+  const pode = ["ADMIN", "GERENTE"].includes(user?.role);
+  const fmt = (x: any) => (x == null || x === "" ? "" : Number(x).toFixed(2).replace(".", ","));
+  const [v, setV] = useState(fmt(l.percentual_minimo_entrada));
+  const salvar = async () => {
+    const t = v.trim().replace(",", ".");
+    const n = t === "" ? null : Math.round(Number(t) * 100) / 100;
+    if (n !== null && (!isFinite(n) || n <= 0 || n > 100)) { toast.error("Percentual mínimo de entrada deve ser entre 0,01 e 100"); return; }
+    if (n === null && l.motor === "unique") { toast.error("No Residencial Unique o percentual mínimo de entrada é obrigatório (é a referência do Ato Urba)"); return; }
+    try {
+      const r: any = await api.put(`/loteamentos/${l.id}/percentual-minimo-entrada`, { percentual: n });
+      setV(fmt(r.percentual_minimo_entrada));
+      onSaved(r.percentual_minimo_entrada);
+      toast.success("Percentual mínimo de entrada salvo");
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <View style={{ gap: 6 }} testID="lot-pct-min">
+      <View style={[s.row, { alignItems: "flex-end" }]}>
+        <Input style={s.flex} label="Percentual mínimo de entrada (%)" keyboardType="decimal-pad" value={v} editable={pode} onChange={(x) => setV(x.replace(/[^0-9.,]/g, ""))} onBlur={() => setV(fmt(v.replace(",", ".")))} placeholder={l.motor === "unique" ? "obrigatório" : "em branco"} testID="lot-pct-min-input" />
+        {pode && <Btn variant="outline" label="Salvar %" onPress={salvar} testID="lot-pct-min-salvar" />}
+      </View>
+      {l.motor === "unique" && <Text style={[s.p, s.muted]} testID="lot-pct-min-hint">Referência do Ato Urba no orçamento</Text>}
+      {!pode && <Text style={[s.p, s.muted]} testID="lot-pct-min-readonly">Somente Gerente ou ADMINISTRADOR altera este percentual</Text>}
+    </View>
+  );
+}
+
 export default function LoteamentoDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { can } = useAuth();
@@ -79,6 +109,7 @@ export default function LoteamentoDetail() {
       <Chips>{tabs.map(([k, lb]) => <Chip key={k} label={lb} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k}`} />)}</Chips>
       {tab === "dados" && (
         <Card>
+          <PctMin key={l.id} l={l} onSaved={(v) => { setL({ ...l, percentual_minimo_entrada: v }); load(); }} />
           {DADOS.map(([k, lb]) => <Input key={k} label={lb} value={l[k] == null ? "" : String(l[k])} editable={edit} onChange={(v) => setL({ ...l, [k]: v })} testID={`lot-${k}-input`} />)}
           <Select label="Motor de cálculo" value={l.motor} onChange={(v) => edit && setL({ ...l, motor: v })} options={MOTORES} allowEmpty={false} testID="lot-motor-select" />
           <Select label="Organização" value={l.organizacao} onChange={(v) => edit && setL({ ...l, organizacao: v })} options={["Quadra", "Conjunto", "Condomínio"]} allowEmpty={false} testID="lot-org-select" />

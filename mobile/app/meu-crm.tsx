@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Archive, Gauge, Settings2 } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
@@ -38,7 +39,14 @@ export default function MeuCRM() {
   const { width } = useWindowDimensions();
   const colW = Math.min(width - 56, 340);
   const [d, setD] = useState<any>(null);
-  const [aba, setAba] = useState<"kanban" | "encerrados" | "gestor">("kanban");
+  const params = useLocalSearchParams<{ aba?: string }>();
+  const [aba, setAba] = useState<"kanban" | "encerrados" | "gestor">(params.aba === "gestor" || params.aba === "encerrados" ? params.aba : "kanban");
+  // Aviso "Resumo da equipe" abre /meu-crm?aba=gestor (também quando a tela já está aberta).
+  const [abaParam, setAbaParam] = useState(params.aba);
+  if (params.aba !== abaParam) {
+    setAbaParam(params.aba);
+    if (params.aba === "gestor" || params.aba === "encerrados") setAba(params.aba);
+  }
   const [sel, setSel] = useState<any>(null);
   const [corr, setCorr] = useState("");
   const [corretores, setCorretores] = useState<any[]>([]);
@@ -72,7 +80,7 @@ export default function MeuCRM() {
         {can("config.gerenciar") && <Btn small variant="outline" label="Configurar" icon={<Settings2 size={16} color={C.onSurface} />} onPress={() => setCfgOpen(true)} testID="crm-config-btn" />}
       </View>
       {equipe && aba === "kanban" && <Select label="Corretor" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testID="crm-filtro-corretor" />}
-      {aba === "gestor" ? <PainelGestor ver={ver} abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /> : aba === "encerrados" ? <Encerrados d={enc} cfg={cfg} corretores={corretores} reload={loadEnc} filtro={fEnc} setFiltro={setFEnc} /> : (
+      {aba === "gestor" && gestor ? <PainelGestor ver={ver} abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /> : aba === "encerrados" ? <Encerrados d={enc} cfg={cfg} corretores={corretores} reload={loadEnc} filtro={fEnc} setFiltro={setFEnc} /> : (
         <>
           {(!equipe || !!corr) && <MetaDia corr={corr} ver={ver} />}
           <ResumoDia corr={corr} ver={ver} abrir={abrirLead} />

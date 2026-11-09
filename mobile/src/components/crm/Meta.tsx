@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ChevronLeft } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { C, F } from "@/src/theme";
-import { Loading } from "@/src/ui";
+import { Btn, Loading } from "@/src/ui";
 import { toast } from "@/src/toast";
 
 const corPct = (p: number) => (p >= 100 ? "#10B981" : p >= 50 ? "#FBBF24" : "#EF4444");
@@ -48,6 +49,34 @@ function Corretor({ r, abrir }: { r: any; abrir: (x: any) => void }) {
   );
 }
 
+/** Ranking semanal (segunda a domingo) de follow-ups concluídos; volta até 12 semanas. */
+function Ranking({ ver }: { ver: number }) {
+  const [sem, setSem] = useState(0);
+  const [r, setR] = useState<any>(null);
+  useEffect(() => { api.get("/crm/ranking-semanal", { semana: sem }).then(setR).catch(() => {}); }, [sem, ver]);
+  if (!r) return null;
+  const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  const max = Math.max(1, ...r.ranking.map((x: any) => x.concluidos));
+  return (
+    <View style={st.card} testID="crm-ranking-semanal">
+      <Text style={st.tit}>Ranking semanal</Text>
+      <Text style={st.sub} testID="ranking-periodo">Follow-ups concluídos · {br(r.inicio)} a {br(r.fim)}{sem === 0 ? " (esta semana)" : ""}</Text>
+      <View style={st.nav}>
+        <Btn small variant="outline" label="Semana anterior" icon={<ChevronLeft size={16} color={C.onSurface} />} onPress={() => setSem(sem + 1)} disabled={sem >= 12} testID="ranking-anterior" />
+        <Btn small variant="outline" label="Próxima" onPress={() => setSem(Math.max(0, sem - 1))} disabled={sem === 0} testID="ranking-proxima" />
+      </View>
+      {r.ranking.length === 0 ? <Text style={st.sub}>Nenhum corretor na sua equipe.</Text> : r.ranking.map((x: any) => (
+        <View key={x.corretor_id} style={st.rk} testID={`ranking-${x.corretor_id}`}>
+          <Text style={st.pos}>{x.posicao}º</Text>
+          <Text style={st.rkNome} numberOfLines={1}>{x.corretor_nome}</Text>
+          <View style={[st.barra, { flex: 1 }]}><View style={[st.fill, { width: `${(x.concluidos / max) * 100}%`, backgroundColor: C.brandPrimary }]} /></View>
+          <Text style={st.qtd} testID={`ranking-qtd-${x.corretor_id}`}>{x.concluidos}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** Painel do gestor: meta do dia e atrasados de cada corretor (mais atrasados primeiro). */
 export function PainelGestor({ ver, abrir }: { ver: number; abrir: (x: any) => void }) {
   const [d, setD] = useState<any>(null);
@@ -57,6 +86,7 @@ export function PainelGestor({ ver, abrir }: { ver: number; abrir: (x: any) => v
   const pct = t.previstos ? Math.round((t.concluidos / t.previstos) * 100) : 100;
   return (
     <View style={{ gap: 12 }} testID="crm-painel-gestor">
+      <Ranking ver={ver} />
       <View style={[st.card, st.total]} testID="painel-totais">
         <Text style={st.tit}>Equipe hoje</Text>
         <Text style={st.valor}>{t.concluidos}<Text style={st.de}> de {t.previstos} follow-ups concluídos</Text></Text>
@@ -85,4 +115,9 @@ const st = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#EF4444" },
   itemNome: { fontFamily: F.bodyBold, fontSize: 14, color: C.onSurface },
   itemSub: { fontFamily: F.body, fontSize: 12, color: C.muted },
+  nav: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  rk: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 32 },
+  pos: { width: 28, textAlign: "right", fontFamily: F.bodyBold, fontSize: 14, color: C.onSurface },
+  rkNome: { width: 96, fontFamily: F.body, fontSize: 14, color: C.onSurface },
+  qtd: { width: 32, textAlign: "right", fontFamily: F.bodyBold, fontSize: 14, color: C.onSurface },
 });

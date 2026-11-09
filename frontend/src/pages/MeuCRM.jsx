@@ -199,6 +199,10 @@ function Resumo8h() {
       <span className={disp ? "text-emerald-700" : "text-amber-700"} data-testid="crm-resumo-8h-dispositivos">{disp ? `${disp} dispositivo(s) com avisos ativos` : "Nenhum dispositivo com avisos ativos — toque no sino do topo neste celular"}</span>
       {!s.ativo_geral && <span className="text-red-700">Envio automático desligado pelo ADMINISTRADOR</span>}
       <Button size="sm" variant="outline" onClick={teste} data-testid="crm-resumo-8h-teste">Enviar teste agora</Button>
+      {s.gestor && <>
+        <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={s.receber_gestor} onChange={async () => { await api.put("/crm/resumo-gestor", { receber: !s.receber_gestor }); load(); }} data-testid="crm-resumo-gestor-toggle" />Receber às {s.hora} o resumo da equipe (atrasados e visitas)</label>
+        <Button size="sm" variant="outline" onClick={async () => { try { await api.post("/crm/resumo-gestor/teste"); toast.success("Resumo da equipe enviado aos seus avisos"); } catch (e) { toast.error(errMsg(e)); } }} data-testid="crm-resumo-gestor-teste">Testar resumo da equipe</Button>
+      </>}
     </div>
   );
 }
@@ -260,12 +264,43 @@ function MetaDia({ corr, versao }) {
   );
 }
 
+function Ranking() {
+  const [sem, setSem] = useState(0);
+  const [r, setR] = useState(null);
+  useEffect(() => { api.get("/crm/ranking-semanal", { params: { semana: sem } }).then((x) => setR(x.data)).catch(() => {}); }, [sem]);
+  if (!r) return null;
+  const br = (d) => d.split("-").reverse().slice(0, 2).join("/");
+  const max = Math.max(1, ...r.ranking.map((x) => x.concluidos));
+  return (
+    <Card className="mb-4 p-4" data-testid="crm-ranking-semanal">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="font-display font-semibold">Ranking semanal de follow-ups concluídos · {br(r.inicio)} a {br(r.fim)}</p>
+        <div className="flex gap-1">
+          <Button size="sm" variant="outline" onClick={() => setSem(sem + 1)} disabled={sem >= 12} data-testid="ranking-anterior">Semana anterior</Button>
+          <Button size="sm" variant="outline" onClick={() => setSem(Math.max(0, sem - 1))} disabled={sem === 0} data-testid="ranking-proxima">Próxima</Button>
+        </div>
+      </div>
+      <div className="grid gap-x-6 gap-y-1 md:grid-cols-2">
+        {r.ranking.map((x) => (
+          <div key={x.corretor_id} className="flex items-center gap-2 text-sm" data-testid={`ranking-${x.corretor_id}`}>
+            <span className="w-6 text-right font-bold tabular">{x.posicao}º</span>
+            <span className="w-28 truncate">{x.corretor_nome}</span>
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-secondary"><div className="h-full bg-primary" style={{ width: `${(x.concluidos / max) * 100}%` }} /></div>
+            <span className="w-8 text-right font-semibold tabular">{x.concluidos}</span>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 function PainelGestor({ abrir }) {
   const [d, setD] = useState(null);
   useEffect(() => { api.get("/crm/painel-gestor").then((x) => setD(x.data)).catch((e) => toast.error(errMsg(e))); }, []);
   if (!d) return null;
   return (
     <div data-testid="crm-painel-gestor">
+      <Ranking />
       <p className="mb-3 text-sm text-muted-foreground" data-testid="painel-totais">Equipe hoje: {d.totais.concluidos} de {d.totais.previstos} follow-ups concluídos · {d.totais.atrasados} atrasado(s) · {d.totais.pendentes_hoje} pendente(s) de hoje</p>
       {d.equipe.length === 0 ? <Empty>Nenhum corretor na sua equipe.</Empty> : (
         <div className="flex gap-3 overflow-x-auto pb-4">
@@ -292,7 +327,7 @@ function PainelGestor({ abrir }) {
 export default function MeuCRM() {
   const { can, user } = useAuth();
   const [d, setD] = useState(null);
-  const [aba, setAba] = useState("kanban");
+  const [aba, setAba] = useState(() => new URLSearchParams(window.location.search).get("aba") || "kanban");
   const [sel, setSel] = useState(null);
   const [corr, setCorr] = useState("");
   const [corretores, setCorretores] = useState([]);

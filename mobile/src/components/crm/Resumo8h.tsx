@@ -27,6 +27,11 @@ export function Resumo8h({ ver }: { ver?: number }) {
     setBusy("ativar");
     try { await registerPush(true); toast.success("Avisos ativados neste celular"); load(); } catch (e: any) { toast.error(e?.message || errMsg(e)); } finally { setBusy(""); }
   };
+  const togGestor = async (v: boolean) => { try { await api.put("/crm/resumo-gestor", { receber: v }); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const testeGestor = async () => {
+    setBusy("gestor");
+    try { await api.post("/crm/resumo-gestor/teste"); toast.success("Resumo da equipe enviado aos seus avisos"); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(""); }
+  };
   return (
     <View style={st.box} testID="crm-resumo-8h">
       <Toggle label={`Receber este resumo todo dia às ${s.hora} no celular`} value={!!s.receber} onChange={tog} testID="crm-resumo-8h-toggle" />
@@ -38,6 +43,12 @@ export function Resumo8h({ ver }: { ver?: number }) {
         <Btn small variant="outline" label="Enviar teste agora" onPress={teste} loading={busy === "teste"} testID="crm-resumo-8h-teste" />
         {!disp && pushSupported() && <Btn small variant="ghost" label="Ativar avisos neste celular" onPress={ativar} loading={busy === "ativar"} testID="crm-resumo-8h-ativar" />}
       </View>
+      {s.gestor && (
+        <View style={st.gestor} testID="crm-resumo-gestor">
+          <Toggle label={`Receber às ${s.hora} o resumo da equipe (atrasados e visitas)`} value={!!s.receber_gestor} onChange={togGestor} testID="crm-resumo-gestor-toggle" />
+          <View style={st.row}><Btn small variant="outline" label="Testar resumo da equipe" onPress={testeGestor} loading={busy === "gestor"} testID="crm-resumo-gestor-teste" /></View>
+        </View>
+      )}
     </View>
   );
 }
@@ -46,4 +57,5 @@ const st = StyleSheet.create({
   box: { borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 12, gap: 8 },
   txt: { fontFamily: F.body, fontSize: 13 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  gestor: { borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 10, gap: 8 },
 });

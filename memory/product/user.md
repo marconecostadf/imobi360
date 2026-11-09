@@ -15,3 +15,4 @@
 - O gerente/supervisor que cobra a equipe já está entre os 11 corretores cadastrados (resposta A).
 - Pediu Painel do Gestor, Meta do Dia e Resumo no WhatsApp às 8h (aguardando escolha do provedor de WhatsApp).
 - Resumo das 8h: escolheu aviso no celular (push), sem WhatsApp/custo.
+- Pediu Resumo do Gestor às 8h e Ranking Semanal.

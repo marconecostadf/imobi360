@@ -336,3 +336,17 @@
 - **Files modified**: mobile/app/_layout.tsx, mobile/src/components/crm/{Resumo8h,ResumoDia,Extras}.tsx
 - **Web files referenced**: frontend/src/pages/MeuCRM.jsx (Resumo8h, ConfigCRM), backend/routes_meucrm.py (/crm/resumo-8h*, resumo8h_tick, enviar_resumo), backend/core.py (send_expo_push data.link)
 
+
+
+## Iteration 25 — Ranking Semanal + Resumo do Gestor + push abre Painel do Gestor
+- **Commit**: ac85aca75970e46fa80786791e297ed7b497bdcf (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-09
+- **Changes**:
+  - Meta.tsx: Ranking (crm-ranking-semanal) at top of PainelGestor → GET /api/crm/ranking-semanal?semana=N (0–12); "Follow-ups concluídos · dd/mm a dd/mm (esta semana)" (ranking-periodo), "Semana anterior" (disabled at 12) / "Próxima" (disabled at 0), rows posição º + nome + bar (relative to max) + count (ranking-<id>, ranking-qtd-<id>); refetches on `ver`
+  - Resumo8h.tsx: when `s.gestor` → block crm-resumo-gestor: Toggle "Receber às {hora} o resumo da equipe (atrasados e visitas)" (PUT /api/crm/resumo-gestor {receber}) + "Testar resumo da equipe" (POST /api/crm/resumo-gestor/teste → toast "Resumo da equipe enviado aos seus avisos")
+  - meu-crm.tsx: reads `aba` search param (useLocalSearchParams) for initial tab and on change (render-time state adjust, no effect); `gestor` tab only rendered if user is gestor. Push data.link "/meu-crm?aba=gestor" → mapLink keeps query → opens Painel do Gestor; cold start + deferred-until-login already handled in _layout (iteration 24); sino list uses the same mapLink
+  - Verified 390px admin with 6 seeded crm_followups: /meu-crm?aba=gestor opens painel directly; this week 1º IRENE 3, 2º JACY 1, 3º others 0 (ties share position); previous week EVANDRO 2; 13 clicks stop at 10/08–16/08 (12 weeks) with button disabled; gestor toggle off saved; teste → "Resumo da equipe" notification; tapping it in Notificações → /meu-crm?aba=gestor with painel
+  - Cleanup: 6 crm_followups, 1 notification, 1 activity deleted; admin `resumo_gestor` unset (was absent); crm_cfg absent; users 12, notifications 62
+- **Files modified**: mobile/app/meu-crm.tsx, mobile/src/components/crm/{Meta,Resumo8h}.tsx
+- **Web files referenced**: frontend/src/pages/MeuCRM.jsx (Ranking, Resumo8h gestor block, aba param), backend/routes_meucrm.py (/crm/ranking-semanal, /crm/resumo-gestor*, enviar_resumo_gestor link)
+

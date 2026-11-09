@@ -179,3 +179,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - resumo8h_tick (once/day/user, crm_cfg resumo_ativo/resumo_hora, user resumo_8h opt-out; skips acesso_pendente) → notify() = in-app + web push + Expo push
 - GET/PUT /api/crm/resumo-8h, POST /api/crm/resumo-8h/teste; Meu CRM toggle + "Enviar teste agora"; Configurar: horário/ativo
 - iPhone app push depends on Expo Project ID (not provided yet)
+
+## 2026-11 Resumo do Gestor e Ranking Semanal — DONE (backend + web)
+- resumo_gestor_tick at resumo_hora for ADMIN/GERENTE/SUPERVISOR (opt-out resumo_gestor): team atrasados by corretor + visitas; POST /api/crm/resumo-gestor/teste, PUT /api/crm/resumo-gestor
+- GET /api/crm/ranking-semanal?semana=N (Mon–Sun BRT, distinct lead/day contacts on due follow-ups); card in Painel do gestor with week navigation

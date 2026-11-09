@@ -308,7 +308,7 @@ async def plantao_tick():
 
 
 async def meucrm_tick():
-    for f in (visita_tick, followup_tick, plantao_tick, resumo8h_tick):
+    for f in (visita_tick, followup_tick, plantao_tick, resumo8h_tick, resumo_gestor_tick):
         try:
             await f()
         except Exception as e:
@@ -582,6 +582,7 @@ async def get_resumo8h(user=Depends(get_current_user)):
     web = await db.push_subs.count_documents({"user_id": user["id"]})
     app = await db.expo_push_tokens.count_documents({"user_id": user["id"]})
     return {"ativo_geral": cfg.get("resumo_ativo", True), "hora": cfg.get("resumo_hora") or "08:00", "receber": user.get("resumo_8h", True) is not False,
+            "gestor": user["role"] in ("ADMIN", "GERENTE", "SUPERVISOR"), "receber_gestor": user.get("resumo_gestor", True) is not False,
             "dispositivos_web": web, "dispositivos_app": app, "ultimo_envio": user.get("resumo_enviado")}
 
 
@@ -601,3 +602,97 @@ async def teste_resumo8h(user=Depends(get_current_user)):
     web = await db.push_subs.count_documents({"user_id": user["id"]})
     app = await db.expo_push_tokens.count_documents({"user_id": user["id"]})
     return {"mensagem": corpo, "dispositivos_web": web, "dispositivos_app": app}
+
+
+async def _equipe_ids(user):
+    from core import visible_owner_ids
+    ids = await visible_owner_ids(user)
+    f = {"role": {"$in": ["CORRETOR", "SUPERVISOR", "GERENTE"]}, "active": True, "pending": {"$ne": True}}
+    if ids is not None:
+        f["id"] = {"$in": [i for i in ids if i != user["id"]]}
+    return await db.users.find(f, {"_id": 0, "id": 1, "name": 1, "role": 1}).sort("name", 1).to_list(500)
+
+
+async def resumo_gestor_txt(user):
+    us = await _equipe_ids(user)
+    nomes = {u["id"]: u["name"] for u in us}
+    if not us:
+        return None
+    metas = await meta_dia(list(nomes))
+    _, ini, fim = _dia_utc()
+    lids = await db.leads.distinct("id", {"corretor_id": {"$in": list(nomes)}, "encerrado": None})
+    vis = await db.agenda.find({"tipo": "visita", "lead_id": {"$in": lids}, "status": {"$in": ["agendado", "confirmado"]}, "inicio": {"$gte": ini, "$lt": fim}},
+                               {"_id": 0, "lead_nome": 1, "inicio": 1, "corretor_nome": 1}).sort("inicio", 1).to_list(100)
+    atr = sum(m["atrasados"] for m in metas.values())
+    corpo = f"Bom dia! Equipe hoje: {atr} follow-up(s) atrasado(s) e {len(vis)} visita(s)."
+    top = sorted([(m["atrasados"], nomes[c]) for c, m in metas.items() if m["atrasados"]], reverse=True)[:6]
+    if top:
+        corpo += " Atrasados por corretor: " + ", ".join(f"{n} {q}" for q, n in top) + "."
+    if vis:
+        corpo += " Visitas: " + ", ".join(f"{datetime.fromisoformat(v['inicio']).astimezone(TZ).strftime('%H:%M')} {v['corretor_nome']} com {v['lead_nome']}" for v in vis[:6]) + "."
+    return corpo
+
+
+async def enviar_resumo_gestor(uid):
+    u = await db.users.find_one({"id": uid}, {"_id": 0, "password_hash": 0})
+    corpo = await resumo_gestor_txt(u)
+    if corpo:
+        await notify("crm.resumo_gestor", "Resumo da equipe", corpo, None, extra_users=[uid], link="/meu-crm?aba=gestor", admins=False)
+    return corpo
+
+
+async def resumo_gestor_tick():
+    cfg = await crm_cfg()
+    agora = datetime.now(TZ)
+    if not cfg.get("resumo_ativo", True) or agora.strftime("%H:%M") < (cfg.get("resumo_hora") or "08:00") or agora.hour >= 12:
+        return
+    dia = agora.date().isoformat()
+    async for u in db.users.find({"role": {"$in": ["GERENTE", "SUPERVISOR", "ADMIN"]}, "active": True, "pending": {"$ne": True}, "acesso_pendente": {"$ne": True},
+                                  "resumo_gestor": {"$ne": False}, "resumo_gestor_enviado": {"$ne": dia}}, {"_id": 0, "id": 1}):
+        r = await db.users.update_one({"id": u["id"], "resumo_gestor_enviado": {"$ne": dia}}, {"$set": {"resumo_gestor_enviado": dia}})
+        if r.modified_count:
+            try:
+                await enviar_resumo_gestor(u["id"])
+            except Exception as e:
+                logger.warning(f"resumo gestor: {e}")
+
+
+async def ranking_semana(user, semana=0):
+    hoje = datetime.now(TZ).date()
+    seg = hoje - timedelta(days=hoje.weekday()) - timedelta(weeks=semana)
+    ini, fim = _utc(datetime.combine(seg, datetime.min.time(), TZ)), _utc(datetime.combine(seg + timedelta(days=7), datetime.min.time(), TZ))
+    us = await _equipe_ids(user)
+    cont = {u["id"]: set() for u in us}
+    async for f in db.crm_followups.find({"corretor_id": {"$in": list(cont)}, "em": {"$gte": ini, "$lt": fim}, "previsto_para": {"$ne": None}}, {"_id": 0, "corretor_id": 1, "lead_id": 1, "em": 1}):
+        cont[f["corretor_id"]].add((f["lead_id"], datetime.fromisoformat(f["em"]).astimezone(TZ).date()))
+    linhas = sorted([{"corretor_id": u["id"], "corretor_nome": u["name"], "concluidos": len(cont[u["id"]])} for u in us], key=lambda r: (-r["concluidos"], r["corretor_nome"]))
+    pos, ult = 0, None
+    for i, r in enumerate(linhas):
+        if r["concluidos"] != ult:
+            pos, ult = i + 1, r["concluidos"]
+        r["posicao"] = pos
+    return {"inicio": seg.isoformat(), "fim": (seg + timedelta(days=6)).isoformat(), "ranking": linhas}
+
+
+@router.get("/crm/ranking-semanal")
+async def get_ranking(semana: int = 0, user=Depends(require("leads.gerenciar"))):
+    if user["role"] not in ("ADMIN", "GERENTE", "SUPERVISOR"):
+        raise HTTPException(403, "Ranking é para gerente, supervisor ou ADMINISTRADOR")
+    return await ranking_semana(user, max(0, min(semana, 12)))
+
+
+@router.post("/crm/resumo-gestor/teste")
+async def teste_resumo_gestor(user=Depends(require("leads.gerenciar"))):
+    if user["role"] not in ("ADMIN", "GERENTE", "SUPERVISOR"):
+        raise HTTPException(403, "Somente gestores")
+    return {"mensagem": await enviar_resumo_gestor(user["id"]) or "Nenhum corretor na sua equipe."}
+
+
+class GestorIn(BaseModel):
+    receber: bool
+
+
+@router.put("/crm/resumo-gestor")
+async def put_resumo_gestor(body: GestorIn, user=Depends(get_current_user)):
+    await db.users.update_one({"id": user["id"]}, {"$set": {"resumo_gestor": body.receber}})
+    return {"ok": True}

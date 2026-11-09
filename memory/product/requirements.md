@@ -965,3 +965,10 @@ Pedidos do usuário:
 Pedido do usuário: "Resumo no WhatsApp: Envie a cada corretor, todo dia às 8h, o resumo do dia dele pelo WhatsApp"
 - Decisão do usuário: enviar como aviso no celular pelo app (notificação push), sem WhatsApp e sem custo.
 - Regra permanente: fazer nas duas plataformas (web e app mobile).
+
+## Nova rodada: Resumo do Gestor e Ranking Semanal
+Pedidos do usuário:
+- "Resumo do Gestor: Envie ao gerente, às 8h, um resumo dos atrasados e das visitas de toda a equipe"
+- "Ranking Semanal: Mostre no Painel do Gestor o ranking semanal de follow-ups concluídos por corretor"
+- Contexto: o resumo das 8h é enviado como aviso no celular pelo app (push), sem WhatsApp. O gestor (gerente/supervisor) está entre os 11 corretores, mas ainda não foi definido quem é.
+- Regra permanente: fazer nas duas plataformas (web e app mobile).

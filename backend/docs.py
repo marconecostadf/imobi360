@@ -236,8 +236,8 @@ def unique_pdf(p, sig_images):
     r, c, corr = p["resultado"], p["cliente"], p["corretor"]
     ent, pl = r["entrada"], plano_sel(p) or {"series": []}
     m = lambda v: brl(v) if v not in (None, "") else "-"
-    pe = next((x for x in ent["partes"] if x["nome"] == "Parcelas de entrada"), None)
-    pz = pe["parcelas"] if pe else []
+    series_e = [x["parcelas"] for x in ent["partes"] if x["nome"] == "Parcelas de entrada" or x["nome"].startswith("Parcelas da diferença")]
+    pz = [{**g[0], "valor": round(sum(x["valor"] for x in g), 2)} for g in zip(*series_e)] if series_e else []
     ser = [s for s in pl["series"] if s["descricao"] != "Intermediárias"]
     inter = next((s for s in pl["series"] if s["descricao"] == "Intermediárias"), None)
     qv = lambda s: f"{s['qtd']} x {brl(s['valor'])}" if s else "-"

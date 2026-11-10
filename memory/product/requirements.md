@@ -1009,3 +1009,20 @@ Decisões do usuário (substituem o texto acima onde houver conflito):
 - Edição do "Percentual mínimo de entrada": Gerente E Administrador.
 - O % mínimo do cadastro do Unique (3%) deve ser a mesma referência já usada hoje pela regra do Ato Urba (não criar duas regras divergentes).
 - Regra permanente: fazer nas duas plataformas (web e app mobile).
+
+## Nova rodada: Unique – sem acréscimo de 0,5% no parcelamento da diferença do Ato
+Pedido do usuário (verbatim):
+1. Acréscimo de 0,5% no parcelamento da entrada
+Na tela Novo Orçamento e no preenchimento da proposta, quando o loteamento for o Residencial Unique:
+Ato abaixo do percentual mínimo de entrada (3%): não aplicar o acréscimo de 0,5% no parcelamento da entrada. A diferença (valor do lote × 3% − valor do Ato) é dividida em partes iguais pelo número de vezes informado na tela, sem nenhum acréscimo.
+Ato igual ou acima de 3%: a regra dos 0,5% continua como está hoje, nos casos em que já era aplicada.
+O saldo a financiar, os planos e o resumo do orçamento devem refletir o valor sem o acréscimo.
+O PDF da proposta deve sair com os mesmos valores do orçamento.
+Nos demais loteamentos, nada muda.
+2. Perfis e planos
+Se esse ajuste criar alguma função ou parâmetro novo, incluir nos perfis de acesso (Gerente, Supervisor, Corretor e SDR) e nos planos, seguindo as mesmas permissões que a tela Novo Orçamento já tem.
+3. Limpeza
+Ao terminar, apagar todos os dados criados para teste durante esta implementação (orçamentos, clientes, propostas e quaisquer registros de teste), mantendo só os dados reais.
+Observação do usuário: "Escrevi o item 1 entendendo que a regra dos 0,5% continua valendo quando o Ato for de 3% ou mais."
+- Contexto: a base do % do Ato continua sendo o valor do lote SEM desconto (o "valor do lote × 3%" segue essa base já decidida).
+- Regra permanente: fazer nas duas plataformas (web e app mobile).

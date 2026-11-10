@@ -71,20 +71,19 @@ def test_ato2_entrada_parcels(adm, n, detail, last):
     assert it["detalhe"].replace("\xa0", " ") == detail, it["detalhe"]
     partes = {p["nome"]: p for p in d["entrada"]["partes"]}
     dif = partes["Parcelas da diferença até 3%"]["parcelas"]
-    ent = partes["Parcelas de entrada"]["parcelas"]
-    assert len(dif) == n and len(ent) == n
+    assert "Parcelas de entrada" not in partes
+    assert len(dif) == n
     assert abs(sum(x["valor"] for x in dif) - 1999.90) < 0.005
-    days = {x["vencimento"][:2] for x in dif + ent}
+    days = {x["vencimento"][:2] for x in dif}
     assert len(days) == 1, days
-    assert [x["vencimento"] for x in dif] == [x["vencimento"] for x in ent]
+    assert abs(d["saldo"] - 183990.80) < 0.005
     # composição: single row for the diferença
     comp = d["composicoes"][d["planos"][0]["id"]] if "180" not in d["composicoes"] else d["composicoes"]["180"]
     rows = [x for x in comp["loteadora"]["itens"] if x["descricao"].startswith("Parcelas da diferença")]
     assert len(rows) == 1, rows
     assert rows[0]["qtd"] == n and abs(rows[0]["total"] - 1999.90) < 0.005
     assert rows[0].get("ultima") == last if last is not None else "ultima" not in rows[0]
-    ent_rows = [x for x in comp["loteadora"]["itens"] if x["descricao"] == "Parcelas de entrada"]
-    assert len(ent_rows) == 1 and ent_rows[0]["qtd"] == n
+    assert not [x for x in comp["loteadora"]["itens"] if x["descricao"] == "Parcelas de entrada"]
     # capitalização = N
     p180 = plan(d, "180")
     assert p180["capitalizacao"]["meses"] == n

@@ -68,8 +68,8 @@ def test_quadro_order_full(adm):
     rot = rotulos(d)
     assert rot[0] == "Ato Urba"
     assert rot[1].startswith("Parcelas da diferença")
-    assert rot[2] == "Parcelas da entrada parcelada"
-    assert rot[3] == "Comissão da imobiliária"
+    assert rot[2] == "Comissão da imobiliária"
+    assert "Parcelas da entrada parcelada" not in rot
     q = d["entrada"]["quadro"]
     assert "equivalente" not in str(q).lower()
 

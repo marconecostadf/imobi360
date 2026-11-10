@@ -188,3 +188,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - LimparFiltros component on Leads (consulta + meus), Agenda, Solicitações, Usuários, Pessoas (clears ?papel), Espelho, Meu CRM, Encerrados
 - loteamento.percentual_minimo_entrada (PUT /api/loteamentos/{lid}/percentual-minimo-entrada, GERENTE/ADMIN); Unique = 3.00, synced both ways with regras.entrada_urba_pct
 - Unique: Ato ≥ min auto-liga À VISTA (broker can turn off); Ato < min: off, parcelas required, alert "Ato abaixo de X% – diferença de R$ … parcelada em N vezes de R$ …"
+
+## 2026-09 – Unique: sem acréscimo de 0,5% no parcelamento da diferença do Ato
+- calc_unique: Ato Urba < % mínimo (3%) → diferença (lote sem desconto × 3% − Ato) ÷ N, sem acréscimo; Ato ≥ 3% mantém 0,5%.
+- Quadro/partes/composição/memória/saldo atualizados; ficha PDF Unique soma diferença + entrada parcelada por parcela.
+- Memória de cálculo sem numeração duplicada.

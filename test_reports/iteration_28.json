@@ -1,0 +1,22 @@
+{
+  "summary": "Tested Unique rule: no 0,5% acréscimo when Ato Urba < 3%. Backend: new tests/test_iter28_unique_sem_acrescimo.py passes 11/11. Regression iter21/22/24 passes 37/37. iter13 has only the 3 failures that were already there. compare_tabelas: 0 divergências in all loteamentos (369 lotes). Checked with lot 199.990,00 at Ato 2% and 3 parcelas: diferença 666,63+666,63+666,64, no 'Parcelas da entrada parcelada' item or 'Parcelas de entrada' parte, saldo 183.990,80, alert text exact, quadro loteadora 5.999,70, entrada total 15.999,20, memória item 7 says 'sem acréscimo'. Ato 2%/4x, 1%/6x and 2%/2x give saldo 183.990,80; 2,5%/3x has no acréscimo. Ato 3%/3x keeps 999,96 = 3×333,32 with saldo 182.990,84. Ato 5% À VISTA/3x keeps 3×333,32 with saldo 169.491,51. Plan total is consistent. Ato<3% with 0 parcelas returns a validation error. Saved orçamento → /propostas/validar resultado matches; the orçamento PDF shows 666,63 and 183.990,80 and no 333,32. The Unique ficha (docs.unique_pdf) was generated directly with the proposta resultado and shows '3 x R$ 666,63', entrada_total R$ 15.999,20 and saldo R$ 183.990,80. Frontend /orcamento/novo (admin, Unique lot 14, Ato 2%, 3 parcelas): quadro, Composição URBA, plans and memória all show the diferença with no 0,5% line. Switching to 3% brings back 'Parcelas da entrada parcelada 3 × R$ 333,32'.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [{"screen": "Orçamento – Memória de cálculo", "issues": ["Old cosmetic issue: the <ol> list numbers plus the text numbers give '1. 1. VALOR...'. The 'Diferença até 3%' sub-line gets its own list number, so the list numbers stop matching the text numbers (e.g. '8. 7. ENTRADA PARCELADA')."]}]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter28_unique_sem_acrescimo.py", "/app/test_reports/pytest/iter28.xml"],
+  "action_items": ["Optional: fix the double numbering in the memória list (use <ul> or strip the list numbers)."],
+  "critical_code_review_comments": [
+    "calc_unique: acres = 0 when dif>0. pe/acres_tot are 0, so the plan total and saldo exclude the acréscimo correctly. Ato>=3% path unchanged.",
+    "docs.unique_pdf sums the parcelas of 'Parcelas de entrada' and 'Parcelas da diferença' per index with zip. Correct now because only one series exists at a time.",
+    "A real POST /propostas was NOT emitted: it would reserve the real lot, send e-mails and bump counters. The PDF was checked through the same unique_pdf function instead."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter28_unique_sem_acrescimo.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "TEST_iter28 cliente + 1 orçamento created by pytest and deleted by id in teardown. Verified after: 12 users, 0 TEST_ people, 0 orçamentos, 0 propostas, lot 14 still disponível, Unique entrada_urba_pct still 3.0.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The Unique minimum % key is regras.entrada_urba_pct (3.0); 'percentual_minimo_entrada' does not exist. Container date is Nov 2026. Orçamento route is /orcamento/novo?l=<loteamento>&lote=<lote>. iter13 has 3 failures that were already there. Run pytest with -n0 when you need ordered module fixtures."
+}

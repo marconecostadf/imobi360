@@ -57,32 +57,32 @@ def plan(d, pid):
 
 
 # Item 2: Ato Urba 2% with entrada Nx -> exact N parcels, single series row, same day of month
-@pytest.mark.parametrize("n,detail,last", [
-    (2, "2 parcelas: 2 × R$ 999,95", None),
-    (3, "3 parcelas: 2 × R$ 666,63 + 1 × R$ 666,64", 666.64),
-    (4, "4 parcelas: 3 × R$ 499,98 + 1 × R$ 499,96", 499.96),
-    (6, "6 parcelas: 5 × R$ 333,32 + 1 × R$ 333,30", 333.30),
+@pytest.mark.parametrize("n,detail,tot", [
+    (2, "2 × R$ 999,95", 1999.90),
+    (3, "3 × R$ 666,63", 1999.89),
+    (4, "4 × R$ 499,98", 1999.92),
+    (6, "6 × R$ 333,32", 1999.92),
 ])
-def test_ato2_entrada_parcels(adm, n, detail, last):
+def test_ato2_entrada_parcels(adm, n, detail, tot):
     d = calc(adm, LOT_199, {"entrada_tipo": "pct", "entrada_valor": 2, "entrada_parcelas": n, "prazo": 180})
     assert not d.get("erros"), d.get("erros")
     it = item(d, "Parcelas da diferença até 3%")
-    assert abs(it["valor"] - 1999.90) < 0.005
+    assert abs(it["valor"] - tot) < 0.005
     assert it["detalhe"].replace("\xa0", " ") == detail, it["detalhe"]
     partes = {p["nome"]: p for p in d["entrada"]["partes"]}
     dif = partes["Parcelas da diferença até 3%"]["parcelas"]
     assert "Parcelas de entrada" not in partes
-    assert len(dif) == n
-    assert abs(sum(x["valor"] for x in dif) - 1999.90) < 0.005
+    assert len(dif) == n and len({x["valor"] for x in dif}) == 1
+    assert abs(sum(x["valor"] for x in dif) - tot) < 0.005
     days = {x["vencimento"][:2] for x in dif}
     assert len(days) == 1, days
-    assert abs(d["saldo"] - 183990.80) < 0.005
+    assert abs(d["saldo"] - round(183990.80 + 1999.90 - tot, 2)) < 0.005
     # composição: single row for the diferença
     comp = d["composicoes"][d["planos"][0]["id"]] if "180" not in d["composicoes"] else d["composicoes"]["180"]
     rows = [x for x in comp["loteadora"]["itens"] if x["descricao"].startswith("Parcelas da diferença")]
     assert len(rows) == 1, rows
-    assert rows[0]["qtd"] == n and abs(rows[0]["total"] - 1999.90) < 0.005
-    assert rows[0].get("ultima") == last if last is not None else "ultima" not in rows[0]
+    assert rows[0]["qtd"] == n and abs(rows[0]["total"] - tot) < 0.005
+    assert "ultima" not in rows[0]
     assert not [x for x in comp["loteadora"]["itens"] if x["descricao"] == "Parcelas de entrada"]
     # capitalização = N
     p180 = plan(d, "180")

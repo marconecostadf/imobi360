@@ -1026,3 +1026,25 @@ Ao terminar, apagar todos os dados criados para teste durante esta implementaç�
 Observação do usuário: "Escrevi o item 1 entendendo que a regra dos 0,5% continua valendo quando o Ato for de 3% ou mais."
 - Contexto: a base do % do Ato continua sendo o valor do lote SEM desconto (o "valor do lote × 3%" segue essa base já decidida).
 - Regra permanente: fazer nas duas plataformas (web e app mobile).
+
+## Nova rodada: Unique – parcelamento da entrada sempre "quantidade × valor único"
+Pedido do usuário (verbatim):
+Faça o seguinte ajuste na tela NOVO ORÇAMENTO do UNIQUE (URBA). Não alterar os demais loteamentos.
+1. PARCELAMENTO DA DIFERENÇA ATÉ 3% – EXIBIR "QUANTIDADE × VALOR"
+Problema: quando há parcelamento da entrada e o Ato Urba é menor que 3%, o parcelamento da diferença até 3% aparece dividido em duas linhas (ex.: "3 × R$ 499,98 + 1 × R$ 499,96"). O correto é aparecer a QUANTIDADE DE PARCELAS INFORMADA NO CAMPO × UM ÚNICO VALOR (ex.: "4 × R$ 499,98").
+Corrigir para que:
+- Todas as parcelas da diferença até 3% tenham o MESMO valor: valor da parcela = diferença ÷ nº de parcelas informado, arredondado a 2 casas decimais.
+- A exibição seja sempre "{nº de parcelas do campo} × {valor da parcela}", em uma única linha, na tela, na memória de cálculo, no PDF, na impressão e na proposta.
+- NÃO criar parcela com valor diferente para ajustar centavos. A pequena diferença de arredondamento (nº de parcelas × valor da parcela − diferença) é compensada no SALDO A FINANCIAR, que é calculado com o total efetivamente parcelado (nº de parcelas × valor da parcela).
+- A mesma regra vale para as parcelas do acréscimo da entrada parcelada (0,5%) e para qualquer outro parcelamento da entrada do Unique: sempre "quantidade × valor único".
+- Na lista de vencimentos, cada parcela aparece com o mesmo valor e a sua data.
+Testes (lote R$ 199.990,00; Ato Urba 2%; diferença de 1% = R$ 1.999,90):
+- Entrada em 2x → "2 × R$ 999,95".
+- Entrada em 3x → "3 × R$ 666,63".
+- Entrada em 4x → "4 × R$ 499,98".
+- Entrada em 6x → "6 × R$ 333,32".
+- Em todos os casos, a quantidade exibida é igual à do campo, há uma única linha e o saldo a financiar considera o total efetivamente parcelado (ex.: em 4x, R$ 1.999,92).
+FINALIZAÇÃO
+- Inclua o ajuste nos perfis de acesso (todos os perfis com acesso ao orçamento e à proposta) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+- Regra permanente: fazer nas duas plataformas (web e app mobile) — verificar também a exibição no app.

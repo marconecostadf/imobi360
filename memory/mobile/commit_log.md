@@ -365,3 +365,16 @@
 - **Files modified**: mobile/app/{leads,agenda,usuarios,pessoas,imoveis,reservas,atividades,solicitacoes,meu-crm}.tsx, mobile/app/(tabs)/espelho.tsx, mobile/app/loteamento/[id].tsx, mobile/src/components/{LimparFiltros,Params}.tsx, mobile/src/components/crm/Extras.tsx, mobile/src/components/escala/{Geral,Solicitacoes}.tsx
 - **Web files referenced**: frontend/src/components/LimparFiltros.jsx, pages/{Leads,Agenda,Espelho,MeuCRM,Pessoas,Solicitacoes,Usuarios,LoteamentoDetail,Orcamento}.jsx; backend calc.py (calc_unique alert), routes_loteamentos.py (percentual-minimo-entrada), core.py
 
+
+
+## Iteration 27 — Unique: parcelas iguais da diferença até 3% (texto único do servidor)
+- **Commit**: 590f71d84d25e038f84e2391446f12c086735ae3 (base HEAD; mobile change in working tree; backend NOT touched)
+- **Date**: 2026-11-10
+- **Changes**:
+  - CalcResult.tsx: removed client-side `grupoParcelas` (built "N × R$ x (última R$ y) a partir de …"); legacy partes list (only when no quadro) now lists each parcela like web ("1ª R$ x em dd/mm/aaaa (Boleto) · …")
+  - Audit: quadro itens `detalhe`, quadro `forma` (joined with " + " exactly like web formaParcelada), composição `qtd × valor` (+ server `ultima` only if sent), memória, alertas all come verbatim from server; orçamento detail, novo orçamento and proposta all use CalcResult → no other client grouping
+  - Verified 390px admin, Unique lote R$ 199.990,00 (Q01 L14), Ato 2%: 2x "2 × R$ 999,95" saldo 183.990,80; 3x "3 × R$ 666,63" saldo 183.990,81; 4x "4 × R$ 499,98" saldo 183.990,78; 6x "6 × R$ 333,32" saldo 183.990,78 — quadro item, forma total/loteadora, composição, memória 7/9, alerta; no "(última" / "+ 1 ×" anywhere. Saved orçamento detail (cen 3x/4x) and Emitir proposta from orçamento (cen 1/2) identical
+  - Cleanup: test cliente + orçamento #128 deleted, counter orcamentos back to 127, audit/notification/activity removed; counts back to baseline (audit 1183, act 413, notif 99, users 12); lot still disponível; Unique 3%
+- **Files modified**: mobile/src/components/CalcResult.tsx
+- **Web files referenced**: frontend/src/components/CalcResult.jsx; backend/calc.py (calc_unique dif_parc/dif_tot, _grp/_qv/_forma)
+

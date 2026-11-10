@@ -50,17 +50,6 @@ export function Composicao({ c, interno = true, coord }: { c: any; interno?: boo
   );
 }
 
-/** Parcelas da mesma série (ex.: diferença até 3%) viram um grupo só: "3 × R$ 666,63 (última R$ 666,64) a partir de …". */
-function grupoParcelas(ps: any[]): string[] {
-  const gs: { serie?: string; itens: any[] }[] = [];
-  ps.forEach((x) => { const g = x.serie && gs.find((y) => y.serie === x.serie); if (g) g.itens.push(x); else gs.push({ serie: x.serie, itens: [x] }); });
-  return gs.map(({ itens: [a, ...rest] }) => {
-    if (!rest.length) return `${a.n}ª ${brl(a.valor)} em ${a.vencimento} (${a.tipo})`;
-    const ult = rest[rest.length - 1];
-    return `${rest.length + 1} × ${brl(a.valor)}${ult.valor !== a.valor ? ` (última ${brl(ult.valor)})` : ""} a partir de ${a.vencimento} (${a.tipo})`;
-  });
-}
-
 /** Indicador discreto de recálculo + erro de rede (valores anteriores continuam na tela). */
 export function CalcStatus({ calculando, erro, tid }: { calculando: boolean; erro?: string; tid: string }) {
   if (!calculando && !erro) return null;
@@ -148,7 +137,7 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
             <View key={p.nome} style={st.parte} testID={`entrada-parte-${p.nome}`}>
               <View style={st.between}><Text style={[st.bold, st.flex]}>{p.nome}</Text><Text style={st.bold}>{brl(p.valor)}</Text></View>
               {!!p.extenso && <Text style={st.ext}>{p.extenso}</Text>}
-              <Text style={st.small}>{grupoParcelas(p.parcelas || []).join(" · ")}</Text>
+              <Text style={st.small}>{(p.parcelas || []).map((x: any) => `${x.n}ª ${brl(x.valor)} em ${x.vencimento} (${x.tipo})`).join(" · ")}</Text>
               {interno && p.divisao && <Text style={[st.small, { color: C.success }]}>Divisão: {Object.entries(p.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</Text>}
             </View>
           ))}

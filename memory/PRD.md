@@ -193,3 +193,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - calc_unique: Ato Urba < % mínimo (3%) → diferença (lote sem desconto × 3% − Ato) ÷ N, sem acréscimo; Ato ≥ 3% mantém 0,5%.
 - Quadro/partes/composição/memória/saldo atualizados; ficha PDF Unique soma diferença + entrada parcelada por parcela.
 - Memória de cálculo sem numeração duplicada.
+
+## 2026-09 – Unique: parcelamento da entrada sempre "quantidade × valor único"
+- Parcelas da diferença até 3% iguais: round(diferença ÷ N, 2); exibição "N × R$ x" (tela, memória, PDF, proposta, vencimentos).
+- Saldo a financiar usa o total efetivamente parcelado (N × valor); sem parcela de ajuste.

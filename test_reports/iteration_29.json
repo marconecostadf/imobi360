@@ -1,0 +1,19 @@
+{
+  "summary": "Tested the Unique rule 'quantidade × valor único' for the entrada parcels. New file tests/test_iter29_unique_parcela_uniforme.py passes 9/9. Lot 199.990,00 at Ato 2%: 2x gives 2×999,95 (total 1.999,90, saldo 183.990,80); 3x gives 3×666,63 (1.999,89, saldo 183.990,81); 4x gives 4×499,98 (1.999,92, saldo 183.990,78); 6x gives 6×333,32 (1.999,92, saldo 183.990,78). In every case all values in partes are identical, the quadro detalhe is 'N × R$ x', the Composição row (every plan) is a single row with qtd=N and no 'ultima', and entrada.diferenca_urba equals the total parcelado. Memória item 7 reads '÷ N = N × R$ x = total' and item 9 subtracts the total parcelado. Plan total uses 1.999,92. Ato 3% 3x keeps the 0,5% acréscimo as 3×333,32 with saldo 182.990,84; 4x and 7x are also uniform. Saved orçamento (Ato 2%, 4x) → /propostas/validar gives saldo 183.990,78 and 4×499,98. The orçamento PDF contains 499,98, 1.999,92 and 183.990,78, with no 499,96 and no 'última'. The Unique ficha (unique_pdf) shows '4 x R$ 499,98' and 183.990,78. Regression iter21/22/24/28/motor_v2: 54/54 pass. compare_tabelas: 0 divergências (369 lotes). Frontend /orcamento/novo (admin, Unique lot 14, Ato 2%, 4 parcelas): the alert, quadro, Entrada total/loteadora forma, Composição URBA and memória all show '4 × R$ 499,98', with no '(última' and no '3 × … + 1 × …'. Saldo shows 183.990,78. 6x shows 6 × R$ 333,32. Ato 3%/3x shows 'Parcelas da entrada parcelada 3 × R$ 333,32'. In the UI the saldo differs from the API value here only because À VISTA is switched on by default at 3%, which is expected.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter29_unique_parcela_uniforme.py", "/app/test_reports/pytest/iter29.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "calc_unique: pd = r2(dif/n_e), dif_parc = [pd]*n_e, dif_tot = r2(pd*n_e). Saldo, plan total and entrada use dif_tot consistently.",
+    "composicao._grp/_qv still support 'ultima' for the other loteamentos. For Unique it never triggers because the values are uniform, so the other loteamentos are unchanged.",
+    "The alert text computes r2(dif/n_e) separately. It is the same value as pd, so this is fine.",
+    "No real POST /propostas was emitted, to avoid reserving the real lot. The ficha was checked through the same unique_pdf function instead. The mobile app was not tested (per instructions)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter29_unique_parcela_uniforme.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "TEST_iter29 cliente + 1 orçamento created by pytest and deleted by id. Verified after: 12 users, 0 TEST_ people, 0 orçamentos, 0 propostas, lot 14 still disponível.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Unique lot 14 id a72b7cb6-1e5d-4c6b-af63-f948df46c3f2, loteamento id 8ccbd960-8fcf-470c-a704-a48252529b7e. Route /orcamento/novo?l=<lot>&lote=<lote>. UI À VISTA defaults on at Ato>=3%. Run module-fixture tests with -n0. The 3 failures in iter13 were already there."
+}

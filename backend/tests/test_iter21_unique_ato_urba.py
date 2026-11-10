@@ -37,12 +37,12 @@ def test_ato2_parcelas3_avista(adm):
     assert d["urba_avista"] is False
     e = d["entrada"]
     assert e["urba"] == 3999.80
-    assert e["diferenca_urba"] == 1999.90
+    assert e["diferenca_urba"] == 1999.89
     dif = next(p for p in e["partes"] if p["nome"].startswith("Parcelas da diferença"))
-    assert [x["valor"] for x in dif["parcelas"]] == [666.63, 666.63, 666.64]
+    assert [x["valor"] for x in dif["parcelas"]] == [666.63, 666.63, 666.63]
     assert any("À VISTA" in a for a in d["alertas"]), d["alertas"]
     q = e["quadro"]
-    assert q["loteadora"]["valor"] == 5999.70, q["loteadora"]
+    assert q["loteadora"]["valor"] == 5999.69, q["loteadora"]
     assert q["itens"]
     rot = [i["rotulo"] for i in q["itens"]]
     assert "Ato Urba" in rot and any("diferença" in r for r in rot)

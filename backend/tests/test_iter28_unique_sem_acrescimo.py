@@ -65,16 +65,16 @@ def test_ato2_3x_no_acrescimo(adm):
     assert "Parcelas da entrada parcelada" not in it
     assert "Parcelas de entrada" not in pt
     dif = [x["valor"] for x in pt["Parcelas da diferença até 3%"]["parcelas"]]
-    assert dif == [666.63, 666.63, 666.64]
-    assert abs(d["saldo"] - 183990.80) < 0.005
+    assert dif == [666.63, 666.63, 666.63]
+    assert abs(d["saldo"] - 183990.81) < 0.005
     al = " | ".join(d["alertas"]).replace("\xa0", " ")
     assert "Ato abaixo de 3,00% – diferença de R$ 1.999,90 parcelada em 3 vezes de R$ 666,63" in al, al
     mem = " | ".join(d["memoria"])
     assert "sem acréscimo" in mem and "7. ENTRADA PARCELADA" in mem
     comp = d["composicoes"]["180"] if "180" in d["composicoes"] else next(iter(d["composicoes"].values()))
     print("loteadora total:", comp["loteadora"].get("total"), [(x["descricao"], x.get("total")) for x in comp["loteadora"]["itens"]])
-    assert abs(d["entrada"]["quadro"]["loteadora"]["valor"] - 5999.70) < 0.005
-    assert abs(d["entrada"]["quadro"]["total"]["valor"] - 15999.20) < 0.005
+    assert abs(d["entrada"]["quadro"]["loteadora"]["valor"] - 5999.69) < 0.005
+    assert abs(d["entrada"]["quadro"]["total"]["valor"] - 15999.19) < 0.005
     assert not [x for x in comp["loteadora"]["itens"] if "entrada" in x["descricao"].lower() and "diferen" not in x["descricao"].lower()]
     S["ato2"] = d
 
@@ -86,9 +86,10 @@ def test_ato_below_variants(adm, pct_, n):
     assert "Parcelas da entrada parcelada" not in items(d)
     assert "Parcelas de entrada" not in partes(d)
     dif = round(199990 * (3 - pct_) / 100, 2)
-    assert abs(sum(x["valor"] for x in partes(d)["Parcelas da diferença até 3%"]["parcelas"]) - dif) < 0.005
-    if pct_ in (1, 2):
-        assert abs(d["saldo"] - 183990.80) < 0.005, d["saldo"]
+    pv = [x["valor"] for x in partes(d)["Parcelas da diferença até 3%"]["parcelas"]]
+    assert len(pv) == n and pv == [round(dif / n, 2)] * n
+    e = d["entrada"]
+    assert abs(d["saldo"] - round(199990 - e["urba"] - sum(pv) - e["comissao"], 2)) < 0.005, d["saldo"]
 
 
 def test_ato3_3x_acrescimo_kept(adm):
@@ -110,7 +111,7 @@ def test_plan_total_consistent(adm):
     d = S.get("ato2") or calc(adm, {"entrada_tipo": "pct", "entrada_valor": 2, "entrada_parcelas": 3, "prazo": 180})
     p = next(x for x in d["planos"] if x["id"] == "180")
     pm = next(s for s in p["series"] if s["descricao"].startswith("Mensais"))
-    exp = round(pm["valor"] * pm["qtd"] + d["entrada"]["ato"] + 1999.90, 2)
+    exp = round(pm["valor"] * pm["qtd"] + d["entrada"]["ato"] + 1999.89, 2)
     assert abs(p["total"] - exp) < 0.02, (p["total"], exp)
 
 
@@ -124,18 +125,18 @@ def test_save_orc_and_validar_proposta(adm):
     o = adm.get(f"{BASE_URL}/api/orcamentos/{oid}").json()
     res = o["cenarios"][0].get("resultado") or {}
     if res:
-        assert abs(res["saldo"] - 183990.80) < 0.005
+        assert abs(res["saldo"] - 183990.81) < 0.005
     v = adm.post(f"{BASE_URL}/api/propostas/validar", json={"orcamento_id": oid})
     assert v.status_code == 200, v.text
     rr = v.json()["resultado"]
-    assert abs(rr["saldo"] - 183990.80) < 0.005
+    assert abs(rr["saldo"] - 183990.81) < 0.005
     assert "Parcelas de entrada" not in partes(rr)
     S["res_prop"] = rr
     pdf = adm.get(f"{BASE_URL}/api/orcamentos/{oid}/pdf")
     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
     from pypdf import PdfReader
     txt = " ".join(pg.extract_text() for pg in PdfReader(io.BytesIO(pdf.content)).pages).replace("\xa0", " ")
-    assert "666,63" in txt and "183.990,80" in txt, txt[:2000]
+    assert "666,63" in txt and "183.990,81" in txt, txt[:2000]
     assert "333,32" not in txt
 
 
@@ -158,6 +159,6 @@ def test_unique_pdf_ficha_values():
     print(txt[:1500])
     assert "3 x R$ 666,63" in txt
     ato = r["entrada"]["ato"]
-    tot = f"{ato + 1999.90:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    tot = f"{ato + 1999.89:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     assert tot in txt, tot
-    assert "183.990,80" in txt
+    assert "183.990,81" in txt

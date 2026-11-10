@@ -64,7 +64,7 @@ def test_unique_validacoes():
     r = calcular("unique", {"valor_final": 199990}, ru, {"entrada_valor": 0.5, "entrada_parcelas": 3, "data_base": "2026-11-10"})
     assert any("Ato Urba mínimo" in e for e in r["erros"])
     r = calcular("unique", {"valor_final": 199990}, ru, {"entrada_valor": 2, "entrada_parcelas": 3, "urba_avista": True, "data_base": "2026-11-10"})
-    assert not r["erros"] and r["desconto_total"] == 0 and r["entrada"]["diferenca_urba"] == 1999.90
+    assert not r["erros"] and r["desconto_total"] == 0 and r["entrada"]["diferenca_urba"] == 1999.89
 
 
 def test_unique_ato_desconto_urba():

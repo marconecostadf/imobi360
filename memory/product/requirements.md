@@ -1197,3 +1197,23 @@ FINALIZAÇÃO
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
 - Observação: o valor do exemplo (R$ 5.577,83) é só ilustrativo; os valores das parcelas continuam vindo do cálculo atual (0,65% em todos os prazos com Plano Fácil). Não alterar cálculos.
 - Regra permanente: web e app mobile.
+
+## Nova rodada: quando a chave "Abater a comissão" pode ser ligada (Unique)
+Pedido do usuário (verbatim):
+1. BOTÃO "ABATER A COMISSÃO DA IMOBILIÁRIA DESTE VALOR" – QUANDO PODE SER LIGADO
+- O botão só fica DISPONÍVEL para ser ligado quando as duas condições forem atendidas:
+  1) o campo "Entrada pretendida pelo cliente (R$)" estiver preenchido com valor; e
+  2) o valor informado for MAIOR que a maior entrada por percentual, que é 10% do valor do lote sem desconto (faixa máxima do Ato Urba).
+     Ex.: lote R$ 199.990,00 → o botão só habilita com entrada pretendida acima de R$ 19.999,00.
+- Fora dessas condições, o botão fica DESLIGADO e DESABILITADO (acinzentado), com a dica "Disponível quando a entrada pretendida for maior que 10% do valor do lote (R$ X)".
+- Se o botão estiver ligado e o valor for apagado ou reduzido para 10% ou menos, o botão desliga e desabilita sozinho e os valores são recalculados com a comissão cobrada à parte.
+- O limite de 10% vem da faixa máxima de Ato Urba cadastrada em Configurações (se a faixa máxima mudar, o limite muda junto).
+Testes (lote R$ 199.990,00):
+- Campo de entrada pretendida vazio → botão desabilitado.
+- Entrada pretendida R$ 19.999,00 (igual a 10%) → botão desabilitado.
+- Entrada pretendida R$ 25.000,00 (acima de 10%) → botão habilitado; ligar → a comissão é abatida do valor.
+- Com o botão ligado, alterar a entrada pretendida para R$ 15.000,00 → o botão desliga e desabilita sozinho e os valores são recalculados.
+FINALIZAÇÃO
+- Inclua o ajuste nos perfis de acesso (todos os perfis com acesso ao orçamento e à proposta) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+Interpretação (decisão anterior do usuário: "o valor deve ser informado no campo ato urba que pode ser % ou valor, não é necessario criar outro campo"): NÃO recriar o campo separado. "Entrada pretendida" = valor digitado no campo Ato Urba (em R$ ou %, convertido para R$ sobre o valor do lote sem desconto). A chave (abaixo do Ato Urba) só habilita quando esse valor for > 10% (faixa máxima) do valor do lote sem desconto; dica com "Ato Urba" no lugar de "entrada pretendida" se fizer mais sentido na tela. Isso substitui o teste anterior "R$ 19.999,00 com a chave ligada" (agora fica desabilitado). Web e app mobile.

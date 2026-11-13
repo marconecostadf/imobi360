@@ -471,3 +471,16 @@
 - **Note**: testing_agent not available to this agent; screenshot_tool used
 - **Files modified**: mobile/app/orcamento/novo.tsx (plus web-builder edit kept: mobile/src/components/CalcResult.tsx)
 - **Web files referenced**: frontend/src/components/CalcResult.jsx, frontend/src/pages/Orcamento.jsx; backend/calc.py, docs.py, routes_comercial.py
+
+
+
+## Iteration 35 — Verify "Quando a chave Abater a comissão pode ser ligada (Unique)"
+- **Commit**: 474d3344b3f7832c56986eb1421b7c6bfaf80ef6 (base HEAD; mobile changes in working tree; backend NOT touched by mobile agent)
+- **Date**: 2026-11-13
+- **Reviewed (web builder)**: Params.tsx — switch disabled unless server `entrada.abater_disponivel` (Ato Urba > max faixa % × lote = R$ 19.999,00); hint `param-abater-comissao-indisponivel`; auto-off effect when unavailable
+- **Fix**: src/ui.tsx Toggle label greyed when disabled
+- **Verified 390px admin** (lote 01/14, À VISTA): empty/3% & R$ 19.999 disabled (28.998,55 comissão à parte); R$ 25.000 enabled, ON → 15.500,47 + 9.499,53 = 25.000,00; ON → R$ 15.000 auto off/disabled, 15.000 + 9.499,53 = 24.499,53; 12,5% enabled; ON → cleared field auto off
+- **Cleanup**: nothing saved; counts unchanged (audit 1357, act 598, notif 194, users 13 incl. gerente LUCIANA)
+- **Note**: testing_agent not available to this agent; screenshot_tool used
+- **Files modified**: mobile/src/ui.tsx (plus web-builder edit kept: mobile/src/components/Params.tsx)
+- **Web files referenced**: frontend/src/pages/Orcamento.jsx; backend/calc.py

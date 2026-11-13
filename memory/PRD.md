@@ -221,3 +221,4 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Quadro/memória/PDF do orçamento/proposta (observações) mostram "Entrada pretendida: R$ X (somente Urba | comissão abatida deste valor)". Web + mobile.
 - Correção: entrada pretendida digitada no próprio Ato Urba (% ou R$); chave "Abater a comissão" abaixo do campo; linha "Entrada pretendida" só quando o valor difere do padrão ou a chave está ligada.
 - Título dos planos Unique sempre "{n}x"; com Plano Fácil ligado, linha "+ Plano Fácil" abaixo (subtitulo), em tela/PDF/proposta, web + mobile.
+- Chave "Abater a comissão" só habilita com Ato Urba digitado > faixa máxima (10%) do lote sem desconto; desliga sozinha abaixo disso (entrada.abater_disponivel/abater_limite/abater_aplicado). Web + mobile.

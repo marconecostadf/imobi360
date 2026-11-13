@@ -33,15 +33,31 @@ def test_desligado_somente_urba(adm):
     assert any("ENTRADA PRETENDIDA" in m and "somente Urba" in m for m in d["memoria"])
 
 
-def test_ligado_comissao_abatida(adm):
+def test_19999_igual_10pct_chave_indisponivel(adm):
     d = calc(adm, entrada_tipo="valor", entrada_valor=19999, abater_comissao=True)
     e = d["entrada"]
-    assert not d["erros"]
-    assert e["urba"] == 10499.47 and round(e["urba_pct"], 2) == 5.25
-    assert d["desconto_total"] == 9999.5 and d["desconto_faixa_pct"] == 5.0
-    assert e["comissao"] == 9499.53 and e["ato"] == 19999.0
+    assert e["abater_disponivel"] is False and e["abater_aplicado"] is False and e["abater_limite"] == 19999.0
+    assert (e["urba"], e["comissao"], e["ato"]) == (19999.0, 8999.55, 28998.55)
+
+
+def test_vazio_chave_indisponivel(adm):
+    e = calc(adm, abater_comissao=True)["entrada"]
+    assert e["abater_disponivel"] is False and e["abater_aplicado"] is False
+
+
+def test_25000_chave_disponivel_abate(adm):
+    off = calc(adm, entrada_tipo="valor", entrada_valor=25000)["entrada"]
+    assert off["abater_disponivel"] is True and off["urba"] == 25000.0
+    d = calc(adm, entrada_tipo="valor", entrada_valor=25000, abater_comissao=True)
+    e = d["entrada"]
+    assert not d["erros"] and e["abater_aplicado"] is True and e["ato"] == 25000.0
+    assert abs(e["urba"] + e["comissao"] - 25000) < 0.005 and e["comissao"] == 9499.53 and d["desconto_total"] == 9999.5
     assert "(comissão abatida deste valor)" in e["quadro"]["itens"][0]["rotulo"]
-    assert e["quadro"]["loteadora"]["valor"] == 10499.47 and e["quadro"]["imobiliaria"]["valor"] == 9499.53
+
+
+def test_15000_com_chave_ligada_volta_comissao_a_parte(adm):
+    e = calc(adm, entrada_tipo="valor", entrada_valor=15000, abater_comissao=True)["entrada"]
+    assert e["abater_disponivel"] is False and e["abater_aplicado"] is False and e["urba"] == 15000.0
 
 
 def test_sem_valor_digitado_nao_mostra_pretendida(adm):
@@ -49,13 +65,10 @@ def test_sem_valor_digitado_nao_mostra_pretendida(adm):
     assert d["entrada"]["urba"] == 5999.7 and not any(i.get("pretendida") for i in d["entrada"]["quadro"]["itens"])
 
 
-@pytest.mark.parametrize("ab,urba,desc,com,tot", [(False, 19999.0, 19999.0, 8999.55, 28998.55), (True, 10499.47, 9999.5, 9499.53, 19999.0)])
+@pytest.mark.parametrize("ab,urba,desc,com,tot", [(False, 19999.0, 19999.0, 8999.55, 28998.55), (True, 19999.0, 19999.0, 8999.55, 28998.55)])
 def test_digitando_em_pct(adm, ab, urba, desc, com, tot):
     d = calc(adm, entrada_tipo="pct", entrada_valor=10, abater_comissao=ab)
     e = d["entrada"]
     assert (e["urba"], d["desconto_total"], e["comissao"], e["ato"]) == (urba, desc, com, tot)
 
 
-def test_pretendida_menor_que_comissao_erro(adm):
-    d = calc(adm, entrada_tipo="valor", entrada_valor=5000, abater_comissao=True)
-    assert d["erros"]

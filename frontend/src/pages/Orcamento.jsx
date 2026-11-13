@@ -22,6 +22,9 @@ function Params({ motor, regras, p, set, res }) {
   const uRef = Number(regras?.entrada_urba_pct ?? 3);
   const atoPct = res?.entrada?.urba_pct ?? (p.entrada_tipo !== "valor" ? Number(p.entrada_valor === "" || p.entrada_valor == null ? uRef : p.entrada_valor) : null);
   const podeAvista = atoPct != null && atoPct >= uRef - 1e-9;
+  const abDisp = !!res?.entrada?.abater_disponivel;
+  const abMax = Math.max(...((regras?.faixas_desconto || [{ entrada: 10 }]).map((f) => Number(f.entrada))));
+  useEffect(() => { if (motor === "unique" && p.abater_comissao && res?.entrada && !res.entrada.abater_disponivel) s("abater_comissao")(false); }, [res]); // eslint-disable-line react-hooks/exhaustive-deps
   const prevPode = useRef(null);
   useEffect(() => {
     if (motor !== "unique" || atoPct == null) return;
@@ -41,11 +44,12 @@ function Params({ motor, regras, p, set, res }) {
         </div>
         {motor === "unique" && (
           <label className="mt-1 flex items-center gap-2 text-[11px]">
-            <Switch checked={!!p.abater_comissao} onCheckedChange={s("abater_comissao")} data-testid="param-abater-comissao" />
-            Abater a comissão da imobiliária deste valor
+            <Switch checked={!!p.abater_comissao && abDisp} disabled={!abDisp} onCheckedChange={s("abater_comissao")} data-testid="param-abater-comissao" />
+            <span className={abDisp ? "" : "text-muted-foreground"}>Abater a comissão da imobiliária deste valor</span>
           </label>
         )}
-        {motor === "unique" && p.abater_comissao && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-abater-comissao-hint">Valor digitado = total do cliente; Ato Urba efetivo = valor − comissão{res?.entrada?.urba != null ? ` (${brl(res.entrada.urba)})` : ""}</p>}
+        {motor === "unique" && !abDisp && res?.entrada?.abater_limite != null && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-abater-comissao-indisponivel">Disponível quando o Ato Urba (entrada pretendida) for maior que {abMax}% do valor do lote ({brl(res.entrada.abater_limite)})</p>}
+        {motor === "unique" && p.abater_comissao && abDisp && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-abater-comissao-hint">Valor digitado = total do cliente; Ato Urba efetivo = valor − comissão{res?.entrada?.urba != null ? ` (${brl(res.entrada.urba)})` : ""}</p>}
         {motor === "unique" && atoPct != null && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-entrada-equivalente">{atoPct < uRef ? `Diferença até ${uRef}% parcelada na entrada` : ""}</p>}
         {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" className="rounded-full border px-2 text-xs" onClick={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
       </Field>

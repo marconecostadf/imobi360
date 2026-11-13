@@ -365,7 +365,11 @@ def calc_unique(lot, regras, p):
     ev = p.get("entrada_valor")
     urba = r2(T * u_def / 100 if ev in (None, "") else (T * float(ev) / 100 if (p.get("entrada_tipo") or "pct") == "pct" else float(ev)))
     ep = urba if ev not in (None, "") and (p.get("abater_comissao") in (True, "true", 1, "1") or abs(urba - r2(T * u_def / 100)) > 0.005) else 0.0
-    abater = p.get("abater_comissao") in (True, "true", 1, "1")
+    ab_lim = r2(T * max([float(f["entrada"]) for f in regras.get("faixas_desconto", [])] or [10]) / 100)
+    ab_disp = ev not in (None, "") and urba > ab_lim + 0.005
+    abater = p.get("abater_comissao") in (True, "true", 1, "1") and ab_disp
+    if not abater and abs(urba - r2(T * u_def / 100)) <= 0.005:
+        ep = 0.0
     if ep > 0 and T:
         if abater:
             avq = p.get("urba_avista") in (True, "true", 1, "1")
@@ -554,6 +558,7 @@ def calc_unique(lot, regras, p):
     return _result(valor_base=r2(T), valor_final=V, desconto_total=d, desconto_negociado=0.0, loteadora_nome="URBA",
                    desconto_negociado_pct=0.0, desconto_faixa_pct=(d / T * 100 if T else 0), desconto_max_pct=lim, urba_avista=avista,
                    entrada={"total": ato, "pct": u_pct + com_pct, "urba": urba, "urba_pct": u_pct, "comissao": com, "ato": ato, "diferenca_urba": dif_tot,
+                           "abater_disponivel": ab_disp, "abater_limite": ab_lim, "abater_aplicado": abater,
                             "partes": partes, "itens_unique": itens},
                    saldo=r2(saldo - pf_tot) if pf else saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras),
                    cri=lot.get("cri") or regras.get("cri_operacoes"))

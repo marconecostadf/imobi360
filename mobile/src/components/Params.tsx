@@ -25,6 +25,9 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   // % do Ato Urba: do cálculo; antes dele, do campo (vazio = padrão); em R$ sem cálculo ainda = desconhecido.
   const atoPct: number | null = res?.entrada?.urba_pct ?? (p.entrada_tipo !== "valor" ? Number(p.entrada_valor === "" || p.entrada_valor == null ? uRef : p.entrada_valor) : null);
   const podeAvista = atoPct != null && atoPct >= uRef - 1e-9;
+  const abDisp = !!res?.entrada?.abater_disponivel;
+  const abMax = Math.max(...((regras?.faixas_desconto || [{ entrada: 10 }]).map((f: any) => Number(f.entrada))));
+  useEffect(() => { if (uni && p.abater_comissao && res?.entrada && !res.entrada.abater_disponivel) set({ ...p, abater_comissao: false }); }, [res]); // eslint-disable-line react-hooks/exhaustive-deps
   // Unique: Ato Urba abaixo do % mínimo → À VISTA desliga (e fica bloqueado); voltou a ≥ mínimo (ou orçamento novo já ≥ mínimo) → liga sozinho, o corretor pode desligar.
   // Ao duplicar/restaurar um orçamento, respeita o À VISTA salvo na primeira leitura.
   const sp = useLocalSearchParams<{ de?: string; restaurar?: string }>();
@@ -51,8 +54,9 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
         <Input style={s.flex} label={rotEntrada} keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" onFocus={() => setFoco(true)} onBlur={() => setFoco(false)} />
         <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={sv("entrada_tipo")} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-entrada-tipo" /></View>
       </View>
-      {uni && <Toggle label="Abater a comissão da imobiliária deste valor" value={!!p.abater_comissao} onChange={sv("abater_comissao")} testID="param-abater-comissao" />}
-      {uni && !!p.abater_comissao && <Text style={[s.p, s.muted]} testID="param-abater-comissao-hint">Valor digitado = total do cliente; Ato Urba efetivo = valor − comissão{res?.entrada?.urba != null ? ` (${brl(res.entrada.urba)}${res.entrada.urba_pct != null ? ` · ${pctTxt(res.entrada.urba_pct)}%` : ""})` : ""}</Text>}
+      {uni && <Toggle label="Abater a comissão da imobiliária deste valor" value={!!p.abater_comissao && abDisp} disabled={!abDisp} onChange={sv("abater_comissao")} testID="param-abater-comissao" />}
+      {uni && !abDisp && res?.entrada?.abater_limite != null && <Text style={[s.p, s.muted]} testID="param-abater-comissao-indisponivel">Disponível quando o Ato Urba (entrada pretendida) for maior que {abMax}% do valor do lote ({brl(res.entrada.abater_limite)})</Text>}
+      {uni && !!p.abater_comissao && abDisp && <Text style={[s.p, s.muted]} testID="param-abater-comissao-hint">Valor digitado = total do cliente; Ato Urba efetivo = valor − comissão{res?.entrada?.urba != null ? ` (${brl(res.entrada.urba)}${res.entrada.urba_pct != null ? ` · ${pctTxt(res.entrada.urba_pct)}%` : ""})` : ""}</Text>}
       {foco && (uni || motor === "botanico") && <Text style={[s.p, s.muted]} testID="param-entrada-dica">{dicaEntrada}</Text>}
       {uni && atoPct != null && atoPct < uRef && <Text style={[s.p, s.muted]} testID="param-entrada-equivalente">Diferença até {pctTxt(uRef)}% parcelada na entrada</Text>}
       {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} onPress={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} testID={`atalho-entrada-${a}`} />)}</View>}

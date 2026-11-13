@@ -58,7 +58,7 @@ def test_a_cliente(h):
 
 
 def test_b_orcamento_salvo_com_pretendida(h):
-    params = {"urba_avista": True, "prazo": 180, "entrada_tipo": "valor", "entrada_valor": 19999, "abater_comissao": True}
+    params = {"urba_avista": True, "prazo": 180, "entrada_tipo": "valor", "entrada_valor": 25000, "abater_comissao": True}
     r = requests.post(f"{API}/orcamentos", json={"cliente_id": S["cli"], "loteamento_id": UNI, "lote_id": LOT,
                                                  "cenarios": [{"nome": "TEST_abatida", "params": params},
                                                               {"nome": "TEST_somente", "params": {**params, "abater_comissao": False}}]}, headers=h)
@@ -66,12 +66,12 @@ def test_b_orcamento_salvo_com_pretendida(h):
     S["orcs"] = [r.json()["id"]]
     d = requests.get(f"{API}/orcamentos/{S['orcs'][0]}", headers=h).json()
     c0, c1 = d["cenarios"][0], d["cenarios"][1]
-    assert c0["params"]["abater_comissao"] is True and float(c0["params"]["entrada_valor"]) == 19999
+    assert c0["params"]["abater_comissao"] is True and float(c0["params"]["entrada_valor"]) == 25000
     e0 = c0["resultado"]["entrada"]
-    assert e0["urba"] == 10499.47 and e0["ato"] == 19999.0 and e0["comissao"] == 9499.53
+    assert e0["urba"] == 15500.47 and e0["ato"] == 25000.0 and e0["comissao"] == 9499.53
     assert "(comissão abatida deste valor)" in e0["quadro"]["itens"][0]["rotulo"]
     e1 = c1["resultado"]["entrada"]
-    assert e1["urba"] == 19999.0 and e1["ato"] == 28998.55
+    assert e1["urba"] == 25000.0 and e1["ato"] == 33999.55
     assert any("0. ENTRADA PRETENDIDA PELO CLIENTE" in m for m in c0["resultado"]["memoria"])
 
 
@@ -95,7 +95,7 @@ def test_d_proposta(h):
     S["prop"] = r.json()["id"]
     p = requests.get(f"{API}/propostas/{S['prop']}", headers=h).json()
     e = p["resultado"]["entrada"]
-    assert e["urba"] == 10499.47 and e["ato"] == 19999.0 and e["comissao"] == 9499.53
+    assert e["urba"] == 15500.47 and e["ato"] == 25000.0 and e["comissao"] == 9499.53
     assert p["params"]["abater_comissao"] is True
     assert "(comissão abatida deste valor)" in e["quadro"]["itens"][0]["rotulo"]
     print("docs", [x["nome"] for x in p.get("documentos", [])])
@@ -109,7 +109,7 @@ def test_e_proposta_pdf(h):
     assert r.status_code == 200
     t = pdf_text(r.content)
     print(t[:2500])
-    assert "10.499,47" in t
+    assert "15.500,47" in t
 
 
 def test_f_botanico_sem_campo(h):

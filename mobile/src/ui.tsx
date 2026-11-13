@@ -222,7 +222,7 @@ export const Toggle = ({ label, value, onChange, testID, disabled, hint }: { lab
     <View>
       <View style={s.toggle}>
         <Pressable style={[s.flex, s.row]} disabled={!hint} onPress={() => setTip((v) => !v)} onLongPress={() => setTip(true)} testID={testID && hint ? `${testID}-label` : undefined} accessibilityHint={hint}>
-          <Text style={[s.p, s.flexShrink]}>{label}</Text>{!!hint && <Info size={15} color={C.muted} />}
+          <Text style={[s.p, s.flexShrink, disabled && { color: C.muted }]}>{label}</Text>{!!hint && <Info size={15} color={C.muted} />}
         </Pressable>
         <Switch testID={testID} value={!!value} disabled={disabled} onValueChange={onChange} trackColor={{ true: C.brandPrimary, false: C.borderStrong }} thumbColor="#FFFFFF" />
       </View>

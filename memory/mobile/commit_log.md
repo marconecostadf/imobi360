@@ -484,3 +484,14 @@
 - **Note**: testing_agent not available to this agent; screenshot_tool used
 - **Files modified**: mobile/src/ui.tsx (plus web-builder edit kept: mobile/src/components/Params.tsx)
 - **Web files referenced**: frontend/src/pages/Orcamento.jsx; backend/calc.py
+
+
+
+## Iteration 36 — Quadro de parcelas sem o valor total do financiamento (mobile only)
+- **Commit**: 7507a80fb5144d6970d12e9e43423856d63a7668 (base HEAD; mobile change in working tree; web/backend NOT touched)
+- **Date**: 2026-11-13
+- **Change**: CalcResult.tsx plan card no longer shows "Total R$ …" (all loteamentos); title, "+ Plano Fácil", series, capitalização, projeção, composição kept
+- **Verified 390px admin**: Unique 01/14 (PF on) + Botânico 01/02 — Novo, saved detail, Editar, Emitir proposta: 0 plan rows with "Total"; comparison unchanged
+- **Cleanup**: test cliente + 2 orçamentos (counter → 196), 3 audit, 1 activity, 1 notification deleted; baselines (audit 1360, act 598, notif 194, users 13)
+- **Files modified**: mobile/src/components/CalcResult.tsx
+- **Web files referenced**: frontend/src/components/CalcResult.jsx (unchanged)

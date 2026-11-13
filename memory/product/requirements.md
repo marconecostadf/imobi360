@@ -1217,3 +1217,7 @@ FINALIZAÇÃO
 - Inclua o ajuste nos perfis de acesso (todos os perfis com acesso ao orçamento e à proposta) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
 Interpretação (decisão anterior do usuário: "o valor deve ser informado no campo ato urba que pode ser % ou valor, não é necessario criar outro campo"): NÃO recriar o campo separado. "Entrada pretendida" = valor digitado no campo Ato Urba (em R$ ou %, convertido para R$ sobre o valor do lote sem desconto). A chave (abaixo do Ato Urba) só habilita quando esse valor for > 10% (faixa máxima) do valor do lote sem desconto; dica com "Ato Urba" no lugar de "entrada pretendida" se fizer mais sentido na tela. Isso substitui o teste anterior "R$ 19.999,00 com a chave ligada" (agora fica desabilitado). Web e app mobile.
+
+## Ajuste: quadro de parcelas sem o total no app mobile
+Pedido do usuário (verbatim): "no quadro de parcelas não incluir o valor total do financiamento na versão mobile"
+- Só no app mobile: retirar do quadro de parcelas (lista de planos) o valor total do financiamento/plano. A web continua como está.

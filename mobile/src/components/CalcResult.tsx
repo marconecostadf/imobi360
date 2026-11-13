@@ -149,10 +149,8 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
         const sel = plano === p.id;
         return (
           <Pressable key={p.id} disabled={!onPlano} onPress={() => onPlano?.(p.id)} testID={`plano-row-${p.id}`} style={[st.plano, sel && st.planoSel]}>
-            <View style={st.between}>
-              <View style={st.line}>{sel ? <CheckCircle2 size={18} color={C.brandPrimary} /> : <Circle size={18} color={C.borderStrong} />}<View><Text style={st.planoNome} testID={`plano-${p.id}-titulo`}>{p.nome}</Text>{!!p.subtitulo && <Text style={[st.small, { color: C.brandPrimary, fontWeight: "700" }]} testID={`plano-${p.id}-subtitulo`}>{p.subtitulo}</Text>}</View></View>
-              <Text style={[st.small, { flexShrink: 0 }]}>Total {brl(p.total)}</Text>
-            </View>
+            {/* Mobile: sem o valor total do financiamento no quadro de parcelas (pedido do usuário). */}
+            <View style={st.line}>{sel ? <CheckCircle2 size={18} color={C.brandPrimary} /> : <Circle size={18} color={C.borderStrong} />}<View><Text style={st.planoNome} testID={`plano-${p.id}-titulo`}>{p.nome}</Text>{!!p.subtitulo && <Text style={[st.small, { color: C.brandPrimary, fontWeight: "700" }]} testID={`plano-${p.id}-subtitulo`}>{p.subtitulo}</Text>}</View></View>
             <Text style={st.series}>
               {p.series.map((x: any, i: number) => <Fragment key={i}>{i > 0 && " + "}<Text testID={`plano-${p.id}-serie-${i}`} style={st.bold}>{x.qtd} × {brl(x.valor)}</Text><Text style={st.small}> ({x.descricao}{x.inicio ? `, 1ª ${x.inicio}` : ""})</Text></Fragment>)}
             </Text>

@@ -409,8 +409,10 @@ def calc_unique(lot, regras, p):
     pf = bool(p.get("plano_facil")) and regras.get("plano_facil_ativo", True)
     pf_q, pf_v = int(regras.get("pf_qtd", 24)), float(regras.get("pf_valor", 1299))
     pf_tot = r2(pf_q * pf_v)
+    ipf = float(regras.get("taxa_plano_facil_pct", 0.65)) / 100
+    nf = int(regras.get("pf_parcelas_financiamento", 156))
     if pf:
-        mem.append(f"8. PLANO FÁCIL (somente no plano {pf_q} + {int(regras.get('pf_parcelas_financiamento', 156))}) = {pf_q} × {brl(pf_v)} = {brl(pf_tot)}")
+        mem.append(f"8. PLANO FÁCIL (em todos os planos; {pf_q} + {nf} a {pct(ipf * 100)} a.m., demais prazos à taxa da faixa) = {pf_q} × {brl(pf_v)} = {brl(pf_tot)}")
     def _num(x, f):
         try:
             return f(float(str(x).replace(",", ".")))
@@ -477,15 +479,13 @@ def calc_unique(lot, regras, p):
                 "total": r2(pm * n + (pf_tot if com_pf else 0) + ato + pe * n_e + dif_tot + tot_int_parc), "_pm": pm, "_n": k + n, "_k": k}
 
     planos = []
-    for n in sorted({int(x) for x in regras.get("prazos_exibir", [36, 48, 60, 120, 180])} | {prazo}):
-        i = _taxa_prazo(regras, n)
+    for n in sorted({int(x) for x in regras.get("prazos_exibir", [36, 48, 60, 120, 180])} | {prazo} | ({nf} if pf else set())):
+        i = ipf if pf and n == nf else _taxa_prazo(regras, n)
         if n <= prazo_max and i is not None:
-            planos.append(plano(str(n), f"{n}x ({pct(i * 100)} a.m.)", n, i, False))
-    if pf:
-        ipf = float(regras.get("taxa_plano_facil_pct", 0.65)) / 100
-        nf = int(regras.get("pf_parcelas_financiamento", 156))
-        planos.append(plano("plano_facil", f"Plano Fácil – {pf_q} + {nf} ({pct(ipf * 100)} a.m.)", nf, ipf, True))
-    sel = next((x for x in planos if x["id"] == (str(p.get("plano_id") or "") or ("plano_facil" if pf else str(prazo)))), None) or next((x for x in planos if x["id"] == str(prazo)), None)
+            planos.append(plano(str(n), f"{pf_q} × {brl(pf_v)} + {n}x ({pct(i * 100)} a.m.)" if pf else f"{n}x ({pct(i * 100)} a.m.)", n, i, pf))
+    pid = str(p.get("plano_id") or "")
+    pid = str(nf) if pid == "plano_facil" else pid
+    sel = next((x for x in planos if x["id"] == (pid or str(prazo))), None) or next((x for x in planos if x["id"] == str(prazo)), None)
     if sel:
         mem.extend(sel["memoria"])
         mem.append("12. Ordem das parcelas: ato → parcelas da entrada → Plano Fácil → financiamento" + (" (com intermediárias)" if inters else ""))
@@ -533,7 +533,7 @@ def calc_unique(lot, regras, p):
                    desconto_negociado_pct=0.0, desconto_faixa_pct=(d / T * 100 if T else 0), desconto_max_pct=lim, urba_avista=avista,
                    entrada={"total": ato, "pct": u_pct + com_pct, "urba": urba, "urba_pct": u_pct, "comissao": com, "ato": ato, "diferenca_urba": dif_tot,
                             "partes": partes, "itens_unique": itens},
-                   saldo=r2(saldo - pf_tot) if sel and sel["id"] == "plano_facil" else saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras),
+                   saldo=r2(saldo - pf_tot) if pf else saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras),
                    cri=lot.get("cri") or regras.get("cri_operacoes"))
 
 

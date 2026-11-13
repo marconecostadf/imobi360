@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useClientes, useLoad, useTick } from "@/src/hooks";
@@ -18,7 +19,7 @@ function ResCard({ r, onAct, onVender, canX }: { r: any; onAct: (kind: string) =
   useTick();
   const tone = r.status === "ativa" || r.status === "pendente" ? STATUS_COLORS.reservado : r.status === "vendida" ? STATUS_COLORS.vendido : null;
   return (
-    <View style={[st.card, tone && { backgroundColor: tone.bg, borderColor: tone.border }]} testID={`reserva-card-${r.quadra}-${r.quadra}-${r.lote}`}>
+    <View style={[st.card, tone && { backgroundColor: tone.bg, borderColor: tone.border }]} testID={`reserva-card-${r.quadra}-${r.lote}`}>
       <View style={st.top}>
         <View style={s.flex}><Text style={st.lot}>{r.loteamento_nome}</Text><Text style={st.title}>{r.organizacao} {r.quadra} · Lote {r.lote}</Text></View>
         <Text style={st.tag}>{r.tipo === "renovacao" ? "renovação" : r.tipo} · {r.status}</Text>
@@ -42,6 +43,36 @@ function ResCard({ r, onAct, onVender, canX }: { r: any; onAct: (kind: string) =
   );
 }
 
+// Vermelho quando falta menos que o aviso configurado (padrão 30 min com cliente / 10 min sem cliente).
+const urg = (r: any) => new Date(r.expires_at).getTime() - Date.now() <= (r.aviso_min || (r.cliente_id ? 30 : 10)) * 6e4;
+const lotHref = (r: any) => `/espelho?l=${r.loteamento_id}&lote=${r.lote_id}&t=${Date.now()}`;
+
+function PainelGestor({ items }: { items: any[] }) {
+  useTick();
+  const router = useRouter();
+  const ativas = items.filter((r) => r.status === "ativa" && r.tipo !== "contrato" && r.expires_at).sort((a, b) => a.expires_at.localeCompare(b.expires_at));
+  const grupos = Object.entries(ativas.reduce((g: any, r) => ({ ...g, [r.corretor_name]: [...(g[r.corretor_name] || []), r] }), {})) as [string, any[]][];
+  if (!grupos.length) return null;
+  // Toque abre o lote no espelho (detalhe com a reserva).
+  const abrir = (r: any) => router.push(lotHref(r) as any);
+  return (
+    <View style={st.card} testID="painel-reservas-gestor">
+      <Text style={st.title}>Painel de Reservas – vencendo por corretor</Text>
+      {grupos.map(([nome, rs]) => (
+        <View key={nome} style={st.pGrupo} testID={`painel-corretor-${nome}`}>
+          <Text style={s.bold}>{nome} <Text style={s.muted}>({rs.length})</Text></Text>
+          {rs.map((r) => (
+            <Pressable key={r.id} onPress={() => abrir(r)} style={({ pressed }) => [st.pRow, urg(r) && st.pUrg, pressed && { opacity: 0.7 }]} testID={`painel-reserva-${r.quadra}-${r.lote}`}>
+              <Text style={[st.pTxt, urg(r) && st.pUrgTxt]} numberOfLines={2}>{r.loteamento_nome} · {r.quadra}/{r.lote} · {r.cliente_nome || "sem cliente"}</Text>
+              <Text style={[st.pTempo, urg(r) && st.pUrgTxt]} testID={`painel-tempo-${r.quadra}-${r.lote}`}>{tempoRestante(r.expires_at)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export default function Reservas() {
   const { user, can } = useAuth();
   const [stt, setSt] = useState("ativa,pendente");
@@ -61,6 +92,7 @@ export default function Reservas() {
     <Screen back title="Reservas" sub="Com ou sem cliente (com prazo), extras e renovações (aprovação do gerente) e por contrato." onRefresh={load} testID="reservas-page">
       <Chips>{ST.map(([k, l]) => <Chip key={k} label={l} active={stt === k} onPress={() => setSt(k)} testID={`reservas-filter-${l.toLowerCase()}`} />)}</Chips>
       <LimparFiltros testID="reservas-limpar-filtros" ativo={stt !== "ativa,pendente"} onPress={() => setSt("ativa,pendente")} />
+      {!!items && can("reserva.prorrogar") && stt.includes("ativa") && <PainelGestor items={items} />}
       {!items ? <Loading /> : items.length === 0 ? <Empty>Nenhuma reserva.</Empty> : items.map((r: any) => (
         <ResCard key={r.id} r={r} canX={canX} onAct={(kind) => { setVal(kind === "prorrogar" ? "24" : ""); setAct({ kind, r }); }}
           onVender={() => run(() => api.post(`/reservas/${r.id}/vender`), "Lote marcado como vendido")} />
@@ -76,6 +108,12 @@ export default function Reservas() {
 }
 
 const st = StyleSheet.create({
+  pGrupo: { marginTop: 10, gap: 4 },
+  pRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 44, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: C.surface },
+  pUrg: { backgroundColor: "#FEE2E2" },
+  pUrgTxt: { color: "#991B1B" },
+  pTxt: { flex: 1, fontFamily: F.body, fontSize: 13, color: C.onSurface },
+  pTempo: { fontFamily: F.bodyBold, fontSize: 13, color: C.onSurface },
   card: { backgroundColor: C.surfaceSecondary, borderRadius: 18, borderWidth: 1, borderColor: C.border, padding: 14, gap: 4 },
   top: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   lot: { fontFamily: F.bodyBold, fontSize: 11, color: C.muted, textTransform: "uppercase" },

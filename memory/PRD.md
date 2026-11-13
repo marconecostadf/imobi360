@@ -205,3 +205,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Prazos gravados na reserva (mudança de config não afeta reservas em andamento).
 - Renovação do mesmo lote pelo mesmo corretor: tipo "renovacao" pendente com justificativa → gerente aprova/recusa.
 - Histórico no lote (lots.historico) e na reserva. Web + mobile.
+
+## 2026-09 – Plano Fácil parametrizado em qualquer prazo (Unique) + Painel de Reservas
+- pf_qtd/pf_valor em Configurações (ADMIN), histórico em regras_historico; orçamentos guardam snapshot.
+- Plano Fácil ligado → todos os planos "24 × R$ 1.299,00 + Nx"; taxa = faixa de prazo (0%/0,5%/0,6%), exceto plano 24 + 156 com "Taxa do Plano Fácil" 0,65% (tabela Urba).
+- Painel de Reservas (gerente) em /reservas, web + mobile: ativas por corretor, ordenadas por vencimento, com tempo restante.

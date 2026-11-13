@@ -9,6 +9,31 @@ import { ResBadge, VincularClienteDialog, podeVincular } from "@/pages/Espelho";
 
 const ST = [["ativa,pendente", "Ativas"], ["pendente", "Pendentes"], ["vendida", "Vendidas"], ["expirada,cancelada,recusada", "Encerradas"]];
 
+function PainelGestor({ items }) {
+  const ativas = items.filter((r) => r.status === "ativa" && r.tipo !== "contrato" && r.expires_at).sort((a, b) => a.expires_at.localeCompare(b.expires_at));
+  const grupos = Object.entries(ativas.reduce((g, r) => ({ ...g, [r.corretor_name]: [...(g[r.corretor_name] || []), r] }), {}));
+  if (!grupos.length) return null;
+  const urg = (r) => new Date(r.expires_at) - new Date() <= (r.aviso_min || (r.cliente_id ? 30 : 10)) * 6e4;
+  return (
+    <Card className="rise mb-5 border" data-testid="painel-reservas-gestor">
+      <h2 className="mb-3 font-display text-base font-bold">Painel de Reservas – vencendo por corretor</h2>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {grupos.map(([nome, rs]) => (
+          <div key={nome} className="rounded-lg border p-3" data-testid={`painel-corretor-${nome}`}>
+            <p className="mb-2 text-sm font-bold">{nome} <span className="font-normal text-muted-foreground">({rs.length})</span></p>
+            {rs.map((r) => (
+              <div key={r.id} className={`flex justify-between gap-2 rounded px-2 py-1 text-xs ${urg(r) ? "bg-red-100 text-red-800" : ""}`} data-testid={`painel-reserva-${r.quadra}-${r.lote}`}>
+                <span>{r.loteamento_nome} · {r.quadra}/{r.lote} · {r.cliente_nome || "sem cliente"}</span>
+                <b className="tabular whitespace-nowrap">{tempoRestante(r.expires_at)}</b>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 export default function Reservas() {
   const { user, can } = useAuth();
   const [st, setSt] = useState("ativa,pendente");
@@ -32,11 +57,12 @@ export default function Reservas() {
       <div className="mb-4 flex flex-wrap gap-2">
         {ST.map(([k, l]) => <button key={k} onClick={() => setSt(k)} data-testid={`reservas-filter-${l.toLowerCase()}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${st === k ? "bg-primary text-white" : "bg-card"}`}>{l}</button>)}
       </div>
+      {can("reserva.prorrogar") && st.includes("ativa") && <PainelGestor items={items} />}
       {items.length === 0 ? <Empty>Nenhuma reserva.</Empty> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {items.map((r) => {
             return (
-              <Card key={r.id} className={`rise ${r.status === "ativa" || r.status === "pendente" ? "st-reservado" : r.status === "vendida" ? "st-vendido" : ""} border`} data-testid={`reserva-card-${r.quadra}-${r.quadra}-${r.lote}`}>
+              <Card key={r.id} className={`rise ${r.status === "ativa" || r.status === "pendente" ? "st-reservado" : r.status === "vendida" ? "st-vendido" : ""} border`} data-testid={`reserva-card-${r.quadra}-${r.lote}`}>
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="text-xs font-semibold uppercase opacity-70">{r.loteamento_nome}</p>

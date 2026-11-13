@@ -393,3 +393,18 @@
 - **Files modified**: mobile/src/hooks.ts, mobile/src/components/{Lots,RuleEditor}.tsx, mobile/app/reservas.tsx, mobile/app/(tabs)/index.tsx
 - **Web files referenced**: frontend/src/pages/{Espelho,Reservas,Dashboard}.jsx, components/{RuleEditor,CalcResult}.jsx, lib/api.js (tempoRestante, useTick); backend routes_comercial.py, routes_loteamentos.py, seed.py, calc.py
 
+
+
+## Iteration 29 — Painel de Reservas + Plano Fácil parametrizado (Unique)
+- **Commit**: 1da9b05f051dd4702af14e1a5a60382a26096be2 (base HEAD; mobile changes in working tree incl. web-builder pre-edits; backend NOT touched)
+- **Date**: 2026-11-13
+- **Web-builder pre-edits reviewed**: reservas.tsx PainelGestor + testID `reserva-card-{q}-{l}`; RuleEditor label "Taxa do Plano Fácil (%) — só no plano 24 + 156 (demais prazos: taxa da faixa)"; orcamento/novo.tsx `want = String(prazo)` (no separate "plano_facil" plan id)
+- **Changes (this round)**:
+  - reservas.tsx PainelGestor: rows are Pressable (44px) → `/espelho?l={loteamento_id}&lote={lote_id}&t=` opens lot detail; red (#FEE2E2/#991B1B) when remaining ≤ aviso_min (fallback 30/10); `urg`/`lotHref` module-level; live via useTick; count muted; testIDs painel-reservas-gestor, painel-corretor-{nome}, painel-reserva-{q}-{l}, painel-tempo-{q}-{l}
+  - (tabs)/espelho.tsx: new `?lote=` param → opens the lot sheet once lots load (ref + effect)
+  - Plano Fácil text already comes from server `planos[].series` ("{qtd} × {valor} + {prazo} × {parcela}") and Params hint from `regras.pf_qtd/pf_valor` → no hardcoded values in mobile
+- **Verified 390px admin**: lote 01/14 Ato 3% sem À VISTA, PF on: 36 → 24 × R$ 1.299,00 + 36 × R$ 4.244,86; 48 → + 48 × R$ 4.045,22; 60 → + 60 × R$ 3.509,75; 120 → + 120 × R$ 2.066,47; 156 → + 156 × R$ 1.824,41; 180 → + 180 × R$ 1.605,39; PF stays on after recalcs; off → 36 × R$ 5.110,86 … 180 × R$ 1.674,40 (no 156). Regras: pf_qtd 24, pf_valor 1299, taxa 0,65, pf_parcelas_financiamento 156; pf_valor 1399 → orçamento shows 24 × R$ 1.399,00 (36 → R$ 4.178,19); restored 1299; history cards shown. Painel: IRENE (5 min, red) first, Administrador LUH 01/14 30 min, 01/17 2h; ticks 5→4 / 30→29 after 62 s; tap → espelho with Lote 17 sheet. Saved orçamento (01/17, PF, 156) detail and Emitir proposta: 24 × R$ 1.299,00 + 156 × R$ 2.922,78 (= tabela impressa)
+  - Cleanup: 3 reservas, test cliente, orçamento #158 (counter → 157), pf_valor history (2), audit 7 / activities 5 / notifications 6 since 14:45 deleted; lots 01/14, 01/17, 01/18 Disponível; PF 24 / 1299 / 0,65; users 12
+- **Files modified**: mobile/app/reservas.tsx, mobile/app/(tabs)/espelho.tsx (+ web-builder edits in orcamento/novo.tsx, RuleEditor.tsx)
+- **Web files referenced**: frontend/src/pages/{Reservas,Orcamento}.jsx, components/{RuleEditor,CalcResult}.jsx; backend calc.py, routes_loteamentos.py, routes_comercial.py (_aviso_min)
+

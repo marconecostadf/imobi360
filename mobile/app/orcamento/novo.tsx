@@ -51,7 +51,7 @@ export default function NovoOrcamento() {
     api.get(`/orcamentos/${sp.de}`).then((o: any) => {
       setEditNum(o.numero);
       setLid(o.loteamento_id); setLoteId(o.lote_id); setCli(o.cliente_id || "");
-      setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: c.params.plano_facil ? "plano_facil" : String(c.params.prazo), prefill: true, res: null })));
+      setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), prefill: true, res: null })));
     }).catch((e) => toast.error(errMsg(e)));
   }, [sp.de]);
   // Regras sempre recarregadas do servidor ao trocar de produto/subdivisão (sem cache do anterior).
@@ -122,7 +122,7 @@ export default function NovoOrcamento() {
       if (pre) return { ...c, prefill: true, params: { ...c.params, entrada_tipo: "pct", entrada_valor: String(res[i].entrada_pct_tabela) } };
       const pl = res[i]?.planos || [];
       // Unique: troca de prazo ou do Plano Fácil seleciona o plano correspondente; senão mantém o plano escolhido pelo corretor.
-      const want = uniq ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
+      const want = uniq ? String(c.params.prazo) : null;
       const mudou = !!want && want !== c.want;
       const keep = pl.some((x: any) => x.id === c.plano_id) && (uniq ? !mudou : true) ? c.plano_id : null;
       return { ...c, prefill: true, res: res[i], want, plano_id: keep || pl.find((x: any) => x.id === want)?.id || (uniq ? pl.find((x: any) => x.id === String(c.params.prazo))?.id : c.plano_id) || pl[0]?.id };

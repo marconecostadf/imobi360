@@ -1083,3 +1083,43 @@ FINALIZAÇÃO
 - Regras adicionais do usuário (verbatim): "se houver mudança dos parametros dos prazos, isso não impacta nas reservas que já estão rodando, a reserva de um mesmo lote para o mesmo corretor só pode ser renovada com a justificativa ao gerente que pode aprovar ou não"
   - Ou seja: reservas em andamento mantêm o prazo com que foram criadas (ou vinculadas); a nova configuração vale só para reservas novas.
   - Quando a reserva vence (ou termina), o MESMO corretor só pode reservar de novo o MESMO lote enviando uma justificativa ao gerente, que aprova ou recusa. Registrar no histórico.
+
+## Nova rodada: Painel de Reservas e Plano Fácil parametrizado em qualquer prazo (Unique)
+Pedido do usuário: "Painel de Reservas: Mostre ao gerente as reservas que estão vencendo, por corretor, com o tempo restante"
+
+Pedido do usuário (verbatim):
+Faça o seguinte ajuste na tela NOVO ORÇAMENTO do UNIQUE (URBA). Não alterar os demais loteamentos.
+1. PLANO FÁCIL PARAMETRIZADO
+- Em Configurações do Unique, os dados do Plano Fácil devem ser PARÂMETROS editáveis pelo ADMINISTRADOR (já cadastrar com os valores atuais):
+  - Quantidade de parcelas do Plano Fácil: 24
+  - Valor da parcela do Plano Fácil: R$ 1.299,00
+  - Taxa do Plano Fácil: 0,65% a.m.
+- O sistema não pode ter esses valores fixos no código: todos os cálculos, textos da tela, quadro de planos, memória de cálculo, PDF, impressão e proposta devem ler os parâmetros (ex.: se o valor mudar para R$ 1.399,00, tudo passa a mostrar e calcular "24 × R$ 1.399,00").
+- Toda alteração dos parâmetros fica no histórico (valor anterior, valor novo, quem alterou e quando); orçamentos e propostas já emitidos mantêm os valores da época.
+2. PLANO FÁCIL EM QUALQUER PLANO/PRAZO
+- Esta regra SUBSTITUI a anterior ("Plano Fácil só no plano 24 + 156").
+- Com a chave "Plano Fácil" LIGADA, o Plano Fácil passa a valer para QUALQUER plano/prazo do Unique (36, 48, 60, 120, 156, 180 ou o prazo informado no campo "Prazo Máximo 180"), e TODOS os planos do quadro/lista devem aparecer calculados com o Plano Fácil.
+- Com a chave DESLIGADA, todos os planos aparecem sem Plano Fácil (como hoje).
+- Cálculo com Plano Fácil ligado, para cada plano:
+  1) Saldo a financiar = (regra do saldo já implementada) − total do Plano Fácil (quantidade de parcelas × valor da parcela, dos parâmetros).
+  2) Capitalização mensal do saldo durante o período da entrada (nº de parcelas da entrada parcelada + quantidade de parcelas do Plano Fácil), à taxa do Plano Fácil.
+  3) Financiamento: o PRAZO DO PLANO escolhido é o número de parcelas do financiamento após as parcelas do Plano Fácil (ex.: plano 36 → 24 × R$ 1.299,00 + 36 parcelas do financiamento).
+  4) Taxa do financiamento com Plano Fácil ligado: a taxa do Plano Fácil (parâmetro, atual 0,65% a.m.) em qualquer prazo.
+- O quadro de planos mostra, para cada plano: "{qtd} × {valor do Plano Fácil} + {prazo} × {valor da parcela}".
+- A chave continua mantendo o estado ao recalcular (regra já implementada).
+Testes (lote R$ 199.990,00; sem desconto; Ato Urba 3% à vista; sem entrada parcelada; Plano Fácil ligado; parâmetros atuais):
+- Plano 156 → 24 × R$ 1.299,00 + 156 × R$ 1.824,41 (valor já validado).
+- Plano 36 → 24 × R$ 1.299,00 + 36 × R$ 5.577,83.
+- Plano 48 → 24 × R$ 1.299,00 + 48 × R$ 4.341,55.
+- Desligar a chave → todos os planos voltam a ser calculados sem Plano Fácil, cada um com a taxa da sua faixa de prazo.
+- Alterar o valor da parcela do Plano Fácil em Configurações → novos orçamentos mostram e calculam com o novo valor.
+FINALIZAÇÃO
+- Inclua os ajustes e os parâmetros do Plano Fácil nos perfis de acesso (ADMINISTRADOR edita quantidade, valor e taxa do Plano Fácil; todos os perfis com acesso ao orçamento e à proposta usam a chave) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+- Regra permanente: fazer nas duas plataformas (web e app mobile). Se os valores de teste esperados não baterem com a regra descrita, reportar a diferença em vez de forçar.
+- CORREÇÃO do usuário (verbatim, substitui o item 2.4 acima): "a taxa do plano facil deve ser a mesma que aplicada pelo prazo de financiamento"
+  - Ou seja: com Plano Fácil ligado, a taxa do financiamento de cada plano é a da faixa de prazo já configurada (hoje 1–36: 0%; 37–48: 0,5%; 49–180: 0,6%), e não 0,65% fixo.
+  - Assumido até o usuário dizer o contrário: a capitalização do saldo durante o período da entrada + Plano Fácil usa essa mesma taxa da faixa do plano.
+  - Com isso, os valores esperados dos testes (156/36/48) podem mudar: reportar os novos valores calculados em vez de forçar os antigos.
+  - CONFIRMADO pelo usuário (resposta A): durante as parcelas do Plano Fácil (e da entrada parcelada), o saldo é capitalizado pela mesma taxa da faixa de prazo do plano.
+  - DECISÃO do usuário: "Manter 0,65% só no 24 + 156, igual à tabela da Urba". Ou seja: com Plano Fácil ligado, o plano 24 + 156 usa a "Taxa do Plano Fácil" (parâmetro, 0,65%) no financiamento e na capitalização, batendo com a tabela impressa (lote 01/14 → 156 × R$ 1.824,41). Todos os outros prazos com Plano Fácil usam a taxa da faixa de prazo. O campo "Taxa do Plano Fácil" volta a ser usado (só no 156).

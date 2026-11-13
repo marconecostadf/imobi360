@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Calculator, FileText, Lock, SlidersHorizontal } from "lucide-react-native";
@@ -31,7 +31,7 @@ function Tile({ l, org, onPress }: { l: any; org: string; onPress: () => void })
 }
 
 export default function Espelho() {
-  const p = useLocalSearchParams<{ l?: string; aviso?: string; para?: string; cli?: string; t?: string }>();
+  const p = useLocalSearchParams<{ l?: string; lote?: string; aviso?: string; para?: string; cli?: string; t?: string }>();
   const router = useRouter();
   const { user, can } = useAuth();
   const { options, leaves, loaded } = useLeaves();
@@ -52,6 +52,13 @@ export default function Espelho() {
   useEffect(() => { if (!lid && leaves.length) setLid((leaves.find((l) => l.tabela_vigente) || leaves[0]).id); }, [leaves]); // eslint-disable-line
   const load = async () => { if (lid) setLots(await api.get("/lots", { loteamento_id: lid }).catch(() => [])); };
   useEffect(() => { setLots(null); setF(EMPTY_F); load(); }, [lid]); // eslint-disable-line
+  // ?lote= (ex.: Painel de Reservas): abre o detalhe do lote assim que o espelho carregar.
+  const abrirLote = useRef<string | undefined>(undefined);
+  useEffect(() => { if (p.lote) abrirLote.current = p.lote; }, [p.lote, p.t]);
+  useEffect(() => {
+    const alvo = abrirLote.current && lots?.find((x) => x.id === abrirLote.current);
+    if (alvo) { abrirLote.current = undefined; setSel(alvo); }
+  }, [lots, p.t]);
   const all = useMemo(() => [...(lots || [])].sort(lotCmp), [lots]);
   const quadras = [...new Set(all.map((l) => l.quadra))];
   const filtered = all.filter((l) => (!f.quadra || l.quadra === f.quadra) && (!f.status || l.status === f.status) && (!f.min || l.valor_final >= +f.min) && (!f.max || l.valor_final <= +f.max) && (!f.amin || l.area >= +f.amin) && (!f.amax || l.area <= +f.amax));

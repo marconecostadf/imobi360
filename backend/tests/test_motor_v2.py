@@ -51,7 +51,7 @@ def test_e6_unique():
     for v, p, (ato, pe, saldo, cap, parc) in casos:
         r = calcular("unique", {"valor_final": v}, ru, {**p, "data_base": "2026-11-10"})
         assert not r["erros"], r["erros"]
-        sel = next(x for x in r["planos"] if x["id"] == ("plano_facil" if p.get("plano_facil") else "180"))
+        sel = next(x for x in r["planos"] if x["id"] == ("156" if p.get("plano_facil") else "180"))
         ent = [x["parcelas"][0]["valor"] for x in r["entrada"]["partes"] if x["nome"].startswith("Parcelas")]
         assert r["entrada"]["ato"] == ato and (ent[0] if ent else None) == pe and r["saldo"] == saldo
         assert sel["capitalizacao"]["saldo_capitalizado"] == cap and sel["series"][-1] == {**sel["series"][-1], "valor": parc}

@@ -159,7 +159,7 @@ export default function Orcamento() {
     de && api.get(`/orcamentos/${de}`).then(({ data: o }) => {
       setEditNum(o.numero);
       setLid(o.loteamento_id); setLoteId(o.lote_id); setCli(o.cliente_id || "");
-      setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: c.params.plano_facil ? "plano_facil" : String(c.params.prazo), res: null })));
+      setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), res: null })));
     }).catch((e) => toast.error(errMsg(e)));
   }, []); // eslint-disable-line
   const trocarLote = (v) => {
@@ -203,7 +203,7 @@ export default function Orcamento() {
         const pre = !editId && !sol && !c.prefill && (c.params.entrada_valor === "" || c.params.entrada_valor == null) && out[i].entrada_pct_tabela != null;
         if (pre) return { ...c, prefill: true, params: { ...c.params, entrada_tipo: "pct", entrada_valor: String(out[i].entrada_pct_tabela) } };
         const pl = out[i]?.planos || [];
-        const want = lot?.motor === "unique" ? (c.params.plano_facil ? "plano_facil" : String(c.params.prazo)) : null;
+        const want = lot?.motor === "unique" ? String(c.params.prazo) : null;
         const mudou = want && want !== c.want;
         const keep = pl.some((x) => x.id === c.plano_id) && !mudou ? c.plano_id : null;
         return { ...c, prefill: true, res: out[i], want, plano_id: keep || pl.find((x) => x.id === want)?.id || pl.find((x) => x.id === String(c.params.prazo))?.id || pl[0]?.id };

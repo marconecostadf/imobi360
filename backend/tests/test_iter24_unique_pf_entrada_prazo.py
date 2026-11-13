@@ -104,34 +104,44 @@ def test_ato3_same_parcel_count(adm, n):
 
 def test_ato2_with_pf_capitalizacao(adm):
     d = calc(adm, LOT_199, {"entrada_tipo": "pct", "entrada_valor": 2, "entrada_parcelas": 3, "prazo": 180, "plano_facil": True})
-    assert plan(d, "plano_facil")["capitalizacao"]["meses"] == 27
-    assert plan(d, "180")["capitalizacao"]["meses"] == 3
+    assert plan(d, "156")["capitalizacao"]["meses"] == 27
+    assert plan(d, "180")["capitalizacao"]["meses"] == 27
+    off = calc(adm, LOT_199, {"entrada_tipo": "pct", "entrada_valor": 2, "entrada_parcelas": 3, "prazo": 180})
+    assert plan(off, "180")["capitalizacao"]["meses"] == 3
 
 
-# Item 1: Plano Fácil affects only 24+156
 def _pm(p):
     return next(s for s in p["series"] if s["descricao"].startswith("Mensais"))
 
 
-def test_pf_only_in_24_156(adm):
+# Plano Fácil em qualquer plano/prazo (substitui "só no 24 + 156")
+def test_pf_em_todos_os_planos(adm):
     off = calc(adm, LOT_299, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 180})
     on = calc(adm, LOT_299, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 180, "plano_facil": True})
     assert abs(_pm(plan(off, "180"))["valor"] - 2511.65) < 0.005
-    assert abs(_pm(plan(on, "180"))["valor"] - 2511.65) < 0.005
-    assert plan(off, "plano_facil") is None
-    pf = plan(on, "plano_facil")
-    assert pf and pf["nome"].startswith("Plano Fácil – 24 + 156")
-    assert abs(pf["taxa_mensal"] - 0.65) < 1e-9
-    assert [s["qtd"] for s in pf["series"]][:2] == [24, 156]
-    for pid in ("36", "48", "60", "120", "180"):
-        assert plan(on, pid)["series"] == plan(off, pid)["series"], pid
-        assert plan(on, pid)["total"] == plan(off, pid)["total"]
-    assert {p["id"] for p in on["planos"]} - {p["id"] for p in off["planos"]} == {"plano_facil"}
+    assert plan(off, "plano_facil") is None and plan(on, "plano_facil") is None
+    assert {p["id"] for p in on["planos"]} == {"36", "48", "60", "120", "156", "180"}
+    taxa = {"36": 0.0, "48": 0.5, "60": 0.6, "120": 0.6, "156": 0.65, "180": 0.6}
+    for p in on["planos"]:
+        assert abs(p["taxa_mensal"] - taxa[p["id"]]) < 1e-9
+        assert p["series"][0]["descricao"] == "Plano Fácil" and p["series"][0]["qtd"] == 24 and p["series"][0]["valor"] == 1299
+        assert p["series"][1]["qtd"] == int(p["id"]) and p["capitalizacao"]["meses"] == 24
+        assert p["nome"].startswith(f"24 × R$ 1.299,00 + {p['id']}x")
+    for p in off["planos"]:
+        assert all(s["descricao"] != "Plano Fácil" for s in p["series"])
 
 
-def test_pf_on_plano_id_180_selected(adm):
+def test_pf_on_saldo_desconta_pf(adm):
     d = calc(adm, LOT_299, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 180, "plano_facil": True, "plano_id": "180"})
-    assert abs(d["saldo"] - calc(adm, LOT_299, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 180})["saldo"]) < 0.005
+    off = calc(adm, LOT_299, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 180})
+    assert abs(d["saldo"] - (off["saldo"] - 24 * 1299)) < 0.005
+
+
+@pytest.mark.parametrize("n,valor", [(156, 1824.41), (36, 4244.86), (48, 4045.22)])
+def test_pf_casos_do_pedido(adm, n, valor):
+    d = calc(adm, LOT_199, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 180, "plano_facil": True, "urba_avista": False})
+    p = plan(d, str(n))
+    assert [(s["qtd"], s["valor"]) for s in p["series"]] == [(24, 1299.0), (n, valor)]
 
 
 # Item 3: single prazo field

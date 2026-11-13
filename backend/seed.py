@@ -97,6 +97,14 @@ async def seed():
     await db.push_subs.create_index("endpoint", unique=True)
     await migrar_regras_v2()
     await migrar_prazos_reserva()
+    await migrar_pf_taxa_modo()
+
+
+async def migrar_pf_taxa_modo():
+    async for l in db.loteamentos.find({"motor": "unique", "regras.pf_taxa_modo": {"$exists": False}}, {"_id": 0, "id": 1}):
+        await db.loteamentos.update_one({"id": l["id"]}, {"$set": {"regras.pf_taxa_modo": "todos"}})
+        await db.regras_historico.insert_one({"id": new_id(), "loteamento_id": l["id"], "campo": "pf_taxa_modo", "de": "faixa (0,65% só no 24 + 156)", "para": "todos",
+                                              "usuario_id": None, "usuario": "Sistema (taxa do Plano Fácil igual ao simulador da Urba)", "em": iso()})
 
 
 async def migrar_prazos_reserva():

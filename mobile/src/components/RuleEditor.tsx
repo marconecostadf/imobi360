@@ -18,7 +18,7 @@ const LABELS: Record<string, string> = {
   indice: "Índice de correção", periodicidade_correcao: "Periodicidade da correção", projecao_indice_pct: "Projeção do índice (% a.a.)", gestora_nome: "Empresa de gestão", desconto_prevenda_pct: "Desconto de pré-venda (%)",
   desconto_campanha_pct: "Desconto de campanha (%)", entrada_pct: "Entrada (%)", div_ideal_pct: "Parte da gestora na intermediação (%)", luh_corretor_pct: "Corretor na parte da LUH (%)",
   planos_sem_juros: "Planos sem juros (parcelas)", planos_price: "Planos Price (parcelas)", baloes_qtd: "Qtd. balões anuais", baloes_mensais_qtd: "Qtd. mensais (plano balões)", baloes_pct_saldo: "Saldo pago em balões (%)",
-  ato_min_pct: "Ato mínimo Urba (%)", comissao_pct: "Comissão imobiliária (%)", faixas_desconto: "Desconto Urba por faixa de Ato Urba mínimo (%) — À VISTA", taxas_prazo: "Taxas por prazo", taxa_plano_facil_pct: "Taxa do Plano Fácil (%) — só no plano 24 + 156 (demais prazos: taxa da faixa)",
+  ato_min_pct: "Ato mínimo Urba (%)", comissao_pct: "Comissão imobiliária (%)", faixas_desconto: "Desconto Urba por faixa de Ato Urba mínimo (%) — À VISTA", taxas_prazo: "Taxas por prazo", taxa_plano_facil_pct: "Taxa do Plano Fácil (% a.m.)", pf_taxa_modo: "Taxa do Plano Fácil aplicada em",
   plano_facil_ativo: "Plano Fácil ativo", pf_qtd: "Plano Fácil — qtd. parcelas", pf_valor: "Plano Fácil — valor (R$)", prazo_max: "Prazo máximo (meses)", prazos_exibir: "Prazos exibidos",
   acrescimo_entrada_parcelada_pct: "Acréscimo entrada parcelada (% tabela)", max_faixas_entrada: "Máx. faixas de parcelas de entrada", inter_taxa_pct: "Taxa intermediárias (% a.m.)",
   modelos: "Modelos de casa", dias_vencimento: "Dias de vencimento permitidos (vazio = livre, 01 a 31)", condicoes: "Condições (sinal, entrada e entrada mínima em %)", lote_base_m2: "Lote base (m²)", valor_m2_adicional: "Valor por m² adicional (R$)", gestao_pct: "Gestão de vendas (% do sinal)",
@@ -98,6 +98,8 @@ export function RuleEditor({ regras, onChange, edit }: { regras: any; onChange: 
         const label = LABELS[k] || k;
         if (k === "anual_base") return edit ? <Select key={k} label={label} value={v} onChange={(x) => set(k, x)} allowEmpty={false} options={BASES} testID="rule-anual_base" />
           : <Input key={k} label={label} editable={false} value={BASES.find((o) => o.value === v)?.label || v} testID="rule-anual_base" />;
+        if (k === "pf_taxa_modo") return <Select key={k} label={label} value={v} allowEmpty={false} testID="rule-pf_taxa_modo" onChange={(x) => set(k, x)}
+          options={[{ value: "todos", label: "Todos os prazos (igual ao simulador da Urba)" }, { value: "faixa", label: "Só no 24 + 156; demais à taxa da faixa" }]} />;
         if (k.endsWith("_cliente_min")) return <MinutosInput key={k} label={label} edit={edit} v={Number(v) || 0} k={k} onChange={(x: number) => set(k, x)} />;
         if (typeof v === "boolean") return <Toggle key={k} label={label} value={v} disabled={!edit} onChange={(x) => set(k, x)} testID={`rule-${k}`} />;
         if (Array.isArray(v) && typeof v[0] === "object") return <View key={k}><Label>{label}</Label><ObjList value={v} onChange={(x: any) => set(k, x)} k={k} edit={edit} /></View>;

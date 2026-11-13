@@ -1131,3 +1131,11 @@ Pedidos do usuário (verbatim):
 - "Filtros nas Listas: Adicione filtros de situação e período, com "Limpar filtros", em Orçamentos, Propostas e Reservas"
 - Contexto: hoje a renovação aprovada começa com o prazo cheio; o aviso no celular é push (no iPhone pelo app depende do Expo Project ID, ainda não fornecido); o botão "Limpar filtros" já existe nas outras listas.
 - Regra permanente: fazer nas duas plataformas (web e app mobile). Apagar os dados de teste ao final, mantendo o ADMINISTRADOR, os 11 corretores reais e os dados reais.
+
+## Correção: taxa do Plano Fácil igual ao simulador da Urba (Unique)
+Referência: print do simulador da Urba enviado pelo usuário (lote R$ 199.990,00; valor proposta R$ 179.991,00 = desconto 10%; entrada 10% = R$ 19.999,00; Valor do sinal (Ato) R$ 21.039; comissão 5% = R$ 8.999,55; Plano Fácil 24 × R$ 1.299,00; Valor financiamento R$ 118.776,45; 36 parcelas; taxa 0,65%; fórmula =SE(H31="Plano Fácil";0,65%;…); resultado: parcelas 26 em diante = R$ 4.335,41).
+DECISÃO do usuário: "Igual ao simulador da Urba: 0,65% em todos os prazos" + "mas essa informação deve ser parametrizavel".
+- Com Plano Fácil ligado, TODOS os prazos usam a "Taxa do Plano Fácil" (parâmetro, hoje 0,65%) na capitalização do saldo durante a entrada + Plano Fácil e nas parcelas do financiamento. Substitui a regra anterior (taxa da faixa; 0,65% só no 156).
+- Tudo parametrizável pelo ADMINISTRADOR em Configurações do Unique (taxa do Plano Fácil e a forma de aplicar), com histórico; nada fixo no código.
+- Teste obrigatório: reproduzir o simulador com Ato R$ 21.039,00 → saldo R$ 118.776,45 → 24 × R$ 1.299,00 + 36 × R$ 4.335,41. O 24 + 156 do lote 01/14 deve continuar batendo com a tabela impressa (156 × R$ 1.824,41).
+- Fazer nas duas plataformas; apagar dados de teste.

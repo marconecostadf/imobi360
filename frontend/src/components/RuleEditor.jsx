@@ -22,7 +22,7 @@ const LABELS = {
   entrada_pct: "Entrada (%)", div_ideal_pct: "Parte da gestora na intermediação (%)", luh_corretor_pct: "Corretor na parte da LUH (%) — restante gerente",
   planos_sem_juros: "Planos sem juros (parcelas)", planos_price: "Planos Price (parcelas)", baloes_qtd: "Qtd. balões anuais", baloes_mensais_qtd: "Qtd. mensais (plano balões)",
   baloes_pct_saldo: "Parcela do saldo paga em balões (%)", ato_min_pct: "Ato mínimo Urba (%)", comissao_pct: "Comissão imobiliária (%)",
-  faixas_desconto: "Desconto Urba por faixa de Ato Urba mínimo (%) — À VISTA", taxas_prazo: "Taxas por prazo", taxa_plano_facil_pct: "Taxa do Plano Fácil (%) — só no plano 24 + 156 (demais prazos: taxa da faixa)", plano_facil_ativo: "Plano Fácil ativo",
+  faixas_desconto: "Desconto Urba por faixa de Ato Urba mínimo (%) — À VISTA", taxas_prazo: "Taxas por prazo", taxa_plano_facil_pct: "Taxa do Plano Fácil (% a.m.)", pf_taxa_modo: "Taxa do Plano Fácil aplicada em", plano_facil_ativo: "Plano Fácil ativo",
   pf_qtd: "Plano Fácil — qtd. parcelas", pf_valor: "Plano Fácil — valor (R$)", prazo_max: "Prazo máximo (meses)", prazos_exibir: "Prazos exibidos",
   acrescimo_entrada_parcelada_pct: "Acréscimo entrada parcelada (% tabela)", max_faixas_entrada: "Máx. faixas de parcelas de entrada", inter_taxa_pct: "Taxa intermediárias (% a.m.)",
   modelos: "Modelos de casa (valor p/ lote base, desconto promocional, entrada maior, parcelas de chaves)", dias_vencimento: "Dias de vencimento permitidos (vazio = livre, 01 a 31)", condicoes: "Condições (sinal, entrada e entrada mínima em %)",
@@ -86,6 +86,12 @@ export default function RuleEditor({ regras, onChange }) {
             <option value="valor_apurado">VALOR APURADO</option><option value="saldo_apos_entrada">SALDO APÓS A ENTRADA</option>
           </select>);
         else if (k.endsWith("_cliente_min")) input = <MinutosInput k={k} v={Number(v) || 0} onChange={(x) => set(k, x)} />;
+        else if (k === "pf_taxa_modo") input = (
+          <select className="h-9 w-full rounded-md border px-2 text-sm" value={v} onChange={(e) => set(k, e.target.value)} data-testid="rule-pf_taxa_modo">
+            <option value="todos">Todos os prazos (igual ao simulador da Urba)</option>
+            <option value="faixa">Só no 24 + 156; demais prazos à taxa da faixa</option>
+          </select>
+        );
         else if (typeof v === "boolean") input = <Switch checked={v} onCheckedChange={(x) => set(k, x)} data-testid={`rule-${k}`} />;
         else if (Array.isArray(v) && typeof v[0] === "object") input = <ObjList value={v} onChange={(x) => set(k, x)} k={k} />;
         else if (v && typeof v === "object" && !Array.isArray(v)) input = (

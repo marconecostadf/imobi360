@@ -121,7 +121,7 @@ def test_pf_em_todos_os_planos(adm):
     assert abs(_pm(plan(off, "180"))["valor"] - 2511.65) < 0.005
     assert plan(off, "plano_facil") is None and plan(on, "plano_facil") is None
     assert {p["id"] for p in on["planos"]} == {"36", "48", "60", "120", "156", "180"}
-    taxa = {"36": 0.0, "48": 0.5, "60": 0.6, "120": 0.6, "156": 0.65, "180": 0.6}
+    taxa = {k: 0.65 for k in ("36", "48", "60", "120", "156", "180")}
     for p in on["planos"]:
         assert abs(p["taxa_mensal"] - taxa[p["id"]]) < 1e-9
         assert p["series"][0]["descricao"] == "Plano Fácil" and p["series"][0]["qtd"] == 24 and p["series"][0]["valor"] == 1299
@@ -137,7 +137,7 @@ def test_pf_on_saldo_desconta_pf(adm):
     assert abs(d["saldo"] - (off["saldo"] - 24 * 1299)) < 0.005
 
 
-@pytest.mark.parametrize("n,valor", [(156, 1824.41), (36, 4244.86), (48, 4045.22)])
+@pytest.mark.parametrize("n,valor", [(156, 1824.41), (36, 5577.83), (48, 4341.55)])
 def test_pf_casos_do_pedido(adm, n, valor):
     d = calc(adm, LOT_199, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 180, "plano_facil": True, "urba_avista": False})
     p = plan(d, str(n))
@@ -176,3 +176,18 @@ def test_save_pf_on_plano_180(adm):
     assert o["cenarios"][0]["plano_id"] == "180"
     pdf = adm.get(f"{BASE_URL}/api/orcamentos/{oid}/pdf")
     assert pdf.status_code in (200, 404), pdf.status_code
+
+
+def test_pf_igual_simulador_urba(adm):
+    d = calc(adm, LOT_199, {"entrada_tipo": "valor", "entrada_valor": 21039, "desconto_pct": 10, "urba_avista": True, "prazo": 180, "plano_facil": True})
+    assert abs(d["saldo"] - 118776.45) < 0.005
+    assert [(s["qtd"], s["valor"]) for s in plan(d, "36")["series"]] == [(24, 1299.0), (36, 4335.41)]
+
+
+def test_pf_taxa_modo_faixa_parametrizavel():
+    from calc import calcular
+    from test_motor_v2 import R
+    ru = {**R("unique"), "pf_taxa_modo": "faixa"}
+    r = calcular("unique", {"valor_final": 199990}, ru, {"entrada_valor": 3, "plano_facil": True, "prazo": 180})
+    tx = {p["id"]: p["taxa_mensal"] for p in r["planos"]}
+    assert tx["36"] == 0 and tx["48"] == 0.5 and tx["180"] == 0.6 and tx["156"] == 0.65

@@ -411,8 +411,10 @@ def calc_unique(lot, regras, p):
     pf_tot = r2(pf_q * pf_v)
     ipf = float(regras.get("taxa_plano_facil_pct", 0.65)) / 100
     nf = int(regras.get("pf_parcelas_financiamento", 156))
+    pf_todos = regras.get("pf_taxa_modo", "todos") != "faixa"
     if pf:
-        mem.append(f"8. PLANO FÁCIL (em todos os planos; {pf_q} + {nf} a {pct(ipf * 100)} a.m., demais prazos à taxa da faixa) = {pf_q} × {brl(pf_v)} = {brl(pf_tot)}")
+        regra_taxa = f"taxa do Plano Fácil {pct(ipf * 100)} a.m. em todos os prazos" if pf_todos else f"{pf_q} + {nf} a {pct(ipf * 100)} a.m., demais prazos à taxa da faixa"
+        mem.append(f"8. PLANO FÁCIL (em todos os planos; {regra_taxa}) = {pf_q} × {brl(pf_v)} = {brl(pf_tot)}")
     def _num(x, f):
         try:
             return f(float(str(x).replace(",", ".")))
@@ -480,7 +482,7 @@ def calc_unique(lot, regras, p):
 
     planos = []
     for n in sorted({int(x) for x in regras.get("prazos_exibir", [36, 48, 60, 120, 180])} | {prazo} | ({nf} if pf else set())):
-        i = ipf if pf and n == nf else _taxa_prazo(regras, n)
+        i = ipf if pf and (pf_todos or n == nf) else _taxa_prazo(regras, n)
         if n <= prazo_max and i is not None:
             planos.append(plano(str(n), f"{pf_q} × {brl(pf_v)} + {n}x ({pct(i * 100)} a.m.)" if pf else f"{n}x ({pct(i * 100)} a.m.)", n, i, pf))
     pid = str(p.get("plano_id") or "")
@@ -812,7 +814,7 @@ DEFAULT_RULES = {
         "dias_vencimento": [6, 9, 15, 25], "entrada_urba_pct": 3, "comissao_pct": 5, "comissao_base": "valor_com_desconto", "entrada_min_pct": 8, "ato_min_pct": 1,
         "faixas_desconto": [{"entrada": 3, "desconto": 3}, {"entrada": 4, "desconto": 4}, {"entrada": 5, "desconto": 5}, {"entrada": 10, "desconto": 10}],
         "acrescimo_entrada_parcelada_pct": 0.5, "taxas_prazo": [{"ate": 36, "taxa": 0}, {"ate": 48, "taxa": 0.5}, {"ate": 180, "taxa": 0.6}],
-        "plano_facil_ativo": True, "pf_qtd": 24, "pf_valor": 1299, "taxa_plano_facil_pct": 0.65, "pf_parcelas_financiamento": 156,
+        "plano_facil_ativo": True, "pf_qtd": 24, "pf_valor": 1299, "taxa_plano_facil_pct": 0.65, "pf_taxa_modo": "todos", "pf_parcelas_financiamento": 156,
         "capitalizacao": "mensal, juros compostos, à taxa do plano", "prazo_max": 180, "prazos_exibir": [36, 48, 60, 120, 180],
         "inter_periodicidades": ["anual", "semestral"], "inter_taxa_pct": 0.5, "inter_max_pct": 30, "inter_max_mult": 6,
         "inter_max_qtd_longo": 6, "inter_max_qtd_curto": 4, "inter_prazo_corte": 72, "idade_max": 80,

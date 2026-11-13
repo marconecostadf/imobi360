@@ -420,3 +420,15 @@
 - **Files modified**: mobile/src/components/FiltrosLista.tsx, mobile/app/reservas.tsx (+ web-builder edits in (tabs)/orcamentos.tsx, (tabs)/propostas.tsx)
 - **Web files referenced**: frontend/src/components/FiltrosLista.jsx, pages/{Orcamentos,Propostas,Reservas}.jsx; backend routes_comercial.py (decidir prazo_min, reserva.vencendo notify)
 
+
+
+## Iteration 31 — Verify "Correção: taxa do Plano Fácil igual ao simulador da Urba (Unique)"
+- **Commit**: 2a9bfcba35e1bea7cc73147a065edb209d6f9704 (base HEAD; web-builder mobile edit in working tree; backend NOT touched)
+- **Date**: 2026-11-13
+- **Reviewed (web builder)**: RuleEditor.tsx label "Taxa do Plano Fácil (% a.m.)" + new key `pf_taxa_modo` "Taxa do Plano Fácil aplicada em" rendered as Select (rule-pf_taxa_modo): "Todos os prazos (igual ao simulador da Urba)" / "Só no 24 + 156; demais à taxa da faixa". Plan lines come from server `series` (no PF values hardcoded in mobile). No mobile code change needed this round
+- **Verified 390px admin**: lote 01/14, Ato R$ 21.039,00 (Seg R$), À VISTA on, Desconto Urba R$ 19.999,00 (10%), PF on, saldo R$ 118.776,45 → 36 × 4.335,41; 48 × 3.374,50; 60 × 2.800,27; 120 × 1.668,90; 156 × 1.418,04; 180 × 1.310,08 (all after 24 × R$ 1.299,00). Ato 3% sem À VISTA, PF on → 156 × R$ 1.824,41. Regras: 0,65 + "Todos os prazos…" shown; saved "Só no 24 + 156" + 0,7 → reload shows both; restored "Todos os prazos" + 0,65
+- **Cleanup**: 4 regras_historico + 2 audit rows from the test deleted; regras todos/0,65/24/1299; no orçamentos/reservas/pessoas created; baselines (rh 233, audit 1275, act 542, notif 157, users 12)
+- **Note**: the testing_agent subagent is not available in this mobile agent's toolset; verification done with screenshot_tool
+- **Files modified**: none this round (web-builder edit kept: mobile/src/components/RuleEditor.tsx)
+- **Web files referenced**: frontend/src/components/RuleEditor.jsx; backend calc.py, seed.py
+

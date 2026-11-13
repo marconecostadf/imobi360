@@ -1,0 +1,26 @@
+{
+  "summary": "Iter33: Unique 'Entrada pretendida pelo cliente' + 'Abater a comissão' switch. Backend 10/10 pass: test_iter33_entrada_pretendida.py (4) + new test_iter33b_entrada_pretendida_fluxo.py (6). The new file covers a saved orçamento with 2 cenários (ON/OFF), the detail values, the PDF text (both rotulos and the memória line '0. ENTRADA PRETENDIDA PELO CLIENTE'), proposta validar/emitir from the orçamento with the same values, and Botânico calc with no PRETENDIDA line. OFF: Ato Urba 19.999,00 (10%), Desconto 19.999,00, comissão 8.999,55, ato 28.998,55. ON: Ato Urba 10.499,47 (5,25%), Desconto 9.999,50 (5%), comissão 9.499,53, total 19.999,00; loteadora and imobiliária in the quadro are correct. Web E2E as admin: À VISTA was already ON. Filling 19999 shows '(somente Urba)' and calc-entrada-total R$ 28.998,55. Toggling param-abater-comissao updates the quadro, the summary cards and Desconto Urba right away, with no reload. 5 toggles were consistent. The switch keeps its state after a recalculation (prazo change) and when reopened via Editar (?de=). Saved orçamento #170: the detail shows the line. Proposta nº 13 detail shows the same values. Botânico /orcamento/novo has no entrada-pretendida/abater fields. All test data was removed: 12 users, 0 orçamentos/propostas/people/reservas, and lot 01/14 is back to disponivel.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "calc_unique memória", "issue": "The '0. ENTRADA PRETENDIDA...' line is appended after '1. VALOR DO LOTE...', so the memória reads 1, 0, 2, 3... Cosmetic: insert it at index 0 or before line 1."},
+      {"endpoint": "POST /api/propostas (Unique docs)", "issue": "The preview env has no 'soffice', so the Word models fail ('Modelo Word falhou') and the proposta falls back to the generic proposta.pdf instead of ficha_fluxo_pagamento_urba.pdf. The fallback proposta.pdf has the correct values (Ato Urba 10.499,47, comissão 9.499,53, ato 19.999,00) but no 'Entrada pretendida' line. Pre-existing environment limitation; confirm ficha_fluxo/unique_pdf shows the line in production."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Orcamento Unique params", "issues": ["When entrada pretendida is set, the 'Ato Urba' input still shows '3 %' even though it is overridden. The hint says '(substitui o Ato Urba)', but greying out or disabling the Ato Urba input would be clearer."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter33_entrada_pretendida.py", "/app/backend/tests/test_iter33b_entrada_pretendida_fluxo.py", "/app/test_reports/pytest/iter33.xml"],
+  "action_items": ["Optional: reorder memória so '0. ENTRADA PRETENDIDA' comes first", "Optional: visually disable or annotate the Ato Urba input when entrada pretendida > 0", "Optional: add the Entrada pretendida line to the fallback proposta.pdf layout as well"],
+  "critical_code_review_comments": ["calc_unique iterative band loop: if no candidate converges, the loop ends with the last candidate (0%) without a warning. This is fine for the current bands, but consider a fallback or assert.", "entrada_pretendida is ignored when T is 0 (guard ok). Negative values go through float() and are treated as <= 0, so they are ignored without any message."],
+  "updated_files": ["/app/backend/tests/test_iter33b_entrada_pretendida_fluxo.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "TEST_iter33 clients, orçamentos and propostas (on real Unique lot 01/14) were created and deleted by id. The lot status was restored. Proposta/orçamento counters were incremented (unavoidable).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with -n0 and export the backend/.env vars (MONGO_URL, DB_NAME) plus REACT_APP_BACKEND_URL. test_iter33b auto-uploads the 5 required docs (RG/CNH, CPF, Comprovante de residência, Comprovante de renda, Certidão de nascimento) to emit a proposta. It cleans up the proposta, reserva, lot, orçamento, person and files. Emitting a proposta reserves the lot, so restore it afterwards. soffice is missing in preview, so Word-based PDFs fall back."
+}

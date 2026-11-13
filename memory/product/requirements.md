@@ -1139,3 +1139,29 @@ DECISÃO do usuário: "Igual ao simulador da Urba: 0,65% em todos os prazos" + "
 - Tudo parametrizável pelo ADMINISTRADOR em Configurações do Unique (taxa do Plano Fácil e a forma de aplicar), com histórico; nada fixo no código.
 - Teste obrigatório: reproduzir o simulador com Ato R$ 21.039,00 → saldo R$ 118.776,45 → 24 × R$ 1.299,00 + 36 × R$ 4.335,41. O 24 + 156 do lote 01/14 deve continuar batendo com a tabela impressa (156 × R$ 1.824,41).
 - Fazer nas duas plataformas; apagar dados de teste.
+
+## Nova rodada: Entrada pretendida pelo cliente – abater ou não a comissão (Unique)
+Pedido do usuário (verbatim):
+1. ENTRADA PRETENDIDA PELO CLIENTE – ABATER OU NÃO A COMISSÃO DA IMOBILIÁRIA
+- REGRA: a comissão da imobiliária NÃO faz parte do valor da Urba; é sempre uma cobrança SEPARADA (5% × valor com desconto), paga à imobiliária.
+- Incluir o campo "Entrada pretendida pelo cliente (R$)", para o corretor informar o valor que o cliente quer dar de entrada (ex.: R$ 19.999,00), maior que a entrada predefinida.
+- Ao lado do campo, incluir o botão liga/desliga "Abater a comissão da imobiliária deste valor", que define como o valor informado é lido:
+  DESLIGADO (PADRÃO) – o valor informado é SOMENTE da Urba:
+  - Ato Urba = entrada pretendida.
+  - Comissão da imobiliária cobrada SEPARADAMENTE, além do valor informado.
+  - Total que o cliente paga no ato = Ato Urba + comissão da imobiliária (pagamentos separados).
+  LIGADO – o valor informado é o TOTAL que o cliente tem para dar, e a comissão da imobiliária sai de dentro dele:
+  - Comissão da imobiliária = 5% × valor com desconto (continua cobrada separadamente, apenas sai deste total).
+  - Ato Urba = entrada pretendida − comissão da imobiliária.
+  - Como o desconto depende da faixa do Ato Urba e a comissão depende do desconto, calcular de forma iterativa: testar a faixa de desconto, calcular a comissão e o Ato Urba, e confirmar que o Ato Urba cai na mesma faixa; se não cair, repetir com a faixa correta.
+  - Total que o cliente paga no ato = valor informado (dividido em Ato Urba + comissão, pagos separadamente).
+- Em qualquer posição do botão, o quadro mostra a Urba e a imobiliária em linhas separadas, cada uma com seu valor e forma de pagamento.
+- Os campos Ato Urba (% e R$), Desconto Urba (faixas 3%, 4%, 5% e 10%, só com À VISTA ligado), comissão, entrada total, entrada da loteadora, entrada da imobiliária, saldo a financiar e planos são recalculados na hora ao mudar o valor ou a posição do botão, sem recarregar a tela (regra já implementada).
+- O botão mantém o estado ao recalcular e só muda pelo operador ou ao entrar novamente na tela (mesma regra dos botões À VISTA e Plano Fácil).
+- Mostrar no quadro "Entrada — composição e parcelas" a indicação "Entrada pretendida: R$ X (somente Urba)" ou "(comissão abatida deste valor)".
+- Levar a informação para a memória de cálculo, o PDF, a impressão e a proposta.
+Testes (lote R$ 199.990,00; À VISTA ligado; entrada pretendida R$ 19.999,00):
+- Botão DESLIGADO (padrão) → Ato Urba R$ 19.999,00 (10%) → Desconto Urba 10% (R$ 19.999,00); comissão da imobiliária R$ 8.999,55 cobrada à parte; total no ato R$ 28.998,55.
+- Botão LIGADO → Ato Urba R$ 10.499,47 (5,25%) → Desconto Urba 5% (R$ 9.999,50); comissão da imobiliária R$ 9.499,53; total no ato R$ 19.999,00.
+- Alternar o botão várias vezes → os valores mudam na hora, sem recarregar a tela.
+- Contexto: só Unique; demais loteamentos não mudam. Regra permanente: web e app mobile; incluir nos perfis de acesso (todos que acessam orçamento/proposta); apagar dados de teste ao final mantendo ADMINISTRADOR, 11 corretores reais e dados reais.

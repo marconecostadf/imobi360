@@ -364,6 +364,28 @@ def calc_unique(lot, regras, p):
     u_def = float(regras.get("entrada_urba_pct", 3))
     ev = p.get("entrada_valor")
     urba = r2(T * u_def / 100 if ev in (None, "") else (T * float(ev) / 100 if (p.get("entrada_tipo") or "pct") == "pct" else float(ev)))
+    try:
+        ep = r2(float(str(p.get("entrada_pretendida") or 0).replace(",", ".")))
+    except ValueError:
+        ep = 0.0
+    abater = p.get("abater_comissao") in (True, "true", 1, "1")
+    if ep > 0 and T:
+        if not abater:
+            urba = ep
+        else:
+            avq = p.get("urba_avista") in (True, "true", 1, "1")
+            cands = sorted({float(f["desconto"]) for f in regras.get("faixas_desconto", [])} | {0.0}, reverse=True) if avq else [0.0]
+            for lim_c in cands:
+                com_c = r2(r2(T - r2(T * lim_c / 100)) * com_pct / 100)
+                u_c = r2(ep - com_c)
+                up = u_c / T * 100
+                lim_real = _faixa_desconto(regras, up) if avq and up >= u_def - 1e-9 else 0.0
+                if abs(lim_real - lim_c) < 1e-9:
+                    break
+            urba = u_c
+        if urba <= 0:
+            err.append("Entrada pretendida menor ou igual à comissão da imobiliária: não sobra valor para o Ato Urba.")
+        mem.insert(0, f"0. ENTRADA PRETENDIDA PELO CLIENTE = {brl(ep)} " + ("(comissão abatida deste valor: Ato Urba = entrada pretendida − comissão da imobiliária; faixa de desconto conferida)" if abater else "(somente Urba: Ato Urba = entrada pretendida; comissão da imobiliária cobrada à parte)"))
     u_pct = urba / T * 100 if T else 0
     ato_min = r2(T * float(regras.get("ato_min_pct", 1)) / 100)
     if urba < ato_min - 0.005:
@@ -530,7 +552,10 @@ def calc_unique(lot, regras, p):
                       "nota": f"Sem o acréscimo de {pct(acr_pct)}: com Ato Urba abaixo de {pct(u_ref)}, a entrada parcelada é só a diferença até {pct(u_ref)}, dividida em parcelas iguais. O acréscimo de {pct(acr_pct)} vale apenas com Ato Urba a partir de {pct(u_ref)}."})
     if n_e and acres_tot:
         itens.append({"rotulo": "Parcelas da entrada parcelada", "valor": acres_tot, "detalhe": f"{n_e} × {brl(pe)}"})
-    itens.append({"rotulo": "Comissão da imobiliária", "valor": com, "detalhe": f"{pct(com_pct)} do valor com desconto"})
+    itens.append({"rotulo": "Comissão da imobiliária", "valor": com, "detalhe": f"{pct(com_pct)} do valor com desconto" + (" – cobrada à parte, paga à imobiliária" if ep > 0 else "")})
+    if ep > 0:
+        itens.insert(0, {"rotulo": f"Entrada pretendida: {brl(ep)} " + ("(comissão abatida deste valor)" if abater else "(somente Urba)"), "valor": None,
+                         "detalhe": f"Total no ato {brl(ato)} = Ato Urba {brl(urba)} (Urba) + comissão {brl(com)} (imobiliária), pagos separadamente", "pretendida": True})
     return _result(valor_base=r2(T), valor_final=V, desconto_total=d, desconto_negociado=0.0, loteadora_nome="URBA",
                    desconto_negociado_pct=0.0, desconto_faixa_pct=(d / T * 100 if T else 0), desconto_max_pct=lim, urba_avista=avista,
                    entrada={"total": ato, "pct": u_pct + com_pct, "urba": urba, "urba_pct": u_pct, "comissao": com, "ato": ato, "diferenca_urba": dif_tot,

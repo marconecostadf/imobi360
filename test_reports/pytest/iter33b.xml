@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="6" time="4.637" timestamp="2026-11-13T16:51:50.522319+00:00" hostname="agent-env-bfe19e6f-3f32-4928-b06c-fe34f942e8f5"><testcase classname="tests.test_iter33b_entrada_pretendida_fluxo" name="test_a_cliente" time="2.862" /><testcase classname="tests.test_iter33b_entrada_pretendida_fluxo" name="test_b_orcamento_salvo_com_pretendida" time="0.324" /><testcase classname="tests.test_iter33b_entrada_pretendida_fluxo" name="test_c_pdf" time="0.234" /><testcase classname="tests.test_iter33b_entrada_pretendida_fluxo" name="test_d_proposta" time="0.733" /><testcase classname="tests.test_iter33b_entrada_pretendida_fluxo" name="test_e_proposta_pdf" time="0.001"><failure message="StopIteration">h = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2NzNmYmQzZS1lYjhiLTRhMzQtYjNiYS1iYWQ0Y2NjYWE...oiYWNjZXNzIiwic2lkIjoiYjljMDViNzgtZTM0Ny00NmU0LWE4ZjMtMTcwMGMzZjNiNWRlIn0.m6o8VzHWQyRtByU_XTuUkaFKjL_8yzigl0n2__VjV8U'}
+
+    def test_e_proposta_pdf(h):
+        p = DB.propostas.find_one({"id": S["prop"]})
+&gt;       d = next(x for x in p["documentos"] if "urba" in x["nome"])
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       StopIteration
+
+tests/test_iter33b_entrada_pretendida_fluxo.py:106: StopIteration</failure></testcase><testcase classname="tests.test_iter33b_entrada_pretendida_fluxo" name="test_f_botanico_sem_campo" time="0.151" /></testsuite></testsuites>

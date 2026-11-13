@@ -36,12 +36,22 @@ function Params({ motor, regras, p, set, res }) {
       <Field label={motor === "unique" ? "Ato Urba" : motor === "botanico" ? "Entrada" : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`}
         title={motor === "unique" ? `Mínimo ${regras?.ato_min_pct ?? 1}%, padrão ${uRef}% do valor do lote sem desconto` : `Padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%`}>
         <div className="flex gap-1">
-          <Input type="number" step="any" value={n(p.entrada_valor)} onChange={(e) => s("entrada_valor")(e.target.value)} placeholder="padrão da tabela" data-testid="param-entrada-valor" />
-          <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} onChange={(e) => s("entrada_tipo")(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
+          <Input type="number" step="any" value={n(p.entrada_valor)} onChange={(e) => s("entrada_valor")(e.target.value)} placeholder="padrão da tabela" disabled={motor === "unique" && Number(p.entrada_pretendida) > 0} title={motor === "unique" && Number(p.entrada_pretendida) > 0 ? "Calculado pela entrada pretendida" : undefined} data-testid="param-entrada-valor" />
+          <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} disabled={motor === "unique" && Number(p.entrada_pretendida) > 0} onChange={(e) => s("entrada_tipo")(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
         </div>
         {motor === "unique" && atoPct != null && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-entrada-equivalente">{atoPct < uRef ? `Diferença até ${uRef}% parcelada na entrada` : ""}</p>}
         {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" className="rounded-full border px-2 text-xs" onClick={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
       </Field>
+      {motor === "unique" && (
+        <Field label="Entrada pretendida pelo cliente (R$)" title="Valor que o cliente quer dar de entrada (maior que a entrada predefinida)">
+          <Input type="number" step="any" min="0" value={n(p.entrada_pretendida)} onChange={(e) => s("entrada_pretendida")(e.target.value)} placeholder="opcional" data-testid="param-entrada-pretendida" />
+          <label className="mt-1 flex items-center gap-2 text-[11px]">
+            <Switch checked={!!p.abater_comissao} onCheckedChange={s("abater_comissao")} data-testid="param-abater-comissao" />
+            Abater a comissão da imobiliária deste valor
+          </label>
+          {Number(p.entrada_pretendida) > 0 && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-entrada-pretendida-hint">{p.abater_comissao ? "Valor total do cliente: Ato Urba = valor − comissão" : "Somente Urba: comissão cobrada à parte"} (substitui o Ato Urba)</p>}
+        </Field>
+      )}
       {motor === "unique" ? (p.urba_avista && podeAvista ? (
         <Field label="Desconto Urba (À VISTA, automático)">
           <p className="tabular flex h-9 items-center text-sm font-semibold" data-testid="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "—"}</p>

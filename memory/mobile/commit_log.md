@@ -432,3 +432,16 @@
 - **Files modified**: none this round (web-builder edit kept: mobile/src/components/RuleEditor.tsx)
 - **Web files referenced**: frontend/src/components/RuleEditor.jsx; backend calc.py, seed.py
 
+
+
+## Iteration 32 — Verify "Entrada pretendida pelo cliente – abater ou não a comissão (Unique)"
+- **Commit**: 48811509c31da4e28eb440ac3007fc64ad1de65d (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-13
+- **Reviewed (web builder)**: Params.tsx Unique-only box (param-entrada-pretendida-box): Input "Entrada pretendida pelo cliente (R$)", Toggle "Abater a comissão da imobiliária deste valor" (param-abater-comissao, default off), hint (param-entrada-pretendida-hint); Ato Urba input locked while pretendida > 0. Quadro texts/erros come from server (calc.py)
+- **Fix**: Seg gained `disabled`; Ato Urba %/R$ selector (param-entrada-tipo) now also locked while entrada pretendida is filled (web disables the select too)
+- **Verified 390px admin** (lote 01/14 R$ 199.990,00, À VISTA on, pretendida 19999): OFF → "Entrada pretendida: R$ 19.999,00 (somente Urba)", Ato Urba R$ 19.999,00 (10%), Desconto Urba R$ 19.999,00 (10%), comissão R$ 8.999,55 "– cobrada à parte…", total R$ 28.998,55. ON → "(comissão abatida deste valor)", Ato Urba R$ 10.499,47 (5,25%), Desconto R$ 9.999,50 (5%), comissão R$ 9.499,53, total R$ 19.999,00. 4 rapid toggles: quadro never blank, ends correct; switch kept after À VISTA off/on recalc; 5000 ON → "Entrada pretendida menor ou igual à comissão…" error; cleared → Ato editable again. Saved orçamento (2 cenários on/off): detail + Editar (?de=) restore value and switch per cenário. Botânico: no pretendida field
+- **Cleanup**: test cliente + orçamento #173 (counter → 172) + 2 audit + 1 activity + 1 notification deleted; baselines (audit 1301, act 557, notif 167, users 12)
+- **Note**: testing_agent is not available to this agent; verification via screenshot_tool
+- **Files modified**: mobile/src/components/Params.tsx
+- **Web files referenced**: frontend/src/pages/Orcamento.jsx; backend/calc.py
+

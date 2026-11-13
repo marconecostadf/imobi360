@@ -215,3 +215,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - POST /api/reservas/{id}/decidir aceita prazo_min (só renovação; 0 < prazo ≤ prazo cheio); aviso proporcional.
 - Aviso "Reserva vencendo" também ao GERENTE do corretor (push web/Expo).
 - Filtros situação + período (data de criação) + "Limpar filtros" em Orçamentos, Propostas e Reservas (web + mobile).
+
+## 2026-09 – Entrada pretendida pelo cliente (Unique)
+- Params entrada_pretendida (R$) + abater_comissao (bool). OFF: Ato Urba = valor; comissão à parte. ON: Ato Urba = valor − comissão (faixa de desconto conferida iterativamente).
+- Quadro/memória/PDF do orçamento/proposta (observações) mostram "Entrada pretendida: R$ X (somente Urba | comissão abatida deste valor)". Web + mobile.

@@ -34,6 +34,11 @@ def plano_sel(p):
     return next((x for x in p["resultado"]["planos"] if x["id"] == p.get("plano_id")), (p["resultado"]["planos"] or [None])[0])
 
 
+def _pretendida(r):
+    it = next((x for x in ((r.get("entrada") or {}).get("quadro") or {}).get("itens") or [] if x.get("pretendida")), None)
+    return f"{it['rotulo']}. {it['detalhe']}." if it else ""
+
+
 def campos(p):
     """Campos de mala direta (nomes do modelo Botânico; usados também nos demais layouts)."""
     c, cj, e = p["cliente"], p["cliente"].get("conjuge") or {}, p["cliente"].get("endereco") or {}
@@ -257,7 +262,7 @@ def unique_pdf(p, sig_images):
         "saldo": m(r["saldo"]), "serie1": qv(ser[0] if ser else None), "venc1": ser[0]["inicio"] if ser else "-",
         "serie2": qv(ser[1] if len(ser) > 1 else None), "venc2": ser[1]["inicio"] if len(ser) > 1 else "-",
         "inter": qv(inter), "venc_inter": (inter or {}).get("inicio") or "-",
-        "obs": " ".join(x for x in [f"Plano: {pl.get('nome', '')}.", p.get("observacoes") or ""] if x).strip(),
+        "obs": " ".join(x for x in [f"Plano: {pl.get('nome', '')}.", _pretendida(r), p.get("observacoes") or ""] if x).strip(),
         "responsavel": corr["name"], "data_simulacao": f_data, "validade": (hoje + timedelta(days=int(valid))).strftime("%d/%m/%Y"),
     }
     checks = {"vista": not pz, "parcelado": bool(pz), "d06": dia == 6, "d09": dia == 9, "d15": dia == 15, "d25": dia == 25,
@@ -377,7 +382,7 @@ def gerar_documentos(p, sig_images):
     plano_rows = [[s["descricao"], s["qtd"], brl(s["valor"]), s.get("inicio") or "-", s.get("periodicidade") or ""] for s in pl["series"]]
     imovel = [("Empreendimento", p["loteamento"]["nome"]), ("Proprietária", _v(p["loteamento"].get("proprietaria"))),
               ("Logradouro", _v(p["loteamento"].get("endereco"))), (p["loteamento"]["organizacao"], f["QUADRA"]), ("Lote", f["LOTE"]), ("Área", f["AREA"])]
-    obs = p.get("observacoes") or "-"
+    obs = " ".join(x for x in [_pretendida(r), p.get("observacoes") or ""] if x) or "-"
     docs = []
     if motor == "botanico":
         b = _pessoa_blocks(f, c) + [("sec", "IMÓVEL"), ("grid", imovel),

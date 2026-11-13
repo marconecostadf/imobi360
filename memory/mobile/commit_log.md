@@ -408,3 +408,15 @@
 - **Files modified**: mobile/app/reservas.tsx, mobile/app/(tabs)/espelho.tsx (+ web-builder edits in orcamento/novo.tsx, RuleEditor.tsx)
 - **Web files referenced**: frontend/src/pages/{Reservas,Orcamento}.jsx, components/{RuleEditor,CalcResult}.jsx; backend calc.py, routes_loteamentos.py, routes_comercial.py (_aviso_min)
 
+
+
+## Iteration 30 — Prazo na aprovação da renovação, Aviso ao gerente, Filtros nas listas (verification of web-builder mobile edits)
+- **Commit**: f2a253ce5cbaca94b1dd99e8b8d7796c62ab5585 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-13
+- **Reviewed (web builder)**: NEW src/components/FiltrosLista.tsx (Situação Select + De/Até DateInput dd/mm/aaaa with min/max + "Até anterior a De" warning + LimparFiltros; `filtrar` by local day of created_at); (tabs)/orcamentos.tsx (Válido/Aguardando aprovação de desconto/Desconto recusado/Vencido via `vencido`), (tabs)/propostas.tsx (Emitida/Assinada/Aprovada pela loteadora/Cancelada), empty states "Nenhum orçamento com estes filtros." / "Nenhuma proposta com estes filtros."; reservas.tsx period filter (semSituacao, Limpar → "Ativas" + clears dates), approve renovação with prazo_min (prefilled with full prazo; sent only when changed)
+- **Fixes**: FiltrosLista lint (escaped quotes); reservas approve dialog hint "Escolha um prazo menor, se quiser. Em branco = prazo cheio." (web text, testID reserva-prazo-aprovacao); ResCard "Criada em dd/mm/aa hh:mm" (web parity, reserva-criada-{q}-{l})
+- **Verified 390px admin** (seeded 3 orçamentos #160–162, 4 propostas 9001–9004, renovação 01/14): orçamento situações each isolate the right one, "Aguardando…" → empty-state text; De 05/11 → #160,#161; De 05/11–Até 10/11 → #161; Até 01/11 < De → DateInput warning "Data não pode ser anterior a 05/11/2026."; Limpar resets + disabled; propostas 4 situações + período; Reservas approve: prefill 30, 0 and 31 rejected ("O prazo deve ser maior que zero e no máximo 30 min"), 15 → "vence em 15 min", history "aprovada … prazo 15 min", Painel 15 min; Reservas De 14/11 → "Nenhuma reserva.", Limpar → Ativas + dates cleared + disabled. "Reserva vencendo" notice (real, cron, "… de Administrador LUH vence em até 10 min") tapped in Notificações → /reservas showing the reserva (red in Painel); push uses same mapLink (link "/reservas") incl. cold start
+- **Cleanup**: 3 reservas, 3 orçamentos (counter → 159), 4 propostas, test cliente, 10 audit / 6 activities / 6 notifications deleted; lots Disponível; baselines restored (3 `usuario.acesso_gerado` audit rows from another agent left untouched); users 12
+- **Files modified**: mobile/src/components/FiltrosLista.tsx, mobile/app/reservas.tsx (+ web-builder edits in (tabs)/orcamentos.tsx, (tabs)/propostas.tsx)
+- **Web files referenced**: frontend/src/components/FiltrosLista.jsx, pages/{Orcamentos,Propostas,Reservas}.jsx; backend routes_comercial.py (decidir prazo_min, reserva.vencendo notify)
+

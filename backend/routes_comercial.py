@@ -215,6 +215,7 @@ async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
 class DecisaoIn(BaseModel):
     aprovar: bool
     motivo: str = ""
+    prazo_min: Optional[float] = None
 
 
 @router.post("/orcamentos/{oid}/desconto")
@@ -461,8 +462,15 @@ async def decidir_extra(rid: str, body: DecisaoIn, user=Depends(require("reserva
     l = await get_lot(r["loteamento_id"])
     if body.aprovar:
         pm = r.get("prazo_min") or _prazo_min(l, bool(r.get("cliente_id")))
+        if body.prazo_min is not None:
+            if r["tipo"] != "renovacao":
+                raise HTTPException(400, "Prazo menor só pode ser escolhido na aprovação de renovação")
+            if not 0 < body.prazo_min <= pm:
+                raise HTTPException(400, f"O prazo deve ser maior que zero e no máximo {_fmt_min(pm)}")
+            pm = body.prazo_min
+        aviso = min(float(r.get("aviso_min") or _aviso_min(l, bool(r.get("cliente_id")))), pm / 3)
         exp = iso(now() + timedelta(minutes=pm))
-        await db.reservas.update_one({"id": rid}, {"$set": {"status": "ativa", "expires_at": exp, "inicio": iso(), "prazo_min": pm, "aviso_enviado": False, "approved_by": user["name"], "approved_at": iso()},
+        await db.reservas.update_one({"id": rid}, {"$set": {"status": "ativa", "expires_at": exp, "inicio": iso(), "prazo_min": pm, "aviso_enviado": False, **({"aviso_min": aviso} if body.prazo_min is not None else {}), "approved_by": user["name"], "approved_at": iso()},
                                                   "$push": {"historico": _hist("aprovada", user, f"{body.motivo} prazo {_fmt_min(pm)}; vence {exp}".strip())}})
         await _lot_hist(r["lote_id"], f"{'renovação' if r['tipo'] == 'renovacao' else 'reserva extra'} aprovada", user, f"vence {exp}")
     else:
@@ -594,7 +602,8 @@ async def reservas_job():
                 if r.get("expires_at") and r["expires_at"] <= iso(now() + timedelta(minutes=m)):
                     await db.reservas.update_one({"id": r["id"]}, {"$set": {"aviso_enviado": True}})
                     quem = f"Reservado – {r['cliente_nome']}" if com else "Reservado sem cliente"
-                    await notify("reserva.vencendo", "Reserva vencendo", f"{quem}: lote {r['quadra']}/{r['lote']} ({r['loteamento_nome']}) vence em até {_fmt_min(m)}", extra_users=[r["corretor_id"]], link="/reservas")
+                    await notify("reserva.vencendo", "Reserva vencendo", f"{quem}: lote {r['quadra']}/{r['lote']} ({r['loteamento_nome']}) de {r['corretor_name']} vence em até {_fmt_min(m)}",
+                                 actor_id=r["corretor_id"], extra_users=[r["corretor_id"]], link="/reservas")
         except Exception as e:
             logger.error(f"reservas_job: {e}")
         await asyncio.sleep(60)

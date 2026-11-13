@@ -7,7 +7,7 @@ import { useClientes, useLoad, useTick } from "@/src/hooks";
 import { brl, fmtDateTime, tempoRestante } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { Btn, Chip, Chips, Empty, Input, Loading, Screen, Sheet, s } from "@/src/ui";
-import { LimparFiltros } from "@/src/components/LimparFiltros";
+import { FiltrosLista, VAZIO, filtrar } from "@/src/components/FiltrosLista";
 import { ResBadge, VincularClienteSheet, podeVincular } from "@/src/components/Lots";
 import { toast } from "@/src/toast";
 
@@ -30,6 +30,7 @@ function ResCard({ r, onAct, onVender, canX }: { r: any; onAct: (kind: string) =
       {!!r.justificativa && <Text style={s.p} testID={`reserva-justificativa-${r.quadra}-${r.lote}`}>Justificativa da renovação: {r.justificativa}</Text>}
       {!!r.approved_by && <Text style={s.p}>Autorizada por: {r.approved_by}</Text>}
       {r.status === "ativa" && r.expires_at && <Text style={[s.p, s.muted]}>Vence: {fmtDateTime(r.expires_at)} (em {tempoRestante(r.expires_at)})</Text>}
+      {!!r.created_at && <Text style={[s.p, s.muted]} testID={`reserva-criada-${r.quadra}-${r.lote}`}>Criada em {fmtDateTime(r.created_at)}</Text>}
       <Pressable onPress={() => setHist(!hist)} testID={`reserva-hist-${r.quadra}-${r.lote}`} style={st.histBtn}><Text style={st.histTxt}>{hist ? "Ocultar histórico" : "Histórico"}</Text></Pressable>
       {hist && r.historico?.map((x: any, i: number) => <Text key={i} style={st.hist}>{fmtDateTime(x.data)} · {x.acao} · {x.usuario} {x.obs ? `— ${x.obs}` : ""}</Text>)}
       <View style={st.actions}>
@@ -76,7 +77,10 @@ function PainelGestor({ items }: { items: any[] }) {
 export default function Reservas() {
   const { user, can } = useAuth();
   const [stt, setSt] = useState("ativa,pendente");
-  const [items, load] = useLoad(() => api.get("/reservas", { status: stt }), [stt]);
+  const [all, load] = useLoad(() => api.get("/reservas", { status: stt }), [stt]);
+  const [f, setF] = useState(VAZIO);
+  const items = all && filtrar(all, f, () => "", (r) => r.created_at);
+  const [prazo, setPrazo] = useState("");
   const [act, setAct] = useState<any>(null);
   const [val, setVal] = useState("");
   const run = async (fn: () => Promise<any>, msg: string) => { try { await fn(); toast.success(msg); setAct(null); setVal(""); load(); } catch (e) { toast.error(errMsg(e)); } };
@@ -84,23 +88,30 @@ export default function Reservas() {
     const r = act.r;
     if (act.kind === "prorrogar") return run(() => api.post(`/reservas/${r.id}/prorrogar`, { horas: Number(val) }), "Reserva prorrogada");
     if (act.kind === "cancelar") return run(() => api.post(`/reservas/${r.id}/cancelar`, { motivo: val }), "Reserva cancelada");
-    return run(() => api.post(`/reservas/${r.id}/decidir`, { aprovar: act.kind === "aprovar", motivo: val }), act.kind === "aprovar" ? "Reserva aprovada" : "Reserva recusada");
+    const renov = act.kind === "aprovar" && r.tipo === "renovacao" && !!prazo && Number(prazo) !== r.prazo_min;
+    return run(() => api.post(`/reservas/${r.id}/decidir`, { aprovar: act.kind === "aprovar", motivo: val, ...(renov ? { prazo_min: Number(prazo) } : {}) }), act.kind === "aprovar" ? "Reserva aprovada" : "Reserva recusada");
   };
   const canX = (p: string, r?: any) => (p === "cancelar" ? r.corretor_id === user?.id || can("lote.status") : p === "vincular" ? can("reserva.criar") && podeVincular(r, user, can) : can(p));
   const clientes = useClientes();
   return (
     <Screen back title="Reservas" sub="Com ou sem cliente (com prazo), extras e renovações (aprovação do gerente) e por contrato." onRefresh={load} testID="reservas-page">
       <Chips>{ST.map(([k, l]) => <Chip key={k} label={l} active={stt === k} onPress={() => setSt(k)} testID={`reservas-filter-${l.toLowerCase()}`} />)}</Chips>
-      <LimparFiltros testID="reservas-limpar-filtros" ativo={stt !== "ativa,pendente"} onPress={() => setSt("ativa,pendente")} />
+      <FiltrosLista f={f} setF={setF} prefix="reservas" semSituacao ativo={stt !== "ativa,pendente" || !!(f.de || f.ate)} onLimpar={() => { setSt("ativa,pendente"); setF(VAZIO); }} />
       {!!items && can("reserva.prorrogar") && stt.includes("ativa") && <PainelGestor items={items} />}
       {!items ? <Loading /> : items.length === 0 ? <Empty>Nenhuma reserva.</Empty> : items.map((r: any) => (
-        <ResCard key={r.id} r={r} canX={canX} onAct={(kind) => { setVal(kind === "prorrogar" ? "24" : ""); setAct({ kind, r }); }}
+        <ResCard key={r.id} r={r} canX={canX} onAct={(kind) => { setVal(kind === "prorrogar" ? "24" : ""); setPrazo(kind === "aprovar" && r.prazo_min ? String(r.prazo_min) : ""); setAct({ kind, r }); }}
           onVender={() => run(() => api.post(`/reservas/${r.id}/vender`), "Lote marcado como vendido")} />
       ))}
       {act?.kind === "vincular" && <VincularClienteSheet reserva={act.r} open clientes={clientes} onClose={(ok) => { setAct(null); if (ok) load(); }} />}
       <Sheet visible={!!act && act.kind !== "vincular"} onClose={() => setAct(null)} title={act ? TITLE[act.kind] : ""} testID="reserva-action-dialog">
         {act?.kind === "prorrogar" ? <Input label="Horas adicionais" keyboardType="number-pad" value={val} onChange={setVal} testID="reserva-horas-input" />
           : <Input label={act?.kind === "cancelar" ? "Motivo" : "Observação"} value={val} onChange={setVal} testID="reserva-motivo-input" />}
+        {act?.kind === "aprovar" && act.r.tipo === "renovacao" && (
+          <View style={{ gap: 4 }} testID="reserva-prazo-aprovacao">
+            <Input label={`Prazo da renovação em minutos (máximo ${act.r.prazo_min})`} keyboardType="number-pad" value={prazo} onChange={setPrazo} testID="reserva-prazo-input" />
+            <Text style={[s.p, s.muted]}>Escolha um prazo menor, se quiser. Em branco = prazo cheio.</Text>
+          </View>
+        )}
         <Btn label="Confirmar" onPress={confirmAct} testID="reserva-action-confirm" />
       </Sheet>
     </Screen>

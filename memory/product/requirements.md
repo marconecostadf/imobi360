@@ -1123,3 +1123,11 @@ FINALIZAÇÃO
   - Com isso, os valores esperados dos testes (156/36/48) podem mudar: reportar os novos valores calculados em vez de forçar os antigos.
   - CONFIRMADO pelo usuário (resposta A): durante as parcelas do Plano Fácil (e da entrada parcelada), o saldo é capitalizado pela mesma taxa da faixa de prazo do plano.
   - DECISÃO do usuário: "Manter 0,65% só no 24 + 156, igual à tabela da Urba". Ou seja: com Plano Fácil ligado, o plano 24 + 156 usa a "Taxa do Plano Fácil" (parâmetro, 0,65%) no financiamento e na capitalização, batendo com a tabela impressa (lote 01/14 → 156 × R$ 1.824,41). Todos os outros prazos com Plano Fácil usam a taxa da faixa de prazo. O campo "Taxa do Plano Fácil" volta a ser usado (só no 156).
+
+## Nova rodada: Prazo na aprovação, Aviso ao gerente e Filtros nas listas
+Pedidos do usuário (verbatim):
+- "Prazo na Aprovação: Deixe o gerente escolher um prazo menor ao aprovar a renovação de uma reserva"
+- "Aviso ao Gerente: Avise o gerente no celular quando uma reserva da equipe estiver prestes a vencer"
+- "Filtros nas Listas: Adicione filtros de situação e período, com "Limpar filtros", em Orçamentos, Propostas e Reservas"
+- Contexto: hoje a renovação aprovada começa com o prazo cheio; o aviso no celular é push (no iPhone pelo app depende do Expo Project ID, ainda não fornecido); o botão "Limpar filtros" já existe nas outras listas.
+- Regra permanente: fazer nas duas plataformas (web e app mobile). Apagar os dados de teste ao final, mantendo o ADMINISTRADOR, os 11 corretores reais e os dados reais.

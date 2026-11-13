@@ -6,6 +6,7 @@ import { PageHead, Card, Empty, TextField } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ResBadge, VincularClienteDialog, podeVincular } from "@/pages/Espelho";
+import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
 
 const ST = [["ativa,pendente", "Ativas"], ["pendente", "Pendentes"], ["vendida", "Vendidas"], ["expirada,cancelada,recusada", "Encerradas"]];
 
@@ -37,7 +38,10 @@ function PainelGestor({ items }) {
 export default function Reservas() {
   const { user, can } = useAuth();
   const [st, setSt] = useState("ativa,pendente");
-  const [items, setItems] = useState([]);
+  const [all, setItems] = useState([]);
+  const [f, setF] = useState(VAZIO);
+  const items = filtrar(all, f, () => "", (r) => r.created_at);
+  const [prazo, setPrazo] = useState("");
   const [act, setAct] = useState(null);
   const [val, setVal] = useState("");
   const [vinc, setVinc] = useState(null);
@@ -49,7 +53,8 @@ export default function Reservas() {
     const r = act.r;
     if (act.kind === "prorrogar") return run(() => api.post(`/reservas/${r.id}/prorrogar`, { horas: Number(val) }), "Reserva prorrogada");
     if (act.kind === "cancelar") return run(() => api.post(`/reservas/${r.id}/cancelar`, { motivo: val }), "Reserva cancelada");
-    if (act.kind === "aprovar" || act.kind === "recusar") return run(() => api.post(`/reservas/${r.id}/decidir`, { aprovar: act.kind === "aprovar", motivo: val }), act.kind === "aprovar" ? "Reserva aprovada" : "Reserva recusada");
+    const renov = act.kind === "aprovar" && r.tipo === "renovacao" && prazo && Number(prazo) !== r.prazo_min;
+    if (act.kind === "aprovar" || act.kind === "recusar") return run(() => api.post(`/reservas/${r.id}/decidir`, { aprovar: act.kind === "aprovar", motivo: val, ...(renov ? { prazo_min: Number(prazo) } : {}) }), act.kind === "aprovar" ? "Reserva aprovada" : "Reserva recusada");
   };
   return (
     <div data-testid="reservas-page">
@@ -57,6 +62,7 @@ export default function Reservas() {
       <div className="mb-4 flex flex-wrap gap-2">
         {ST.map(([k, l]) => <button key={k} onClick={() => setSt(k)} data-testid={`reservas-filter-${l.toLowerCase()}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${st === k ? "bg-primary text-white" : "bg-card"}`}>{l}</button>)}
       </div>
+      <FiltrosLista f={f} setF={setF} prefix="reservas" semSituacao ativo={st !== "ativa,pendente" || !!(f.de || f.ate)} onLimpar={() => { setSt("ativa,pendente"); setF(VAZIO); }} />
       {can("reserva.prorrogar") && st.includes("ativa") && <PainelGestor items={items} />}
       {items.length === 0 ? <Empty>Nenhuma reserva.</Empty> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -74,6 +80,7 @@ export default function Reservas() {
                 <div className="mt-3 space-y-0.5 text-sm text-slate-700">
                   <p data-testid={`reserva-cliente-${r.quadra}-${r.lote}`}>Cliente: <b>{r.cliente_nome || "sem cliente"}</b> <span className="text-xs opacity-70">({r.cliente_id ? "reserva com cliente" : "reserva sem cliente"})</span></p>
                   <p>Corretor: {r.corretor_name}</p>
+                  <p className="text-xs opacity-70">Criada em {fmtDateTime(r.created_at)}</p>
                   <p>Valor: <span className="tabular">{brl(r.valor)}</span></p>
                   {r.justificativa && <p data-testid={`reserva-justificativa-${r.quadra}-${r.lote}`}>Justificativa da renovação: <i>{r.justificativa}</i></p>}
                   {r.approved_by && <p>Autorizada por: {r.approved_by}</p>}
@@ -82,7 +89,7 @@ export default function Reservas() {
                 <details className="mt-2 text-xs"><summary className="cursor-pointer">Histórico</summary>{r.historico?.map((x, i) => <p key={i}>{fmtDateTime(x.data)} · {x.acao} · {x.usuario} {x.obs && `— ${x.obs}`}</p>)}</details>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {r.status === "pendente" && can("reserva.aprovar") && <>
-                    <Button size="sm" onClick={() => setAct({ kind: "aprovar", r })} data-testid={`reserva-aprovar-${r.quadra}-${r.lote}`}>Aprovar</Button>
+                    <Button size="sm" onClick={() => { setPrazo(r.prazo_min ? String(r.prazo_min) : ""); setAct({ kind: "aprovar", r }); }} data-testid={`reserva-aprovar-${r.quadra}-${r.lote}`}>Aprovar</Button>
                     <Button size="sm" variant="outline" onClick={() => setAct({ kind: "recusar", r })} data-testid={`reserva-recusar-${r.quadra}-${r.lote}`}>Recusar</Button>
                   </>}
                   {can("reserva.criar") && podeVincular(r, user, can) && <Button size="sm" variant="outline" onClick={() => setVinc(r)} data-testid={`reserva-vincular-${r.quadra}-${r.lote}`}>Vincular cliente</Button>}
@@ -101,6 +108,12 @@ export default function Reservas() {
           <DialogHeader><DialogTitle className="capitalize">{act?.kind} reserva</DialogTitle></DialogHeader>
           {act?.kind === "prorrogar" ? <TextField label="Horas adicionais" type="number" value={val} onChange={setVal} testid="reserva-horas-input" /> :
             <TextField label={act?.kind === "cancelar" ? "Motivo" : "Observação"} value={val} onChange={setVal} testid="reserva-motivo-input" />}
+          {act?.kind === "aprovar" && act.r.tipo === "renovacao" && (
+            <div data-testid="reserva-prazo-aprovacao">
+              <TextField label={`Prazo da renovação em minutos (máximo ${act.r.prazo_min})`} type="number" value={prazo} onChange={setPrazo} testid="reserva-prazo-input" />
+              <p className="mt-1 text-xs text-muted-foreground">Escolha um prazo menor, se quiser. Em branco = prazo cheio.</p>
+            </div>
+          )}
           <DialogFooter><Button onClick={confirm} data-testid="reserva-action-confirm">Confirmar</Button></DialogFooter>
         </DialogContent>
       </Dialog>

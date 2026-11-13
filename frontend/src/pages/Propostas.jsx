@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import CalcResult from "@/components/CalcResult";
+import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
 import { useLeaves, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 
 const ST = { emitida: "Emitida", assinada: "Assinada", aprovada: "Aprovada pela loteadora", cancelada: "Cancelada" };
@@ -168,14 +169,17 @@ function Detalhe({ id }) {
 
 export default function Propostas() {
   const { id } = useParams();
-  const [items, setItems] = useState([]);
+  const [all, setItems] = useState([]);
+  const [f, setF] = useState(VAZIO);
   useEffect(() => { !id && api.get("/propostas").then((r) => setItems(r.data)); }, [id]);
   if (id === "nova") return <Nova />;
   if (id) return <Detalhe id={id} />;
+  const items = filtrar(all, f, (p) => p.status, (p) => p.created_at);
   return (
     <div data-testid="propostas-page">
       <PageHead title="Propostas e contratos"><Button asChild className="rounded-full" data-testid="proposta-new-btn"><Link to="/propostas/nova">Emitir proposta</Link></Button></PageHead>
-      {items.length === 0 ? <Empty>Nenhuma proposta emitida.</Empty> : (
+      <FiltrosLista f={f} setF={setF} prefix="propostas" opcoes={Object.entries(ST).map(([value, label]) => ({ value, label }))} />
+      {items.length === 0 ? <Empty>{all.length ? "Nenhuma proposta com estes filtros." : "Nenhuma proposta emitida."}</Empty> : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full text-sm">
             <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["Nº", "Cliente", "Lote", "Corretor", "Assinaturas", "Status", "Emitida"].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>

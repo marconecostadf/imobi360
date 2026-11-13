@@ -7,17 +7,22 @@ import { brl, fmtDate } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, Empty, Loading, Screen, s } from "@/src/ui";
 import { EnvioBadge, LinksPainel } from "@/src/components/EnvioOrcamento";
+import { useState } from "react";
+import { FiltrosLista, VAZIO, filtrar } from "@/src/components/FiltrosLista";
 
 const STATUS: Record<string, string> = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
 
 export default function Orcamentos() {
   const router = useRouter();
-  const [items, load] = useLoad(() => api.get("/orcamentos"), []);
+  const [all, load] = useLoad(() => api.get("/orcamentos"), []);
+  const [f, setF] = useState(VAZIO);
+  const items = all && filtrar(all, f, (o) => (o.vencido ? "vencido" : o.status), (o) => o.created_at);
   return (
     <Screen title="Orçamentos" onRefresh={load} testID="orcamentos-page">
       <Btn label="Novo orçamento" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => router.push("/orcamento/novo")} testID="orcamento-new-btn" />
       <LinksPainel />
-      {!items ? <Loading /> : items.length === 0 ? <Empty>Nenhum orçamento ainda.</Empty> : items.map((o: any) => (
+      <FiltrosLista f={f} setF={setF} prefix="orcamentos" opcoes={[...Object.entries(STATUS).map(([value, label]) => ({ value, label })), { value: "vencido", label: "Vencido" }]} />
+      {!items ? <Loading /> : items.length === 0 ? <Empty>{all.length ? "Nenhum orçamento com estes filtros." : "Nenhum orçamento ainda."}</Empty> : items.map((o: any) => (
         <Pressable key={o.id} onPress={() => router.push(`/orcamento/${o.id}`)} testID={`orc-link-${o.numero}`} style={({ pressed }) => [st.card, pressed && st.pressed]}>
           <View style={st.top}><Text style={st.num}>#{o.numero}</Text><Text style={st.val}>{brl(o.cenarios[0]?.resultado?.entrada?.total)}<Text style={st.small}> entrada</Text></Text></View>
           <Text style={st.cli}>{o.cliente_nome}</Text>

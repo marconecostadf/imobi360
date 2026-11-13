@@ -8,6 +8,7 @@ import { PageHead, Card, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import CalcResult from "@/components/CalcResult";
 import EnvioOrcamento, { EnvioBadge, LinksPainel } from "@/components/EnvioOrcamento";
+import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
 
 const STATUS = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
 
@@ -58,16 +59,19 @@ function Detail({ id }) {
 
 export default function Orcamentos() {
   const { id } = useParams();
-  const [items, setItems] = useState([]);
+  const [all, setItems] = useState([]);
+  const [f, setF] = useState(VAZIO);
   useEffect(() => { !id && api.get("/orcamentos").then((r) => setItems(r.data)); }, [id]);
   if (id) return <Detail id={id} />;
+  const items = filtrar(all, f, (o) => (o.vencido ? "vencido" : o.status), (o) => o.created_at);
   return (
     <div data-testid="orcamentos-page">
       <PageHead title="Orçamentos">
         <Button asChild className="rounded-full" data-testid="orcamento-new-btn"><Link to="/orcamento/novo"><Plus className="mr-1 h-4 w-4" /> Novo orçamento</Link></Button>
       </PageHead>
       <LinksPainel />
-      {items.length === 0 ? <Empty>Nenhum orçamento ainda.</Empty> : (
+      <FiltrosLista f={f} setF={setF} prefix="orcamentos" opcoes={[...Object.entries(STATUS).map(([value, label]) => ({ value, label })), { value: "vencido", label: "Vencido" }]} />
+      {items.length === 0 ? <Empty>{all.length ? "Nenhum orçamento com estes filtros." : "Nenhum orçamento ainda."}</Empty> : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full text-sm">
             <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["#", "Cliente", "Lote", "Corretor", "Entrada", "Validade", "Status", "Envio"].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>

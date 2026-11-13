@@ -219,3 +219,4 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-09 – Entrada pretendida pelo cliente (Unique)
 - Params entrada_pretendida (R$) + abater_comissao (bool). OFF: Ato Urba = valor; comissão à parte. ON: Ato Urba = valor − comissão (faixa de desconto conferida iterativamente).
 - Quadro/memória/PDF do orçamento/proposta (observações) mostram "Entrada pretendida: R$ X (somente Urba | comissão abatida deste valor)". Web + mobile.
+- Correção: entrada pretendida digitada no próprio Ato Urba (% ou R$); chave "Abater a comissão" abaixo do campo; linha "Entrada pretendida" só quando o valor difere do padrão ou a chave está ligada.

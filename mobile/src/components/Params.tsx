@@ -48,19 +48,14 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   return (
     <View style={{ gap: 12 }}>
       <View style={s.row}>
-        <Input style={s.flex} label={rotEntrada} keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" editable={!(uni && Number(p.entrada_pretendida) > 0)} testID="param-entrada-valor" onFocus={() => setFoco(true)} onBlur={() => setFoco(false)} />
-        <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={sv("entrada_tipo")} opts={[["pct", "%"], ["valor", "R$"]]} disabled={uni && Number(p.entrada_pretendida) > 0} testID="param-entrada-tipo" /></View>
+        <Input style={s.flex} label={rotEntrada} keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" onFocus={() => setFoco(true)} onBlur={() => setFoco(false)} />
+        <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={sv("entrada_tipo")} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-entrada-tipo" /></View>
       </View>
+      {uni && <Toggle label="Abater a comissão da imobiliária deste valor" value={!!p.abater_comissao} onChange={sv("abater_comissao")} testID="param-abater-comissao" />}
+      {uni && !!p.abater_comissao && <Text style={[s.p, s.muted]} testID="param-abater-comissao-hint">Valor digitado = total do cliente; Ato Urba efetivo = valor − comissão{res?.entrada?.urba != null ? ` (${brl(res.entrada.urba)}${res.entrada.urba_pct != null ? ` · ${pctTxt(res.entrada.urba_pct)}%` : ""})` : ""}</Text>}
       {foco && (uni || motor === "botanico") && <Text style={[s.p, s.muted]} testID="param-entrada-dica">{dicaEntrada}</Text>}
       {uni && atoPct != null && atoPct < uRef && <Text style={[s.p, s.muted]} testID="param-entrada-equivalente">Diferença até {pctTxt(uRef)}% parcelada na entrada</Text>}
       {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} onPress={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} testID={`atalho-entrada-${a}`} />)}</View>}
-      {uni && (
-        <View style={{ gap: 6 }} testID="param-entrada-pretendida-box">
-          <Input label="Entrada pretendida pelo cliente (R$)" keyboardType="numeric" value={n(p.entrada_pretendida)} onChange={(v) => set({ ...p, entrada_pretendida: v.replace(",", ".") })} placeholder="opcional" testID="param-entrada-pretendida" />
-          <Toggle label="Abater a comissão da imobiliária deste valor" value={!!p.abater_comissao} onChange={sv("abater_comissao")} testID="param-abater-comissao" />
-          {Number(p.entrada_pretendida) > 0 && <Text style={[s.p, s.muted]} testID="param-entrada-pretendida-hint">{p.abater_comissao ? "Valor total do cliente: Ato Urba = valor − comissão" : "Somente Urba: comissão cobrada à parte"} (substitui o Ato Urba)</Text>}
-        </View>
-      )}
       {uni ? (p.urba_avista && podeAvista && (
         <View style={st.ro} testID="param-desconto-urba-box">
           <Text style={s.label}>Desconto Urba (À VISTA, automático)</Text>

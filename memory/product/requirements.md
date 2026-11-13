@@ -1165,3 +1165,14 @@ Testes (lote R$ 199.990,00; À VISTA ligado; entrada pretendida R$ 19.999,00):
 - Botão LIGADO → Ato Urba R$ 10.499,47 (5,25%) → Desconto Urba 5% (R$ 9.999,50); comissão da imobiliária R$ 9.499,53; total no ato R$ 19.999,00.
 - Alternar o botão várias vezes → os valores mudam na hora, sem recarregar a tela.
 - Contexto: só Unique; demais loteamentos não mudam. Regra permanente: web e app mobile; incluir nos perfis de acesso (todos que acessam orçamento/proposta); apagar dados de teste ao final mantendo ADMINISTRADOR, 11 corretores reais e dados reais.
+
+## Correção: entrada pretendida pelo próprio campo Ato Urba (Unique)
+Pedido do usuário (verbatim): "o valor deve ser informado no campo ato urba que pode ser % ou valor, não é necessario criar outro campo para entrar com o valor e a chave sobre a comissão deve ficar abaixo do ato urba"
+- Remover o campo separado "Entrada pretendida pelo cliente (R$)". O valor é digitado no próprio campo Ato Urba, em % ou em R$, como já funciona hoje.
+- A chave "Abater a comissão da imobiliária deste valor" fica logo abaixo do campo Ato Urba.
+- Chave DESLIGADA (padrão): o valor digitado no Ato Urba é só da Urba; comissão cobrada à parte (como hoje).
+- Chave LIGADA: o valor digitado no Ato Urba é o total que o cliente tem; a comissão sai de dentro dele e o Ato Urba efetivo = valor digitado − comissão, com o cálculo iterativo das faixas de desconto já feito.
+- O campo Ato Urba deixa de ser bloqueado (não há mais campo separado).
+- Mantém-se tudo o mais da rodada anterior: quadro com a indicação "(somente Urba)" / "(comissão abatida deste valor)", memória, PDF, impressão, proposta, chave mantendo o estado.
+- Mesmos testes da rodada anterior, digitando R$ 19.999,00 no Ato Urba: desligada → Ato R$ 19.999,00, comissão R$ 8.999,55 à parte, total R$ 28.998,55; ligada → Ato R$ 10.499,47 (5,25%), desconto 5%, comissão R$ 9.499,53, total R$ 19.999,00. Testar também digitando em %.
+- Web e app mobile; apagar dados de teste.

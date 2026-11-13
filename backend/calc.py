@@ -364,15 +364,10 @@ def calc_unique(lot, regras, p):
     u_def = float(regras.get("entrada_urba_pct", 3))
     ev = p.get("entrada_valor")
     urba = r2(T * u_def / 100 if ev in (None, "") else (T * float(ev) / 100 if (p.get("entrada_tipo") or "pct") == "pct" else float(ev)))
-    try:
-        ep = r2(float(str(p.get("entrada_pretendida") or 0).replace(",", ".")))
-    except ValueError:
-        ep = 0.0
+    ep = urba if ev not in (None, "") and (p.get("abater_comissao") in (True, "true", 1, "1") or abs(urba - r2(T * u_def / 100)) > 0.005) else 0.0
     abater = p.get("abater_comissao") in (True, "true", 1, "1")
     if ep > 0 and T:
-        if not abater:
-            urba = ep
-        else:
+        if abater:
             avq = p.get("urba_avista") in (True, "true", 1, "1")
             cands = sorted({float(f["desconto"]) for f in regras.get("faixas_desconto", [])} | {0.0}, reverse=True) if avq else [0.0]
             for lim_c in cands:

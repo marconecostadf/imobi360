@@ -1,0 +1,20 @@
+{
+  "summary": "Iteration 34 – Unique: the intended down payment (entrada pretendida) is now typed in the Ato Urba field itself, with the 'Abater a comissão' switch below it. Backend: iter33, iter33b and iter22 suites all pass (17/17). Web UI tested as admin on Unique lote 01/14 (R$ 199.990,00): the param-entrada-pretendida field is gone (count 0); param-abater-comissao sits directly below param-entrada-valor (y 581 -> 629) and Ato Urba is editable. Typing R$ 19.999 with the switch OFF gives Desconto R$ 19.999,00 (10%), total R$ 28.998,55 and '(somente Urba)'. With it ON: Ato Urba R$ 10.499,47 (5,25%), Desconto R$ 9.999,50 (5%), comissão R$ 9.499,53, total R$ 19.999,00, '(comissão abatida deste valor)' and the hint showing R$ 10.499,47. Typing 10% gives the same results. Toggling 5 times updates instantly with no reload. The switch stays ON after a recalculation and after reopening the saved quote via Editar. Saved orçamento #181 with a TEST_ client: the detail page shows the line and the memória '0. ENTRADA PRETENDIDA PELO CLIENTE'; the PDF contains both plus 10.499,47. The Emitir proposta page showed the same values; proposta generation was checked by the backend test iter33b. Clearing Ato Urba removes the line. Botânico has no switch and no line.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Novo orçamento (Unique, from espelho)", "issues": ["Ato Urba is pre-filled with the table default '3' (%), so a brand-new quote already shows 'Entrada pretendida: R$ 5.999,70 (somente Urba)'. The line is only hidden when the field is cleared by hand. The default 3% is not something the client asked for, so the main agent may want to hide the line when the value equals the table default or came from the prefill. Also, turning the switch ON with this default 3% gives the error 'Entrada pretendida menor ou igual à comissão'. That is expected behavior but may confuse users."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter33_entrada_pretendida.py", "/app/backend/tests/test_iter33b_entrada_pretendida_fluxo.py", "/app/backend/tests/test_iter22_unique_quadro_switches.py", "/app/test_reports/pytest/iter34.xml"],
+  "action_items": ["Optional: decide whether to show the 'Entrada pretendida' line when Ato Urba only holds the pre-filled table default (3%)"],
+  "critical_code_review_comments": ["calc.py calc_unique: ep = urba whenever entrada_valor is non-empty, so any value typed or pre-filled (including the default 3%) is treated as 'pretendida'. This works but is semantically loose.", "The backend tests need MONGO_URL, DB_NAME and REACT_APP_BACKEND_URL exported in the shell (source backend/.env)."],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created the TEST_iter34 Cliente (people e9c6eb29…, 5 docs) and orçamento #181 (627ff877…). Both were deleted by id. Final counts: users 12, orçamentos 0, propostas 0, TEST_ people 0; lote 01/14 is still disponivel. Activity log entries from the save may remain.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run the backend tests with: set -a; . backend/.env; set +a; export REACT_APP_BACKEND_URL=... first. Unique loteamento 8ccbd960…, lote 01/14 a72b7cb6…; Botânico 99475aa1…. Do not emit a proposta through the UI, because it reserves the lot; iter33b covers it and restores the lot."
+}

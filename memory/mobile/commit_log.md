@@ -445,3 +445,16 @@
 - **Files modified**: mobile/src/components/Params.tsx
 - **Web files referenced**: frontend/src/pages/Orcamento.jsx; backend/calc.py
 
+
+
+## Iteration 33 — Verify "Correção: entrada pretendida pelo próprio campo Ato Urba (Unique)"
+- **Commit**: e8d7c3502841432db265e00b0aaeb83b5c5a91ef (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-13
+- **Reviewed (web builder)**: Params.tsx — separate "Entrada pretendida pelo cliente (R$)" input removed; Ato Urba input no longer locked; Toggle "Abater a comissão da imobiliária deste valor" (param-abater-comissao) right below Ato Urba (Unique only); hint param-abater-comissao-hint when on. Server derives `entrada_pretendida` from Ato Urba (calc.py `ep = urba if abater or ≠ default`)
+- **Fixes**: removed leftover `disabled={uni && Number(p.entrada_pretendida) > 0}` on the %/R$ Seg (old saved params could still lock it); hint now shows effective Ato with % ("(R$ 10.499,47 · 5,25%)")
+- **Verified 390px admin** (lote 01/14, À VISTA): no pretendida field; Ato editable; Seg works; y order Ato 606 → switch 680 → Desconto box 726. Default 3% → no "Entrada pretendida" line. R$ 19.999 OFF → line "(somente Urba)", Ato 19.999,00 (10%), Desconto 19.999,00, comissão 8.999,55 à parte, total 28.998,55; ON → "(comissão abatida deste valor)", hint R$ 10.499,47 · 5,25%, Desconto 9.999,50 (5%), comissão 9.499,53, total 19.999,00; 4 rapid toggles no blank; switch kept when changing to 10% (same results); 10% OFF same as R$ OFF. Saved quote (cen R$ ON / 10% OFF): detail + Editar restore values and switch. Botânico: no switch, no line
+- **Cleanup**: test cliente + orçamento #186 (counter → 185), 2 audit, 1 activity, 1 notification deleted; baselines (audit 1332, act 584, notif 183, users 12)
+- **Note**: testing_agent not available to this agent; screenshot_tool used
+- **Files modified**: mobile/src/components/Params.tsx
+- **Web files referenced**: frontend/src/pages/Orcamento.jsx; backend/calc.py
+

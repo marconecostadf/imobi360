@@ -23,7 +23,7 @@ def calc(s, **p):
 
 
 def test_desligado_somente_urba(adm):
-    d = calc(adm, entrada_pretendida=19999, abater_comissao=False)
+    d = calc(adm, entrada_tipo="valor", entrada_valor=19999, abater_comissao=False)
     e = d["entrada"]
     assert not d["erros"]
     assert e["urba"] == 19999.0 and abs(e["urba_pct"] - 10) < 1e-6
@@ -34,7 +34,7 @@ def test_desligado_somente_urba(adm):
 
 
 def test_ligado_comissao_abatida(adm):
-    d = calc(adm, entrada_pretendida=19999, abater_comissao=True)
+    d = calc(adm, entrada_tipo="valor", entrada_valor=19999, abater_comissao=True)
     e = d["entrada"]
     assert not d["erros"]
     assert e["urba"] == 10499.47 and round(e["urba_pct"], 2) == 5.25
@@ -44,11 +44,18 @@ def test_ligado_comissao_abatida(adm):
     assert e["quadro"]["loteadora"]["valor"] == 10499.47 and e["quadro"]["imobiliaria"]["valor"] == 9499.53
 
 
-def test_sem_entrada_pretendida_nao_muda(adm):
-    d = calc(adm, entrada_tipo="pct", entrada_valor=3, urba_avista=False)
-    assert d["entrada"]["urba"] == 5999.7 and not d["entrada"]["quadro"]["itens"][0].get("pretendida")
+def test_sem_valor_digitado_nao_mostra_pretendida(adm):
+    d = calc(adm, urba_avista=False)
+    assert d["entrada"]["urba"] == 5999.7 and not any(i.get("pretendida") for i in d["entrada"]["quadro"]["itens"])
+
+
+@pytest.mark.parametrize("ab,urba,desc,com,tot", [(False, 19999.0, 19999.0, 8999.55, 28998.55), (True, 10499.47, 9999.5, 9499.53, 19999.0)])
+def test_digitando_em_pct(adm, ab, urba, desc, com, tot):
+    d = calc(adm, entrada_tipo="pct", entrada_valor=10, abater_comissao=ab)
+    e = d["entrada"]
+    assert (e["urba"], d["desconto_total"], e["comissao"], e["ato"]) == (urba, desc, com, tot)
 
 
 def test_pretendida_menor_que_comissao_erro(adm):
-    d = calc(adm, entrada_pretendida=5000, abater_comissao=True)
+    d = calc(adm, entrada_tipo="valor", entrada_valor=5000, abater_comissao=True)
     assert d["erros"]

@@ -51,7 +51,7 @@ def calc(s, params):
 
 
 def rotulos(d):
-    return [i["rotulo"] for i in d["entrada"]["quadro"]["itens"]]
+    return [i["rotulo"] for i in d["entrada"]["quadro"]["itens"] if not i.get("pretendida")]
 
 
 def test_quadro_order_avista(adm):

@@ -58,7 +58,7 @@ def test_a_cliente(h):
 
 
 def test_b_orcamento_salvo_com_pretendida(h):
-    params = {"urba_avista": True, "prazo": 180, "entrada_tipo": "pct", "entrada_pretendida": 19999, "abater_comissao": True}
+    params = {"urba_avista": True, "prazo": 180, "entrada_tipo": "valor", "entrada_valor": 19999, "abater_comissao": True}
     r = requests.post(f"{API}/orcamentos", json={"cliente_id": S["cli"], "loteamento_id": UNI, "lote_id": LOT,
                                                  "cenarios": [{"nome": "TEST_abatida", "params": params},
                                                               {"nome": "TEST_somente", "params": {**params, "abater_comissao": False}}]}, headers=h)
@@ -66,7 +66,7 @@ def test_b_orcamento_salvo_com_pretendida(h):
     S["orcs"] = [r.json()["id"]]
     d = requests.get(f"{API}/orcamentos/{S['orcs'][0]}", headers=h).json()
     c0, c1 = d["cenarios"][0], d["cenarios"][1]
-    assert c0["params"]["abater_comissao"] is True and float(c0["params"]["entrada_pretendida"]) == 19999
+    assert c0["params"]["abater_comissao"] is True and float(c0["params"]["entrada_valor"]) == 19999
     e0 = c0["resultado"]["entrada"]
     assert e0["urba"] == 10499.47 and e0["ato"] == 19999.0 and e0["comissao"] == 9499.53
     assert "(comissão abatida deste valor)" in e0["quadro"]["itens"][0]["rotulo"]
@@ -115,7 +115,7 @@ def test_e_proposta_pdf(h):
 def test_f_botanico_sem_campo(h):
     bot = DB.loteamentos.find_one({"motor": "botanico"}, {"_id": 0, "id": 1})
     lot = DB.lots.find_one({"loteamento_id": bot["id"], "status": "disponivel"}, {"_id": 0, "id": 1})
-    r = requests.post(f"{API}/calc", json={"loteamento_id": bot["id"], "lote_id": lot["id"], "params": {"entrada_pretendida": 19999, "abater_comissao": True}}, headers=h)
+    r = requests.post(f"{API}/calc", json={"loteamento_id": bot["id"], "lote_id": lot["id"], "params": {"entrada_tipo": "valor", "entrada_valor": 19999, "abater_comissao": True}}, headers=h)
     assert r.status_code == 200
     d = r.json()
     assert not any("PRETENDIDA" in m for m in d.get("memoria", []))

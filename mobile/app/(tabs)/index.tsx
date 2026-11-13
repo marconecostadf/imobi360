@@ -3,23 +3,24 @@ import { useRouter } from "expo-router";
 import { AlertTriangle, Cake, CalendarClock, Clock } from "lucide-react-native";
 import { api } from "@/src/api";
 import { useAuth } from "@/src/auth";
-import { useLoad } from "@/src/hooks";
-import { brl, firstName, hoursLeft } from "@/src/format";
+import { useLoad, useTick } from "@/src/hooks";
+import { brl, firstName, tempoRestante } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { Banner, Btn, Card, Empty, H, Loading, P, Screen, s } from "@/src/ui";
 import { AgendaHoje } from "@/src/components/AgendaKit";
 import { Indicadores } from "@/app/agenda";
 
 const ResRow = ({ r }: { r: any }) => {
-  const h = hoursLeft(r.expires_at);
-  const tone = r.status === "pendente" ? STATUS_COLORS.indisponivel : h <= 6 && r.tipo !== "contrato" ? STATUS_COLORS.vendido : STATUS_COLORS.reservado;
+  useTick();
+  const curto = r.expires_at && new Date(r.expires_at).getTime() - Date.now() <= 6e5 * (r.cliente_id ? 3 : 1);
+  const tone = r.status === "pendente" ? STATUS_COLORS.indisponivel : curto && r.tipo !== "contrato" ? STATUS_COLORS.vendido : STATUS_COLORS.reservado;
   return (
     <View style={st.resRow}>
       <View style={s.flex}>
         <Text style={st.resT}>{r.loteamento_nome} · {r.organizacao} {r.quadra} / Lote {r.lote}</Text>
-        <Text style={st.resS}>{r.cliente_nome} · {r.corretor_name}</Text>
+        <Text style={st.resS}>{r.cliente_nome || "sem cliente"} · {r.corretor_name}</Text>
       </View>
-      <View style={[st.tag, { backgroundColor: tone.bg }]}><Text style={[st.tagTxt, { color: tone.text }]}>{r.status === "pendente" ? "aguardando gerente" : r.tipo === "contrato" ? "contrato emitido" : `vence em ${h}h`}</Text></View>
+      <View style={[st.tag, { backgroundColor: tone.bg }]}><Text style={[st.tagTxt, { color: tone.text }]}>{r.status === "pendente" ? "aguardando gerente" : r.tipo === "contrato" ? "contrato emitido" : `vence em ${tempoRestante(r.expires_at)}`}</Text></View>
     </View>
   );
 };

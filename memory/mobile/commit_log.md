@@ -378,3 +378,18 @@
 - **Files modified**: mobile/src/components/CalcResult.tsx
 - **Web files referenced**: frontend/src/components/CalcResult.jsx; backend/calc.py (calc_unique dif_parc/dif_tot, _grp/_qv/_forma)
 
+
+
+## Iteration 28 — Verify/fix "Nota dos 0,5% (Unique) e Reserva com/sem cliente" (mobile code written by web builder)
+- **Commit**: f71b4574924fb08e69b0c9a704624a307e7ad5a9 (base HEAD; mobile changes in working tree; backend NOT touched)
+- **Date**: 2026-11-13
+- **Reviewed (web builder changes)**: CalcResult `it.nota`; Lots.tsx ResBadge texts, ReservarSheet Sem/Com cliente + renovação (409 "RENOVACAO:" → justificativa box, "Enviar ao gerente"), VincularClienteSheet, podeVincular; espelho detail "Vincular cliente"; reservas.tsx vincular/renovação/justificativa; dashboard ResRow; RuleEditor MinutosInput; format.tempoRestante
+- **Fixes**:
+  - Live countdown: NEW `useTick(ms=30000)` in src/hooks.ts; used in ResBadge (espelho card + detail + reservas), reservas ResCard ("Vence … (em X)") and dashboard ResRow
+  - RuleEditor MinutosInput: switching unit now only changes the display (30 min ↔ 0,5 h) like web (before it re-interpreted the number, e.g. 30 min → 30 h); `conv` declared before use; syncs when value changes
+  - ReservarSheet label "Com cliente cadastrado" (web text)
+- **Verified 390px admin**: Unique Ato 2% 4x → "Parcelas da diferença até 3%" "4 × R$ 499,98" R$ 1.999,92 + italic note (quadro-item-1-nota), saldo R$ 183.990,78, no note at 3%. Espelho Unique: 01/17 Sem cliente → "Reservado sem cliente – vence em 30 min" → 65 s later "29 min"; 01/18 Com cliente → "Reservado – TESTE RESERVA CLIENTE – vence em 2h" → "1h59"; Vincular cliente on lot → "vence em 2h". Renovação: cancel + reserve same lot → justification box, button disabled until text → "renovação: aguardando gerente · sem cliente"; Reservas Aprovar (01/18 → ativa 30 min) / Recusar (01/17 → Encerradas "RENOVAÇÃO · RECUSADA"); Vincular cliente in Reservas → "vence em 2h", history lines. Regras: 30 min / 2 horas / 10 / 30 min shown; 45 min + 3 h saved → new reserva 45 min while running one kept 16:00; 0 and -5 rejected with backend message
+- **Cleanup**: 5 reservas deleted; lots 01/14, 01/17, 01/18 back to Disponível (reserva fields null, historico []); Unique regras back to 30/120 + 2 regras_historico rows removed; test cliente deleted; 13 audit / 8 activities / 8 notifications removed → baselines (reservas 0, people 0, audit 1222, act 500, notif 133, rh 232, users 12)
+- **Files modified**: mobile/src/hooks.ts, mobile/src/components/{Lots,RuleEditor}.tsx, mobile/app/reservas.tsx, mobile/app/(tabs)/index.tsx
+- **Web files referenced**: frontend/src/pages/{Espelho,Reservas,Dashboard}.jsx, components/{RuleEditor,CalcResult}.jsx, lib/api.js (tempoRestante, useTick); backend routes_comercial.py, routes_loteamentos.py, seed.py, calc.py
+

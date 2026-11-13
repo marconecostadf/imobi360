@@ -181,7 +181,7 @@ async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
         p["documentos"].append({"nome": name, "file_id": rec["id"]})
     r = m["reserva"]
     if r:
-        await db.reservas.update_one({"id": r["id"]}, {"$set": {"tipo": "contrato", "expires_at": None, "proposta_id": p["id"]},
+        await db.reservas.update_one({"id": r["id"]}, {"$set": {"tipo": "contrato", "expires_at": None, "proposta_id": p["id"], "cliente_id": cli["id"], "cliente_nome": cli["nome"], "com_cliente": True},
                                                      "$push": {"historico": {"data": iso(), "acao": "contrato emitido", "usuario": user["name"], "obs": f"Proposta #{p['numero']}"}}})
         res_id = r["id"]
     else:

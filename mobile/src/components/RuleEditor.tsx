@@ -7,8 +7,10 @@ import { C, F } from "@/src/theme";
 import { Btn, Input, Label, Select, Toggle, s } from "@/src/ui";
 
 const LABELS: Record<string, string> = {
-  prazo_reserva_h: "Prazo da reserva simples (horas)", limite_reservas: "Limite de reservas por corretor (0 = geral)", limite_desconto_corretor_pct: "Limite de desconto do corretor (%)",
-  validade_orcamento_dias: "Prazo de validade do orçamento (dias)", prazo_resposta_extra_h: "Prazo de resposta da reserva extra (h)", aviso_vencimento_h: "Avisar vencimento com antecedência (h)",
+  prazo_reserva_sem_cliente_min: "Prazo da reserva SEM cliente", prazo_reserva_com_cliente_min: "Prazo da reserva COM cliente cadastrado",
+  aviso_reserva_sem_cliente_min: "Avisar antes de vencer — reserva sem cliente", aviso_reserva_com_cliente_min: "Avisar antes de vencer — reserva com cliente",
+  limite_reservas: "Limite de reservas por corretor (0 = geral)", limite_desconto_corretor_pct: "Limite de desconto do corretor (%)",
+  validade_orcamento_dias: "Prazo de validade do orçamento (dias)", prazo_resposta_extra_h: "Prazo de resposta da reserva extra (h)",
   loteadora_sigla: "Sigla da loteadora", desconto_campanha_nome: "Campanha (nome)", desconto_campanha_valor: "Desconto da campanha (R$)", desconto_campanha_validade: "Validade da campanha (aaaa-mm-dd)",
   entrada_min_pct: "Entrada mínima (%)", entrada_padrao_pct: "Entrada padrão da tabela (%)", atalhos_entrada: "Atalhos de entrada (%)", taxa_mensal_pct: "Taxa mensal (%)",
   intermediacao_pct: "Intermediação (% do valor)", div_corretor_pct: "Corretor (% do valor)",
@@ -56,6 +58,22 @@ function StrArrInput({ label, edit, v, k, onChange }: any) {
   return <Input label={label} editable={edit} value={t} testID={`rule-${k}`} onChange={(x) => { setT(x); onChange(x.split(",").map((y: string) => y.trim()).filter(Boolean)); }} />;
 }
 
+// Prazo guardado em minutos; o usuário informa em minutos ou horas (trocar a unidade só muda a exibição, como no web).
+function MinutosInput({ label, edit, v, k, onChange }: any) {
+  const [un, setUn] = useState(v && v % 60 === 0 && v >= 60 ? "h" : "min");
+  const show = (x: number, u: string) => String(u === "h" ? Math.round((x / 60) * 100) / 100 : x).replace(".", ",");
+  const [t, setT] = useState(show(v, un));
+  const conv = (x: string, u: string) => Math.round(numStr(x) * (u === "h" ? 60 : 1));
+  useEffect(() => { if (conv(t, un) !== v) setT(show(v, un)); }, [v]); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/set-state-in-effect
+  return (
+    <View style={[s.row, { alignItems: "flex-end" }]}>
+      <Input style={{ flex: 1 }} label={label} editable={edit} value={t} keyboardType="decimal-pad" testID={`rule-${k}`} onChange={(x) => { setT(x); onChange(conv(x, un)); }} />
+      <Select style={{ width: 120 }} label="Unidade" value={un} allowEmpty={false} options={[{ value: "min", label: "minutos" }, { value: "h", label: "horas" }]} testID={`rule-${k}-unidade`}
+        onChange={(u) => { setUn(u); setT(show(v, u)); }} />
+    </View>
+  );
+}
+
 function ObjList({ value, onChange, k, edit }: any) {
   const fields = Object.keys(value[0] || { a: 0 });
   return (
@@ -80,6 +98,7 @@ export function RuleEditor({ regras, onChange, edit }: { regras: any; onChange: 
         const label = LABELS[k] || k;
         if (k === "anual_base") return edit ? <Select key={k} label={label} value={v} onChange={(x) => set(k, x)} allowEmpty={false} options={BASES} testID="rule-anual_base" />
           : <Input key={k} label={label} editable={false} value={BASES.find((o) => o.value === v)?.label || v} testID="rule-anual_base" />;
+        if (k.endsWith("_cliente_min")) return <MinutosInput key={k} label={label} edit={edit} v={Number(v) || 0} k={k} onChange={(x: number) => set(k, x)} />;
         if (typeof v === "boolean") return <Toggle key={k} label={label} value={v} disabled={!edit} onChange={(x) => set(k, x)} testID={`rule-${k}`} />;
         if (Array.isArray(v) && typeof v[0] === "object") return <View key={k}><Label>{label}</Label><ObjList value={v} onChange={(x: any) => set(k, x)} k={k} edit={edit} /></View>;
         if (v && typeof v === "object" && !Array.isArray(v)) return (

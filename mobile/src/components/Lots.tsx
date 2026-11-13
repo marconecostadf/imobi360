@@ -2,15 +2,18 @@ import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { ArrowDownRight, ArrowUpRight, BellRing, FileSignature, Hourglass, Timer } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
-import { brl, fmtDate, hoursLeft } from "@/src/format";
+import { brl, fmtDate, tempoRestante } from "@/src/format";
+import { useTick } from "@/src/hooks";
 import { C, F } from "@/src/theme";
 import { Btn, Input, Select, Sheet } from "@/src/ui";
 import { toast } from "@/src/toast";
 
 export function ResBadge({ r, color = C.warning }: { r: any; color?: string }) {
+  useTick();
   if (!r) return null;
-  const [Icon, txt] = r.status === "pendente" ? [Hourglass, "aguardando gerente"] : r.tipo === "contrato" ? [FileSignature, "contrato emitido"] : [Timer, `vence em ${Math.max(hoursLeft(r.expires_at), 0)}h`];
-  return <View style={st.res}><Icon size={12} color={color} /><Text style={[st.resTxt, { color }]}>{txt as string}</Text></View>;
+  const [Icon, txt] = r.status === "pendente" ? [Hourglass, `${r.tipo === "renovacao" ? "renovação: " : ""}aguardando gerente${r.cliente_nome ? "" : " · sem cliente"}`] : r.tipo === "contrato" ? [FileSignature, "Reservado – contrato emitido"]
+    : [Timer, `${r.cliente_nome ? `Reservado – ${r.cliente_nome}` : "Reservado sem cliente"} – vence em ${tempoRestante(r.expires_at)}`];
+  return <View style={st.res} testID="res-badge"><Icon size={12} color={color} /><Text style={[st.resTxt, { color, flexShrink: 1 }]}>{txt as string}</Text></View>;
 }
 
 export function PrecoBadge({ l }: { l: any }) {
@@ -61,23 +64,59 @@ export function AvisoTabela({ lid, org, autoOpen }: { lid: string; org: string; 
 }
 
 export function ReservarSheet({ lot, open, onClose, clientes }: { lot: any; open: boolean; onClose: (ok: boolean) => void; clientes: any[] }) {
+  const [com, setCom] = useState(false);
   const [cid, setCid] = useState("");
   const [obs, setObs] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [renov, setRenov] = useState("");
+  const [just, setJust] = useState("");
+  const go = async () => {
+    setBusy(true);
+    try {
+      const d = await api.post("/reservas", { lote_id: lot.id, cliente_id: com ? cid : null, observacao: obs, justificativa: just });
+      toast.success(d.tipo === "renovacao" ? "Renovação enviada ao gerente para aprovação" : d.tipo === "extra" ? "Limite atingido: reserva extra enviada para aprovação do gerente" : `Lote reservado ${com ? "com cliente" : "sem cliente"} – vence em ${tempoRestante(d.expires_at)}`);
+      setCid(""); setObs(""); setCom(false); setRenov(""); setJust("");
+      onClose(true);
+    } catch (e) {
+      const m = errMsg(e);
+      if (m.startsWith("RENOVACAO:")) setRenov(m.replace("RENOVACAO:", "").trim());
+      else toast.error(m);
+    } finally { setBusy(false); }
+  };
+  return (
+    <Sheet visible={open} onClose={() => onClose(false)} title={`Reservar ${lot?.quadra} / Lote ${lot?.lote}`} testID="reservar-dialog">
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Btn style={{ flex: 1 }} small variant={com ? "outline" : undefined} label="Sem cliente" onPress={() => setCom(false)} testID="reservar-modo-sem-cliente" />
+        <Btn style={{ flex: 1 }} small variant={com ? undefined : "outline"} label="Com cliente cadastrado" onPress={() => setCom(true)} testID="reservar-modo-com-cliente" />
+      </View>
+      {com && <Select label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testID="reservar-cliente-select" />}
+      <Input label="Observação" value={obs} onChange={setObs} testID="reservar-obs-input" />
+      {!!renov && <Text style={st.cell} testID="reservar-renovacao-box">{renov}</Text>}
+      {!!renov && <Input label="Justificativa para o gerente" value={just} onChange={setJust} testID="reservar-justificativa-input" />}
+      <Btn label={renov ? "Enviar ao gerente" : "Confirmar reserva"} onPress={go} disabled={(com && !cid) || (!!renov && !just.trim())} loading={busy} testID="reservar-confirm-btn" />
+    </Sheet>
+  );
+}
+
+export const podeVincular = (r: any, user: any, can: (p: string) => boolean) => !!r && ["ativa", "pendente"].includes(r.status) && r.tipo !== "contrato" && !r.cliente_id && (r.corretor_id === user?.id || can("lote.status"));
+
+export function VincularClienteSheet({ reserva, open, onClose, clientes }: { reserva: any; open: boolean; onClose: (ok: boolean) => void; clientes: any[] }) {
+  const [cid, setCid] = useState("");
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
     try {
-      const d = await api.post("/reservas", { lote_id: lot.id, cliente_id: cid, observacao: obs });
-      toast.success(d.tipo === "extra" ? "Limite atingido: reserva extra enviada para aprovação do gerente" : "Lote reservado");
-      setCid(""); setObs("");
+      const d = await api.post(`/reservas/${reserva.id}/vincular-cliente`, { cliente_id: cid });
+      toast.success(d.expires_at ? `Cliente vinculado – reserva vence em ${tempoRestante(d.expires_at)}` : "Cliente vinculado");
+      setCid("");
       onClose(true);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   return (
-    <Sheet visible={open} onClose={() => onClose(false)} title={`Reservar ${lot?.quadra} / Lote ${lot?.lote}`} testID="reservar-dialog">
-      <Select label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testID="reservar-cliente-select" />
-      <Input label="Observação" value={obs} onChange={setObs} testID="reservar-obs-input" />
-      <Btn label="Confirmar reserva" onPress={go} disabled={!cid} loading={busy} testID="reservar-confirm-btn" />
+    <Sheet visible={open} onClose={() => onClose(false)} title="Vincular cliente à reserva" testID="vincular-cliente-dialog">
+      <Text style={st.cell}>O prazo passa a ser o da reserva com cliente, contado a partir de agora.</Text>
+      <Select label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testID="vincular-cliente-select" />
+      <Btn label="Vincular cliente" onPress={go} disabled={!cid} loading={busy} testID="vincular-cliente-confirm" />
     </Sheet>
   );
 }

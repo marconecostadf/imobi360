@@ -197,3 +197,11 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-09 – Unique: parcelamento da entrada sempre "quantidade × valor único"
 - Parcelas da diferença até 3% iguais: round(diferença ÷ N, 2); exibição "N × R$ x" (tela, memória, PDF, proposta, vencimentos).
 - Saldo a financiar usa o total efetivamente parcelado (N × valor); sem parcela de ajuste.
+
+## 2026-09 – Nota dos 0,5% (Unique) e Reserva com/sem cliente (todos os loteamentos)
+- Unique: nota no quadro explicando que os 0,5% não se aplicam com Ato Urba < 3%.
+- Reserva SEM cliente (padrão 30 min) e COM cliente cadastrado (padrão 2h); avisos 10/30 min; parametrizável por loteamento em minutos/horas (ADMIN).
+- POST /api/reservas cliente_id opcional + justificativa; POST /api/reservas/{id}/vincular-cliente; contrato exige cliente.
+- Prazos gravados na reserva (mudança de config não afeta reservas em andamento).
+- Renovação do mesmo lote pelo mesmo corretor: tipo "renovacao" pendente com justificativa → gerente aprova/recusa.
+- Histórico no lote (lots.historico) e na reserva. Web + mobile.

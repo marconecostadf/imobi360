@@ -1,3 +1,4 @@
+import React from "react";
 import axios from "axios";
 import { getToken, getRefresh, updateTokens, clearSession } from "@/lib/session";
 
@@ -92,6 +93,15 @@ export async function viaCep(cep) {
 }
 
 export const hoursLeft = (iso) => (iso ? Math.round((new Date(iso) - new Date()) / 36e5) : null);
+export const tempoRestante = (iso) => {
+  if (!iso) return "";
+  const m = Math.max(0, Math.ceil((new Date(iso) - new Date()) / 6e4));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}`;
+};
+export const useTick = (ms = 30000) => {
+  const [, setT] = React.useState(0);
+  React.useEffect(() => { const i = setInterval(() => setT((x) => x + 1), ms); return () => clearInterval(i); }, [ms]);
+};
 
 export async function openBlob(path, filename) {
   const r = await api.get(path, { responseType: "blob" });

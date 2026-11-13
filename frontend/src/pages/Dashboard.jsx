@@ -2,22 +2,21 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from "recharts";
 import { Cake, Clock, AlertTriangle, CalendarClock } from "lucide-react";
-import { api, brl, hoursLeft } from "@/lib/api";
+import { api, brl, tempoRestante } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Stat, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { AgendaHoje } from "@/pages/Agenda";
 
 const ResRow = ({ r }) => {
-  const h = hoursLeft(r.expires_at);
   return (
     <div className="flex items-center justify-between border-b py-2.5 last:border-0 text-sm">
       <div>
         <p className="font-medium">{r.loteamento_nome} · {r.organizacao} {r.quadra} / Lote {r.lote}</p>
-        <p className="text-xs text-muted-foreground">{r.cliente_nome} · {r.corretor_name}</p>
+        <p className="text-xs text-muted-foreground">{r.cliente_nome || "sem cliente"} · {r.corretor_name}</p>
       </div>
-      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${r.status === "pendente" ? "bg-slate-100 text-slate-700" : h <= 6 ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>
-        {r.status === "pendente" ? "aguardando gerente" : r.tipo === "contrato" ? "contrato emitido" : `vence em ${h}h`}
+      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${r.status === "pendente" ? "bg-slate-100 text-slate-700" : (new Date(r.expires_at) - new Date()) <= 6e5 * (r.cliente_id ? 3 : 1) ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>
+        {r.status === "pendente" ? "aguardando gerente" : r.tipo === "contrato" ? "contrato emitido" : `vence em ${tempoRestante(r.expires_at)}`}
       </span>
     </div>
   );

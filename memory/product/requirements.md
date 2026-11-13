@@ -1048,3 +1048,38 @@ FINALIZAÇÃO
 - Inclua o ajuste nos perfis de acesso (todos os perfis com acesso ao orçamento e à proposta) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
 - Regra permanente: fazer nas duas plataformas (web e app mobile) — verificar também a exibição no app.
+
+## Nova rodada: Nota dos 0,5% (Unique) e Reserva com/sem cliente (todos os loteamentos)
+Pedido do usuário: "Explicar no Orçamento: Adicione no orçamento uma nota curta explicando por que os 0,5% não se aplicam abaixo de 3%"
+
+Item 1 do pedido (parcelas "quantidade × valor único" no Unique) JÁ FOI ENTREGUE na rodada anterior; apenas confirmar com os testes abaixo que continua correto (2x → 2 × R$ 999,95; 3x → 3 × R$ 666,63; 4x → 4 × R$ 499,98 com total parcelado R$ 1.999,92; 6x → 6 × R$ 333,32).
+
+Pedido do usuário (verbatim):
+2. RESERVA DE LOTE COM OU SEM CLIENTE – PRAZOS DIFERENTES (TODOS OS LOTEAMENTOS)
+- Ao reservar um lote (reserva simples, com prazo), o corretor pode:
+  - RESERVAR SEM CLIENTE: sem informar o nome do cliente; ou
+  - RESERVAR COM CLIENTE: escolhendo um cliente já cadastrado (lista do cadastro único, ativos como Cliente).
+- Cada tipo tem um PRAZO DIFERENTE, parametrizável em Configurações (por loteamento/subdivisão), substituindo o prazo único de reserva simples:
+  - Prazo da reserva SEM cliente: padrão 30 minutos.
+  - Prazo da reserva COM cliente cadastrado: padrão 2 horas.
+  - Os prazos podem ser informados em minutos ou horas.
+- Durante uma reserva SEM cliente, o corretor pode VINCULAR um cliente cadastrado ao lote; a reserva passa a ser COM cliente e o prazo é recalculado para o prazo com cliente, contado a partir do momento da vinculação.
+- Ao vencer o prazo, o lote volta automaticamente para Disponível (regra já existente) e o corretor é avisado; avisar também antes de vencer (padrão: 10 minutos antes na reserva sem cliente e 30 minutos antes na reserva com cliente, parametrizável).
+- No card do lote no espelho (amarelo), mostrar o tipo e o tempo restante: "Reservado sem cliente – vence em 25 min" ou "Reservado – {NOME DO CLIENTE} – vence em 1h40".
+- Se o contrato for emitido dentro do prazo, a reserva vira "Reservado – contrato emitido" (sem prazo), como já ocorre; para emitir contrato, o cliente é obrigatório.
+- As duas reservas contam no limite de reservas simultâneas do corretor (regra já existente, com reserva extra mediante autorização do gerente).
+- Só o GERENTE pode prorrogar uma reserva (regra já existente).
+- Registrar no histórico do lote e da reserva: tipo (com ou sem cliente), cliente vinculado, horário de início, vinculação e vencimento.
+Testes:
+- Reservar um lote sem cliente → card mostra "Reservado sem cliente" com contagem de 30 minutos; ao vencer, o lote volta a Disponível.
+- Reservar um lote com cliente cadastrado → card mostra o nome do cliente e prazo de 2 horas.
+- Reservar sem cliente e, aos 10 minutos, vincular um cliente → o prazo passa a ser de 2 horas a partir da vinculação.
+- Alterar em Configurações os prazos para 45 minutos e 3 horas → novas reservas usam os novos prazos.
+FINALIZAÇÃO
+- Inclua os ajustes e os novos parâmetros de prazo de reserva nos perfis de acesso (ADMINISTRADOR define os prazos de reserva com e sem cliente e os avisos; GERENTE prorroga reservas; CORRETOR reserva com ou sem cliente e vincula cliente à reserva; todos os perfis com acesso ao orçamento e à proposta veem o parcelamento corrigido) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos, propostas e reservas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+- Regra permanente: fazer nas duas plataformas (web e app mobile).
+- Reforço do usuário: "os prazos de vencimento da reserva devem ser parametrizaveis" (já contemplado acima: prazos com e sem cliente e antecedência dos avisos editáveis em Configurações, por loteamento/subdivisão, em minutos ou horas; nada fixo no código).
+- Regras adicionais do usuário (verbatim): "se houver mudança dos parametros dos prazos, isso não impacta nas reservas que já estão rodando, a reserva de um mesmo lote para o mesmo corretor só pode ser renovada com a justificativa ao gerente que pode aprovar ou não"
+  - Ou seja: reservas em andamento mantêm o prazo com que foram criadas (ou vinculadas); a nova configuração vale só para reservas novas.
+  - Quando a reserva vence (ou termina), o MESMO corretor só pode reservar de novo o MESMO lote enviando uma justificativa ao gerente, que aprova ou recusa. Registrar no histórico.

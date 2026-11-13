@@ -2,12 +2,12 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
-import { useLoad } from "@/src/hooks";
-import { brl, fmtDateTime, hoursLeft } from "@/src/format";
+import { useClientes, useLoad, useTick } from "@/src/hooks";
+import { brl, fmtDateTime, tempoRestante } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { Btn, Chip, Chips, Empty, Input, Loading, Screen, Sheet, s } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
-import { ResBadge } from "@/src/components/Lots";
+import { ResBadge, VincularClienteSheet, podeVincular } from "@/src/components/Lots";
 import { toast } from "@/src/toast";
 
 const ST = [["ativa,pendente", "Ativas"], ["pendente", "Pendentes"], ["vendida", "Vendidas"], ["expirada,cancelada,recusada", "Encerradas"]];
@@ -15,26 +15,28 @@ const TITLE: Record<string, string> = { prorrogar: "Prorrogar reserva", cancelar
 
 function ResCard({ r, onAct, onVender, canX }: { r: any; onAct: (kind: string) => void; onVender: () => void; canX: any }) {
   const [hist, setHist] = useState(false);
+  useTick();
   const tone = r.status === "ativa" || r.status === "pendente" ? STATUS_COLORS.reservado : r.status === "vendida" ? STATUS_COLORS.vendido : null;
-  const h = hoursLeft(r.expires_at);
   return (
-    <View style={[st.card, tone && { backgroundColor: tone.bg, borderColor: tone.border }]} testID={`reserva-card-${r.quadra}-${r.lote}`}>
+    <View style={[st.card, tone && { backgroundColor: tone.bg, borderColor: tone.border }]} testID={`reserva-card-${r.quadra}-${r.quadra}-${r.lote}`}>
       <View style={st.top}>
         <View style={s.flex}><Text style={st.lot}>{r.loteamento_nome}</Text><Text style={st.title}>{r.organizacao} {r.quadra} · Lote {r.lote}</Text></View>
-        <Text style={st.tag}>{r.tipo} · {r.status}</Text>
+        <Text style={st.tag}>{r.tipo === "renovacao" ? "renovação" : r.tipo} · {r.status}</Text>
       </View>
       {["ativa", "pendente"].includes(r.status) && <ResBadge r={r} />}
-      <Text style={s.p}>Cliente: <Text style={s.bold}>{r.cliente_nome}</Text></Text>
+      <Text style={s.p} testID={`reserva-cliente-${r.quadra}-${r.lote}`}>Cliente: <Text style={s.bold}>{r.cliente_nome || "sem cliente"}</Text> ({r.cliente_id ? "reserva com cliente" : "reserva sem cliente"})</Text>
       <Text style={s.p}>Corretor: {r.corretor_name} · Valor {brl(r.valor)}</Text>
+      {!!r.justificativa && <Text style={s.p} testID={`reserva-justificativa-${r.quadra}-${r.lote}`}>Justificativa da renovação: {r.justificativa}</Text>}
       {!!r.approved_by && <Text style={s.p}>Autorizada por: {r.approved_by}</Text>}
-      {r.status === "ativa" && r.expires_at && <Text style={[s.p, s.muted]}>Vence: {fmtDateTime(r.expires_at)} ({h}h)</Text>}
-      <Pressable onPress={() => setHist(!hist)} testID={`reserva-hist-${r.lote}`} style={st.histBtn}><Text style={st.histTxt}>{hist ? "Ocultar histórico" : "Histórico"}</Text></Pressable>
+      {r.status === "ativa" && r.expires_at && <Text style={[s.p, s.muted]}>Vence: {fmtDateTime(r.expires_at)} (em {tempoRestante(r.expires_at)})</Text>}
+      <Pressable onPress={() => setHist(!hist)} testID={`reserva-hist-${r.quadra}-${r.lote}`} style={st.histBtn}><Text style={st.histTxt}>{hist ? "Ocultar histórico" : "Histórico"}</Text></Pressable>
       {hist && r.historico?.map((x: any, i: number) => <Text key={i} style={st.hist}>{fmtDateTime(x.data)} · {x.acao} · {x.usuario} {x.obs ? `— ${x.obs}` : ""}</Text>)}
       <View style={st.actions}>
-        {r.status === "pendente" && canX("reserva.aprovar") && <><Btn small label="Aprovar" onPress={() => onAct("aprovar")} testID={`reserva-aprovar-${r.lote}`} /><Btn small variant="outline" label="Recusar" onPress={() => onAct("recusar")} testID={`reserva-recusar-${r.lote}`} /></>}
-        {r.status === "ativa" && r.tipo !== "contrato" && canX("reserva.prorrogar") && <Btn small variant="outline" label="Prorrogar" onPress={() => onAct("prorrogar")} testID={`reserva-prorrogar-${r.lote}`} />}
-        {r.status === "ativa" && canX("lote.status") && <Btn small variant="danger" label="Marcar vendido" onPress={onVender} testID={`reserva-vender-${r.lote}`} />}
-        {["ativa", "pendente"].includes(r.status) && canX("cancelar", r) && <Btn small variant="ghost" label="Cancelar" onPress={() => onAct("cancelar")} testID={`reserva-cancelar-${r.lote}`} />}
+        {r.status === "pendente" && canX("reserva.aprovar") && <><Btn small label="Aprovar" onPress={() => onAct("aprovar")} testID={`reserva-aprovar-${r.quadra}-${r.lote}`} /><Btn small variant="outline" label="Recusar" onPress={() => onAct("recusar")} testID={`reserva-recusar-${r.quadra}-${r.lote}`} /></>}
+        {canX("vincular", r) && <Btn small variant="outline" label="Vincular cliente" onPress={() => onAct("vincular")} testID={`reserva-vincular-${r.quadra}-${r.lote}`} />}
+        {r.status === "ativa" && r.tipo !== "contrato" && canX("reserva.prorrogar") && <Btn small variant="outline" label="Prorrogar" onPress={() => onAct("prorrogar")} testID={`reserva-prorrogar-${r.quadra}-${r.lote}`} />}
+        {r.status === "ativa" && canX("lote.status") && <Btn small variant="danger" label="Marcar vendido" onPress={onVender} testID={`reserva-vender-${r.quadra}-${r.lote}`} />}
+        {["ativa", "pendente"].includes(r.status) && canX("cancelar", r) && <Btn small variant="ghost" label="Cancelar" onPress={() => onAct("cancelar")} testID={`reserva-cancelar-${r.quadra}-${r.lote}`} />}
       </View>
     </View>
   );
@@ -53,16 +55,18 @@ export default function Reservas() {
     if (act.kind === "cancelar") return run(() => api.post(`/reservas/${r.id}/cancelar`, { motivo: val }), "Reserva cancelada");
     return run(() => api.post(`/reservas/${r.id}/decidir`, { aprovar: act.kind === "aprovar", motivo: val }), act.kind === "aprovar" ? "Reserva aprovada" : "Reserva recusada");
   };
-  const canX = (p: string, r?: any) => (p === "cancelar" ? r.corretor_id === user?.id || can("lote.status") : can(p));
+  const canX = (p: string, r?: any) => (p === "cancelar" ? r.corretor_id === user?.id || can("lote.status") : p === "vincular" ? can("reserva.criar") && podeVincular(r, user, can) : can(p));
+  const clientes = useClientes();
   return (
-    <Screen back title="Reservas" sub="Simples (com prazo), extras (aprovação do gerente) e por contrato." onRefresh={load} testID="reservas-page">
+    <Screen back title="Reservas" sub="Com ou sem cliente (com prazo), extras e renovações (aprovação do gerente) e por contrato." onRefresh={load} testID="reservas-page">
       <Chips>{ST.map(([k, l]) => <Chip key={k} label={l} active={stt === k} onPress={() => setSt(k)} testID={`reservas-filter-${l.toLowerCase()}`} />)}</Chips>
       <LimparFiltros testID="reservas-limpar-filtros" ativo={stt !== "ativa,pendente"} onPress={() => setSt("ativa,pendente")} />
       {!items ? <Loading /> : items.length === 0 ? <Empty>Nenhuma reserva.</Empty> : items.map((r: any) => (
         <ResCard key={r.id} r={r} canX={canX} onAct={(kind) => { setVal(kind === "prorrogar" ? "24" : ""); setAct({ kind, r }); }}
           onVender={() => run(() => api.post(`/reservas/${r.id}/vender`), "Lote marcado como vendido")} />
       ))}
-      <Sheet visible={!!act} onClose={() => setAct(null)} title={act ? TITLE[act.kind] : ""} testID="reserva-action-dialog">
+      {act?.kind === "vincular" && <VincularClienteSheet reserva={act.r} open clientes={clientes} onClose={(ok) => { setAct(null); if (ok) load(); }} />}
+      <Sheet visible={!!act && act.kind !== "vincular"} onClose={() => setAct(null)} title={act ? TITLE[act.kind] : ""} testID="reserva-action-dialog">
         {act?.kind === "prorrogar" ? <Input label="Horas adicionais" keyboardType="number-pad" value={val} onChange={setVal} testID="reserva-horas-input" />
           : <Input label={act?.kind === "cancelar" ? "Motivo" : "Observação"} value={val} onChange={setVal} testID="reserva-motivo-input" />}
         <Btn label="Confirmar" onPress={confirmAct} testID="reserva-action-confirm" />

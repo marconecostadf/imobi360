@@ -125,6 +125,9 @@ async def update_regras(lid: str, regras: dict, user=Depends(require("loteamento
                     regras[k] = str(float(str(v).replace(",", ".")))
                 except ValueError:
                     raise HTTPException(400, f"Valor inválido para {k}: informe um número ou deixe vazio")
+    for k in ("prazo_reserva_sem_cliente_min", "prazo_reserva_com_cliente_min", "aviso_reserva_sem_cliente_min", "aviso_reserva_com_cliente_min"):
+        if k in regras and (isinstance(regras[k], bool) or not isinstance(regras[k], (int, float)) or regras[k] <= 0):
+            raise HTTPException(400, "Prazos e avisos de reserva devem ser maiores que zero (em minutos)")
     for k, v in regras.items():
         old = cur["regras"].get(k)
         if k in OPCIONAIS_NUM:
@@ -572,7 +575,7 @@ async def list_lots(loteamento_id: str, user=Depends(require("espelho.ver"))):
     for x in lots:
         r = reservas.get(x.get("reserva_id"))
         if r:
-            x["reserva"] = {k: r.get(k) for k in ("id", "tipo", "status", "expires_at", "response_deadline", "corretor_id", "corretor_name", "cliente_nome")}
+            x["reserva"] = {k: r.get(k) for k in ("id", "tipo", "status", "expires_at", "response_deadline", "corretor_id", "corretor_name", "cliente_id", "cliente_nome", "com_cliente", "vinculado_em")}
     lots.sort(key=lambda x: (natkey(x["quadra"]), natkey(x["lote"])))
     return lots
 

@@ -40,7 +40,7 @@ export const QuadroEntrada = ({ q }) => (!q ? null : (
     ))}
     {q.itens?.map((it, i) => (
       <div key={i} className="flex justify-between gap-2 border-b py-2 text-sm" data-testid={`quadro-item-${i}`}>
-        <span><b>{it.rotulo}</b>{it.detalhe && <span className="tabular block text-xs">{it.detalhe}</span>}</span>
+        <span><b>{it.rotulo}</b>{it.detalhe && <span className="tabular block text-xs">{it.detalhe}</span>}{it.nota && <span className="mt-0.5 block text-[11px] italic text-muted-foreground" data-testid={`quadro-item-${i}-nota`}>{it.nota}</span>}</span>
         {it.valor != null && <span className="tabular font-semibold">{brl(it.valor)}</span>}
       </div>
     ))}

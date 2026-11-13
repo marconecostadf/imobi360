@@ -5,6 +5,13 @@ import { api } from "@/src/api";
 import { digits } from "@/src/format";
 import { toast } from "@/src/toast";
 
+/** Re-renderiza a cada `ms` (contagem regressiva "vence em …" ao vivo). */
+export function useTick(ms = 30000) {
+  const [, setT] = useState(0);
+  useEffect(() => { const i = setInterval(() => setT((x) => x + 1), ms); return () => clearInterval(i); }, [ms]);
+}
+
+
 /** Loteamentos "folha" (sem subdivisões) — mesmo critério do web (useLeaves). */
 export function useLeaves() {
   const [all, setAll] = useState<any[]>([]);

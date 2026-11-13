@@ -6,9 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Plus, X } from "lucide-react";
 
 const LABELS = {
-  prazo_reserva_h: "Prazo da reserva simples (horas)", limite_reservas: "Limite de reservas por corretor neste loteamento (0 = geral)",
+  prazo_reserva_sem_cliente_min: "Prazo da reserva SEM cliente", prazo_reserva_com_cliente_min: "Prazo da reserva COM cliente cadastrado",
+  aviso_reserva_sem_cliente_min: "Avisar antes de vencer — reserva sem cliente", aviso_reserva_com_cliente_min: "Avisar antes de vencer — reserva com cliente",
+  limite_reservas: "Limite de reservas por corretor neste loteamento (0 = geral)",
   limite_desconto_corretor_pct: "Limite de desconto do corretor (%)", validade_orcamento_dias: "Prazo de validade do orçamento (dias)",
-  prazo_resposta_extra_h: "Prazo de resposta da reserva extra (horas)", aviso_vencimento_h: "Avisar vencimento com antecedência (horas)",
+  prazo_resposta_extra_h: "Prazo de resposta da reserva extra (horas)",
   loteadora_sigla: "Sigla da loteadora", desconto_campanha_nome: "Campanha (nome)", desconto_campanha_valor: "Desconto da campanha (R$)",
   desconto_campanha_validade: "Validade da campanha (aaaa-mm-dd)", entrada_min_pct: "Entrada mínima (%)", entrada_padrao_pct: "Entrada padrão da tabela (%)",
   atalhos_entrada: "Atalhos de entrada (%)", taxa_mensal_pct: "Taxa mensal (%)", 
@@ -59,6 +61,19 @@ function ObjList({ value, onChange, k }) {
   );
 }
 
+function MinutosInput({ k, v, onChange }) {
+  const [un, setUn] = useState(v && v % 60 === 0 && v >= 60 ? "h" : "min");
+  const shown = un === "h" ? v / 60 : v;
+  return (
+    <div className="flex gap-2">
+      <Input type="number" step="any" min="0" value={shown} data-testid={`rule-${k}`} onChange={(e) => onChange(e.target.value === "" ? 0 : Math.round(Number(e.target.value) * (un === "h" ? 60 : 1)))} />
+      <select className="h-9 rounded-md border px-2 text-sm" value={un} onChange={(e) => setUn(e.target.value)} data-testid={`rule-${k}-unidade`}>
+        <option value="min">minutos</option><option value="h">horas</option>
+      </select>
+    </div>
+  );
+}
+
 export default function RuleEditor({ regras, onChange }) {
   const set = (k, v) => onChange({ ...regras, [k]: v });
   return (
@@ -70,6 +85,7 @@ export default function RuleEditor({ regras, onChange }) {
           <select className="h-9 w-full rounded-md border px-2 text-sm" value={v} onChange={(e) => set(k, e.target.value)} data-testid="rule-anual_base">
             <option value="valor_apurado">VALOR APURADO</option><option value="saldo_apos_entrada">SALDO APÓS A ENTRADA</option>
           </select>);
+        else if (k.endsWith("_cliente_min")) input = <MinutosInput k={k} v={Number(v) || 0} onChange={(x) => set(k, x)} />;
         else if (typeof v === "boolean") input = <Switch checked={v} onCheckedChange={(x) => set(k, x)} data-testid={`rule-${k}`} />;
         else if (Array.isArray(v) && typeof v[0] === "object") input = <ObjList value={v} onChange={(x) => set(k, x)} k={k} />;
         else if (v && typeof v === "object" && !Array.isArray(v)) input = (

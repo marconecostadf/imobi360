@@ -524,7 +524,8 @@ def calc_unique(lot, regras, p):
     if avista:
         itens.append({"rotulo": "Desconto Urba (À VISTA)", "valor": d, "detalhe": f"{pct(lim)} do valor do lote sem desconto"})
     if dif_parc:
-        itens.append({"rotulo": f"Parcelas da diferença até {u_ref:g}%", "valor": dif_tot, "detalhe": f"{n_e} × {brl(pd)}"})
+        itens.append({"rotulo": f"Parcelas da diferença até {u_ref:g}%", "valor": dif_tot, "detalhe": f"{n_e} × {brl(pd)}",
+                      "nota": f"Sem o acréscimo de {pct(acr_pct)}: com Ato Urba abaixo de {pct(u_ref)}, a entrada parcelada é só a diferença até {pct(u_ref)}, dividida em parcelas iguais. O acréscimo de {pct(acr_pct)} vale apenas com Ato Urba a partir de {pct(u_ref)}."})
     if n_e and acres_tot:
         itens.append({"rotulo": "Parcelas da entrada parcelada", "valor": acres_tot, "detalhe": f"{n_e} × {brl(pe)}"})
     itens.append({"rotulo": "Comissão da imobiliária", "valor": com, "detalhe": f"{pct(com_pct)} do valor com desconto"})
@@ -834,5 +835,7 @@ DEFAULT_RULES = {
             {"nome": "Copaíba", "area_construida": 189.30, "valor_200": 1396600, "desconto": 50000, "entrada_maior": 400000, "chaves_qtd": 1}]},
 }
 
-COMMON_RULES = {"prazo_reserva_h": 48, "limite_reservas": 0, "limite_desconto_corretor_pct": 2, "validade_orcamento_dias": 7,
-                "prazo_resposta_extra_h": 12, "aviso_vencimento_h": 6}
+RESERVA_RULES = {"prazo_reserva_sem_cliente_min": 30, "prazo_reserva_com_cliente_min": 120,
+                 "aviso_reserva_sem_cliente_min": 10, "aviso_reserva_com_cliente_min": 30}
+COMMON_RULES = {**RESERVA_RULES, "limite_reservas": 0, "limite_desconto_corretor_pct": 2, "validade_orcamento_dias": 7,
+                "prazo_resposta_extra_h": 12}

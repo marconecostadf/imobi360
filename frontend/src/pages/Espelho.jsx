@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Timer, FileSignature, Hourglass, Calculator, Lock, FileText } from "lucide-react";
-import { api, brl, num, errMsg, hoursLeft, natCmp } from "@/lib/api";
+import { api, brl, num, errMsg, natCmp, tempoRestante, useTick } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, NativeSelect, Field, STATUS_LABEL, Empty, Card } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -16,36 +16,86 @@ import { AvisoTabela, PrecoBadge } from "@/components/AvisoTabela";
 
 export const ResBadge = ({ r }) => {
   if (!r) return null;
-  if (r.status === "pendente") return <span className="flex items-center gap-1 text-[10px] font-semibold"><Hourglass className="h-3 w-3" />aguardando gerente</span>;
-  if (r.tipo === "contrato") return <span className="flex items-center gap-1 text-[10px] font-semibold"><FileSignature className="h-3 w-3" />contrato emitido</span>;
-  return <span className="flex items-center gap-1 text-[10px] font-semibold"><Timer className="h-3 w-3" />vence em {Math.max(hoursLeft(r.expires_at), 0)}h</span>;
+  if (r.status === "pendente") return <span className="flex items-center gap-1 text-[10px] font-semibold" data-testid="res-badge"><Hourglass className="h-3 w-3" />{r.tipo === "renovacao" ? "renovação: " : ""}aguardando gerente{r.cliente_nome ? "" : " · sem cliente"}</span>;
+  if (r.tipo === "contrato") return <span className="flex items-center gap-1 text-[10px] font-semibold" data-testid="res-badge"><FileSignature className="h-3 w-3" />Reservado – contrato emitido</span>;
+  return <span className="flex items-start gap-1 text-[10px] font-semibold leading-tight" data-testid="res-badge"><Timer className="h-3 w-3 shrink-0" />{r.cliente_nome ? `Reservado – ${r.cliente_nome}` : "Reservado sem cliente"} – vence em {tempoRestante(r.expires_at)}</span>;
 };
 
 const STS = ["disponivel", "reservado", "vendido", "indisponivel", "bloqueado"];
 
-export function ReservarDialog({ lot, open, onClose }) {
+const useClientes = (open) => {
   const [clientes, setClientes] = useState([]);
+  useEffect(() => { open && api.get("/people", { params: { tipo: "cliente" } }).then((r) => setClientes(r.data)); }, [open]);
+  return clientes;
+};
+
+export function ReservarDialog({ lot, open, onClose }) {
+  const clientes = useClientes(open);
+  const [com, setCom] = useState(false);
   const [cid, setCid] = useState("");
   const [obs, setObs] = useState("");
-  useEffect(() => { open && api.get("/people", { params: { tipo: "cliente" } }).then((r) => setClientes(r.data)); }, [open]);
+  const [renov, setRenov] = useState("");
+  const [just, setJust] = useState("");
   const go = async () => {
     try {
-      const { data } = await api.post("/reservas", { lote_id: lot.id, cliente_id: cid, observacao: obs });
-      toast.success(data.tipo === "extra" ? "Limite atingido: reserva extra enviada para aprovação do gerente" : "Lote reservado");
+      const { data } = await api.post("/reservas", { lote_id: lot.id, cliente_id: com ? cid : null, observacao: obs, justificativa: just });
+      toast.success(data.tipo === "renovacao" ? "Renovação enviada ao gerente para aprovação" : data.tipo === "extra" ? "Limite atingido: reserva extra enviada para aprovação do gerente" : `Lote reservado ${com ? "com cliente" : "sem cliente"} – vence em ${tempoRestante(data.expires_at)}`);
+      setCid(""); setObs(""); setCom(false); setRenov(""); setJust("");
       onClose(true);
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) {
+      const m = errMsg(e);
+      if (e.response?.status === 409 && m.startsWith("RENOVACAO:")) setRenov(m.replace("RENOVACAO:", "").trim());
+      else toast.error(m);
+    }
   };
   return (
     <Dialog open={open} onOpenChange={() => onClose(false)}>
       <DialogContent data-testid="reservar-dialog">
         <DialogHeader><DialogTitle>Reservar {lot?.quadra} / Lote {lot?.lote}</DialogTitle></DialogHeader>
-        <NativeSelect label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testid="reservar-cliente-select" />
+        <div className="grid grid-cols-2 gap-2">
+          {[[false, "Sem cliente"], [true, "Com cliente cadastrado"]].map(([v, l]) => (
+            <button key={l} type="button" onClick={() => setCom(v)} data-testid={`reservar-modo-${v ? "com" : "sem"}-cliente`}
+              className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${com === v ? "border-primary bg-primary text-white" : "bg-card"}`}>{l}</button>
+          ))}
+        </div>
+        {com && <NativeSelect label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testid="reservar-cliente-select" />}
         <Field label="Observação"><Input value={obs} onChange={(e) => setObs(e.target.value)} data-testid="reservar-obs-input" /></Field>
-        <DialogFooter><Button onClick={go} disabled={!cid} data-testid="reservar-confirm-btn">Confirmar reserva</Button></DialogFooter>
+        {renov && (
+          <div className="space-y-2 rounded-lg border border-amber-400 bg-amber-50 p-3" data-testid="reservar-renovacao-box">
+            <p className="text-sm text-amber-900">{renov}</p>
+            <Field label="Justificativa para o gerente"><Input value={just} onChange={(e) => setJust(e.target.value)} data-testid="reservar-justificativa-input" /></Field>
+          </div>
+        )}
+        <DialogFooter><Button onClick={go} disabled={(com && !cid) || (!!renov && !just.trim())} data-testid="reservar-confirm-btn">{renov ? "Enviar ao gerente" : "Confirmar reserva"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
+
+export function VincularClienteDialog({ reserva, open, onClose }) {
+  const clientes = useClientes(open);
+  const [cid, setCid] = useState("");
+  const go = async () => {
+    try {
+      const { data } = await api.post(`/reservas/${reserva.id}/vincular-cliente`, { cliente_id: cid });
+      toast.success(data.expires_at ? `Cliente vinculado – reserva vence em ${tempoRestante(data.expires_at)}` : "Cliente vinculado");
+      setCid("");
+      onClose(true);
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <Dialog open={open} onOpenChange={() => onClose(false)}>
+      <DialogContent data-testid="vincular-cliente-dialog">
+        <DialogHeader><DialogTitle>Vincular cliente à reserva</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">O prazo passa a ser o da reserva com cliente, contado a partir de agora.</p>
+        <NativeSelect label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testid="vincular-cliente-select" />
+        <DialogFooter><Button onClick={go} disabled={!cid} data-testid="vincular-cliente-confirm">Vincular cliente</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export const podeVincular = (r, user, can) => r && ["ativa", "pendente"].includes(r.status) && r.tipo !== "contrato" && !r.cliente_id && (r.corretor_id === user.id || can("lote.status"));
 
 export default function Espelho() {
   const [sp, setSp] = useSearchParams();
@@ -62,6 +112,8 @@ export default function Espelho() {
   const [f, setF] = useState({ quadra: "", status: "", min: "", max: "", amin: "", amax: "" });
   const [sel, setSel] = useState(null);
   const [resv, setResv] = useState(false);
+  const [vinc, setVinc] = useState(false);
+  useTick();
   const lot = leaves.find((l) => l.id === lid);
   useEffect(() => { if (!lid && leaves.length) setSp({ l: (leaves.find((l) => l.tabela_vigente) || leaves[0]).id }); }, [leaves]); // eslint-disable-line
   const load = (alive = { v: true }) => lid && api.get("/lots", { params: { loteamento_id: lid } }).then((r) => alive.v && setLots(r.data));
@@ -132,7 +184,7 @@ export default function Espelho() {
             <>
               <SheetHeader><SheetTitle className="font-display text-2xl">{org} {sel.quadra} · Lote {sel.lote}</SheetTitle></SheetHeader>
               <div className={`st-${sel.status} mt-4 inline-block rounded-full border px-3 py-1 text-xs font-bold`} data-testid="lot-detail-status">{STATUS_LABEL[sel.status]}</div>
-              {sel.reserva && <div className="mt-2 text-sm text-amber-800"><ResBadge r={sel.reserva} /><p className="mt-1">Corretor: {sel.reserva.corretor_name} · Cliente: {sel.reserva.cliente_nome}</p></div>}
+              {sel.reserva && <div className="mt-2 text-sm text-amber-800"><ResBadge r={sel.reserva} /><p className="mt-1" data-testid="lot-detail-reserva-info">Corretor: {sel.reserva.corretor_name} · Cliente: {sel.reserva.cliente_nome || "sem cliente"}</p></div>}
               <dl className="mt-6 space-y-3 text-sm">
                 {[["Área", `${num(sel.area)} m²`], ["Valor de tabela", brl(sel.valor_tabela)], ["Desconto da tabela", brl(sel.desconto_tabela)], ["Valor final", brl(sel.valor_final)]].map(([k, v]) => (
                   <div key={k} className="flex justify-between border-b pb-2"><dt className="text-muted-foreground">{k}</dt><dd className="tabular font-semibold">{v}</dd></div>
@@ -141,6 +193,7 @@ export default function Espelho() {
               <div className="mt-8 grid gap-2">
                 {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Button onClick={() => nav(para === "proposta" ? `/propostas/nova?l=${lid}&lote=${sel.id}${cliQ}` : `/orcamento/novo?l=${lid}&lote=${sel.id}${cliQ}`)} data-testid="lot-action-orcar"><Calculator className="mr-1 h-4 w-4" /> {para === "proposta" ? "Usar na proposta" : "Orçar"}</Button>}
                 {can("reserva.criar") && sel.status === "disponivel" && <Button variant="outline" className="border-amber-400" onClick={() => setResv(true)} data-testid="lot-action-reservar">Reservar</Button>}
+                {can("reserva.criar") && podeVincular(sel.reserva, user, can) && <Button variant="outline" className="border-amber-400" onClick={() => setVinc(true)} data-testid="lot-action-vincular-cliente">Vincular cliente</Button>}
                 {!para && (sel.status === "disponivel" || mine) && <SolicitarOrcamentoBtn loteamentoId={lid} loteId={sel.id} />}
                 {!para && can("propostas.emitir") && (sel.status === "disponivel" || (mine && sel.reserva.status === "ativa" && sel.reserva.tipo !== "contrato")) && <Button variant="outline" onClick={() => nav(`/propostas/nova?l=${lid}&lote=${sel.id}`)} data-testid="lot-action-proposta"><FileText className="mr-1 h-4 w-4" /> Emitir proposta</Button>}
                 {can("tabelas.gerenciar") && ["disponivel", "bloqueado"].includes(sel.status) && (
@@ -152,6 +205,7 @@ export default function Espelho() {
         </SheetContent>
       </Sheet>
       <ReservarDialog lot={sel} open={resv} onClose={(ok) => { setResv(false); if (ok) { setSel(null); load(); } }} />
+      {sel?.reserva && <VincularClienteDialog reserva={sel.reserva} open={vinc} onClose={(ok) => { setVinc(false); if (ok) { setSel(null); load(); } }} />}
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { brl, lotCmp, num, STATUS_LABEL } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { Banner, Btn, Chip, Chips, Empty, Input, KV, Loading, Screen, Select, Sheet, StatusPill, s } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
-import { AvisoTabela, PrecoBadge, ResBadge, ReservarSheet } from "@/src/components/Lots";
+import { AvisoTabela, PrecoBadge, ResBadge, ReservarSheet, VincularClienteSheet, podeVincular } from "@/src/components/Lots";
 import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
 import { toast } from "@/src/toast";
 
@@ -46,6 +46,7 @@ export default function Espelho() {
   const [showF, setShowF] = useState(false);
   const [sel, setSel] = useState<any>(null);
   const [resv, setResv] = useState(false);
+  const [vinc, setVinc] = useState(false);
   const lot = leaves.find((l) => l.id === lid);
   useEffect(() => { if (p.l && p.l !== lid) setLid(p.l); }, [p.l, p.t]); // eslint-disable-line
   useEffect(() => { if (!lid && leaves.length) setLid((leaves.find((l) => l.tabela_vigente) || leaves[0]).id); }, [leaves]); // eslint-disable-line
@@ -107,7 +108,7 @@ export default function Espelho() {
         {sel && (
           <>
             <StatusPill status={sel.status} testID="lot-detail-status" />
-            {sel.reserva && <View><ResBadge r={sel.reserva} /><Text style={[s.p, { color: C.warning }]}>Corretor: {sel.reserva.corretor_name} · Cliente: {sel.reserva.cliente_nome}</Text></View>}
+            {sel.reserva && <View><ResBadge r={sel.reserva} /><Text style={[s.p, { color: C.warning }]}>Corretor: {sel.reserva.corretor_name} · Cliente: {sel.reserva.cliente_nome || "sem cliente"}</Text></View>}
             <View>
               <KV k="Área" v={`${num(sel.area)} m²`} />
               <KV k="Valor de tabela" v={brl(sel.valor_tabela)} />
@@ -116,12 +117,14 @@ export default function Espelho() {
             </View>
             {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Btn label={para === "proposta" ? "Usar na proposta" : "Orçar"} icon={<Calculator size={18} color={C.onBrandPrimary} />} onPress={() => go(para === "proposta" ? `/proposta/nova?l=${lid}&lote=${sel.id}${cliQ}` : `/orcamento/novo?l=${lid}&lote=${sel.id}${cliQ}`)} testID="lot-action-orcar" />}
             {can("reserva.criar") && sel.status === "disponivel" && <Btn variant="amber" label="Reservar" onPress={() => setResv(true)} testID="lot-action-reservar" />}
+            {can("reserva.criar") && podeVincular(sel.reserva, user, can) && <Btn variant="amber" label="Vincular cliente" onPress={() => setVinc(true)} testID="lot-action-vincular-cliente" />}
             {!para && (sel.status === "disponivel" || mine) && <SolicitarOrcamentoBtn loteamentoId={lid} loteId={sel.id} />}
             {!para && can("propostas.emitir") && (sel.status === "disponivel" || (mine && sel.reserva.status === "ativa" && sel.reserva.tipo !== "contrato")) && <Btn variant="outline" label="Emitir proposta" icon={<FileText size={18} color={C.onSurface} />} onPress={() => go(`/proposta/nova?l=${lid}&lote=${sel.id}`)} testID="lot-action-proposta" />}
             {can("tabelas.gerenciar") && ["disponivel", "bloqueado"].includes(sel.status) && <Btn variant="ghost" label={sel.status === "bloqueado" ? "Desbloquear" : "Bloquear lote"} onPress={() => bloquear(sel.status === "bloqueado" ? "disponivel" : "bloqueado")} testID="lot-action-bloquear" />}
           </>
         )}
         <ReservarSheet lot={sel} open={resv} clientes={clientes} onClose={(ok) => { setResv(false); if (ok) { setSel(null); load(); } }} />
+        {sel?.reserva && <VincularClienteSheet reserva={sel.reserva} open={vinc} clientes={clientes} onClose={(ok) => { setVinc(false); if (ok) { setSel(null); load(); } }} />}
       </Sheet>
     </Screen>
   );

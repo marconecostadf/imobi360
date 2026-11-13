@@ -82,6 +82,7 @@ export function QuadroEntrada({ q }: { q: any }) {
           <View style={st.flex}>
             <Text style={st.bold} testID={`quadro-item-${i}-rotulo`}>{it.rotulo}</Text>
             {!!it.detalhe && <Text style={st.small} testID={`quadro-item-${i}-detalhe`}>{it.detalhe}</Text>}
+            {!!it.nota && <Text style={[st.small, { fontStyle: "italic", color: C.muted }]} testID={`quadro-item-${i}-nota`}>{it.nota}</Text>}
           </View>
           {it.valor != null && <Text style={[st.bold, { flexShrink: 0 }]} testID={`quadro-item-${i}-valor`}>{brl(it.valor)}</Text>}
         </View>

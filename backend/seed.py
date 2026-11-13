@@ -1,6 +1,6 @@
 import os
 from core import db, hash_password, new_id, iso, DEFAULT_ROLE_PERMS, PERMISSIONS, logger
-from calc import DEFAULT_RULES, COMMON_RULES
+from calc import DEFAULT_RULES, COMMON_RULES, RESERVA_RULES
 
 MSG_PADRAO = ("Olá, {cliente}! Aqui é {corretor}, da LUH IMÓVEIS. Conheça o {loteamento}: lotes a partir de {a_partir_de}, "
               "com entrada a partir de {entrada_minima} e parcelas a partir de {parcela_minima}. "
@@ -96,6 +96,18 @@ async def seed():
     await db.imoveis.create_index("id", unique=True)
     await db.push_subs.create_index("endpoint", unique=True)
     await migrar_regras_v2()
+    await migrar_prazos_reserva()
+
+
+async def migrar_prazos_reserva():
+    async for l in db.loteamentos.find({"regras.prazo_reserva_sem_cliente_min": {"$exists": False}}, {"_id": 0, "id": 1, "regras": 1}):
+        cur = dict(l.get("regras") or {})
+        nova = {k: v for k, v in cur.items() if k not in ("prazo_reserva_h", "aviso_vencimento_h")}
+        nova.update(RESERVA_RULES)
+        await db.loteamentos.update_one({"id": l["id"]}, {"$set": {"regras": nova}})
+        await db.regras_historico.insert_many([{"id": new_id(), "loteamento_id": l["id"], "campo": k, "de": cur.get(k), "para": nova.get(k), "usuario_id": None,
+                                                "usuario": "Sistema (prazos de reserva com/sem cliente)", "em": iso()}
+                                               for k in sorted(set(cur) | set(nova)) if cur.get(k) != nova.get(k)])
 
 
 OBSOLETAS = ["taxa_anuais_aa_pct", "entrada_pct", "planos_price", "baloes_qtd", "baloes_mensais_qtd", "baloes_pct_saldo", "intermediacao_pct",

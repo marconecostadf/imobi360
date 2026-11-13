@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { api, errMsg, fmtDateTime, hoursLeft, brl } from "@/lib/api";
+import { api, errMsg, fmtDateTime, brl, tempoRestante, useTick } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Empty, TextField } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { ResBadge } from "@/pages/Espelho";
+import { ResBadge, VincularClienteDialog, podeVincular } from "@/pages/Espelho";
 
 const ST = [["ativa,pendente", "Ativas"], ["pendente", "Pendentes"], ["vendida", "Vendidas"], ["expirada,cancelada,recusada", "Encerradas"]];
 
@@ -15,6 +15,8 @@ export default function Reservas() {
   const [items, setItems] = useState([]);
   const [act, setAct] = useState(null);
   const [val, setVal] = useState("");
+  const [vinc, setVinc] = useState(null);
+  useTick();
   const load = () => api.get("/reservas", { params: { status: st } }).then((r) => setItems(r.data));
   useEffect(() => { load(); }, [st]); // eslint-disable-line
   const run = async (fn, msg) => { try { await fn(); toast.success(msg); setAct(null); setVal(""); load(); } catch (e) { toast.error(errMsg(e)); } };
@@ -26,46 +28,48 @@ export default function Reservas() {
   };
   return (
     <div data-testid="reservas-page">
-      <PageHead title="Reservas" sub="Reservas simples (com prazo), extras (aprovação do gerente) e por contrato." />
+      <PageHead title="Reservas" sub="Reservas com ou sem cliente (com prazo), extras e renovações (aprovação do gerente) e por contrato." />
       <div className="mb-4 flex flex-wrap gap-2">
         {ST.map(([k, l]) => <button key={k} onClick={() => setSt(k)} data-testid={`reservas-filter-${l.toLowerCase()}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${st === k ? "bg-primary text-white" : "bg-card"}`}>{l}</button>)}
       </div>
       {items.length === 0 ? <Empty>Nenhuma reserva.</Empty> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {items.map((r) => {
-            const h = hoursLeft(r.expires_at);
             return (
-              <Card key={r.id} className={`rise ${r.status === "ativa" || r.status === "pendente" ? "st-reservado" : r.status === "vendida" ? "st-vendido" : ""} border`} data-testid={`reserva-card-${r.quadra}-${r.lote}`}>
+              <Card key={r.id} className={`rise ${r.status === "ativa" || r.status === "pendente" ? "st-reservado" : r.status === "vendida" ? "st-vendido" : ""} border`} data-testid={`reserva-card-${r.quadra}-${r.quadra}-${r.lote}`}>
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="text-xs font-semibold uppercase opacity-70">{r.loteamento_nome}</p>
                     <p className="font-display text-xl font-bold">{r.organizacao} {r.quadra} · Lote {r.lote}</p>
                   </div>
-                  <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-bold uppercase">{r.tipo} · {r.status}</span>
+                  <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-bold uppercase">{r.tipo === "renovacao" ? "renovação" : r.tipo} · {r.status}</span>
                 </div>
                 {["ativa", "pendente"].includes(r.status) && <div className="mt-2"><ResBadge r={r} /></div>}
                 <div className="mt-3 space-y-0.5 text-sm text-slate-700">
-                  <p>Cliente: <b>{r.cliente_nome}</b></p>
+                  <p data-testid={`reserva-cliente-${r.quadra}-${r.lote}`}>Cliente: <b>{r.cliente_nome || "sem cliente"}</b> <span className="text-xs opacity-70">({r.cliente_id ? "reserva com cliente" : "reserva sem cliente"})</span></p>
                   <p>Corretor: {r.corretor_name}</p>
                   <p>Valor: <span className="tabular">{brl(r.valor)}</span></p>
+                  {r.justificativa && <p data-testid={`reserva-justificativa-${r.quadra}-${r.lote}`}>Justificativa da renovação: <i>{r.justificativa}</i></p>}
                   {r.approved_by && <p>Autorizada por: {r.approved_by}</p>}
-                  {r.status === "ativa" && r.expires_at && <p className="tabular text-xs">Vence: {fmtDateTime(r.expires_at)} ({h}h)</p>}
+                  {r.status === "ativa" && r.expires_at && <p className="tabular text-xs" data-testid={`reserva-vence-${r.quadra}-${r.lote}`}>Vence: {fmtDateTime(r.expires_at)} (em {tempoRestante(r.expires_at)})</p>}
                 </div>
                 <details className="mt-2 text-xs"><summary className="cursor-pointer">Histórico</summary>{r.historico?.map((x, i) => <p key={i}>{fmtDateTime(x.data)} · {x.acao} · {x.usuario} {x.obs && `— ${x.obs}`}</p>)}</details>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {r.status === "pendente" && can("reserva.aprovar") && <>
-                    <Button size="sm" onClick={() => setAct({ kind: "aprovar", r })} data-testid={`reserva-aprovar-${r.lote}`}>Aprovar</Button>
-                    <Button size="sm" variant="outline" onClick={() => setAct({ kind: "recusar", r })} data-testid={`reserva-recusar-${r.lote}`}>Recusar</Button>
+                    <Button size="sm" onClick={() => setAct({ kind: "aprovar", r })} data-testid={`reserva-aprovar-${r.quadra}-${r.lote}`}>Aprovar</Button>
+                    <Button size="sm" variant="outline" onClick={() => setAct({ kind: "recusar", r })} data-testid={`reserva-recusar-${r.quadra}-${r.lote}`}>Recusar</Button>
                   </>}
-                  {r.status === "ativa" && r.tipo !== "contrato" && can("reserva.prorrogar") && <Button size="sm" variant="outline" onClick={() => { setVal("24"); setAct({ kind: "prorrogar", r }); }} data-testid={`reserva-prorrogar-${r.lote}`}>Prorrogar</Button>}
-                  {r.status === "ativa" && can("lote.status") && <Button size="sm" className="bg-red-600 hover:bg-red-700" onClick={() => run(() => api.post(`/reservas/${r.id}/vender`), "Lote marcado como vendido")} data-testid={`reserva-vender-${r.lote}`}>Marcar vendido</Button>}
-                  {["ativa", "pendente"].includes(r.status) && (r.corretor_id === user.id || can("lote.status")) && <Button size="sm" variant="ghost" onClick={() => setAct({ kind: "cancelar", r })} data-testid={`reserva-cancelar-${r.lote}`}>Cancelar</Button>}
+                  {can("reserva.criar") && podeVincular(r, user, can) && <Button size="sm" variant="outline" onClick={() => setVinc(r)} data-testid={`reserva-vincular-${r.quadra}-${r.lote}`}>Vincular cliente</Button>}
+                  {r.status === "ativa" && r.tipo !== "contrato" && can("reserva.prorrogar") && <Button size="sm" variant="outline" onClick={() => { setVal("24"); setAct({ kind: "prorrogar", r }); }} data-testid={`reserva-prorrogar-${r.quadra}-${r.lote}`}>Prorrogar</Button>}
+                  {r.status === "ativa" && can("lote.status") && <Button size="sm" className="bg-red-600 hover:bg-red-700" onClick={() => run(() => api.post(`/reservas/${r.id}/vender`), "Lote marcado como vendido")} data-testid={`reserva-vender-${r.quadra}-${r.lote}`}>Marcar vendido</Button>}
+                  {["ativa", "pendente"].includes(r.status) && (r.corretor_id === user.id || can("lote.status")) && <Button size="sm" variant="ghost" onClick={() => setAct({ kind: "cancelar", r })} data-testid={`reserva-cancelar-${r.quadra}-${r.lote}`}>Cancelar</Button>}
                 </div>
               </Card>
             );
           })}
         </div>
       )}
+      {vinc && <VincularClienteDialog reserva={vinc} open={!!vinc} onClose={(ok) => { setVinc(null); if (ok) load(); }} />}
       <Dialog open={!!act} onOpenChange={() => setAct(null)}>
         <DialogContent data-testid="reserva-action-dialog">
           <DialogHeader><DialogTitle className="capitalize">{act?.kind} reserva</DialogTitle></DialogHeader>

@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 30: Unique 0,5% nota + reservas com/sem cliente (prazos configuráveis, vincular, renovação com justificativa). Backend: iter30 (9) + regression iter21/22/24/28/29/motor_v2 = 72/72 pass. New edge test file test_iter30b_reserva_edge.py: 2/2 FAIL (real bugs, below). Frontend (admin, desktop): all requested flows verified end-to-end on Botânico and Unique. Mobile not tested (Expo).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/reservas/{id}/vincular-cliente + POST /api/reservas/{id}/decidir", "issue": "If a cliente is linked while the reserva is PENDENTE (extra or renovação sem cliente), vincular_cliente only updates cliente/aviso_min, not prazo_min. On approval decidir_extra uses r['prazo_min'] (sem-cliente prazo, 30 min), so a COM cliente reservation gets 30 min instead of 2h. Reproduced: test_iter30b ...aprovar_usa_prazo_com_cliente -> 30.0 min. Fix: set prazo_min=_prazo_min(l,True) in vincular when status=='pendente' (or recompute in decidir when cliente_id present)."},
+      {"endpoint": "PUT /api/loteamentos/{id}/regras", "issue": "Negative prazo/aviso values accepted (prazo_reserva_sem_cliente_min=-5 -> 200). _prazo_min returns -5 (only 0 falls back to default) so new reservations would expire immediately. Validate >0 for the 4 *_cliente_min keys."},
+      {"endpoint": "POST /api/reservas/{id}/cancelar", "issue": "Cancellation is not written to db.lots.historico (only reserva.historico); lot history shows reservado/vinculado/renovação but no 'cancelada'. Requirement asks lot+reserva history."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/reservas card", "issues": ["Tipo label shows 'RENOVACAO · PENDENTE' (no accent: should be 'RENOVAÇÃO')", "data-testids reserva-*-{lote} use only lote number (no quadra) -> can collide when two quadras have same lote number (e.g., 05/25 and 06/25)"]}
+    ]
+  },
+  "verified_ok": [
+    "Unique Conjunto 01 Lote 14: Ato 2% 4x -> 'Parcelas da diferença até 3%' 4 × R$ 499,98 (R$ 1.999,92) + italic quadro-item-N-nota; Ato 3% -> no nota; 3% 3x -> 'Parcelas da entrada parcelada' 3 × R$ 333,32 (API); 2x 999,95 / 6x 333,32 OK",
+    "Espelho: reservar-modo-sem/com-cliente toggles; confirm disabled until cliente chosen; card 'Reservado sem cliente – vence em 30 min' and 'Reservado – TEST_UI Cliente – vence em 2h'",
+    "Sheet lot-action-vincular-cliente -> card becomes 'Reservado – {cliente} – vence em 2h'; /reservas reserva-vincular-{lote} also works",
+    "RuleEditor: 4 fields with minutos/horas selector (com cliente shown as 2 horas); saving 45 min / 3 h -> new reservas 45 min & 3h, existing one kept 1h59",
+    "Renovação: cancel + re-reserve -> reservar-renovacao-box + justificativa, button 'Enviar ao gerente' disabled until filled; card 'renovação: aguardando gerente'; /reservas shows justificativa + Aprovar/Recusar; approve -> ativa 30 min; lot historico logs solicitada/aprovada",
+    "Contrato on sem-cliente reserva -> 400 'Vincule um cliente' (pytest)"
+  ],
+  "test_report_links": ["/app/backend/tests/test_iter30_reservas_com_sem_cliente.py", "/app/backend/tests/test_iter30b_reserva_edge.py", "/app/test_reports/pytest/iter30.xml"],
+  "action_items": [
+    "vincular_cliente on pendente reserva: update prazo_min to com-cliente prazo (or recompute in decidir_extra when cliente_id set)",
+    "Validate prazo_reserva_*/aviso_reserva_* > 0 in regras PUT",
+    "Log cancellation in db.lots.historico",
+    "Optional: 'RENOVAÇÃO' label accent; make /reservas testids include quadra"
+  ],
+  "critical_code_review_comments": [
+    "routes_comercial.py reservar: renewal lookup includes any past expirada/cancelada reserva forever (no time window) – matches spec literally but consider if intended",
+    "_prazo_min/_aviso_min use `or default` so 0 silently becomes default; negative passes through"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter30b_reserva_edge.py"],
+  "success_rate": {"backend": "97% (72/74; 2 new edge-case bugs)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "None persistent. Created TEST_UI Cliente + 6 reservas on Botânico Q05 (25,44,46,47,48) – all deleted, lots disponivel, lot historico entries pulled, audit/notifications removed, regras restored 30/120/10/30 limite 0, regras_historico test entries deleted. 12 users intact, reservas total 0.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with env MONGO_URL/DB_NAME/REACT_APP_BACKEND_URL exported; test_iter30b must run with -n0 (module state). Botânico id 99475aa1-0ad1-428f-8839-e565634a9fc1; Unique 8ccbd960-..., lot 199.990 a72b7cb6-.... Admin general limit 3 – cancel reservas between UI steps."
+}

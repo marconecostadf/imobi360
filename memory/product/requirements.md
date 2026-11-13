@@ -1176,3 +1176,24 @@ Pedido do usuário (verbatim): "o valor deve ser informado no campo ato urba que
 - Mantém-se tudo o mais da rodada anterior: quadro com a indicação "(somente Urba)" / "(comissão abatida deste valor)", memória, PDF, impressão, proposta, chave mantendo o estado.
 - Mesmos testes da rodada anterior, digitando R$ 19.999,00 no Ato Urba: desligada → Ato R$ 19.999,00, comissão R$ 8.999,55 à parte, total R$ 28.998,55; ligada → Ato R$ 10.499,47 (5,25%), desconto 5%, comissão R$ 9.499,53, total R$ 19.999,00. Testar também digitando em %.
 - Web e app mobile; apagar dados de teste.
+
+## Nova rodada: título dos planos com Plano Fácil ligado (Unique)
+Pedido do usuário (verbatim):
+Faça o seguinte ajuste na tela NOVO ORÇAMENTO do UNIQUE (URBA). Não alterar os demais loteamentos.
+1. TÍTULO DOS PLANOS COM O PLANO FÁCIL LIGADO
+- O título de cada plano continua sempre o mesmo, só com o prazo: "24x", "36x", "48x", "60x", "120x", "156x", "180x" (e o prazo informado no campo "Prazo Máximo 180").
+- Com a chave "Plano Fácil" LIGADA, NÃO alterar o título: apenas acrescentar, logo ABAIXO do título de cada plano, a linha "+ Plano Fácil".
+- Com a chave DESLIGADA, a linha "+ Plano Fácil" não aparece.
+- Retirar do título o texto "{qtd} × {valor do Plano Fácil} + {prazo} × {valor}". O detalhamento do Plano Fácil (quantidade × valor da parcela) e das parcelas do financiamento continua aparecendo no corpo/detalhe do plano, abaixo do título.
+- Aplicar o mesmo padrão no quadro de comparação de planos, na memória de cálculo, no PDF, na impressão e na proposta.
+Exemplo com a chave ligada:
+  36x
+  + Plano Fácil
+  (detalhe: 24 × R$ 1.299,00 + 36 × R$ 5.577,83)
+Teste:
+- Ligar o Plano Fácil → todos os planos mantêm o título ("36x", "48x"...) e mostram "+ Plano Fácil" logo abaixo; desligar → a linha some.
+FINALIZAÇÃO
+- Inclua o ajuste nos perfis de acesso (todos os perfis com acesso ao orçamento e à proposta) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+- Observação: o valor do exemplo (R$ 5.577,83) é só ilustrativo; os valores das parcelas continuam vindo do cálculo atual (0,65% em todos os prazos com Plano Fácil). Não alterar cálculos.
+- Regra permanente: web e app mobile.

@@ -458,3 +458,16 @@
 - **Files modified**: mobile/src/components/Params.tsx
 - **Web files referenced**: frontend/src/pages/Orcamento.jsx; backend/calc.py
 
+
+
+
+## Iteration 34 — Verify "Título dos planos com Plano Fácil ligado (Unique)"
+- **Commit**: 62b5f7193eaf2b29fb3a58068de79b8baa02c884 (base HEAD; mobile changes in working tree; backend NOT touched by mobile agent)
+- **Date**: 2026-11-13
+- **Reviewed (web builder)**: CalcResult.tsx — plan title `plano-{id}-titulo` (term only) + `plano-{id}-subtitulo` "+ Plano Fácil" from server `subtitulo`; memória "Plano escolhido — {nome} {subtitulo}"
+- **Fix**: orcamento/novo.tsx cenário comparison line now appends subtitulo ("150x + Plano Fácil: 24×R$ 1.299,00 + 150×R$ 1.866,76"); testID `cenario-{i}-plano`
+- **Verified 390px admin** (lote 01/14): OFF → 36x…180x + custom 150x, no rate/no line; ON → same titles + "+ Plano Fácil" (156x added), detail in body; OFF again → line gone. Saved orçamento #192 detail, Editar comparison, Emitir proposta (validar) all correct
+- **Cleanup**: test cliente + orçamento #192 (counter → 191), 2 audit, 1 activity, 1 notification deleted; baselines (audit 1344, act 591, notif 189, users 12)
+- **Note**: testing_agent not available to this agent; screenshot_tool used
+- **Files modified**: mobile/app/orcamento/novo.tsx (plus web-builder edit kept: mobile/src/components/CalcResult.tsx)
+- **Web files referenced**: frontend/src/components/CalcResult.jsx, frontend/src/pages/Orcamento.jsx; backend/calc.py, docs.py, routes_comercial.py

@@ -150,7 +150,7 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
         return (
           <Pressable key={p.id} disabled={!onPlano} onPress={() => onPlano?.(p.id)} testID={`plano-row-${p.id}`} style={[st.plano, sel && st.planoSel]}>
             <View style={st.between}>
-              <View style={st.line}>{sel ? <CheckCircle2 size={18} color={C.brandPrimary} /> : <Circle size={18} color={C.borderStrong} />}<Text style={st.planoNome}>{p.nome}</Text></View>
+              <View style={st.line}>{sel ? <CheckCircle2 size={18} color={C.brandPrimary} /> : <Circle size={18} color={C.borderStrong} />}<View><Text style={st.planoNome} testID={`plano-${p.id}-titulo`}>{p.nome}</Text>{!!p.subtitulo && <Text style={[st.small, { color: C.brandPrimary, fontWeight: "700" }]} testID={`plano-${p.id}-subtitulo`}>{p.subtitulo}</Text>}</View></View>
               <Text style={[st.small, { flexShrink: 0 }]}>Total {brl(p.total)}</Text>
             </View>
             <Text style={st.series}>
@@ -169,7 +169,7 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
           <Text style={st.sec}>Memória de cálculo · Correção: {r.indice}</Text>
           {r.memoria?.map((m: string, i: number) => <Text key={i} style={st.mono} testID={`calc-memoria-${i}`}>{steps ? (STEP.test(m) ? m : `   ${m}`) : `${i + 1}. ${m}`}</Text>)}
           {memPlano.length > 0 && <View style={{ gap: 2, marginTop: 6 }} testID="calc-memoria-plano">
-            <Text style={st.bold}>Plano escolhido — {pSel.nome}:</Text>
+            <Text style={st.bold}>Plano escolhido — {pSel.nome}{pSel.subtitulo ? ` ${pSel.subtitulo}` : ""}:</Text>
             {memPlano.map((m: string, i: number) => <Text key={i} style={st.mono} testID={`calc-memoria-plano-${i}`}>{m}</Text>)}
             {pSel.saldo_capitalizado != null && <Text style={st.mono} testID="calc-saldo-capitalizado">Saldo capitalizado: {brl(pSel.saldo_capitalizado)}</Text>}
           </View>}

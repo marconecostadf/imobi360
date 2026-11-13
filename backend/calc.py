@@ -501,7 +501,7 @@ def calc_unique(lot, regras, p):
     for n in sorted({int(x) for x in regras.get("prazos_exibir", [36, 48, 60, 120, 180])} | {prazo} | ({nf} if pf else set())):
         i = ipf if pf and (pf_todos or n == nf) else _taxa_prazo(regras, n)
         if n <= prazo_max and i is not None:
-            planos.append(plano(str(n), f"{pf_q} × {brl(pf_v)} + {n}x ({pct(i * 100)} a.m.)" if pf else f"{n}x ({pct(i * 100)} a.m.)", n, i, pf))
+            planos.append({**plano(str(n), f"{n}x", n, i, pf), **({"subtitulo": "+ Plano Fácil"} if pf else {})})
     pid = str(p.get("plano_id") or "")
     pid = str(nf) if pid == "plano_facil" else pid
     sel = next((x for x in planos if x["id"] == (pid or str(prazo))), None) or next((x for x in planos if x["id"] == str(prazo)), None)

@@ -205,7 +205,7 @@ export default function NovoOrcamento() {
                   <View key={i} style={st.cmp}>
                     <Text style={s.bold}>{x.nome || `Cenário ${i + 1}`}</Text>
                     <Text style={s.p}>Valor final {brl(x.res?.valor_final)} · Entrada {brl(x.res?.entrada?.total)} · Saldo {brl(x.res?.saldo)}</Text>
-                    <Text style={[s.p, s.muted]}>{pl ? `${pl.nome}: ${pl.series.map((z: any) => `${z.qtd}×${brl(z.valor)}`).join(" + ")}` : "-"}</Text>
+                    <Text style={[s.p, s.muted]} testID={`cenario-${i}-plano`}>{pl ? `${pl.nome}${pl.subtitulo ? ` ${pl.subtitulo}` : ""}: ${pl.series.map((z: any) => `${z.qtd}×${brl(z.valor)}`).join(" + ")}` : "-"}</Text>
                   </View>
                 );
               })}

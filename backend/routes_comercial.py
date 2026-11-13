@@ -279,7 +279,7 @@ def _orc_pdf(o, company):
         rows = [["Plano", "Séries", "Total"]]
         for p in r["planos"]:
             mark = " ★" if p["id"] == c.get("plano_id") else ""
-            rows.append([p["nome"] + mark, " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({s['descricao']})" for s in p["series"]), brl(p["total"])])
+            rows.append([p["nome"] + mark + (f"\n{p['subtitulo']}" if p.get("subtitulo") else ""), " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({s['descricao']})" for s in p["series"]), brl(p["total"])])
         t = Table(rows, colWidths=[130, 310, 80]); t.setStyle(ts); el += [t, Spacer(1, 6)]
         comp = (r.get("composicoes") or {}).get(c.get("plano_id")) or composicao(r, {}, c.get("plano_id"))
         rows = [["Composição dos pagamentos", "Parcelas", "1º venc.", "Total"]]

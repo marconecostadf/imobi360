@@ -126,9 +126,10 @@ def test_pf_em_todos_os_planos(adm):
         assert abs(p["taxa_mensal"] - taxa[p["id"]]) < 1e-9
         assert p["series"][0]["descricao"] == "Plano Fácil" and p["series"][0]["qtd"] == 24 and p["series"][0]["valor"] == 1299
         assert p["series"][1]["qtd"] == int(p["id"]) and p["capitalizacao"]["meses"] == 24
-        assert p["nome"].startswith(f"24 × R$ 1.299,00 + {p['id']}x")
+        assert p["nome"] == f"{p['id']}x" and p["subtitulo"] == "+ Plano Fácil"
     for p in off["planos"]:
         assert all(s["descricao"] != "Plano Fácil" for s in p["series"])
+        assert p["nome"] == f"{p['id']}x" and "subtitulo" not in p
 
 
 def test_pf_on_saldo_desconta_pf(adm):

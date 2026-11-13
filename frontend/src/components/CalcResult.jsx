@@ -93,7 +93,7 @@ export default function CalcResult({ r, plano, onPlano, compact }) {
             {r.planos?.map((p) => (
               <tr key={p.id} className={`cursor-pointer border-t ${plano === p.id ? "bg-emerald-50" : "hover:bg-secondary/40"}`} onClick={() => onPlano?.(p.id)} data-testid={`plano-row-${p.id}`}>
                 <td className="px-3 py-2"><input type="radio" readOnly checked={plano === p.id} /></td>
-                <td className="px-3 py-2 font-medium">{p.nome}</td>
+                <td className="px-3 py-2 font-medium" data-testid={`plano-${p.id}-titulo`}>{p.nome}{p.subtitulo && <span className="block text-xs font-semibold text-emerald-700" data-testid={`plano-${p.id}-subtitulo`}>{p.subtitulo}</span>}</td>
                 <td className="tabular px-3 py-2">{p.series.map((s, i) => <Fragment key={i}>{i > 0 && " + "}<span data-testid={`plano-${p.id}-serie-${i}`}>{s.qtd} × {brl(s.valor)}</span> <span className="text-xs text-muted-foreground">({s.descricao}{s.inicio && `, 1ª ${s.inicio}`})</span></Fragment>)}
                   {p.projecao && <p className="text-[11px] text-muted-foreground">Projeção {p.projecao.indice} {p.projecao.taxa_estimada_am != null ? `${String(p.projecao.taxa_estimada_am.toFixed(4)).replace(".", ",")}% a.m.` : `${p.projecao.taxa_estimada_aa}% a.a.`}: última ≈ {brl(p.projecao.ultima_parcela_estimada)} (informativo)</p>}
                 </td>

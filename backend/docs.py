@@ -262,7 +262,7 @@ def unique_pdf(p, sig_images):
         "saldo": m(r["saldo"]), "serie1": qv(ser[0] if ser else None), "venc1": ser[0]["inicio"] if ser else "-",
         "serie2": qv(ser[1] if len(ser) > 1 else None), "venc2": ser[1]["inicio"] if len(ser) > 1 else "-",
         "inter": qv(inter), "venc_inter": (inter or {}).get("inicio") or "-",
-        "obs": " ".join(x for x in [f"Plano: {pl.get('nome', '')}.", _pretendida(r), p.get("observacoes") or ""] if x).strip(),
+        "obs": " ".join(x for x in [f"Plano: {pl.get('nome', '')}{' ' + pl['subtitulo'] if pl.get('subtitulo') else ''}.", _pretendida(r), p.get("observacoes") or ""] if x).strip(),
         "responsavel": corr["name"], "data_simulacao": f_data, "validade": (hoje + timedelta(days=int(valid))).strftime("%d/%m/%Y"),
     }
     checks = {"vista": not pz, "parcelado": bool(pz), "d06": dia == 6, "d09": dia == 9, "d15": dia == 15, "d25": dia == 25,
@@ -410,7 +410,7 @@ def gerar_documentos(p, sig_images):
              ("sec", "VALORES"), ("grid", [("Valor de venda", brl(r["valor_final"])), ("Valor da intermediação", brl(r["entrada"]["partes"][0]["valor"] + r["entrada"]["partes"][1]["valor"])), ("Saldo a financiar", brl(r["saldo"]))]),
              ("sec", "FORMA DE PAGAMENTO DA INTERMEDIAÇÃO"), ("table", ["Favorecido", "Nº", "Valor", "Vencimento", "Tipo"], rows),
              ("sec", "SALDO A FINANCIAR VIA BOLETO (PROPRIETÁRIO)"), ("table", ["Série", "Qtd", "Valor", "1º venc.", "Periodicidade"], plano_rows),
-             ("grid", [("Plano", pl["nome"]), ("Índice", r.get("indice")), ("Juros", f"{pl.get('taxa_mensal', 0):.2f}% a.m.".replace(".", ",")), ("Motivo da compra", _v(c.get("motivo_compra")))], 4),
+             ("grid", [("Plano", pl["nome"] + (f" {pl['subtitulo']}" if pl.get("subtitulo") else "")), ("Índice", r.get("indice")), ("Juros", f"{pl.get('taxa_mensal', 0):.2f}% a.m.".replace(".", ",")), ("Motivo da compra", _v(c.get("motivo_compra")))], 4),
              ("sec", "OBSERVAÇÕES"), ("p", obs), ("grid", equipe)]
         docs.append(("proposta_de_compra.pdf", _pdf("PROPOSTA DE COMPRA", f"{p['loteamento']['nome']} · {_v(p['loteamento'].get('proprietaria'))}", b, p, sig_images)))
     else:

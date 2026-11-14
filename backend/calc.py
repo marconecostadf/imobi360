@@ -816,36 +816,53 @@ def is_imob(nome, regras):
     return ("imobili" in n or "intermedia" in n or "luh" in n) and "ideal" not in n
 
 
-def _parcelas_imob(res, regras, ps):
-    """Parcelas da parte da imobiliária editadas pelo usuário: soma deve bater com a parte."""
-    if not ps:
-        return
-    parte = next((x for x in res["entrada"]["partes"] if is_imob(x.get("nome"), regras)), None)
-    if not parte:
+def parte_loteadora(partes, regras):
+    cands = [x for x in partes if not is_imob(x.get("nome"), regras) and "ideal" not in (x.get("nome") or "").lower() and x.get("parcelas")]
+    return max(cands, key=lambda x: len(x["parcelas"]), default=None)
+
+
+def _parcelas_edit(res, parte, ps, rotulo):
+    """Parcelas editadas pelo usuário: soma deve bater com a parte."""
+    if not ps or not parte:
         return
     soma = r2(sum(float(x.get("valor") or 0) for x in ps))
     dif = r2(soma - parte["valor"])
+    n0 = len(res["erros"])
     if any(float(x.get("valor") or 0) <= 0 for x in ps):
-        res["erros"].append("Parcelas da imobiliária: não use valor zero ou negativo.")
+        res["erros"].append(f"Parcelas da {rotulo}: não use valor zero ou negativo.")
     datas = [x.get("vencimento") or "" for x in ps]
     if any(not d for d in datas) or datas != sorted(datas):
-        res["erros"].append("Parcelas da imobiliária: informe as datas em ordem crescente.")
+        res["erros"].append(f"Parcelas da {rotulo}: informe as datas em ordem crescente.")
     if abs(dif) >= 0.01:
-        res["erros"].append(f"A soma das parcelas da imobiliária ({brl(soma)}) difere da parte da imobiliária ({brl(parte['valor'])}) em {brl(abs(dif))} {'a mais' if dif > 0 else 'a menos'}.")
+        res["erros"].append(f"A soma das parcelas da {rotulo} ({brl(soma)}) difere da parte da {rotulo} ({brl(parte['valor'])}) em {brl(abs(dif))} {'a mais' if dif > 0 else 'a menos'}.")
+    res.setdefault("erros_parcelas", []).extend(res["erros"][n0:])
     tipo = (parte["parcelas"] or [{}])[0].get("tipo", "Boleto")
     parte["parcelas"] = [{"n": i + 1, "valor": r2(float(x["valor"] or 0)), "vencimento": "/".join(reversed((x.get("vencimento") or "").split("-"))), "tipo": tipo, "editada": bool(x.get("editada"))} for i, x in enumerate(ps)]
     parte["editadas"] = True
+
+
+SEM_DESC_TABELA = {"desconto_campanha_valor": 0, "desconto_prevenda_pct": 0, "desconto_campanha_pct": 0}
 
 
 def calcular(motor, lot, regras, p):
     fn = ENGINES.get(motor)
     if not fn:
         return _result(erros=["Regras de cálculo deste loteamento ainda não foram configuradas."])
-    res = fn(lot, regras, p or {})
-    _parcelas_imob(res, regras, (p or {}).get("parcelas_imob"))
-    hoje = parse_date((p or {}).get("data_base")) or date.today()
+    p = p or {}
+    hoje = parse_date(p.get("data_base")) or date.today()
+    descs = _descontos_tabela(motor, lot, regras, hoje)
+    aplicar = p.get("aplicar_desconto_tabela") not in (False, "false", 0, "0")
+    lot0, regras0 = lot, regras
+    if descs and not aplicar:
+        lot = {**lot, "desconto_tabela": 0, **({"valor_final": lot["valor_tabela"]} if lot.get("desconto_tabela") and lot.get("valor_tabela") else {})}
+        regras = {**regras, **SEM_DESC_TABELA}
+    res = fn(lot, regras, p)
+    partes = res["entrada"]["partes"]
+    _parcelas_edit(res, next((x for x in partes if is_imob(x.get("nome"), regras)), None), p.get("parcelas_imob"), "imobiliária")
+    _parcelas_edit(res, parte_loteadora(partes, regras), p.get("parcelas_lot"), "loteadora/construtora")
     res["entrada"]["quadro"] = quadro_entrada(motor, res, regras, fmt_d(hoje))
-    res["entrada"]["quadro"]["descontos"] = res["descontos_tabela"] = _descontos_tabela(motor, lot, regras, hoje)
+    res["entrada"]["quadro"]["descontos"] = res["descontos_tabela"] = [{**d, "aplicado": aplicar} for d in descs] if not aplicar else descs
+    res["desconto_tabela_aplicado"] = aplicar
     res["entrada_pct_tabela"] = _entrada_pct_tabela(motor, lot, regras, res)
     _sem_taxa(res)
     res["composicoes"] = {pl["id"]: composicao(res, regras, pl["id"], lot.get("_loteadora")) for pl in res["planos"]}

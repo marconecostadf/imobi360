@@ -530,3 +530,14 @@
 - **Cleanup**: Asaas sandbox charges + customer deleted; all test DB data removed; counters restored
 - **Files**: mobile/src/components/{ParcelasImob.tsx,PropostaDecisao.tsx,financeiro/{consts.ts,ParcelaImob.tsx,Contas.tsx}}, mobile/app/{minhas-vendas.tsx,meu-extrato.tsx,boletos.tsx,contas-a-pagar.tsx}, mobile/app/proposta/{nova.tsx,[id].tsx}, mobile/app/orcamento/novo.tsx, mobile/app/(tabs)/{propostas.tsx,mais.tsx}
 - **Web files referenced**: frontend/src/components/{ParcelasImob.jsx,PixCard.jsx}, frontend/src/pages/{Propostas.jsx,Orcamento.jsx,MinhasVendas.jsx,MeuExtrato.jsx,BoletosAGerar.jsx,ContasPagar.jsx}, frontend/src/components/Layout.jsx; backend/routes_financeiro.py, routes_propostas.py, calc.py
+
+
+
+## Iteration 40 — Parcelas editáveis da loteadora/construtora + "Aplicar desconto de tabela"
+- **Commit**: 42b44fa68017aa81314d4693fcaf6c85be0ef541 (base HEAD; mobile changes in working tree; web/backend NOT touched)
+- **Date**: 2026-11-14
+- **Changes**: ParcelasImob generalized (tipo imob/lot, acharParte = backend parte_loteadora, per-tipo testIDs, erros_parcelas lines), DescTabela switch; CalcResult keeps plans visible for parcel-only errors and strikes "não aplicado" discounts; Novo orçamento / Emitir proposta / Ajuste wired (parcelas_lot, aplicar_desconto_tabela, blocks, resets)
+- **Verified 390px admin**: Botânico 852,56 ↔ 1.112,12; GRUPOCAP 500 → 4 × 880,93; Unique Urba parcels edit keeps saldo; state saved (#207) and carried to proposta; Vale do Sol no switch
+- **Cleanup**: test cliente + orçamento #207 + logs deleted; counter 206
+- **Files modified**: mobile/src/components/{ParcelasImob.tsx,CalcResult.tsx,PropostaDecisao.tsx}, mobile/app/orcamento/novo.tsx, mobile/app/proposta/{nova.tsx,[id].tsx}
+- **Web files referenced**: frontend/src/components/{ParcelasImob.jsx,CalcResult.jsx}, frontend/src/pages/{Orcamento.jsx,Propostas.jsx}; backend/calc.py

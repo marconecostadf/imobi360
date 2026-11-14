@@ -1,0 +1,39 @@
+{
+  "summary": "Tested round 38 (editable loteadora/construtora parcels + 'Aplicar desconto de tabela' toggle) end-to-end. Backend: 5/5 existing calc tests pass. New API test file test_iter39_desc_tabela_api.py: 8/9 pass. The one failure: with the toggle OFF, the orçamento PDF still contains 'Black Friday'. It comes from the memória-de-cálculo line 'Desconto de tabela NÃO aplicado (desligado pelo operador): Desconto Black Friday – R$ 35.000,00'. The quadro discount line itself is correctly left out. UI (Playwright, desktop): every requested flow works. Botânico 10/45 (R$ 149.963,48, 8%): 228 × R$ 852,56 ON, 228 × R$ 1.112,12 OFF with the line struck through and 'não aplicado', then back to 852,56 ON. GRUPOCAP 5x editor: 500 in cell 0 splits the other 4 into 880,93 each and highlights cell 0 in amber. Lower sum shows a red difference and disables Salvar. Redistribuir resets. The imob and lot editors are independent. Unique 01/14: toggle OFF changes valor_base 199.990 → 208.390 while the Desconto Urba (3%) is still applied. Entrada 4x shows the parcelas-lot editor, and editing the 1st keeps the plans and the saldo the same. Vale do Sol Etapa 1: no toggle. Saved with OFF, reopened (?de=): still OFF. /propostas/nova direct: toggle and both editors shown, emit button blocked while a difference exists. Proposta from the saved orçamento shows 'não aplicado' and no toggle.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/orcamentos/{id}/pdf (and /orcamentos/preview/pdf)", "issue": "With aplicar_desconto_tabela=false, the PDF memória section (routes_comercial.py ~L293 iterates r['memoria']) prints 'Desconto de tabela NÃO aplicado (desligado pelo operador): Desconto Black Friday – R$ 35.000,00' (calc.py L859). The requirement says the PDF has no discount line when OFF, but the client still sees the Black Friday name and value in the PDF."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ParcelasImob tipo='lot' header (Unique)", "issue": "Title reads 'Parcelas da Parcelas de entrada — R$ 999,96' because parte.nome is already 'Parcelas de entrada'. Duplicated wording.", "selector": "[data-testid='parcelas-lot']", "priority": "LOW"},
+      {"component": "ParcelasImob header with a single parcel", "issue": "After editing a 1-parcel split to 1, the header says 'Parcelas da GRUPOCAP — R$ 5.248,72 (1 × R$ 1,00)'. The 'iguais' summary is computed from the edited list, which is misleading next to the part total.", "selector": "[data-testid='parcelas-lot'] p", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/orcamento/novo and /propostas/nova while a parcel difference exists", "issues": ["CalcResult returns only the red error box when r.erros is non-empty. The whole quadro, the plans table and the composição disappear while the user is editing parcels, which is jarring.", "On /propostas/nova the same sum error appears twice (prop-validacao-erros and calc-erros)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter39_desc_tabela_api.py", "/app/backend/tests/test_iter38_parcelas_lot_desc_tabela.py", "/app/test_reports/pytest/iter39.xml"],
+  "action_items": [
+    "Decide whether the PDF memória should omit (or reword without the name/value) the 'Desconto de tabela NÃO aplicado ... Black Friday – R$ 35.000,00' line when the toggle is OFF. Right now the PDF still contains 'Black Friday'.",
+    "Fix the Unique editor title 'Parcelas da Parcelas de entrada' (use the part name without the 'Parcelas da' prefix when it already starts with 'Parcelas').",
+    "Optional UX: keep the plans/quadro visible (show errors above them) while the parcel sum mismatches, and show the sum error once on /propostas/nova."
+  ],
+  "critical_code_review_comments": [
+    "Orcamento.jsx Salvar is disabled only via res.erros (from the backend recalc after a 350ms debounce). It is not checked locally with difImob as in Propostas Ajuste, so there is a short window where it is clickable. The backend _montar rejects with 400 anyway (verified), so this is safe but inconsistent.",
+    "Vista do Vale (reserva_vale) has desconto_prevenda_pct 10%, so it legitimately shows the toggle. Only Vale do Sol Etapa 1/2, Mirante and Brisas lack table discounts. The parent 'Vale do Sol' and 'Reserva do Vale' loteamentos have 0 lots.",
+    "calc.py L853 'lot0, regras0 = lot, regras' is unused (dead code).",
+    "Orçamentos have no DELETE endpoint, so test orçamentos cannot be cleaned via the API."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter39_desc_tabela_api.py"],
+  "success_rate": {"backend": "93% (13/14 incl. iter38 calc tests; 1 fail = PDF memória mentions Black Friday)", "frontend": "100% of requested flows functional; 2 low-priority cosmetic issues"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (from /app/memory/test_credentials.md)",
+  "seed_data_creation": "Created 3 orçamentos for client 'TEST_E2 Cliente a5a4' (c03d0c11-...), Botânico Q10 L45, scenario names TEST_off/TEST_ui_off: #203 d4bda7f2-a0df-4942-8018-86d9602d3877, #204 f6c4d599-8b0a-4626-86fe-e244b42f3fd9, #205 c6d2bc4b-3505-4c00-8793-508cc0b3b920. No delete endpoint, so the main agent should remove them (they also added historico entries to the TEST_E2 client). No propostas or Asaas charges were created.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "IDs: Botânico 99475aa1-0ad1-428f-8839-e565634a9fc1, lot 10/45 536548f2-6907-45b1-9c8f-ed38fae9011f; Unique 8ccbd960-8fcf-470c-a704-a48252529b7e, lot 01/14 a72b7cb6-1e5d-4c6b-af63-f948df46c3f2; Vale do Sol Etapa 1 2d4975fc-84ef-4a11-b881-d081faa54c46. URL prefill works: /orcamento/novo?l=&lote=&cli= and /propostas/nova?cli=&l=&lote=. Re-running test_orcamento_off_persist_pdf creates a new orçamento each time. Proposta emission was NOT executed (it would reserve the lot); only validar/UI blocking was tested.",
+  "rca of the issue": "PDF Black Friday: calc.calcular inserts a memória note listing the non-applied discount labels (calc.py L858-859). orc_pdf renders all of r['memoria'] (routes_comercial.py ~L293), so the label 'Desconto Black Friday – R$ 35.000,00' reaches the PDF even though the quadro filter (L266, aplicado=False) correctly drops the discount row. Mitigation: skip that memória line in the PDF, or make the note generic ('Desconto de tabela não aplicado') without the name and value."
+}

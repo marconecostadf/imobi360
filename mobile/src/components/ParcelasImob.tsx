@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { brl } from "@/src/format";
 import { C, F } from "@/src/theme";
-import { Btn, DateInput, s } from "@/src/ui";
+import { Btn, DateInput, Toggle, s } from "@/src/ui";
 
 /** Parcelas da parte da imobiliária editáveis (mesma regra do web ParcelasImob.jsx). */
 export const isImob = (nome: string, regras: any) => {
@@ -23,9 +23,16 @@ export const redistribuir = (total: number, lista: Parc[], desde = 0) => {
   return out;
 };
 
-export const parteImob = (res: any, regras: any) => res?.entrada?.partes?.find((x: any) => isImob(x.nome, regras));
-export const difImob = (res: any, value: Parc[] | null | undefined, regras: any) => {
-  const parte = parteImob(res, regras);
+export type Tipo = "imob" | "lot";
+/** "imob" = parte da imobiliária; "lot" = parte da loteadora/construtora parcelada (maior nº de parcelas, sem Ideal) — igual ao backend parte_loteadora. */
+export const acharParte = (res: any, regras: any, tipo: Tipo = "imob") => {
+  const partes: any[] = res?.entrada?.partes || [];
+  if (tipo === "imob") return partes.find((x) => isImob(x.nome, regras));
+  const c = partes.filter((x) => !isImob(x.nome, regras) && !(x.nome || "").toLowerCase().includes("ideal") && x.parcelas?.length);
+  return c.reduce((a: any, x: any) => (!a || x.parcelas.length > a.parcelas.length ? x : a), null);
+};
+export const difImob = (res: any, value: Parc[] | null | undefined, regras: any, tipo: Tipo = "imob") => {
+  const parte = acharParte(res, regras, tipo);
   if (!parte || !value?.length) return 0;
   return r2(value.reduce((t, x) => t + (Number(x.valor) || 0), 0) - parte.valor);
 };
@@ -39,8 +46,11 @@ function Valor({ v, onCommit, disabled, testID }: { v: number | string; onCommit
   return <TextInput value={t} onChangeText={setT} onBlur={commit} onSubmitEditing={commit} editable={!disabled} keyboardType="decimal-pad" style={st.valor} testID={testID} accessibilityLabel="Valor da parcela" />;
 }
 
-export function ParcelasImob({ res, regras, value, onChange, readOnly }: { res: any; regras: any; value?: Parc[] | null; onChange?: (v: Parc[]) => void; readOnly?: boolean }) {
-  const parte = parteImob(res, regras);
+export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "imob" }: { res: any; regras: any; value?: Parc[] | null; onChange?: (v: Parc[]) => void; readOnly?: boolean; tipo?: Tipo }) {
+  const parte = acharParte(res, regras, tipo);
+  const T = tipo === "imob" ? "parcela-imob" : "parcela-lot";
+  const G = T.replace("parcela", "parcelas");
+  const rot = tipo === "imob" ? "imobiliária" : "loteadora/construtora";
   if (!parte) return null;
   const lista: Parc[] = value?.length ? value : parte.parcelas.map((x: any) => ({ valor: x.valor, vencimento: iso(x.vencimento), editada: false }));
   const soma = r2(lista.reduce((t, x) => t + (Number(x.valor) || 0), 0));
@@ -49,18 +59,19 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly }: { res: 
   const setValor = (i: number, v: string) => onChange?.(redistribuir(parte.valor, lista.map((x, k) => (k === i ? { ...x, valor: Number(v), editada: true } : x)), i + 1));
   const setData = (i: number, v: string) => onChange?.(lista.map((x, k) => (k === i ? { ...x, vencimento: v } : x)));
   return (
-    <View style={st.box} testID="parcelas-imob">
-      <Text style={s.bold}>Parcelas da {parte.nome} — {brl(parte.valor)}</Text>
-      {iguais && <Text style={[s.p, s.muted]} testID="parcelas-imob-resumo">{lista.length} × {brl(lista[0].valor)}</Text>}
-      {!readOnly && <Btn small variant="outline" label="Redistribuir igualmente" onPress={() => onChange?.(redistribuir(parte.valor, lista.map((x) => ({ ...x, editada: false }))))} testID="parcelas-imob-redistribuir" style={{ alignSelf: "flex-start" }} />}
+    <View style={st.box} testID={G}>
+      <Text style={s.bold}>{/^parcelas/i.test(parte.nome) ? parte.nome : `Parcelas da ${parte.nome}`} — {brl(parte.valor)}</Text>
+      {iguais && lista.length > 1 && <Text style={[s.p, s.muted]} testID={`${G}-resumo`}>{lista.length} × {brl(lista[0].valor)}</Text>}
+      {!readOnly && <Btn small variant="outline" label="Redistribuir igualmente" onPress={() => onChange?.(redistribuir(parte.valor, lista.map((x) => ({ ...x, editada: false }))))} testID={`${G}-redistribuir`} style={{ alignSelf: "flex-start" }} />}
       {lista.map((x, i) => (
-        <View key={i} style={[st.row, x.editada && st.editada]} testID={`parcela-imob-${i}`}>
+        <View key={i} style={[st.row, x.editada && st.editada]} testID={`${T}-${i}`}>
           <Text style={st.n}>{i + 1}ª</Text>
-          <Valor v={x.valor} disabled={readOnly} onCommit={(v) => setValor(i, v)} testID={`parcela-imob-valor-${i}`} />
-          {readOnly ? <Text style={s.p}>{(x.vencimento || "").split("-").reverse().join("/")}</Text> : <DateInput style={s.flex} value={x.vencimento} onChange={(v) => setData(i, v)} testID={`parcela-imob-data-${i}`} />}
+          <Valor v={x.valor} disabled={readOnly} onCommit={(v) => setValor(i, v)} testID={`${T}-valor-${i}`} />
+          {readOnly ? <Text style={s.p}>{(x.vencimento || "").split("-").reverse().join("/")}</Text> : <DateInput style={s.flex} value={x.vencimento} onChange={(v) => setData(i, v)} testID={`${T}-data-${i}`} />}
         </View>
       ))}
-      {Math.abs(dif) >= 0.01 && <Text style={st.dif} testID="parcelas-imob-diferenca">Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da imobiliária. Salvar e enviar ficam bloqueados.</Text>}
+      {(res?.erros_parcelas || []).filter((e: string) => e.startsWith(`Parcelas da ${rot}:`)).map((e: string) => <Text key={e} style={st.dif} testID={`${G}-erro`}>{e}</Text>)}
+      {Math.abs(dif) >= 0.01 && <Text style={st.dif} testID={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</Text>}
     </View>
   );
 }
@@ -73,3 +84,8 @@ const st = StyleSheet.create({
   valor: { width: 104, minHeight: 44, borderWidth: 1, borderColor: C.borderStrong, borderRadius: 8, paddingHorizontal: 8, fontFamily: F.body, fontSize: 14, color: C.onSurface, backgroundColor: "#fff" },
   dif: { fontFamily: F.bodyBold, fontSize: 13, color: C.error },
 });
+
+/** "Aplicar desconto de tabela" — só quando o lote tem desconto de tabela; ligado por padrão. */
+export const DescTabela = ({ on, set }: { on: boolean; set: (v: boolean) => void }) => (
+  <Toggle label="Aplicar desconto de tabela" value={on} onChange={set} testID="aplicar-desconto-tabela-switch" />
+);

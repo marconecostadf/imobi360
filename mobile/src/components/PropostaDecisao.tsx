@@ -31,15 +31,17 @@ export function Decisao({ id, act }: { id: string; act: Act }) {
 export function Ajuste({ p, act }: { p: any; act: Act }) {
   const [obs, setObs] = useState(p.observacoes || "");
   const [parc, setParc] = useState<any[] | null>(p.params?.parcelas_imob || null);
+  const [parcL, setParcL] = useState<any[] | null>(p.params?.parcelas_lot || null);
   const body = { orcamento_id: p.orcamento_id, cliente_id: p.cliente_id, loteamento_id: p.loteamento.id, lote_id: p.lote.id, plano_id: p.plano_id, observacoes: obs,
-    params: { ...(p.orcamento_id ? {} : p.params), ...(parc ? { parcelas_imob: parc } : {}) } };
+    params: { ...(p.orcamento_id ? {} : p.params), ...(parc ? { parcelas_imob: parc } : {}), ...(parcL ? { parcelas_lot: parcL } : {}) } };
   return (
     <Card testID="prop-ajuste">
       <H>Corrigir e reenviar</H>
       <P muted testID="prop-ajuste-motivo">Motivo: {p.motivo_ajuste}. Atualize o cadastro do cliente/orçamento se preciso, ajuste as parcelas e reenvie.</P>
       <Input label="Observações" multiline value={obs} onChange={setObs} testID="prop-ajuste-obs" />
       <ParcelasImob res={p.resultado} regras={p.loteamento.regras} value={parc} onChange={setParc} />
-      <Btn label="Reenviar para aprovação" disabled={Math.abs(difImob(p.resultado, parc, p.loteamento.regras)) >= 0.01} onPress={() => act(() => api.put(`/propostas/${p.id}`, body), "Reenviada para aprovação")} testID="prop-ajuste-reenviar" />
+      <ParcelasImob tipo="lot" res={p.resultado} regras={p.loteamento.regras} value={parcL} onChange={setParcL} />
+      <Btn label="Reenviar para aprovação" disabled={Math.abs(difImob(p.resultado, parc, p.loteamento.regras)) >= 0.01 || Math.abs(difImob(p.resultado, parcL, p.loteamento.regras, "lot")) >= 0.01} onPress={() => act(() => api.put(`/propostas/${p.id}`, body), "Reenviada para aprovação")} testID="prop-ajuste-reenviar" />
     </Card>
   );
 }

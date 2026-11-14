@@ -71,9 +71,9 @@ export function QuadroEntrada({ q, enxuto }: { q: any; enxuto?: boolean }) {
     <View style={st.quadro} testID="quadro-entrada">
       {/* Descontos da tabela com o nome da campanha (ex.: "Desconto Black Friday – R$ 35.000,00"); sem desconto, sem linha. */}
       {q.descontos?.map((d: any, i: number) => (
-        <View key={`d${i}`} style={[st.qLinha, i > 0 && st.qSep, st.between]} testID={`quadro-desconto-${i}`}>
-          <Text style={[st.bold, st.flex]}>{d.rotulo}</Text>
-          <Text style={[st.bold, { flexShrink: 0, color: C.success }]} testID={`quadro-desconto-${i}-valor`}>− {brl(d.valor)}</Text>
+        <View key={`d${i}`} style={[st.qLinha, i > 0 && st.qSep, st.between, d.aplicado === false && { opacity: 0.6 }]} testID={`quadro-desconto-${i}`}>
+          <Text style={[st.bold, st.flex, d.aplicado === false && st.riscado]}>{d.rotulo}{d.aplicado === false && <Text style={st.naoAplic} testID={`quadro-desconto-${i}-nao-aplicado`}>  não aplicado</Text>}</Text>
+          <Text style={[st.bold, { flexShrink: 0, color: d.aplicado === false ? C.muted : C.success }, d.aplicado === false && st.riscado]} testID={`quadro-desconto-${i}-valor`}>− {brl(d.valor)}</Text>
         </View>
       ))}
       {/* Unique: itens do Ato Urba (ato, diferença até 3%, entrada parcelada, Desconto Urba, comissão) acima das 3 linhas. */}
@@ -108,7 +108,9 @@ export function CalcResult({ r, plano, onPlano, compact, enxuto }: { r: any; pla
   const { can } = useAuth(); // divisão interna da comissão só com comissao.ver (SDR não vê)
   if (!r) return null;
   // Cálculo fora da política (ou recusado): mostra só a mensagem de erro, sem planos/composição parciais.
-  if (r.erros?.length) return <View style={[st.box, st.err]} testID="calc-erros">{r.erros.map((e: string) => <View key={e} style={st.line}><XCircle size={16} color={C.error} /><Text style={[st.txt, { color: C.error }]}>{e}</Text></View>)}</View>;
+  // Erros só das parcelas editadas não escondem os planos (aparecem no editor e bloqueiam salvar/enviar).
+  const errosBloq = (r.erros || []).filter((e: string) => !(r.erros_parcelas || []).includes(e));
+  if (errosBloq.length) return <View style={[st.box, st.err]} testID="calc-erros">{errosBloq.map((e: string) => <View key={e} style={st.line}><XCircle size={16} color={C.error} /><Text style={[st.txt, { color: C.error }]}>{e}</Text></View>)}</View>;
   const pSel = r.planos?.find((x: any) => x.id === plano) || r.planos?.[0];
   // Linhas próprias do plano escolhido (capitalização/Price) que ainda não estão na memória geral.
   const memPlano: string[] = (pSel?.memoria || []).filter((m: string) => !(r.memoria || []).includes(m));
@@ -181,6 +183,8 @@ export function CalcResult({ r, plano, onPlano, compact, enxuto }: { r: any; pla
 const fmtPct = (v: number) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 4 });
 
 const st = StyleSheet.create({
+  riscado: { textDecorationLine: "line-through", color: C.muted },
+  naoAplic: { fontSize: 11, color: C.onSurface, textDecorationLine: "none", backgroundColor: C.surfaceTertiary },
   wrap: { gap: 12, minWidth: 0, maxWidth: "100%" },
   quadro: { paddingBottom: 2 },
   qLinha: { paddingVertical: 8, gap: 2 },

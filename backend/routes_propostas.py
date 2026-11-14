@@ -57,8 +57,7 @@ async def _montar(body: PropostaIn, user, reenvio=False):
             raise HTTPException(404, "Orçamento não encontrado")
         cen = orc["cenarios"][min(body.cenario, len(orc["cenarios"]) - 1)]
         cliente_id, lid, lote_id, params, plano_id = orc["cliente_id"], orc["loteamento_id"], orc["lote_id"], cen["params"], cen.get("plano_id")
-        if (body.params or {}).get("parcelas_imob"):
-            params = {**params, "parcelas_imob": body.params["parcelas_imob"]}
+        params = {**params, **{k: body.params[k] for k in ("parcelas_imob", "parcelas_lot") if (body.params or {}).get(k)}}
         if orc["status"] == "aguardando_desconto":
             erros.append("O desconto deste orçamento ainda aguarda aprovação do gerente.")
         if orc["status"] == "desconto_recusado":

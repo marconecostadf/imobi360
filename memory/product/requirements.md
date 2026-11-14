@@ -1528,3 +1528,45 @@ Pendências reportadas da ETAPA 1 a concluir na WEB:
 - Datas em Mensagens e Extração com o mesmo calendário dd/mm/aaaa do resto do sistema.
 - Filtros de corretor e de empreendimento nas Mensagens para Clientes: escolher em lista, não digitar código.
 Mais a rodada "Próxima rodada (depois da ETAPA 1): botões de foto, PDF e imagem só com ícone" — nesta vez só na WEB (o app mobile é feito em paralelo por outro desenvolvedor; não editar /app/mobile).
+
+## Nova rodada: parcelas editáveis da loteadora/construtora + botão "Aplicar desconto de tabela" (todos os produtos)
+Pedido do usuário (verbatim):
+Faça os seguintes ajustes no sistema Central de Vendas, válidos para TODOS os produtos:
+1. PARCELAS DA ENTRADA DA LOTEADORA/CONSTRUTORA – MESMA REGRA DA PARTE DA IMOBILIÁRIA
+- A regra já implementada para dividir a parte da IMOBILIÁRIA passa a valer também para a parte da LOTEADORA/CONSTRUTORA na entrada (quando ela for parcelada):
+  - Ao informar a quantidade de parcelas, o sistema divide igualmente, mas TODAS as parcelas são EDITÁVEIS (valor e data).
+  - Ao editar o valor de uma parcela, o sistema RECALCULA AUTOMATICAMENTE as parcelas SEGUINTES ainda não editadas, dividindo igualmente o saldo restante (ex.: R$ 4.500,00 em 5x → 1ª com R$ 500,00, as outras 4 com R$ 1.000,00).
+  - Parcelas editadas manualmente ficam destacadas e não são alteradas pelo recálculo; botão "Redistribuir igualmente" para desfazer.
+  - CRÍTICA obrigatória: a SOMA das parcelas deve ser exatamente igual ao valor da PARTE DA LOTEADORA/CONSTRUTORA. Enquanto não bater, mostrar a diferença em vermelho e bloquear salvar o orçamento e enviar a proposta para aprovação.
+  - Não permitir parcela com valor zero ou negativo; datas em ordem crescente, seguindo os dias de vencimento do produto (primeiro vencimento livre).
+  - Parcelas iguais exibidas como "{qtd} × {valor}"; diferentes, listadas uma a uma com valor e data.
+- As duas divisões (imobiliária e loteadora/construtora) são independentes: cada uma tem a sua quantidade de parcelas, seus valores, suas datas e a sua própria crítica de soma.
+- Onde se aplica:
+  - Botânico: parcelas da entrada GRUPOCAP.
+  - Reserva do Vale: parte da proprietária na entrada (quando a entrada for maior que a intermediação).
+  - Unique: parcelas da entrada da Urba (diferença até 3% e acréscimo da entrada parcelada). Ao editar, o total parcelado continua o mesmo, então o saldo a financiar e a capitalização não mudam; a exibição "quantidade × valor único" continua quando as parcelas estiverem iguais.
+  - Vale do Sol e demais produtos: parte da loteadora na entrada, conforme a divisão das Configurações.
+- Aplicar no orçamento, na proposta, nos contratos, no PDF e na impressão.
+2. OPÇÃO DE RETIRAR O DESCONTO DE TABELA E RECALCULAR
+- Nos planos de pagamento do orçamento (e no preenchimento da proposta), quando o lote tiver DESCONTO DE TABELA (ex.: Black Friday do Botânico, desconto por lote da Urba, pré-venda do Vista do Vale), incluir o botão liga/desliga "Aplicar desconto de tabela", LIGADO por padrão.
+- Ao DESLIGAR:
+  - o desconto de tabela é retirado e o cálculo passa a usar o valor do lote SEM o desconto de tabela;
+  - TODOS os planos são recalculados na hora (entrada, divisão loteadora/imobiliária, saldo a financiar, parcelas, anuais, Plano Fácil), seguindo a regra de cálculo de cada produto e sem recarregar a tela;
+  - a linha do desconto de tabela (com o nome da campanha) aparece riscada/cinza com a indicação "não aplicado".
+- Ao LIGAR de novo, o desconto volta e tudo é recalculado.
+- O desconto de negociação (ex.: Desconto Urba pela entrada à vista) continua funcionando normalmente, independente deste botão.
+- O botão mantém o estado ao recalcular e só muda pelo operador ou ao entrar novamente na tela (mesma regra dos botões À VISTA e Plano Fácil).
+- O estado do botão é salvo no orçamento e levado à proposta, ao PDF e à impressão (sem desconto de tabela, a linha do desconto não aparece no documento do cliente).
+- Lote sem desconto de tabela: o botão não aparece.
+Testes:
+- Botânico: entrada GRUPOCAP de R$ 4.500,00 em 5x → digitar R$ 500,00 na 1ª → as demais ficam 4 × R$ 1.000,00.
+- Valores da parte da loteadora somando menos que o total → diferença em vermelho e bloqueio para salvar e enviar.
+- Unique: entrada da Urba parcelada em 4x → editar a 1ª parcela → as seguintes recalculam e o saldo a financiar e a parcela do financiamento não mudam.
+- Editar as parcelas da imobiliária não altera as parcelas da loteadora, e vice-versa.
+- Botânico: lote R$ 149.963,48 com desconto Black Friday de R$ 35.000,00, entrada 8%, 228x → com o desconto: 228 × R$ 852,56; desligar "Aplicar desconto de tabela" → recalcula sobre R$ 149.963,48; ligar de novo → volta a 228 × R$ 852,56.
+- Unique: lote com desconto de tabela → desligar o botão → recalcula sem o desconto de tabela, mantendo o Desconto Urba da entrada à vista.
+- Lote sem desconto de tabela → o botão não aparece.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (todos os perfis com acesso ao orçamento e à proposta) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+Notas: se um valor esperado não bater com a regra, reportar a conta em vez de forçar. Testar só no preview; nenhuma cobrança real no Asaas. Regra permanente: web e app mobile (o desenvolvedor mobile espelha depois; reportar mudanças de API).

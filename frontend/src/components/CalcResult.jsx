@@ -34,8 +34,8 @@ const formaParcelada = (f) => (f?.length > 1 || (f?.length === 1 && !f[0].endsWi
 export const QuadroEntrada = ({ q, enxuto }) => (!q ? null : (
   <div className="mb-2" data-testid="quadro-entrada">
     {q.descontos?.map((d, i) => (
-      <div key={`d${i}`} className="flex justify-between gap-2 border-b py-2 text-sm" data-testid={`quadro-desconto-${i}`}>
-        <b>{d.rotulo}</b><span className="tabular font-semibold text-emerald-800">− {brl(d.valor)}</span>
+      <div key={`d${i}`} className={`flex justify-between gap-2 border-b py-2 text-sm ${d.aplicado === false ? "text-muted-foreground line-through" : ""}`} data-testid={`quadro-desconto-${i}`}>
+        <b>{d.rotulo}{d.aplicado === false && <span className="ml-2 inline-block rounded bg-secondary px-1.5 text-[11px] font-semibold no-underline" style={{ textDecoration: "none" }} data-testid={`quadro-desconto-${i}-nao-aplicado`}>não aplicado</span>}</b><span className={`tabular font-semibold ${d.aplicado === false ? "" : "text-emerald-800"}`}>− {brl(d.valor)}</span>
       </div>
     ))}
     {q.itens?.map((it, i) => (
@@ -62,11 +62,12 @@ export const QuadroEntrada = ({ q, enxuto }) => (!q ? null : (
 export default function CalcResult({ r, plano, onPlano, compact, enxuto }) {
   const { can } = useAuth();
   if (!r) return null;
-  if (r.erros?.length) return <div className="h-fit space-y-1 self-start rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="calc-erros">{r.erros.map((e) => <p key={e} className="flex gap-2"><XCircle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>;
+  const errosBloq = (r.erros || []).filter((e) => !(r.erros_parcelas || []).includes(e));
+  if (errosBloq.length) return <div className="h-fit space-y-1 self-start rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="calc-erros">{errosBloq.map((e) => <p key={e} className="flex gap-2"><XCircle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>;
   const interno = can("comissao.ver");
   return (
     <div className="min-w-0 space-y-4" data-testid="calc-result">
-      {r.erros?.length > 0 && <div className="space-y-1 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="calc-erros">{r.erros.map((e) => <p key={e} className="flex gap-2"><XCircle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>}
+      {errosBloq.length > 0 && <div className="space-y-1 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="calc-erros">{errosBloq.map((e) => <p key={e} className="flex gap-2"><XCircle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>}
       {r.alertas?.length > 0 && <div className="space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="calc-alertas">{r.alertas.map((e) => <p key={e} className="flex gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[["Valor base", r.valor_base, "calc-valor-base"], ["Valor final", r.valor_final, "calc-valor-final"], ["Entrada / ato", r.entrada?.quadro && r.entrada.quadro.total.valor !== r.entrada.total ? r.entrada.quadro.total.valor : r.entrada?.total, "calc-entrada-total"], ["Saldo / financiamento", r.saldo, "calc-saldo"]].map(([k, v, t]) => (

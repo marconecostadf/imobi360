@@ -11,7 +11,7 @@ import { Btn, Card, DateInput, Empty, H, Input, Screen, Select, confirm, s } fro
 
 const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
 import { CalcResult, CalcStatus } from "@/src/components/CalcResult";
-import { ParcelasImob, difImob } from "@/src/components/ParcelasImob";
+import { DescTabela, ParcelasImob, difImob } from "@/src/components/ParcelasImob";
 import { FIN_DEFAULTS, FIN_KEYS, Params } from "@/src/components/Params";
 import { toast } from "@/src/toast";
 import { AVISO_ESPELHO, irAoEspelho, lerRascunho, salvarRascunho } from "@/src/draft";
@@ -159,7 +159,7 @@ export default function NovoOrcamento() {
   };
   const voltarDetalhe = () => (router.canGoBack() ? router.back() : router.replace(`/orcamento/${sp.de}`));
   const c = cens[Math.min(tab, cens.length - 1)];
-  const canSave = (!!cli || !!sol) && !!loteId && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01);
+  const canSave = (!!cli || !!sol) && !!loteId && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
   const canPrint = (!!cli || !!sol) && !!loteId && !cens.some((x) => !x.res || x.res.erros?.length);
   const salvarBtn = <Btn style={s.flex} label={sp.de ? "Salvar" : "Salvar orçamento"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
   const imprimirBtn = <Btn style={s.flex} variant="outline" label="Imprimir" onPress={imprimir} loading={imprimindo} disabled={!canPrint} testID="orcamento-imprimir-btn" />;
@@ -186,7 +186,11 @@ export default function NovoOrcamento() {
               // Mesmo valor/opção já selecionado: sem efeito (não recalcula nem redesenha).
               if (JSON.stringify(params) === JSON.stringify(c.params)) return;
               if (reset && FIN_KEYS.every((k) => String(params[k] ?? "") === String(c.params[k] ?? ""))) reset = false;
-              if (!reset) return upd(tab, { params });
+              if (!reset) {
+                // Só prazo/intermediárias mudaram: mantém as parcelas editadas; qualquer outra mudança volta à divisão igual.
+                const soPrazo = Object.keys({ ...params, ...c.params }).every((k) => ["prazo", "intermediarias", "parcelas_imob", "parcelas_lot"].includes(k) || JSON.stringify(params[k]) === JSON.stringify(c.params[k]));
+                return upd(tab, { params: soPrazo ? params : { ...params, parcelas_imob: undefined, parcelas_lot: undefined } });
+              }
               const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, urba_avista: params.urba_avista, intermediarias: params.intermediarias, prazo: params.prazo } : {};
               // Mantém o resultado anterior na tela até o novo cálculo chegar (nada some).
               upd(tab, { params: { ...params, ...FIN_DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep } });
@@ -196,7 +200,9 @@ export default function NovoOrcamento() {
           <CalcStatus calculando={calculando} erro={calcErro} tid="calc" />
           <View style={[{ gap: 12 }, calculando && { opacity: 0.7 }]}>
             <CalcResult r={c.res} plano={c.plano_id} enxuto={uniq} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} />
+            {c.res?.descontos_tabela?.length > 0 && <DescTabela on={c.params.aplicar_desconto_tabela !== false} set={(v) => upd(tab, { params: { ...c.params, aplicar_desconto_tabela: v, parcelas_imob: undefined, parcelas_lot: undefined } })} />}
             {c.res && <ParcelasImob res={c.res} regras={lot.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v } })} />}
+            {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v } })} />}
           </View>
           {cens.length > 1 && (
             <Card testID="cenarios-comparacao">

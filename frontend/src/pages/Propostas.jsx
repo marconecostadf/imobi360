@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import CalcResult from "@/components/CalcResult";
 import ParcelasImob, { difImob } from "@/components/ParcelasImob";
+import { DescTabela } from "@/pages/Orcamento";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
 import { useLeaves, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 
@@ -38,7 +39,7 @@ function Nova() {
   useEffect(() => {
     if (orc && (f.cliente_id !== orc.cliente_id || f.lote_id !== orc.lote_id)) setF((x) => ({ ...x, cliente_id: orc.cliente_id, loteamento_id: orc.loteamento_id, lote_id: orc.lote_id }));
   }, [orc]); // eslint-disable-line
-  const extra = f.parcelas_imob?.length ? { parcelas_imob: f.parcelas_imob } : {};
+  const extra = { ...(f.parcelas_imob?.length ? { parcelas_imob: f.parcelas_imob } : {}), ...(f.parcelas_lot?.length ? { parcelas_lot: f.parcelas_lot } : {}), ...(f.aplicar_desconto_tabela === false && !f.orcamento_id ? { aplicar_desconto_tabela: false } : {}) };
   const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes });
   const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
   const [validando, setValidando] = useState(false);
@@ -54,7 +55,7 @@ function Nova() {
         .finally(() => seq === vSeq.current && setValidando(false));
     }, 300);
     return () => clearTimeout(t);
-  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || [])]); // eslint-disable-line
+  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || []), JSON.stringify(f.parcelas_lot || []), f.aplicar_desconto_tabela]); // eslint-disable-line
   const emitir = async () => {
     setBusy(true);
     try {
@@ -97,8 +98,10 @@ function Nova() {
               {val.faltantes.length > 0 && <p className="flex gap-2"><AlertTriangle className="h-4 w-4" />Campos faltando no cadastro do cliente: {val.faltantes.join(", ")}.</p>}
             </div>
           ) : <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" data-testid="prop-validacao-ok">Tudo certo: tabela vigente, lote, desconto e campos obrigatórios conferidos.</div>}
+          {!orc && val.resultado.descontos_tabela?.length > 0 && <DescTabela on={f.aplicar_desconto_tabela !== false} set={(v) => setF({ ...f, aplicar_desconto_tabela: v, parcelas_imob: null, parcelas_lot: null })} />}
           <CalcResult r={val.resultado} plano={orc ? orc.cenarios[f.cenario]?.plano_id : val.plano_id} onPlano={orc ? undefined : (id) => setVal({ ...val, plano_id: id })} compact />
           <ParcelasImob res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} value={f.parcelas_imob} onChange={(v) => setF({ ...f, parcelas_imob: v })} />
+          <ParcelasImob tipo="lot" res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} value={f.parcelas_lot} onChange={(v) => setF({ ...f, parcelas_lot: v })} />
         </div>
       )}
     </div>
@@ -126,14 +129,16 @@ function Decisao({ p, act }) {
 function Ajuste({ p, act }) {
   const [obs, setObs] = useState(p.observacoes || "");
   const [parc, setParc] = useState(p.params?.parcelas_imob || null);
-  const body = { orcamento_id: p.orcamento_id, cliente_id: p.cliente_id, loteamento_id: p.loteamento.id, lote_id: p.lote.id, plano_id: p.plano_id, observacoes: obs, params: { ...(p.orcamento_id ? {} : p.params), ...(parc ? { parcelas_imob: parc } : {}) } };
+  const [parcL, setParcL] = useState(p.params?.parcelas_lot || null);
+  const body = { orcamento_id: p.orcamento_id, cliente_id: p.cliente_id, loteamento_id: p.loteamento.id, lote_id: p.lote.id, plano_id: p.plano_id, observacoes: obs, params: { ...(p.orcamento_id ? {} : p.params), ...(parc ? { parcelas_imob: parc } : {}), ...(parcL ? { parcelas_lot: parcL } : {}) } };
   return (
     <Card className="mb-6" data-testid="prop-ajuste">
       <h3 className="mb-2 font-display font-semibold">Corrigir e reenviar</h3>
       <p className="mb-3 text-sm text-muted-foreground">Motivo: {p.motivo_ajuste}. Atualize o cadastro do cliente/orçamento se preciso, ajuste as parcelas e reenvie.</p>
       <Field label="Observações"><Textarea value={obs} onChange={(e) => setObs(e.target.value)} data-testid="prop-ajuste-obs" /></Field>
       <ParcelasImob res={p.resultado} regras={p.loteamento.regras} value={parc} onChange={setParc} />
-      <Button className="mt-3 rounded-full" disabled={Math.abs(difImob(p.resultado, parc, p.loteamento.regras)) >= 0.01} onClick={() => act(() => api.put(`/propostas/${p.id}`, body), "Reenviada para aprovação")} data-testid="prop-ajuste-reenviar">Reenviar para aprovação</Button>
+      <ParcelasImob tipo="lot" res={p.resultado} regras={p.loteamento.regras} value={parcL} onChange={setParcL} />
+      <Button className="mt-3 rounded-full" disabled={Math.abs(difImob(p.resultado, parc, p.loteamento.regras)) >= 0.01 || Math.abs(difImob(p.resultado, parcL, p.loteamento.regras, "lot")) >= 0.01} onClick={() => act(() => api.put(`/propostas/${p.id}`, body), "Reenviada para aprovação")} data-testid="prop-ajuste-reenviar">Reenviar para aprovação</Button>
     </Card>
   );
 }

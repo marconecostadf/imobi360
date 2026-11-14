@@ -90,6 +90,7 @@ export default function PropostaDetalhe() {
       </Card>
       <CalcResult r={p.resultado} plano={p.plano_id} />
       {!!p.params?.parcelas_imob?.length && p.status !== "em_ajuste" && <ParcelasImob readOnly res={p.resultado} regras={p.loteamento.regras} value={p.params.parcelas_imob} />}
+      {!!p.params?.parcelas_lot?.length && p.status !== "em_ajuste" && <ParcelasImob tipo="lot" readOnly res={p.resultado} regras={p.loteamento.regras} value={p.params.parcelas_lot} />}
       <Sheet visible={cancel} onClose={() => setCancel(false)} title="Cancelar proposta" testID="prop-cancelar-sheet">
         <Input label="Motivo" value={motivo} onChange={setMotivo} testID="prop-motivo-input" />
         <Btn label="Confirmar" onPress={() => act(() => api.post(`/propostas/${id}/cancelar`, { motivo }), "Proposta cancelada — lote disponível")} testID="prop-cancelar-confirm" />

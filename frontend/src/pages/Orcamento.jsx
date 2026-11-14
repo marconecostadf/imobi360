@@ -115,6 +115,12 @@ function Params({ motor, regras, p, set, res }) {
   );
 }
 
+export const DescTabela = ({ on, set }) => (
+  <label className="flex w-fit items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-sm font-semibold" data-testid="aplicar-desconto-tabela">
+    <Switch checked={on} onCheckedChange={set} data-testid="aplicar-desconto-tabela-switch" />Aplicar desconto de tabela
+  </label>
+);
+
 const NEW = () => ({ nome: "", plano_id: null, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 }, res: null });
 
 export default function Orcamento() {
@@ -277,14 +283,19 @@ export default function Orcamento() {
                   const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, urba_avista: params.urba_avista, intermediarias: params.intermediarias, prazo: params.prazo } : {};
                   upd(tab, { params: { ...params, ...DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep } });
                   toast.info("Condições recalculadas com a nova entrada/desconto", { id: "recalc", duration: 2500 });
-                } else upd(tab, { params });
+                } else {
+                  const soPrazo = Object.keys({ ...params, ...c.params }).every((k) => ["prazo", "intermediarias", "parcelas_imob", "parcelas_lot"].includes(k) || JSON.stringify(params[k]) === JSON.stringify(c.params[k]));
+                  upd(tab, { params: soPrazo ? params : { ...params, parcelas_imob: undefined, parcelas_lot: undefined } });
+                }
               }} />
             </Card>
             <div className="min-w-0 space-y-2">
               {calculando && <p className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="calc-calculando"><span className="h-2 w-2 animate-pulse rounded-full bg-primary" />calculando…</p>}
               {calcErro && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="calc-erro-rede">{calcErro}</p>}
+              {c.res?.descontos_tabela?.length > 0 && <DescTabela on={c.params.aplicar_desconto_tabela !== false} set={(v) => upd(tab, { params: { ...c.params, aplicar_desconto_tabela: v, parcelas_imob: undefined, parcelas_lot: undefined } })} />}
               <div className={calculando ? "opacity-70 transition-opacity" : "transition-opacity"}><CalcResult r={c.res} plano={c.plano_id} enxuto={lot?.motor === "unique"} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} /></div>
               {c.res && <ParcelasImob res={c.res} regras={lot?.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v } })} />}
+              {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot?.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v } })} />}
             </div>
           </div>
           {cens.length > 1 && (

@@ -247,3 +247,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Contas a Pagar: entries, totals, Excel/PDF export, lote do dia with the pendências box, approval, payment by manual receipt or Pix via Asaas, lote history, report of overdue commissions, payment parameters (day, carência, minimum, % nota, retenção, payment method, multa/juros).
 - Minhas Vendas (grouped by product, WhatsApp/call icons, boleto PDF, Pix QR, copia e cola, linha digitável, WhatsApp/e-mail send). Extract in Meus Boletos e Comissões. Integrações page: Asaas, Push, log.
 - Pending: mobile mirror; regras de comissão for imóveis de terceiros; Pix key on the Asaas sandbox account (QR Pix returns "sem chave Pix").
+
+## Editable loteadora parcels + "Aplicar desconto de tabela" (2026-11-14), web + backend
+- params.parcelas_lot [{valor, vencimento ISO, editada}] works like parcelas_imob (picks the non-imobiliária part with the most parcels: Botânico GRUPOCAP, Unique "Parcelas de entrada", proprietária/loteadora on the others). The two splits are independent. A sum mismatch, a zero value or dates out of order add erros (and erros_parcelas), which blocks save/send. Financing does not change.
+- params.aplicar_desconto_tabela (default true): when false, table discounts (lot desconto_tabela, campaign/pre-sale) are removed. descontos_tabela[].aplicado=false shows struck through on screen and is left out of the PDF.
+- Mobile: mirror the new params and fields (descontos_tabela[].aplicado, erros_parcelas).

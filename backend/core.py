@@ -59,6 +59,7 @@ PERMISSIONS = {
     "imoveis.aprovar": "Aprovar publicação e transferir captação",
     "leads.gerenciar": "Cadastrar, consultar e atribuir leads",
     "leads.ver": "Ver os próprios leads",
+    "leads.cadastrar": "Cadastrar lead à mão (fica atribuído a si mesmo, com o timer iniciado)",
     "agenda.ver": "Agenda (próprios agendamentos)",
     "agenda.equipe": "Agenda e indicadores da equipe",
     "equipe.editar": "Editar cadastro dos corretores da equipe",
@@ -84,7 +85,7 @@ PERMISSIONS = {
     "versoes.gerenciar": "Versões do App (.apk): cadastrar, testar, publicar, avisar e acompanhar",
     "usuarios.aprovar": "Aprovar, devolver ou recusar cadastros de usuários da equipe",
 }
-FIN_PERMS = {"GERENTE": ["usuarios.aprovar", "propostas.decidir", "boletos.solicitar", "boletos.aprovar", "comissoes.equipe", "vendas.minhas"],
+FIN_PERMS = {"CORRETOR_LEADS": [], "GERENTE": ["usuarios.aprovar", "propostas.decidir", "boletos.solicitar", "boletos.aprovar", "comissoes.equipe", "vendas.minhas"],
              "DIRETOR": ["comissoes.equipe", "vendas.minhas"], "SUPERVISOR": ["vendas.minhas"], "CORRETOR": ["vendas.minhas"]}
 
 ALL = list(PERMISSIONS.keys())
@@ -98,8 +99,10 @@ DEFAULT_ROLE_PERMS = {
     "SDR": ["leads.whatsapp", "roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver", "extracao.usar"],
 }
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["GERENTE"] if p not in ("propostas.decidir", "boletos.solicitar", "boletos.aprovar")]
+FIN_PERMS.pop("CORRETOR_LEADS")
 for _r, _ps in FIN_PERMS.items():
     DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + _ps))
+DEFAULT_ROLE_PERMS["CORRETOR"].append("leads.cadastrar")
 
 
 def now():

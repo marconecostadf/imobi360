@@ -101,6 +101,7 @@ async def seed():
     await migrar_permissoes_msg()
     await migrar_permissoes_etapa2()
     await migrar_permissoes_v3()
+    await migrar_permissoes_leads()
 
 
 async def migrar_permissoes_msg():
@@ -159,6 +160,18 @@ async def migrar_regras_v2():
         if hist:
             await db.regras_historico.insert_many(hist)
         logger.info("Regras v2 aplicadas em %s", l["nome"])
+
+
+async def migrar_permissoes_leads():
+    from core import ALL
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if not doc or doc.get("leads_cadastrar_v1"):
+        return
+    roles = doc.get("roles") or {}
+    roles["CORRETOR"] = list(dict.fromkeys((roles.get("CORRETOR") or []) + ["leads.cadastrar"]))
+    roles["ADMIN"] = ALL
+    roles["GERENTE_ADM"] = ALL
+    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "leads_cadastrar_v1": True}})
 
 
 async def migrar_permissoes_v3():

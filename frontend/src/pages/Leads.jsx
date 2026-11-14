@@ -54,7 +54,7 @@ function NovoLead({ open, onClose, produtos }) {
   useEffect(() => { f.produto_id === "imoveis" && !imoveis.length && api.get("/imoveis").then((r) => setImoveis(r.data)).catch(() => {}); }, [f.produto_id]); // eslint-disable-line
   const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const save = async () => {
-    try { const { data } = await api.post("/leads", { ...f, imovel_id: f.imovel_id || null }); toast.success(data.ofertado_a ? `Lead cadastrado e ofertado a ${data.ofertado_a} (roleta ${data.roleta})` : data.roleta ? `Lead cadastrado na fila da roleta ${data.roleta}` : "Lead cadastrado"); onClose(true); } catch (e) { toast.error(errMsg(e)); }
+    try { const { data } = await api.post("/leads", { ...f, imovel_id: f.imovel_id || null }); toast.success(data.corretor_id && !data.roleta ? "Lead cadastrado e atribuído a você — timer iniciado" : data.ofertado_a ? `Lead cadastrado e ofertado a ${data.ofertado_a} (roleta ${data.roleta})` : data.roleta ? `Lead cadastrado na fila da roleta ${data.roleta}` : "Lead cadastrado"); onClose(true); } catch (e) { toast.error(errMsg(e)); }
   };
   return (
     <Dialog open={open} onOpenChange={() => onClose(false)}>
@@ -114,7 +114,9 @@ function Ofertas({ onChange, tick }) {
 }
 
 function MeusLeads({ onOpen, tick }) {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const produtos = useProdutos();
+  const [novo, setNovo] = useState(false);
   const [items, setItems] = useState([]);
   const [st, setSt] = useState("");
   const [t2, setT2] = useState(0);
@@ -123,7 +125,11 @@ function MeusLeads({ onOpen, tick }) {
   return (
     <div data-testid="meus-leads">
       <Ofertas tick={tick} onChange={() => setT2((x) => x + 1)} />
-      <div className="mb-3"><IAButton onDone={() => setT2((x) => x + 1)} /></div>
+      <div className="mb-3 flex flex-wrap gap-2">
+        {can("leads.cadastrar") && !can("leads.gerenciar") && <Button className="rounded-full" onClick={() => setNovo(true)} data-testid="meus-novo-lead-btn"><Plus className="mr-1 h-4 w-4" />Novo lead</Button>}
+        <IAButton onDone={() => setT2((x) => x + 1)} />
+      </div>
+      <NovoLead open={novo} produtos={produtos} onClose={(ok) => { setNovo(false); ok && setT2((x) => x + 1); }} />
       <div className="mb-4 flex flex-wrap gap-2">
         {[["", "Ativos"], ...statusOpts.filter((o) => o.value !== "timer").map((o) => [o.value, o.label])].map(([k, l]) => (
           <button key={k} onClick={() => setSt(k)} data-testid={`meus-leads-filtro-${k || "ativos"}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${st === k ? "bg-primary text-white" : "bg-card"}`}>

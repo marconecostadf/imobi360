@@ -1663,3 +1663,10 @@ Testes:
 FINALIZAÇÃO
 - Inclua as funções nos perfis de acesso (SUPER ADMIN/GERENTE MASTER cadastra, testa, libera, publica, avisa e acompanha as versões, edita os dados da tela Sobre, envia a logo em Identidade visual e aprova usuários; GERENTE aprova, devolve ou recusa os usuários da sua equipe; todos os perfis acessam a tela Sobre, veem a faixa de boas-vindas, recebem os avisos das versões liberadas para eles e passam pelo primeiro acesso obrigatório) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (versões, logos, usuários e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, a logo oficial e os demais dados reais já cadastrados.
+
+## Ajuste: corretor pode cadastrar lead à mão
+Contexto: o usuário relatou "na tela consulta de leads, o botão novo leads não esta aparecendo em todos os celulares" (app Android, Samsung A35, perfil Corretor). Causa: o perfil CORRETOR não tem permissão de cadastrar lead manualmente (só vê "Meus leads" e "Criar lead a partir do WhatsApp").
+Decisão do usuário (opção A): o CORRETOR passa a poder cadastrar lead à mão, com o lead já atribuído a ele e o timer começando na hora.
+- Servidor: permitir o cadastro manual de lead pelo CORRETOR (atribuído ao próprio corretor, timer iniciado; mantém deduplicação por telefone/e-mail).
+- Web e app mobile: botão "Novo lead" na tela "Meus leads" do corretor, usando o mesmo formulário.
+- Incluir nos perfis de acesso. Testar com usuário corretor fictício e apagar os dados de teste (manter ADMINISTRADOR, 11 corretores, LUCIANA, lead real).

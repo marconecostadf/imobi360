@@ -7,7 +7,7 @@ import { useAuth } from "@/src/auth";
 import { fmtDate, maskPhone } from "@/src/format";
 import { LEAD_STATUS, ORIGENS, useProdutos } from "@/src/leads";
 import { C, F } from "@/src/theme";
-import { Btn, Chip, Chips, DateInput, Empty, Input, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
+import { Banner, Btn, Chip, Chips, DateInput, Empty, Input, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 import { LeadTimer } from "@/src/components/LeadTimer";
@@ -36,7 +36,9 @@ function LeadCard({ l, onOpen }: { l: any; onOpen: () => void }) {
 }
 
 function MeusLeads({ tick }: { tick: number }) {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const produtos = useProdutos();
+  const [novo, setNovo] = useState(false);
   const router = useRouter();
   const [items, setItems] = useState<any[] | null>(null);
   const [f, setF] = useState("");
@@ -66,6 +68,8 @@ function MeusLeads({ tick }: { tick: number }) {
           ))}
         </View>
       )}
+      {can("leads.cadastrar") && !can("leads.gerenciar") && <Btn label="Novo lead" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setNovo(true)} testID="meus-novo-lead-btn" />}
+      <NovoLead open={novo} produtos={produtos} onClose={(ok) => { setNovo(false); if (ok) api.get("/leads", { corretor_id: user.id }).then(setItems).catch(() => {}); }} />
       <LeadWhatsAppBtn onDone={() => api.get("/leads", { corretor_id: user.id }).then(setItems).catch(() => {})} />
       <Chips>
         {[["", "Ativos"], ...statusBase.map((o) => [o.value, o.label])].map(([k, l]) => (
@@ -83,12 +87,13 @@ function NovoLead({ open, onClose, produtos }: { open: boolean; onClose: (ok: bo
   const [f, setF] = useState<any>(EMPTY_LEAD);
   const [imoveis, setImoveis] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) setF(EMPTY_LEAD); }, [open]);
+  const [err, setErr] = useState("");
+  useEffect(() => { if (open) { setF(EMPTY_LEAD); setErr(""); } }, [open]);
   useEffect(() => { if (f.produto_id === "imoveis" && !imoveis.length) api.get("/imoveis").then(setImoveis).catch(() => {}); }, [f.produto_id]); // eslint-disable-line
-  const sv = (k: string) => (v: any) => setF((x: any) => ({ ...x, [k]: v }));
+  const sv = (k: string) => (v: any) => { setErr(""); setF((x: any) => ({ ...x, [k]: v })); };
   const save = async () => {
-    setBusy(true);
-    try { const d = await api.post("/leads", { ...f, imovel_id: f.imovel_id || null }); toast.success(d.ofertado_a ? `Lead cadastrado e ofertado a ${d.ofertado_a} (roleta ${d.roleta})` : d.roleta ? `Lead cadastrado na fila da roleta ${d.roleta}` : "Lead cadastrado"); onClose(true); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+    setBusy(true); setErr("");
+    try { const d = await api.post("/leads", { ...f, imovel_id: f.imovel_id || null }); toast.success(d.corretor_id && !d.roleta ? "Lead cadastrado e atribuído a você — timer iniciado" : d.ofertado_a ? `Lead cadastrado e ofertado a ${d.ofertado_a} (roleta ${d.roleta})` : d.roleta ? `Lead cadastrado na fila da roleta ${d.roleta}` : "Lead cadastrado"); onClose(true); } catch (e) { setErr(errMsg(e)); toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   return (
     <Sheet visible={open} onClose={() => onClose(false)} title="Novo lead" testID="novo-lead-dialog">
@@ -102,6 +107,7 @@ function NovoLead({ open, onClose, produtos }: { open: boolean; onClose: (ok: bo
       {f.produto_id === "imoveis" && <Select label="Imóvel da carteira" placeholder="Genérico (sem imóvel definido)" value={f.imovel_id} onChange={sv("imovel_id")}
         options={imoveis.map((i) => ({ value: i.id, label: `${i.codigo || ""} ${i.titulo || i.tipo || ""}`.trim() }))} testID="lead-imovel-select" />}
       <P muted>A data de entrada é registrada automaticamente.</P>
+      {!!err && <Banner tone="error" testID="lead-save-error">{err}</Banner>}
       <Btn label="Cadastrar lead" onPress={save} loading={busy} disabled={!f.nome || !f.telefone || !f.produto_id} testID="lead-save-btn" />
     </Sheet>
   );

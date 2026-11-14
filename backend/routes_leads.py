@@ -240,15 +240,20 @@ async def lead_detail(lid: str, user=Depends(require_any("leads.gerenciar", "lea
 
 
 @router.post("/leads")
-async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", "leads.whatsapp"))):
+async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", "leads.whatsapp", "leads.cadastrar"))):
     if not body.nome.strip() or len(only_digits(body.telefone)) < 10:
         raise HTTPException(400, "Informe nome e telefone/WhatsApp com DDD")
     if body.origem_ia and "leads.whatsapp" not in user["permissions"]:
         raise HTTPException(403, "Sem permissão para criar lead pelo WhatsApp")
-    if not body.origem_ia and "leads.gerenciar" not in user["permissions"]:
+    if not body.origem_ia and not {"leads.gerenciar", "leads.cadastrar"} & set(user["permissions"]):
         raise HTTPException(403, "Sem permissão para cadastrar leads")
     tel = only_digits(body.telefone)
     tel = tel[2:] if tel.startswith("55") and len(tel) in (12, 13) else tel
+    if "leads.gerenciar" not in user["permissions"]:
+        from routes_crm import _duplicado
+        dup = await _duplicado(tel, body.email.strip().lower(), user)
+        if dup:
+            raise HTTPException(409, f"Já existe um lead com este telefone/e-mail ({dup['nome']}" + (f", com {dup.get('corretor_nome')}" if dup.get("visivel") and dup.get("corretor_nome") else "") + ")")
     proprio = "leads.gerenciar" not in user["permissions"]
     obs = [{"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": ("[IA · WhatsApp] " if body.origem_ia else "") + body.observacao.strip()}] if body.observacao.strip() else []
     d = {"id": new_id(), "nome": body.nome.strip(), "email": body.email.strip().lower(), "telefone": tel,

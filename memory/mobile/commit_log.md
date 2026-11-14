@@ -564,3 +564,14 @@
 - **Cleanup**: 6 TESTE users + 3 sessions + 1 login_attempts deleted
 - **Files modified**: none (memory only)
 - **Web files referenced**: frontend/src/pages/Leads.jsx; backend/routes_leads.py, core.py
+
+
+
+## Iteration 43 — Verify corretor "Novo lead" in Meus leads + inline save error
+- **Commit**: 4843f334dc6ea1347f222e141f8668fcf681c0c7 (base HEAD; web builder's leads changes + this fix in working tree)
+- **Date**: 2026-11-14
+- **Verified**: CORRETOR at 412×915 / 360×800: button visible (top of content), save → "Lead cadastrado e atribuído a você — timer iniciado", Atribuído + timer; duplicate phone → 409 message; admin Consulta de leads unchanged
+- **Fix**: NovoLead shows API error inline (Banner `lead-save-error`) because the toast is hidden under the Modal sheet
+- **Cleanup**: test users/lead/sessions removed; audit trimmed 320 (≈319 older "TESTE" entries, unrecoverable)
+- **Files modified**: mobile/app/leads.tsx
+- **Web files referenced**: frontend/src/pages/Leads.jsx; backend/routes_leads.py, core.py, seed.py

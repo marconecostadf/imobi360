@@ -1,0 +1,20 @@
+{
+  "summary": "Iter 41 (CORRETOR 'Novo lead' on Meus leads) frontend test. Web CORRETOR flow fully passes on desktop (1920) and phone viewport (390x844): title 'Meus leads', meus-novo-lead-btn visible next to 'Criar lead a partir do WhatsApp', dialog has all 6 fields, save -> toast 'Lead cadastrado e atribuído a você — timer iniciado', card appears with status ATRIBUÍDO and a running lead-timer (01:59:57 -> 01:59:55). Dedup: a second save with the same phone -> error toast 'Já existe um lead com este telefone/e-mail (TEST_L41 Lead UI, com TEST_L41 Corretor UI)', dialog stays open, no new lead. Admin: Configurações → Permissões lists 'Cadastrar lead à mão (...) leads.cadastrar', perm-CORRETOR-leads.cadastrar checked. Admin /leads Consulta has novo-lead-btn (opens the dialog; meus-novo-lead-btn is not rendered for admin) and the row 'TEST_L41 Lead UI' shows Atribuído + timer + corretor TEST_L41 Corretor UI. Mobile: code review OK and `npx tsc --noEmit` exit 0.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [],
+  "action_items": [
+    "Cleanup: delete lead 'TEST_L41 Lead UI' (id 8de7c59c-f0de-46f9-acf1-660bfcc6cd7e, phone 62994566168), also leftover 'TEST_L41 Lead' (corretor 'TEST_L41 Corretor 7259', from the backend test run), plus the TEST_L41 users"
+  ],
+  "critical_code_review_comments": [
+    "Not exercised: an admin save through the roleta (to avoid offering a test lead to real brokers). By code it is unchanged: proprio=False -> roleta path.",
+    "The permission matrix also has leads.cadastrar checked for GERENTE (and others). Harmless, because roles with leads.gerenciar take the Consulta path and the button is hidden by !can('leads.gerenciar').",
+    "Mobile MeusLeads: Btn testID meus-novo-lead-btn gated the same way as the web and reuses NovoLead (Sheet). tsc passes."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped as requested)", "frontend": "100%"},
+  "seed_data_creation": "Created 1 lead: 'TEST_L41 Lead UI' (id 8de7c59c-f0de-46f9-acf1-660bfcc6cd7e) as CORRETOR test_l41_ui@x.com. The dup attempt created nothing.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Logged in only as test_l41_ui@x.com and admin. Testids: meus-novo-lead-btn, novo-lead-dialog, lead-nome-input, lead-telefone-input, lead-produto-select (native select), lead-save-btn, lead-card-<id>, lead-timer-<id>, perm-CORRETOR-leads.cadastrar (Configurações tab-permissoes)."
+}

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DateField } from "@/components/Inputs";
+import { PixCard } from "@/components/PixCard";
 import { EnviarAcessoWhats } from "@/components/WhatsAcesso";
 
 const EMPTY = { name: "", cpf: "", creci: "", phone: "", email: "", birth_date: "", region: "", role: "CORRETOR", superior_id: "", active: true };
@@ -65,8 +66,17 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
   );
 }
 
+function PixDialog({ u, onClose }) {
+  return (
+    <Dialog open={!!u} onOpenChange={onClose}>
+      <DialogContent className="max-w-2xl" data-testid="user-pix-dialog"><DialogHeader><DialogTitle>Chave Pix — {u?.name}</DialogTitle></DialogHeader>{u && <PixCard alvo={u} />}</DialogContent>
+    </Dialog>
+  );
+}
+
 export default function Usuarios() {
-  const { meta } = useAuth();
+  const { meta, user: me } = useAuth();
+  const [pixU, setPixU] = useState(null);
   const [users, setUsers] = useState([]);
   const [dlg, setDlg] = useState({ open: false, initial: null });
   const [cred, setCred] = useState(null);
@@ -107,6 +117,7 @@ export default function Usuarios() {
                 <td className="px-4 py-3">{u.active ? <span className="text-emerald-700">Ativo</span> : <span className="text-slate-500">Inativo</span>}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right">
                   <Button size="sm" variant="ghost" onClick={() => setDlg({ open: true, initial: u })} data-testid={`user-edit-${u.email}`}>Editar</Button>
+                  {me.role === "ADMIN" && <Button size="sm" variant="ghost" onClick={() => setPixU(u)} data-testid={`user-pix-${u.email}`}>Pix</Button>}
                   <Button size="sm" variant="ghost" title="Reenviar acesso" onClick={() => reset(u)} data-testid={`user-reset-${u.email}`}><KeyRound className="h-4 w-4" /></Button>
                   <Button size="sm" variant="ghost" title="Transferir clientes/leads" onClick={() => setTransfer({ from: u, to: "" })} data-testid={`user-transfer-${u.email}`}><ArrowRightLeft className="h-4 w-4" /></Button>
                 </td>
@@ -134,6 +145,7 @@ export default function Usuarios() {
           <DialogFooter><Button onClick={doTransfer} disabled={!transfer?.to} data-testid="transfer-confirm-btn">Transferir</Button></DialogFooter>
         </DialogContent>
       </Dialog>
+      <PixDialog u={pixU} onClose={() => setPixU(null)} />
     </div>
   );
 }

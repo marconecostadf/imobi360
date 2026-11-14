@@ -16,6 +16,14 @@ import Loteamentos from "@/pages/Loteamentos";
 import LoteamentoDetail from "@/pages/LoteamentoDetail";
 import Tabelas from "@/pages/Tabelas";
 import Usuarios from "@/pages/Usuarios";
+import Mensagens from "@/pages/Mensagens";
+import Extracao from "@/pages/Extracao";
+import ExtracaoHistorico from "@/pages/ExtracaoHistorico";
+import BoletosAGerar from "@/pages/BoletosAGerar";
+import ContasPagar from "@/pages/ContasPagar";
+import MinhasVendas from "@/pages/MinhasVendas";
+import MeuExtrato from "@/pages/MeuExtrato";
+import Integracoes from "@/pages/Integracoes";
 import MeuPerfil from "@/pages/MeuPerfil";
 import Configuracoes from "@/pages/Configuracoes";
 import Atividades from "@/pages/Atividades";
@@ -43,7 +51,7 @@ function Private({ children, perm }) {
   if (user.must_change_password) return <ForceChange />;
   if (user.pending && user.cadastro_completo === false) return <CompletarCadastro />;
   if (user.pending) return <EmAnalise />;
-  if (perm && !can(perm)) return <Layout><div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground" data-testid="sem-permissao">Sem permissão para acessar esta tela.</div></Layout>;
+  if (perm && !(Array.isArray(perm) ? perm.some(can) : can(perm))) return <Layout><div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground" data-testid="sem-permissao">Sem permissão para acessar esta tela.</div></Layout>;
   return <Layout>{children}</Layout>;
 }
 
@@ -89,6 +97,16 @@ export default function App() {
           <Route path="/roleta" element={P(<Roleta />, "roleta.gerenciar")} />
           <Route path="/solicitacoes" element={P(<Solicitacoes />)} />
           <Route path="/perfil" element={P(<MeuPerfil />)} />
+          <Route path="/mensagens-equipe" element={P(<Mensagens publico="equipe" key="equipe" />, "mensagens.equipe")} />
+          <Route path="/mensagens-clientes" element={P(<Mensagens publico="clientes" key="clientes" />, "mensagens.clientes")} />
+          <Route path="/extracao/clientes" element={P(<Extracao base="clientes" key="c" />, "extracao.usar")} />
+          <Route path="/extracao/leads" element={P(<Extracao base="leads" key="l" />, "extracao.usar")} />
+          <Route path="/extracao" element={P(<ExtracaoHistorico />, "extracao.usar")} />
+          <Route path="/boletos" element={P(<BoletosAGerar />, ["boletos.solicitar", "boletos.aprovar"])} />
+          <Route path="/contas-a-pagar" element={P(<ContasPagar />, "comissoes.gerenciar")} />
+          <Route path="/minhas-vendas" element={P(<MinhasVendas />, "vendas.minhas")} />
+          <Route path="/meu-extrato" element={P(<MeuExtrato />)} />
+          <Route path="/integracoes" element={P(<Integracoes />, "integracoes.gerenciar")} />
           <Route path="/configuracoes" element={P(<Configuracoes />, "config.gerenciar")} />
           <Route path="/escala" element={P(<Escala />, "escala.ver")} />
           <Route path="/atividades" element={P(<Atividades />, "notificacoes.ver")} />

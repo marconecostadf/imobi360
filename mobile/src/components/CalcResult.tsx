@@ -65,7 +65,7 @@ export function CalcStatus({ calculando, erro, tid }: { calculando: boolean; err
 const QLINHAS: [string, string][] = [["total", "quadro-entrada-total"], ["loteadora", "quadro-entrada-loteadora"], ["imobiliaria", "quadro-entrada-imobiliaria"]];
 // Forma de pagamento só quando a entrada é parcelada ("R$ x no ato + 3 × R$ y a partir de …"); à vista não mostra nada.
 const formaParcelada = (f?: string[]) => (f && (f.length > 1 || (f.length === 1 && !f[0].endsWith("à vista no ato"))) ? f.map((x) => x.replace(" à vista no ato", " no ato")).join(" + ") : null);
-export function QuadroEntrada({ q }: { q: any }) {
+export function QuadroEntrada({ q, enxuto }: { q: any; enxuto?: boolean }) {
   if (!q) return null;
   return (
     <View style={st.quadro} testID="quadro-entrada">
@@ -87,7 +87,7 @@ export function QuadroEntrada({ q }: { q: any }) {
           {it.valor != null && <Text style={[st.bold, { flexShrink: 0 }]} testID={`quadro-item-${i}-valor`}>{brl(it.valor)}</Text>}
         </View>
       ))}
-      {QLINHAS.map(([k, tid], i) => {
+      {QLINHAS.filter(([k]) => !enxuto || k === "total").map(([k, tid], i) => {
         const ln = q[k];
         if (!ln) return null;
         const forma = formaParcelada(ln.forma);
@@ -104,7 +104,7 @@ export function QuadroEntrada({ q }: { q: any }) {
   );
 }
 
-export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: string | null; onPlano?: (id: string) => void; compact?: boolean }) {
+export function CalcResult({ r, plano, onPlano, compact, enxuto }: { r: any; plano?: string | null; onPlano?: (id: string) => void; compact?: boolean; enxuto?: boolean }) {
   const { can } = useAuth(); // divisão interna da comissão só com comissao.ver (SDR não vê)
   if (!r) return null;
   // Cálculo fora da política (ou recusado): mostra só a mensagem de erro, sem planos/composição parciais.
@@ -132,7 +132,7 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
       {(r.entrada?.partes?.length > 0 || r.entrada?.quadro) && (
         <Card testID="entrada-card">
           <Text style={st.sec}>Entrada — composição e parcelas</Text>
-          <QuadroEntrada q={r.entrada.quadro} />
+          <QuadroEntrada q={r.entrada.quadro} enxuto={enxuto} />
           {/* Blocos das partes só para orçamentos antigos sem quadro (o quadro de 3 linhas já os substitui). */}
           {!r.entrada.quadro && (r.entrada.partes || []).map((p: any) => (
             <View key={p.nome} style={st.parte} testID={`entrada-parte-${p.nome}`}>
@@ -155,14 +155,14 @@ export function CalcResult({ r, plano, onPlano, compact }: { r: any; plano?: str
               {p.series.map((x: any, i: number) => <Fragment key={i}>{i > 0 && " + "}<Text testID={`plano-${p.id}-serie-${i}`} style={st.bold}>{x.qtd} × {brl(x.valor)}</Text><Text style={st.small}> ({x.descricao}{x.inicio ? `, 1ª ${x.inicio}` : ""})</Text></Fragment>)}
             </Text>
             {/* Sem taxa de juros nas telas de orçamento (taxas só em Configurações). */}
-            {p.capitalizacao?.meses > 0 && <Text style={st.small} testID={`plano-${p.id}-capitalizacao`}>Capitalização: {p.capitalizacao.meses} meses → saldo capitalizado {brl(p.capitalizacao.saldo_capitalizado)}</Text>}
+            {!enxuto && p.capitalizacao?.meses > 0 && <Text style={st.small} testID={`plano-${p.id}-capitalizacao`}>Capitalização: {p.capitalizacao.meses} meses → saldo capitalizado {brl(p.capitalizacao.saldo_capitalizado)}</Text>}
             {p.projecao && <Text style={st.small}>Projeção {p.projecao.indice} {p.projecao.taxa_estimada_am != null ? `${fmtPct(p.projecao.taxa_estimada_am)}% a.m.` : `${p.projecao.taxa_estimada_aa}% a.a.`}: última ≈ {brl(p.projecao.ultima_parcela_estimada)} (informativo)</Text>}
           </Pressable>
         );
       })}
       <Coordenacao k={r.coordenacao} tid="calc-coordenacao" />
-      <Composicao interno={interno} coord={r.coordenacao} c={r.composicoes?.[plano as string] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />
-      {!compact && (
+      {!enxuto && <Composicao interno={interno} coord={r.coordenacao} c={r.composicoes?.[plano as string] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />}
+      {!compact && !enxuto && (
         <Card testID="calc-memoria">
           <Text style={st.sec}>Memória de cálculo · Correção: {r.indice}</Text>
           {r.memoria?.map((m: string, i: number) => <Text key={i} style={st.mono} testID={`calc-memoria-${i}`}>{steps ? (STEP.test(m) ? m : `   ${m}`) : `${i + 1}. ${m}`}</Text>)}

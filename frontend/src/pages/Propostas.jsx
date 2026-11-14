@@ -9,16 +9,17 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import CalcResult from "@/components/CalcResult";
+import ParcelasImob, { difImob } from "@/components/ParcelasImob";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
 import { useLeaves, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 
-const ST = { emitida: "Emitida", assinada: "Assinada", aprovada: "Aprovada pela loteadora", cancelada: "Cancelada" };
-const stTone = { emitida: "st-reservado", assinada: "st-reservado", aprovada: "st-vendido", cancelada: "st-indisponivel" };
+const ST = { aguardando_aprovacao: "Aguardando aprovação", em_ajuste: "Em ajuste", emitida: "Venda – proposta emitida", assinada: "Assinada", aprovada: "Aprovada pela loteadora", cancelada: "Cancelada" };
+const stTone = { aguardando_aprovacao: "st-reservado", em_ajuste: "st-reservado", emitida: "st-reservado", assinada: "st-reservado", aprovada: "st-vendido", cancelada: "st-indisponivel" };
 
 function Nova() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const { options, leaves } = useLeaves();
   const [clientes, setClientes] = useState([]);
   const [orcs, setOrcs] = useState([]);
@@ -37,7 +38,8 @@ function Nova() {
   useEffect(() => {
     if (orc && (f.cliente_id !== orc.cliente_id || f.lote_id !== orc.lote_id)) setF((x) => ({ ...x, cliente_id: orc.cliente_id, loteamento_id: orc.loteamento_id, lote_id: orc.lote_id }));
   }, [orc]); // eslint-disable-line
-  const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: {}, plano_id: val?.plano_id, observacoes: f.observacoes });
+  const extra = f.parcelas_imob?.length ? { parcelas_imob: f.parcelas_imob } : {};
+  const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes });
   const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
   const [validando, setValidando] = useState(false);
   const [valErro, setValErro] = useState("");
@@ -52,12 +54,12 @@ function Nova() {
         .finally(() => seq === vSeq.current && setValidando(false));
     }, 300);
     return () => clearTimeout(t);
-  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id]); // eslint-disable-line
+  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || [])]); // eslint-disable-line
   const emitir = async () => {
     setBusy(true);
     try {
       const { data } = await api.post("/propostas", body());
-      toast.success(`Proposta #${data.numero} emitida e enviada por e-mail`);
+      toast.success(data.status === "emitida" ? `Proposta #${data.numero} aprovada, emitida e enviada por e-mail` : `Proposta #${data.numero} enviada para aprovação do gerente`);
       nav(`/propostas/${data.id}`);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
@@ -65,7 +67,7 @@ function Nova() {
   return (
     <div data-testid="proposta-nova-page">
       <PageHead title="Emitir proposta" sub="Tudo por seleção: cliente, orçamento salvo ou lote do espelho. O sistema valida antes de gerar.">
-        <Button className="rounded-full" disabled={!val || val.erros.length > 0 || val.faltantes.length > 0 || busy} onClick={emitir} data-testid="proposta-emitir-btn">{busy ? "Gerando…" : "Gerar PDFs e enviar"}</Button>
+        <Button className="rounded-full" disabled={!val || val.erros.length > 0 || val.faltantes.length > 0 || busy} onClick={emitir} data-testid="proposta-emitir-btn">{busy ? "Enviando…" : can("propostas.decidir") ? "Aprovar e emitir (venda)" : "Enviar para aprovação"}</Button>
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
         <NativeSelect label="Cliente" value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "" })} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testid="prop-cliente-select" />
@@ -96,14 +98,48 @@ function Nova() {
             </div>
           ) : <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" data-testid="prop-validacao-ok">Tudo certo: tabela vigente, lote, desconto e campos obrigatórios conferidos.</div>}
           <CalcResult r={val.resultado} plano={orc ? orc.cenarios[f.cenario]?.plano_id : val.plano_id} onPlano={orc ? undefined : (id) => setVal({ ...val, plano_id: id })} compact />
+          <ParcelasImob res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} value={f.parcelas_imob} onChange={(v) => setF({ ...f, parcelas_imob: v })} />
         </div>
       )}
     </div>
   );
 }
 
+function Decisao({ p, act }) {
+  const [modo, setModo] = useState(null);
+  const [motivo, setMotivo] = useState("");
+  const go = (acao) => act(() => api.post(`/propostas/${p.id}/decisao`, { acao, motivo }), { aprovar: "Proposta aprovada e emitida — venda registrada", devolver: "Devolvida para ajuste", recusar: "Proposta recusada — lote disponível" }[acao]);
+  return <>
+    <Button className="rounded-full" onClick={() => go("aprovar")} data-testid="prop-decisao-aprovar">Aprovar e emitir</Button>
+    <Button variant="outline" className="rounded-full" onClick={() => setModo("devolver")} data-testid="prop-decisao-devolver">Devolver para ajuste</Button>
+    <Button variant="outline" className="rounded-full text-red-600" onClick={() => setModo("recusar")} data-testid="prop-decisao-recusar">Recusar</Button>
+    <Dialog open={!!modo} onOpenChange={() => setModo(null)}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{modo === "devolver" ? "Devolver para ajuste" : "Recusar proposta"}</DialogTitle></DialogHeader>
+        <TextField label="Motivo" value={motivo} onChange={setMotivo} testid="prop-decisao-motivo" />
+        <DialogFooter><Button onClick={() => { go(modo); setModo(null); }} data-testid="prop-decisao-confirmar">Confirmar</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </>;
+}
+
+function Ajuste({ p, act }) {
+  const [obs, setObs] = useState(p.observacoes || "");
+  const [parc, setParc] = useState(p.params?.parcelas_imob || null);
+  const body = { orcamento_id: p.orcamento_id, cliente_id: p.cliente_id, loteamento_id: p.loteamento.id, lote_id: p.lote.id, plano_id: p.plano_id, observacoes: obs, params: { ...(p.orcamento_id ? {} : p.params), ...(parc ? { parcelas_imob: parc } : {}) } };
+  return (
+    <Card className="mb-6" data-testid="prop-ajuste">
+      <h3 className="mb-2 font-display font-semibold">Corrigir e reenviar</h3>
+      <p className="mb-3 text-sm text-muted-foreground">Motivo: {p.motivo_ajuste}. Atualize o cadastro do cliente/orçamento se preciso, ajuste as parcelas e reenvie.</p>
+      <Field label="Observações"><Textarea value={obs} onChange={(e) => setObs(e.target.value)} data-testid="prop-ajuste-obs" /></Field>
+      <ParcelasImob res={p.resultado} regras={p.loteamento.regras} value={parc} onChange={setParc} />
+      <Button className="mt-3 rounded-full" disabled={Math.abs(difImob(p.resultado, parc, p.loteamento.regras)) >= 0.01} onClick={() => act(() => api.put(`/propostas/${p.id}`, body), "Reenviada para aprovação")} data-testid="prop-ajuste-reenviar">Reenviar para aprovação</Button>
+    </Card>
+  );
+}
+
 function Detalhe({ id }) {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [p, setP] = useState(null);
   const [cancel, setCancel] = useState(false);
   const [motivo, setMotivo] = useState("");
@@ -111,7 +147,7 @@ function Detalhe({ id }) {
   useEffect(() => { load(); }, [id]); // eslint-disable-line
   if (!p) return null;
   const act = async (fn, msg) => { try { await fn(); toast.success(msg); setCancel(false); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const fin = ["cancelada", "aprovada"].includes(p.status);
+  const fin = ["cancelada", "aprovada", "aguardando_aprovacao", "em_ajuste"].includes(p.status);
   const link = p.assinaturas[0]?.link;
   const msg = `Olá, ${p.cliente.nome.split(" ")[0]}! Segue a proposta nº ${p.numero} do ${p.loteamento.nome} (${p.loteamento.organizacao} ${p.lote.quadra}, Lote ${p.lote.lote}). Veja os PDFs e assine na tela: ${link}`;
   const whats = (phone, text) => { window.open(`https://wa.me/${phone ? "55" + digits(phone) : ""}?text=${encodeURIComponent(text)}`, "_blank"); api.post(`/propostas/${id}/registro-envio`, { canal: "whatsapp" }); };
@@ -119,6 +155,9 @@ function Detalhe({ id }) {
   return (
     <div data-testid="proposta-detail">
       <PageHead title={`Proposta nº ${p.numero}`} sub={`${p.cliente.nome} · ${p.loteamento.nome} · ${p.loteamento.organizacao} ${p.lote.quadra} Lote ${p.lote.lote} · ${fmtDateTime(p.created_at)}`}>
+        {p.status === "aguardando_aprovacao" && can("propostas.decidir") && <Decisao p={p} act={act} />}
+        {p.status === "aguardando_aprovacao" && p.corretor_id === user.id && !can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} data-testid="prop-retirar-btn">Cancelar envio para corrigir</Button>}
+        {["aguardando_aprovacao", "em_ajuste"].includes(p.status) && can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => setCancel(true)} data-testid="prop-cancelar-btn">Cancelar</Button>}
         {["emitida", "assinada"].includes(p.status) && can("propostas.aprovar") && <>
           <Button className="rounded-full bg-red-600 hover:bg-red-700" onClick={() => act(() => api.post(`/propostas/${id}/aprovar`), "Aprovada — lote vendido")} data-testid="prop-aprovar-btn">Aprovada pela loteadora</Button>
           <Button variant="outline" className="rounded-full" onClick={() => setCancel(true)} data-testid="prop-cancelar-btn">Cancelar</Button>
@@ -126,6 +165,9 @@ function Detalhe({ id }) {
       </PageHead>
       <span className={`${stTone[p.status]} mb-6 inline-block rounded-full border px-3 py-1 text-xs font-bold`} data-testid="prop-status">{ST[p.status]}</span>
       {p.motivo_cancelamento && <p className="mb-4 text-sm text-muted-foreground">Motivo: {p.motivo_cancelamento}</p>}
+      {p.status === "aguardando_aprovacao" && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="prop-aguardando">Aguardando aprovação do gerente. Lote reservado – proposta em aprovação. Os PDFs e as parcelas são gerados na aprovação.</p>}
+      {p.status === "em_ajuste" && p.corretor_id === user.id && <Ajuste p={p} act={act} />}
+      {p.status === "em_ajuste" && p.corretor_id !== user.id && <p className="mb-4 text-sm">Em ajuste pelo corretor: {p.motivo_ajuste}</p>}
       <div className="grid gap-6 lg:grid-cols-3">
         <Card>
           <h3 className="mb-3 font-display font-semibold">Documentos</h3>
@@ -150,6 +192,7 @@ function Detalhe({ id }) {
             {cj.whatsapp && p.assinaturas.find((a) => a.papel === "conjuge") && <Button size="sm" variant="outline" onClick={() => whats(cj.whatsapp, msg.replace(link, p.assinaturas.find((a) => a.papel === "conjuge").link))} data-testid="prop-whatsapp-conjuge"><MessageCircle className="mr-1 h-4 w-4" />Cônjuge</Button>}
             <Button size="sm" variant="outline" onClick={() => act(() => api.post(`/propostas/${id}/reenviar`), "E-mails reenviados")} data-testid="prop-reenviar-btn"><Send className="mr-1 h-4 w-4" />Reenviar e-mails</Button>
           </div>}
+          {["aguardando_aprovacao", "em_ajuste"].includes(p.status) && <p className="text-sm text-muted-foreground" data-testid="prop-envio-aguardando">Disponível após a aprovação do gerente.</p>}
           <div className="mt-4 max-h-48 space-y-1 overflow-auto text-xs">
             {p.envios.map((e, i) => <p key={i} className={e.ok ? "" : "text-red-600"}>{fmtDateTime(e.data)} · {e.canal} {e.email || ""} {e.ok ? "✓" : "falhou"}</p>)}
           </div>

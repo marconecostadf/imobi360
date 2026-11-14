@@ -495,3 +495,38 @@
 - **Cleanup**: test cliente + 2 orçamentos (counter → 196), 3 audit, 1 activity, 1 notification deleted; baselines (audit 1360, act 598, notif 194, users 13)
 - **Files modified**: mobile/src/components/CalcResult.tsx
 - **Web files referenced**: frontend/src/components/CalcResult.jsx (unchanged)
+
+
+
+## Iteration 37 — ETAPA 1 itens 9/10/11: Mensagens para Equipe/Clientes + Extração de Clientes/Leads
+- **Commit**: c48ab30d7376f2ab7a19e69b193bedfa6f07d07e (base HEAD; mobile changes in working tree; web/backend NOT touched)
+- **Date**: 2026-11-14
+- **Changes**: full message editor (tipo, título, texto+variáveis, fotos upload, link, destinatários todos/específicos/filtros from lists incl. equipe_de, agendamento aniversário/datas (dd/mm, todo ano)/dia do mês/dia da semana/única+agora, horário, vigência, ativa, canais), preview, teste, enviar agora, histórico, excluir, WhatsApp de hoje (open + mark enviado), aniversariantes with warning; extraction filters (lists + dd/mm dates), mask toggle (locked for non-admin), column select/reorder, saved models (load/save/delete), preview table, Excel/CSV/PDF via new `postDownload`; Extração de Clientes hidden for SDR
+- **Verified 390px admin**: see iteration_37.md
+- **Cleanup**: own test data deleted, 6 default models restored from backup; web-builder TEST_iter36 audit rows left to that session
+- **Files modified**: mobile/app/mensagens.tsx, mobile/app/extracao.tsx, mobile/app/(tabs)/mais.tsx, mobile/src/api.ts, mobile/src/components/mensagens/{consts.ts,styles.ts,Editor.tsx,Destinatarios.tsx,Agendamento.tsx,Fotos.tsx,Listas.tsx}, mobile/src/components/extracao/{consts.ts,Filtros.tsx,Colunas.tsx,Modelos.tsx,Previa.tsx}
+- **Web files referenced**: frontend/src/pages/Mensagens.jsx, frontend/src/pages/Extracao.jsx, frontend/src/components/Layout.jsx; backend/routes_mensagens.py, routes_extracao.py
+
+
+
+## Iteration 38 — Ícones de foto/PDF/imagem sem descrição (mirror web)
+- **Commit**: c48ab30d7376f2ab7a19e69b193bedfa6f07d07e (base HEAD; mobile changes in working tree; web/backend NOT touched)
+- **Date**: 2026-11-14
+- **Changes**: Btn `iconOnly` (label → accessibilityLabel, centered 48×48); icon-only on Orçamento PDF/Imprimir/Compartilhar, Solicitações PDF, Card Baixar imagem, Imóvel Enviar fotos (Camera), Escala geral PDF (on Limpar filtros row), Lead WhatsApp Arquivo/Prints/Foto, Mensagens photo tile (Camera); Extração export keeps text
+- **Fix**: Solicitações PDF no longer depends on nonexistent `public_token`; opens `/orcamentos/{id}/pdf` like web
+- **Verified 390px admin**: every icon opens/uploads (PDFs 200 application/pdf), widths even
+- **Cleanup**: test cliente/solicitação/orçamento/imóvel/photo + logs deleted; counters restored
+- **Files modified**: mobile/src/ui.tsx, mobile/app/orcamento/[id].tsx, mobile/app/solicitacoes.tsx, mobile/src/components/{CardEnvio.tsx,Imovel.tsx,LeadWhatsApp.tsx,escala/Geral.tsx,mensagens/Fotos.tsx}
+- **Web files referenced**: frontend/src/pages/{Orcamentos.jsx,Solicitacoes.jsx,LoteamentoDetail.jsx,Imoveis.jsx,Mensagens.jsx}, frontend/src/components/escala/EscalaGeral.jsx
+
+
+
+## Iteration 39 — ETAPA 2 (Pedido B) mobile parity
+- **Commit**: c48ab30d7376f2ab7a19e69b193bedfa6f07d07e (base HEAD; mobile changes in working tree; web/backend NOT touched)
+- **Date**: 2026-11-14
+- **Changes**: editable parcelas da imobiliária (auto-recalc, highlight, Redistribuir, red difference, blocks save/send) in Novo orçamento / Emitir proposta / Ajuste; proposal approval flow (Enviar para aprovação, Aguardando aprovação, Em ajuste + motivo, Recusar/Devolver/Aprovar e emitir, Cancelar envio, reenviar); Minhas Vendas (groups, filters, WhatsApp/call, detail with boleto/QR/copia e cola/linha/WhatsApp/e-mail); Meus Boletos e Comissões; Boletos a Gerar (solicitar/aprovar e gerar/recusar/editar); Contas a Pagar (lançamentos+totais+export, lote do dia, histórico aprovar/desfazer, atrasadas); menu entries
+- **Web-only**: Parâmetros financeiros, pagamento do lote (comprovantes / Pix Asaas), Integrações, Regras de comissão
+- **Verified 390px**: admin + temporary test corretor, Asaas sandbox boletos (see iteration_39.md)
+- **Cleanup**: Asaas sandbox charges + customer deleted; all test DB data removed; counters restored
+- **Files**: mobile/src/components/{ParcelasImob.tsx,PropostaDecisao.tsx,financeiro/{consts.ts,ParcelaImob.tsx,Contas.tsx}}, mobile/app/{minhas-vendas.tsx,meu-extrato.tsx,boletos.tsx,contas-a-pagar.tsx}, mobile/app/proposta/{nova.tsx,[id].tsx}, mobile/app/orcamento/novo.tsx, mobile/app/(tabs)/{propostas.tsx,mais.tsx}
+- **Web files referenced**: frontend/src/components/{ParcelasImob.jsx,PixCard.jsx}, frontend/src/pages/{Propostas.jsx,Orcamento.jsx,MinhasVendas.jsx,MeuExtrato.jsx,BoletosAGerar.jsx,ContasPagar.jsx}, frontend/src/components/Layout.jsx; backend/routes_financeiro.py, routes_propostas.py, calc.py

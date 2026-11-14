@@ -222,3 +222,28 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Correção: entrada pretendida digitada no próprio Ato Urba (% ou R$); chave "Abater a comissão" abaixo do campo; linha "Entrada pretendida" só quando o valor difere do padrão ou a chave está ligada.
 - Título dos planos Unique sempre "{n}x"; com Plano Fácil ligado, linha "+ Plano Fácil" abaixo (subtitulo), em tela/PDF/proposta, web + mobile.
 - Chave "Abater a comissão" só habilita com Ato Urba digitado > faixa máxima (10%) do lote sem desconto; desliga sozinha abaixo disso (entrada.abater_disponivel/abater_limite/abater_aplicado). Web + mobile.
+
+## ETAPA 1 (2026-11): implemented
+- Unique, Plano Fácil ON: the term is the number of financing installments after the 24 PF installments. Only 24+term ≤ 180 is shown (up to 156x). Prazo >156 gives a warning. PF OFF shows every plan including 180x. Item-12 blocks removed. Lot 01/14, Ato 21.039, discount 10%: 36x = 24×1.299 + 36×5.577,83; 156x = 24×1.299 + 156×1.824,41.
+- Mobile installment board no longer shows the financing total.
+- Chave Pix (broker/admin, validation, history, manager notified): web Perfil/Usuários, mobile Perfil.
+- Mensagens Equipe/Clientes (models, schedules, app/push/e-mail, manual WhatsApp list, test send, history, birthdays, LGPD consent + unsubscribe link): web full; mobile list/actions.
+- Extração Clientes/Leads (filters, columns, models, Excel/CSV/PDF, masking, scope, alert on large extractions): web full; mobile preview.
+## Backlog
+- P1: ETAPA 2.
+- P2: UI for the extraction history and config; dd/mm/aaaa calendars in Mensagens/Extração; selects instead of raw ID fields in the Mensagens clientes filters; export and message editor on mobile.
+
+## ETAPA 1 web wrap-up + icons round, web (2026-11-14)
+- Photo, PDF and image buttons are icon-only, centered, with title/aria-label (Orçamento, Escala geral, Loteamento card, public quote, Imóvel photos, Mensagens photo, Solicitações).
+- /extracao: extraction history (friendly filter labels) plus admin config (alert limit, broker can extract). Extração and Mensagens use dd/mm/aaaa DateInput. Client-message filters use selects.
+- Pending: the mobile side of the icons round (another developer), ETAPA 2.
+
+## ETAPA 2 (2026-11-14): backend + web done, mobile pending
+- Flow: the corretor sends the proposta for approval (lote reserved during approval). The gerente approves, which emits it and makes it a VENDA; he can also return it for adjustment or refuse it. On approval the system records the parcelas (imobiliária / loteadora / plano) and the commissions as "Prevista". No boletos are generated at that point.
+- Boletos a Gerar: solicitar → aprovar/recusar → generate in Asaas (immediately or X days before the due date). Editing a parcel returns it to approval. Every parcel has a history.
+- Editable parcelas da imobiliária: automatic recalculation of the following ones, a red difference warning, and saving/sending blocked until the sum matches.
+- Commission rules per product (corretor, captador, supervisor, gerente, diretor; percentage or fixed; choice of base). Botânico rule: 2.5% / 0.5%. DIRETOR level toggled in Estrutura. GERENTE_ADM profile has full powers.
+- Asaas webhook with token, idempotent: payment → parcel paid + commissions released; overdue; refund/chargeback reversal (debit if the commission was already paid). Manual sync plus the weekly check.
+- Contas a Pagar: entries, totals, Excel/PDF export, lote do dia with the pendências box, approval, payment by manual receipt or Pix via Asaas, lote history, report of overdue commissions, payment parameters (day, carência, minimum, % nota, retenção, payment method, multa/juros).
+- Minhas Vendas (grouped by product, WhatsApp/call icons, boleto PDF, Pix QR, copia e cola, linha digitável, WhatsApp/e-mail send). Extract in Meus Boletos e Comissões. Integrações page: Asaas, Push, log.
+- Pending: mobile mirror; regras de comissão for imóveis de terceiros; Pix key on the Asaas sandbox account (QR Pix returns "sem chave Pix").

@@ -19,6 +19,10 @@ const NAV = [
   { to: "/orcamentos", label: "Orçamentos", icon: Calculator, perm: "orcamento.criar" },
   { to: "/reservas", label: "Reservas", icon: CalendarClock, perm: "reserva.criar" },
   { to: "/propostas", label: "Propostas", icon: FileSignature, perm: "propostas.emitir" },
+  { to: "/minhas-vendas", label: "Minhas Vendas", icon: FileSignature, perm: "vendas.minhas" },
+  { to: "/meu-extrato", label: "Meus Boletos e Comissões", icon: Calculator, perm: "vendas.minhas" },
+  { to: "/boletos", label: "Boletos a Gerar", icon: FileSpreadsheet, perm: ["boletos.solicitar", "boletos.aprovar"] },
+  { to: "/contas-a-pagar", label: "Contas a Pagar – Comissões", icon: Calculator, perm: "comissoes.gerenciar" },
   { to: "/imoveis", label: "Imóveis de terceiros", icon: Home, perm: "imoveis.ver" },
   { to: "/pessoas", label: "Clientes e Proprietários", icon: Users, perm: "pessoas.ver" },
   { to: "/meu-crm", label: "Meu CRM", icon: UserRound, perm: ["leads.ver", "leads.gerenciar"] },
@@ -26,8 +30,13 @@ const NAV = [
   { to: "/tabelas", label: "Tabelas de preços", icon: FileSpreadsheet, perm: "tabelas.gerenciar" },
   { to: "/usuarios", label: "Usuários", icon: UserCog, perm: "usuarios.gerenciar" },
   { to: "/equipe", label: "Minha equipe", icon: KeyRound, perm: ["usuarios.resetar_senha", "equipe.editar"] },
+  { to: "/mensagens-equipe", label: "Mensagens para a Equipe", icon: Activity, perm: "mensagens.equipe" },
+  { to: "/mensagens-clientes", label: "Mensagens para Clientes", icon: Activity, perm: "mensagens.clientes" },
+  { to: "/extracao/clientes", label: "Extração de Clientes", icon: FileSpreadsheet, perm: "extracao.usar", hideFor: "SDR" },
+  { to: "/extracao/leads", label: "Extração de Leads", icon: FileSpreadsheet, perm: "extracao.usar" },
   { to: "/atividades", label: "Atividades", icon: Activity, perm: "notificacoes.ver" },
   { to: "/configuracoes", label: "Configurações", icon: Settings, perm: "config.gerenciar" },
+  { to: "/integracoes", label: "Integrações", icon: Settings, perm: "integracoes.gerenciar" },
 ];
 
 function Bellbox() {
@@ -99,7 +108,7 @@ export default function Layout({ children }) {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
-  const items = NAV.filter((n) => [].concat(n.perm).some(can));
+  const items = NAV.filter((n) => [].concat(n.perm).some(can) && n.hideFor !== user?.role);
   const side = (
     <nav className="flex flex-col gap-1">
       {items.map(({ to, label, icon: I }) => (
@@ -136,7 +145,7 @@ export default function Layout({ children }) {
           <NavLink to="/perfil" data-testid="nav-perfil" className="flex items-center gap-2 rounded-full border bg-card py-1 pl-1 pr-3 hover:bg-secondary">
             {user.photo_id ? <img src={fileUrl(user.photo_id)} alt="" className="h-7 w-7 rounded-full object-cover" /> : <span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-xs font-bold text-white">{user.name[0]}</span>}
             <span className="hidden text-sm font-medium sm:block">{user.name.split(" ")[0]}</span>
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800" data-testid="user-role-badge">{meta?.role_label?.[user.role] || user.role}</span>
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800" data-testid="user-role-badge">{meta?.role_label?.[user.perfil || user.role] || user.role}</span>
           </NavLink>
           <button onClick={logout} data-testid="logout-btn" className="rounded-full p-2 hover:bg-secondary" title="Sair"><LogOut className="h-4 w-4" /></button>
         </div>

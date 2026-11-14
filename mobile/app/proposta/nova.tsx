@@ -9,17 +9,18 @@ import { brl } from "@/src/format";
 import { C } from "@/src/theme";
 import { Banner, Btn, Card, Input, Screen, Select, s, confirm } from "@/src/ui";
 import { CalcResult, CalcStatus } from "@/src/components/CalcResult";
+import { ParcelasImob, difImob } from "@/src/components/ParcelasImob";
 import { toast } from "@/src/toast";
 import { AVISO_ESPELHO, irAoEspelho, lerRascunho, salvarRascunho } from "@/src/draft";
 
 export default function NovaProposta() {
   const sp = useLocalSearchParams<{ orc?: string; l?: string; lote?: string; cli?: string; restaurar?: string }>();
   const router = useRouter();
-  const { user } = useAuth();
-  const { options } = useLeaves();
+  const { user, can } = useAuth();
+  const { options, leaves } = useLeaves();
   const clientes = useClientes();
   const [orcs, setOrcs] = useState<any[]>([]);
-  const [f, setF] = useState(() => (sp.restaurar && lerRascunho("proposta")) || { cliente_id: sp.cli || "", orcamento_id: sp.orc || "", cenario: 0, loteamento_id: sp.l || "", lote_id: sp.lote || "", observacoes: "" });
+  const [f, setF] = useState(() => (sp.restaurar && lerRascunho("proposta")) || { cliente_id: sp.cli || "", orcamento_id: sp.orc || "", cenario: 0, loteamento_id: sp.l || "", lote_id: sp.lote || "", observacoes: "", parcelas_imob: undefined as any });
   const [lots, setLots] = useState<any[]>([]);
   const [val, setVal] = useState<any>(null);
   const [busy, setBusy] = useState(false);
@@ -31,7 +32,10 @@ export default function NovaProposta() {
     return () => { alive = false; };
   }, [f.loteamento_id, user?.id]);
   const orc = orcs.find((o) => o.id === f.orcamento_id);
-  const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: {}, plano_id: val?.plano_id, observacoes: f.observacoes });
+  const extra = f.parcelas_imob?.length ? { parcelas_imob: f.parcelas_imob } : {};
+  const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes });
+  const decide = can("propostas.decidir");
+  const regras = leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras;
   const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
   const [validando, setValidando] = useState(false);
   const [valErro, setValErro] = useState("");
@@ -47,25 +51,25 @@ export default function NovaProposta() {
         .finally(() => seq === vSeq.current && setValidando(false));
     }, 300);
     return () => clearTimeout(t);
-  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id]); // eslint-disable-line
+  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || [])]); // eslint-disable-line
   const emitir = async () => {
     setBusy(true);
     try {
       const d = await api.post("/propostas", body());
-      toast.success(`Proposta #${d.numero} emitida e enviada por e-mail`);
+      toast.success(d.status === "emitida" ? `Proposta #${d.numero} aprovada, emitida e enviada por e-mail` : `Proposta #${d.numero} enviada para aprovação do gerente`);
       router.replace(`/proposta/${d.id}`);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   const clienteOrcs = orcs.filter((o) => !f.cliente_id || o.cliente_id === f.cliente_id);
-  const blocked = !val || val.erros.length > 0 || val.faltantes.length > 0;
+  const blocked = !val || val.erros.length > 0 || val.faltantes.length > 0 || Math.abs(difImob(val?.resultado, f.parcelas_imob, regras)) >= 0.01;
   return (
     <Screen back title="Emitir proposta" sub="Cliente, orçamento salvo ou lote do espelho. O sistema valida antes de gerar." testID="proposta-nova-page"
-      footer={<Btn label={busy ? "Gerando…" : "Gerar PDFs e enviar"} onPress={emitir} loading={busy} disabled={blocked} testID="proposta-emitir-btn" />}>
+      footer={<Btn label={busy ? "Enviando…" : decide ? "Aprovar e emitir (venda)" : "Enviar para aprovação"} onPress={emitir} loading={busy} disabled={blocked} testID="proposta-emitir-btn" />}>
       <Card>
-        <Select label="Cliente" value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "" })} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testID="prop-cliente-select" />
-        <Select label="Orçamento salvo (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0 })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem orçamento — usar tabela vigente)" testID="prop-orcamento-select" />
+        <Select label="Cliente" value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "", parcelas_imob: undefined })} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testID="prop-cliente-select" />
+        <Select label="Orçamento salvo (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0, parcelas_imob: undefined })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem orçamento — usar tabela vigente)" testID="prop-orcamento-select" />
         {orc ? (
-          <Select label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: Number(v) })} allowEmpty={false} options={orc.cenarios.map((c: any, i: number) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testID="prop-cenario-select" />
+          <Select label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: Number(v), parcelas_imob: undefined })} allowEmpty={false} options={orc.cenarios.map((c: any, i: number) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testID="prop-cenario-select" />
         ) : (
           <>
             <Select label="Loteamento" value={f.loteamento_id} onChange={async (v) => {
@@ -75,7 +79,7 @@ export default function NovaProposta() {
               salvarRascunho("proposta", f);
               irAoEspelho(router, v, "proposta", f.cliente_id);
             }} options={options} testID="prop-loteamento-select" />
-            <Select label="Lote" value={f.lote_id} onChange={(v) => setF({ ...f, lote_id: v })} options={lots.map((x) => ({ value: x.id, label: `${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}` }))} testID="prop-lote-select" />
+            <Select label="Lote" value={f.lote_id} onChange={(v) => setF({ ...f, lote_id: v, parcelas_imob: undefined })} options={lots.map((x) => ({ value: x.id, label: `${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}` }))} testID="prop-lote-select" />
           </>
         )}
         <Input label="Observações" multiline value={f.observacoes} onChange={(v) => setF({ ...f, observacoes: v })} testID="prop-obs-input" />
@@ -91,6 +95,7 @@ export default function NovaProposta() {
           ) : <Banner tone="success" testID="prop-validacao-ok">Tudo certo: tabela vigente, lote, desconto e campos obrigatórios conferidos.</Banner>}
           {val.avisos_docs?.length > 0 && <Banner tone="warning" testID="prop-avisos-docs"><Text style={[s.p, { color: C.warning }]}>{val.avisos_docs.join(" ")}</Text></Banner>}
           <CalcResult r={val.resultado} plano={orc ? orc.cenarios[f.cenario]?.plano_id : val.plano_id} onPlano={orc ? undefined : (id) => id !== val.plano_id && setVal({ ...val, plano_id: id })} compact />
+          <ParcelasImob res={val.resultado} regras={regras} value={f.parcelas_imob} onChange={(v) => setF({ ...f, parcelas_imob: v })} />
         </View>
       )}
     </Screen>

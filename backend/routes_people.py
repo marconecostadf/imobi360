@@ -3,7 +3,7 @@ import io
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from core import (db, iso, new_id, get_current_user, require, valid_cpf, valid_cnpj, only_digits, audit, notify,
                   store_file, read_file, visible_owner_ids, ai_extract_json)
@@ -52,6 +52,13 @@ AI_PROMPTS = {
 
 class PersonIn(BaseModel):
     model_config = ConfigDict(extra="allow")
+    aceita_promocional: Optional[bool] = None
+
+    @field_validator("aceita_promocional", mode="before")
+    @classmethod
+    def _consent(cls, v):
+        return v in (True, "Sim", "sim", "true", 1) if v not in (None, "") else None
+
     nome: str
     doc_numero: str
     tipos: list = ["cliente"]

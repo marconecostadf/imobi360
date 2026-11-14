@@ -11,6 +11,7 @@ import { Btn, Card, DateInput, Empty, H, Input, Screen, Select, confirm, s } fro
 
 const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
 import { CalcResult, CalcStatus } from "@/src/components/CalcResult";
+import { ParcelasImob, difImob } from "@/src/components/ParcelasImob";
 import { FIN_DEFAULTS, FIN_KEYS, Params } from "@/src/components/Params";
 import { toast } from "@/src/toast";
 import { AVISO_ESPELHO, irAoEspelho, lerRascunho, salvarRascunho } from "@/src/draft";
@@ -158,7 +159,7 @@ export default function NovoOrcamento() {
   };
   const voltarDetalhe = () => (router.canGoBack() ? router.back() : router.replace(`/orcamento/${sp.de}`));
   const c = cens[Math.min(tab, cens.length - 1)];
-  const canSave = (!!cli || !!sol) && !!loteId && !cens.some((x) => x.res?.erros?.length);
+  const canSave = (!!cli || !!sol) && !!loteId && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01);
   const canPrint = (!!cli || !!sol) && !!loteId && !cens.some((x) => !x.res || x.res.erros?.length);
   const salvarBtn = <Btn style={s.flex} label={sp.de ? "Salvar" : "Salvar orçamento"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
   const imprimirBtn = <Btn style={s.flex} variant="outline" label="Imprimir" onPress={imprimir} loading={imprimindo} disabled={!canPrint} testID="orcamento-imprimir-btn" />;
@@ -194,7 +195,8 @@ export default function NovoOrcamento() {
           </Card>
           <CalcStatus calculando={calculando} erro={calcErro} tid="calc" />
           <View style={[{ gap: 12 }, calculando && { opacity: 0.7 }]}>
-            <CalcResult r={c.res} plano={c.plano_id} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} />
+            <CalcResult r={c.res} plano={c.plano_id} enxuto={uniq} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} />
+            {c.res && <ParcelasImob res={c.res} regras={lot.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v } })} />}
           </View>
           {cens.length > 1 && (
             <Card testID="cenarios-comparacao">

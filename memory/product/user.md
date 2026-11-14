@@ -16,3 +16,9 @@
 - Pediu Painel do Gestor, Meta do Dia e Resumo no WhatsApp às 8h (aguardando escolha do provedor de WhatsApp).
 - Resumo das 8h: escolheu aviso no celular (push), sem WhatsApp/custo.
 - Pediu Resumo do Gestor às 8h e Ranking Semanal.
+- App publicado em produção. Pediu Asaas (boletos da entrada da imobiliária, baixa via webhook, comissões liberadas por pagamento, contas a pagar com Pix), mensagens para equipe/clientes, extração LGPD. Dividido em Etapa 1 (sem Asaas) e Etapa 2 (Asaas).
+- Asaas: já tem conta ativa; começar pelo Sandbox.
+- Comissões: pagas em dia fixo (sexta, parametrizável), só após 7 dias da liberação, na sexta seguinte.
+- Pagamento de comissões: manual e Pix Asaas, escolha parametrizável; desconto % da nota no pagamento, parametrizável.
+- Perfil novo: "Gerente Administrativo", acima de todos, pode tudo como o master (substituiu a ideia de Gerente Administrativo Financeiro).
+- Gerente Administrativo: no começo, só o próprio usuário terá.

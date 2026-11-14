@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Calculator, FileDown, MessageCircle } from "lucide-react-native";
-import { api, BASE, errMsg } from "@/src/api";
+import { api, errMsg, openFile } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { fmtDateTime, maskPhone } from "@/src/format";
 import { fillMsg, getMensagens, openUrl, waUrl } from "@/src/components/WhatsAcesso";
@@ -21,7 +21,6 @@ export const SOL_ST: Record<string, { label: string; bg: string; border: string 
   cancelada: { label: "Cancelada", bg: "#F5F5F4", border: "#D6D3D1" },
 };
 const atrasada = (x: any) => ["nova", "em_elaboracao"].includes(x.status) && x.prazo_retorno && x.prazo_retorno < new Date().toISOString();
-const pdfUrl = (t: string) => `${BASE}/api/public/orcamentos/${t}/pdf`;
 
 function Envio({ sol, o, reload }: { sol: any; o: any; reload: () => void }) {
   const [txt, setTxt] = useState("");
@@ -45,7 +44,7 @@ function Envio({ sol, o, reload }: { sol: any; o: any; reload: () => void }) {
     <View style={st.env} testID={`sol-orc-${o.numero}`}>
       <Text style={st.n}>Orçamento #{o.numero} · {o.quadra}/{o.lote}{!ok ? " (aguardando aprovação de desconto)" : ""}</Text>
       <View style={[s.row, { flexWrap: "wrap" }]}>
-        {!!o.public_token && <Btn small variant="ghost" label="PDF" icon={<FileDown size={14} color={C.onSurface} />} onPress={() => openUrl(pdfUrl(o.public_token))} testID={`sol-orc-pdf-${o.numero}`} />}
+        <Btn small iconOnly variant="ghost" label="PDF" icon={<FileDown size={16} color={C.onSurface} />} onPress={() => openFile(`/orcamentos/${o.id}/pdf`).catch((e) => toast.error(errMsg(e)))} testID={`sol-orc-pdf-${o.numero}`} />
         <Btn small variant="whatsapp" label="Enviar por WhatsApp" icon={<MessageCircle size={14} color="#FFF" />} disabled={!ok || !sol.cliente_telefone} onPress={() => abrir("cliente")} testID={`sol-whats-cliente-${o.numero}`} />
         <Btn small variant="outline" label="Ao corretor" disabled={!ok || !sol.corretor_phone} onPress={() => abrir("corretor")} testID={`sol-whats-corretor-${o.numero}`} />
       </View>

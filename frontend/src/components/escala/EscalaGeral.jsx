@@ -64,7 +64,7 @@ export default function EscalaGeral() {
         <NativeSelect label="Local" value={f.local_id} onChange={(v) => setF({ ...f, local_id: v, periodo_id: "" })} options={locais.map((x) => ({ value: x.id, label: x.nome }))} placeholder="Todos" testid="geral-f-local" className="w-48" />
         {lc && <NativeSelect label="Período" value={f.periodo_id} onChange={(v) => setF({ ...f, periodo_id: v })} options={lc.periodos.map((x) => ({ value: x.id, label: x.nome }))} placeholder="Todos" testid="geral-f-periodo" className="w-36" />}
         <NativeSelect label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={cors.map((x) => ({ value: x.id, label: x.name }))} placeholder="Todos" testid="geral-f-corretor" className="w-48" />
-        <div className="ml-auto flex gap-2"><Button variant="outline" onClick={pdf} data-testid="geral-pdf"><FileDown className="mr-1 h-4 w-4" />PDF</Button><Button variant="outline" onClick={img} data-testid="geral-img"><ImageDown className="mr-1 h-4 w-4" />Imagem</Button></div>
+        <div className="ml-auto flex gap-2"><Button variant="outline" size="icon" className="justify-center" onClick={pdf} title="PDF" aria-label="PDF" data-testid="geral-pdf"><FileDown className="h-4 w-4" /></Button><Button variant="outline" size="icon" className="justify-center" onClick={img} title="Imagem" aria-label="Imagem" data-testid="geral-img"><ImageDown className="h-4 w-4" /></Button></div>
       </Card>
       <div ref={box} className="rounded-xl border bg-card p-3">
         <p className="mb-2 font-display text-lg font-bold">Escala de plantões — {br(ini)} a {br(fim)}</p>

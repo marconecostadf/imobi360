@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
-import { AlertTriangle, CheckCircle2, Circle, Copy, FileText, MessageCircle, Plus, Star, Trash2, Upload, X } from "lucide-react-native";
+import { AlertTriangle, Camera, CheckCircle2, Circle, Copy, FileText, MessageCircle, Plus, Star, Trash2, Upload, X } from "lucide-react-native";
 import { api, BASE, errMsg, fileUrl, openFile, upload } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { copy, openWhatsApp, useClientes } from "@/src/hooks";
@@ -153,7 +153,7 @@ export function ImovelFotos({ i, reload }: any) {
   const up = async () => { const fs = await pickImages(); for (const f of fs) await upload(`/imoveis/${i.id}/fotos`, f).catch((e) => toast.error(errMsg(e))); if (fs.length) reload(); };
   return (
     <Card>
-      {i.pode_editar && <Btn label="Enviar fotos" icon={<Upload size={16} color={C.onBrandPrimary} />} onPress={up} testID="imovel-foto-upload" />}
+      {i.pode_editar && <Btn iconOnly style={{ alignSelf: "flex-start" }} label="Enviar fotos" icon={<Camera size={18} color={C.onBrandPrimary} />} onPress={up} testID="imovel-foto-upload" />}
       <View style={st.grid}>
         {(i.fotos || []).map((f: string) => (
           <View key={f} style={st.photo}>

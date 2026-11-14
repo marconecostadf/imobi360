@@ -1,0 +1,46 @@
+{
+  "summary": "ETAPA 1 tested (backend + web UI + mobile code review). New suite test_iter35_etapa1_pix_mensagens_extracao.py: 21/21 pass (Unique PF calc, Pix, Mensagens Equipe/Clientes incl. LGPD consent + descadastro, Extração preview/export/models/scope/mask). Web UI: nav items OK for ADMIN; /mensagens-equipe and /mensagens-clientes (create/preview/history/delete/tabs) OK; /extracao/leads and /extracao/clientes preview + CSV download OK; /perfil PixCard and Usuários Pix dialog OK; /orcamento/novo Unique with PF ON: 36x = 24×1.299,00 + 36×5.577,83, 156x = 24×1.299,00 + 156×1.824,41, no 180x, prazo 170 shows the 'máximo 156' warning, PF OFF shows every plan incl. 180x; removed blocks (Entrada loteadora/imobiliária, Composição, Intermediação, Total geral, Memória, Capitalização) are gone. Mobile tsc passes; CalcResult.tsx no longer shows the plan total. Found 4 real bugs (below).",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/mensagens/{modelo_id}/enviar-agora (CORRETOR/SDR)", "issue": "Scope leak. _get() lets a CORRETOR open model messages (owner_id None) and enviar_agora has no role check. disparar() → _clientes_alvos() then applies no owner filter, so one broker can send a model to EVERY client of EVERY broker (WhatsApp list entries plus emails). It also sets the model's ultimo_envio to today, which stops that day's automatic send. Fix: for CORRETOR/SDR, force owner_id=user.id when sending (e.g. disparar({**m, 'owner_id': user['id']})) and do not update ultimo_envio of the model.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/extracao/leads/preview|exportar", "issue": "lead.produto is an object {id,nome,...}. The preview column shows '[object Object]' (confirmed in UI) and CSV/XLSX/PDF write the Python dict str. The 'produto' filter (q['produto']=string) never matches. Use produto.nome and filter on produto.id/produto.nome."},
+      {"endpoint": "Extração clientes / Mensagens clientes", "issue": "people.produtos_interesse stores loteamento IDs. The 'Produtos de interesse' column exports raw UUIDs, the 'Produto de interesse' filter is free text that needs a UUID, and the Mensagens variable {LOTEAMENTO} renders a UUID in the client message (routes_mensagens.py line ~293). Map IDs to loteamento names and use a select for the filter."},
+      {"endpoint": "routes_extracao.exportar notify link", "issue": "Big-extraction alert links to /extracao/historico, but that route does not exist in App.js. There is also no web UI for GET /api/extracao-historico or for PUT /api/config/extracao (limite_alerta, corretor_pode_extrair)."},
+      {"endpoint": "routes_mensagens._clientes_alvos / routes_extracao cidade/bairro", "issue": "User input goes into $regex without re.escape."},
+      {"endpoint": "POST/PUT /api/people", "issue": "PersonIn extra='allow' also saves the UI-only field aceita_promocional_txt in the DB (harmless but redundant)."},
+      {"endpoint": "PUT /api/me/pix, /api/users/{id}/pix", "issue": "Info: the 11 real brokers and the admin have no CPF in their users record, so no Pix can be saved for them until a CPF is filled. The error shown is only 'O titular ... deve ser o próprio corretor'. Consider a clearer message such as 'Cadastre o CPF do corretor primeiro'."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Extracao leads preview", "issue": "Produto column shows [object Object]", "selector": "[data-testid='ext-preview-tabela']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Mensagens editor / Extração filters", "issues": ["Uses native <input type=date>/<datetime-local> (shown as mm/dd/yyyy, English locale) instead of the app's dd/mm/aaaa shadcn calendar used elsewhere (e.g. Orçamento)", "Native unstyled 'Choose File' input for photos", "Mensagens clientes filters 'Corretor responsável (id)' and 'Comprou loteamento (id)' are raw ID text fields; should be selects (Extração already has them)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter35_etapa1_pix_mensagens_extracao.py", "/app/test_reports/pytest/pytest_iter35.xml"],
+  "action_items": [
+    "Restrict enviar-agora (and owner scope in disparar) for CORRETOR/SDR to their own clients, including model messages; do not touch the model's ultimo_envio on manual send",
+    "Extração leads: flatten produto (nome) for columns/exports and fix the produto filter",
+    "Map produtos_interesse IDs to loteamento names in Extração clientes and in the {LOTEAMENTO} message variable; use selects for the produto filters",
+    "Add a /extracao/historico route/page (or fix the link) and a UI for extração config (limite_alerta, corretor_pode_extrair)",
+    "Optional: use the shadcn date picker in Mensagens/Extração; escape regex input; clearer Pix error when the user has no CPF",
+    "Mobile parity: app/mensagens.tsx only lists/tests/sends (no create/edit) and app/extracao.tsx only previews (no export/columns/models). Confirm this is acceptable under the 'web e app mobile' rule"
+  ],
+  "critical_code_review_comments": [
+    "routes_mensagens._get allows owner_id None for CORRETOR, so models are reachable for teste/enviar-agora/historico. historico of a model then shows envios to all clients (data exposure).",
+    "mensagens_job updates ultimo_envio even when 0 envios. Fine, but a manual enviar-agora on the same day blocks the scheduled run.",
+    "Extração SDR scope returns None, so an SDR sees ALL leads (not just their own or roleta). Confirm this is intended.",
+    "Mascarar is forced for every non-ADMIN; the spec says 'ligada por padrão'. Acceptable but stricter than the spec."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter35_etapa1_pix_mensagens_extracao.py"],
+  "success_rate": {"backend": "100% (21/21 tests); 1 HIGH scope bug found by code review", "frontend": "~90% (all flows work; leads Produto column broken)"},
+  "seed_data_creation": "Created a TEST_ CORRETOR user, 3 TEST_ people, TEST_ mensagens/envios, an extraction model and extraction records, plus 1 UI TEST_UI message. All deleted by id (users/people/mensagens/envios/modelos/extracoes/new notifications). Audit log entries remain. Pre-existing leftover notifications from older iterations (156 'cliente.cadastrado' mentioning TEST_iter*) were found and were NOT created by this run.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Lot 01/14 Unique = a72b7cb6-...(R$199.990). Expected values use Ato 3% pct, urba_avista False. Routes: /mensagens-equipe, /mensagens-clientes, /extracao/clientes, /extracao/leads, /perfil (not /meu-perfil). Run the suite with -n 0 (module-shared state). Real brokers have no CPF, so Pix tests need a TEST_ user with a CPF."
+}

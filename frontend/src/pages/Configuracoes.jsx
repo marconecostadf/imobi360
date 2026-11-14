@@ -151,7 +151,7 @@ function Estrutura() {
     <div className="space-y-6" data-testid="estrutura-config">
       <Card className="space-y-4">
         <h3 className="font-display font-semibold">Níveis usados pela imobiliária</h3>
-        {[["usa_gerente", "Gerente"], ["usa_supervisor", "Supervisor"], ["usa_sdr", "SDR"]].map(([k, l]) => (
+        {[["usa_diretor", "Diretor (acima do gerente)"], ["usa_gerente", "Gerente"], ["usa_supervisor", "Supervisor"], ["usa_sdr", "SDR"]].map(([k, l]) => (
           <div key={k} className="flex items-center gap-2"><Switch checked={!!e[k]} onCheckedChange={s(k)} data-testid={`estrutura-${k}`} /><span className="text-sm">{l} {e[k] ? "usa" : "não usa"}</span></div>
         ))}
         <p className="text-xs text-muted-foreground">Corretor sempre ativo. Aprovações e notificações sobem para o próximo nível existente; sem SDR, roleta e solicitações de orçamento ficam com o nível superior.</p>

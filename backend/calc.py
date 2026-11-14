@@ -502,12 +502,15 @@ def calc_unique(lot, regras, p):
                 "total": r2(pm * n + (pf_tot if com_pf else 0) + ato + pe * n_e + dif_tot + tot_int_parc), "_pm": pm, "_n": k + n, "_k": k}
 
     planos = []
+    if pf and prazo > prazo_max - pf_q:
+        alert.append(f"Com o Plano Fácil ligado o prazo do financiamento é de no máximo {prazo_max - pf_q} meses ({pf_q} do Plano Fácil + {prazo_max - pf_q} = {prazo_max}).")
+        prazo = prazo_max - pf_q
     for n in sorted({int(x) for x in regras.get("prazos_exibir", [36, 48, 60, 120, 180])} | {prazo} | ({nf} if pf else set())):
         i = ipf if pf and (pf_todos or n == nf) else _taxa_prazo(regras, n)
-        if n <= prazo_max and i is not None:
+        if (n + pf_q if pf else n) <= prazo_max and i is not None:
             planos.append({**plano(str(n), f"{n}x", n, i, pf), **({"subtitulo": "+ Plano Fácil"} if pf else {})})
     pid = str(p.get("plano_id") or "")
-    pid = str(nf) if pid == "plano_facil" else pid
+    pid = str(nf) if pid == "plano_facil" and pf else pid
     sel = next((x for x in planos if x["id"] == (pid or str(prazo))), None) or next((x for x in planos if x["id"] == str(prazo)), None)
     if sel:
         mem.extend(sel["memoria"])
@@ -805,11 +808,41 @@ def _entrada_pct_tabela(motor, lot, regras, res):
     return float(v) if v not in (None, "") else None
 
 
+def is_imob(nome, regras):
+    partes = regras.get("boletos_partes")
+    if partes:
+        return nome in partes
+    n = (nome or "").lower()
+    return ("imobili" in n or "intermedia" in n or "luh" in n) and "ideal" not in n
+
+
+def _parcelas_imob(res, regras, ps):
+    """Parcelas da parte da imobiliária editadas pelo usuário: soma deve bater com a parte."""
+    if not ps:
+        return
+    parte = next((x for x in res["entrada"]["partes"] if is_imob(x.get("nome"), regras)), None)
+    if not parte:
+        return
+    soma = r2(sum(float(x.get("valor") or 0) for x in ps))
+    dif = r2(soma - parte["valor"])
+    if any(float(x.get("valor") or 0) <= 0 for x in ps):
+        res["erros"].append("Parcelas da imobiliária: não use valor zero ou negativo.")
+    datas = [x.get("vencimento") or "" for x in ps]
+    if any(not d for d in datas) or datas != sorted(datas):
+        res["erros"].append("Parcelas da imobiliária: informe as datas em ordem crescente.")
+    if abs(dif) >= 0.01:
+        res["erros"].append(f"A soma das parcelas da imobiliária ({brl(soma)}) difere da parte da imobiliária ({brl(parte['valor'])}) em {brl(abs(dif))} {'a mais' if dif > 0 else 'a menos'}.")
+    tipo = (parte["parcelas"] or [{}])[0].get("tipo", "Boleto")
+    parte["parcelas"] = [{"n": i + 1, "valor": r2(float(x["valor"] or 0)), "vencimento": "/".join(reversed((x.get("vencimento") or "").split("-"))), "tipo": tipo, "editada": bool(x.get("editada"))} for i, x in enumerate(ps)]
+    parte["editadas"] = True
+
+
 def calcular(motor, lot, regras, p):
     fn = ENGINES.get(motor)
     if not fn:
         return _result(erros=["Regras de cálculo deste loteamento ainda não foram configuradas."])
     res = fn(lot, regras, p or {})
+    _parcelas_imob(res, regras, (p or {}).get("parcelas_imob"))
     hoje = parse_date((p or {}).get("data_base")) or date.today()
     res["entrada"]["quadro"] = quadro_entrada(motor, res, regras, fmt_d(hoje))
     res["entrada"]["quadro"]["descontos"] = res["descontos_tabela"] = _descontos_tabela(motor, lot, regras, hoje)

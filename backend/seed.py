@@ -98,6 +98,20 @@ async def seed():
     await migrar_regras_v2()
     await migrar_prazos_reserva()
     await migrar_pf_taxa_modo()
+    await migrar_permissoes_msg()
+    await migrar_permissoes_etapa2()
+
+
+async def migrar_permissoes_msg():
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if not doc or doc.get("msg_extracao_v1"):
+        return
+    novas = {"ADMIN": ["mensagens.equipe", "mensagens.clientes", "extracao.usar"], "GERENTE": ["mensagens.equipe", "mensagens.clientes", "extracao.usar"],
+             "SUPERVISOR": ["mensagens.clientes", "extracao.usar"], "CORRETOR": ["mensagens.clientes", "extracao.usar"], "SDR": ["extracao.usar"]}
+    roles = doc.get("roles") or {}
+    for r, ps in novas.items():
+        roles[r] = list(dict.fromkeys((roles.get(r) or []) + ps))
+    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "msg_extracao_v1": True}})
 
 
 async def migrar_pf_taxa_modo():
@@ -144,3 +158,20 @@ async def migrar_regras_v2():
         if hist:
             await db.regras_historico.insert_many(hist)
         logger.info("Regras v2 aplicadas em %s", l["nome"])
+
+
+async def migrar_permissoes_etapa2():
+    from core import FIN_PERMS, DEFAULT_ROLE_PERMS, ALL
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    await db.loteamentos.update_one({"motor": "botanico", "regras_comissao": {"$exists": False}}, {"$set": {"regras_comissao": {
+        "corretor": {"tipo": "pct", "valor": 2.5, "base": "desconto"}, "gerente": {"tipo": "pct", "valor": 0.5, "base": "desconto"},
+        "supervisor": {"tipo": "pct", "valor": 0, "base": "desconto"}, "diretor": {"tipo": "pct", "valor": 0, "base": "desconto"}, "captador": {"tipo": "pct", "valor": 0, "base": "desconto"}}}})
+    if not doc or doc.get("etapa2_v1"):
+        return
+    roles = doc.get("roles") or {}
+    novas = {**FIN_PERMS, "ADMIN": ALL}
+    for r, ps in novas.items():
+        roles[r] = list(dict.fromkeys((roles.get(r) or []) + ps))
+    roles.setdefault("DIRETOR", DEFAULT_ROLE_PERMS["DIRETOR"])
+    roles["GERENTE_ADM"] = ALL
+    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "etapa2_v1": True}})

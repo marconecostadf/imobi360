@@ -56,7 +56,7 @@ export function CardEnvio({ l, edit, onSaveMsg }: { l: any; edit: boolean; onSav
         <Btn variant="whatsapp" label="Enviar por WhatsApp" icon={<MessageCircle size={18} color="#FFFFFF" />} onPress={() => { openWhatsApp(cli?.whatsapp, card.mensagem); reg("WhatsApp"); }} testID="card-whatsapp-btn" />
         <View style={s.row}>
           <Btn style={s.flex} variant="outline" label="Copiar" icon={<Copy size={16} color={C.onSurface} />} onPress={() => { copy(card.mensagem, "Mensagem copiada"); reg("cópia"); }} testID="card-copy-btn" />
-          <Btn style={s.flex} variant="outline" label="Imagem" icon={<ImageDown size={16} color={C.onSurface} />} onPress={img} testID="card-image-btn" />
+          <Btn iconOnly variant="outline" label="Baixar imagem" icon={<ImageDown size={16} color={C.onSurface} />} onPress={img} testID="card-image-btn" />
         </View>
         {edit && (
           <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 12 }}>

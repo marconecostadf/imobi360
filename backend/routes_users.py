@@ -294,7 +294,7 @@ async def aprovar_cadastro(uid: str, body: AprovarIn, user=Depends(require("usua
         raise HTTPException(400, "O usuário ainda não completou o cadastro")
     if body.role not in ROLES or body.role == "ADMIN":
         raise HTTPException(400, "Perfil inválido")
-    if body.role != "GERENTE" and not body.superior_id:
+    if body.role not in ("GERENTE", "DIRETOR", "GERENTE_ADM") and not body.superior_id:
         raise HTTPException(400, "Defina o superior do novo usuário")
     if body.superior_id:
         sup = await db.users.find_one({"id": body.superior_id, "active": True}, {"_id": 0, "role": 1})
@@ -390,3 +390,82 @@ async def user_photo(uid: str, file: UploadFile = File(...), user=Depends(requir
     rec = await store_file(await file.read(), file.filename, file.content_type, "fotos-usuarios", user["id"])
     await db.users.update_one({"id": uid}, {"$set": {"photo_id": rec["id"]}})
     return {"photo_id": rec["id"]}
+
+
+PIX_TIPOS = ("cpf", "cnpj", "email", "telefone", "aleatoria")
+
+
+class PixIn(BaseModel):
+    tipo: str
+    chave: str
+    titular: str
+    titular_doc: str
+
+
+def _pix_valida(b: PixIn, alvo):
+    import re
+    t, k = b.tipo, b.chave.strip()
+    if t not in PIX_TIPOS:
+        raise HTTPException(400, "Tipo de chave Pix inválido")
+    if t == "cpf" and not valid_cpf(k):
+        raise HTTPException(400, "Chave Pix CPF inválida")
+    if t == "cnpj":
+        from core import valid_cnpj
+        if not valid_cnpj(k):
+            raise HTTPException(400, "Chave Pix CNPJ inválida")
+    if t == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", k):
+        raise HTTPException(400, "Chave Pix e-mail inválida")
+    if t == "telefone" and not 10 <= len(only_digits(k).removeprefix("55")) <= 11:
+        raise HTTPException(400, "Chave Pix telefone inválida (DDD + número)")
+    if t == "aleatoria" and not re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", k):
+        raise HTTPException(400, "Chave aleatória inválida (formato 8-4-4-4-12)")
+    doc = only_digits(b.titular_doc)
+    if not only_digits(alvo.get("cpf")) and not only_digits(alvo.get("cnpj")):
+        raise HTTPException(400, "Cadastre o CPF do corretor primeiro (Minha Equipe → dados pessoais)")
+    if doc not in {only_digits(alvo.get("cpf")), only_digits(alvo.get("cnpj"))} - {""}:
+        raise HTTPException(400, "O titular da chave Pix deve ser o próprio corretor (CPF/CNPJ do cadastro)")
+    if t == "cpf" and only_digits(k) != only_digits(alvo.get("cpf")):
+        raise HTTPException(400, "A chave CPF deve ser o CPF do próprio corretor")
+    if not b.titular.strip():
+        raise HTTPException(400, "Informe o nome do titular")
+    chave = only_digits(k) if t in ("cpf", "cnpj", "telefone") else k.lower() if t == "email" else k
+    return {"tipo": t, "chave": chave, "titular": b.titular.strip(), "titular_doc": doc}
+
+
+def _pix_mask(c):
+    return (c[:3] + "***" + c[-2:]) if len(c) > 6 else "***"
+
+
+async def _salvar_pix(uid, body, user):
+    alvo = await db.users.find_one({"id": uid}, {"_id": 0})
+    if not alvo:
+        raise HTTPException(404, "Usuário não encontrado")
+    pix = _pix_valida(body, alvo)
+    ant = alvo.get("pix") or {}
+    pix["atualizado_em"] = iso()
+    pix["atualizado_por"] = user["name"]
+    h = {"em": iso(), "por": user["name"], "de": f"{ant.get('tipo', '-')} {_pix_mask(ant.get('chave', ''))}" if ant else "-", "para": f"{pix['tipo']} {_pix_mask(pix['chave'])}"}
+    await db.users.update_one({"id": uid}, {"$set": {"pix": pix}, "$push": {"pix_historico": h}})
+    await audit(user, "usuario.pix_alterado", "user", uid, h)
+    await notify("usuario.pix", "Chave Pix alterada", f"Chave Pix de {alvo['name']} alterada por {user['name']} ({h['para']}).", actor_id=uid, link="/usuarios")
+    return {"ok": True, "pix": pix}
+
+
+@router.put("/me/pix")
+async def my_pix(body: PixIn, user=Depends(get_current_user)):
+    return await _salvar_pix(user["id"], body, user)
+
+
+@router.put("/users/{uid}/pix")
+async def user_pix(uid: str, body: PixIn, user=Depends(get_current_user)):
+    if user["role"] != "ADMIN":
+        raise HTTPException(403, "Só o próprio corretor ou o GERENTE MASTER (Administrador) podem alterar a chave Pix")
+    return await _salvar_pix(uid, body, user)
+
+
+@router.get("/users/{uid}/pix-historico")
+async def pix_hist(uid: str, user=Depends(get_current_user)):
+    if user["role"] != "ADMIN" and uid != user["id"]:
+        raise HTTPException(403, "Sem permissão")
+    u = await db.users.find_one({"id": uid}, {"_id": 0, "pix_historico": 1})
+    return list(reversed((u or {}).get("pix_historico") or []))

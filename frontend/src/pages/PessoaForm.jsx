@@ -24,7 +24,7 @@ const PROP = [
   ["nacionalidade", "Nacionalidade"], ["naturalidade_cidade", "Naturalidade (cidade)"], ["naturalidade_uf", "UF natural.", "", null, null, UFS],
   ["estado_civil", "Estado civil", "", null, null, EC], ["regime_casamento", "Regime de casamento", "", null, null, REGIMES],
   ["profissao", "Profissão"], ["renda", "Renda (R$)", "", null, "number"], ["email", "E-mail", "", null, "email"],
-  ["whatsapp", "WhatsApp", "", maskPhone], ["telefone_fixo", "Telefone fixo", "", maskPhone],
+  ["whatsapp", "WhatsApp", "", maskPhone], ["telefone_fixo", "Telefone fixo", "", maskPhone], ["aceita_promocional_txt", "Aceita receber mensagens promocionais (LGPD)", "", null, null, ["Sim", "Não"]],
   ["recado1_nome", "Recado 1 — nome"], ["recado1_numero", "Recado 1 — número", "", maskPhone], ["recado2_nome", "Recado 2 — nome"], ["recado2_numero", "Recado 2 — número", "", maskPhone],
   ["origem", "Captação/origem", "", null, null, ORIGENS], ["motivo_compra", "Motivo da compra", "", null, null, ["Uso próprio", "Investimento", "Outro"]], ["funil", "Etapa do funil", "", null, null, FUNIL],
 ];
@@ -159,7 +159,7 @@ export default function PessoaForm({ tipo: tipoProp }) {
   const load = async () => {
     const { data } = await api.get(`/people/${id}`);
     const { conjuge, endereco, bancario, documentos, historico, checklist_documentos, ...rest } = data;
-    setP(rest); setC(conjuge || {}); setE(endereco || {}); setB(bancario || {}); setDocs(documentos || []); setHist(historico || []);
+    setP({ ...rest, aceita_promocional_txt: rest.aceita_promocional === true ? "Sim" : rest.aceita_promocional === false ? "Não" : "" }); setC(conjuge || {}); setE(endereco || {}); setB(bancario || {}); setDocs(documentos || []); setHist(historico || []);
   };
   useEffect(() => { if (!isNew) load(); }, [id]); // eslint-disable-line
   const leadId = new URLSearchParams(window.location.search).get("lead");
@@ -195,7 +195,7 @@ export default function PessoaForm({ tipo: tipoProp }) {
     toast.success("Dados aplicados. Revise e salve o cadastro.");
   };
   const save = async () => {
-    const body = { ...p, doc_numero: digits(p.doc_numero), whatsapp: digits(p.whatsapp), conjuge: { ...c, cpf: digits(c.cpf) }, endereco: { ...e, cep: digits(e.cep) }, bancario: b };
+    const body = { ...p, aceita_promocional: p.aceita_promocional_txt ? p.aceita_promocional_txt === "Sim" : p.aceita_promocional, doc_numero: digits(p.doc_numero), whatsapp: digits(p.whatsapp), conjuge: { ...c, cpf: digits(c.cpf) }, endereco: { ...e, cep: digits(e.cep) }, bancario: b };
     try {
       let pid = id;
       if (isNew) pid = (await api.post("/people", body)).data.id;

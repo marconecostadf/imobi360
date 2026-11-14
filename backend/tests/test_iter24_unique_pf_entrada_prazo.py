@@ -105,7 +105,7 @@ def test_ato3_same_parcel_count(adm, n):
 def test_ato2_with_pf_capitalizacao(adm):
     d = calc(adm, LOT_199, {"entrada_tipo": "pct", "entrada_valor": 2, "entrada_parcelas": 3, "prazo": 180, "plano_facil": True})
     assert plan(d, "156")["capitalizacao"]["meses"] == 27
-    assert plan(d, "180")["capitalizacao"]["meses"] == 27
+    assert plan(d, "120")["capitalizacao"]["meses"] == 27
     off = calc(adm, LOT_199, {"entrada_tipo": "pct", "entrada_valor": 2, "entrada_parcelas": 3, "prazo": 180})
     assert plan(off, "180")["capitalizacao"]["meses"] == 3
 
@@ -120,8 +120,8 @@ def test_pf_em_todos_os_planos(adm):
     on = calc(adm, LOT_299, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 180, "plano_facil": True})
     assert abs(_pm(plan(off, "180"))["valor"] - 2511.65) < 0.005
     assert plan(off, "plano_facil") is None and plan(on, "plano_facil") is None
-    assert {p["id"] for p in on["planos"]} == {"36", "48", "60", "120", "156", "180"}
-    taxa = {k: 0.65 for k in ("36", "48", "60", "120", "156", "180")}
+    assert {p["id"] for p in on["planos"]} == {"36", "48", "60", "120", "156"}
+    taxa = {k: 0.65 for k in ("36", "48", "60", "120", "156")}
     for p in on["planos"]:
         assert abs(p["taxa_mensal"] - taxa[p["id"]]) < 1e-9
         assert p["series"][0]["descricao"] == "Plano Fácil" and p["series"][0]["qtd"] == 24 and p["series"][0]["valor"] == 1299
@@ -133,7 +133,7 @@ def test_pf_em_todos_os_planos(adm):
 
 
 def test_pf_on_saldo_desconta_pf(adm):
-    d = calc(adm, LOT_299, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 180, "plano_facil": True, "plano_id": "180"})
+    d = calc(adm, LOT_299, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 156, "plano_facil": True, "plano_id": "156"})
     off = calc(adm, LOT_299, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 180})
     assert abs(d["saldo"] - (off["saldo"] - 24 * 1299)) < 0.005
 
@@ -191,4 +191,11 @@ def test_pf_taxa_modo_faixa_parametrizavel():
     ru = {**R("unique"), "pf_taxa_modo": "faixa"}
     r = calcular("unique", {"valor_final": 199990}, ru, {"entrada_valor": 3, "plano_facil": True, "prazo": 180})
     tx = {p["id"]: p["taxa_mensal"] for p in r["planos"]}
-    assert tx["36"] == 0 and tx["48"] == 0.5 and tx["180"] == 0.6 and tx["156"] == 0.65
+    assert tx["36"] == 0 and tx["48"] == 0.5 and tx["120"] == 0.6 and tx["156"] == 0.65 and "180" not in tx
+
+
+def test_pf_180_nao_aparece_e_prazo_limitado(adm):
+    d = calc(adm, LOT_199, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 180, "plano_facil": True, "urba_avista": False})
+    assert plan(d, "180") is None and any("no máximo 156" in a for a in d["alertas"])
+    off = calc(adm, LOT_199, {"entrada_tipo": "pct", "entrada_valor": 3, "prazo": 180, "urba_avista": False})
+    assert plan(off, "180") is not None

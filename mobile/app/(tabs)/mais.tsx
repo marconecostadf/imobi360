@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Activity, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users } from "lucide-react-native";
+import { Activity, Calculator, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users } from "lucide-react-native";
 import { useAuth } from "@/src/auth";
 import { PushItem } from "@/src/components/PushItem";
 import { C, F } from "@/src/theme";
@@ -18,6 +18,14 @@ const NAV = [
   { to: "/meu-crm", label: "Meu CRM", icon: Columns3, perm: ["leads.gerenciar", "leads.ver"], id: "meu-crm" },
   { to: "/loteamentos", label: "Loteamentos", icon: MapPinned, perm: "loteamentos.ver" },
   { to: "/atividades", label: "Atividades", icon: Activity, perm: "notificacoes.ver" },
+  { to: "/minhas-vendas", label: "Minhas Vendas", icon: FileSignature, perm: "vendas.minhas" },
+  { to: "/meu-extrato", label: "Meus Boletos e Comissões", icon: Calculator, perm: "vendas.minhas" },
+  { to: "/boletos", label: "Boletos a Gerar", icon: FileSpreadsheet, perm: ["boletos.solicitar", "boletos.aprovar"] },
+  { to: "/contas-a-pagar", label: "Contas a Pagar – Comissões", icon: Calculator, perm: "comissoes.gerenciar" },
+  { to: "/mensagens?publico=equipe", label: "Mensagens para a Equipe", icon: Activity, perm: "mensagens.equipe" },
+  { to: "/mensagens?publico=clientes", label: "Mensagens para Clientes", icon: Activity, perm: "mensagens.clientes" },
+  { to: "/extracao?base=clientes", label: "Extração de Clientes", icon: FileSpreadsheet, perm: "extracao.usar", hideFor: "SDR" },
+  { to: "/extracao?base=leads", label: "Extração de Leads", icon: FileSpreadsheet, perm: "extracao.usar" },
   { to: "/equipe", label: "Minha equipe", icon: KeyRound, perm: ["usuarios.resetar_senha", "equipe.editar"] },
   { to: "/tabelas", label: "Tabelas de preços", icon: FileSpreadsheet, perm: "tabelas.gerenciar", admin: true },
   { to: "/usuarios", label: "Usuários e aprovações", icon: UserCog, perm: "usuarios.gerenciar", admin: true },
@@ -35,7 +43,7 @@ const Item = ({ label, Icon, onPress, testID, danger }: any) => (
 export default function Mais() {
   const { can, logout, user, meta } = useAuth();
   const router = useRouter();
-  const items = NAV.filter((n: any) => [].concat(n.perm).some(can));
+  const items = NAV.filter((n: any) => [].concat(n.perm).some(can) && n.hideFor !== user?.role);
   const group = (admin: boolean) => items.filter((n) => !!n.admin === admin);
   const id = (n: any) => n.id || n.to.replace("/", "");
   return (

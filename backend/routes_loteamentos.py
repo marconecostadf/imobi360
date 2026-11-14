@@ -351,7 +351,7 @@ async def _diff(l, items):
             if uq:
                 nf = str(l["regras"].get("pf_parcelas_financiamento", 156))
                 sem = calcular(l["motor"], it, l["regras"], {"plano_facil": False, "urba_avista": False})
-                res = {**res, "planos": [x for x in sem["planos"] if x["id"] != nf] + [{**x, "id": "plano_facil"} for x in res["planos"] if x["id"] == nf]}
+                res = {**res, "planos": sem["planos"] + [{**x, "id": "plano_facil"} for x in res["planos"] if x["id"] == nf]}
             got, nomes = {"entrada": res["entrada"].get("ato") or res["entrada"]["total"], "ato": res["entrada"].get("ato"),
                           "valor_com_desconto": res.get("valor_final"), "a_parcelar": res.get("saldo"), "coordenacao": (res.get("coordenacao") or {}).get("valor")}, \
                 {"entrada": "Entrada", "ato": "Ato", "valor_com_desconto": "Valor com desconto", "a_parcelar": "Valor a parcelar", "coordenacao": "Coordenação"}

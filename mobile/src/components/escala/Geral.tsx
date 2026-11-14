@@ -38,8 +38,10 @@ export function EscalaGeral() {
         <Select label="Local" value={f.local_id} onChange={(v) => setF({ ...f, local_id: v, periodo_id: "" })} options={opts(locais)} placeholder="Todos" testID="geral-f-local" />
         {lc && <Select label="Período" value={f.periodo_id} onChange={(v) => setF({ ...f, periodo_id: v })} options={opts(lc.periodos)} placeholder="Todos" testID="geral-f-periodo" />}
         <Select label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={opts(cors)} placeholder="Todos" testID="geral-f-corretor" />
-        <LimparFiltros testID="geral-limpar-filtros" ativo={Object.values(f).some(Boolean)} onPress={() => setF({ local_id: "", corretor_id: "", periodo_id: "" })} />
-        <Btn variant="outline" label="Compartilhar PDF" icon={<FileDown size={16} color={C.onSurface} />} onPress={pdf} testID="geral-pdf" />
+        <View style={s.between}>
+          <LimparFiltros testID="geral-limpar-filtros" ativo={Object.values(f).some(Boolean)} onPress={() => setF({ local_id: "", corretor_id: "", periodo_id: "" })} />
+          <Btn iconOnly variant="outline" label="Compartilhar PDF" icon={<FileDown size={18} color={C.onSurface} />} onPress={pdf} testID="geral-pdf" />
+        </View>
       </Card>
       {pls.length ? <Grade plantoes={pls} dias={range(ini, fim)} /> : <Empty testID="geral-vazia">Nenhum plantão publicado neste período.</Empty>}
     </View>

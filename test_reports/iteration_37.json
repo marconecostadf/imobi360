@@ -1,0 +1,57 @@
+{
+  "summary": "ETAPA 2 retest (backend + web). Backend: tests/test_iter37_etapa2.py passed 9/9 against the Asaas sandbox. UI (Playwright, 1920x1080) using the TEST_E2 *_8950 data: (1) /orcamento/novo ParcelasImob: intermediação in 5x gives 5 x 1512; typing 500 in the 1st cell spreads 1765 over the other 4; the edited cell is highlighted amber; a sum mismatch shows parcelas-imob-diferenca and disables Salvar; Redistribuir igualmente resets the values and the highlight. (2) /propostas/nova as CORRETOR: the button reads 'Enviar para aprovação'; the detail shows 'Aguardando aprovação', the prop-aguardando box and 'Cancelar envio para corrigir', with no decision, emit or boleto buttons. As GERENTE the 3 prop-decisao-* buttons appear. Devolver with motivo gives the corretor 'Em ajuste' with the motivo and the 'Corrigir e reenviar' card; reenviar returns it to 'Aguardando aprovação'; the gerente's Aprovar gives 'Venda – proposta emitida' (venda #31). (3) /boletos ADMIN: produto/status filters, Selecionar todas, Solicitar, Editar parcela, Recusar with motivo (back to aguardando), re-solicitar, and Aprovar e gerar, which created boleto pay_0_hckuf5yxo3nzy8 in the sandbox. (4) /minhas-vendas CORRETOR: grouped by produto with totals, WhatsApp/call icons. In the detail, a parcel with a boleto has 6 icons; linha digitável was copied to the clipboard; QR Pix shows the expected 'sem chave Pix' toast. A parcel without a boleto shows 'Aguardando geração de boleto' with no actions; a paid parcel shows 'Paga em'; loteadora rows are read-only. (5) /meu-extrato: totals by status and a table, with correct values (2.5% of 168000 = 4200; gerente 0.5% = 840). (6) /integracoes: masked key, webhook URL and token, status 'conectado · LUH IMOVEIS', Testar, Sincronizar (gave the paid status after simular-pagamento), push test, log. A corretor has no menu item and the route does not render. (7) /contas-a-pagar: Lançamentos filters (venda/função/status), totals and PDF export; Lote do dia (date change, pendências box with sem-Pix list, Revisei switch, Fechar lote → lote #3); Histórico (Aprovar, Pix Asaas → 'sem chave' kept pendente, Comprovante do lote upload → pago, Excel export); Atrasadas; Parâmetros (dias_antes toggle shows the field; save toast). (8) Loteamento → Regras comerciais: real Botânico shows corretor 2.5% / gerente 0.5% on 'Valor com desconto (apurado)' with 1.50% left. On the TEST_E2 loteamento, saving supervisor 0.5% persisted, and 10% was blocked with an error toast. Core flows all work; only minor or medium issues found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/lotes/{lid}/pagar-asaas", "issue": "MEDIUM: if the transfer fails, the person stays in the lote with status 'erro', but their comissões are reset to 'liberada' with lote_id=None. They can then be put in a NEW lote while 'Anexar comprovante' or Pix still work on the old lote, so the same commissions can be paid twice. Either drop the person from the old lote or keep the comissões 'agendada' until a retry/desfazer."},
+      {"endpoint": "POST /api/lotes/{lid}/pagar-manual (_marcar_pago)", "issue": "The person's old 'erro' field is not cleared on payment, so the UI shows 'pago — Sem chave Pix cadastrada — complete o cadastro'. Set erro=None when marking pago."},
+      {"endpoint": "GET /api/lotes/preview + POST /api/lotes (verificacao)", "issue": "Every preview load (and lote creation) calls Asaas GET /payments one by one for each boleto with 'prevista' commissions. The logs show the same 3 payments polled about 6 times in 10s. This will be slow once there are hundreds of boletos. Throttle it (e.g. once per X min) or move it to the background job or the Sincronizar button."},
+      {"endpoint": "_baixa / data_prevista", "issue": "liberada_em uses iso() (UTC date), not hoje_br(). A payment confirmed between 21:00 and 23:59 BRT starts the carência on the next day. Also, pago_em/liberada_em are shown via dBR(UTC iso slice): meu-extrato showed 'pago 14/11/2026' while the BR date was 13/11."},
+      {"endpoint": "asaas() helper / gerar_boleto", "issue": "On a network exception with an empty str(e) (timeout or hot reload), the parcel gets erro 'Asaas: erro 0' (seen on venda #23 TEST_E2 e65a). Use type(e).__name__. Also, if POST /payments times out after Asaas created the charge, re-solicitar creates a DUPLICATE boleto; look it up by externalReference=parcela id first."},
+      {"endpoint": "_recalc_fatias", "issue": "Slices are recomputed as total*valor/soma without putting the remainder on the last slice (gerar_venda does). After editing a parcel, the slices can differ from comissao_totais by cents."},
+      {"endpoint": "PUT /api/parcelas/{pid}", "issue": "The vencimento format/date is not validated (any string is accepted)."},
+      {"endpoint": "POST /api/webhooks/asaas", "issue": "The event id is saved as processed before processar_evento runs. If processing raises, Asaas retries are ignored as 'duplicado'. Mark it processed only on success."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "App.js route /boletos", "issue": "The route has no permission guard. A CORRETOR who opens /boletos sees the Boletos a Gerar page (filters, empty list) while the 403 is silently swallowed. Guard it with boletos.solicitar|boletos.aprovar.", "selector": "[data-testid='boletos-page']", "priority": "LOW"},
+      {"component": "ContasPagar Lotes", "issue": "The toast after 'Pagar via Pix Asaas' always says 'Pix enviados via Asaas', even when 0 were sent (sem chave). Show data.enviados and the errors.", "selector": "[data-testid^='lote-pagar-asaas-']", "priority": "LOW"},
+      {"component": "Propostas Ajuste card", "issue": "ParcelasImob is rendered without the `regras` prop (falls back to name heuristics), and 'Reenviar para aprovação' is not disabled when parcelas-imob-diferenca is shown (only the backend blocks it).", "selector": "[data-testid='prop-ajuste-reenviar']", "priority": "LOW"},
+      {"component": "BoletosAGerar Recusar dialog", "issue": "The motivo is not required on the client and is not cleared after confirming; the backend 400 is shown only as a toast.", "selector": "[data-testid='bol-recusa-confirmar']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/orcamento/novo ParcelasImob", "issues": ["Date inputs in the 3-column grid are cut off ('18/01/202'); widen them or use 2 columns."]},
+      {"screen": "/contas-a-pagar Lote do dia", "issues": ["The 'Revisei as pendências' switch shows even when there are 0 atrasadas (only sem-Pix warnings)."]},
+      {"screen": "/contas-a-pagar Histórico de lotes", "issues": ["There is no link to view or download the uploaded comprovante.", "Person tables are aligned differently in each lote card (auto-width columns)."]},
+      {"screen": "Proposta detail (aguardando_aprovacao)", "issues": ["The 'Envio' card is empty; add a placeholder like 'disponível após aprovação'."]},
+      {"screen": "Loteamento → Regras comerciais", "issues": ["Two 'Salvar regras' buttons (regras comerciais and regras de comissão) are confusing; rename the second one to 'Salvar regras de comissão'."]},
+      {"screen": "/integracoes", "issues": ["The webhook token is shown in plain text; consider masking it with a reveal/copy option."]},
+      {"screen": "/meu-extrato, /minhas-vendas", "issues": ["No loading or error state: a failed API call leaves a blank page."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter37_etapa2.py", "/app/backend/tests/ui_setup_iter37.py", "/app/test_reports/pytest/iter37.xml"],
+  "action_items": [
+    "Fix the double-payment risk in pagar-asaas error handling (comissões reset to liberada while the person stays payable in the old lote)",
+    "Clear p.erro when a lote person is paid (manual or Pix)",
+    "Stop the synchronous per-boleto Asaas polling on every /lotes/preview load",
+    "Use the BR date (hoje_br) for liberada_em/data_prevista and the BR timezone in dBR",
+    "Better Asaas exception messages, and idempotent boleto creation (look up by externalReference) to avoid duplicates after a timeout",
+    "Guard the /boletos route by permission; show the real 'enviados' count in the Pix Asaas toast",
+    "Minor UI: date input width in ParcelasImob, comprovante link in Histórico, rename the 2nd 'Salvar regras' button"
+  ],
+  "critical_code_review_comments": [
+    "routes_financeiro.py is 971 lines; split it (asaas client, boletos, comissões/lotes, minhas-vendas).",
+    "Webhook idempotency marks the event processed before processing succeeds.",
+    "_recalc_fatias does not put the rounding remainder on the last slice.",
+    "Auth (pre-existing): bcrypt $2b$ OK; Bearer token in localStorage (no httpOnly cookie); CORS responds allow-origin '*' with allow-credentials true."
+  ],
+  "updated_files": ["/app/backend/tests/ui_setup_iter37.py"],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "~95% (all requested flows work; minor UX issues)"},
+  "seed_data_creation": "UI created TEST_E2 proposta #31 (lote 03 of TEST_E2 Botanico 8950, approved → venda, sandbox boleto pay_0_hckuf5yxo3nzy8, simulated payment + synced), lote #3 (paid manually with a dummy PDF), and supervisor 0.5% on the TEST_E2 Botanico 8950 commission rules. Parâmetros were saved with the same values (no change). Real data was not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && REACT_APP_BACKEND_URL=... python -m pytest tests/test_iter37_etapa2.py -n0. Latest TEST_E2 users: test_e2cor_8950@x.com / test_e2ger_8950@x.com (Teste@1234); loteamento 3747ac22-5e9d-4e64-8082-cb792a0f4538; ui_setup_iter37.py lists TEST_E2 data. The Pix QR 400 is expected (no Pix key in the sandbox). The fin-* NativeSelects are wrappers: use the inner <select>. For tab panels, use [role=tabpanel][data-state=active].",
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (from /app/memory/test_credentials.md); TEST_E2 users Teste@1234"
+}

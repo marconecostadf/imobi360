@@ -8,24 +8,27 @@ import { useAuth } from "@/src/auth";
 import { copy, openWhatsApp, useLoad } from "@/src/hooks";
 import { fmtDateTime } from "@/src/format";
 import { C, F } from "@/src/theme";
-import { Btn, Card, H, Input, Loading, P, Screen, Sheet, StatusPill, s } from "@/src/ui";
+import { Banner, Btn, Card, H, Input, Loading, P, Screen, Sheet, StatusPill, s } from "@/src/ui";
 import { CalcResult } from "@/src/components/CalcResult";
+import { ParcelasImob } from "@/src/components/ParcelasImob";
+import { PROP_ST as ST, PROP_TONE as TONE } from "@/src/components/financeiro/consts";
+import { Ajuste, Decisao } from "@/src/components/PropostaDecisao";
 import { toast } from "@/src/toast";
 
-const ST: Record<string, string> = { emitida: "Emitida", assinada: "Assinada", aprovada: "Aprovada pela loteadora", cancelada: "Cancelada" };
-const TONE: Record<string, string> = { emitida: "reservado", assinada: "reservado", aprovada: "vendido", cancelada: "indisponivel" };
 
 const openLink = (url: string) => (Platform.OS === "web" ? window.open(url, "_blank") : WebBrowser.openBrowserAsync(url));
 
 export default function PropostaDetalhe() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [p, load] = useLoad(() => api.get(`/propostas/${id}`), [id]);
   const [cancel, setCancel] = useState(false);
   const [motivo, setMotivo] = useState("");
   if (!p) return <Screen back title="Proposta"><Loading /></Screen>;
   const act = async (fn: () => Promise<any>, msg: string) => { try { await fn(); toast.success(msg); setCancel(false); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const fin = ["cancelada", "aprovada"].includes(p.status);
+  const fin = ["cancelada", "aprovada", "aguardando_aprovacao", "em_ajuste"].includes(p.status);
+  const espera = ["aguardando_aprovacao", "em_ajuste"].includes(p.status);
+  const decide = can("propostas.decidir");
   const link = p.assinaturas[0]?.link;
   const msg = `Olá, ${p.cliente.nome.split(" ")[0]}! Segue a proposta nº ${p.numero} do ${p.loteamento.nome} (${p.loteamento.organizacao} ${p.lote.quadra}, Lote ${p.lote.lote}). Veja os PDFs e assine na tela: ${link}`;
   const whats = (phone: string, text: string) => { openWhatsApp(phone, text); api.post(`/propostas/${id}/registro-envio`, { canal: "whatsapp" }).catch(() => {}); };
@@ -35,7 +38,13 @@ export default function PropostaDetalhe() {
   return (
     <Screen back title={`Proposta nº ${p.numero}`} sub={`${p.cliente.nome} · ${p.loteamento.nome} · ${p.loteamento.organizacao} ${p.lote.quadra} Lote ${p.lote.lote} · ${fmtDateTime(p.created_at)}`} onRefresh={load} testID="proposta-detail">
       <StatusPill status={TONE[p.status]} label={ST[p.status]} testID="prop-status" />
-      {!!p.motivo_cancelamento && <P muted>Motivo: {p.motivo_cancelamento}</P>}
+      {!!p.motivo_cancelamento && <P muted testID="prop-motivo-cancelamento">Motivo: {p.motivo_cancelamento}</P>}
+      {p.status === "aguardando_aprovacao" && <Banner testID="prop-aguardando">Aguardando aprovação do gerente. Lote reservado – proposta em aprovação. Os PDFs e as parcelas são gerados na aprovação.</Banner>}
+      {p.status === "aguardando_aprovacao" && decide && <Decisao id={id} act={act} />}
+      {p.status === "aguardando_aprovacao" && p.corretor_id === user?.id && !decide && <Btn variant="outline" label="Cancelar envio para corrigir" onPress={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} testID="prop-retirar-btn" />}
+      {espera && decide && <Btn variant="outline" label="Cancelar proposta" onPress={() => setCancel(true)} testID="prop-cancelar-espera-btn" />}
+      {p.status === "em_ajuste" && p.corretor_id === user?.id && <Ajuste p={p} act={act} />}
+      {p.status === "em_ajuste" && p.corretor_id !== user?.id && <Banner testID="prop-em-ajuste">Em ajuste pelo corretor: {p.motivo_ajuste}</Banner>}
       {["emitida", "assinada"].includes(p.status) && can("propostas.aprovar") && (
         <View style={s.row}>
           <Btn style={s.flex} small variant="danger" label="Aprovada pela loteadora" onPress={() => act(() => api.post(`/propostas/${id}/aprovar`), "Aprovada — lote vendido")} testID="prop-aprovar-btn" />
@@ -76,9 +85,11 @@ export default function PropostaDetalhe() {
             <Btn variant="outline" label="Reenviar e-mails" icon={<Send size={18} color={C.onSurface} />} onPress={() => act(() => api.post(`/propostas/${id}/reenviar`), "E-mails reenviados")} testID="prop-reenviar-btn" />
           </View>
         )}
+        {espera && <P muted testID="prop-envio-aguardando">Disponível após a aprovação do gerente.</P>}
         {p.envios.map((e: any, i: number) => <Text key={i} style={[st.env, !e.ok && { color: C.error }]}>{fmtDateTime(e.data)} · {e.canal} {e.email || ""} {e.ok ? "✓" : "falhou"}</Text>)}
       </Card>
       <CalcResult r={p.resultado} plano={p.plano_id} />
+      {!!p.params?.parcelas_imob?.length && p.status !== "em_ajuste" && <ParcelasImob readOnly res={p.resultado} regras={p.loteamento.regras} value={p.params.parcelas_imob} />}
       <Sheet visible={cancel} onClose={() => setCancel(false)} title="Cancelar proposta" testID="prop-cancelar-sheet">
         <Input label="Motivo" value={motivo} onChange={setMotivo} testID="prop-motivo-input" />
         <Btn label="Confirmar" onPress={() => act(() => api.post(`/propostas/${id}/cancelar`, { motivo }), "Proposta cancelada — lote disponível")} testID="prop-cancelar-confirm" />

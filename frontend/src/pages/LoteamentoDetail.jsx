@@ -1,3 +1,4 @@
+import RegrasComissao from "@/components/RegrasComissao";
 import { useEffect, useState, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -151,7 +152,7 @@ export function CardEnvio({ l, edit, onSaveMsg }) {
         <div className="flex flex-wrap gap-2">
           <Button onClick={whats} className="bg-[#1fa855] hover:bg-[#168a45]" data-testid="card-whatsapp-btn"><MessageCircle className="mr-1 h-4 w-4" /> WhatsApp</Button>
           <Button variant="outline" onClick={copy} data-testid="card-copy-btn"><Copy className="mr-1 h-4 w-4" /> Copiar</Button>
-          <Button variant="outline" onClick={img} data-testid="card-image-btn"><ImageDown className="mr-1 h-4 w-4" /> Baixar imagem</Button>
+          <Button variant="outline" size="icon" className="justify-center" onClick={img} title="Baixar imagem" aria-label="Baixar imagem" data-testid="card-image-btn"><ImageDown className="h-4 w-4" /></Button>
         </div>
         {edit && (
           <div className="border-t pt-4">
@@ -202,6 +203,7 @@ export default function LoteamentoDetail() {
             {edit && <Button className="mt-6" onClick={saveRegras} data-testid="regras-save-btn">Salvar regras</Button>}
             {edit && <RegrasHistorico key={JSON.stringify(l?.regras)} lid={id} />}
           </Card>
+          <div className="mt-6"><RegrasComissao lid={id} /></div>
         </TabsContent>
         <TabsContent value="arquivos"><Arquivos l={l} reload={load} edit={edit} /></TabsContent>
         <TabsContent value="docs"><DocsExigidos lid={id} /></TabsContent>

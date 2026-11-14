@@ -1,0 +1,75 @@
+import { useEffect, useState } from "react";
+import { StyleSheet, Text, TextInput, View } from "react-native";
+import { brl } from "@/src/format";
+import { C, F } from "@/src/theme";
+import { Btn, DateInput, s } from "@/src/ui";
+
+/** Parcelas da parte da imobiliária editáveis (mesma regra do web ParcelasImob.jsx). */
+export const isImob = (nome: string, regras: any) => {
+  if (regras?.boletos_partes?.length) return regras.boletos_partes.includes(nome);
+  const n = (nome || "").toLowerCase();
+  return (n.includes("imobili") || n.includes("intermedia") || n.includes("luh")) && !n.includes("ideal");
+};
+const r2 = (x: number) => Math.round((x + Number.EPSILON) * 100) / 100;
+const iso = (br: string) => (br && br.includes("/") ? br.split("/").reverse().join("-") : br);
+type Parc = { valor: number | string; vencimento: string; editada: boolean };
+
+export const redistribuir = (total: number, lista: Parc[], desde = 0) => {
+  const out = lista.map((x) => ({ ...x }));
+  const fixos = out.reduce((t, x, i) => t + (i < desde || x.editada ? Number(x.valor) || 0 : 0), 0);
+  const livres = out.map((_, i) => i).filter((i) => i >= desde && !out[i].editada);
+  const resto = r2(total - fixos);
+  livres.forEach((i, k) => { out[i].valor = k === livres.length - 1 ? r2(resto - r2(resto / livres.length) * (livres.length - 1)) : r2(resto / livres.length); });
+  return out;
+};
+
+export const parteImob = (res: any, regras: any) => res?.entrada?.partes?.find((x: any) => isImob(x.nome, regras));
+export const difImob = (res: any, value: Parc[] | null | undefined, regras: any) => {
+  const parte = parteImob(res, regras);
+  if (!parte || !value?.length) return 0;
+  return r2(value.reduce((t, x) => t + (Number(x.valor) || 0), 0) - parte.valor);
+};
+
+/** Valor com vírgula: edita como texto e confirma ao sair do campo (aí recalcula as seguintes). */
+function Valor({ v, onCommit, disabled, testID }: { v: number | string; onCommit: (n: string) => void; disabled?: boolean; testID: string }) {
+  const fmt = (x: any) => (x === "" || x == null ? "" : Number(x).toFixed(2).replace(".", ","));
+  const [t, setT] = useState(fmt(v));
+  useEffect(() => { setT(fmt(v)); }, [v]);
+  const commit = () => { const n = t.replace(/\./g, "").replace(",", "."); if (n !== "" && Number(n) !== Number(v)) onCommit(n); else setT(fmt(v)); };
+  return <TextInput value={t} onChangeText={setT} onBlur={commit} onSubmitEditing={commit} editable={!disabled} keyboardType="decimal-pad" style={st.valor} testID={testID} accessibilityLabel="Valor da parcela" />;
+}
+
+export function ParcelasImob({ res, regras, value, onChange, readOnly }: { res: any; regras: any; value?: Parc[] | null; onChange?: (v: Parc[]) => void; readOnly?: boolean }) {
+  const parte = parteImob(res, regras);
+  if (!parte) return null;
+  const lista: Parc[] = value?.length ? value : parte.parcelas.map((x: any) => ({ valor: x.valor, vencimento: iso(x.vencimento), editada: false }));
+  const soma = r2(lista.reduce((t, x) => t + (Number(x.valor) || 0), 0));
+  const dif = r2(soma - parte.valor);
+  const iguais = lista.every((x) => Math.abs(Number(x.valor) - Number(lista[0].valor)) < 0.005);
+  const setValor = (i: number, v: string) => onChange?.(redistribuir(parte.valor, lista.map((x, k) => (k === i ? { ...x, valor: Number(v), editada: true } : x)), i + 1));
+  const setData = (i: number, v: string) => onChange?.(lista.map((x, k) => (k === i ? { ...x, vencimento: v } : x)));
+  return (
+    <View style={st.box} testID="parcelas-imob">
+      <Text style={s.bold}>Parcelas da {parte.nome} — {brl(parte.valor)}</Text>
+      {iguais && <Text style={[s.p, s.muted]} testID="parcelas-imob-resumo">{lista.length} × {brl(lista[0].valor)}</Text>}
+      {!readOnly && <Btn small variant="outline" label="Redistribuir igualmente" onPress={() => onChange?.(redistribuir(parte.valor, lista.map((x) => ({ ...x, editada: false }))))} testID="parcelas-imob-redistribuir" style={{ alignSelf: "flex-start" }} />}
+      {lista.map((x, i) => (
+        <View key={i} style={[st.row, x.editada && st.editada]} testID={`parcela-imob-${i}`}>
+          <Text style={st.n}>{i + 1}ª</Text>
+          <Valor v={x.valor} disabled={readOnly} onCommit={(v) => setValor(i, v)} testID={`parcela-imob-valor-${i}`} />
+          {readOnly ? <Text style={s.p}>{(x.vencimento || "").split("-").reverse().join("/")}</Text> : <DateInput style={s.flex} value={x.vencimento} onChange={(v) => setData(i, v)} testID={`parcela-imob-data-${i}`} />}
+        </View>
+      ))}
+      {Math.abs(dif) >= 0.01 && <Text style={st.dif} testID="parcelas-imob-diferenca">Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da imobiliária. Salvar e enviar ficam bloqueados.</Text>}
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  box: { borderWidth: 1, borderColor: C.border, borderRadius: 14, padding: 12, gap: 8, backgroundColor: C.surface },
+  row: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: C.border, borderRadius: 10, padding: 6 },
+  editada: { borderColor: "#FBBF24", backgroundColor: "#FFFBEB" },
+  n: { width: 26, fontFamily: F.bodyBold, fontSize: 12, color: C.onSurface },
+  valor: { width: 104, minHeight: 44, borderWidth: 1, borderColor: C.borderStrong, borderRadius: 8, paddingHorizontal: 8, fontFamily: F.body, fontSize: 14, color: C.onSurface, backgroundColor: "#fff" },
+  dif: { fontFamily: F.bodyBold, fontSize: 13, color: C.error },
+});

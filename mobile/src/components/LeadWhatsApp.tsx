@@ -49,9 +49,9 @@ function Entrada({ onRead }: { onRead: (d: any) => void }) {
       <Input label="Cole a conversa copiada do WhatsApp" multiline value={texto} onChange={setTexto} placeholder="[10/11/2026 14:02] Maria: Oi, vi o anúncio do Unique..." testID="lead-whatsapp-texto" style={{ minHeight: 160 }} />
       <Label>Ou envie a conversa exportada (.txt / .zip) ou prints</Label>
       <View style={s.row}>
-        <Btn small style={s.flex} variant="outline" label="Arquivo" icon={<FileText size={15} color={C.onSurface} />} onPress={() => add(() => pickDocuments(DOCS))} testID="lead-whatsapp-files" />
-        <Btn small style={s.flex} variant="outline" label="Prints" icon={<ImageIcon size={15} color={C.onSurface} />} onPress={() => add(pickImages)} testID="lead-whatsapp-images" />
-        <Btn small style={s.flex} variant="outline" label="Foto" icon={<Camera size={15} color={C.onSurface} />} onPress={() => add(takePhoto)} testID="lead-whatsapp-camera" />
+        <Btn small iconOnly style={s.flex} variant="outline" label="Arquivo" icon={<FileText size={15} color={C.onSurface} />} onPress={() => add(() => pickDocuments(DOCS))} testID="lead-whatsapp-files" />
+        <Btn small iconOnly style={s.flex} variant="outline" label="Prints" icon={<ImageIcon size={15} color={C.onSurface} />} onPress={() => add(pickImages)} testID="lead-whatsapp-images" />
+        <Btn small iconOnly style={s.flex} variant="outline" label="Foto" icon={<Camera size={15} color={C.onSurface} />} onPress={() => add(takePhoto)} testID="lead-whatsapp-camera" />
       </View>
       {files.length > 0 && <View style={[s.row, { flexWrap: "wrap" }]} testID="lead-whatsapp-file-list">{files.map((f, i) => (
         <Pressable key={i} onPress={() => setFiles((x) => x.filter((_, j) => j !== i))} style={st.file} testID={`lead-whatsapp-file-${i}`}><Text style={st.fileTxt} numberOfLines={1}>{f.name}</Text><X size={13} color={C.muted} /></Pressable>

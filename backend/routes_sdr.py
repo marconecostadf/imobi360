@@ -17,7 +17,7 @@ MSG_PADRAO = {
     "acesso_whatsapp": "Olá, {NOME}! Seu acesso à Central de Vendas da LUH Imóveis foi criado.\nAcesse: {LINK_DO_SISTEMA}\nLogin: {EMAIL}\nSenha provisória: {SENHA_PROVISORIA}\nNo primeiro acesso você deverá trocar a senha. Dica: instale o app na tela inicial do celular para receber as notificações.",
     "orcamento_whatsapp": "Olá, {NOME_CLIENTE}! Conforme solicitado por {NOME_CORRETOR}, segue o orçamento do lote {QUADRA}/{LOTE} no {LOTEAMENTO}: {LINK_DO_ORCAMENTO}. Qualquer dúvida, fale com {NOME_CORRETOR} pelo {TELEFONE_CORRETOR}.",
 }
-EST_PADRAO = {"usa_gerente": True, "usa_supervisor": True, "usa_sdr": True, "comissoes_nivel": {}, "nivel_off_volta_imobiliaria": True, "senha_provisoria_h": 48}
+EST_PADRAO = {"usa_gerente": True, "usa_supervisor": True, "usa_sdr": True, "usa_diretor": False, "comissoes_nivel": {}, "nivel_off_volta_imobiliaria": True, "senha_provisoria_h": 48}
 
 
 async def estrutura():
@@ -26,7 +26,7 @@ async def estrutura():
 
 
 def roles_ativos(e):
-    return [r for r, k in (("ADMIN", None), ("GERENTE", "usa_gerente"), ("SUPERVISOR", "usa_supervisor"), ("CORRETOR", None), ("SDR", "usa_sdr")) if not k or e.get(k)]
+    return [r for r, k in (("ADMIN", None), ("GERENTE_ADM", None), ("DIRETOR", "usa_diretor"), ("GERENTE", "usa_gerente"), ("SUPERVISOR", "usa_supervisor"), ("CORRETOR", None), ("SDR", "usa_sdr")) if not k or e.get(k)]
 
 
 # ---------- configurações ----------
@@ -40,6 +40,7 @@ class EstruturaIn(BaseModel):
     usa_gerente: bool
     usa_supervisor: bool
     usa_sdr: bool
+    usa_diretor: bool = False
     comissoes_nivel: dict = {}
     nivel_off_volta_imobiliaria: bool = True
     senha_provisoria_h: int = 48

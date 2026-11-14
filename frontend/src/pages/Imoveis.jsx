@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Plus, Upload, Star, FileText, Trash2, CheckCircle2, Circle, AlertTriangle, MessageCircle, Copy, X } from "lucide-react";
+import { Plus, Upload, Star, FileText, Trash2, CheckCircle2, Circle, AlertTriangle, MessageCircle, Copy, X, Camera } from "lucide-react";
 import { api, errMsg, brl, fileUrl, maskCEP, viaCep, digits, fmtDate } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Empty, TextField, NativeSelect, Field } from "@/components/Kit";
@@ -155,7 +155,7 @@ function Galeria({ i, reload }) {
   const up = async (files) => { for (const f of files) { const fd = new FormData(); fd.append("file", f); await api.post(`/imoveis/${i.id}/fotos`, fd).catch((e) => toast.error(errMsg(e))); } reload(); };
   return (
     <Card>
-      {i.pode_editar && <label className="mb-4 inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-white"><Upload className="h-4 w-4" />Enviar fotos<input type="file" multiple accept="image/*" className="hidden" onChange={(e) => up([...e.target.files])} data-testid="imovel-foto-upload" /></label>}
+      {i.pode_editar && <label title="Enviar fotos" aria-label="Enviar fotos" className="mb-4 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-md bg-primary text-white"><Camera className="h-4 w-4" /><input type="file" multiple accept="image/*" className="hidden" onChange={(e) => up([...e.target.files])} data-testid="imovel-foto-upload" /></label>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {(i.fotos || []).map((f) => (
           <div key={f} className="group relative overflow-hidden rounded-lg border">

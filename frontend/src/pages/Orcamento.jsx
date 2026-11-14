@@ -8,6 +8,7 @@ import { PageHead, Card, NativeSelect, TextField, Field } from "@/components/Kit
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import ParcelasImob from "@/components/ParcelasImob";
 import CalcResult from "@/components/CalcResult";
 import { DateField } from "@/components/Inputs";
 import { useLeaves, AVISO_TROCA, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
@@ -282,7 +283,8 @@ export default function Orcamento() {
             <div className="min-w-0 space-y-2">
               {calculando && <p className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="calc-calculando"><span className="h-2 w-2 animate-pulse rounded-full bg-primary" />calculando…</p>}
               {calcErro && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="calc-erro-rede">{calcErro}</p>}
-              <div className={calculando ? "opacity-70 transition-opacity" : "transition-opacity"}><CalcResult r={c.res} plano={c.plano_id} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} /></div>
+              <div className={calculando ? "opacity-70 transition-opacity" : "transition-opacity"}><CalcResult r={c.res} plano={c.plano_id} enxuto={lot?.motor === "unique"} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} /></div>
+              {c.res && <ParcelasImob res={c.res} regras={lot?.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v } })} />}
             </div>
           </div>
           {cens.length > 1 && (

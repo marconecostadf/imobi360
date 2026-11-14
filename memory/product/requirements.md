@@ -1221,3 +1221,310 @@ Interpretação (decisão anterior do usuário: "o valor deve ser informado no c
 ## Ajuste: quadro de parcelas sem o total no app mobile
 Pedido do usuário (verbatim): "no quadro de parcelas não incluir o valor total do financiamento na versão mobile"
 - Só no app mobile: retirar do quadro de parcelas (lista de planos) o valor total do financiamento/plano. A web continua como está.
+
+## Nova rodada (ETAPA 1 de 2): Unique 180x/limpeza, Chave Pix, Mensagens para Equipe, Mensagens para Clientes, Extração
+Contexto: o app já está publicado em produção (https://luh-imoveis.emergent.host); trabalhamos no preview. Regra permanente: web e app mobile. Apagar dados de teste ao final mantendo ADMINISTRADOR, os 11 corretores reais, a gerente real LUCIANA ALENCAR VENANCIO e os dados reais.
+Itens desta etapa (verbatim do usuário): 7, 9, 10, 11 e 12. Os itens 1–6 e 8 (Integrações/Asaas/boletos/comissões/contas a pagar) ficam para a ETAPA 2 — NÃO construir agora.
+
+7. CHAVE PIX NO CADASTRO DO CORRETOR
+- No cadastro do corretor (e de supervisor, gerente e SDR que recebem comissão), incluir os campos: tipo da chave Pix (CPF, CNPJ, e-mail, telefone, aleatória) e chave Pix, com nome do titular.
+- Validar o formato conforme o tipo; o titular deve ser o próprio corretor (CPF/CNPJ do cadastro).
+- Só o próprio corretor (em Meu perfil) e o GERENTE MASTER podem alterar a chave; toda alteração gera notificação ao gerente e fica no histórico.
+
+9. ROTINA DE ENVIO DE MENSAGENS PARA OS CORRETORES
+- Criar a tela "Mensagens para a Equipe" (GERENTE MASTER/ADMINISTRADOR e GERENTE), para cadastrar mensagens automáticas enviadas aos corretores no app (painel/sino) e por push.
+- Cada mensagem tem:
+  - Título e texto (com variáveis: {NOME}, {PRIMEIRO_NOME}, {DATA}, {EQUIPE}) e uma ou mais FOTOS/imagens.
+  - DESTINATÁRIOS: todos os corretores; corretores específicos (seleção de um ou mais); ou por equipe/gerente/supervisor/perfil (Corretor, SDR, Supervisor, Gerente).
+  - HORÁRIO de envio.
+  - TIPO DE AGENDAMENTO:
+    - ANIVERSÁRIO: enviada automaticamente no dia do aniversário de cada corretor, pela data de nascimento do cadastro (só para o aniversariante; opção de avisar também a equipe "Hoje é aniversário de {NOME}").
+    - DATAS MARCADAS NO CALENDÁRIO: o usuário marca um ou mais dias em um calendário (ex.: 05/12, 20/12, 31/12).
+    - DIA DO MÊS: todo mês no(s) dia(s) escolhido(s) (ex.: todo dia 1 e 15). Se o mês não tiver o dia (ex.: 31), enviar no último dia do mês.
+    - DIA DA SEMANA: toda semana no(s) dia(s) marcado(s) (ex.: toda segunda-feira).
+    - ÚNICA: uma data e hora específicas, ou "enviar agora".
+  - Período de vigência (data de início e, opcionalmente, de fim) e status ativa/pausada.
+- Modelos já cadastrados e ativos (editáveis, com espaço para foto):
+  - Aniversário: "Feliz aniversário, {PRIMEIRO_NOME}! Toda a equipe da LUH Imóveis deseja um ano de muitas conquistas e vendas!"
+  - Natal (24/12) e Ano Novo (31/12) para toda a equipe.
+- Botão "Pré-visualizar" e "Enviar teste para mim".
+- Opção de enviar também por WhatsApp: gera a lista de envio com a mensagem e a foto prontas para cada destinatário (o gerente clica para abrir cada conversa), sem envio automático.
+- Histórico de envios: mensagem, destinatários, data/hora, entregue e lida por cada corretor.
+- Corretor inativo ou sem data de nascimento não recebe; o cadastro sem data de nascimento aparece com aviso na lista de aniversariantes.
+
+10. ROTINA DE MENSAGENS PARA OS CLIENTES (PROMOÇÕES, ANIVERSÁRIO E DATAS COMEMORATIVAS)
+- Criar a tela "Mensagens para Clientes", disponível para GERENTE MASTER/ADMINISTRADOR, GERENTE e também para os CORRETORES (cada corretor envia somente para os SEUS clientes; gerente e administrador podem enviar para todos).
+- Cada mensagem tem:
+  - TIPO: Promocional; Aniversário; Natal; Ano Novo; outras datas comemorativas (lista editável: Dia das Mães, Dia dos Pais etc.).
+  - CONTEÚDO: texto (com variáveis {NOME_CLIENTE}, {PRIMEIRO_NOME}, {NOME_CORRETOR}, {TELEFONE_CORRETOR}, {LOTEAMENTO}) e uma ou mais FOTOS/imagens (upload ou da galeria dos empreendimentos), com link opcional (página pública do empreendimento ou do imóvel).
+  - DESTINATÁRIOS: todos os clientes; clientes específicos; ou filtros (produto de interesse, situação no CRM, corretor responsável, cidade, leads encerrados por motivo, compradores de determinado loteamento).
+  - AGENDAMENTO: as mesmas opções da rotina dos corretores (aniversário automático pela data de nascimento do cadastro; datas marcadas no calendário; dia do mês; dia da semana; única/enviar agora), com horário e vigência.
+- Modelos já cadastrados e ativos (editáveis), com espaço para foto:
+  - Aniversário: "Feliz aniversário, {PRIMEIRO_NOME}! A LUH Imóveis e {NOME_CORRETOR} desejam um ano cheio de realizações."
+  - Natal: "{PRIMEIRO_NOME}, a LUH Imóveis deseja a você e sua família um Feliz Natal!" (envio em 24/12).
+  - Ano Novo: "{PRIMEIRO_NOME}, que o novo ano traga muitas conquistas! Feliz Ano Novo da LUH Imóveis." (envio em 31/12).
+- CANAIS:
+  - E-mail: envio automático, com o texto e as fotos no corpo do e-mail.
+  - WhatsApp: o sistema monta a lista de envio do dia com a mensagem pronta e a foto para cada cliente; o corretor/gerente clica para abrir cada conversa e enviar (sem envio automático). Deixar a estrutura preparada para, no futuro, conectar a API oficial do WhatsApp Business e enviar automaticamente.
+  - Aviso no app ao corretor responsável: "Hoje é aniversário do seu cliente {NOME_CLIENTE}" com o botão para enviar a mensagem.
+- CONSENTIMENTO (LGPD): no cadastro do cliente, incluir o campo "Aceita receber mensagens promocionais" (sim/não). Mensagens PROMOCIONAIS só vão para quem aceitou; aniversário e datas comemorativas seguem a mesma marcação. Toda mensagem tem a opção "não quero mais receber" (no e-mail, link de descadastro; no WhatsApp, texto final), que desmarca o consentimento automaticamente.
+- Histórico de envios por mensagem e por cliente (data, canal, enviado por, entregue/aberto quando o canal permitir).
+
+11. TELAS DE EXTRAÇÃO (EXPORTAÇÃO) – CLIENTES E LEADS
+- Criar duas telas de extração: "Extração de Clientes" (cadastro único, ativos como Cliente e/ou Proprietário) e "Extração de Leads" (base de leads, inclusive encerrados).
+- FILTROS:
+  - Clientes: papel (Cliente, Proprietário, Ambos), produto de interesse, corretor responsável, cidade/bairro, estado civil, faixa de data de cadastro, mês de aniversário, situação de documentos (completo/pendente), comprou ou não (com produto e data), aceita mensagens promocionais.
+  - Leads: status (Novo, Atribuído, Em atendimento, Agendado, Convertido, Perdido/Encerrado), motivo de encerramento, produto e tipo de imóvel de interesse, origem, corretor, SDR, roleta, situação no CRM, período de entrada, timer vencido ou não.
+- COLUNAS: o usuário escolhe quais campos extrair (marcar/desmarcar) e a ordem; salvar modelos de extração para reutilizar.
+- Pré-visualização na tela com total de registros antes de exportar.
+- FORMATOS: Excel (.xlsx), CSV e PDF.
+- PERMISSÕES:
+  - GERENTE MASTER/ADMINISTRADOR: extrai toda a base.
+  - GERENTE e SUPERVISOR: somente a base da sua equipe.
+  - SDR: somente a base de leads (sem dados de clientes compradores).
+  - CORRETOR: somente os próprios clientes e leads (parâmetro em Configurações: permitir ou não que corretores extraiam).
+- PROTEÇÃO DE DADOS (LGPD):
+  - Opção de mascarar CPF e documentos na extração (ex.: ***.456.789-**), ligada por padrão para quem não for GERENTE MASTER.
+  - Registrar no histórico cada extração: quem extraiu, quando, filtros usados, quantidade de registros e formato.
+  - Avisar o GERENTE MASTER (painel e push) quando houver extração acima de X registros (parametrizável, padrão 500).
+
+12. TELA DE NOVO ORÇAMENTO DO UNIQUE – LIMPEZA E CORREÇÃO DO PLANO 180x
+- Na seção "Entrada — composição e parcelas", retirar as duas últimas linhas: "Entrada da loteadora" e "Entrada da imobiliária".
+- Retirar a informação de capitalização que aparece abaixo dos planos.
+- Retirar da tela os blocos "Composição dos pagamentos", "Intermediação", "Total geral" e "Memória de cálculo".
+- CORREÇÃO – PLANO 180x COM O PLANO FÁCIL: ao ligar o Plano Fácil, o plano 180x não aparece. Corrigir para que TODOS os planos continuem aparecendo com o Plano Fácil ligado, inclusive o 180x.
+  - Com o Plano Fácil ligado, o prazo do plano passa a ser o PRAZO TOTAL: as parcelas do Plano Fácil (parâmetro, atual 24) mais as parcelas do financiamento, até completar o prazo do plano. Ex.: 180x + Plano Fácil = 24 × R$ 1.299,00 + 156 parcelas do financiamento; 120x + Plano Fácil = 24 + 96; 60x + Plano Fácil = 24 + 36.
+  - Planos com prazo menor ou igual à quantidade de parcelas do Plano Fácil (ex.: 24x) não aparecem com o Plano Fácil ligado.
+  - O prazo total nunca ultrapassa o Prazo Máximo das Configurações (180).
+Notas do item 12: só Unique; "retirar da tela" = tela de Novo Orçamento (web e app); PDF/impressão/proposta não mudam salvo o novo prazo total. Este item SUBSTITUI a regra anterior em que o prazo do plano era o nº de parcelas do financiamento após o Plano Fácil. Taxa continua 0,65% em todos os prazos com Plano Fácil (parâmetro). Conferência esperada: 180x + Plano Fácil no lote 01/14 (Ato 3%, sem À VISTA) = 24 × R$ 1.299,00 + 156 × R$ 1.824,41 (tabela impressa).
+
+## ETAPA 2 (aguardando — não construir ainda): Integrações, Asaas, Boletos, Webhook, Comissões, Contas a Pagar, Parâmetros, Área do corretor
+Itens 1, 2, 3, 4, 5, 6 e 8 do pedido do usuário (texto completo a ser copiado quando a etapa começar).
+- Decisões para a ETAPA 2: a LUH já tem conta ativa no Asaas; começar pelo ambiente Sandbox (testes).
+
+## CORREÇÃO do usuário ao item 12 da ETAPA 1 (substitui a regra de "prazo total")
+Pedido do usuário (verbatim):
+1. CORREÇÃO – PRAZO DOS PLANOS COM O PLANO FÁCIL LIGADO
+- A regra implementada (prazo do plano = prazo TOTAL, ex.: 180x = 24 + 156) está ERRADA e deve ser substituída.
+- REGRA CORRETA: com o Plano Fácil ligado, o prazo do plano é o número de parcelas do FINANCIAMENTO, que vêm DEPOIS das parcelas do Plano Fácil:
+  - 36x + Plano Fácil = 24 × R$ 1.299,00 + 36 parcelas do financiamento
+  - 48x + Plano Fácil = 24 × R$ 1.299,00 + 48 parcelas
+  - 156x + Plano Fácil = 24 × R$ 1.299,00 + 156 parcelas
+  (quantidade e valor do Plano Fácil vêm dos parâmetros das Configurações)
+- PRAZO MÁXIMO: o prazo total (parcelas do Plano Fácil + parcelas do financiamento) não pode passar do prazo máximo das Configurações (180). Com o Plano Fácil ligado:
+  - aparecem somente os planos em que {qtd do Plano Fácil} + {prazo do plano} ≤ 180 (hoje, até 156x);
+  - o plano 180x NÃO aparece (24 + 180 ultrapassa o máximo) – este comportamento está correto e deve ser mantido;
+  - no campo "Prazo Máximo 180", com o Plano Fácil ligado, aceitar no máximo 180 − {qtd do Plano Fácil} (hoje, 156), com aviso.
+- Exibição: título do plano só com o prazo ("36x", "156x") e a linha "+ Plano Fácil" abaixo (regra já implementada); no detalhe, "{qtd} × {valor do Plano Fácil} + {prazo} × {parcela}".
+- Capitalização do saldo durante as parcelas da entrada parcelada + as parcelas do Plano Fácil, à taxa do Plano Fácil (regra já implementada); depois, Price no prazo do plano.
+Testes (lote R$ 199.990,00; sem desconto; Ato Urba 3% à vista; sem entrada parcelada; Plano Fácil ligado):
+- 36x → 24 × R$ 1.299,00 + 36 × R$ 5.577,83
+- 156x → 24 × R$ 1.299,00 + 156 × R$ 1.824,41
+- 180x → NÃO aparece.
+- Informar 170 no campo "Prazo Máximo 180" com o Plano Fácil ligado → aviso de prazo acima do máximo (156).
+- Desligar o Plano Fácil → todos os planos voltam a aparecer, inclusive o 180x, calculados sem Plano Fácil.
+FINALIZAÇÃO
+- Inclua a correção nos perfis de acesso (todos os perfis com acesso ao orçamento e à proposta) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+Nota: o resto do item 12 (retirar linhas/blocos da tela) continua valendo. Se o 36x não der R$ 5.577,83 com a regra atual de 0,65% (na rodada de títulos a tela mostrou 36 × R$ 5.369,79), NÃO forçar: reportar o valor calculado e a conta.
+- ETAPA 2: chave do Asaas Sandbox já cadastrada como variável ASAAS_API_KEY (backend). Usar ambiente Sandbox (https://sandbox.asaas.com/api/v3). A tela de Integrações deve ler essa chave (mostrar mascarada/status); não pedir a chave em chat.
+
+## Próxima rodada (depois da ETAPA 1): botões de foto, PDF e imagem só com ícone
+Pedido do usuário (verbatim): "aonde tiver icone de foto, pdf e imagem, coloque so os icones sem descrição, centralizados e justificados"
+- Regra permanente: web e app mobile.
+- ETAPA 2 – pagamento de comissões (resposta do usuário, verbatim): "dia fixo e na sexta mas esse dia deve ser parametrizavel, e pagamento somente de apos 7 dias na proxima sexta"
+  - Padrão: dia de pagamento = sexta-feira (parametrizável). Prazo de carência padrão = 7 dias (parametrizável): uma comissão liberada (cliente pagou) só entra no lote da primeira sexta que cair depois de completados 7 dias da liberação.
+  - Confirmado pelo usuário (opção a): conta-se a carência a partir do pagamento do cliente e paga-se na sexta (dia configurado) SEGUINTE ao fim da carência. "o prazo para pagar que hoje é 7 dias deve ser parametrizavel tanbém" → carência em dias editável nas Configurações (padrão 7), assim como o dia da semana (padrão sexta).
+  - Forma de pagamento (usuário, verbatim): "A e B, pode ser parametrizavel, para escolher o melhor momento para cada" → as duas formas disponíveis: manual com comprovante e Pix via Asaas (após aprovação do GERENTE MASTER); escolha parametrizável (padrão nas Configurações, podendo escolher no momento de pagar cada lote/corretor).
+  - Desconto da nota (usuário, verbatim): "deve ser no pagamento o desconto do percentual da nota, percentual esse que deve ser parametrizavel também" → no pagamento da comissão, descontar o percentual da nota fiscal (padrão nas Configurações, editável); mostrar valor bruto, desconto da nota e valor líquido no lote, no extrato e no comprovante.
+  - Percentual da nota: o MESMO para todos os corretores (um único parâmetro nas Configurações).
+  - Momento da venda (usuário, verbatim): "no momento da emissão da proposta que é considerada a venda, já gerar os boletos da parte da imobiliaria conforme constante no contrato de intermediação, este contrato será emitido em todas as negociações para todos os produtos"
+    → A venda = EMISSÃO da proposta (não esperar aprovação). Na emissão, gerar no Asaas os boletos da parte da imobiliária com os valores e vencimentos do contrato de intermediação LUH (que acompanha todas as propostas de todos os produtos). As fatias de comissão são geradas no mesmo momento, vinculadas a cada boleto.
+
+## ETAPA 2 – TEXTO COMPLETO (construir somente depois da ETAPA 1 e da rodada dos ícones)
+Ordem de precedência: o pedido B (mais recente, abaixo) SUBSTITUI o pedido A onde houver conflito. Em especial: boletos NÃO são gerados automaticamente na venda; a venda = APROVAÇÃO/EMISSÃO da proposta pelo gerente; o corretor NÃO solicita boleto (a função "Solicitar boleto" do item 8 do pedido A sai). Valem também as decisões já anotadas acima (Sandbox; ASAAS_API_KEY; sexta + carência 7 dias parametrizáveis, paga na sexta seguinte ao fim da carência; pagamento manual e Pix Asaas, escolha parametrizável; % da nota único e parametrizável descontado no pagamento).
+
+### Pedido A (verbatim, itens 1–6 e 8 do pedido original)
+1. ÁREA DE INTEGRAÇÕES (ACESSO SOMENTE DO GERENTE MASTER/ADMINISTRADOR)
+- Criar no menu Configurações a área "Integrações", visível e acessível SOMENTE ao GERENTE MASTER (ADMINISTRADOR). Nenhum outro perfil vê ou acessa.
+- PUSH: tela para configurar a integração das notificações push (chaves do serviço de push/Web Push, ativar/desativar, status da conexão) e botão "Enviar push de teste" para o próprio usuário.
+- ASAAS: tela para configurar a conexão com o Asaas:
+  - Ambiente: Sandbox (testes) ou Produção.
+  - Chave de API do Asaas (armazenada criptografada; exibida mascarada após salvar).
+  - URL do webhook gerada pelo sistema (para cadastrar no painel do Asaas) e token de autenticação do webhook.
+  - Botão "Testar conexão" e status (conectado/erro), com data e hora do último retorno recebido.
+- Log das integrações: chamadas ao Asaas e retornos do webhook (data, evento, cobrança, resultado), visível só nesta área.
+2. BOLETOS DA ENTRADA DOS CLIENTES VIA ASAAS
+- Ao concluir uma venda (proposta aprovada/emitida), o sistema gera no Asaas os boletos das parcelas da entrada que são pagas à IMOBILIÁRIA, conforme o plano da venda (valores e vencimentos já calculados):
+  - Botânico: parcelas da intermediação.
+  - Unique: comissão da imobiliária.
+  - Reserva do Vale: parte da LUH IMÓVEIS na intermediação (a parte da IDEAL não é gerada pelo sistema, salvo configuração).
+  - Vale do Sol e demais produtos: conforme a divisão da entrada da imobiliária nas Configurações.
+- Em Configurações de cada produto, parâmetro "Gerar boletos no Asaas para": somente a parte da imobiliária (padrão) ou outras partes definidas pelo administrador.
+- O cliente é criado/atualizado no Asaas com nome, CPF/CNPJ, e-mail, telefone e endereço do cadastro (sem duplicar se já existir).
+- Boleto com opção de Pix no mesmo documento (boleto híbrido), multa e juros por atraso parametrizáveis em Configurações.
+- Cada boleto fica vinculado à venda, à parcela, ao cliente e aos corretores da venda; aparece na ficha do cliente e da venda com status (Pendente, Pago, Vencido, Cancelado) e link do boleto.
+- Envio ao cliente: por e-mail (pelo Asaas) e botão de WhatsApp com mensagem pronta e link do boleto.
+- Cancelamento de venda/distrato cancela no Asaas os boletos ainda não pagos.
+3. RETORNO DO ASAAS (WEBHOOK) – BAIXA DAS PARCELAS E LIBERAÇÃO DA COMISSÃO
+- O sistema recebe os eventos do Asaas pelo webhook (com validação do token) e, para cada evento:
+  - Pagamento recebido/confirmado → BAIXA automática da parcela (data e valor pagos), status "Pago", e LIBERA a comissão vinculada àquele boleto (item 4).
+  - Pagamento vencido → marca a parcela como "Vencida" e avisa o corretor e o gerente (painel e push).
+  - Estorno/chargeback/cancelamento → reverte a baixa e a comissão liberada (se a comissão ainda não foi paga, volta para "Prevista"; se já foi paga, gera um débito para desconto em comissão futura, com aviso ao gerente).
+- Tratar eventos repetidos sem duplicar baixas (cada evento é processado uma única vez).
+- O corretor e o gerente recebem notificação no painel e por push quando o cliente pagar ("{CLIENTE} pagou a parcela {N} – comissão liberada").
+- Botão "Sincronizar com o Asaas" na área de integrações para buscar pagamentos que não chegaram pelo webhook.
+4. COMISSÃO DOS CORRETORES GERADA PELAS VENDAS
+- Ao concluir a venda, o sistema gera automaticamente os lançamentos de comissão de cada participante (corretor vendedor, corretor captador, supervisor e gerente, conforme os níveis ativos da estrutura da equipe), usando os percentuais/valores de comissão já parametrizados por produto.
+- A comissão de cada participante é dividida na MESMA proporção das parcelas pagas pelo cliente à imobiliária: cada boleto gera a sua fatia de comissão, vinculada a ele.
+- Uma fatia de comissão só é LIBERADA quando o boleto vinculado for pago pelo cliente (retorno do Asaas).
+5. CONTAS A PAGAR – COMISSIONAMENTO DOS CORRETORES
+- Criar a tela "Contas a Pagar – Comissões" (GERENTE MASTER/ADMINISTRADOR e financeiro), com os lançamentos por corretor e status:
+  - Prevista: aguardando o pagamento do boleto pelo cliente.
+  - Liberada: cliente pagou; entra no próximo dia de pagamento.
+  - Agendada: incluída no lote do próximo dia de pagamento.
+  - Paga: com data, forma de pagamento e comprovante anexado.
+  - Cancelada/Estornada: com motivo.
+- Filtros por corretor, venda, produto, status e período; totais por status; exportação para Excel/PDF.
+- Lote de pagamento do dia: lista dos valores liberados por corretor, com a chave Pix de cada um, para conferência e aprovação do gerente.
+- Pagamento: marcar como pago manualmente (anexando o comprovante) ou, opcionalmente, pagar via transferência Pix pelo Asaas para a chave Pix do corretor, somente após aprovação do GERENTE MASTER (parâmetro: pagamento manual ou via Asaas).
+- Após o pagamento, o corretor recebe notificação (painel e push) com o valor e o comprovante.
+6. PARÂMETROS DE PAGAMENTO DE COMISSÕES (CONFIGURAÇÕES)
+- Dia(s) da semana para pagamento das comissões (ex.: toda sexta-feira).
+- Data de corte: comissões liberadas até X dias/horas antes do dia de pagamento entram no lote; as demais vão para o lote seguinte.
+- Valor mínimo para pagamento (abaixo disso, acumula para o próximo lote).
+- Exigir aprovação do gerente para o lote (sim/não).
+- Forma de pagamento padrão: manual ou Pix via Asaas.
+- Retenções/descontos, se houver (ex.: impostos, débitos de estorno), parametrizáveis.
+8. ÁREA DO CORRETOR – (substituído pelo pedido B: sem "Solicitar boleto"; mantém o EXTRATO DE COMISSÕES: previstas, liberadas, agendadas e pagas, com a venda e o boleto de origem, e a data prevista de pagamento; o corretor vê apenas os seus clientes, boletos e comissões.)
+
+### Pedido B (verbatim, mais recente — prevalece)
+Faça os seguintes ajustes no sistema Central de Vendas, válidos para TODOS os produtos:
+1. FLUXO DA PROPOSTA: CORRETOR MONTA E ENVIA PARA APROVAÇÃO → APROVAÇÃO = VENDA
+- O CORRETOR vai somente até a MONTAGEM DA PROPOSTA e o ENVIO PARA APROVAÇÃO:
+  - Monta a proposta (cliente, lote, condições, parcelas da entrada editáveis – item 3, documentos) e clica em "Enviar para aprovação".
+  - A proposta fica com status "Aguardando aprovação" e o lote em "Reservado – proposta em aprovação" (sem prazo, enquanto aguarda).
+  - O corretor pode acompanhar o status, mas NÃO emite a proposta, NÃO gera parcelas, NÃO solicita nem gera boletos.
+  - Enquanto estiver "Aguardando aprovação", o corretor pode cancelar o envio para corrigir; depois de aprovada, só o gerente altera.
+- O GERENTE (ou GERENTE MASTER) recebe notificação no painel e por push, confere a proposta e:
+  - APROVA → a proposta é EMITIDA (PDF/contratos gerados e enviados ao cliente pela rotina já existente) e a operação passa a ser VENDA (status "Venda – proposta emitida"); o lote vai para "Reservado – contrato emitido";
+  - DEVOLVE para ajuste (com motivo) → volta ao corretor como "Em ajuste";
+  - RECUSA (com motivo) → a proposta é cancelada e o lote volta a Disponível.
+  - O corretor é notificado (painel e push) em cada decisão.
+- Na APROVAÇÃO (emissão = venda), o sistema:
+  - gera e grava TODAS as parcelas da venda (entrada da imobiliária, entrada da loteadora, plano de pagamento), com valores e vencimentos;
+  - gera as comissões de cada participante como "Prevista" (itens 4 e 5);
+  - NÃO gera boletos no Asaas neste momento. As parcelas da imobiliária ficam com status "Aguardando geração de boleto".
+- Esta regra SUBSTITUI a anterior (boletos gerados automaticamente na conclusão da venda).
+- A venda conta nos painéis e indicadores de vendas a partir da aprovação/emissão da proposta.
+2. ROTINA DE APROVAÇÃO E GERAÇÃO DOS BOLETOS
+- Criar a tela "Boletos a Gerar" (GERENTE MASTER/ADMINISTRADOR, GERENTE e financeiro), com as vendas/parcelas aguardando boleto, filtro por produto, corretor, data da venda e vencimento.
+- Fluxo:
+  1. Solicitação: o FINANCEIRO ou o GERENTE solicita a geração dos boletos de uma venda, escolhendo todas ou algumas parcelas. O CORRETOR não solicita boletos.
+  2. Aprovação: o GERENTE (ou GERENTE MASTER) confere a venda e as parcelas e APROVA ou RECUSA (com motivo). Notificação no painel e por push a cada etapa.
+  3. Geração: após a aprovação, o sistema gera os boletos no Asaas das parcelas aprovadas (regra de integração já existente) e envia o link ao corretor e ao cliente (e-mail e botão de WhatsApp).
+- Opção em Configurações: gerar os boletos aprovados imediatamente ou X dias antes de cada vencimento (padrão: imediatamente).
+- Parcelas editadas depois da aprovação voltam para "Aguardando aprovação".
+- Histórico de cada parcela: quem solicitou, quem aprovou, quando o boleto foi gerado.
+- A função "Solicitar boleto" da área do corretor é RETIRADA; o corretor passa a ACOMPANHAR os boletos das suas vendas pela tela "Minhas Vendas" (item 6) e o seu extrato de comissões.
+3. PARCELAS DA ENTRADA DA IMOBILIÁRIA – EDITÁVEIS COM RECÁLCULO AUTOMÁTICO
+- Ao informar a quantidade de parcelas da parte da imobiliária (ex.: 5x), o sistema divide igualmente, mas TODAS as parcelas são EDITÁVEIS (valor e data).
+- Ao editar o valor de uma parcela, o sistema RECALCULA AUTOMATICAMENTE as parcelas SEGUINTES ainda não editadas, dividindo igualmente o saldo restante:
+  - Ex.: parte da imobiliária R$ 4.500,00 em 5x → ao digitar R$ 500,00 na 1ª, as outras 4 ficam com R$ 1.000,00 cada.
+  - Parcelas já editadas manualmente pelo usuário não são alteradas pelo recálculo (ficam destacadas); botão "Redistribuir igualmente" para desfazer as edições.
+- CRÍTICA obrigatória: a SOMA de todas as parcelas deve ser exatamente igual ao valor da PARTE DA IMOBILIÁRIA. Enquanto não bater, mostrar a diferença (a mais ou a menos) em vermelho e bloquear salvar o orçamento e enviar a proposta para aprovação.
+- Não permitir parcela com valor zero ou negativo; datas em ordem crescente, seguindo os dias de vencimento do produto (primeiro vencimento livre).
+- Quando as parcelas forem iguais, exibir "{qtd} × {valor}"; quando forem diferentes, listar cada parcela com seu valor e data.
+- Aplicar no orçamento, na proposta, nos contratos, no PDF e na impressão.
+4. REGRAS DE COMISSÃO POR PRODUTO (CORRETOR, SUPERVISOR, GERENTE E DIRETOR)
+- No cadastro de cada produto (loteamento/subdivisão/empreendimento e imóveis de terceiros), criar a seção "Regras de comissão", onde o GERENTE MASTER define a comissão de cada participante:
+  - Corretor vendedor
+  - Corretor captador (quando houver)
+  - Supervisor
+  - Gerente
+  - Diretor
+  - Imobiliária (o que resta)
+- Para cada participante: tipo (percentual ou valor fixo) e base de cálculo (valor da venda, valor com desconto, valor da parte da imobiliária/intermediação ou valor efetivamente recebido).
+- Validar que a soma das comissões dos participantes não ultrapasse a parte da imobiliária.
+- Incluir o nível DIRETOR na estrutura hierárquica parametrizável (usa/não usa), acima do gerente, com cadastro, perfil de acesso e chave Pix, como os demais.
+- Níveis não usados na estrutura ou não preenchidos na regra do produto não recebem comissão (a parte volta para a imobiliária).
+- Já cadastrar a regra do BOTÂNICO: corretor 2,5%, gerente 0,5% e imobiliária 1,5% sobre o valor apurado (total da intermediação 4,5%); supervisor e diretor zerados até o GERENTE MASTER definir.
+- Demais produtos: criar a seção em branco, para preencher.
+- As comissões geradas na aprovação da proposta (item 1) e liberadas a cada boleto pago seguem a regra do produto da venda; venda já emitida mantém a regra da época.
+5. CONTAS A PAGAR PARA TODOS OS PARTICIPANTES E PAGAMENTO EM LOTE
+- Ao dividir as comissões da venda (item 4), gerar um lançamento em CONTAS A PAGAR para CADA participante que tiver comissão: corretor vendedor, corretor captador, supervisor, gerente e diretor (não só para o corretor).
+- Cada lançamento segue o mesmo ciclo já existente: Prevista (aguardando o cliente pagar o boleto) → Liberada (boleto pago) → Agendada (no lote) → Paga; ou Cancelada/Estornada.
+- Uma fatia de comissão de cada participante fica vinculada a cada boleto da imobiliária e só é liberada quando o cliente pagar aquele boleto.
+- A tela "Contas a Pagar – Comissões" passa a mostrar todos os participantes, com filtro por função (Corretor, Captador, Supervisor, Gerente, Diretor), pessoa, venda, produto, status e período, e totais por função e por pessoa.
+- ROTINA DE PAGAMENTO EM LOTE:
+  - No dia de pagamento configurado (ou a qualquer momento, pelo GERENTE MASTER), o sistema monta o LOTE com todas as comissões LIBERADAS até a data de corte, de todos os participantes, agrupadas por pessoa (um valor total por pessoa, com o detalhe das vendas e boletos de origem).
+  - O usuário pode marcar/desmarcar pessoas ou lançamentos antes de fechar o lote.
+  - Aplicar no lote o valor mínimo, as retenções/descontos e os débitos de estorno parametrizados.
+  - Aprovação do lote pelo GERENTE MASTER (conforme o parâmetro de aprovação já existente).
+  - Pagamento do lote:
+    - Manual: exportar o lote (Excel/PDF) com nome, função, chave Pix e valor de cada pessoa; depois anexar os comprovantes (por pessoa ou um único comprovante do lote) e marcar como pago.
+    - Via Asaas (opcional): enviar as transferências Pix para as chaves de cada pessoa, somente após a aprovação; o retorno do Asaas marca cada pagamento como Pago ou com erro (pagamentos com erro voltam para Liberada).
+  - Ao pagar, cada pessoa recebe notificação (painel e push) com o valor e o comprovante, e o extrato de comissões dela é atualizado.
+  - Histórico dos lotes: número, data, quem aprovou, quem pagou, total, quantidade de pessoas e status de cada pagamento.
+- Pessoa sem chave Pix cadastrada fica de fora do pagamento via Asaas, com aviso no lote para completar o cadastro.
+- Supervisor, gerente e diretor também passam a ter a área "Meus Boletos e Comissões" com o seu extrato de comissões.
+- VERIFICAÇÃO SEMANAL DE COMISSÕES PENDENTES (antes de cada pagamento):
+  - Toda semana, no dia de pagamento (e sempre que um lote for montado), o sistema executa automaticamente a verificação "Comissões em atraso", ANTES de fechar o lote:
+    1. Comissões LIBERADAS de semanas anteriores que ainda não foram pagas (não entraram em lote, foram desmarcadas ou ficaram de fora).
+    2. Pagamentos de lotes anteriores com ERRO ou não confirmados.
+    3. Pessoas com comissão liberada e sem chave Pix (que não puderam ser pagas).
+    4. Boletos PAGOS no Asaas cuja comissão ainda está como "Prevista" (retorno do webhook não processado): o sistema sincroniza com o Asaas e libera essas comissões.
+    5. Comissões abaixo do valor mínimo acumuladas há mais de X semanas (parametrizável).
+  - Todas as pendências encontradas entram AUTOMATICAMENTE no lote da semana (marcadas com a etiqueta "Atrasada" e a data original de liberação), exceto as que dependem de ação (ex.: falta de chave Pix), que aparecem em destaque para resolver.
+  - Exibir no topo do lote o quadro "Pendências de semanas anteriores", com quantidade, valor total e lista por pessoa; o lote só pode ser fechado depois que o usuário confirmar que revisou as pendências.
+  - Enviar ao GERENTE MASTER (painel e push) o resumo da verificação: "X comissões em atraso, total R$ Y, de Z pessoas".
+  - Relatório "Comissões em atraso" disponível a qualquer momento em Contas a Pagar, com filtro por pessoa, função e tempo de atraso.
+6. PERFIL DO CORRETOR – MINHAS VENDAS
+- Na área do corretor, criar a tela "Minhas Vendas", com TODAS as vendas dele (propostas aprovadas/emitidas), AGRUPADAS POR PRODUTO (Botânico, Unique, Reserva do Vale, Vale do Sol, imóveis etc.), com totais por produto (quantidade e valor vendido) e filtros por período e status.
+- Cada venda aparece em card/linha com: cliente, produto, quadra/lote, data da venda, valor, status da venda e situação das parcelas da imobiliária (em dia, vencida, paga).
+- Ao clicar, abre o DETALHE DA VENDA (somente leitura para o corretor): dados do cliente e do lote, plano de pagamento, parcelas, documentos e histórico.
+- Ao lado do nome do cliente, ÍCONE DO WHATSAPP que abre a conversa com o cliente (número do cadastro), e ícone de ligação.
+- PARCELAS DA PARTE DA IMOBILIÁRIA (somente estas; as parcelas da loteadora aparecem apenas para consulta, sem ações):
+  - Para cada parcela com boleto JÁ GERADO e aprovado (rotina do item 2), o corretor pode:
+    - Abrir/baixar o BOLETO (PDF) e a 2ª via;
+    - Gerar o QR CODE PIX da cobrança;
+    - Copiar o código PIX COPIA E COLA;
+    - Copiar a linha digitável do boleto;
+    - Enviar ao cliente pelo WhatsApp com mensagem pronta (link do boleto + Pix copia e cola) ou por e-mail.
+  - Usar os dados da própria cobrança no Asaas (boleto, QR Code e copia e cola), sem criar nova cobrança.
+  - Parcela ainda sem boleto: aparece como "Aguardando geração de boleto", sem ações (o corretor não solicita nem gera boletos).
+  - Parcela paga: aparece como "Paga", com a data do pagamento, sem ações de cobrança.
+- O corretor vê somente as SUAS vendas e os SEUS clientes.
+- Registrar no histórico da parcela cada envio feito pelo corretor (data, canal).
+Testes (integração com o Asaas no ambiente SANDBOX):
+- Corretor monta a proposta e envia para aprovação → status "Aguardando aprovação"; o corretor não vê opção de emitir nem de solicitar boleto.
+- Gerente devolve para ajuste → volta ao corretor como "Em ajuste", com o motivo; gerente recusa → lote volta a Disponível.
+- Gerente aprova → proposta emitida, a venda aparece no painel, as parcelas são geradas com status "Aguardando geração de boleto" e nenhum boleto é criado no Asaas.
+- Financeiro solicita os boletos da venda → gerente aprova → boletos gerados no Asaas (sandbox) e link enviado.
+- Parte da imobiliária R$ 4.500,00 em 5x: digitar R$ 500,00 na 1ª → as demais ficam 4 × R$ 1.000,00; alterar a 2ª para R$ 1.500,00 → as 3 seguintes ficam R$ 833,33, R$ 833,33 e R$ 833,34.
+- Digitar valores que somem R$ 4.400,00 → aparece a diferença de R$ 100,00 e não deixa salvar nem enviar para aprovação.
+- Venda do Botânico aprovada → contas a pagar geradas para o corretor (2,5%) e para o gerente (0,5%), ambas "Previstas".
+- Cliente paga um boleto no sandbox → as fatias de comissão do corretor e do gerente vinculadas a ele passam para "Liberada".
+- No dia de pagamento, o lote reúne as comissões liberadas de corretores, gerentes e demais participantes, agrupadas por pessoa; aprovar e marcar como pago → cada um recebe a notificação e o extrato é atualizado.
+- Deixar uma comissão liberada fora do lote de uma semana → no lote da semana seguinte ela aparece automaticamente com a etiqueta "Atrasada" e no quadro de pendências, e o gerente master recebe o resumo.
+- Simular um boleto pago sem retorno do webhook → a verificação semanal sincroniza com o Asaas, libera a comissão e a inclui no lote.
+- Corretor abre "Minhas Vendas" → vê só as suas vendas, agrupadas por produto, com totais.
+- Clicar no ícone do WhatsApp ao lado do cliente → abre a conversa com o número do cliente.
+- Em uma parcela da imobiliária com boleto gerado (sandbox) → baixar o boleto, gerar o QR Code Pix, copiar o Pix copia e cola e enviar pelo WhatsApp.
+- Parcela da loteadora → aparece só para consulta, sem botões de boleto ou Pix.
+- Parcela sem boleto gerado → aparece como "Aguardando geração de boleto", sem ações.
+FINALIZAÇÃO
+- Inclua todas as telas e funções novas nos perfis de acesso (GERENTE MASTER/ADMINISTRADOR: regras de comissão por produto, nível Diretor, aprovação de propostas, aprovação e geração de boletos, contas a pagar de todos os participantes, montagem, aprovação e pagamento dos lotes e relatório de comissões em atraso; GERENTE: aprova, devolve ou recusa propostas da sua equipe, aprova boletos e vê as comissões da equipe; DIRETOR: vê vendas e comissões de toda a estrutura abaixo dele e o próprio extrato; SUPERVISOR: vê o próprio extrato; financeiro: solicita e acompanha boletos e prepara os lotes; CORRETOR: monta a proposta, edita as parcelas da entrada, envia para aprovação, acompanha o status, acessa "Minhas Vendas" com WhatsApp do cliente e boleto, QR Code Pix e copia e cola dos boletos já gerados da parte da imobiliária, e vê o próprio extrato) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (propostas, vendas, parcelas, boletos no sandbox do Asaas, comissões, contas a pagar, lotes e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+- ETAPA 2 – perfil financeiro (usuário, verbatim): "criar perfil gerente administrativo financeiro"
+  → Criar o perfil novo "GERENTE ADMINISTRATIVO FINANCEIRO", que faz o papel de "financeiro" em todo o pedido B (solicita e acompanha boletos, prepara os lotes, vê Contas a Pagar), com cadastro, perfil de acesso e chave Pix como os demais.
+- ETAPA 2 – SUBSTITUI o item anterior do perfil financeiro (usuário, verbatim): "em vez de criar esse perfil, vamos criar o perfil gerente administrativo esse é superior a todos os demais como se fosse um master, pode tudo"
+  → NÃO criar "Gerente Administrativo Financeiro". Criar o perfil "GERENTE ADMINISTRATIVO": acima de todos os demais perfis, com os mesmos poderes do GERENTE MASTER/ADMINISTRADOR (pode tudo), incluindo o papel de "financeiro" do pedido B e todas as aprovações (propostas, boletos, lotes, pagamentos). Cadastro, perfil de acesso e chave Pix como os demais. O ADMINISTRADOR principal continua existindo.
+  - Quem terá o perfil GERENTE ADMINISTRATIVO no começo: somente o próprio usuário (dono). Não criar nenhum usuário novo com esse perfil; apenas disponibilizar o perfil para atribuição futura.
+
+## Fechamento da ETAPA 1 (web) + rodada dos ícones (web)
+Pendências reportadas da ETAPA 1 a concluir na WEB:
+- Telas do histórico de extrações (quem extraiu, quando, filtros, quantidade, formato) e das configurações de extração (limite de alerta, padrão 500; permitir ou não que corretores extraiam).
+- Datas em Mensagens e Extração com o mesmo calendário dd/mm/aaaa do resto do sistema.
+- Filtros de corretor e de empreendimento nas Mensagens para Clientes: escolher em lista, não digitar código.
+Mais a rodada "Próxima rodada (depois da ETAPA 1): botões de foto, PDF e imagem só com ícone" — nesta vez só na WEB (o app mobile é feito em paralelo por outro desenvolvedor; não editar /app/mobile).

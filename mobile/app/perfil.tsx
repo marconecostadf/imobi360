@@ -10,6 +10,7 @@ import { C, F } from "@/src/theme";
 import { Btn, Card, H, Input, KV, Screen, s } from "@/src/ui";
 import { PasswordForm } from "@/src/components/PasswordForm";
 import { BiometriaCard } from "@/src/components/Biometria";
+import { PixCard } from "@/src/components/PixCard";
 import { toast } from "@/src/toast";
 
 export default function Perfil() {
@@ -41,6 +42,7 @@ export default function Perfil() {
       </Card>
       <BiometriaCard />
       <Btn variant="outline" label="Sair" onPress={logout} testID="perfil-logout-btn" />
+      <PixCard alvo={user} proprio />
     </Screen>
   );
 }

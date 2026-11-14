@@ -24,8 +24,8 @@ logger = logging.getLogger("central")
 client = AsyncIOMotorClient(os.environ["MONGO_URL"])
 db = client[os.environ["DB_NAME"]]
 
-ROLES = ["ADMIN", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"]
-ROLE_LABEL = {"ADMIN": "Administrador", "GERENTE": "Gerente", "SUPERVISOR": "Supervisor", "CORRETOR": "Corretor", "SDR": "SDR"}
+ROLES = ["ADMIN", "GERENTE_ADM", "DIRETOR", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"]
+ROLE_LABEL = {"ADMIN": "Administrador", "GERENTE_ADM": "Gerente Administrativo", "DIRETOR": "Diretor", "GERENTE": "Gerente", "SUPERVISOR": "Supervisor", "CORRETOR": "Corretor", "SDR": "SDR"}
 
 PERMISSIONS = {
     "painel.ver": "Ver painel",
@@ -49,6 +49,9 @@ PERMISSIONS = {
     "reserva.prorrogar": "Prorrogar reservas",
     "lote.status": "Marcar vendido/cancelar reserva por contrato",
     "notificacoes.ver": "Ver feed e notificações",
+    "mensagens.equipe": "Mensagens para a Equipe (cadastrar e enviar)",
+    "mensagens.clientes": "Mensagens para Clientes (corretor: só os seus clientes)",
+    "extracao.usar": "Extração de clientes e leads (Excel, CSV, PDF)",
     "propostas.emitir": "Emitir propostas/contratos",
     "propostas.aprovar": "Aprovar/cancelar propostas (loteadora)",
     "imoveis.ver": "Ver carteira de imóveis de terceiros",
@@ -69,16 +72,32 @@ PERMISSIONS = {
     "escala.ver": "Ver a própria escala e a escala geral; trocar, ceder, avisar ausência e solicitar alterações",
     "escala.equipe": "Acompanhar a escala e as solicitações da equipe",
     "escala.gerenciar": "Cadastrar locais, montar, publicar e alterar escalas e decidir solicitações",
+    "propostas.decidir": "Aprovar (emitir = venda), devolver ou recusar propostas da equipe",
+    "boletos.solicitar": "Solicitar geração de boletos (financeiro)",
+    "boletos.aprovar": "Aprovar/recusar geração de boletos",
+    "comissao.regras": "Regras de comissão por produto",
+    "comissoes.gerenciar": "Contas a Pagar – Comissões de todos e montagem dos lotes",
+    "comissoes.equipe": "Ver vendas e comissões da equipe/estrutura",
+    "lotes.aprovar": "Aprovar e pagar lotes de comissão",
+    "integracoes.gerenciar": "Integrações (Asaas, Push) – somente Gerente Master",
+    "vendas.minhas": "Minhas Vendas e extrato de comissões",
 }
+FIN_PERMS = {"GERENTE": ["propostas.decidir", "boletos.solicitar", "boletos.aprovar", "comissoes.equipe", "vendas.minhas"],
+             "DIRETOR": ["comissoes.equipe", "vendas.minhas"], "SUPERVISOR": ["vendas.minhas"], "CORRETOR": ["vendas.minhas"]}
 
 ALL = list(PERMISSIONS.keys())
 DEFAULT_ROLE_PERMS = {
     "ADMIN": ALL,
-    "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar")],
-    "SUPERVISOR": ["escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
-    "CORRETOR": ["escala.ver", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver"],
-    "SDR": ["leads.whatsapp", "roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver"],
+    "GERENTE_ADM": ALL,
+    "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar", "comissao.regras", "comissoes.gerenciar", "lotes.aprovar", "integracoes.gerenciar")],
+    # novas permissões também entram nos perfis salvos (migrar_permissoes_msg)
+    "SUPERVISOR": ["escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
+    "CORRETOR": ["escala.ver", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
+    "SDR": ["leads.whatsapp", "roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver", "extracao.usar"],
 }
+DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["GERENTE"] if p not in ("propostas.decidir", "boletos.solicitar", "boletos.aprovar")]
+for _r, _ps in FIN_PERMS.items():
+    DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + _ps))
 
 
 def now():
@@ -200,7 +219,9 @@ async def get_current_user(request: Request):
         raise HTTPException(401, "Sessão encerrada")
     user.pop("sessions_valid_after", None)
     request.state.sid = payload.get("sid")
-    user["permissions"] = [] if user.get("pending") else await role_perms(user["role"])
+    if user["role"] == "GERENTE_ADM":
+        user["perfil"], user["role"] = "GERENTE_ADM", "ADMIN"
+    user["permissions"] = [] if user.get("pending") else (ALL if user.get("perfil") == "GERENTE_ADM" else await role_perms(user["role"]))
     return user
 
 
@@ -225,7 +246,7 @@ async def visible_owner_ids(user):
     """None = everything."""
     if user["role"] == "ADMIN":
         return None
-    if user["role"] in ("GERENTE", "SUPERVISOR"):
+    if user["role"] in ("GERENTE", "SUPERVISOR", "DIRETOR"):
         return list(await subordinate_ids(user["id"]) | {user["id"]})
     return [user["id"]]
 
@@ -254,7 +275,7 @@ async def audit(user, action, entity, entity_id, details=None):
 async def notify(event, title, message, actor_id=None, extra_users=None, link=None, admins=True, telefone=None):
     targets = set(extra_users or [])
     if admins:
-        adm = await db.users.find({"role": "ADMIN", "active": True}, {"_id": 0, "id": 1}).to_list(100)
+        adm = await db.users.find({"role": {"$in": ["ADMIN", "GERENTE_ADM"]}, "active": True}, {"_id": 0, "id": 1}).to_list(100)
         targets.update(a["id"] for a in adm)
     if actor_id:
         g = await manager_of(actor_id)

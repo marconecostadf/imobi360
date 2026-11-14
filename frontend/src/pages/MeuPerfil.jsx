@@ -5,6 +5,7 @@ import { ProdutoResumo, useProdutos } from "@/components/CadastroCorretor";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField } from "@/components/Kit";
 import { BiometriaCard } from "@/components/Biometria";
+import { PixCard } from "@/components/PixCard";
 import { Button } from "@/components/ui/button";
 import { PasswordForm } from "@/pages/FirstAccess";
 
@@ -28,6 +29,7 @@ export default function MeuPerfil() {
     <div data-testid="perfil-page">
       <PageHead title="Meu perfil" sub="Você pode alterar seu telefone e sua foto. Demais dados são mantidos pelo administrador." />
       <div className="grid gap-6 lg:grid-cols-2">
+        <PixCard alvo={user} proprio />
         <Card className="space-y-4">
           <div className="flex items-center gap-4">
             {user.photo_id ? <img src={fileUrl(user.photo_id)} alt="" className="h-20 w-20 rounded-full object-cover" /> : <div className="grid h-20 w-20 place-items-center rounded-full bg-primary text-2xl font-bold text-white">{user.name[0]}</div>}

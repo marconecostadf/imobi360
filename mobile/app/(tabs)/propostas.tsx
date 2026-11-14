@@ -7,9 +7,9 @@ import { C, F } from "@/src/theme";
 import { Btn, Empty, Loading, Screen, StatusPill, s } from "@/src/ui";
 import { useState } from "react";
 import { FiltrosLista, VAZIO, filtrar } from "@/src/components/FiltrosLista";
+import { PROP_ST, PROP_TONE } from "@/src/components/financeiro/consts";
 
-export const PROP_ST: Record<string, string> = { emitida: "Emitida", assinada: "Assinada", aprovada: "Aprovada pela loteadora", cancelada: "Cancelada" };
-export const PROP_TONE: Record<string, string> = { emitida: "reservado", assinada: "reservado", aprovada: "vendido", cancelada: "indisponivel" };
+export { PROP_ST, PROP_TONE };
 
 export default function Propostas() {
   const router = useRouter();

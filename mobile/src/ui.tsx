@@ -66,14 +66,15 @@ export const H = ({ children, style }: { children: ReactNode; style?: any }) => 
 export const P = ({ children, muted, style, testID }: { children: ReactNode; muted?: boolean; style?: any; testID?: string }) => <Text testID={testID} style={[s.p, muted && s.muted, style]}>{children}</Text>;
 export const Label = ({ children }: { children: ReactNode }) => <Text style={s.label}>{children}</Text>;
 
-type BtnP = { label: string; onPress?: () => any; variant?: "primary" | "outline" | "ghost" | "danger" | "whatsapp" | "amber"; icon?: ReactNode; disabled?: boolean; loading?: boolean; testID?: string; small?: boolean; style?: any };
-export function Btn({ label, onPress, variant = "primary", icon, disabled, loading, testID, small, style }: BtnP) {
+type BtnP = { label: string; onPress?: () => any; variant?: "primary" | "outline" | "ghost" | "danger" | "whatsapp" | "amber"; icon?: ReactNode; disabled?: boolean; loading?: boolean; testID?: string; small?: boolean; style?: any; iconOnly?: boolean };
+/** iconOnly: só o ícone, centralizado; o texto vira accessibilityLabel (botões de foto, PDF e imagem). */
+export function Btn({ label, onPress, variant = "primary", icon, disabled, loading, testID, small, style, iconOnly }: BtnP) {
   const v = BTN[variant];
   return (
-    <Pressable testID={testID} disabled={disabled || loading} onPress={onPress}
-      style={({ pressed }) => [s.btn, small && s.btnSm, { backgroundColor: v.bg, borderColor: v.border }, (disabled || loading) && s.disabled, pressed && s.pressed, style]}>
+    <Pressable testID={testID} disabled={disabled || loading} onPress={onPress} accessibilityRole="button" accessibilityLabel={label || undefined}
+      style={({ pressed }) => [s.btn, small && s.btnSm, iconOnly && s.btnIcon, { backgroundColor: v.bg, borderColor: v.border }, (disabled || loading) && s.disabled, pressed && s.pressed, style]}>
       {loading ? <ActivityIndicator color={v.fg} size="small" /> : icon}
-      <Text style={[s.btnTxt, small && s.btnTxtSm, { color: v.fg }]}>{label}</Text>
+      {!iconOnly && <Text style={[s.btnTxt, small && s.btnTxtSm, { color: v.fg }]}>{label}</Text>}
     </Pressable>
   );
 }
@@ -266,6 +267,7 @@ export const s = StyleSheet.create({
   label: { fontFamily: F.bodyBold, fontSize: 11, color: C.muted, letterSpacing: 0.8, textTransform: "uppercase", marginBottom: 6 },
   btn: { minHeight: 48, borderRadius: 999, paddingHorizontal: 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1 },
   btnSm: { minHeight: 40, paddingHorizontal: 14 },
+  btnIcon: { minWidth: 48, minHeight: 48, paddingHorizontal: 12, gap: 0 },
   btnTxt: { fontFamily: F.bodyBold, fontSize: 15, flexShrink: 1, textAlign: "center" },
   btnTxtSm: { fontSize: 13 },
   disabled: { opacity: 0.45 },

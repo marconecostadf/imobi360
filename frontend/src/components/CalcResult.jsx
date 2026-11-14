@@ -31,7 +31,7 @@ export const Composicao = ({ c, interno = true }) => (!c ? null : (
 
 const formaParcelada = (f) => (f?.length > 1 || (f?.length === 1 && !f[0].endsWith("à vista no ato")) ? f.map((x) => x.replace(" à vista no ato", " no ato")).join(" + ") : null);
 
-export const QuadroEntrada = ({ q }) => (!q ? null : (
+export const QuadroEntrada = ({ q, enxuto }) => (!q ? null : (
   <div className="mb-2" data-testid="quadro-entrada">
     {q.descontos?.map((d, i) => (
       <div key={`d${i}`} className="flex justify-between gap-2 border-b py-2 text-sm" data-testid={`quadro-desconto-${i}`}>
@@ -44,7 +44,7 @@ export const QuadroEntrada = ({ q }) => (!q ? null : (
         {it.valor != null && <span className="tabular font-semibold">{brl(it.valor)}</span>}
       </div>
     ))}
-    {[["total", "quadro-entrada-total"], ["loteadora", "quadro-entrada-loteadora"], ["imobiliaria", "quadro-entrada-imobiliaria"]].map(([k, tid]) => {
+    {[["total", "quadro-entrada-total"], ...(enxuto ? [] : [["loteadora", "quadro-entrada-loteadora"], ["imobiliaria", "quadro-entrada-imobiliaria"]])].map(([k, tid]) => {
       const ln = q[k];
       const forma = formaParcelada(ln.forma);
       return (
@@ -59,7 +59,7 @@ export const QuadroEntrada = ({ q }) => (!q ? null : (
   </div>
 ));
 
-export default function CalcResult({ r, plano, onPlano, compact }) {
+export default function CalcResult({ r, plano, onPlano, compact, enxuto }) {
   const { can } = useAuth();
   if (!r) return null;
   if (r.erros?.length) return <div className="h-fit space-y-1 self-start rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="calc-erros">{r.erros.map((e) => <p key={e} className="flex gap-2"><XCircle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>;
@@ -75,7 +75,7 @@ export default function CalcResult({ r, plano, onPlano, compact }) {
       </div>
       <Card className="p-4">
         <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Entrada — composição e parcelas</h4>
-        <QuadroEntrada q={r.entrada?.quadro} />
+        <QuadroEntrada q={r.entrada?.quadro} enxuto={enxuto} />
         {!r.entrada?.quadro && r.entrada?.partes?.map((p) => (
           <div key={p.nome} className="border-b py-2 text-sm last:border-0" data-testid={`entrada-parte-${p.nome}`}>
             <div className="flex justify-between"><b>{p.nome}</b><span className="tabular font-semibold">{brl(p.valor)}</span></div>
@@ -103,8 +103,8 @@ export default function CalcResult({ r, plano, onPlano, compact }) {
           </tbody>
         </table>
       </Card>
-      <Composicao interno={interno} c={r.composicoes?.[plano] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />
-      {!compact && (
+      {!enxuto && <Composicao interno={interno} c={r.composicoes?.[plano] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />}
+      {!compact && !enxuto && (
         <details className="rounded-lg border p-3 text-sm" open data-testid="calc-memoria">
           <summary className="cursor-pointer font-semibold">Memória de cálculo · Correção: {r.indice}</summary>
           <ul className="mt-2 list-none space-y-1 break-words font-mono text-xs" data-testid="calc-memoria-list">{r.memoria?.map((m, i) => <li key={i} className="whitespace-pre-wrap">{m}</li>)}</ul>

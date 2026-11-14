@@ -28,9 +28,9 @@ export default function OrcamentoDetalhe() {
   return (
     <Screen back title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.organizacao} ${o.quadra} Lote ${o.lote} · válido até ${fmtDate(o.validade)}`} onRefresh={load} testID="orcamento-detail">
       <View style={s.row}>
-        <Btn small style={s.flex} label="PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
-        <Btn small style={s.flex} variant="outline" label="Imprimir" icon={<Printer size={16} color={C.onSurface} />} onPress={() => pdf(false)} testID="orcamento-imprimir-btn" />
-        <Btn small style={s.flex} variant="outline" label="Compartilhar" icon={<Share2 size={16} color={C.onSurface} />} onPress={() => pdf(true)} testID="orcamento-share-btn" />
+        <Btn small iconOnly style={s.flex} label="PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
+        <Btn small iconOnly style={s.flex} variant="outline" label="Imprimir" icon={<Printer size={16} color={C.onSurface} />} onPress={() => pdf(false)} testID="orcamento-imprimir-btn" />
+        <Btn small iconOnly style={s.flex} variant="outline" label="Compartilhar PDF" icon={<Share2 size={16} color={C.onSurface} />} onPress={() => pdf(true)} testID="orcamento-share-btn" />
       </View>
       {can("orcamento.criar") && !o.solicitacao_id && <Btn variant="outline" label="Editar" onPress={() => router.push(`/orcamento/novo?de=${id}`)} testID="orc-editar" />}
       {can("propostas.emitir") && o.status === "valido" && <Btn variant="outline" label="Emitir proposta" onPress={() => router.push(`/proposta/nova?orc=${id}`)} testID="orc-emitir-proposta" />}

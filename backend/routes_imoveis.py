@@ -50,6 +50,8 @@ def _comissao(i, g):
 
 
 async def _validate(body: ImovelIn):
+    if not body.titulo.strip() or not body.tipo.strip():
+        raise HTTPException(400, "Informe o título e o tipo do imóvel")
     if body.status not in ("disponivel", "reservado", "vendido", "suspenso"):
         raise HTTPException(400, "Status inválido")
     tot = 0
@@ -69,11 +71,14 @@ async def _validate(body: ImovelIn):
     return props
 
 
+PUB_LABEL = {"pendente": "Aguardando aprovação", "ajuste": "Devolvido para ajuste", "recusado": "Recusado", "aprovado": "Aprovado"}
+
+
 async def _visible(user):
     if user["role"] == "ADMIN":
         return {}
     ids = await visible_owner_ids(user)
-    return {"$or": [{"publicacao": "aprovado"}, {"captador_id": {"$in": ids}}]}
+    return {"$or": [{"publicacao": "aprovado"}, {"captador_id": {"$in": ids}}, {"gerente_id": user["id"]}]}
 
 
 async def _get(iid, user):
@@ -88,17 +93,29 @@ def _can_edit(i, user):
 
 
 @router.get("/imoveis")
-async def listar(tipo: Optional[str] = None, status: Optional[str] = None, user=Depends(require("imoveis.ver"))):
+async def listar(tipo: Optional[str] = None, status: Optional[str] = None, publicacao: Optional[str] = None, escopo: Optional[str] = None,
+                 user=Depends(require("imoveis.ver"))):
     q = await _visible(user)
+    if escopo == "meus":
+        q = {"captador_id": user["id"]}
+    elif escopo == "aprovar":
+        if "imoveis.aprovar" not in user["permissions"]:
+            raise HTTPException(403, "Sem permissão para aprovar imóveis")
+        q = {**q, "publicacao": "pendente"}
+    elif escopo == "carteira":
+        q = {**q, "$and": [{"$or": [{"publicacao": "aprovado", "status": {"$in": ["disponivel", "reservado", "vendido"]}}, {"publicacao": {"$ne": "aprovado"}}]}]}
     if tipo:
         q["tipo"] = tipo
     if status:
         q["status"] = status
+    if publicacao:
+        q["publicacao"] = publicacao
     g = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
     items = await db.imoveis.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
     for i in items:
         i["valor_negocio"] = _valores(i)
         i["comissao_calc"] = _comissao(i, g)
+        i["publicacao_label"] = PUB_LABEL.get(i.get("publicacao"), i.get("publicacao"))
     return items
 
 
@@ -108,6 +125,7 @@ async def detalhe(iid: str, user=Depends(require("imoveis.ver"))):
     g = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
     i["comissao_calc"] = _comissao(i, g)
     i["pode_editar"] = _can_edit(i, user)
+    i["publicacao_label"] = PUB_LABEL.get(i.get("publicacao"), i.get("publicacao"))
     return i
 
 
@@ -116,9 +134,10 @@ async def criar(body: ImovelIn, user=Depends(require("imoveis.editar"))):
     props = await _validate(body)
     g = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
     d = body.model_dump()
+    ger = await manager_of(user["id"])
     d.update(id=new_id(), proprietarios=props, captador_id=user["id"], captador_name=user["name"], vendedor_id=None, fotos=[], documentos=[],
              foto_principal_id=None, publicacao="pendente" if g.get("imovel_requer_aprovacao", True) and user["role"] not in ("ADMIN", "GERENTE") else "aprovado",
-             created_at=iso())
+             gerente_id=ger["id"] if ger else None, gerente_nome=ger["name"] if ger else None, aprovacao_notificada=True, created_at=iso())
     c = d.get("comissao") or {}
     for k, dk in (("captador_pct", "comissao_captador_pct"), ("vendedor_pct", "comissao_vendedor_pct"), ("imobiliaria_pct", "comissao_imobiliaria_pct")):
         c.setdefault(k, g.get(dk, 30))
@@ -127,7 +146,8 @@ async def criar(body: ImovelIn, user=Depends(require("imoveis.editar"))):
     await db.imoveis.insert_one(dict(d))
     await audit(user, "imovel.cadastrado", "imovel", d["id"], {"titulo": d["titulo"]})
     if d["publicacao"] == "pendente":
-        await notify("aprovacao.imovel", "Imóvel aguardando aprovação", f"{user['name']} cadastrou {d['titulo']} — publicação pendente", user["id"], link=f"/imoveis/{d['id']}")
+        await notify("aprovacao.imovel", "Imóvel aguardando aprovação", f"{user['name']} cadastrou {d['titulo']} — publicação pendente" + ("" if ger else " (corretor sem gerente vinculado: enviado ao gerente master)"),
+                     user["id"], link=f"/imoveis/{d['id']}")
     else:
         await notify("imovel.cadastrado", "Imóvel cadastrado", f"{user['name']} cadastrou {d['titulo']}", user["id"], link=f"/imoveis/{d['id']}")
     return {"id": d["id"], "publicacao": d["publicacao"]}
@@ -143,8 +163,8 @@ async def atualizar(iid: str, body: ImovelIn, user=Depends(require("imoveis.edit
     for k in ("id", "captador_id", "captador_name", "fotos", "documentos", "publicacao", "created_at", "comissao_calc", "pode_editar", "foto_principal_id", "valor_negocio"):
         d.pop(k, None)
     d["proprietarios"] = props
-    if i.get("publicacao") == "recusado" and i["captador_id"] == user["id"]:
-        d["publicacao"] = "pendente"
+    if i.get("publicacao") in ("recusado", "ajuste") and i["captador_id"] == user["id"]:
+        d.update(publicacao="pendente", publicacao_motivo="", reenviado_em=iso())
         await notify("aprovacao.imovel", "Imóvel reenviado para aprovação", f"{user['name']} atualizou {i['titulo']}", user["id"], link=f"/imoveis/{iid}")
     if user["role"] not in ("ADMIN", "GERENTE"):
         d["comissao"] = {**i.get("comissao", {}), **{k: v for k, v in (d.get("comissao") or {}).items() if k in ("modo", "valor")}}
@@ -155,18 +175,35 @@ async def atualizar(iid: str, body: ImovelIn, user=Depends(require("imoveis.edit
 
 
 class DecisaoIn(BaseModel):
-    aprovar: bool
+    aprovar: Optional[bool] = None
+    decisao: Optional[str] = None
     motivo: str = ""
 
 
 @router.post("/imoveis/{iid}/publicacao")
 async def publicar(iid: str, body: DecisaoIn, user=Depends(require("imoveis.aprovar"))):
     i = await _get(iid, user)
-    st = "aprovado" if body.aprovar else "recusado"
-    await db.imoveis.update_one({"id": iid}, {"$set": {"publicacao": st, "publicacao_por": user["name"], "publicacao_motivo": body.motivo}})
+    if user["role"] != "ADMIN":
+        ids = await visible_owner_ids(user)
+        if i.get("gerente_id") != user["id"] and i.get("captador_id") not in ids:
+            raise HTTPException(403, "Imóvel de outra equipe")
+        if i.get("publicacao") != "pendente":
+            raise HTTPException(400, "O imóvel não está aguardando aprovação")
+    dec = body.decisao or ("aprovar" if body.aprovar else "recusar")
+    st = {"aprovar": "aprovado", "devolver": "ajuste", "recusar": "recusado"}.get(dec)
+    if not st:
+        raise HTTPException(400, "Decisão inválida")
+    if st != "aprovado" and not body.motivo.strip():
+        raise HTTPException(400, "Informe o motivo")
+    upd = {"publicacao": st, "publicacao_por": user["name"], "publicacao_em": iso(), "publicacao_motivo": body.motivo.strip()}
+    if st == "aprovado" and i.get("status") not in ("reservado", "vendido"):
+        upd["status"] = "disponivel"
+    await db.imoveis.update_one({"id": iid}, {"$set": upd, "$push": {"decisoes": {"decisao": st, "motivo": body.motivo.strip(), "por": user["name"], "em": iso()}}})
     await audit(user, f"imovel.publicacao_{st}", "imovel", iid, {"motivo": body.motivo})
-    await notify("aprovacao.imovel", f"Publicação {st}", f"{i['titulo']}: publicação {st} por {user['name']}", extra_users=[i["captador_id"]], link=f"/imoveis/{iid}")
-    return {"ok": True}
+    txt = {"aprovado": "aprovado e publicado na carteira", "ajuste": "devolvido para ajuste", "recusado": "recusado"}[st]
+    await notify("aprovacao.imovel", f"Imóvel {txt}", f"{i['titulo']}: {txt} por {user['name']}" + (f" — motivo: {body.motivo.strip()}" if body.motivo.strip() else ""),
+                 extra_users=[i["captador_id"]], link=f"/imoveis/{iid}", admins=False)
+    return {"ok": True, "publicacao": st}
 
 
 class TransfIn(BaseModel):

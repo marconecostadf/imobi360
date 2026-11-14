@@ -1,4 +1,5 @@
 import { LimparFiltros } from "@/components/LimparFiltros";
+import { ClienteSelect } from "@/components/ClienteSelect";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -58,7 +59,7 @@ export function ReservarDialog({ lot, open, onClose }) {
               className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${com === v ? "border-primary bg-primary text-white" : "bg-card"}`}>{l}</button>
           ))}
         </div>
-        {com && <NativeSelect label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testid="reservar-cliente-select" />}
+        {com && <ClienteSelect value={cid} onChange={setCid} clientes={clientes} novo={false} testid="reservar-cliente-select" />}
         <Field label="Observação"><Input value={obs} onChange={(e) => setObs(e.target.value)} data-testid="reservar-obs-input" /></Field>
         {renov && (
           <div className="space-y-2 rounded-lg border border-amber-400 bg-amber-50 p-3" data-testid="reservar-renovacao-box">
@@ -88,7 +89,7 @@ export function VincularClienteDialog({ reserva, open, onClose }) {
       <DialogContent data-testid="vincular-cliente-dialog">
         <DialogHeader><DialogTitle>Vincular cliente à reserva</DialogTitle></DialogHeader>
         <p className="text-sm text-muted-foreground">O prazo passa a ser o da reserva com cliente, contado a partir de agora.</p>
-        <NativeSelect label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testid="vincular-cliente-select" />
+        <ClienteSelect value={cid} onChange={setCid} clientes={clientes} novo={false} testid="vincular-cliente-select" />
         <DialogFooter><Button onClick={go} disabled={!cid} data-testid="vincular-cliente-confirm">Vincular cliente</Button></DialogFooter>
       </DialogContent>
     </Dialog>

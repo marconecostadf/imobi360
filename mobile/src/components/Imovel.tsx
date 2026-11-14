@@ -10,6 +10,7 @@ import { pickFile, pickImages } from "@/src/pick";
 import { C, F } from "@/src/theme";
 import { Banner, Btn, Card, Chip, DateInput, H, Input, P, Select, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { clienteOpts } from "@/src/components/ClienteSelect";
 
 export const ST = { disponivel: "Disponível", reservado: "Reservado", vendido: "Vendido", suspenso: "Suspenso" };
 const DOCS = ["Certidão de matrícula", "Certidão de ônus", "Contrato de exclusividade", "Boleto do financiamento"];
@@ -71,7 +72,7 @@ export function ImovelForm({ i, setI, tipos, pessoas, users, gestor }: any) {
         <H>Proprietário(s)</H>
         {props.map((p: any, k: number) => (
           <View key={k} style={[s.row, { alignItems: "flex-end" }]}>
-            <Select style={s.flex} label="Pessoa" value={p.pessoa_id} onChange={(v) => setProp(k, { pessoa_id: v })} options={pessoas.map((x: any) => ({ value: x.id, label: x.nome }))} testID={`prop-pessoa-${k}`} />
+            <Select style={s.flex} label="Pessoa" value={p.pessoa_id} onChange={(v) => setProp(k, { pessoa_id: v })} options={clienteOpts(pessoas)} searchable searchPlaceholder="Buscar por nome, CPF ou telefone" testID={`prop-pessoa-${k}`} />
             <Input style={{ width: 72 }} label="%" keyboardType="numeric" value={String(p.pct ?? "")} onChange={(v) => setProp(k, { pct: v })} testID={`prop-pct-${k}`} />
             <Pressable style={st.x} onPress={() => sv("proprietarios")(props.filter((_: any, j: number) => j !== k))} testID={`prop-remove-${k}`}><X size={18} color={C.muted} /></Pressable>
           </View>
@@ -150,10 +151,23 @@ export function ImovelDocs({ i, reload }: any) {
 }
 
 export function ImovelFotos({ i, reload }: any) {
-  const up = async () => { const fs = await pickImages(); for (const f of fs) await upload(`/imoveis/${i.id}/fotos`, f).catch((e) => toast.error(errMsg(e))); if (fs.length) reload(); };
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const up = async () => {
+    const fs = await pickImages().catch((e) => { setErr(errMsg(e)); return []; });
+    if (!fs.length) return;
+    setBusy(true); setErr("");
+    const falhas: string[] = [];
+    for (const f of fs) await upload(`/imoveis/${i.id}/fotos`, f).catch((e) => { falhas.push(`${f.name || "foto"}: ${errMsg(e)}`); });
+    setBusy(false);
+    if (falhas.length) { setErr(`${falhas.length} de ${fs.length} foto(s) não foram enviadas. O imóvel continua salvo — tente enviar de novo.\n${falhas.join("\n")}`); toast.error("Falha ao enviar foto(s)"); }
+    else toast.success(fs.length > 1 ? `${fs.length} fotos enviadas` : "Foto enviada");
+    reload();
+  };
   return (
     <Card>
-      {i.pode_editar && <Btn iconOnly style={{ alignSelf: "flex-start" }} label="Enviar fotos" icon={<Camera size={18} color={C.onBrandPrimary} />} onPress={up} testID="imovel-foto-upload" />}
+      {i.pode_editar && <Btn iconOnly style={{ alignSelf: "flex-start" }} label="Enviar fotos" loading={busy} icon={<Camera size={18} color={C.onBrandPrimary} />} onPress={up} testID="imovel-foto-upload" />}
+      {!!err && <Banner tone="error" testID="imovel-foto-erro">{err}</Banner>}
       <View style={st.grid}>
         {(i.fotos || []).map((f: string) => (
           <View key={f} style={st.photo}>
@@ -179,7 +193,7 @@ export function ImovelEnvio({ i }: any) {
   return (
     <Card>
       {i.publicacao !== "aprovado" && <Banner>A página pública fica disponível após a aprovação da publicação.</Banner>}
-      <Select label="Cliente" value={cid} onChange={setCid} options={pessoas.map((p) => ({ value: p.id, label: p.nome }))} placeholder="(sem cliente)" testID="imovel-card-cliente" />
+      <Select label="Cliente" value={cid} onChange={setCid} options={clienteOpts(pessoas)} searchable searchPlaceholder="Buscar por nome, CPF ou telefone" placeholder="(sem cliente)" testID="imovel-card-cliente" />
       <Input label="Mensagem" multiline editable={false} value={msg} testID="imovel-card-msg" />
       <Btn variant="whatsapp" label="WhatsApp" icon={<MessageCircle size={18} color="#FFFFFF" />} onPress={() => { openWhatsApp(cli?.whatsapp, msg); reg("WhatsApp"); }} testID="imovel-card-whatsapp" />
       <Btn variant="outline" label="Copiar" icon={<Copy size={16} color={C.onSurface} />} onPress={() => { copy(msg); reg("cópia"); }} testID="imovel-card-copy" />

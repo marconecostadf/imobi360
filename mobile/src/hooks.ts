@@ -22,9 +22,19 @@ export function useLeaves() {
   return { all, leaves, loaded, options: leaves.map((l) => ({ value: l.id, label: label(l) })), label };
 }
 
+// "Novo cliente" aberto a partir de uma lista de seleção avisa quem estava esperando.
+const criados = new Set<(id: string) => void>();
+export const emitClienteCriado = (id: string) => criados.forEach((f) => f(id));
+export function useClienteCriado(fn: (id: string) => void) {
+  useEffect(() => { criados.add(fn); return () => { criados.delete(fn); }; }, [fn]);
+}
+
+/** Clientes ativos do cadastro único (backend: nome garantido, `rotulo`, ordem alfabética). Recarrega quando um cliente é criado. */
 export function useClientes() {
   const [list, setList] = useState<any[]>([]);
-  useEffect(() => { api.get("/people", { tipo: "cliente" }).then(setList).catch(() => {}); }, []);
+  const load = useCallback(() => { api.get("/people", { tipo: "cliente" }).then(setList).catch(() => {}); }, []);
+  useEffect(() => { load(); }, [load]);
+  useClienteCriado(load);
   return list;
 }
 

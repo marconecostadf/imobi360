@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DateField } from "@/components/Inputs";
+import { MultiDocs, BuscarLead, HistoricoLead } from "@/components/DocsMulti";
+import { LinkCadastroBtn } from "@/components/LinkCadastro";
 
 const EC = ["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Separado(a)", "Viúvo(a)"];
 const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens", "Participação final nos aquestos"];
@@ -133,6 +135,7 @@ export default function PessoaForm({ tipo: tipoProp }) {
   const [vinc, setVinc] = useState(null);
   const [cpfEx, setCpfEx] = useState(null);
   useEffect(() => { api.get("/produtos").then((r) => setLots(r.data.filter((x) => x.id !== "imoveis"))).catch(() => {}); }, []);
+  useEffect(() => { setCpfEx(null); }, [id]);
   useEffect(() => { if (!isNew) api.get(`/people/${id}/vinculos`).then((r) => setVinc(r.data)).catch(() => {}); }, [id]); // eslint-disable-line
   const checarCpf = async () => {
     const d = digits(p.doc_numero);
@@ -145,6 +148,7 @@ export default function PessoaForm({ tipo: tipoProp }) {
     if (ex.visivel === false) { toast.error(`${ex.nome} pertence à carteira de outro corretor. Peça ao gerente/ADMINISTRADOR para ativar o papel.`); return; }
     try {
       if (ativar && !ex.tipos.includes(aba)) await api.post(`/people/${ex.id}/papel`, { papel: aba, ativo: true });
+      if (p.lead_id) await api.post(`/leads/${p.lead_id}/vincular-cliente`, { cliente_id: ex.id });
       nav(`/pessoas/${ex.id}`, { replace: true });
       toast.success(ativar ? `Cadastro existente aberto e ativado como ${aba === "cliente" ? "Cliente" : "Proprietário"}` : "Cadastro existente aberto");
     } catch (err) { toast.error(errMsg(err)); }
@@ -164,8 +168,16 @@ export default function PessoaForm({ tipo: tipoProp }) {
   useEffect(() => { if (!isNew) load(); }, [id]); // eslint-disable-line
   const leadId = new URLSearchParams(window.location.search).get("lead");
   useEffect(() => {
-    if (isNew && leadId) api.get(`/leads/${leadId}`).then(({ data: l }) => setP((x) => ({ ...x, nome: l.nome, email: l.email, whatsapp: l.telefone, origem: ORIGENS.includes(l.origem) ? l.origem : x.origem, funil: "Em atendimento", lead_id: l.id }))).catch(() => {});
+    if (isNew && leadId) api.get(`/leads/${leadId}`).then(({ data: l }) => setP((x) => ({ ...x, nome: l.nome, email: l.email, whatsapp: l.telefone, origem: ORIGENS.includes(l.origem) ? l.origem : x.origem, funil: "Em atendimento", lead_id: l.id,
+      produtos_interesse: l.produto?.id && l.produto.id !== "imoveis" ? [l.produto.id] : x.produtos_interesse, tipo_imovel_interesse: l.tipo_imovel || "", origem_lead: l.origem || "", owner_id: l.corretor_id || undefined,
+      observacoes: (l.observacoes || []).map((o) => o.texto).join("\n") }))).catch(() => {});
   }, [leadId]); // eslint-disable-line
+  const lerDoc = (r) => {
+    const m = mapExtracted(r.tipo, r.dados || {});
+    if (r.conjuge && m.p && r.tipo !== "Certidão de casamento") { setC((x) => ({ ...x, ...clean({ nome: m.p.nome, cpf: m.p.doc_numero, rg: m.p.rg, data_nascimento: m.p.data_nascimento }) })); }
+    else { if (m.p) setP((x) => ({ ...x, ...clean(m.p) })); if (m.c) setC((x) => ({ ...x, ...clean(m.c) })); if (m.e) setE((x) => ({ ...x, ...clean(m.e) })); }
+    toast.success("Dados lidos pela IA aplicados. Confira e salve o cadastro.");
+  };
   const [ckl, setCkl] = useState([]);
   const [tiposDoc, setTiposDoc] = useState(DOCS);
   useEffect(() => {
@@ -198,12 +210,24 @@ export default function PessoaForm({ tipo: tipoProp }) {
     const body = { ...p, aceita_promocional: p.aceita_promocional_txt ? p.aceita_promocional_txt === "Sim" : p.aceita_promocional, doc_numero: digits(p.doc_numero), whatsapp: digits(p.whatsapp), conjuge: { ...c, cpf: digits(c.cpf) }, endereco: { ...e, cep: digits(e.cep) }, bancario: b };
     try {
       let pid = id;
+      if (isNew) {
+        const dup = (await api.get("/people-duplicados", { params: { cpf: digits(p.doc_numero), telefone: digits(p.whatsapp), email: p.email || "" } }).catch(() => ({ data: [] }))).data;
+        const ex = dup.find((x) => x.visivel);
+        if (ex && window.confirm(`Já existe o cliente ${ex.rotulo}. Abrir o cadastro existente${p.lead_id ? " e vincular este lead a ele" : ""} em vez de criar outro?`)) {
+          if (p.lead_id) await api.post(`/leads/${p.lead_id}/vincular-cliente`, { cliente_id: ex.id });
+          toast.success(p.lead_id ? "Lead vinculado ao cadastro existente" : "Cadastro existente aberto");
+          nav(`/clientes/${ex.id}`, { replace: true }); return;
+        }
+        if (dup.length && !ex) { toast.error(`${dup[0].nome} já está cadastrado na carteira de outro corretor. Fale com o gerente.`); return; }
+      }
       if (isNew) pid = (await api.post("/people", body)).data.id;
       else await api.put(`/people/${id}`, body);
       for (const d of pend) await api.post(`/people/${pid}/documentos/anexar`, d);
       setPend([]);
       toast.success("Cadastro salvo");
-      if (isNew) nav(`/pessoas/${pid}`, { replace: true });
+      const retorno = new URLSearchParams(window.location.search).get("retorno");
+      if (isNew && retorno) nav(`${retorno}${retorno.includes("?") ? "&" : "?"}cli=${pid}`, { replace: true });
+      else if (isNew) nav(`/pessoas/${pid}`, { replace: true });
       else load();
     } catch (err) {
       const det = err.response?.data?.detail;
@@ -223,6 +247,9 @@ export default function PessoaForm({ tipo: tipoProp }) {
         {!isNew && p.tipos?.includes("cliente") && <SolicitarOrcamentoBtn clienteId={id} />}
         {can("pessoas.editar") && <Button className="rounded-full" onClick={save} data-testid="pessoa-save-btn">Salvar cadastro</Button>}
       </PageHead>
+      {can("pessoas.editar") && (p.whatsapp || !isNew) && <div className="mb-4"><LinkCadastroBtn pessoaId={isNew ? null : id} leadId={isNew ? p.lead_id : null} nome={p.nome} telefone={digits(p.whatsapp)} testid="pessoa-link-cadastro-btn" /></div>}
+      {isNew && !leadId && can("pessoas.editar") && <div className="mb-6"><BuscarLead onEscolher={(lid) => { window.location.search = `?lead=${lid}`; }} /></div>}
+      {isNew && p.lead_id && <p className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="pessoa-lead-origem">Dados trazidos do lead. Complete CPF, endereço e estado civil — ao salvar, o lead passa para "Convertido em cliente".</p>}
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <div className="space-y-6">
           {can("pessoas.ia") && <AIReader onApply={applyAI} />}
@@ -305,21 +332,17 @@ export default function PessoaForm({ tipo: tipoProp }) {
                 </div>
               );
             })}
+            {!isNew && can("pessoas.editar") ? <MultiDocs pid={id} docs={docs} reload={load} podeIA={can("pessoas.ia")} onLer={lerDoc} /> : (
             <div className="mt-4 space-y-2">
               {allDocs.map((d) => (
                 <div key={d.id} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
                   <a href={fileUrl(d.id)} target="_blank" rel="noreferrer" className="flex items-center gap-2 truncate hover:underline"><FileText className="h-4 w-4" />{d.tipo}{d.pendente && <span className="text-[10px] text-amber-700">(salvar)</span>}</a>
-                  {!d.pendente && can("pessoas.editar") && <button onClick={() => delDoc(d.id)}><Trash2 className="h-4 w-4 text-muted-foreground" /></button>}
                 </div>
               ))}
-            </div>
-            {!isNew && can("pessoas.editar") && (
-              <div className="mt-4 flex items-end gap-2">
-                <NativeSelect className="flex-1" label="Anexar sem IA" value={docTipo} onChange={setDocTipo} options={tiposDoc} placeholder="Tipo" testid="doc-tipo-select" />
-                <label className="inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-sm"><Upload className="h-4 w-4" /><input type="file" accept="image/*,application/pdf" capture="environment" className="hidden" onChange={(ev) => { const f = ev.target.files[0]; ev.target.value = ""; if (f) upload(f); }} data-testid="doc-upload-input" /></label>
-              </div>
-            )}
+              {isNew && <p className="text-xs text-muted-foreground">Salve o cadastro para enviar vários documentos de uma vez.</p>}
+            </div>)}
           </Card>
+          {!isNew && <HistoricoLead pid={id} />}
           {!isNew && (
             <Card>
               <h3 className="mb-3 font-display font-semibold">Histórico</h3>

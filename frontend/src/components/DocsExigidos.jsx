@@ -16,7 +16,7 @@ export default function DocsExigidos({ lid }) {
     <Card className="space-y-3" data-testid="docs-exigidos">
       <div>
         <h3 className="font-display text-lg font-semibold">Documentos exigidos</h3>
-        <p className="text-xs text-muted-foreground">Necessário = entra no checklist. Obrigatório = bloqueia a proposta se faltar. Estados civis vazios = vale para todos. Cônjuge = também exige do cônjuge/2º proponente.</p>
+        <p className="text-xs text-muted-foreground">Necessário = entra no checklist. Obrigatório = aparece em destaque no checklist (não bloqueia salvar nem enviar a proposta). Estados civis vazios = vale para todos. Cônjuge = também exige do cônjuge/2º proponente.</p>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

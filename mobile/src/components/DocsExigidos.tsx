@@ -5,7 +5,7 @@ import { C, F } from "@/src/theme";
 import { Btn, Card, H, Input, Loading, P, Toggle, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 
-/** "Documentos exigidos" do loteamento (só ADMINISTRADOR): Necessário entra no checklist; Obrigatório bloqueia a proposta. */
+/** "Documentos exigidos" do loteamento (só ADMINISTRADOR): Necessário entra no checklist; Obrigatório fica em destaque (não bloqueia a proposta). */
 export function DocsExigidos({ lid }: { lid: string }) {
   const [d, setD] = useState<any>(null);
   const [novo, setNovo] = useState("");
@@ -20,7 +20,7 @@ export function DocsExigidos({ lid }: { lid: string }) {
   return (
     <Card testID="docs-exigidos">
       <H>Documentos exigidos</H>
-      <P muted>Necessário = entra no checklist. Obrigatório = bloqueia a proposta se faltar. Estados civis vazios = vale para todos. Cônjuge = também exige do cônjuge/2º proponente.</P>
+      <P muted>Necessário = entra no checklist. Obrigatório = aparece em destaque no checklist (não bloqueia salvar nem enviar a proposta). Estados civis vazios = vale para todos. Cônjuge = também exige do cônjuge/2º proponente.</P>
       {d.itens.map((x: any, i: number) => (
         <View key={x.id || `novo-${i}`} style={st.item} testID={`docs-exig-${x.id || i}`}>
           <Text style={[s.p, s.bold]}>{x.nome}</Text>

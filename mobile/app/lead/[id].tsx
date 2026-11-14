@@ -12,6 +12,7 @@ import { AgStatusActions, DataHora } from "@/src/components/AgendaKit";
 import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
 import { C, F } from "@/src/theme";
 import { Btn, Card, H, Input, KV, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
+import { AutoLinkBtn } from "@/src/components/AutoLinkBtn";
 import { toast } from "@/src/toast";
 
 const TIPO_OPTS = Object.entries(AG_TIPOS).map(([value, label]) => ({ value, label }));
@@ -97,7 +98,8 @@ export default function LeadDetail() {
         <Btn style={s.flex} variant="outline" label="Ligar" icon={<Phone size={16} color={C.onSurface} />} onPress={ligar} testID="lead-call-btn" />
         <Btn style={s.flex} variant="whatsapp" label="WhatsApp" icon={<MessageCircle size={16} color="#FFFFFF" />} onPress={() => { contato("whatsapp"); openWhatsApp(ld.telefone, ""); }} testID="lead-whatsapp-btn" />
       </View>
-      {ld.status !== "convertido" && can("pessoas.editar") && <Btn variant="outline" label="Converter em cliente" icon={<UserCheck size={16} color={C.onSurface} />} onPress={() => router.push(`/pessoa/novo?tipo=cliente&lead=${ld.id}`)} testID="lead-converter-btn" />}
+      {ld.status !== "convertido" && can("pessoas.editar") && <Btn variant="outline" label="Transformar em cliente" icon={<UserCheck size={16} color={C.onSurface} />} onPress={() => router.push(`/pessoa/novo?tipo=cliente&lead=${ld.id}`)} testID="lead-converter-btn" />}
+      {!ld.cliente_id && <AutoLinkBtn leadId={ld.id} testID="lead-autocadastro-btn" />}
       {!!ld.cliente_id && <Btn variant="ghost" label="Ver cliente" onPress={() => router.push(`/pessoa/${ld.cliente_id}?tipo=cliente`)} testID="lead-ver-cliente" />}
       {!!ld.corretor_id && <SolicitarOrcamentoBtn leadId={ld.id} />}
       {!ld.corretor_id && !ld.oferta && can("roleta.gerenciar") && <EnviarRoleta lead={ld} onDone={load} />}

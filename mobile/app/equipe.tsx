@@ -8,6 +8,7 @@ import { maskPhone } from "@/src/format";
 import { produtoResumo, useProdutos } from "@/src/leads";
 import { CadastroCorretor } from "@/src/components/CadastroCorretor";
 import { EnviarAcessoBtn } from "@/src/components/WhatsAcesso";
+import { EquipeAcessos } from "@/src/components/EquipeAcessos";
 import { C, F } from "@/src/theme";
 import { Btn, Chip, Empty, Input, Loading, P, Screen, Select, Sheet, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
@@ -40,6 +41,7 @@ function AcessoPerfil({ u, onDone }: { u: any; onDone: (cred?: any) => void }) {
 
 export default function Equipe() {
   const { user, meta, can } = useAuth();
+  const [aba, setAba] = useState("equipe");
   const produtos = useProdutos();
   const [users, load] = useLoad(async () => ((await api.get("/users")) || []).filter((u: any) => u.id !== user?.id && u.role !== "ADMIN" && !u.pending && !u.recusado), [user?.id]);
   const [res, setRes] = useState<any>(null);
@@ -54,6 +56,8 @@ export default function Equipe() {
   const sups = [user, ...(users || [])].filter((u: any) => u && u.active !== false && ["ADMIN", "GERENTE", "SUPERVISOR"].includes(u.role) && (meta?.roles_ativos || []).includes(u.role) && (u.id !== user?.id || user?.role !== "ADMIN"));
   return (
     <Screen back title="Minha equipe" sub="Atualize o cadastro dos corretores (CPF, endereço, CRECI e produto) e gere senhas provisórias." onRefresh={load} testID="equipe-page">
+      {can("usuarios.gerenciar") && <View style={s.row}><Chip label="Equipe" active={aba === "equipe"} onPress={() => setAba("equipe")} testID="equipe-aba-equipe" /><Chip label="Acessos e primeiro login" active={aba === "acessos"} onPress={() => setAba("acessos")} testID="equipe-aba-acessos" /></View>}
+      {aba === "acessos" ? <EquipeAcessos /> : <>
       {can("equipe.editar") && <Btn label="Novo usuário" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => { setNf({ email: "", role: "CORRETOR", superior_id: "" }); setNovo(true); }} testID="equipe-novo-btn" />}
       {!users ? <Loading /> : users.length === 0 ? <Empty>Nenhum usuário na sua equipe.</Empty> : users.map((u: any) => (
         <View key={u.id} style={st.card} testID={`equipe-row-${u.email || u.id}`}>
@@ -93,6 +97,7 @@ export default function Equipe() {
         <EnviarAcessoBtn cred={res} />
         <P muted>No primeiro login com esta senha, a troca é obrigatória.</P>
       </Sheet>
+      </>}
     </Screen>
   );
 }

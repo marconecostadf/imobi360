@@ -49,7 +49,7 @@ function SolicitarOrcamento({ open, onClose, leadId, clienteId, loteamentoId, lo
         <DialogHeader><DialogTitle>Solicitar orçamento ao SDR</DialogTitle></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <NativeSelect label="Cliente / lead" value={f.alvo} onChange={s("alvo")} testid="sol-alvo-select"
-            options={[...ops.leads.filter((l) => !["perdido"].includes(l.status)).map((l) => ({ value: `lead:${l.id}`, label: `Lead · ${l.nome}` })), ...ops.clientes.map((c) => ({ value: `cli:${c.id}`, label: `Cliente · ${c.nome}` }))]} />
+            options={[...ops.leads.filter((l) => !["perdido"].includes(l.status)).map((l) => ({ value: `lead:${l.id}`, label: `Lead · ${l.nome}` })), ...ops.clientes.map((c) => ({ value: `cli:${c.id}`, label: `Cliente · ${c.rotulo || c.nome}` }))]} />
           <NativeSelect label="Loteamento" value={f.loteamento_id} onChange={(v) => setF((x) => ({ ...x, loteamento_id: v, lote_ids: [] }))} options={ops.loteamentos.map((l) => ({ value: l.id, label: l.nome }))} testid="sol-loteamento-select" />
         </div>
         {f.loteamento_id && (

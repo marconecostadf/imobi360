@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DateField } from "@/components/Inputs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
 const ST = { disponivel: "Disponível", reservado: "Reservado", vendido: "Vendido", suspenso: "Suspenso" };
 const stCls = { disponivel: "st-disponivel", reservado: "st-reservado", vendido: "st-vendido", suspenso: "st-indisponivel" };
@@ -181,7 +182,7 @@ function Envio({ i }) {
   return (
     <Card className="max-w-2xl space-y-3">
       {i.publicacao !== "aprovado" && <p className="text-sm text-amber-700">A página pública fica disponível após a aprovação da publicação.</p>}
-      <NativeSelect label="Cliente" value={cid} onChange={setCid} options={pessoas.map((p) => ({ value: p.id, label: p.nome }))} placeholder="(sem cliente)" testid="imovel-card-cliente" />
+      <NativeSelect label="Cliente" value={cid} onChange={setCid} options={pessoas.map((p) => ({ value: p.id, label: p.rotulo || p.nome }))} placeholder="(sem cliente)" testid="imovel-card-cliente" />
       <Textarea rows={5} readOnly value={msg} data-testid="imovel-card-msg" />
       <div className="flex gap-2">
         <Button className="bg-[#1fa855] hover:bg-[#168a45]" onClick={() => { window.open(`https://wa.me/${cli?.whatsapp ? "55" + digits(cli.whatsapp) : ""}?text=${encodeURIComponent(msg)}`, "_blank"); reg("WhatsApp"); }} data-testid="imovel-card-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>
@@ -198,6 +199,8 @@ function Detalhe({ id }) {
   const [tipos, setTipos] = useState([]);
   const [pessoas, setPessoas] = useState([]);
   const [users, setUsers] = useState([]);
+  const [dec, setDec] = useState(null);
+  const [motivo, setMotivo] = useState("");
   const isNew = id === "novo";
   const gestor = ["ADMIN", "GERENTE"].includes(user.role);
   const load = () => (isNew ? setI({ titulo: "", tipo: "", status: "disponivel", situacao: { tipo: "quitado" }, comissao: { modo: "pct" }, proprietarios: [], pode_editar: true }) : api.get(`/imoveis/${id}`).then((r) => setI(r.data)));
@@ -211,16 +214,34 @@ function Detalhe({ id }) {
   const save = async () => {
     try {
       if (isNew) { const { data } = await api.post("/imoveis", i); toast.success(data.publicacao === "pendente" ? "Imóvel cadastrado — aguardando aprovação do gerente" : "Imóvel cadastrado"); nav(`/imoveis/${data.id}`, { replace: true }); }
-      else { await api.put(`/imoveis/${id}`, i); toast.success("Imóvel salvo"); load(); }
+      else { await api.put(`/imoveis/${id}`, i); toast.success(["ajuste", "recusado"].includes(i.publicacao) && i.captador_id === user.id ? "Imóvel salvo e reenviado para aprovação do gerente" : "Imóvel salvo"); load(); }
     } catch (e) { toast.error(errMsg(e)); }
   };
-  const decidir = async (aprovar) => { try { await api.post(`/imoveis/${id}/publicacao`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const decidir = async (decisao) => { try { await api.post(`/imoveis/${id}/publicacao`, { decisao, motivo }); toast.success({ aprovar: "Imóvel aprovado — disponível na carteira", devolver: "Devolvido ao captador para ajuste", recusar: "Imóvel recusado" }[decisao]); setDec(null); setMotivo(""); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <div data-testid="imovel-detail-page">
-      <PageHead title={isNew ? "Captar imóvel" : i.titulo} sub={isNew ? "Você ficará como captador." : `Captador: ${i.captador_name}${i.vendedor_name ? ` · Vendedor: ${i.vendedor_name}` : ""} · Publicação: ${i.publicacao}`}>
-        {!isNew && i.publicacao === "pendente" && can("imoveis.aprovar") && <><Button className="rounded-full" onClick={() => decidir(true)} data-testid="imovel-aprovar-btn">Aprovar publicação</Button><Button variant="outline" className="rounded-full" onClick={() => decidir(false)} data-testid="imovel-recusar-btn">Recusar</Button></>}
-        {i.pode_editar && <Button className="rounded-full" onClick={save} data-testid="imovel-save-btn">Salvar</Button>}
+      <PageHead title={isNew ? "Captar imóvel" : i.titulo} sub={isNew ? "Você ficará como captador." : `Captador: ${i.captador_name}${i.vendedor_name ? ` · Vendedor: ${i.vendedor_name}` : ""} · ${i.publicacao_label || i.publicacao}`}>
+        {!isNew && i.publicacao === "pendente" && can("imoveis.aprovar") && <>
+          <Button className="rounded-full" onClick={() => decidir("aprovar")} data-testid="imovel-aprovar-btn">Aprovar</Button>
+          <Button variant="outline" className="rounded-full" onClick={() => setDec("devolver")} data-testid="imovel-devolver-btn">Devolver para ajuste</Button>
+          <Button variant="outline" className="rounded-full text-red-600" onClick={() => setDec("recusar")} data-testid="imovel-recusar-btn">Recusar</Button>
+        </>}
+        {i.pode_editar && <Button className="rounded-full" onClick={save} data-testid="imovel-save-btn">{!isNew && ["ajuste", "recusado"].includes(i.publicacao) && i.captador_id === user.id ? "Salvar e reenviar" : "Salvar"}</Button>}
       </PageHead>
+      {!isNew && i.publicacao !== "aprovado" && (
+        <div className={`mb-4 rounded-lg p-3 text-sm ${i.publicacao === "pendente" ? "bg-amber-50 text-amber-900" : "bg-red-50 text-red-800"}`} data-testid="imovel-publicacao-aviso">
+          <b>{i.publicacao_label}</b>{i.publicacao_motivo && <> — motivo: {i.publicacao_motivo} ({i.publicacao_por})</>}
+          {i.publicacao === "pendente" && <span> · aguardando {i.gerente_nome || "o gerente master"}</span>}
+          {["ajuste", "recusado"].includes(i.publicacao) && i.captador_id === user.id && <span> · corrija e salve para reenviar à aprovação.</span>}
+        </div>
+      )}
+      <Dialog open={!!dec} onOpenChange={() => setDec(null)}>
+        <DialogContent data-testid="imovel-decisao-dialog">
+          <DialogHeader><DialogTitle>{dec === "devolver" ? "Devolver para ajuste" : "Recusar imóvel"}</DialogTitle></DialogHeader>
+          <TextField label="Motivo" value={motivo} onChange={setMotivo} testid="imovel-decisao-motivo" />
+          <DialogFooter><Button disabled={!motivo.trim()} onClick={() => decidir(dec)} data-testid="imovel-decisao-confirmar">Confirmar</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       {isNew ? <Form i={i} setI={setI} tipos={tipos} pessoas={pessoas} users={users} gestor={gestor} /> : (
         <Tabs defaultValue="dados">
           <TabsList className="mb-4"><TabsTrigger value="dados">Dados</TabsTrigger><TabsTrigger value="docs" data-testid="tab-imovel-docs">Documentos</TabsTrigger><TabsTrigger value="fotos" data-testid="tab-imovel-fotos">Fotos</TabsTrigger><TabsTrigger value="envio" data-testid="tab-imovel-envio">Card de envio</TabsTrigger></TabsList>
@@ -234,29 +255,39 @@ function Detalhe({ id }) {
   );
 }
 
+const PUB = { pendente: "Aguardando aprovação", ajuste: "Devolvido para ajuste", recusado: "Recusado" };
+
 export default function Imoveis() {
   const { id } = useParams();
   const { can } = useAuth();
   const [items, setItems] = useState([]);
   const [st, setSt] = useState("");
-  useEffect(() => { !id && api.get("/imoveis", { params: { status: st || undefined } }).then((r) => setItems(r.data)); }, [id, st]);
+  const [aba, setAba] = useState(() => new URLSearchParams(window.location.search).get("aba") || "carteira");
+  const [nAprovar, setNAprovar] = useState(0);
+  const aprova = can("imoveis.aprovar");
+  useEffect(() => { !id && api.get("/imoveis", { params: { status: st || undefined, escopo: aba } }).then((r) => setItems(r.data)).catch((e) => { toast.error(errMsg(e)); setItems([]); }); }, [id, st, aba]);
+  useEffect(() => { !id && aprova && api.get("/imoveis", { params: { escopo: "aprovar" } }).then((r) => setNAprovar(r.data.length)).catch(() => {}); }, [id, aprova, items]);
   if (id) return <Detalhe id={id} />;
+  const abas = [["carteira", "Carteira"], ["meus", "Meus imóveis"], ...(aprova ? [["aprovar", `Imóveis a aprovar${nAprovar ? ` (${nAprovar})` : ""}`]] : [])];
   return (
     <div data-testid="imoveis-page">
       <PageHead title="Imóveis de terceiros" sub="Carteira captada pela equipe — todos os corretores podem vender.">
         {can("imoveis.editar") && <Button asChild className="rounded-full" data-testid="imovel-new-btn"><Link to="/imoveis/novo"><Plus className="mr-1 h-4 w-4" />Captar imóvel</Link></Button>}
       </PageHead>
-      <div className="mb-4 flex flex-wrap gap-2">
-        {[["", "Todos"], ...Object.entries(ST)].map(([k, l]) => <button key={k} onClick={() => setSt(k)} data-testid={`imoveis-filter-${k || "todos"}`} className={`${k ? stCls[k] : ""} rounded-full border px-3 py-1 text-xs font-semibold ${st === k ? "ring-2 ring-offset-1" : ""}`}>{l}</button>)}
+      <div className="mb-3 flex flex-wrap gap-1 border-b">
+        {abas.map(([k, l]) => <button key={k} onClick={() => { setAba(k); setSt(""); }} data-testid={`imoveis-aba-${k}`} className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold ${aba === k ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{l}</button>)}
       </div>
-      {items.length === 0 ? <Empty>Nenhum imóvel na carteira.</Empty> : (
+      {aba !== "aprovar" && <div className="mb-4 flex flex-wrap gap-2">
+        {[["", "Todos"], ...Object.entries(ST)].map(([k, l]) => <button key={k} onClick={() => setSt(k)} data-testid={`imoveis-filter-${k || "todos"}`} className={`${k ? stCls[k] : ""} rounded-full border px-3 py-1 text-xs font-semibold ${st === k ? "ring-2 ring-offset-1" : ""}`}>{l}</button>)}
+      </div>}
+      {items.length === 0 ? <Empty>{aba === "aprovar" ? "Nenhum imóvel aguardando aprovação." : aba === "meus" ? "Você ainda não captou imóveis." : "Nenhum imóvel na carteira."}</Empty> : (
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((i) => (
             <Link key={i.id} to={`/imoveis/${i.id}`} className="tile rise overflow-hidden rounded-xl border bg-card" data-testid={`imovel-card-${i.id}`}>
               <div className="relative h-40 bg-gradient-to-br from-emerald-800 to-emerald-950">
                 {i.foto_principal_id && <img src={fileUrl(i.foto_principal_id)} alt="" className="h-full w-full object-cover" />}
-                <span className={`${stCls[i.status]} absolute left-3 top-3 rounded-full border bg-white shadow-sm px-2 py-0.5 text-[11px] font-bold`}>{ST[i.status]}</span>
-                {i.publicacao !== "aprovado" && <span className="absolute right-3 top-3 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">{i.publicacao === "pendente" ? "aguardando gerente" : "recusado"}</span>}
+                <span className="absolute left-3 top-3 rounded-full border bg-white px-2 py-0.5 text-[11px] font-bold text-slate-800 shadow-sm" data-testid={`imovel-status-${i.id}`}>{ST[i.status]}</span>
+                {i.publicacao !== "aprovado" && <span className={`absolute right-3 top-3 rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${i.publicacao === "pendente" ? "bg-amber-500" : "bg-red-600"}`} data-testid={`imovel-pub-${i.id}`}>{PUB[i.publicacao] || i.publicacao}</span>}
               </div>
               <div className="p-4">
                 <p className="text-xs uppercase text-muted-foreground">{i.tipo}</p>

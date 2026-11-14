@@ -1,3 +1,4 @@
+import { MensagensRodada2 } from "@/components/AcessosEquipe";
 import { IdentidadeVisual, SobreCfg } from "@/components/IdentidadeVisual";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -93,7 +94,7 @@ function Geral() {
       <Card className="space-y-4">
         <h3 className="font-display font-semibold">Reservas e aprovações</h3>
         <TextField label="Limite geral de reservas simultâneas por corretor" type="number" value={g.limite_reservas_geral} onChange={(v) => setG({ ...g, limite_reservas_geral: Number(v) })} testid="general-limite-input" />
-        <div className="flex items-center gap-2"><Switch checked={!!g.imovel_requer_aprovacao} onCheckedChange={(v) => setG({ ...g, imovel_requer_aprovacao: v })} /><span className="text-sm">Imóveis de terceiros exigem aprovação do gerente</span></div>
+        <div className="flex items-center gap-2"><Switch checked={!!g.imovel_requer_aprovacao} onCheckedChange={(v) => setG({ ...g, imovel_requer_aprovacao: v })} data-testid="cfg-imovel-aprovacao" /><span className="text-sm">Exigir aprovação do gerente para publicar imóvel de terceiros</span></div>
         <div className="flex items-center gap-2"><Switch checked={!!g.exigir_reaprovacao_incompletos} onCheckedChange={(v) => setG({ ...g, exigir_reaprovacao_incompletos: v })} data-testid="general-reaprovacao" /><span className="text-sm">Usuários ativos que completarem o cadastro precisam de nova aprovação</span></div>
         <Button onClick={() => save()} data-testid="general-save-btn">Salvar</Button>
       </Card>
@@ -206,6 +207,7 @@ function LeadsCfg() {
   return (
     <Card className="max-w-3xl space-y-5" data-testid="leads-config">
       <div className="flex items-center gap-2"><Switch checked={c.ia_whatsapp_ativo} onCheckedChange={s("ia_whatsapp_ativo")} data-testid="cfg-ia-whatsapp" /><span className="text-sm">Criar lead a partir do WhatsApp com IA</span></div>
+      <div className="flex items-center gap-2"><Switch checked={!!c.timer_lead_proprio} onCheckedChange={s("timer_lead_proprio")} data-testid="cfg-timer-lead-proprio" /><span className="text-sm">Aplicar o timer de atendimento ao lead próprio do corretor (padrão: não aplicar)</span></div>
       <div className="grid gap-3 sm:grid-cols-3">
         <TextField label="Timer padrão (minutos)" type="number" value={c.timer_min_padrao} onChange={(v) => s("timer_min_padrao")(Number(v))} testid="cfg-timer-padrao" />
         <TextField label="Aviso quando faltar (%)" type="number" value={c.aviso_pct} onChange={(v) => s("aviso_pct")(Number(v))} testid="cfg-aviso-pct" />
@@ -244,7 +246,7 @@ export default function Configuracoes() {
         </TabsList>
         <TabsContent value="leads"><LeadsCfg /></TabsContent>
         <TabsContent value="estrutura"><Estrutura /></TabsContent>
-        <TabsContent value="mensagens"><Mensagens /></TabsContent>
+        <TabsContent value="mensagens"><Mensagens /><MensagensRodada2 /></TabsContent>
         <TabsContent value="empresa"><Empresa /></TabsContent>
         <TabsContent value="perm"><Permissoes /></TabsContent>
         <TabsContent value="geral"><Geral /></TabsContent>

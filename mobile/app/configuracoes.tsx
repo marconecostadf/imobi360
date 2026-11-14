@@ -71,7 +71,7 @@ function Geral() {
       <Card>
         <H>Reservas e aprovações</H>
         <Input label="Limite geral de reservas simultâneas por corretor" keyboardType="number-pad" value={String(g.limite_reservas_geral ?? "")} onChange={(v) => setG({ ...g, limite_reservas_geral: Number(v) })} testID="general-limite-input" />
-        <Toggle label="Imóveis de terceiros exigem aprovação do gerente" value={!!g.imovel_requer_aprovacao} onChange={(v) => setG({ ...g, imovel_requer_aprovacao: v })} testID="general-imovel-aprov" />
+        <Toggle label="Exigir aprovação do gerente para publicar imóvel de terceiros" value={!!g.imovel_requer_aprovacao} onChange={(v) => setG({ ...g, imovel_requer_aprovacao: v })} testID="general-imovel-aprov" />
         <Btn label="Salvar" onPress={() => save()} testID="general-save-btn" />
       </Card>
       <Card>

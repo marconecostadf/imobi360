@@ -7,6 +7,7 @@ import { useTick } from "@/src/hooks";
 import { C, F } from "@/src/theme";
 import { Btn, Input, Select, Sheet } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { ClienteSelect } from "@/src/components/ClienteSelect";
 
 export function ResBadge({ r, color = C.warning }: { r: any; color?: string }) {
   useTick();
@@ -89,7 +90,7 @@ export function ReservarSheet({ lot, open, onClose, clientes }: { lot: any; open
         <Btn style={{ flex: 1 }} small variant={com ? "outline" : undefined} label="Sem cliente" onPress={() => setCom(false)} testID="reservar-modo-sem-cliente" />
         <Btn style={{ flex: 1 }} small variant={com ? undefined : "outline"} label="Com cliente cadastrado" onPress={() => setCom(true)} testID="reservar-modo-com-cliente" />
       </View>
-      {com && <Select label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testID="reservar-cliente-select" />}
+      {com && <ClienteSelect value={cid} onChange={setCid} clientes={clientes} novo={false} testID="reservar-cliente-select" />}
       <Input label="Observação" value={obs} onChange={setObs} testID="reservar-obs-input" />
       {!!renov && <Text style={st.cell} testID="reservar-renovacao-box">{renov}</Text>}
       {!!renov && <Input label="Justificativa para o gerente" value={just} onChange={setJust} testID="reservar-justificativa-input" />}
@@ -115,7 +116,7 @@ export function VincularClienteSheet({ reserva, open, onClose, clientes }: { res
   return (
     <Sheet visible={open} onClose={() => onClose(false)} title="Vincular cliente à reserva" testID="vincular-cliente-dialog">
       <Text style={st.cell}>O prazo passa a ser o da reserva com cliente, contado a partir de agora.</Text>
-      <Select label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testID="vincular-cliente-select" />
+      <ClienteSelect value={cid} onChange={setCid} clientes={clientes} novo={false} testID="vincular-cliente-select" />
       <Btn label="Vincular cliente" onPress={go} disabled={!cid} loading={busy} testID="vincular-cliente-confirm" />
     </Sheet>
   );

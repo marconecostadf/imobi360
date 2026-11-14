@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { FileDown, Phone, MessageCircle } from "lucide-react";
 import { BASE, maskPhone, fmtDate } from "@/lib/api";
 import { getToken } from "@/lib/session";
+import { PublicHeader, PublicFooter } from "@/components/PublicMarca";
 
 export default function PublicOrc() {
   const { token } = useParams();
@@ -31,7 +32,7 @@ export default function PublicOrc() {
   return (
     <div className="min-h-screen bg-[#f4f1ea] px-5 py-10">
       <div className="mx-auto max-w-lg">
-        <p className="text-[11px] tracking-[0.25em] text-amber-700">LUH IMÓVEIS</p>
+        <PublicHeader className="-mx-5 -mt-10 mb-6" />
         {err && <h1 className="mt-3 font-display text-3xl font-bold" data-testid="pub-orc-invalido">Link inválido</h1>}
         {d?.vencido && <><h1 className="mt-3 font-display text-3xl font-bold" data-testid="pub-orc-vencido">Orçamento vencido – fale com seu corretor</h1><Contato /></>}
         {d && !d.vencido && (
@@ -43,6 +44,7 @@ export default function PublicOrc() {
           </div>
         )}
       </div>
+      <PublicFooter />
     </div>
   );
 }

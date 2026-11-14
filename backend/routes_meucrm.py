@@ -469,7 +469,7 @@ async def resumo_dia(corretor_id: Optional[str] = None, user=Depends(require_any
         f["corretor_id"] = user["id"]
     elif corretor_id:
         f = {"$and": [f, {"corretor_id": corretor_id}]}
-    proj = {"_id": 0, "id": 1, "nome": 1, "telefone": 1, "produto": 1, "proximo_followup": 1, "crm_etapa": 1, "corretor_nome": 1, "corretor_id": 1}
+    proj = {"_id": 0, "id": 1, "nome": 1, "telefone": 1, "produto": 1, "proximo_followup": 1, "crm_etapa": 1, "corretor_nome": 1, "corretor_id": 1, "cliente_id": 1}
     fus = await db.leads.find({"$and": [f, {"proximo_followup": {"$ne": None, "$lt": fim}}]}, proj).sort("proximo_followup", 1).to_list(500)
     hoje_l = [x for x in fus if x["proximo_followup"] >= ini]
     atras = [{**x, "dias_atraso": (hoje - datetime.fromisoformat(x["proximo_followup"]).astimezone(TZ).date()).days} for x in fus if x["proximo_followup"] < ini]

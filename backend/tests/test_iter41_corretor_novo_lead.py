@@ -28,13 +28,16 @@ def test_corretor_tem_permissao_de_cadastrar():
     assert "leads.cadastrar" in me["permissions"] and "leads.gerenciar" not in me["permissions"]
 
 
-def test_corretor_cadastra_lead_atribuido_com_timer():
+def test_corretor_cadastra_lead_atribuido_sem_timer():  # item 3: proprio, no timer by default
     tel = f"6198{uuid.uuid4().int % 10**7:07d}"
     r = requests.post(f"{API}/leads", json={"nome": "TEST_L41 Lead", "telefone": tel, "email": "", "produto_id": S["prod"], "origem": "Indicação"}, headers=S["hc"])
     assert r.status_code == 200, r.text
     assert r.json()["corretor_id"] == S["uid"]
     l = requests.get(f"{API}/leads/{r.json()['id']}", headers=S["hc"]).json()
-    assert l["corretor_id"] == S["uid"] and l["status"] == "atribuido" and l.get("timer") and l["timer"].get("inicio")
+    assert l["corretor_id"] == S["uid"] and l["status"] == "atribuido" and l.get("proprio") is True
+    assert l["origem"] == "Captação própria do corretor"
+    assert not (l.get("timer") or {}).get("inicio")  # no timer by default (cfg timer_lead_proprio off)
+    assert r.json().get("timer") is False and r.json().get("roleta") is None
     S["tel"] = tel
     mine = requests.get(f"{API}/leads", params={"corretor_id": S["uid"]}, headers=S["hc"]).json()
     assert any(x["id"] == r.json()["id"] for x in mine)

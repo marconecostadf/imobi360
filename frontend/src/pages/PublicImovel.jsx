@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { MapPin, MessageCircle } from "lucide-react";
 import { BASE, brl, publicFileUrl } from "@/lib/api";
 import { camposTipo } from "@/pages/Imoveis";
+import { PublicFooter } from "@/components/PublicMarca";
 
 export default function PublicImovel() {
   const { id } = useParams();
@@ -39,6 +40,7 @@ export default function PublicImovel() {
             {ph && <a href={`https://wa.me/55${ph}`} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#1fa855] px-4 py-2 text-sm font-semibold"><MessageCircle className="h-4 w-4" />WhatsApp</a>}</div>}
         </aside>
       </div>
+      <PublicFooter />
     </div>
   );
 }

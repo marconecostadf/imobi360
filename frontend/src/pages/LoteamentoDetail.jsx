@@ -7,6 +7,7 @@ import { Upload, Trash2, Star, MessageCircle, Copy, ImageDown, FileText } from "
 import { api, errMsg, fileUrl, brl } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit";
+import { ClienteSelect } from "@/components/ClienteSelect";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -147,7 +148,7 @@ export function CardEnvio({ l, edit, onSaveMsg }) {
         </div>
       </div>
       <Card className="space-y-4">
-        <NativeSelect label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testid="card-cliente-select" placeholder="(sem cliente)" />
+        <ClienteSelect value={cid} onChange={setCid} clientes={clientes} novo={false} testid="card-cliente-select" placeholder="(sem cliente)" />
         <Field label="Mensagem pronta"><Textarea rows={7} value={card.mensagem} readOnly data-testid="card-mensagem" /></Field>
         <div className="flex flex-wrap gap-2">
           <Button onClick={whats} className="bg-[#1fa855] hover:bg-[#168a45]" data-testid="card-whatsapp-btn"><MessageCircle className="mr-1 h-4 w-4" /> WhatsApp</Button>

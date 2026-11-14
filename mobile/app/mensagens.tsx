@@ -22,7 +22,7 @@ function useListas(publico: string) {
     const set = (k: keyof Listas, v: any) => setL((o) => ({ ...o, [k]: v }));
     api.get("/users/options").then((u: any[]) => { set("usuarios", u); if (publico === "equipe") set("pessoas", u.filter((x) => x.role !== "ADMIN" && x.active !== false).map((x) => ({ id: x.id, nome: x.name }))); }).catch(() => {});
     if (publico !== "clientes") return;
-    api.get("/people", { tipo: "cliente" }).then((ps: any[]) => { set("pessoas", ps.map((p) => ({ id: p.id, nome: p.nome }))); set("cidades", [...new Set(ps.map((p) => p.endereco?.cidade).filter(Boolean))].sort()); }).catch(() => {});
+    api.get("/people", { tipo: "cliente" }).then((ps: any[]) => { set("pessoas", ps.map((p) => ({ id: p.id, nome: p.rotulo || p.nome, busca: [p.doc_numero, p.whatsapp, p.telefone].map((x) => (x || "").replace(/\D/g, "")).join(" ") }))); set("cidades", [...new Set(ps.map((p) => p.endereco?.cidade).filter(Boolean))].sort()); }).catch(() => {});
     api.get("/loteamentos").then((x: any[]) => set("loteamentos", x)).catch(() => {});
     api.get("/crm/config").then((c: any) => { set("etapas", c.colunas || []); set("motivos", c.motivos || []); }).catch(() => {});
   }, [publico]);

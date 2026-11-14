@@ -10,6 +10,10 @@ import { C, F } from "@/src/theme";
 import { Banner, Btn, Card, Chip, DateInput, H, Input, Loading, P, Screen, Select, Sheet, Toggle, confirm, s, todayISO } from "@/src/ui";
 import { AIReader, DOCS } from "@/src/components/AIReader";
 import { toast } from "@/src/toast";
+import { emitClienteCriado } from "@/src/hooks";
+import { AutoLinkBtn } from "@/src/components/AutoLinkBtn";
+import { BuscarLead, LeadHistorico } from "@/src/components/LeadCliente";
+import { DocsLote } from "@/src/components/DocsLote";
 
 const EC = ["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Separado(a)", "Viúvo(a)"];
 const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens", "Participação final nos aquestos"];
@@ -82,7 +86,7 @@ const ckS = StyleSheet.create({
 });
 
 export default function PessoaForm() {
-  const { id, tipo = "cliente", lead } = useLocalSearchParams<{ id: string; tipo?: string; lead?: string }>();
+  const { id, tipo = "cliente", lead, retorno } = useLocalSearchParams<{ id: string; tipo?: string; lead?: string; retorno?: string }>();
   const isNew = id === "novo";
   const router = useRouter();
   const { can } = useAuth();
@@ -104,6 +108,7 @@ export default function PessoaForm() {
   const [b, setB] = useState<any>({});
   const [pend, setPend] = useState<any[]>([]);
   const [docs, setDocs] = useState<any[]>([]);
+  const [dup, setDup] = useState<any[] | null>(null);
   const [hist, setHist] = useState<any[]>([]);
   const [docTipo, setDocTipo] = useState("RG/CNH");
   const [ckl, setCkl] = useState<any[]>([]);
@@ -158,7 +163,14 @@ export default function PessoaForm() {
     setPend((x) => [...x, { file_id: res.file_id, tipo: res.tipo, filename: res.filename, content_type: res.content_type }]);
     toast.success("Dados aplicados. Revise e salve o cadastro.");
   };
-  const save = async () => {
+  const vincular = async (cid: string) => {
+    try { if (lead) await api.post(`/leads/${lead}/vincular-cliente`, { cliente_id: cid }); toast.success(lead ? "Lead vinculado ao cadastro existente" : "Abrindo cadastro existente"); setDup(null); router.replace(`/pessoa/${cid}?tipo=${aba}`); } catch (x) { toast.error(errMsg(x)); }
+  };
+  const save = async (forcar?: boolean) => {
+    if (isNew && forcar !== true) {
+      const ds = await api.get("/people-duplicados", { cpf: digits(p.doc_numero), telefone: digits(p.whatsapp), email: p.email || "" }).catch(() => []);
+      if (ds?.length) { setDup(ds); return; }
+    }
     const body = { ...p, doc_numero: digits(p.doc_numero), whatsapp: digits(p.whatsapp), conjuge: { ...c, cpf: digits(c.cpf) }, endereco: { ...e, cep: digits(e.cep) }, bancario: b };
     setBusy(true);
     try {
@@ -168,7 +180,9 @@ export default function PessoaForm() {
       for (const d of pend) await api.post(`/people/${pid}/documentos/anexar`, d);
       setPend([]);
       toast.success("Cadastro salvo");
-      if (isNew) router.replace(`/pessoa/${pid}?tipo=${aba}`);
+      // Aberto pelo "Novo cliente" da lista de seleção: volta e já seleciona o cliente criado.
+      if (isNew && retorno) { emitClienteCriado(pid); router.back(); }
+      else if (isNew) router.replace(`/pessoa/${pid}?tipo=${aba}`);
       else load();
     } catch (err: any) {
       if (err?.detail?.code === "cpf_existente") { setCpfEx({ existe: true, id: err.detail.id, nome: err.detail.nome, tipos: err.detail.tipos || [] }); return; }
@@ -183,8 +197,12 @@ export default function PessoaForm() {
   const edit = can("pessoas.editar");
   return (
     <Screen back title={isNew ? "Novo cadastro" : p.nome} sub="Proponente, cônjuge/2º proponente, endereço e documentos." testID="pessoa-form-page"
-      footer={edit ? <Btn label="Salvar cadastro" onPress={save} loading={busy} testID="pessoa-save-btn" /> : undefined}>
+      footer={edit ? <Btn label="Salvar cadastro" onPress={() => save()} loading={busy} testID="pessoa-save-btn" /> : undefined}>
       {can("pessoas.ia") && <AIReader onApply={applyAI} />}
+      {isNew && edit && !lead && <BuscarLead onPick={(lid) => router.setParams({ lead: lid })} />}
+      {isNew && !!lead && <Banner tone="success" testID="pessoa-lead-origem">{`Dados trazidos do lead. Ao salvar, o cliente fica vinculado ao lead e ele passa para "Convertido em cliente".`}</Banner>}
+      {edit && (isNew ? <AutoLinkBtn leadId={lead || undefined} nome={p.nome} telefone={p.whatsapp} testID="pessoa-autocadastro-btn" /> : <AutoLinkBtn pessoaId={id} testID="pessoa-autocadastro-btn" />)}
+      {!isNew && <LeadHistorico pid={id} />}
       <View style={s.row} testID="pessoa-abas">
         {(["cliente", "proprietario"] as const).map((k) => (
           <Pressable key={k} onPress={() => setAba(k)} style={[st.aba, aba === k && st.abaOn]} accessibilityRole="tab" accessibilityState={{ selected: aba === k }} testID={`pessoa-aba-${k}`}>
@@ -250,6 +268,18 @@ export default function PessoaForm() {
           {[...hist].reverse().map((h, i) => <View key={i} style={st.hist}><Text style={s.p}>{h.descricao}</Text><Text style={[s.p, s.muted, { fontSize: 12 }]}>{fmtDateTime(h.data)} · {h.usuario}</Text></View>)}
         </Card>
       )}
+      {!isNew && edit && <DocsLote pid={id} docs={docs} reload={load} />}
+      <Sheet visible={!!dup && !cpfEx} onClose={() => setDup(null)} title="Cadastro já existente" testID="pessoa-duplicado-sheet">
+        <P muted>Encontramos cadastro com o mesmo CPF, telefone ou e-mail. Abra o existente{lead ? " e vincule o lead a ele" : ""} em vez de criar outro.</P>
+        {(dup || []).map((x) => (
+          <View key={x.id} style={{ gap: 6 }} testID={`pessoa-duplicado-${x.id}`}>
+            <Text style={[s.p, s.bold]}>{x.rotulo}</Text>
+            {x.visivel ? <Btn small label={lead ? "Abrir e vincular o lead" : "Abrir cadastro existente"} onPress={() => vincular(x.id)} testID={`pessoa-duplicado-abrir-${x.id}`} />
+              : <P muted>Cadastro de outra equipe — fale com o gerente.</P>}
+          </View>
+        ))}
+        <Btn variant="ghost" label="Cancelar" onPress={() => setDup(null)} testID="pessoa-duplicado-cancelar" />
+      </Sheet>
       {!!cpfEx && (
         <Sheet visible onClose={() => setCpfEx(null)} title="CPF/CNPJ já cadastrado" testID="cpf-existente-dialog">
           <P>{cpfEx.nome} já está cadastrado como {(cpfEx.tipos || []).map((t: string) => (t === "cliente" ? "Cliente" : "Proprietário")).join(" e ") || "—"}. Um CPF/CNPJ nunca se repete.</P>

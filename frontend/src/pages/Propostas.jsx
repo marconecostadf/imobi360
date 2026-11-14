@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import CalcResult from "@/components/CalcResult";
+import { ClienteSelect } from "@/components/ClienteSelect";
 import ParcelasImob, { difImob } from "@/components/ParcelasImob";
 import { DescTabela } from "@/pages/Orcamento";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
@@ -71,7 +72,7 @@ function Nova() {
         <Button className="rounded-full" disabled={!val || val.erros.length > 0 || val.faltantes.length > 0 || busy} onClick={emitir} data-testid="proposta-emitir-btn">{busy ? "Enviando…" : can("propostas.decidir") ? "Aprovar e emitir (venda)" : "Enviar para aprovação"}</Button>
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
-        <NativeSelect label="Cliente" value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "" })} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testid="prop-cliente-select" />
+        <ClienteSelect value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "" })} clientes={clientes} testid="prop-cliente-select" />
         <NativeSelect label="Orçamento salvo (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0 })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem orçamento — usar tabela vigente)" testid="prop-orcamento-select" />
         {orc ? <>
           <NativeSelect label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: v })} options={orc.cenarios.map((c, i) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testid="prop-cenario-select" placeholder="Cenário" />
@@ -98,6 +99,7 @@ function Nova() {
               {val.faltantes.length > 0 && <p className="flex gap-2"><AlertTriangle className="h-4 w-4" />Campos faltando no cadastro do cliente: {val.faltantes.join(", ")}.</p>}
             </div>
           ) : <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" data-testid="prop-validacao-ok">Tudo certo: tabela vigente, lote, desconto e campos obrigatórios conferidos.</div>}
+          {val.checklist?.length > 0 && <Checklist itens={val.checklist} />}
           {!orc && val.resultado.descontos_tabela?.length > 0 && <DescTabela on={f.aplicar_desconto_tabela !== false} set={(v) => setF({ ...f, aplicar_desconto_tabela: v, parcelas_imob: null, parcelas_lot: null })} />}
           <CalcResult r={val.resultado} plano={orc ? orc.cenarios[f.cenario]?.plano_id : val.plano_id} onPlano={orc ? undefined : (id) => setVal({ ...val, plano_id: id })} compact />
           <ParcelasImob res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} value={f.parcelas_imob} onChange={(v) => setF({ ...f, parcelas_imob: v })} />
@@ -105,6 +107,23 @@ function Nova() {
         </div>
       )}
     </div>
+  );
+}
+
+function Checklist({ itens }) {
+  return (
+    <Card className="p-4" data-testid="prop-checklist">
+      <h3 className="font-display font-semibold">Documentos do cliente — lembrete</h3>
+      <p className="mb-2 text-xs text-muted-foreground">O envio é opcional agora: a falta de documentos não impede salvar nem enviar a proposta. Anexe depois na ficha do cliente.</p>
+      <ul className="grid gap-1 text-sm sm:grid-cols-2">
+        {itens.map((i) => (
+          <li key={i.id} className="flex items-start gap-2" data-testid={`prop-checklist-${i.id}`}>
+            {i.status === "Pendente" ? <Circle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" /> : <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />}
+            <span>{i.status === "Pendente" ? `Lembrete: solicitar ${i.descricao.charAt(0).toLowerCase()}${i.descricao.slice(1)}` : i.descricao}<span className="ml-1 text-xs font-semibold">· {i.status === "Pendente" ? "Pendente" : i.status}</span></span>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -171,6 +190,12 @@ function Detalhe({ id }) {
       <span className={`${stTone[p.status]} mb-6 inline-block rounded-full border px-3 py-1 text-xs font-bold`} data-testid="prop-status">{ST[p.status]}</span>
       {p.motivo_cancelamento && <p className="mb-4 text-sm text-muted-foreground">Motivo: {p.motivo_cancelamento}</p>}
       {p.status === "aguardando_aprovacao" && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="prop-aguardando">Aguardando aprovação do gerente. Lote reservado – proposta em aprovação. Os PDFs e as parcelas são gerados na aprovação.</p>}
+      {p.docs_pendentes?.length > 0 && ["aguardando_aprovacao", "em_ajuste"].includes(p.status) && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-sm" data-testid="prop-docs-pendentes">
+          <p className="font-semibold">Documentos pendentes (apenas informação)</p>
+          <ul className="mt-1 list-disc pl-5">{p.docs_pendentes.map((d) => <li key={d}>{d}</li>)}</ul>
+        </div>
+      )}
       {p.status === "em_ajuste" && p.corretor_id === user.id && <Ajuste p={p} act={act} />}
       {p.status === "em_ajuste" && p.corretor_id !== user.id && <p className="mb-4 text-sm">Em ajuste pelo corretor: {p.motivo_ajuste}</p>}
       <div className="grid gap-6 lg:grid-cols-3">

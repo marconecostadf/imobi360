@@ -261,3 +261,26 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## Fix: broker registers leads by hand (2026-11-14)
 - New permission leads.cadastrar, on for CORRETOR (default and saved profiles, migration migrar_permissoes_leads). POST /api/leads without leads.gerenciar: the lead is assigned to the broker, the timer starts, and a duplicate phone/e-mail returns 409.
 - "Novo lead" button (meus-novo-lead-btn) on "Meus leads", web and mobile (mobile/app/leads.tsx), reusing the NovoLead form.
+
+## Nova rodada (12 itens) — PARTE 1: items 5, 8, 10, 6, 3, 4, 9 (2026-11-14), backend + web
+- Root cause, item 5 (web and app): the 11 real brokers were created with superior_id=None (scripts/setup_equipe_real.py), so manager_of() returns nothing. The gerente does not see or get notified about a broker's pending imóvel; only the ADMIN does. There was no "Imóveis a aprovar" screen. The app's save is the same as the web's (same API, errors shown in a toast).
+- Item 5: publicacao pendente|ajuste|recusado|aprovado; imóvel.gerente_id. GET /imoveis?escopo=meus|aprovar|carteira. POST /imoveis/{id}/publicacao {decisao: aprovar|devolver|recusar, motivo} (motivo required for devolver/recusar; same team, or ADMIN; pendente only). Captador resend → pendente. Notifications at each step.
+- Startup recovery (backend/recuperacao.py, idempotent): fixes imóveis (publicacao/status/lists/captador_name/gerente_id plus a one-time notification for pending ones) and people (nome from nome_completo/razao_social/lead, tipos, owner_id from created_by/lead), and marks proprio leads. Audit "sistema.recuperacao".
+- Item 8: GET /people returns `rotulo` (name – CPF ***.xxx.xxx-** – (61) 9****-1234), alphabetical (pt collation). Web ClienteSelect has a search box and "Novo cliente" (/clientes/novo?retorno=…&cli=). Root cause: the code reads `nome` correctly on web and mobile; production records must be missing the name/owner/tipos or have an unlinked hierarchy → recovery.
+- Item 10: "Memória de cálculo" removed from CalcResult (web) and from the orçamento PDF. CRI kept as a separate note.
+- Item 6: missing documents no longer block validar/emitir; avisos_docs "Lembrete: solicitar …"; checklist card; proposta.docs_pendentes shown to the gerente.
+- Item 3: a broker's own lead: origem "Captação própria do corretor" or "Plantão – {local}", proprio=true, no roleta, timer only if leads_cfg.timer_lead_proprio (default false). Duplicate with another broker → 409 without data, plus a notification to his gerente.
+- Item 4: only GERENTE/ADMIN transfer proprio leads (atribuir/reatribuir-roleta); a transfer sets proprio=false; origin notified with de/para/motivo; audit lead.transferido.
+- Item 9: LeadIn.plantao {local_id, visita {modo agora|agendar, inicio, observacao}}; GET /leads/plantao-hoje; visit created (visitou + follow-up / agendado + lembretes); GET /leads-plantao-painel; "Por plantão" tab; "Salvar e cadastrar outro".
+- Mobile (to mirror): Imóveis tabs and decisions, the new endpoints above, the plantão form, the rotulo picker, and removing the memória section from mobile CalcResult.
+- PARTE 2 pending: items 1, 2, 7, 11, 12.
+
+## Nova rodada (12 itens) — PARTE 2: items 1, 2, 7, 11, 12 (2026-11-14), backend + web (routes_rodada2.py)
+- Item 1: "Transformar em cliente" (lead, Meu CRM); BuscarLead on /clientes/novo (GET /leads-conversao); prefill ?lead=; duplicate check GET /people-duplicados plus POST /leads/{id}/vincular-cliente; "Histórico do lead" card (GET /people/{id}/lead-historico); CRM card "cliente" badge.
+- Item 2: autocadastro: POST /autocadastros → link (og preview via /api/public/link), mensagem, whatsapp_url; public /cadastro/:token (GET/POST /public/autocadastro/{tok}, /documentos); anti-bot honeypot plus a 5s minimum, timed from the server GET; LGPD; spouse plus regime required when married (stored in conjuge.regime_casamento). /autocadastros page: validar (CPF merge only within the user's scope) and devolver. Config: GET/PUT /config/autocadastro.
+- Item 7: MultiDocs: /people/{id}/documentos/lote (AI type/titular suggestion), PUT …/{fid}, …/paginas, …/substituir, …/ler.
+- Item 11: /public/logo, /public/icone, /public/contato; header and footer on public pages; favicon; og:image fallback to the logo; e-mail template logo plus {{RODAPE_EMPRESA}}. Logo and contacts are not configured yet (Configurações → Imobiliária).
+- Item 12: GET /equipe/acessos (status), POST /equipe/enviar-acesso {user_ids|todos_pendentes|so_passo} (48h temp password, e-mail, WhatsApp link, acesso_envios, summary notification); GET/PUT /config/acesso-mensagem; /passo-a-passo page plus PDF.
+- "Documentos exigidos" text: Obrigatório no longer blocks the proposta (web plus mobile string).
+- Tests: tests/test_iter43_parte2.py 19/19; report iteration_43. Test data cleaned.
+- Backlog: merge the old "Mensagens" access template with the new one; Conferir dialog masks and an "Expirados" filter; mobile mirror of PARTE 2.

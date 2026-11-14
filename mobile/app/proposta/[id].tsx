@@ -14,6 +14,7 @@ import { ParcelasImob } from "@/src/components/ParcelasImob";
 import { PROP_ST as ST, PROP_TONE as TONE } from "@/src/components/financeiro/consts";
 import { Ajuste, Decisao } from "@/src/components/PropostaDecisao";
 import { toast } from "@/src/toast";
+import { DocsPendentes } from "@/src/components/PropChecklist";
 
 
 const openLink = (url: string) => (Platform.OS === "web" ? window.open(url, "_blank") : WebBrowser.openBrowserAsync(url));
@@ -40,6 +41,7 @@ export default function PropostaDetalhe() {
       <StatusPill status={TONE[p.status]} label={ST[p.status]} testID="prop-status" />
       {!!p.motivo_cancelamento && <P muted testID="prop-motivo-cancelamento">Motivo: {p.motivo_cancelamento}</P>}
       {p.status === "aguardando_aprovacao" && <Banner testID="prop-aguardando">Aguardando aprovação do gerente. Lote reservado – proposta em aprovação. Os PDFs e as parcelas são gerados na aprovação.</Banner>}
+      {espera && <DocsPendentes docs={p.docs_pendentes} />}
       {p.status === "aguardando_aprovacao" && decide && <Decisao id={id} act={act} />}
       {p.status === "aguardando_aprovacao" && p.corretor_id === user?.id && !decide && <Btn variant="outline" label="Cancelar envio para corrigir" onPress={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} testID="prop-retirar-btn" />}
       {espera && decide && <Btn variant="outline" label="Cancelar proposta" onPress={() => setCancel(true)} testID="prop-cancelar-espera-btn" />}

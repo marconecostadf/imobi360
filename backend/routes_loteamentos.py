@@ -251,7 +251,7 @@ async def og(lid: str, c: Optional[str] = None):
     l = await get_lot(lid)
     base = os.environ["APP_PUBLIC_URL"].rstrip("/")
     target = f"{base}/p/l/{lid}" + (f"?c={escape(c)}" if c else "")
-    img = f'<meta property="og:image" content="{base}/api/public/files/{l["foto_principal_id"]}">' if l.get("foto_principal_id") else ""
+    img = f'<meta property="og:image" content="{base}/api/public/files/{l["foto_principal_id"]}">' if l.get("foto_principal_id") else f'<meta property="og:image" content="{base}/api/public/logo">'
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>{escape(l["nome"])}</title>'
             f'<meta property="og:title" content="{escape(l["nome"])} | LUH IMÓVEIS"><meta property="og:description" content="{escape(l.get("descricao_curta") or "")}">'
             f'{img}<meta property="og:type" content="website"><meta http-equiv="refresh" content="0;url={target}"></head>'

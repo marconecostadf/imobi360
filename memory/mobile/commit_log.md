@@ -575,3 +575,22 @@
 - **Cleanup**: test users/lead/sessions removed; audit trimmed 320 (≈319 older "TESTE" entries, unrecoverable)
 - **Files modified**: mobile/app/leads.tsx
 - **Web files referenced**: frontend/src/pages/Leads.jsx; backend/routes_leads.py, core.py, seed.py
+
+
+
+## Iteration 44 — Nova rodada PARTE 1 (5, 8, 10, 6, 3, 4, 9)
+- **Commit**: e2deb482531ea06f64ce60e2617c7141f2566ec2 (base HEAD; mobile changes in working tree)
+- **Date**: 2026-11-14
+- **Changes**: Imóveis tabs/escopo + aprovar/devolver/recusar with motivo + inline save/photo errors; ClienteSelect (rotulo, search name/CPF/phone, Novo cliente returns selected) in all client pickers; Memória de cálculo deleted from CalcResult; proposta checklist reminder + docs pendentes on approval; NovoLead próprio/plantão (visita agora/agendar, Salvar e cadastrar outro); próprio lock for non-gerente transfers; Por plantão panel; timer_lead_proprio toggle
+- **Files**: mobile/app/{imoveis.tsx,imovel/[id].tsx,leads.tsx,mensagens.tsx,configuracoes.tsx,pessoa/[id].tsx,proposta/nova.tsx,proposta/[id].tsx,orcamento/novo.tsx}, mobile/src/{ui.tsx,hooks.ts}, mobile/src/components/{ClienteSelect.tsx,NovoLead.tsx,PainelPlantao.tsx,PropChecklist.tsx,CalcResult.tsx,Imovel.tsx,Lots.tsx,CardEnvio.tsx,SolicitarOrcamento.tsx,ConfigExtra.tsx,mensagens/Destinatarios.tsx}
+- **Web files referenced**: frontend/src/components/{ClienteSelect.jsx,CalcResult.jsx,SolicitarOrcamento.jsx}, frontend/src/pages/{Imoveis.jsx,Leads.jsx,Propostas.jsx,Orcamento.jsx,PessoaForm.jsx,Espelho.jsx,LoteamentoDetail.jsx,Configuracoes.jsx}; backend routes_{imoveis,leads,crm,people,propostas}.py
+- **Cleanup**: by id only; concurrent agent's TEST_I43* data left untouched
+
+
+
+## Iteration 45 — Nova rodada PARTE 2 (1, 2, 7, 12, logo 11)
+- **Commit**: e2deb482531ea06f64ce60e2617c7141f2566ec2 (base HEAD; mobile changes in working tree)
+- **Date**: 2026-11-14
+- **Changes**: Transformar em cliente + BuscarLead + duplicate offer/vincular + lead history + CRM CLIENTE badge; AutoLinkBtn + Autocadastros list/review (validar/devolver); DocsLote (multi upload, IA suggestion, tipo/titular, pages, replace, delete); Minha Equipe Acessos (status filter, individual/bulk/so_passo, WhatsApp list); Logo fallback /api/public/logo
+- **Files**: mobile/app/{autocadastros.tsx,autocadastro/[id].tsx,pessoa/[id].tsx,equipe.tsx,lead/[id].tsx,meu-crm.tsx,(tabs)/mais.tsx}, mobile/src/{marca.tsx,format.ts}, mobile/src/components/{AutoLinkBtn.tsx,LeadCliente.tsx,DocsLote.tsx,EquipeAcessos.tsx,crm/Detalhe.tsx}
+- **Web/backend referenced**: backend/routes_rodada2.py, routes_leads.py

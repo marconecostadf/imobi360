@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import ParcelasImob from "@/components/ParcelasImob";
 import CalcResult from "@/components/CalcResult";
+import { ClienteSelect } from "@/components/ClienteSelect";
 import { DateField } from "@/components/Inputs";
 import { useLeaves, AVISO_TROCA, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 
@@ -259,7 +260,7 @@ export default function Orcamento() {
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
         {sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
           <p className="text-xs text-muted-foreground">{[sol.condicao.entrada && `entrada ${sol.condicao.entrada}`, sol.condicao.prazo && `prazo ${sol.condicao.prazo}`, sol.condicao.observacoes].filter(Boolean).join(" · ")}</p></div>
-          : <NativeSelect label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testid="orc-cliente-select" />}
+          : <ClienteSelect value={cli} onChange={setCli} clientes={clientes} testid="orc-cliente-select" />}
         <NativeSelect label="Loteamento / subdivisão" value={lid} onChange={trocarProduto} options={options} testid="orc-loteamento-select" />
         {lot && loteId && <DateField label={`Validade do orçamento (até ${diasVal} dias)`} value={validade} onChange={(v) => setValidade(v && v > maxVal ? maxVal : v)} min={today()} max={maxVal} testid="orc-validade" />}
         <NativeSelect label="Lote" value={loteId} onChange={trocarLote} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />

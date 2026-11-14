@@ -19,7 +19,10 @@ export function useIdentidade() {
 export function Logo({ escuro, icone, size = 44, width, testID = "marca-logo" }: { escuro?: boolean; icone?: boolean; size?: number; width?: number; testID?: string }) {
   const d = useIdentidade();
   const id = icone ? d.icone_id || d.logo_id : escuro ? d.logo_escuro_id : d.logo_id;
+  const [falhou, setFalhou] = useState(false);
   if (id) return <Image source={{ uri: publicFile(id) }} style={{ height: size, width: width ?? size * 2.5 }} resizeMode="contain" testID={testID} accessibilityLabel="LUH Imóveis" />;
+  // Sem logo configurada aqui: usa a logo pública oficial (/api/public/logo); se não houver, o selo "L".
+  if (!falhou) return <Image source={{ uri: `${BASE}/api/public/${icone ? "icone" : `logo${escuro ? "?escuro=true" : ""}`}` }} onError={() => setFalhou(true)} style={{ height: size, width: width ?? size * 2.5 }} resizeMode="contain" testID={`${testID}-publica`} accessibilityLabel="LUH Imóveis" />;
   return <View style={[st.selo, { width: size, height: size, borderRadius: size / 4 }]} testID={`${testID}-fallback`}><Text style={[st.seloTxt, { fontSize: size * 0.55 }]}>L</Text></View>;
 }
 

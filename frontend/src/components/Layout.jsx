@@ -27,6 +27,7 @@ const NAV = [
   { to: "/contas-a-pagar", label: "Contas a Pagar – Comissões", icon: Calculator, perm: "comissoes.gerenciar" },
   { to: "/imoveis", label: "Imóveis de terceiros", icon: Home, perm: "imoveis.ver" },
   { to: "/pessoas", label: "Clientes e Proprietários", icon: Users, perm: "pessoas.ver" },
+  { to: "/autocadastros", label: "Autocadastros", icon: Users, perm: "pessoas.editar" },
   { to: "/meu-crm", label: "Meu CRM", icon: UserRound, perm: ["leads.ver", "leads.gerenciar"] },
   { to: "/loteamentos", label: "Loteamentos", icon: MapPinned, perm: "loteamentos.ver" },
   { to: "/tabelas", label: "Tabelas de preços", icon: FileSpreadsheet, perm: "tabelas.gerenciar" },

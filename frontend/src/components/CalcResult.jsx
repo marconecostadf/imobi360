@@ -105,13 +105,7 @@ export default function CalcResult({ r, plano, onPlano, compact, enxuto }) {
         </table>
       </Card>
       {!enxuto && <Composicao interno={interno} c={r.composicoes?.[plano] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />}
-      {!compact && !enxuto && (
-        <details className="rounded-lg border p-3 text-sm" open data-testid="calc-memoria">
-          <summary className="cursor-pointer font-semibold">Memória de cálculo · Correção: {r.indice}</summary>
-          <ul className="mt-2 list-none space-y-1 break-words font-mono text-xs" data-testid="calc-memoria-list">{r.memoria?.map((m, i) => <li key={i} className="whitespace-pre-wrap">{m}</li>)}</ul>
-          {r.cri?.length > 0 && <div className="mt-3 text-xs"><b>Operações CRI (informativo):</b>{r.cri.map((c, i) => <p key={i}>{c.descricao} — parcelamento máx. {c.parcelamento_max}, mín. {c.pct_min_escrituracao}% p/ escrituração</p>)}</div>}
-        </details>
-      )}
+      {!compact && r.cri?.length > 0 && <div className="rounded-lg border p-3 text-xs" data-testid="calc-cri"><b>Operações CRI (informativo):</b>{r.cri.map((c, i) => <p key={i}>{c.descricao} — parcelamento máx. {c.parcelamento_max}, mín. {c.pct_min_escrituracao}% p/ escrituração</p>)}</div>}
     </div>
   );
 }

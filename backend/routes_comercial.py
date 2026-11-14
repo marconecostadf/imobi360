@@ -288,11 +288,7 @@ def _orc_pdf(o, company):
             rows.append([b["nome"].upper(), "", "", brl(b["subtotal"])])
             rows += [[f"   {x['descricao']}", f"{x['qtd']} × {brl(x['valor'])}" + (f" (última {brl(x['ultima'])})" if x.get("ultima") is not None else ""), x["vencimento"], brl(x["total"])] for x in b["itens"]]
         rows.append(["TOTAL GERAL", "", "", brl(comp["total"])])
-        t = Table(rows, colWidths=[200, 130, 80, 110]); t.setStyle(ts); el += [t, Spacer(1, 6)]
-        el.append(Paragraph("<b>Memória de cálculo</b>", small))
-        for m in r["memoria"]:
-            el.append(Paragraph(m, small))
-        el.append(Spacer(1, 12))
+        t = Table(rows, colWidths=[200, 130, 80, 110]); t.setStyle(ts); el += [t, Spacer(1, 12)]
     el.append(Paragraph("Valores sujeitos à disponibilidade do lote e à tabela vigente. Projeções de correção são apenas informativas.", small))
     doc.build(el)
     return buf.getvalue()

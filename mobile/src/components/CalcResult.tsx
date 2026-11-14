@@ -6,9 +6,6 @@ import { brl } from "@/src/format";
 import { useAuth } from "@/src/auth";
 import { Card } from "@/src/ui";
 
-// Memória do Unique já vem numerada passo a passo (1 a 7) pelo backend; as demais são numeradas aqui.
-const STEP = /^\d+[a-z]?\.\s/;
-
 function Lado({ b, tid, interno }: { b: any; tid: string; interno: boolean }) {
   return (
     <View style={st.lado} testID={tid}>
@@ -111,10 +108,6 @@ export function CalcResult({ r, plano, onPlano, compact, enxuto }: { r: any; pla
   // Erros só das parcelas editadas não escondem os planos (aparecem no editor e bloqueiam salvar/enviar).
   const errosBloq = (r.erros || []).filter((e: string) => !(r.erros_parcelas || []).includes(e));
   if (errosBloq.length) return <View style={[st.box, st.err]} testID="calc-erros">{errosBloq.map((e: string) => <View key={e} style={st.line}><XCircle size={16} color={C.error} /><Text style={[st.txt, { color: C.error }]}>{e}</Text></View>)}</View>;
-  const pSel = r.planos?.find((x: any) => x.id === plano) || r.planos?.[0];
-  // Linhas próprias do plano escolhido (capitalização/Price) que ainda não estão na memória geral.
-  const memPlano: string[] = (pSel?.memoria || []).filter((m: string) => !(r.memoria || []).includes(m));
-  const steps = r.memoria?.some((m: string) => STEP.test(m));
   const interno = can("comissao.ver");
   return (
     <View style={st.wrap} testID="calc-result">
@@ -164,18 +157,7 @@ export function CalcResult({ r, plano, onPlano, compact, enxuto }: { r: any; pla
       })}
       <Coordenacao k={r.coordenacao} tid="calc-coordenacao" />
       {!enxuto && <Composicao interno={interno} coord={r.coordenacao} c={r.composicoes?.[plano as string] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />}
-      {!compact && !enxuto && (
-        <Card testID="calc-memoria">
-          <Text style={st.sec}>Memória de cálculo · Correção: {r.indice}</Text>
-          {r.memoria?.map((m: string, i: number) => <Text key={i} style={st.mono} testID={`calc-memoria-${i}`}>{steps ? (STEP.test(m) ? m : `   ${m}`) : `${i + 1}. ${m}`}</Text>)}
-          {memPlano.length > 0 && <View style={{ gap: 2, marginTop: 6 }} testID="calc-memoria-plano">
-            <Text style={st.bold}>Plano escolhido — {pSel.nome}{pSel.subtitulo ? ` ${pSel.subtitulo}` : ""}:</Text>
-            {memPlano.map((m: string, i: number) => <Text key={i} style={st.mono} testID={`calc-memoria-plano-${i}`}>{m}</Text>)}
-            {pSel.saldo_capitalizado != null && <Text style={st.mono} testID="calc-saldo-capitalizado">Saldo capitalizado: {brl(pSel.saldo_capitalizado)}</Text>}
-          </View>}
-          {r.cri?.length > 0 && <View style={{ gap: 4 }}><Text style={st.bold}>Operações CRI (informativo):</Text>{r.cri.map((c: any, i: number) => <Text key={i} style={st.small}>{c.descricao} — parcelamento máx. {c.parcelamento_max}, mín. {c.pct_min_escrituracao}% p/ escrituração</Text>)}</View>}
-        </Card>
-      )}
+      {!compact && r.cri?.length > 0 && <Card testID="calc-cri"><Text style={st.bold}>Operações CRI (informativo):</Text>{r.cri.map((c: any, i: number) => <Text key={i} style={st.small}>{c.descricao} — parcelamento máx. {c.parcelamento_max}, mín. {c.pct_min_escrituracao}% p/ escrituração</Text>)}</Card>}
     </View>
   );
 }
@@ -210,7 +192,6 @@ const st = StyleSheet.create({
   planoSel: { borderColor: C.brandPrimary, backgroundColor: C.brandTertiary, borderWidth: 1.5 },
   planoNome: { fontFamily: F.bodyBold, fontSize: 15, color: C.onSurface, flexShrink: 1 },
   series: { fontFamily: F.body, fontSize: 14, color: C.onSurface, lineHeight: 21 },
-  mono: { fontFamily: "monospace", fontSize: 11.5, color: C.onSurfaceSecondary, lineHeight: 17 },
   flex: { flex: 1 },
   lado: { borderRadius: 12, borderWidth: 1, borderColor: C.border, padding: 12, gap: 6 },
   ladoNome: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 0.6, textTransform: "uppercase", color: C.onSurface },

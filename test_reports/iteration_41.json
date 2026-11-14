@@ -1,0 +1,52 @@
+{
+  "summary": "Tested Nova rodada PARTE 1 (items 5, 8, 10, 6, 3, 4, 9) on web + backend. PARTE 2 not tested. Backend: new pytest file test_iter42_parte1.py, 10 of 12 pass; the 2 failures are real bugs. The obsolete timer assertion in test_iter41_corretor_novo_lead.py was updated (now checks no timer by default), 3/3 pass. UI end-to-end passes for all 7 items. Item 5: corretor captures an imóvel, sees 'Aguardando aprovação' in Meus imóveis; gerente sees it in 'a aprovar'; Devolver needs a motivo; captador sees the 'Devolvido para ajuste' banner and the 'Salvar e reenviar' button, then it goes back to pendente; gerente approves and it shows as Disponível in Carteira; captador notifications arrive. Item 8: rotulo shows name + masked CPF + masked phone; search works by name and by phone; 'Novo cliente' goes to /clientes/novo?retorno=..., and after save returns with the new client selected (cli param). Pickers are present in Propostas, Orçamento and Espelho reservar. Item 10: no calc-memoria and no 'Memória de cálculo' text in Novo orçamento, Emitir proposta or proposal detail; the orçamento preview PDF text has no memória; the plan table still renders. Item 6: validar returns no errors for missing docs and gives avisos 'Lembrete: solicitar ...'; prop-checklist shows Pendente; the proposal was sent and the gerente detail shows prop-docs-pendentes; the proposal was cancelled afterwards and lot Q05/L38 is disponível again. Item 3: the lead is the broker's own, with origem 'Captação própria do corretor', no roleta and no timer; switching cfg-timer-lead-proprio on makes the timer start (switch turned back off afterwards); a duplicate with another broker's lead gives a 409 toast that reveals no data, and that broker's gerente gets 'Lead duplicado — verificar'. Item 4: the SDR gets a 403 toast on both Atribuir and Devolver à roleta; the gerente bulk transfer works ('1 lead(s) atribuído(s)'); the origin broker gets 'Lead transferido'; the lead-proprio tag shows. Item 9: tested on mobile 390x844. Lead do plantão shows the escala/local block; 'Cliente visitou agora' with 'Salvar e cadastrar outro' keeps the dialog open and clears the form; 'Agendar visita' keeps the save button disabled until a date is set. Backend check: origem 'Plantão – BOTANICO DOMINGO', produto defaulted to the plantão's empreendimento; agora gives a visit with status visitou, crm_etapa visitou and the next follow-up; agendar gives status agendado with 2 lembretes and crm_etapa visita_agendada. The gerente 'Por plantão' tab table works. Recovery migration runs at startup and is idempotent: every counter was 0 on the last restarts.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/imoveis/{id}/publicacao", "issue": "Missing team/state guard. A GERENTE from another team (test_i5_9cb01e) got 200 when he RECUSOU an already-approved imóvel captured by test_i5_3cd4af's broker. Cause: _get() uses _visible(), which lets every user see publicacao='aprovado', and publicar() checks neither the team (gerente_id/team of the captador) nor that the current state is 'pendente'. Fix: for non-ADMIN users require i.gerente_id == user.id or captador in the user's team, and only allow a decision when publicacao == 'pendente' (or allow ADMIN to override).", "priority": "HIGH"},
+      {"endpoint": "POST /api/leads (plantao.visita.modo='agendar' without inicio)", "issue": "Orphan lead. create_lead inserts the lead before _visita_plantao validates the visit, then raises 400 'Informe a data e o horário da visita'. The lead stays saved, so a retry returns 409 'Você já tem este lead cadastrado'. The web UI blocks this case on the client side, but mobile and API clients can hit it. Fix: validate plantao.visita (modo/inicio) before db.leads.insert_one.", "priority": "MEDIUM"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/propostas/validar (avisos_docs)", "issue": "Lowercasing the first letter breaks acronyms: 'Lembrete: solicitar cNH ou RG', 'Lembrete: solicitar cPF'. Only lowercase when the 2nd character is lowercase, or keep the original description."},
+      {"endpoint": "PUT /api/imoveis/{id} (resend)", "issue": "publicacao_motivo is not cleared when the captador resends. The pendente banner then shows 'Aguardando aprovação — motivo: <old devolução motivo>', which is confusing."},
+      {"endpoint": "GET /api/leads-plantao-painel", "issue": "'agendadas' counts every visit that is not 'visitou', including cancelled or no-show visits."},
+      {"endpoint": "POST /api/leads/atribuir (gerente transfer of a broker's own lead)", "issue": "Needs product confirmation. After the transfer the lead keeps proprio=true (the 'próprio' tag shows under the new owner), its status goes back from em_atendimento to atribuido, and a new timer starts even though the lead was already visited."},
+      {"endpoint": "POST /api/imoveis", "issue": "No validation of tipo: an imóvel can be saved with an empty Tipo and R$ 0,00."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Proposal checklist (prop-checklist)", "issue": "Shows 'cNH ou RG' and 'cPF' (backend capitalization bug, see above)", "selector": "[data-testid=prop-checklist]", "priority": "LOW"},
+      {"component": "Imóvel save toast on resend", "issue": "After 'Salvar e reenviar' the toast only says 'Imóvel salvo'; it should confirm the resend for approval", "selector": "[data-testid=imovel-save-btn]", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Item 8 pickers", "issue": "Espelho reservar/vincular and the LoteamentoDetail card use ClienteSelect with novo={false}, so they have no 'Novo cliente' button. SolicitarOrcamento (sol-alvo-select) shows rotulo but has no search box and no Novo cliente button. The spec lists these screens as using the full picker; confirm this is intended.", "affected_selectors": ["reservar-cliente-select-novo", "vincular-cliente-select-novo", "sol-alvo-select"]}
+    ],
+    "design_issues": [
+      {"screen": "Imóveis cards (Carteira / Meus imóveis)", "issues": ["The status pill (e.g. 'Disponível') at the top-left of cards with no photo is dark green on a dark-green gradient and is almost invisible"]},
+      {"screen": "Novo lead plantão dialog", "issues": ["'Data e horário da visita' uses the browser's native datetime-local picker instead of the shadcn calendar pattern used elsewhere (DateField)"]},
+      {"screen": "ClienteSelect", "issues": ["The long rotulo (name – CPF – phone) is cut off inside the native select at its normal width"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter42_parte1.py", "/app/backend/tests/test_iter41_corretor_novo_lead.py", "/app/test_reports/pytest/iter42.xml"],
+  "action_items": [
+    "Add a team + pendente-state guard to POST /api/imoveis/{id}/publicacao (a gerente from another team can currently recusar an approved imóvel)",
+    "In create_lead, validate plantao.visita (agendar requires inicio) BEFORE inserting the lead, so no orphan lead is left behind",
+    "Fix the avisos_docs capitalization ('cNH', 'cPF')",
+    "Clear publicacao_motivo (or change the banner text) when the captador resends; consider a 'reenviado para aprovação' toast",
+    "Painel plantão: exclude cancelled visits from 'agendadas'",
+    "Confirm the intended behavior for a transferred broker's own lead (proprio flag, status reset, timer)",
+    "Improve contrast of the status pill on imóvel cards with no photo"
+  ],
+  "critical_code_review_comments": [
+    "routes_imoveis.publicar: no ownership or state check (see critical issue). _can_edit also lets ANY GERENTE edit any approved imóvel of another team through PUT /imoveis/{id}, because _get() exposes approved imóveis to everyone.",
+    "routes_leads.create_lead: side effects (insert, audit, anexar, timer) happen before validating the visit payload.",
+    "recuperacao.executar runs a full scan of imoveis and people on every boot with N+1 queries (users/leads lookups per document). This is fine now but will slow startup as the data grows; consider a version flag so it runs once.",
+    "routes_crm.LeadCfg default timer_lead_proprio=False: any PUT /config/leads that omits the key turns it off silently (the UI always sends it, so this is OK today)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter41_corretor_novo_lead.py (timer assertion updated: item 3 means no timer by default)", "/app/backend/tests/test_iter42_parte1.py (new)"],
+  "success_rate": {"backend": "83% (10/12 in iter42 file; 3/3 in iter41 file)", "frontend": "100% of tested flows functional; minor UX/design issues"},
+  "seed_data_creation": "All data has the TEST_ prefix. New user TEST_I42 Corretor2 (test_i42_00d9dd@x.com, id 40573139-3019-4a2d-b15a-d19ff3fa0402, superior = gerente test_i5_9cb01e), created because the provided CORRETOR test_i5_5eeee5 is still pending approval (cadastro_pendente) and cannot log in to use the system. Imóveis 'TEST_I42 Imovel *' and 'TEST_I42 UI Imovel f915' (311babaf-...). Leads 'TEST_I42 *' (Lead proprio, Plantao agora/orfao, UI Plantao bd91 (transferred to the gerente), UI Agendar bd91, Lead timer cfg (has a timer)). Client 'TEST_I42 Cliente UI 0533' (2021dd1d-72a2-415e-932a-e11160cea666). Proposal #38 (ee2e3c7e-9b08-4bef-b697-088d021d8af9), cancelled, lot Q05/L38 of Vale do Sol Etapa 2 back to disponível. Agenda visits linked to the TEST leads. Lead config timer_lead_proprio was switched on and then off again (current state: off).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: export REACT_APP_BACKEND_URL=...; cd /app/backend; python -m pytest tests/test_iter42_parte1.py -n0 -p no:randomly. The two expected-failing tests (cross-team publicacao and the plantão orphan lead) should pass once fixed. Users (password Teste@1234): GERENTE test_i5_3cd4af@x.com, CORRETOR test_i5_1d8a7b@x.com (client TEST_I8 Maria da Silva e4f0d18b-...), GERENTE2 test_i5_9cb01e@x.com, SDR test_i4_b56887@x.com, approved CORRETOR2 test_i42_00d9dd@x.com. Loteamento for proposals: Vale do Sol – Etapa 2 (bc4b4b80-385f-442d-a407-da8668656f0f), lot Q05 L38 c1ccc83e-9c98-48bc-bc96-1f96571bc77f. Choosing a loteamento in Emitir proposta redirects to the Espelho; click a lot, then 'Usar na proposta'. Plantão locais: BOTANICO DOMINGO / BOTANICO SEMANA / GARDEN; the corretor has no escala today, so the local select is shown."
+}

@@ -47,33 +47,98 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 
 const statusOpts = [...Object.entries(LEAD_STATUS).map(([value, s]) => ({ value, label: s.label })), { value: "timer", label: "Com timer em andamento" }];
 
-function NovoLead({ open, onClose, produtos }) {
-  const [f, setF] = useState({ nome: "", email: "", telefone: "", produto_id: "", imovel_id: "", origem: "" });
+const VAZIO = { nome: "", email: "", telefone: "", produto_id: "", imovel_id: "", origem: "", observacao: "" };
+
+function BlocoPlantao({ pl, setPl, info }) {
+  const sv = (k) => (v) => setPl((x) => ({ ...x, visita: { ...x.visita, [k]: v } }));
+  return (
+    <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 sm:col-span-2" data-testid="lead-plantao-bloco">
+      {info?.plantao ? <p className="text-xs" data-testid="lead-plantao-escala">Escalado hoje: <b>{info.plantao.local_nome}</b>{info.plantao.periodo ? ` · ${info.plantao.periodo}` : ""} ({info.plantao.inicio}–{info.plantao.fim})</p>
+        : <p className="text-xs text-amber-800">Você não está escalado hoje — escolha o local do plantão.</p>}
+      <NativeSelect label="Local do plantão" value={pl.local_id} onChange={(v) => setPl((x) => ({ ...x, local_id: v }))} options={(info?.locais || []).map((l) => ({ value: l.id, label: l.nome }))} testid="lead-plantao-local" />
+      <div className="flex flex-wrap gap-2">
+        {[["agora", "Cliente visitou agora"], ["agendar", "Agendar visita"], ["", "Sem visita"]].map(([k, l]) => (
+          <button key={k} type="button" onClick={() => sv("modo")(k)} data-testid={`lead-visita-${k || "nenhuma"}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${pl.visita.modo === k ? "bg-primary text-white" : "bg-card"}`}>{l}</button>
+        ))}
+      </div>
+      {pl.visita.modo === "agendar" && <TextField label="Data e horário da visita" type="datetime-local" value={pl.visita.inicio} onChange={sv("inicio")} testid="lead-visita-inicio" />}
+      {pl.visita.modo && <TextField label="Observação da visita (lotes de interesse, perfil)" value={pl.visita.observacao} onChange={sv("observacao")} testid="lead-visita-obs" />}
+    </div>
+  );
+}
+
+function NovoLead({ open, onClose, produtos, proprio }) {
+  const [f, setF] = useState(VAZIO);
   const [imoveis, setImoveis] = useState([]);
-  useEffect(() => { if (open) setF({ nome: "", email: "", telefone: "", produto_id: "", imovel_id: "", origem: "" }); }, [open]);
+  const [plantao, setPlantao] = useState(false);
+  const [pl, setPl] = useState({ local_id: "", visita: { modo: "agora", inicio: "", observacao: "" } });
+  const [info, setInfo] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setF(VAZIO); setPlantao(false); } }, [open]);
+  useEffect(() => { if (plantao && !info) api.get("/leads/plantao-hoje").then((r) => { setInfo(r.data); setPl((x) => ({ ...x, local_id: x.local_id || r.data.plantao?.local_id || "" })); }).catch(() => setInfo({ locais: [] })); }, [plantao]); // eslint-disable-line
   useEffect(() => { f.produto_id === "imoveis" && !imoveis.length && api.get("/imoveis").then((r) => setImoveis(r.data)).catch(() => {}); }, [f.produto_id]); // eslint-disable-line
   const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
-  const save = async () => {
-    try { const { data } = await api.post("/leads", { ...f, imovel_id: f.imovel_id || null }); toast.success(data.corretor_id && !data.roleta ? "Lead cadastrado e atribuído a você — timer iniciado" : data.ofertado_a ? `Lead cadastrado e ofertado a ${data.ofertado_a} (roleta ${data.roleta})` : data.roleta ? `Lead cadastrado na fila da roleta ${data.roleta}` : "Lead cadastrado"); onClose(true); } catch (e) { toast.error(errMsg(e)); }
+  const save = async (outro) => {
+    setBusy(true);
+    try {
+      const visita = pl.visita.modo === "agendar" && pl.visita.inicio ? { ...pl.visita, inicio: new Date(pl.visita.inicio).toISOString() } : pl.visita;
+      const { data } = await api.post("/leads", { ...f, imovel_id: f.imovel_id || null, plantao: plantao ? { local_id: pl.local_id, visita } : null });
+      toast.success(data.corretor_id && !data.roleta ? `Lead cadastrado e atribuído a você${data.timer ? " — timer iniciado" : " (lead próprio, sem timer)"}${data.visita ? (data.visita.status === "visitou" ? " · visita registrada" : " · visita agendada") : ""}` : data.ofertado_a ? `Lead cadastrado e ofertado a ${data.ofertado_a} (roleta ${data.roleta})` : data.roleta ? `Lead cadastrado na fila da roleta ${data.roleta}` : "Lead cadastrado");
+      if (outro) { setF((x) => ({ ...VAZIO, produto_id: plantao ? x.produto_id : "" })); setPl((x) => ({ ...x, visita: { modo: "agora", inicio: "", observacao: "" } })); } else onClose(true);
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
+  const ok = f.nome && f.telefone && (f.produto_id || (plantao && pl.local_id)) && (!plantao || pl.local_id) && !(plantao && pl.visita.modo === "agendar" && !pl.visita.inicio);
   return (
     <Dialog open={open} onOpenChange={() => onClose(false)}>
-      <DialogContent data-testid="novo-lead-dialog">
+      <DialogContent className="max-h-[92vh] overflow-y-auto" data-testid="novo-lead-dialog">
         <DialogHeader><DialogTitle>Novo lead</DialogTitle></DialogHeader>
+        {proprio && <label className="flex items-center gap-2 text-sm font-semibold" data-testid="lead-plantao-label"><Checkbox checked={plantao} onCheckedChange={(v) => setPlantao(!!v)} data-testid="lead-plantao-check" />Lead do plantão</label>}
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField className="sm:col-span-2" label="Nome" value={f.nome} onChange={s("nome")} testid="lead-nome-input" />
           <TextField label="Telefone / WhatsApp" value={f.telefone} onChange={(v) => s("telefone")(maskPhone(v))} testid="lead-telefone-input" />
-          <TextField label="E-mail" type="email" value={f.email} onChange={s("email")} testid="lead-email-input" />
-          <NativeSelect label="Produto de interesse" value={f.produto_id} onChange={(v) => setF((x) => ({ ...x, produto_id: v, imovel_id: "" }))} options={produtos.map((p) => ({ value: p.id, label: p.id === "imoveis" ? "Imóvel" : p.nome }))} testid="lead-produto-select" />
-          <NativeSelect label="Origem" value={f.origem} onChange={s("origem")} options={ORIGENS} testid="lead-origem-select" />
+          <TextField label="E-mail (opcional)" type="email" value={f.email} onChange={s("email")} testid="lead-email-input" />
+          <NativeSelect label={plantao ? "Produto (padrão: empreendimento do plantão)" : "Produto de interesse"} value={f.produto_id} onChange={(v) => setF((x) => ({ ...x, produto_id: v, imovel_id: "" }))} options={produtos.map((p) => ({ value: p.id, label: p.id === "imoveis" ? "Imóvel" : p.nome }))} placeholder={plantao ? "Do plantão" : "Selecione…"} testid="lead-produto-select" />
+          {proprio ? <div className="text-xs text-muted-foreground sm:pt-6" data-testid="lead-origem-propria">Origem: <b>{plantao ? `Plantão – ${(info?.locais || []).find((l) => l.id === pl.local_id)?.nome || "…"}` : "Captação própria do corretor"}</b></div>
+            : <NativeSelect label="Origem" value={f.origem} onChange={s("origem")} options={ORIGENS} testid="lead-origem-select" />}
           <NativeSelect label="Tipo de imóvel de interesse" value={f.tipo_imovel || ""} onChange={s("tipo_imovel")} options={["Loteamento", "Apartamento", "Casa", "Usados", "Chácara", "Fazenda"]} placeholder="Não informado" testid="lead-tipo-imovel-select" />
           {f.produto_id === "imoveis" && <NativeSelect className="sm:col-span-2" label="Imóvel da carteira" placeholder="Genérico (sem imóvel definido)" value={f.imovel_id} onChange={s("imovel_id")}
             options={imoveis.map((i) => ({ value: i.id, label: `${i.codigo || ""} ${i.titulo || i.tipo || ""}`.trim() }))} testid="lead-imovel-select" />}
+          {proprio && <TextField className="sm:col-span-2" label="Observações (opcional)" value={f.observacao} onChange={s("observacao")} testid="lead-obs-input" />}
+          {plantao && <BlocoPlantao pl={pl} setPl={setPl} info={info} />}
         </div>
-        <p className="text-xs text-muted-foreground">A data de entrada é registrada automaticamente.</p>
-        <DialogFooter><Button onClick={save} disabled={!f.nome || !f.telefone || !f.produto_id} data-testid="lead-save-btn">Cadastrar lead</Button></DialogFooter>
+        <p className="text-xs text-muted-foreground">{proprio ? "Lead próprio: fica com você, não entra na roleta." : "A data de entrada é registrada automaticamente."}</p>
+        <DialogFooter className="gap-2">
+          {plantao && <Button variant="outline" onClick={() => save(true)} disabled={!ok || busy} data-testid="lead-save-outro-btn">Salvar e cadastrar outro</Button>}
+          <Button onClick={() => save(false)} disabled={!ok || busy} data-testid="lead-save-btn">Cadastrar lead</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function PainelPlantao() {
+  const [rows, setRows] = useState(null);
+  const [f, setF] = useState({ de: "", ate: "" });
+  useEffect(() => { api.get("/leads-plantao-painel", { params: { de: f.de || undefined, ate: f.ate || undefined } }).then((r) => setRows(r.data)).catch(() => setRows([])); }, [f]);
+  return (
+    <div data-testid="painel-plantao">
+      <Card className="mb-4 grid grid-cols-2 gap-3 p-4 md:w-1/2">
+        <Field label="De"><DateInput value={f.de} onChange={(v) => setF({ ...f, de: v })} testid="painel-plantao-de" /></Field>
+        <Field label="Até"><DateInput value={f.ate} onChange={(v) => setF({ ...f, ate: v })} testid="painel-plantao-ate" /></Field>
+      </Card>
+      {!rows ? null : !rows.length ? <Empty>Nenhum lead de plantão no período.</Empty> : (
+        <Card className="overflow-x-auto p-0">
+          <table className="w-full text-sm">
+            <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["Data", "Local", "Corretor", "Leads", "Visitaram", "Visitas agendadas"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+            <tbody>{rows.map((r, i) => (
+              <tr key={i} className="border-t" data-testid={`painel-plantao-row-${i}`}>
+                <td className="px-3 py-2 tabular">{fmtDate(r.data)}</td><td className="px-3 py-2">{r.local}</td><td className="px-3 py-2">{r.corretor}</td>
+                <td className="px-3 py-2 tabular font-semibold">{r.leads}</td><td className="px-3 py-2 tabular">{r.visitou}</td><td className="px-3 py-2 tabular">{r.agendadas}</td>
+              </tr>))}</tbody>
+          </table>
+        </Card>
+      )}
+    </div>
   );
 }
 
@@ -129,7 +194,7 @@ function MeusLeads({ onOpen, tick }) {
         {can("leads.cadastrar") && !can("leads.gerenciar") && <Button className="rounded-full" onClick={() => setNovo(true)} data-testid="meus-novo-lead-btn"><Plus className="mr-1 h-4 w-4" />Novo lead</Button>}
         <IAButton onDone={() => setT2((x) => x + 1)} />
       </div>
-      <NovoLead open={novo} produtos={produtos} onClose={(ok) => { setNovo(false); ok && setT2((x) => x + 1); }} />
+      <NovoLead open={novo} produtos={produtos} proprio onClose={(ok) => { setNovo(false); ok && setT2((x) => x + 1); }} />
       <div className="mb-4 flex flex-wrap gap-2">
         {[["", "Ativos"], ...statusOpts.filter((o) => o.value !== "timer").map((o) => [o.value, o.label])].map(([k, l]) => (
           <button key={k} onClick={() => setSt(k)} data-testid={`meus-leads-filtro-${k || "ativos"}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${st === k ? "bg-primary text-white" : "bg-card"}`}>
@@ -211,7 +276,7 @@ function Consulta({ onOpen, tick, refresh }) {
                   <td className="px-3 py-2 tabular">{fmtDate(l.created_at)}</td>
                   <td className="px-3 py-2"><span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${LEAD_STATUS[l.status].cls}`}>{LEAD_STATUS[l.status].label}</span></td>
                   <td className="px-3 py-2"><LeadTimer l={l} testid={`lead-row-timer-${l.id}`} /></td>
-                  <td className="px-3 py-2">{l.corretor_nome || (l.oferta ? <span className="text-amber-700">aguardando {l.oferta.nome}</span> : l.roleta_fila ? <span className="text-amber-700">fila da roleta</span> : <span className="text-muted-foreground">—</span>)}{l.excecao_produto && <span className="ml-1 text-[10px] text-orange-700" title={`Exceção confirmada por ${l.excecao_produto.por_nome}`}>exceção</span>}</td>
+                  <td className="px-3 py-2">{l.corretor_nome || (l.oferta ? <span className="text-amber-700">aguardando {l.oferta.nome}</span> : l.roleta_fila ? <span className="text-amber-700">fila da roleta</span> : <span className="text-muted-foreground">—</span>)}{l.excecao_produto && <span className="ml-1 text-[10px] text-orange-700" title={`Exceção confirmada por ${l.excecao_produto.por_nome}`}>exceção</span>}{l.proprio && <span className="ml-1 rounded bg-emerald-100 px-1 text-[10px] font-semibold text-emerald-800" data-testid={`lead-proprio-${l.id}`}>próprio</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -246,7 +311,8 @@ export default function Leads() {
       <PageHead title={gestor ? "Consulta de leads" : "Meus leads"} sub={gestor ? "Cadastre, filtre e atribua leads aos corretores." : "Leads atribuídos a você. Toque no card para atender."} />
       {gestor && meus ? (
         <Tabs defaultValue="consulta">
-          <TabsList className="mb-4"><TabsTrigger value="consulta" data-testid="tab-consulta">Consulta</TabsTrigger><TabsTrigger value="meus" data-testid="tab-meus-leads">Meus leads</TabsTrigger><TabsTrigger value="indicadores" data-testid="tab-leads-indicadores">Indicadores de atendimento</TabsTrigger></TabsList>
+          <TabsList className="mb-4"><TabsTrigger value="consulta" data-testid="tab-consulta">Consulta</TabsTrigger><TabsTrigger value="meus" data-testid="tab-meus-leads">Meus leads</TabsTrigger><TabsTrigger value="indicadores" data-testid="tab-leads-indicadores">Indicadores de atendimento</TabsTrigger><TabsTrigger value="plantao" data-testid="tab-leads-plantao">Por plantão</TabsTrigger></TabsList>
+          <TabsContent value="plantao"><PainelPlantao /></TabsContent>
           <TabsContent value="indicadores"><PainelTimer /></TabsContent>
           <TabsContent value="consulta"><Consulta onOpen={setOpen} tick={tick} refresh={refresh} /></TabsContent>
           <TabsContent value="meus"><MeusLeads onOpen={setOpen} tick={tick} /></TabsContent>

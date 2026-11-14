@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Check, Plus, SlidersHorizontal, Sparkles } from "lucide-react-native";
+import { Check, Lock, Plus, SlidersHorizontal, Sparkles } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { fmtDate, maskPhone } from "@/src/format";
 import { LEAD_STATUS, ORIGENS, useProdutos } from "@/src/leads";
 import { C, F } from "@/src/theme";
-import { Banner, Btn, Chip, Chips, DateInput, Empty, Input, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
+import { Btn, Chip, Chips, DateInput, Empty, Input, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 import { LeadTimer } from "@/src/components/LeadTimer";
 import { LeadWhatsAppBtn } from "@/src/components/LeadWhatsApp";
+import { NovoLead } from "@/src/components/NovoLead";
+import { PainelPlantao } from "@/src/components/PainelPlantao";
 
 const statusBase = Object.entries(LEAD_STATUS).map(([value, x]) => ({ value, label: x.label }));
 const statusOpts = [...statusBase, { value: "timer", label: "Com timer em andamento" }];
@@ -69,7 +71,7 @@ function MeusLeads({ tick }: { tick: number }) {
         </View>
       )}
       {can("leads.cadastrar") && !can("leads.gerenciar") && <Btn label="Novo lead" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setNovo(true)} testID="meus-novo-lead-btn" />}
-      <NovoLead open={novo} produtos={produtos} onClose={(ok) => { setNovo(false); if (ok) api.get("/leads", { corretor_id: user.id }).then(setItems).catch(() => {}); }} />
+      <NovoLead open={novo} produtos={produtos} proprio onSaved={() => api.get("/leads", { corretor_id: user.id }).then(setItems).catch(() => {})} onClose={(ok) => { setNovo(false); if (ok) api.get("/leads", { corretor_id: user.id }).then(setItems).catch(() => {}); }} />
       <LeadWhatsAppBtn onDone={() => api.get("/leads", { corretor_id: user.id }).then(setItems).catch(() => {})} />
       <Chips>
         {[["", "Ativos"], ...statusBase.map((o) => [o.value, o.label])].map(([k, l]) => (
@@ -82,40 +84,13 @@ function MeusLeads({ tick }: { tick: number }) {
   );
 }
 
-const EMPTY_LEAD = { nome: "", email: "", telefone: "", produto_id: "", imovel_id: "", origem: "", tipo_imovel: "" };
-function NovoLead({ open, onClose, produtos }: { open: boolean; onClose: (ok: boolean) => void; produtos: any[] }) {
-  const [f, setF] = useState<any>(EMPTY_LEAD);
-  const [imoveis, setImoveis] = useState<any[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  useEffect(() => { if (open) { setF(EMPTY_LEAD); setErr(""); } }, [open]);
-  useEffect(() => { if (f.produto_id === "imoveis" && !imoveis.length) api.get("/imoveis").then(setImoveis).catch(() => {}); }, [f.produto_id]); // eslint-disable-line
-  const sv = (k: string) => (v: any) => { setErr(""); setF((x: any) => ({ ...x, [k]: v })); };
-  const save = async () => {
-    setBusy(true); setErr("");
-    try { const d = await api.post("/leads", { ...f, imovel_id: f.imovel_id || null }); toast.success(d.corretor_id && !d.roleta ? "Lead cadastrado e atribuído a você — timer iniciado" : d.ofertado_a ? `Lead cadastrado e ofertado a ${d.ofertado_a} (roleta ${d.roleta})` : d.roleta ? `Lead cadastrado na fila da roleta ${d.roleta}` : "Lead cadastrado"); onClose(true); } catch (e) { setErr(errMsg(e)); toast.error(errMsg(e)); } finally { setBusy(false); }
-  };
-  return (
-    <Sheet visible={open} onClose={() => onClose(false)} title="Novo lead" testID="novo-lead-dialog">
-      <Input label="Nome" value={f.nome} onChange={sv("nome")} testID="lead-nome-input" />
-      <Input label="Telefone / WhatsApp" value={f.telefone} onChange={(v) => sv("telefone")(maskPhone(v))} keyboardType="phone-pad" testID="lead-telefone-input" />
-      <Input label="E-mail" value={f.email} onChange={sv("email")} keyboardType="email-address" autoCapitalize="none" testID="lead-email-input" />
-      <Select label="Produto de interesse" value={f.produto_id} onChange={(v) => setF((x: any) => ({ ...x, produto_id: v, imovel_id: "" }))}
-        options={produtos.map((p) => ({ value: p.id, label: p.id === "imoveis" ? "Imóvel" : p.nome }))} testID="lead-produto-select" />
-      <Select label="Origem" value={f.origem} onChange={sv("origem")} options={ORIGENS} testID="lead-origem-select" />
-      <Select label="Tipo de imóvel de interesse" value={f.tipo_imovel || ""} onChange={sv("tipo_imovel")} options={["Loteamento", "Apartamento", "Casa", "Usados", "Chácara", "Fazenda"]} placeholder="Não informado" testID="lead-tipo-imovel-select" />
-      {f.produto_id === "imoveis" && <Select label="Imóvel da carteira" placeholder="Genérico (sem imóvel definido)" value={f.imovel_id} onChange={sv("imovel_id")}
-        options={imoveis.map((i) => ({ value: i.id, label: `${i.codigo || ""} ${i.titulo || i.tipo || ""}`.trim() }))} testID="lead-imovel-select" />}
-      <P muted>A data de entrada é registrada automaticamente.</P>
-      {!!err && <Banner tone="error" testID="lead-save-error">{err}</Banner>}
-      <Btn label="Cadastrar lead" onPress={save} loading={busy} disabled={!f.nome || !f.telefone || !f.produto_id} testID="lead-save-btn" />
-    </Sheet>
-  );
-}
-
 const EMPTY_F = { status: "", produto: "", origem: "", de: "", ate: "", corretor_id: "" };
 function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
   const router = useRouter();
+  const { user } = useAuth();
+  // Leads próprios dos corretores: só GERENTE / gerente master / ADMIN transferem (SDR distribui só os da imobiliária).
+  const transfereProprio = ["ADMIN", "GERENTE"].includes(user?.role);
+  const travado = (l: any) => !!l.proprio && !!l.corretor_id && !transfereProprio;
   const produtos = useProdutos();
   const [items, setItems] = useState<any[] | null>(null);
   const [cors, setCors] = useState<any[]>([]);
@@ -144,7 +119,8 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
     } finally { setBusy(false); }
   };
   const nFil = Object.values(f).filter(Boolean).length;
-  const all = !!items?.length && sel.length === items.length;
+  const selecionaveis = (items || []).filter((l) => !travado(l));
+  const all = !!selecionaveis.length && sel.length === selecionaveis.length;
   const tog = (id: string) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
   return (
     <View style={{ gap: 12 }} testID="consulta-leads">
@@ -156,11 +132,12 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
       <LeadWhatsAppBtn onDone={refresh} />
       <View style={st.bar} testID="atribuir-bar">
         <View style={s.between}>
-          <Pressable onPress={() => setSel(all ? [] : (items || []).map((l) => l.id))} style={st.chkRow} testID="leads-select-all"><Box on={all} /><Text style={s.p}>Todos</Text></Pressable>
+          <Pressable onPress={() => setSel(all ? [] : selecionaveis.map((l) => l.id))} style={st.chkRow} testID="leads-select-all"><Box on={all} /><Text style={s.p}>Todos</Text></Pressable>
           <Text style={[s.p, s.muted]} testID="leads-selecionados">{sel.length} selecionado(s)</Text>
         </View>
         <Select value={alvo} onChange={setAlvo} placeholder="Atribuir a…" options={cors.map((c) => ({ value: c.id, label: `${c.name}${c.produto?.modo === "focado" ? " (focado)" : ""}` }))} testID="atribuir-corretor-select" />
         <Input value={motivo} onChange={setMotivo} placeholder="Motivo da reatribuição (opcional)" testID="reatribuir-motivo" />
+        {!transfereProprio && items?.some(travado) && <Text style={st.small} testID="leads-proprios-aviso">Leads próprios dos corretores (cadeado) só podem ser transferidos pelo gerente.</Text>}
         <View style={s.row}>
           <Btn style={s.flex} variant="outline" label="Devolver à roleta" onPress={roleta} loading={busy} disabled={!sel.length} testID="reatribuir-roleta-btn" />
           <Btn style={s.flex} label="Atribuir" onPress={() => atribuir(false)} loading={busy} disabled={!sel.length || !alvo} testID="atribuir-btn" />
@@ -170,7 +147,8 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
         const t = LEAD_STATUS[l.status] || LEAD_STATUS.novo;
         return (
           <View key={l.id} style={st.row} testID={`lead-row-${l.id}`}>
-            <Pressable onPress={() => tog(l.id)} style={st.chkHit} testID={`lead-check-${l.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: sel.includes(l.id) }}><Box on={sel.includes(l.id)} /></Pressable>
+            {travado(l) ? <View style={st.chkHit} testID={`lead-check-travado-${l.id}`}><Lock size={16} color={C.muted} /></View>
+              : <Pressable onPress={() => tog(l.id)} style={st.chkHit} testID={`lead-check-${l.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: sel.includes(l.id) }}><Box on={sel.includes(l.id)} /></Pressable>}
             <Pressable style={s.flex} onPress={() => router.push(`/lead/${l.id}`)} testID={`lead-open-${l.id}`}>
               <Text style={st.rowN}>{l.nome}</Text>
               <Text style={st.small}>{maskPhone(l.telefone)} · {prodNome(l)} · {l.origem || "-"} · {fmtDate(l.created_at)}</Text>
@@ -179,6 +157,7 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
                 <LeadTimer l={l} testID={`lead-row-timer-${l.id}`} />
                 <Text style={st.small}>{l.corretor_nome || (l.oferta ? `aguardando ${l.oferta.nome}` : l.roleta_fila ? "fila da roleta" : "—")}</Text>
                 {l.excecao_produto && <Text style={[st.small, { color: "#C2410C" }]}>exceção ({l.excecao_produto.por_nome})</Text>}
+                {l.proprio && <Text style={st.proprio} testID={`lead-proprio-${l.id}`}>próprio</Text>}
               </View>
             </Pressable>
           </View>
@@ -248,13 +227,14 @@ export default function Leads() {
   return (
     <Screen back title={gestor ? "Consulta de leads" : "Meus leads"} sub={gestor ? "Cadastre, filtre e atribua leads aos corretores." : "Leads atribuídos a você. Toque no card para atender."} onRefresh={async () => refresh()} testID="leads-page">
       {gestor && meus && (
-        <View style={s.row}>
+        <Chips>
           <Chip label="Consulta" active={tab === "consulta"} onPress={() => setTab("consulta")} testID="tab-consulta" />
           <Chip label="Meus leads" active={tab === "meus"} onPress={() => setTab("meus")} testID="tab-meus-leads" />
           <Chip label="Indicadores" active={tab === "indicadores"} onPress={() => setTab("indicadores")} testID="tab-leads-indicadores" />
-        </View>
+          <Chip label="Por plantão" active={tab === "plantao"} onPress={() => setTab("plantao")} testID="tab-leads-plantao" />
+        </Chips>
       )}
-      {gestor && meus && tab === "indicadores" ? <PainelTimer tick={tick} /> : gestor && tab === "consulta" ? <Consulta tick={tick} refresh={refresh} /> : meus ? <MeusLeads tick={tick} /> : <Empty>Sem permissão.</Empty>}
+      {gestor && meus && tab === "plantao" ? <PainelPlantao tick={tick} /> : gestor && meus && tab === "indicadores" ? <PainelTimer tick={tick} /> : gestor && tab === "consulta" ? <Consulta tick={tick} refresh={refresh} /> : meus ? <MeusLeads tick={tick} /> : <Empty>Sem permissão.</Empty>}
     </Screen>
   );
 }
@@ -280,6 +260,7 @@ const st = StyleSheet.create({
   boxOn: { backgroundColor: C.brandPrimary, borderColor: C.brandPrimary },
   row: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: C.surfaceSecondary, borderWidth: 1, borderColor: C.border, borderRadius: 16, paddingVertical: 10, paddingRight: 12 },
   rowN: { fontFamily: F.bodyBold, fontSize: 15, color: C.brandPrimary },
+  proprio: { fontFamily: F.bodyBold, fontSize: 10, color: "#065F46", backgroundColor: "#D1FAE5", borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, overflow: "hidden" },
   pill: { fontFamily: F.bodyBold, fontSize: 10.5, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, overflow: "hidden" },
   of: { gap: 8, borderWidth: 2, borderColor: "#F59E0B", backgroundColor: "#FFFBEB", borderRadius: 16, padding: 12 },
   ofT: { fontFamily: F.bodyBold, fontSize: 11, color: "#B45309", textTransform: "uppercase" },

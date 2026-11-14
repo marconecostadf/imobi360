@@ -21,7 +21,7 @@ router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
 CFG_PADRAO = {"ia_whatsapp_ativo": True, "timer_min_padrao": 120, "timer_por_produto": {}, "timer_por_roleta": {}, "timer_modo": "corrido",
               "horario": {"dias": [1, 2, 3, 4, 5, 6], "hora_ini": "08:00", "hora_fim": "18:00"}, "aviso_pct": 20,
-              "orc_reabertura_h": 24, "orc_nao_aberto_h": 24}
+              "orc_reabertura_h": 24, "orc_nao_aberto_h": 24, "timer_lead_proprio": False}
 BOTS = re.compile(r"whatsapp|facebookexternalhit|facebot|telegrambot|slackbot|slack-imgproxy|googlebot|google-inspectiontool|bingbot|twitterbot|linkedinbot|discordbot|"
                   r"skypeuripreview|embedly|pinterest|applebot|yandex|duckduckbot|baiduspider|crawler|spider|preview|bot\b|curl|wget|python-requests|headless", re.I)
 
@@ -46,6 +46,7 @@ class CfgIn(BaseModel):
     aviso_pct: int = 20
     orc_reabertura_h: int = 24
     orc_nao_aberto_h: int = 24
+    timer_lead_proprio: bool = False
 
 
 @router.put("/config/leads")
@@ -150,6 +151,7 @@ async def reatribuir_roleta(body: ReRoletaIn, user=Depends(require("leads.gerenc
     leads = await db.leads.find({"id": {"$in": body.lead_ids}, **(await lead_scope(user))}, {"_id": 0}).to_list(500)
     if len(leads) != len(set(body.lead_ids)):
         raise HTTPException(404, "Lead não encontrado")
+    checar_transferencia_proprios(leads, user)
     out = []
     for ld in leads:
         r = await roleta_do_produto(ld["produto"]["id"])
@@ -164,6 +166,11 @@ async def reatribuir_roleta(body: ReRoletaIn, user=Depends(require("leads.gerenc
     return {"reatribuidos": out}
 
 
+def checar_transferencia_proprios(leads, user):
+    if user["role"] not in ("ADMIN", "GERENTE") and any(ld.get("proprio") and ld.get("corretor_id") for ld in leads):
+        raise HTTPException(403, "Somente o gerente ou o gerente master transferem leads próprios dos corretores")
+
+
 async def transferir_saida(ld, user, para_nome, motivo=""):
     if not ld.get("corretor_id"):
         return
@@ -172,7 +179,9 @@ async def transferir_saida(ld, user, para_nome, motivo=""):
     await db.leads.update_one({"id": ld["id"]}, {"$push": {"transferencias": {"de_id": ld["corretor_id"], "de": ld["corretor_nome"], "para": para_nome, "por": user["name"], "em": iso(), "motivo": motivo},
                                                            "timer_eventos": {"$each": ev},
                                                            "historico": hist(user, f"Transferido de {ld['corretor_nome']} para {para_nome}" + (f" — motivo: {motivo}" if motivo else ""))}})
-    await notify("lead.transferido", "Lead transferido", f"O lead {ld['nome']} foi transferido para outro atendimento.", None, extra_users=[ld["corretor_id"]], admins=False)
+    await notify("lead.transferido", "Lead transferido", f"O lead {ld['nome']} foi transferido de você para {para_nome} por {user['name']}" + (f" — motivo: {motivo}" if motivo else "") + ".",
+                 None, extra_users=[ld["corretor_id"]], admins=False)
+    await audit(user, "lead.transferido", "lead", ld["id"], {"de": ld["corretor_nome"], "para": para_nome, "motivo": motivo})
 
 
 @router.get("/leads-timer-painel")

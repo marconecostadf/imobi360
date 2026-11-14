@@ -9,6 +9,8 @@ from core import (db, iso, now, new_id, get_current_user, require, audit, notify
                   only_digits, valid_cpf, subordinate_ids, logger)
 
 router = APIRouter()
+from zoneinfo import ZoneInfo  # noqa: E402
+TZ_SP = ZoneInfo("America/Sao_Paulo")
 
 LEAD_STATUS = ["novo", "atribuido", "em_atendimento", "agendado", "convertido", "perdido", "vencido"]
 AG_STATUS = ["agendado", "confirmado", "visitou", "no_show", "remarcado", "cancelado"]
@@ -171,7 +173,7 @@ class LeadIn(BaseModel):
     nome: str
     email: str = ""
     telefone: str
-    produto_id: str
+    produto_id: str = ""
     imovel_id: Optional[str] = None
     origem: str = ""
     interesse_detalhe: str = ""
@@ -180,6 +182,30 @@ class LeadIn(BaseModel):
     anexos: list = []
     origem_ia: bool = False
     tipo_imovel: str = ""
+    plantao: Optional[dict] = None
+
+
+ORIGEM_PROPRIA = "Captação própria do corretor"
+
+
+async def plantao_de_hoje(uid):
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo("America/Sao_Paulo")
+    agora = datetime.now(tz)
+    pls = await db.plantoes.find({"corretor_id": uid, "data": agora.date().isoformat(), "status": {"$ne": "cancelado"}}, {"_id": 0}).sort("inicio", 1).to_list(10)
+    hm = agora.strftime("%H:%M")
+    p = next((x for x in pls if x.get("inicio", "") <= hm <= x.get("fim", "")), pls[0] if pls else None)
+    if not p:
+        return None
+    loc = await db.plantao_locais.find_one({"id": p.get("local_id")}, {"_id": 0}) or {}
+    return {"plantao_id": p["id"], "local_id": p.get("local_id"), "local_nome": p.get("local_nome") or loc.get("nome"), "periodo": p.get("periodo_nome"),
+            "inicio": p.get("inicio"), "fim": p.get("fim"), "produto_id": loc.get("empreendimento_id")}
+
+
+@router.get("/leads/plantao-hoje")
+async def meu_plantao_hoje(user=Depends(get_current_user)):
+    locais = await db.plantao_locais.find({"ativo": {"$ne": False}}, {"_id": 0, "id": 1, "nome": 1, "empreendimento_id": 1}).sort("nome", 1).to_list(200)
+    return {"plantao": await plantao_de_hoje(user["id"]), "locais": locais}
 
 
 async def lead_scope(user):
@@ -249,31 +275,104 @@ async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", 
         raise HTTPException(403, "Sem permissão para cadastrar leads")
     tel = only_digits(body.telefone)
     tel = tel[2:] if tel.startswith("55") and len(tel) in (12, 13) else tel
-    if "leads.gerenciar" not in user["permissions"]:
+    proprio = "leads.gerenciar" not in user["permissions"]
+    plantao = None
+    if proprio and body.plantao:
+        pl = await plantao_de_hoje(user["id"])
+        lid_local = body.plantao.get("local_id") or (pl or {}).get("local_id")
+        loc = await db.plantao_locais.find_one({"id": lid_local}, {"_id": 0}) if lid_local else None
+        if not loc:
+            raise HTTPException(400, "Você não está escalado hoje: escolha o local do plantão")
+        plantao = {"local_id": loc["id"], "local_nome": loc["nome"], "data": datetime.now(TZ_SP).date().isoformat(),
+                   "periodo": (pl or {}).get("periodo") if pl and pl["local_id"] == loc["id"] else None, "plantao_id": (pl or {}).get("plantao_id") if pl and pl["local_id"] == loc["id"] else None}
+        v = body.plantao.get("visita") or {}
+        if v.get("modo") == "agendar":
+            if not v.get("inicio"):
+                raise HTTPException(400, "Informe a data e o horário da visita")
+            if to_utc(v["inicio"]) < (now() - timedelta(minutes=5)).isoformat():
+                raise HTTPException(400, "A data da visita já passou")
+        if not body.produto_id and loc.get("empreendimento_id"):
+            body.produto_id = loc["empreendimento_id"]
+    if not body.produto_id:
+        raise HTTPException(400, "Informe o produto de interesse")
+    if proprio:
         from routes_crm import _duplicado
         dup = await _duplicado(tel, body.email.strip().lower(), user)
+        if dup and dup.get("visivel"):
+            raise HTTPException(409, f"Você já tem este lead cadastrado ({dup['nome']})")
         if dup:
-            raise HTTPException(409, f"Já existe um lead com este telefone/e-mail ({dup['nome']}" + (f", com {dup.get('corretor_nome')}" if dup.get("visivel") and dup.get("corretor_nome") else "") + ")")
-    proprio = "leads.gerenciar" not in user["permissions"]
+            ex = await db.leads.find_one({"$or": [{"telefone": tel}, *([{"email": body.email.strip().lower()}] if body.email.strip() else [])]}, {"_id": 0, "id": 1, "nome": 1, "corretor_nome": 1}) or dup
+            g = await manager_of(user["id"])
+            await notify("lead.duplicado", "Lead duplicado — verificar", f"{user['name']} tentou cadastrar {body.nome.strip()} ({tel}), que já existe como {ex['nome']}" + (f" com {ex['corretor_nome']}" if ex.get("corretor_nome") else "") + ".",
+                         None, extra_users=[g["id"]] if g else None, link="/leads", admins=not g)
+            raise HTTPException(409, "Este lead já está cadastrado com outro corretor. O gerente foi avisado para verificar a situação.")
     obs = [{"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": ("[IA · WhatsApp] " if body.origem_ia else "") + body.observacao.strip()}] if body.observacao.strip() else []
+    origem = (f"Plantão – {plantao['local_nome']}" if plantao else ORIGEM_PROPRIA) if proprio else body.origem
     d = {"id": new_id(), "nome": body.nome.strip(), "email": body.email.strip().lower(), "telefone": tel,
-         "produto": await _produto(body), "origem": body.origem, "status": "atribuido" if proprio else "novo",
-         "corretor_id": user["id"] if proprio else None, "corretor_nome": user["name"] if proprio else None,
+         "produto": await _produto(body), "origem": origem, "status": "atribuido" if proprio else "novo",
+         "corretor_id": user["id"] if proprio else None, "corretor_nome": user["name"] if proprio else None, "proprio": proprio, "plantao": plantao,
          "tipo_imovel": body.tipo_imovel, "crm_etapa": "novo", "encerrado": None,
          "interesse_detalhe": body.interesse_detalhe, "info_comercial": {k: v for k, v in body.info_comercial.items() if v}, "origem_ia": body.origem_ia,
          "created_by": user["id"], "created_at": iso(), "observacoes": obs,
-         "historico": [hist(user, "Lead criado por IA a partir do WhatsApp" if body.origem_ia else "Lead cadastrado")]}
+         "historico": [hist(user, "Lead criado por IA a partir do WhatsApp" if body.origem_ia else ("Lead do plantão cadastrado" if plantao else "Lead cadastrado"))]}
     await db.leads.insert_one(dict(d))
-    await audit(user, "lead.criado", "lead", d["id"], {"nome": d["nome"], "ia": body.origem_ia})
-    from routes_crm import anexar, iniciar_timer
+    await audit(user, "lead.criado", "lead", d["id"], {"nome": d["nome"], "ia": body.origem_ia, "plantao": (plantao or {}).get("local_nome")})
+    from routes_crm import anexar, iniciar_timer, lead_cfg
     await anexar(d["id"], body.anexos, user)
     if proprio:
-        await iniciar_timer(d["id"])
-        return {"id": d["id"], "roleta": None, "ofertado_a": None, "corretor_id": user["id"]}
+        timer = bool((await lead_cfg()).get("timer_lead_proprio"))
+        if timer:
+            await iniciar_timer(d["id"])
+        visita = await _visita_plantao(d, (body.plantao or {}).get("visita") or {}, user) if plantao else None
+        return {"id": d["id"], "roleta": None, "ofertado_a": None, "corretor_id": user["id"], "timer": timer, "origem": origem, "visita": visita}
     from routes_sdr import roleta_do_produto, enviar_para_roleta
     r = await roleta_do_produto(d["produto"]["id"])
     m = await enviar_para_roleta(d, r, user) if r else None
     return {"id": d["id"], "roleta": r["nome"] if r else None, "ofertado_a": m["nome"] if m else None, "corretor_id": None}
+
+
+async def _visita_plantao(ld, v, user):
+    modo = v.get("modo")
+    if modo not in ("agora", "agendar"):
+        return None
+    from routes_meucrm import _auto_fu
+    obs = (v.get("observacao") or "").strip()
+    local = (v.get("local") or "").strip() or ld["plantao"]["local_nome"]
+    if modo == "agendar":
+        if not v.get("inicio"):
+            raise HTTPException(400, "Informe a data e o horário da visita")
+        a = await _novo_ag(ld, v["inicio"], "visita", f"{local}" + (f" — {obs}" if obs else ""), user)
+        await db.leads.update_one({"id": ld["id"]}, {"$set": {"crm_etapa": "visita_agendada", "proximo_followup": a["inicio"], "fu_avisos": []}})
+        return {"id": a["id"], "status": "agendado", "inicio": a["inicio"]}
+    a = {"id": new_id(), "lead_id": ld["id"], "lead_nome": ld["nome"], "lead_telefone": ld["telefone"], "produto_nome": ld["produto"]["nome"],
+         "corretor_id": ld["corretor_id"], "corretor_nome": ld["corretor_nome"], "inicio": iso(), "tipo": "visita", "descricao": local + (f" — {obs}" if obs else ""),
+         "status": "visitou", "realizado_em": iso(), "observacao": obs or "Visita realizada no plantão", "alertas": [], "lembretes": [], "plantao": True,
+         "created_by": user["id"], "created_at": iso(), "historico": [hist(user, f"Visita realizada no plantão ({local})")]}
+    await db.agenda.insert_one(dict(a))
+    fu = await _auto_fu("visitou")
+    await db.leads.update_one({"id": ld["id"]}, {"$set": {"crm_etapa": "visitou", "status": "em_atendimento", "fu_avisos": [], **({"proximo_followup": fu} if fu else {})},
+                                                 "$push": {"historico": hist(user, f"Visitou o plantão {local}" + (f" — {obs}" if obs else ""))}})
+    return {"id": a["id"], "status": "visitou", "inicio": a["inicio"]}
+
+
+@router.get("/leads-plantao-painel")
+async def painel_plantao(de: Optional[str] = None, ate: Optional[str] = None, user=Depends(require_any("leads.gerenciar", "agenda.equipe"))):
+    f = {**(await lead_scope(user)), "plantao": {"$ne": None}}
+    if de or ate:
+        f["plantao.data"] = {**({"$gte": de} if de else {}), **({"$lte": ate} if ate else {})}
+    rows = {}
+    async for ld in db.leads.find(f, {"_id": 0, "id": 1, "plantao": 1, "corretor_id": 1, "corretor_nome": 1}):
+        p = ld["plantao"]
+        r = rows.setdefault((p["local_nome"], p["data"], ld["corretor_id"]), {"local": p["local_nome"], "data": p["data"], "corretor": ld["corretor_nome"], "leads": 0, "visitou": 0, "agendadas": 0, "_ids": []})
+        r["leads"] += 1
+        r["_ids"].append(ld["id"])
+    for r in rows.values():
+        async for a in db.agenda.find({"lead_id": {"$in": r.pop("_ids")}, "tipo": "visita"}, {"_id": 0, "status": 1}):
+            if a["status"] == "visitou":
+                r["visitou"] += 1
+            elif a["status"] in ("agendado", "confirmado"):
+                r["agendadas"] += 1
+    return sorted(rows.values(), key=lambda r: (r["data"], r["local"], r["corretor"] or ""), reverse=True)
 
 
 @router.put("/leads/{lid}")
@@ -315,6 +414,8 @@ async def atribuir(body: AtribuirIn, user=Depends(require("leads.gerenciar"))):
     leads = await db.leads.find({"id": {"$in": body.lead_ids}, **sc}, {"_id": 0}).to_list(1000)
     if len(leads) != len(set(body.lead_ids)):
         raise HTTPException(404, "Lead não encontrado")
+    from routes_crm import checar_transferencia_proprios
+    checar_transferencia_proprios(leads, user)
     prod = c.get("produto") or {"modo": "todos"}
     from routes_meucrm import perfil_ok
     conflitos = [ld for ld in leads if (prod.get("modo") == "focado" and ld["produto"]["id"] not in prod.get("itens", [])) or not perfil_ok(c, ld.get("tipo_imovel"))]
@@ -333,6 +434,7 @@ async def atribuir(body: AtribuirIn, user=Depends(require("leads.gerenciar"))):
             desc += f" (exceção confirmada por {user['name']}: fora do produto/perfil do corretor)"
         st = ld["status"] if ld["status"] in ("convertido", "perdido") else "atribuido"
         await db.leads.update_one({"id": ld["id"]}, {"$set": {"corretor_id": c["id"], "corretor_nome": c["name"], "status": st, "atribuido_em": iso(), "visto": False, "oferta": None,
+                                                              **({"proprio": False} if ld.get("proprio") and ld.get("corretor_id") != c["id"] else {}),
                                                               **({"excecao_produto": {"por_id": user["id"], "por_nome": user["name"], "em": iso()}} if ld["id"] in cids else {})},
                                                      **({} if ld["id"] in cids else {"$unset": {"excecao_produto": ""}}),
                                                      "$push": {"historico": hist(user, desc)}})

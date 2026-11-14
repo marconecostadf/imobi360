@@ -90,6 +90,9 @@ export function mapLink(link?: string | null): string | null {
   if (path === "/espelho") return `/espelho${q}`;
   if (path === "/" || path === "") return "/";
   if (path === "/clientes") return "/pessoas?tipo=cliente";
+  if (path === "/autocadastros") return "/autocadastros";
+  if (m(/^\/autocadastros\/(.+)$/)) return `/autocadastro/${m(/^\/autocadastros\/(.+)$/)}`;
+  if (path === "/equipe") return "/equipe";
   if (path === "/proprietarios") return "/pessoas?tipo=proprietario";
   if (m(/^\/leads\/(.+)$/)) return `/lead/${m(/^\/leads\/(.+)$/)}`;
   if (path === "/solicitacoes" && /abrir=/.test(q)) return `/solicitacoes?abrir=${q.match(/abrir=([^&]+)/)?.[1]}`;

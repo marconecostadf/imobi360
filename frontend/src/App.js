@@ -38,6 +38,9 @@ import Equipe from "@/pages/Equipe";
 import Leads from "@/pages/Leads";
 import Agenda from "@/pages/Agenda";
 import PublicOrc from "@/pages/PublicOrc";
+import PublicAutocadastro from "@/pages/PublicAutocadastro";
+import PassoAPasso from "@/pages/PassoAPasso";
+import Autocadastros from "@/pages/Autocadastros";
 import Roleta from "@/pages/Roleta";
 import Escala from "@/pages/Escala";
 import Solicitacoes from "@/pages/Solicitacoes";
@@ -79,6 +82,9 @@ export default function App() {
           <Route path="/p/i/:id" element={<PublicImovel />} />
           <Route path="/assinar/:token" element={<Assinar />} />
           <Route path="/o/:token" element={<PublicOrc />} />
+          <Route path="/cadastro/:token" element={<PublicAutocadastro />} />
+          <Route path="/passo-a-passo" element={<PassoAPasso />} />
+          <Route path="/autocadastros" element={P(<Autocadastros />, "pessoas.editar")} />
           <Route path="/propostas" element={P(<Propostas />, "propostas.emitir")} />
           <Route path="/propostas/:id" element={P(<Propostas />, "propostas.emitir")} />
           <Route path="/imoveis" element={P(<Imoveis />, "imoveis.ver")} />

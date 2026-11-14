@@ -8,6 +8,7 @@ import { PageHead, TextField, NativeSelect } from "@/components/Kit";
 import CadastroCorretor, { ProdutoResumo, useProdutos } from "@/components/CadastroCorretor";
 import { EnviarAcessoWhats } from "@/components/WhatsAcesso";
 import { useAuth } from "@/context/Auth";
+import { AcessosEquipe } from "@/components/AcessosEquipe";
 import { api, errMsg, maskPhone } from "@/lib/api";
 
 function NovoUsuario({ open, onClose, users, onCreated }) {
@@ -37,7 +38,7 @@ function NovoUsuario({ open, onClose, users, onCreated }) {
 const PERFIS = ["Todos", "Loteamento", "Apartamento", "Casa", "Usados", "Chácara", "Fazenda"];
 
 function AcessoPerfil({ u, onDone }) {
-  const [perfil, setPerfil] = useState(u.perfil_atendimento || ["Todos"]);
+  const [perfil, setPerfil] = useState(Array.isArray(u.perfil_atendimento) ? u.perfil_atendimento : ["Todos"]);
   const [c, setC] = useState({ email: (u.email || "").endsWith("@sem-email.local") ? "" : u.email || "", phone: u.phone || "" });
   const tog = (t) => setPerfil((p) => (t === "Todos" ? ["Todos"] : p.includes(t) ? p.filter((x) => x !== t) : [...p.filter((x) => x !== "Todos"), t]));
   return (
@@ -82,6 +83,7 @@ export default function Equipe() {
       <PageHead title="Minha equipe" sub="Cadastre corretores e SDRs, atualize os cadastros e envie acessos por WhatsApp.">
         {can("equipe.editar") && <Button className="rounded-full" onClick={() => setNovo(true)} data-testid="equipe-novo-btn"><Plus className="mr-1 h-4 w-4" />Novo usuário</Button>}
       </PageHead>
+      {can("usuarios.gerenciar") && <AcessosEquipe />}
       <NovoUsuario open={novo} users={users} onClose={() => setNovo(false)} onCreated={(d) => { setNovo(false); setRes(d); load(); }} />
       <Card className="divide-y p-0">
         {users.map((u) => (
@@ -90,7 +92,7 @@ export default function Equipe() {
               <p className="font-medium">{u.name} {u.cadastro_completo === false || !u.endereco ? <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800" data-testid={`equipe-incompleto-${u.id}`}>Cadastro incompleto</span> : null}
                 {u.produto?.modo === "focado" && !(u.produto.itens || []).length ? <span className="ml-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800" data-testid={`equipe-sem-produtos-${u.id}`}>Focado sem produtos — não recebe leads</span> : null}
                 {u.acesso_pendente ? <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold">sem acesso</span> : null}</p>
-              <p className="text-xs text-muted-foreground">{meta?.role_label?.[u.role]} · {u.acesso_pendente ? "sem e-mail" : u.email} · {maskPhone(u.phone)}{u.creci ? ` · CRECI ${u.creci}` : ""} · <ProdutoResumo produto={u.produto} produtos={produtos} /> · Perfil: {(u.perfil_atendimento || ["Todos"]).join(", ")}</p>
+              <p className="text-xs text-muted-foreground">{meta?.role_label?.[u.role]} · {u.acesso_pendente ? "sem e-mail" : u.email} · {maskPhone(u.phone)}{u.creci ? ` · CRECI ${u.creci}` : ""} · <ProdutoResumo produto={u.produto} produtos={produtos} /> · Perfil: {(Array.isArray(u.perfil_atendimento) ? u.perfil_atendimento : ["Todos"]).join(", ")}</p>
             </div>
             <div className="flex gap-2">
               {can("equipe.editar") && <Button size="sm" variant="outline" onClick={() => setEdit(u)} data-testid={`equipe-edit-${u.email || u.id}`}><Pencil className="mr-1 h-4 w-4" />{u.cadastro_completo === false || !u.endereco ? "Completar cadastro" : "Editar cadastro"}</Button>}

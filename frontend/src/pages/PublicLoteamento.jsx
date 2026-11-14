@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { MapPin, MessageCircle } from "lucide-react";
 import { BASE, brl, publicFileUrl } from "@/lib/api";
+import { PublicFooter } from "@/components/PublicMarca";
 
 export default function PublicLoteamento() {
   const { id } = useParams();
@@ -54,6 +55,7 @@ export default function PublicLoteamento() {
           )}
         </aside>
       </div>
+      <PublicFooter />
     </div>
   );
 }

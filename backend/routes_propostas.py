@@ -99,13 +99,12 @@ async def _montar(body: PropostaIn, user, reenvio=False):
         faltantes.append("dados do cônjuge")
     from routes_people import montar_checklist
     ck = montar_checklist(cli.get("estado_civil"), cli.get("documentos"), [l]) if cli.get("id") else []
-    docs_falta = [i["descricao"] for i in ck if i["status"] == "Pendente" and i["obrigatorio"]]
-    if docs_falta:
-        erros.append("Documentos obrigatórios não anexados: " + "; ".join(docs_falta))
-    avisos_docs = [i["descricao"] for i in ck if i["status"] == "Pendente" and not i["obrigatorio"]]
+    docs_pend = [i for i in ck if i["status"] == "Pendente"]
+    low = lambda s: s[:1].lower() + s[1:] if len(s) > 1 and s[1].islower() else s  # noqa: E731
+    avisos_docs = [f"Lembrete: solicitar {low(i['descricao'])}" for i in docs_pend]
     return {"orc": orc, "l": l, "lot": lot, "cli": cli, "reserva": reserva, "res": res, "params": params,
             "plano_id": plano_id or (res["planos"][0]["id"] if res["planos"] else None), "erros": erros, "faltantes": faltantes,
-            "checklist": ck, "avisos_docs": avisos_docs}
+            "checklist": ck, "avisos_docs": avisos_docs, "docs_pendentes": [i["descricao"] for i in docs_pend]}
 
 
 @router.post("/propostas/validar")
@@ -176,7 +175,7 @@ async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
          "cliente_id": cli["id"], "cliente": cli, "loteamento": {k: l.get(k) for k in ("id", "nome", "motor", "organizacao", "proprietaria", "loteadora", "endereco")},
          "lote": {k: lot.get(k) for k in ("id", "quadra", "lote", "area", "valor_tabela", "desconto_tabela", "valor_final")}, "params": m["params"], "plano_id": m["plano_id"], "resultado": m["res"],
          "observacoes": body.observacoes, "corretor_id": user["id"], "corretor": _pub(user), "gerente": _pub(ger), "empresa": empresa,
-         "assinaturas": sigs, "envios": [], "created_at": iso(), "captador_id": body.captador_id, "venda": False,
+         "assinaturas": sigs, "envios": [], "created_at": iso(), "captador_id": body.captador_id, "venda": False, "docs_pendentes": m["docs_pendentes"],
          "historico": [{"data": iso(), "acao": "enviada para aprovação", "usuario": user["name"]}]}
     decide = "propostas.decidir" in user["permissions"]
     tipo_res = "contrato" if decide else "aprovacao"
@@ -282,7 +281,7 @@ async def reenviar_aprovacao(pid: str, body: PropostaIn, user=Depends(require("p
     if m["erros"] or m["faltantes"]:
         raise HTTPException(400, " ".join(m["erros"]) + (f" Campos obrigatórios faltando no cadastro: {', '.join(m['faltantes'])}." if m["faltantes"] else ""))
     await db.propostas.update_one({"id": pid}, {"$set": {"status": "aguardando_aprovacao", "params": m["params"], "plano_id": m["plano_id"], "resultado": m["res"], "observacoes": body.observacoes,
-                                                         "cliente": m["cli"], "cliente_id": m["cli"]["id"], "captador_id": body.captador_id},
+                                                         "cliente": m["cli"], "cliente_id": m["cli"]["id"], "captador_id": body.captador_id, "docs_pendentes": m["docs_pendentes"]},
                                                 "$push": {"historico": {"data": iso(), "acao": "reenviada para aprovação", "usuario": user["name"]}}})
     await notify("proposta.aprovacao", "Proposta reenviada para aprovação", f"{user['name']} reenviou a proposta #{p['numero']}", user["id"], link=f"/propostas/{pid}")
     return {"ok": True}

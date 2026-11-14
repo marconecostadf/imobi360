@@ -11,6 +11,7 @@ import { Btn, Card, DateInput, Empty, H, Input, Screen, Select, confirm, s } fro
 
 const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
 import { CalcResult, CalcStatus } from "@/src/components/CalcResult";
+import { ClienteSelect } from "@/src/components/ClienteSelect";
 import { DescTabela, ParcelasImob, difImob } from "@/src/components/ParcelasImob";
 import { FIN_DEFAULTS, FIN_KEYS, Params } from "@/src/components/Params";
 import { toast } from "@/src/toast";
@@ -168,7 +169,7 @@ export default function NovoOrcamento() {
       footer={<View style={s.row}>{!!sp.de && <Btn style={s.flex} variant="outline" label="Cancelar" onPress={voltarDetalhe} testID="orcamento-cancelar-edicao" />}{imprimirBtn}{salvarBtn}</View>}>
       <Card>
         {sol ? <View testID="orc-solicitacao-info"><Text style={s.label}>Solicitação #{sol.numero} · {sol.corretor_nome}</Text><Text style={[s.p, s.bold]}>{sol.cliente_nome}</Text></View>
-          : <Select label="Cliente" value={cli} onChange={setCli} options={clientes.map((x) => ({ value: x.id, label: x.nome }))} testID="orc-cliente-select" />}
+          : <ClienteSelect value={cli} onChange={setCli} clientes={clientes} testID="orc-cliente-select" />}
         <Select label="Loteamento / subdivisão" value={lid} onChange={trocarProduto} options={options} testID="orc-loteamento-select" />
         <Select label="Lote" value={loteId} onChange={trocarLote} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testID="orc-lote-select" />
         {!!(lot && loteId) && <DateInput label={`Validade do orçamento (até ${diasVal} dias)`} value={validade} onChange={(v) => setValidade(v && v > maxVal ? maxVal : v)} min={todayISO()} max={maxVal} testID="orc-validade" />}

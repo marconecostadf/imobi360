@@ -142,14 +142,17 @@ export function TimeInput({ label, value, onChange, testID, style }: { label?: s
 
 export { todayISO } from "@/src/format";
 
-type Opt = string | { value: string; label: string };
-type SelectP = { label?: string; value?: string | null; onChange: (v: string) => void; options: Opt[]; testID?: string; placeholder?: string; style?: any; allowEmpty?: boolean };
-export function Select({ label, value, onChange, options, testID, placeholder = "Selecione…", style, allowEmpty = true }: SelectP) {
+/** `search`: texto extra só para a busca (ex.: CPF e telefone completos, só dígitos). */
+type Opt = string | { value: string; label: string; search?: string };
+type SelectP = { label?: string; value?: string | null; onChange: (v: string) => void; options: Opt[]; testID?: string; placeholder?: string; style?: any; allowEmpty?: boolean; searchable?: boolean; searchPlaceholder?: string };
+const norm = (x: string) => (x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+export function Select({ label, value, onChange, options, testID, placeholder = "Selecione…", style, allowEmpty = true, searchable, searchPlaceholder = "Buscar…" }: SelectP) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const opts = options.map((o) => (typeof o === "string" ? { value: o, label: o } : o));
+  const opts: { value: string; label: string; search?: string }[] = options.map((o) => (typeof o === "string" ? { value: o, label: o } : o));
   const cur = opts.find((o) => o.value === value);
-  const list = [...(allowEmpty ? [{ value: "", label: placeholder }] : []), ...opts].filter((o) => !q || o.label.toLowerCase().includes(q.toLowerCase()));
+  const t = norm(q), dq = q.replace(/\D/g, "");
+  const list = [...(allowEmpty && !q ? [{ value: "", label: placeholder }] : []), ...opts].filter((o) => !q || norm(o.label).includes(t) || (!!dq && (o.search || "").includes(dq)));
   return (
     <View style={[s.field, style]}>
       {!!label && <Label>{label}</Label>}
@@ -158,9 +161,10 @@ export function Select({ label, value, onChange, options, testID, placeholder = 
         <ChevronDown size={18} color={C.muted} />
       </Pressable>
       <Sheet visible={open} onClose={() => { setOpen(false); setQ(""); }} title={label || placeholder} scroll={false} testID={testID ? `${testID}-sheet` : undefined}>
-        {opts.length > 8 && (
-          <View style={s.search}><Search size={16} color={C.muted} /><TextInput testID={testID ? `${testID}-search` : undefined} placeholder="Buscar…" placeholderTextColor={C.muted} value={q} onChangeText={setQ} style={s.searchInput} /></View>
+        {(searchable || opts.length > 8) && (
+          <View style={s.search}><Search size={16} color={C.muted} /><TextInput testID={testID ? `${testID}-search` : undefined} placeholder={searchPlaceholder} placeholderTextColor={C.muted} value={q} onChangeText={setQ} style={s.searchInput} /></View>
         )}
+        {!!q && <Text style={[s.p, s.muted]} testID={testID ? `${testID}-contagem` : undefined}>{list.length} encontrado(s)</Text>}
         <FlatList data={list} keyExtractor={(o, i) => `${o.value}-${i}`} keyboardShouldPersistTaps="handled" style={s.optList}
           renderItem={({ item, index }) => (
             <Pressable testID={testID ? `${testID}-opt-${index}` : undefined} onPress={() => { onChange(item.value); setOpen(false); setQ(""); }} style={({ pressed }) => [s.opt, pressed && s.optPressed]}>

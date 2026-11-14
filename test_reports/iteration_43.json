@@ -1,0 +1,52 @@
+{
+  "summary": "PARTE 2 (items 1, 2, 7, 11, 12) tested via a new pytest suite (19 tests, 18 pass) and Playwright UI runs on desktop and mobile. Core flows work end to end: lead→cliente (BuscarLead, prefill with ?lead=, conversion when saving, duplicate confirm + vincular, HistoricoLead card), autocadastro (link with og preview, public form prefilled, CPF/LGPD/honeypot/5s/spouse checks, document upload with an AI suggestion, devolver→client edits again→validar creates the client and converts the lead), MultiDocs (lote with the AI suggesting CPF / Comprovante de endereço correctly on realistic images, confirm type, cônjuge suffix, Outro+descrição, pages, substituir, ler 400 for Outro), public logo/icone/contato/link/passo-a-passo (+PDF), and acessos (status, send to a fictitious @example.com user only, 48h temp password works for login, so_passo keeps the password, 'senha vencida' status, result dialog with a WhatsApp link). Found 1 confirmed backend bug (autocadastro 'substituido' update_many is too broad), 1 confirmed data-shape bug (autocadastro stores regime_casamento at the top level so the person cannot be saved later), and several smaller issues.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/autocadastros", "issue": "The update_many that marks older links as 'substituido' uses {$or:[{lead_id: body.lead_id},{pessoa_id: body.pessoa_id}]}. When only one id is sent, the other is None, so {pessoa_id: None} (or {lead_id: None}) matches EVERY unrelated autocadastro without that field. Every other broker's pending 'enviado'/'devolvido' link becomes 'substituido' and the client sees 'Link expirado'. Reproduced: create a standalone link (nome+telefone), then a link for any lead → the standalone link becomes 'substituido'. Fix: build $or only from the ids that are actually set (and skip the update when neither is set).", "priority": "HIGH"},
+      {"endpoint": "POST /api/autocadastros/{id}/validar", "issue": "The public form sends regime_casamento at the top level (p.regime_casamento) and the conjuge has only {nome, cpf}. routes_people._validate requires conjuge.regime_casamento for Casado(a)/União estável. So a client created from autocadastro (married) fails every later PUT /api/people/{id} with 400 'Estado civil exige dados do cônjuge/2º proponente: regime_casamento' (reproduced). Map regime_casamento into conjuge on submit/validar (and require it in the public form when married).", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/public/autocadastro/{tok}", "issue": "The 5s anti-bot check is skipped when aberto_em is omitted or empty (sent without aberto_em → 200). Store aberto_em on the server in GET (e.g. per token) or require the field."},
+      {"endpoint": "POST /api/autocadastros/{id}/validar", "issue": "ValidarIn.vincular_existente is never used. A CPF match always merges into the existing person, even if that person belongs to another broker's carteira (no scope check on 'ex')."},
+      {"endpoint": "GET /api/public/contato", "issue": "Company settings are empty (nome None, telefone/whatsapp/endereco/email/creci empty), so the public footer shows only 'LUH Imóveis / LUH IMÓVEIS'. No logo or icone is uploaded, so the header shows the text fallback and the favicon stays /icon.svg. This is configuration, not code, but item 11 can't be checked visually until the logo and contacts are filled in."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PessoaForm (new client with ?lead=)", "issue": "Typing the CPF of an existing client and clicking Save fires both checarCpf (on blur) and the save duplicate confirm. After the confirm links the lead and navigates to /clientes/{existing}, the stale 'CPF/CNPJ já cadastrado — Abrir cadastro' dialog stays open on the existing client's own page. Also, if the user takes the 'Abrir cadastro' path of that dialog (abrirExistente), the lead is NOT linked (p.lead_id is ignored). Reset cpfEx on navigation/when id changes, and call vincular-cliente in abrirExistente when p.lead_id is set.", "selector": "[data-testid=pessoa-save-btn]", "priority": "MEDIUM"},
+      {"component": "Equipe page", "issue": "One load of /equipe crashed with a runtime error '(u.perfil_atendimento || [\"Todos\"]).join is not a function' (Equipe.jsx:95). It could not be reproduced afterwards and no user in the DB has a non-array value, so it is probably transient during a concurrent backend reload or data change. Still, guard with Array.isArray (lines 41 and 95).", "selector": "[data-testid=equipe-page]", "priority": "MEDIUM"},
+      {"component": "AcessosEquipe", "issue": "The per-row 'Enviar' button (acessos-enviar-{id}) has no confirm. One misclick resets a real broker's password and emails them. Add window.confirm like the bulk buttons. The acessos-filtro select shows 'Selecione…' instead of 'Todos os status' for the empty option.", "selector": "[data-testid^=acessos-enviar-]", "priority": "LOW"},
+      {"component": "LeadDetail", "issue": "After 'Enviar link de cadastro pelo WhatsApp', the lead Histórico in the open drawer does not refresh (the backend did push 'Link de autocadastro enviado').", "selector": "[data-testid=lead-link-cadastro-btn]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Autocadastros → Conferir dialog", "issues": ["CPF and Nascimento are shown raw (21933097795 / 1990-05-10) with no mask/BR date", "The 'Endereço:' label is shown with empty content when the client filled no address", "There is no 'Expirados' filter"]},
+      {"screen": "Public pages (cadastro success, passo-a-passo)", "issues": ["The footer is not pushed to the bottom; a large blank area shows under it on short pages (use a flex column with min-h-screen)", "The footer repeats 'LUH Imóveis' (text logo fallback) and 'LUH IMÓVEIS' (razao_social)"]},
+      {"screen": "Configurações → Mensagens WhatsApp", "issues": ["Two broker access templates now exist: the old 'Mensagens' card (Acesse: {LINK_DO_SISTEMA} …) and the new 'Envio de acesso ao corretor'. It is unclear which one is used (enviar-acesso uses only the new one)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter43_parte2.py", "/app/backend/tests/ui_setup_iter43.py", "/app/test_reports/pytest/iter43.xml"],
+  "action_items": [
+    "Fix the over-broad update_many in POST /api/autocadastros (only include ids that are set)",
+    "Store the autocadastro regime_casamento in conjuge.regime_casamento (submit/validar) so validated clients can be saved again",
+    "PessoaForm: clear cpfEx on route change; link the lead in abrirExistente when p.lead_id is present",
+    "Guard perfil_atendimento with Array.isArray in Equipe.jsx",
+    "Add a confirm to the per-row acessos 'Enviar'; fix the 'Todos os status' label",
+    "Enforce aberto_em on the server (the 5s check can be bypassed)",
+    "Optional: mask CPF/date in Conferir, add a sticky footer on public pages, merge the duplicate access templates, refresh the lead history after sending the link"
+  ],
+  "critical_code_review_comments": [
+    "routes_rodada2.gerar_link: the $or with None values matches every doc that lacks the field — data-loss style bug",
+    "routes_rodada2.validar_auto: vincular_existente is unused; the merge by CPF has no owner/scope check",
+    "routes_rodada2.enviar_auto: the anti-bot timestamp is trusted from the client",
+    "sugerir(): the AI fails with 'Could not process image' on tiny or invalid images (handled gracefully, sugestao=null). It works on real document images."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter43_parte2.py", "/app/backend/tests/ui_setup_iter43.py"],
+  "success_rate": {"backend": "95% (18/19; the 1 failure is the real substituido bug)", "frontend": "~90% (all PARTE 2 flows work; issues listed above)"},
+  "test_credentials": "ADMIN admin@luhimoveis.com.br / Admin@123. No real user was touched. Item 12 sending was done only with a TEST_I43 user created with an @example.com e-mail and sent by user_ids (deleted afterwards).",
+  "seed_data_creation": "All TEST_I43* leads/people/autocadastros/users/files were created and deleted by id (DB verified as 0 left). Config messages were never saved (invalid saves were rejected; the settings docs are still null). Note: 'TESTE –' users (seed_teste_escala) and 'TESTE Plantao/Proprio' leads were already in the DB, not created by this run. The main agent should remove them if they are leftovers.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && export $(grep REACT_APP_BACKEND_URL /app/frontend/.env) && python -m pytest tests/test_iter43_parte2.py -n 0 (it shares state between tests, use -n 0). It cleans up by id via pymongo. test_substituido_nao_afeta_outros should pass once the bug is fixed. tests/test_iter42_parte1.py now errors at setup because its hardcoded test_i5_* users were deleted earlier — not a regression of PARTE 2. Do not click acessos-enviar-todos-btn or row 'Enviar' for real brokers (who now have real gmail e-mails).",
+  "rca of the issue": "substituido bug: routes_rodada2.py line ~305 builds {$or:[{lead_id: X},{pessoa_id: None}]}. In Mongo, {pessoa_id: null} matches docs where the field is null or missing, so every standalone/lead-based link matches. Repro: POST /autocadastros {nome,telefone}, then POST /autocadastros {lead_id}; the first doc's status becomes 'substituido'. Mitigation: conds=[{'lead_id':id} for set ids]; skip when empty. regime bug: PublicAutocadastro sends regime_casamento in p (top level), and the people validation expects conjuge.regime_casamento."
+}

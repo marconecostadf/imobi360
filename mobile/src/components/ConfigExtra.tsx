@@ -80,6 +80,7 @@ export function LeadsCfg() {
     <View style={{ gap: 16 }} testID="leads-config">
       <Card>
         <Toggle label="Criar lead a partir do WhatsApp com IA" value={!!c.ia_whatsapp_ativo} onChange={sv("ia_whatsapp_ativo")} testID="cfg-ia-whatsapp" />
+        <Toggle label="Aplicar o timer de atendimento ao lead próprio do corretor (padrão: não aplicar)" value={!!c.timer_lead_proprio} onChange={sv("timer_lead_proprio")} testID="cfg-timer-lead-proprio" />
         <View style={s.grid2}>
           <Input style={s.half} label="Timer padrão (minutos)" keyboardType="number-pad" value={num(c.timer_min_padrao)} onChange={(v) => sv("timer_min_padrao")(Number(v.replace(/\D/g, "")))} testID="cfg-timer-padrao" />
           <Input style={s.half} label="Aviso quando faltar (%)" keyboardType="number-pad" value={num(c.aviso_pct)} onChange={(v) => sv("aviso_pct")(Number(v.replace(/\D/g, "")))} testID="cfg-aviso-pct" />

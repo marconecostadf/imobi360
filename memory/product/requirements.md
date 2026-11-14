@@ -1670,3 +1670,158 @@ Decisão do usuário (opção A): o CORRETOR passa a poder cadastrar lead à mã
 - Servidor: permitir o cadastro manual de lead pelo CORRETOR (atribuído ao próprio corretor, timer iniciado; mantém deduplicação por telefone/e-mail).
 - Web e app mobile: botão "Novo lead" na tela "Meus leads" do corretor, usando o mesmo formulário.
 - Incluir nos perfis de acesso. Testar com usuário corretor fictício e apagar os dados de teste (manter ADMINISTRADOR, 11 corretores, LUCIANA, lead real).
+
+## Nova rodada (12 itens) — PARTE 1 agora: itens 5, 8, 10, 6, 3, 4, 9 (nessa ordem). PARTE 2 depois: itens 1, 2, 7, 11, 12.
+Notas do orquestrador: app em produção; o imóvel do EVANDRO e o problema dos nomes podem existir só na base de PRODUÇÃO (sem acesso daqui). Verificar no preview; se o registro não existir aqui, reproduzir o fluxo com um corretor fictício, corrigir o código e entregar uma rotina segura de recuperação que rode sozinha na produção (ex.: na inicialização/migração idempotente) para corrigir status/vínculos de imóveis invisíveis e clientes sem nome/sem corretor, sem perder dados, e dizer claramente o que foi feito. Item 3 conflita com a rodada anterior (timer começava na hora): agora o padrão é NÃO aplicar timer ao lead próprio (parâmetro). Regra permanente: web e app mobile (o desenvolvedor mobile espelha; reportar mudanças de API). Apagar dados de teste ao final mantendo ADMINISTRADOR, 11 corretores, LUCIANA, lead MARCONE COSTA, imóvel real do Evandro e a logo oficial.
+
+Pedido do usuário (verbatim):
+1. CORRETOR TRANSFORMA LEAD EM CLIENTE (APROVEITANDO OS DADOS DO LEAD)
+- O CORRETOR pode transformar os SEUS leads em clientes, de duas formas:
+  a) No card/detalhe do lead (Meu CRM e Leads), botão "Transformar em cliente".
+  b) Na tela de inclusão de cliente, opção "Buscar lead já cadastrado" (busca por nome, telefone ou e-mail; o corretor vê só os seus leads; SDR, supervisor, gerente e gerente master veem conforme a hierarquia; leads já convertidos aparecem desabilitados com a indicação "já é cliente").
+- Nos dois casos, o cadastro do cliente vem PRÉ-PREENCHIDO com os dados do lead: nome, telefone/WhatsApp, e-mail, produto e tipo de imóvel de interesse, origem/captação, corretor responsável e observações; o corretor completa os demais dados obrigatórios (CPF, endereço, estado civil etc.) ou envia o link de autocadastro ao cliente (item 2).
+- Ao salvar:
+  - o cliente fica VINCULADO ao lead de origem;
+  - o lead passa para o status "Convertido em cliente";
+  - o histórico do lead (anotações, follow-ups, agendamentos, visitas, orçamentos, situação no CRM) passa a aparecer também na ficha do cliente;
+  - no Meu CRM do corretor, o card continua o mesmo, agora identificado como cliente.
+- Antes de salvar, verificar duplicidade por CPF, telefone e e-mail; se já existir cliente com esses dados, oferecer abrir o cadastro existente e vincular o lead a ele, em vez de criar outro.
+- Também é possível incluir o cliente sem escolher lead (como hoje).
+2. LINK DE AUTOCADASTRO DO CLIENTE PELO WHATSAPP
+- No cadastro de cliente, no card do lead e na ficha do cliente, o corretor tem o botão "Enviar link de cadastro pelo WhatsApp".
+- O sistema gera um LINK ÚNICO e seguro para aquele cliente/lead e abre o WhatsApp na conversa com o número do cliente, com a mensagem pronta (editável pelo ADMINISTRADOR em Configurações):
+  "Olá, {PRIMEIRO_NOME}! Sou {NOME_CORRETOR}, da LUH Imóveis. Para agilizar o seu atendimento, preencha o seu cadastro neste link: {LINK}. É rápido e seguro."
+- Ao abrir o link, o cliente vê um formulário simples (com a logo da imobiliária, adaptado ao celular), com os dados já conhecidos pré-preenchidos, e informa:
+  - dados pessoais (nome, CPF, RG/CNH, data de nascimento, sexo, nacionalidade, naturalidade, estado civil, regime de casamento, profissão, renda, e-mail, WhatsApp, telefone de recado);
+  - cônjuge/2º proponente (obrigatório se casado ou união estável);
+  - endereço com CEP automático;
+  - upload OPCIONAL dos documentos (vários de uma vez, conforme o item 7), com leitura por IA para conferir os dados;
+  - aceite da Política de Privacidade (LGPD) e de receber mensagens.
+- Ao enviar, o cliente vê "Cadastro enviado! Seu corretor vai conferir e entrar em contato".
+- O CORRETOR recebe notificação no app e por push ("{CLIENTE} preencheu o cadastro"); o cadastro fica com status "Recebido – aguardando validação".
+- O corretor CONFERE os dados e documentos (pode corrigir) e clica em "Validar e cadastrar": o cliente passa a ser cadastrado no sistema (cadastro único), vinculado ao corretor e ao lead de origem, se houver. Se faltar algo, o corretor pode "Devolver ao cliente" com o motivo (o link volta a ficar disponível e o cliente é avisado pelo WhatsApp).
+- Segurança do link: válido por 7 dias (parametrizável), uso para um único cadastro, proteção contra robôs, limite de tamanho dos arquivos; após validado ou vencido, o link deixa de funcionar e mostra "Link expirado – fale com seu corretor". O corretor pode gerar um novo link.
+- Duplicidade: se o CPF informado já existir, o cadastro enviado é vinculado ao cliente existente para o corretor decidir o que atualizar.
+- Histórico: data do envio do link, data do preenchimento, quem validou e quando.
+3. CADASTRO DE LEADS PELO CORRETOR (LEAD PRÓPRIO)
+- O CORRETOR pode cadastrar leads (nome, telefone/WhatsApp, e-mail, produto e tipo de imóvel de interesse, origem, observações), inclusive pelo "Criar lead a partir do WhatsApp" com IA já existente.
+- O lead cadastrado pelo corretor é DELE: fica com origem "Captação própria do corretor" (ou "Plantão – {local}", item 9), já atribuído a ele, e aparece no Meu CRM dele.
+- Lead próprio do corretor NÃO entra na roleta de forma automática e não é distribuído para outros corretores.
+- O timer de atendimento não se aplica ao lead próprio do corretor (parâmetro em Configurações: aplicar ou não; padrão: não aplicar).
+- Antes de salvar, verificar duplicidade por telefone e e-mail; se o lead já existir com outro corretor, avisar e enviar a situação ao gerente, sem revelar os dados do lead ao corretor.
+4. TRANSFERÊNCIA DE LEADS SOMENTE PELO GERENTE (UM A UM OU EM LOTE)
+- Somente o GERENTE (e o GERENTE MASTER) pode transferir leads PRÓPRIOS DOS CORRETORES de um corretor para outro ou para a roleta.
+- Na tela de leads do gerente: transferência UM A UM (no lead) ou EM LOTE (caixas de seleção + "selecionar todos" + escolha do corretor de destino ou da roleta), com a crítica de produto/perfil já existente.
+- O corretor de origem e o de destino são notificados (painel e push); registrar no histórico quem transferiu, de quem, para quem, quando e o motivo.
+- O CORRETOR não transfere leads; o SDR continua distribuindo apenas os leads da imobiliária (não os leads próprios dos corretores).
+5. CORREÇÃO – IMÓVEL DE TERCEIROS CADASTRADO NÃO APARECE PARA APROVAR NEM NA LISTA
+Problema: um imóvel de terceiros foi cadastrado, mas não apareceu para aprovação do gerente e também não aparece na lista de imóveis.
+- O imóvel foi cadastrado pelo corretor EVANDRO (perfil Corretor). Começar a verificação pelos imóveis cadastrados por ele: localizar o registro, mostrar o status e os vínculos gravados, e garantir que, após a correção, o imóvel apareça em "Meus imóveis" do Evandro e em "Imóveis a aprovar" do gerente dele e do gerente master.
+Antes de corrigir:
+- Verificar no banco se o imóvel foi realmente gravado e mostrar: quem cadastrou (captador), data, status gravado, equipe/gerente vinculado e se houve erro ao salvar (inclusive no upload das fotos e documentos).
+- Identificar a causa (ex.: status gravado diferente do esperado pelas telas, filtro de lista por status/equipe/captador, corretor sem gerente responsável vinculado, erro silencioso ao salvar, parâmetro de aprovação).
+Corrigir o fluxo completo:
+- Ao salvar um imóvel de terceiros:
+  - se o parâmetro "Exigir aprovação do gerente para publicar imóvel" estiver LIGADO: o imóvel é gravado com status "Aguardando aprovação", aparece na tela "Imóveis a aprovar" do GERENTE da equipe do captador e do GERENTE MASTER, e eles recebem notificação no painel e por push (se o corretor não tiver gerente vinculado, vai para o GERENTE MASTER);
+  - se estiver DESLIGADO: o imóvel vai direto para a carteira com status "Disponível".
+- O imóvel SEMPRE aparece na lista do CAPTADOR ("Meus imóveis"), em qualquer status (Aguardando aprovação, Devolvido para ajuste, Disponível, Reservado, Vendido, Suspenso), com o status visível.
+- Na lista geral de imóveis (carteira), aparecem os imóveis "Disponível", "Reservado" e "Vendido" para todos os corretores; os "Aguardando aprovação" aparecem só para o captador, o gerente e o gerente master, com filtro por status.
+- Na aprovação, o gerente pode: APROVAR (vai para a carteira como "Disponível"), DEVOLVER PARA AJUSTE (com motivo, volta ao captador) ou RECUSAR (com motivo). O captador é notificado em cada decisão.
+- Se o salvamento falhar (ex.: erro no upload de fotos), mostrar mensagem de erro clara ao usuário e não deixar o imóvel "sumido".
+- RECUPERAR o(s) imóvel(is) já cadastrado(s) que ficaram invisíveis: corrigir o status/vínculo para que apareçam na aprovação do gerente e na lista do captador, sem perder fotos, documentos e dados.
+6. CHECKLIST DE DOCUMENTOS NA PROPOSTA – SOMENTE LEMBRETE (UPLOAD OPCIONAL)
+- Na montagem da proposta e no envio para aprovação, o checklist de documentos passa a ser SOMENTE UM LEMBRETE dos documentos a serem solicitados ao cliente.
+- O UPLOAD dos documentos é OPCIONAL neste momento: o corretor pode anexar os que já tiver, mas a falta de documentos NÃO bloqueia salvar a proposta nem enviá-la para aprovação (inclusive os marcados como "obrigatório" no cadastro do produto).
+- Esta regra SUBSTITUI a anterior, que bloqueava a emissão da proposta por falta de documento obrigatório.
+- O checklist continua aparecendo na proposta, mostrando para cada documento: Anexado ou Pendente, conforme o produto e o estado civil (ex.: "Lembrete: solicitar comprovante de estado civil – certidão de casamento").
+- Na tela de aprovação, o GERENTE vê a lista de documentos pendentes da proposta, apenas como informação.
+- Os documentos podem ser anexados depois, na ficha do cliente ou da venda, a qualquer momento.
+- O mesmo vale para o link de autocadastro do cliente: o envio de documentos pelo cliente é opcional.
+7. NOVO CADASTRO – UPLOAD DE VÁRIOS DOCUMENTOS E ESCOLHA DO TIPO DEPOIS
+- No novo cadastro (cliente/proprietário, ficha do cliente, link de autocadastro e proposta), permitir subir VÁRIOS documentos de uma só vez:
+  - seleção múltipla de arquivos (PDF, JPG, PNG), arrastar e soltar no computador, e várias fotos seguidas pela câmera no celular.
+- Após o upload, cada arquivo aparece em uma lista com miniatura e, ao lado, o campo "Tipo de documento" para escolher:
+  - Habilitação (CNH), Identidade (RG), CPF, Comprovante de endereço, Certidão de nascimento, Certidão de casamento, Certidão de casamento com averbação de divórcio, Certidão de óbito do cônjuge, Declaração/escritura de união estável, Comprovante de renda, Outro (com descrição).
+  - e o campo "De quem é": Titular ou Cônjuge/2º proponente.
+- A IA (leitura de documentos já existente) SUGERE automaticamente o tipo e o titular de cada arquivo; o usuário confirma ou troca.
+- Ao confirmar o tipo, o documento marca o item correspondente do checklist como "Anexado" e a leitura por IA preenche os dados do cadastro (com a conferência já existente).
+- Permitir juntar várias imagens em um mesmo documento (ex.: frente e verso da CNH ou RG).
+- Permitir trocar o tipo, substituir ou excluir um documento depois de enviado.
+- Arquivos sem tipo escolhido ficam como "Tipo não informado" e não contam no checklist, com aviso para classificar.
+8. CORREÇÃO – NOMES DOS CLIENTES NÃO APARECEM NA LISTA DA TELA DE EMISSÃO DE PROPOSTAS
+Problema: na tela de emissão/montagem de propostas, a lista de seleção de cliente não está mostrando os nomes dos clientes.
+Antes de corrigir:
+- Verificar e mostrar a causa. Pontos prováveis:
+  - após a unificação do cadastro de Clientes e Proprietários, a lista pode estar lendo um campo de nome diferente do gravado (ex.: "nome" × "nome_completo") ou a estrutura antiga de clientes;
+  - filtro "ativo como Cliente" excluindo os registros convertidos/migrados para o cadastro único;
+  - filtro de visibilidade (corretor só vê os seus clientes) sem o vínculo do corretor responsável preenchido;
+  - erro na busca ou no carregamento da lista.
+Corrigir para que:
+- A lista de clientes da proposta mostre o NOME COMPLETO de cada cliente, com CPF parcialmente mascarado e telefone para diferenciar homônimos (ex.: "Maria da Silva – CPF ***.456.789-** – (61) 9****-1234").
+- Apareçam todos os cadastros ATIVOS COMO CLIENTE do cadastro único (inclusive os convertidos de lead, os validados pelo link de autocadastro e os registros antigos), respeitando a visibilidade: corretor vê os seus clientes; gerente, supervisor e gerente master veem conforme a hierarquia.
+- A lista tenha busca por nome, CPF ou telefone, com ordem alfabética.
+- Ao escolher o cliente, o cônjuge/2º proponente venha junto, como já previsto.
+- Botão "Novo cliente" na própria lista, que abre o cadastro (com opção de buscar lead) e, ao salvar, já seleciona o cliente na proposta.
+- Aplicar a mesma correção em todas as listas de seleção de cliente (orçamento, reserva com cliente, proposta, solicitação de orçamento ao SDR, mensagens).
+- Corrigir os registros de clientes que estiverem sem nome ou sem vínculo de corretor, sem perder dados.
+9. CADASTRO DE LEAD DO PLANTÃO COM A VISITA NO MESMO FORMULÁRIO
+- No cadastro de lead pelo corretor (lead próprio – item 3), incluir a opção "Lead do plantão".
+- Ao marcar "Lead do plantão":
+  - a ORIGEM é preenchida automaticamente como "Plantão – {local}" e o PRODUTO de interesse com o empreendimento do plantão, puxando o local e o período do plantão em que o corretor está escalado hoje (escala de plantões); se ele não estiver escalado, escolher o local manualmente;
+  - aparece, no MESMO FORMULÁRIO, o bloco "Visita":
+    - "Cliente visitou agora" (visita realizada no plantão): grava a visita com status VISITOU, data e hora atuais e o local do plantão;
+    - ou "Agendar visita": data, horário (calendário e seletor de hora) e local, com status AGENDADO;
+    - campo de observação da visita (ex.: lotes de interesse, perfil do cliente).
+- Ao salvar, o sistema cria em uma só vez:
+  - o lead (do corretor, sem roleta, conforme o item 3);
+  - a visita vinculada ao lead, já na agenda do corretor e da imobiliária, com as notificações e lembretes já existentes (aviso à imobiliária, lembrete no dia anterior e 2 horas antes, quando for agendada);
+  - a caixinha no Meu CRM, na coluna correspondente ("Visitou" ou "Visita agendada"), com o próximo follow-up agendado conforme o prazo das Configurações.
+- O formulário de lead do plantão deve ser rápido no celular: só nome e telefone obrigatórios, demais campos opcionais, e botão "Salvar e cadastrar outro".
+- Painel: leads e visitas por plantão (local, data e corretor), para a imobiliária acompanhar o resultado de cada plantão.
+10. EXCLUIR A SEÇÃO "MEMÓRIA DE CÁLCULO" DA TELA DE NOVO ORÇAMENTO (UNIQUE E DEMAIS PRODUTOS)
+Problema: a seção "Memória de cálculo" já saiu da tela de novo orçamento do BOTÂNICO, mas continua aparecendo pelo menos no UNIQUE.
+- No UNIQUE: localizar e EXCLUIR definitivamente a seção "Memória de cálculo" da tela de novo orçamento, em qualquer formato em que ela apareça (bloco aberto, bloco recolhido/expansível, aba, rodapé dos planos ou botão/link "ver memória de cálculo"), inclusive com os botões À VISTA, Plano Fácil, desconto de tabela e abater comissão ligados ou desligados.
+- CONFERIR os demais produtos e excluir onde ainda existir: Reserva do Vale (Mirante, Brisas e Vista do Vale), Vale do Sol, imóveis de terceiros e qualquer outro produto cadastrado.
+- Excluir o componente da tela (não apenas ocultar), para que não volte a aparecer ao trocar de produto ou ao recalcular. Como o Unique tem tela/regra de cálculo própria, verificar especificamente o componente do Unique, que pode ser diferente do usado no Botânico.
+- Conferir também o orçamento salvo, a edição do orçamento, o PDF e a impressão de cada produto.
+- O Botânico deve continuar sem a seção.
+- Os cálculos continuam sendo feitos normalmente, com as regras de cada produto; apenas a seção deixa de existir.
+- Após a correção, mostrar a confirmação, produto por produto (Botânico, Unique, Mirante do Vale, Brisas do Vale, Vista do Vale, Vale do Sol e imóveis de terceiros), de que a seção não aparece mais.
+11. LOGO DA LUH IMÓVEIS NOS E-MAILS, MENSAGENS E PÁGINAS PÚBLICAS
+- Usar a logo cadastrada em Configurações → Identidade visual (logo principal e logo para fundo escuro) em todos os pontos abaixo. Se a logo for trocada nas Configurações, todos passam a usar a nova automaticamente.
+- E-MAILS (todos os enviados pelo sistema): logo no cabeçalho, centralizada, e rodapé com nome da imobiliária, telefone, WhatsApp e endereço. Vale para: acesso/senha provisória, passo a passo do primeiro login, aprovação de cadastro, orçamento, proposta e contratos, link de autocadastro, boletos, mensagens para clientes (promoções, aniversário, Natal, Ano Novo), mensagens para a equipe e avisos de nova versão. A logo deve ser incorporada de forma que apareça nos principais leitores de e-mail (Gmail, Outlook, celular), com texto alternativo "LUH Imóveis".
+- MENSAGENS:
+  - Mensagens no app (painel/sino) e notificações push: usar o ícone/logo da LUH como imagem da notificação.
+  - WhatsApp: como o WhatsApp não permite logo dentro do texto, garantir que todos os LINKS enviados (orçamento, página do empreendimento ou imóvel, autocadastro, boleto, nova versão, passo a passo) mostrem a LOGO na prévia (miniatura) do WhatsApp, configurando a imagem de prévia das páginas (og:image) com a logo ou com a foto do empreendimento acompanhada da logo.
+  - Imagens geradas pelo sistema para envio (card do empreendimento/imóvel, comparativos, mensagens com foto): aplicar a logo da LUH em um canto da imagem.
+- PÁGINAS PÚBLICAS (todas): página do empreendimento, página do imóvel de terceiros, link do orçamento, formulário de autocadastro do cliente, página do passo a passo do primeiro login, página de "orçamento vencido"/"link expirado" e página de download de nova versão: logo no topo da página e no rodapé, com os dados de contato da imobiliária; ícone da aba do navegador (favicon) com o ícone quadrado da LUH.
+- PDFs e impressões (orçamento, proposta, contratos): manter a logo no cabeçalho, como já previsto.
+12. ENVIO DO ACESSO E DO PASSO A PASSO DO PRIMEIRO LOGIN PARA CADA CORRETOR
+- Em "Minha Equipe" (GERENTE MASTER/ADMINISTRADOR), criar o botão "Enviar acesso e passo a passo", individual (em cada corretor) e em lote ("Enviar para todos os que ainda não fizeram o primeiro acesso").
+- Para cada corretor selecionado que ainda NÃO fez o primeiro acesso:
+  - gerar uma nova senha provisória (válida por 48 horas, com troca obrigatória no primeiro acesso);
+  - enviar por E-MAIL (com a logo da LUH) e pelo botão de WHATSAPP (lista de envio com a mensagem pronta para cada corretor; o gerente clica para abrir cada conversa) o acesso e o passo a passo.
+- Corretores que já fizeram o primeiro acesso não recebem nova senha (o botão mostra "Acesso já ativo"); para eles, permitir apenas "Reenviar passo a passo" sem senha.
+- MENSAGEM DE WHATSAPP (editável pelo ADMINISTRADOR):
+  "Olá, {PRIMEIRO_NOME}! Seu acesso à Central de Vendas da LUH Imóveis está pronto.
+  Link: {LINK_DO_SISTEMA}
+  Login: {EMAIL}
+  Senha provisória: {SENHA_PROVISORIA} (válida por 48h)
+  Passo a passo do primeiro acesso: {LINK_DO_PASSO_A_PASSO}
+  Qualquer dúvida, fale com {NOME_GERENTE}."
+- E-MAIL: mesmo conteúdo, com o passo a passo completo no corpo do e-mail.
+- PASSO A PASSO DO PRIMEIRO LOGIN (página pública com a logo da LUH, adaptada ao celular, e também em PDF para baixar):
+  1. Abra o link da Central de Vendas no celular.
+  2. Instale o app: Android – baixe o app pelo link da versão atual (ou adicione à tela inicial); iPhone – no Safari, toque em Compartilhar → "Adicionar à Tela de Início".
+  3. Entre com o seu e-mail e a senha provisória.
+  4. Crie a sua nova senha.
+  5. Complete o seu cadastro (dados pessoais, endereço, CRECI, chave Pix) e aceite os termos.
+  6. Aguarde a aprovação do seu gerente (você será avisado por notificação).
+  7. Permita as notificações quando o app pedir, para receber leads, plantões e avisos.
+  8. Opcional: ative "Manter conectado" e o login por biometria em Configurações.
+  - Cada passo com uma imagem/ilustração simples da tela correspondente.
+- Registrar para cada corretor: data e canal do envio, quem enviou e o status do primeiro acesso (Não enviado, Enviado, Primeiro acesso feito, Cadastro completo, Aprovado). Mostrar esse status em "Minha Equipe", com filtro.
+- Se a senha provisória vencer sem uso, o status volta para "Enviado – senha vencida" e o gerente pode reenviar.
+- Enviar automaticamente, ao GERENTE MASTER, o resumo após o envio em lote: quantos receberam, por e-mail e por WhatsApp, e quem ficou sem e-mail/telefone cadastrado.
+(Testes e FINALIZAÇÃO: conforme enviados pelo usuário — cada item acima deve ser testado com os casos descritos nele; manter as permissões por perfil: CORRETOR cadastra leads próprios/plantão, transforma leads, envia/valida autocadastro, cadastra imóveis e acompanha "Meus imóveis", sobe vários documentos, escolhe seus clientes; GERENTE/MASTER transferem leads, aprovam/devolvem/recusam imóveis, veem pendentes na aprovação, clientes da equipe, painel por plantão, enviam acesso; SDR distribui só leads da imobiliária; ADMINISTRADOR edita mensagem/validade do autocadastro, mensagem de acesso, parâmetro do timer de lead próprio e de aprovação de imóveis.)
+- Informação do usuário sobre os itens 5 e 8: aconteceram "no app" (app mobile usado pela equipe real, ou seja, ligado à base de PRODUÇÃO). Verificar também o código do app mobile: cadastro de imóvel de terceiros (gravação/status/upload de fotos) e lista de seleção de clientes da proposta no mobile.

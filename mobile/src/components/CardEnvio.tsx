@@ -10,6 +10,7 @@ import { brl } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, Card, Input, P, Select, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { ClienteSelect } from "@/src/components/ClienteSelect";
 
 export function CardEnvio({ l, edit, onSaveMsg }: { l: any; edit: boolean; onSaveMsg: (m: string) => void }) {
   const clientes = useClientes();
@@ -51,7 +52,7 @@ export function CardEnvio({ l, edit, onSaveMsg }: { l: any; edit: boolean; onSav
         </View>
       </View>
       <Card>
-        <Select label="Cliente" value={cid} onChange={setCid} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} placeholder="(sem cliente)" testID="card-cliente-select" />
+        <ClienteSelect value={cid} onChange={setCid} clientes={clientes} novo={false} placeholder="(sem cliente)" testID="card-cliente-select" />
         <Input label="Mensagem pronta" value={card.mensagem} multiline editable={false} testID="card-mensagem" />
         <Btn variant="whatsapp" label="Enviar por WhatsApp" icon={<MessageCircle size={18} color="#FFFFFF" />} onPress={() => { openWhatsApp(cli?.whatsapp, card.mensagem); reg("WhatsApp"); }} testID="card-whatsapp-btn" />
         <View style={s.row}>

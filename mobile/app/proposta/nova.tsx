@@ -9,6 +9,8 @@ import { brl } from "@/src/format";
 import { C } from "@/src/theme";
 import { Banner, Btn, Card, Input, Screen, Select, s, confirm } from "@/src/ui";
 import { CalcResult, CalcStatus } from "@/src/components/CalcResult";
+import { ClienteSelect } from "@/src/components/ClienteSelect";
+import { PropChecklist } from "@/src/components/PropChecklist";
 import { DescTabela, ParcelasImob, difImob } from "@/src/components/ParcelasImob";
 import { toast } from "@/src/toast";
 import { AVISO_ESPELHO, irAoEspelho, lerRascunho, salvarRascunho } from "@/src/draft";
@@ -66,7 +68,7 @@ export default function NovaProposta() {
     <Screen back title="Emitir proposta" sub="Cliente, orçamento salvo ou lote do espelho. O sistema valida antes de gerar." testID="proposta-nova-page"
       footer={<Btn label={busy ? "Enviando…" : decide ? "Aprovar e emitir (venda)" : "Enviar para aprovação"} onPress={emitir} loading={busy} disabled={blocked} testID="proposta-emitir-btn" />}>
       <Card>
-        <Select label="Cliente" value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "", parcelas_imob: undefined, parcelas_lot: undefined })} options={clientes.map((c) => ({ value: c.id, label: c.nome }))} testID="prop-cliente-select" />
+        <ClienteSelect value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "", parcelas_imob: undefined, parcelas_lot: undefined })} clientes={clientes} testID="prop-cliente-select" />
         <Select label="Orçamento salvo (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0, parcelas_imob: undefined, parcelas_lot: undefined })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem orçamento — usar tabela vigente)" testID="prop-orcamento-select" />
         {orc ? (
           <Select label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: Number(v), parcelas_imob: undefined, parcelas_lot: undefined })} allowEmpty={false} options={orc.cenarios.map((c: any, i: number) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testID="prop-cenario-select" />
@@ -93,7 +95,7 @@ export default function NovaProposta() {
               {val.faltantes.length > 0 && <View style={s.row}><AlertTriangle size={16} color={C.error} /><Text style={[s.p, s.flex, { color: C.error }]}>Campos faltando no cadastro do cliente: {val.faltantes.join(", ")}.</Text></View>}
             </Banner>
           ) : <Banner tone="success" testID="prop-validacao-ok">Tudo certo: tabela vigente, lote, desconto e campos obrigatórios conferidos.</Banner>}
-          {val.avisos_docs?.length > 0 && <Banner tone="warning" testID="prop-avisos-docs"><Text style={[s.p, { color: C.warning }]}>{val.avisos_docs.join(" ")}</Text></Banner>}
+          <PropChecklist itens={val.checklist} />
           <CalcResult r={val.resultado} plano={orc ? orc.cenarios[f.cenario]?.plano_id : val.plano_id} onPlano={orc ? undefined : (id) => id !== val.plano_id && setVal({ ...val, plano_id: id })} compact />
           {!orc && val.resultado.descontos_tabela?.length > 0 && <DescTabela on={f.aplicar_desconto_tabela !== false} set={(v) => setF({ ...f, aplicar_desconto_tabela: v, parcelas_imob: undefined, parcelas_lot: undefined })} />}
           <ParcelasImob res={val.resultado} regras={regras} value={f.parcelas_imob} onChange={(v) => setF({ ...f, parcelas_imob: v })} />

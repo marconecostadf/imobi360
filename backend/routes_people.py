@@ -111,7 +111,26 @@ async def list_people(tipo: Optional[str] = None, q: Optional[str] = None, user=
         import re as _re
         dig = only_digits(q)
         f["$or"] = [{"nome": {"$regex": _re.escape(q), "$options": "i"}}] + ([{"doc_numero": {"$regex": dig}}, {"telefone": {"$regex": dig}}, {"whatsapp": {"$regex": dig}}] if dig else [])
-    return await db.people.find(f, {"_id": 0, "historico": 0}).sort("nome", 1).to_list(3000)
+    items = await db.people.find(f, {"_id": 0, "historico": 0}).collation({"locale": "pt", "strength": 1}).sort("nome", 1).to_list(3000)
+    for p in items:
+        p["nome"] = (p.get("nome") or "").strip() or p.get("nome_completo") or p.get("razao_social") or "(nome não informado)"
+        p["rotulo"] = rotulo_cliente(p)
+    return items
+
+
+def _mask_doc(d):
+    d = only_digits(d)
+    return f"***.{d[3:6]}.{d[6:9]}-**" if len(d) == 11 else (f"**.***.{d[5:8]}/{d[8:12]}-**" if len(d) == 14 else "")
+
+
+def _mask_tel(t):
+    t = only_digits(t)
+    t = t[2:] if t.startswith("55") and len(t) > 11 else t
+    return f"({t[:2]}) {t[2]}****-{t[-4:]}" if len(t) >= 10 else ""
+
+
+def rotulo_cliente(p):
+    return " – ".join(x for x in [p.get("nome"), f"CPF {_mask_doc(p.get('doc_numero'))}" if _mask_doc(p.get("doc_numero")) else "", _mask_tel(p.get("whatsapp") or p.get("telefone"))] if x)
 
 
 async def _loteamentos(p, loteamento_id=None):

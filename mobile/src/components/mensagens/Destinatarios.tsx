@@ -5,8 +5,9 @@ import { Chip, Select, s } from "@/src/ui";
 import { PERFIS, toggle } from "./consts";
 import { st } from "./styles";
 
-export type Listas = { pessoas: { id: string; nome: string }[]; usuarios: any[]; loteamentos: any[]; etapas: any[]; motivos: string[]; cidades: string[] };
+export type Listas = { pessoas: { id: string; nome: string; busca?: string }[]; usuarios: any[]; loteamentos: any[]; etapas: any[]; motivos: string[]; cidades: string[] };
 
+const norm = (x: string) => (x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const FILTROS_CLI: [string, string][] = [["produto", "Produto de interesse"], ["situacao_crm", "Situação no CRM"], ["corretor_id", "Corretor responsável"], ["cidade", "Cidade"], ["motivo_encerramento", "Lead encerrado por motivo"], ["loteamento_comprado", "Comprou o loteamento"]];
 
 /** Destinatários: todos, específicos (busca + seleção) ou filtros (perfil/equipe; filtros de clientes escolhidos de listas). */
@@ -15,7 +16,10 @@ export function Destinatarios({ m, setM, listas, proprio }: { m: any; setM: (m: 
   const sd = (k: string, v: any) => setM({ ...m, destinatarios: { ...d, [k]: v } });
   const eq = m.publico === "equipe";
   const [q, setQ] = useState("");
-  const lista = useMemo(() => listas.pessoas.filter((o) => !q || o.nome.toLowerCase().includes(q.toLowerCase())), [listas.pessoas, q]);
+  const lista = useMemo(() => {
+    const t = norm(q), dq = q.replace(/\D/g, "");
+    return listas.pessoas.filter((o) => !q || norm(o.nome).includes(t) || (!!dq && (o.busca || "").includes(dq)));
+  }, [listas.pessoas, q]);
   const opts: Record<string, { value: string; label: string }[]> = {
     produto: listas.loteamentos.map((l) => ({ value: l.id, label: l.nome })), loteamento_comprado: listas.loteamentos.map((l) => ({ value: l.id, label: l.nome })),
     situacao_crm: listas.etapas.map((e) => ({ value: e.id, label: e.nome })), motivo_encerramento: listas.motivos.map((x) => ({ value: x, label: x })),
@@ -28,7 +32,7 @@ export function Destinatarios({ m, setM, listas, proprio }: { m: any; setM: (m: 
         options={[{ value: "todos", label: eq ? "Todos os corretores" : "Todos os clientes" }, { value: "especificos", label: eq ? "Corretores específicos" : "Clientes específicos" }, { value: "filtro", label: eq ? "Por perfil / equipe" : "Por filtros" }]} />
       {d.modo === "especificos" && (
         <View style={st.gap} testID="msg-dest-ids">
-          <TextInput placeholder="Buscar pelo nome…" placeholderTextColor={C.muted} value={q} onChangeText={setQ} style={[s.input]} testID="msg-dest-busca" />
+          <TextInput placeholder={eq ? "Buscar pelo nome…" : "Buscar por nome, CPF ou telefone"} placeholderTextColor={C.muted} value={q} onChangeText={setQ} style={[s.input]} testID="msg-dest-busca" />
           <Text style={[s.p, s.muted]}>{(d.ids || []).length} selecionado(s)</Text>
           <View style={st.wrap}>{lista.slice(0, 60).map((o) => <Chip key={o.id} label={o.nome} active={(d.ids || []).includes(o.id)} onPress={() => sd("ids", toggle(d.ids, o.id))} testID={`msg-dest-id-${o.id}`} />)}</View>
           {lista.length > 60 && <Text style={[s.p, s.muted]}>Mostrando 60 de {lista.length}; refine a busca.</Text>}

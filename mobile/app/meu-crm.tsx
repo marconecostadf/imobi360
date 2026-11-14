@@ -23,6 +23,7 @@ function CardLead({ ld, onOpen }: { ld: any; onOpen: (x: any) => void }) {
     <Pressable onPress={() => onOpen(ld)} style={({ pressed }) => [st.card, pressed && { opacity: 0.85 }]} testID={`crm-card-${ld.id}`}>
       <View style={st.top}>
         <Text style={st.nome} numberOfLines={2}>{ld.nome}</Text>
+        {!!ld.cliente_id && <Text style={st.cli} testID={`crm-card-cliente-${ld.id}`}>CLIENTE</Text>}
         {!!ld.followup_cor && <View style={[st.dot, { backgroundColor: COR[ld.followup_cor] }]} accessibilityLabel={COR_TXT[ld.followup_cor]} testID={`crm-fu-cor-${ld.id}`} />}
       </View>
       <Text style={st.small}>{maskPhone(ld.telefone)}</Text>
@@ -108,6 +109,7 @@ export default function MeuCRM() {
 }
 
 const st = StyleSheet.create({
+  cli: { fontFamily: F.bodyBold, fontSize: 9.5, color: "#065F46", backgroundColor: "#D1FAE5", borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, overflow: "hidden", alignSelf: "flex-start" },
   col: { backgroundColor: C.surfaceTertiary, borderRadius: 18, padding: 10, gap: 8, alignSelf: "flex-start" },
   colTit: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 0.5, textTransform: "uppercase", color: C.muted, paddingHorizontal: 4 },
   card: { backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, padding: 12, gap: 2 },

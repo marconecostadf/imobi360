@@ -6,6 +6,7 @@ import { api, errMsg } from "@/src/api";
 import { digits, fmtDateTime } from "@/src/format";
 import { C } from "@/src/theme";
 import { Btn, Card, DateInput, H, Input, Select, Sheet, TimeInput, s, todayISO } from "@/src/ui";
+import { AutoLinkBtn } from "@/src/components/AutoLinkBtn";
 import { toast } from "@/src/toast";
 import { ligar, whats } from "./Extras";
 
@@ -51,7 +52,9 @@ export function DetalheCRM({ ld, cfg, onClose, reload }: { ld: any; cfg: any; on
         <Btn small variant="outline" label="Ligar" icon={<Phone size={16} color={C.onSurface} />} onPress={() => ligar(tel)} testID="crm-ligar" />
         <Btn small variant="outline" label="WhatsApp" icon={<MessageCircle size={16} color={C.onSurface} />} onPress={() => whats(tel)} testID="crm-whatsapp" />
         <Btn small variant="outline" label="Novo orçamento" onPress={() => { onClose(); router.push(`/orcamento/novo${ld.cliente_id ? `?cli=${ld.cliente_id}` : ""}` as any); }} testID="crm-novo-orcamento" />
-        {!ld.cliente_id && <Btn small variant="outline" label="Converter em cliente" onPress={() => { onClose(); router.push(`/pessoa/novo?tipo=cliente&lead=${ld.id}` as any); }} testID="crm-converter" />}
+        {!ld.cliente_id && <Btn small variant="outline" label="Transformar em cliente" onPress={() => { onClose(); router.push(`/pessoa/novo?tipo=cliente&lead=${ld.id}` as any); }} testID="crm-converter" />}
+        {!ld.cliente_id && <AutoLinkBtn small leadId={ld.id} testID="crm-autocadastro-btn" />}
+        {!!ld.cliente_id && <Btn small variant="ghost" label="Ver cliente" onPress={() => { onClose(); router.push(`/pessoa/${ld.cliente_id}?tipo=cliente` as any); }} testID="crm-ver-cliente" />}
       </View>
       <Select label="Situação" value={etapa} allowEmpty={false} onChange={(v) => v !== etapa && run(() => api.post(`/crm/leads/${ld.id}/etapa`, { etapa: v }), "Situação alterada")} options={cfg.colunas.map((c: any) => ({ value: c.id, label: c.nome }))} testID="crm-etapa-select" />
       <Text style={[s.p, s.muted]} testID="crm-proximo-atual">Próximo follow-up: {full?.proximo_followup ? fmtDateTime(full.proximo_followup) : ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}</Text>

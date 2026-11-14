@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="4" skipped="0" tests="12" time="8.919" timestamp="2026-11-14T22:52:15.137990+00:00" hostname="agent-env-bfe19e6f-3f32-4928-b06c-fe34f942e8f5"><testcase classname="tests.test_iter42_parte1.TestItem5" name="test_pendente_listas" time="4.111" /><testcase classname="tests.test_iter42_parte1.TestItem5" name="test_devolver_requires_motivo_and_reenviar" time="0.931" /><testcase classname="tests.test_iter42_parte1.TestItem5" name="test_aprovar_carteira" time="0.368"><failure message="TypeError: string indices must be integers, not 'str'">self = &lt;test_iter42_parte1.TestItem5 object at 0xfc6976b7a090&gt;
+
+    def test_aprovar_carteira(self):
+        iid = S["im"]
+        r = requests.post(f"{API}/imoveis/{iid}/publicacao", json={"decisao": "aprovar"}, headers=S["ger"])
+        assert r.status_code == 200 and r.json()["publicacao"] == "aprovado"
+        cart = requests.get(f"{API}/imoveis", params={"escopo": "carteira"}, headers=S["cor2"]).json()
+&gt;       x = next(i for i in cart if i["id"] == iid)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iter42_parte1.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+.0 = &lt;dict_keyiterator object at 0xfc697698b0b0&gt;
+
+&gt;   x = next(i for i in cart if i["id"] == iid)
+                                ^^^^^^^
+E   TypeError: string indices must be integers, not 'str'
+
+tests/test_iter42_parte1.py:65: TypeError</failure></testcase><testcase classname="tests.test_iter42_parte1.TestItem5" name="test_outro_gerente_nao_decide_imovel_de_outra_equipe" time="0.277"><failure message="AssertionError: gerente of another team could recusar an approved imóvel from other team&#10;assert 200 in (403, 404)&#10; +  where 200 = &lt;Response [200]&gt;.status_code">self = &lt;test_iter42_parte1.TestItem5 object at 0xfc6976b7a790&gt;
+
+    def test_outro_gerente_nao_decide_imovel_de_outra_equipe(self):
+        # gerente of another team should not be able to re-decide (recusar) an imóvel of a team that is not his
+        r = requests.post(f"{API}/imoveis/{S['im']}/publicacao", json={"decisao": "recusar", "motivo": "TEST_ cross-team"}, headers=S["ger2"])
+        S["cross_team_status"] = r.status_code
+        if r.status_code == 200:  # revert
+            requests.post(f"{API}/imoveis/{S['im']}/publicacao", json={"decisao": "aprovar"}, headers=S["ger"])
+&gt;       assert r.status_code in (403, 404), "gerente of another team could recusar an approved imóvel from other team"
+E       AssertionError: gerente of another team could recusar an approved imóvel from other team
+E       assert 200 in (403, 404)
+E        +  where 200 = &lt;Response [200]&gt;.status_code
+
+tests/test_iter42_parte1.py:74: AssertionError</failure></testcase><testcase classname="tests.test_iter42_parte1.TestItem5" name="test_legacy_aprovar_bool" time="0.288" /><testcase classname="tests.test_iter42_parte1.TestItem8" name="test_rotulo_and_search" time="0.264" /><testcase classname="tests.test_iter42_parte1.TestItem6e10" name="test_validar_docs_lembrete" time="0.305" /><testcase classname="tests.test_iter42_parte1.TestItem6e10" name="test_orcamento_pdf_sem_memoria" time="0.314" /><testcase classname="tests.test_iter42_parte1.TestLeads" name="test_sdr_cannot_transfer_proprio" time="0.693" /><testcase classname="tests.test_iter42_parte1.TestLeads" name="test_dup_other_broker_409" time="0.265"><failure message="assert (403 == 409)&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iter42_parte1.TestLeads object at 0xfc69768c8610&gt;
+
+    def test_dup_other_broker_409(self):
+        prod = requests.get(f"{API}/produtos", headers=S["cor2"]).json()[0]["id"]
+        r = requests.post(f"{API}/leads", json={"nome": "TEST_I42 Dup", "telefone": S["tel"], "produto_id": prod}, headers=S["cor2"])
+&gt;       assert r.status_code == 409 and "outro corretor" in r.json()["detail"] and "TEST_I42 Lead proprio" not in r.json()["detail"]
+E       assert (403 == 409)
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iter42_parte1.py:142: AssertionError</failure></testcase><testcase classname="tests.test_iter42_parte1.TestLeads" name="test_plantao_agendar_sem_inicio_nao_cria_lead_orfao" time="0.419"><failure message="AssertionError: lead persisted even though request failed with 400 (retry then gives 409 'Você já tem este lead')&#10;assert not [{'id': '324e8902-aba0-4614-916a-2392735903a7', 'nome': 'TEST_I42 Plantao orfao', 'email': '', 'telefone': '61964718470', ...}]">self = &lt;test_iter42_parte1.TestLeads object at 0xfc69768c8ed0&gt;
+
+    def test_plantao_agendar_sem_inicio_nao_cria_lead_orfao(self):
+        pl = requests.get(f"{API}/leads/plantao-hoje", headers=S["cor"]).json()
+        assert "locais" in pl
+        if not pl["locais"]:
+            pytest.skip("no plantão locais")
+        loc = pl["locais"][0]
+        tel = f"6196{uuid.uuid4().int % 10**7:07d}"
+        body = {"nome": "TEST_I42 Plantao orfao", "telefone": tel, "plantao": {"local_id": loc["id"], "visita": {"modo": "agendar"}}}
+        r = requests.post(f"{API}/leads", json=body, headers=S["cor"])
+        assert r.status_code == 400, r.text
+        mine = requests.get(f"{API}/leads", params={"corretor_id": S["cor_id"]}, headers=S["cor"]).json()
+        orf = [x for x in mine if x["telefone"] == tel]
+        S["leads"] += [x["id"] for x in orf]
+&gt;       assert not orf, "lead persisted even though request failed with 400 (retry then gives 409 'Você já tem este lead')"
+E       AssertionError: lead persisted even though request failed with 400 (retry then gives 409 'Você já tem este lead')
+E       assert not [{'id': '324e8902-aba0-4614-916a-2392735903a7', 'nome': 'TEST_I42 Plantao orfao', 'email': '', 'telefone': '61964718470', ...}]
+
+tests/test_iter42_parte1.py:157: AssertionError</failure></testcase><testcase classname="tests.test_iter42_parte1.TestLeads" name="test_plantao_agora_e_painel" time="0.553" /></testsuite></testsuites>

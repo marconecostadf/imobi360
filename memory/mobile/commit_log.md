@@ -553,3 +553,14 @@
 - **Cleanup**: test version, temp logos (restored), test user/sessions/tokens + logs, admin app_versao fields
 - **Files**: mobile/src/{versao.tsx,marca.tsx,ui.tsx}, mobile/src/components/{BoasVindas.tsx,PrimeiroAcesso.tsx,CadastroCorretor.tsx,AuthShell.tsx}, mobile/app/{sobre.tsx,aprovacoes-usuarios.tsx,completar-cadastro.tsx,em-analise.tsx,_layout.tsx,perfil.tsx}, mobile/app/(tabs)/{index.tsx,mais.tsx}
 - **Web files referenced**: frontend/src/components/{AvisoVersao.jsx,BoasVindas.jsx,Marca.jsx,CadastroCorretor.jsx}, frontend/src/pages/{CompletarCadastro.jsx,AprovacoesUsuarios.jsx}; backend/routes_app.py, core.py, routes_users.py
+
+
+
+## Iteration 42 — Investigation: "Novo lead" hidden for CORRETOR (Android Galaxy A35)
+- **Commit**: 977e2ca3a9ebff8c929a9af6955ec1155b6e3405 (no code changes)
+- **Date**: 2026-11-14
+- **Finding**: not a layout or safe-area bug. Admin at 412×915 and 360×800 shows `novo-lead-btn` fully visible at y=124 (top of the content, not a FAB). CORRETOR lacks `leads.gerenciar`, so both mobile and web show "Meus leads" without "Novo lead". The backend also returns 403 for manual POST /leads without leads.gerenciar. Brokers create leads only via "Criar lead a partir do WhatsApp".
+- **Pending decision**: let brokers create leads manually (backend permission change + Novo lead in Meus leads on web and mobile)
+- **Cleanup**: 6 TESTE users + 3 sessions + 1 login_attempts deleted
+- **Files modified**: none (memory only)
+- **Web files referenced**: frontend/src/pages/Leads.jsx; backend/routes_leads.py, core.py

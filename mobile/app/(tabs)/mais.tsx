@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Activity, Calculator, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users } from "lucide-react-native";
+import { APP_VERSAO } from "@/src/versao";
+import { Activity, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users } from "lucide-react-native";
 import { useAuth } from "@/src/auth";
 import { PushItem } from "@/src/components/PushItem";
 import { C, F } from "@/src/theme";
@@ -18,6 +19,7 @@ const NAV = [
   { to: "/meu-crm", label: "Meu CRM", icon: Columns3, perm: ["leads.gerenciar", "leads.ver"], id: "meu-crm" },
   { to: "/loteamentos", label: "Loteamentos", icon: MapPinned, perm: "loteamentos.ver" },
   { to: "/atividades", label: "Atividades", icon: Activity, perm: "notificacoes.ver" },
+  { to: "/aprovacoes-usuarios", label: "Aprovações de usuários", icon: BadgeCheck, perm: "usuarios.aprovar" },
   { to: "/minhas-vendas", label: "Minhas Vendas", icon: FileSignature, perm: "vendas.minhas" },
   { to: "/meu-extrato", label: "Meus Boletos e Comissões", icon: Calculator, perm: "vendas.minhas" },
   { to: "/boletos", label: "Boletos a Gerar", icon: FileSpreadsheet, perm: ["boletos.solicitar", "boletos.aprovar"] },
@@ -54,9 +56,11 @@ export default function Mais() {
       <Text style={s.label}>Conta</Text>
       <View style={st.group}>
         <Item label="Meu perfil" Icon={UserRound} onPress={() => router.push("/perfil")} testID="nav-meu-perfil" />
+        <Item label="Sobre" Icon={Info} onPress={() => router.push("/sobre" as any)} testID="nav-sobre" />
         <PushItem />
         <Item label="Sair" Icon={LogOut} onPress={logout} testID="logout-btn" danger />
       </View>
+      <Text style={[s.p, s.muted, { textAlign: "center", fontSize: 12 }]} testID="menu-versao">Central de Vendas – LUH Imóveis · versão {APP_VERSAO}</Text>
     </Screen>
   );
 }

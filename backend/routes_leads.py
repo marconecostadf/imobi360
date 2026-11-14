@@ -72,6 +72,10 @@ class CadastroIn(BaseModel):
     creci: str = ""
     endereco: Endereco
     produto: Produto
+    email: Optional[str] = None
+    perfil_atendimento: Optional[list] = None
+    pix: Optional[dict] = None
+    aceite_termos: bool = False
 
 
 async def _cadastro(uid, body: CadastroIn, exigir_creci=True):
@@ -123,16 +127,42 @@ async def editar_corretor(uid: str, body: CadastroIn, user=Depends(require("equi
 
 @router.post("/me/completar-cadastro")
 async def completar_cadastro(body: CadastroIn, user=Depends(get_current_user)):
+    import re
+    from core import cadastro_faltando
+    from routes_users import aviso_novo_pedido, PixIn, _pix_valida
+    from routes_meucrm import TIPOS_IMOVEL
     if user.get("must_change_password"):
         raise HTTPException(400, "Altere a senha antes de completar o cadastro")
     d = await _cadastro(user["id"], body, exigir_creci=user["role"] != "SDR")
     if not d.get("phone"):
         raise HTTPException(400, "Informe o WhatsApp")
-    d["cadastro_completo"] = True
+    email = (body.email or user.get("email") or "").strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(400, "Informe um e-mail válido")
+    if await db.users.find_one({"email": email, "id": {"$ne": user["id"]}}):
+        raise HTTPException(400, "E-mail já usado por outro usuário")
+    perfil = [p for p in (body.perfil_atendimento or []) if p in ["Todos"] + TIPOS_IMOVEL]
+    if not perfil:
+        raise HTTPException(400, "Escolha o perfil de atendimento (tipos de imóvel)")
+    if not body.pix:
+        raise HTTPException(400, "Informe a chave Pix")
+    pix = _pix_valida(PixIn(**body.pix), {**user, "cpf": d["cpf"]})
+    if not body.aceite_termos:
+        raise HTTPException(400, "Aceite os Termos de Uso e a Política de Privacidade")
+    d.update(email=email, perfil_atendimento=perfil, pix={**pix, "atualizado_em": iso(), "atualizado_por": user["name"]}, termos_aceitos_em=user.get("termos_aceitos_em") or iso())
+    if cadastro_faltando({**user, **d}):
+        raise HTTPException(400, "Faltam: " + ", ".join(cadastro_faltando({**user, **d})))
+    cfg = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
+    reaprovar = not user.get("pending") and user.get("cadastro_status") != "devolvido" and cfg.get("exigir_reaprovacao_incompletos", False)
+    d.update(cadastro_completo=True, cadastro_status=None, devolvido_motivo=None, cadastro_enviado_em=iso())
+    if reaprovar:
+        d["pending"] = True
     await db.users.update_one({"id": user["id"]}, {"$set": d})
-    if user.get("pending"):
-        from routes_users import aviso_novo_pedido
+    if user.get("pending") or reaprovar or user.get("cadastro_status") == "devolvido":
+        await db.users.update_one({"id": user["id"]}, {"$set": {"pending": True}})
         await aviso_novo_pedido({**user, **d})
+    else:
+        await notify("usuario.cadastro_atualizado", "Cadastro atualizado", f"{d['name']} completou/atualizou os dados do cadastro.", user["id"], link="/equipe")
     return {"ok": True}
 
 

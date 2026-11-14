@@ -1,3 +1,4 @@
+import BoasVindas from "@/components/BoasVindas";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from "recharts";
@@ -33,7 +34,8 @@ export default function Dashboard() {
   const gestor = can("painel.gestor");
   return (
     <div data-testid="dashboard-page">
-      <PageHead title={`Olá, ${user.name.split(" ")[0]}`} sub={gestor ? "Visão geral da equipe e dos loteamentos." : "Seus clientes, reservas e orçamentos."}>
+      <BoasVindas />
+      <PageHead title={gestor ? "Painel" : "Meu painel"} sub={gestor ? "Visão geral da equipe e dos loteamentos." : "Seus clientes, reservas e orçamentos."}>
         {can("orcamento.criar") && <Button asChild className="rounded-full" data-testid="dash-new-orcamento"><Link to="/orcamento/novo">Novo orçamento</Link></Button>}
         {can("espelho.ver") && <Button asChild variant="outline" className="rounded-full"><Link to="/espelho">Abrir espelho</Link></Button>}
       </PageHead>

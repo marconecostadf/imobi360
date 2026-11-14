@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { api, errMsg, fileUrl, upload } from "@/src/api";
@@ -14,6 +15,7 @@ import { PixCard } from "@/src/components/PixCard";
 import { toast } from "@/src/toast";
 
 export default function Perfil() {
+  const router = useRouter();
   const { user, refresh, meta, logout } = useAuth();
   const [phone, setPhone] = useState(maskPhone(user?.phone));
   const produtos = useProdutos();
@@ -41,6 +43,7 @@ export default function Perfil() {
         <PasswordForm askCurrent onSubmit={async (p, cur) => { await api.post("/auth/change-password", { current_password: cur, new_password: p }); toast.success("Senha alterada"); }} />
       </Card>
       <BiometriaCard />
+      <Btn variant="outline" label="Sobre o app" onPress={() => router.push("/sobre" as any)} testID="perfil-sobre-btn" />
       <Btn variant="outline" label="Sair" onPress={logout} testID="perfil-logout-btn" />
       <PixCard alvo={user} proprio />
     </Screen>

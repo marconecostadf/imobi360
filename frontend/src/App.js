@@ -43,14 +43,18 @@ import Escala from "@/pages/Escala";
 import Solicitacoes from "@/pages/Solicitacoes";
 import MeuCRM from "@/pages/MeuCRM";
 import { CompletarCadastro, EmAnalise } from "@/pages/CompletarCadastro";
+import Sobre from "@/pages/Sobre";
+import VersoesApp from "@/pages/VersoesApp";
+import AprovacoesUsuarios from "@/pages/AprovacoesUsuarios";
+import Termos from "@/pages/Termos";
 
 function Private({ children, perm }) {
   const { user, can } = useAuth();
   if (user === null) return <div className="grid h-screen place-items-center text-muted-foreground" data-testid="app-loading">Carregando…</div>;
   if (!user) return <Navigate to="/login" replace />;
-  if (user.must_change_password) return <ForceChange />;
-  if (user.pending && user.cadastro_completo === false) return <CompletarCadastro />;
-  if (user.pending) return <EmAnalise />;
+  if (user.cadastro_status === "senha" || user.must_change_password) return <ForceChange />;
+  if (user.cadastro_status === "completar") return <CompletarCadastro />;
+  if (user.cadastro_status === "analise") return <EmAnalise />;
   if (perm && !(Array.isArray(perm) ? perm.some(can) : can(perm))) return <Layout><div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground" data-testid="sem-permissao">Sem permissão para acessar esta tela.</div></Layout>;
   return <Layout>{children}</Layout>;
 }
@@ -64,6 +68,11 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/primeiro-acesso" element={<FirstAccess />} />
+          <Route path="/termos" element={<Termos tipo="termos" />} />
+          <Route path="/privacidade" element={<Termos tipo="privacidade" />} />
+          <Route path="/sobre" element={P(<Sobre />)} />
+          <Route path="/versoes-app" element={P(<VersoesApp />, "versoes.gerenciar")} />
+          <Route path="/aprovacoes-usuarios" element={P(<AprovacoesUsuarios />, "usuarios.aprovar")} />
           <Route path="/esqueci-senha" element={<EsqueciSenha />} />
           <Route path="/criar-conta" element={<CriarConta />} />
           <Route path="/p/l/:id" element={<PublicLoteamento />} />

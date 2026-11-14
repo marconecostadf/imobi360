@@ -16,14 +16,43 @@ const fromUser = (u) => ({
   name: u.name || "", cpf: maskCPF(u.cpf || ""), birth_date: u.birth_date || "", phone: maskPhone(u.phone || ""), creci: u.creci || "",
   endereco: { cep: maskCEP(u.endereco?.cep || ""), logradouro: "", numero: "", complemento: "", bairro: "", cidade: "", uf: "", ...(u.endereco || {}) },
   produto: u.produto || { modo: "todos", itens: [] },
+  email: u.email || "", perfil_atendimento: u.perfil_atendimento || [], aceite_termos: !!u.termos_aceitos_em,
+  pix: { tipo: u.pix?.tipo || "cpf", chave: u.pix?.chave || "", titular: u.pix?.titular || u.name || "", titular_doc: u.pix?.titular_doc || u.cpf || "" },
 });
+const PIX_TIPOS = [["cpf", "CPF"], ["cnpj", "CNPJ"], ["email", "E-mail"], ["telefone", "Telefone"], ["aleatoria", "Aleatória"]];
+
+function ExtrasPrimeiroAcesso({ f, setF }) {
+  const [tipos, setTipos] = useState([]);
+  useEffect(() => { api.get("/me/cadastro-opcoes").then((r) => setTipos(r.data.tipos_imovel)).catch(() => {}); }, []);
+  const px = (k) => (v) => setF((x) => ({ ...x, pix: { ...x.pix, [k]: v } }));
+  const tog = (t) => setF((x) => ({ ...x, perfil_atendimento: x.perfil_atendimento.includes(t) ? x.perfil_atendimento.filter((i) => i !== t) : [...x.perfil_atendimento, t] }));
+  return <>
+    <TextField label="E-mail" value={f.email} onChange={(v) => setF((x) => ({ ...x, email: v }))} testid="cad-email" />
+    <Field label="Perfil de atendimento (tipos de imóvel que você atende)">
+      <div className="flex flex-wrap gap-3" data-testid="cad-perfil-atendimento">{tipos.map((t) => <label key={t} className="flex items-center gap-1 text-sm"><Checkbox checked={f.perfil_atendimento.includes(t)} onCheckedChange={() => tog(t)} data-testid={`cad-perfil-${t}`} />{t}</label>)}</div>
+    </Field>
+    <div>
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Chave Pix (recebimento de comissões — titular deve ser você)</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tipo<select value={f.pix.tipo} onChange={(e) => px("tipo")(e.target.value)} className="mt-1 block w-full rounded-md border px-2 py-2" data-testid="cad-pix-tipo">{PIX_TIPOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        <TextField label="Chave Pix" value={f.pix.chave} onChange={px("chave")} testid="cad-pix-chave" />
+        <TextField label="Nome do titular" value={f.pix.titular} onChange={px("titular")} testid="cad-pix-titular" />
+        <TextField label="CPF/CNPJ do titular" value={f.pix.titular_doc} onChange={px("titular_doc")} testid="cad-pix-doc" />
+      </div>
+    </div>
+    <label className="flex items-start gap-2 text-sm" data-testid="cad-termos">
+      <Checkbox checked={f.aceite_termos} onCheckedChange={(v) => setF((x) => ({ ...x, aceite_termos: !!v }))} data-testid="cad-termos-check" />
+      <span>Li e aceito os <a href="/termos" target="_blank" className="text-primary underline">Termos de Uso</a> e a <a href="/privacidade" target="_blank" className="text-primary underline">Política de Privacidade (LGPD)</a>.</span>
+    </label>
+  </>;
+}
 
 export function ProdutoResumo({ produto, produtos }) {
   if (!produto || produto.modo !== "focado") return <span data-testid="produto-resumo">Todos os produtos</span>;
   return <span data-testid="produto-resumo">Focado: {produto.itens.map((i) => produtos.find((p) => p.id === i)?.nome || i).join(", ")}</span>;
 }
 
-export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro", sdr = user?.role === "SDR" }) {
+export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro", sdr = user?.role === "SDR", primeiroAcesso = false }) {
   const produtos = useProdutos();
   const [f, setF] = useState(fromUser(user));
   const [busy, setBusy] = useState(false);
@@ -41,7 +70,8 @@ export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar c
   const submit = async () => {
     if (!validCPF(f.cpf)) return toast.error("CPF inválido");
     setBusy(true);
-    try { await onSave({ ...f, cpf: digits(f.cpf), phone: f.phone }); } catch (err) { toast.error(errMsg(err)); }
+    const { email, perfil_atendimento, pix, aceite_termos, ...base } = f;
+    try { await onSave({ ...base, cpf: digits(f.cpf), phone: f.phone, ...(primeiroAcesso ? { email, perfil_atendimento, pix, aceite_termos } : {}) }); } catch (err) { toast.error(errMsg(err)); }
     setBusy(false);
   };
   return (
@@ -82,6 +112,7 @@ export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar c
           </div>
         )}
       </Field>
+      {primeiroAcesso && <ExtrasPrimeiroAcesso f={f} setF={setF} />}
       <Button className="rounded-full" onClick={submit} disabled={busy} data-testid="cad-submit-btn">{busy ? "Salvando…" : submitLabel}</Button>
     </div>
   );

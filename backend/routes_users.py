@@ -175,7 +175,7 @@ async def user_options(user=Depends(get_current_user)):
 @router.post("/users")
 async def create_user(body: UserIn, user=Depends(require("usuarios.gerenciar"))):
     d = await _validate_user(body)
-    d.update(id=new_id(), created_at=iso(), must_change_password=True, password_hash="")
+    d.update(id=new_id(), created_at=iso(), must_change_password=True, password_hash="", pending=True, cadastro_completo=False, criado_por=user["id"])
     await db.users.insert_one(dict(d))
     temp, sent = await _issue_access(d["id"], d["email"], d["name"])
     await audit(user, "usuario.criado", "user", d["id"], {"email": d["email"], "role": d["role"]})
@@ -272,8 +272,8 @@ async def signup(body: SignupIn, request: Request):
 
 async def aviso_novo_pedido(u):
     m = await _master()
-    await notify("usuario.autocadastro", "Novo pedido de conta", f"{u['name']} ({u['email']}) completou o cadastro e aguarda aprovação. Defina perfil e superior.",
-                 None, extra_users=[m["id"]] if m else None, link="/usuarios?pendentes=1")
+    await notify("usuario.autocadastro", "Cadastro aguardando aprovação", f"{u['name']} ({u['email']}) completou o cadastro e aguarda aprovação. Confira os dados, o perfil e o superior.",
+                 u["id"] if u.get("superior_id") else None, extra_users=[x for x in [m["id"] if m else None, u.get("superior_id")] if x], link="/aprovacoes-usuarios")
     if m:
         await send_email(to=m["email"], subject="Novo pedido de conta - Central de Vendas", html=email_template(
             "Novo pedido de conta", [f"{u['name']} ({u['email']}, WhatsApp {u.get('phone')}) completou o cadastro e aguarda sua aprovação."],
@@ -286,10 +286,13 @@ class AprovarIn(BaseModel):
 
 
 @router.post("/users/{uid}/aprovar")
-async def aprovar_cadastro(uid: str, body: AprovarIn, user=Depends(require("usuarios.gerenciar"))):
+async def aprovar_cadastro(uid: str, body: AprovarIn, user=Depends(require("usuarios.aprovar"))):
+    from routes_app import _pode_aprovar
     u = await db.users.find_one({"id": uid, "pending": True}, {"_id": 0})
-    if not u:
+    if not u or not await _pode_aprovar(user, u):
         raise HTTPException(404, "Pedido não encontrado")
+    if user["role"] != "ADMIN" and body.role not in ("CORRETOR", "SDR", "SUPERVISOR"):
+        raise HTTPException(403, "O gerente aprova corretores, supervisores e SDRs da sua equipe")
     if u.get("cadastro_completo") is False:
         raise HTTPException(400, "O usuário ainda não completou o cadastro")
     if body.role not in ROLES or body.role == "ADMIN":
@@ -301,20 +304,21 @@ async def aprovar_cadastro(uid: str, body: AprovarIn, user=Depends(require("usua
         ok = {"CORRETOR": ["SUPERVISOR", "GERENTE"], "SDR": ["CORRETOR", "SUPERVISOR", "GERENTE"], "SUPERVISOR": ["GERENTE"]}.get(body.role, [])
         if not sup or sup["role"] not in ok:
             raise HTTPException(400, "Superior inválido para este perfil")
-    await db.users.update_one({"id": uid}, {"$set": {"role": body.role, "superior_id": body.superior_id, "active": True, "approved_by": user["id"], "approved_at": iso()},
+    await db.users.update_one({"id": uid}, {"$set": {"role": body.role, "superior_id": body.superior_id, "active": True, "approved_by": user["id"], "approved_at": iso(), "cadastro_status": None},
                                             "$unset": {"pending": ""}})
     await notify("usuario.aprovado", "Cadastro aprovado", "Seu acesso à Central de Vendas foi liberado. Bom trabalho!", None, extra_users=[uid], link="/", admins=False)
     await send_email(to=u["email"], subject="Acesso aprovado - Central de Vendas LUH IMÓVEIS", html=email_template(
         "Acesso aprovado", [f"Olá, {u['name'].split()[0]}! Seu acesso à Central de Vendas foi aprovado.", "Entre com o e-mail e a senha que você cadastrou."],
         "Entrar", f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/login"))
-    await audit(user, "usuario.autocadastro_aprovado", "user", uid, {"role": body.role})
+    await audit(user, "usuario.autocadastro_aprovado", "user", uid, {"role": body.role, "nome": u["name"]})
     return {"ok": True}
 
 
 @router.post("/users/{uid}/recusar")
-async def recusar_cadastro(uid: str, user=Depends(require("usuarios.gerenciar"))):
+async def recusar_cadastro(uid: str, user=Depends(require("usuarios.aprovar"))):
+    from routes_app import _pode_aprovar
     u = await db.users.find_one({"id": uid, "pending": True}, {"_id": 0})
-    if not u:
+    if not u or not await _pode_aprovar(user, u):
         raise HTTPException(404, "Pedido não encontrado")
     await db.users.update_one({"id": uid}, {"$set": {"active": False, "recusado": True, "recusado_em": iso(), "recusado_por": user["id"]}, "$unset": {"pending": ""}})
     await revoke_sessions(uid, "cadastro_recusado")

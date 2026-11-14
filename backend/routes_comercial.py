@@ -303,7 +303,9 @@ async def _company():
     if company.get("logo_id"):
         from core import read_file
         try:
-            company["_logo"] = (await read_file(company["logo_id"]))[1]
+            _b = (await read_file(company["logo_id"]))[1]
+            if not _b[:200].lstrip().startswith((b"<svg", b"<?xml")):
+                company["_logo"] = _b
         except Exception:
             pass
     return company

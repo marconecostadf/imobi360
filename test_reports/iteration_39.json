@@ -1,0 +1,63 @@
+{
+  "summary": "Frontend E2E (Playwright, desktop 1920 + mobile 390) of round 40: Versões do App, the full first-access flow (create CORRETOR with LUCIANA as superior, temp password, forced password change, Complete seu cadastro, em análise, Devolver with motivo, resubmit, Aprovar, aprovado notification), Sobre, footer version, welcome banner, aviso-versao, Identidade visual (upload/preview/crop/save/restore) and Sobre-cfg/Geral switch. Most features work. Found 1 CRITICAL gating bug, 1 HIGH backend route-shadowing bug (I fixed it), 1 HIGH broken logo on the login page, and some data/logic issues around logo restore.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/auth/login (core.issue_session)", "issue": "The login response's user object does not include the computed cadastro_status (it only comes from get_current_user, i.e. /auth/me). A user who already changed the password but has not finished the cadastro (or is em análise/devolvido) gets the FULL Layout/Dashboard right after logging in. Every API returns 403 cadastro_pendente, and Emergent shows an 'Unhandled rejection 403' overlay (/api/dashboard, /api/app/versao). The completar/em-análise screen only appears after a page reload. Reproduced 3 times. Fix: in issue_session set u['cadastro_status'] = await cadastro_status(u) (or call refresh() after login in Auth.start). Do the same for the webauthn login.", "priority": "CRITICAL"},
+      {"endpoint": "GET /api/settings/identidade", "issue": "FIXED BY ME: it was shadowed by routes_misc GET /settings/{key} (registered earlier) and returned 404 'Configuração inexistente', so the Identidade visual card never loaded. I moved routes_app to the start of the include loop in server.py. Endpoints smoke-checked afterwards: settings/company, settings/general, users, app-versoes, painel, aprovacoes, sobre, meta, dashboard all return 200.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/settings/identidade-restaurar", "issue": "'Restaurar logo anterior' toggles between the last two logos. It is not a stack, so you can never go back to the original 'no logo' state. Example: current f1d5 ↔ fcf1/97db, both test logos. It also does not revert icone_auto_id, so the favicon/PWA icon keeps the icon generated from the logo that was just undone."},
+      {"endpoint": "usuarios/aprovacoes historico", "issue": "'Aprovado' entries show the user UUID instead of the name, because details.nome is missing in the aprovar audit. Devolvido entries show the name correctly."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Marca.Logo (login page)", "issue": "Logo uses fileUrl(id), which adds ?auth=${getToken()}. On /login the token is null, so it requests /api/files/<id>?auth=null and gets 401 (naturalWidth 0, broken image). Should use publicFileUrl (/api/public/files/<id> returns 200). The same applies to any public page.", "selector": "[data-testid='login-logo']", "priority": "HIGH"},
+      {"component": "IdentidadeVisual Slot", "issue": "auto={d.icone_auto_id} is passed to every slot, so the 'escuro' slot preview shows the auto icon when no dark logo exists. This is misleading. Only fall back for tipo==='icone'.", "selector": "[data-testid='ident-prev-escuro']", "priority": "LOW"},
+      {"component": "BoasVindas date", "issue": "The CSS 'capitalize' class renders 'Sábado, 14 De Novembro'. 'De' should be lowercase.", "selector": "[data-testid='boas-vindas']", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "First access after re-login", "issue": "See the backend critical issue: the completar/analise gate is bypassed until reload.", "affected_selectors": ["[data-testid='completar-cadastro-page']", "[data-testid='cadastro-em-analise']"]}
+    ],
+    "design_issues": [
+      {"screen": "Sobre (mobile 390)", "issues": ["The cards touch or overflow the right edge of the screen (no right margin), and the 'Baixar app Android' button is at the edge."]},
+      {"screen": "CompletarCadastro", "issues": ["The Pix 'Tipo' label uses a native label style (not uppercase like the other fields).", "'Faltam: … produto' is listed even though 'Todos' is preselected in the UI."]},
+      {"screen": "AprovacoesUsuarios", "issues": ["CPF, WhatsApp and CEP are shown unformatted (29828032325, 11987654321).", "The Superior imediato dropdown lists CORRETORs as possible superiors of a CORRETOR."]},
+      {"screen": "VersoesApp", "issues": ["Excluir rascunho deletes right away with no confirmation."]}
+    ]
+  },
+  "passed": [
+    "VersoesApp: create 9.0.1 form; the share link is converted to drive.usercontent ...&export=download&confirm=t; Testar link → 'Arquivo não encontrado' (red); Publicar stays disabled before and after the failed test; Editar persists the notes; Excluir rascunho works; Painel shows atual 9.9.9, totals, liberados/atualizados/pendentes/%/downloads; the perfil filter works",
+    "Create TEST_ CORRETOR in /usuarios with LUCIANA as superior → cred dialog shows the temp password → forced password change → completar-cadastro-page with the faltando list",
+    "Direct /orcamentos, /lotes-espelho and /propostas show only the completar/analise screen (after a reload)",
+    "CEP 01310100 autofills Av. Paulista/Bela Vista/São Paulo/SP; validation toasts for CRECI and termos; submit → cadastro-em-analise with the gerente LUCIANA, WhatsApp and e-mail",
+    "Admin /aprovacoes-usuarios lists all the data; Devolver Confirmar stays disabled without a motivo; the user sees completar-motivo with the data prefilled and resubmits; Aprovar (perfil default CORRETOR, superior default LUCIANA) → removed from pendentes; the user gets the 'Cadastro aprovado' and 'devolvido' notifications and access to the dashboard",
+    "ADMIN is never blocked",
+    "Dashboard: boas-vindas-desktop strip at 1920; at 390 boas-vindas-mobile shows 'Olá, TEST_T1' / Corretor / date / logo",
+    "aviso-versao appears when luh_web_versao=9.0.0 (CORRETOR is released for 9.9.9); Atualizar agora sets it to 9.9.9 and the banner disappears; the X (depois) dismisses it",
+    "/sobre via the menu and via perfil-sobre: app name, logo, version + date, App atualizado / Nova versão with Atualizar agora and Baixar, Web/PWA, company, support WhatsApp/e-mail after cfg, /termos shows the saved text, /privacidade link works; the footer rodape-versao shows the version",
+    "Identidade visual: PNG upload preview on light/dark, recortar on (stored 201x101 from a 400x200 image with transparent borders), Salvar → menu-logo and sobre-logo use the new id, Restaurar returns the previous id, histórico is listed",
+    "Sobre-cfg save persists and was reverted to empty; the Geral switch general-reaprovacao persists after reload and was reverted to unchecked"
+  ],
+  "test_report_links": [],
+  "action_items": [
+    "CRITICAL: include the computed cadastro_status in the login/webauthn response user (core.issue_session) or call refresh() after login, so the completar/analise gate works without a reload",
+    "Use publicFileUrl for logos in Marca.Logo; the login page logo is broken (auth=null, 401)",
+    "Make identidade-restaurar able to return to the original state (null) and also revert icone_auto_id",
+    "Restore the real logo state: /api/public/identidade logo_id is currently f1d5cde3-806a-486e-a517-364f191ab43c, a 300x120 green test rectangle uploaded at 14:14:34 by a backend test run (test_identidade_upload_e_restaurar), not by me. It was NOT null when I started. Unset logo_id, icone_auto_id and logo_historico test entries in settings.company via DB",
+    "Add details.nome to the 'usuario.autocadastro_aprovado' audit",
+    "Slot preview: use the auto icon only for the icone slot",
+    "Keep my server.py router order fix (routes_app first) or move /settings/identidade to a non-conflicting path"
+  ],
+  "critical_code_review_comments": [
+    "Layout footer reads localStorage at render time, so it can show 'versão —' on the very first load until a re-render (AvisoVersao sets the key asynchronously).",
+    "CadastroCorretor toasts only the first missing field. Acceptable, but the backend faltando list could be shown again after a failed submit."
+  ],
+  "updated_files": ["/app/backend/server.py"],
+  "success_rate": {"backend": "N/A (frontend only; endpoints smoke-checked)", "frontend": "~85%"},
+  "seed_data_creation": "Created TEST_T1 Corretor 65926 (test_t1cor_65926@x.com / Teste@1234, id c40d1ab4-526e-47a0-be01-5357b689325d, now an approved CORRETOR under LUCIANA) for the main agent to delete. Created and deleted draft version 9.0.1. Uploaded 1 test logo (03607f28…) and restored the previous id f1d5 via the UI. Reverted icone_auto_id from my fa32dfa9 back to 734552a1 directly in the DB. Sobre-cfg and Geral switch were reverted to their original values.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "After a fresh login, a user whose cadastro is incomplete needs a page reload to see the gate (bug). Version 9.9.9 (CORRETOR only) is published by the main agent's backend test. Use localStorage luh_web_versao='9.0.0' to trigger aviso-versao. For the first-access flow, create a TEST_ CORRETOR via /usuarios (cred-temp-password) and never use real brokers.",
+  "rca of the issue": "Login gate: App.js gates on user.cadastro_status, but Auth.start() sets user = data.user from /auth/login. issue_session (core.py:189) returns the raw DB user, and cadastro_status is computed only in get_current_user. The first login works only because must_change_password is a DB field. Settings 404: FastAPI matches routes in registration order. routes_misc's GET /settings/{key} was included before routes_app's GET /settings/identidade."
+}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { api, errMsg, maskPhone, fileUrl, maskCPF, maskCEP, fmtDate } from "@/lib/api";
 import { ProdutoResumo, useProdutos } from "@/components/CadastroCorretor";
@@ -27,7 +28,9 @@ export default function MeuPerfil() {
   };
   return (
     <div data-testid="perfil-page">
-      <PageHead title="Meu perfil" sub="Você pode alterar seu telefone e sua foto. Demais dados são mantidos pelo administrador." />
+      <PageHead title="Meu perfil" sub="Você pode alterar seu telefone e sua foto. Demais dados são mantidos pelo administrador.">
+        <Button asChild variant="outline" className="rounded-full" data-testid="perfil-sobre"><Link to="/sobre">Sobre o app</Link></Button>
+      </PageHead>
       <div className="grid gap-6 lg:grid-cols-2">
         <PixCard alvo={user} proprio />
         <Card className="space-y-4">

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Hourglass } from "lucide-react";
 import { api } from "@/lib/api";
@@ -19,10 +20,15 @@ const Shell = ({ children, title, sub }) => (
 
 export function CompletarCadastro() {
   const { user, refresh, logout } = useAuth();
+  const [op, setOp] = useState(null);
+  useEffect(() => { api.get("/me/cadastro-opcoes").then((r) => setOp(r.data)).catch(() => {}); }, []);
+  const ativo = !user.pending && user.cadastro_status !== "devolvido";
   return (
-    <Shell title="Complete seu cadastro" sub="Antes de liberar o acesso, preencha todos os seus dados. Depois, o gerente master analisa o pedido.">
+    <Shell title="Complete seu cadastro" sub={ativo ? "Para continuar usando o sistema, complete os dados obrigatórios do seu cadastro." : "Antes de liberar o acesso, preencha todos os seus dados. Depois, o seu gerente analisa e aprova."}>
+      {user.devolvido_motivo && <Card className="mb-4 border-amber-300 bg-amber-50 text-sm" data-testid="completar-motivo"><b>Cadastro devolvido para correção:</b> {user.devolvido_motivo}</Card>}
+      {op?.faltando?.length > 0 && <p className="mb-3 text-sm text-muted-foreground" data-testid="completar-faltando">Faltam: {op.faltando.join(", ")}.</p>}
       <Card data-testid="completar-cadastro-page">
-        <CadastroCorretor user={user} submitLabel="Enviar para aprovação" onSave={async (d) => { await api.post("/me/completar-cadastro", d); toast.success("Cadastro enviado para análise"); await refresh(); }} />
+        <CadastroCorretor primeiroAcesso user={user} submitLabel={ativo ? "Salvar e continuar" : "Enviar para aprovação"} onSave={async (d) => { await api.post("/me/completar-cadastro", d); toast.success(ativo ? "Cadastro atualizado" : "Cadastro enviado para análise"); await refresh(); }} />
       </Card>
       <button onClick={logout} className="mt-4 text-sm text-muted-foreground hover:underline" data-testid="completar-logout">Sair</button>
     </Shell>
@@ -31,12 +37,15 @@ export function CompletarCadastro() {
 
 export function EmAnalise() {
   const { user, refresh, logout } = useAuth();
+  const [g, setG] = useState(null);
+  useEffect(() => { api.get("/me/cadastro-opcoes").then((r) => setG(r.data.gerente)).catch(() => {}); }, []);
   return (
     <Shell title="Cadastro em análise" sub={`Olá, ${user.name.split(" ")[0]}! Recebemos seus dados.`}>
       <Card className="flex gap-4" data-testid="cadastro-em-analise">
         <Hourglass className="h-8 w-8 shrink-0 text-amber-500" />
         <div className="space-y-3 text-sm">
-          <p>Seu pedido está com o gerente master. Você será avisado no app, por push e por e-mail assim que ele for aprovado ou recusado.</p>
+          <p>Seu cadastro está com o seu gerente (e o gerente master). Você será avisado no app, por push e por e-mail assim que ele for aprovado, devolvido ou recusado.</p>
+          {g && <p data-testid="analise-gerente">Seu gerente: <b>{g.name}</b>{g.phone && <> · <a className="text-primary underline" href={`https://wa.me/55${g.phone}`} target="_blank" rel="noreferrer">WhatsApp {g.phone}</a></>}{g.email && <> · {g.email}</>}</p>}
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={refresh} data-testid="analise-refresh-btn">Verificar novamente</Button>
             <Button size="sm" variant="ghost" onClick={logout} data-testid="analise-logout-btn">Sair</Button>

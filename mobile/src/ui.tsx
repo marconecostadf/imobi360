@@ -32,22 +32,22 @@ export function HeaderActions() {
   );
 }
 
-type ScreenP = { title: string; sub?: string; back?: boolean; right?: ReactNode; children: ReactNode; scroll?: boolean; onRefresh?: () => Promise<any> | void; testID?: string; footer?: ReactNode };
-export function Screen({ title, sub, back, right, children, scroll = true, onRefresh, testID, footer }: ScreenP) {
+type ScreenP = { title: string; sub?: string; back?: boolean; right?: ReactNode; children: ReactNode; scroll?: boolean; onRefresh?: () => Promise<any> | void; testID?: string; footer?: ReactNode; banner?: (topInset: number) => ReactNode };
+export function Screen({ title, sub, back, right, children, scroll = true, onRefresh, testID, footer, banner }: ScreenP) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [ref, setRef] = useState(false);
   const doRefresh = async () => { setRef(true); try { await onRefresh?.(); } finally { setRef(false); } };
   return (
-    <View style={[s.screen, { paddingTop: insets.top }]} testID={testID}>
-      <View style={s.header}>
+    <View style={[s.screen, { paddingTop: banner ? 0 : insets.top }]} testID={testID}>
+      {banner ? banner(insets.top) : <View style={s.header}>
         {back && <Pressable testID="header-back-btn" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={s.iconBtn} hitSlop={8}><ChevronLeft size={26} color={C.onSurface} /></Pressable>}
         <View style={s.flex}>
           <Text style={s.title} numberOfLines={2} testID="screen-title">{title}</Text>
           {!!sub && <Text style={s.sub} numberOfLines={2}>{sub}</Text>}
         </View>
         {right ?? (!back && <HeaderActions />)}
-      </View>
+      </View>}
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         {scroll ? (
           <ScrollView contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled"

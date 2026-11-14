@@ -1570,3 +1570,96 @@ FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (todos os perfis com acesso ao orçamento e à proposta) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
 Notas: se um valor esperado não bater com a regra, reportar a conta em vez de forçar. Testar só no preview; nenhuma cobrança real no Asaas. Regra permanente: web e app mobile (o desenvolvedor mobile espelha depois; reportar mudanças de API).
+
+## Nova rodada: Versões do App (.apk no Drive), Sobre, Faixa de boas-vindas, Identidade visual, Primeiro acesso obrigatório
+Notas do orquestrador: o app já está em produção; testar só no preview. "SUPER ADMIN/GERENTE MASTER" = ADMINISTRADOR (e o perfil GERENTE ADMINISTRATIVO, que pode tudo). O perfil "Financeiro" citado na liberação por perfil não existe — usar GERENTE ADMINISTRATIVO no lugar (decisão anterior do usuário). Já existe "Logotipo da LUH" em Configurações → Imobiliária: a nova seção "Identidade visual" substitui/estende essa, mantendo a logo atual. Regra permanente: web e app mobile (o desenvolvedor mobile espelha depois; reportar mudanças de API). Se a verificação real de link do Google Drive não puder ser testada, dizer claramente.
+
+Pedido do usuário (verbatim):
+1. CONTROLE DE VERSÃO DO APP E DISTRIBUIÇÃO DO .APK PELO GOOGLE DRIVE
+- Criar a tela "Versões do App", acessível somente ao SUPER ADMIN/GERENTE MASTER.
+- CADASTRO DE NOVA VERSÃO:
+  - Número da versão (ex.: 1.0.0, 1.1.0, 1.1.1), DATA DE PUBLICAÇÃO (preenchida automaticamente com a data e a hora em que a versão for publicada) e notas da versão (o que mudou).
+  - LINK DO .APK NO GOOGLE DRIVE: o arquivo fica no Drive e o sistema distribui apenas o link. NÃO há upload do arquivo pelo app.
+  - Tipo: Opcional ou Obrigatória; versão mínima permitida (abaixo dela, o acesso é bloqueado com a tela "Atualize o app para continuar").
+  - LIBERAÇÃO POR PERFIL: escolher para quais perfis (Gerente Master, Diretor, Gerente, Supervisor, Corretor, SDR, Financeiro) a versão fica disponível. Usuários fora da liberação continuam na versão atual e não recebem aviso.
+  - Status: Rascunho, Publicada, Suspensa.
+- GARANTIA DE LINK ATIVO (DOWNLOAD DIRETO):
+  - Ao salvar o link, o sistema extrai o ID do arquivo de qualquer formato de link do Drive (ex.: https://drive.google.com/file/d/ID/view?usp=sharing, https://drive.google.com/open?id=ID) e gera o LINK DE DOWNLOAD DIRETO.
+  - Tratar a PÁGINA DE AVISO DE ANTIVÍRUS do Drive ("não foi possível verificar se há vírus", que aparece em arquivos grandes como o .apk): usar o endereço de download direto com confirmação (ex.: https://drive.usercontent.google.com/download?id=ID&export=download&confirm=t), para que o clique baixe o arquivo sem parar na página de aviso.
+  - Botão "Testar link": o sistema acessa o link e confirma que retorna o arquivo para download (e não uma página HTML de aviso, de login ou de "acesso negado"). Mostrar o resultado: Link ativo / Arquivo não compartilhado publicamente / Arquivo não encontrado.
+  - Bloquear a publicação enquanto o teste do link não estiver "Link ativo".
+  - Orientação na tela: o arquivo no Drive deve estar compartilhado como "Qualquer pessoa com o link – Leitor".
+  - Repetir o teste automaticamente uma vez por dia nas versões publicadas e avisar o SUPER ADMIN (painel e push) se o link deixar de funcionar.
+- BOTÃO "AVISAR USUÁRIOS":
+  - Na versão publicada, o botão "Avisar usuários" envia a todos os usuários ativos liberados para aquela versão (por perfil) a notificação no painel e por push: "Nova versão {número} disponível – publicada em {data de publicação}", com as notas e o botão "Baixar" (link de download direto).
+  - Opção de enviar também por WhatsApp e e-mail (lista de envio com mensagem pronta, data de publicação e o link, WhatsApp assistido).
+  - Ao abrir o app com versão antiga, o usuário vê o aviso com o número, a data de publicação, as notas e o botão "Baixar"; se a versão for opcional, também "Lembrar depois".
+  - Botão "Reavisar pendentes": envia de novo só para quem ainda não atualizou.
+- NÚMERO DE ATUALIZAÇÕES NA TELA DO SUPER ADMIN:
+  - Registrar a versão do app que cada usuário usa (a cada login/abertura) e cada clique em "Baixar".
+  - Exibir no painel do SUPER ADMIN e na tela "Versões do App":
+    - versão atual publicada, com a data de publicação, e total de versões publicadas;
+    - número de usuários já atualizados × pendentes, por versão (com percentual);
+    - número de downloads (cliques em "Baixar") por versão;
+    - lista de usuários por versão em uso, com filtro por perfil.
+- Na versão web/PWA (sem .apk), o botão do aviso é "Atualizar agora", que recarrega o sistema com a nova versão.
+- Histórico de todas as versões, com número, data de publicação, notas, link, liberação e números de atualização.
+2. BOTÃO "SOBRE" COM AS INFORMAÇÕES DO APP
+- Criar o botão "Sobre" no menu (também como caixinha no menu em caixinhas) e em "Meu perfil", disponível para TODOS os perfis.
+- A tela "Sobre" mostra:
+  - Nome e logotipo do app (Central de Vendas – LUH Imóveis), usando a logo das Configurações (item 4).
+  - VERSÃO ATUAL instalada/em uso e a DATA DE PUBLICAÇÃO dessa versão (dd/mm/aaaa); quando houver versão mais nova, mostrar também o número e a data de publicação dela.
+  - Situação: "App atualizado" ou "Nova versão {número} disponível", com o botão "Baixar" (link de download direto do Drive) ou "Atualizar agora" (web/PWA).
+  - Notas da versão atual (o que mudou).
+  - Plataforma em uso (Web/PWA ou Android).
+  - Dados da imobiliária (razão social, CNPJ, CRECI jurídico, endereço) vindos das Configurações.
+  - Contato de suporte (WhatsApp e e-mail, configuráveis), com botão de WhatsApp.
+  - Links para Termos de Uso e Política de Privacidade (LGPD), editáveis em Configurações.
+  - Usuário logado e perfil.
+- O número da versão também aparece no rodapé.
+3. DASHBOARD NO APP MOBILE – FAIXA DE BOAS-VINDAS NO TOPO
+- Na tela da dashboard, na versão mobile (celular e app instalado), incluir no TOPO da tela uma faixa/bandeira de fundo (banner colorido nas cores do app, ocupando a largura da tela, atrás do conteúdo do topo), com a saudação ao usuário logado.
+- Texto da saudação: "Olá, {primeiro nome do usuário}" e, logo abaixo, em letra menor, o perfil (ex.: "Administrador", "Gerente", "Corretor"). Para o usuário administrador sem nome cadastrado, mostrar "Olá, Administrador".
+- Opcional na mesma faixa: a data de hoje e a logo da imobiliária (item 4) à direita.
+- A faixa fica fixa no topo da dashboard (não sobrepõe os cards nem os contadores; o conteúdo começa logo abaixo dela) e respeita a área do entalhe/barra de status do celular.
+- Na versão desktop, manter a saudação em uma faixa mais discreta no topo da dashboard.
+4. CONFIGURAÇÕES – IDENTIDADE VISUAL (UPLOAD DA LOGO)
+- Criar em Configurações a seção "Identidade visual" (somente GERENTE MASTER/ADMINISTRADOR), com o upload da logo da imobiliária:
+  - LOGO PRINCIPAL (para fundo claro).
+  - LOGO PARA FUNDO ESCURO (opcional; se não houver, usar a principal).
+  - ÍCONE QUADRADO (opcional; usado como ícone do app instalado/PWA e no navegador). Se não for enviado, gerar a partir da logo principal.
+- Formatos aceitos: PNG (de preferência com fundo transparente), JPG e SVG; tamanho máximo de 5 MB. Mostrar a pré-visualização em fundo claro e escuro antes de salvar, com opção de recortar/ajustar.
+- Guardar os arquivos no armazenamento de arquivos já usado pelo sistema.
+- A logo enviada passa a ser usada automaticamente em todo o sistema: tela de login, menu, faixa de boas-vindas da dashboard (item 3), tela Sobre (item 2), PDFs e impressão de orçamentos, propostas e contratos, e-mails enviados, mensagens para clientes, páginas públicas dos empreendimentos e cards de envio.
+- Botão "Restaurar logo anterior" e histórico das logos enviadas (data e quem alterou).
+5. PRIMEIRO ACESSO OBRIGATÓRIO: COMPLETAR OS DADOS + APROVAÇÃO DO GERENTE (TODOS OS USUÁRIOS)
+- Garantir que, no PRIMEIRO ACESSO de QUALQUER usuário (criado pelo autocadastro "Criar a sua conta", cadastrado pelo gerente, importado ou migrado), o sistema:
+  1. Exija a TROCA DA SENHA provisória.
+  2. Exija COMPLETAR TODOS OS DADOS OBRIGATÓRIOS do cadastro antes de liberar qualquer tela:
+     - nome completo, CPF (validado), data de nascimento, telefone/WhatsApp, e-mail, endereço completo com CEP automático, CRECI (para corretores, supervisores, gerentes e diretores), produto (Todos/Focado e quais), perfil de atendimento, tipo e chave Pix, foto (opcional) e aceite dos Termos de Uso e da Política de Privacidade.
+     - Os campos já preenchidos pelo gerente vêm carregados; o usuário só completa o que falta e pode corrigir os seus dados.
+  3. Ao salvar, a conta fica com status "Aguardando aprovação" e o usuário vê apenas a tela "Cadastro em análise" (com o botão "Sair" e o contato do gerente).
+  4. O GERENTE responsável (e o GERENTE MASTER) recebe notificação no painel e por push, confere os dados e APROVA (definindo/confirmando perfil e superior imediato) ou DEVOLVE para correção (com motivo) ou RECUSA.
+  5. Só após a APROVAÇÃO o acesso é liberado; o usuário recebe notificação no app, por push e por e-mail.
+- Nenhuma tela, rota ou função do sistema pode ser acessada (nem por link direto) enquanto o cadastro estiver incompleto ou aguardando aprovação.
+- Usuários que JÁ estão ativos, aprovados e com o cadastro completo NÃO são afetados.
+- Usuários ativos com cadastro INCOMPLETO (ex.: corretores marcados "Cadastro incompleto"): no próximo acesso, são obrigados a completar os dados; após salvar, voltam a acessar normalmente e o gerente é notificado da atualização (parâmetro em Configurações: exigir ou não nova aprovação nesse caso; padrão: não exigir, pois já eram aprovados).
+- O usuário ADMINISTRADOR principal não passa por aprovação.
+- Tela "Aprovações de usuários" para o gerente, com os pendentes, os dados preenchidos e o histórico de quem aprovou e quando.
+Testes:
+- Cadastrar a versão 1.1.0 colando o link de compartilhamento do Drive → o sistema gera o link de download direto; "Testar link" mostra "Link ativo" e o clique baixa o .apk sem parar na página de aviso de antivírus.
+- Colar o link de um arquivo não compartilhado → o teste acusa e não deixa publicar.
+- Publicar a versão → a data de publicação é preenchida automaticamente e aparece no histórico, no aviso e na tela Sobre.
+- Liberar a versão só para Corretores → só os corretores recebem o aviso ao clicar em "Avisar usuários".
+- Tela do Super Admin mostra quantos usuários já atualizaram, quantos estão pendentes e o número de downloads.
+- Abrir "Sobre" com o app na versão atual → mostra a versão, a data de publicação e "App atualizado"; com uma versão mais nova publicada → mostra "Nova versão disponível", com número e data, e o botão de baixar/atualizar.
+- Abrir a dashboard no celular logado como administrador → a faixa aparece no topo com "Olá, {nome}" e o perfil "Administrador" abaixo; logado como corretor → mostra o nome do corretor e "Corretor".
+- Enviar uma nova logo em Configurações → ela aparece na tela de login, no menu, na faixa da dashboard, na tela Sobre e no PDF do orçamento.
+- Gerente cadastra um corretor novo → no primeiro acesso o corretor troca a senha, é obrigado a completar todos os dados obrigatórios e fica em "Cadastro em análise"; tentar abrir qualquer tela por link direto → bloqueado.
+- Gerente aprova → o corretor recebe a notificação e passa a acessar o sistema.
+- Gerente devolve para correção → o corretor vê o motivo, corrige e reenvia.
+- Corretor já ativo com cadastro incompleto → no próximo acesso completa os dados e volta a usar o sistema; o gerente é notificado.
+- Usuário ativo com cadastro completo → acessa normalmente, sem pedido de dados nem aprovação.
+FINALIZAÇÃO
+- Inclua as funções nos perfis de acesso (SUPER ADMIN/GERENTE MASTER cadastra, testa, libera, publica, avisa e acompanha as versões, edita os dados da tela Sobre, envia a logo em Identidade visual e aprova usuários; GERENTE aprova, devolve ou recusa os usuários da sua equipe; todos os perfis acessam a tela Sobre, veem a faixa de boas-vindas, recebem os avisos das versões liberadas para eles e passam pelo primeiro acesso obrigatório) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (versões, logos, usuários e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, a logo oficial e os demais dados reais já cadastrados.

@@ -19,6 +19,10 @@ def setup():
         tk = login(u["email"], r["temp_password"]).json()["token"]
         requests.post(f"{API}/auth/change-password", json={"current_password": r["temp_password"], "new_password": "Teste@1234"}, headers=H(tk))
         S[key] = r["id"]
+        from test_iter40_primeiro_acesso_versoes import _cadastro
+        hk = H(login(u["email"], "Teste@1234").json()["token"])
+        assert requests.post(f"{API}/me/completar-cadastro", json=_cadastro(u), headers=hk).status_code == 200
+        assert requests.post(f"{API}/users/{r['id']}/aprovar", json={"role": role, "superior_id": sup}, headers=h).status_code == 200
         return H(login(u["email"], "Teste@1234").json()["token"])
     S["hg"] = mk("ger", "GERENTE")
     S["hc"] = mk("cor", "CORRETOR", S["ger"])

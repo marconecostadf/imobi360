@@ -1,0 +1,108 @@
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Copy, Download } from "lucide-react";
+import { api, errMsg, digits } from "@/lib/api";
+import { useAuth } from "@/context/Auth";
+import { PageHead, Card, TextField, NativeSelect, Field, Empty } from "@/components/Kit";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+const PERFIS = ["ADMIN", "GERENTE_ADM", "DIRETOR", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"];
+const dBR = (s) => (s ? new Date(s).toLocaleString("pt-BR") : "—");
+const ST = { rascunho: "Rascunho", publicada: "Publicada", suspensa: "Suspensa" };
+const TESTE_TONE = { ativo: "text-emerald-700", nao_compartilhado: "text-red-600", nao_encontrado: "text-red-600" };
+const VAZIO = { numero: "", notas: "", link: "", tipo: "opcional", versao_minima: "", perfis: PERFIS };
+
+function Form({ v, onDone }) {
+  const { meta } = useAuth();
+  const [f, setF] = useState(v || VAZIO);
+  const salvar = async () => {
+    try { await (v ? api.put(`/app-versoes/${v.id}`, f) : api.post("/app-versoes", f)); toast.success("Versão salva — agora teste o link"); onDone(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <Card className="mb-4 grid gap-3 sm:grid-cols-2" data-testid="versao-form">
+      <TextField label="Número da versão (ex.: 1.1.0)" value={f.numero} onChange={(x) => setF({ ...f, numero: x })} testid="versao-numero" />
+      <NativeSelect label="Tipo" value={f.tipo} onChange={(x) => setF({ ...f, tipo: x })} options={[{ value: "opcional", label: "Opcional" }, { value: "obrigatoria", label: "Obrigatória" }]} testid="versao-tipo" />
+      <TextField className="sm:col-span-2" label="Link do .apk no Google Drive (compartilhado como “Qualquer pessoa com o link – Leitor”)" value={f.link} onChange={(x) => setF({ ...f, link: x })} testid="versao-link" />
+      <TextField label="Versão mínima permitida (abaixo dela o acesso é bloqueado)" value={f.versao_minima} onChange={(x) => setF({ ...f, versao_minima: x })} testid="versao-minima" />
+      <Field label="Liberação por perfil"><div className="flex flex-wrap gap-3">{PERFIS.map((p) => (
+        <label key={p} className="flex items-center gap-1 text-sm"><Checkbox checked={f.perfis.includes(p)} onCheckedChange={(c) => setF({ ...f, perfis: c ? [...f.perfis, p] : f.perfis.filter((x) => x !== p) })} data-testid={`versao-perfil-${p}`} />{p === "ADMIN" ? "Gerente Master" : meta?.role_label?.[p] || p}</label>
+      ))}</div></Field>
+      <Field label="Notas da versão (o que mudou)" className="sm:col-span-2"><Textarea value={f.notas} onChange={(e) => setF({ ...f, notas: e.target.value })} data-testid="versao-notas" /></Field>
+      <div className="flex gap-2 sm:col-span-2"><Button onClick={salvar} data-testid="versao-salvar">Salvar</Button><Button variant="ghost" onClick={onDone}>Cancelar</Button></div>
+    </Card>
+  );
+}
+
+function Painel() {
+  const { meta } = useAuth();
+  const [perfil, setPerfil] = useState("");
+  const [p, setP] = useState(null);
+  useEffect(() => { api.get("/app-versoes/painel", { params: { perfil } }).then((r) => setP(r.data)); }, [perfil]);
+  if (!p) return null;
+  return (
+    <Card className="mb-6 space-y-3" data-testid="versoes-painel">
+      <div className="flex flex-wrap gap-6 text-sm">
+        <span>Versão atual: <b data-testid="versoes-atual">{p.atual ? `${p.atual.numero} (publicada em ${dBR(p.atual.publicada_em)})` : "nenhuma publicada"}</b></span>
+        <span>Versões publicadas: <b data-testid="versoes-total">{p.total_publicadas}</b></span>
+      </div>
+      <table className="w-full text-sm"><thead className="text-left text-xs uppercase text-muted-foreground"><tr><th>Versão</th><th>Liberados</th><th>Atualizados</th><th>Pendentes</th><th>%</th><th>Downloads</th></tr></thead>
+        <tbody>{p.por_versao.map((x) => <tr key={x.numero} className="border-t" data-testid={`versoes-stats-${x.numero}`}><td className="py-1">{x.numero}</td><td>{x.liberados}</td><td>{x.atualizados}</td><td>{x.pendentes}</td><td>{x.pct}%</td><td>{x.downloads}</td></tr>)}</tbody></table>
+      <div className="flex items-end gap-3"><NativeSelect label="Usuários por versão em uso — perfil" value={perfil} onChange={setPerfil} placeholder="Todos" options={PERFIS.map((r) => ({ value: r, label: meta?.role_label?.[r] || r }))} testid="versoes-filtro-perfil" /></div>
+      <div className="grid gap-2 sm:grid-cols-3" data-testid="versoes-em-uso">{Object.entries(p.em_uso).map(([ver, us]) => (
+        <div key={ver} className="rounded-lg border p-2 text-xs"><b>{ver}</b> · {us.length} usuário(s)<div className="mt-1 text-muted-foreground">{us.map((u) => `${u.nome} (${u.perfil}${u.plataforma ? `, ${u.plataforma}` : ""})`).join(" · ")}</div></div>
+      ))}</div>
+    </Card>
+  );
+}
+
+export default function VersoesApp() {
+  const [vs, setVs] = useState(null);
+  const [edit, setEdit] = useState(undefined);
+  const [wa, setWa] = useState(null);
+  const [k, setK] = useState(0);
+  const load = () => { api.get("/app-versoes").then((r) => setVs(r.data)); setK(k + 1); };
+  useEffect(() => { load(); }, []); // eslint-disable-line
+  const act = async (fn, msg) => { try { const { data } = await fn(); toast[msg(data).startsWith("!") ? "error" : "success"](msg(data).replace(/^!/, "")); load(); return data; } catch (e) { toast.error(errMsg(e)); } };
+  const avisar = async (v, pendentes) => { const d = await act(() => api.post(`/app-versoes/${v.id}/avisar`, { pendentes, email: window.confirm("Enviar também por e-mail?") }), (d) => `${d.avisados} usuário(s) avisados`); if (d) setWa(d.whatsapp); };
+  if (!vs) return null;
+  return (
+    <div data-testid="versoes-page">
+      <PageHead title="Versões do App" sub="O .apk fica no Google Drive; o sistema distribui o link de download direto (sem a página de aviso de antivírus).">
+        <Button onClick={() => setEdit(null)} data-testid="versao-nova">Nova versão</Button>
+      </PageHead>
+      <Painel key={k} />
+      {edit !== undefined && <Form v={edit} onDone={() => { setEdit(undefined); load(); }} />}
+      {!vs.length ? <Empty>Nenhuma versão cadastrada.</Empty> : vs.map((v) => (
+        <Card key={v.id} className="mb-3 space-y-2" data-testid={`versao-${v.numero}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold">Versão {v.numero} <span className="rounded-full bg-secondary px-2 text-xs" data-testid={`versao-status-${v.numero}`}>{ST[v.status]}</span> <span className="text-xs font-normal text-muted-foreground">{v.tipo === "obrigatoria" ? "Obrigatória" : "Opcional"}{v.versao_minima ? ` · mínima ${v.versao_minima}` : ""} · publicada em {dBR(v.publicada_em)} · {v.downloads} download(s)</span></p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => act(() => api.post(`/app-versoes/${v.id}/testar-link`), (d) => (d.status === "ativo" ? "Link ativo" : `!${d.label}`))} data-testid={`versao-testar-${v.numero}`}>Testar link</Button>
+              {v.status !== "publicada" && <Button size="sm" disabled={v.teste?.status !== "ativo"} onClick={() => act(() => api.post(`/app-versoes/${v.id}/publicar`), () => "Versão publicada")} data-testid={`versao-publicar-${v.numero}`}>Publicar</Button>}
+              {v.status === "publicada" && <><Button size="sm" onClick={() => avisar(v, false)} data-testid={`versao-avisar-${v.numero}`}>Avisar usuários</Button>
+                <Button size="sm" variant="outline" onClick={() => avisar(v, true)} data-testid={`versao-reavisar-${v.numero}`}>Reavisar pendentes</Button>
+                <Button size="sm" variant="ghost" onClick={() => act(() => api.post(`/app-versoes/${v.id}/suspender`), () => "Suspensa")} data-testid={`versao-suspender-${v.numero}`}>Suspender</Button></>}
+              <Button size="sm" variant="ghost" onClick={() => setEdit(v)} data-testid={`versao-editar-${v.numero}`}>Editar</Button>
+              {v.status === "rascunho" && <Button size="sm" variant="ghost" className="text-red-600" onClick={() => window.confirm(`Excluir o rascunho ${v.numero}?`) && act(() => api.delete(`/app-versoes/${v.id}`), () => "Excluída")} data-testid={`versao-excluir-${v.numero}`}>Excluir</Button>}
+            </div>
+          </div>
+          <p className="text-sm">Teste do link: <b className={TESTE_TONE[v.teste?.status] || "text-muted-foreground"} data-testid={`versao-teste-${v.numero}`}>{v.teste ? `${v.teste.label} (${dBR(v.teste.em)})` : "não testado — a publicação fica bloqueada"}</b></p>
+          <p className="break-all text-xs text-muted-foreground">Download direto: {v.link_download} <button onClick={() => { navigator.clipboard.writeText(v.link_download); toast.success("Copiado"); }} title="Copiar" aria-label="Copiar"><Copy className="inline h-3 w-3" /></button></p>
+          <p className="text-xs">Liberada para: {v.perfis.join(", ")} · avisos: {(v.avisos || []).map((a) => `${dBR(a.em)} (${a.qtd}${a.pendentes ? ", pendentes" : ""})`).join(" · ") || "nenhum"}</p>
+          {v.notas && <p className="whitespace-pre-line text-sm text-muted-foreground">{v.notas}</p>}
+        </Card>
+      ))}
+      <Dialog open={!!wa} onOpenChange={() => setWa(null)}>
+        <DialogContent className="max-h-[80vh] overflow-y-auto"><DialogHeader><DialogTitle>Enviar por WhatsApp (assistido)</DialogTitle></DialogHeader>
+          {(wa || []).filter((u) => u.telefone).map((u, i) => (
+            <div key={i} className="flex items-center justify-between border-t py-1 text-sm"><span>{u.nome} · {u.perfil}</span>
+              <a className="inline-flex items-center gap-1 text-primary underline" href={`https://wa.me/55${digits(u.telefone)}?text=${encodeURIComponent(u.texto)}`} target="_blank" rel="noreferrer" data-testid={`versao-wa-${i}`}><Download className="h-3 w-3" />Abrir conversa</a></div>
+          ))}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

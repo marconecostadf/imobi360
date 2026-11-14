@@ -81,15 +81,17 @@ PERMISSIONS = {
     "lotes.aprovar": "Aprovar e pagar lotes de comissão",
     "integracoes.gerenciar": "Integrações (Asaas, Push) – somente Gerente Master",
     "vendas.minhas": "Minhas Vendas e extrato de comissões",
+    "versoes.gerenciar": "Versões do App (.apk): cadastrar, testar, publicar, avisar e acompanhar",
+    "usuarios.aprovar": "Aprovar, devolver ou recusar cadastros de usuários da equipe",
 }
-FIN_PERMS = {"GERENTE": ["propostas.decidir", "boletos.solicitar", "boletos.aprovar", "comissoes.equipe", "vendas.minhas"],
+FIN_PERMS = {"GERENTE": ["usuarios.aprovar", "propostas.decidir", "boletos.solicitar", "boletos.aprovar", "comissoes.equipe", "vendas.minhas"],
              "DIRETOR": ["comissoes.equipe", "vendas.minhas"], "SUPERVISOR": ["vendas.minhas"], "CORRETOR": ["vendas.minhas"]}
 
 ALL = list(PERMISSIONS.keys())
 DEFAULT_ROLE_PERMS = {
     "ADMIN": ALL,
     "GERENTE_ADM": ALL,
-    "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar", "comissao.regras", "comissoes.gerenciar", "lotes.aprovar", "integracoes.gerenciar")],
+    "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar", "comissao.regras", "comissoes.gerenciar", "lotes.aprovar", "integracoes.gerenciar", "versoes.gerenciar")],
     # novas permissões também entram nos perfis salvos (migrar_permissoes_msg)
     "SUPERVISOR": ["escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
     "CORRETOR": ["escala.ver", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
@@ -185,7 +187,10 @@ async def issue_session(user, persistent, request, via="senha"):
     await db.sessions.insert_one({"id": sid, "user_id": user["id"], "refresh_hash": _hash_rt(rt), "persistent": bool(persistent), "via": via,
                                   "user_agent": ua, "created_at": iso(), "last_used": iso(), "expires_at": iso(exp), "revoked": False})
     u = {k: v for k, v in user.items() if k not in ("password_hash", "temp_password_hash", "sessions_valid_after")}
-    u["permissions"] = [] if u.get("pending") else await role_perms(u["role"])
+    u["cadastro_status"] = await cadastro_status(u)
+    if u["role"] == "GERENTE_ADM":
+        u["perfil"], u["role"] = "GERENTE_ADM", "ADMIN"
+    u["permissions"] = [] if u["cadastro_status"] else (ALL if u.get("perfil") == "GERENTE_ADM" else await role_perms(u["role"]))
     return {"token": create_token(u["id"], u["email"], sid), "refresh_token": rt, "persistent": bool(persistent), "user": u}
 
 
@@ -193,6 +198,55 @@ async def role_perms(role):
     doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
     roles = (doc or {}).get("roles") or DEFAULT_ROLE_PERMS
     return roles.get(role, [])
+
+
+def cadastro_faltando(u):
+    """Campos obrigatórios do primeiro acesso que ainda faltam."""
+    e = u.get("endereco") or {}
+    f = []
+    for k, l in (("name", "nome completo"), ("cpf", "CPF"), ("birth_date", "data de nascimento"), ("phone", "WhatsApp"), ("email", "e-mail")):
+        if not u.get(k):
+            f.append(l)
+    if not (e.get("cep") and e.get("logradouro") and e.get("numero") and e.get("bairro") and e.get("cidade") and e.get("uf")):
+        f.append("endereço completo")
+    if u.get("role") in ("CORRETOR", "SUPERVISOR", "GERENTE", "DIRETOR") and not u.get("creci"):
+        f.append("CRECI")
+    if not u.get("produto"):
+        f.append("produto")
+    if not u.get("perfil_atendimento"):
+        f.append("perfil de atendimento")
+    if not (u.get("pix") or {}).get("chave"):
+        f.append("chave Pix")
+    if not u.get("termos_aceitos_em"):
+        f.append("aceite dos Termos de Uso e da Política de Privacidade")
+    return f
+
+
+_ADMIN_PRINCIPAL = {}
+
+
+async def admin_principal_id():
+    if "id" not in _ADMIN_PRINCIPAL:
+        a = await db.users.find_one({"role": "ADMIN"}, {"_id": 0, "id": 1}, sort=[("created_at", 1)])
+        _ADMIN_PRINCIPAL["id"] = (a or {}).get("id")
+    return _ADMIN_PRINCIPAL["id"]
+
+
+async def cadastro_status(user):
+    if user.get("must_change_password"):
+        return "senha"
+    if user["id"] == await admin_principal_id():
+        return None
+    if user.get("cadastro_status") == "devolvido":
+        return "completar"
+    if user.get("pending"):
+        return "completar" if user.get("cadastro_completo") is not True else "analise"
+    if user.get("cadastro_completo") is not True:
+        return "completar"
+    return None
+
+
+LIBERADO_SEM_CADASTRO = ("/api/auth/", "/api/me/completar-cadastro", "/api/me/cadastro-opcoes", "/api/produtos", "/api/public/", "/api/files/", "/api/me/photo", "/api/meta", "/api/push/")
 
 
 async def get_current_user(request: Request):
@@ -221,7 +275,10 @@ async def get_current_user(request: Request):
     request.state.sid = payload.get("sid")
     if user["role"] == "GERENTE_ADM":
         user["perfil"], user["role"] = "GERENTE_ADM", "ADMIN"
-    user["permissions"] = [] if user.get("pending") else (ALL if user.get("perfil") == "GERENTE_ADM" else await role_perms(user["role"]))
+    user["cadastro_status"] = await cadastro_status(user)
+    if user["cadastro_status"] and not request.url.path.startswith(LIBERADO_SEM_CADASTRO):
+        raise HTTPException(403, {"code": "cadastro_pendente", "message": "Conclua o primeiro acesso (senha, cadastro e aprovação) para usar o sistema."})
+    user["permissions"] = [] if user["cadastro_status"] else (ALL if user.get("perfil") == "GERENTE_ADM" else await role_perms(user["role"]))
     return user
 
 

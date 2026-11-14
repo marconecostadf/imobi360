@@ -1,3 +1,4 @@
+import { IdentidadeVisual, SobreCfg } from "@/components/IdentidadeVisual";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api, errMsg, fileUrl } from "@/lib/api";
@@ -32,7 +33,10 @@ function Empresa() {
       {[["razao_social", "Razão social"], ["nome_fantasia", "Nome fantasia"], ["cnpj", "CNPJ"], ["creci", "CRECI jurídico"], ["email", "E-mail"], ["telefone", "Telefone"], ["endereco", "Endereço"], ["foro", "Foro"]].map(([k, l]) => (
         <TextField key={k} label={l} value={c[k]} onChange={s(k)} testid={`company-${k}-input`} />
       ))}
-      <div className="rounded-xl border border-dashed p-4 sm:col-span-2" data-testid="company-logo-card">
+      <div className="sm:col-span-2"><Button onClick={() => save()} data-testid="company-save-btn-top">Salvar dados</Button></div>
+      <IdentidadeVisual />
+      <SobreCfg />
+      <div className="hidden" data-testid="company-logo-card">
         <p className="font-semibold">Logotipo da LUH</p>
         <p className="mb-3 text-xs text-muted-foreground">Sai no topo dos orçamentos impressos (Imprimir/PDF e link do cliente) e dos documentos gerados da proposta (pré-contrato e registro de assinaturas). PNG, JPG ou WEBP, até 3 MB; fundo transparente fica melhor.</p>
         <div className="flex flex-wrap items-center gap-4">
@@ -90,6 +94,7 @@ function Geral() {
         <h3 className="font-display font-semibold">Reservas e aprovações</h3>
         <TextField label="Limite geral de reservas simultâneas por corretor" type="number" value={g.limite_reservas_geral} onChange={(v) => setG({ ...g, limite_reservas_geral: Number(v) })} testid="general-limite-input" />
         <div className="flex items-center gap-2"><Switch checked={!!g.imovel_requer_aprovacao} onCheckedChange={(v) => setG({ ...g, imovel_requer_aprovacao: v })} /><span className="text-sm">Imóveis de terceiros exigem aprovação do gerente</span></div>
+        <div className="flex items-center gap-2"><Switch checked={!!g.exigir_reaprovacao_incompletos} onCheckedChange={(v) => setG({ ...g, exigir_reaprovacao_incompletos: v })} data-testid="general-reaprovacao" /><span className="text-sm">Usuários ativos que completarem o cadastro precisam de nova aprovação</span></div>
         <Button onClick={() => save()} data-testid="general-save-btn">Salvar</Button>
       </Card>
       <Card className="space-y-4">

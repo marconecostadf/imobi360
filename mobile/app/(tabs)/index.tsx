@@ -9,6 +9,7 @@ import { C, F, STATUS_COLORS } from "@/src/theme";
 import { Banner, Btn, Card, Empty, H, Loading, P, Screen, s } from "@/src/ui";
 import { AgendaHoje } from "@/src/components/AgendaKit";
 import { Indicadores } from "@/app/agenda";
+import { BoasVindas } from "@/src/components/BoasVindas";
 
 const ResRow = ({ r }: { r: any }) => {
   useTick();
@@ -60,7 +61,8 @@ export default function Painel() {
   const gestor = can("painel.gestor");
   const tot = (d?.lotes || []).reduce((a: any, l: any) => ({ disp: a.disp + l.disponivel, res: a.res + l.reservado, vend: a.vend + l.vendido }), { disp: 0, res: 0, vend: 0 });
   return (
-    <Screen title={`Olá, ${firstName(user?.name)}`} sub={gestor ? "Visão geral da equipe e dos loteamentos." : "Seus clientes, reservas e orçamentos."} onRefresh={reload} testID="dashboard-page">
+    <Screen title={`Olá, ${firstName(user?.name)}`} banner={(top) => <BoasVindas top={top} />} onRefresh={reload} testID="dashboard-page">
+      <P muted>{gestor ? "Visão geral da equipe e dos loteamentos." : "Seus clientes, reservas e orçamentos."}</P>
       <View style={s.row}>
         {can("orcamento.criar") && <Btn style={s.flex} label="Novo orçamento" onPress={() => router.push("/orcamento/novo")} testID="dash-new-orcamento" />}
         {can("espelho.ver") && <Btn style={s.flex} variant="outline" label="Abrir espelho" onPress={() => router.push("/espelho")} testID="dash-open-espelho" />}

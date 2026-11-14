@@ -7,6 +7,7 @@ import { useProdutos } from "@/src/leads";
 import { C, F } from "@/src/theme";
 import { Btn, Chip, DateInput, Input, Label, s, todayISO } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { ExtrasPrimeiroAcesso, extrasDe } from "@/src/components/PrimeiroAcesso";
 
 const fromUser = (u: any) => ({
   name: u.name || "", cpf: maskCPF(u.cpf || ""), birth_date: u.birth_date || "", phone: maskPhone(u.phone || ""), creci: u.creci || "",
@@ -15,9 +16,9 @@ const fromUser = (u: any) => ({
 });
 
 /** Cadastro do corretor (Minha equipe, primeiro acesso): CPF, nascimento, WhatsApp, CRECI, endereço com CEP automático e produto. */
-export function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro", sdr = user?.role === "SDR" }: { user: any; onSave: (d: any) => Promise<any>; submitLabel?: string; sdr?: boolean }) {
+export function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro", sdr = user?.role === "SDR", primeiroAcesso = false, onFoto }: { user: any; onSave: (d: any) => Promise<any>; submitLabel?: string; sdr?: boolean; primeiroAcesso?: boolean; onFoto?: () => void }) {
   const produtos = useProdutos();
-  const [f, setF] = useState<any>(fromUser(user));
+  const [f, setF] = useState<any>(() => ({ ...fromUser(user), ...(primeiroAcesso ? extrasDe(user) : {}) }));
   const [busy, setBusy] = useState(false);
   const sv = (k: string) => (v: any) => setF((x: any) => ({ ...x, [k]: v }));
   const se = (k: string) => async (v: string) => {
@@ -33,7 +34,8 @@ export function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro"
   const submit = async () => {
     if (!validCPF(f.cpf)) return toast.error("CPF inválido");
     setBusy(true);
-    try { await onSave({ ...f, cpf: digits(f.cpf) }); } catch (e) { toast.error(errMsg(e)); }
+    const { email, perfil_atendimento, pix, aceite_termos, ...base } = f;
+    try { await onSave({ ...base, cpf: digits(f.cpf), ...(primeiroAcesso ? { email, perfil_atendimento, pix, aceite_termos } : {}) }); } catch (e) { toast.error(errMsg(e)); }
     setBusy(false);
   };
   const E = (k: string, l: string, style?: any, kb?: any) => <Input style={style} label={l} value={f.endereco[k]} onChange={se(k)} keyboardType={kb} testID={`cad-${k}`} />;
@@ -77,6 +79,7 @@ export function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro"
           })}
         </View>
       )}
+      {primeiroAcesso && <ExtrasPrimeiroAcesso f={f} setF={setF} temFoto={!!user.photo_id} onFoto={onFoto} />}
       <Btn label={busy ? "Salvando…" : submitLabel} onPress={submit} loading={busy} testID="cad-submit-btn" />
     </View>
   );

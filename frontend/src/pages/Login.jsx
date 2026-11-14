@@ -1,3 +1,4 @@
+import { Logo } from "@/components/Marca";
 import { useState } from "react";
 import { useNavigate, Navigate, Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -27,7 +28,7 @@ export const AuthShell = ({ children, title, sub }) => (
     <div className="flex items-center justify-center p-6 sm:p-12">
       <div className="rise w-full max-w-sm">
         <div className="mb-10 flex items-center gap-3">
-          <img src="/icon.svg" alt="" className="h-11 w-11" />
+          <Logo className="h-11 max-w-[120px]" fallback={<img src="/icon.svg" alt="" className="h-11 w-11" />} testid="login-logo" />
           <div>
             <p className="font-display text-xl font-bold">Central de Vendas</p>
             <p className="text-[11px] tracking-[0.25em] text-amber-600">LUH IMÓVEIS</p>

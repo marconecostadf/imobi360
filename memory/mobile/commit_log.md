@@ -541,3 +541,15 @@
 - **Cleanup**: test cliente + orçamento #207 + logs deleted; counter 206
 - **Files modified**: mobile/src/components/{ParcelasImob.tsx,CalcResult.tsx,PropostaDecisao.tsx}, mobile/app/orcamento/novo.tsx, mobile/app/proposta/{nova.tsx,[id].tsx}
 - **Web files referenced**: frontend/src/components/{ParcelasImob.jsx,CalcResult.jsx}, frontend/src/pages/{Orcamento.jsx,Propostas.jsx}; backend/calc.py
+
+
+
+## Iteration 41 — Versões do App, Sobre, Boas-vindas, Identidade visual, Primeiro acesso obrigatório
+- **Commit**: 613fdec1d1c586551b4bc765727bc671f7aaacf2 (base HEAD; mobile changes in working tree; web/backend NOT touched)
+- **Date**: 2026-11-14
+- **Changes**: version check + notice/block (src/versao.tsx, Gate); Sobre screen + menu tile/footer + Meu perfil link; dashboard welcome band (Screen `banner`); configured logos (src/marca.tsx) in AuthShell/band/Sobre/notice; Gate by cadastro_status; first-access extras (e-mail, perfil de atendimento, Pix, foto, termos) + devolvido reason + faltando; Em análise manager contact; Aprovações de usuários screen
+- **Web-only**: Versões do App management, Identidade visual upload/histórico, Configurações › Sobre
+- **Verified 390px**: admin + temporary test user (see iteration_41.md)
+- **Cleanup**: test version, temp logos (restored), test user/sessions/tokens + logs, admin app_versao fields
+- **Files**: mobile/src/{versao.tsx,marca.tsx,ui.tsx}, mobile/src/components/{BoasVindas.tsx,PrimeiroAcesso.tsx,CadastroCorretor.tsx,AuthShell.tsx}, mobile/app/{sobre.tsx,aprovacoes-usuarios.tsx,completar-cadastro.tsx,em-analise.tsx,_layout.tsx,perfil.tsx}, mobile/app/(tabs)/{index.tsx,mais.tsx}
+- **Web files referenced**: frontend/src/components/{AvisoVersao.jsx,BoasVindas.jsx,Marca.jsx,CadastroCorretor.jsx}, frontend/src/pages/{CompletarCadastro.jsx,AprovacoesUsuarios.jsx}; backend/routes_app.py, core.py, routes_users.py

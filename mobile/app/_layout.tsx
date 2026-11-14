@@ -1,3 +1,4 @@
+import { AvisoVersao, useVersao } from "@/src/versao";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, LogBox, Platform, StyleSheet, View } from "react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -22,7 +23,7 @@ LogBox.ignoreAllLogs(true);
 const PUBLIC = ["login", "esqueci-senha", "criar-conta"];
 const HOLD = ["trocar-senha", "completar-cadastro", "em-analise"];
 /** Mesma ordem do web: troca de senha → completar cadastro → cadastro em análise → app. */
-const holdFor = (u: any) => (u.must_change_password ? "trocar-senha" : u.pending && u.cadastro_completo === false ? "completar-cadastro" : u.pending ? "em-analise" : "");
+const holdFor = (u: any) => ({ senha: "trocar-senha", completar: "completar-cadastro", analise: "em-analise" } as Record<string, string>)[u.cadastro_status] || (u.must_change_password ? "trocar-senha" : "");
 
 function Gate() {
   const { user, loadNotifs } = useAuth();
@@ -32,6 +33,8 @@ function Gate() {
   const handled = useRef<string | null>(null);
   const [tick, setTick] = useState(0);
   const first = seg[0] || "";
+  // Versão do app: consultada a cada abertura/login, depois das telas obrigatórias (o backend bloqueia antes disso).
+  const versao = useVersao(!!user && !holdFor(user));
   useEffect(() => {
     if (user === null) return;
     const isPublic = PUBLIC.includes(first);
@@ -68,6 +71,7 @@ function Gate() {
   return (
     <>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.surface } }} />
+      <AvisoVersao v={versao} />
       {user === null && <View style={styles.splash} testID="app-loading"><ActivityIndicator color={C.accent} size="large" /></View>}
     </>
   );

@@ -15,6 +15,7 @@ import routes_loteamentos
 import routes_mensagens
 import routes_extracao
 import routes_financeiro
+import routes_app
 import routes_comercial
 import routes_misc
 import routes_propostas
@@ -36,7 +37,7 @@ async def root():
     return {"app": "Central de Vendas", "ok": True}
 
 
-for m in (routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro):
+for m in (routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro):
     api.include_router(m.router)
 app.include_router(api)
 
@@ -92,6 +93,7 @@ async def startup():
     app.state.job3 = asyncio.create_task(routes_leads.agenda_job())
     app.state.job4 = asyncio.create_task(routes_mensagens.mensagens_job())
     app.state.job5 = asyncio.create_task(routes_financeiro.fin_job())
+    app.state.job6 = asyncio.create_task(routes_app.versoes_job())
     await db.agenda.create_index([("corretor_id", 1), ("inicio", 1)])
     await db.leads.create_index([("corretor_id", 1), ("created_at", -1)])
     await db.orc_links.create_index("token", unique=True)

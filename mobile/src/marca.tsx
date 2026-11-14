@@ -1,0 +1,29 @@
+import { useEffect, useState } from "react";
+import { Image, StyleSheet, Text, View } from "react-native";
+import { BASE, api } from "@/src/api";
+import { C, F } from "@/src/theme";
+
+/** Identidade visual (Configurações): logo principal, logo para fundo escuro e ícone — cache único como no web Marca.jsx. */
+let cache: any = null;
+const subs = new Set<(d: any) => void>();
+export const recarregarIdentidade = () => api.get("/public/identidade").then((d: any) => { cache = d; subs.forEach((f) => f(d)); return d; });
+export const publicFile = (id?: string | null) => (id ? `${BASE}/api/public/files/${id}` : undefined);
+
+export function useIdentidade() {
+  const [d, setD] = useState<any>(cache);
+  useEffect(() => { subs.add(setD); if (!cache) recarregarIdentidade().catch(() => {}); return () => { subs.delete(setD); }; }, []);
+  return d || {};
+}
+
+/** Logo configurada; sem logo, o selo "L" do app. */
+export function Logo({ escuro, icone, size = 44, width, testID = "marca-logo" }: { escuro?: boolean; icone?: boolean; size?: number; width?: number; testID?: string }) {
+  const d = useIdentidade();
+  const id = icone ? d.icone_id || d.logo_id : escuro ? d.logo_escuro_id : d.logo_id;
+  if (id) return <Image source={{ uri: publicFile(id) }} style={{ height: size, width: width ?? size * 2.5 }} resizeMode="contain" testID={testID} accessibilityLabel="LUH Imóveis" />;
+  return <View style={[st.selo, { width: size, height: size, borderRadius: size / 4 }]} testID={`${testID}-fallback`}><Text style={[st.seloTxt, { fontSize: size * 0.55 }]}>L</Text></View>;
+}
+
+const st = StyleSheet.create({
+  selo: { backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  seloTxt: { fontFamily: F.display, color: C.brand },
+});

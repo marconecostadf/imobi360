@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send, CalendarCheck } from "lucide-react";
+import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send, CalendarCheck, Info } from "lucide-react";
+import { Logo } from "@/components/Marca";
+import AvisoVersao, { WEB_VERSAO_KEY } from "@/components/AvisoVersao";
 import PushToggle from "@/components/PushToggle";
 import { useAuth } from "@/context/Auth";
 import { api, fmtDateTime, fileUrl } from "@/lib/api";
@@ -36,6 +38,9 @@ const NAV = [
   { to: "/extracao/leads", label: "Extração de Leads", icon: FileSpreadsheet, perm: "extracao.usar" },
   { to: "/atividades", label: "Atividades", icon: Activity, perm: "notificacoes.ver" },
   { to: "/configuracoes", label: "Configurações", icon: Settings, perm: "config.gerenciar" },
+  { to: "/aprovacoes-usuarios", label: "Aprovações de usuários", icon: UserCog, perm: "usuarios.aprovar" },
+  { to: "/versoes-app", label: "Versões do App", icon: Download, perm: "versoes.gerenciar" },
+  { to: "/sobre", label: "Sobre", icon: Info, perm: [] },
   { to: "/integracoes", label: "Integrações", icon: Settings, perm: "integracoes.gerenciar" },
 ];
 
@@ -108,7 +113,7 @@ export default function Layout({ children }) {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
-  const items = NAV.filter((n) => [].concat(n.perm).some(can) && n.hideFor !== user?.role);
+  const items = NAV.filter((n) => ([].concat(n.perm).length === 0 || [].concat(n.perm).some(can)) && n.hideFor !== user?.role);
   const side = (
     <nav className="flex flex-col gap-1">
       {items.map(({ to, label, icon: I }) => (
@@ -124,7 +129,7 @@ export default function Layout({ children }) {
       <aside className={`grain fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto bg-[#0B3B27] p-4 text-white transition-transform lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>
         <div className="mb-8 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <img src="/icon.svg" alt="" className="h-9 w-9" />
+            <Logo escuro className="h-9 max-w-[56px]" fallback={<img src="/icon.svg" alt="" className="h-9 w-9" />} testid="menu-logo" />
             <div>
               <p className="font-display text-lg font-bold leading-none">Central de Vendas</p>
               <p className="text-[11px] tracking-[0.2em] text-amber-400">LUH IMÓVEIS</p>
@@ -150,7 +155,9 @@ export default function Layout({ children }) {
           <button onClick={logout} data-testid="logout-btn" className="rounded-full p-2 hover:bg-secondary" title="Sair"><LogOut className="h-4 w-4" /></button>
         </div>
       </header>
+      <AvisoVersao />
       <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">{children}<OfertaBiometria /></main>
+      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Central de Vendas – LUH Imóveis · versão {localStorage.getItem(WEB_VERSAO_KEY) || "—"}</NavLink></footer>
     </div>
   );
 }

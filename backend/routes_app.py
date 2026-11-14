@@ -1,0 +1,447 @@
+"""Versões do App (.apk no Drive), Sobre, Identidade visual, Aprovações de usuários (primeiro acesso)."""
+import asyncio
+import io
+import os
+import re
+from datetime import date, timedelta
+from typing import Optional
+
+import httpx
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
+
+from core import (db, iso, new_id, get_current_user, require, audit, notify, send_push, send_email, email_template, store_file, read_file,
+                  subordinate_ids, ROLE_LABEL, logger, cadastro_faltando, admin_principal_id)
+
+router = APIRouter()
+PERFIS_VERSAO = ["ADMIN", "GERENTE_ADM", "DIRETOR", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"]
+
+
+# ---------- Google Drive ----------
+def drive_id(link):
+    for rx in (r"/file/d/([\w-]{10,})", r"[?&]id=([\w-]{10,})", r"/d/([\w-]{10,})"):
+        m = re.search(rx, link or "")
+        if m:
+            return m.group(1)
+    return None
+
+
+def drive_direto(fid):
+    return f"https://drive.usercontent.google.com/download?id={fid}&export=download&confirm=t"
+
+
+async def testar_drive(link):
+    fid = drive_id(link)
+    if not fid:
+        return {"status": "invalido", "label": "Link do Drive inválido (não foi possível achar o ID do arquivo)"}
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=30) as c:
+            async with c.stream("GET", drive_direto(fid)) as r:
+                ct = r.headers.get("content-type", "")
+                cd = r.headers.get("content-disposition", "")
+                head = b""
+                async for chunk in r.aiter_bytes():
+                    head += chunk
+                    if len(head) > 4096:
+                        break
+                final = str(r.url)
+    except Exception as e:
+        return {"status": "erro", "label": f"Não foi possível acessar o link: {type(e).__name__}"}
+    if r.status_code == 200 and ("attachment" in cd or "html" not in ct):
+        nome = re.search(r'filename="?([^";]+)', cd)
+        return {"status": "ativo", "label": "Link ativo", "arquivo": nome.group(1) if nome else None, "tamanho": r.headers.get("content-length")}
+    if r.status_code == 404:
+        return {"status": "nao_encontrado", "label": "Arquivo não encontrado"}
+    if r.status_code in (401, 403) or "accounts.google.com" in final or b"ServiceLogin" in head or "html" in ct:
+        return {"status": "nao_compartilhado", "label": "Arquivo não compartilhado publicamente"}
+    return {"status": "erro", "label": f"Resposta inesperada do Drive ({r.status_code})"}
+
+
+# ---------- Versões ----------
+def vkey(v):
+    try:
+        return tuple(int(x) for x in str(v).strip().split("."))
+    except ValueError:
+        return (0,)
+
+
+class VersaoIn(BaseModel):
+    numero: str
+    notas: str = ""
+    link: str
+    tipo: str = "opcional"
+    versao_minima: str = ""
+    perfis: list = PERFIS_VERSAO
+
+
+def _check_versao(b):
+    if not re.fullmatch(r"\d+\.\d+\.\d+", b.numero.strip()):
+        raise HTTPException(400, "Número da versão no formato 1.0.0")
+    if b.versao_minima and not re.fullmatch(r"\d+\.\d+\.\d+", b.versao_minima.strip()):
+        raise HTTPException(400, "Versão mínima no formato 1.0.0")
+    if b.versao_minima and vkey(b.versao_minima) > vkey(b.numero):
+        raise HTTPException(400, "A versão mínima não pode ser maior que a própria versão")
+    if b.tipo not in ("opcional", "obrigatoria"):
+        raise HTTPException(400, "Tipo inválido")
+    if not b.perfis or any(p not in PERFIS_VERSAO for p in b.perfis):
+        raise HTTPException(400, "Escolha os perfis liberados")
+    fid = drive_id(b.link)
+    if not fid:
+        raise HTTPException(400, "Cole o link de compartilhamento do Google Drive (drive.google.com/file/d/…)")
+    return fid
+
+
+@router.get("/app-versoes")
+async def listar(user=Depends(require("versoes.gerenciar"))):
+    vs = await db.app_versoes.find({}, {"_id": 0}).to_list(500)
+    vs.sort(key=lambda v: vkey(v["numero"]), reverse=True)
+    return vs
+
+
+@router.post("/app-versoes")
+async def criar(body: VersaoIn, user=Depends(require("versoes.gerenciar"))):
+    fid = _check_versao(body)
+    if await db.app_versoes.find_one({"numero": body.numero.strip()}):
+        raise HTTPException(400, "Já existe essa versão")
+    v = {"id": new_id(), **body.model_dump(), "numero": body.numero.strip(), "drive_id": fid, "link_download": drive_direto(fid), "status": "rascunho",
+         "teste": None, "publicada_em": None, "downloads": 0, "avisos": [], "created_at": iso(), "criado_por": user["name"]}
+    await db.app_versoes.insert_one(dict(v))
+    await audit(user, "versao.criada", "app_versao", v["id"], {"numero": v["numero"]})
+    return {"id": v["id"], "link_download": v["link_download"]}
+
+
+async def _v(vid):
+    v = await db.app_versoes.find_one({"id": vid}, {"_id": 0})
+    if not v:
+        raise HTTPException(404, "Versão não encontrada")
+    return v
+
+
+@router.put("/app-versoes/{vid}")
+async def editar(vid: str, body: VersaoIn, user=Depends(require("versoes.gerenciar"))):
+    v = await _v(vid)
+    fid = _check_versao(body)
+    s = {**body.model_dump(), "numero": body.numero.strip(), "drive_id": fid, "link_download": drive_direto(fid)}
+    if fid != v.get("drive_id"):
+        s["teste"] = None
+    await db.app_versoes.update_one({"id": vid}, {"$set": s})
+    return {"ok": True, "link_download": s["link_download"]}
+
+
+@router.post("/app-versoes/{vid}/testar-link")
+async def testar(vid: str, user=Depends(require("versoes.gerenciar"))):
+    v = await _v(vid)
+    t = {**await testar_drive(v["link"]), "em": iso()}
+    await db.app_versoes.update_one({"id": vid}, {"$set": {"teste": t}})
+    return t
+
+
+@router.post("/app-versoes/{vid}/publicar")
+async def publicar(vid: str, user=Depends(require("versoes.gerenciar"))):
+    v = await _v(vid)
+    if (v.get("teste") or {}).get("status") != "ativo":
+        raise HTTPException(400, "Teste o link antes de publicar: ele precisa estar \"Link ativo\"")
+    await db.app_versoes.update_one({"id": vid}, {"$set": {"status": "publicada", "publicada_em": v.get("publicada_em") or iso(), "publicada_por": user["name"]}})
+    await audit(user, "versao.publicada", "app_versao", vid, {"numero": v["numero"]})
+    return {"ok": True}
+
+
+@router.post("/app-versoes/{vid}/suspender")
+async def suspender(vid: str, user=Depends(require("versoes.gerenciar"))):
+    await _v(vid)
+    await db.app_versoes.update_one({"id": vid}, {"$set": {"status": "suspensa"}})
+    return {"ok": True}
+
+
+@router.delete("/app-versoes/{vid}")
+async def excluir(vid: str, user=Depends(require("versoes.gerenciar"))):
+    v = await _v(vid)
+    if v["status"] != "rascunho":
+        raise HTTPException(400, "Só rascunhos podem ser excluídos (suspenda a versão publicada)")
+    await db.app_versoes.delete_one({"id": vid})
+    return {"ok": True}
+
+
+def _br(s):
+    return f"{s[8:10]}/{s[5:7]}/{s[:4]}" if s else ""
+
+
+async def _alvos(v, pendentes=False):
+    q = {"active": True, "pending": {"$ne": True}, "role": {"$in": v["perfis"]}}
+    us = await db.users.find(q, {"_id": 0, "id": 1, "name": 1, "email": 1, "phone": 1, "role": 1, "app_versao": 1}).to_list(2000)
+    if pendentes:
+        us = [u for u in us if vkey(u.get("app_versao") or "0") < vkey(v["numero"])]
+    return us
+
+
+class AvisarIn(BaseModel):
+    pendentes: bool = False
+    email: bool = False
+
+
+@router.post("/app-versoes/{vid}/avisar")
+async def avisar(vid: str, body: AvisarIn, user=Depends(require("versoes.gerenciar"))):
+    v = await _v(vid)
+    if v["status"] != "publicada":
+        raise HTTPException(400, "Publique a versão antes de avisar")
+    us = await _alvos(v, body.pendentes)
+    tit = f"Nova versão {v['numero']} disponível – publicada em {_br(v['publicada_em'])}"
+    for u in us:
+        await db.notifications.insert_one({"id": new_id(), "user_id": u["id"], "event": "app.versao", "title": tit, "message": v["notas"] or "Atualize o app.",
+                                           "link": "/sobre", "download": v["link_download"], "versao_id": vid, "read": False, "created_at": iso()})
+    asyncio.create_task(send_push([u["id"] for u in us], tit, (v["notas"] or "Toque para baixar")[:120], "/sobre"))
+    if body.email:
+        for u in us:
+            if u.get("email"):
+                asyncio.create_task(send_email(to=u["email"], subject=tit, html=email_template(tit, [v["notas"] or ""], "Baixar", v["link_download"])))
+    av = {"em": iso(), "por": user["name"], "qtd": len(us), "pendentes": body.pendentes, "email": body.email}
+    await db.app_versoes.update_one({"id": vid}, {"$push": {"avisos": av}})
+    return {"avisados": len(us), "whatsapp": [{"nome": u["name"], "telefone": u.get("phone"), "perfil": ROLE_LABEL.get(u["role"]),
+                                               "texto": f"{tit}\n{v['notas'] or ''}\nBaixar: {v['link_download']}"} for u in us]}
+
+
+@router.get("/app-versoes/painel")
+async def painel(perfil: str = "", user=Depends(require("versoes.gerenciar"))):
+    vs = [v for v in await db.app_versoes.find({}, {"_id": 0}).to_list(500)]
+    pub = sorted([v for v in vs if v["status"] == "publicada"], key=lambda v: vkey(v["numero"]))
+    us = await db.users.find({"active": True, "pending": {"$ne": True}, **({"role": perfil} if perfil else {})},
+                             {"_id": 0, "id": 1, "name": 1, "role": 1, "app_versao": 1, "app_plataforma": 1, "app_visto_em": 1}).sort("name", 1).to_list(2000)
+    por = []
+    for v in pub:
+        alvo = [u for u in us if u["role"] in v["perfis"]]
+        at = sum(1 for u in alvo if vkey(u.get("app_versao") or "0") >= vkey(v["numero"]))
+        por.append({"numero": v["numero"], "publicada_em": v["publicada_em"], "liberados": len(alvo), "atualizados": at, "pendentes": len(alvo) - at,
+                    "pct": round(100 * at / len(alvo), 1) if alvo else 0, "downloads": v.get("downloads", 0)})
+    em_uso = {}
+    for u in us:
+        em_uso.setdefault(u.get("app_versao") or "não informado", []).append({"nome": u["name"], "perfil": ROLE_LABEL.get(u["role"]), "plataforma": u.get("app_plataforma"), "visto_em": u.get("app_visto_em")})
+    return {"atual": pub[-1] if pub else None, "total_publicadas": len(pub), "por_versao": list(reversed(por)), "em_uso": em_uso}
+
+
+def versao_para(vs, role):
+    pub = [v for v in vs if v["status"] == "publicada" and role in v["perfis"]]
+    return max(pub, key=lambda v: vkey(v["numero"]), default=None)
+
+
+@router.get("/app/versao")
+async def minha_versao(versao: str = "", plataforma: str = "web", user=Depends(get_current_user)):
+    """Registra a versão em uso e devolve o aviso (opcional/obrigatória) para o perfil do usuário."""
+    role = user.get("perfil") or user["role"]
+    vs = await db.app_versoes.find({"status": "publicada"}, {"_id": 0}).to_list(500)
+    ult = versao_para(vs, role)
+    if plataforma == "web" and ult:
+        versao = versao or ult["numero"]
+    if versao:
+        await db.users.update_one({"id": user["id"]}, {"$set": {"app_versao": versao, "app_plataforma": plataforma, "app_visto_em": iso()}})
+    atual = next((v for v in vs if v["numero"] == versao), None)
+    out = {"versao": versao, "plataforma": plataforma, "atual": atual, "nova": None, "bloqueado": False}
+    if ult and versao and vkey(versao) < vkey(ult["numero"]):
+        out["nova"] = ult
+        out["bloqueado"] = bool(ult.get("versao_minima")) and vkey(versao) < vkey(ult["versao_minima"]) or ult["tipo"] == "obrigatoria"
+    return out
+
+
+@router.post("/app/versao/{vid}/download")
+async def download(vid: str, user=Depends(get_current_user)):
+    v = await _v(vid)
+    await db.app_versoes.update_one({"id": vid}, {"$inc": {"downloads": 1}})
+    await db.app_downloads.insert_one({"id": new_id(), "versao_id": vid, "numero": v["numero"], "user_id": user["id"], "em": iso()})
+    return {"link": v["link_download"]}
+
+
+async def versoes_job():
+    while True:
+        await asyncio.sleep(3600)
+        try:
+            flag = await db.settings.find_one({"id": "versoes_job"}, {"_id": 0}) or {}
+            if flag.get("dia") == date.today().isoformat():
+                continue
+            await db.settings.update_one({"id": "versoes_job"}, {"$set": {"dia": date.today().isoformat()}}, upsert=True)
+            for v in await db.app_versoes.find({"status": "publicada"}, {"_id": 0}).to_list(100):
+                t = {**await testar_drive(v["link"]), "em": iso()}
+                await db.app_versoes.update_one({"id": v["id"]}, {"$set": {"teste": t}})
+                if t["status"] != "ativo":
+                    await notify("versao.link", "Link do app fora do ar", f"O link da versão {v['numero']} deixou de funcionar: {t['label']}", link="/versoes-app")
+        except Exception as e:
+            logger.exception(f"versoes_job: {e}")
+
+
+# ---------- Sobre ----------
+SOBRE_PADRAO = {"suporte_whatsapp": "", "suporte_email": "", "termos_url": "", "privacidade_url": "", "termos_texto": "", "privacidade_texto": ""}
+
+
+async def sobre_cfg():
+    d = await db.settings.find_one({"id": "sobre"}, {"_id": 0}) or {}
+    return {**SOBRE_PADRAO, **{k: v for k, v in d.items() if k != "id"}}
+
+
+@router.get("/public/identidade")
+async def identidade():
+    c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    s = await sobre_cfg()
+    return {"logo_id": c.get("logo_id"), "logo_escuro_id": c.get("logo_escuro_id") or c.get("logo_id"), "icone_id": c.get("icone_id") or c.get("icone_auto_id"),
+            "termos_url": s["termos_url"], "privacidade_url": s["privacidade_url"], "termos_texto": s["termos_texto"], "privacidade_texto": s["privacidade_texto"]}
+
+
+@router.get("/sobre")
+async def sobre(versao: str = "", plataforma: str = "web", user=Depends(get_current_user)):
+    c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    v = await minha_versao(versao, plataforma, user)
+    return {"app": "Central de Vendas – LUH Imóveis", **await identidade(), **(await sobre_cfg()), "versao": v,
+            "empresa": {k: c.get(k) for k in ("razao_social", "nome", "cnpj", "creci", "endereco", "telefone", "email")},
+            "usuario": {"nome": user["name"], "perfil": ROLE_LABEL.get(user.get("perfil") or user["role"])}}
+
+
+class SobreIn(BaseModel):
+    suporte_whatsapp: str = ""
+    suporte_email: str = ""
+    termos_url: str = ""
+    privacidade_url: str = ""
+    termos_texto: str = ""
+    privacidade_texto: str = ""
+
+
+@router.put("/config/sobre")
+async def put_sobre(body: SobreIn, user=Depends(require("config.gerenciar"))):
+    await db.settings.update_one({"id": "sobre"}, {"$set": body.model_dump()}, upsert=True)
+    await audit(user, "config.sobre", "settings", "sobre")
+    return {"ok": True}
+
+
+# ---------- Identidade visual ----------
+CAMPO = {"principal": "logo_id", "escuro": "logo_escuro_id", "icone": "icone_id"}
+
+
+def _normalizar(data, ct, tipo, recortar):
+    if ct == "image/svg+xml" or data[:200].lstrip().startswith((b"<svg", b"<?xml")):
+        return data, "image/svg+xml", "logo.svg"
+    from PIL import Image as PILImage
+    im = PILImage.open(io.BytesIO(data))
+    im.load()
+    im = im.convert("RGBA")
+    if recortar and im.getbbox():
+        im = im.crop(im.getchannel("A").getbbox() or im.getbbox())
+    if tipo == "icone":
+        lado = max(im.size)
+        q = PILImage.new("RGBA", (lado, lado), (0, 0, 0, 0))
+        q.paste(im, ((lado - im.width) // 2, (lado - im.height) // 2))
+        im = q.resize((512, 512))
+    else:
+        im.thumbnail((1600, 1600))
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return b.getvalue(), "image/png", f"{tipo}.png"
+
+
+async def _icone_auto(data, user):
+    try:
+        d, ct, nome = _normalizar(data, "image/png", "icone", True)
+        if ct == "image/png":
+            return (await store_file(d, "icone_auto.png", ct, "empresa", user["id"], {"public": True}))["id"]
+    except Exception:
+        return None
+
+
+@router.post("/settings/identidade/{tipo}")
+async def enviar_logo(tipo: str, file: UploadFile = File(...), recortar: bool = Form(True), user=Depends(require("config.gerenciar"))):
+    if tipo not in CAMPO:
+        raise HTTPException(400, "Tipo inválido")
+    data = await file.read()
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(400, "Arquivo muito grande (máximo 5 MB)")
+    try:
+        d, ct, nome = _normalizar(data, file.content_type, tipo, recortar)
+    except Exception:
+        raise HTTPException(400, "Envie PNG, JPG ou SVG")
+    rec = await store_file(d, nome, ct, "empresa", user["id"], {"public": True})
+    c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    s = {CAMPO[tipo]: rec["id"]}
+    if tipo == "principal" and ct == "image/png":
+        s["icone_auto_id"] = await _icone_auto(d, user)
+    h = {"tipo": tipo, "file_id": rec["id"], "anterior_id": c.get(CAMPO[tipo]), "em": iso(), "por": user["name"]}
+    await db.settings.update_one({"id": "company"}, {"$set": s, "$push": {"logo_historico": h}}, upsert=True)
+    await audit(user, "config.identidade", "settings", "company", h)
+    return {"file_id": rec["id"]}
+
+
+class RestaurarIn(BaseModel):
+    tipo: str
+    file_id: Optional[str] = None
+
+
+@router.post("/settings/identidade-restaurar")
+async def restaurar(body: RestaurarIn, user=Depends(require("config.gerenciar"))):
+    if body.tipo not in CAMPO:
+        raise HTTPException(400, "Tipo inválido")
+    c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    hist = c.get("logo_historico", [])
+    # pilha: desfaz o último envio ainda não desfeito deste tipo
+    idx = next((i for i in range(len(hist) - 1, -1, -1) if hist[i]["tipo"] == body.tipo and not hist[i].get("restaurada") and not hist[i].get("desfeita")), None)
+    if body.file_id:
+        alvo = body.file_id
+    elif idx is None:
+        raise HTTPException(400, "Não há logo anterior")
+    else:
+        alvo = hist[idx]["anterior_id"]
+        hist[idx]["desfeita"] = True
+    hist.append({"tipo": body.tipo, "file_id": alvo, "anterior_id": c.get(CAMPO[body.tipo]), "em": iso(), "por": user["name"], "restaurada": True})
+    s = {CAMPO[body.tipo]: alvo, "logo_historico": hist}
+    if body.tipo == "principal":
+        s["icone_auto_id"] = None
+        if alvo:
+            data = (await read_file(alvo))[1]
+            s["icone_auto_id"] = await _icone_auto(data, user) if not data[:200].lstrip().startswith((b"<svg", b"<?xml")) else None
+    await db.settings.update_one({"id": "company"}, {"$set": s})
+    return {"ok": True}
+
+
+@router.get("/settings/identidade")
+async def get_identidade(user=Depends(require("config.gerenciar"))):
+    c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    return {**{k: c.get(v) for k, v in CAMPO.items()}, "icone_auto_id": c.get("icone_auto_id"), "historico": list(reversed(c.get("logo_historico", [])))}
+
+
+# ---------- Aprovações de usuários ----------
+async def _pode_aprovar(user, u):
+    if user["role"] == "ADMIN":
+        return True
+    return "usuarios.aprovar" in user["permissions"] and u["id"] in await subordinate_ids(user["id"])
+
+
+@router.get("/usuarios/aprovacoes")
+async def aprovacoes(user=Depends(require("usuarios.aprovar"))):
+    us = await db.users.find({"$or": [{"pending": True}, {"cadastro_status": "devolvido"}], "recusado": {"$ne": True}},
+                             {"_id": 0, "password_hash": 0, "temp_password_hash": 0}).sort("created_at", -1).to_list(500)
+    out = [u for u in us if await _pode_aprovar(user, u)]
+    for u in out:
+        u["faltando"] = cadastro_faltando(u)
+    hist = await db.audit.find({"action": {"$in": ["usuario.autocadastro_aprovado", "usuario.devolvido", "usuario.autocadastro_recusado"]}}, {"_id": 0}).sort("created_at", -1).to_list(200) \
+        if True else []
+    return {"pendentes": out, "historico": hist}
+
+
+class DevolverIn(BaseModel):
+    motivo: str
+
+
+@router.post("/users/{uid}/devolver")
+async def devolver(uid: str, body: DevolverIn, user=Depends(require("usuarios.aprovar"))):
+    u = await db.users.find_one({"id": uid, "pending": True}, {"_id": 0})
+    if not u or not await _pode_aprovar(user, u):
+        raise HTTPException(404, "Pedido não encontrado")
+    if not body.motivo.strip():
+        raise HTTPException(400, "Informe o motivo")
+    await db.users.update_one({"id": uid}, {"$set": {"cadastro_status": "devolvido", "devolvido_motivo": body.motivo.strip(), "cadastro_completo": False}})
+    await notify("usuario.devolvido", "Cadastro devolvido para correção", body.motivo.strip(), None, extra_users=[uid], admins=False)
+    if u.get("email"):
+        await send_email(to=u["email"], subject="Cadastro devolvido para correção - Central de Vendas", html=email_template("Corrija seu cadastro", [body.motivo.strip()], "Entrar",
+                                                                                                                          f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/login"))
+    await audit(user, "usuario.devolvido", "user", uid, {"motivo": body.motivo, "nome": u["name"]})
+    return {"ok": True}
+
+
+@router.get("/me/cadastro-opcoes")
+async def opcoes(user=Depends(get_current_user)):
+    from routes_meucrm import TIPOS_IMOVEL
+    sup = await db.users.find_one({"id": user.get("superior_id")}, {"_id": 0, "name": 1, "phone": 1, "email": 1}) if user.get("superior_id") else None
+    return {"tipos_imovel": ["Todos"] + TIPOS_IMOVEL, "faltando": cadastro_faltando(user), "gerente": sup, "motivo": user.get("devolvido_motivo"), "admin_principal": user["id"] == await admin_principal_id()}

@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { Logo } from "@/src/marca";
 import { ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, F } from "@/src/theme";
@@ -12,7 +13,7 @@ export function AuthShell({ title, sub, children, testID }: { title: string; sub
       <ImageBackground source={{ uri: BG }} style={[st.hero, { paddingTop: insets.top + 20 }]} imageStyle={st.heroImg}>
         <View style={st.shade} />
         <View style={st.brandRow}>
-          <View style={st.logo}><Text style={st.logoTxt}>L</Text></View>
+          <Logo escuro size={44} testID="auth-logo" />
           <View>
             <Text style={st.brand}>Central de Vendas</Text>
             <Text style={st.brandSub}>LUH IMÓVEIS</Text>

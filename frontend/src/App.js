@@ -118,7 +118,7 @@ export default function App() {
           <Route path="/equipe" element={P(<Equipe />)} />
           <Route path="/leads" element={P(<Leads />)} />
           <Route path="/agenda" element={P(<Agenda />, "agenda.ver")} />
-          <Route path="/roleta" element={P(<Roleta />, "roleta.gerenciar")} />
+          <Route path="/roleta" element={P(<Roleta />, ["roleta.gerenciar", "roleta.plantao"])} />
           <Route path="/solicitacoes" element={P(<Solicitacoes />)} />
           <Route path="/perfil" element={P(<MeuPerfil />)} />
           <Route path="/notificacoes" element={P(<Notificacoes />)} />

@@ -1,3 +1,5 @@
+import { DistribuirBox } from "@/src/components/Distribuir";
+import { MinhaRoletaPlantao } from "@/src/components/RoletaPlantao";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -58,6 +60,7 @@ function MeusLeads({ tick }: { tick: number }) {
   const shown = items.filter((l) => (f ? l.status === f : ATIVO(l)));
   return (
     <View style={{ gap: 12 }} testID="meus-leads">
+      {!can("leads.distribuir") && <MinhaRoletaPlantao />}
       {of.length > 0 && (
         <View style={st.of} testID="ofertas-roleta">
           <Text style={st.ofT}>Leads da roleta aguardando seu aceite</Text>
@@ -87,7 +90,7 @@ function MeusLeads({ tick }: { tick: number }) {
 const EMPTY_F = { status: "", produto: "", origem: "", de: "", ate: "", corretor_id: "" };
 function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   // Leads próprios dos corretores: só GERENTE / gerente master / ADMIN transferem (SDR distribui só os da imobiliária).
   const transfereProprio = ["ADMIN", "GERENTE"].includes(user?.role);
   const travado = (l: any) => !!l.proprio && !!l.corretor_id && !transfereProprio;
@@ -97,8 +100,6 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
   const [f, setF] = useState(EMPTY_F);
   const [showF, setShowF] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
-  const [alvo, setAlvo] = useState("");
-  const [crit, setCrit] = useState<string | null>(null);
   const [novo, setNovo] = useState(false);
   const [busy, setBusy] = useState(false);
   const [motivo, setMotivo] = useState("");
@@ -108,16 +109,6 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
   };
   useEffect(() => { api.get("/leads-corretores").then(setCors).catch(() => {}); }, []);
   useEffect(() => { api.get("/leads", Object.fromEntries(Object.entries(f).filter(([, v]) => v))).then((r: any[]) => { setItems(r); setSel([]); }).catch(() => setItems([])); }, [f, tick]);
-  const atribuir = async (confirmar = false) => {
-    setBusy(true);
-    try {
-      const d = await api.post("/leads/atribuir", { lead_ids: sel, corretor_id: alvo, confirmar_excecao: confirmar, motivo });
-      toast.success(`${d.atribuidos} lead(s) atribuído(s)${d.excecoes ? ` · ${d.excecoes} com exceção de produto` : ""}`);
-      setCrit(null); setMotivo(""); refresh();
-    } catch (e: any) {
-      if (e?.status === 409 && e?.detail?.code === "produto_nao_atendido") setCrit(e.detail.message); else toast.error(errMsg(e));
-    } finally { setBusy(false); }
-  };
   const nFil = Object.values(f).filter(Boolean).length;
   const selecionaveis = (items || []).filter((l) => !travado(l));
   const all = !!selecionaveis.length && sel.length === selecionaveis.length;
@@ -135,13 +126,12 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
           <Pressable onPress={() => setSel(all ? [] : selecionaveis.map((l) => l.id))} style={st.chkRow} testID="leads-select-all"><Box on={all} /><Text style={s.p}>Todos</Text></Pressable>
           <Text style={[s.p, s.muted]} testID="leads-selecionados">{sel.length} selecionado(s)</Text>
         </View>
-        <Select value={alvo} onChange={setAlvo} placeholder="Atribuir a…" options={cors.map((c) => ({ value: c.id, label: `${c.name}${c.produto?.modo === "focado" ? " (focado)" : ""}` }))} testID="atribuir-corretor-select" />
-        <Input value={motivo} onChange={setMotivo} placeholder="Motivo da reatribuição (opcional)" testID="reatribuir-motivo" />
         {!transfereProprio && items?.some(travado) && <Text style={st.small} testID="leads-proprios-aviso">Leads próprios dos corretores (cadeado) só podem ser transferidos pelo gerente.</Text>}
-        <View style={s.row}>
-          <Btn style={s.flex} variant="outline" label="Devolver à roleta" onPress={roleta} loading={busy} disabled={!sel.length} testID="reatribuir-roleta-btn" />
-          <Btn style={s.flex} label="Atribuir" onPress={() => atribuir(false)} loading={busy} disabled={!sel.length || !alvo} testID="atribuir-btn" />
-        </View>
+        {sel.length > 0 && <DistribuirBox ids={sel} onDone={refresh} />}
+        {can("leads.distribuir") && <>
+          <Input value={motivo} onChange={setMotivo} placeholder="Motivo da devolução (opcional)" testID="reatribuir-motivo" />
+          <Btn variant="outline" label="Devolver à roleta do produto" onPress={roleta} loading={busy} disabled={!sel.length} testID="reatribuir-roleta-btn" />
+        </>}
       </View>
       {!items ? <Loading /> : !items.length ? <Empty>Nenhum lead para os filtros.</Empty> : items.map((l) => {
         const t = LEAD_STATUS[l.status] || LEAD_STATUS.novo;
@@ -155,7 +145,7 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
               <View style={[s.row, { marginTop: 4, flexWrap: "wrap" }]}>
                 <Text style={[st.pill, { backgroundColor: t.bg, borderColor: t.border, color: t.text }]}>{t.label}</Text>
                 <LeadTimer l={l} testID={`lead-row-timer-${l.id}`} />
-                <Text style={st.small}>{l.corretor_nome || (l.oferta ? `aguardando ${l.oferta.nome}` : l.roleta_fila ? "fila da roleta" : "—")}</Text>
+                <Text style={st.small}>{l.corretor_nome || (l.oferta ? `aguardando ${l.oferta.nome}` : l.roleta_fila ? `aguardando distribuição (${l.roleta?.nome || "roleta"})` : "aguardando distribuição")}</Text>
                 {l.excecao_produto && <Text style={[st.small, { color: "#C2410C" }]}>exceção ({l.excecao_produto.por_nome})</Text>}
                 {l.proprio && <Text style={st.proprio} testID={`lead-proprio-${l.id}`}>próprio</Text>}
               </View>
@@ -175,14 +165,6 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
         <View style={s.row}>
           <Btn style={s.flex} variant="outline" label="Limpar filtros" onPress={() => setF(EMPTY_F)} disabled={!nFil} testID="filtro-lead-clear" />
           <Btn style={s.flex} label={`Ver ${items?.length ?? 0} leads`} onPress={() => setShowF(false)} testID="filtro-lead-apply" />
-        </View>
-      </Sheet>
-      <Sheet visible={!!crit} onClose={() => setCrit(null)} title="Atenção" testID="critica-produto-dialog">
-        <P testID="critica-produto-msg">{crit}.</P>
-        <P muted>Deseja atribuir mesmo assim? A exceção ficará registrada com o seu nome.</P>
-        <View style={s.row}>
-          <Btn style={s.flex} variant="ghost" label="Cancelar" onPress={() => setCrit(null)} testID="critica-cancelar" />
-          <Btn style={s.flex} label="Confirmar exceção" onPress={() => atribuir(true)} loading={busy} testID="critica-confirmar" />
         </View>
       </Sheet>
       <NovoLead open={novo} produtos={produtos} onClose={(ok) => { setNovo(false); if (ok) refresh(); }} />

@@ -10,6 +10,7 @@ import { Banner, Btn, Card, Empty, H, Loading, P, Screen, s } from "@/src/ui";
 import { AgendaHoje } from "@/src/components/AgendaKit";
 import { Indicadores } from "@/app/agenda";
 import { BoasVindas } from "@/src/components/BoasVindas";
+import { MinhaRoletaPlantao } from "@/src/components/RoletaPlantao";
 import { AvisosImportantes } from "@/src/components/AvisosImportantes";
 
 const ResRow = ({ r }: { r: any }) => {
@@ -69,6 +70,7 @@ export default function Painel() {
         {can("espelho.ver") && <Btn style={s.flex} variant="outline" label="Abrir espelho" onPress={() => router.push("/espelho")} testID="dash-open-espelho" />}
       </View>
       <AvisosImportantes />
+      {can("leads.ver") && !can("leads.distribuir") && <MinhaRoletaPlantao />}
       {can("agenda.ver") && <AgendaHoje />}
       {can("agenda.equipe") && (
         <Card testID="dash-indicadores-card">

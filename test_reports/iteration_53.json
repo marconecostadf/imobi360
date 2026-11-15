@@ -1,0 +1,29 @@
+{
+  "summary": "Testing of NOVA RODADA: Distribution (roleta or direct to a corretor) plus Roleta do Plantão (one per empreendimento, direct assignment when only one corretor is on plantão). Backend: re-ran /tmp/rp_test.py, 19/19 PASS, cleaned with rp_clean.py. Web UI (Playwright, desktop): seeded 4 fictitious corretores, an escala, plantões covering now and plantao_locais for Vale do Sol and Botânico. As ADMIN: (1) /roleta 'Nova Roleta do Plantão': field labeled Empreendimento, no 'Todos' option, locais filtered by empreendimento (only TESTE RP LOCAL shown after picking Vale do Sol), reenvio input default 30, save shows toast 'Roleta criada' and opens plantao-painel with turno text, selo 'Pendente de confirmação' and 3 participants from the escala. A second plantão roleta for the same empreendimento gives toast 'Este empreendimento já tem Roleta do Plantão (...)'. (2) Painel: Retirar (with prompt motivo) -> listed under retirados; Voltar restores. plantao-incluir-select + Incluir adds TESTE RP 4 as 'Incluído manualmente'. Confirmar participantes -> plantao-confirmacao, marked RP3 'Não participando', Confirmar -> selo 'Confirmada por Administrador LUH às HH:MM' and RP3 moved to retirados. With 1 participant the painel shows plantao-modo-direta and 'Leads vão direto para'. (3) Leads > Consulta: distribuir-btn disabled until a lead is selected. Dialog has modes roleta/direto (no auto). Roleta select lists 'TESTE RP Plantao UI (Roleta do Plantão)'. Sending via roleta -> toast 'Ofertado a TESTE RP 1 (...)'. Direct mode: search + distribuicao-corretor list -> '1 lead(s) atribuído(s) direto ao corretor'. Lead history shows 'Atribuído a TESTE RP 4 por Administrador LUH — Atribuição direta'. lead-distribuir-btn is present in the lead detail. (4) Novo lead: lead-distribuicao block with auto/roleta/direto. Direto -> 'Lead cadastrado e atribuído direto a TESTE RP 3'. Roleta -> offered to the next in the rotation. Auto (Vale do Sol) -> went to the plantão roleta and the rotation moved forward correctly. (5) Regression: normal roleta creation (with 'Todos os produtos' option, add members, painel) works; edit -> 'Salvo — nova regra vale a partir da próxima volta'; 'Devolver à roleta do produto' -> offered to the GARDEN roleta's corretor da vez. (6) Corretor teste.rp1 (participating) and teste.rp3 (not participating): minha-roleta-plantao card on Dashboard and Meus leads shows 'você está participando'/'você não está participando · turno HH:MM–HH:MM'; no distribuir/reatribuir buttons; no Roleta menu; /roleta does not render roleta-page. All test data removed with rp_clean.py (verified 0 remaining). Mobile Expo is not tested (no browser).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "LeadDetail Distribuir", "issue": "lead-distribuir-btn is hidden while the lead has a pending oferta (!ld.oferta). A manager cannot redistribute a lead stuck waiting for a corretor's aceite from the detail panel; it still works from the Consulta list. Confirm this is intended.", "selector": "[data-testid='lead-distribuir-btn']", "priority": "LOW"},
+      {"component": "Leads Consulta selection", "issue": "A checkbox clicked right after changing a filter can be cleared by the list refetch (setSel([]) on load), so 'Distribuir' stays disabled. This is a race and appears only when acting very fast.", "selector": "[data-testid^='lead-check-']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/roleta plantão painel", "issues": ["After 'Voltar' (restaurar) the restored corretor goes to the end of the queue instead of returning to the original position. Probably fine, but worth confirming with the business rule."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/scripts_rp/rp_test.py", "/app/backend/tests/scripts_rp/rp_clean.py", "/app/backend/tests/scripts_rp/rp_ui_seed.py"],
+  "action_items": [
+    "Optional: decide whether lead-distribuir-btn should also be shown for leads with a pending oferta.",
+    "Optional: in Consulta, do not reset the selection on refetch when the selected ids are still in the list (minor race)."
+  ],
+  "critical_code_review_comments": [
+    "Editor (Roleta.jsx) loads locais from /leads/plantao-hoje, which only returns active locais (ativo != False). Inactive locais cannot be selected for a plantão roleta. Acceptable, but note it.",
+    "Roleta list card shows 'N corretor(es) agora' from r.membros; for plantão this right after creation showed 0 until reload (stale), then the correct count."
+  ],
+  "updated_files": ["/app/backend/tests/scripts_rp/ (copies of rp_test.py, rp_clean.py, rp_ui_seed.py)"],
+  "success_rate": {"backend": "100% (19/19)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "Ran /tmp/rp_ui_seed.py (4 teste_rp corretores, an escala, plantões, 2 locais) plus TESTE RP leads and roletas. Everything was removed with /tmp/rp_clean.py, verified with count 0. No real users or leads were touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Seed with /app/backend/tests/scripts_rp/rp_ui_seed.py (set plantao_locais ativo=true if the editor locais filter must be visible), create the plantão roleta via the UI, and clean with rp_clean.py. Admin login needs forcar (sessao-ativa-entrar). In Consulta, wait ~2s after the filter before checking boxes. Preview has no real roletas."
+}

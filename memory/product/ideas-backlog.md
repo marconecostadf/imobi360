@@ -1,3 +1,4 @@
 - (pitched, ACCEPTED and requested) Colar conversa/contato do WhatsApp e a IA preencher o lead automaticamente — pitch after current build round.
 - Painel da equipe para gerente/supervisor com atrasados por corretor (sugerido, aguardando)
 - (sugerida) Na simulação por valor, botão "Avisar lote fora do espelho": corretor informa quadra/lote e o gerente corrige a disponibilidade. Motivo: espelho às vezes desatualizado.
+- (a confirmar com usuário) Roleta do Plantão separada por empreendimento, com lead indo para o plantão do produto de interesse. Motivo: turnos variam por empreendimento.

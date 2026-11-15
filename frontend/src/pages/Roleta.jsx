@@ -8,9 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useAuth } from "@/context/Auth";
+import { PainelPlantao } from "@/components/RoletaPlantao";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const NOVA = { nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", status: "ativa", fora_horario: "fila", perde_vez: true };
+const NOVA = { tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", status: "ativa", fora_horario: "fila", perde_vez: true };
 
 const Avatar = ({ u }) => (u.photo_id ? <img src={fileUrl(u.photo_id)} alt="" className="h-8 w-8 rounded-full object-cover" />
   : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">{(u.name || u.nome || "?").split(" ").map((x) => x[0]).slice(0, 2).join("")}</span>);
@@ -32,8 +34,11 @@ function Editor({ inicial, onSaved }) {
   const [r, setR] = useState(inicial);
   const [cors, setCors] = useState([]);
   const [outro, setOutro] = useState(![1, 2].includes(inicial.qtd_padrao));
+  const [locais, setLocais] = useState([]);
+  const plantao = r.tipo === "plantao";
   useEffect(() => { setR(inicial); setOutro(![1, 2].includes(inicial.qtd_padrao)); }, [inicial]);
-  useEffect(() => { r.produto_id && api.get("/roletas-corretores", { params: { produto_id: r.produto_id } }).then((x) => setCors(x.data)); }, [r.produto_id]);
+  useEffect(() => { plantao && api.get("/leads/plantao-hoje").then((x) => setLocais(x.data.locais || [])).catch(() => {}); }, [plantao]);
+  useEffect(() => { !plantao && r.produto_id && api.get("/roletas-corretores", { params: { produto_id: r.produto_id } }).then((x) => setCors(x.data)); }, [r.produto_id, plantao]);
   const s = (k) => (v) => setR((x) => ({ ...x, [k]: v }));
   const ids = r.membros.map((m) => m.user_id);
   const livres = cors.filter((c) => !ids.includes(c.id));
@@ -53,7 +58,7 @@ function Editor({ inicial, onSaved }) {
   const setM = (uid, patch) => setR((x) => ({ ...x, membros: x.membros.map((m) => (m.user_id === uid ? { ...m, ...patch } : m)) }));
   const onDrop = (antes) => (e) => { e.preventDefault(); e.stopPropagation(); const [, uid] = e.dataTransfer.getData("text/plain").split(":"); add(uid, antes); };
   const save = async () => {
-    const body = { ...r, membros: r.membros.map((m) => ({ user_id: m.user_id, qtd: m.qtd ? Number(m.qtd) : null, ausente: !!m.ausente })), qtd_padrao: Number(r.qtd_padrao), prazo_aceite_min: Number(r.prazo_aceite_min), confirmar_excecao: true };
+    const body = { ...r, tipo: r.tipo || "normal", locais: r.locais || [], confirmacao_reenvio_min: Number(r.confirmacao_reenvio_min || 30), membros: (plantao ? [] : r.membros).map((m) => ({ user_id: m.user_id, qtd: m.qtd ? Number(m.qtd) : null, ausente: !!m.ausente })), qtd_padrao: Number(r.qtd_padrao), prazo_aceite_min: Number(r.prazo_aceite_min), confirmar_excecao: true };
     try {
       if (r.id) { const { data } = await api.put(`/roletas/${r.id}`, body); toast.success(data.pendente ? "Salvo — nova regra vale a partir da próxima volta" : "Roleta salva"); onSaved(r.id); }
       else { const { data } = await api.post("/roletas", body); toast.success("Roleta criada"); onSaved(data.id); }
@@ -63,10 +68,17 @@ function Editor({ inicial, onSaved }) {
     <div className="space-y-5" data-testid="roleta-editor">
       <Card className="grid gap-3 p-4 md:grid-cols-3">
         <TextField label="Nome da roleta" value={r.nome} onChange={s("nome")} testid="roleta-nome-input" />
-        <NativeSelect label="Produto" value={r.produto_id} onChange={(v) => setR((x) => ({ ...x, produto_id: v }))} options={[{ value: "todos", label: "Todos os produtos" }, ...produtos.map((p) => ({ value: p.id, label: p.nome }))]} testid="roleta-produto-select" />
+        <NativeSelect label={plantao ? "Empreendimento (uma Roleta do Plantão por empreendimento)" : "Produto"} value={r.produto_id} onChange={(v) => setR((x) => ({ ...x, produto_id: v }))} options={[...(plantao ? [] : [{ value: "todos", label: "Todos os produtos" }]), ...produtos.filter((p) => !plantao || p.id !== "imoveis").map((p) => ({ value: p.id, label: p.nome }))]} testid="roleta-produto-select" />
         <Field label="Status"><div className="flex h-9 items-center gap-2"><Switch checked={r.status === "ativa"} onCheckedChange={(v) => s("status")(v ? "ativa" : "pausada")} data-testid="roleta-status-switch" /><span className="text-sm">{r.status === "ativa" ? "Ativa" : "Pausada"}</span></div></Field>
       </Card>
-      {!r.produto_id ? <Empty>Escolha o produto para liberar a montagem da roleta.</Empty> : (
+      {plantao ? (
+        <Card className="space-y-3 p-4" data-testid="roleta-plantao-config">
+          <p className="text-sm">Roleta do Plantão: os corretores entram e saem sozinhos conforme a <b>escala de plantão publicada</b> (dia e horário). Não é preciso anexar corretores. Com só um corretor no plantão não há roleta: o lead vai direto para ele.</p>
+          <Field label="Locais de plantão considerados (nenhum marcado = todos)"><div className="flex flex-wrap gap-3">{locais.filter((l) => !r.produto_id || l.empreendimento_id === r.produto_id).map((l) => (
+            <label key={l.id} className="flex items-center gap-1 text-sm"><Checkbox checked={(r.locais || []).includes(l.id)} onCheckedChange={(c) => s("locais")(c ? [...(r.locais || []), l.id] : (r.locais || []).filter((x) => x !== l.id))} data-testid={`roleta-local-${l.id}`} />{l.nome}</label>))}</div></Field>
+          <TextField className="w-72" label="Reenviar o pedido de confirmação após (min)" type="number" value={r.confirmacao_reenvio_min} onChange={s("confirmacao_reenvio_min")} testid="roleta-reenvio-input" />
+        </Card>
+      ) : !r.produto_id ? <Empty>Escolha o produto para liberar a montagem da roleta.</Empty> : (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card className="p-4" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const [t, uid] = e.dataTransfer.getData("text/plain").split(":"); t === "rm" && rem(uid); }} data-testid="roleta-disponiveis">
             <h3 className="mb-3 font-display font-semibold">Corretores disponíveis</h3>
@@ -108,11 +120,11 @@ function Editor({ inicial, onSaved }) {
         </Field>
         <TextField label="Prazo para aceitar (min)" type="number" value={r.prazo_aceite_min} onChange={s("prazo_aceite_min")} testid="roleta-prazo-input" />
         <Field label="Recusa/expiração"><div className="flex h-9 items-center gap-2"><Switch checked={r.perde_vez} onCheckedChange={s("perde_vez")} data-testid="roleta-perde-vez" /><span className="text-xs">Corretor perde o restante da vez</span></div></Field>
-        <Field label="Dias de funcionamento">
+        {!plantao && <><Field label="Dias de funcionamento">
           <div className="flex flex-wrap gap-2">{DIAS.map((d, i) => <label key={d} className="flex items-center gap-1 text-xs"><Checkbox checked={r.dias.includes(i)} onCheckedChange={() => s("dias")(r.dias.includes(i) ? r.dias.filter((x) => x !== i) : [...r.dias, i])} data-testid={`roleta-dia-${i}`} />{d}</label>)}</div>
         </Field>
         <Field label="Horário"><div className="flex items-center gap-2"><Input type="time" value={r.hora_ini} onChange={(e) => s("hora_ini")(e.target.value)} data-testid="roleta-hora-ini" />às<Input type="time" value={r.hora_fim} onChange={(e) => s("hora_fim")(e.target.value)} data-testid="roleta-hora-fim" /></div></Field>
-        <NativeSelect label="Fora do horário" value={r.fora_horario} onChange={s("fora_horario")} options={[{ value: "fila", label: "Fica na fila até o próximo período" }, { value: "sdr", label: "Vai para o SDR distribuir" }]} testid="roleta-fora-horario" />
+        <NativeSelect label="Fora do horário" value={r.fora_horario} onChange={s("fora_horario")} options={[{ value: "fila", label: "Fica na fila até o próximo período" }, { value: "sdr", label: "Vai para o SDR distribuir" }]} testid="roleta-fora-horario" /></>}
       </Card>
       <Button className="rounded-full" onClick={save} disabled={!r.nome || !r.produto_id} data-testid="roleta-salvar-btn">Salvar roleta</Button>
     </div>
@@ -154,28 +166,31 @@ function Painel({ id, tick, onChange }) {
 }
 
 export default function Roleta() {
+  const { can } = useAuth();
+  const gerencia = can("roleta.gerenciar");
   const [lista, setLista] = useState([]);
   const [sel, setSel] = useState(null);
   const [tick, setTick] = useState(0);
-  const load = () => api.get("/roletas").then((r) => setLista(r.data));
-  useEffect(() => { load(); }, []);
-  const abrir = (id) => api.get(`/roletas/${id}`).then((r) => setSel(r.data));
+  const load = () => api.get("/roletas").then((r) => { setLista(gerencia ? r.data : r.data.filter((x) => x.tipo === "plantao")); return r.data; });
+  const abrir = (id) => (gerencia ? api.get(`/roletas/${id}`).then((r) => setSel(r.data)) : setSel(lista.find((x) => x.id === id) || { id, tipo: "plantao" }));
+  useEffect(() => { load().then((d) => { const q = new URLSearchParams(window.location.search).get("plantao"); const r = q && d.find((x) => x.id === q); if (r) gerencia ? abrir(r.id) : setSel(r); }); }, []); // eslint-disable-line
   return (
     <div data-testid="roleta-page">
       <PageHead title="Roleta de leads" sub="Monte o rodízio de corretores por produto. Leads novos do produto vão para o corretor da vez.">
-        <Button className="rounded-full" onClick={() => setSel({ ...NOVA })} data-testid="roleta-nova-btn"><Plus className="mr-1 h-4 w-4" />Nova roleta</Button>
+        {gerencia && <><Button className="rounded-full" onClick={() => setSel({ ...NOVA })} data-testid="roleta-nova-btn"><Plus className="mr-1 h-4 w-4" />Nova roleta</Button>
+        <Button variant="outline" className="rounded-full" onClick={() => setSel({ ...NOVA, tipo: "plantao", nome: "Roleta do Plantão", produto_id: "", dias: [0, 1, 2, 3, 4, 5, 6], hora_ini: "00:00", hora_fim: "23:59" })} data-testid="roleta-nova-plantao-btn"><Plus className="mr-1 h-4 w-4" />Nova Roleta do Plantão</Button></>}
       </PageHead>
       <div className="mb-6 flex flex-wrap gap-2">
         {lista.map((r) => (
           <button key={r.id} onClick={() => abrir(r.id)} data-testid={`roleta-item-${r.id}`} className={`rounded-xl border-2 px-4 py-2 text-left ${sel?.id === r.id ? "border-primary bg-primary/5" : "bg-card"}`}>
-            <p className="font-semibold">{r.nome}</p><p className="text-[11px] text-muted-foreground">{r.produto_nome} · {r.membros.length} corretor(es) · {r.status}</p>
+            <p className="font-semibold">{r.nome}</p><p className="text-[11px] text-muted-foreground">{r.tipo === "plantao" ? "Roleta do Plantão · pela escala" : r.produto_nome} · {r.membros.length} corretor(es) agora · {r.status}</p>
           </button>
         ))}
         {!lista.length && !sel && <Empty>Nenhuma roleta ainda. Crie uma por loteamento.</Empty>}
       </div>
       {sel && <div className="space-y-6">
-        {sel.id && <Painel id={sel.id} tick={tick} onChange={() => abrir(sel.id)} />}
-        <Editor inicial={sel} onSaved={(id) => { load(); abrir(id); setTick((t) => t + 1); }} />
+        {sel.id && (sel.tipo === "plantao" ? <PainelPlantao key={`${sel.id}-${tick}`} id={sel.id} /> : <Painel id={sel.id} tick={tick} onChange={() => abrir(sel.id)} />)}
+        {gerencia && <Editor inicial={sel} onSaved={(id) => { load(); abrir(id); setTick((t) => t + 1); }} />}
       </div>}
     </div>
   );

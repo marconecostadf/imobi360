@@ -1,3 +1,4 @@
+import { DistribuirBtn } from "@/components/Distribuir";
 import { LinkCadastroBtn } from "@/components/LinkCadastro";
 import { EditarLeadBtn, PedidoTelGerente } from "@/components/LeadEdit";
 import { useEffect, useState } from "react";
@@ -82,21 +83,6 @@ function NovoAgendamento({ lead, onDone }) {
   );
 }
 
-function EnviarRoleta({ lead, onDone }) {
-  const [rs, setRs] = useState([]);
-  const [rid, setRid] = useState("");
-  useEffect(() => { api.get("/roletas").then((r) => setRs(r.data.filter((x) => x.status === "ativa"))).catch(() => {}); }, []);
-  if (!rs.length) return null;
-  const go = async () => {
-    try { const { data } = await api.post(`/leads/${lead.id}/roleta`, { roleta_id: rid }); toast.success(data.ofertado_a ? `Ofertado a ${data.ofertado_a}` : "Lead na fila da roleta"); onDone(); } catch (e) { toast.error(errMsg(e)); }
-  };
-  return (
-    <div className="flex items-end gap-1">
-      <NativeSelect className="w-44" label="" value={rid} onChange={setRid} placeholder="Enviar para roleta…" options={rs.map((r) => ({ value: r.id, label: r.nome }))} testid="lead-roleta-select" />
-      <Button size="sm" onClick={go} disabled={!rid} data-testid="lead-roleta-enviar">Enviar</Button>
-    </div>
-  );
-}
 
 export default function LeadDetail({ id, onClose, onChange }) {
   const nav = useNavigate();
@@ -146,7 +132,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
             {["GERENTE", "ADMIN"].includes(user.role) && <PedidoTelGerente ld={ld} onDone={reload} />}
             <div className="mt-2 flex flex-wrap gap-2">
               {ld.corretor_id && <SolicitarOrcamentoBtn leadId={ld.id} />}
-              {!ld.corretor_id && !ld.oferta && can("roleta.gerenciar") && <EnviarRoleta lead={ld} onDone={reload} />}
+              {!ld.oferta && <DistribuirBtn ids={[ld.id]} onDone={reload} size="sm" testid="lead-distribuir-btn" />}
             </div>
             {ld.oferta && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="lead-oferta-info">Aguardando aceite de {ld.oferta.nome} até {fmtDateTime(ld.oferta.expira_em)} (roleta)</p>}
             {ld.passagens?.length > 0 && (

@@ -15,23 +15,10 @@ import { Btn, Card, H, Input, KV, Loading, P, Screen, Select, Sheet, s } from "@
 import { AutoLinkBtn } from "@/src/components/AutoLinkBtn";
 import { EditarLeadBtn, PedidoTelGerente } from "@/src/components/LeadEdit";
 import { toast } from "@/src/toast";
+import { DistribuirBox } from "@/src/components/Distribuir";
 
 const TIPO_OPTS = Object.entries(AG_TIPOS).map(([value, label]) => ({ value, label }));
 
-function EnviarRoleta({ lead, onDone }: { lead: any; onDone: () => void }) {
-  const [rs, setRs] = useState<any[]>([]);
-  const [rid, setRid] = useState("");
-  useEffect(() => { api.get("/roletas").then((r: any[]) => setRs(r.filter((x) => x.status === "ativa"))).catch(() => {}); }, []);
-  const go = async () => {
-    try { const d = await api.post(`/leads/${lead.id}/roleta`, { roleta_id: rid }); toast.success(d.ofertado_a ? `Ofertado a ${d.ofertado_a}` : "Lead na fila da roleta"); onDone(); } catch (e) { toast.error(errMsg(e)); }
-  };
-  return (
-    <View style={s.row}>
-      <Select style={s.flex} value={rid} onChange={setRid} placeholder="Enviar para roleta…" options={rs.map((r) => ({ value: r.id, label: r.nome }))} testID="lead-roleta-select" />
-      <Btn small label="Enviar" onPress={go} disabled={!rid} testID="lead-roleta-enviar" />
-    </View>
-  );
-}
 
 function NovoAgendamento({ lead, onDone }: { lead: any; onDone: () => void }) {
   const [f, setF] = useState({ d: "", t: "09:00", tipo: "visita", descricao: "" });
@@ -105,7 +92,7 @@ export default function LeadDetail() {
       {["GERENTE", "ADMIN"].includes(user?.role) && <PedidoTelGerente ld={ld} onDone={load} />}
       {!!ld.cliente_id && <Btn variant="ghost" label="Ver cliente" onPress={() => router.push(`/pessoa/${ld.cliente_id}?tipo=cliente`)} testID="lead-ver-cliente" />}
       {!!ld.corretor_id && <SolicitarOrcamentoBtn leadId={ld.id} />}
-      {!ld.corretor_id && !ld.oferta && can("roleta.gerenciar") && <EnviarRoleta lead={ld} onDone={load} />}
+      {!ld.oferta && can("leads.distribuir") && <Card><DistribuirBox ids={[ld.id]} onDone={load} testID="lead-distribuir" /></Card>}
       {!!ld.oferta && <P testID="lead-oferta-info" style={{ color: "#92400E" }}>Aguardando aceite de {ld.oferta.nome} até {fmtDateTime(ld.oferta.expira_em)}</P>}
       {!!ld.passagens?.length && <>
         <H>Passagens pela roleta</H>

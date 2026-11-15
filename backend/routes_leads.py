@@ -183,6 +183,8 @@ class LeadIn(BaseModel):
     origem_ia: bool = False
     tipo_imovel: str = ""
     plantao: Optional[dict] = None
+    roleta_id: Optional[str] = None
+    corretor_id: Optional[str] = None
 
 
 ORIGEM_PROPRIA = "Captação própria do corretor"
@@ -327,9 +329,18 @@ async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", 
             await iniciar_timer(d["id"])
         visita = await _visita_plantao(d, (body.plantao or {}).get("visita") or {}, user) if plantao else None
         return {"id": d["id"], "roleta": None, "ofertado_a": None, "corretor_id": user["id"], "timer": timer, "origem": origem, "visita": visita}
-    from routes_sdr import roleta_do_produto, enviar_para_roleta
-    r = await roleta_do_produto(d["produto"]["id"])
+    from routes_sdr import roleta_do_produto, enviar_para_roleta, _get_roleta
+    if (body.corretor_id or body.roleta_id) and "leads.distribuir" not in user["permissions"]:
+        raise HTTPException(403, "Sem permissão para distribuir leads")
+    if body.corretor_id:
+        await atribuir(AtribuirIn(lead_ids=[d["id"]], corretor_id=body.corretor_id, confirmar_excecao=True), user)
+        c = await db.users.find_one({"id": body.corretor_id}, {"_id": 0, "name": 1})
+        return {"id": d["id"], "roleta": None, "ofertado_a": None, "corretor_id": body.corretor_id, "atribuido_a": (c or {}).get("name")}
+    r = await _get_roleta(body.roleta_id, user) if body.roleta_id else await roleta_do_produto(d["produto"]["id"])
     m = await enviar_para_roleta(d, r, user) if r else None
+    if not r:
+        from roleta_plantao import avisar_aguardando
+        await avisar_aguardando(d)
     return {"id": d["id"], "roleta": r["nome"] if r else None, "ofertado_a": m["nome"] if m else None, "corretor_id": None}
 
 
@@ -387,7 +398,7 @@ async def update_lead(lid: str, body: LeadIn, user=Depends(require("leads.gerenc
 
 
 @router.get("/leads-corretores")
-async def corretores(user=Depends(require("leads.gerenciar"))):
+async def corretores(user=Depends(require_any("leads.gerenciar", "leads.distribuir", "roleta.plantao"))):
     from routes_sdr import equipe_ids
     ids = await equipe_ids(user)
     f = {"active": True, "pending": {"$ne": True}, "role": {"$in": ["CORRETOR", "SUPERVISOR", "GERENTE"]}}
@@ -404,7 +415,7 @@ class AtribuirIn(BaseModel):
 
 
 @router.post("/leads/atribuir")
-async def atribuir(body: AtribuirIn, user=Depends(require("leads.gerenciar"))):
+async def atribuir(body: AtribuirIn, user=Depends(require("leads.distribuir"))):
     c = await db.users.find_one({"id": body.corretor_id, "active": True, "pending": {"$ne": True}}, {"_id": 0})
     if not c:
         raise HTTPException(400, "Corretor inválido ou inativo")
@@ -431,7 +442,7 @@ async def atribuir(body: AtribuirIn, user=Depends(require("leads.gerenciar"))):
         from routes_crm import transferir_saida, iniciar_timer
         if ld.get("corretor_id") and ld["corretor_id"] != c["id"]:
             await transferir_saida(ld, user, c["name"], body.motivo)
-        desc = (f"Reatribuído de {ld['corretor_nome']} para {c['name']}" if ld.get("corretor_id") else f"Atribuído a {c['name']}")
+        desc = (f"Reatribuído de {ld['corretor_nome']} para {c['name']}" if ld.get("corretor_id") else f"Atribuído a {c['name']}") + f" por {user['name']} — Atribuição direta"
         if ld["id"] in cids:
             desc += f" (exceção confirmada por {user['name']}: fora do produto/perfil do corretor)"
         st = ld["status"] if ld["status"] in ("convertido", "perdido") else "atribuido"

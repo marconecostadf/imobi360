@@ -27,3 +27,5 @@
 - Corretores montam orçamentos principalmente pelo CELULAR (no plantão). Priorizar a experiência mobile do orçamento nos próximos ajustes.
 - Orçamento por valor: usado principalmente quando um lote está disponível de verdade, mas NÃO aparece no espelho/disponibilidade do sistema (espelho desatualizado em relação à loteadora).
 - Base "Encerrados – pode contatar": cuidada por um SDR dedicado (resposta do usuário). Hoje não há usuário SDR real cadastrado (só admin, 11 corretores, Luciana).
+- Turnos do plantão variam por empreendimento (resposta "d").
+- SDR: ainda será contratado. Até lá, leads "Aguardando distribuição" e confirmações da Roleta do Plantão ficam com gerente/administrador.

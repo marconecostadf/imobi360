@@ -12,6 +12,7 @@ from routes_leads import require_any, hist, produtos, CadastroIn, _cadastro, to_
 
 router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
+from roleta_plantao import eh_plantao, sync as sync_plantao, plantao_tick, avisar_sem_plantao, atribuir_unico  # noqa: E402
 
 MSG_PADRAO = {
     "acesso_whatsapp": "Olá, {NOME}! Seu acesso à Central de Vendas da LUH Imóveis foi criado.\nAcesse: {LINK_DO_SISTEMA}\nLogin: {EMAIL}\nSenha provisória: {SENHA_PROVISORIA}\nNo primeiro acesso você deverá trocar a senha. Dica: instale o app na tela inicial do celular para receber as notificações.",
@@ -145,6 +146,9 @@ class RoletaIn(BaseModel):
     fora_horario: str = "fila"
     perde_vez: bool = True
     confirmar_excecao: bool = False
+    tipo: str = "normal"
+    locais: list[str] = []
+    confirmacao_reenvio_min: int = 30
 
 
 def _atende(u, pid):
@@ -187,7 +191,7 @@ async def _get_roleta(rid, user=None):
 
 
 @router.get("/roletas")
-async def list_roletas(user=Depends(require("roleta.gerenciar"))):
+async def list_roletas(user=Depends(require_any("roleta.gerenciar", "leads.distribuir", "roleta.plantao"))):
     return await db.roletas.find(await roleta_scope(user), {"_id": 0, "historico": 0}).sort("nome", 1).to_list(500)
 
 
@@ -204,6 +208,15 @@ async def _montar(body: RoletaIn, user, atual=None):
         raise HTTPException(400, "Escolha o produto da roleta")
     if body.status not in ("ativa", "pausada") or body.fora_horario not in ("fila", "sdr"):
         raise HTTPException(400, "Parâmetros inválidos")
+    if body.tipo not in ("normal", "plantao") or not 5 <= body.confirmacao_reenvio_min <= 240:
+        raise HTTPException(400, "Tipo de roleta ou tempo de reenvio inválido (5 a 240 min)")
+    if body.tipo == "plantao":
+        body.membros = []
+        if body.produto_id in ("todos", "imoveis"):
+            raise HTTPException(400, "A Roleta do Plantão é por empreendimento: escolha o empreendimento")
+        outra = await db.roletas.find_one({"tipo": "plantao", "produto_id": body.produto_id, "id": {"$ne": (atual or {}).get("id")}}, {"_id": 0, "nome": 1})
+        if outra:
+            raise HTTPException(400, f"Este empreendimento já tem Roleta do Plantão ({outra['nome']})")
     if body.qtd_padrao < 1 or any(m.qtd is not None and m.qtd < 1 for m in body.membros):
         raise HTTPException(400, "Quantidade por vez deve ser ao menos 1")
     ids = [m.user_id for m in body.membros]
@@ -239,7 +252,11 @@ async def criar_roleta(body: RoletaIn, user=Depends(require("roleta.gerenciar"))
 @router.put("/roletas/{rid}")
 async def editar_roleta(rid: str, body: RoletaIn, user=Depends(require("roleta.gerenciar"))):
     r = await _get_roleta(rid, user)
+    if (r.get("tipo") or "normal") != body.tipo:
+        raise HTTPException(400, "Não é possível mudar o tipo de uma roleta existente")
     d = await _montar(body, user, r)
+    if body.tipo == "plantao":
+        d["membros"] = r.get("membros", [])
     regra_nova = {"qtd_padrao": d["qtd_padrao"], "qtds": {m["user_id"]: m["qtd"] for m in d["membros"]}}
     regra_atual = {"qtd_padrao": r["qtd_padrao"], "qtds": {m["user_id"]: m["qtd"] for m in r["membros"] if m["user_id"] in regra_nova["qtds"]}}
     eventos = []
@@ -253,7 +270,7 @@ async def editar_roleta(rid: str, body: RoletaIn, user=Depends(require("roleta.g
             eventos.append(f"Regra de distribuição alterada (padrão x{regra_nova['qtd_padrao']}; vale a partir da próxima volta)")
         else:
             eventos.append(f"Regra de distribuição alterada (padrão x{regra_nova['qtd_padrao']})")
-    if [m["user_id"] for m in d["membros"]] != [m["user_id"] for m in r["membros"]]:
+    if body.tipo != "plantao" and [m["user_id"] for m in d["membros"]] != [m["user_id"] for m in r["membros"]]:
         eventos.append("Corretores/ordem da roleta alterados: " + ", ".join(m["nome"] for m in d["membros"]))
         d["pos"] = min(r.get("pos", 0), max(len(d["membros"]) - 1, 0))
     if d["status"] != r["status"]:
@@ -326,7 +343,19 @@ async def _avisar_gestores(r, titulo, msg, corretor_id=None):
     await notify("roleta.alerta", titulo, msg, None, extra_users=[x for x in alvo if x], link="/roleta", admins=False)
 
 
+async def aberta(r):
+    """Roleta em funcionamento agora (Plantão: há corretores escalados no horário)."""
+    if eh_plantao(r):
+        await sync_plantao(r)
+        return r["status"] == "ativa" and bool((r.get("turno") or {}).get("key"))
+    return r["status"] == "ativa" and dentro_horario(r)
+
+
 async def ofertar(lead, r):
+    if eh_plantao(r):
+        await sync_plantao(r)
+        if len(r["membros"]) == 1:
+            return await atribuir_unico(lead, r, r["membros"][0])
     m = await _avancar(r, lead)
     await _salvar_ponteiros(r)
     if not m:
@@ -346,8 +375,13 @@ async def ofertar(lead, r):
 async def enviar_para_roleta(lead, r, user=None):
     await db.leads.update_one({"id": lead["id"]}, {"$set": {"roleta": {"id": r["id"], "nome": r["nome"], "sdr_id": r.get("created_by")}},
                                                    "$push": {"historico": hist(user, f"Enviado para a roleta {r['nome']}")}})
-    if r["status"] == "ativa" and dentro_horario(r):
+    if await aberta(r):
         return await ofertar(lead, r)
+    if eh_plantao(r):
+        await db.leads.update_one({"id": lead["id"]}, {"$set": {"roleta_fila": True}})
+        if r["status"] == "ativa":
+            await avisar_sem_plantao(r, lead)
+        return None
     if r.get("fora_horario") == "sdr" and r["status"] == "ativa":
         await notify("roleta.fora_horario", "Lead fora do horário da roleta", f"{lead['nome']} chegou fora do horário da roleta {r['nome']}. Distribua manualmente.",
                      None, extra_users=[r.get("created_by")], link="/leads", admins=False)
@@ -357,7 +391,10 @@ async def enviar_para_roleta(lead, r, user=None):
 
 
 async def roleta_do_produto(pid):
-    return await db.roletas.find_one({"status": "ativa", "produto_id": pid}, {"_id": 0}) or await db.roletas.find_one({"status": "ativa", "produto_id": "todos"}, {"_id": 0})
+    """Empreendimento com Roleta do Plantão: sempre ela (sem plantão no horário → Aguardando distribuição). Senão: roleta do produto > roleta de todos."""
+    p = await db.roletas.find_one({"status": "ativa", "tipo": "plantao", "produto_id": pid}, {"_id": 0})
+    n = await db.roletas.find_one({"status": "ativa", "tipo": {"$ne": "plantao"}, "produto_id": pid}, {"_id": 0}) or await db.roletas.find_one({"status": "ativa", "tipo": {"$ne": "plantao"}, "produto_id": "todos"}, {"_id": 0})
+    return p or n
 
 
 class ParaRoletaIn(BaseModel):
@@ -365,7 +402,7 @@ class ParaRoletaIn(BaseModel):
 
 
 @router.post("/leads/{lid}/roleta")
-async def lead_para_roleta(lid: str, body: ParaRoletaIn, user=Depends(require("roleta.gerenciar"))):
+async def lead_para_roleta(lid: str, body: ParaRoletaIn, user=Depends(require("leads.distribuir"))):
     ld = await db.leads.find_one({"id": lid}, {"_id": 0})
     if not ld:
         raise HTTPException(404, "Lead não encontrado")
@@ -413,7 +450,7 @@ async def _passar_adiante(ld, r, resultado):
         await _avisar_gestores(r, "Lead não aceito" if resultado == "recusado" else "Lead expirado sem aceite",
                                f"{ld['nome']} {'recusado' if resultado == 'recusado' else 'não foi aceito no prazo'} por {ld['oferta']['nome']} (roleta {r['nome']}).", ld["oferta"]["corretor_id"])
         ld2 = await db.leads.find_one({"id": ld["id"]}, {"_id": 0})
-        if r["status"] == "ativa" and dentro_horario(r):
+        if await aberta(r):
             await ofertar(ld2, r)
         else:
             await _salvar_ponteiros(r)
@@ -447,8 +484,9 @@ async def marcar_ausente(rid: str, uid: str, body: AusenteIn, user=Depends(requi
 
 
 @router.get("/roletas/{rid}/painel")
-async def painel_roleta(rid: str, de: Optional[str] = None, ate: Optional[str] = None, user=Depends(require("roleta.gerenciar"))):
+async def painel_roleta(rid: str, de: Optional[str] = None, ate: Optional[str] = None, user=Depends(require_any("roleta.gerenciar", "roleta.plantao"))):
     r = await _get_roleta(rid, user)
+    aberta_agora = await aberta(r)
     hoje = datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(ZoneInfo("UTC")).isoformat()
     de = to_utc(de + "T00:00:00-03:00") if de else None
     ate = to_utc(ate + "T23:59:59-03:00") if ate else None
@@ -472,14 +510,14 @@ async def painel_roleta(rid: str, de: Optional[str] = None, ate: Optional[str] =
         x["tempo_medio_aceite_min"] = round(sum(t) / len(t), 1) if t else None
     vez = r["membros"][r["pos"]] if r["membros"] and r["pos"] < len(r["membros"]) else None
     fila = await db.leads.count_documents({"roleta.id": rid, "roleta_fila": True, "corretor_id": None})
-    return {"pos": r["pos"], "da_vez": vez and vez["user_id"], "na_vez": r.get("na_vez", 0), "em_funcionamento": r["status"] == "ativa" and dentro_horario(r),
+    return {"pos": r["pos"], "da_vez": vez and vez["user_id"], "na_vez": r.get("na_vez", 0), "em_funcionamento": aberta_agora, "tipo": r.get("tipo") or "normal",
             "fila": fila, "linhas": list(rows.values()), "historico": r.get("historico", [])[-50:], "pendente": r.get("pendente")}
 
 
 async def processar_fila(rid=None):
     q = {"status": "ativa", **({"id": rid} if rid else {})}
     async for r in db.roletas.find(q, {"_id": 0}):
-        if not dentro_horario(r):
+        if not await aberta(r):
             continue
         async for ld in db.leads.find({"roleta.id": r["id"], "roleta_fila": True, "corretor_id": None, "oferta": None}, {"_id": 0}).sort("created_at", 1):
             r = await db.roletas.find_one({"id": r["id"]}, {"_id": 0})
@@ -488,6 +526,7 @@ async def processar_fila(rid=None):
 
 
 async def roleta_tick():
+    await plantao_tick()
     async for ld in db.leads.find({"oferta.expira_em": {"$lt": iso()}}, {"_id": 0}):
         _, r = await _resolver_oferta(ld, "expirado")
         await db.leads.update_one({"id": ld["id"]}, {"$push": {"historico": {"data": iso(), "usuario": "Roleta", "descricao": f"Não atendido por {ld['oferta']['nome']} (prazo expirado)"}}})

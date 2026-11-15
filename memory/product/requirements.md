@@ -2354,3 +2354,56 @@ Pedido do usuário (verbatim): "sempre na mesma pasta; baixar o unico arquivo qu
 Entendimento: a pasta terá SEMPRE UM ÚNICO arquivo APK (o usuário troca o arquivo a cada versão). "Atualizar agora"/"Instalar app" deve baixar direto esse único arquivo da pasta, sem o usuário precisar colar o link do arquivo a cada versão. O endereço da pasta deve continuar editável em Versões do App (pelo administrador).
 Link da pasta informado pelo usuário: https://drive.google.com/drive/folders/1ZZSgz0uU4NrYQKv3s3WOpmv3iVraxUTC?usp=drive_link (pré-preencher; na produção o usuário pode precisar salvar de novo após republicar).
 Se o download direto do arquivo da pasta exigir alguma chave/credencial externa, avise antes de implementar.
+
+---
+# NOVA RODADA — Distribuição: roleta ou corretor direto + Roleta do Plantão (dinâmica pela escala)
+Regra permanente: web + app mobile. Sistema publicado; trabalhar no preview, usuário republica. Tolerar dados antigos da produção.
+Pedido do usuário (verbatim):
+
+Faça os seguintes ajustes no sistema Central de Vendas:
+1. TELA DE LEADS – BOTÃO DE DISTRIBUIÇÃO: ROLETA OU CORRETOR DIRETO
+- No botão onde hoje se define a roleta do lead, oferecer duas opções:
+  a) ROLETA: escolher a roleta (as roletas já cadastradas e a nova "Roleta do Plantão", item 2);
+  b) ATRIBUIR DIRETO A UM CORRETOR: lista de corretores ativos com busca por nome; o lead vai direto para o corretor escolhido, sem passar pela roleta.
+- Na atribuição direta:
+  - o corretor recebe a notificação de novo lead (push + painel), como já acontece na roleta;
+  - a atribuição direta NÃO conta como vez da roleta (não altera a ordem nem o rodízio);
+  - registrar no histórico do lead quem atribuiu, para quem, data e hora, com a observação "Atribuição direta".
+- Também na distribuição em lote (vários leads selecionados), permitir escolher entre roleta e corretor direto.
+- Quem vê e usa o botão de distribuição (roleta e atribuição direta): SDR, Supervisor, Gerente, Diretor e Administrador.
+CORRETOR:
+- O botão de distribuição (roleta / atribuir a corretor) NÃO aparece para o perfil Corretor, nem no cadastro, nem na lista, nem na distribuição em lote.
+- O lead cadastrado pelo corretor fica automaticamente atribuído a ele mesmo, sem passar por roleta e sem opção de escolher outro corretor.
+2. ROLETA DO PLANTÃO (DINÂMICA, PELA ESCALA)
+- Criar um novo tipo de roleta, "Roleta do Plantão". Nela não se anexam corretores manualmente: os participantes vêm automaticamente da ESCALA DE PLANTÃO, ou seja, todos os corretores escalados naquele dia e naquele horário.
+- A roleta é dinâmica e se atualiza sozinha:
+  - quando muda o turno/horário da escala, entram os corretores do novo horário e saem os do horário anterior;
+  - quando a escala é alterada (troca de plantão aprovada, inclusão ou retirada de corretor), a roleta se ajusta na hora;
+  - fora de qualquer horário de plantão, a roleta fica sem participantes, e os leads ficam "Aguardando distribuição", com aviso para o SDR e o gerente.
+- Ordem do rodízio: segue a regra já definida para as roletas (1 a 1 / 2 a 2), entre os corretores presentes no plantão naquele momento. O corretor que entra no meio do turno vai para o fim da fila; quem sai do plantão deixa de receber, mas mantém os leads que já recebeu.
+- AJUSTE MANUAL: o SDR, o Supervisor, o Gerente e o Administrador podem, sem alterar a escala:
+  - retirar um corretor da roleta naquele turno (ex.: está em atendimento, ausente);
+  - incluir um corretor que não está na escala naquele turno;
+  - o ajuste vale só para aquele dia/turno e é registrado (quem fez, quando e motivo opcional); no turno seguinte a roleta volta a seguir a escala.
+- CONFIRMAÇÃO DOS PARTICIPANTES:
+  - no início de cada turno de plantão, o sistema envia ao SDR e aos Gerentes (push + painel) o pedido "Confirme os corretores da Roleta do Plantão", com a lista dos escalados naquele horário;
+  - na tela de confirmação, para cada corretor: "Participando" ou "Não participando", mais a opção de incluir outro corretor; botão "Confirmar roleta";
+  - enquanto não houver confirmação, a roleta funciona com todos os escalados e mostra o selo "Pendente de confirmação"; após confirmar, mostra "Confirmada por [nome] às [hora]";
+  - se ninguém confirmar em 30 minutos (parâmetro editável), reenviar o pedido uma vez.
+- Tela da Roleta do Plantão (SDR, Supervisor, Gerente, Diretor e Administrador): dia e turno atual, corretores participantes (origem "Escala" ou "Incluído manualmente"), retirados no turno, posição na fila, próximo a receber, quantidade de leads recebidos no turno e status da confirmação.
+- O corretor não acessa a tela da roleta; apenas vê no seu painel se está ou não participando da roleta no turno atual.
+Testes:
+- Atribuir um lead direto a um corretor → ele recebe a notificação e a ordem da roleta não muda.
+- Entrar com um corretor e cadastrar um lead → o botão de distribuição não aparece e o lead fica atribuído a ele mesmo.
+- Com a escala de um dia com dois turnos (ex.: manhã com 3 corretores, tarde com outros 3), conferir que a Roleta do Plantão troca os participantes sozinha na virada do turno.
+- Alterar a escala durante o turno → a roleta se ajusta na hora.
+- Retirar um corretor manualmente → ele deixa de receber só naquele turno.
+- Confirmação: o pedido chega ao SDR e ao gerente no início do turno, o selo muda após confirmar e o reenvio acontece após 30 minutos sem confirmação.
+FINALIZAÇÃO
+- Inclua as novas funções nos perfis de acesso (distribuição por roleta, atribuição direta e ajuste/confirmação da Roleta do Plantão: SDR, Supervisor, Gerente, Diretor e Administrador; Corretor sem botão de distribuição, lead cadastrado por ele fica atribuído a ele mesmo, e apenas visualiza sua participação no plantão) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (leads, escalas, roletas, confirmações e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+## Ajuste do usuário à Roleta do Plantão (mesma rodada, verbatim)
+"a roleta so existe se tiver mais de um corretor nela, não tendo deve ser atribuiçao direta, pois a roleta não deve ser criada, sim uma roleta por empreendimento,"
+Decisões: (1) UMA Roleta do Plantão POR EMPREENDIMENTO — o lead vai para os corretores no plantão do empreendimento de interesse dele; turnos/horários variam por empreendimento. (2) A roleta só existe com MAIS DE UM corretor; com apenas um corretor no plantão daquele empreendimento, não há roleta: o lead é atribuído direto a ele.
+- Decisão do usuário: lead SEM empreendimento informado, ou cujo empreendimento não tem plantão naquele horário → fica "Aguardando distribuição" e o SDR decide (com aviso ao SDR/gerente).

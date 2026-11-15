@@ -83,6 +83,8 @@ PERMISSIONS = {
     "equipe.editar": "Editar cadastro dos corretores da equipe",
     "leads.whatsapp": "Criar lead a partir do WhatsApp (IA)",
     "roleta.gerenciar": "Montar e gerenciar roletas de leads",
+    "leads.distribuir": "Distribuir leads: enviar para a roleta ou atribuir direto a um corretor",
+    "roleta.plantao": "Roleta do Plantão: ver, ajustar participantes do turno e confirmar",
     "orcamento.solicitar": "Solicitar orçamento ao SDR",
     "solicitacoes.atender": "Atender solicitações de orçamento",
     "comissao.ver": "Ver divisão interna da comissão",
@@ -112,9 +114,9 @@ DEFAULT_ROLE_PERMS = {
     "GERENTE_ADM": ALL,
     "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar", "comissao.regras", "comissoes.gerenciar", "lotes.aprovar", "integracoes.gerenciar", "versoes.gerenciar")],
     # novas permissões também entram nos perfis salvos (migrar_permissoes_msg)
-    "SUPERVISOR": ["escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
+    "SUPERVISOR": ["leads.distribuir", "roleta.plantao", "escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
     "CORRETOR": ["escala.ver", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
-    "SDR": ["leads.whatsapp", "roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver", "extracao.usar"],
+    "SDR": ["leads.distribuir", "roleta.plantao", "leads.whatsapp", "roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver", "extracao.usar"],
 }
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["GERENTE"] if p not in ("propostas.decidir", "boletos.solicitar", "boletos.aprovar")]
 FIN_PERMS.pop("CORRETOR_LEADS")
@@ -452,7 +454,7 @@ _TIPO_PREFIXO = [("lote.montado", "financeiro"), ("lote.aprovado", "financeiro")
                  ("proposta", "propostas"), ("contrato", "propostas"), ("lote", "propostas"), ("reserva", "propostas"), ("orcamento", "propostas"),
                  ("aprovacao", "propostas"), ("tabela", "propostas"), ("boleto", "financeiro"), ("comiss", "financeiro"),
                  ("usuario", "equipe"), ("imovel", "equipe"), ("equipe", "equipe"), ("documento", "equipe"), ("mensagem", "mensagens")]
-NOTIF_CRITICOS = {"lead.atribuido", "roleta.oferta", "proposta.aprovacao", "aprovacao.imovel", "aprovacao.reserva_extra", "aprovacao.desconto",
+NOTIF_CRITICOS = {"lead.atribuido", "roleta.oferta", "roleta.plantao_confirmar", "proposta.aprovacao", "aprovacao.imovel", "aprovacao.reserva_extra", "aprovacao.desconto",
                   "usuario.autocadastro", "agenda.lembrete_2h", "app.versao_obrigatoria", "autocadastro.recebido", "autocadastro.lembrete", "autocadastro.nao_validado"}
 
 

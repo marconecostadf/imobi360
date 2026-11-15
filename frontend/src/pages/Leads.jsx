@@ -12,6 +12,8 @@ import { useProdutos } from "@/components/CadastroCorretor";
 import LeadDetail from "@/components/LeadDetail";
 import LeadTimer from "@/components/LeadTimer";
 import LeadWhatsApp from "@/components/LeadWhatsApp";
+import { DistribuirBtn, EscolhaDistribuicao, distribuicaoOk } from "@/components/Distribuir";
+import { MinhaRoletaPlantao } from "@/components/RoletaPlantao";
 
 function IAButton({ onDone }) {
   const { can } = useAuth();
@@ -69,13 +71,16 @@ function BlocoPlantao({ pl, setPl, info }) {
 }
 
 function NovoLead({ open, onClose, produtos, proprio }) {
+  const { can } = useAuth();
+  const distribui = !proprio && can("leads.distribuir");
+  const [dist, setDist] = useState({ modo: "auto" });
   const [f, setF] = useState(VAZIO);
   const [imoveis, setImoveis] = useState([]);
   const [plantao, setPlantao] = useState(false);
   const [pl, setPl] = useState({ local_id: "", visita: { modo: "agora", inicio: "", observacao: "" } });
   const [info, setInfo] = useState(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) { setF(VAZIO); setPlantao(false); } }, [open]);
+  useEffect(() => { if (open) { setF(VAZIO); setPlantao(false); setDist({ modo: "auto" }); } }, [open]);
   useEffect(() => { if (plantao && !info) api.get("/leads/plantao-hoje").then((r) => { setInfo(r.data); setPl((x) => ({ ...x, local_id: x.local_id || r.data.plantao?.local_id || "" })); }).catch(() => setInfo({ locais: [] })); }, [plantao]); // eslint-disable-line
   useEffect(() => { f.produto_id === "imoveis" && !imoveis.length && api.get("/imoveis").then((r) => setImoveis(r.data)).catch(() => {}); }, [f.produto_id]); // eslint-disable-line
   const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
@@ -83,12 +88,13 @@ function NovoLead({ open, onClose, produtos, proprio }) {
     setBusy(true);
     try {
       const visita = pl.visita.modo === "agendar" && pl.visita.inicio ? { ...pl.visita, inicio: new Date(pl.visita.inicio).toISOString() } : pl.visita;
-      const { data } = await api.post("/leads", { ...f, imovel_id: f.imovel_id || null, plantao: plantao ? { local_id: pl.local_id, visita } : null });
-      toast.success(data.corretor_id && !data.roleta ? `Lead cadastrado e atribuído a você${data.timer ? " — timer iniciado" : " (lead próprio, sem timer)"}${data.visita ? (data.visita.status === "visitou" ? " · visita registrada" : " · visita agendada") : ""}` : data.ofertado_a ? `Lead cadastrado e ofertado a ${data.ofertado_a} (roleta ${data.roleta})` : data.roleta ? `Lead cadastrado na fila da roleta ${data.roleta}` : "Lead cadastrado");
+      const { data } = await api.post("/leads", { ...f, imovel_id: f.imovel_id || null, plantao: plantao ? { local_id: pl.local_id, visita } : null,
+        ...(distribui && dist.modo === "roleta" ? { roleta_id: dist.roleta_id } : {}), ...(distribui && dist.modo === "direto" ? { corretor_id: dist.corretor_id } : {}) });
+      toast.success(data.atribuido_a ? `Lead cadastrado e atribuído direto a ${data.atribuido_a}` : data.corretor_id && !data.roleta ? `Lead cadastrado e atribuído a você${data.timer ? " — timer iniciado" : " (lead próprio, sem timer)"}${data.visita ? (data.visita.status === "visitou" ? " · visita registrada" : " · visita agendada") : ""}` : data.ofertado_a ? `Lead cadastrado e ofertado a ${data.ofertado_a} (roleta ${data.roleta})` : data.roleta ? `Lead aguardando distribuição na roleta ${data.roleta}` : "Lead cadastrado — aguardando distribuição pelo SDR");
       if (outro) { setF((x) => ({ ...VAZIO, produto_id: plantao ? x.produto_id : "" })); setPl((x) => ({ ...x, visita: { modo: "agora", inicio: "", observacao: "" } })); } else onClose(true);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
-  const ok = f.nome && f.telefone && (f.produto_id || (plantao && pl.local_id)) && (!plantao || pl.local_id) && !(plantao && pl.visita.modo === "agendar" && !pl.visita.inicio);
+  const ok = (!distribui || distribuicaoOk(dist)) && f.nome && f.telefone && (f.produto_id || (plantao && pl.local_id)) && (!plantao || pl.local_id) && !(plantao && pl.visita.modo === "agendar" && !pl.visita.inicio);
   return (
     <Dialog open={open} onOpenChange={() => onClose(false)}>
       <DialogContent className="max-h-[92vh] overflow-y-auto" data-testid="novo-lead-dialog">
@@ -106,6 +112,7 @@ function NovoLead({ open, onClose, produtos, proprio }) {
             options={imoveis.map((i) => ({ value: i.id, label: `${i.codigo || ""} ${i.titulo || i.tipo || ""}`.trim() }))} testid="lead-imovel-select" />}
           {proprio && <TextField className="sm:col-span-2" label="Observações (opcional)" value={f.observacao} onChange={s("observacao")} testid="lead-obs-input" />}
           {plantao && <BlocoPlantao pl={pl} setPl={setPl} info={info} />}
+          {distribui && <div className="rounded-lg border p-3 sm:col-span-2" data-testid="lead-distribuicao"><p className="mb-2 text-sm font-semibold">Distribuição</p><EscolhaDistribuicao value={dist} onChange={setDist} auto /></div>}
         </div>
         <p className="text-xs text-muted-foreground">{proprio ? "Lead próprio: fica com você, não entra na roleta." : "A data de entrada é registrada automaticamente."}</p>
         <DialogFooter className="gap-2">
@@ -190,6 +197,7 @@ function MeusLeads({ onOpen, tick }) {
   const shown = items.filter((l) => (st ? l.status === st : l.status !== "perdido" && l.status !== "convertido"));
   return (
     <div data-testid="meus-leads">
+      {!can("leads.distribuir") && <MinhaRoletaPlantao />}
       <Ofertas tick={tick} onChange={() => setT2((x) => x + 1)} />
       <div className="mb-3 flex flex-wrap gap-2">
         {can("leads.cadastrar") && !can("leads.gerenciar") && <Button className="rounded-full" onClick={() => setNovo(true)} data-testid="meus-novo-lead-btn"><Plus className="mr-1 h-4 w-4" />Novo lead</Button>}
@@ -212,14 +220,12 @@ function MeusLeads({ onOpen, tick }) {
 }
 
 function Consulta({ onOpen, tick, refresh }) {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const produtos = useProdutos();
   const [items, setItems] = useState([]);
   const [cors, setCors] = useState([]);
   const [f, setF] = useState({ status: "", produto: "", origem: "", de: "", ate: "", corretor_id: "" });
   const [sel, setSel] = useState([]);
-  const [alvo, setAlvo] = useState("");
-  const [crit, setCrit] = useState(null);
   const [novo, setNovo] = useState(false);
   const [motivo, setMotivo] = useState("");
   const roleta = async () => {
@@ -227,16 +233,6 @@ function Consulta({ onOpen, tick, refresh }) {
   };
   useEffect(() => { api.get("/leads-corretores").then((r) => setCors(r.data)); }, []);
   useEffect(() => { api.get("/leads", { params: Object.fromEntries(Object.entries(f).filter(([, v]) => v)) }).then((r) => { setItems(r.data); setSel([]); }); }, [f, tick]);
-  const atribuir = async (confirmar = false) => {
-    try {
-      const { data } = await api.post("/leads/atribuir", { lead_ids: sel, corretor_id: alvo, confirmar_excecao: confirmar, motivo });
-      toast.success(`${data.atribuidos} lead(s) atribuído(s)${data.excecoes ? ` · ${data.excecoes} com exceção de produto` : ""}`);
-      setCrit(null); setMotivo(""); refresh();
-    } catch (e) {
-      const d = e.response?.data?.detail;
-      if (e.response?.status === 409 && d?.code === "produto_nao_atendido") setCrit(d.message); else toast.error(errMsg(e));
-    }
-  };
   const all = items.length > 0 && sel.length === items.length;
   return (
     <div data-testid="consulta-leads">
@@ -255,10 +251,11 @@ function Consulta({ onOpen, tick, refresh }) {
         <div className="ml-auto flex flex-wrap items-end gap-2" data-testid="atribuir-bar">
           <span className="pb-2 text-sm text-muted-foreground" data-testid="leads-selecionados">{sel.length} selecionado(s)</span>
           {sel.length > 0 && ["GERENTE", "ADMIN"].includes(user?.role) && <LoteEdit ids={sel} onDone={refresh} />}
-          <input className="h-9 w-40 rounded-md border px-2 text-sm" placeholder="Motivo (opcional)" value={motivo} onChange={(e) => setMotivo(e.target.value)} data-testid="reatribuir-motivo" />
-          <Button variant="outline" onClick={roleta} disabled={!sel.length} data-testid="reatribuir-roleta-btn">Devolver à roleta</Button>
-          <NativeSelect className="w-64" label="" value={alvo} onChange={setAlvo} placeholder="Atribuir a…" options={cors.map((c) => ({ value: c.id, label: `${c.name}${c.produto?.modo === "focado" ? " (focado)" : ""}` }))} testid="atribuir-corretor-select" />
-          <Button onClick={() => atribuir(false)} disabled={!sel.length || !alvo} data-testid="atribuir-btn">Atribuir</Button>
+          {can("leads.distribuir") && <>
+            <input className="h-9 w-40 rounded-md border px-2 text-sm" placeholder="Motivo (opcional)" value={motivo} onChange={(e) => setMotivo(e.target.value)} data-testid="reatribuir-motivo" />
+            <Button variant="outline" onClick={roleta} disabled={!sel.length} data-testid="reatribuir-roleta-btn">Devolver à roleta do produto</Button>
+            <DistribuirBtn ids={sel} onDone={refresh} />
+          </>}
         </div>
       </div>
       {!items.length ? <Empty>Nenhum lead para os filtros.</Empty> : (
@@ -279,24 +276,13 @@ function Consulta({ onOpen, tick, refresh }) {
                   <td className="px-3 py-2 tabular">{fmtDate(l.created_at)}</td>
                   <td className="px-3 py-2"><span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${LEAD_STATUS[l.status].cls}`}>{LEAD_STATUS[l.status].label}</span></td>
                   <td className="px-3 py-2"><LeadTimer l={l} testid={`lead-row-timer-${l.id}`} /></td>
-                  <td className="px-3 py-2">{l.corretor_nome || (l.oferta ? <span className="text-amber-700">aguardando {l.oferta.nome}</span> : l.roleta_fila ? <span className="text-amber-700">fila da roleta</span> : <span className="text-muted-foreground">—</span>)}{l.excecao_produto && <span className="ml-1 text-[10px] text-orange-700" title={`Exceção confirmada por ${l.excecao_produto.por_nome}`}>exceção</span>}{l.proprio && <span className="ml-1 rounded bg-emerald-100 px-1 text-[10px] font-semibold text-emerald-800" data-testid={`lead-proprio-${l.id}`}>próprio</span>}</td>
+                  <td className="px-3 py-2">{l.corretor_nome || (l.oferta ? <span className="text-amber-700">aguardando {l.oferta.nome}</span> : l.roleta_fila ? <span className="text-amber-700">aguardando distribuição ({l.roleta?.nome || "roleta"})</span> : <span className="text-amber-700" data-testid={`lead-aguardando-${l.id}`}>aguardando distribuição</span>)}{l.excecao_produto && <span className="ml-1 text-[10px] text-orange-700" title={`Exceção confirmada por ${l.excecao_produto.por_nome}`}>exceção</span>}{l.proprio && <span className="ml-1 rounded bg-emerald-100 px-1 text-[10px] font-semibold text-emerald-800" data-testid={`lead-proprio-${l.id}`}>próprio</span>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </Card>
       )}
-      <Dialog open={!!crit} onOpenChange={() => setCrit(null)}>
-        <DialogContent data-testid="critica-produto-dialog">
-          <DialogHeader><DialogTitle>Atenção</DialogTitle></DialogHeader>
-          <p className="text-sm" data-testid="critica-produto-msg">{crit}.</p>
-          <p className="text-sm text-muted-foreground">Deseja atribuir mesmo assim? A exceção ficará registrada com o seu nome.</p>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setCrit(null)} data-testid="critica-cancelar">Cancelar</Button>
-            <Button onClick={() => atribuir(true)} data-testid="critica-confirmar">Confirmar exceção</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
       <NovoLead open={novo} produtos={produtos} onClose={(ok) => { setNovo(false); ok && refresh(); }} />
     </div>
   );

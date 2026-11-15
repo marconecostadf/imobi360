@@ -376,3 +376,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Pasta fixa pré-preenchida (migração idempotente no startup, settings pasta_apk) com o link do usuário; editável em Versões do App + "Testar pasta".
 - Backend lê a pasta pública via drive.google.com/embeddedfolderview (sem chave) e usa o ÚNICO .apk dela em /app/versao/{id}/download, /app/apk-atual e avisos; fallback = link próprio da versão. Link da versão agora opcional.
 - Pendência do usuário: compartilhar a pasta como "Qualquer pessoa com o link – Leitor" (hoje está privada).
+
+## 2026-11-16 — Distribuição roleta/corretor direto + Roleta do Plantão
+- Perms novas leads.distribuir e roleta.plantao (SDR, SUPERVISOR, GERENTE, DIRETOR, ADMIN; migradas). Botão Distribuir (roleta ou corretor direto com busca) na consulta, ficha e cadastro de lead (web + mobile). Histórico "Atribuição direta"; ordem da roleta inalterada.
+- Roleta do Plantão (backend/roleta_plantao.py): uma por empreendimento; participantes = escala publicada do dia/horário (locais do empreendimento) + ajustes do turno (retirar/incluir/voltar, com motivo); virada de turno zera ajustes e pede confirmação a SDR/gerentes (reenvio único após N min); 1 corretor só = atribuição direta; fora do plantão / sem roleta = Aguardando distribuição + aviso SDR/gerente. Corretor vê só "participando/não participando".
+- Teste: iteration_53 100%; /tmp/rp_test.py 19/19.

@@ -166,6 +166,33 @@ async def reatribuir_roleta(body: ReRoletaIn, user=Depends(require("leads.gerenc
     return {"reatribuidos": out}
 
 
+class EnviarRoletaIn(BaseModel):
+    lead_ids: list
+    roleta_id: str
+    motivo: str = ""
+
+
+@router.post("/leads/enviar-roleta")
+async def enviar_roleta_lote(body: EnviarRoletaIn, user=Depends(require("leads.distribuir"))):
+    """Distribuição (1 ou vários leads) por uma roleta escolhida, inclusive a Roleta do Plantão."""
+    from routes_sdr import enviar_para_roleta, _get_roleta
+    r = await _get_roleta(body.roleta_id, user)
+    leads = await db.leads.find({"id": {"$in": body.lead_ids}, **(await lead_scope(user))}, {"_id": 0}).to_list(500)
+    if not leads or len(leads) != len(set(body.lead_ids)):
+        raise HTTPException(404, "Lead não encontrado")
+    if any(ld.get("oferta") for ld in leads):
+        raise HTTPException(400, "Há lead aguardando aceite de outro corretor")
+    checar_transferencia_proprios(leads, user)
+    out = []
+    for ld in leads:
+        await transferir_saida(ld, user, "roleta", body.motivo)
+        await db.leads.update_one({"id": ld["id"]}, {"$set": {"corretor_id": None, "corretor_nome": None, "status": "novo", "timer": None, "oferta": None}})
+        r = await _get_roleta(body.roleta_id, user)
+        m = await enviar_para_roleta({**ld, "corretor_id": None}, r, user)
+        out.append({"lead_id": ld["id"], "ofertado_a": m["nome"] if m else None})
+    return {"enviados": out, "roleta": r["nome"]}
+
+
 def checar_transferencia_proprios(leads, user):
     if user["role"] not in ("ADMIN", "GERENTE") and any(ld.get("proprio") and ld.get("corretor_id") for ld in leads):
         raise HTTPException(403, "Somente o gerente ou o gerente master transferem leads próprios dos corretores")

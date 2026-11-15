@@ -1,3 +1,4 @@
+from calc import num
 import asyncio
 from datetime import timedelta
 from typing import Optional
@@ -28,8 +29,8 @@ class ImovelIn(BaseModel):
 
 
 def _valores(i):
-    s = i.get("situacao") or {}
-    f = lambda k: float(s.get(k) or 0)
+    s = i.get("situacao") if isinstance(i.get("situacao"), dict) else {}
+    f = lambda k: num(s.get(k))
     if s.get("tipo") == "agio":
         total = f("valor_agio") + f("saldo_devedor")
     else:
@@ -39,14 +40,15 @@ def _valores(i):
 
 def _comissao(i, cfg):
     from routes_rodada11b import divisao_do, PARTES
-    c = i.get("comissao") or {}
+    c = i.get("comissao") if isinstance(i.get("comissao"), dict) else {}
     total_neg = _valores(i)
-    base = float(c.get("valor") or 0)
+    base = num(c.get("valor"))
     modo = c.get("modo") or "pct"
     total = total_neg * base / 100 if modo == "pct" else base
     div, pers = divisao_do(i, cfg)
-    partes = [{"key": k, "label": lb, "pct": float(div.get(k) or 0), "pct_venda": round(base * float(div.get(k) or 0) / 100, 4) if modo == "pct" else None,
-               "valor": round(total * float(div.get(k) or 0) / 100, 2)} for k, lb in PARTES if float(div.get(k) or 0)]
+    div = div if isinstance(div, dict) else {}
+    partes = [{"key": k, "label": lb, "pct": num(div.get(k)), "pct_venda": round(base * num(div.get(k)) / 100, 4) if modo == "pct" else None,
+               "valor": round(total * num(div.get(k)) / 100, 2)} for k, lb in PARTES if num(div.get(k))]
     v = {p["key"]: p["valor"] for p in partes}
     return {"total": round(total, 2), "captador": v.get("captador", 0), "vendedor": v.get("vendedor", 0), "imobiliaria": v.get("imobiliaria", 0), "partes": partes,
             "personalizada": pers, "modo": modo, "base": base,
@@ -128,8 +130,11 @@ async def detalhe(iid: str, user=Depends(require("imoveis.ver"))):
     i["comissao_calc"] = _comissao(i, await divisao_cfg())
     i["pode_editar"] = _can_edit(i, user)
     i["pode_dividir"] = user["role"] in ("ADMIN", "GERENTE")
-    incomp = {p["id"] for p in await db.people.find({"id": {"$in": [x["pessoa_id"] for x in i.get("proprietarios") or []]}, "cadastro_incompleto": True}, {"_id": 0, "id": 1}).to_list(20)}
-    for x in i.get("proprietarios") or []:
+    i["proprietarios"] = [x for x in (i.get("proprietarios") or []) if isinstance(x, dict)]
+    incomp = {p["id"] for p in await db.people.find({"id": {"$in": [x.get("pessoa_id") for x in i["proprietarios"] if x.get("pessoa_id")]}, "cadastro_incompleto": True}, {"_id": 0, "id": 1}).to_list(20)}
+    for x in i["proprietarios"]:
+        x.setdefault("pessoa_id", "")
+        x["pct"] = num(x.get("pct"))
         x["cadastro_incompleto"] = x["pessoa_id"] in incomp
     i["publicacao_label"] = PUB_LABEL.get(i.get("publicacao"), i.get("publicacao"))
     return i

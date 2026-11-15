@@ -19,7 +19,10 @@ async def divisao_cfg():
     if not d:
         g = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
         d = {"padrao": {"captador": g.get("comissao_captador_pct", 30), "vendedor": g.get("comissao_vendedor_pct", 40), "imobiliaria": g.get("comissao_imobiliaria_pct", 30)}, "por_tipo": {}}
-    return {"padrao": d.get("padrao") or {}, "por_tipo": d.get("por_tipo") or {}}
+    from routes_imoveis import num
+    pad = d.get("padrao") if isinstance(d.get("padrao"), dict) else {}
+    pt = d.get("por_tipo") if isinstance(d.get("por_tipo"), dict) else {}
+    return {"padrao": {k: num(v) for k, v in pad.items()}, "por_tipo": {t: {k: num(v) for k, v in (p or {}).items()} for t, p in pt.items()}}
 
 
 def _soma(p):
@@ -27,8 +30,8 @@ def _soma(p):
 
 
 def divisao_do(i, cfg):
-    c = i.get("comissao") or {}
-    if c.get("personalizada") and c.get("divisao"):
+    c = i.get("comissao") if isinstance(i.get("comissao"), dict) else {}
+    if c.get("personalizada") and isinstance(c.get("divisao"), dict) and c["divisao"]:
         return c["divisao"], True
     return (cfg["por_tipo"].get(i.get("tipo") or "") or cfg["padrao"]), False
 

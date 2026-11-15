@@ -151,7 +151,7 @@ export function CalcResult({ r, plano, onPlano, compact, enxuto }: { r: any; pla
             <View key={p.nome} style={st.parte} testID={`entrada-parte-${p.nome}`}>
               <View style={st.between}><Text style={[st.bold, st.flex]}>{p.nome}</Text><Text style={st.bold}>{brl(p.valor)}</Text></View>
               {!!p.extenso && <Text style={st.ext}>{p.extenso}</Text>}
-              <Text style={st.small}>{(p.parcelas || []).map((x: any) => `${x.n}ª ${brl(x.valor)} em ${x.vencimento} (${x.tipo})`).join(" · ")}</Text>
+              <Text style={st.small}>{(p.parcelas || []).map((x: any) => `${x.n}ª ${brl(x.valor)} em ${x.vencimento}${x.tipo ? ` (${x.tipo})` : ""}`).join(" · ")}</Text>
               {interno && p.divisao && <Text style={[st.small, { color: C.success }]}>Divisão: {Object.entries(p.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</Text>}
             </View>
           ))}

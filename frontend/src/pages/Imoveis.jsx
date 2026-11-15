@@ -23,7 +23,7 @@ const LOTE = [["area", "Área (m²)", "number"], ["frente", "Frente (m)", "numbe
 const SALA = [["area_util", "Área útil (m²)", "number"], ["banheiros", "Banheiros", "number"], ["vagas", "Vagas", "number"], ["galeria", "Shopping/galeria"]];
 const CHACARA = [["area_m2", "Área (m²)", "number"], ["area_ha", "Área (ha)", "number"], ["agua", "Água"], ["energia", "Energia"], ["benfeitorias", "Benfeitorias"]];
 export function camposTipo(t = "") {
-  const s = t.toLowerCase();
+  const s = String(t || "").toLowerCase();
   let f = [];
   if (s.includes("condom")) f = f.concat(COND);
   if (s.startsWith("casa") || s.startsWith("apart")) f = f.concat(CASA);
@@ -298,7 +298,7 @@ export default function Imoveis() {
               <div className="p-4">
                 <p className="text-xs uppercase text-muted-foreground">{i.tipo}</p>
                 <h3 className="font-display text-lg font-semibold">{i.titulo}</h3>
-                <p className="text-xs text-muted-foreground">{i.endereco?.bairro} {i.endereco?.cidade && `· ${i.endereco.cidade}/${i.endereco.uf}`}</p>
+                <p className="text-xs text-muted-foreground">{i.endereco?.bairro} {i.endereco?.cidade && `· ${i.endereco.cidade}${i.endereco.uf ? `/${i.endereco.uf}` : ""}`}</p>
                 <p className="mt-2 tabular font-semibold">{brl(i.valor_negocio)}{i.situacao?.tipo === "agio" && <span className="ml-1 text-xs font-normal text-muted-foreground">(ágio + saldo)</span>}</p>
                 <p className="text-xs text-muted-foreground">Captador: {i.captador_name} · comissão {brl(i.comissao_calc?.total)}</p>
               </div>

@@ -136,7 +136,11 @@ async def _docs(p):
     sig = await _sig_images(p)
     from routes_comercial import _company
     p = {**p, "_logo": (await _company()).get("_logo")}
-    files = await asyncio.to_thread(gerar_documentos, p, sig)
+    try:
+        files = await asyncio.to_thread(gerar_documentos, p, sig)
+    except Exception:
+        logging.getLogger(__name__).exception("Documentos padrão da proposta #%s falharam", p.get("numero"))
+        files = []
     l = await db.loteamentos.find_one({"id": p["loteamento"]["id"]}, {"_id": 0, "arquivos": 1})
     tpls = [a for a in (l or {}).get("arquivos", []) if a["pasta"] == "Modelos de proposta" and a["filename"].lower().endswith(".docx")]
     ler = lambda fn: open(os.path.join(TEMPLATES_DIR, fn), "rb").read()
@@ -212,6 +216,14 @@ async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
 async def _efetivar(p, user):
     """Aprovação = emissão = VENDA: gera documentos, envia ao cliente, grava parcelas e comissões previstas."""
     from routes_financeiro import gerar_venda
+    from calc import normaliza_numeros
+    for k in ("resultado", "lote", "params"):  # propostas antigas: valores como texto ("R$ ...")
+        if isinstance(p.get(k), dict):
+            p[k] = normaliza_numeros(p[k])
+    p["cliente"] = p.get("cliente") or {}
+    p["corretor"] = p.get("corretor") or {}
+    p.setdefault("envios", [])
+    p.setdefault("assinaturas", [])
     files = await _docs(p)
     p["documentos"] = []
     for name, data in files:
@@ -350,6 +362,28 @@ async def _get(pid, user):
     p = await db.propostas.find_one({"id": pid, **(await _scope(user))}, {"_id": 0})
     if not p:
         raise HTTPException(404, "Proposta não encontrada")
+    return compat(p)
+
+
+def compat(p):
+    """Propostas antigas: listas ausentes e valores gravados como texto não podem quebrar telas nem a aprovação."""
+    from calc import normaliza_numeros
+    for k in ("assinaturas", "envios", "documentos", "historico", "docs_pendentes"):
+        if not isinstance(p.get(k), list):
+            p[k] = []
+    for k in ("cliente", "corretor", "lote", "loteamento", "params", "empresa"):
+        if not isinstance(p.get(k), dict):
+            p[k] = {}
+    r = p["resultado"] = normaliza_numeros(p["resultado"]) if isinstance(p.get("resultado"), dict) else {}
+    r.setdefault("planos", []); r.setdefault("alertas", []); r.setdefault("erros", [])
+    ent = r["entrada"] = r.get("entrada") if isinstance(r.get("entrada"), dict) else {"total": 0}
+    ent["partes"] = [x for x in (ent.get("partes") or []) if isinstance(x, dict)]
+    for x in ent["partes"]:
+        x["parcelas"] = x.get("parcelas") or []
+        x.setdefault("nome", "")
+    for pl in r["planos"]:
+        pl["series"] = pl.get("series") or []
+    p["lote"] = normaliza_numeros(p["lote"])
     return p
 
 
@@ -357,7 +391,8 @@ async def _get(pid, user):
 async def detalhe(pid: str, user=Depends(require("propostas.emitir"))):
     p = await _get(pid, user)
     for a in p["assinaturas"]:
-        a["link"] = _link(a.pop("token"))
+        t = a.pop("token", None)
+        a["link"] = _link(t) if t else None
     return p
 
 

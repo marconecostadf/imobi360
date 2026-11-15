@@ -45,11 +45,11 @@ def campos(p):
     r = p["resultado"]
     pl = plano_sel(p) or {"series": []}
     f = {
-        "LOCAL": p["empresa"].get("foro") or "Valparaíso de Goiás/GO", "DATA_CONTRATO": _d(p["created_at"]),
+        "LOCAL": (p.get("empresa") or {}).get("foro") or "Valparaíso de Goiás/GO", "DATA_CONTRATO": _d(p["created_at"]),
         "LOTEAMENTO": p["loteamento"]["nome"], "QUADRA": p["lote"]["quadra"], "LOTE": p["lote"]["lote"],
-        "AREA": f'{p["lote"].get("area") or "-"} m²'.replace(".", ","), "CORRETOR": p["corretor"]["name"], "CPF_CORRETOR": _cpf(p["corretor"].get("cpf")),
+        "AREA": f'{p["lote"].get("area") or "-"} m²'.replace(".", ","), "CORRETOR": p["corretor"].get("name") or "-", "CPF_CORRETOR": _cpf(p["corretor"].get("cpf")),
         "CORRETOR_GERENTE": (p.get("gerente") or {}).get("name") or "-",
-        "CLIENTE": c["nome"], "CPF_CLIENTE": _cpf(c.get("doc_numero")), "NASC_CLIENTE": _d(c.get("data_nascimento")),
+        "CLIENTE": c.get("nome") or "-", "CPF_CLIENTE": _cpf(c.get("doc_numero")), "NASC_CLIENTE": _d(c.get("data_nascimento")),
         "PROFISSAO_CLIENTE": _v(c.get("profissao")), "CELULAR_CLIENTE": _tel(c.get("whatsapp")), "ESTADO_CIVIL_CLIENTE": _v(c.get("estado_civil")),
         "EMAIL_CLIENTE": _v(c.get("email")), "CAPTACAO": _v(c.get("origem")),
         "CONJUGE": _v(cj.get("nome")), "CPF_CONJUGE": _cpf(cj.get("cpf")), "NASC_CONJUGE": _d(cj.get("data_nascimento")) if cj.get("data_nascimento") else "-",
@@ -61,16 +61,16 @@ def campos(p):
     }
     partes = r["entrada"]["partes"]
     lot_p = partes[0] if partes else {"valor": 0, "parcelas": []}
-    inter = next((x for x in partes if "ntermedia" in x["nome"] or x["nome"] == "LUH IMÓVEIS"), None) or {"valor": 0, "parcelas": [], "divisao": {}}
+    inter = next((x for x in partes if "ntermedia" in (x.get("nome") or "") or x.get("nome") == "LUH IMÓVEIS"), None) or {"valor": 0, "parcelas": [], "divisao": {}}
     f["TOTAL_GRUPOCAP"] = brl(lot_p["valor"])
     for i in range(6):
         x = lot_p["parcelas"][i] if i < len(lot_p["parcelas"]) else None
         f[f"CAP_P{i + 1}_VALOR"] = brl(x["valor"]) if x else "-"
         f[f"CAP_P{i + 1}_VENC"] = x["vencimento"] if x else "-"
-    men = next((s for s in pl["series"] if "Mensais" in s["descricao"]), None)
-    an = next((s for s in pl["series"] if "nua" in s["descricao"] or "Bal" in s["descricao"]), None)
-    f.update(FIN_QTD_PARCELAS=str(men["qtd"]) if men else "-", FIN_VALOR_PARCELA=brl(men["valor"]) if men else "-", FIN_1_VENC=men["inicio"] if men else "-",
-             ANUAL_QTD=str(an["qtd"]) if an else "-", ANUAL_VALOR=brl(an["valor"]) if an else "-", ANUAL_1_VENC=an["inicio"] if an else "-")
+    men = next((s for s in pl["series"] if "Mensais" in (s.get("descricao") or "")), None)
+    an = next((s for s in pl["series"] if "nua" in (s.get("descricao") or "") or "Bal" in (s.get("descricao") or "")), None)
+    f.update(FIN_QTD_PARCELAS=str(men["qtd"]) if men else "-", FIN_VALOR_PARCELA=brl(men["valor"]) if men else "-", FIN_1_VENC=men.get("inicio") or "-" if men else "-",
+             ANUAL_QTD=str(an["qtd"]) if an else "-", ANUAL_VALOR=brl(an["valor"]) if an else "-", ANUAL_1_VENC=an.get("inicio") or "-" if an else "-")
     div = inter.get("divisao") or {}
     f.update(TOTAL_INTERMEDIACAO=brl(inter["valor"]), INTERMEDIACAO_EXTENSO=extenso(inter["valor"]),
              VALOR_IMOB=brl(div.get("imobiliaria")) if div.get("imobiliaria") is not None else "-",
@@ -80,7 +80,7 @@ def campos(p):
         x = inter["parcelas"][i] if i < len(inter["parcelas"]) else None
         f[f"INT_P{i + 1}_VALOR"] = brl(x["valor"]) if x else "-"
         f[f"INT_P{i + 1}_VENC"] = x["vencimento"] if x else "-"
-        f[f"INT_P{i + 1}_TIPO"] = x["tipo"] if x else "-"
+        f[f"INT_P{i + 1}_TIPO"] = x.get("tipo") or "Boleto" if x else "-"
     f.update({"DATA": f["DATA_CONTRATO"], "PROFISSÃO": f["PROFISSAO_CLIENTE"], "CONJUGE__2º_PROPONENTE": f["CONJUGE"],
               "CPF_CONJUGE__2º_PROPONENTE": f["CPF_CONJUGE"], "CELULAR_CONJUGE__2º_PROPONENTE": f["CELULAR_CONJUGE"],
               "VALOR_TOTAL_INTERMEDIAÇÃO": f["TOTAL_INTERMEDIACAO"], "INTERMEDIAÇÃO_POR_EXTENSO": f["INTERMEDIACAO_EXTENSO"]})
@@ -243,8 +243,8 @@ def unique_pdf(p, sig_images):
     m = lambda v: brl(v) if v not in (None, "") else "-"
     series_e = [x["parcelas"] for x in ent["partes"] if x["nome"] == "Parcelas de entrada" or x["nome"].startswith("Parcelas da diferença")]
     pz = [{**g[0], "valor": round(sum(x["valor"] for x in g), 2)} for g in zip(*series_e)] if series_e else []
-    ser = [s for s in pl["series"] if s["descricao"] != "Intermediárias"]
-    inter = next((s for s in pl["series"] if s["descricao"] == "Intermediárias"), None)
+    ser = [s for s in pl["series"] if s.get("descricao") != "Intermediárias"]
+    inter = next((s for s in pl["series"] if s.get("descricao") == "Intermediárias"), None)
     qv = lambda s: f"{s['qtd']} x {brl(s['valor'])}" if s else "-"
     dia = int((p.get("params") or {}).get("dia_vencimento") or (ser[0]["inicio"][:2] if ser and ser[0].get("inicio") else 0) or 0)
     hoje = parse_date(f_data := campos(p)["DATA_CONTRATO"]) or date.today()
@@ -259,8 +259,8 @@ def unique_pdf(p, sig_images):
         "valor_tabela": m(vt), "desconto": m(vt - r["valor_final"]), "liquido": m(r["valor_final"]),
         "ato": m(ent.get("urba")), "comissao": m(ent.get("comissao")), "entrada_total": m((ent.get("ato") or 0) + sum(x["valor"] for x in pz)),
         "parc_entrada": f"{len(pz)} x {brl(pz[0]['valor'])}" if pz else "-", "venc_entrada": pz[0]["vencimento"] if pz else "-",
-        "saldo": m(r["saldo"]), "serie1": qv(ser[0] if ser else None), "venc1": ser[0]["inicio"] if ser else "-",
-        "serie2": qv(ser[1] if len(ser) > 1 else None), "venc2": ser[1]["inicio"] if len(ser) > 1 else "-",
+        "saldo": m(r["saldo"]), "serie1": qv(ser[0] if ser else None), "venc1": ser[0].get("inicio") or "-" if ser else "-",
+        "serie2": qv(ser[1] if len(ser) > 1 else None), "venc2": ser[1].get("inicio") or "-" if len(ser) > 1 else "-",
         "inter": qv(inter), "venc_inter": (inter or {}).get("inicio") or "-",
         "obs": " ".join(x for x in [f"Plano: {pl.get('nome', '')}{' ' + pl['subtitulo'] if pl.get('subtitulo') else ''}.", _pretendida(r), p.get("observacoes") or ""] if x).strip(),
         "responsavel": corr["name"], "data_simulacao": f_data, "validade": (hoje + timedelta(days=int(valid))).strftime("%d/%m/%Y"),
@@ -364,7 +364,7 @@ def _pessoa_blocks(f, c):
 
 
 def _parcelas_rows(parte):
-    return [[parte["nome"], x["n"], brl(x["valor"]), x["vencimento"], x["tipo"]] for x in parte["parcelas"]]
+    return [[parte.get("nome") or "", x.get("n"), brl(x.get("valor")), x.get("vencimento") or "-", x.get("tipo") or "Boleto"] for x in parte.get("parcelas") or []]
 
 
 def gerar_documentos(p, sig_images):
@@ -379,7 +379,7 @@ def gerar_documentos(p, sig_images):
     equipe = [("Corretor", f"{corr['name']} · CRECI {_v(corr.get('creci'))} · {_tel(corr.get('phone'))}"),
               ("Gerente", f"{_v(ger.get('name'))} · CRECI {_v(ger.get('creci'))} · {_tel(ger.get('phone'))}"),
               ("Local e data", f"{f['LOCAL']}, {f['DATA_CONTRATO']}")]
-    plano_rows = [[s["descricao"], s["qtd"], brl(s["valor"]), s.get("inicio") or "-", s.get("periodicidade") or ""] for s in pl["series"]]
+    plano_rows = [[s.get("descricao") or "", s.get("qtd"), brl(s.get("valor")), s.get("inicio") or "-", s.get("periodicidade") or ""] for s in pl["series"]]
     imovel = [("Empreendimento", p["loteamento"]["nome"]), ("Proprietária", _v(p["loteamento"].get("proprietaria"))),
               ("Logradouro", _v(p["loteamento"].get("endereco"))), (p["loteamento"]["organizacao"], f["QUADRA"]), ("Lote", f["LOTE"]), ("Área", f["AREA"])]
     obs = " ".join(x for x in [_pretendida(r), p.get("observacoes") or ""] if x) or "-"

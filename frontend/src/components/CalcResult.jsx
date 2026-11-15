@@ -96,7 +96,7 @@ export default function CalcResult({ r, plano, onPlano, compact, enxuto }) {
           <div key={p.nome} className="border-b py-2 text-sm last:border-0" data-testid={`entrada-parte-${p.nome}`}>
             <div className="flex justify-between"><b>{p.nome}</b><span className="tabular font-semibold">{brl(p.valor)}</span></div>
             <p className="text-xs italic text-muted-foreground">{p.extenso}</p>
-            <p className="tabular text-xs">{p.parcelas.map((x) => `${x.n}ª ${brl(x.valor)} em ${x.vencimento} (${x.tipo})`).join(" · ")}</p>
+            <p className="tabular text-xs">{(p.parcelas || []).map((x) => `${x.n}ª ${brl(x.valor)} em ${x.vencimento}${x.tipo ? ` (${x.tipo})` : ""}`).join(" · ")}</p>
             {interno && p.divisao && <p className="text-xs text-emerald-800">Divisão: {Object.entries(p.divisao).map(([k, v]) => `${k} ${brl(v)}`).join(" · ")}</p>}
           </div>
         ))}

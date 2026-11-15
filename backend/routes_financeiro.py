@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Resp
 from pydantic import BaseModel
 
 from calc import is_imob, r2, brl
+from calc import num
 from core import (db, iso, new_id, get_current_user, require, audit, notify, send_push, store_file, manager_of,
                   subordinate_ids, visible_owner_ids, only_digits, logger)
 
@@ -189,9 +190,9 @@ async def gerar_venda(p, user):
     regras = l.get("regras") or {}
     res = p["resultado"]
     base = {"venda_id": p["id"], "venda_numero": p["numero"], "cliente_id": p["cliente_id"], "cliente_nome": p["cliente"]["nome"], "corretor_id": p["corretor_id"],
-            "corretor_nome": p["corretor"].get("name"), "loteamento_id": l.get("id"), "loteamento_nome": l.get("nome"), "quadra": p["lote"]["quadra"], "lote": p["lote"]["lote"]}
+            "corretor_nome": (p.get("corretor") or {}).get("name"), "loteamento_id": l.get("id"), "loteamento_nome": l.get("nome"), "quadra": p["lote"]["quadra"], "lote": p["lote"]["lote"]}
     docs = []
-    for parte in res["entrada"]["partes"]:
+    for parte in (res.get("entrada") or {}).get("partes") or []:
         imob = is_imob(parte.get("nome"), regras)
         for x in parte.get("parcelas") or []:
             docs.append({"id": new_id(), **base, "grupo": "imobiliaria" if imob else "loteadora", "parte": parte["nome"], "n": x["n"], "qtd": len(parte["parcelas"]),
@@ -211,7 +212,7 @@ async def gerar_venda(p, user):
     totais, coms = {}, []
     for f, uid in parts.items():
         rg = rc.get(f) or {}
-        v = float(rg.get("valor") or 0)
+        v = num(rg.get("valor"))
         if v <= 0 or not imob:
             continue
         total = r2(v if rg.get("tipo") == "fixo" else _base(rg, res, soma) * v / 100)

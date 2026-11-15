@@ -28,7 +28,7 @@ function ImovelCard({ i, onPress }: { i: any; onPress: () => void }) {
       <View style={st.body}>
         <Text style={st.tipo}>{i.tipo}</Text>
         <Text style={st.title}>{i.titulo}</Text>
-        <Text style={st.small}>{i.endereco?.bairro} {i.endereco?.cidade ? `· ${i.endereco.cidade}/${i.endereco.uf}` : ""}</Text>
+        <Text style={st.small}>{i.endereco?.bairro} {i.endereco?.cidade ? `· ${i.endereco.cidade}${i.endereco.uf ? `/${i.endereco.uf}` : ""}` : ""}</Text>
         <Text style={st.val}>{brl(i.valor_negocio)}{i.situacao?.tipo === "agio" && <Text style={st.small}> (ágio + saldo)</Text>}</Text>
         <Text style={st.small}>Captador: {i.captador_name} · comissão {brl(i.comissao_calc?.total)}</Text>
       </View>

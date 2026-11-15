@@ -7,7 +7,35 @@ from datetime import date, datetime
 from num2words import num2words
 
 
+def num(v):
+    """Número tolerante a dados antigos: None, "", "R$ 50.000,00", "5,5" ou "300000.00"."""
+    if isinstance(v, (int, float)):
+        return float(v)
+    t = re.sub(r"[^\d,.\-]", "", str(v or ""))
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    try:
+        return float(t) if t not in ("", "-", ".") else 0.0
+    except ValueError:
+        return 0.0
+
+
+CAMPOS_NUM = {"valor", "valor_final", "valor_base", "valor_tabela", "desconto_tabela", "total", "saldo", "desconto_total", "desconto_negociado", "ultima", "ato", "urba",
+              "comissao", "subtotal", "entrada_valor", "valor_parcela", "pct", "area", "total_entrada", "loteadora", "imobiliaria"}
+
+
+def normaliza_numeros(o):
+    """Converte para número os campos monetários gravados como texto em propostas/orçamentos antigos."""
+    if isinstance(o, dict):
+        return {k: (num(v) if k in CAMPOS_NUM and isinstance(v, str) else normaliza_numeros(v)) for k, v in o.items()}
+    if isinstance(o, list):
+        return [normaliza_numeros(x) for x in o]
+    return o
+
+
 def r2(x):
+    if not isinstance(x, (int, float)):
+        x = num(x)
     return float(Decimal(str(round(x, 6))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 

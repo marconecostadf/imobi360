@@ -344,3 +344,13 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Web/mobile ParcelasEntrada block (composition in small text on screen); the PDF shows totals only (Ato, Parcela N, TOTAL DA ENTRADA) and drops the "Entrada — parte" table; the header Entrada uses total_entrada. ParcelasImob got "Parcelar em Nx" (web + mobile), so the commission can be split.
 - The PDF "Composição dos pagamentos" table (loteadora vs intermediação) is kept as before; to be confirmed with the user.
 - Tests: iteration_51 (9/9 backend; web flows pass).
+
+## Bug fix (2026-11-15): 500 on Imóveis de terceiros with old/incomplete data (production)
+- Root cause: _valores/_comissao used float() on old values ("R$ 50.000,00", "5,5", "", None, comissao/situacao None), and the detail read x["pessoa_id"] from old owners that had no id.
+- Fix: tolerant num() in routes_imoveis; dict guards in _comissao/divisao_do/divisao_cfg; owners normalized in the detail; web/mobile camposTipo handle tipo null; the address no longer shows "/undefined".
+- Regression test: backend/tests/test_imoveis_dados_antigos.py (with and without the divisão setting).
+
+## Bug fix (2026-11-15): 500 on "Aprovar e emitir" for old proposals (production)
+- Reproduced in preview with an old-format proposal (values saved as text "R$ ...", no envios/quadro/composicoes/tipo/inicio, commission rule "2,5") via notification → proposal → Aprovar e emitir: brl/r2 crashed in docs.campos (TypeError str __round__), then KeyError 'inicio'; the web detail also crashed (undefined.map on missing lists).
+- Fix: calc.num/normaliza_numeros (r2 accepts text); routes_propostas.compat() normalizes proposals on read (lists, dicts, numbers); _efetivar normalizes before docs/sale; gerar_documentos failures are logged and fall back without aborting the approval; docs.campos tolerant (.get); gerar_venda uses num() for commission rules; web/mobile CalcResult no longer shows "(undefined)".
+- Regression tests: backend/tests/test_proposta_antiga.py (seed/clean scripts in tests/), test_imoveis_dados_antigos.py.

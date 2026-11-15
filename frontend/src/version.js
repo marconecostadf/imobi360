@@ -1,5 +1,5 @@
 // Versão EMBUTIDA no build do web/PWA. Ao publicar uma nova versão em "Versões do App", atualize este número no mesmo build.
-export const APP_VERSION = "1.0.5";
+export const APP_VERSION = "1.0.10";
 
 const standalone = () => window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true;
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

@@ -1,6 +1,7 @@
 import io
+import re
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -209,6 +210,7 @@ async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
     o["vencido"] = o["validade"] < iso()
     for c in o["cenarios"]:
         sem_divisao(c.get("resultado"), user)
+    o["pdf_nome"] = nome_pdf_orc(o)
     return o
 
 
@@ -230,13 +232,44 @@ async def decidir_desconto(oid: str, body: DecisaoIn, user=Depends(require("desc
     return {"ok": True}
 
 
+_PDF_STOP = {"residencial", "horizontal", "condominio", "club", "residence", "one", "loteamento"}
+
+
+def _slug(s, keep_small=False):
+    import unicodedata
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode()
+    parts = [p for p in re.split(r"[^A-Za-z0-9]+", s) if p]
+    return "".join(p[:1].upper() + p[1:].lower() for p in parts if keep_small or p.lower() not in _PDF_STOP or len(parts) == 1)
+
+
+def nome_pdf_orc(o):
+    """Orcamento_{EMPREENDIMENTO}_Q{QUADRA}_L{LOTE}_{PRIMEIRO_NOME}_{DD-MM-AAAA}.pdf (Unique: C{conjunto}; imóvel de terceiros: código)."""
+    from zoneinfo import ZoneInfo
+    try:
+        dt = datetime.fromisoformat(o["created_at"]).astimezone(ZoneInfo("America/Sao_Paulo"))
+    except Exception:
+        dt = datetime.now(ZoneInfo("America/Sao_Paulo"))
+    cli = _slug(((o.get("cliente_nome") or "Cliente").split() or ["Cliente"])[0], True) or "Cliente"
+    pad = lambda v: (str(v).zfill(2) if str(v).isdigit() else re.sub(r"[^A-Za-z0-9]", "", str(v)).upper())  # noqa: E731
+    if o.get("imovel_codigo"):
+        meio = _slug(o["imovel_codigo"], True)
+    else:
+        org = (o.get("organizacao") or "Quadra").strip()[:1].upper() or "Q"
+        meio = f"{_slug(o.get('loteamento_nome')) or _slug(o.get('loteamento_nome'), True) or 'Empreendimento'}_{org}{pad(o.get('quadra'))}_L{pad(o.get('lote'))}"
+    return f"Orcamento_{meio}_{cli}_{dt.strftime('%d-%m-%Y')}.pdf"
+
+
+def pdf_headers(o):
+    return {"Content-Disposition": f'inline; filename="{nome_pdf_orc(o)}"', "Access-Control-Expose-Headers": "Content-Disposition"}
+
+
 def _orc_pdf(o, company):
     from reportlab.lib.pagesizes import A4
     from reportlab.lib import colors
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36)
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36, title=nome_pdf_orc(o)[:-4], author="LUH Imóveis")
     ss = getSampleStyleSheet()
     green = colors.HexColor("#0D5C3A")
     h = ParagraphStyle("h", parent=ss["Title"], textColor=green, fontSize=16, alignment=0)
@@ -265,7 +298,7 @@ def _orc_pdf(o, company):
             rows = [["Quadro de entrada", "Valor", "Forma de pagamento"]]
             for it in [d for d in (q.get("descontos") or []) if d.get("aplicado", True)] + (q.get("itens") or []):
                 rows.append([it["rotulo"], brl(it["valor"]) if it["valor"] is not None else "—", (it.get("detalhe") or "")[:200]])
-            for k in ("total", "loteadora", "imobiliaria"):
+            for k in ("total",):
                 ln = q[k]
                 det = "; ".join(ln.get("forma") or [])
                 rows.append([ln["rotulo"].upper(), brl(ln["valor"]) if ln["valor"] is not None else "—", det[:200] or ("—" if ln["valor"] else "")])
@@ -276,19 +309,18 @@ def _orc_pdf(o, company):
         for p in r["entrada"]["partes"]:
             rows.append([p["nome"], brl(p["valor"]), "; ".join(f"{x['n']}ª {brl(x['valor'])} {x['vencimento']} ({x['tipo']})" for x in p["parcelas"])[:180]])
         t = Table(rows, colWidths=[140, 80, 300]); t.setStyle(ts); el += [Spacer(1, 4), t, Spacer(1, 6)]
-        rows = [["Plano", "Séries", "Total"]]
+        rows = [["Plano", "Parcelas"]]
         for p in r["planos"]:
             mark = " ★" if p["id"] == c.get("plano_id") else ""
-            rows.append([p["nome"] + mark + (f"\n{p['subtitulo']}" if p.get("subtitulo") else ""), " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({s['descricao']})" for s in p["series"]), brl(p["total"])])
-        t = Table(rows, colWidths=[130, 310, 80]); t.setStyle(ts); el += [t, Spacer(1, 6)]
+            rows.append([p["nome"] + mark + (f"\n{p['subtitulo']}" if p.get("subtitulo") else ""), " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({s['descricao']})" for s in p["series"])])
+        t = Table(rows, colWidths=[150, 370]); t.setStyle(ts); el += [t, Spacer(1, 6)]
         comp = (r.get("composicoes") or {}).get(c.get("plano_id")) or composicao(r, {}, c.get("plano_id"))
-        rows = [["Composição dos pagamentos", "Parcelas", "1º venc.", "Total"]]
+        rows = [["Composição dos pagamentos", "Parcelas", "1º venc."]]
         for lado in ("loteadora", "imobiliaria"):
             b = comp[lado]
-            rows.append([b["nome"].upper(), "", "", brl(b["subtotal"])])
-            rows += [[f"   {x['descricao']}", f"{x['qtd']} × {brl(x['valor'])}" + (f" (última {brl(x['ultima'])})" if x.get("ultima") is not None else ""), x["vencimento"], brl(x["total"])] for x in b["itens"]]
-        rows.append(["TOTAL GERAL", "", "", brl(comp["total"])])
-        t = Table(rows, colWidths=[200, 130, 80, 110]); t.setStyle(ts); el += [t, Spacer(1, 12)]
+            rows.append([b["nome"].upper(), "", ""])
+            rows += [[f"   {x['descricao']}", f"{x['qtd']} × {brl(x['valor'])}" + (f" (última {brl(x['ultima'])})" if x.get("ultima") is not None else ""), x["vencimento"]] for x in b["itens"]]
+        t = Table(rows, colWidths=[230, 190, 100]); t.setStyle(ts); el += [t, Spacer(1, 12)]
     el.append(Paragraph("Valores sujeitos à disponibilidade do lote e à tabela vigente. Projeções de correção são apenas informativas.", small))
     doc.build(el)
     return buf.getvalue()
@@ -315,7 +347,7 @@ async def orc_preview_pdf(body: OrcIn, user=Depends(require("orcamento.criar")))
     o = {"numero": None, "loteamento_nome": l["nome"], "organizacao": l["organizacao"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"),
          "cliente_nome": cli["nome"], "corretor_name": dono["name"], "created_at": iso(), "validade": iso(_validade(body, l)), "cenarios": cen}
     pdf = await asyncio.to_thread(_orc_pdf, o, await _company())
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="orcamento_previa.pdf"'})
+    return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))
 
 
 @router.get("/orcamentos/{oid}/pdf")
@@ -325,7 +357,7 @@ async def orc_pdf(oid: str, user=Depends(require("orcamento.criar"))):
         sem_divisao(c.get("resultado"), {"permissions": []})
     company = await _company()
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="orcamento_{o["numero"]}.pdf"'})
+    return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))
 
 
 @router.get("/public/orcamentos/{token}/pdf")
@@ -335,7 +367,7 @@ async def orc_pdf_publico(token: str):
         raise HTTPException(404, "Orçamento não encontrado")
     company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="orcamento_{o["numero"]}.pdf"'})
+    return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))
 
 
 # ---------------- RESERVAS ----------------

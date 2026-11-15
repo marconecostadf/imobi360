@@ -24,7 +24,7 @@ export default function OrcamentoDetalhe() {
   useFocusEffect(useCallback(() => { if (primeiro.current) { primeiro.current = false; return; } load(); }, [load]));
   if (!o) return <Screen back title="Orçamento"><Loading /></Screen>;
   const decidir = async (aprovar: boolean) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const pdf = (share: boolean) => (share ? shareFile(`/orcamentos/${id}/pdf`, `orcamento_${o.numero}.pdf`) : openFile(`/orcamentos/${id}/pdf`)).catch((e) => toast.error(errMsg(e)));
+  const pdf = (share: boolean) => (share ? shareFile(`/orcamentos/${id}/pdf`, o.pdf_nome || `orcamento_${o.numero}.pdf`) : openFile(`/orcamentos/${id}/pdf`)).catch((e) => toast.error(errMsg(e)));
   return (
     <Screen back title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.organizacao} ${o.quadra} Lote ${o.lote} · válido até ${fmtDate(o.validade)}`} onRefresh={load} testID="orcamento-detail">
       <View style={s.row}>

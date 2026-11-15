@@ -120,8 +120,10 @@ export const useTick = (ms = 30000) => {
   React.useEffect(() => { const i = setInterval(() => setT((x) => x + 1), ms); return () => clearInterval(i); }, [ms]);
 };
 
+export const nomeArquivo = (r, padrao) => (/filename="?([^";]+)/.exec(r.headers?.["content-disposition"] || "") || [])[1] || padrao;
 export async function openBlob(path, filename) {
   const r = await api.get(path, { responseType: "blob" });
+  if (filename === true) filename = nomeArquivo(r, "arquivo.pdf");
   const url = URL.createObjectURL(r.data);
   if (filename) {
     const a = document.createElement("a");

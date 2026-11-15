@@ -308,3 +308,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Autocadastro: dd/mm/aaaa dates (DateInput), regime as a select, recado normalized.
 - Botânico: param-parc-inter is a 1x..8x select; calc clamps to 8.
 - Tests: tests/test_iter46_formatos_telefone.py 14/14 plus iter45; report iteration_46.
+
+## Rodada: Orçamento — nome do PDF, sem totais, quadro de entrada (2026-11-15), web + mobile
+- nome_pdf_orc (Orcamento_{Emp}_{Q|C}{quadra}_L{lote}_{Cliente}_{dd-mm-aaaa}.pdf) in Content-Disposition on all PDF endpoints, pdf_nome on the orçamento and public payload, and PDF title; web download uses it, mobile share/postPdf too.
+- PDF: removed the plan totals, subtotals and TOTAL GERAL, and the loteadora/imobiliária rows of the entrada box; the screens (web and mobile) now show only the Entrada total.
+- The web "Aplicar desconto de tabela" toggle already existed (production was on an older build); verified ON 852,56 → OFF 1.112,12.
+- Tests: tests/test_iter47_orc_pdf_nome.py 9/9; report iteration_47.

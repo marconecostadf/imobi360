@@ -39,7 +39,7 @@ export default function PublicOrc() {
           <div data-testid="pub-orc-page">
             <h1 className="mt-3 font-display text-3xl font-bold sm:text-4xl">Olá, {d.cliente}!</h1>
             <p className="mt-2 text-stone-600">Seu orçamento do {d.organizacao || "lote"} {d.quadra}, lote {d.lote} no <b>{d.loteamento}</b>. Válido até {fmtDate(d.validade)}.</p>
-            <a href={`${BASE}${d.pdf}`} target="_blank" rel="noreferrer" title="Ver orçamento (PDF)" aria-label="Ver orçamento (PDF)" className="mx-auto mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-[#0D5C3A] text-white transition-transform hover:scale-[1.05]" data-testid="pub-orc-pdf"><FileDown className="h-6 w-6" /></a>
+            <a href={`${BASE}${d.pdf}`} download={d.pdf_nome} target="_blank" rel="noreferrer" title="Ver orçamento (PDF)" aria-label="Ver orçamento (PDF)" className="mx-auto mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-[#0D5C3A] text-white transition-transform hover:scale-[1.05]" data-testid="pub-orc-pdf"><FileDown className="h-6 w-6" /></a>
             <Contato />
           </div>
         )}

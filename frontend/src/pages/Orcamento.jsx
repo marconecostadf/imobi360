@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Plus, X } from "lucide-react";
-import { api, errMsg, brl } from "@/lib/api";
+import { api, errMsg, brl, nomeArquivo } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, NativeSelect, TextField, Field } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -237,7 +237,9 @@ export default function Orcamento() {
   const imprimir = async () => {
     try {
       const r = await api.post("/orcamentos/preview/pdf", corpo(), { responseType: "blob" });
-      window.open(URL.createObjectURL(r.data), "_blank");
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement("a"); a.href = url; a.download = nomeArquivo(r, "Orcamento.pdf"); a.click();
+      window.open(url, "_blank");
     } catch (e) { toast.error(e.response?.data instanceof Blob ? JSON.parse(await e.response.data.text()).detail : errMsg(e)); }
   };
   const upd = (i, patch) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));

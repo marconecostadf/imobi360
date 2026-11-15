@@ -1951,3 +1951,42 @@ Observação: o perfil "Financeiro" foi substituído anteriormente por GERENTE A
 Regra permanente: fazer na web e no app mobile.
 Pedido do usuário (verbatim):
 "data de nascimento do autocadastro tem que ser formato dd/mm/aaaa; fazer campo de escolha para o sexo feminino, masculino, prefiro não informar; o numero do telefone fazer formatação, em todos os campos de telefone colocar pais; usar letras maiusculas no nome do cliente e demais campos; no novo orçamento antes do parcelamento da intermediação colocar campo de escolha de quantidade de parcelas até no maximo em 8x para botanico;"
+
+---
+# NOVA RODADA — Orçamento: nome do PDF, sem totais, quadro de entrada, botão desconto de tabela na web
+Regra permanente: fazer na web e no app mobile. O app está publicado em produção; corrigimos no preview e o usuário republica.
+Pedido do usuário (verbatim):
+
+Faça os seguintes ajustes no ORÇAMENTO do sistema Central de Vendas (todos os produtos):
+1. NOME DO ARQUIVO PDF COM QUADRA E LOTE
+- O arquivo PDF gerado do orçamento deve ter no nome o empreendimento, a QUADRA (ou conjunto) e o LOTE, além do cliente e da data, no padrão:
+  Orcamento_{EMPREENDIMENTO}_Q{QUADRA}_L{LOTE}_{PRIMEIRO_NOME_CLIENTE}_{DD-MM-AAAA}.pdf
+  Ex.: Orcamento_Botanico_Q12_L07_Carlos_15-11-2026.pdf
+  - Unique: usar o conjunto no lugar da quadra (ex.: Orcamento_Unique_C01_L14_Carlos_15-11-2026.pdf).
+  - Reserva do Vale: usar o nome da subdivisão (ex.: Orcamento_VistaDoVale_Q03_L10_...).
+  - Imóveis de terceiros: usar o código do imóvel no lugar de quadra e lote.
+- Sem acentos, espaços ou caracteres especiais no nome do arquivo.
+- Usar o mesmo nome no download, na impressão (salvar como PDF), no anexo do e-mail e no link enviado ao cliente.
+2. RETIRAR OS CAMPOS DE TOTAIS DO PDF
+- Retirar do PDF do orçamento os campos de TOTAIS (ex.: total geral, total pago no plano, totais por bloco), mantendo os valores das parcelas, da entrada e do plano de pagamento.
+3. QUADRO DE ENTRADA DO PDF – RETIRAR "ENTRADA DA LOTEADORA" E "ENTRADA DA IMOBILIÁRIA"
+- No quadro de entrada do PDF do orçamento, retirar as linhas "Entrada da loteadora" e "Entrada da imobiliária", como já foi feito na tela.
+- Manter no quadro a entrada total e as parcelas/vencimentos da entrada.
+- Aplicar os itens 2 e 3 também na impressão e no link do orçamento enviado ao cliente, deixando o PDF igual ao que aparece na tela de novo orçamento.
+4. TELA DE ORÇAMENTO NA VERSÃO WEB – BOTÃO PARA RETIRAR O DESCONTO DE TABELA
+- O botão liga/desliga "Aplicar desconto de tabela" já existe na versão MOBILE da tela de orçamento, mas NÃO aparece na versão WEB (computador). Incluir o mesmo botão na versão web, com o mesmo comportamento:
+  - aparece somente quando o lote tem desconto de tabela (ex.: Black Friday do Botânico, desconto por lote da Urba, pré-venda do Vista do Vale), LIGADO por padrão;
+  - ao DESLIGAR, retira o desconto de tabela e recalcula na hora todos os planos (entrada, parcelas, anuais, Plano Fácil), sem recarregar a tela; a linha do desconto aparece riscada com "não aplicado";
+  - ao LIGAR de novo, o desconto volta e tudo é recalculado;
+  - o Desconto Urba (entrada à vista) continua funcionando independente deste botão;
+  - o estado do botão é salvo no orçamento e levado à proposta, ao PDF e à impressão.
+- Usar o MESMO componente e a mesma regra da versão mobile, para as duas versões ficarem sempre iguais.
+- Conferir se há outras diferenças de funcionalidade entre a tela de orçamento web e a mobile (botões À VISTA, Plano Fácil, abater comissão, entrada pretendida, parcelas editáveis) e igualar a versão web à mobile.
+Testes:
+- Gerar o PDF de um orçamento do Botânico (quadra 12, lote 7) → o arquivo baixa com o nome Orcamento_Botanico_Q12_L07_{cliente}_{data}.pdf; do Unique → com C{conjunto}_L{lote}.
+- Abrir o PDF → não aparecem os campos de totais nem as linhas "Entrada da loteadora" e "Entrada da imobiliária"; as parcelas e a entrada total continuam corretas.
+- No computador, abrir um orçamento do Botânico com desconto Black Friday → o botão "Aplicar desconto de tabela" aparece; desligar → recalcula sem o desconto (228 × R$ 1.112,12 no lote de R$ 149.963,48 com entrada de 8%); ligar → volta a 228 × R$ 852,56.
+- Comparar a tela de orçamento no computador e no celular → os mesmos botões e funções aparecem nas duas versões.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (todos os perfis que geram orçamentos, na versão web e mobile) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e PDFs de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.

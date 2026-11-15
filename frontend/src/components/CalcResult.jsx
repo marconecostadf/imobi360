@@ -44,7 +44,7 @@ export const QuadroEntrada = ({ q, enxuto }) => (!q ? null : (
         {it.valor != null && <span className="tabular font-semibold">{brl(it.valor)}</span>}
       </div>
     ))}
-    {[["total", "quadro-entrada-total"], ...(enxuto ? [] : [["loteadora", "quadro-entrada-loteadora"], ["imobiliaria", "quadro-entrada-imobiliaria"]])].map(([k, tid]) => {
+    {[["total", "quadro-entrada-total"]].map(([k, tid]) => {
       const ln = q[k];
       const forma = formaParcelada(ln.forma);
       return (

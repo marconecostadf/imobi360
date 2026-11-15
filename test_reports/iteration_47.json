@@ -1,0 +1,35 @@
+{
+  "summary": "Iter47 (orçamento: PDF name, no totals, entrada box, table-discount toggle on web). Backend: new suite tests/test_iter47_orc_pdf_nome.py, 9/9 passing. Checked: pdf_nome on GET /orcamentos/{id}; the Content-Disposition filename on preview/pdf, /orcamentos/{id}/pdf, /public/orcamentos/{token}/pdf and /public/orc/{tok}/pdf; pdf_nome in the public payload; PDF metadata title; names for Botânico (Orcamento_Botanico_Q10_L45_Carlos_DD-MM-AAAA.pdf), Unique (Orcamento_Unique_C01_L14_Carlos_...) and Vista do Vale (Orcamento_VistaDoVale_Q102A_L20_Carlos_...). PDF text via pypdf: no TOTAL GERAL, Total column or subtotal, and no ENTRADA DA LOTEADORA/IMOBILIÁRIA rows; ENTRADA TOTAL, the entrada parts with installments and due dates, plan series and composition are still there. /calc aplicar_desconto_tabela: ON gives 228 × R$ 852,56, OFF gives 228 × R$ 1.112,12, with descontos_tabela[0].aplicado=false. A saved orçamento with OFF keeps params.aplicar_desconto_tabela=false, and its PDF shows 1.112,12 without the Black Friday line. Web UI (Playwright) on /orcamento/novo for Botânico Q10 L45: the toggle is visible and ON by default; entrada 8% shows 228 × R$ 852,56; OFF shows 228 × R$ 1.112,12, quadro-desconto-0 struck through (line-through) with 'não aplicado'; ON again goes back to 852,56. Only quadro-entrada-total is rendered (loteadora/imobiliaria count 0). Imprimir downloads Orcamento_Botanico_Q10_L45_Carlos_15-11-2026.pdf and opens a tab. After saving, the detail page keeps OFF, and orcamento-pdf-btn downloads with pdf_nome. Edit (?de=) restores the switch as OFF. Public /o/:token: pub-orc-pdf has download=pdf_nome and the download uses that name. Unique: the toggle (Desconto da tabela R$ 8.400), À VISTA, Plano Fácil and Abater comissão are present. Code review of mobile CalcResult.tsx: only the total line is rendered (QLINHAS filtered to 'total'). Features match between web and mobile: À VISTA, Plano Fácil, abater comissão, entrada pretendida hint, ParcelasImob (imob+lot) and DescTabela appear in both (Params.tsx / novo.tsx vs Orcamento.jsx). No functional bugs found.",
+  "backend_issues": {"critical": [], "minor": [
+    {"endpoint": "routes_crm.py POST /orcamentos/{oid}/links canal=email", "issue": "The e-mail sends only a link and attaches no PDF, so 'same name on e-mail attachment' only holds through the link page (pdf_nome). Not a bug unless an attachment is expected."}
+  ]},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Web/mobile orçamento screen vs PDF", "issues": [
+        "The screen plan table still has a 'TOTAL' column (e.g. R$ 203.580,76 for 228x) while the PDF removed totals. The requirement only covered the PDF; confirm whether the screen should match.",
+        "On screen, the quadro-entrada-total 'forma' line is hidden when the entrada is paid in cash at signing ('à vista no ato'); the PDF shows 'R$ 9.197,08 à vista no ato'. This is a small screen vs PDF difference.",
+        "Mobile QuadroEntrada filters out the 'Entrada total equivalente' item, but web CalcResult.jsx and the PDF (_orc_pdf) show every q.itens entry, so Unique could differ between mobile and web/PDF if that item exists."
+      ]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter47_orc_pdf_nome.py", "/app/test_reports/pytest/iter47.xml"],
+  "action_items": [
+    "Optional: decide whether the on-screen plan 'TOTAL' column should also be removed to match the PDF.",
+    "Optional cleanup: remove the dead `k === 'imobiliaria'` branches and the outdated '3 linhas' comments in web CalcResult.jsx / mobile CalcResult.tsx (QLINHAS) and the calc.quadro_entrada docstring.",
+    "Optional: web Orcamento.jsx imprimir calls window.open after an await, so pop-up blockers may block the new tab (the download still works)."
+  ],
+  "critical_code_review_comments": [
+    "nome_pdf_orc: the stop-word removal (_PDF_STOP) is what turns 'Residencial Horizontal Botânico' into 'Botanico' and 'Condomínio Unique Club Residence One' into 'Unique'. Renaming a loteamento could produce an empty slug if every word is a stop word (the len(parts)==1 guard covers only single words).",
+    "The client's first name comes from cliente_nome.split()[0], so a client named with a prefix (e.g. 'TEST_X') gives 'TestX'. This is expected.",
+    "Orcamentos.jsx 'Imprimir' opens the blob without a filename, so the viewer's save-as can fall back to a blob uuid. The PDF title metadata is set, which helps.",
+    "Mobile [id].tsx: the PDF and Imprimir buttons both call openFile (inline). The name is applied only on share (pdf_nome) and on postPdf preview (header)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter47_orc_pdf_nome.py"],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "100%"},
+  "seed_data_creation": "Created TEST clients 'CARLOS TEST_ITER47 SILVA' and 'CARLOS TEST_UI47' (first name CARLOS needed for the Carlos slug), orçamentos #210 and the pytest ones, plus links. All deleted by id: orcamentos=0, orc_links=0, TEST people=0, and the 'Cliente cadastrado' notifications for them were removed. No lots were reserved or sold and no real users or leads were touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run with REACT_APP_BACKEND_URL exported and -n 0. The suite cleans up after itself. The system clock is 2026-11-15, so the PDF name date is 15-11-2026. Botânico Q10 L45: entrada 8% gives 228×852,56 ON and 1.112,12 OFF. The web default selected plan is pl[0] (60x) unless one is chosen."
+}

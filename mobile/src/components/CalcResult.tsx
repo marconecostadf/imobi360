@@ -84,7 +84,7 @@ export function QuadroEntrada({ q, enxuto }: { q: any; enxuto?: boolean }) {
           {it.valor != null && <Text style={[st.bold, { flexShrink: 0 }]} testID={`quadro-item-${i}-valor`}>{brl(it.valor)}</Text>}
         </View>
       ))}
-      {QLINHAS.filter(([k]) => !enxuto || k === "total").map(([k, tid], i) => {
+      {QLINHAS.filter(([k]) => k === "total").map(([k, tid], i) => {
         const ln = q[k];
         if (!ln) return null;
         const forma = formaParcelada(ln.forma);

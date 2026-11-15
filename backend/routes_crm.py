@@ -422,13 +422,13 @@ async def pub_info(tok: str):
     if vencido:
         return base
     return {**base, "cliente": o["cliente_nome"].split()[0], "loteamento": o["loteamento_nome"], "quadra": o["quadra"], "lote": o["lote"], "organizacao": o.get("organizacao"),
-            "validade": o["validade"], "numero": o["numero"], "pdf": f"/api/public/orc/{tok}/pdf"}
+            "validade": o["validade"], "numero": o["numero"], "pdf": f"/api/public/orc/{tok}/pdf", "pdf_nome": __import__("routes_comercial").nome_pdf_orc(o)}
 
 
 @router.get("/public/orc/{tok}/pdf")
 async def pub_pdf(tok: str):
     import asyncio
-    from routes_comercial import _orc_pdf, _company, sem_divisao
+    from routes_comercial import _orc_pdf, _company, sem_divisao, pdf_headers
     _, o = await _link(tok)
     if o["validade"] < iso():
         raise HTTPException(410, "Orçamento vencido – fale com seu corretor")
@@ -436,7 +436,7 @@ async def pub_pdf(tok: str):
         sem_divisao(c.get("resultado"), {"permissions": []})
     company = await _company()
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="orcamento_{o["numero"]}.pdf"'})
+    return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))
 
 
 def _uid_logado(request):

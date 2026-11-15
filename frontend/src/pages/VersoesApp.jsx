@@ -1,7 +1,7 @@
 import { RelatorioVersoes } from "@/components/Rodada11b";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Copy, Download } from "lucide-react";
+import { Copy, Download, FolderOpen } from "lucide-react";
 import { api, errMsg, digits, waNum } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Field, Empty } from "@/components/Kit";
@@ -16,7 +16,7 @@ const ST = { rascunho: "Rascunho", publicada: "Publicada", suspensa: "Suspensa" 
 const TESTE_TONE = { ativo: "text-emerald-700", nao_compartilhado: "text-red-600", nao_encontrado: "text-red-600" };
 const VAZIO = { numero: "", notas: "", link: "", tipo: "opcional", versao_minima: "", perfis: PERFIS, plataformas: ["android", "pwa", "web"] };
 
-function Form({ v, onDone }) {
+function Form({ v, pasta, onDone }) {
   const { meta } = useAuth();
   const [f, setF] = useState(v || VAZIO);
   const salvar = async () => {
@@ -26,7 +26,10 @@ function Form({ v, onDone }) {
     <Card className="mb-4 grid gap-3 sm:grid-cols-2" data-testid="versao-form">
       <TextField label="Número da versão (ex.: 1.1.0)" value={f.numero} onChange={(x) => setF({ ...f, numero: x })} testid="versao-numero" />
       <NativeSelect label="Tipo" value={f.tipo} onChange={(x) => setF({ ...f, tipo: x })} options={[{ value: "opcional", label: "Opcional" }, { value: "obrigatoria", label: "Obrigatória" }]} testid="versao-tipo" />
-      <TextField className="sm:col-span-2" label="Link do .apk no Google Drive (compartilhado como “Qualquer pessoa com o link – Leitor”)" value={f.link} onChange={(x) => setF({ ...f, link: x })} testid="versao-link" />
+      <div className="space-y-1 sm:col-span-2">
+        <TextField label="Link do ARQUIVO .apk desta versão no Google Drive (compartilhado como “Qualquer pessoa com o link – Leitor”)" value={f.link} onChange={(x) => setF({ ...f, link: x })} testid="versao-link" />
+        <p className="text-xs text-muted-foreground" data-testid="versao-link-dica">{pasta?.link ? <>Suba o novo APK na <a className="underline" href={pasta.link} target="_blank" rel="noreferrer" data-testid="versao-form-abrir-pasta">pasta fixa do Drive</a> e cole aqui o link do arquivo (não o da pasta).</> : "Informe a pasta fixa do Drive acima para ter o atalho aqui. Cole o link do arquivo, não o da pasta."}</p>
+      </div>
       <TextField label="Versão mínima permitida (abaixo dela o acesso é bloqueado)" value={f.versao_minima} onChange={(x) => setF({ ...f, versao_minima: x })} testid="versao-minima" />
       <Field label="Liberação por perfil"><div className="flex flex-wrap gap-3">{PERFIS.map((p) => (
         <label key={p} className="flex items-center gap-1 text-sm"><Checkbox checked={f.perfis.includes(p)} onCheckedChange={(c) => setF({ ...f, perfis: c ? [...f.perfis, p] : f.perfis.filter((x) => x !== p) })} data-testid={`versao-perfil-${p}`} />{p === "ADMIN" ? "Gerente Master" : meta?.role_label?.[p] || p}</label>
@@ -36,6 +39,25 @@ function Form({ v, onDone }) {
       ))}</div></Field>
       <Field label="Notas da versão (o que mudou)" className="sm:col-span-2"><Textarea value={f.notas} onChange={(e) => setF({ ...f, notas: e.target.value })} data-testid="versao-notas" /></Field>
       <div className="flex gap-2 sm:col-span-2"><Button onClick={salvar} data-testid="versao-salvar">Salvar</Button><Button variant="ghost" onClick={onDone}>Cancelar</Button></div>
+    </Card>
+  );
+}
+
+function Pasta({ pasta, onSaved }) {
+  const [link, setLink] = useState(pasta?.link || "");
+  const salvar = async () => {
+    try { const { data } = await api.put("/app-versoes/pasta", { link }); toast.success("Pasta do Drive salva"); onSaved(data); } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <Card className="mb-6 space-y-2" data-testid="versoes-pasta">
+      <p className="font-semibold">Pasta do Drive dos APKs</p>
+      <p className="text-xs text-muted-foreground">Endereço fixo onde ficam os APKs: um arquivo novo para cada versão, sempre nesta mesma pasta. O celular baixa direto o APK da versão atual (não abre a pasta).</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <TextField className="min-w-[280px] flex-1" label="Link da pasta (drive.google.com/drive/folders/…)" value={link} onChange={setLink} testid="versoes-pasta-link" />
+        <Button onClick={salvar} data-testid="versoes-pasta-salvar">Salvar</Button>
+        {pasta?.link && <Button variant="outline" asChild><a href={pasta.link} target="_blank" rel="noreferrer" data-testid="versoes-pasta-abrir"><FolderOpen className="mr-1 h-4 w-4" />Abrir pasta</a></Button>}
+      </div>
+      {pasta?.atualizado_em && <p className="text-xs text-muted-foreground" data-testid="versoes-pasta-info">Atualizada em {dBR(pasta.atualizado_em)} por {pasta.atualizado_por}</p>}
     </Card>
   );
 }
@@ -68,8 +90,9 @@ export default function VersoesApp() {
   const [edit, setEdit] = useState(undefined);
   const [wa, setWa] = useState(null);
   const [k, setK] = useState(0);
+  const [pasta, setPasta] = useState(null);
   const load = () => { api.get("/app-versoes").then((r) => setVs(r.data)); setK(k + 1); };
-  useEffect(() => { load(); }, []); // eslint-disable-line
+  useEffect(() => { load(); api.get("/app-versoes/pasta").then((r) => setPasta(r.data)); }, []); // eslint-disable-line
   const act = async (fn, msg) => { try { const { data } = await fn(); toast[msg(data).startsWith("!") ? "error" : "success"](msg(data).replace(/^!/, "")); load(); return data; } catch (e) { toast.error(errMsg(e)); } };
   const avisar = async (v, pendentes) => { const d = await act(() => api.post(`/app-versoes/${v.id}/avisar`, { pendentes, email: window.confirm("Enviar também por e-mail?") }), (d) => `${d.avisados} usuário(s) avisados`); if (d) setWa(d.whatsapp); };
   if (!vs) return null;
@@ -78,10 +101,11 @@ export default function VersoesApp() {
       <PageHead title="Versões do App" sub="O .apk fica no Google Drive; o sistema distribui o link de download direto (sem a página de aviso de antivírus).">
         <Button onClick={() => setEdit(null)} data-testid="versao-nova">Nova versão</Button>
       </PageHead>
+      {pasta && <Pasta pasta={pasta} onSaved={setPasta} />}
       <Painel key={k} />
       <InstRel />
       <RelatorioVersoes />
-      {edit !== undefined && <Form v={edit} onDone={() => { setEdit(undefined); load(); }} />}
+      {edit !== undefined && <Form v={edit} pasta={pasta} onDone={() => { setEdit(undefined); load(); }} />}
       {!vs.length ? <Empty>Nenhuma versão cadastrada.</Empty> : vs.map((v) => (
         <Card key={v.id} className="mb-3 space-y-2" data-testid={`versao-${v.numero}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">

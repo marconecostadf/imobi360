@@ -366,3 +366,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Web: version.ehCelular(); on the computer AvisoVersao sends plataforma=desktop (backend /app/versao returns sempre_atualizado, no nova/bloqueio) and only runs a silent SW update (SKIP_WAITING + reload on controllerchange, checked every 30 min). Phones/PWA keep the notice, the postponements and the block.
 - Painel/relatório: atualizados × pendentes only for mobile; desktop users = "Web – sempre atualizado"; avisar/reavisar skip desktop users.
 - Biometrics: hidden on the computer (login button, invite after login, Meu perfil); backend refuses registration from a desktop UA; startup migration recuperacao.biometria_computador marks desktop WebAuthn credentials desativada_computador (login refused). The native Expo app is always mobile (unchanged).
+
+## 2026-11-15 — Pasta fixa do Drive para os APKs
+- Versões do App: card "Pasta do Drive dos APKs" (GET/PUT /api/app-versoes/pasta, settings id=pasta_apk) com Salvar/Abrir pasta; atalho para a pasta no formulário de nova versão.
+- Link de pasta é recusado como link de versão (exige o link do ARQUIVO .apk); download no celular continua direto no APK da versão atual.
+- Mobile Expo: sem mudança (já baixa direto via /api/app/versao/{id}/download). Versão do código 1.0.10.

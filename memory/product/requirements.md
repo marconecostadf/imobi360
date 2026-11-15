@@ -2338,3 +2338,11 @@ Testes:
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (todos os perfis: cobrança de atualização e biometria somente no celular) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (versões e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+---
+# NOVA RODADA — Pasta fixa do Drive para os APKs
+Regra permanente: web + app mobile. Sistema publicado; tolerar dados antigos.
+Pedido do usuário (verbatim): "manter o endreço da pasta no drive aonde o app esta mantido"
+Decisões do usuário: os APKs ficam no Drive como UM ARQUIVO NOVO PARA CADA VERSÃO, SEMPRE NA MESMA PASTA (resposta "a").
+Default assumido (usuário não respondeu): ao tocar "Atualizar agora"/"Instalar app", o celular BAIXA DIRETO o APK da versão atual (não abre a pasta). O link da pasta será informado pelo usuário depois, em Versões do App.
+Contexto: versão atual do código 1.0.10; aparelhos em 1.0.9. Nada de alterar eas.json.

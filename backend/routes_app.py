@@ -26,6 +26,11 @@ def drive_id(link):
     return None
 
 
+def pasta_id(link):
+    m = re.search(r"/folders/([\w-]{10,})", link or "")
+    return m.group(1) if m else None
+
+
 def drive_direto(fid):
     return f"https://drive.usercontent.google.com/download?id={fid}&export=download&confirm=t"
 
@@ -88,10 +93,32 @@ def _check_versao(b):
         raise HTTPException(400, "Escolha os perfis liberados")
     if not b.plataformas or any(p not in ("android", "pwa", "web") for p in b.plataformas):
         raise HTTPException(400, "Escolha as plataformas (Android, PWA, navegador)")
+    if pasta_id(b.link):
+        raise HTTPException(400, "Esse é o link da PASTA. Cole o link do ARQUIVO .apk desta versão (dentro da pasta: botão direito no arquivo › Compartilhar › Copiar link)")
     fid = drive_id(b.link)
     if not fid:
         raise HTTPException(400, "Cole o link de compartilhamento do Google Drive (drive.google.com/file/d/…)")
     return fid
+
+
+class PastaIn(BaseModel):
+    link: str = ""
+
+
+@router.get("/app-versoes/pasta")
+async def pasta_get(user=Depends(require("versoes.gerenciar"))):
+    return await db.settings.find_one({"id": "pasta_apk"}, {"_id": 0}) or {"id": "pasta_apk", "link": ""}
+
+
+@router.put("/app-versoes/pasta")
+async def pasta_put(body: PastaIn, user=Depends(require("versoes.gerenciar"))):
+    link = body.link.strip()
+    if link and not pasta_id(link):
+        raise HTTPException(400, "Cole o link da PASTA do Google Drive (drive.google.com/drive/folders/…)")
+    d = {"id": "pasta_apk", "link": link, "atualizado_em": iso(), "atualizado_por": user["name"]}
+    await db.settings.update_one({"id": "pasta_apk"}, {"$set": d}, upsert=True)
+    await audit(user, "versao.pasta", "settings", "pasta_apk", {"link": link})
+    return d
 
 
 @router.get("/app-versoes")

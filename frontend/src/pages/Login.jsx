@@ -1,3 +1,4 @@
+import { ehCelular } from "@/version";
 import { Logo } from "@/components/Marca";
 import { useState } from "react";
 import { useNavigate, Navigate, Link, useSearchParams } from "react-router-dom";
@@ -55,7 +56,7 @@ export default function Login() {
   const [outra, setOutra] = useState(null);
   const [bioFails, setBioFails] = useState(() => Number(sessionStorage.getItem("cv_bio_fails") || 0));
   const bio = bioInfo();
-  const bioOk = !!bio && !!window.PublicKeyCredential && bioFails < 3;
+  const bioOk = ehCelular() && !!bio && !!window.PublicKeyCredential && bioFails < 3;
   if (user) return <Navigate to="/" replace />;
   const ativa = (err, via) => { const d = err?.response?.data?.detail; if (err?.response?.status === 409 && d?.code === "sessao_ativa") { setOutra({ ...d, via }); return true; } return false; };
   const submit = async (e, forcar = false) => {

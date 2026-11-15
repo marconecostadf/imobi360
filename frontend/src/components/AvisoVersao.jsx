@@ -3,7 +3,9 @@ import { Download, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { APP_VERSION, plataforma } from "@/version";
+import { APP_VERSION, plataforma, ehCelular } from "@/version";
+
+const platVersao = () => (ehCelular() ? plataforma() : "desktop");
 
 export const APP_VERSAO = { numero: APP_VERSION, publicada_em: "" };
 const ADIADO = "luh_versao_adiada";
@@ -28,7 +30,7 @@ export async function atualizarWeb() {
 
 export function useVersao() {
   const [v, setV] = useState(null);
-  const checar = useCallback(() => api.get("/app/versao", { params: { versao: APP_VERSION, plataforma: plataforma() } }).then((r) => {
+  const checar = useCallback(() => api.get("/app/versao", { params: { versao: APP_VERSION, plataforma: platVersao() } }).then((r) => {
     APP_VERSAO.publicada_em = r.data.atual?.publicada_em || "";
     setV(r.data);
     return r.data;
@@ -43,9 +45,39 @@ export function useVersao() {
   return v;
 }
 
-const evento = (tipo, numero) => api.post("/app/versao-evento", { tipo, numero, plataforma: plataforma(), versao_instalada: APP_VERSION }).catch(() => {});
+const evento = (tipo, numero) => api.post("/app/versao-evento", { tipo, numero, plataforma: platVersao(), versao_instalada: APP_VERSION }).catch(() => {});
+
+// Computador: sem aviso/cobrança; o service worker novo é ativado em silêncio e a página recarrega já na versão mais recente.
+function useAtualizacaoSilenciosa() {
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!sw) return undefined;
+    let recarregou = false;
+    const onChange = () => { if (!recarregou && sw.controller) { recarregou = true; window.location.reload(); } };
+    sw.addEventListener("controllerchange", onChange);
+    const verificar = () => sw.getRegistration().then((reg) => {
+      if (!reg) return;
+      const ativar = (w) => w && w.postMessage("SKIP_WAITING");
+      ativar(reg.waiting);
+      reg.addEventListener("updatefound", () => { const n = reg.installing; n?.addEventListener("statechange", () => n.state === "installed" && ativar(n)); });
+      reg.update().catch(() => {});
+    }).catch(() => {});
+    verificar();
+    const t = setInterval(verificar, 30 * 60 * 1000);
+    return () => { clearInterval(t); sw.removeEventListener("controllerchange", onChange); };
+  }, []);
+}
+
+function AvisoDesktop() {
+  useAtualizacaoSilenciosa();
+  return null;
+}
 
 export default function AvisoVersao() {
+  return ehCelular() ? <AvisoCelular /> : <AvisoDesktop />;
+}
+
+function AvisoCelular() {
   const v = useVersao();
   const [adiada, setAdiada] = useState(sessionStorage.getItem(ADIADO));
   const vis = v?.nova && (v.bloqueado || adiada !== v.nova.numero) ? `${v.nova.numero}|${v.bloqueado}` : "";

@@ -109,10 +109,22 @@ async def remover_cri():
     return a.modified_count + b.modified_count + c.modified_count
 
 
+async def biometria_computador():
+    """Biometria só no celular: desativa as cadastradas em computadores (pelo navegador/aparelho registrado); as do celular continuam."""
+    import re
+    n = 0
+    async for c in db.webauthn_credentials.find({"kind": {"$ne": "nativo"}, "desativada_computador": {"$ne": True}}, {"_id": 0, "id": 1, "device_name": 1, "user_agent": 1}):
+        txt = f"{c.get('device_name') or ''} {c.get('user_agent') or ''}"
+        if not re.search(r"android|iphone|ipad|ipod|mobile", txt, re.I) and re.search(r"windows|mac|linux|cros|x11", txt, re.I):
+            await db.webauthn_credentials.update_one({"id": c["id"]}, {"$set": {"desativada_computador": True}})
+            n += 1
+    return n
+
+
 async def executar():
     try:
         r = {"imoveis": await recuperar_imoveis(), "clientes": await recuperar_clientes(), "leads_proprios": await marcar_leads_proprios(),
-             "encerrados_fora_perfil": await leads_encerrados_fora_do_perfil(), "cri_removido": await remover_cri()}
+             "encerrados_fora_perfil": await leads_encerrados_fora_do_perfil(), "cri_removido": await remover_cri(), "biometria_computador": await biometria_computador()}
         mudou = any(v for v in r["imoveis"].values()) or any(v for k, v in r["clientes"].items() if k != "sem_corretor") or r["leads_proprios"]
         if mudou:
             await audit(None, "sistema.recuperacao", "sistema", "recuperacao", r)

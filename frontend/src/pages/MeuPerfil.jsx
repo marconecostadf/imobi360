@@ -1,3 +1,4 @@
+import { ehCelular } from "@/version";
 import { useState } from "react";
 import { PhoneField } from "@/components/PhoneField";
 import { Link } from "react-router-dom";
@@ -63,7 +64,7 @@ export default function MeuPerfil() {
           <h3 className="mb-4 font-display text-lg font-semibold">Alterar senha</h3>
           <PasswordForm askCurrent onSubmit={async (p, cur) => { await api.post("/auth/change-password", { current_password: cur, new_password: p }); toast.success("Senha alterada"); }} />
         </Card>
-        <BiometriaCard />
+        {ehCelular() && <BiometriaCard />}
         <InstalarAppMenu className="w-fit" />
         <NotifPerfil />
         <MinhasSessoes />

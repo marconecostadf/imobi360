@@ -1,3 +1,4 @@
+import { ehCelular } from "@/version";
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { setRemetente } from "@/components/WhatsAcesso";
 import { startAuthentication } from "@simplewebauthn/browser";
@@ -38,7 +39,7 @@ export function AuthProvider({ children }) {
   const start = async (data, via) => {
     saveSession(data);
     await loadRegional();
-    if (via === "senha") sessionStorage.setItem("cv_offer_bio", "1");
+    if (via === "senha" && ehCelular()) sessionStorage.setItem("cv_offer_bio", "1");
     setUser(data.user);
     setRemetente(data.user);
     const m = await api.get("/meta");

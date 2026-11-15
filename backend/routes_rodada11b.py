@@ -257,8 +257,9 @@ async def rel_usuarios(user=Depends(require("versoes.gerenciar"))):
         role = u.get("perfil") or u["role"]
         ult = versao_para(vs, role, plat_versao(u.get("app_plataforma") or "web"))
         av = u.get("versao_aviso") or {}
-        atual = bool(ult and u.get("app_versao") and vkey(u["app_versao"]) >= vkey(ult["numero"]))
-        out.append({"id": u["id"], "nome": u["name"], "perfil": ROLE_LABEL.get(role, role), "plataforma": u.get("app_plataforma") or "", "versao": u.get("app_versao") or "",
+        desk = u.get("app_plataforma") == "desktop"
+        atual = desk or bool(ult and u.get("app_versao") and vkey(u["app_versao"]) >= vkey(ult["numero"]))
+        out.append({"id": u["id"], "nome": u["name"], "perfil": ROLE_LABEL.get(role, role), "plataforma": "Web – sempre atualizado" if desk else (u.get("app_plataforma") or ""), "versao": u.get("app_versao") or "",
                     "ultimo_acesso": u.get("app_visto_em"), "ultima_versao": ult["numero"] if ult else None, "atualizado": atual,
                     "aviso_exibido": bool(av.get("exibicoes")) and av.get("numero") == (ult or {}).get("numero"), "exibicoes": av.get("exibicoes", 0),
                     "adiamentos": av.get("adiamentos", 0) if av.get("numero") == (ult or {}).get("numero") else 0, "clicou_atualizar": bool(av.get("clicou_atualizar_em")),

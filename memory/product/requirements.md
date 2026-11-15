@@ -2309,3 +2309,32 @@ FINALIZAÇÃO
 
 ## Nota para a próxima rodada (decisão do usuário)
 - Quem cuida da base "Encerrados – pode contatar" no dia a dia: "a" = um SDR dedicado. Lembretes de "Recontatar em" vão para o SDR. Ainda não existe usuário SDR real cadastrado.
+
+---
+# NOVA RODADA — Cobrança de atualização e biometria somente no celular
+Regra permanente: fazer na web e no app mobile. Sistema publicado; trabalhar no preview, usuário republica. Tolerar dados antigos da produção.
+Pedido do usuário (verbatim):
+
+Faça os seguintes ajustes no sistema Central de Vendas:
+1. COBRANÇA DE ATUALIZAÇÃO SOMENTE NA VERSÃO MOBILE
+- O aviso e a cobrança de atualização do app (janela de nova versão, "Lembrar depois", limite de adiamentos e tela de bloqueio da versão obrigatória) devem acontecer SOMENTE na VERSÃO MOBILE:
+  - app Android (.apk) instalado;
+  - app instalado na tela inicial do celular (PWA no Android ou iPhone);
+  - site aberto no navegador do celular.
+- Na VERSÃO WEB no COMPUTADOR (navegador de desktop/notebook), NÃO exibir aviso, NÃO cobrar e NÃO bloquear por versão: o sistema web deve carregar sempre a versão mais recente automaticamente (atualização silenciosa do service worker e do cache ao abrir ou recarregar a página).
+- Na tela "Versões do App" e no relatório do Super Admin, contabilizar "atualizados × pendentes" somente para os acessos mobile; os acessos pelo computador aparecem como "Web – sempre atualizado".
+- O botão "Avisar usuários" e o "Reavisar pendentes" enviam o aviso apenas para quem usa o app no celular.
+2. BIOMETRIA SOMENTE NO CELULAR – NÃO OFERECER NO COMPUTADOR
+- No acesso pelo COMPUTADOR (navegador de desktop/notebook), NÃO oferecer a ativação da biometria:
+  - não exibir o convite "Deseja entrar com biometria nas próximas vezes?" após o login;
+  - não exibir o botão "Entrar com biometria" na tela de login;
+  - ocultar a opção "Entrar com biometria" em Configurações/Meu perfil.
+- A biometria continua disponível somente na VERSÃO MOBILE (app Android, app instalado na tela inicial do celular e navegador do celular).
+- No computador, o login segue por e-mail e senha, com a opção "Manter conectado".
+- Biometrias já cadastradas em computadores devem ser desativadas, sem afetar as cadastradas nos celulares.
+Testes:
+- Publicar uma versão nova obrigatória → no celular (Android e PWA) o aviso aparece e bloqueia até atualizar; no computador, o sistema abre normalmente, já na versão nova, sem nenhum aviso.
+- Fazer login pelo computador → não aparece o convite nem o botão de biometria, e a opção não existe em Meu perfil; fazer login pelo celular → o convite de biometria aparece normalmente.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (todos os perfis: cobrança de atualização e biometria somente no celular) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (versões e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.

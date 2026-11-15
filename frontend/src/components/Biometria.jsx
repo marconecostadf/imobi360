@@ -1,3 +1,4 @@
+import { ehCelular } from "@/version";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { startRegistration } from "@simplewebauthn/browser";
@@ -83,7 +84,7 @@ export function OfertaBiometria() {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (!user || sessionStorage.getItem("cv_offer_bio") !== "1") return;
+    if (!user || !ehCelular() || sessionStorage.getItem("cv_offer_bio") !== "1") return;
     sessionStorage.removeItem("cv_offer_bio");
     const b = bioInfo();
     if ((b && b.user_id === user.id) || localStorage.getItem(`cv_bio_no_${user.id}`) || user.must_change_password) return;

@@ -3,6 +3,8 @@ export const APP_VERSION = "1.0.5";
 
 const standalone = () => window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true;
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+/** Celular/tablet (app instalado ou navegador do celular). Computador = desktop/notebook: sem cobrança de versão e sem biometria. */
+export const ehCelular = () => /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || isIOS();
 export const plataforma = () => (standalone() ? (isIOS() ? "ios_pwa" : "pwa") : "web");
 export const nomeAparelho = () => {
   const ua = navigator.userAgent;

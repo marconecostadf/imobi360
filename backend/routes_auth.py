@@ -1,3 +1,4 @@
+import re
 """Sessões persistentes (refresh token com rotação) e login por biometria (WebAuthn/passkeys)."""
 import json
 from datetime import timedelta
@@ -101,8 +102,15 @@ class RegVerifyIn(BaseModel):
     device_name: Optional[str] = ""
 
 
+def eh_computador(ua):
+    ua = ua or ""
+    return not re.search(r"android|iphone|ipad|ipod|mobile|okhttp|expo", ua, re.I) and bool(re.search(r"windows|macintosh|linux|cros|x11", ua, re.I))
+
+
 @router.post("/auth/webauthn/register/options")
 async def reg_options(request: Request, user=Depends(get_current_user)):
+    if eh_computador(request.headers.get("user-agent")):
+        raise HTTPException(400, "A biometria está disponível somente no celular. No computador, entre com e-mail e senha.")
     rp_id, _ = _rp(request)
     existing = await db.webauthn_credentials.find({"user_id": user["id"]}, {"_id": 0, "credential_id": 1}).to_list(50)
     opts = generate_registration_options(
@@ -127,7 +135,9 @@ async def reg_verify(body: RegVerifyIn, request: Request, user=Depends(get_curre
     except Exception as e:
         raise HTTPException(400, f"Não foi possível cadastrar a biometria: {e}")
     cid = bytes_to_base64url(v.credential_id)
-    rec = {"id": new_id(), "user_id": user["id"], "credential_id": cid, "public_key": bytes_to_base64url(v.credential_public_key),
+    if eh_computador(request.headers.get("user-agent")):
+        raise HTTPException(400, "A biometria está disponível somente no celular.")
+    rec = {"id": new_id(), "user_id": user["id"], "credential_id": cid, "public_key": bytes_to_base64url(v.credential_public_key), "user_agent": request.headers.get("user-agent", "")[:300],
            "sign_count": v.sign_count, "rp_id": rp_id, "device_name": (body.device_name or "Dispositivo")[:80], "created_at": iso(),
            "transports": body.credential.get("response", {}).get("transports") or []}
     await db.webauthn_credentials.insert_one(dict(rec))
@@ -174,6 +184,8 @@ async def login_verify(body: AuthVerifyIn, request: Request):
     cred = await db.webauthn_credentials.find_one({"credential_id": body.credential.get("id") or body.credential.get("rawId")}, {"_id": 0})
     if not cred:
         raise HTTPException(401, "Biometria não reconhecida neste sistema. Entre com e-mail e senha.")
+    if cred.get("desativada_computador"):
+        raise HTTPException(401, "A biometria está disponível somente no celular. No computador, entre com e-mail e senha.")
     if cred.get("bloqueada_ate_login"):
         raise HTTPException(401, "A biometria deste aparelho foi suspensa porque sua conta foi acessada em outro aparelho. Entre com e-mail e senha e ative a biometria de novo.")
     try:

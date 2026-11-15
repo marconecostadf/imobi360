@@ -52,8 +52,9 @@ function Painel() {
         <span>Versão atual: <b data-testid="versoes-atual">{p.atual ? `${p.atual.numero} (publicada em ${dBR(p.atual.publicada_em)})` : "nenhuma publicada"}</b></span>
         <span>Versões publicadas: <b data-testid="versoes-total">{p.total_publicadas}</b></span>
       </div>
-      <table className="w-full text-sm"><thead className="text-left text-xs uppercase text-muted-foreground"><tr><th>Versão</th><th>Liberados</th><th>Atualizados</th><th>Pendentes</th><th>%</th><th>Downloads</th></tr></thead>
-        <tbody>{p.por_versao.map((x) => <tr key={x.numero} className="border-t" data-testid={`versoes-stats-${x.numero}`}><td className="py-1">{x.numero}</td><td>{x.liberados}</td><td>{x.atualizados}</td><td>{x.pendentes}</td><td>{x.pct}%</td><td>{x.downloads}</td></tr>)}</tbody></table>
+      <table className="w-full text-sm"><thead className="text-left text-xs uppercase text-muted-foreground"><tr><th>Versão</th><th>Liberados</th><th>Atualizados</th><th>Pendentes</th><th>%</th><th>Downloads</th><th>Web – sempre atualizado</th></tr></thead>
+        <tbody>{p.por_versao.map((x) => <tr key={x.numero} className="border-t" data-testid={`versoes-stats-${x.numero}`}><td className="py-1">{x.numero}</td><td>{x.liberados}</td><td>{x.atualizados}</td><td>{x.pendentes}</td><td>{x.pct}%</td><td>{x.downloads}</td><td data-testid={`versoes-web-${x.numero}`}>{x.web_sempre_atualizado || 0}</td></tr>)}</tbody></table>
+        <p className="mt-1 text-xs text-muted-foreground">Atualizados × pendentes contam somente os acessos mobile (app Android, app instalado e navegador do celular). Acessos pelo computador: "Web – sempre atualizado".</p>
       <div className="flex items-end gap-3"><NativeSelect label="Usuários por versão em uso — perfil" value={perfil} onChange={setPerfil} placeholder="Todos" options={PERFIS.map((r) => ({ value: r, label: meta?.role_label?.[r] || r }))} testid="versoes-filtro-perfil" /></div>
       <div className="grid gap-2 sm:grid-cols-3" data-testid="versoes-em-uso">{Object.entries(p.em_uso).map(([ver, us]) => (
         <div key={ver} className="rounded-lg border p-2 text-xs"><b>{ver}</b> · {us.length} usuário(s)<div className="mt-1 text-muted-foreground">{us.map((u) => `${u.nome} (${u.perfil}${u.plataforma ? `, ${u.plataforma}` : ""})`).join(" · ")}</div></div>

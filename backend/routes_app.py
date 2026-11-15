@@ -171,7 +171,8 @@ def _br(s):
 
 async def _alvos(v, pendentes=False):
     q = {"active": True, "pending": {"$ne": True}, "role": {"$in": v["perfis"]}}
-    us = await db.users.find(q, {"_id": 0, "id": 1, "name": 1, "email": 1, "phone": 1, "role": 1, "app_versao": 1}).to_list(2000)
+    us = await db.users.find(q, {"_id": 0, "id": 1, "name": 1, "email": 1, "phone": 1, "role": 1, "app_versao": 1, "app_plataforma": 1}).to_list(2000)
+    us = [u for u in us if u.get("app_plataforma") != "desktop"]  # aviso só para quem usa no celular; computador está sempre atualizado
     if pendentes:
         us = [u for u in us if vkey(u.get("app_versao") or "0") < vkey(v["numero"])]
     return us
@@ -212,13 +213,14 @@ async def painel(perfil: str = "", user=Depends(require("versoes.gerenciar"))):
                              {"_id": 0, "id": 1, "name": 1, "role": 1, "app_versao": 1, "app_plataforma": 1, "app_visto_em": 1}).sort("name", 1).to_list(2000)
     por = []
     for v in pub:
-        alvo = [u for u in us if u["role"] in v["perfis"]]
+        alvo = [u for u in us if u["role"] in v["perfis"] and u.get("app_plataforma") != "desktop"]
         at = sum(1 for u in alvo if vkey(u.get("app_versao") or "0") >= vkey(v["numero"]))
         por.append({"numero": v["numero"], "publicada_em": v["publicada_em"], "liberados": len(alvo), "atualizados": at, "pendentes": len(alvo) - at,
-                    "pct": round(100 * at / len(alvo), 1) if alvo else 0, "downloads": v.get("downloads", 0)})
+                    "pct": round(100 * at / len(alvo), 1) if alvo else 0, "downloads": v.get("downloads", 0),
+                    "web_sempre_atualizado": sum(1 for u in us if u["role"] in v["perfis"] and u.get("app_plataforma") == "desktop")})
     em_uso = {}
     for u in us:
-        em_uso.setdefault(u.get("app_versao") or "não informado", []).append({"nome": u["name"], "perfil": ROLE_LABEL.get(u["role"]), "plataforma": u.get("app_plataforma"), "visto_em": u.get("app_visto_em")})
+        em_uso.setdefault("Web – sempre atualizado" if u.get("app_plataforma") == "desktop" else (u.get("app_versao") or "não informado"), []).append({"nome": u["name"], "perfil": ROLE_LABEL.get(u["role"]), "plataforma": u.get("app_plataforma"), "visto_em": u.get("app_visto_em")})
     return {"atual": pub[-1] if pub else None, "total_publicadas": len(pub), "por_versao": list(reversed(por)), "em_uso": em_uso}
 
 
@@ -247,6 +249,8 @@ async def minha_versao(versao: str = "", plataforma: str = "web", user=Depends(g
     cfg = await db.settings.find_one({"id": "versoes_cfg"}, {"_id": 0}) or {}
     atual = next((v for v in vs if v["numero"] == versao), None)
     out = {"versao": versao, "plataforma": plataforma, "atual": atual, "nova": None, "bloqueado": False, "intervalo_min": int(cfg.get("intervalo_min") or 30)}
+    if plataforma == "desktop":  # computador: sem aviso, sem cobrança e sem bloqueio (atualiza sozinho)
+        return {**out, "sempre_atualizado": True}
     if ult and versao and vkey(versao) < vkey(ult["numero"]):
         out["nova"] = ult
         obrig = any(v["tipo"] == "obrigatoria" and vkey(v["numero"]) > vkey(versao) for v in vs

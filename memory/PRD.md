@@ -361,3 +361,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Panel /crm/saidas-painel (encerrados x descartados per broker/reason/period, from the lead's "saidas" history, which survives reactivation and exclusion). Extraction shows "Encerrado"/"Aguardando análise de descarte" + reason. /users/options?role= filter.
 - CRI: removed from calc, CalcResult (web/mobile), the AI import prompt and the PDF parser; the startup migration unsets regras.cri_operacoes / lots.cri / price_tables.cri.
 - Tests: iteration_52 (+ fixes) → test_iter52 14/14.
+
+## Round: update notices and biometrics only on the phone (2026-11-15)
+- Web: version.ehCelular(); on the computer AvisoVersao sends plataforma=desktop (backend /app/versao returns sempre_atualizado, no nova/bloqueio) and only runs a silent SW update (SKIP_WAITING + reload on controllerchange, checked every 30 min). Phones/PWA keep the notice, the postponements and the block.
+- Painel/relatório: atualizados × pendentes only for mobile; desktop users = "Web – sempre atualizado"; avisar/reavisar skip desktop users.
+- Biometrics: hidden on the computer (login button, invite after login, Meu perfil); backend refuses registration from a desktop UA; startup migration recuperacao.biometria_computador marks desktop WebAuthn credentials desativada_computador (login refused). The native Expo app is always mobile (unchanged).

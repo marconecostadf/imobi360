@@ -2346,3 +2346,11 @@ Pedido do usuário (verbatim): "manter o endreço da pasta no drive aonde o app 
 Decisões do usuário: os APKs ficam no Drive como UM ARQUIVO NOVO PARA CADA VERSÃO, SEMPRE NA MESMA PASTA (resposta "a").
 Default assumido (usuário não respondeu): ao tocar "Atualizar agora"/"Instalar app", o celular BAIXA DIRETO o APK da versão atual (não abre a pasta). O link da pasta será informado pelo usuário depois, em Versões do App.
 Contexto: versão atual do código 1.0.10; aparelhos em 1.0.9. Nada de alterar eas.json.
+
+---
+# NOVA RODADA — Download do único APK da pasta fixa do Drive (substitui o default da rodada anterior)
+Regra permanente: web + app mobile. Sistema publicado; tolerar dados antigos.
+Pedido do usuário (verbatim): "sempre na mesma pasta; baixar o unico arquivo que estará na pastas, endereço https://drive.google.com/drive/folders/1ZZSgz0uU4NrYQKv3s3WOpmv3iVraxUTC?usp=drive_link; mas ele precisa ficar disponivel para alteração;"
+Entendimento: a pasta terá SEMPRE UM ÚNICO arquivo APK (o usuário troca o arquivo a cada versão). "Atualizar agora"/"Instalar app" deve baixar direto esse único arquivo da pasta, sem o usuário precisar colar o link do arquivo a cada versão. O endereço da pasta deve continuar editável em Versões do App (pelo administrador).
+Link da pasta informado pelo usuário: https://drive.google.com/drive/folders/1ZZSgz0uU4NrYQKv3s3WOpmv3iVraxUTC?usp=drive_link (pré-preencher; na produção o usuário pode precisar salvar de novo após republicar).
+Se o download direto do arquivo da pasta exigir alguma chave/credencial externa, avise antes de implementar.

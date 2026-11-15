@@ -27,8 +27,8 @@ function Form({ v, pasta, onDone }) {
       <TextField label="Número da versão (ex.: 1.1.0)" value={f.numero} onChange={(x) => setF({ ...f, numero: x })} testid="versao-numero" />
       <NativeSelect label="Tipo" value={f.tipo} onChange={(x) => setF({ ...f, tipo: x })} options={[{ value: "opcional", label: "Opcional" }, { value: "obrigatoria", label: "Obrigatória" }]} testid="versao-tipo" />
       <div className="space-y-1 sm:col-span-2">
-        <TextField label="Link do ARQUIVO .apk desta versão no Google Drive (compartilhado como “Qualquer pessoa com o link – Leitor”)" value={f.link} onChange={(x) => setF({ ...f, link: x })} testid="versao-link" />
-        <p className="text-xs text-muted-foreground" data-testid="versao-link-dica">{pasta?.link ? <>Suba o novo APK na <a className="underline" href={pasta.link} target="_blank" rel="noreferrer" data-testid="versao-form-abrir-pasta">pasta fixa do Drive</a> e cole aqui o link do arquivo (não o da pasta).</> : "Informe a pasta fixa do Drive acima para ter o atalho aqui. Cole o link do arquivo, não o da pasta."}</p>
+        <TextField label={pasta?.link ? "Link do arquivo .apk (opcional — vazio usa o APK da pasta fixa)" : "Link do ARQUIVO .apk desta versão no Google Drive (compartilhado como “Qualquer pessoa com o link – Leitor”)"} value={f.link} onChange={(x) => setF({ ...f, link: x })} testid="versao-link" />
+        <p className="text-xs text-muted-foreground" data-testid="versao-link-dica">{pasta?.link ? <>Troque o APK na <a className="underline" href={pasta.link} target="_blank" rel="noreferrer" data-testid="versao-form-abrir-pasta">pasta fixa do Drive</a> (deixe só um arquivo) — não precisa colar link. O link próprio só é usado se a pasta falhar.</> : "Informe a pasta fixa do Drive acima para não precisar colar o link a cada versão."}</p>
       </div>
       <TextField label="Versão mínima permitida (abaixo dela o acesso é bloqueado)" value={f.versao_minima} onChange={(x) => setF({ ...f, versao_minima: x })} testid="versao-minima" />
       <Field label="Liberação por perfil"><div className="flex flex-wrap gap-3">{PERFIS.map((p) => (
@@ -48,15 +48,22 @@ function Pasta({ pasta, onSaved }) {
   const salvar = async () => {
     try { const { data } = await api.put("/app-versoes/pasta", { link }); toast.success("Pasta do Drive salva"); onSaved(data); } catch (e) { toast.error(errMsg(e)); }
   };
+  const testar = async () => {
+    try { const { data } = await api.post("/app-versoes/pasta/testar"); toast[data.status === "ativo" ? "success" : "error"](data.status === "ativo" ? `Arquivo encontrado: ${data.arquivo}` : data.label); onSaved({ ...pasta, arquivo: data }); } catch (e) { toast.error(errMsg(e)); }
+  };
   return (
     <Card className="mb-6 space-y-2" data-testid="versoes-pasta">
       <p className="font-semibold">Pasta do Drive dos APKs</p>
-      <p className="text-xs text-muted-foreground">Endereço fixo onde ficam os APKs: um arquivo novo para cada versão, sempre nesta mesma pasta. O celular baixa direto o APK da versão atual (não abre a pasta).</p>
+      <p className="text-xs text-muted-foreground">Endereço fixo do app: a pasta deve ter SEMPRE UM ÚNICO arquivo .apk (troque o arquivo a cada versão). "Atualizar agora" e "Instalar app" baixam direto esse arquivo. Compartilhe a pasta como "Qualquer pessoa com o link – Leitor".</p>
       <div className="flex flex-wrap items-end gap-2">
         <TextField className="min-w-[280px] flex-1" label="Link da pasta (drive.google.com/drive/folders/…)" value={link} onChange={setLink} testid="versoes-pasta-link" />
         <Button onClick={salvar} data-testid="versoes-pasta-salvar">Salvar</Button>
         {pasta?.link && <Button variant="outline" asChild><a href={pasta.link} target="_blank" rel="noreferrer" data-testid="versoes-pasta-abrir"><FolderOpen className="mr-1 h-4 w-4" />Abrir pasta</a></Button>}
       </div>
+      {pasta?.link && <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span>Arquivo da pasta: <b className={pasta.arquivo?.status === "ativo" ? "text-emerald-700" : "text-red-600"} data-testid="versoes-pasta-arquivo">{pasta.arquivo?.status === "ativo" ? `${pasta.arquivo.arquivo} — os downloads usam este arquivo` : pasta.arquivo?.label || "não verificado"}</b></span>
+        <Button size="sm" variant="outline" onClick={testar} data-testid="versoes-pasta-testar">Testar pasta</Button>
+      </div>}
       {pasta?.atualizado_em && <p className="text-xs text-muted-foreground" data-testid="versoes-pasta-info">Atualizada em {dBR(pasta.atualizado_em)} por {pasta.atualizado_por}</p>}
     </Card>
   );
@@ -121,7 +128,7 @@ export default function VersoesApp() {
             </div>
           </div>
           <p className="text-sm">Teste do link: <b className={TESTE_TONE[v.teste?.status] || "text-muted-foreground"} data-testid={`versao-teste-${v.numero}`}>{v.teste ? `${v.teste.label} (${dBR(v.teste.em)})` : "não testado — a publicação fica bloqueada"}</b></p>
-          <p className="break-all text-xs text-muted-foreground">Download direto: {v.link_download} <button onClick={() => { navigator.clipboard.writeText(v.link_download); toast.success("Copiado"); }} title="Copiar" aria-label="Copiar"><Copy className="inline h-3 w-3" /></button></p>
+          <p className="break-all text-xs text-muted-foreground" data-testid={`versao-download-${v.numero}`}>Download: {pasta?.arquivo?.status === "ativo" ? `único APK da pasta fixa (${pasta.arquivo.arquivo})` : v.link_download || "pasta fixa (verifique o compartilhamento)"} {!!v.link_download && <button onClick={() => { navigator.clipboard.writeText(v.link_download); toast.success("Copiado"); }} title="Copiar" aria-label="Copiar"><Copy className="inline h-3 w-3" /></button>}</p>
           <p className="text-xs">Liberada para: {v.perfis.join(", ")} · plataformas: {(v.plataformas || ["android", "pwa", "web"]).join(", ")} · avisos: {(v.avisos || []).map((a) => `${dBR(a.em)} (${a.qtd}${a.pendentes ? ", pendentes" : ""})`).join(" · ") || "nenhum"}</p>
           {v.notas && <p className="whitespace-pre-line text-sm text-muted-foreground">{v.notas}</p>}
         </Card>

@@ -371,3 +371,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Versões do App: card "Pasta do Drive dos APKs" (GET/PUT /api/app-versoes/pasta, settings id=pasta_apk) com Salvar/Abrir pasta; atalho para a pasta no formulário de nova versão.
 - Link de pasta é recusado como link de versão (exige o link do ARQUIVO .apk); download no celular continua direto no APK da versão atual.
 - Mobile Expo: sem mudança (já baixa direto via /api/app/versao/{id}/download). Versão do código 1.0.10.
+
+## 2026-11-15 — Download do único APK da pasta fixa
+- Pasta fixa pré-preenchida (migração idempotente no startup, settings pasta_apk) com o link do usuário; editável em Versões do App + "Testar pasta".
+- Backend lê a pasta pública via drive.google.com/embeddedfolderview (sem chave) e usa o ÚNICO .apk dela em /app/versao/{id}/download, /app/apk-atual e avisos; fallback = link próprio da versão. Link da versão agora opcional.
+- Pendência do usuário: compartilhar a pasta como "Qualquer pessoa com o link – Leitor" (hoje está privada).

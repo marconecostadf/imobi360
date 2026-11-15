@@ -58,6 +58,8 @@ app.add_middleware(
 @app.on_event("startup")
 async def startup():
     await seed()
+    from routes_app import pasta_seed
+    await pasta_seed()
     from datetime import datetime as _dt, timezone as _tz, timedelta as _td
     agora = _dt.now(_tz.utc)
     await db.webauthn_challenges.delete_many({"expires_at": {"$lt": agora.isoformat()}})

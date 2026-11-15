@@ -35,6 +35,74 @@ def drive_direto(fid):
     return f"https://drive.usercontent.google.com/download?id={fid}&export=download&confirm=t"
 
 
+PASTA_PADRAO = "https://drive.google.com/drive/folders/1ZZSgz0uU4NrYQKv3s3WOpmv3iVraxUTC?usp=drive_link"
+_cache_pasta = {}
+
+
+async def arquivo_pasta(link, fresco=False):
+    """Lê a pasta pública do Drive (sem chave) e devolve o ÚNICO .apk dela."""
+    pid = pasta_id(link)
+    if not pid:
+        return {"status": "invalido", "label": "Link da pasta inválido"}
+    c = _cache_pasta.get(pid)
+    if c and not fresco and (now() - c[0]).total_seconds() < 300:
+        return c[1]
+    try:
+        async with httpx.AsyncClient(follow_redirects=False, timeout=20) as cl:
+            r = await cl.get(f"https://drive.google.com/embeddedfolderview?id={pid}")
+    except Exception as e:
+        return {"status": "erro", "label": f"Não foi possível acessar a pasta: {type(e).__name__}"}
+    if r.status_code in (401, 403) or r.is_redirect:
+        out = {"status": "nao_compartilhado", "label": "Pasta não compartilhada publicamente (Compartilhar › Qualquer pessoa com o link › Leitor)"}
+    elif r.status_code == 404:
+        out = {"status": "nao_encontrado", "label": "Pasta não encontrada"}
+    elif r.status_code != 200:
+        out = {"status": "erro", "label": f"Resposta inesperada do Drive ({r.status_code})"}
+    else:
+        itens = re.findall(r'id="entry-([\w-]{10,})".*?/file/d/[\w-]+.*?flip-entry-title">([^<]*)<', r.text, re.S)
+        apks = [(i, n.strip()) for i, n in itens if n.strip().lower().endswith(".apk")] or (itens if len(itens) == 1 else [])
+        if len(apks) == 1:
+            out = {"status": "ativo", "label": "Arquivo encontrado na pasta", "file_id": apks[0][0], "arquivo": apks[0][1]}
+        elif not apks:
+            out = {"status": "vazia", "label": "Nenhum arquivo .apk na pasta"}
+        else:
+            out = {"status": "varios", "label": f"A pasta tem {len(apks)} arquivos .apk — deixe só um", "arquivos": [n for _, n in apks]}
+    _cache_pasta[pid] = (now(), out)
+    return out
+
+
+async def pasta_link():
+    return ((await db.settings.find_one({"id": "pasta_apk"}, {"_id": 0})) or {}).get("link") or ""
+
+
+async def link_efetivo(v):
+    """Download do app: o único APK da pasta fixa; se a pasta falhar, o link próprio da versão."""
+    pl = await pasta_link()
+    if pl:
+        a = await arquivo_pasta(pl)
+        if a["status"] == "ativo":
+            return drive_direto(a["file_id"])
+    return v.get("link_download") or ""
+
+
+async def testar_versao(v):
+    pl = await pasta_link()
+    if pl:
+        a = await arquivo_pasta(pl, fresco=True)
+        if a["status"] == "ativo":
+            t = await testar_drive(f"https://drive.google.com/file/d/{a['file_id']}/view")
+            return {**t, "arquivo": a["arquivo"], "origem": "pasta", "label": f"{t['label']} (pasta: {a['arquivo']})" if t["status"] == "ativo" else f"Arquivo da pasta: {t['label']}"}
+        if not v.get("link"):
+            return {**a, "origem": "pasta", "label": f"Pasta: {a['label']}"}
+    if not v.get("link"):
+        return {"status": "invalido", "label": "Sem link: informe a pasta fixa ou o link do arquivo"}
+    return {**await testar_drive(v["link"]), "origem": "versao"}
+
+
+async def pasta_seed():
+    await db.settings.update_one({"id": "pasta_apk"}, {"$setOnInsert": {"id": "pasta_apk", "link": PASTA_PADRAO, "atualizado_em": iso(), "atualizado_por": "Sistema"}}, upsert=True)
+
+
 async def testar_drive(link):
     fid = drive_id(link)
     if not fid:
@@ -73,7 +141,7 @@ def vkey(v):
 class VersaoIn(BaseModel):
     numero: str
     notas: str = ""
-    link: str
+    link: str = ""
     tipo: str = "opcional"
     versao_minima: str = ""
     perfis: list = PERFIS_VERSAO
@@ -94,7 +162,9 @@ def _check_versao(b):
     if not b.plataformas or any(p not in ("android", "pwa", "web") for p in b.plataformas):
         raise HTTPException(400, "Escolha as plataformas (Android, PWA, navegador)")
     if pasta_id(b.link):
-        raise HTTPException(400, "Esse é o link da PASTA. Cole o link do ARQUIVO .apk desta versão (dentro da pasta: botão direito no arquivo › Compartilhar › Copiar link)")
+        raise HTTPException(400, "Esse é o link da PASTA (ela já fica salva acima). Deixe este campo vazio para usar o APK da pasta, ou cole o link do ARQUIVO .apk")
+    if not b.link.strip():
+        return None
     fid = drive_id(b.link)
     if not fid:
         raise HTTPException(400, "Cole o link de compartilhamento do Google Drive (drive.google.com/file/d/…)")
@@ -107,7 +177,21 @@ class PastaIn(BaseModel):
 
 @router.get("/app-versoes/pasta")
 async def pasta_get(user=Depends(require("versoes.gerenciar"))):
-    return await db.settings.find_one({"id": "pasta_apk"}, {"_id": 0}) or {"id": "pasta_apk", "link": ""}
+    d = await db.settings.find_one({"id": "pasta_apk"}, {"_id": 0}) or {"id": "pasta_apk", "link": ""}
+    return {**d, "arquivo": await arquivo_pasta(d["link"]) if d.get("link") else None}
+
+
+@router.post("/app-versoes/pasta/testar")
+async def pasta_testar(user=Depends(require("versoes.gerenciar"))):
+    pl = await pasta_link()
+    if not pl:
+        raise HTTPException(400, "Informe o link da pasta")
+    return await arquivo_pasta(pl, fresco=True)
+
+
+async def _sem_link(fid):
+    if not fid and not await pasta_link():
+        raise HTTPException(400, "Informe a pasta fixa do Drive ou cole o link do arquivo .apk")
 
 
 @router.put("/app-versoes/pasta")
@@ -118,7 +202,7 @@ async def pasta_put(body: PastaIn, user=Depends(require("versoes.gerenciar"))):
     d = {"id": "pasta_apk", "link": link, "atualizado_em": iso(), "atualizado_por": user["name"]}
     await db.settings.update_one({"id": "pasta_apk"}, {"$set": d}, upsert=True)
     await audit(user, "versao.pasta", "settings", "pasta_apk", {"link": link})
-    return d
+    return {**d, "arquivo": await arquivo_pasta(link, fresco=True) if link else None}
 
 
 @router.get("/app-versoes")
@@ -131,9 +215,10 @@ async def listar(user=Depends(require("versoes.gerenciar"))):
 @router.post("/app-versoes")
 async def criar(body: VersaoIn, user=Depends(require("versoes.gerenciar"))):
     fid = _check_versao(body)
+    await _sem_link(fid)
     if await db.app_versoes.find_one({"numero": body.numero.strip()}):
         raise HTTPException(400, "Já existe essa versão")
-    v = {"id": new_id(), **body.model_dump(), "numero": body.numero.strip(), "drive_id": fid, "link_download": drive_direto(fid), "status": "rascunho",
+    v = {"id": new_id(), **body.model_dump(), "numero": body.numero.strip(), "drive_id": fid, "link_download": drive_direto(fid) if fid else "", "status": "rascunho",
          "teste": None, "publicada_em": None, "downloads": 0, "avisos": [], "created_at": iso(), "criado_por": user["name"]}
     await db.app_versoes.insert_one(dict(v))
     await audit(user, "versao.criada", "app_versao", v["id"], {"numero": v["numero"]})
@@ -151,7 +236,8 @@ async def _v(vid):
 async def editar(vid: str, body: VersaoIn, user=Depends(require("versoes.gerenciar"))):
     v = await _v(vid)
     fid = _check_versao(body)
-    s = {**body.model_dump(), "numero": body.numero.strip(), "drive_id": fid, "link_download": drive_direto(fid)}
+    await _sem_link(fid)
+    s = {**body.model_dump(), "numero": body.numero.strip(), "drive_id": fid, "link_download": drive_direto(fid) if fid else ""}
     if fid != v.get("drive_id"):
         s["teste"] = None
     await db.app_versoes.update_one({"id": vid}, {"$set": s})
@@ -161,7 +247,7 @@ async def editar(vid: str, body: VersaoIn, user=Depends(require("versoes.gerenci
 @router.post("/app-versoes/{vid}/testar-link")
 async def testar(vid: str, user=Depends(require("versoes.gerenciar"))):
     v = await _v(vid)
-    t = {**await testar_drive(v["link"]), "em": iso()}
+    t = {**await testar_versao(v), "em": iso()}
     await db.app_versoes.update_one({"id": vid}, {"$set": {"teste": t}})
     return t
 
@@ -216,6 +302,7 @@ async def avisar(vid: str, body: AvisarIn, user=Depends(require("versoes.gerenci
     if v["status"] != "publicada":
         raise HTTPException(400, "Publique a versão antes de avisar")
     us = await _alvos(v, body.pendentes)
+    v["link_download"] = await link_efetivo(v)
     tit = f"Nova versão {v['numero']} disponível – publicada em {_br(v['publicada_em'])}"
     for u in us:
         await db.notifications.insert_one({"id": new_id(), "user_id": u["id"], "event": "app.versao_obrigatoria" if v["tipo"] == "obrigatoria" else "app.versao", "tipo": "sistema",
@@ -317,7 +404,10 @@ async def download(vid: str, user=Depends(get_current_user)):
     v = await _v(vid)
     await db.app_versoes.update_one({"id": vid}, {"$inc": {"downloads": 1}})
     await db.app_downloads.insert_one({"id": new_id(), "versao_id": vid, "numero": v["numero"], "user_id": user["id"], "em": iso()})
-    return {"link": v["link_download"]}
+    link = await link_efetivo(v)
+    if not link:
+        raise HTTPException(400, "Download indisponível no momento. Avise o administrador.")
+    return {"link": link}
 
 
 async def versoes_job():
@@ -329,7 +419,7 @@ async def versoes_job():
                 continue
             await db.settings.update_one({"id": "versoes_job"}, {"$set": {"dia": date.today().isoformat()}}, upsert=True)
             for v in await db.app_versoes.find({"status": "publicada"}, {"_id": 0}).to_list(100):
-                t = {**await testar_drive(v["link"]), "em": iso()}
+                t = {**await testar_versao(v), "em": iso()}
                 await db.app_versoes.update_one({"id": v["id"]}, {"$set": {"teste": t}})
                 if t["status"] != "ativo":
                     await notify("versao.link", "Link do app fora do ar", f"O link da versão {v['numero']} deixou de funcionar: {t['label']}", link="/versoes-app")
@@ -522,7 +612,8 @@ async def opcoes(user=Depends(get_current_user)):
 async def apk_atual(user=Depends(get_current_user)):
     vs = await db.app_versoes.find({"status": "publicada"}, {"_id": 0}).to_list(500)
     v = versao_para(vs, user.get("perfil") or user["role"], "android")
-    return {"numero": v["numero"], "link_download": v.get("link_download")} if v and v.get("link_download") else {}
+    link = await link_efetivo(v) if v else ""
+    return {"numero": v["numero"], "link_download": link} if link else {}
 
 
 class InstEvIn(BaseModel):

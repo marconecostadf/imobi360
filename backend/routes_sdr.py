@@ -659,7 +659,7 @@ async def envio_sol(sid: str, body: EnvioIn, user=Depends(require("solicitacoes.
     if s.get("lead_id"):
         await db.leads.update_one({"id": s["lead_id"]}, {"$push": {"historico": hist(user, f"Orçamento #{o['numero']} enviado ao {body.para} por WhatsApp ({num})")}})
     if body.para == "cliente":
-        await notify("solicitacao.enviada", "Orçamento enviado ao cliente", f"{user['name']} enviou o orçamento #{o['numero']} (lote {o['quadra']}/{o['lote']}) para {s['cliente_nome']}.",
+        await notify("solicitacao.enviada", "Orçamento enviado ao cliente", f"{user['name']} enviou o orçamento #{o['numero']} ({__import__('routes_crm').lote_txt(o)}) para {s['cliente_nome']}.",
                      None, extra_users=[s["corretor_id"]], link=f"/orcamentos/{body.orcamento_id}", admins=False)
     return {"public_token": tok, "url": _url(tok)}
 

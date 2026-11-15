@@ -372,8 +372,8 @@ async def novo_link(oid: str, body: LinkIn, user=Depends(require_any("orcamento.
         raise HTTPException(400, "Informe o e-mail do cliente")
     tok = await criar_link(o, user, body.canal, body.para, destino)
     if body.canal == "email":
-        await send_email(to=destino, subject=f"Orçamento - lote {o['quadra']}/{o['lote']} - {o['loteamento_nome']}", html=email_template(
-            "Seu orçamento", [f"Olá, {o['cliente_nome'].split()[0]}! Segue o orçamento do lote {o['quadra']}/{o['lote']} no {o['loteamento_nome']}.",
+        await send_email(to=destino, subject=f"Orçamento - {lote_txt(o)} - {o['loteamento_nome']}", html=email_template(
+            "Seu orçamento", [f"Olá, {o['cliente_nome'].split()[0]}! Segue o orçamento ({lote_txt(o)}) no {o['loteamento_nome']}.",
                               f"Qualquer dúvida, fale com {o['corretor_name']}."], "Ver orçamento", _url(tok)))
     return {"token": tok, "url": _url(tok)}
 
@@ -414,6 +414,10 @@ async def _link(tok):
 
 
 @router.get("/public/orc/{tok}")
+def lote_txt(o):
+    return "SIMULAÇÃO POR VALOR – sem lote definido" if o.get("simulacao") else f"lote {o.get('quadra')}/{o.get('lote')}"
+
+
 async def pub_info(tok: str):
     ln, o = await _link(tok)
     c = await db.users.find_one({"id": o["corretor_id"]}, {"_id": 0, "name": 1, "phone": 1, "email": 1})
@@ -422,6 +426,7 @@ async def pub_info(tok: str):
     if vencido:
         return base
     return {**base, "cliente": o["cliente_nome"].split()[0], "loteamento": o["loteamento_nome"], "quadra": o["quadra"], "lote": o["lote"], "organizacao": o.get("organizacao"),
+            "simulacao": bool(o.get("simulacao")), "valor_simulacao": o.get("valor_simulacao"),
             "validade": o["validade"], "numero": o["numero"], "pdf": f"/api/public/orc/{tok}/pdf", "pdf_nome": __import__("routes_comercial").nome_pdf_orc(o)}
 
 
@@ -478,7 +483,7 @@ async def pub_aberto(tok: str, request: Request):
         if not tel and o.get("cliente_id"):
             tel = only_digits((await db.people.find_one({"id": o["cliente_id"]}, {"_id": 0, "whatsapp": 1}) or {}).get("whatsapp") or "")
         alvo = [o["corretor_id"]] + ([ln["enviado_por_id"]] if ln["enviado_por_role"] == "SDR" and ln["enviado_por_id"] != o["corretor_id"] else [])
-        await notify("orcamento.aberto", "Orçamento aberto", f"{o['cliente_nome']} abriu o orçamento do lote {o['quadra']}/{o['lote']} – {o['loteamento_nome']} agora",
+        await notify("orcamento.aberto", "Orçamento aberto", f"{o['cliente_nome']} abriu o orçamento ({lote_txt(o)}) – {o['loteamento_nome']} agora",
                      None, extra_users=alvo, link=f"/orcamentos/{o['id']}", admins=False, telefone=wa_num(tel) if tel else None)
     return {"contado": True}
 
@@ -502,10 +507,10 @@ async def links_tick():
     lim = iso(now() - timedelta(hours=cfg["orc_nao_aberto_h"]))
     async for x in db.orc_links.find({"qtd": 0, "alerta_nao_aberto": False, "created_at": {"$lt": lim}}, {"_id": 0}):
         await db.orc_links.update_one({"id": x["id"]}, {"$set": {"alerta_nao_aberto": True}})
-        o = await db.orcamentos.find_one({"id": x["orcamento_id"]}, {"_id": 0, "cliente_nome": 1, "quadra": 1, "lote": 1, "validade": 1, "id": 1})
+        o = await db.orcamentos.find_one({"id": x["orcamento_id"]}, {"_id": 0, "cliente_nome": 1, "quadra": 1, "lote": 1, "validade": 1, "id": 1, "simulacao": 1})
         if not o or o["validade"] < iso() or await db.orc_links.find_one({"orcamento_id": x["orcamento_id"], "qtd": {"$gt": 0}}, {"_id": 0, "id": 1}):
             continue
-        await notify("orcamento.nao_aberto", "Orçamento ainda não aberto", f"{o['cliente_nome']} não abriu o orçamento do lote {o['quadra']}/{o['lote']}. Faça contato.",
+        await notify("orcamento.nao_aberto", "Orçamento ainda não aberto", f"{o['cliente_nome']} não abriu o orçamento ({lote_txt(o)}). Faça contato.",
                      None, extra_users=[x["corretor_id"]], link=f"/orcamentos/{o['id']}", admins=False)
 
 

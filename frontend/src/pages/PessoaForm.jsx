@@ -1,3 +1,4 @@
+import { PixCampos, pixBloqueia } from "@/components/PixCampos";
 import { useEffect, useState } from "react";
 import { PhoneField } from "@/components/PhoneField";
 import { useNavigate, useParams } from "react-router-dom";
@@ -39,7 +40,7 @@ const CONJ = [
   ["email", "E-mail", "", null, "email"], ["whatsapp", "WhatsApp", "", maskPhone],
 ];
 const END = [["cep", "CEP", "", maskCEP], ["logradouro", "Logradouro", "sm:col-span-2"], ["numero", "Número"], ["complemento", "Complemento"], ["bairro", "Bairro"], ["cidade", "Cidade"], ["uf", "UF", "", null, null, UFS]];
-const BANC = [["banco", "Banco"], ["agencia", "Agência"], ["conta", "Conta"], ["tipo_conta", "Tipo de conta", "", null, null, ["Corrente", "Poupança"]], ["pix", "Chave Pix", "sm:col-span-2"]];
+const BANC = [["banco", "Banco"], ["agencia", "Agência"], ["conta", "Conta"], ["tipo_conta", "Tipo de conta", "", null, null, ["Corrente", "Poupança"]]];
 
 const SEM_MAIUSC = /email|pix|site|link|senha/i;
 const up = (k, v, type) => (type === "email" || SEM_MAIUSC.test(k) ? v : String(v ?? "").toUpperCase());
@@ -213,6 +214,7 @@ export default function PessoaForm({ tipo: tipoProp }) {
     toast.success("Dados aplicados. Revise e salve o cadastro.");
   };
   const save = async () => {
+    if (b.pix && pixBloqueia({ tipo: b.pix_tipo, chave: b.pix, titular: b.pix_titular, titular_doc: b.pix_titular_doc }, p.doc_numero, p.nome, digits(p.doc_numero).length === 14 || !!p.pix_liberado)) return toast.error("O titular do Pix deve ser o próprio cadastrado");
     const body = { ...p, aceita_promocional: p.aceita_promocional_txt ? p.aceita_promocional_txt === "Sim" : p.aceita_promocional, doc_numero: digits(p.doc_numero), whatsapp: digits(p.whatsapp), ...Object.fromEntries(["telefone_fixo", "recado1_numero", "recado2_numero"].filter((k) => p[k]).map((k) => [k, digits(p[k])])), conjuge: { ...c, cpf: digits(c.cpf), ...(c.whatsapp ? { whatsapp: digits(c.whatsapp) } : {}) }, endereco: { ...e, cep: digits(e.cep) }, bancario: b };
     try {
       let pid = id;
@@ -289,7 +291,7 @@ export default function PessoaForm({ tipo: tipoProp }) {
                     })}
                   </div>
                 </div>
-                {vinc && <Vinculos titulo="Orçamentos" itens={vinc.orcamentos} fmt={(o) => `#${o.numero} · ${o.loteamento_nome} ${o.quadra}/${o.lote} · ${o.status}`} link={(o) => `/orcamentos/${o.id}`} testid="pessoa-orcamentos" />}
+                {vinc && <Vinculos titulo="Orçamentos" itens={vinc.orcamentos} fmt={(o) => `#${o.numero} · ${o.loteamento_nome} ${o.simulacao ? "simulação por valor" : `${o.quadra}/${o.lote}`} · ${o.status}`} link={(o) => `/orcamentos/${o.id}`} testid="pessoa-orcamentos" />}
                 {vinc && <Vinculos titulo="Propostas" itens={vinc.propostas} fmt={(o) => `#${o.numero || ""} · ${o.loteamento?.nome || ""} ${o.lote?.quadra || ""}/${o.lote?.lote || ""} · ${o.status}`} link={(o) => `/propostas/${o.id}`} testid="pessoa-propostas" />}
                 {vinc && <Vinculos titulo="Histórico de compra" itens={vinc.compras} fmt={(o) => `${o.loteamento?.nome || ""} ${o.lote?.quadra || ""}/${o.lote?.lote || ""} · ${o.status}`} link={(o) => `/propostas/${o.id}`} testid="pessoa-compras" />}
               </div>
@@ -297,6 +299,10 @@ export default function PessoaForm({ tipo: tipoProp }) {
               <div className="space-y-4">
                 <h4 className="text-sm font-semibold">Dados bancários / Pix para repasse</h4>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><Fields defs={BANC} obj={b} set={(k, v) => setB((x) => ({ ...x, [k]: v }))} prefix="banco" /></div>
+                <h4 className="text-sm font-semibold">Dados do Pix</h4>
+                <PixCampos v={{ tipo: b.pix_tipo, chave: b.pix, titular: b.pix_titular, titular_doc: b.pix_titular_doc }} prefix="pessoa-pix"
+                  set={(x) => setB((o) => ({ ...o, ...("tipo" in x ? { pix_tipo: x.tipo } : {}), ...("chave" in x ? { pix: x.chave } : {}), ...("titular" in x ? { pix_titular: x.titular } : {}), ...("titular_doc" in x ? { pix_titular_doc: x.titular_doc } : {}) }))}
+                  doc={p.doc_numero} nome={p.nome} isento={digits(p.doc_numero).length === 14 || !!p.pix_liberado} />
                 {vinc && <Vinculos titulo="Imóveis vinculados" itens={vinc.imoveis} fmt={(o) => `${o.codigo || ""} ${o.titulo || ""} · ${o.status} · ${(o.documentos || []).length} documento(s)`} link={(o) => `/imoveis/${o.id}`} testid="pessoa-imoveis" />}
               </div>
             )}

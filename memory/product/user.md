@@ -25,3 +25,4 @@
 - Já tem o service-account.json do Firebase; vai enviar no formulário do novo build Android (Publish → Publish to Play store → Generate new build) depois que a rodada de notificações estiver pronta no app.
 
 - Corretores montam orçamentos principalmente pelo CELULAR (no plantão). Priorizar a experiência mobile do orçamento nos próximos ajustes.
+- Orçamento por valor: usado principalmente quando um lote está disponível de verdade, mas NÃO aparece no espelho/disponibilidade do sistema (espelho desatualizado em relação à loteadora).

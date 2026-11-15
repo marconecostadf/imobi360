@@ -1,0 +1,44 @@
+{
+  "summary": "Tested the new round (Pix 'Usar meu CPF/nome' + orçamento por valor/simulação sem lote) on backend and web. Backend: 19/19 pytest pass (user Pix titular rules with accent/case-insensitive names, pix_liberado, ADMIN-only liberação 403/404, PJ/liberated owner exemption, people historico 'pix' + notification, calc by value validations, Botânico/Unique/Brisas by value, orçamento simulação save/PDF filename+text/proposta 400/edit to real lot). Web: /orcamento/novo CRASHED with a runtime error ('Cannot access sol before initialization') as soon as a product with lots was loaded. I fixed it by moving the semLotes declaration below the sol state. After the fix, all orçamento UI flows pass (field position, blocked hint, lot disabled + banner, clear re-enables, Brisas orc-sem-lotes, save -> detail banner, list 'Simulação por valor', Emitir proposta asks to choose lot). Pix UI passes in Meu perfil, Usuários Pix dialog (ADMIN switch pix-liberar-titular) and the proprietário PF/PJ form. Found 4 remaining bugs (see action_items).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/me/completar-cadastro (first access)", "issue": "The Pix name check compares against the OLD user.name: routes_leads.py:151 passes {**user, 'cpf': d['cpf']} to _pix_valida without the new d['name']. If the user corrects or completes their name in the first-access form and clicks 'Usar meu nome', the web shows 'Confirmado' but the API returns 400 'nome do titular diferente do nome do cadastro'. Reproduced via API (changed name + titular=new name -> 400; same name -> 200). Fix: {**user, 'cpf': d['cpf'], 'name': d['name']}."},
+      {"endpoint": "GET /api/public/orc/{tok} + POST /api/orcamentos/{id}/links (email)", "issue": "The link sent to the client is not marked as a simulation. pub_info returns no simulacao/valor_simulacao, so PublicOrc.jsx renders 'Seu orçamento do Quadra , lote no Residencial Horizontal Botânico' (empty quadra/lote, verified in browser). The email subject/body in routes_crm.py:375-376 says 'lote /'. The notifications 'abriu o orçamento do lote /' (routes_crm.py:481/508) and routes_sdr.py:662 have the same problem. The requirement says the link must show 'SIMULAÇÃO POR VALOR – sem lote definido'."},
+      {"endpoint": "POST /api/calc (valor_simulacao)", "issue": "Info, not a bug. With default params the API applies the Botânico campaign discount (Black Friday R$ 35.000) to the typed value: 228 × R$ 852,56, the same as lot Q10 L45. With aplicar_desconto_tabela:false it gives 228 × R$ 1.112,12, which is EXACTLY the user's example ('sem desconto'). The web sends aplicar_desconto_tabela:false when a value is typed, so the web shows 1.112,12. Mobile and API clients that don't send it get 852,56. Consider making 'no table discount' the backend default for simulations, as the requirement says ('sem desconto de tabela, pois não há lote')."},
+      {"endpoint": "PUT /api/me/pix with pix_liberado", "issue": "Edge case: even when liberado, a CPF-type key must equal the user's own CPF (routes_users.py:454), while the frontend treats a liberated user as exempt and enables Salvar. The user gets a 400."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Orcamento.jsx", "issue": "FIXED by testing agent: TDZ runtime crash 'Cannot access sol before initialization'. semLotes (line 140) read `sol` before `const [sol, setSol] = useState(null)`. The whole /orcamento/novo page crashed once a product's lots loaded. I moved semLotes below the sol state. Mobile novo.tsx already declares them in the correct order.", "selector": "[data-testid=orcamento-page]", "priority": "CRITICAL"},
+      {"component": "Orcamento.jsx mudarValor / trocarLote (web) and mobile/app/orcamento/novo.tsx", "issue": "Typing a value sets params.aplicar_desconto_tabela=false, and clearing the value does not restore it. If the user clears the value and picks a real lot, the lot is calculated WITHOUT the table/campaign discount: Q10 L45 shows 228 × 1.112,12 instead of 852,56 (verified in browser; a fresh lot selection gives 852,56). The toggle stays OFF. Reset aplicar_desconto_tabela (delete the key) when the value is cleared or a lot is chosen. Same code in mobile.", "selector": "[data-testid=orc-valor-simulacao], [data-testid=orc-lote-select]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Envio do orçamento por link (simulação)", "issue": "The public page /o/{token} shows an empty quadra/lote and no simulation identification (see backend minor).", "affected_selectors": ["PublicOrc page"]}
+    ],
+    "design_issues": [
+      {"screen": "PixCampos (all places)", "issues": ["The 'Tipo da chave' select has a grey filled background, so it looks disabled next to the white inputs. Its label also sits ~4px higher than the 'Chave Pix' label in the same row (items-end layout)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter50_pix_simulacao.py", "/app/backend/tests/cleanup_iter50.py", "/app/test_reports/pytest/pytest_iter50.xml"],
+  "action_items": [
+    "routes_leads.py:151 – pass the new name to _pix_valida in /me/completar-cadastro: {**user, 'cpf': d['cpf'], 'name': d['name']}",
+    "Mark simulations in the client link: return simulacao/valor_simulacao from GET /api/public/orc/{tok}, show 'SIMULAÇÃO POR VALOR – sem lote definido · valor' in PublicOrc.jsx, and fix the email subject/body and the 'orçamento aberto/não aberto' notifications that print 'lote /'",
+    "Web + mobile Orçamento: when the value is cleared or a lot is chosen, restore the default table discount (remove params.aplicar_desconto_tabela)",
+    "Decide whether POST /api/calc with valor_simulacao should ignore table/campaign discounts by default (the user's example 228 × 1.112,12 matches that); today only the web enforces it",
+    "Optional: align the pix_liberado + CPF-key rule between frontend and backend"
+  ],
+  "critical_code_review_comments": [
+    "Orcamento.jsx: a hook-derived value was used before its useState declaration (TDZ). Keep derived consts below all the state they read.",
+    "PessoaForm: the Pix block only shows a toast on save; the save button stays enabled. This is acceptable but differs from PixCard, which disables Salvar.",
+    "PixCampos.pixStatus: on the people form, an email/phone key with no titular_doc counts as 'diferente' in the frontend, but the backend accepts it (it only checks the name). The frontend is stricter than the backend."
+  ],
+  "updated_files": ["/app/frontend/src/pages/Orcamento.jsx", "/app/backend/tests/test_iter50_pix_simulacao.py", "/app/backend/tests/cleanup_iter50.py"],
+  "success_rate": {"backend": "100% (19/19 pytest); 2 extra bugs found by code review and API repro", "frontend": "~85% (all requested flows pass after the TDZ fix; discount-reset bug and public link label remain)"},
+  "seed_data_creation": "Created TEST users (ui_setup_iter48 setup), TEST_PROP UI PF/PJ, and orçamentos #212-#214 plus 1 orc_link. All removed together with 'TEST CLIENTE SIM' and orçamento 4f64a2e7 (#211), plus their notifications/activities/push_fila/audit and the TEST users' sessions. Kept: admin, 11 brokers, MARCONE COSTA lead, settings sessao_unica {ativo:true, excecoes:[]}.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the pytest with `-n 0`: pytest.ini uses xdist, and parallel admin logins with forcar:true revoke each other's sessions (401). test_iter50_pix_simulacao.py needs /tmp/ui48.json (python tests/ui_setup_iter48.py setup) and a TEST client id in /tmp/cli_sim. The TEST CLIENTE SIM client was deleted, so create a new TEST_ client and write its id there. Its last test reads orçamento 4f64a2e7, which was deleted; replace that with a freshly created simulation. Botânico Q10 L45 lot id = 536548f2-6907-45b1-9c8f-ed38fae9011f. First-access UI (cad-pix-*) was NOT exercised in the browser (cadastro_status is computed, not stored); it shares PixCampos and its backend was tested via API.",
+  "rca of the issue": "1) /orcamento/novo crash: `const semLotes = ... && !sol && ...` was declared before `const [sol, setSol] = useState(null)`. JS let/const TDZ throws as soon as lid and lotsOk are truthy. Mitigated by moving the line. 2) Wrong discount after clearing the simulation: mudarValor sets aplicar_desconto_tabela:false on every change, including clearing, and trocarLote doesn't reset it. 3) First-access Pix name: _pix_valida receives the old user dict instead of the updated name."
+}

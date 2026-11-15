@@ -148,7 +148,7 @@ async def completar_cadastro(body: CadastroIn, user=Depends(get_current_user)):
         raise HTTPException(400, "Escolha o perfil de atendimento (tipos de imóvel)")
     if not body.pix:
         raise HTTPException(400, "Informe a chave Pix")
-    pix = _pix_valida(PixIn(**body.pix), {**user, "cpf": d["cpf"]})
+    pix = _pix_valida(PixIn(**body.pix), {**user, "cpf": d["cpf"], "name": d.get("name") or user["name"]})
     if not body.aceite_termos:
         raise HTTPException(400, "Aceite os Termos de Uso e a Política de Privacidade")
     d.update(email=email, perfil_atendimento=perfil, pix={**pix, "atualizado_em": iso(), "atualizado_por": user["name"]}, termos_aceitos_em=user.get("termos_aceitos_em") or iso())

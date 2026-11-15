@@ -1,3 +1,4 @@
+import { PixCampos, pixBloqueia } from "@/src/components/PixCampos";
 import { useEffect, useState } from "react";
 import { PhoneInput } from "@/src/components/PhoneInput";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -36,7 +37,7 @@ const CONJ: Def[] = [["nome", "Nome"], ["cpf", "CPF", maskCPF, "num"], ["rg", "R
   ["naturalidade_cidade", "Naturalidade (cidade)"], ["naturalidade_uf", "UF", undefined, undefined, UFS], ["estado_civil", "Estado civil", undefined, undefined, EC], ["regime_casamento", "Regime de casamento", undefined, undefined, REGIMES], ["profissao", "Profissão"],
   ["renda", "Renda (R$)", undefined, "num"], ["email", "E-mail", undefined, "email"], ["whatsapp", "WhatsApp", maskPhone, "phone"]];
 const END: Def[] = [["cep", "CEP", maskCEP, "num"], ["logradouro", "Logradouro"], ["numero", "Número"], ["complemento", "Complemento"], ["bairro", "Bairro"], ["cidade", "Cidade"], ["uf", "UF", undefined, undefined, UFS]];
-const BANC: Def[] = [["banco", "Banco"], ["agencia", "Agência"], ["conta", "Conta"], ["tipo_conta", "Tipo de conta", undefined, undefined, ["Corrente", "Poupança"]], ["pix", "Chave Pix"]];
+const BANC: Def[] = [["banco", "Banco"], ["agencia", "Agência"], ["conta", "Conta"], ["tipo_conta", "Tipo de conta", undefined, undefined, ["Corrente", "Poupança"]]];
 const KB: any = { num: "numeric", phone: "phone-pad", email: "email-address" };
 
 function Fields({ defs, obj, set, prefix }: { defs: Def[]; obj: any; set: (k: string, v: any) => void; prefix: string }) {
@@ -171,6 +172,7 @@ export default function PessoaForm() {
     try { if (lead) await api.post(`/leads/${lead}/vincular-cliente`, { cliente_id: cid }); toast.success(lead ? "Lead vinculado ao cadastro existente" : "Abrindo cadastro existente"); setDup(null); router.replace(`/pessoa/${cid}?tipo=${aba}`); } catch (x) { toast.error(errMsg(x)); }
   };
   const save = async (forcar?: boolean) => {
+    if (b.pix && pixBloqueia({ tipo: b.pix_tipo, chave: b.pix, titular: b.pix_titular, titular_doc: b.pix_titular_doc }, p.doc_numero, p.nome, String(digits(p.doc_numero || "")).length === 14 || !!p.pix_liberado)) return toast.error("O titular do Pix deve ser o próprio cadastrado");
     if (isNew && forcar !== true) {
       const ds = await api.get("/people-duplicados", { cpf: digits(p.doc_numero), telefone: digits(p.whatsapp), email: p.email || "" }).catch(() => []);
       if (ds?.length) { setDup(ds); return; }
@@ -225,7 +227,7 @@ export default function PessoaForm() {
                 return <Chip key={l.id} label={l.nome} active={on} onPress={() => sp("produtos_interesse", on ? p.produtos_interesse.filter((x: string) => x !== l.id) : [...(p.produtos_interesse || []), l.id])} testID={`produto-interesse-${l.id}`} />;
               })}
             </View>
-            {vinc && <Vinculos titulo="Orçamentos" itens={vinc.orcamentos} fmt={(o) => `#${o.numero} · ${o.loteamento_nome} ${o.quadra}/${o.lote} · ${o.status}`} link={(o) => `/orcamento/${o.id}`} tid="pessoa-orcamentos" />}
+            {vinc && <Vinculos titulo="Orçamentos" itens={vinc.orcamentos} fmt={(o) => `#${o.numero} · ${o.loteamento_nome} ${o.simulacao ? "simulação por valor" : `${o.quadra}/${o.lote}`} · ${o.status}`} link={(o) => `/orcamento/${o.id}`} tid="pessoa-orcamentos" />}
             {vinc && <Vinculos titulo="Propostas" itens={vinc.propostas} fmt={(o) => `#${o.numero || ""} · ${o.loteamento?.nome || ""} ${o.lote?.quadra || ""}/${o.lote?.lote || ""} · ${o.status}`} link={(o) => `/proposta/${o.id}`} tid="pessoa-propostas" />}
             {vinc && <Vinculos titulo="Histórico de compra" itens={vinc.compras} fmt={(o) => `${o.loteamento?.nome || ""} ${o.lote?.quadra || ""}/${o.lote?.lote || ""} · ${o.status}`} link={(o) => `/proposta/${o.id}`} tid="pessoa-compras" />}
           </>
@@ -233,6 +235,10 @@ export default function PessoaForm() {
           <>
             <H>Dados bancários / Pix para repasse</H>
             <Fields defs={BANC} obj={b} set={(k, v) => setB((x: any) => ({ ...x, [k]: v }))} prefix="banco" />
+            <H>Dados do Pix</H>
+            <PixCampos v={{ tipo: b.pix_tipo, chave: b.pix, titular: b.pix_titular, titular_doc: b.pix_titular_doc }} prefix="pessoa-pix"
+              set={(x: any) => setB((o: any) => ({ ...o, ...("tipo" in x ? { pix_tipo: x.tipo } : {}), ...("chave" in x ? { pix: x.chave } : {}), ...("titular" in x ? { pix_titular: x.titular } : {}), ...("titular_doc" in x ? { pix_titular_doc: x.titular_doc } : {}) }))}
+              doc={p.doc_numero} nome={p.nome} isento={String(digits(p.doc_numero || "")).length === 14 || !!p.pix_liberado} />
             {vinc && <Vinculos titulo="Imóveis vinculados" itens={vinc.imoveis} fmt={(o) => `${o.codigo || ""} ${o.titulo || ""} · ${o.status} · ${(o.documentos || []).length} documento(s)`} link={(o) => `/imovel/${o.id}`} tid="pessoa-imoveis" />}
           </>
         )}

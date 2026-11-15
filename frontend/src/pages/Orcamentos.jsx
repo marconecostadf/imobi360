@@ -19,16 +19,18 @@ function Detail({ id }) {
   const load = () => api.get(`/orcamentos/${id}`).then((r) => setO(r.data));
   useEffect(() => { load(); }, [id]); // eslint-disable-line
   if (!o) return null;
+  const escolherLote = () => { if (window.confirm("Este orçamento é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho agora?")) nav(`/espelho?l=${o.loteamento_id}&para=orcamento${o.cliente_id ? `&cli=${o.cliente_id}` : ""}`); };
   const decidir = async (aprovar) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <div data-testid="orcamento-detail">
-      <PageHead title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.organizacao} ${o.quadra} Lote ${o.lote} · válido até ${fmtDate(o.validade)}`}>
+      <PageHead title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válido até ${fmtDate(o.validade)}`}>
         <Button variant="outline" className="rounded-full" onClick={() => nav("/orcamentos")}>Voltar</Button>
         {can("orcamento.criar") && !o.solicitacao_id && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamento/novo?de=${id}`)} data-testid="orc-editar">Editar</Button>}
-        {can("propostas.emitir") && o.status === "valido" && <Button variant="outline" className="rounded-full" onClick={() => nav(`/propostas/nova?orc=${id}`)} data-testid="orc-emitir-proposta">Emitir proposta</Button>}
+        {can("propostas.emitir") && o.status === "valido" && <Button variant="outline" className="rounded-full" onClick={() => (o.simulacao ? escolherLote() : nav(`/propostas/nova?orc=${id}`))} data-testid="orc-emitir-proposta">Emitir proposta</Button>}
         <Button variant="outline" className="rounded-full" onClick={() => openBlob(`/orcamentos/${id}/pdf`)} data-testid="orcamento-imprimir-btn">Imprimir</Button>
         <Button size="icon" className="justify-center rounded-full" onClick={() => openBlob(`/orcamentos/${id}/pdf`, o.pdf_nome || true)} title="PDF" aria-label="PDF" data-testid="orcamento-pdf-btn"><FileDown className="h-4 w-4" /></Button>
       </PageHead>
+      {o.simulacao && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">SIMULAÇÃO POR VALOR – sem lote definido · valor informado {brl(o.valor_simulacao)}</div>}
       {o.tabela_mudou && <div className="mb-4 flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="orc-tabela-mudou"><AlertTriangle className="h-4 w-4" />A tabela deste loteamento mudou desde a emissão. O orçamento permanece válido até o vencimento.</div>}
       <div className="mb-4 flex items-center gap-3">
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${o.vencido ? "bg-red-100 text-red-800" : "bg-secondary"}`} data-testid="orc-status">{o.vencido ? "Vencido" : STATUS[o.status]}</span>
@@ -80,7 +82,7 @@ export default function Orcamentos() {
                 <tr key={o.id} className="border-t hover:bg-secondary/30">
                   <td className="px-4 py-3"><Link to={`/orcamentos/${o.id}`} className="font-semibold text-primary hover:underline" data-testid={`orc-link-${o.numero}`}>#{o.numero}</Link></td>
                   <td className="px-4 py-3">{o.cliente_nome}</td>
-                  <td className="px-4 py-3">{o.loteamento_nome} · {o.quadra}/{o.lote}</td>
+                  <td className="px-4 py-3">{o.loteamento_nome} · {o.simulacao ? <span className="font-semibold text-amber-800">Simulação por valor</span> : `${o.quadra}/${o.lote}`}</td>
                   <td className="px-4 py-3">{o.corretor_name}</td>
                   <td className="tabular px-4 py-3">{brl(o.cenarios[0]?.resultado?.entrada?.total)}</td>
                   <td className="tabular px-4 py-3">{fmtDate(o.validade)}{o.vencido && <span className="ml-1 text-xs text-red-600">vencido</span>}</td>

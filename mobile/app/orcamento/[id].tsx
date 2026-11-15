@@ -5,9 +5,10 @@ import { AlertTriangle, FileDown, Printer, Share2 } from "lucide-react-native";
 import { api, errMsg, openFile, shareFile } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useLoad } from "@/src/hooks";
-import { fmtDate, fmtDateTime } from "@/src/format";
+import { brl, fmtDate, fmtDateTime } from "@/src/format";
+import { urlEspelho } from "@/src/draft";
 import { C } from "@/src/theme";
-import { Banner, Btn, Card, H, Loading, Screen, StatusPill, s } from "@/src/ui";
+import { Banner, Btn, Card, H, Loading, Screen, StatusPill, confirm, s } from "@/src/ui";
 import { CalcResult } from "@/src/components/CalcResult";
 import { toast } from "@/src/toast";
 import { EnvioOrcamento } from "@/src/components/EnvioOrcamento";
@@ -26,14 +27,15 @@ export default function OrcamentoDetalhe() {
   const decidir = async (aprovar: boolean) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const pdf = (share: boolean) => (share ? shareFile(`/orcamentos/${id}/pdf`, o.pdf_nome || `orcamento_${o.numero}.pdf`) : openFile(`/orcamentos/${id}/pdf`)).catch((e) => toast.error(errMsg(e)));
   return (
-    <Screen back title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.organizacao} ${o.quadra} Lote ${o.lote} · válido até ${fmtDate(o.validade)}`} onRefresh={load} testID="orcamento-detail">
+    <Screen back title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válido até ${fmtDate(o.validade)}`} onRefresh={load} testID="orcamento-detail">
       <View style={s.row}>
         <Btn small iconOnly style={s.flex} label="PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
         <Btn small iconOnly style={s.flex} variant="outline" label="Imprimir" icon={<Printer size={16} color={C.onSurface} />} onPress={() => pdf(false)} testID="orcamento-imprimir-btn" />
         <Btn small iconOnly style={s.flex} variant="outline" label="Compartilhar PDF" icon={<Share2 size={16} color={C.onSurface} />} onPress={() => pdf(true)} testID="orcamento-share-btn" />
       </View>
       {can("orcamento.criar") && !o.solicitacao_id && <Btn variant="outline" label="Editar" onPress={() => router.push(`/orcamento/novo?de=${id}`)} testID="orc-editar" />}
-      {can("propostas.emitir") && o.status === "valido" && <Btn variant="outline" label="Emitir proposta" onPress={() => router.push(`/proposta/nova?orc=${id}`)} testID="orc-emitir-proposta" />}
+      {can("propostas.emitir") && o.status === "valido" && <Btn variant="outline" label="Emitir proposta" onPress={async () => { if (!o.simulacao) return router.push(`/proposta/nova?orc=${id}`); if (await confirm("Escolha o lote", "Este orçamento é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho?")) router.push(urlEspelho(o.loteamento_id, "orcamento", o.cliente_id) as any); }} testID="orc-emitir-proposta" />}
+      {!!o.simulacao && <Banner testID="orc-simulacao-banner"><Text style={[s.p, s.bold, { color: C.warning }]}>SIMULAÇÃO POR VALOR – sem lote definido · valor informado {brl(o.valor_simulacao)}</Text></Banner>}
       {o.tabela_mudou && <Banner testID="orc-tabela-mudou"><View style={s.row}><AlertTriangle size={16} color={C.warning} /><Text style={[s.p, s.flex, { color: C.warning }]}>A tabela deste loteamento mudou desde a emissão. O orçamento permanece válido até o vencimento.</Text></View></Banner>}
       <StatusPill status={o.vencido ? "vendido" : o.status === "valido" ? "disponivel" : o.status === "aguardando_desconto" ? "reservado" : "vendido"} label={o.vencido ? "Vencido" : ORC_STATUS[o.status]} testID="orc-status" />
       {o.vencido && <Text style={[s.p, { color: C.error }]} testID="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar).</Text>}

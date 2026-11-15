@@ -417,6 +417,15 @@ class PixIn(BaseModel):
     titular_doc: str
 
 
+MSG_TITULAR = "O titular do Pix deve ser o próprio cadastrado"
+
+
+def mesmo_nome(a, b):
+    import unicodedata
+    n = lambda x: " ".join(unicodedata.normalize("NFKD", str(x or "")).encode("ascii", "ignore").decode().upper().split())  # noqa: E731
+    return n(a) == n(b)
+
+
 def _pix_valida(b: PixIn, alvo):
     import re
     t, k = b.tipo, b.chave.strip()
@@ -437,9 +446,12 @@ def _pix_valida(b: PixIn, alvo):
     doc = only_digits(b.titular_doc)
     if not only_digits(alvo.get("cpf")) and not only_digits(alvo.get("cnpj")):
         raise HTTPException(400, "Cadastre o CPF do corretor primeiro (Minha Equipe → dados pessoais)")
-    if doc not in {only_digits(alvo.get("cpf")), only_digits(alvo.get("cnpj"))} - {""}:
-        raise HTTPException(400, "O titular da chave Pix deve ser o próprio corretor (CPF/CNPJ do cadastro)")
-    if t == "cpf" and only_digits(k) != only_digits(alvo.get("cpf")):
+    lib = bool(alvo.get("pix_liberado"))
+    if not lib and doc not in {only_digits(alvo.get("cpf")), only_digits(alvo.get("cnpj"))} - {""}:
+        raise HTTPException(400, f"{MSG_TITULAR} (CPF/CNPJ do titular diferente do cadastro)")
+    if not lib and b.titular.strip() and not mesmo_nome(b.titular, alvo.get("name")):
+        raise HTTPException(400, f"{MSG_TITULAR} (nome do titular diferente do nome do cadastro)")
+    if not lib and t == "cpf" and only_digits(k) != only_digits(alvo.get("cpf")):
         raise HTTPException(400, "A chave CPF deve ser o CPF do próprio corretor")
     if not b.titular.strip():
         raise HTTPException(400, "Informe o nome do titular")
@@ -484,3 +496,22 @@ async def pix_hist(uid: str, user=Depends(get_current_user)):
         raise HTTPException(403, "Sem permissão")
     u = await db.users.find_one({"id": uid}, {"_id": 0, "pix_historico": 1})
     return list(reversed((u or {}).get("pix_historico") or []))
+
+
+
+class PixLiberarIn(BaseModel):
+    liberado: bool
+    motivo: str = ""
+
+
+@router.put("/pix-liberacao/{tipo}/{rid}")
+async def pix_liberar(tipo: str, rid: str, body: PixLiberarIn, user=Depends(get_current_user)):
+    """GERENTE MASTER libera um titular de Pix diferente do cadastro (usuário ou proprietário)."""
+    if user["role"] != "ADMIN":
+        raise HTTPException(403, "Somente o gerente master pode liberar titular diferente")
+    col = {"usuario": db.users, "pessoa": db.people}.get(tipo)
+    if col is None or not await col.find_one({"id": rid}, {"_id": 0, "id": 1}):
+        raise HTTPException(404, "Cadastro não encontrado")
+    await col.update_one({"id": rid}, {"$set": {"pix_liberado": body.liberado, "pix_liberado_por": user["name"], "pix_liberado_em": iso(), "pix_liberado_motivo": body.motivo.strip()}})
+    await audit(user, "pix.liberacao", tipo, rid, {"liberado": body.liberado, "motivo": body.motivo})
+    return {"ok": True}

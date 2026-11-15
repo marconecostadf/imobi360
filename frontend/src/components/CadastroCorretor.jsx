@@ -20,12 +20,11 @@ const fromUser = (u) => ({
   email: u.email || "", perfil_atendimento: u.perfil_atendimento || [], aceite_termos: !!u.termos_aceitos_em,
   pix: { tipo: u.pix?.tipo || "cpf", chave: u.pix?.chave || "", titular: u.pix?.titular || u.name || "", titular_doc: u.pix?.titular_doc || u.cpf || "" },
 });
-const PIX_TIPOS = [["cpf", "CPF"], ["cnpj", "CNPJ"], ["email", "E-mail"], ["telefone", "Telefone"], ["aleatoria", "Aleatória"]];
+import { PixCampos, pixBloqueia } from "@/components/PixCampos";
 
 function ExtrasPrimeiroAcesso({ f, setF }) {
   const [tipos, setTipos] = useState([]);
   useEffect(() => { api.get("/me/cadastro-opcoes").then((r) => setTipos(r.data.tipos_imovel)).catch(() => {}); }, []);
-  const px = (k) => (v) => setF((x) => ({ ...x, pix: { ...x.pix, [k]: v } }));
   const tog = (t) => setF((x) => ({ ...x, perfil_atendimento: x.perfil_atendimento.includes(t) ? x.perfil_atendimento.filter((i) => i !== t) : [...x.perfil_atendimento, t] }));
   return <>
     <TextField label="E-mail" value={f.email} onChange={(v) => setF((x) => ({ ...x, email: v }))} testid="cad-email" />
@@ -34,12 +33,7 @@ function ExtrasPrimeiroAcesso({ f, setF }) {
     </Field>
     <div>
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Chave Pix (recebimento de comissões — titular deve ser você)</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tipo<select value={f.pix.tipo} onChange={(e) => px("tipo")(e.target.value)} className="mt-1 block w-full rounded-md border px-2 py-2" data-testid="cad-pix-tipo">{PIX_TIPOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-        <TextField label="Chave Pix" value={f.pix.chave} onChange={px("chave")} testid="cad-pix-chave" />
-        <TextField label="Nome do titular" value={f.pix.titular} onChange={px("titular")} testid="cad-pix-titular" />
-        <TextField label="CPF/CNPJ do titular" value={f.pix.titular_doc} onChange={px("titular_doc")} testid="cad-pix-doc" />
-      </div>
+      <PixCampos v={f.pix} set={(p) => setF((x) => ({ ...x, pix: { ...x.pix, ...p } }))} doc={f.cpf} nome={f.name} prefix="cad-pix" />
     </div>
     <label className="flex items-start gap-2 text-sm" data-testid="cad-termos">
       <Checkbox checked={f.aceite_termos} onCheckedChange={(v) => setF((x) => ({ ...x, aceite_termos: !!v }))} data-testid="cad-termos-check" />
@@ -70,6 +64,7 @@ export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar c
   const toggle = (id) => setF((x) => ({ ...x, produto: { ...x.produto, itens: x.produto.itens.includes(id) ? x.produto.itens.filter((i) => i !== id) : [...x.produto.itens, id] } }));
   const submit = async () => {
     if (!validCPF(f.cpf)) return toast.error("CPF inválido");
+    if (primeiroAcesso && pixBloqueia(f.pix, f.cpf, f.name, !!user?.pix_liberado)) return toast.error("O titular do Pix deve ser o próprio cadastrado");
     setBusy(true);
     const { email, perfil_atendimento, pix, aceite_termos, ...base } = f;
     try { await onSave({ ...base, cpf: digits(f.cpf), phone: f.phone, ...(primeiroAcesso ? { email, perfil_atendimento, pix, aceite_termos } : {}) }); } catch (err) { toast.error(errMsg(err)); }

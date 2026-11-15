@@ -2179,3 +2179,39 @@ Testes:
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (CORRETOR: cadastro rápido de proprietário, informa a comissão inicial, consulta a divisão, abre as suas propostas, altera os seus leads próprios com a trava do telefone e solicita alteração do telefone ao gerente, vê a oferta e o botão de instalação do app; SEM acesso à Extração de Clientes e à alteração de leads de outros perfis; SDR, SUPERVISOR, GERENTE, DIRETOR e GERENTE MASTER: alteram leads conforme o alcance de cada perfil; GERENTE e GERENTE MASTER: alteram a divisão da comissão por imóvel, aprovam/devolvem/recusam propostas pela tela da proposta, aprovam alteração de telefone e fazem alteração de leads em lote; GERENTE MASTER/ADMINISTRADOR: cadastra a divisão padrão da comissão, o país e os formatos de telefone, os dados e o endereço da imobiliária, o limite de adiamentos da atualização, a sessão única e o prazo da trava do telefone, acompanha o relatório de versões e as sessões ativas; todos os perfis: telefones com país e máscara, endereços com país, cobrança da atualização do app e sessão única) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (imóveis, proprietários, propostas, leads, links de cadastro, versões, sessões e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, o imóvel real cadastrado pelo Evandro e os demais dados reais já cadastrados.
+
+---
+# NOVA RODADA — Pix "Usar meu CPF/nome" e orçamento por valor (sem lote)
+Regra permanente: fazer na web e no app mobile. Sistema publicado; trabalhar no preview, usuário republica.
+Pedido do usuário (verbatim):
+
+Faça os seguintes ajustes no sistema Central de Vendas:
+1. CADASTRO – BOTÕES DE CONFIRMAÇÃO DO CPF E DO NOME NA PARTE DO PIX
+- Na tela de cadastro (usuários/corretores, primeiro acesso, Meu perfil e proprietários), na seção "Dados do Pix", incluir:
+  - Ao lado do campo da CHAVE PIX: botão "Usar meu CPF" – preenche o tipo da chave como CPF e a chave com o CPF já informado no cadastro (o usuário pode trocar para outro tipo de chave, se preferir).
+  - Ao lado do campo NOME DO TITULAR: botão "Usar meu nome" – preenche o titular com o nome completo do cadastro.
+  - Quando os dados do Pix forem iguais aos do cadastro, mostrar o selo "Confirmado – mesmo titular do cadastro".
+  - Se o CPF/CNPJ ou o nome do titular do Pix forem diferentes dos do cadastro, exibir o aviso "O titular do Pix deve ser o próprio cadastrado" e não deixar salvar (regra já existente para corretores), exceto para proprietários pessoa jurídica ou casos liberados pelo GERENTE MASTER.
+- Toda alteração dos dados do Pix continua gerando notificação ao gerente e registro no histórico.
+2. NOVO ORÇAMENTO – CÁLCULO POR VALOR INFORMADO (SEM ESCOLHER LOTE)
+- Na tela de novo orçamento, incluir o campo "Valor para cálculo (R$)" posicionado LOGO ABAIXO do campo "Loteamento / subdivisão", para o usuário informar um valor e simular os planos SEM escolher um lote/unidade.
+- Para usar o valor informado, é OBRIGATÓRIO escolher antes o EMPREENDIMENTO (e a subdivisão, quando houver, ex.: Mirante, Brisas ou Vista do Vale). Sem o empreendimento, o campo fica bloqueado com o aviso "Escolha o empreendimento para calcular pelo valor".
+- Ao preencher o "Valor para cálculo", o campo de escolha de LOTE fica DESABILITADO (não é possível escolher lote enquanto houver valor informado). Para escolher um lote, o usuário apaga o valor informado e o campo de lote volta a ficar habilitado.
+- Se o empreendimento escolhido NÃO tiver espelho/lotes disponíveis cadastrados (ex.: Brisas do Vale sem tabela vigente, ou empreendimento ainda sem lotes), o campo de LOTE fica DESABILITADO com o aviso "Sem lotes disponíveis no espelho – informe o valor para calcular", e o cálculo é feito somente pelo "Valor para cálculo".
+- O cálculo usa TODAS as regras e parâmetros do empreendimento escolhido (Configurações): entrada padrão e mínima, taxas, planos e prazos, anuais/balões, Ato Urba e Desconto Urba, Plano Fácil, entrada parcelada, divisão da entrada, dias de vencimento; os botões e campos do orçamento funcionam normalmente.
+- O valor informado é tratado como o valor de tabela (sem desconto de tabela, pois não há lote); o desconto de negociação segue as regras do empreendimento.
+- Para trocar a simulação por um lote real, o usuário apaga o valor informado, o campo de lote é habilitado (quando houver espelho disponível) e o valor passa a vir da tabela do lote, com recálculo.
+- O orçamento por valor fica identificado como "SIMULAÇÃO POR VALOR – sem lote definido" na tela, no PDF (nome do arquivo: Orcamento_{EMPREENDIMENTO}_SIMULACAO_{CLIENTE}_{DATA}.pdf), na impressão e no link enviado ao cliente.
+- O orçamento por valor pode ser salvo e enviado ao cliente, mas NÃO pode virar proposta nem reserva sem antes escolher um lote/unidade (o sistema pede para escolher o lote no espelho e recalcula com o valor da tabela).
+- Disponível para todos os perfis que fazem orçamento, na versão web e mobile.
+Testes:
+- No cadastro, clicar em "Usar meu CPF" e "Usar meu nome" → a chave Pix e o titular são preenchidos com os dados do cadastro e aparece o selo "Confirmado"; digitar um titular diferente → aviso e bloqueio para salvar.
+- Novo orçamento sem empreendimento → o campo "Valor para cálculo" fica bloqueado.
+- Escolher o Botânico e informar R$ 149.963,48 com entrada de 8% → o campo de lote fica desabilitado e os planos são calculados com as regras do Botânico (ex.: sem desconto, 228 × R$ 1.112,12); o PDF sai como "Simulação por valor".
+- Apagar o valor informado → o campo de lote volta a ficar habilitado.
+- Escolher o Brisas do Vale (sem lotes disponíveis) → o campo de lote aparece desabilitado com o aviso, e o cálculo só é possível pelo valor.
+- Escolher o Unique e informar R$ 199.990,00 → os planos seguem as regras do Unique (Ato Urba, Desconto Urba, Plano Fácil).
+- Tentar transformar a simulação em proposta → o sistema pede para escolher o lote.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (todos os perfis que preenchem os dados do Pix e que fazem orçamento) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (cadastros e orçamentos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.

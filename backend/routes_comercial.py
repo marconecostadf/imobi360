@@ -21,12 +21,27 @@ async def _pessoa_scope(user):
 
 class CalcIn(BaseModel):
     loteamento_id: str
-    lote_id: str
+    lote_id: Optional[str] = None
+    valor_simulacao: Optional[float] = None
     params: dict = {}
 
 
-async def _lot_and_rules(lid, lote_id):
+SIMULACAO_TXT = "SIMULAÇÃO POR VALOR – sem lote definido"
+
+
+async def _lot_and_rules(lid, lote_id, valor=None):
     l = await get_lot(lid)
+    if valor is not None:
+        if lote_id:
+            raise HTTPException(400, "Informe o valor para cálculo OU escolha um lote (não os dois)")
+        if not l.get("motor"):
+            raise HTTPException(400, "Este empreendimento não tem regras de cálculo configuradas")
+        if not valor or valor <= 0:
+            raise HTTPException(400, "Informe um valor para cálculo maior que zero")
+        v = round(float(valor), 2)
+        return l, {"id": None, "quadra": "", "lote": "", "area": None, "valor_tabela": v, "valor_final": v, "desconto_tabela": 0, "simulacao": True, "status": "disponivel"}
+    if not lote_id:
+        raise HTTPException(400, "Escolha o lote ou informe o valor para cálculo")
     lot = await db.lots.find_one({"id": lote_id, "loteamento_id": lid}, {"_id": 0})
     if not lot:
         raise HTTPException(404, "Lote não encontrado")
@@ -35,7 +50,9 @@ async def _lot_and_rules(lid, lote_id):
 
 @router.post("/calc")
 async def calc(body: CalcIn, user=Depends(require("orcamento.criar"))):
-    l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id)
+    l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id, body.valor_simulacao)
+    if lot.get("simulacao"):
+        body.params["aplicar_desconto_tabela"] = False
     return sem_divisao(calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], body.params), user)
 
 
@@ -49,7 +66,8 @@ class OrcIn(BaseModel):
     cliente_id: Optional[str] = None
     solicitacao_id: Optional[str] = None
     loteamento_id: str
-    lote_id: str
+    lote_id: Optional[str] = None
+    valor_simulacao: Optional[float] = None
     cenarios: list[Cenario]
     validade: Optional[str] = None
 
@@ -86,9 +104,10 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
            "solicitacao_id": body.solicitacao_id, "lead_id": (sol or {}).get("lead_id"), "montado_por_id": user["id"], "montado_por_nome": user["name"], "loteamento_nome": l["nome"],
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "organizacao": l["organizacao"],
            "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"], "status": "aguardando_desconto" if pend else "valido",
+           "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None,
            "validade": iso(validade), "created_at": iso()}
     await db.orcamentos.insert_one(dict(doc))
-    hdesc = f"Orçamento #{doc['numero']} — {l['nome']} {l['organizacao']} {lot['quadra']} Lote {lot['lote']}" + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else "")
+    hdesc = f"Orçamento #{doc['numero']} — {l['nome']} " + (f"{SIMULACAO_TXT} ({brl(lot['valor_final'])})" if lot.get("simulacao") else f"{l['organizacao']} {lot['quadra']} Lote {lot['lote']}") + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else "")
     if body.cliente_id:
         await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": hdesc, "usuario": user["name"]}}})
     if sol:
@@ -112,14 +131,15 @@ async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcament
     body.solicitacao_id = None
     l, lot, _, _, cli, cen, pend = await _montar(body, user, o["lote_id"])
     validade = _validade(body, l)
-    antes = f"{o['loteamento_nome']} {o['quadra']}/{o['lote']}"
-    depois = f"{l['nome']} {lot['quadra']}/{lot['lote']}"
+    antes = f"{o['loteamento_nome']} " + (f"simulação {brl(o.get('valor_simulacao'))}" if o.get("simulacao") else f"{o['quadra']}/{o['lote']}")
+    depois = f"{l['nome']} " + (f"simulação {brl(lot['valor_final'])}" if lot.get("simulacao") else f"{lot['quadra']}/{lot['lote']}")
     desc = f"Orçamento #{o['numero']} editado por {user['name']}" + (f" ({antes} → {depois})" if antes != depois else "")
     hist = {"data": iso(), "usuario": user["name"], "descricao": desc, "anterior": {"loteamento_id": o["loteamento_id"], "lote_id": o["lote_id"], "cliente_id": o.get("cliente_id"),
                                                                                   "cenarios": [{"nome": c["nome"], "params": c["params"], "plano_id": c.get("plano_id")} for c in o["cenarios"]]}}
     upd = {"cliente_id": body.cliente_id, "cliente_nome": cli["nome"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "organizacao": l["organizacao"],
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"],
-           "status": "aguardando_desconto" if pend else "valido", "validade": iso(validade), "updated_at": iso(), "editado_por_nome": user["name"]}
+           "status": "aguardando_desconto" if pend else "valido", "validade": iso(validade), "updated_at": iso(), "editado_por_nome": user["name"],
+           "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None}
     await db.orcamentos.update_one({"id": oid}, {"$set": upd, "$push": {"historico": hist}})
     if body.cliente_id:
         await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": desc, "usuario": user["name"]}}})
@@ -130,8 +150,10 @@ async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcament
 
 
 async def _montar(body, user, lote_atual=None):
-    l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id)
+    l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id, body.valor_simulacao)
     sol, dono = None, user
+    if body.solicitacao_id and lot.get("simulacao"):
+        raise HTTPException(400, "Orçamento de solicitação precisa de um lote da solicitação")
     if body.solicitacao_id:
         from routes_sdr import get_sol
         sol = await get_sol(body.solicitacao_id, user, atender=True)
@@ -139,7 +161,7 @@ async def _montar(body, user, lote_atual=None):
             raise HTTPException(400, "Lote não faz parte da solicitação")
         dono = {"id": sol["corretor_id"], "name": sol["corretor_nome"], "role": "CORRETOR"}
         body.cliente_id = sol.get("cliente_id")
-    if lot["id"] != lote_atual and not _lote_ok_for(lot, dono):
+    if not lot.get("simulacao") and lot["id"] != lote_atual and not _lote_ok_for(lot, dono):
         raise HTTPException(400, "Lote não está disponível nem reservado " + ("pelo corretor" if sol else "por você"))
     if sol and not body.cliente_id:
         cli = {"nome": sol["cliente_nome"], "data_nascimento": None}
@@ -153,6 +175,8 @@ async def _montar(body, user, lote_atual=None):
     pend = False
     for c in body.cenarios:
         params = dict(c.params)
+        if lot.get("simulacao"):
+            params["aplicar_desconto_tabela"] = False
         if l["motor"] == "unique" and c.plano_id:
             params["plano_id"] = c.plano_id
         params.setdefault("cliente_nascimento", cli.get("data_nascimento"))
@@ -205,8 +229,8 @@ async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
     o = await db.orcamentos.find_one({"id": oid, **(await _orc_scope(user))}, {"_id": 0})
     if not o:
         raise HTTPException(404, "Orçamento não encontrado")
-    lot = await db.lots.find_one({"id": o["lote_id"]}, {"_id": 0, "tabela_id": 1})
-    o["tabela_mudou"] = (lot or {}).get("tabela_id") != o.get("tabela_id")
+    lot = await db.lots.find_one({"id": o["lote_id"]}, {"_id": 0, "tabela_id": 1}) if o.get("lote_id") else None
+    o["tabela_mudou"] = bool(o.get("lote_id")) and (lot or {}).get("tabela_id") != o.get("tabela_id")
     o["vencido"] = o["validade"] < iso()
     for c in o["cenarios"]:
         sem_divisao(c.get("resultado"), user)
@@ -253,6 +277,8 @@ def nome_pdf_orc(o):
     pad = lambda v: (str(v).zfill(2) if str(v).isdigit() else re.sub(r"[^A-Za-z0-9]", "", str(v)).upper())  # noqa: E731
     if o.get("imovel_codigo"):
         meio = _slug(o["imovel_codigo"], True)
+    elif o.get("simulacao"):
+        meio = f"{_slug(o.get('loteamento_nome')) or 'Empreendimento'}_SIMULACAO"
     else:
         org = (o.get("organizacao") or "Quadra").strip()[:1].upper() or "Q"
         meio = f"{_slug(o.get('loteamento_nome')) or _slug(o.get('loteamento_nome'), True) or 'Empreendimento'}_{org}{pad(o.get('quadra'))}_L{pad(o.get('lote'))}"
@@ -283,7 +309,7 @@ def _orc_pdf(o, company):
         except Exception:
             pass
     el += [Paragraph(f"{company.get('nome_fantasia') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)"), h),
-          Paragraph(f"{o['loteamento_nome']} · {o['organizacao']} {o['quadra']} · Lote {o['lote']} · Área {str(o.get('area') or '-').replace('.', ',')} m²", n),
+          Paragraph(f"{o['loteamento_nome']} · <b>{SIMULACAO_TXT}</b> · Valor informado {brl(o.get('valor_simulacao'))}" if o.get("simulacao") else f"{o['loteamento_nome']} · {o['organizacao']} {o['quadra']} · Lote {o['lote']} · Área {str(o.get('area') or '-').replace('.', ',')} m²", n),
           Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {o['corretor_name']} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", n),
           Spacer(1, 10)]
     ts = TableStyle([("BACKGROUND", (0, 0), (-1, 0), green), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("FONTSIZE", (0, 0), (-1, -1), 8),
@@ -321,6 +347,8 @@ def _orc_pdf(o, company):
             rows.append([b["nome"].upper(), "", ""])
             rows += [[f"   {x['descricao']}", f"{x['qtd']} × {brl(x['valor'])}" + (f" (última {brl(x['ultima'])})" if x.get("ultima") is not None else ""), x["vencimento"]] for x in b["itens"]]
         t = Table(rows, colWidths=[230, 190, 100]); t.setStyle(ts); el += [t, Spacer(1, 12)]
+    if o.get("simulacao"):
+        el.append(Paragraph("Simulação calculada sobre o valor informado, sem lote definido. Para proposta ou reserva é preciso escolher o lote no espelho (o cálculo é refeito com o valor da tabela).", small))
     el.append(Paragraph("Valores sujeitos à disponibilidade do lote e à tabela vigente. Projeções de correção são apenas informativas.", small))
     doc.build(el)
     return buf.getvalue()
@@ -345,6 +373,7 @@ async def orc_preview_pdf(body: OrcIn, user=Depends(require("orcamento.criar")))
     for c in cen:
         sem_divisao(c["resultado"], {"permissions": []})
     o = {"numero": None, "loteamento_nome": l["nome"], "organizacao": l["organizacao"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"),
+         "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None,
          "cliente_nome": cli["nome"], "corretor_name": dono["name"], "created_at": iso(), "validade": iso(_validade(body, l)), "cenarios": cen}
     pdf = await asyncio.to_thread(_orc_pdf, o, await _company())
     return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))

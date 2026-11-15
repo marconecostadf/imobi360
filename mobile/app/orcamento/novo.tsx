@@ -40,6 +40,10 @@ export default function NovoOrcamento() {
   const [loteId, setLoteId] = useState(draft?.loteId ?? sp.lote ?? "");
   const [cli, setCli] = useState(draft?.cli ?? sp.cli ?? "");
   const [lots, setLots] = useState<any[]>([]);
+  const [lotsOk, setLotsOk] = useState(false);
+  const [valorSim, setValorSim] = useState<string>(draft?.valorSim ?? "");
+  const vSim = Number(String(valorSim).replace(/\./g, "").replace(",", ".")) || 0;
+  const pronto = !!loteId || vSim > 0;
   const [cens, setCens] = useState<ReturnType<typeof NEW>[]>(draft?.cens ?? [NEW()]);
   const [tab, setTab] = useState<number>(draft?.tab ?? 0);
   const [busy, setBusy] = useState(false);
@@ -52,7 +56,7 @@ export default function NovoOrcamento() {
     if (!sp.de) return;
     api.get(`/orcamentos/${sp.de}`).then((o: any) => {
       setEditNum(o.numero);
-      setLid(o.loteamento_id); setLoteId(o.lote_id); setCli(o.cliente_id || "");
+      setLid(o.loteamento_id); setLoteId(o.lote_id || ""); setCli(o.cliente_id || ""); if (o.simulacao) setValorSim(String(o.valor_simulacao).replace(".", ","));
       setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), prefill: true, res: null })));
     }).catch((e) => toast.error(errMsg(e)));
   }, [sp.de]);
@@ -67,7 +71,7 @@ export default function NovoOrcamento() {
     return () => { alive = false; };
   }, [lid]);
   const reiniciar = () => { calcSeq.current += 1; setCens((cs) => (sol ? [{ ...NEW(), params: { ...cs[0].params, ...NEW().params, entrada_valor: cs[0].params.entrada_valor } }] : [NEW()])); setTab(0); };
-  const preenchido = () => !!loteId || cens.some((x) => x.res || JSON.stringify(x.params) !== JSON.stringify(NEW().params));
+  const preenchido = () => !!loteId || !!valorSim || cens.some((x) => x.res || JSON.stringify(x.params) !== JSON.stringify(NEW().params));
   const trocarProduto = async (v: string) => {
     if (v === lid) return;
     if (sol) {
@@ -77,18 +81,18 @@ export default function NovoOrcamento() {
     }
     // Troca de loteamento: escolhe o lote no espelho (mantém o cliente); rascunho permite "Voltar ao orçamento".
     if (preenchido() && !(await confirm("Trocar loteamento", AVISO_ESPELHO))) return;
-    salvarRascunho("orcamento", { lid, loteId, cli, cens: cens.map((x: any) => ({ ...x, res: null })), tab });
+    salvarRascunho("orcamento", { lid, loteId, cli, valorSim: "", cens: cens.map((x: any) => ({ ...x, res: null })), tab });
     irAoEspelho(router, v, "orcamento", cli);
   };
   const trocarLote = (v: string) => {
     if (v === loteId) return;
     setLoteId(v); calcSeq.current += 1;
-    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}) } })));
+    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}) } })));
   };
   useEffect(() => {
     let alive = true;
-    setLots([]);
-    if (lid) api.get("/lots", { loteamento_id: lid }).then((r) => alive && setLots(r.filter((x: any) => (sol ? sol.lote_ids.includes(x.id) : x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user?.id)))));
+    setLots([]); setLotsOk(false);
+    if (lid) api.get("/lots", { loteamento_id: lid }).then((r) => alive && (setLotsOk(true), setLots(r.filter((x: any) => (sol ? sol.lote_ids.includes(x.id) : x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user?.id))))));
     return () => { alive = false; };
   }, [lid, user?.id, sol]);
   // Unique: o plano escolhido vai no cálculo (saldo/memória seguem o plano selecionado).
@@ -109,7 +113,7 @@ export default function NovoOrcamento() {
     const snap = censRef.current;
     let out: any[] | null = null;
     try {
-      out = await Promise.all(snap.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId, params: { ...c.params, ...(uniq ? { urba_avista: !!c.params.urba_avista, ...(c.plano_id ? { plano_id: c.plano_id } : {}) } : {}), cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } })));
+      out = await Promise.all(snap.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, params: { ...c.params, ...(uniq ? { urba_avista: !!c.params.urba_avista, ...(c.plano_id ? { plano_id: c.plano_id } : {}) } : {}), cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } })));
       setCalcErro("");
     } catch (e) { setCalcErro(`Não foi possível recalcular: ${errMsg(e)}. Valores anteriores mantidos.`); }
     running.current = false;
@@ -131,18 +135,25 @@ export default function NovoOrcamento() {
     }));
   };
   useEffect(() => {
-    if (!lid || !loteId || !lot) return;
+    if (!lid || !pronto || !lot) return;
     const seq = ++calcSeq.current;
     const t = setTimeout(() => rodar(seq), 350);
     return () => clearTimeout(t);
-  }, [lid, loteId, paramsKey, cli, !!lot]); // eslint-disable-line
+  }, [lid, loteId, vSim, paramsKey, cli, !!lot]); // eslint-disable-line
+  const semLotes = !!lid && lotsOk && !sol && lots.length === 0;
+  const mudarValor = (v: string) => {
+    const limpo = v.replace(/[^\d,.]/g, "");
+    if (limpo && loteId) trocarLote("");
+    setValorSim(limpo); calcSeq.current += 1;
+    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: limpo ? false : undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}) } })));
+  };
   // Validade: padrão hoje + prazo das Configurações; pode encurtar, nunca passar do máximo nem ficar antes de hoje.
   const diasVal = Number(lot?.regras?.validade_orcamento_dias || 7);
   const maxVal = isoMais(diasVal);
   const [validade, setValidade] = useState("");
   useEffect(() => { if (lot) setValidade(maxVal); }, [lot?.id]); // eslint-disable-line
   const upd = (i: number, patch: any) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
-  const corpo = () => ({ cliente_id: sol ? null : cli, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: loteId, validade: validade || null, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
+  const corpo = () => ({ cliente_id: sol ? null : cli, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
   const [imprimindo, setImprimindo] = useState(false);
   const imprimir = async () => {
     setImprimindo(true);
@@ -160,8 +171,8 @@ export default function NovoOrcamento() {
   };
   const voltarDetalhe = () => (router.canGoBack() ? router.back() : router.replace(`/orcamento/${sp.de}`));
   const c = cens[Math.min(tab, cens.length - 1)];
-  const canSave = (!!cli || !!sol) && !!loteId && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
-  const canPrint = (!!cli || !!sol) && !!loteId && !cens.some((x) => !x.res || x.res.erros?.length);
+  const canSave = (!!cli || !!sol) && pronto && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
+  const canPrint = (!!cli || !!sol) && pronto && !cens.some((x) => !x.res || x.res.erros?.length);
   const salvarBtn = <Btn style={s.flex} label={sp.de ? "Salvar" : "Salvar orçamento"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
   const imprimirBtn = <Btn style={s.flex} variant="outline" label="Imprimir" onPress={imprimir} loading={imprimindo} disabled={!canPrint} testID="orcamento-imprimir-btn" />;
   return (
@@ -171,10 +182,15 @@ export default function NovoOrcamento() {
         {sol ? <View testID="orc-solicitacao-info"><Text style={s.label}>Solicitação #{sol.numero} · {sol.corretor_nome}</Text><Text style={[s.p, s.bold]}>{sol.cliente_nome}</Text></View>
           : <ClienteSelect value={cli} onChange={setCli} clientes={clientes} testID="orc-cliente-select" />}
         <Select label="Loteamento / subdivisão" value={lid} onChange={trocarProduto} options={options} testID="orc-loteamento-select" />
-        <Select label="Lote" value={loteId} onChange={trocarLote} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testID="orc-lote-select" />
-        {!!(lot && loteId) && <DateInput label={`Validade do orçamento (até ${diasVal} dias)`} value={validade} onChange={(v) => setValidade(v && v > maxVal ? maxVal : v)} min={todayISO()} max={maxVal} testID="orc-validade" />}
+        {!sol && <Input label="Valor para cálculo (R$)" keyboardType="decimal-pad" value={valorSim} onChange={mudarValor} editable={!!lid} placeholder={lid ? "simular sem escolher lote" : ""} testID="orc-valor-simulacao" />}
+        {!sol && !lid && <Text style={[s.p, s.muted]} testID="orc-valor-simulacao-bloqueado">Escolha o empreendimento para calcular pelo valor</Text>}
+        <Select label="Lote" value={loteId} onChange={trocarLote} disabled={vSim > 0 || semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testID="orc-lote-select" />
+        {semLotes && <Text style={[s.p, { color: C.warning }]} testID="orc-sem-lotes">Sem lotes disponíveis no espelho – informe o valor para calcular</Text>}
+        {vSim > 0 && !semLotes && <Text style={[s.p, s.muted]} testID="orc-lote-bloqueado">Apague o valor para cálculo para escolher um lote</Text>}
+        {!!(lot && pronto) && <DateInput label={`Validade do orçamento (até ${diasVal} dias)`} value={validade} onChange={(v) => setValidade(v && v > maxVal ? maxVal : v)} min={todayISO()} max={maxVal} testID="orc-validade" />}
       </Card>
-      {!(lot && loteId) ? <Empty>Escolha o loteamento e o lote para calcular.</Empty> : (
+      {vSim > 0 && <View style={st.sim} testID="orc-simulacao-banner"><Text style={[s.p, s.bold, { color: C.warning }]}>SIMULAÇÃO POR VALOR – sem lote definido · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote no espelho.</Text></View>}
+      {!(lot && pronto) ? <Empty>Escolha o loteamento e o lote (ou informe o valor para cálculo).</Empty> : (
         <>
           <View style={st.tabs}>
             {cens.map((x, i) => <Pressable key={i} onPress={() => setTab(i)} testID={`cenario-tab-${i}`} style={[st.tab, tab === i && st.tabOn]}><Text style={[st.tabTxt, tab === i && st.tabTxtOn]}>{x.nome || `Cenário ${i + 1}`}</Text></Pressable>)}
@@ -232,5 +248,6 @@ const st = StyleSheet.create({
   tabOn: { backgroundColor: C.brandPrimary, borderColor: C.brandPrimary },
   tabTxt: { fontFamily: F.bodyBold, fontSize: 13, color: C.onSurface },
   tabTxtOn: { color: C.onBrandPrimary },
+  sim: { borderWidth: 2, borderStyle: "dashed", borderColor: C.warning, borderRadius: 12, padding: 10, backgroundColor: C.accentSoft },
   cmp: { borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 8, gap: 2 },
 });

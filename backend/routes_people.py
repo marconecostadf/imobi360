@@ -235,15 +235,46 @@ async def set_papel(pid: str, body: PapelIn, user=Depends(require("pessoas.edita
     return {"ok": True, "tipos": sorted(tipos)}
 
 
+def _pix_pessoa(body, doc, cur=None):
+    """Dados do Pix do proprietário: titular = o próprio cadastrado, exceto pessoa jurídica ou liberado pelo gerente master."""
+    from routes_users import mesmo_nome, MSG_TITULAR
+    b = body.bancario if isinstance(getattr(body, "bancario", None), dict) else {}
+    if not (b.get("pix") or "").strip():
+        return None
+    td = only_digits(b.get("pix_titular_doc"))
+    if b.get("pix_tipo") == "cpf" and not valid_cpf(only_digits(b["pix"])):
+        raise HTTPException(400, "Chave Pix CPF inválida")
+    if len(doc) == 14 or (cur or {}).get("pix_liberado"):
+        return b
+    if (td and td != doc) or (b.get("pix_tipo") == "cpf" and only_digits(b["pix"]) != doc):
+        raise HTTPException(400, f"{MSG_TITULAR} (CPF/CNPJ diferente do cadastro)")
+    if (b.get("pix_titular") or "").strip() and not mesmo_nome(b["pix_titular"], body.nome):
+        raise HTTPException(400, f"{MSG_TITULAR} (nome do titular diferente do cadastro)")
+    return b
+
+
+async def _pix_mudou(pid, nome, antes, depois, user):
+    k = lambda b: ((b or {}).get("pix_tipo"), (b or {}).get("pix"), (b or {}).get("pix_titular"), only_digits((b or {}).get("pix_titular_doc")))  # noqa: E731
+    if k(antes) == k(depois):
+        return
+    from routes_users import _pix_mask
+    desc = f"Dados do Pix alterados: {(antes or {}).get('pix_tipo') or '-'} {_pix_mask((antes or {}).get('pix') or '')} → {(depois or {}).get('pix_tipo') or '-'} {_pix_mask((depois or {}).get('pix') or '')}"
+    await db.people.update_one({"id": pid}, {"$push": {"historico": {"data": iso(), "tipo": "pix", "descricao": desc, "usuario": user["name"]}}})
+    await audit(user, "pessoa.pix_alterado", "person", pid, {"descricao": desc})
+    await notify("usuario.pix", "Pix de proprietário alterado", f"Pix de {nome} alterado por {user['name']}.", actor_id=user["id"], link=f"/proprietarios/{pid}")
+
+
 @router.post("/people")
 async def create_person(body: PersonIn, user=Depends(require("pessoas.editar"))):
     doc = _validate(body)
+    _pix_pessoa(body, doc)
     ex = await db.people.find_one({"doc_numero": doc}, {"_id": 0, "id": 1, "tipos": 1, "owner_id": 1, "nome": 1})
     if ex:
         raise HTTPException(409, {"code": "cpf_existente", "message": f"CPF/CNPJ já cadastrado: {ex['nome']}. Abra o cadastro existente e ative o outro papel.",
                                   "id": ex["id"], "nome": ex["nome"], "tipos": ex.get("tipos") or []})
     d = body.model_dump()
     d.pop("checklist_documentos", None)
+    d.pop("pix_liberado", None)
     d.update(id=new_id(), doc_numero=doc, owner_id=body.owner_id if (body.owner_id and user["role"] in ("ADMIN", "GERENTE", "SUPERVISOR")) else user["id"],
              created_by=user["id"], created_at=iso(), documentos=[], historico=[{"data": iso(), "tipo": "cadastro", "descricao": "Cadastro criado", "usuario": user["name"]}],
              funil=d.get("funil") or "Novo")
@@ -261,6 +292,8 @@ async def create_person(body: PersonIn, user=Depends(require("pessoas.editar")))
 async def update_person(pid: str, body: PersonIn, user=Depends(require("pessoas.editar"))):
     cur = await _get_visible(pid, user)
     doc = _validate(body)
+    full = await db.people.find_one({"id": pid}, {"_id": 0, "pix_liberado": 1, "bancario": 1})
+    novo_pix = _pix_pessoa(body, doc, full)
     if await db.people.find_one({"doc_numero": doc, "id": {"$ne": pid}}):
         raise HTTPException(400, "CPF/CNPJ já cadastrado em outro registro")
     d = body.model_dump()
@@ -268,7 +301,9 @@ async def update_person(pid: str, body: PersonIn, user=Depends(require("pessoas.
         d.pop(k, None)
     d["doc_numero"] = doc
     d["owner_id"] = body.owner_id if (body.owner_id and user["role"] in ("ADMIN", "GERENTE", "SUPERVISOR")) else cur["owner_id"]
+    d.pop("pix_liberado", None)
     await db.people.update_one({"id": pid}, {"$set": d})
+    await _pix_mudou(pid, body.nome, (full or {}).get("bancario"), novo_pix or (body.bancario if isinstance(getattr(body, "bancario", None), dict) else {}), user)
     return {"ok": True}
 
 

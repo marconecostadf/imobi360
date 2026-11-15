@@ -40,7 +40,7 @@ export default function EnvioOrcamento({ o }) {
       const { data } = await api.post(`/orcamentos/${o.id}/links`, { canal, para: "cliente", destino: canal === "email" ? email : canal === "whatsapp" ? tel : "" });
       if (canal === "whatsapp") {
         const m = await getMensagens();
-        const txt = fillMsg(m.orcamento_whatsapp, { NOME_CLIENTE: o.cliente_nome.split(" ")[0], NOME_CORRETOR: o.corretor_name, QUADRA: o.quadra, LOTE: o.lote, LOTEAMENTO: o.loteamento_nome, LINK_DO_ORCAMENTO: data.url, TELEFONE_CORRETOR: "" });
+        const txt = fillMsg(m.orcamento_whatsapp, { NOME_CLIENTE: o.cliente_nome.split(" ")[0], NOME_CORRETOR: o.corretor_name, QUADRA: o.simulacao ? "-" : o.quadra, LOTE: o.simulacao ? "-" : o.lote, LOTEAMENTO: o.simulacao ? `${o.loteamento_nome} (SIMULAÇÃO POR VALOR – sem lote definido)` : o.loteamento_nome, LINK_DO_ORCAMENTO: data.url, TELEFONE_CORRETOR: "" });
         if (win) win.location.href = waUrl(tel, txt); else window.open(waUrl(tel, txt), "_blank");
       } else if (canal === "link") {
         await navigator.clipboard?.writeText(data.url).catch(() => {});

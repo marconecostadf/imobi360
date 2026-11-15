@@ -55,6 +55,8 @@ async def _montar(body: PropostaIn, user, reenvio=False):
         orc = await db.orcamentos.find_one({"id": body.orcamento_id, **(await _scope(user))}, {"_id": 0})
         if not orc:
             raise HTTPException(404, "Orçamento não encontrado")
+        if orc.get("simulacao") or not orc.get("lote_id"):
+            raise HTTPException(400, "Este orçamento é uma SIMULAÇÃO POR VALOR, sem lote definido. Escolha o lote no espelho para recalcular com o valor da tabela antes de gerar a proposta ou a reserva.")
         cen = orc["cenarios"][min(body.cenario, len(orc["cenarios"]) - 1)]
         cliente_id, lid, lote_id, params, plano_id = orc["cliente_id"], orc["loteamento_id"], orc["lote_id"], cen["params"], cen.get("plano_id")
         params = {**params, **{k: body.params[k] for k in ("parcelas_imob", "parcelas_lot") if (body.params or {}).get(k)}}

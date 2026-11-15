@@ -142,9 +142,9 @@ export { todayISO } from "@/src/format";
 
 /** `search`: texto extra só para a busca (ex.: CPF e telefone completos, só dígitos). */
 type Opt = string | { value: string; label: string; search?: string };
-type SelectP = { label?: string; value?: string | null; onChange: (v: string) => void; options: Opt[]; testID?: string; placeholder?: string; style?: any; allowEmpty?: boolean; searchable?: boolean; searchPlaceholder?: string };
+type SelectP = { label?: string; value?: string | null; onChange: (v: string) => void; options: Opt[]; testID?: string; placeholder?: string; style?: any; allowEmpty?: boolean; searchable?: boolean; searchPlaceholder?: string; disabled?: boolean };
 const norm = (x: string) => (x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-export function Select({ label, value, onChange, options, testID, placeholder = "Selecione…", style, allowEmpty = true, searchable, searchPlaceholder = "Buscar…" }: SelectP) {
+export function Select({ label, value, onChange, options, testID, placeholder = "Selecione…", style, allowEmpty = true, searchable, searchPlaceholder = "Buscar…", disabled }: SelectP) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const opts: { value: string; label: string; search?: string }[] = options.map((o) => (typeof o === "string" ? { value: o, label: o } : o));
@@ -154,7 +154,7 @@ export function Select({ label, value, onChange, options, testID, placeholder = 
   return (
     <View style={[s.field, style]}>
       {!!label && <Label>{label}</Label>}
-      <Pressable testID={testID} onPress={() => setOpen(true)} style={s.select}>
+      <Pressable testID={testID} disabled={disabled} onPress={() => setOpen(true)} style={[s.select, disabled && s.disabled]}>
         <Text style={[s.selectTxt, !cur && s.muted]} numberOfLines={1}>{cur?.label || placeholder}</Text>
         <ChevronDown size={18} color={C.muted} />
       </Pressable>

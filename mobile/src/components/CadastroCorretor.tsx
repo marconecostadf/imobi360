@@ -9,6 +9,7 @@ import { C, F } from "@/src/theme";
 import { Btn, Chip, DateInput, Input, Label, s, todayISO } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { ExtrasPrimeiroAcesso, extrasDe } from "@/src/components/PrimeiroAcesso";
+import { pixBloqueia } from "@/src/components/PixCampos";
 
 const fromUser = (u: any) => ({
   name: u.name || "", cpf: maskCPF(u.cpf || ""), birth_date: u.birth_date || "", phone: maskPhone(u.phone || ""), creci: u.creci || "",
@@ -34,6 +35,7 @@ export function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro"
   const toggle = (id: string) => setF((x: any) => ({ ...x, produto: { ...x.produto, itens: x.produto.itens.includes(id) ? x.produto.itens.filter((i: string) => i !== id) : [...x.produto.itens, id] } }));
   const submit = async () => {
     if (!validCPF(f.cpf)) return toast.error("CPF inválido");
+    if (primeiroAcesso && pixBloqueia(f.pix, f.cpf, f.name, !!user?.pix_liberado)) return toast.error("O titular do Pix deve ser o próprio cadastrado");
     setBusy(true);
     const { email, perfil_atendimento, pix, aceite_termos, ...base } = f;
     try { await onSave({ ...base, cpf: digits(f.cpf), ...(primeiroAcesso ? { email, perfil_atendimento, pix, aceite_termos } : {}) }); } catch (e) { toast.error(errMsg(e)); }

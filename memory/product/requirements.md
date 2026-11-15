@@ -1825,3 +1825,81 @@ Problema: a seção "Memória de cálculo" já saiu da tela de novo orçamento d
 - Enviar automaticamente, ao GERENTE MASTER, o resumo após o envio em lote: quantos receberam, por e-mail e por WhatsApp, e quem ficou sem e-mail/telefone cadastrado.
 (Testes e FINALIZAÇÃO: conforme enviados pelo usuário — cada item acima deve ser testado com os casos descritos nele; manter as permissões por perfil: CORRETOR cadastra leads próprios/plantão, transforma leads, envia/valida autocadastro, cadastra imóveis e acompanha "Meus imóveis", sobe vários documentos, escolhe seus clientes; GERENTE/MASTER transferem leads, aprovam/devolvem/recusam imóveis, veem pendentes na aprovação, clientes da equipe, painel por plantão, enviam acesso; SDR distribui só leads da imobiliária; ADMINISTRADOR edita mensagem/validade do autocadastro, mensagem de acesso, parâmetro do timer de lead próprio e de aprovação de imóveis.)
 - Informação do usuário sobre os itens 5 e 8: aconteceram "no app" (app mobile usado pela equipe real, ou seja, ligado à base de PRODUÇÃO). Verificar também o código do app mobile: cadastro de imóvel de terceiros (gravação/status/upload de fotos) e lista de seleção de clientes da proposta no mobile.
+
+## Nova rodada: Central de Notificações (push + dashboard) e correção do Controle de Versão
+Notas do orquestrador (restrições confirmadas pelo suporte Emergent):
+- App Android é compilado pelo Emergent (EAS gerenciado). Push no app Android usa expo-notifications/Expo push com a credencial do Firebase (service-account.json) que o USUÁRIO envia no formulário do build ("Publish → Publish to Play store → Generate new build → Upload .json file"). NÃO criar google-services.json, NÃO alterar eas.json, NÃO pedir chave FCM própria. O erro atual no app ("Default FirebaseApp is not initialized ... com.emergent.luhimoveis.rrafk1") só some com o novo build; o código deve tratar esse caso com mensagem clara em português e registrar o aparelho assim que possível.
+- Web/PWA/iPhone: Web Push com VAPID e service worker (verificar o que já existe; já há sino, "Ativar avisos", resumo das 8h e várias notificações).
+- Versão instalada deve vir do próprio build (constante no front-end e versão do app Expo), não do banco.
+- App em produção; testar só no preview. Regra permanente: web e app mobile (o desenvolvedor mobile espelha; listar mudanças de API). Apagar dados de teste ao final mantendo ADMINISTRADOR, 11 corretores, LUCIANA, lead MARCONE COSTA e dados reais.
+
+Pedido do usuário (verbatim):
+Crie (ou complete, se já existir parcialmente) a CENTRAL DE NOTIFICAÇÕES do sistema Central de Vendas, com NOTIFICAÇÕES PUSH e NOTIFICAÇÕES NA DASHBOARD, e corrija o CONTROLE DE VERSÃO.
+0. DIAGNÓSTICO ANTES DE IMPLEMENTAR
+- Verificar e mostrar o que já existe hoje: se o push está realmente configurado e funcionando (chaves, service worker, inscrições dos aparelhos), se existe o sino/feed de notificações na dashboard, e quais eventos do sistema já geram notificação.
+- Mostrar também como o app sabe hoje a própria versão instalada (item 6).
+- A partir disso, completar o que faltar, sem duplicar o que já funciona.
+1. NOTIFICAÇÕES PUSH (CELULAR E COMPUTADOR)
+- Implementar o push para:
+  - App web instalado (PWA) e navegador: Web Push com chaves VAPID e service worker.
+  - App Android (.apk): Firebase Cloud Messaging (FCM).
+  - iPhone: Web Push do app instalado na tela inicial (iOS 16.4 ou superior). Mostrar ao usuário de iPhone a orientação "Instale o app na tela inicial pelo Safari para receber notificações".
+- Pedido de permissão: após o login (e no primeiro acesso), exibir uma tela explicando por que as notificações são importantes (leads, visitas, plantões, aprovações, comissões) com o botão "Ativar notificações", que abre o pedido de permissão do aparelho. Se o usuário recusar, mostrar como ativar depois nas configurações do aparelho.
+- Inscrever CADA APARELHO do usuário (celular, computador, tablet); um usuário pode receber em vários aparelhos. Remover inscrições inválidas ou expiradas automaticamente.
+- Ao tocar na notificação, abrir o app DIRETO na tela relacionada (ex.: o lead, a visita, a proposta a aprovar, o boleto, o plantão).
+- Ícone da LUH na notificação, título curto e texto com a informação principal.
+- Configuração na área de Integrações (somente GERENTE MASTER): chaves do push, status e botão "Enviar push de teste".
+- Em "Meu perfil": status das notificações no aparelho atual (ativadas/bloqueadas), botão "Testar notificação neste aparelho" e lista dos aparelhos inscritos (com opção de remover).
+2. NOTIFICAÇÕES NA DASHBOARD (DENTRO DO APP)
+- Ícone de SINO no topo de todas as telas, com contador de não lidas.
+- Ao clicar: painel com as notificações mais recentes (ícone, título, texto, data/hora, lida/não lida), botão "Marcar todas como lidas" e link "Ver todas".
+- Tela "Notificações" com histórico completo, filtros por tipo (Leads, Agenda/Visitas, Plantões, Propostas e Vendas, Boletos e Comissões, Equipe/Aprovações, Mensagens, Sistema) e por período, e busca.
+- Clique na notificação → abre a tela relacionada e marca como lida.
+- Na dashboard, card "Avisos importantes" com as pendências que exigem ação (ex.: aprovações pendentes, timer de lead vencendo, visita em 2 horas, reserva vencendo, nova versão do app), que somem quando resolvidas.
+- Toda notificação push também é gravada na dashboard (o usuário que estava sem internet ou com push bloqueado vê depois no sino).
+3. EVENTOS QUE GERAM NOTIFICAÇÃO (PUSH + DASHBOARD)
+Garantir que TODOS os eventos já definidos no projeto gerem notificação para as pessoas corretas:
+- LEADS: lead novo atribuído (roleta, SDR ou gerente), prazo de aceite da roleta, timer de atendimento vencendo e vencido, lead transferido/reatribuído, lead encerrado (para o gerente, quando configurado), lead criado pelo WhatsApp/IA.
+- AGENDA E VISITAS: visita agendada (para a imobiliária), lembrete no dia anterior e 2 horas antes, status alterado (confirmado, visitou, no show, remarcou), visita sem status após o horário.
+- FOLLOW-UP: follow-up do dia, atrasado, e lista de follow-ups no aviso de plantão.
+- PLANTÕES: escala publicada, lembrete no dia anterior, troca/cessão (cadeia acima), ausência informada, solicitação de alteração e decisão, alteração feita pelo gerente.
+- RESERVAS: reserva feita, aviso antes de vencer, reserva vencida, pedido de reserva extra e decisão.
+- ORÇAMENTOS: cliente abriu o orçamento, orçamento não aberto, solicitação de orçamento ao SDR e orçamento enviado.
+- PROPOSTAS E VENDAS: proposta enviada para aprovação (gerente), aprovada, devolvida para ajuste ou recusada (corretor), venda emitida.
+- CLIENTES: cliente preencheu o link de autocadastro, aniversário de cliente (corretor responsável).
+- BOLETOS E COMISSÕES: solicitação e aprovação de boletos, boleto gerado, cliente pagou (comissão liberada), parcela vencida, estorno, lote de comissões montado/aprovado/pago, comissões em atraso (gerente master).
+- EQUIPE E APROVAÇÕES: cadastro aguardando aprovação, cadastro aprovado/devolvido/recusado, imóvel aguardando aprovação e decisão, alteração de chave Pix, mensagens para a equipe, aniversariantes.
+- SISTEMA: nova versão do app, link do .apk com problema, extração grande de dados, integrações com erro (Asaas/push).
+4. PREFERÊNCIAS DE NOTIFICAÇÃO (POR USUÁRIO)
+- Em "Meu perfil" → "Notificações": o usuário liga/desliga o PUSH por tipo de notificação (a dashboard sempre recebe tudo).
+- Notificações críticas não podem ser desligadas (ex.: aprovação pendente para gerente, lead atribuído, visita em 2 horas, versão obrigatória do app).
+- Horário de silêncio opcional (ex.: das 22h às 7h, os pushes não críticos ficam só na dashboard).
+5. CONTROLE E ENTREGA
+- Registro de cada notificação: destinatário, tipo, data/hora, canais (push/dashboard), entregue, lida.
+- Fila de envio com nova tentativa automática em caso de falha.
+- Tela de acompanhamento para o GERENTE MASTER: quantos usuários estão com push ativo × bloqueado × sem aparelho inscrito, com botão para reenviar o pedido de ativação a quem não ativou.
+- Não enviar a mesma notificação repetida para o mesmo evento.
+6. CORREÇÃO – CONTROLE DE VERSÃO NÃO VERIFICA A VERSÃO INSTALADA NEM LEVA PARA A NOVA INSTALAÇÃO
+Problema: o controle de versão não está verificando a versão instalada no aparelho do usuário e não está levando o usuário para instalar a nova versão cadastrada em "Versões do App".
+Antes de corrigir:
+- Mostrar como o app sabe hoje a própria versão. Causa provável: a versão "instalada" está sendo lida do mesmo cadastro da versão publicada (banco), e por isso nunca há diferença. A versão instalada precisa estar GRAVADA NO PRÓPRIO APP (no código gerado/build), e não no banco.
+Corrigir para que:
+- VERSÃO INSTALADA: cada build do app tenha o número da versão embutido (ex.: constante APP_VERSION no front-end e, no Android, o versionName do .apk), além da plataforma (Android .apk, PWA instalado ou navegador). Ao gerar uma nova versão, o número embutido é atualizado no build e deve ser o mesmo cadastrado em "Versões do App".
+- VERIFICAÇÃO: ao abrir o app, ao voltar do segundo plano e a cada 30 minutos (parametrizável), o app consulta o servidor (endpoint de versão) e compara a versão INSTALADA com a ÚLTIMA VERSÃO PUBLICADA liberada para o perfil do usuário e para a plataforma dele (comparação por número de versão: 1.2.10 > 1.2.9).
+- O app envia ao servidor, a cada login/abertura, a versão instalada e a plataforma, alimentando os números de "atualizados × pendentes" da tela do Super Admin.
+- VERSÃO DESATUALIZADA:
+  - Versão OPCIONAL: janela "Nova versão {número} disponível – publicada em {data}" com as notas e os botões "Atualizar agora" e "Lembrar depois" (volta a avisar na próxima abertura).
+  - Versão OBRIGATÓRIA ou instalada abaixo da versão mínima: tela de bloqueio "Atualize o app para continuar", sem acesso às demais telas, só com o botão de atualizar.
+- LEVAR PARA A NOVA INSTALAÇÃO, conforme a plataforma:
+  - ANDROID (.apk): o botão "Atualizar agora" abre DIRETO o link de download direto do .apk cadastrado em "Versões do App" (link do Drive já convertido, sem a página de aviso de antivírus). Após o download, mostrar a orientação: "Abra o arquivo baixado e toque em Instalar. Se o Android pedir, permita instalar apps desta fonte." O app novo deve instalar POR CIMA do atual (mesmo pacote e mesma assinatura do .apk, com o número de build maior), mantendo o login e os dados.
+  - PWA / NAVEGADOR: o botão "Atualizar agora" ativa a nova versão do service worker (atualização forçada), limpa o cache antigo e recarrega o app já na versão nova, sem download.
+  - iPhone (PWA na tela inicial): mesma regra do PWA.
+- Após atualizar, ao abrir o app, ele confirma a versão nova, o aviso deixa de aparecer, e a tela Sobre e o rodapé mostram o número novo.
+- Se a versão instalada for MAIOR ou IGUAL à publicada, nenhum aviso aparece.
+(Testes e FINALIZAÇÃO conforme enviados pelo usuário: ativar notificações no Android e computador e testar com ícone da LUH; iPhone instalado recebe e Safari sem instalar mostra orientação; lead atribuído gera push e sino e abre o lead; proposta para aprovação gera push ao gerente e "Avisos importantes" que some após aprovar; desligar push de "Mensagens" mantém no sino; tela do master com ativos/bloqueados/sem aparelho; 1.0.0 → publicar 1.1.0 opcional mostra janela, Android baixa .apk do Drive, PWA recarrega na 1.1.0; versão obrigatória bloqueia; após atualizar, Sobre mostra a nova e o master conta como atualizado; versão mais nova → nenhum aviso. Perfis: todos recebem seus eventos, configuram preferências e recebem avisos de versão; GERENTE MASTER configura push em Integrações, acompanha ativação e versões. Apagar dados de teste.)
+
+## Ajuste: número da versão 1.0.4 (obrigatória) no build
+Decisão do usuário: o novo build (com push e o arquivo do Firebase) será a versão "1.0.4, igual ao rascunho", "Obrigatória".
+- Ajustar o número embutido do app mobile (expo.version em /app/mobile/app.json = 1.0.4, com o número de build do Android maior que o atual, se configurado) e da web (APP_VERSION em frontend/src/version.js = 1.0.4).
+- Manter o rascunho 1.0.4 em "Versões do App" como RASCUNHO (o usuário publica depois de instalar o novo .apk e cadastrar o link do Drive), obrigatória, mínima 1.0.4.
+- Conferir que, com o app e a web em 1.0.4, publicar a 1.0.4 não bloqueia ninguém que já esteja nela; e que um app em 1.0.0 seria bloqueado. Não alterar eas.json; não criar google-services.json.

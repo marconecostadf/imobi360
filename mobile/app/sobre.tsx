@@ -5,7 +5,8 @@ import { useLoad, openWhatsApp } from "@/src/hooks";
 import { C } from "@/src/theme";
 import { Btn, Card, H, Loading, P, Screen, s } from "@/src/ui";
 import { Logo } from "@/src/marca";
-import { APP_VERSAO, PLATAFORMA, PLAT_LABEL, baixar, dataBR } from "@/src/versao";
+import { toast } from "@/src/toast";
+import { APP_VERSAO, INSTRUCAO_APK, PLATAFORMA, PLAT_LABEL, baixar, dataBR } from "@/src/versao";
 
 const abrir = (u: string) => (Platform.OS === "web" ? window.open(u, "_blank") : Linking.openURL(u));
 const Linha = ({ l, v, testID }: { l: string; v?: string | null; testID?: string }) => (v ? <Text style={s.p} testID={testID}><Text style={s.muted}>{l}: </Text>{v}</Text> : null);
@@ -27,7 +28,7 @@ export default function Sobre() {
         {!!n?.notas && <P muted>{n.notas}</P>}
         {n && (PLATAFORMA === "web"
           ? <Btn label="Atualizar agora" icon={<RefreshCw size={18} color="#fff" />} onPress={() => baixar(n)} testID="sobre-atualizar" />
-          : <Btn label="Baixar" icon={<Download size={18} color="#fff" />} onPress={() => baixar(n)} testID="sobre-baixar" />)}
+          : <Btn label="Atualizar agora" icon={<Download size={18} color="#fff" />} onPress={async () => { if (await baixar(n)) toast.success(INSTRUCAO_APK); }} testID="sobre-baixar" />)}
         {!!v.atual?.notas && <><Text style={[s.p, s.bold]}>Notas desta versão</Text><P muted testID="sobre-notas">{v.atual.notas}</P></>}
       </Card>
       <Card testID="sobre-empresa">

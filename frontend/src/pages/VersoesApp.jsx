@@ -13,7 +13,7 @@ const PERFIS = ["ADMIN", "GERENTE_ADM", "DIRETOR", "GERENTE", "SUPERVISOR", "COR
 const dBR = (s) => (s ? new Date(s).toLocaleString("pt-BR") : "—");
 const ST = { rascunho: "Rascunho", publicada: "Publicada", suspensa: "Suspensa" };
 const TESTE_TONE = { ativo: "text-emerald-700", nao_compartilhado: "text-red-600", nao_encontrado: "text-red-600" };
-const VAZIO = { numero: "", notas: "", link: "", tipo: "opcional", versao_minima: "", perfis: PERFIS };
+const VAZIO = { numero: "", notas: "", link: "", tipo: "opcional", versao_minima: "", perfis: PERFIS, plataformas: ["android", "pwa", "web"] };
 
 function Form({ v, onDone }) {
   const { meta } = useAuth();
@@ -29,6 +29,9 @@ function Form({ v, onDone }) {
       <TextField label="Versão mínima permitida (abaixo dela o acesso é bloqueado)" value={f.versao_minima} onChange={(x) => setF({ ...f, versao_minima: x })} testid="versao-minima" />
       <Field label="Liberação por perfil"><div className="flex flex-wrap gap-3">{PERFIS.map((p) => (
         <label key={p} className="flex items-center gap-1 text-sm"><Checkbox checked={f.perfis.includes(p)} onCheckedChange={(c) => setF({ ...f, perfis: c ? [...f.perfis, p] : f.perfis.filter((x) => x !== p) })} data-testid={`versao-perfil-${p}`} />{p === "ADMIN" ? "Gerente Master" : meta?.role_label?.[p] || p}</label>
+      ))}</div></Field>
+      <Field label="Plataformas (versão embutida no build: Android = .apk; PWA/navegador = número em src/version.js)"><div className="flex flex-wrap gap-3">{[["android", "Android (.apk)"], ["pwa", "PWA instalado / iPhone"], ["web", "Navegador"]].map(([p, l]) => (
+        <label key={p} className="flex items-center gap-1 text-sm"><Checkbox checked={(f.plataformas || []).includes(p)} onCheckedChange={(c) => setF({ ...f, plataformas: c ? [...(f.plataformas || []), p] : (f.plataformas || []).filter((x) => x !== p) })} data-testid={`versao-plataforma-${p}`} />{l}</label>
       ))}</div></Field>
       <Field label="Notas da versão (o que mudou)" className="sm:col-span-2"><Textarea value={f.notas} onChange={(e) => setF({ ...f, notas: e.target.value })} data-testid="versao-notas" /></Field>
       <div className="flex gap-2 sm:col-span-2"><Button onClick={salvar} data-testid="versao-salvar">Salvar</Button><Button variant="ghost" onClick={onDone}>Cancelar</Button></div>
@@ -91,7 +94,7 @@ export default function VersoesApp() {
           </div>
           <p className="text-sm">Teste do link: <b className={TESTE_TONE[v.teste?.status] || "text-muted-foreground"} data-testid={`versao-teste-${v.numero}`}>{v.teste ? `${v.teste.label} (${dBR(v.teste.em)})` : "não testado — a publicação fica bloqueada"}</b></p>
           <p className="break-all text-xs text-muted-foreground">Download direto: {v.link_download} <button onClick={() => { navigator.clipboard.writeText(v.link_download); toast.success("Copiado"); }} title="Copiar" aria-label="Copiar"><Copy className="inline h-3 w-3" /></button></p>
-          <p className="text-xs">Liberada para: {v.perfis.join(", ")} · avisos: {(v.avisos || []).map((a) => `${dBR(a.em)} (${a.qtd}${a.pendentes ? ", pendentes" : ""})`).join(" · ") || "nenhum"}</p>
+          <p className="text-xs">Liberada para: {v.perfis.join(", ")} · plataformas: {(v.plataformas || ["android", "pwa", "web"]).join(", ")} · avisos: {(v.avisos || []).map((a) => `${dBR(a.em)} (${a.qtd}${a.pendentes ? ", pendentes" : ""})`).join(" · ") || "nenhum"}</p>
           {v.notas && <p className="whitespace-pre-line text-sm text-muted-foreground">{v.notas}</p>}
         </Card>
       ))}

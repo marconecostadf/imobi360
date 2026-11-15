@@ -699,7 +699,7 @@ async def agenda_tick():
             m = min(due)
             await db.agenda.update_one({"id": a["id"]}, {"$addToSet": {"alertas": {"$each": [f"pre_{x}" for x in due]}}})
             await notify("agenda.lembrete", f"Agendamento {_antes(m)}", f"{TIPO_LABEL[a['tipo']]} com {a['lead_nome']} às {_fmt(a['inicio'])[-5:]} ({_fmt(a['inicio'])[:10]})",
-                         None, extra_users=[a["corretor_id"]], link="/agenda", admins=False)
+                         None, extra_users=[a["corretor_id"]], link="/agenda", admins=False, critico=m <= 120)
         if "atraso" not in enviados and t >= ini + timedelta(minutes=cfg["atraso_min"]):
             await db.agenda.update_one({"id": a["id"]}, {"$addToSet": {"alertas": "atraso"}})
             g = await manager_of(a["corretor_id"])

@@ -284,3 +284,12 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - "Documentos exigidos" text: Obrigatório no longer blocks the proposta (web plus mobile string).
 - Tests: tests/test_iter43_parte2.py 19/19; report iteration_43. Test data cleaned.
 - Backlog: merge the old "Mensagens" access template with the new one; Conferir dialog masks and an "Expirados" filter; mobile mirror of PARTE 2.
+
+## Rodada: Central de Notificações + correção do Controle de Versão (2026-11-15), backend + web
+- Diagnosis (before): VAPID keys and sw.js existed (icon.svg, no device list or prefs); the bell was hidden without notificacoes.ver and had 50 items, no per-item read and no history page; notify() had no type, dedupe, delivery record or retry; the app used the Expo push API (/push/expo-register); the Integrações counter read the wrong collection (expo_tokens). Version: web read localStorage and the server replaced an empty installed version with the latest PUBLISHED one, so there was never a difference; "Atualizar" only wrote the new number into localStorage.
+- core.notify: tipo (8 categories), critico, chave dedupe (6h), canais, push_status; db.push_fila with retries (2^n min, 5x) via processar_fila_push plus fila_job (30s); prefs (push_off per tipo; critical events ignore it), silêncio, integracoes.push_ativo; entregar_push = Web Push + legacy Expo + Emergent relay (EMERGENT_PUSH_KEY placeholder until build).
+- routes_notif.py: feed with filters, read/read-all, notif-prefs, push/subscribe (device), push/estado, register-push (relay), me/dispositivos, push/test, push/status, push/painel, push/pedir-ativacao, avisos-importantes.
+- Version: APP_VERSION in frontend/src/version.js plus platform (web/pwa/ios_pwa); /app/versao never substitutes a version; versions have plataformas; any newer obrigatória version blocks; check interval (app-versoes-config); modal or blocking screen; SW update + cache clear + reload.
+- Web: bell for everyone, /notificacoes, Avisos importantes, Meu perfil → Notificações, permission prompt, Integrações push painel, LUH icon-192.png.
+- Tests: tests/test_iter44_notificacoes.py 12/12; report iteration_44.
+- 2026-11-15: embedded version set to 1.0.4 (mobile/app.json expo.version; frontend/src/version.js APP_VERSION). Draft 1.0.4 kept as RASCUNHO, obrigatória, mínima 1.0.4. Logic check on a temporary DB: when published, 1.0.4 is not blocked and 1.0.0 is blocked (android/pwa/web).

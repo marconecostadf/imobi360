@@ -72,6 +72,7 @@ class VersaoIn(BaseModel):
     tipo: str = "opcional"
     versao_minima: str = ""
     perfis: list = PERFIS_VERSAO
+    plataformas: list = ["android", "pwa", "web"]
 
 
 def _check_versao(b):
@@ -85,6 +86,8 @@ def _check_versao(b):
         raise HTTPException(400, "Tipo inválido")
     if not b.perfis or any(p not in PERFIS_VERSAO for p in b.perfis):
         raise HTTPException(400, "Escolha os perfis liberados")
+    if not b.plataformas or any(p not in ("android", "pwa", "web") for p in b.plataformas):
+        raise HTTPException(400, "Escolha as plataformas (Android, PWA, navegador)")
     fid = drive_id(b.link)
     if not fid:
         raise HTTPException(400, "Cole o link de compartilhamento do Google Drive (drive.google.com/file/d/…)")
@@ -187,7 +190,8 @@ async def avisar(vid: str, body: AvisarIn, user=Depends(require("versoes.gerenci
     us = await _alvos(v, body.pendentes)
     tit = f"Nova versão {v['numero']} disponível – publicada em {_br(v['publicada_em'])}"
     for u in us:
-        await db.notifications.insert_one({"id": new_id(), "user_id": u["id"], "event": "app.versao", "title": tit, "message": v["notas"] or "Atualize o app.",
+        await db.notifications.insert_one({"id": new_id(), "user_id": u["id"], "event": "app.versao_obrigatoria" if v["tipo"] == "obrigatoria" else "app.versao", "tipo": "sistema",
+                                           "critico": v["tipo"] == "obrigatoria", "title": tit, "message": v["notas"] or "Atualize o app.",
                                            "link": "/sobre", "download": v["link_download"], "versao_id": vid, "read": False, "created_at": iso()})
     asyncio.create_task(send_push([u["id"] for u in us], tit, (v["notas"] or "Toque para baixar")[:120], "/sobre"))
     if body.email:
@@ -218,27 +222,49 @@ async def painel(perfil: str = "", user=Depends(require("versoes.gerenciar"))):
     return {"atual": pub[-1] if pub else None, "total_publicadas": len(pub), "por_versao": list(reversed(por)), "em_uso": em_uso}
 
 
-def versao_para(vs, role):
-    pub = [v for v in vs if v["status"] == "publicada" and role in v["perfis"]]
+def plat_versao(p):
+    return "android" if p == "android" else ("pwa" if p in ("pwa", "ios_pwa") else "web")
+
+
+PLATS_VERSAO = ["android", "pwa", "web"]
+
+
+def versao_para(vs, role, plat=None):
+    pub = [v for v in vs if v["status"] == "publicada" and role in v["perfis"] and (not plat or plat in (v.get("plataformas") or PLATS_VERSAO))]
     return max(pub, key=lambda v: vkey(v["numero"]), default=None)
 
 
 @router.get("/app/versao")
 async def minha_versao(versao: str = "", plataforma: str = "web", user=Depends(get_current_user)):
-    """Registra a versão em uso e devolve o aviso (opcional/obrigatória) para o perfil do usuário."""
+    """Recebe a versão EMBUTIDA no build (app/web) + plataforma, registra e devolve o aviso para o perfil e a plataforma do usuário."""
     role = user.get("perfil") or user["role"]
     vs = await db.app_versoes.find({"status": "publicada"}, {"_id": 0}).to_list(500)
-    ult = versao_para(vs, role)
-    if plataforma == "web" and ult:
-        versao = versao or ult["numero"]
-    if versao:
+    ult = versao_para(vs, role, plat_versao(plataforma))
+    if versao and re.fullmatch(r"\d+(\.\d+){0,3}", versao):
         await db.users.update_one({"id": user["id"]}, {"$set": {"app_versao": versao, "app_plataforma": plataforma, "app_visto_em": iso()}})
+    else:
+        versao = ""
+    cfg = await db.settings.find_one({"id": "versoes_cfg"}, {"_id": 0}) or {}
     atual = next((v for v in vs if v["numero"] == versao), None)
-    out = {"versao": versao, "plataforma": plataforma, "atual": atual, "nova": None, "bloqueado": False}
+    out = {"versao": versao, "plataforma": plataforma, "atual": atual, "nova": None, "bloqueado": False, "intervalo_min": int(cfg.get("intervalo_min") or 30)}
     if ult and versao and vkey(versao) < vkey(ult["numero"]):
         out["nova"] = ult
-        out["bloqueado"] = bool(ult.get("versao_minima")) and vkey(versao) < vkey(ult["versao_minima"]) or ult["tipo"] == "obrigatoria"
+        obrig = any(v["tipo"] == "obrigatoria" and vkey(v["numero"]) > vkey(versao) for v in vs
+                    if role in v["perfis"] and plat_versao(plataforma) in (v.get("plataformas") or PLATS_VERSAO))
+        out["bloqueado"] = obrig or (bool(ult.get("versao_minima")) and vkey(versao) < vkey(ult["versao_minima"]))
     return out
+
+
+class VersaoCfgIn(BaseModel):
+    intervalo_min: int = 30
+
+
+@router.put("/app-versoes-config")
+async def versoes_cfg(body: VersaoCfgIn, user=Depends(require("versoes.gerenciar"))):
+    if not 5 <= body.intervalo_min <= 720:
+        raise HTTPException(400, "Intervalo entre 5 e 720 minutos")
+    await db.settings.update_one({"id": "versoes_cfg"}, {"$set": {"intervalo_min": body.intervalo_min}}, upsert=True)
+    return {"ok": True}
 
 
 @router.post("/app/versao/{vid}/download")

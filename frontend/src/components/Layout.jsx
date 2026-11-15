@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send, CalendarCheck, Info } from "lucide-react";
 import { Logo } from "@/components/Marca";
-import AvisoVersao, { WEB_VERSAO_KEY } from "@/components/AvisoVersao";
+import AvisoVersao from "@/components/AvisoVersao";
+import NotifPrompt from "@/components/NotifPrompt";
+import { NotifItem, useAbrirNotif } from "@/components/NotifItem";
+import { APP_VERSION } from "@/version";
 import PushToggle from "@/components/PushToggle";
 import { useAuth } from "@/context/Auth";
 import { api, fmtDateTime, fileUrl } from "@/lib/api";
@@ -47,25 +50,24 @@ const NAV = [
 
 function Bellbox() {
   const [data, setData] = useState({ items: [], unread: 0 });
-  const nav = useNavigate();
-  const load = () => api.get("/notifications").then((r) => setData(r.data)).catch(() => {});
+  const [open, setOpen] = useState(false);
+  const load = () => api.get("/notifications", { params: { limit: 15 } }).then((r) => setData(r.data)).catch(() => {});
   useEffect(() => {
     load();
     const t = setInterval(load, 30000);
-    return () => clearInterval(t);
+    window.addEventListener("notif-changed", load);
+    return () => { clearInterval(t); window.removeEventListener("notif-changed", load); };
   }, []);
-  const readAll = async () => {
-    await api.post("/notifications/read-all");
-    load();
-  };
+  const abrir = useAbrirNotif(() => setOpen(false));
+  const readAll = async () => { await api.post("/notifications/read-all"); load(); };
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button data-testid="notif-bell" className="relative rounded-full p-2 hover:bg-secondary transition-colors">
           <Bell className="h-5 w-5" />
           {data.unread > 0 && (
             <span data-testid="notif-count" className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white">
-              {data.unread}
+              {data.unread > 99 ? "99+" : data.unread}
             </span>
           )}
         </button>
@@ -77,18 +79,9 @@ function Bellbox() {
         </div>
         <div className="max-h-96 overflow-auto">
           {data.items.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">Nenhuma notificação.</p>}
-          {data.items.map((n) => (
-            <div key={n.id} role="button" onClick={() => n.link && nav(n.link)} className={`block w-full cursor-pointer border-b px-4 py-3 text-left hover:bg-secondary/60 ${n.read ? "" : "bg-emerald-50/70"}`} data-testid={`notif-item-${n.id}`}>
-              <p className="text-sm font-semibold">{n.title}</p>
-              <p className="text-xs text-muted-foreground">{n.message}</p>
-              {n.telefone && <div className="mt-1.5 flex gap-2" onClick={(e) => e.stopPropagation()}>
-                <a href={`tel:+${n.telefone}`} className="rounded-full border px-2 py-0.5 text-[11px] font-semibold" data-testid={`notif-ligar-${n.id}`}>Ligar</a>
-                <a href={`https://wa.me/${n.telefone}`} target="_blank" rel="noreferrer" className="rounded-full bg-[#1fa855] px-2 py-0.5 text-[11px] font-semibold text-white" data-testid={`notif-whats-${n.id}`}>WhatsApp</a>
-              </div>}
-              <p className="mt-1 text-[10px] text-muted-foreground">{fmtDateTime(n.created_at)}</p>
-            </div>
-          ))}
+          {data.items.map((n) => <NotifItem key={n.id} n={n} onOpen={abrir} />)}
         </div>
+        <NavLink to="/notificacoes" onClick={() => setOpen(false)} className="block border-t px-4 py-2 text-center text-sm font-semibold text-primary hover:bg-secondary" data-testid="notif-ver-todas">Ver todas</NavLink>
       </PopoverContent>
     </Popover>
   );
@@ -147,7 +140,7 @@ export default function Layout({ children }) {
         <div className="flex items-center gap-2">
           <InstallBtn />
           <PushToggle />
-          {can("notificacoes.ver") && <Bellbox />}
+          <Bellbox />
           <NavLink to="/perfil" data-testid="nav-perfil" className="flex items-center gap-2 rounded-full border bg-card py-1 pl-1 pr-3 hover:bg-secondary">
             {user.photo_id ? <img src={fileUrl(user.photo_id)} alt="" className="h-7 w-7 rounded-full object-cover" /> : <span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-xs font-bold text-white">{user.name[0]}</span>}
             <span className="hidden text-sm font-medium sm:block">{user.name.split(" ")[0]}</span>
@@ -157,8 +150,9 @@ export default function Layout({ children }) {
         </div>
       </header>
       <AvisoVersao />
+      <NotifPrompt />
       <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">{children}<OfertaBiometria /></main>
-      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Central de Vendas – LUH Imóveis · versão {localStorage.getItem(WEB_VERSAO_KEY) || "—"}</NavLink></footer>
+      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Central de Vendas – LUH Imóveis · versão <span data-testid="rodape-versao-numero">{APP_VERSION}</span></NavLink></footer>
     </div>
   );
 }

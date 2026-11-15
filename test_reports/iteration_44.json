@@ -1,0 +1,47 @@
+{
+  "summary": "Tested Central de Notificações + version-control fix (backend + web). New pytest suite test_iter44_notificacoes.py: 12/12 pass. It covers the feed filters (tipo/de/ate/q/lidas/page/limit), read-own-only, read-all, the 6h dedupe, push_status values (sem_aparelho, desativado_pelo_usuario, horario_silencio) and critical events ignoring prefs (lead.atribuido was attempted, retry tentativas=1 after the fake FCM endpoint returned 410). It also covers prefs with HH:MM validation, devices (subscribe/list/delete/estado/test/register-push → 'aguardando chave do build'), master status/painel/pedir-ativacao with 403 for GERENTE, avisos-importantes 'propostas' appearing and then disappearing after /decisao devolver, the 'push' aviso, and version logic (1.2.10>1.2.9, platform filter, empty version → no notice, versao_minima block, ios_pwa→pwa, aviso 'versao'). versoes-config 5–720 was also tested. Playwright (desktop 1920 and mobile 390) checked: the bell with count, the panel and Ver todas; clicking an item marks it read and navigates (/agenda); the /notificacoes filters (tipo, lidas, busca, de) and the total; the dashboard Avisos importantes card linking to /propostas; the push-prompt with permission 'default' (stubbed), which after 'Agora não' does not reappear on reload; Meu perfil Notificações (estado Bloqueadas plus guidance, device list with web + app relay, remove device, notif-pref toggles saved to the DB as push_off ['agenda'], silencio controls); Integrações push-painel (status web configurado, app 'aguardando o novo build', contagens, push-pedir for a fictitious user only); Versões form plataforma checkboxes; and versions in the UI with a DIRETOR-only test version. The optional 9.9.9 version showed the aviso-versao modal; Lembrar depois kept it hidden after reload and visibilitychange. The obligatory version showed the versao-bloqueio full screen, and the bell could not be clicked underneath. A published 1.0.0 showed nothing. Sobre and the footer show 1.0.0. All test data was removed and no published version was left.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/app/versao (versao_para)", "issue": "Only the newest published version decides 'bloqueado'. If an older version is obrigatoria (for example 1.1.0) and a newer one is opcional (1.2.0) without versao_minima, a user on 1.0.0 is not blocked. Consider blocking when any published obrigatoria version is newer than the installed one, or deriving versao_minima automatically."},
+      {"endpoint": "GET /api/notifications de/ate", "issue": "The date filter compares UTC ISO strings with local dates. Notifications created between 21:00 and 23:59 BRT fall on the next UTC day, so the period filter is off by the timezone (-03:00)."},
+      {"endpoint": "POST /api/notifications/{id}/read", "issue": "Returns 200 {ok:true} even when the notification does not exist or belongs to someone else. It is not modified, which is correct, but 404 would be clearer."},
+      {"endpoint": "core.notify", "issue": "An activity is still inserted in db.activities even when every target was deduped (duplicate activity feed entries)."},
+      {"endpoint": "GET /api/dashboard", "issue": "Returns 403 for the DIRETOR role, while after login DIRETOR lands on '/' (Dashboard). This causes an unhandled promise rejection overlay ('Request failed with status code 403'). Probably pre-existing and not part of this round."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Notificacoes page / Layout Bellbox", "issue": "Clicking an item on /notificacoes marks it read in the DB and navigates, but the header bell count (notif-count) is not refreshed until the next 30s poll. It stayed at 2 after the click when it should have been 1. The bell panel itself refreshes correctly.", "selector": "[data-testid^=notificacoes-item-]", "priority": "LOW"},
+      {"component": "public/sw.js push handler", "issue": "tag: d.link makes different notifications with the same link collapse into one, so several new leads to /meus-leads show only the last one. Use the notification id as tag, or add renotify. In notificationclick, c.navigate() rejects for uncontrolled clients (includeUncontrolled:true) and has no fallback to openWindow or postMessage.", "selector": "sw.js", "priority": "MEDIUM"},
+      {"component": "NotifPerfil", "issue": "notif-testar-btn (and notif-ativar-btn) are hidden when this browser's permission is denied, even when the user has other registered devices (web/app). There is then no way to test those devices from Meu perfil.", "selector": "[data-testid=notif-testar-btn]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/notificacoes", "issues": ["De/Até use native browser date inputs (mm/dd/yyyy in an en-US locale) instead of the shadcn calendar used elsewhere.", "The 'De'/'Até' labels use a different style and baseline than the uppercase 'TIPO'/'SITUAÇÃO' labels, so the filter row is misaligned.", "Mobile 390px: the search input is squeezed next to 'Até' (placeholder truncated to 'Buscar r'). Make it full width on mobile."]},
+      {"screen": "Integrações", "issues": ["Two push cards overlap: the old 'Notificações push' card (Push ativo toggle, VAPID status, 'Enviar push de teste') and the new 'Push: chaves, status e ativação da equipe' card show the same status and test button. Merge them."]},
+      {"screen": "Meu perfil > Notificações", "issues": ["The quiet-hours time inputs are native and show AM/PM in an en-US browser. Consider a 24h format or explicit HH:MM."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter44_notificacoes.py", "/app/backend/tests/ui_setup_iter44.py", "/app/test_reports/pytest/iter44.xml"],
+  "action_items": [
+    "sw.js: use a unique tag per notification (or renotify:true), and fall back to openWindow when client.navigate fails",
+    "Refresh the header bell count after opening or marking items on /notificacoes (shared state or an event)",
+    "Version check: block when any newer published obrigatoria version exists for the role and platform, not only when the latest one is obrigatoria",
+    "Notifications de/ate filter: convert local dates (America/Sao_Paulo) to UTC bounds",
+    "Merge the duplicate push cards on Integrações; replace the native date inputs on /notificacoes with the shadcn calendar and fix the label alignment and mobile search width",
+    "(Optional or pre-existing) DIRETOR landing on Dashboard → /api/dashboard 403 unhandled rejection"
+  ],
+  "critical_code_review_comments": [
+    "processar_fila_push: an item claimed as 'enviando' is only reset after 10 min by fila_job, so a server restart mid-send delays push by up to 10 min (acceptable).",
+    "entregar_push deletes a web subscription on 404/410 but still counts it in 'aparelhos', so the next retry becomes sem_aparelho. This is fine, but push/test returns 200 with entregues=0; make sure the UI shows it as an error.",
+    "useVersao is called by several components (AvisoVersao, Sobre, footer?), and each creates its own interval and visibilitychange listener, which duplicates /app/versao calls. Consider one context/provider.",
+    "In a headless or denied browser, sincronizarPush overwrites the user's push_estado with 'denied' on every page load, including for admin when they log in from another browser. The painel then shows 'Bloqueado' even when the user is active elsewhere (painel status uses device count first, so this only affects users without devices)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter44_notificacoes.py", "/app/backend/tests/ui_setup_iter44.py"],
+  "success_rate": {"backend": "100% (12/12 pytest)", "frontend": "~92% (all core flows work; 1 low-priority bell refresh bug, design issues)"},
+  "seed_data_creation": "Fictitious TEST_I44/TEST_UI44 users (GERENTE, CORRETOR, DIRETOR), notifications, push_subs, push_relay_devices, a proposta 999990/999991 and app_versoes TEST_/TESTUI_ were created and removed by id. versoes_cfg was deleted afterwards (it did not exist before). integracoes.push_ativo is still true. Real-data side effect: logging in as admin in the headless browser set admin.push_estado='denied' and app_versao='1.0.0'/app_plataforma='web'. push_estado was unset again; app_versao/app_plataforma were left because they are harmless. The test-generated activities/audit rows ('Ative as notificações', '#999990', 'TEST ajuste') were deleted.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && export $(grep REACT_APP_BACKEND_URL /app/frontend/.env) && python -m pytest tests/test_iter44_notificacoes.py -n 0. It creates its own users in Mongo with cadastro_completo=True (required, otherwise 403 cadastro_pendente) and calls core.notify in-process to generate notifications (waits about 4s for the queue). UI: python tests/ui_setup_iter44.py setup|ver <num> <tipo>|unver|cleanup. Test versions use perfis ['DIRETOR'] so real users never see them. Headless Chromium reports Notification.permission='denied'; stub it with add_init_script + reload to see push-prompt. sessionStorage.clear() logs the user out. Never click push-pedir-todos or push-painel-teste."
+}

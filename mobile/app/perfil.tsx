@@ -9,6 +9,7 @@ import { produtoResumo, useProdutos } from "@/src/leads";
 import { pickFile } from "@/src/pick";
 import { C, F } from "@/src/theme";
 import { Btn, Card, H, Input, KV, Screen, s } from "@/src/ui";
+import { NotifPrefs } from "@/src/components/NotifPrefs";
 import { PasswordForm } from "@/src/components/PasswordForm";
 import { BiometriaCard } from "@/src/components/Biometria";
 import { PixCard } from "@/src/components/PixCard";
@@ -42,6 +43,7 @@ export default function Perfil() {
         <H>Alterar senha</H>
         <PasswordForm askCurrent onSubmit={async (p, cur) => { await api.post("/auth/change-password", { current_password: cur, new_password: p }); toast.success("Senha alterada"); }} />
       </Card>
+      <NotifPrefs />
       <BiometriaCard />
       <Btn variant="outline" label="Sobre o app" onPress={() => router.push("/sobre" as any)} testID="perfil-sobre-btn" />
       <Btn variant="outline" label="Sair" onPress={logout} testID="perfil-logout-btn" />

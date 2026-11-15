@@ -38,6 +38,7 @@ import Equipe from "@/pages/Equipe";
 import Leads from "@/pages/Leads";
 import Agenda from "@/pages/Agenda";
 import PublicOrc from "@/pages/PublicOrc";
+import Notificacoes from "@/pages/Notificacoes";
 import PublicAutocadastro from "@/pages/PublicAutocadastro";
 import PassoAPasso from "@/pages/PassoAPasso";
 import Autocadastros from "@/pages/Autocadastros";
@@ -112,6 +113,7 @@ export default function App() {
           <Route path="/roleta" element={P(<Roleta />, "roleta.gerenciar")} />
           <Route path="/solicitacoes" element={P(<Solicitacoes />)} />
           <Route path="/perfil" element={P(<MeuPerfil />)} />
+          <Route path="/notificacoes" element={P(<Notificacoes />)} />
           <Route path="/mensagens-equipe" element={P(<Mensagens publico="equipe" key="equipe" />, "mensagens.equipe")} />
           <Route path="/mensagens-clientes" element={P(<Mensagens publico="clientes" key="clientes" />, "mensagens.clientes")} />
           <Route path="/extracao/clientes" element={P(<Extracao base="clientes" key="c" />, "extracao.usar")} />

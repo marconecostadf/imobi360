@@ -1,3 +1,4 @@
+import { PushPainel } from "@/components/PushPainel";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
@@ -41,11 +42,12 @@ export default function Integracoes() {
           <h3 className="mb-3 font-display font-semibold">Notificações push</h3>
           <div className="space-y-3 text-sm">
             <label className="flex items-center gap-2"><Switch checked={c.push_ativo} onCheckedChange={(v) => setC({ ...c, push_ativo: v })} data-testid="integ-push-ativo" />Push ativo</label>
-            <p>Web Push (VAPID): <b>{c.push.web_push ? "configurado" : "não configurado"}</b> · navegadores inscritos: <b data-testid="integ-push-inscritos">{c.push.inscritos}</b> · aparelhos do app: <b>{c.push.app_tokens}</b></p>
-            <div className="flex gap-2"><Button onClick={() => salvar()} data-testid="integ-push-salvar">Salvar</Button><Button variant="outline" onClick={() => act(() => api.post("/integracoes/push/teste"), () => "Push de teste enviado para você")} data-testid="integ-push-teste">Enviar push de teste</Button></div>
+            <p className="text-xs text-muted-foreground">Desligado: as notificações continuam no sino, sem push. Status, teste e ativação da equipe estão no quadro abaixo.</p>
+            <div className="flex gap-2"><Button onClick={() => salvar()} data-testid="integ-push-salvar">Salvar</Button></div>
           </div>
         </Card>
       </div>
+      <PushPainel />
       <Card className="mt-4 overflow-x-auto p-0">
         <h3 className="p-4 font-display font-semibold">Log das integrações</h3>
         <table className="w-full text-xs" data-testid="integ-log"><thead className="bg-secondary/60 text-left"><tr>{["Data", "Tipo", "Evento", "Cobrança", "Resultado"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>

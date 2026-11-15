@@ -594,3 +594,13 @@
 - **Changes**: Transformar em cliente + BuscarLead + duplicate offer/vincular + lead history + CRM CLIENTE badge; AutoLinkBtn + Autocadastros list/review (validar/devolver); DocsLote (multi upload, IA suggestion, tipo/titular, pages, replace, delete); Minha Equipe Acessos (status filter, individual/bulk/so_passo, WhatsApp list); Logo fallback /api/public/logo
 - **Files**: mobile/app/{autocadastros.tsx,autocadastro/[id].tsx,pessoa/[id].tsx,equipe.tsx,lead/[id].tsx,meu-crm.tsx,(tabs)/mais.tsx}, mobile/src/{marca.tsx,format.ts}, mobile/src/components/{AutoLinkBtn.tsx,LeadCliente.tsx,DocsLote.tsx,EquipeAcessos.tsx,crm/Detalhe.tsx}
 - **Web/backend referenced**: backend/routes_rodada2.py, routes_leads.py
+
+
+
+## Iteration 46 — Central de Notificações + Controle de Versão
+- **Commit**: f7a1a3709be0440eae0b75a12dc96371eabe987a (base HEAD; mobile changes in working tree)
+- **Date**: 2026-11-15
+- **Changes**: native device token → /register-push, /push/estado reporting (denied/erro/Firebase message), module-level handler + MAX channel, tap → action_url; PushPrompt (explanation/weekly denied reminder); bell panel; Notificações filters/search/paging; Avisos importantes card; Perfil Notificações (status, ativar, testar, aparelhos, push por tipo, silêncio); version check on open/foreground/interval, optional modal + block screen, .apk instruction; expo-notifications plugin added to app.json
+- **Files**: mobile/app/{_layout.tsx,notificacoes.tsx,perfil.tsx,sobre.tsx,(tabs)/index.tsx,app.json(plugin)}, mobile/src/{push.ts,versao.tsx,ui.tsx,auth.tsx,format.ts}, mobile/src/components/{NotifBell.tsx,PushPrompt.tsx,NotifPrefs.tsx,AvisosImportantes.tsx}
+- **Backend referenced**: routes_notif.py, routes_app.py, core.py (NOTIF_TIPOS/CRITICOS)
+- **Open**: app.json version 1.0.0 vs draft 1.0.4 obrigatória — bump before build

@@ -9,6 +9,7 @@ import { BiometriaCard } from "@/components/Biometria";
 import { PixCard } from "@/components/PixCard";
 import { Button } from "@/components/ui/button";
 import { PasswordForm } from "@/pages/FirstAccess";
+import { NotifPerfil } from "@/components/NotifPerfil";
 
 export default function MeuPerfil() {
   const { user, refresh, meta } = useAuth();
@@ -58,6 +59,7 @@ export default function MeuPerfil() {
           <PasswordForm askCurrent onSubmit={async (p, cur) => { await api.post("/auth/change-password", { current_password: cur, new_password: p }); toast.success("Senha alterada"); }} />
         </Card>
         <BiometriaCard />
+        <NotifPerfil />
       </div>
     </div>
   );

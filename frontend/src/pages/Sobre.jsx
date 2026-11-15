@@ -5,15 +5,15 @@ import { api, digits } from "@/lib/api";
 import { PageHead, Card } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Marca";
-import { WEB_VERSAO_KEY } from "@/components/AvisoVersao";
+import { atualizarWeb } from "@/components/AvisoVersao";
+import { APP_VERSION, plataforma } from "@/version";
 
 const dBR = (s) => (s ? new Date(s).toLocaleDateString("pt-BR") : "");
 export const baixar = async (v) => { const { data } = await api.post(`/app/versao/${v.id}/download`); window.open(data.link, "_blank"); };
-export const atualizarWeb = (v) => { localStorage.setItem(WEB_VERSAO_KEY, v.numero); window.location.reload(); };
 
 export default function Sobre() {
   const [d, setD] = useState(null);
-  useEffect(() => { api.get("/sobre", { params: { plataforma: "web", versao: localStorage.getItem(WEB_VERSAO_KEY) || "" } }).then((r) => setD(r.data)); }, []);
+  useEffect(() => { api.get("/sobre", { params: { plataforma: plataforma(), versao: APP_VERSION } }).then((r) => setD(r.data)); }, []);
   if (!d) return null;
   const v = d.versao;
   const e = d.empresa;
@@ -24,12 +24,12 @@ export default function Sobre() {
       <div className="grid min-w-0 gap-4 lg:grid-cols-2 [&>*]:min-w-0 [&>*]:break-words">
         <Card className="space-y-3">
           <div className="flex items-center gap-4"><Logo className="h-14 max-w-[200px]" fallback={<span className="font-display text-xl font-bold">LUH</span>} testid="sobre-logo" /><p className="font-display text-lg font-semibold" data-testid="sobre-app">{d.app}</p></div>
-          <p className="text-sm">Versão em uso: <b data-testid="sobre-versao">{v.versao || "—"}</b>{v.atual?.publicada_em && <> · publicada em <b data-testid="sobre-data">{dBR(v.atual.publicada_em)}</b></>}</p>
+          <p className="text-sm">Versão em uso: <b data-testid="sobre-versao">{APP_VERSION}</b> ({{ web: "navegador", pwa: "app instalado (PWA)", ios_pwa: "iPhone (PWA)" }[plataforma()]}){v.atual?.publicada_em && <> · publicada em <b data-testid="sobre-data">{dBR(v.atual.publicada_em)}</b></>}</p>
           {v.nova ? (
             <div className="rounded-lg bg-amber-50 p-3 text-sm" data-testid="sobre-nova">
               <p className="font-semibold">Nova versão {v.nova.numero} disponível – publicada em {dBR(v.nova.publicada_em)}</p>
               <p className="my-1 whitespace-pre-line text-muted-foreground">{v.nova.notas}</p>
-              <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => atualizarWeb(v.nova)} data-testid="sobre-atualizar"><RefreshCw className="mr-1 h-4 w-4" />Atualizar agora</Button>
+              <div className="flex flex-wrap gap-2"><Button size="sm" onClick={atualizarWeb} data-testid="sobre-atualizar"><RefreshCw className="mr-1 h-4 w-4" />Atualizar agora</Button>
                 <Button size="sm" variant="outline" onClick={() => baixar(v.nova)} data-testid="sobre-baixar"><Download className="mr-1 h-4 w-4" />Baixar app Android</Button></div>
             </div>
           ) : <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700" data-testid="sobre-atualizado"><CheckCircle2 className="h-4 w-4" />App atualizado</p>}

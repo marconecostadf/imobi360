@@ -69,25 +69,6 @@ async def dashboard(user=Depends(require("painel.ver"))):
             "descontos_pendentes": pend_desc, "propostas_pendentes": len(props), "comissoes_previstas": round(comissoes, 2), "aniversariantes": aniversariantes}
 
 
-class PushSubIn(BaseModel):
-    subscription: dict
-
-
-@router.get("/push/public-key")
-async def push_key(user=Depends(get_current_user)):
-    import os
-    return {"key": os.environ["VAPID_PUBLIC_KEY"]}
-
-
-@router.post("/push/subscribe")
-async def push_subscribe(body: PushSubIn, user=Depends(get_current_user)):
-    ep = body.subscription.get("endpoint")
-    if not ep:
-        raise HTTPException(400, "Assinatura inválida")
-    await db.push_subs.update_one({"endpoint": ep}, {"$set": {"endpoint": ep, "user_id": user["id"], "subscription": body.subscription, "created_at": iso()}}, upsert=True)
-    return {"ok": True}
-
-
 class ExpoTokenIn(BaseModel):
     token: str
     platform: str | None = None
@@ -104,29 +85,6 @@ async def push_expo_register(body: ExpoTokenIn, user=Depends(get_current_user)):
 @router.post("/push/expo-unregister")
 async def push_expo_unregister(body: ExpoTokenIn, user=Depends(get_current_user)):
     await db.expo_push_tokens.delete_one({"token": body.token, "user_id": user["id"]})
-    return {"ok": True}
-
-
-@router.post("/push/test")
-async def push_test(user=Depends(get_current_user)):
-    from core import send_push
-    n = await db.push_subs.count_documents({"user_id": user["id"]}) + await db.expo_push_tokens.count_documents({"user_id": user["id"]})
-    if not n:
-        raise HTTPException(400, "Nenhum dispositivo ativado")
-    await send_push([user["id"]], "Central de Vendas", "Notificações ativadas neste dispositivo.", "/")
-    return {"dispositivos": n}
-
-
-@router.get("/notifications")
-async def notifications(user=Depends(get_current_user)):
-    items = await db.notifications.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(50)
-    unread = await db.notifications.count_documents({"user_id": user["id"], "read": False})
-    return {"items": items, "unread": unread}
-
-
-@router.post("/notifications/read-all")
-async def read_all(user=Depends(get_current_user)):
-    await db.notifications.update_many({"user_id": user["id"]}, {"$set": {"read": True}})
     return {"ok": True}
 
 

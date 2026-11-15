@@ -1,32 +1,75 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { RefreshCw, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Download, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { APP_VERSION, plataforma } from "@/version";
 
-export const WEB_VERSAO_KEY = "luh_web_versao";
-export const APP_VERSAO = { numero: "", publicada_em: "" };
+export const APP_VERSAO = { numero: APP_VERSION, publicada_em: "" };
+const ADIADO = "luh_versao_adiada";
+const dBR = (s) => (s ? new Date(s).toLocaleDateString("pt-BR") : "");
+
+// PWA/navegador: ativa o novo service worker, limpa o cache antigo e recarrega já na versão nova.
+export async function atualizarWeb() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) {
+      await reg.update();
+      reg.waiting?.postMessage("SKIP_WAITING");
+      reg.active?.postMessage("LIMPAR_CACHE");
+    }
+    if (window.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+  } catch { /* segue para o reload */ }
+  sessionStorage.removeItem(ADIADO);
+  const u = new URL(window.location.href);
+  u.searchParams.set("v", Date.now().toString(36));
+  window.location.replace(u.toString());
+}
+
+export function useVersao() {
+  const [v, setV] = useState(null);
+  const checar = useCallback(() => api.get("/app/versao", { params: { versao: APP_VERSION, plataforma: plataforma() } }).then((r) => {
+    APP_VERSAO.publicada_em = r.data.atual?.publicada_em || "";
+    setV(r.data);
+    return r.data;
+  }).catch(() => null), []);
+  useEffect(() => {
+    let t;
+    checar().then((d) => { t = setInterval(checar, (d?.intervalo_min || 30) * 60000); });
+    const vis = () => document.visibilityState === "visible" && checar();
+    document.addEventListener("visibilitychange", vis);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+  }, [checar]);
+  return v;
+}
 
 export default function AvisoVersao() {
-  const [v, setV] = useState(null);
-  const [fechado, setFechado] = useState(false);
-  useEffect(() => {
-    api.get("/app/versao", { params: { plataforma: "web", versao: localStorage.getItem(WEB_VERSAO_KEY) || "" } }).then((r) => {
-      if (!localStorage.getItem(WEB_VERSAO_KEY) && r.data.versao) localStorage.setItem(WEB_VERSAO_KEY, r.data.versao);
-      APP_VERSAO.numero = r.data.versao;
-      APP_VERSAO.publicada_em = r.data.atual?.publicada_em || "";
-      setV(r.data);
-    }).catch(() => {});
-  }, []);
-  if (!v?.nova || fechado) return null;
+  const v = useVersao();
+  const [adiada, setAdiada] = useState(sessionStorage.getItem(ADIADO));
+  if (!v?.nova) return null;
   const n = v.nova;
-  return (
-    <div className="flex flex-wrap items-center gap-3 bg-amber-100 px-4 py-2 text-sm text-amber-900" data-testid="aviso-versao">
-      <b>Nova versão {n.numero} disponível – publicada em {new Date(n.publicada_em).toLocaleDateString("pt-BR")}</b>
-      <span className="line-clamp-1 text-amber-800">{n.notas}</span>
-      <Button size="sm" onClick={() => { localStorage.setItem(WEB_VERSAO_KEY, n.numero); window.location.reload(); }} data-testid="aviso-versao-atualizar"><RefreshCw className="mr-1 h-4 w-4" />Atualizar agora</Button>
-      <Link to="/sobre" className="underline">Detalhes</Link>
-      {n.tipo !== "obrigatoria" && <button onClick={() => setFechado(true)} title="Lembrar depois" aria-label="Lembrar depois" className="ml-auto" data-testid="aviso-versao-depois"><X className="h-4 w-4" /></button>}
+  const botao = <Button onClick={atualizarWeb} data-testid="aviso-versao-atualizar"><RefreshCw className="mr-1 h-4 w-4" />Atualizar agora</Button>;
+  if (v.bloqueado) return (
+    <div className="fixed inset-0 z-[100] grid place-items-center bg-background p-6" data-testid="versao-bloqueio">
+      <div className="max-w-md space-y-4 text-center">
+        <Download className="mx-auto h-10 w-10 text-primary" />
+        <h2 className="font-display text-2xl font-bold">Atualize o app para continuar</h2>
+        <p className="text-sm text-muted-foreground">Versão instalada {APP_VERSION} · nova versão {n.numero} (publicada em {dBR(n.publicada_em)}).</p>
+        {n.notas && <p className="whitespace-pre-line rounded-lg bg-secondary p-3 text-left text-sm">{n.notas}</p>}
+        {botao}
+      </div>
     </div>
+  );
+  if (adiada === n.numero) return null;
+  const depois = () => { sessionStorage.setItem(ADIADO, n.numero); setAdiada(n.numero); };
+  return (
+    <Dialog open onOpenChange={(o) => !o && depois()}>
+      <DialogContent className="max-w-md" data-testid="aviso-versao">
+        <DialogHeader><DialogTitle>Nova versão {n.numero} disponível – publicada em {dBR(n.publicada_em)}</DialogTitle></DialogHeader>
+        <p className="text-xs text-muted-foreground">Você está na versão {APP_VERSION}.</p>
+        {n.notas && <p className="whitespace-pre-line text-sm">{n.notas}</p>}
+        <div className="flex justify-end gap-2"><Button variant="ghost" onClick={depois} data-testid="aviso-versao-depois">Lembrar depois</Button>{botao}</div>
+      </DialogContent>
+    </Dialog>
   );
 }

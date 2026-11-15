@@ -497,7 +497,7 @@ async def get_integ(user=Depends(require("integracoes.gerenciar"))):
     c = await integ()
     k = os.environ.get("ASAAS_API_KEY") or ""
     return {**c, "chave_mascarada": (k[:4] + "•" * 8 + k[-4:]) if k else "", "chave_configurada": bool(k), "webhook_url": f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/api/webhooks/asaas",
-            "push": {"web_push": bool(os.environ.get("VAPID_PUBLIC_KEY")), "inscritos": await db.push_subs.count_documents({}), "app_tokens": await db.expo_tokens.count_documents({}) if "expo_tokens" in await db.list_collection_names() else 0}}
+            "push": {"web_push": bool(os.environ.get("VAPID_PUBLIC_KEY")), "inscritos": await db.push_subs.count_documents({}), "app_tokens": await db.expo_push_tokens.count_documents({}) + await db.push_relay_devices.count_documents({})}}
 
 
 class IntegIn(BaseModel):
@@ -537,8 +537,8 @@ async def sync_route(user=Depends(require("integracoes.gerenciar"))):
 
 @router.post("/integracoes/push/teste")
 async def push_teste(user=Depends(require("integracoes.gerenciar"))):
-    await send_push([user["id"]], "Push de teste", "Se você recebeu esta mensagem, o push está funcionando.", "/")
-    return {"ok": True}
+    from routes_notif import testar, TesteIn
+    return await testar(TesteIn(), user)
 
 
 @router.get("/integracoes/log")

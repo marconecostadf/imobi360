@@ -332,7 +332,23 @@ async def audit(user, action, entity, entity_id, details=None):
     })
 
 
-async def notify(event, title, message, actor_id=None, extra_users=None, link=None, admins=True, telefone=None):
+NOTIF_TIPOS = {"leads": "Leads", "agenda": "Agenda/Visitas", "plantoes": "Plantões", "propostas": "Propostas e Vendas", "financeiro": "Boletos e Comissões",
+               "equipe": "Equipe/Aprovações", "mensagens": "Mensagens", "sistema": "Sistema"}
+_TIPO_PREFIXO = [("lote.montado", "financeiro"), ("lote.aprovado", "financeiro"), ("lote.pago", "financeiro"), ("aprovacao.imovel", "equipe"),
+                 ("lead", "leads"), ("roleta", "leads"), ("cliente", "leads"), ("autocadastro", "leads"), ("solicitacao", "leads"),
+                 ("agenda", "agenda"), ("visita", "agenda"), ("crm", "agenda"), ("escala", "plantoes"), ("plantao", "plantoes"),
+                 ("proposta", "propostas"), ("contrato", "propostas"), ("lote", "propostas"), ("reserva", "propostas"), ("orcamento", "propostas"),
+                 ("aprovacao", "propostas"), ("tabela", "propostas"), ("boleto", "financeiro"), ("comiss", "financeiro"),
+                 ("usuario", "equipe"), ("imovel", "equipe"), ("equipe", "equipe"), ("documento", "equipe"), ("mensagem", "mensagens")]
+NOTIF_CRITICOS = {"lead.atribuido", "roleta.oferta", "proposta.aprovacao", "aprovacao.imovel", "aprovacao.reserva_extra", "aprovacao.desconto",
+                  "usuario.autocadastro", "agenda.lembrete_2h", "app.versao_obrigatoria"}
+
+
+def tipo_notif(event):
+    return next((t for p, t in _TIPO_PREFIXO if (event or "").startswith(p)), "sistema")
+
+
+async def notify(event, title, message, actor_id=None, extra_users=None, link=None, admins=True, telefone=None, chave=None, critico=None, extra=None):
     targets = set(extra_users or [])
     if admins:
         adm = await db.users.find({"role": {"$in": ["ADMIN", "GERENTE_ADM"]}, "active": True}, {"_id": 0, "id": 1}).to_list(100)
@@ -342,50 +358,172 @@ async def notify(event, title, message, actor_id=None, extra_users=None, link=No
         if g:
             targets.add(g["id"])
     created = iso()
-    feed_id = new_id()
-    await db.activities.insert_one({"id": feed_id, "event": event, "title": title, "message": message,
-                                    "actor_id": actor_id, "link": link, "created_at": created})
-    docs = [{"id": new_id(), "user_id": t, "event": event, "title": title, "message": message,
-             "link": link, "read": False, "created_at": created, **({"telefone": telefone} if telefone else {})} for t in targets]
+    tipo = tipo_notif(event)
+    crit = event in NOTIF_CRITICOS if critico is None else critico
+    chave = chave or f"{event}|{link}|{title}|{message}"
+    janela = iso(now() - timedelta(hours=6))
+    docs = []
+    for t in targets:
+        if await db.notifications.find_one({"user_id": t, "chave": chave, "created_at": {"$gte": janela}}, {"_id": 0, "id": 1}):
+            continue
+        docs.append({"id": new_id(), "user_id": t, "event": event, "tipo": tipo, "critico": crit, "chave": chave, "title": title, "message": message,
+                     "link": link, "read": False, "created_at": created, "canais": ["dashboard"], "push_status": "pendente",
+                     **({"telefone": telefone} if telefone else {}), **(extra or {})})
+    if docs or not targets:
+        await db.activities.insert_one({"id": new_id(), "event": event, "title": title, "message": message, "actor_id": actor_id, "link": link, "created_at": created})
     if docs:
-        await db.notifications.insert_many(docs)
-        asyncio.create_task(send_push(list(targets), title, message, link))
+        await db.notifications.insert_many([dict(d) for d in docs])
+        await enfileirar_push(docs)
+
+
+async def enfileirar_push(docs):
+    """Fila de push (com nova tentativa) a partir das notificações já gravadas na dashboard."""
+    await db.push_fila.insert_many([{"id": new_id(), "notif_id": d["id"], "user_id": d["user_id"], "event": d["event"], "tipo": d.get("tipo") or tipo_notif(d["event"]),
+                                     "critico": bool(d.get("critico")), "title": d["title"], "message": d["message"], "link": d.get("link") or "/",
+                                     "status": "pendente", "tentativas": 0, "proxima": iso(), "created_at": iso()} for d in docs])
+    asyncio.create_task(processar_fila_push())
 
 
 async def send_push(user_ids, title, body, link=None):
+    """Compat: pushes de quem grava a notificação direto (associa à notificação recém-criada)."""
+    docs = []
+    for uid in user_ids:
+        n = await db.notifications.find_one({"user_id": uid, "title": title, "created_at": {"$gte": iso(now() - timedelta(minutes=2))}}, {"_id": 0}, sort=[("created_at", -1)])
+        if n:
+            await db.notifications.update_one({"id": n["id"]}, {"$set": {"push_status": "pendente", "tipo": n.get("tipo") or tipo_notif(n["event"])}})
+            docs.append(n)
+        else:
+            docs.append({"id": None, "user_id": uid, "event": "sistema.push", "title": title, "message": body, "link": link})
+    if docs:
+        await enfileirar_push(docs)
+
+
+def _em_silencio(prefs):
+    s = (prefs or {}).get("silencio") or {}
+    if not s.get("ativo"):
+        return False
+    from zoneinfo import ZoneInfo
+    h = datetime.now(ZoneInfo("America/Sao_Paulo")).strftime("%H:%M")
+    ini, fim = s.get("inicio") or "22:00", s.get("fim") or "07:00"
+    return (ini <= h or h < fim) if ini > fim else (ini <= h < fim)
+
+
+async def push_icone():
+    c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    base = os.environ["APP_PUBLIC_URL"].rstrip("/")
+    return f"{base}/api/public/icone" if (c.get("icone_id") or c.get("icone_auto_id") or c.get("logo_id")) else f"{base}/icon-192.png"
+
+
+async def entregar_push(user_id, title, body, link="/", device_id=None):
+    """Envia para todos os aparelhos do usuário. Retorna {'ok': n, 'aparelhos': n, 'erros': [...]}."""
     import json
+    import httpx
     from pywebpush import webpush, WebPushException
-    subs = await db.push_subs.find({"user_id": {"$in": user_ids}}, {"_id": 0}).to_list(1000)
-    payload = json.dumps({"title": title, "body": body, "link": link or "/"})
-    for s in subs:
+    out = {"ok": 0, "aparelhos": 0, "erros": []}
+    q = {"user_id": user_id, **({"id": device_id} if device_id else {})}
+    payload = json.dumps({"title": title, "body": body, "link": link or "/", "icon": await push_icone()})
+    for s in await db.push_subs.find(q, {"_id": 0}).to_list(50):
+        out["aparelhos"] += 1
         try:
-            await asyncio.to_thread(webpush, subscription_info=s["subscription"], data=payload,
-                                    vapid_private_key=os.environ["VAPID_PRIVATE_KEY"],
-                                    vapid_claims={"sub": os.environ["VAPID_SUBJECT"]})
+            await asyncio.to_thread(webpush, subscription_info=s["subscription"], data=payload, ttl=86400,
+                                    vapid_private_key=os.environ["VAPID_PRIVATE_KEY"], vapid_claims={"sub": os.environ["VAPID_SUBJECT"]})
+            out["ok"] += 1
+            await db.push_subs.update_one({"endpoint": s["endpoint"]}, {"$set": {"ultimo_ok": iso(), "falhas": 0}})
         except WebPushException as e:
             if e.response is not None and e.response.status_code in (404, 410):
                 await db.push_subs.delete_one({"endpoint": s["endpoint"]})
-            logger.warning(f"push falhou: {e}")
+            else:
+                await db.push_subs.update_one({"endpoint": s["endpoint"]}, {"$inc": {"falhas": 1}})
+            out["erros"].append(f"web: {str(e)[:120]}")
         except Exception as e:
-            logger.warning(f"push erro: {e}")
-    await send_expo_push(user_ids, title, body, link)
+            out["erros"].append(f"web: {str(e)[:120]}")
+    toks = await db.expo_push_tokens.find(q, {"_id": 0}).to_list(50)
+    if toks:
+        out["aparelhos"] += len(toks)
+        try:
+            async with httpx.AsyncClient(timeout=15) as c:
+                r = await c.post("https://exp.host/--/api/v2/push/send", headers={"Accept": "application/json"},
+                                 json=[{"to": t["token"], "title": title, "body": body, "sound": "default", "data": {"link": link or "/"}} for t in toks])
+                for t, res in zip(toks, (r.json() or {}).get("data", [])):
+                    if res.get("status") == "ok":
+                        out["ok"] += 1
+                    elif (res.get("details") or {}).get("error") == "DeviceNotRegistered":
+                        await db.expo_push_tokens.delete_one({"token": t["token"]})
+                    else:
+                        out["erros"].append(f"expo: {res.get('message', '')[:120]}")
+        except Exception as e:
+            out["erros"].append(f"expo: {str(e)[:120]}")
+    if not device_id:
+        rel = await db.push_relay_devices.count_documents({"user_id": user_id})
+        if rel:
+            out["aparelhos"] += rel
+            r = await relay_push([user_id], {"title": title, "message": body, "action_url": link or "/"})
+            if r is True:
+                out["ok"] += rel
+            else:
+                out["erros"].append(f"app: {r}")
+    return out
 
 
-async def send_expo_push(user_ids, title, body, link=None):
-    """Push para o app móvel (Expo push tokens)."""
+PUSH_KEY_OK = lambda: (os.environ.get("EMERGENT_PUSH_KEY") or "placeholder") != "placeholder"  # noqa: E731
+
+
+async def relay_push(recipients, data, idem=None):
+    """Push gerenciado pela Emergent (app Android/iOS). Retorna True ou o motivo da falha."""
     import httpx
-    toks = await db.expo_push_tokens.find({"user_id": {"$in": user_ids}}, {"_id": 0}).to_list(1000)
-    if not toks:
-        return
-    msgs = [{"to": t["token"], "title": title, "body": body, "sound": "default", "data": {"link": link or "/"}} for t in toks]
+    if not PUSH_KEY_OK():
+        return "chave do push do app ainda não configurada (definida no build/publicação)"
     try:
-        async with httpx.AsyncClient(timeout=15) as c:
-            r = await c.post("https://exp.host/--/api/v2/push/send", json=msgs, headers={"Accept": "application/json"})
-            for t, res in zip(toks, (r.json() or {}).get("data", [])):
-                if res.get("status") == "error" and (res.get("details") or {}).get("error") == "DeviceNotRegistered":
-                    await db.expo_push_tokens.delete_one({"token": t["token"]})
+        async with httpx.AsyncClient(base_url="https://integrations.emergentagent.com", headers={"X-Push-Key": os.environ["EMERGENT_PUSH_KEY"]}, timeout=10) as c:
+            r = await c.post("/api/v1/push/trigger", json={"recipients": recipients, "data": data, **({"$idempotency_key": idem} if idem else {})})
+        code = r.json().get("code", "") if r.headers.get("content-type", "").startswith("application/json") else ""
+        if r.status_code < 300:
+            return True
+        return f"{r.status_code} {code}".strip()
     except Exception as e:
-        logger.warning(f"expo push erro: {e}")
+        return f"erro: {type(e).__name__}"
+
+
+_fila_lock = asyncio.Lock()
+
+
+async def processar_fila_push():
+    if _fila_lock.locked():
+        return
+    async with _fila_lock:
+        integ = await db.settings.find_one({"id": "integracoes"}, {"_id": 0}) or {}
+        while True:
+            it = await db.push_fila.find_one_and_update({"status": "pendente", "proxima": {"$lte": iso()}}, {"$set": {"status": "enviando"}}, sort=[("proxima", 1)])
+            if not it:
+                return
+            u = await db.users.find_one({"id": it["user_id"]}, {"_id": 0, "notif_prefs": 1}) or {}
+            prefs = u.get("notif_prefs") or {}
+            st, extra = None, {}
+            if integ.get("push_ativo") is False:
+                st = "push_desligado"
+            elif not it["critico"] and it["tipo"] in (prefs.get("push_off") or []):
+                st = "desativado_pelo_usuario"
+            elif not it["critico"] and _em_silencio(prefs):
+                st = "horario_silencio"
+            else:
+                try:
+                    r = await entregar_push(it["user_id"], it["title"], it["message"], it["link"])
+                except Exception as e:
+                    r = {"ok": 0, "aparelhos": 1, "erros": [str(e)[:120]]}
+                if r["ok"]:
+                    st, extra = "entregue", {"entregue_em": iso(), "canais": ["dashboard", "push"]}
+                elif not r["aparelhos"]:
+                    st = "sem_aparelho"
+                elif it["tentativas"] + 1 >= 5:
+                    st, extra = "falhou", {"push_erro": "; ".join(r["erros"])[:300]}
+                else:
+                    n = it["tentativas"] + 1
+                    await db.push_fila.update_one({"id": it["id"]}, {"$set": {"status": "pendente", "tentativas": n, "proxima": iso(now() + timedelta(minutes=2 ** n)),
+                                                                             "erro": "; ".join(r["erros"])[:300]}})
+                    continue
+            await db.push_fila.update_one({"id": it["id"]}, {"$set": {"status": st, "processado_em": iso()}})
+            if it.get("notif_id"):
+                await db.notifications.update_one({"id": it["notif_id"]}, {"$set": {"push_status": st, **extra}})
 
 
 # ---------- storage (S3-compatible proxy, endpoint configurable) ----------

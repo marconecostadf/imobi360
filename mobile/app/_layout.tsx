@@ -17,8 +17,19 @@ import { AuthProvider, useAuth } from "@/src/auth";
 import { ToastHost } from "@/src/toast";
 import { C } from "@/src/theme";
 import { mapLink } from "@/src/format";
+import { PushPrompt } from "@/src/components/PushPrompt";
 
 LogBox.ignoreAllLogs(true);
+
+// Notificações (fora dos componentes): mostrar com o app aberto + canal Android "default" com importância máxima.
+if (Platform.OS !== "web") {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true }),
+  });
+  if (Platform.OS === "android") {
+    Notifications.setNotificationChannelAsync("default", { name: "Avisos da Central de Vendas", importance: Notifications.AndroidImportance.MAX, vibrationPattern: [0, 250, 250, 250], lightColor: "#0F3D2E" }).catch(() => {});
+  }
+}
 
 const PUBLIC = ["login", "esqueci-senha", "criar-conta"];
 const HOLD = ["trocar-senha", "completar-cadastro", "em-analise"];
@@ -50,7 +61,8 @@ function Gate() {
       const id = r?.notification.request.identifier;
       if (!r || !id || handled.current === id) return;
       handled.current = id;
-      const to = mapLink((r.notification.request.content.data as any)?.link);
+      const data = (r.notification.request.content.data || {}) as any;
+      const to = mapLink(data.action_url || data.link || data.url);
       loadNotifs();
       if (to) { pending.current = to; setTick((t) => t + 1); }
     };
@@ -72,6 +84,7 @@ function Gate() {
     <>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.surface } }} />
       <AvisoVersao v={versao} />
+      {!!user && !holdFor(user) && !versao?.bloqueado && <PushPrompt user={user} />}
       {user === null && <View style={styles.splash} testID="app-loading"><ActivityIndicator color={C.accent} size="large" /></View>}
     </>
   );

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
 import { api, clearSession, loadSession, saveSession, setUnauthorizedHandler } from "@/src/api";
-import { registerPush, unregisterPush, pushSupported } from "@/src/push";
+import { unregisterPush } from "@/src/push";
 import { bioInfo, confirmBio, setBioInfo } from "@/src/bio";
 
 type Ctx = {
@@ -50,9 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(h);
   }, [canNotif, loadNotifs]);
 
-  useEffect(() => {
-    if (logged && pushSupported()) registerPush(false).catch(() => {});
-  }, [logged]);
+  // Registro do aparelho para push: feito pelo PushPrompt (app/_layout.tsx) a cada login/abertura.
 
   const start = async (d: any, via: "senha" | "biometria") => {
     await saveSession(d);

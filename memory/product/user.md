@@ -22,3 +22,4 @@
 - Pagamento de comissões: manual e Pix Asaas, escolha parametrizável; desconto % da nota no pagamento, parametrizável.
 - Perfil novo: "Gerente Administrativo", acima de todos, pode tudo como o master (substituiu a ideia de Gerente Administrativo Financeiro).
 - Gerente Administrativo: no começo, só o próprio usuário terá.
+- Já tem o service-account.json do Firebase; vai enviar no formulário do novo build Android (Publish → Publish to Play store → Generate new build) depois que a rodada de notificações estiver pronta no app.

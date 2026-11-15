@@ -5,20 +5,14 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import { api } from "@/src/api";
 import { storage } from "@/src/utils/storage";
 
-const KEY = "expo_push_token";
-
-if (Platform.OS !== "web") {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true }),
-  });
-}
+// Push no app Android/iOS: token NATIVO do aparelho (FCM/APNs) → POST /api/register-push (push gerenciado pela Emergent).
+const KEY = "push_device_token";
+const NOME = "push_device_nome";
+export const MSG_FIREBASE = "As notificações do app serão ativadas na próxima versão.";
 
 export const pushSupported = () => Platform.OS !== "web" && Device.isDevice;
 export const isExpoGo = () => Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
-
-/** ID do projeto EAS: app config (build) → manifest EAS → variável EXPO_PUBLIC_EAS_PROJECT_ID (Expo Go / preview). */
-export const pushProjectId = (): string | undefined =>
-  (Constants.expoConfig as any)?.extra?.eas?.projectId || (Constants as any)?.easConfig?.projectId || process.env.EXPO_PUBLIC_EAS_PROJECT_ID || undefined;
+const plataforma = () => (Platform.OS === "ios" ? "ios" : "android");
 
 /** Erro com mensagem pronta para o usuário (pt-BR). `settings` indica que vale oferecer abrir os Ajustes. */
 export class PushError extends Error {
@@ -29,53 +23,62 @@ export class PushError extends Error {
 const timeout = <T,>(p: Promise<T>, ms: number, msg: string) =>
   Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new PushError(msg)), ms))]);
 
-/** Pede permissão, obtém o Expo push token e registra no backend. Cada etapa falha com mensagem clara. */
+/** Informa ao servidor o estado da permissão/erro deste aparelho (alimenta o painel do gerente master). */
+export const reportarEstado = (permissao: string, erro = "") => api.post("/push/estado", { permissao, plataforma: plataforma(), erro: erro.slice(0, 300) }).catch(() => {});
+
+export async function permissao(): Promise<{ status: string; canAskAgain: boolean }> {
+  if (!pushSupported()) return { status: "indisponivel", canAskAgain: false };
+  const p = await Notifications.getPermissionsAsync();
+  return { status: p.status, canAskAgain: p.canAskAgain !== false };
+}
+
+/** Pede permissão (se `ask`), obtém o token nativo e registra o aparelho no backend. Cada etapa falha com mensagem clara. */
 export async function registerPush(ask = true, onStep?: (s: string) => void): Promise<string> {
-  if (Platform.OS === "web") throw new PushError("Avisos no celular funcionam só no app do celular, não no navegador.");
-  if (!Device.isDevice) throw new PushError("Avisos push precisam de um celular de verdade (não funcionam no simulador).");
-  if (Platform.OS === "android" && isExpoGo())
-    throw new PushError("No Android, o app Expo Go não recebe avisos push. É preciso instalar a versão própria do app (build de desenvolvimento ou da loja).");
-  if (Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync("default", { name: "Avisos", importance: Notifications.AndroidImportance.HIGH });
-  }
+  if (Platform.OS === "web") throw new PushError("Notificações no celular funcionam só no app instalado, não no navegador.");
+  if (!Device.isDevice) throw new PushError("Notificações precisam de um celular de verdade (não funcionam no simulador).");
+  if (Platform.OS === "android" && isExpoGo()) throw new PushError("No Android, o Expo Go não recebe notificações. Instale o app da LUH.");
   onStep?.("Pedindo permissão…");
   let perm = await Notifications.getPermissionsAsync();
   if (perm.status !== "granted" && ask && perm.canAskAgain !== false) perm = await timeout(Notifications.requestPermissionsAsync(), 60000, "O pedido de permissão não respondeu. Tente de novo.");
-  if (perm.status !== "granted")
-    throw new PushError(`Permissão de notificações negada. Ative em Ajustes › ${isExpoGo() ? "Expo Go" : "Central de Vendas"} › Notificações e toque de novo em “Ativar avisos”.`, true);
-  const projectId = pushProjectId();
-  if (!projectId)
-    throw new PushError("Permissão concedida, mas os avisos push ainda não estão configurados neste app: falta o ID do projeto Expo (EAS). Peça ao administrador do sistema para configurar.");
+  if (perm.status !== "granted") {
+    reportarEstado("denied");
+    throw new PushError("Notificações bloqueadas neste aparelho. Ative em Configurações › Apps › Central de Vendas › Notificações.", true);
+  }
   onStep?.("Gerando o código do aparelho…");
-  let data: string;
+  let token: string;
   try {
-    data = (await timeout(Notifications.getExpoPushTokenAsync({ projectId }), 25000, "O servidor de avisos da Expo não respondeu. Verifique a internet e tente de novo.")).data;
+    token = String((await timeout(Notifications.getDevicePushTokenAsync(), 25000, "O serviço de notificações não respondeu. Verifique a internet e tente de novo.")).data);
   } catch (e: any) {
-    if (e instanceof PushError) throw e;
     const m = String(e?.message || e);
-    if (/projectId|EXPERIENCE_ID|experience/i.test(m)) throw new PushError("O ID do projeto Expo (EAS) configurado não foi aceito. Confira o ID com o administrador.");
-    if (/network|offline|internet|timed out/i.test(m)) throw new PushError("Sem conexão com o servidor de avisos da Expo. Verifique a internet e tente de novo.");
-    throw new PushError(`Não foi possível gerar o código de avisos deste aparelho (${m}).`);
+    reportarEstado("erro", m);
+    if (/FirebaseApp is not initialized/i.test(m)) throw new PushError(MSG_FIREBASE);
+    if (e instanceof PushError) throw e;
+    throw new PushError(`Não foi possível gerar o código de notificações deste aparelho (${m}).`);
   }
   onStep?.("Registrando o aparelho…");
+  const nome = `${Device.manufacturer || ""} ${Device.modelName || "Celular"}`.trim() + ` (${token.slice(-6)})`;
   try {
-    await timeout(api.post("/push/expo-register", { token: data, platform: Platform.OS }), 20000, "O servidor não respondeu ao registrar o aparelho. Tente de novo.");
+    await timeout(api.post("/register-push", { platform: plataforma(), device_token: token, nome }), 20000, "O servidor não respondeu ao registrar o aparelho. Tente de novo.");
   } catch (e: any) {
     if (e instanceof PushError) throw e;
     throw new PushError(`O aparelho não foi registrado no servidor: ${e?.detail || e?.message || "erro desconhecido"}.`);
   }
-  await storage.setItem(KEY, data);
-  return data;
+  await storage.setItem(KEY, token);
+  await storage.setItem(NOME, nome);
+  return token;
 }
 
+/** Ao sair: remove este aparelho da lista do usuário (identificado pelo nome registrado). */
 export async function unregisterPush() {
-  const t = await storage.getItem(KEY, null as any);
-  if (t) {
-    await api.post("/push/expo-unregister", { token: t }).catch(() => {});
-    await storage.removeItem(KEY);
+  const nome = await storage.getItem(NOME, null as any);
+  if (nome) {
+    const d = await api.get("/me/dispositivos").catch(() => null);
+    const meu = (d?.aparelhos || []).find((a: any) => a.tipo === "app" && a.nome === nome);
+    if (meu) await api.del(`/me/dispositivos/${meu.id}`).catch(() => {});
   }
+  await storage.removeItem(KEY);
+  await storage.removeItem(NOME);
 }
 
-export async function hasPushToken() {
-  return !!(await storage.getItem(KEY, null as any));
-}
+export const nomeDesteAparelho = () => storage.getItem(NOME, null as any) as Promise<string | null>;
+export async function hasPushToken() { return !!(await storage.getItem(KEY, null as any)); }

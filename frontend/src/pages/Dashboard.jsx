@@ -1,3 +1,4 @@
+import { AvisosImportantes } from "@/components/AvisosImportantes";
 import BoasVindas from "@/components/BoasVindas";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -27,14 +28,16 @@ export default function Dashboard() {
   const { user, can } = useAuth();
   const [d, setD] = useState(null);
   useEffect(() => {
-    api.get("/dashboard").then((r) => setD(r.data));
+    api.get("/dashboard").then((r) => setD(r.data)).catch(() => setD(false));
   }, []);
+  if (d === false) return <div data-testid="dashboard-page"><BoasVindas /><AvisosImportantes /></div>;
   if (!d) return <p className="text-muted-foreground">Carregando painel…</p>;
   const tot = d.lotes.reduce((a, l) => ({ disp: a.disp + l.disponivel, res: a.res + l.reservado, vend: a.vend + l.vendido }), { disp: 0, res: 0, vend: 0 });
   const gestor = can("painel.gestor");
   return (
     <div data-testid="dashboard-page">
       <BoasVindas />
+      <AvisosImportantes />
       <PageHead title={gestor ? "Painel" : "Meu painel"} sub={gestor ? "Visão geral da equipe e dos loteamentos." : "Seus clientes, reservas e orçamentos."}>
         {can("orcamento.criar") && <Button asChild className="rounded-full" data-testid="dash-new-orcamento"><Link to="/orcamento/novo">Novo orçamento</Link></Button>}
         {can("espelho.ver") && <Button asChild variant="outline" className="rounded-full"><Link to="/espelho">Abrir espelho</Link></Button>}

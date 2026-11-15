@@ -12,18 +12,16 @@ import { C, F, STATUS_COLORS } from "@/src/theme";
 import { useAuth } from "@/src/auth";
 import { fileUrl } from "@/src/api";
 import { brToISO, isoToBR, maskDateBR, STATUS_LABEL } from "@/src/format";
+import { NotifBell } from "@/src/components/NotifBell";
 
 export function HeaderActions() {
-  const { user, unread, can } = useAuth();
+  const { user, can } = useAuth();
   const router = useRouter();
   if (!user) return null;
   return (
     <View style={s.row}>
       {can("notificacoes.ver") && (
-        <Pressable testID="notif-bell" onPress={() => router.push("/notificacoes")} style={s.iconBtn} hitSlop={6}>
-          <Bell size={21} color={C.onSurface} />
-          {unread > 0 && <View style={s.badge}><Text style={s.badgeTxt} testID="notif-count">{unread > 99 ? "99+" : unread}</Text></View>}
-        </Pressable>
+        <NotifBell btnStyle={s.iconBtn} badgeStyle={s.badge} badgeTxtStyle={s.badgeTxt} />
       )}
       <Pressable testID="nav-perfil" onPress={() => router.push("/perfil")} style={s.avatarBtn}>
         {user.photo_id ? <Image source={{ uri: fileUrl(user.photo_id) }} style={s.avatar} /> : <View style={[s.avatar, s.avatarFb]}><Text style={s.avatarTxt}>{user.name?.[0]}</Text></View>}

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
+import { setRemetente } from "@/src/components/WhatsAcesso";
 import { api, clearSession, loadSession, saveSession, setUnauthorizedHandler } from "@/src/api";
 import { unregisterPush } from "@/src/push";
 import { bioInfo, confirmBio, setBioInfo } from "@/src/bio";
@@ -27,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await api.get("/auth/me");
       setMeta(await api.get("/meta"));
       setUser(me);
+      setRemetente(me);
     } catch {
       setUser(false);
     }
@@ -57,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setOfferBio(via === "senha");
     setMeta(await api.get("/meta"));
     setUser(d.user);
+    setRemetente(d.user);
     return d.user;
   };
   const login = async (email: string, password: string, manter: boolean) =>

@@ -60,12 +60,29 @@ export const fmtDate = (s) => {
 };
 export const fmtDateTime = (s) => (s ? new Date(s).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "-");
 
-export const digits = (s) => (s || "").replace(/\D/g, "");
+// Telefones estrangeiros ficam como "+CC número"; "+55" vira o número nacional (como sempre foi gravado).
+export const digits = (s) => {
+  const t = String(s || ""), d = t.replace(/\D/g, "");
+  return /^\s*\+/.test(t) ? (d.startsWith("55") ? d.slice(2) : `+${d}`) : d;
+};
+export const PAISES = [["55", "Brasil"], ["1", "EUA/Canadá"], ["351", "Portugal"], ["54", "Argentina"], ["595", "Paraguai"], ["598", "Uruguai"], ["56", "Chile"], ["57", "Colômbia"], ["51", "Peru"], ["591", "Bolívia"], ["34", "Espanha"], ["39", "Itália"], ["44", "Reino Unido"], ["49", "Alemanha"], ["33", "França"], ["353", "Irlanda"], ["41", "Suíça"], ["81", "Japão"]];
+export const splitPhone = (v) => {
+  const d = digits(v);
+  if (!d.startsWith("+")) return ["55", d];
+  const n = d.slice(1), cc = PAISES.map((p) => p[0]).sort((a, b) => b.length - a.length).find((c) => n.startsWith(c)) || n.slice(0, 2);
+  return [cc, n.slice(cc.length)];
+};
+export const waNum = (p) => { const d = digits(p); return d.startsWith("+") ? d.slice(1) : `55${d.replace(/^55(?=\d{10,11}$)/, "")}`; };
 export const maskCPF = (v) => digits(v).slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
 export const maskCNPJ = (v) =>
   digits(v).slice(0, 14).replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2");
 export const maskDoc = (v) => (digits(v).length > 11 ? maskCNPJ(v) : maskCPF(v));
 export const maskPhone = (v) => {
+  const [cc, n] = splitPhone(v);
+  if (cc !== "55") return n ? `+${cc} ${n.replace(/(\d{3})(?=\d)/g, "$1 ")}` : `+${cc} `;
+  return maskBR(n);
+};
+const maskBR = (v) => {
   const d = digits(v).slice(0, 11);
   if (d.length <= 10) return d.replace(/(\d{2})(\d)/, "($1) $2").replace(/(\d{4})(\d)/, "$1-$2");
   return d.replace(/(\d{2})(\d)/, "($1) $2").replace(/(\d{5})(\d)/, "$1-$2");

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { MessageCircle, Phone, FileDown, QrCode, Copy, Mail, Barcode } from "lucide-react";
-import { api, errMsg, brl, digits } from "@/lib/api";
+import { api, errMsg, brl, digits, waNum } from "@/lib/api";
 import { PageHead, Card, NativeSelect, Field, Empty } from "@/components/Kit";
 import { DateInput } from "@/components/Inputs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ST_PARC, dBR } from "@/pages/BoletosAGerar";
+import { apresentacao } from "@/components/WhatsAcesso";
 
 const SIT = { "em dia": "text-emerald-700", vencida: "text-red-600", paga: "text-sky-700" };
 const Icone = ({ title, onClick, children, testid }) => <Button size="icon" variant="outline" className="justify-center" title={title} aria-label={title} onClick={onClick} data-testid={testid}>{children}</Button>;
@@ -20,8 +21,8 @@ function ParcelaImob({ p, cliente, reload }) {
   const linha = async () => { try { const { data } = await api.get(`/parcelas/${p.id}/linha-digitavel`); copiar(data.linha, "Linha digitável copiada"); } catch (e) { toast.error(errMsg(e)); } };
   const whats = async () => {
     const px = pix || (await getPix());
-    const txt = `Olá, ${cliente.nome.split(" ")[0]}! Segue o boleto da parcela ${p.n}/${p.qtd} (${brl(p.valor)}, vencimento ${dBR(p.vencimento)}): ${p.invoice_url || p.bank_slip_url}${px?.copia_cola ? `\n\nPix copia e cola:\n${px.copia_cola}` : ""}`;
-    window.open(`https://wa.me/55${digits(cliente.whatsapp || cliente.telefone)}?text=${encodeURIComponent(txt)}`, "_blank");
+    const txt = `Olá, ${cliente.nome.split(" ")[0]}! ${apresentacao()}Segue o boleto da parcela ${p.n}/${p.qtd} (${brl(p.valor)}, vencimento ${dBR(p.vencimento)}): ${p.invoice_url || p.bank_slip_url}${px?.copia_cola ? `\n\nPix copia e cola:\n${px.copia_cola}` : ""}`;
+    window.open(`https://wa.me/${waNum(digits(cliente.whatsapp || cliente.telefone))}?text=${encodeURIComponent(txt)}`, "_blank");
     reg("whatsapp");
   };
   return (
@@ -61,7 +62,7 @@ function Detalhe({ id, onClose }) {
         <DialogHeader><DialogTitle>Venda #{v.numero} — {v.loteamento.nome} {v.loteamento.organizacao} {v.lote.quadra} · Lote {v.lote.lote}</DialogTitle></DialogHeader>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <b>{c.nome}</b>
-          {fone && <a href={`https://wa.me/55${fone}`} target="_blank" rel="noreferrer" title="WhatsApp" aria-label="WhatsApp" className="rounded-full bg-[#1fa855] p-1.5 text-white" data-testid="mv-cliente-whatsapp"><MessageCircle className="h-4 w-4" /></a>}
+          {fone && <a href={`https://wa.me/${waNum(fone)}`} target="_blank" rel="noreferrer" title="WhatsApp" aria-label="WhatsApp" className="rounded-full bg-[#1fa855] p-1.5 text-white" data-testid="mv-cliente-whatsapp"><MessageCircle className="h-4 w-4" /></a>}
           {fone && <a href={`tel:+55${fone}`} title="Ligar" aria-label="Ligar" className="rounded-full border p-1.5" data-testid="mv-cliente-ligar"><Phone className="h-4 w-4" /></a>}
           <span className="text-muted-foreground">{c.doc_numero} · {c.email} · vendida em {dBR(v.venda_em)} · {brl(v.lote.valor_final)}</span>
         </div>
@@ -102,7 +103,7 @@ export default function MinhasVendas() {
               <div key={v.id} className="flex flex-wrap items-center gap-3 border-t py-2 text-sm" data-testid={`mv-venda-${v.numero}`}>
                 <button className="font-semibold text-primary hover:underline" onClick={() => setAberta(v.id)} data-testid={`mv-abrir-${v.numero}`}>#{v.numero}</button>
                 <span>{v.cliente.nome}</span>
-                {fone && <a href={`https://wa.me/55${fone}`} target="_blank" rel="noreferrer" title="WhatsApp" aria-label="WhatsApp" className="rounded-full bg-[#1fa855] p-1 text-white" data-testid={`mv-whats-cliente-${v.numero}`}><MessageCircle className="h-3.5 w-3.5" /></a>}
+                {fone && <a href={`https://wa.me/${waNum(fone)}`} target="_blank" rel="noreferrer" title="WhatsApp" aria-label="WhatsApp" className="rounded-full bg-[#1fa855] p-1 text-white" data-testid={`mv-whats-cliente-${v.numero}`}><MessageCircle className="h-3.5 w-3.5" /></a>}
                 {fone && <a href={`tel:+55${fone}`} title="Ligar" aria-label="Ligar" className="rounded-full border p-1"><Phone className="h-3.5 w-3.5" /></a>}
                 <span className="text-muted-foreground">Q{v.lote.quadra} L{v.lote.lote} · {dBR(v.venda_em)} · {brl(v.lote.valor_final)}</span>
                 <span className={`ml-auto text-xs font-semibold ${SIT[v.situacao]}`}>Parcelas da imobiliária: {v.situacao}</span>

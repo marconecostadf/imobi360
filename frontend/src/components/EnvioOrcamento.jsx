@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PhoneInput } from "@/components/PhoneField";
 import { toast } from "sonner";
 import { MessageCircle, Mail, Link2, Eye } from "lucide-react";
 import { api, errMsg, fmtDateTime, maskPhone } from "@/lib/api";
@@ -54,7 +55,7 @@ export default function EnvioOrcamento({ o }) {
       <h3 className="font-display font-semibold">Enviar ao cliente (link rastreável)</h3>
       {bloqueado ? <p className="text-sm text-muted-foreground">Disponível para orçamentos válidos e dentro da validade.</p> : (
         <div className="flex flex-wrap items-end gap-2">
-          <Input className="w-44" placeholder="WhatsApp do cliente" value={tel} onChange={(e) => setTel(maskPhone(e.target.value))} data-testid="envio-whats-input" />
+          <PhoneInput className="w-64" placeholder="WhatsApp do cliente" value={tel} onChange={setTel} testid="envio-whats-input" />
           <Button size="sm" className="bg-[#1fa855] hover:bg-[#168a45]" onClick={() => criar("whatsapp")} disabled={tel.replace(/\D/g, "").length < 10} data-testid="envio-whats-btn"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>
           <Input className="w-56" type="email" placeholder="E-mail do cliente" value={email} onChange={(e) => setEmail(e.target.value)} data-testid="envio-email-input" />
           <Button size="sm" variant="outline" onClick={() => criar("email")} disabled={!email.includes("@")} data-testid="envio-email-btn"><Mail className="mr-1 h-4 w-4" />E-mail</Button>

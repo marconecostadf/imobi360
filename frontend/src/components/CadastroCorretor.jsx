@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PhoneField } from "@/components/PhoneField";
 import { toast } from "sonner";
 import { api, errMsg, maskCPF, maskPhone, maskCEP, viaCep, digits, validCPF } from "@/lib/api";
 import { TextField, Field } from "@/components/Kit";
@@ -80,7 +81,7 @@ export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar c
         <TextField className="sm:col-span-2" label="Nome completo" value={f.name} onChange={s("name")} testid="cad-name" />
         <TextField label="CPF" value={f.cpf} onChange={(v) => s("cpf")(maskCPF(v))} testid="cad-cpf" />
         <DateField label="Data de nascimento" value={f.birth_date} onChange={s("birth_date")} max={new Date().toISOString().slice(0, 10)} testid="cad-birth" />
-        <TextField label="WhatsApp" value={f.phone} onChange={(v) => s("phone")(maskPhone(v))} testid="cad-phone" />
+        <PhoneField label="WhatsApp" value={f.phone} onChange={s("phone")} testid="cad-phone" />
         {!sdr && <TextField label="CRECI" value={f.creci} onChange={s("creci")} testid="cad-creci" />}
       </div>
       <div>

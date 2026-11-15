@@ -31,12 +31,29 @@ export const fmtDateTime = (s?: string | null) => {
 };
 export const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
-export const digits = (s: any) => String(s || "").replace(/\D/g, "");
+// Telefones estrangeiros ficam como "+CC número"; "+55" vira o número nacional (como sempre foi gravado).
+export const digits = (s: any): string => {
+  const t = String(s || ""), d = t.replace(/\D/g, "");
+  return /^\s*\+/.test(t) ? (d.startsWith("55") ? d.slice(2) : `+${d}`) : d;
+};
+export const PAISES: string[][] = [["55", "Brasil"], ["1", "EUA/Canadá"], ["351", "Portugal"], ["54", "Argentina"], ["595", "Paraguai"], ["598", "Uruguai"], ["56", "Chile"], ["57", "Colômbia"], ["51", "Peru"], ["591", "Bolívia"], ["34", "Espanha"], ["39", "Itália"], ["44", "Reino Unido"], ["49", "Alemanha"], ["33", "França"], ["353", "Irlanda"], ["41", "Suíça"], ["81", "Japão"]];
+export const splitPhone = (v: any): [string, string] => {
+  const d = digits(v);
+  if (!d.startsWith("+")) return ["55", d];
+  const n = d.slice(1), cc = PAISES.map((p) => p[0]).sort((a, b) => b.length - a.length).find((c) => n.startsWith(c)) || n.slice(0, 2);
+  return [cc, n.slice(cc.length)];
+};
+export const waNum = (p: any) => { const d = digits(p); return d.startsWith("+") ? d.slice(1) : `55${d.replace(/^55(?=\d{10,11}$)/, "")}`; };
 export const maskCPF = (v: any) => digits(v).slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
 export const maskCNPJ = (v: any) =>
   digits(v).slice(0, 14).replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2");
 export const maskDoc = (v: any) => (digits(v).length > 11 ? maskCNPJ(v) : maskCPF(v));
 export const maskPhone = (v: any) => {
+  const [cc, n] = splitPhone(v);
+  if (cc !== "55") return n ? `+${cc} ${n.replace(/(\d{3})(?=\d)/g, "$1 ")}` : `+${cc} `;
+  return maskBR(n);
+};
+const maskBR = (v: any) => {
   const d = digits(v).slice(0, 11);
   if (d.length <= 10) return d.replace(/(\d{2})(\d)/, "($1) $2").replace(/(\d{4})(\d)/, "$1-$2");
   return d.replace(/(\d{2})(\d)/, "($1) $2").replace(/(\d{5})(\d)/, "$1-$2");
@@ -91,6 +108,7 @@ export function mapLink(link?: string | null): string | null {
   if (path === "/" || path === "") return "/";
   if (path === "/clientes") return "/pessoas?tipo=cliente";
   if (path === "/autocadastros") return "/autocadastros";
+  if (m(/^\/autocadastro\/(.+)$/)) return `/autocadastro/${m(/^\/autocadastro\/(.+)$/)}`;
   if (m(/^\/autocadastros\/(.+)$/)) return `/autocadastro/${m(/^\/autocadastros\/(.+)$/)}`;
   if (path === "/equipe") return "/equipe";
   if (path === "/proprietarios") return "/pessoas?tipo=proprietario";

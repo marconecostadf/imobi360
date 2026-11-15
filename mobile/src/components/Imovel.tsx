@@ -188,7 +188,7 @@ export function ImovelEnvio({ i }: any) {
   const [cid, setCid] = useState("");
   const cli = pessoas.find((p) => p.id === cid);
   const link = `${BASE}/p/i/${i.id}?c=${user?.id}`;
-  const msg = `Olá, ${cli?.nome?.split(" ")[0] || "tudo bem"}! Aqui é ${user?.name}, da LUH IMÓVEIS. Separei este imóvel que pode te interessar (${i.tipo?.toLowerCase()}): ${i.titulo}, por ${brl(i.valor_negocio || i.comissao_calc?.valor_negocio)}. Veja fotos e detalhes: ${link}`;
+  const msg = `Olá, ${cli?.nome?.split(" ")[0] || "tudo bem"}! Sou ${user?.primeiro_nome}, ${user?.cargo} da LUH Imóveis. Separei este imóvel que pode te interessar (${i.tipo?.toLowerCase()}): ${i.titulo}, por ${brl(i.valor_negocio || i.comissao_calc?.valor_negocio)}. Veja fotos e detalhes: ${link}`;
   const reg = (canal: string) => cid && api.post(`/people/${cid}/historico`, { tipo: "card", descricao: `Imóvel ${i.titulo} enviado via ${canal}` }).catch(() => {});
   return (
     <Card>

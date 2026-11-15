@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api, errMsg, fmtDateTime, fileUrl, maskCPF, maskPhone } from "@/lib/api";
 import { PageHead, Card, Empty, TextField } from "@/components/Kit";
@@ -48,7 +48,9 @@ function Conferir({ id, onClose }) {
 export default function Autocadastros() {
   const [items, setItems] = useState(null);
   const [st, setSt] = useState("recebido");
-  const [open, setOpen] = useState(null);
+  const { id: rotaId } = useParams();
+  const [open, setOpen] = useState(rotaId || null);
+  useEffect(() => { if (rotaId) setOpen(rotaId); }, [rotaId]);
   const load = () => api.get("/autocadastros", { params: { status: st || undefined } }).then((r) => setItems(st === "enviado" ? r.data.filter((x) => x.status === "enviado") : r.data));
   useEffect(() => { load(); }, [st]); // eslint-disable-line
   return (

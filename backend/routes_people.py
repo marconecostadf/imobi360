@@ -81,6 +81,9 @@ async def _get_visible(pid, user):
 
 
 def _validate(body: PersonIn):
+    body.nome = (body.nome or "").strip().upper()
+    if body.conjuge and body.conjuge.get("nome"):
+        body.conjuge["nome"] = body.conjuge["nome"].strip().upper()
     doc = only_digits(body.doc_numero)
     if len(doc) == 11 and not valid_cpf(doc):
         raise HTTPException(400, "CPF inválido")
@@ -125,6 +128,8 @@ def _mask_doc(d):
 
 def _mask_tel(t):
     t = only_digits(t)
+    if t.startswith("+"):
+        return f"{t[:4]} ****-{t[-4:]}"
     t = t[2:] if t.startswith("55") and len(t) > 11 else t
     return f"({t[:2]}) {t[2]}****-{t[-4:]}" if len(t) >= 10 else ""
 

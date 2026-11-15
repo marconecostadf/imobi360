@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Hourglass } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, waNum } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { Card } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,7 @@ export function EmAnalise() {
         <Hourglass className="h-8 w-8 shrink-0 text-amber-500" />
         <div className="space-y-3 text-sm">
           <p>Seu cadastro está com o seu gerente (e o gerente master). Você será avisado no app, por push e por e-mail assim que ele for aprovado, devolvido ou recusado.</p>
-          {g && <p data-testid="analise-gerente">Seu gerente: <b>{g.name}</b>{g.phone && <> · <a className="text-primary underline" href={`https://wa.me/55${g.phone}`} target="_blank" rel="noreferrer">WhatsApp {g.phone}</a></>}{g.email && <> · {g.email}</>}</p>}
+          {g && <p data-testid="analise-gerente">Seu gerente: <b>{g.name}</b>{g.phone && <> · <a className="text-primary underline" href={`https://wa.me/${waNum(g.phone)}`} target="_blank" rel="noreferrer">WhatsApp {g.phone}</a></>}{g.email && <> · {g.email}</>}</p>}
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={refresh} data-testid="analise-refresh-btn">Verificar novamente</Button>
             <Button size="sm" variant="ghost" onClick={logout} data-testid="analise-logout-btn">Sair</Button>

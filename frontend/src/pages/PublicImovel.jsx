@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { MapPin, MessageCircle } from "lucide-react";
-import { BASE, brl, publicFileUrl } from "@/lib/api";
+import { BASE, brl, publicFileUrl, waNum } from "@/lib/api";
 import { camposTipo } from "@/pages/Imoveis";
 import { PublicFooter } from "@/components/PublicMarca";
 
@@ -37,7 +37,7 @@ export default function PublicImovel() {
             {i.situacao?.tipo === "agio" && <p className="mt-2 text-sm text-muted-foreground">Ágio {brl(i.situacao.valor_agio)} · parcela {brl(i.situacao.valor_parcela)}</p>}
           </div>
           {c && <div className="rounded-2xl bg-[#0B3B27] p-6 text-white"><p className="text-xs uppercase tracking-widest text-amber-400">Seu corretor</p><p className="mt-1 font-display text-xl font-bold">{c.name}</p>{c.creci && <p className="text-xs text-white/70">CRECI {c.creci}</p>}
-            {ph && <a href={`https://wa.me/55${ph}`} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#1fa855] px-4 py-2 text-sm font-semibold"><MessageCircle className="h-4 w-4" />WhatsApp</a>}</div>}
+            {ph && <a href={`https://wa.me/${waNum(ph)}`} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#1fa855] px-4 py-2 text-sm font-semibold"><MessageCircle className="h-4 w-4" />WhatsApp</a>}</div>}
         </aside>
       </div>
       <PublicFooter />

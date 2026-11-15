@@ -297,6 +297,9 @@ async def avisos(versao: str = "", plataforma: str = "web", user=Depends(get_cur
         ult = versao_para(vs, user.get("perfil") or user["role"], plat_versao(plataforma))
         if ult and vkey(versao) < vkey(ult["numero"]):
             out.append(_a("versao", f"Nova versão {ult['numero']} do app", "Atualize para continuar recebendo as novidades.", "/sobre", "critico" if ult["tipo"] == "obrigatoria" else "info"))
+    for a in await db.autocadastros.find({"corretor_id": uid, "status": "recebido"}, {"_id": 0, "id": 1, "dados.nome": 1, "reenvio": 1}).to_list(20):
+        acao = "reenviou" if a.get("reenvio") else "finalizou"
+        out.append(_a(f"autocadastro_{a['id']}", f"{(a.get('dados') or {}).get('nome', 'Cliente')} {acao} o cadastro – confira e valide", "Validar e cadastrar ou devolver ao cliente.", f"/autocadastro/{a['id']}", "critico"))
     u = await db.users.find_one({"id": uid}, {"_id": 0, "pedir_push": 1})
     if (u or {}).get("pedir_push"):
         out.append(_a("push", "Ative as notificações", "Você ainda não ativou as notificações neste aparelho.", "/perfil#notificacoes", "info"))

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PhoneInput } from "@/src/components/PhoneInput";
 import { StyleSheet, Text, View } from "react-native";
 import { ArrowRightLeft, KeyRound, Plus, UserPlus } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
@@ -41,7 +42,7 @@ function UserSheet({ open, initial, users, meta, onClose, onSaved }: any) {
       <Input label="Nome completo" value={f.name} onChange={sv("name")} testID="user-name-input" />
       <Input label="CPF" value={f.cpf} onChange={sv("cpf")} mask={maskCPF} keyboardType="number-pad" testID="user-cpf-input" />
       <Input label="CRECI" value={f.creci} onChange={sv("creci")} testID="user-creci-input" />
-      <Input label="Telefone / WhatsApp" value={f.phone} onChange={sv("phone")} mask={maskPhone} keyboardType="phone-pad" testID="user-phone-input" />
+      <PhoneInput label="Telefone / WhatsApp" value={f.phone} onChange={sv("phone")} testID="user-phone-input" />
       <Input label="E-mail (login)" value={f.email} onChange={sv("email")} keyboardType="email-address" autoCapitalize="none" testID="user-email-input" />
       <DateInput label="Data de nascimento" value={f.birth_date} onChange={sv("birth_date")} max={todayISO()} testID="user-birth-input" />
       <Select label="Região de atuação" value={f.region} onChange={sv("region")} options={meta?.regions || []} testID="user-region-select" />

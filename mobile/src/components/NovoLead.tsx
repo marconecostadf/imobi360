@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PhoneInput } from "@/src/components/PhoneInput";
 import { StyleSheet, Text, View } from "react-native";
 import { api, errMsg } from "@/src/api";
 import { maskPhone } from "@/src/format";
@@ -66,8 +67,8 @@ export function NovoLead({ open, onClose, produtos, proprio, onSaved }: P) {
   return (
     <Sheet visible={open} onClose={() => onClose(false)} title="Novo lead" testID="novo-lead-dialog">
       {proprio && <Toggle label="Lead do plantão" value={plantao} onChange={setPlantao} testID="lead-plantao-check" />}
-      <Input label="Nome" value={f.nome} onChange={sv("nome")} testID="lead-nome-input" />
-      <Input label="Telefone / WhatsApp" value={f.telefone} onChange={(x) => sv("telefone")(maskPhone(x))} keyboardType="phone-pad" testID="lead-telefone-input" />
+      <Input label="Nome" value={f.nome} onChange={(v) => sv("nome")(v.toUpperCase())} autoCapitalize="characters" testID="lead-nome-input" />
+      <PhoneInput label="Telefone / WhatsApp" value={f.telefone} onChange={sv("telefone")} testID="lead-telefone-input" />
       <Input label="E-mail (opcional)" value={f.email} onChange={sv("email")} keyboardType="email-address" autoCapitalize="none" testID="lead-email-input" />
       <Select label={plantao ? "Produto (padrão: empreendimento do plantão)" : "Produto de interesse"} value={f.produto_id} onChange={(x) => setF((y: any) => ({ ...y, produto_id: x, imovel_id: "" }))}
         options={produtos.map((p) => ({ value: p.id, label: p.id === "imoveis" ? "Imóvel" : p.nome }))} placeholder={plantao ? "Do plantão" : "Selecione…"} testID="lead-produto-select" />

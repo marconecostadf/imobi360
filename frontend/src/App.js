@@ -86,6 +86,7 @@ export default function App() {
           <Route path="/cadastro/:token" element={<PublicAutocadastro />} />
           <Route path="/passo-a-passo" element={<PassoAPasso />} />
           <Route path="/autocadastros" element={P(<Autocadastros />, "pessoas.editar")} />
+          <Route path="/autocadastro/:id" element={P(<Autocadastros />, "pessoas.editar")} />
           <Route path="/propostas" element={P(<Propostas />, "propostas.emitir")} />
           <Route path="/propostas/:id" element={P(<Propostas />, "propostas.emitir")} />
           <Route path="/imoveis" element={P(<Imoveis />, "imoveis.ver")} />

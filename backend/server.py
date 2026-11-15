@@ -99,6 +99,7 @@ async def startup():
     app.state.job5 = asyncio.create_task(routes_financeiro.fin_job())
     app.state.job6 = asyncio.create_task(routes_app.versoes_job())
     app.state.job7 = asyncio.create_task(routes_notif.fila_job())
+    app.state.job8 = asyncio.create_task(routes_rodada2.lembrete_auto_job())
     await db.agenda.create_index([("corretor_id", 1), ("inicio", 1)])
     await db.leads.create_index([("corretor_id", 1), ("created_at", -1)])
     await db.orc_links.create_index("token", unique=True)

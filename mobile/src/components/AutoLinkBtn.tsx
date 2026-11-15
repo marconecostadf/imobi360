@@ -4,7 +4,7 @@ import { Send } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { fmtDateTime } from "@/src/format";
-import { Btn } from "@/src/ui";
+import { Btn, P } from "@/src/ui";
 import { toast } from "@/src/toast";
 
 export const AUTO_ST: Record<string, string> = { enviado: "Link enviado", recebido: "Recebido – aguardando validação", devolvido: "Devolvido ao cliente", validado: "Validado", expirado: "Link expirado" };
@@ -31,6 +31,11 @@ export function AutoLinkBtn({ leadId, pessoaId, nome, telefone, testID = "autoca
       onDone?.();
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
-  return <Btn small={small} variant="whatsapp" label="Enviar link de cadastro pelo WhatsApp" icon={<Send size={16} color="#FFFFFF" />} onPress={go} loading={busy}
-    disabled={!leadId && !pessoaId && (!nome || (telefone || "").replace(/\D/g, "").length < 10)} testID={testID} />;
+  const falta = !leadId && !pessoaId && (!(nome || "").trim() || (telefone || "").replace(/\D/g, "").length < 10);
+  return (
+    <>
+      <Btn small={small} variant="whatsapp" label="Enviar link de cadastro pelo WhatsApp" icon={<Send size={16} color="#FFFFFF" />} onPress={go} loading={busy} disabled={falta} testID={testID} />
+      {falta && <P muted testID={`${testID}-dica`}>Preencha o nome e o WhatsApp do cliente para habilitar o envio.</P>}
+    </>
+  );
 }

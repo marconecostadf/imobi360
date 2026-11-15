@@ -6,7 +6,7 @@ import { api, errMsg, openFile } from "@/src/api";
 import { LeadTimer } from "@/src/components/LeadTimer";
 import { useAuth } from "@/src/auth";
 import { openWhatsApp } from "@/src/hooks";
-import { digits, fmtDateTime, maskPhone } from "@/src/format";
+import { digits, fmtDateTime, maskPhone, waNum } from "@/src/format";
 import { AG_STATUS, AG_TIPOS, LEAD_STATUS, toIso, validTime } from "@/src/leads";
 import { AgStatusActions, DataHora } from "@/src/components/AgendaKit";
 import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
@@ -69,7 +69,7 @@ export default function LeadDetail() {
   const addObs = async () => { try { await api.post(`/leads/${id}/observacoes`, { texto: obs }); setObs(""); load(); } catch (e) { toast.error(errMsg(e)); } };
   if (!ld) return <Screen back title="Lead"><Loading /></Screen>;
   const t = LEAD_STATUS[ld.status] || LEAD_STATUS.novo;
-  const tel = `55${digits(ld.telefone)}`;
+  const tel = waNum(ld.telefone);
   const contato = (tipo: string) => api.post(`/leads/${id}/contato`, { tipo }).then(() => setTimeout(load, 500)).catch(() => {});
   const ligar = () => { contato("ligacao"); if (Platform.OS === "web") window.open(`tel:+${tel}`); else Linking.openURL(`tel:+${tel}`).catch(() => toast.error("Não foi possível ligar")); };
   const tm = ld.timer;

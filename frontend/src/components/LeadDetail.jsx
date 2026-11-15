@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Phone, MessageCircle, UserCheck, CalendarPlus, AlertTriangle } from "lucide-react";
-import { api, errMsg, maskPhone, fmtDateTime, fileUrl } from "@/lib/api";
+import { api, errMsg, maskPhone, fmtDateTime, fileUrl, waNum } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { LEAD_STATUS, AG_STATUS, AG_TIPOS } from "@/lib/leads";
 import { NativeSelect, TextField, Field } from "@/components/Kit";
@@ -112,7 +112,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
   const addObs = async () => {
     try { await api.post(`/leads/${id}/observacoes`, { texto: obs }); setObs(""); load(); } catch (e) { toast.error(errMsg(e)); }
   };
-  const tel = ld && `55${ld.telefone}`;
+  const tel = ld && waNum(ld.telefone);
   const contato = (tipo) => api.post(`/leads/${id}/contato`, { tipo }).then(() => setTimeout(reload, 500)).catch(() => {});
   return (
     <Sheet open={!!id} onOpenChange={onClose}>

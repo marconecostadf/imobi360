@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, R
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict
 
-from core import db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, ai_extract_json
+from core import db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, ai_extract_json, remetente
 from calc import calcular, brl, r2, DEFAULT_RULES
 from routes_people import ai_read
 import tabelas_pdf
@@ -208,8 +208,8 @@ async def card(lid: str, cliente_id: Optional[str] = None, user=Depends(require(
              "entrada_minima": brl(mins["entrada_minima"]) if mins else "consulte",
              "parcela_minima": brl(mins["parcela_minima"]) if mins and mins["parcela_minima"] else "consulte",
              "link": _public_link(lid, user["id"])}
-    msg = l.get("mensagem_card") or ""
-    for k, v in vars_.items():
+    msg = (l.get("mensagem_card") or "").replace("Aqui é {corretor}, da LUH IMÓVEIS.", "Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis.")
+    for k, v in {**vars_, **remetente(user)}.items():
         msg = msg.replace("{" + k + "}", v)
     return {"mensagem": msg, "vars": vars_, "minimos": mins, "cliente": cli, "loteamento": {k: l.get(k) for k in ("id", "nome", "descricao_curta", "diferenciais", "foto_principal_id", "cidade", "uf")}}
 

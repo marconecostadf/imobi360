@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { PhoneField } from "@/components/PhoneField";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { api, errMsg, maskPhone, fileUrl, maskCPF, maskCEP, fmtDate } from "@/lib/api";
 import { ProdutoResumo, useProdutos } from "@/components/CadastroCorretor";
 import { useAuth } from "@/context/Auth";
-import { PageHead, Card, TextField } from "@/components/Kit";
+import { PageHead, Card, TextField, NativeSelect } from "@/components/Kit";
 import { BiometriaCard } from "@/components/Biometria";
 import { PixCard } from "@/components/PixCard";
 import { Button } from "@/components/ui/button";
@@ -15,10 +16,11 @@ export default function MeuPerfil() {
   const { user, refresh, meta } = useAuth();
   const produtos = useProdutos();
   const [phone, setPhone] = useState(maskPhone(user.phone));
+  const [genero, setGenero] = useState(user.genero || "");
   const save = async () => {
     try {
-      await api.put("/me/profile", { phone });
-      toast.success("Telefone atualizado");
+      await api.put("/me/profile", { phone, genero });
+      toast.success("Dados atualizados");
       refresh();
     } catch (e) { toast.error(errMsg(e)); }
   };
@@ -50,7 +52,8 @@ export default function MeuPerfil() {
             ))}
           </dl>
           <div className="flex items-end gap-2">
-            <TextField className="flex-1" label="Telefone / WhatsApp" value={phone} onChange={(v) => setPhone(maskPhone(v))} testid="perfil-phone-input" />
+            <PhoneField className="flex-1" label="Telefone / WhatsApp" value={phone} onChange={setPhone} testid="perfil-phone-input" />
+            <NativeSelect className="w-56" label={`Cargo: ${user.cargo || "-"}`} value={genero} onChange={setGenero} placeholder="Não informar" options={[{ value: "F", label: "Feminino (ex.: Corretora)" }, { value: "M", label: "Masculino (ex.: Corretor)" }, { value: "N", label: "Prefiro não informar" }]} testid="perfil-genero-select" />
             <Button onClick={save} data-testid="perfil-save-btn">Salvar</Button>
           </div>
         </Card>

@@ -14,7 +14,7 @@ const AG = [["aniversario", "Aniversário (automático)"], ["datas", "Datas marc
 const SEM = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const PERFIS = ["CORRETOR", "SDR", "SUPERVISOR", "GERENTE"];
 const TIPOS_CLI = [["promocional", "Promocional"], ["aniversario", "Aniversário"], ["natal", "Natal"], ["ano_novo", "Ano Novo"]];
-const VARS = { equipe: "{NOME} {PRIMEIRO_NOME} {DATA} {EQUIPE}", clientes: "{NOME_CLIENTE} {PRIMEIRO_NOME} {NOME_CORRETOR} {TELEFONE_CORRETOR} {LOTEAMENTO}" };
+const VARS = { equipe: "{NOME} {PRIMEIRO_NOME} {DATA} {EQUIPE}", clientes: "{NOME_CLIENTE} {PRIMEIRO_NOME} {NOME_CORRETOR} {TELEFONE_CORRETOR} {LOTEAMENTO} {PRIMEIRO_NOME_USUARIO} {CARGO_USUARIO}" };
 const NOVA = (publico) => ({ publico, titulo: "", texto: "", fotos: [], link: "", tipo_cliente: "promocional", destinatarios: { modo: "todos" }, agendamento: { tipo: "unica" }, horario: "09:00", vigencia_ini: "", vigencia_fim: "", status: "ativa", canais: { app: true, email: true, whatsapp: true } });
 const agTxt = (m) => {
   const a = m.agendamento || {};

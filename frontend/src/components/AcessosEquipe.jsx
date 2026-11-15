@@ -85,13 +85,14 @@ function MsgCard({ titulo, url, campos, extra, testid }) {
   const [d, setD] = useState(null);
   useEffect(() => { api.get(url).then(({ data }) => setD(data)).catch(() => {}); }, [url]);
   if (!d) return null;
-  const salvar = async () => { try { await api.put(url, { mensagem: d.mensagem, ...(extra ? { validade_dias: Number(d.validade_dias) } : {}) }); toast.success("Mensagem salva"); } catch (e) { toast.error(errMsg(e)); } };
+  const salvar = async () => { try { await api.put(url, { mensagem: d.mensagem, ...(extra ? { validade_dias: Number(d.validade_dias), lembrete_horas: Number(d.lembrete_horas) } : {}) }); toast.success("Mensagem salva"); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <Card className="mt-4 p-4" data-testid={testid}>
       <p className="font-semibold">{titulo}</p>
       <p className="mb-2 text-xs text-muted-foreground">Variáveis: {campos}</p>
       <textarea className="min-h-[120px] w-full rounded-md border p-2 text-sm" value={d.mensagem} onChange={(e) => setD({ ...d, mensagem: e.target.value })} data-testid={`${testid}-texto`} />
       {extra && <label className="mt-2 flex items-center gap-2 text-sm">Validade do link (dias)<input type="number" min={1} max={60} className="w-20 rounded-md border p-1" value={d.validade_dias} onChange={(e) => setD({ ...d, validade_dias: e.target.value })} data-testid={`${testid}-validade`} /></label>}
+      {extra && <label className="mt-2 flex items-center gap-2 text-sm">Lembrete ao corretor (e aviso ao gerente) se não validar em (horas)<input type="number" min={1} max={240} className="w-20 rounded-md border p-1" value={d.lembrete_horas} onChange={(e) => setD({ ...d, lembrete_horas: e.target.value })} data-testid={`${testid}-lembrete`} /></label>}
       <Button size="sm" className="mt-2" onClick={salvar} data-testid={`${testid}-salvar`}>Salvar</Button>
     </Card>
   );
@@ -100,7 +101,7 @@ function MsgCard({ titulo, url, campos, extra, testid }) {
 export function MensagensRodada2() {
   return (
     <>
-      <MsgCard titulo="Link de autocadastro do cliente" url="/config/autocadastro" campos="{PRIMEIRO_NOME} {NOME_CORRETOR} {LINK}" extra testid="cfg-autocadastro" />
+      <MsgCard titulo="Link de autocadastro do cliente" url="/config/autocadastro" campos="{PRIMEIRO_NOME} {PRIMEIRO_NOME_USUARIO} {CARGO_USUARIO} {NOME_CORRETOR} {LINK}" extra testid="cfg-autocadastro" />
       <MsgCard titulo="Envio de acesso ao corretor" url="/config/acesso-mensagem" campos="{PRIMEIRO_NOME} {LINK_DO_SISTEMA} {EMAIL} {SENHA_PROVISORIA} {LINK_DO_PASSO_A_PASSO} {NOME_GERENTE}" testid="cfg-acesso-msg" />
     </>
   );

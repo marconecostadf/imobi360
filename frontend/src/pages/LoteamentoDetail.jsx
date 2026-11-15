@@ -4,7 +4,7 @@ import { useParams, Link } from "react-router-dom";
 import { toast } from "sonner";
 import { toPng } from "html-to-image";
 import { Upload, Trash2, Star, MessageCircle, Copy, ImageDown, FileText } from "lucide-react";
-import { api, errMsg, fileUrl, brl } from "@/lib/api";
+import { api, errMsg, fileUrl, brl, waNum } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit";
 import { ClienteSelect } from "@/components/ClienteSelect";
@@ -116,7 +116,7 @@ export function CardEnvio({ l, edit, onSaveMsg }) {
   const cli = clientes.find((c) => c.id === cid);
   const whats = () => {
     const ph = (cli?.whatsapp || "").replace(/\D/g, "");
-    window.open(`https://wa.me/${ph ? "55" + ph : ""}?text=${encodeURIComponent(card.mensagem)}`, "_blank");
+    window.open(`https://wa.me/${ph ? waNum(ph) : ""}?text=${encodeURIComponent(card.mensagem)}`, "_blank");
     reg("WhatsApp");
   };
   const copy = async () => { await navigator.clipboard.writeText(card.mensagem); toast.success("Mensagem copiada"); reg("cópia"); };
@@ -157,7 +157,7 @@ export function CardEnvio({ l, edit, onSaveMsg }) {
         </div>
         {edit && (
           <div className="border-t pt-4">
-            <Field label="Modelo da mensagem (variáveis: {cliente} {corretor} {telefone_corretor} {loteamento} {a_partir_de} {entrada_minima} {parcela_minima} {link})">
+            <Field label="Modelo da mensagem (variáveis: {cliente} {corretor} {PRIMEIRO_NOME_USUARIO} {CARGO_USUARIO} {telefone_corretor} {loteamento} {a_partir_de} {entrada_minima} {parcela_minima} {link})">
               <Textarea rows={5} value={tpl} onChange={(e) => setTpl(e.target.value)} data-testid="card-template-input" />
             </Field>
             <Button className="mt-2" size="sm" onClick={() => onSaveMsg(tpl)} data-testid="card-template-save">Salvar modelo</Button>

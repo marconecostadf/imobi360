@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PhoneField } from "@/components/PhoneField";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ScanLine, Upload, FileText, Trash2, CheckCircle2, Circle } from "lucide-react";
@@ -12,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { DateField } from "@/components/Inputs";
 import { MultiDocs, BuscarLead, HistoricoLead } from "@/components/DocsMulti";
 import { LinkCadastroBtn } from "@/components/LinkCadastro";
+const SEXOS = ["Feminino", "Masculino", "Prefiro não informar"];
 
 const EC = ["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Separado(a)", "Viúvo(a)"];
 const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens", "Participação final nos aquestos"];
@@ -22,7 +24,7 @@ const ORIGENS = ["Indicação", "Instagram", "Facebook", "Google", "Placa/Plant�
 
 const PROP = [
   ["nome", "Nome completo", "sm:col-span-2"], ["doc_numero", "CPF/CNPJ", "", maskDoc], ["rg", "RG"], ["orgao_expedidor", "Órgão expedidor"],
-  ["data_nascimento", "Data de nascimento", "", null, "date"], ["sexo", "Sexo", "", null, null, ["Masculino", "Feminino", "Outro"]],
+  ["data_nascimento", "Data de nascimento", "", null, "date"], ["sexo", "Sexo", "", null, null, SEXOS],
   ["nacionalidade", "Nacionalidade"], ["naturalidade_cidade", "Naturalidade (cidade)"], ["naturalidade_uf", "UF natural.", "", null, null, UFS],
   ["estado_civil", "Estado civil", "", null, null, EC], ["regime_casamento", "Regime de casamento", "", null, null, REGIMES],
   ["profissao", "Profissão"], ["renda", "Renda (R$)", "", null, "number"], ["email", "E-mail", "", null, "email"],
@@ -32,13 +34,15 @@ const PROP = [
 ];
 const CONJ = [
   ["nome", "Nome", "sm:col-span-2"], ["cpf", "CPF", "", maskCPF], ["rg", "RG"], ["orgao_expedidor", "Órgão expedidor"], ["data_nascimento", "Nascimento", "", null, "date"],
-  ["sexo", "Sexo", "", null, null, ["Masculino", "Feminino", "Outro"]], ["nacionalidade", "Nacionalidade"], ["naturalidade_cidade", "Naturalidade (cidade)"], ["naturalidade_uf", "UF", "", null, null, UFS],
+  ["sexo", "Sexo", "", null, null, SEXOS], ["nacionalidade", "Nacionalidade"], ["naturalidade_cidade", "Naturalidade (cidade)"], ["naturalidade_uf", "UF", "", null, null, UFS],
   ["estado_civil", "Estado civil", "", null, null, EC], ["regime_casamento", "Regime de casamento", "", null, null, REGIMES], ["profissao", "Profissão"], ["renda", "Renda (R$)", "", null, "number"],
   ["email", "E-mail", "", null, "email"], ["whatsapp", "WhatsApp", "", maskPhone],
 ];
 const END = [["cep", "CEP", "", maskCEP], ["logradouro", "Logradouro", "sm:col-span-2"], ["numero", "Número"], ["complemento", "Complemento"], ["bairro", "Bairro"], ["cidade", "Cidade"], ["uf", "UF", "", null, null, UFS]];
 const BANC = [["banco", "Banco"], ["agencia", "Agência"], ["conta", "Conta"], ["tipo_conta", "Tipo de conta", "", null, null, ["Corrente", "Poupança"]], ["pix", "Chave Pix", "sm:col-span-2"]];
 
+const SEM_MAIUSC = /email|pix|site|link|senha/i;
+const up = (k, v, type) => (type === "email" || SEM_MAIUSC.test(k) ? v : String(v ?? "").toUpperCase());
 function Fields({ defs, obj, set, prefix }) {
   return defs.map(([k, l, cls, mask, type, opts]) => {
     const tid = `${prefix}-${k}`;
@@ -46,8 +50,10 @@ function Fields({ defs, obj, set, prefix }) {
       <NativeSelect key={k} className={cls} label={l} value={obj[k]} onChange={(v) => set(k, v)} options={opts} testid={tid} />
     ) : type === "date" ? (
       <DateField key={k} className={cls} label={l} value={obj[k]} onChange={(v) => set(k, v)} max={new Date().toISOString().slice(0, 10)} testid={tid} />
+    ) : mask === maskPhone ? (
+      <PhoneField key={k} className={cls} label={l} value={obj[k] || ""} onChange={(v) => set(k, v)} testid={tid} />
     ) : (
-      <TextField key={k} className={cls} label={l} type={type || "text"} value={mask ? mask(obj[k] || "") : obj[k]} onChange={(v) => set(k, mask ? (["cep"].includes(k) ? maskCEP(v) : mask(v)) : v)} testid={tid} />
+      <TextField key={k} className={cls} label={l} type={type || "text"} value={mask ? mask(obj[k] || "") : obj[k]} onChange={(v) => set(k, mask ? (["cep"].includes(k) ? maskCEP(v) : mask(v)) : (type ? v : up(k, v, type)))} testid={tid} />
     );
   });
 }
@@ -130,7 +136,7 @@ export default function PessoaForm({ tipo: tipoProp }) {
   const { can } = useAuth();
   const tipo = tipoProp || new URLSearchParams(window.location.search).get("papel") || "cliente";
   const [aba, setAba] = useState(tipo);
-  const [p, setP] = useState({ tipos: [tipo], nacionalidade: "Brasileira", funil: "Novo", produtos_interesse: [] });
+  const [p, setP] = useState({ tipos: [tipo], nacionalidade: "BRASILEIRA", funil: "Novo", produtos_interesse: [] });
   const [lots, setLots] = useState([]);
   const [vinc, setVinc] = useState(null);
   const [cpfEx, setCpfEx] = useState(null);
@@ -207,7 +213,7 @@ export default function PessoaForm({ tipo: tipoProp }) {
     toast.success("Dados aplicados. Revise e salve o cadastro.");
   };
   const save = async () => {
-    const body = { ...p, aceita_promocional: p.aceita_promocional_txt ? p.aceita_promocional_txt === "Sim" : p.aceita_promocional, doc_numero: digits(p.doc_numero), whatsapp: digits(p.whatsapp), conjuge: { ...c, cpf: digits(c.cpf) }, endereco: { ...e, cep: digits(e.cep) }, bancario: b };
+    const body = { ...p, aceita_promocional: p.aceita_promocional_txt ? p.aceita_promocional_txt === "Sim" : p.aceita_promocional, doc_numero: digits(p.doc_numero), whatsapp: digits(p.whatsapp), ...Object.fromEntries(["telefone_fixo", "recado1_numero", "recado2_numero"].filter((k) => p[k]).map((k) => [k, digits(p[k])])), conjuge: { ...c, cpf: digits(c.cpf), ...(c.whatsapp ? { whatsapp: digits(c.whatsapp) } : {}) }, endereco: { ...e, cep: digits(e.cep) }, bancario: b };
     try {
       let pid = id;
       if (isNew) {
@@ -247,7 +253,7 @@ export default function PessoaForm({ tipo: tipoProp }) {
         {!isNew && p.tipos?.includes("cliente") && <SolicitarOrcamentoBtn clienteId={id} />}
         {can("pessoas.editar") && <Button className="rounded-full" onClick={save} data-testid="pessoa-save-btn">Salvar cadastro</Button>}
       </PageHead>
-      {can("pessoas.editar") && (p.whatsapp || !isNew) && <div className="mb-4"><LinkCadastroBtn pessoaId={isNew ? null : id} leadId={isNew ? p.lead_id : null} nome={p.nome} telefone={digits(p.whatsapp)} testid="pessoa-link-cadastro-btn" /></div>}
+      {can("pessoas.editar") && <div className="mb-4"><LinkCadastroBtn pessoaId={isNew ? null : id} leadId={isNew ? p.lead_id : null} nome={p.nome} telefone={digits(p.whatsapp)} testid="pessoa-link-cadastro-btn" /></div>}
       {isNew && !leadId && can("pessoas.editar") && <div className="mb-6"><BuscarLead onEscolher={(lid) => { window.location.search = `?lead=${lid}`; }} /></div>}
       {isNew && p.lead_id && <p className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="pessoa-lead-origem">Dados trazidos do lead. Complete CPF, endereço e estado civil — ao salvar, o lead passa para "Convertido em cliente".</p>}
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">

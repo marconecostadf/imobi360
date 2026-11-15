@@ -58,7 +58,7 @@ export function Mensagens() {
       <P muted>Variáveis: {"{NOME} {LINK_DO_SISTEMA} {EMAIL} {SENHA_PROVISORIA}"}</P>
       <Input multiline value={m.acesso_whatsapp} onChange={(v) => setM({ ...m, acesso_whatsapp: v })} testID="msg-acesso-textarea" />
       <H>Envio de orçamento por WhatsApp</H>
-      <P muted>Variáveis: {"{NOME_CLIENTE} {NOME_CORRETOR} {QUADRA} {LOTE} {LOTEAMENTO} {LINK_DO_ORCAMENTO} {TELEFONE_CORRETOR}"}</P>
+      <P muted>Variáveis: {"{NOME_CLIENTE} {NOME_CORRETOR} {QUADRA} {LOTE} {LOTEAMENTO} {LINK_DO_ORCAMENTO} {TELEFONE_CORRETOR} {PRIMEIRO_NOME_USUARIO} {CARGO_USUARIO}"}</P>
       <Input multiline value={m.orcamento_whatsapp} onChange={(v) => setM({ ...m, orcamento_whatsapp: v })} testID="msg-orcamento-textarea" />
       <Btn label="Salvar mensagens" onPress={save} testID="msg-save-btn" />
     </Card>

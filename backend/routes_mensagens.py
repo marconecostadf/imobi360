@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
 from core import (db, iso, new_id, get_current_user, require, audit, store_file, read_file, send_email, email_template, send_push,
-                  subordinate_ids, only_digits, logger)
+                  subordinate_ids, only_digits, logger, remetente, wa_num)
 
 router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
@@ -28,7 +28,7 @@ MODELOS = {
         {"titulo": "Feliz Ano Novo!", "texto": "{PRIMEIRO_NOME}, que o novo ano traga muitas conquistas e vendas! Feliz Ano Novo da LUH Imóveis.", "agendamento": {"tipo": "datas", "datas": ["12-31"]}},
     ],
     "clientes": [
-        {"titulo": "Aniversário", "tipo_cliente": "aniversario", "texto": "Feliz aniversário, {PRIMEIRO_NOME}! A LUH Imóveis e {NOME_CORRETOR} desejam um ano cheio de realizações.",
+        {"titulo": "Aniversário", "tipo_cliente": "aniversario", "texto": "Feliz aniversário, {PRIMEIRO_NOME}! Aqui é {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Desejo a você um ano cheio de realizações.",
          "agendamento": {"tipo": "aniversario"}},
         {"titulo": "Natal", "tipo_cliente": "natal", "texto": "{PRIMEIRO_NOME}, a LUH Imóveis deseja a você e sua família um Feliz Natal!", "agendamento": {"tipo": "datas", "datas": ["12-24"]}},
         {"titulo": "Ano Novo", "tipo_cliente": "ano_novo", "texto": "{PRIMEIRO_NOME}, que o novo ano traga muitas conquistas! Feliz Ano Novo da LUH Imóveis.", "agendamento": {"tipo": "datas", "datas": ["12-31"]}},
@@ -274,7 +274,7 @@ async def disparar(m, d, forcar=False, so_para=None, marcar=True):
             await db.notifications.insert_one({"id": nid, "user_id": u["id"], "event": "mensagem.equipe", "title": tit, "message": txt, "link": "/atividades",
                                                "read": False, "created_at": iso(), "mensagem_id": m["id"], "fotos": fotos})
             asyncio.create_task(send_push([u["id"]], tit, txt, "/atividades"))
-            wa = f"https://wa.me/55{only_digits(u.get('phone'))}?text={quote(txt + (' ' + fotos[0] if fotos else ''))}" if u.get("phone") else None
+            wa = f"https://wa.me/{wa_num(u.get('phone'))}?text={quote(txt + (' ' + fotos[0] if fotos else ''))}" if u.get("phone") else None
             envios.append({"destinatario_id": u["id"], "destinatario": u["name"], "canal": "app", "status": "entregue", "notification_id": nid, "texto": txt, "whatsapp_url": wa})
             if aniv and (m.get("agendamento") or {}).get("avisar_equipe") and not so_para:
                 colegas = [x["id"] for x in await _equipe_alvos({"destinatarios": {"modo": "todos"}}) if x["id"] != u["id"]]
@@ -289,14 +289,14 @@ async def disparar(m, d, forcar=False, so_para=None, marcar=True):
         for p in alvos:
             cid = p.get("owner_id")
             if cid not in cor_cache:
-                cor_cache[cid] = await db.users.find_one({"id": cid}, {"_id": 0, "id": 1, "name": 1, "phone": 1}) or {}
+                cor_cache[cid] = await db.users.find_one({"id": cid}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "role": 1, "genero": 1}) or {}
             cor = cor_cache[cid]
             lid = (p.get("produtos_interesse") or [""])[0] if isinstance(p.get("produtos_interesse"), list) else ""
             if lid not in lot_cache:
                 lot_cache[lid] = ((await db.loteamentos.find_one({"id": lid}, {"_id": 0, "nome": 1})) or {}).get("nome", "") if lid else ""
             lot = lot_cache[lid]
             ctx = {"NOME_CLIENTE": p.get("nome", ""), "PRIMEIRO_NOME": (p.get("nome") or " ").split()[0].title(), "NOME_CORRETOR": cor.get("name", "LUH Imóveis"),
-                   "TELEFONE_CORRETOR": cor.get("phone", ""), "LOTEAMENTO": lot}
+                   "TELEFONE_CORRETOR": cor.get("phone", ""), "LOTEAMENTO": lot, **remetente(cor)}
             txt = render(m["texto"], ctx)
             if m.get("link"):
                 txt += f"\n{m['link']}"
@@ -312,7 +312,7 @@ async def disparar(m, d, forcar=False, so_para=None, marcar=True):
             if canais.get("whatsapp") and fone:
                 wtxt = txt + (f"\n{fotos[0]}" if fotos else "") + "\n\nPara não receber mais, responda SAIR."
                 envios.append({"destinatario_id": p["id"], "destinatario": p.get("nome"), "canal": "whatsapp", "status": "pendente", "texto": wtxt, "corretor_id": cid,
-                               "whatsapp_url": f"https://wa.me/55{fone}?text={quote(wtxt)}", "descadastro_url": desc_url})
+                               "whatsapp_url": f"https://wa.me/{wa_num(fone)}?text={quote(wtxt)}", "descadastro_url": desc_url})
             if cid and aniv:
                 await db.notifications.insert_one({"id": new_id(), "user_id": cid, "event": "mensagem.cliente_aniversario", "title": "Aniversário de cliente",
                                                    "message": f"Hoje é aniversário do seu cliente {p.get('nome')}", "link": "/mensagens-clientes?aba=whatsapp",
@@ -352,7 +352,7 @@ class PreviewIn(BaseModel):
 async def preview(body: PreviewIn, user=Depends(get_current_user)):
     m = body.msg
     ctx = {"NOME": user["name"], "PRIMEIRO_NOME": user["name"].split()[0].title(), "DATA": hoje().strftime("%d/%m/%Y"), "EQUIPE": "LUH Imóveis",
-           "NOME_CLIENTE": "Maria da Silva", "NOME_CORRETOR": user["name"], "TELEFONE_CORRETOR": user.get("phone", ""), "LOTEAMENTO": "Residencial Unique"}
+           "NOME_CLIENTE": "Maria da Silva", "NOME_CORRETOR": user["name"], "TELEFONE_CORRETOR": user.get("phone", ""), "LOTEAMENTO": "Residencial Unique", **remetente(user)}
     return {"titulo": render(m.titulo, ctx), "texto": render(m.texto, ctx), "fotos": [f"/api/public/msg-foto/{f}" for f in m.fotos]}
 
 

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { apresentacao } from "@/components/WhatsAcesso";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { FileDown, Send, MessageCircle, CheckCircle2, Circle, XCircle, AlertTriangle, Copy } from "lucide-react";
-import { api, errMsg, brl, fmtDateTime, openBlob, digits } from "@/lib/api";
+import { api, errMsg, brl, fmtDateTime, openBlob, digits, waNum } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Empty, NativeSelect, TextField, Field } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -173,8 +174,8 @@ function Detalhe({ id }) {
   const act = async (fn, msg) => { try { await fn(); toast.success(msg); setCancel(false); load(); } catch (e) { toast.error(errMsg(e)); } };
   const fin = ["cancelada", "aprovada", "aguardando_aprovacao", "em_ajuste"].includes(p.status);
   const link = p.assinaturas[0]?.link;
-  const msg = `Olá, ${p.cliente.nome.split(" ")[0]}! Segue a proposta nº ${p.numero} do ${p.loteamento.nome} (${p.loteamento.organizacao} ${p.lote.quadra}, Lote ${p.lote.lote}). Veja os PDFs e assine na tela: ${link}`;
-  const whats = (phone, text) => { window.open(`https://wa.me/${phone ? "55" + digits(phone) : ""}?text=${encodeURIComponent(text)}`, "_blank"); api.post(`/propostas/${id}/registro-envio`, { canal: "whatsapp" }); };
+  const msg = `Olá, ${p.cliente.nome.split(" ")[0]}! ${apresentacao()}Segue a proposta nº ${p.numero} do ${p.loteamento.nome} (${p.loteamento.organizacao} ${p.lote.quadra}, Lote ${p.lote.lote}). Veja os PDFs e assine na tela: ${link}`;
+  const whats = (phone, text) => { window.open(`https://wa.me/${phone ? waNum(phone) : ""}?text=${encodeURIComponent(text)}`, "_blank"); api.post(`/propostas/${id}/registro-envio`, { canal: "whatsapp" }); };
   const cj = p.cliente.conjuge || {};
   return (
     <div data-testid="proposta-detail">

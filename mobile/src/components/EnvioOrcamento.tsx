@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PhoneInput } from "@/src/components/PhoneInput";
 import { StyleSheet, Text, View } from "react-native";
 import { Eye, Link2, Mail, MessageCircle } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
@@ -66,7 +67,7 @@ export function EnvioOrcamento({ o }: { o: any }) {
     <Card testID="envio-orcamento">
       <H>Enviar ao cliente (link rastreável)</H>
       {bloqueado ? <P muted>Disponível para orçamentos válidos e dentro da validade.</P> : <>
-        <Input label="WhatsApp do cliente" value={tel} onChange={setTel} mask={maskPhone} keyboardType="phone-pad" testID="envio-whats-input"
+        <PhoneInput label="WhatsApp do cliente" value={tel} onChange={setTel} testID="envio-whats-input"
           right={<Btn small variant="whatsapp" label="Enviar" icon={<MessageCircle size={15} color="#FFFFFF" />} onPress={() => criar("whatsapp")} loading={busy === "whatsapp"} disabled={tel.replace(/\D/g, "").length < 10} testID="envio-whats-btn" />} />
         <Input label="E-mail do cliente" value={email} onChange={setEmail} keyboardType="email-address" autoCapitalize="none" testID="envio-email-input"
           right={<Btn small variant="outline" label="Enviar" icon={<Mail size={15} color={C.onSurface} />} onPress={() => criar("email")} loading={busy === "email"} disabled={!email.includes("@")} testID="envio-email-btn" />} />

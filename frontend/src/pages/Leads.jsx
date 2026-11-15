@@ -1,4 +1,5 @@
 import { LimparFiltros } from "@/components/LimparFiltros";
+import { PhoneField } from "@/components/PhoneField";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Sparkles } from "lucide-react";
@@ -94,8 +95,8 @@ function NovoLead({ open, onClose, produtos, proprio }) {
         <DialogHeader><DialogTitle>Novo lead</DialogTitle></DialogHeader>
         {proprio && <label className="flex items-center gap-2 text-sm font-semibold" data-testid="lead-plantao-label"><Checkbox checked={plantao} onCheckedChange={(v) => setPlantao(!!v)} data-testid="lead-plantao-check" />Lead do plantão</label>}
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField className="sm:col-span-2" label="Nome" value={f.nome} onChange={s("nome")} testid="lead-nome-input" />
-          <TextField label="Telefone / WhatsApp" value={f.telefone} onChange={(v) => s("telefone")(maskPhone(v))} testid="lead-telefone-input" />
+          <TextField className="sm:col-span-2" label="Nome" value={f.nome} onChange={(v) => s("nome")(v.toUpperCase())} testid="lead-nome-input" />
+          <PhoneField label="Telefone / WhatsApp" value={f.telefone} onChange={s("telefone")} testid="lead-telefone-input" />
           <TextField label="E-mail (opcional)" type="email" value={f.email} onChange={s("email")} testid="lead-email-input" />
           <NativeSelect label={plantao ? "Produto (padrão: empreendimento do plantão)" : "Produto de interesse"} value={f.produto_id} onChange={(v) => setF((x) => ({ ...x, produto_id: v, imovel_id: "" }))} options={produtos.map((p) => ({ value: p.id, label: p.id === "imoveis" ? "Imóvel" : p.nome }))} placeholder={plantao ? "Do plantão" : "Selecione…"} testid="lead-produto-select" />
           {proprio ? <div className="text-xs text-muted-foreground sm:pt-6" data-testid="lead-origem-propria">Origem: <b>{plantao ? `Plantão – ${(info?.locais || []).find((l) => l.id === pl.local_id)?.nome || "…"}` : "Captação própria do corretor"}</b></div>

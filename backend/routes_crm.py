@@ -14,7 +14,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from core import (db, iso, now, new_id, get_current_user, require, audit, notify, manager_of, only_digits, store_file,
-                  send_email, email_template, ai_extract_json, logger, JWT_ALG)
+                  send_email, email_template, ai_extract_json, logger, JWT_ALG, wa_num)
 from routes_leads import require_any, hist, produtos, get_lead, lead_scope
 
 router = APIRouter()
@@ -228,7 +228,7 @@ async def timer_tick():
         elif not tm.get("aviso") and rest <= tm["prazo_s"] * cfg["aviso_pct"] / 100:
             await db.leads.update_one({"id": ld["id"]}, {"$set": {"timer.aviso": True}})
             await notify("lead.timer", "Atenda o lead agora", f"{ld['nome']}: faltam {int(rest // 3600):02d}:{int(rest % 3600 // 60):02d} para o prazo de atendimento.",
-                         None, extra_users=[ld["corretor_id"]], link="/leads", admins=False, telefone=f"55{ld['telefone']}")
+                         None, extra_users=[ld["corretor_id"]], link="/leads", admins=False, telefone=wa_num(ld["telefone"]))
 
 
 # ---------- lead a partir do WhatsApp (IA) ----------
@@ -479,7 +479,7 @@ async def pub_aberto(tok: str, request: Request):
             tel = only_digits((await db.people.find_one({"id": o["cliente_id"]}, {"_id": 0, "whatsapp": 1}) or {}).get("whatsapp") or "")
         alvo = [o["corretor_id"]] + ([ln["enviado_por_id"]] if ln["enviado_por_role"] == "SDR" and ln["enviado_por_id"] != o["corretor_id"] else [])
         await notify("orcamento.aberto", "Orçamento aberto", f"{o['cliente_nome']} abriu o orçamento do lote {o['quadra']}/{o['lote']} – {o['loteamento_nome']} agora",
-                     None, extra_users=alvo, link=f"/orcamentos/{o['id']}", admins=False, telefone=(f"55{tel}" if tel and not tel.startswith("55") else tel))
+                     None, extra_users=alvo, link=f"/orcamentos/{o['id']}", admins=False, telefone=wa_num(tel) if tel else None)
     return {"contado": True}
 
 

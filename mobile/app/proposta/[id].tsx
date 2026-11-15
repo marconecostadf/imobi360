@@ -5,6 +5,7 @@ import * as WebBrowser from "expo-web-browser";
 import { CheckCircle2, Circle, Copy, FileDown, MessageCircle, PenLine, Send, Share2 } from "lucide-react-native";
 import { api, errMsg, openFile, shareFile } from "@/src/api";
 import { useAuth } from "@/src/auth";
+import { apresentacao } from "@/src/components/WhatsAcesso";
 import { copy, openWhatsApp, useLoad } from "@/src/hooks";
 import { fmtDateTime } from "@/src/format";
 import { C, F } from "@/src/theme";
@@ -31,7 +32,7 @@ export default function PropostaDetalhe() {
   const espera = ["aguardando_aprovacao", "em_ajuste"].includes(p.status);
   const decide = can("propostas.decidir");
   const link = p.assinaturas[0]?.link;
-  const msg = `Olá, ${p.cliente.nome.split(" ")[0]}! Segue a proposta nº ${p.numero} do ${p.loteamento.nome} (${p.loteamento.organizacao} ${p.lote.quadra}, Lote ${p.lote.lote}). Veja os PDFs e assine na tela: ${link}`;
+  const msg = `Olá, ${p.cliente.nome.split(" ")[0]}! ${apresentacao()}Segue a proposta nº ${p.numero} do ${p.loteamento.nome} (${p.loteamento.organizacao} ${p.lote.quadra}, Lote ${p.lote.lote}). Veja os PDFs e assine na tela: ${link}`;
   const whats = (phone: string, text: string) => { openWhatsApp(phone, text); api.post(`/propostas/${id}/registro-envio`, { canal: "whatsapp" }).catch(() => {}); };
   const cj = p.cliente.conjuge || {};
   const conjSig = p.assinaturas.find((a: any) => a.papel === "conjuge");

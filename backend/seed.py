@@ -2,7 +2,7 @@ import os
 from core import db, hash_password, new_id, iso, DEFAULT_ROLE_PERMS, PERMISSIONS, logger
 from calc import DEFAULT_RULES, COMMON_RULES, RESERVA_RULES
 
-MSG_PADRAO = ("Olá, {cliente}! Aqui é {corretor}, da LUH IMÓVEIS. Conheça o {loteamento}: lotes a partir de {a_partir_de}, "
+MSG_PADRAO = ("Olá, {cliente}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Conheça o {loteamento}: lotes a partir de {a_partir_de}, "
               "com entrada a partir de {entrada_minima} e parcelas a partir de {parcela_minima}. "
               "Veja fotos, mapa e condições: {link} — Fale comigo: {telefone_corretor}")
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { FileDown, Phone, MessageCircle } from "lucide-react";
-import { BASE, maskPhone, fmtDate } from "@/lib/api";
+import { BASE, maskPhone, fmtDate, waNum } from "@/lib/api";
 import { getToken } from "@/lib/session";
 import { PublicHeader, PublicFooter } from "@/components/PublicMarca";
 
@@ -25,7 +25,7 @@ export default function PublicOrc() {
       <p className="font-display text-xl font-bold">{d.corretor.nome}</p>
       {tel && <div className="mt-3 flex gap-2">
         <a href={`tel:+55${tel}`} className="flex items-center gap-1 rounded-full border px-4 py-2 text-sm font-semibold"><Phone className="h-4 w-4" />{maskPhone(tel)}</a>
-        <a href={`https://wa.me/55${tel}`} className="flex items-center gap-1 rounded-full bg-[#1fa855] px-4 py-2 text-sm font-semibold text-white" data-testid="pub-orc-whats"><MessageCircle className="h-4 w-4" />WhatsApp</a>
+        <a href={`https://wa.me/${waNum(tel)}`} className="flex items-center gap-1 rounded-full bg-[#1fa855] px-4 py-2 text-sm font-semibold text-white" data-testid="pub-orc-whats"><MessageCircle className="h-4 w-4" />WhatsApp</a>
       </div>}
     </div>
   );

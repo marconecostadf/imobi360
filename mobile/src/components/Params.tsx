@@ -80,7 +80,8 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
         options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testID="param-dia-venc" />
       {motor === "botanico" && <View style={s.grid2}>
         {I("parc_loteadora_qtd", `Parcelas ${regras.loteadora_sigla} (até ${regras.max_parc_loteadora})`, "param-parc-loteadora")}
-        {I("parc_inter_qtd", `Parc. intermediação (até ${regras.max_parc_intermediacao})`, "param-parc-inter")}
+        <Select style={s.half} label="Qtd. parcelas intermediação" value={String(p.parc_inter_qtd || 1)} onChange={(v) => sv("parc_inter_qtd")(Number(v || 1))} allowEmpty={false}
+          options={Array.from({ length: Math.min(8, Number(regras.max_parc_intermediacao) || 8) }, (_, i) => ({ value: String(i + 1), label: `${i + 1}x` }))} testID="param-parc-inter" />
         <Select style={s.half} label="Pgto. loteadora" value={p.tipo_pagamento_loteadora} onChange={sv("tipo_pagamento_loteadora")} options={TIPOS} testID="param-tipo-loteadora" />
         <Select style={s.half} label="Pgto. intermediação" value={p.tipo_pagamento_inter} onChange={sv("tipo_pagamento_inter")} options={TIPOS} testID="param-tipo-inter" />
       </View>}

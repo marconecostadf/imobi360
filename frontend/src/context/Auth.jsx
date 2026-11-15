@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { setRemetente } from "@/components/WhatsAcesso";
 import { startAuthentication } from "@simplewebauthn/browser";
 import { api } from "@/lib/api";
 import { getToken, getRefresh, saveSession, clearSession, updateTokens } from "@/lib/session";
@@ -21,6 +22,7 @@ export function AuthProvider({ children }) {
     try {
       const { data } = await api.get("/auth/me");
       setUser(data);
+      setRemetente(data);
       const m = await api.get("/meta");
       setMeta(m.data);
     } catch {
@@ -36,6 +38,7 @@ export function AuthProvider({ children }) {
     saveSession(data);
     if (via === "senha") sessionStorage.setItem("cv_offer_bio", "1");
     setUser(data.user);
+    setRemetente(data.user);
     const m = await api.get("/meta");
     setMeta(m.data);
     return data.user;

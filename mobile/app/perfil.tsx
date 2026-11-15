@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PhoneInput } from "@/src/components/PhoneInput";
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
@@ -8,7 +9,7 @@ import { fmtDate, maskCEP, maskCPF, maskPhone } from "@/src/format";
 import { produtoResumo, useProdutos } from "@/src/leads";
 import { pickFile } from "@/src/pick";
 import { C, F } from "@/src/theme";
-import { Btn, Card, H, Input, KV, Screen, s } from "@/src/ui";
+import { Btn, Card, H, Input, KV, Screen, Select, s } from "@/src/ui";
 import { NotifPrefs } from "@/src/components/NotifPrefs";
 import { PasswordForm } from "@/src/components/PasswordForm";
 import { BiometriaCard } from "@/src/components/Biometria";
@@ -19,9 +20,10 @@ export default function Perfil() {
   const router = useRouter();
   const { user, refresh, meta, logout } = useAuth();
   const [phone, setPhone] = useState(maskPhone(user?.phone));
+  const [genero, setGenero] = useState(user?.genero || "");
   const produtos = useProdutos();
   if (!user) return null;
-  const save = async () => { try { await api.put("/me/profile", { phone }); toast.success("Telefone atualizado"); refresh(); } catch (e) { toast.error(errMsg(e)); } };
+  const save = async () => { try { await api.put("/me/profile", { phone, genero }); toast.success("Dados atualizados"); refresh(); } catch (e) { toast.error(errMsg(e)); } };
   const photo = async () => {
     try { const f = await pickFile({ pdf: false }); if (!f) return; await upload("/me/photo", f); toast.success("Foto atualizada"); refresh(); } catch (e) { toast.error(errMsg(e)); }
   };
@@ -36,8 +38,10 @@ export default function Perfil() {
         <KV k="CRECI" v={user.creci || "-"} /><KV k="Perfil" v={meta?.role_label?.[user.role]} testID="user-role-badge" /><KV k="Nascimento" v={fmtDate(user.birth_date)} />
         <KV k="Endereço" testID="perfil-endereco" v={user.endereco ? `${user.endereco.logradouro}, ${user.endereco.numero}${user.endereco.complemento ? " " + user.endereco.complemento : ""} · ${user.endereco.bairro} · ${user.endereco.cidade}/${user.endereco.uf} · CEP ${maskCEP(user.endereco.cep)}` : "-"} />
         <KV k="Produto" v={produtoResumo(user.produto, produtos)} testID="produto-resumo" />
-        <Input label="Telefone / WhatsApp" value={phone} onChange={setPhone} mask={maskPhone} keyboardType="phone-pad" testID="perfil-phone-input" />
-        <Btn label="Salvar telefone" onPress={save} testID="perfil-save-btn" />
+        <PhoneInput label="Telefone / WhatsApp" value={phone} onChange={setPhone} testID="perfil-phone-input" />
+        <Select label={`Cargo nas mensagens aos clientes (${user.cargo || "-"})`} value={genero} onChange={setGenero} placeholder="Não informar"
+          options={[{ value: "F", label: "Feminino (ex.: Corretora)" }, { value: "M", label: "Masculino (ex.: Corretor)" }, { value: "N", label: "Prefiro não informar" }]} testID="perfil-genero" />
+        <Btn label="Salvar" onPress={save} testID="perfil-save-btn" />
       </Card>
       <Card>
         <H>Alterar senha</H>

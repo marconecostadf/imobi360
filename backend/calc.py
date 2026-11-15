@@ -246,7 +246,7 @@ def calc_botanico(lot, regras, p):
     mem.append(f"Divisão da entrada: intermediação imobiliária = {pct(regras.get('intermediacao_pct', 4.5))} × {brl(final)} = {brl(inter)}; {sig} = {brl(entrada)} − {brl(inter)} = {brl(grupocap)}")
     div = {k: r2(final * float(regras.get(k, 0)) / 100) for k in ("div_corretor_pct", "div_imobiliaria_pct", "div_gerente_pct")}
     q_l = min(int(p.get("parc_loteadora_qtd") or 1), int(regras.get("max_parc_loteadora", 6)))
-    q_i = min(int(p.get("parc_inter_qtd") or 1), int(regras.get("max_parc_intermediacao", 8)))
+    q_i = max(1, min(int(p.get("parc_inter_qtd") or 1), int(regras.get("max_parc_intermediacao", 8)), 8))
     partes = [
         {"nome": sig, "valor": grupocap, "extenso": extenso(max(grupocap, 0)),
          "parcelas": parcelas(max(grupocap, 0), q_l, pv, p.get("tipo_pagamento_loteadora") or "Boleto", dia=dia)},

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Phone, MessageCircle, Settings2, Archive } from "lucide-react";
-import { api, errMsg, maskPhone, fmtDateTime, digits } from "@/lib/api";
+import { api, errMsg, maskPhone, fmtDateTime, digits, waNum } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Empty, Field } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -54,7 +54,7 @@ function Detalhe({ ld, cfg, onClose, reload }) {
         <DialogHeader><DialogTitle>{ld.nome} · {cfg.colunas.find((c) => c.id === (full?.crm_etapa || ld.crm_etapa))?.nome}</DialogTitle></DialogHeader>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" asChild><a href={`tel:${tel}`} data-testid="crm-ligar"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
-          <Button size="sm" variant="outline" asChild><a href={`https://wa.me/55${tel}`} target="_blank" rel="noreferrer" data-testid="crm-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
+          <Button size="sm" variant="outline" asChild><a href={`https://wa.me/${waNum(tel)}`} target="_blank" rel="noreferrer" data-testid="crm-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
           <Button size="sm" variant="outline" onClick={() => nav(`/orcamento/novo${ld.cliente_id ? `?cli=${ld.cliente_id}` : ""}`)} data-testid="crm-novo-orcamento">Novo orçamento</Button>
           <Button size="sm" variant="outline" onClick={() => nav(`/solicitacoes?lead=${ld.id}`)} data-testid="crm-solicitar-sdr">Solicitar orçamento ao SDR</Button>
           {!ld.cliente_id && <Button size="sm" variant="outline" onClick={() => nav(`/pessoas/novo?papel=cliente&lead=${ld.id}`)} data-testid="crm-converter">Transformar em cliente</Button>}

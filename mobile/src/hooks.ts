@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Linking, Platform } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { api } from "@/src/api";
-import { digits } from "@/src/format";
+import { digits, waNum } from "@/src/format";
 import { toast } from "@/src/toast";
 
 /** Re-renderiza a cada `ms` (contagem regressiva "vence em …" ao vivo). */
@@ -51,7 +51,7 @@ export function useLoad<T = any>(fn: () => Promise<T>, deps: any[] = []): [T | n
 
 export function openWhatsApp(phone: string | undefined, text: string) {
   const ph = digits(phone);
-  const url = `https://wa.me/${ph ? "55" + ph : ""}?text=${encodeURIComponent(text)}`;
+  const url = `https://wa.me/${ph ? waNum(ph) : ""}?text=${encodeURIComponent(text)}`;
   if (Platform.OS === "web") window.open(url, "_blank");
   else Linking.openURL(url).catch(() => toast.error("Não foi possível abrir o WhatsApp"));
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PhoneField } from "@/components/PhoneField";
 import { toast } from "sonner";
 import { KeyRound, Copy, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -55,7 +56,7 @@ function AcessoPerfil({ u, onDone }) {
           <p className="text-sm font-semibold">Gerar acesso (exige e-mail e WhatsApp)</p>
           <div className="grid gap-2 sm:grid-cols-2">
             <TextField label="E-mail" value={c.email} onChange={(v) => setC({ ...c, email: v })} testid="equipe-acesso-email" />
-            <TextField label="WhatsApp" value={maskPhone(c.phone)} onChange={(v) => setC({ ...c, phone: v })} testid="equipe-acesso-phone" />
+            <PhoneField label="WhatsApp" value={c.phone} onChange={(v) => setC({ ...c, phone: v })} testid="equipe-acesso-phone" />
           </div>
           <Button size="sm" disabled={!c.email || c.phone.replace(/\D/g, "").length < 10} onClick={async () => { try { const { data } = await api.post(`/equipe/${u.id}/gerar-acesso`, c); onDone(data); } catch (e) { toast.error(errMsg(e)); } }} data-testid="equipe-gerar-acesso">Gerar acesso</Button>
         </div>

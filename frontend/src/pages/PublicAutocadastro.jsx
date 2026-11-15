@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { DateInput } from "@/components/Inputs";
+import { PhoneInput } from "@/components/PhoneField";
 import { useParams } from "react-router-dom";
 import { CheckCircle2, Upload } from "lucide-react";
 import { api, errMsg, maskCPF, maskPhone, maskCEP, viaCep, digits } from "@/lib/api";
@@ -13,12 +15,24 @@ const PESSOAIS = [["nome", "Nome completo"], ["doc_numero", "CPF", maskCPF], ["r
 const CONJ = [["nome", "Nome do cônjuge/2º proponente"], ["cpf", "CPF", maskCPF], ["data_nascimento", "Nascimento", null, "date"], ["profissao", "Profissão"]];
 const END = [["cep", "CEP", maskCEP], ["logradouro", "Endereço"], ["numero", "Número"], ["complemento", "Complemento"], ["bairro", "Bairro"], ["cidade", "Cidade"], ["uf", "UF"]];
 
+const SEXOS = ["Feminino", "Masculino", "Prefiro não informar"];
+const up = (k, v, type) => (type === "email" || /email/i.test(k) ? v : String(v ?? "").toUpperCase());
+
+const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens", "Participação final nos aquestos"];
+
 function Campo({ def: [k, l, mask, type], obj, set, prefix }) {
-  return (
-    <label className="block text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">{l}</span>
-      <input type={type || "text"} className="h-11 w-full rounded-lg border bg-white px-3" value={obj?.[k] || ""} onChange={(e) => set(k, mask ? mask(e.target.value) : e.target.value)} data-testid={`auto-${prefix}-${k}`} />
-    </label>
+  const tid = `auto-${prefix}-${k}`;
+  const opts = k === "sexo" ? SEXOS : k === "regime_casamento" ? REGIMES : null;
+  const campo = opts ? (
+    <select className="h-11 w-full rounded-lg border bg-white px-3" value={obj?.[k] || ""} onChange={(e) => set(k, e.target.value)} data-testid={tid}><option value="">Selecione…</option>{opts.map((x) => <option key={x}>{x}</option>)}</select>
+  ) : type === "date" ? (
+    <DateInput value={obj?.[k] || ""} onChange={(v) => set(k, v)} max={new Date().toISOString().slice(0, 10)} testid={tid} />
+  ) : mask === maskPhone ? (
+    <PhoneInput value={obj?.[k] || ""} onChange={(v) => set(k, v)} testid={tid} />
+  ) : (
+    <input type={type || "text"} className="h-11 w-full rounded-lg border bg-white px-3" value={obj?.[k] || ""} onChange={(e) => set(k, mask ? mask(e.target.value) : up(k, e.target.value, type))} data-testid={tid} />
   );
+  return <div className="block text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">{l}</span>{campo}</div>;
 }
 
 export default function PublicAutocadastro() {
@@ -37,7 +51,7 @@ export default function PublicAutocadastro() {
   useEffect(() => {
     api.get(`/public/autocadastro/${token}`).then(({ data }) => {
       const { conjuge, endereco, ...rest } = data.prefill;
-      setInfo(data); setP({ nacionalidade: "Brasileira", ...rest, doc_numero: maskCPF(rest.doc_numero || ""), whatsapp: maskPhone(rest.whatsapp || "") }); setC(conjuge || {}); setE(endereco || {}); setDocs(data.documentos || []);
+      setInfo(data); setP({ nacionalidade: "BRASILEIRA", ...rest, doc_numero: maskCPF(rest.doc_numero || ""), whatsapp: maskPhone(rest.whatsapp || "") }); setC(conjuge || {}); setE(endereco || {}); setDocs(data.documentos || []);
     }).catch((x) => setErro(errMsg(x)));
   }, [token]);
   const sp = (k, v) => setP((x) => ({ ...x, [k]: v }));
@@ -55,7 +69,7 @@ export default function PublicAutocadastro() {
   const enviar = async () => {
     setBusy(true);
     try {
-      await api.post(`/public/autocadastro/${token}`, { dados: { ...p, doc_numero: digits(p.doc_numero), whatsapp: digits(p.whatsapp), conjuge: casado ? { ...c, cpf: digits(c.cpf) } : null, endereco: { ...e, cep: digits(e.cep) } }, aceite_lgpd: lgpd, aceite_mensagens: msgs, site, aberto_em: info.aberto_em });
+      await api.post(`/public/autocadastro/${token}`, { dados: { ...p, doc_numero: digits(p.doc_numero), whatsapp: digits(p.whatsapp), recado1_numero: digits(p.recado1_numero), conjuge: casado ? { ...c, cpf: digits(c.cpf) } : null, endereco: { ...e, cep: digits(e.cep) } }, aceite_lgpd: lgpd, aceite_mensagens: msgs, site, aberto_em: info.aberto_em });
       setOk(true);
     } catch (x) { alert(errMsg(x)); } finally { setBusy(false); }
   };

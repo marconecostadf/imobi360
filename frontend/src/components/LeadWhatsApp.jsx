@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PhoneInput } from "@/components/PhoneField";
 import { toast } from "sonner";
 import { Sparkles, Upload, CalendarPlus } from "lucide-react";
 import { api, errMsg, maskPhone } from "@/lib/api";
@@ -88,7 +89,7 @@ export default function LeadWhatsApp({ open, onClose }) {
               <div className="space-y-2" data-testid="lead-whatsapp-conferencia">
                 <p className="text-xs text-muted-foreground">Confira os dados. Campos em <span className="rounded bg-yellow-100 px-1">amarelo</span> a IA não teve certeza.</p>
                 {[["nome", "Nome"], ["telefone", "Telefone/WhatsApp"], ["email", "E-mail"], ["imovel_ou_lote", "Quadra/lote ou imóvel citado"]].map(([k, l]) => (
-                  <Field key={k} label={l}><Input className={hl(k)} value={c[k] || ""} onChange={(e) => s(k)(k === "telefone" ? maskPhone(e.target.value) : e.target.value)} data-testid={`ia-campo-${k}`} /></Field>
+                  <Field key={k} label={l}>{k === "telefone" ? <PhoneInput className={hl(k)} value={c[k] || ""} onChange={s(k)} testid={`ia-campo-${k}`} /> : <Input className={hl(k)} value={c[k] || ""} onChange={(e) => s(k)(k === "nome" ? e.target.value.toUpperCase() : e.target.value)} data-testid={`ia-campo-${k}`} />}</Field>
                 ))}
                 <Field label="Produto de interesse"><select className={`h-9 w-full rounded-md border px-2 text-sm ${hl("produto_id")}`} value={c.produto_id || ""} onChange={(e) => s("produto_id")(e.target.value)} data-testid="ia-campo-produto">
                   <option value="">Selecione…</option>{produtos.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></Field>

@@ -15,7 +15,7 @@ TZ = ZoneInfo("America/Sao_Paulo")
 
 MSG_PADRAO = {
     "acesso_whatsapp": "Olá, {NOME}! Seu acesso à Central de Vendas da LUH Imóveis foi criado.\nAcesse: {LINK_DO_SISTEMA}\nLogin: {EMAIL}\nSenha provisória: {SENHA_PROVISORIA}\nNo primeiro acesso você deverá trocar a senha. Dica: instale o app na tela inicial do celular para receber as notificações.",
-    "orcamento_whatsapp": "Olá, {NOME_CLIENTE}! Conforme solicitado por {NOME_CORRETOR}, segue o orçamento do lote {QUADRA}/{LOTE} no {LOTEAMENTO}: {LINK_DO_ORCAMENTO}. Qualquer dúvida, fale com {NOME_CORRETOR} pelo {TELEFONE_CORRETOR}.",
+    "orcamento_whatsapp": "Olá, {NOME_CLIENTE}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Segue o orçamento do lote {QUADRA}/{LOTE} no {LOTEAMENTO}: {LINK_DO_ORCAMENTO}. Qualquer dúvida, fale com {NOME_CORRETOR} pelo {TELEFONE_CORRETOR}.",
 }
 EST_PADRAO = {"usa_gerente": True, "usa_supervisor": True, "usa_sdr": True, "usa_diretor": False, "comissoes_nivel": {}, "nivel_off_volta_imobiliaria": True, "senha_provisoria_h": 48}
 
@@ -66,10 +66,13 @@ async def put_estrutura(body: EstruturaIn, user=Depends(require("config.gerencia
     return {"ok": True}
 
 
+ORC_ANTIGO = "Olá, {NOME_CLIENTE}! Conforme solicitado por {NOME_CORRETOR}, segue o orçamento do lote {QUADRA}/{LOTE} no {LOTEAMENTO}: {LINK_DO_ORCAMENTO}. Qualquer dúvida, fale com {NOME_CORRETOR} pelo {TELEFONE_CORRETOR}."
+
+
 @router.get("/config/mensagens")
 async def get_mensagens(user=Depends(get_current_user)):
     d = await db.settings.find_one({"id": "mensagens"}, {"_id": 0}) or {}
-    return {k: d.get(k) or v for k, v in MSG_PADRAO.items()}
+    return {k: v if (not d.get(k) or d.get(k) == ORC_ANTIGO) else d[k] for k, v in MSG_PADRAO.items()}
 
 
 class MsgIn(BaseModel):

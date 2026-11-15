@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Copy, Download } from "lucide-react";
-import { api, errMsg, digits } from "@/lib/api";
+import { api, errMsg, digits, waNum } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Field, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -102,7 +102,7 @@ export default function VersoesApp() {
         <DialogContent className="max-h-[80vh] overflow-y-auto"><DialogHeader><DialogTitle>Enviar por WhatsApp (assistido)</DialogTitle></DialogHeader>
           {(wa || []).filter((u) => u.telefone).map((u, i) => (
             <div key={i} className="flex items-center justify-between border-t py-1 text-sm"><span>{u.nome} · {u.perfil}</span>
-              <a className="inline-flex items-center gap-1 text-primary underline" href={`https://wa.me/55${digits(u.telefone)}?text=${encodeURIComponent(u.texto)}`} target="_blank" rel="noreferrer" data-testid={`versao-wa-${i}`}><Download className="h-3 w-3" />Abrir conversa</a></div>
+              <a className="inline-flex items-center gap-1 text-primary underline" href={`https://wa.me/${waNum(digits(u.telefone))}?text=${encodeURIComponent(u.texto)}`} target="_blank" rel="noreferrer" data-testid={`versao-wa-${i}`}><Download className="h-3 w-3" />Abrir conversa</a></div>
           ))}
         </DialogContent>
       </Dialog>

@@ -42,6 +42,8 @@ def setup():
             mdb.files.delete_many({"id": {"$in": ids}})
         mdb.files.delete_many({"folder": {"$in": [f"pessoas/{x}" for x in T["people"]]}})
         mdb.people.delete_many({"id": {"$in": T["people"]}})
+        for col in ("notifications", "push_fila", "activities"):
+            mdb[col].delete_many({"link": {"$in": [f"/clientes/{x}" for x in T["people"]]}})
     if T["auto"]:
         for a in mdb.autocadastros.find({"id": {"$in": T["auto"]}}):
             mdb.files.delete_many({"id": {"$in": [d["id"] for d in a.get("documentos") or []]}})
@@ -49,6 +51,9 @@ def setup():
         # autocadastros auto-created against our leads/people
         T["auto"] += [a["id"] for a in mdb.autocadastros.find({"$or": [{"lead_id": {"$in": T["leads"]}}, {"pessoa_id": {"$in": T["people"]}}]}, {"id": 1})]
         mdb.autocadastros.delete_many({"id": {"$in": T["auto"]}})
+        _lk = {"link": {"$in": [f"/autocadastro/{x}" for x in T["auto"]]}}
+        for col in ("notifications", "push_fila", "activities"):
+            mdb[col].delete_many(_lk)
     if T["users"]:
         mdb.users.delete_many({"id": {"$in": T["users"]}})
         mdb.sessions.delete_many({"user_id": {"$in": T["users"]}})
@@ -186,13 +191,13 @@ class TestItem2:
         T["auto"].append(j["id"])
         assert "/api/public/link?to=" in j["link"] and "%2Fcadastro%2F" in j["link"]
         assert j["whatsapp_url"].startswith("https://wa.me/55") and j["link"].split("?")[0] in j["mensagem"]
-        assert ld["nome"].split(" ")[0] in j["mensagem"]
+        assert ld["nome"].split(" ")[0].capitalize() in j["mensagem"]
         tok = mdb.autocadastros.find_one({"id": j["id"]})["token"]
         S["tok"], S["aid"] = tok, j["id"]
         og = requests.get(j["link"])
         assert og.status_code == 200 and f"/cadastro/{tok}" in og.text
         pub = requests.get(f"{API}/public/autocadastro/{tok}").json()
-        assert pub["prefill"]["nome"] == ld["nome"] and pub["aberto_em"]
+        assert pub["prefill"]["nome"] == ld["nome"].upper() and pub["aberto_em"]
 
     def test_gerar_invalido(self):
         assert requests.post(f"{API}/autocadastros", json={"nome": "X", "telefone": "123"}, headers=S["h"]).status_code == 400

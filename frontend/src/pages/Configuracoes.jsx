@@ -187,7 +187,7 @@ function Mensagens() {
     <Card className="max-w-3xl space-y-4" data-testid="mensagens-config">
       <div><p className="mb-1 text-sm font-semibold">Envio de acesso por WhatsApp</p><p className="mb-1 text-xs text-muted-foreground">Variáveis: {"{NOME} {LINK_DO_SISTEMA} {EMAIL} {SENHA_PROVISORIA}"}</p>
         <textarea className="min-h-36 w-full rounded-md border p-3 text-sm" value={m.acesso_whatsapp} onChange={(e) => setM({ ...m, acesso_whatsapp: e.target.value })} data-testid="msg-acesso-textarea" /></div>
-      <div><p className="mb-1 text-sm font-semibold">Envio de orçamento por WhatsApp</p><p className="mb-1 text-xs text-muted-foreground">Variáveis: {"{NOME_CLIENTE} {NOME_CORRETOR} {QUADRA} {LOTE} {LOTEAMENTO} {LINK_DO_ORCAMENTO} {TELEFONE_CORRETOR}"}</p>
+      <div><p className="mb-1 text-sm font-semibold">Envio de orçamento por WhatsApp</p><p className="mb-1 text-xs text-muted-foreground">Variáveis: {"{NOME_CLIENTE} {NOME_CORRETOR} {QUADRA} {LOTE} {LOTEAMENTO} {LINK_DO_ORCAMENTO} {TELEFONE_CORRETOR} {PRIMEIRO_NOME_USUARIO} {CARGO_USUARIO}"}</p>
         <textarea className="min-h-28 w-full rounded-md border p-3 text-sm" value={m.orcamento_whatsapp} onChange={(e) => setM({ ...m, orcamento_whatsapp: e.target.value })} data-testid="msg-orcamento-textarea" /></div>
       <Button onClick={async () => { try { await api.put("/config/mensagens", m); toast.success("Mensagens salvas"); } catch (e) { toast.error(errMsg(e)); } }} data-testid="msg-save-btn">Salvar mensagens</Button>
     </Card>

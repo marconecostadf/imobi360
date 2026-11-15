@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Plus, Upload, Star, FileText, Trash2, CheckCircle2, Circle, AlertTriangle, MessageCircle, Copy, X, Camera } from "lucide-react";
-import { api, errMsg, brl, fileUrl, maskCEP, viaCep, digits, fmtDate } from "@/lib/api";
+import { api, errMsg, brl, fileUrl, maskCEP, viaCep, digits, fmtDate, waNum } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Empty, TextField, NativeSelect, Field } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -177,7 +177,7 @@ function Envio({ i }) {
   useEffect(() => { api.get("/people", { params: { tipo: "cliente" } }).then((r) => setPessoas(r.data)); }, []);
   const cli = pessoas.find((p) => p.id === cid);
   const link = `${window.location.origin}/p/i/${i.id}?c=${user.id}`;
-  const msg = `Olá, ${cli?.nome?.split(" ")[0] || "tudo bem"}! Aqui é ${user.name}, da LUH IMÓVEIS. Separei este imóvel que pode te interessar (${i.tipo?.toLowerCase()}): ${i.titulo}, por ${brl(i.valor_negocio || i.comissao_calc?.valor_negocio)}. Veja fotos e detalhes: ${link}`;
+  const msg = `Olá, ${cli?.nome?.split(" ")[0] || "tudo bem"}! Sou ${user.primeiro_nome}, ${user.cargo} da LUH Imóveis. Separei este imóvel que pode te interessar (${i.tipo?.toLowerCase()}): ${i.titulo}, por ${brl(i.valor_negocio || i.comissao_calc?.valor_negocio)}. Veja fotos e detalhes: ${link}`;
   const reg = (canal) => cid && api.post(`/people/${cid}/historico`, { tipo: "card", descricao: `Imóvel ${i.titulo} enviado via ${canal}` });
   return (
     <Card className="max-w-2xl space-y-3">
@@ -185,7 +185,7 @@ function Envio({ i }) {
       <NativeSelect label="Cliente" value={cid} onChange={setCid} options={pessoas.map((p) => ({ value: p.id, label: p.rotulo || p.nome }))} placeholder="(sem cliente)" testid="imovel-card-cliente" />
       <Textarea rows={5} readOnly value={msg} data-testid="imovel-card-msg" />
       <div className="flex gap-2">
-        <Button className="bg-[#1fa855] hover:bg-[#168a45]" onClick={() => { window.open(`https://wa.me/${cli?.whatsapp ? "55" + digits(cli.whatsapp) : ""}?text=${encodeURIComponent(msg)}`, "_blank"); reg("WhatsApp"); }} data-testid="imovel-card-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>
+        <Button className="bg-[#1fa855] hover:bg-[#168a45]" onClick={() => { window.open(`https://wa.me/${cli?.whatsapp ? waNum(cli.whatsapp) : ""}?text=${encodeURIComponent(msg)}`, "_blank"); reg("WhatsApp"); }} data-testid="imovel-card-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>
         <Button variant="outline" onClick={() => { navigator.clipboard.writeText(msg); toast.success("Copiado"); reg("cópia"); }}><Copy className="mr-1 h-4 w-4" />Copiar</Button>
       </div>
     </Card>

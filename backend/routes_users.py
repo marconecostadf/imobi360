@@ -45,6 +45,7 @@ class UserIn(BaseModel):
     superior_id: Optional[str] = None
     active: bool = True
     photo_id: Optional[str] = None
+    genero: Optional[str] = None
 
 
 def _check_pw(pw):
@@ -155,7 +156,10 @@ async def _validate_user(body: UserIn, uid=None):
         raise HTTPException(400, "E-mail já cadastrado")
     if body.superior_id == uid and uid:
         raise HTTPException(400, "O usuário não pode ser superior de si mesmo")
+    if body.genero not in (None, "", "M", "F", "N"):
+        raise HTTPException(400, "Gênero inválido")
     d = body.model_dump()
+    d["genero"] = body.genero or None
     d.update(cpf=cpf, email=body.email.strip().lower(), creci=(body.creci or "").strip().upper(), phone=only_digits(body.phone))
     return d
 
@@ -371,11 +375,17 @@ async def transfer(uid: str, body: TransferIn, user=Depends(require("usuarios.tr
 
 class ProfileIn(BaseModel):
     phone: str
+    genero: Optional[str] = None
 
 
 @router.put("/me/profile")
 async def my_profile(body: ProfileIn, user=Depends(get_current_user)):
-    await db.users.update_one({"id": user["id"]}, {"$set": {"phone": only_digits(body.phone)}})
+    s = {"phone": only_digits(body.phone)}
+    if body.genero is not None:
+        if body.genero not in ("", "M", "F", "N"):
+            raise HTTPException(400, "Gênero inválido")
+        s["genero"] = body.genero or None
+    await db.users.update_one({"id": user["id"]}, {"$set": s})
     return {"ok": True}
 
 

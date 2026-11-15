@@ -1,11 +1,15 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { MessageCircle } from "lucide-react";
-import { api, errMsg, digits } from "@/lib/api";
+import { api, errMsg, digits, waNum } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 
-export const fillMsg = (tpl, vars) => Object.entries(vars).reduce((s, [k, v]) => s.split(`{${k}}`).join(v ?? ""), tpl);
-export const waUrl = (phone, text) => `https://wa.me/${phone ? `55${digits(phone).replace(/^55(?=\d{10,11}$)/, "")}` : ""}?text=${encodeURIComponent(text)}`;
+export const REMETENTE = { PRIMEIRO_NOME_USUARIO: "", CARGO_USUARIO: "" };
+export const setRemetente = (u) => { REMETENTE.PRIMEIRO_NOME_USUARIO = u?.primeiro_nome || ""; REMETENTE.CARGO_USUARIO = u?.cargo || ""; };
+// "Sou Dionelia, Corretora da LUH Imóveis." — identificação de quem envia mensagens a clientes
+export const apresentacao = () => (REMETENTE.PRIMEIRO_NOME_USUARIO ? `Sou ${REMETENTE.PRIMEIRO_NOME_USUARIO}, ${REMETENTE.CARGO_USUARIO} da LUH Imóveis. ` : "");
+export const fillMsg = (tpl, vars) => Object.entries({ ...REMETENTE, ...vars }).reduce((s, [k, v]) => s.split(`{${k}}`).join(v ?? ""), tpl);
+export const waUrl = (phone, text) => `https://wa.me/${phone ? waNum(phone) : ""}?text=${encodeURIComponent(text)}`;
 export const getMensagens = () => api.get("/config/mensagens").then((r) => r.data);
 
 export function EnviarAcessoWhats({ cred, className = "" }) {

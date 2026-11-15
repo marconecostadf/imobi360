@@ -308,7 +308,7 @@ async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", 
             raise HTTPException(409, "Este lead já está cadastrado com outro corretor. O gerente foi avisado para verificar a situação.")
     obs = [{"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": ("[IA · WhatsApp] " if body.origem_ia else "") + body.observacao.strip()}] if body.observacao.strip() else []
     origem = (f"Plantão – {plantao['local_nome']}" if plantao else ORIGEM_PROPRIA) if proprio else body.origem
-    d = {"id": new_id(), "nome": body.nome.strip(), "email": body.email.strip().lower(), "telefone": tel,
+    d = {"id": new_id(), "nome": body.nome.strip().upper(), "email": body.email.strip().lower(), "telefone": tel,
          "produto": await _produto(body), "origem": origem, "status": "atribuido" if proprio else "novo",
          "corretor_id": user["id"] if proprio else None, "corretor_nome": user["name"] if proprio else None, "proprio": proprio, "plantao": plantao,
          "tipo_imovel": body.tipo_imovel, "crm_etapa": "novo", "encerrado": None,
@@ -378,7 +378,7 @@ async def painel_plantao(de: Optional[str] = None, ate: Optional[str] = None, us
 @router.put("/leads/{lid}")
 async def update_lead(lid: str, body: LeadIn, user=Depends(require("leads.gerenciar"))):
     await get_lead(lid, user)
-    await db.leads.update_one({"id": lid}, {"$set": {"nome": body.nome.strip(), "email": body.email.strip().lower(), "telefone": only_digits(body.telefone),
+    await db.leads.update_one({"id": lid}, {"$set": {"nome": body.nome.strip().upper(), "email": body.email.strip().lower(), "telefone": only_digits(body.telefone),
                                                      "produto": await _produto(body), "origem": body.origem, "tipo_imovel": body.tipo_imovel},
                                             "$push": {"historico": hist(user, "Dados do lead atualizados")}})
     return {"ok": True}

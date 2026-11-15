@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PhoneInput } from "@/src/components/PhoneInput";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Check } from "lucide-react-native";
 import { errMsg } from "@/src/api";
@@ -45,7 +46,7 @@ export function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro"
       <View style={s.grid2}>
         <Input style={s.half} label="CPF" value={f.cpf} onChange={(v) => sv("cpf")(maskCPF(v))} keyboardType="number-pad" testID="cad-cpf" />
         <DateInput style={s.half} label="Data de nascimento" value={f.birth_date} onChange={sv("birth_date")} max={todayISO()} testID="cad-birth" />
-        <Input style={s.half} label="WhatsApp" value={f.phone} onChange={(v) => sv("phone")(maskPhone(v))} keyboardType="phone-pad" testID="cad-phone" />
+        <PhoneInput style={s.half} label="WhatsApp" value={f.phone} onChange={sv("phone")} testID="cad-phone" />
         {!sdr && <Input style={s.half} label="CRECI" value={f.creci} onChange={sv("creci")} testID="cad-creci" />}
       </View>
       <Label>Endereço (CEP preenche automaticamente)</Label>

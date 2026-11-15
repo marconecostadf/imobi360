@@ -4,6 +4,7 @@ import * as WebBrowser from "expo-web-browser";
 import { Barcode, Copy, FileDown, Mail, MessageCircle, Phone, QrCode } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { copy, openWhatsApp } from "@/src/hooks";
+import { apresentacao } from "@/src/components/WhatsAcesso";
 import { brl, digits, fmtDateTime } from "@/src/format";
 import { C } from "@/src/theme";
 import { toast } from "@/src/toast";
@@ -35,7 +36,7 @@ export function ParcelaImob({ p, cliente, reload }: { p: any; cliente: any; relo
   const linha = async () => { try { const d = await api.get(`/parcelas/${p.id}/linha-digitavel`); copy(d.linha, "Linha digitável copiada"); } catch (e) { toast.error(errMsg(e)); } };
   const whats = async () => {
     const px = pix || (await getPix());
-    const txt = `Olá, ${cliente.nome.split(" ")[0]}! Segue o boleto da parcela ${p.n}/${p.qtd} (${brl(p.valor)}, vencimento ${dBR(p.vencimento)}): ${p.invoice_url || p.bank_slip_url}${px?.copia_cola ? `\n\nPix copia e cola:\n${px.copia_cola}` : ""}`;
+    const txt = `Olá, ${cliente.nome.split(" ")[0]}! ${apresentacao()}Segue o boleto da parcela ${p.n}/${p.qtd} (${brl(p.valor)}, vencimento ${dBR(p.vencimento)}): ${p.invoice_url || p.bank_slip_url}${px?.copia_cola ? `\n\nPix copia e cola:\n${px.copia_cola}` : ""}`;
     openWhatsApp(cliente.whatsapp || cliente.telefone, txt); reg("whatsapp");
   };
   const sit = p.status === "pago" ? `Paga em ${dBR(p.pago_em)}` : AGUARDANDO.includes(p.status) ? "Aguardando geração de boleto" : ST_PARC[p.status];

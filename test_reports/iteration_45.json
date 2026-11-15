@@ -1,0 +1,37 @@
+{
+  "summary": "Iter45 – sender first name + cargo in client messages and CRITICAL 'cliente finalizou o cadastro' notice. Backend: 12/12 pytest pass (tests/test_iter45_autocadastro_cargo.py). Checked: login and /auth/me return primeiro_nome and cargo; PUT /me/profile genero F/M/''/invalid(400) changes cargo to Corretora/Corretor/Corretor(a) and keeps genero when only the phone is sent; PUT /users/{id} genero (invalid gives 400, '' becomes null); GERENTE -> 'Gerente', GERENTE_ADM -> 'Gerente Administrativo(a)'; config/autocadastro lembrete_horas (0 and 241 give 400, 12 saved, restored). Autocadastro message for CORRETORA 'TEST_DIONELIA SILVA' F starts 'Olá, TEST_CARLOS! Sou Test_dionelia, Corretora da LUH Imóveis'. GERENTE and GERENTE_ADM messages are correct. Public submit (GET, then 6s wait, then POST): notification autocadastro.recebido with title '{nome} finalizou o cadastro – confira e valide', critico true, link /autocadastro/{id}, push_status sem_aparelho (not desativado even with push_off ['leads']). It appears in the bell feed and as aviso autocadastro_{id} in avisos-importantes. It is recorded in autocadastro.historico and lead.historico. Devolver removes the aviso and its WhatsApp message uses first name + cargo. Client resubmit gives a 'reenviou o cadastro' notification and aviso. Reminder job lembrete_auto_job was run once in-process (recebido_em set to 25h ago): exactly 1 autocadastro.lembrete to the sender, 1 autocadastro.nao_validado to the GERENTE, lembrete_em set, history entry added. Validar removes the aviso. Orçamento default template, mensagens/preview and loteamento card replace the new variables. Web UI (Playwright): Avisos importantes card shows aviso-autocadastro_{id}; clicking it, or the bell item, opens /autocadastro/{id} with the Conferir dialog (Validar/Devolver); the direct route works; validating via UI makes the aviso disappear. pessoa-link-cadastro-btn is visible and disabled with the dica until name + WhatsApp are filled, then enabled. perfil-genero-select shows 'Cargo nas mensagens (Corretora)'. user-genero-select is in the Usuarios edit dialog. cfg-autocadastro-lembrete=24 and the variable hints include the new vars. GERENTE_ADM: lead-link-cadastro-btn is visible and enabled on an unassigned lead, and clicking it opened WhatsApp with 'Sou Test_gadm, Gerente Administrativo(a) da LUH Imóveis'. The button also shows on /clientes/novo. Main gap: the empreendimento card (loteamento mensagem_card) still identifies the sender by full name.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/loteamentos/{lid}/card", "issue": "All existing loteamentos have mensagem_card 'Olá, {cliente}! Aqui é {corretor}, da LUH IMÓVEIS...' ({corretor} = FULL name). The card therefore goes out as 'Aqui é TEST_DIONELIA SILVA, da LUH IMÓVEIS' instead of first name + cargo, breaking requirement 1 ('card do empreendimento'). Needs a migration of stored templates (like AUTO_ANTIGO/ORC_ANTIGO), or {corretor} mapped to first name + cargo."},
+      {"endpoint": "core.NOTIF_CRITICOS", "issue": "autocadastro.nao_validado (the GERENTE's 24h notice) is not critical, so a gerente with push_off 'leads' will not get the push. Decide whether it should be critical."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Loteamento detail → Card tab", "issues": ["The template field hint lists only {cliente} {corretor} {telefone_corretor} ... and does not include {PRIMEIRO_NOME_USUARIO} {CARGO_USUARIO} (requirement: new variables in ALL template editors)."]},
+      {"screen": "Meu perfil", "issues": ["The label 'CARGO NAS MENSAGENS (CORRETORA)' wraps onto 2 lines, so the select is misaligned with the 'Telefone / WhatsApp' label next to it (cosmetic)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter45_autocadastro_cargo.py", "/app/backend/tests/ui_setup_iter45.py", "/app/test_reports/pytest/iter45.xml"],
+  "action_items": [
+    "Migrate existing loteamentos.mensagem_card ('Aqui é {corretor}, da LUH IMÓVEIS') to the first name + cargo pattern ({PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO}), and/or change the default card template; add the new variables to the LoteamentoDetail template hint (web and mobile).",
+    "Optional: consider adding autocadastro.nao_validado to NOTIF_CRITICOS.",
+    "Optional (mobile): app/lead/[id].tsx and crm/Detalhe.tsx hide AutoLinkBtn when ld.cliente_id exists, while web shows it always. Align if intended."
+  ],
+  "critical_code_review_comments": [
+    "routes_rodada2.lembrete_auto_job is an infinite loop with the sleep first, so it can't be unit-tested without monkeypatching asyncio.sleep. Extracting the body into a function would help.",
+    "avisos-importantes decides 'reenviou' vs 'finalizou' from historico[-2:]. This works now, but any later history push (e.g. the lembrete job's 'Lembrete enviado') shifts it back to 'finalizou' for a resubmitted cadastro. Use a flag (e.g. reenvio: true) instead.",
+    "_msg: {PRIMEIRO_NOME} (client) is not capitalized, while the sender's first name is (Test_dionelia vs 'TEST_CARLOS'). Minor inconsistency.",
+    "Mobile (review only): AutoLinkBtn disabled logic matches web; mapLink maps /autocadastro/{id}; app/autocadastro/[id].tsx exists; perfil.tsx sends genero."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter45_autocadastro_cargo.py", "/app/backend/tests/ui_setup_iter45.py"],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "100% of requested flows (1 requirement gap: loteamento card templates)"},
+  "seed_data_creation": "Fictitious TEST_ users (CORRETOR F with TEST GERENTE superior, GERENTE, GERENTE_ADM) were inserted directly in Mongo, together with leads, autocadastros and validated people. Everything was deleted by id afterwards (users, sessions, notifications, push_fila, activities, leads, people, autocadastros), and settings.autocadastro was restored to absent (None, as before). Real users, LUCIANA and MARCONE COSTA were not touched. 14 old 'TEST_E2 Botanico' tabela.publicada activities from an earlier iteration are still in db.activities (not created by this run).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: REACT_APP_BACKEND_URL=<url> pytest tests/test_iter45_autocadastro_cargo.py -n 0 (it needs -n 0 because the module fixture is shared; pytest.ini adds xdist). The lembrete job test monkeypatches routes_rodada2.asyncio.sleep and swaps core.db and routes_rodada2.db for a new motor client. For UI: python tests/ui_setup_iter45.py setup|cleanup creates test_ui45cor/ger/gadm@x.com (Teste@123), plus a received autocadastro and a lead.",
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123; temporary TEST users use Teste@123 (deleted)"
+}

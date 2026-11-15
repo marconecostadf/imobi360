@@ -5,7 +5,7 @@ export const AG: [string, string][] = [["aniversario", "Aniversário (automátic
 export const SEM = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 export const PERFIS = ["CORRETOR", "SDR", "SUPERVISOR", "GERENTE"];
 export const TIPOS_CLI: [string, string][] = [["promocional", "Promocional"], ["aniversario", "Aniversário"], ["natal", "Natal"], ["ano_novo", "Ano Novo"]];
-export const VARS: Record<string, string> = { equipe: "{NOME} {PRIMEIRO_NOME} {DATA} {EQUIPE}", clientes: "{NOME_CLIENTE} {PRIMEIRO_NOME} {NOME_CORRETOR} {TELEFONE_CORRETOR} {LOTEAMENTO}" };
+export const VARS: Record<string, string> = { equipe: "{NOME} {PRIMEIRO_NOME} {DATA} {EQUIPE}", clientes: "{NOME_CLIENTE} {PRIMEIRO_NOME} {NOME_CORRETOR} {TELEFONE_CORRETOR} {LOTEAMENTO} {PRIMEIRO_NOME_USUARIO} {CARGO_USUARIO}" };
 export const NOVA = (publico: string) => ({ publico, titulo: "", texto: "", fotos: [] as string[], link: "", tipo_cliente: "promocional", destinatarios: { modo: "todos" } as any,
   agendamento: { tipo: "unica" } as any, horario: "09:00", vigencia_ini: "", vigencia_fim: "", status: "ativa", canais: { app: true, email: true, whatsapp: true } });
 

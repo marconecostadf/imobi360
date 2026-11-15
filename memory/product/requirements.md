@@ -1906,3 +1906,48 @@ Decisão do usuário: o novo build (com push e o arquivo do Firebase) será a ve
 
 ## Ajuste: alinhar a versão para 1.0.5
 O formulário de build do Emergent exige "Nome da versão" 1.0.5 (deve aumentar a cada lançamento). Alinhar tudo a 1.0.5: expo.version em /app/mobile/app.json = 1.0.5; APP_VERSION em frontend/src/version.js = 1.0.5; o rascunho real em "Versões do App" passa de 1.0.4 para 1.0.5 (continua RASCUNHO, obrigatória, mínima 1.0.5). Não alterar eas.json; não criar google-services.json. Confirmar que 1.0.5 não é bloqueado e 1.0.4/1.0.0 são, sem publicar a versão real.
+
+---
+# NOVA RODADA — Mensagem de autocadastro (primeiro nome + cargo) e aviso de cadastro finalizado
+Regra permanente do usuário: "quando implementar já faça nas duas plataformas" (web + app mobile Expo em /app/mobile).
+
+Pedido do usuário (verbatim):
+
+Faça os seguintes ajustes no sistema Central de Vendas:
+1. MENSAGEM DE ENVIO DO LINK DE AUTOCADASTRO PARA O CLIENTE – PRIMEIRO NOME E CARGO
+- Na mensagem de WhatsApp do link de autocadastro enviada ao cliente, identificar quem envia usando SOMENTE O PRIMEIRO NOME do usuário, seguido do CARGO conforme o perfil dele.
+- Novas variáveis:
+  - {PRIMEIRO_NOME_USUARIO}: só o primeiro nome de quem está enviando (ex.: "Dionelia", e não o nome completo).
+  - {CARGO_USUARIO}: cargo conforme o perfil de quem envia: Corretor(a), Gerente, Supervisor(a), Diretor(a), SDR, Financeiro, Administrador.
+- Nova mensagem padrão (continua editável pelo ADMINISTRADOR em Configurações):
+  "Olá, {PRIMEIRO_NOME}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Para agilizar o seu atendimento, preencha o seu cadastro neste link: {LINK}. É rápido e seguro."
+  Exemplo: "Olá, Carlos! Sou Dionelia, Corretora da LUH Imóveis. Para agilizar o seu atendimento, preencha o seu cadastro neste link: ..."
+- O cargo deve respeitar o gênero quando houver essa informação no cadastro (Corretor/Corretora, Supervisor/Supervisora, Diretor/Diretora); sem a informação, usar a forma cadastrada como padrão.
+- Aplicar o mesmo padrão (primeiro nome + cargo) nas demais mensagens enviadas aos CLIENTES que identificam o remetente: envio de orçamento, card do empreendimento/imóvel, boleto/Pix, mensagens de aniversário e promoções enviadas pelo corretor.
+- Disponibilizar as variáveis {PRIMEIRO_NOME_USUARIO} e {CARGO_USUARIO} na edição de todos os modelos de mensagem.
+2. AVISO AO CORRETOR QUANDO O CLIENTE FINALIZAR O CADASTRO PELO LINK
+- Verificar e corrigir: quando o cliente ENVIAR o formulário do link de autocadastro, o sistema deve avisar na hora o usuário que enviou o link (corretor ou outro perfil), por:
+  - NOTIFICAÇÃO NA DASHBOARD (sino e card "Avisos importantes"): "{NOME DO CLIENTE} finalizou o cadastro – confira e valide";
+  - PUSH no celular/computador, com o mesmo texto e o ícone da LUH.
+- Ao tocar no push ou clicar na notificação, abrir DIRETO a tela de conferência do cadastro enviado (dados e documentos), com os botões "Validar e cadastrar" e "Devolver ao cliente".
+- O aviso fica em "Avisos importantes" até o corretor validar ou devolver o cadastro.
+- Se o corretor não validar em 24 horas (parametrizável), enviar um lembrete ao corretor e avisar também o gerente dele.
+- Quando o cliente reenviar o cadastro depois de uma devolução, avisar de novo da mesma forma ("{NOME DO CLIENTE} reenviou o cadastro").
+- Registrar o aviso no histórico do cliente/lead (data e hora do envio pelo cliente e do aviso ao corretor).
+- Esta notificação é CRÍTICA: não pode ser desligada nas preferências de notificação.
+Testes:
+- A corretora Dionelia envia o link de autocadastro → a mensagem sai "Olá, {cliente}! Sou Dionelia, Corretora da LUH Imóveis..."; um gerente envia → "Sou {primeiro nome}, Gerente da LUH Imóveis...".
+- Corretor envia o link de autocadastro → o cliente preenche e envia → o corretor recebe na hora o push e a notificação no sino ("{cliente} finalizou o cadastro"); tocar no push abre a tela de conferência; após validar, o aviso some de "Avisos importantes".
+- Corretor não valida em 24 horas → recebe o lembrete e o gerente dele é avisado.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (todos os perfis que enviam mensagens e links a clientes recebem o aviso de cadastro finalizado; GERENTE recebe o aviso de cadastro não validado em 24 horas; ADMINISTRADOR edita os modelos com as novas variáveis e o prazo do lembrete) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (links de cadastro, cadastros enviados, mensagens e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+Contexto adicional do usuário (mesma conversa): "quando o botão de envio de link de cadastro de cliente fica habilitado para envio? porque ele não esta habilitado para o gerente administrativo" — o usuário relatou que o botão de enviar link de autocadastro não está habilitado para o perfil GERENTE ADMINISTRATIVO. Detalhes de tela/plataforma ainda não informados; verificar em web e app.
+Observação: o perfil "Financeiro" foi substituído anteriormente por GERENTE ADMINISTRATIVO (poderes totais); cargo a exibir para esse perfil deve ser decidido pelo builder considerando essa substituição.
+
+---
+# PRÓXIMA RODADA (enviar após a rodada atual de autocadastro/nome+cargo terminar)
+Regra permanente: fazer na web e no app mobile.
+Pedido do usuário (verbatim):
+"data de nascimento do autocadastro tem que ser formato dd/mm/aaaa; fazer campo de escolha para o sexo feminino, masculino, prefiro não informar; o numero do telefone fazer formatação, em todos os campos de telefone colocar pais; usar letras maiusculas no nome do cliente e demais campos; no novo orçamento antes do parcelamento da intermediação colocar campo de escolha de quantidade de parcelas até no maximo em 8x para botanico;"

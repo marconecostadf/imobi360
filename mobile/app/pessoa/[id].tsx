@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PhoneInput } from "@/src/components/PhoneInput";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { CheckCircle2, Circle, FileText, Trash2, Upload } from "lucide-react-native";
@@ -18,7 +19,9 @@ import { DocsLote } from "@/src/components/DocsLote";
 const EC = ["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Separado(a)", "Viúvo(a)"];
 const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens", "Participação final nos aquestos"];
 const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
-const SEXO = ["Masculino", "Feminino", "Outro"];
+const SEXO = ["Feminino", "Masculino", "Prefiro não informar"];
+const SEM_MAIUSC = /email|pix|site|link|senha/i;
+const up = (k: string, v: any, type?: string) => (type === "email" || SEM_MAIUSC.test(k) ? v : String(v ?? "").toUpperCase());
 const ORIGENS_P = ["Indicação", "Instagram", "Facebook", "Google", "Placa/Plantão", "Site", "WhatsApp", "Outros"];
 // eslint-disable-next-line import/first
 import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
@@ -41,7 +44,8 @@ function Fields({ defs, obj, set, prefix }: { defs: Def[]; obj: any; set: (k: st
     const tid = `${prefix}-${k}`;
     if (opts) return <Select key={k} label={l} value={obj[k]} onChange={(v) => set(k, v)} options={opts} testID={tid} />;
     if (type === "date") return <DateInput key={k} label={l} value={obj[k]} onChange={(v) => set(k, v)} max={todayISO()} testID={tid} />;
-    return <Input key={k} label={l} value={mask ? mask(obj[k] || "") : obj[k]} onChange={(v) => set(k, mask ? mask(v) : v)} keyboardType={KB[type || ""]} autoCapitalize={type === "email" ? "none" : undefined} testID={tid} />;
+    if (type === "phone") return <PhoneInput key={k} label={l} value={obj[k] || ""} onChange={(v) => set(k, v)} testID={tid} />;
+    return <Input key={k} label={l} value={mask ? mask(obj[k] || "") : obj[k]} onChange={(v) => set(k, mask ? mask(v) : type ? v : up(k, v, type))} keyboardType={KB[type || ""]} autoCapitalize={type === "email" ? "none" : "characters"} testID={tid} />;
   })}</>;
 }
 
@@ -90,7 +94,7 @@ export default function PessoaForm() {
   const isNew = id === "novo";
   const router = useRouter();
   const { can } = useAuth();
-  const [p, setP] = useState<any>(isNew ? { tipos: [tipo], nacionalidade: "Brasileira", funil: "Novo", produtos_interesse: [] } : null);
+  const [p, setP] = useState<any>(isNew ? { tipos: [tipo], nacionalidade: "BRASILEIRA", funil: "Novo", produtos_interesse: [] } : null);
   const [aba, setAba] = useState(tipo === "proprietario" ? "proprietario" : "cliente");
   const [lots, setLots] = useState<any[]>([]);
   const [vinc, setVinc] = useState<any>(null);

@@ -62,7 +62,7 @@ export function CardEnvio({ l, edit, onSaveMsg }: { l: any; edit: boolean; onSav
         {edit && (
           <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 12 }}>
             <Input label="Modelo da mensagem" multiline value={tpl} onChange={setTpl} testID="card-template-input" />
-            <P muted>Variáveis: {"{cliente} {corretor} {telefone_corretor} {loteamento} {a_partir_de} {entrada_minima} {parcela_minima} {link}"}</P>
+            <P muted>Variáveis: {"{cliente} {corretor} {PRIMEIRO_NOME_USUARIO} {CARGO_USUARIO} {telefone_corretor} {loteamento} {a_partir_de} {entrada_minima} {parcela_minima} {link}"}</P>
             <Btn small label="Salvar modelo" onPress={() => onSaveMsg(tpl)} testID="card-template-save" />
           </View>
         )}

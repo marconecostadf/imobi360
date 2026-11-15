@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { waNum } from "@/src/format";
 import { Linking, Text, View } from "react-native";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
@@ -104,4 +105,4 @@ export function Encerrados({ d, cfg, corretores, reload, filtro, setFiltro }: an
 }
 
 export const ligar = (tel: string) => Linking.openURL(`tel:${tel}`);
-export const whats = (tel: string) => Linking.openURL(`https://wa.me/55${tel}`);
+export const whats = (tel: string) => Linking.openURL(`https://wa.me/${waNum(tel)}`);

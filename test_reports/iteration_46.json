@@ -1,0 +1,53 @@
+{
+  "summary": "Iter46 (PRÓXIMA RODADA): checked phone with country selection, UPPERCASE text, sexo/gênero N, dd/mm/aaaa dates on the autocadastro page, and the Botânico intermediação installments (up to 8x). Backend: new suite tests/test_iter46_formatos_telefone.py, 14/14 passing. It covers the core helpers (only_digits, wa_num, cargo N); people POST/PUT (uppercase nome and conjuge.nome, stores +351 WhatsApp, BR stays 10-11 digits); leads POST as a corretor and PUT as admin (uppercase, +351 kept, +55 stripped); autocadastro link whatsapp_url wa.me/351 and wa.me/55; public submit for PT and BR (nome uppercase, whatsapp '+351912345678' / '71988887777', ISO dates, sexo); genero N through /me/profile and PUT /users giving 'Corretor(a)'; and /calc Botânico parc_inter_qtd 12->8, 8->8, 3->3, 1->1, 0->1, with installments adding up to the total. Regressions: iter43, iter45 and the new suite pass together (45/45) after fixing 3 stale assertions that predate the uppercase change. In iter44, test_version_logic fails only because a real app version 1.0.5 is published, so the test assumes something about the data that is no longer true; it is not a code defect. UI (Playwright): on public /cadastro/:token the name, profession, address, regime and cônjuge name turn uppercase while typing and e-mail is kept as typed; the date takes typed 15031988 and shows 15/03/1988, the calendar popover works and ISO is stored; the sexo select has Feminino/Masculino/Prefiro não informar; the WhatsApp country select (+351) plus mask shows '912 345 678'; submit stores the correct data. PessoaForm (/clientes/novo): name and profession uppercase, e-mail not, sexo select, dd/mm date, a -pais select on whatsapp/telefone_fixo/recado1/recado2; saving with PT stores '+351912345678'. Leads new lead: name uppercase, PT phone saved, card shows '+351 913 555 777'. Meu perfil: genero N saved, label shows Cargo: Corretor(a). Usuarios: the country select and the N option are present. Orçamento Botânico: param-parc-inter is a 1x..8x select and choosing 8x gives 8 intermediação installments. Main bug found: the lead detail WhatsApp and call buttons break for foreign numbers (web and mobile).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "routes_crm.py:231 and :482 notify(telefone=...)", "issue": "Builds the phone as f\"55{tel}\". A foreign lead/client ('+351913555777') becomes '55+351913555777', so the notification WhatsApp/Ligar buttons (web NotifItem, mobile notificacoes) open a broken wa.me link. For BR numbers whose DDD is 55 (RS), line 482 skips adding the prefix. Use wa_num(tel)."},
+      {"endpoint": "routes_people._mask_tel", "issue": "A foreign number is masked as '(+3) 5****-5678' (seen in the duplicate CPF/phone message). Needs a foreign-number branch."},
+      {"endpoint": "POST /api/public/autocadastro/{tok} and POST/PUT /api/people", "issue": "Only whatsapp is normalized with digits. recado1_numero, telefone_fixo, recado2_numero and conjuge.whatsapp are stored masked, e.g. '(71) 3333-4444' or '+34 600 111 222', so stored formats are mixed. Normalize with only_digits on the backend or digits() on the frontend."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "components/LeadDetail.jsx:115", "issue": "const tel = `55${ld.telefone}` gives href 'https://wa.me/55+351913555777' and 'tel:+55+351913555777' for foreign leads (verified in the UI). Use waNum(ld.telefone) for both links.", "selector": "[data-testid='lead-whatsapp-btn'], [data-testid='lead-call-btn']", "priority": "HIGH"},
+      {"component": "mobile app/lead/[id].tsx:72", "issue": "Same bug: `55${digits(ld.telefone)}`. digits() now returns '+351…', so the result is '55+351…'. Use waNum. Found in code review only.", "selector": "mobile lead detail WhatsApp/Ligar", "priority": "HIGH"},
+      {"component": "components/EnvioOrcamento.jsx:58", "issue": "PhoneInput received data-testid instead of testid, which rendered data-testid='undefined'. Fixed by the testing agent: it now uses testid='envio-whats-input' (and -pais).", "selector": "[data-testid='envio-whats-input']", "priority": "LOW"},
+      {"component": "PublicAutocadastro regime_casamento", "issue": "Free-text field, now uppercased ('COMUNHÃO PARCIAL'). PessoaForm uses a fixed select (REGIMES 'Comunhão parcial de bens', ...). After validation the client form's regime select will not match and will show blank. Use the same REGIMES select on the public page.", "selector": "[data-testid='auto-p-regime_casamento']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "PhoneInput (all forms)", "issues": ["The country select (w-24) cuts the label short: '+351 Portu', '+55 Brasil'. Consider showing just the flag/+CC or a wider select.", "Foreign numbers are grouped in 3s ('415 555 267 1' for a US number); acceptable but looks odd.", "On public /cadastro the inputs are h-11 while PhoneInput and DateInput are h-9, so heights don't match."]},
+      {"screen": "PessoaForm / PublicAutocadastro", "issues": ["Default nacionalidade 'Brasileira' is not uppercase while every other field is uppercase."]},
+      {"screen": "Orçamento Botânico param-parc-inter / Usuarios + Perfil genero", "issues": ["The parc-inter select keeps an empty 'Selecione…' option, which is pointless for a required quantity.", "The genero select has both the placeholder 'Não informar' (empty) and 'N: Prefiro não informar'. These are two nearly identical choices."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter46_formatos_telefone.py", "/app/backend/tests/ui_setup_iter46.py", "/app/test_reports/pytest/iter46_all.xml"],
+  "action_items": [
+    "Fix LeadDetail.jsx:115 (web) and mobile app/lead/[id].tsx:72 to use waNum() for the wa.me and tel: links (foreign leads currently get '55+351…')",
+    "routes_crm.py:231/482: build the notification telefone with wa_num(tel) instead of f'55{tel}'",
+    "Normalize telefone_fixo, recado1/2_numero and conjuge.whatsapp with digits()/only_digits like whatsapp",
+    "Make autocadastro regime_casamento a select with the same REGIMES values as PessoaForm (uppercase free text breaks the client form select)",
+    "_mask_tel: handle foreign numbers",
+    "Optional UX: widen or shorten the country select label; drop the empty option in param-parc-inter; merge the genero empty and N options"
+  ],
+  "critical_code_review_comments": [
+    "core.only_digits is also used for CPF/CNPJ/CEP. Input starting with '+' now returns '+…', which is harmless there, but valid_cpf etc. get '+' if a user types it.",
+    "Leads.jsx and LeadWhatsApp uppercase the name on the frontend and the backend also uppercases it. That is fine.",
+    "Mobile format.ts and PhoneInput.tsx mirror the web logic correctly. hooks.openWhatsApp, Extras.whats and WhatsAcesso.tsx use waNum. Only lead/[id].tsx is left behind.",
+    "Calc clamp q_i = max(1, min(qtd, regra, 8)) is correct. The UI select also limits to min(8, regra)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter46_formatos_telefone.py (new)",
+    "/app/backend/tests/ui_setup_iter46.py (new)",
+    "/app/backend/tests/test_iter45_autocadastro_cargo.py (expect uppercase nome in notification titles)",
+    "/app/backend/tests/test_iter43_parte2.py (capitalized first name and uppercase prefill assertions; cleanup now also removes notifications/push_fila/activities linked to its people/autocadastros)",
+    "/app/frontend/src/components/EnvioOrcamento.jsx (testid prop on PhoneInput)"
+  ],
+  "success_rate": {"backend": "100% (14/14 new; 45/45 including iter43+iter45; iter44 test_version_logic fails because of real published version data)", "frontend": "~90% (all requested flows work; lead detail WhatsApp/call links broken for foreign numbers)"},
+  "seed_data_creation": "None kept. Temporary TEST_ corretor (test_ui46cor@x.com), TEST_ people/leads/autocadastros and the notifications they triggered were all deleted by id/link. 11 'Cliente cadastrado TEST_I43 PESSOA' notifications, push_fila and activities left by today's iter43 runs were also removed. Older TEST_E2 'Nova tabela' activities from 2026-11-14 (previous agents) were left untouched. Real data checked: 13 users, lead MARCONE COSTA unchanged, admin phone/genero untouched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: export REACT_APP_BACKEND_URL=...; pytest tests/test_iter46_formatos_telefone.py tests/test_iter43_parte2.py tests/test_iter45_autocadastro_cargo.py -o addopts=''. For UI, run python tests/ui_setup_iter46.py setup (creates TEST corretor test_ui46cor@x.com / Teste@123 and an autocadastro token in /tmp/ui46.json), then cleanup. Creating an orçamento from the Espelho: /espelho?l=<bot id>&para=orcamento, click a lot, then lot-action-orcar. Botânico loteamento id 99475aa1-0ad1-428f-8839-e565634a9fc1. Retest the LeadDetail foreign wa.me link after the fix.",
+  "rca of the issue": "LeadDetail.jsx (web) and lead/[id].tsx (mobile), plus routes_crm notify, build WhatsApp numbers by hand as '55'+telefone instead of using the new waNum/wa_num helpers. Leads with foreign phones are now stored as '+CCnumber', so the result is '55+351…'. Repro: create a lead with +351 913 555 777, open the lead detail, and lead-whatsapp-btn href = https://wa.me/55+351913555777. Mitigation: replace these with waNum(ld.telefone) / wa_num(tel)."
+}

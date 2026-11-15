@@ -1,4 +1,5 @@
 # PARTE 2: lead→cliente, autocadastro pelo WhatsApp, vários documentos, logo/og e envio de acesso aos corretores
+import asyncio
 import io
 import os
 import secrets
@@ -12,7 +13,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
 from core import (db, iso, now, new_id, get_current_user, require, audit, notify, only_digits, valid_cpf, store_file, read_file,
-                  send_email, email_template, admin_principal_id, manager_of, subordinate_ids, hash_password, revoke_sessions, logger)
+                  send_email, email_template, admin_principal_id, manager_of, subordinate_ids, hash_password, revoke_sessions, logger, remetente, wa_num)
 from routes_people import ai_read, AI_PROMPTS, _get_visible, rotulo_cliente
 
 router = APIRouter()
@@ -250,18 +251,23 @@ async def doc_ler(pid: str, fid: str, user=Depends(require("pessoas.ia"))):
 
 
 # ---------- 2. autocadastro ----------
-AUTO_PADRAO = {"mensagem": "Olá, {PRIMEIRO_NOME}! Sou {NOME_CORRETOR}, da LUH Imóveis. Para agilizar o seu atendimento, preencha o seu cadastro neste link: {LINK}. É rápido e seguro.",
-               "validade_dias": 7}
+AUTO_ANTIGO = "Olá, {PRIMEIRO_NOME}! Sou {NOME_CORRETOR}, da LUH Imóveis. Para agilizar o seu atendimento, preencha o seu cadastro neste link: {LINK}. É rápido e seguro."
+AUTO_PADRAO = {"mensagem": "Olá, {PRIMEIRO_NOME}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Para agilizar o seu atendimento, preencha o seu cadastro neste link: {LINK}. É rápido e seguro.",
+               "validade_dias": 7, "lembrete_horas": 24}
 
 
 async def auto_cfg():
     d = await db.settings.find_one({"id": "autocadastro"}, {"_id": 0}) or {}
-    return {**AUTO_PADRAO, **{k: v for k, v in d.items() if k != "id"}}
+    out = {**AUTO_PADRAO, **{k: v for k, v in d.items() if k != "id"}}
+    if out["mensagem"] == AUTO_ANTIGO:
+        out["mensagem"] = AUTO_PADRAO["mensagem"]
+    return out
 
 
 class AutoCfgIn(BaseModel):
     mensagem: str
     validade_dias: int = 7
+    lembrete_horas: int = 24
 
 
 @router.get("/config/autocadastro")
@@ -273,6 +279,8 @@ async def get_auto_cfg(user=Depends(get_current_user)):
 async def put_auto_cfg(body: AutoCfgIn, user=Depends(require("config.gerenciar"))):
     if "{LINK}" not in body.mensagem or not 1 <= body.validade_dias <= 60:
         raise HTTPException(400, "A mensagem precisa conter {LINK} e a validade deve ser de 1 a 60 dias")
+    if not 1 <= body.lembrete_horas <= 240:
+        raise HTTPException(400, "O prazo do lembrete deve ser de 1 a 240 horas")
     await db.settings.update_one({"id": "autocadastro"}, {"$set": body.model_dump()}, upsert=True)
     await audit(user, "config.autocadastro", "settings", "autocadastro", body.model_dump())
     return {"ok": True}
@@ -285,8 +293,11 @@ class AutoLinkIn(BaseModel):
     telefone: str = ""
 
 
-def _msg(tpl, nome, corretor, link):
-    return tpl.replace("{PRIMEIRO_NOME}", (nome or "").split(" ")[0] or "tudo bem").replace("{NOME_CORRETOR}", corretor).replace("{LINK}", link)
+def _msg(tpl, nome, user, link):
+    t = tpl.replace("{PRIMEIRO_NOME}", (nome or "").split(" ")[0].capitalize() or "tudo bem").replace("{NOME_CORRETOR}", user["name"]).replace("{LINK}", link)
+    for k, v in remetente(user).items():
+        t = t.replace("{" + k + "}", v)
+    return t
 
 
 @router.post("/autocadastros")
@@ -310,13 +321,14 @@ async def gerar_link(body: AutoLinkIn, user=Depends(require("pessoas.editar"))):
          "status": "enviado", "expires_at": iso(now() + timedelta(days=int(cfg["validade_dias"]))), "created_at": iso(), "dados": None, "documentos": [],
          "historico": [{"data": iso(), "descricao": "Link enviado pelo WhatsApp", "usuario": user["name"]}]}
     await db.autocadastros.insert_one(dict(d))
-    link = link_com_previa(f"/cadastro/{tok}", "Cadastro – LUH Imóveis", f"{user['name']} enviou o seu link de cadastro")
+    rem = remetente(user)
+    link = link_com_previa(f"/cadastro/{tok}", "Cadastro – LUH Imóveis", f"{rem['PRIMEIRO_NOME_USUARIO']}, {rem['CARGO_USUARIO']} da LUH Imóveis, enviou o seu link de cadastro")
     if body.lead_id:
         from routes_leads import hist
         await db.leads.update_one({"id": body.lead_id}, {"$push": {"historico": hist(user, "Link de autocadastro enviado pelo WhatsApp")}})
     tel = only_digits(pre["whatsapp"])
-    msg = _msg(cfg["mensagem"], pre["nome"], user["name"], link)
-    return {"id": d["id"], "link": link, "mensagem": msg, "whatsapp_url": f"https://wa.me/55{tel[-11:]}?text={quote(msg)}", "expires_at": d["expires_at"]}
+    msg = _msg(cfg["mensagem"], pre["nome"], user, link)
+    return {"id": d["id"], "link": link, "mensagem": msg, "whatsapp_url": f"https://wa.me/{wa_num(tel)}?text={quote(msg)}", "expires_at": d["expires_at"]}
 
 
 async def _auto_scope(user):
@@ -395,11 +407,50 @@ async def enviar_auto(tok: str, body: PubAutoIn):
         if not (cj.get("regime_casamento") or d.get("regime_casamento")):
             raise HTTPException(400, "Informe o regime de casamento")
         d["conjuge"] = _conjuge(d)
-    d.update(doc_numero=only_digits(d["doc_numero"]), whatsapp=only_digits(d["whatsapp"]), aceita_promocional=body.aceite_mensagens)
-    await db.autocadastros.update_one({"token": tok}, {"$set": {"dados": d, "status": "recebido", "recebido_em": iso(), "aceite_lgpd_em": iso()},
-                                                       "$push": {"historico": {"data": iso(), "descricao": "Cadastro preenchido pelo cliente", "usuario": "Cliente"}}})
-    await notify("autocadastro.recebido", "Cadastro recebido", f"{d['nome']} preencheu o cadastro", None, extra_users=[a["corretor_id"]], link="/autocadastros", admins=False)
+    d.update(nome=d["nome"].upper(), doc_numero=only_digits(d["doc_numero"]), whatsapp=only_digits(d["whatsapp"]), aceita_promocional=body.aceite_mensagens)
+    for k in ("telefone_fixo", "recado1_numero", "recado2_numero"):
+        if d.get(k):
+            d[k] = only_digits(d[k])
+    if (d.get("conjuge") or {}).get("whatsapp"):
+        d["conjuge"]["whatsapp"] = only_digits(d["conjuge"]["whatsapp"])
+    if (d.get("conjuge") or {}).get("nome"):
+        d["conjuge"]["nome"] = d["conjuge"]["nome"].upper()
+    reenvio = a["status"] == "devolvido"
+    acao = "reenviou o cadastro" if reenvio else "finalizou o cadastro"
+    agora = iso()
+    await db.autocadastros.update_one({"token": tok}, {"$set": {"dados": d, "status": "recebido", "recebido_em": agora, "aceite_lgpd_em": agora, "corretor_avisado_em": agora, "reenvio": reenvio},
+                                                       "$unset": {"lembrete_em": ""},
+                                                       "$push": {"historico": {"$each": [{"data": agora, "descricao": f"Cliente {acao} pelo link", "usuario": "Cliente"},
+                                                                                         {"data": agora, "descricao": f"{a['corretor_nome']} avisado (dashboard e push)", "usuario": "Sistema"}]}}})
+    await notify("autocadastro.recebido", f"{d['nome']} {acao} – confira e valide", "Toque para conferir os dados e documentos e validar ou devolver ao cliente.",
+                 None, extra_users=[a["corretor_id"]], link=f"/autocadastro/{a['id']}", admins=False, chave=f"autocadastro|{a['id']}|{agora}")
+    h = {"data": agora, "descricao": f"Cliente {acao} pelo link de autocadastro; {a['corretor_nome']} avisado em {agora[:16].replace('T', ' ')} UTC", "usuario": "Sistema"}
+    if a.get("lead_id"):
+        await db.leads.update_one({"id": a["lead_id"]}, {"$push": {"historico": h}})
+    if a.get("pessoa_id"):
+        await db.people.update_one({"id": a["pessoa_id"]}, {"$push": {"historico": h}})
     return {"ok": True}
+
+
+async def lembrete_auto_job():
+    """Cadastro recebido e não validado no prazo (padrão 24h): lembra o remetente do link e avisa o gerente dele (uma vez)."""
+    while True:
+        await asyncio.sleep(600)
+        try:
+            cfg = await auto_cfg()
+            lim = iso(now() - timedelta(hours=int(cfg.get("lembrete_horas") or 24)))
+            async for a in db.autocadastros.find({"status": "recebido", "recebido_em": {"$lte": lim}, "lembrete_em": {"$exists": False}}, {"_id": 0}):
+                nome = (a.get("dados") or {}).get("nome") or a["prefill"].get("nome")
+                link = f"/autocadastro/{a['id']}"
+                await notify("autocadastro.lembrete", f"Lembrete: {nome} aguarda validação do cadastro", f"Enviado há mais de {cfg.get('lembrete_horas') or 24}h. Confira e valide ou devolva.",
+                             None, extra_users=[a["corretor_id"]], link=link, admins=False, chave=f"auto_lembrete|{a['id']}|{a['recebido_em']}")
+                ger = await manager_of(a["corretor_id"])
+                if ger:
+                    await notify("autocadastro.nao_validado", f"Cadastro de {nome} não validado", f"{a['corretor_nome']} ainda não validou o cadastro enviado pelo cliente há mais de {cfg.get('lembrete_horas') or 24}h.",
+                                 None, extra_users=[ger["id"]], link=link, admins=False, chave=f"auto_gerente|{a['id']}|{a['recebido_em']}")
+                await db.autocadastros.update_one({"id": a["id"]}, {"$set": {"lembrete_em": iso()}, "$push": {"historico": {"data": iso(), "descricao": "Lembrete enviado ao corretor" + (" e gerente avisado" if ger else ""), "usuario": "Sistema"}}})
+        except Exception as e:
+            logger.exception(f"lembrete_auto_job: {e}")
 
 
 def _conjuge(d):
@@ -481,8 +532,9 @@ async def devolver_auto(aid: str, body: DevolverIn, user=Depends(require("pessoa
                                                     "$push": {"historico": {"data": iso(), "descricao": f"Devolvido ao cliente: {body.motivo.strip()}", "usuario": user["name"]}}})
     pre = {**a["prefill"], **(a.get("dados") or {})}
     link = link_com_previa(f"/cadastro/{a['token']}", "Cadastro – LUH Imóveis")
-    msg = f"Olá, {pre['nome'].split(' ')[0]}! Precisamos de um ajuste no seu cadastro: {body.motivo.strip()}. Corrija neste link: {link}"
-    return {"ok": True, "whatsapp_url": f"https://wa.me/55{only_digits(pre['whatsapp'])[-11:]}?text={quote(msg)}"}
+    rem = remetente(user)
+    msg = f"Olá, {pre['nome'].split(' ')[0]}! Sou {rem['PRIMEIRO_NOME_USUARIO']}, {rem['CARGO_USUARIO']} da LUH Imóveis. Precisamos de um ajuste no seu cadastro: {body.motivo.strip()}. Corrija neste link: {link}"
+    return {"ok": True, "whatsapp_url": f"https://wa.me/{wa_num(pre['whatsapp'])}?text={quote(msg)}"}
 
 
 # ---------- 12. acesso + passo a passo ----------
@@ -620,7 +672,7 @@ async def enviar_acesso(body: EnvioAcessoIn, user=Depends(require("usuarios.gere
         await db.users.update_one({"id": u["id"]}, {"$push": {"acesso_envios": {"data": iso(), "por": user["name"], "canais": canais, "com_senha": bool(senha)},
                                                               "historico": {"data": iso(), "usuario": user["name"], "descricao": f"Acesso/passo a passo enviado ({', '.join(canais) or 'sem canal'})"}}})
         out.append({"id": u["id"], "nome": u["name"], "email_ok": email_ok, "telefone": tel, "mensagem": msg, "com_senha": bool(senha), "acesso_ativo": ativo,
-                    "whatsapp_url": f"https://wa.me/55{tel[-11:]}?text={quote(msg)}" if len(tel) >= 10 else None, "status": status_acesso(await db.users.find_one({"id": u["id"]}, {"_id": 0}))})
+                    "whatsapp_url": f"https://wa.me/{wa_num(tel)}?text={quote(msg)}" if len(tel) >= 10 else None, "status": status_acesso(await db.users.find_one({"id": u["id"]}, {"_id": 0}))})
     await audit(user, "equipe.envio_acesso", "user", ",".join(x["id"] for x in out), {"qtd": len(out)})
     if body.todos_pendentes or len(out) > 1:
         sem = [x["nome"] for x in out if x.get("erro") or not x.get("telefone")]

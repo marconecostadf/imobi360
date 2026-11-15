@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { MessageCircle, Mail, CheckCircle2, Download, RefreshCw } from "lucide-react";
-import { api, digits } from "@/lib/api";
+import { api, digits, waNum } from "@/lib/api";
 import { PageHead, Card } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Marca";
@@ -42,7 +42,7 @@ export default function Sobre() {
           {e.cnpj && <p>CNPJ {e.cnpj}</p>}{e.creci && <p>CRECI {e.creci}</p>}{e.endereco && <p>{e.endereco}</p>}
           <p className="pt-2 font-semibold">Suporte</p>
           <div className="flex flex-wrap gap-2">
-            {wa && <a href={`https://wa.me/55${wa}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full bg-[#1fa855] px-3 py-1 text-white" data-testid="sobre-whatsapp"><MessageCircle className="h-4 w-4" />WhatsApp</a>}
+            {wa && <a href={`https://wa.me/${waNum(wa)}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full bg-[#1fa855] px-3 py-1 text-white" data-testid="sobre-whatsapp"><MessageCircle className="h-4 w-4" />WhatsApp</a>}
             {d.suporte_email && <a href={`mailto:${d.suporte_email}`} className="inline-flex items-center gap-1 rounded-full border px-3 py-1" data-testid="sobre-email"><Mail className="h-4 w-4" />{d.suporte_email}</a>}
             {!wa && !d.suporte_email && <span className="text-muted-foreground">Contato de suporte não configurado.</span>}
           </div>

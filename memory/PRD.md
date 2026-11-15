@@ -294,3 +294,17 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Tests: tests/test_iter44_notificacoes.py 12/12; report iteration_44.
 - 2026-11-15: embedded version set to 1.0.4 (mobile/app.json expo.version; frontend/src/version.js APP_VERSION). Draft 1.0.4 kept as RASCUNHO, obrigatória, mínima 1.0.4. Logic check on a temporary DB: when published, 1.0.4 is not blocked and 1.0.0 is blocked (android/pwa/web).
 - 2026-11-15: versão alinhada a 1.0.5 (app.json, version.js, rascunho real 1.0.5 obrigatória, mínima 1.0.5).
+
+## Rodada: autocadastro — primeiro nome + cargo, e aviso de cadastro finalizado (2026-11-15), web + mobile
+- core.remetente / cargo_usuario / primeiro_nome; users.genero (F/M) in Meu perfil and Usuários; auth payload has primeiro_nome and cargo. {PRIMEIRO_NOME_USUARIO} {CARGO_USUARIO} work in autocadastro, orçamento, card do loteamento (old "Aqui é {corretor}" templates migrated), mensagens (aniversário default), imóvel card, proposta, boleto/Pix and devolução (web and mobile fillMsg/apresentacao).
+- enviar_auto: critical notification "{nome} finalizou/reenviou o cadastro – confira e valide", link /autocadastro/{id} (web route opens Conferir; mobile mapLink); Avisos importantes until validar/devolver; history on autocadastro, lead and pessoa; lembrete_auto_job (lembrete_horas, default 24) reminds the sender and notifies the GERENTE (critical).
+- GERENTE_ADM already had ALL permissions; the button is disabled only on a new client without name + WhatsApp, and now shows a hint (web and mobile).
+- Tests: tests/test_iter45_autocadastro_cargo.py 12/12; report iteration_45.
+
+## Rodada: datas, sexo, telefone com país, maiúsculas, intermediação Botânico (2026-11-15), web + mobile
+- Phones: digits/only_digits keep "+CC" for foreign numbers and drop "+55" (BR stays 10-11 digits); waNum/wa_num are used for every wa.me link; PhoneField (web) and PhoneInput (mobile) have a country select; maskPhone is country-aware.
+- Uppercase in client, autocadastro and lead forms (except e-mail/pix); the backend uppercases nome and conjuge.nome (people, leads, autocadastro).
+- Sexo select: Feminino / Masculino / Prefiro não informar; users.genero accepts N (neutral cargo).
+- Autocadastro: dd/mm/aaaa dates (DateInput), regime as a select, recado normalized.
+- Botânico: param-parc-inter is a 1x..8x select; calc clamps to 8.
+- Tests: tests/test_iter46_formatos_telefone.py 14/14 plus iter45; report iteration_46.

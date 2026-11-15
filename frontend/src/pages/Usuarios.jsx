@@ -1,4 +1,5 @@
 import { LimparFiltros } from "@/components/LimparFiltros";
+import { PhoneField } from "@/components/PhoneField";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, KeyRound, ArrowRightLeft } from "lucide-react";
@@ -47,9 +48,10 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
           <TextField className="sm:col-span-2" label="Nome completo" value={f.name} onChange={s("name")} testid="user-name-input" />
           <TextField label="CPF" value={f.cpf} onChange={(v) => s("cpf")(maskCPF(v))} testid="user-cpf-input" />
           <TextField label="CRECI" value={f.creci} onChange={s("creci")} testid="user-creci-input" />
-          <TextField label="Telefone / WhatsApp" value={f.phone} onChange={(v) => s("phone")(maskPhone(v))} testid="user-phone-input" />
+          <PhoneField label="Telefone / WhatsApp" value={f.phone} onChange={s("phone")} testid="user-phone-input" />
           <TextField label="E-mail (login)" type="email" value={f.email} onChange={s("email")} testid="user-email-input" />
           <DateField label="Data de nascimento" value={f.birth_date} onChange={s("birth_date")} max={new Date().toISOString().slice(0, 10)} testid="user-birth-input" />
+          <NativeSelect label="Gênero (cargo nas mensagens)" value={f.genero || ""} onChange={s("genero")} placeholder="Não informar" options={[{ value: "F", label: "Feminino (Corretora…)" }, { value: "M", label: "Masculino (Corretor…)" }, { value: "N", label: "Prefiro não informar" }]} testid="user-genero-select" />
           <NativeSelect label="Região de atuação" value={f.region} onChange={s("region")} options={meta?.regions || []} testid="user-region-select" />
           <NativeSelect label="Perfil" value={f.role} onChange={(v) => setF((p) => ({ ...p, role: v, superior_id: "" }))} options={(meta?.roles_ativos || meta?.roles || []).map((r) => ({ value: r, label: meta.role_label[r] }))} testid="user-role-select" />
           <NativeSelect label="Superior imediato" value={f.superior_id} onChange={s("superior_id")} options={sups.map((u) => ({ value: u.id, label: `${u.name} (${meta.role_label[u.role]})` }))} testid="user-superior-select" placeholder="Nenhum" />

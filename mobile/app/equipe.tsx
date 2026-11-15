@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PhoneInput } from "@/src/components/PhoneInput";
 import { StyleSheet, Text, View } from "react-native";
 import { Copy, KeyRound, Pencil, Plus } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
@@ -31,7 +32,7 @@ function AcessoPerfil({ u, onDone }: { u: any; onDone: (cred?: any) => void }) {
         <View style={st.acesso} testID="equipe-acesso-box">
           <Text style={[s.p, s.bold]}>Gerar acesso (exige e-mail e WhatsApp)</Text>
           <Input label="E-mail" value={c.email} onChange={(v) => setC({ ...c, email: v })} keyboardType="email-address" autoCapitalize="none" testID="equipe-acesso-email" />
-          <Input label="WhatsApp" value={maskPhone(c.phone)} onChange={(v) => setC({ ...c, phone: v })} keyboardType="phone-pad" testID="equipe-acesso-phone" />
+          <PhoneInput label="WhatsApp" value={c.phone} onChange={(v) => setC({ ...c, phone: v })} testID="equipe-acesso-phone" />
           <Btn small label="Gerar acesso" disabled={!c.email || c.phone.replace(/\D/g, "").length < 10} onPress={async () => { try { onDone(await api.post(`/equipe/${u.id}/gerar-acesso`, { ...c, phone: c.phone.replace(/\D/g, "") })); } catch (e) { toast.error(errMsg(e)); } }} testID="equipe-gerar-acesso" />
         </View>
       )}

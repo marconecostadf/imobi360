@@ -26,6 +26,24 @@ db = client[os.environ["DB_NAME"]]
 
 ROLES = ["ADMIN", "GERENTE_ADM", "DIRETOR", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"]
 ROLE_LABEL = {"ADMIN": "Administrador", "GERENTE_ADM": "Gerente Administrativo", "DIRETOR": "Diretor", "GERENTE": "Gerente", "SUPERVISOR": "Supervisor", "CORRETOR": "Corretor", "SDR": "SDR"}
+# Cargo exibido aos CLIENTES (masculino, feminino, padrão sem gênero). GERENTE_ADM substituiu o antigo "Financeiro".
+CARGOS = {"ADMIN": ("Administrador", "Administradora", "Administrador(a)"), "GERENTE_ADM": ("Gerente Administrativo", "Gerente Administrativa", "Gerente Administrativo(a)"),
+          "DIRETOR": ("Diretor", "Diretora", "Diretor(a)"), "GERENTE": ("Gerente", "Gerente", "Gerente"), "SUPERVISOR": ("Supervisor", "Supervisora", "Supervisor(a)"),
+          "CORRETOR": ("Corretor", "Corretora", "Corretor(a)"), "SDR": ("SDR", "SDR", "SDR")}
+
+
+def cargo_usuario(u):
+    c = CARGOS.get(u.get("perfil") or u.get("role"), ("", "", "Equipe"))
+    return c[0] if u.get("genero") == "M" else c[1] if u.get("genero") == "F" else c[2]  # "N" = prefiro não informar
+
+
+def primeiro_nome(nome):
+    return ((nome or "").split() or [""])[0].capitalize()
+
+
+def remetente(u):
+    """Variáveis de quem ENVIA a mensagem ao cliente: só o primeiro nome + cargo."""
+    return {"PRIMEIRO_NOME_USUARIO": primeiro_nome((u or {}).get("name")) or "Equipe", "CARGO_USUARIO": cargo_usuario(u or {})}
 
 PERMISSIONS = {
     "painel.ver": "Ver painel",
@@ -118,7 +136,17 @@ def new_id():
 
 
 def only_digits(s):
-    return re.sub(r"\D", "", s or "")
+    """Dígitos; telefone estrangeiro digitado como "+CC ..." fica "+CCnúmero" e "+55 ..." vira o número nacional."""
+    s = s or ""
+    d = re.sub(r"\D", "", s)
+    if s.lstrip().startswith("+"):
+        return d[2:] if d.startswith("55") else "+" + d
+    return d
+
+
+def wa_num(p):
+    d = only_digits(p)
+    return d[1:] if d.startswith("+") else "55" + (d[2:] if d.startswith("55") and len(d) in (12, 13) else d)
 
 
 def valid_cpf(cpf):
@@ -194,6 +222,7 @@ async def issue_session(user, persistent, request, via="senha"):
     if u["role"] == "GERENTE_ADM":
         u["perfil"], u["role"] = "GERENTE_ADM", "ADMIN"
     u["permissions"] = [] if u["cadastro_status"] else (ALL if u.get("perfil") == "GERENTE_ADM" else await role_perms(u["role"]))
+    u["primeiro_nome"], u["cargo"] = primeiro_nome(u.get("name")), cargo_usuario(u)
     return {"token": create_token(u["id"], u["email"], sid), "refresh_token": rt, "persistent": bool(persistent), "user": u}
 
 
@@ -282,6 +311,7 @@ async def get_current_user(request: Request):
     if user["cadastro_status"] and not request.url.path.startswith(LIBERADO_SEM_CADASTRO):
         raise HTTPException(403, {"code": "cadastro_pendente", "message": "Conclua o primeiro acesso (senha, cadastro e aprovação) para usar o sistema."})
     user["permissions"] = [] if user["cadastro_status"] else (ALL if user.get("perfil") == "GERENTE_ADM" else await role_perms(user["role"]))
+    user["primeiro_nome"], user["cargo"] = primeiro_nome(user.get("name")), cargo_usuario(user)
     return user
 
 
@@ -341,7 +371,7 @@ _TIPO_PREFIXO = [("lote.montado", "financeiro"), ("lote.aprovado", "financeiro")
                  ("aprovacao", "propostas"), ("tabela", "propostas"), ("boleto", "financeiro"), ("comiss", "financeiro"),
                  ("usuario", "equipe"), ("imovel", "equipe"), ("equipe", "equipe"), ("documento", "equipe"), ("mensagem", "mensagens")]
 NOTIF_CRITICOS = {"lead.atribuido", "roleta.oferta", "proposta.aprovacao", "aprovacao.imovel", "aprovacao.reserva_extra", "aprovacao.desconto",
-                  "usuario.autocadastro", "agenda.lembrete_2h", "app.versao_obrigatoria"}
+                  "usuario.autocadastro", "agenda.lembrete_2h", "app.versao_obrigatoria", "autocadastro.recebido", "autocadastro.lembrete", "autocadastro.nao_validado"}
 
 
 def tipo_notif(event):

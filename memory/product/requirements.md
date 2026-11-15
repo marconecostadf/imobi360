@@ -1903,3 +1903,6 @@ Decisão do usuário: o novo build (com push e o arquivo do Firebase) será a ve
 - Ajustar o número embutido do app mobile (expo.version em /app/mobile/app.json = 1.0.4, com o número de build do Android maior que o atual, se configurado) e da web (APP_VERSION em frontend/src/version.js = 1.0.4).
 - Manter o rascunho 1.0.4 em "Versões do App" como RASCUNHO (o usuário publica depois de instalar o novo .apk e cadastrar o link do Drive), obrigatória, mínima 1.0.4.
 - Conferir que, com o app e a web em 1.0.4, publicar a 1.0.4 não bloqueia ninguém que já esteja nela; e que um app em 1.0.0 seria bloqueado. Não alterar eas.json; não criar google-services.json.
+
+## Ajuste: alinhar a versão para 1.0.5
+O formulário de build do Emergent exige "Nome da versão" 1.0.5 (deve aumentar a cada lançamento). Alinhar tudo a 1.0.5: expo.version em /app/mobile/app.json = 1.0.5; APP_VERSION em frontend/src/version.js = 1.0.5; o rascunho real em "Versões do App" passa de 1.0.4 para 1.0.5 (continua RASCUNHO, obrigatória, mínima 1.0.5). Não alterar eas.json; não criar google-services.json. Confirmar que 1.0.5 não é bloqueado e 1.0.4/1.0.0 são, sem publicar a versão real.

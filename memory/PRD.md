@@ -293,3 +293,4 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Web: bell for everyone, /notificacoes, Avisos importantes, Meu perfil → Notificações, permission prompt, Integrações push painel, LUH icon-192.png.
 - Tests: tests/test_iter44_notificacoes.py 12/12; report iteration_44.
 - 2026-11-15: embedded version set to 1.0.4 (mobile/app.json expo.version; frontend/src/version.js APP_VERSION). Draft 1.0.4 kept as RASCUNHO, obrigatória, mínima 1.0.4. Logic check on a temporary DB: when published, 1.0.4 is not blocked and 1.0.0 is blocked (android/pwa/web).
+- 2026-11-15: versão alinhada a 1.0.5 (app.json, version.js, rascunho real 1.0.5 obrigatória, mínima 1.0.5).

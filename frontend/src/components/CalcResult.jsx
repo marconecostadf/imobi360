@@ -31,6 +31,20 @@ export const Composicao = ({ c, interno = true }) => (!c ? null : (
 
 const formaParcelada = (f) => (f?.length > 1 || (f?.length === 1 && !f[0].endsWith("à vista no ato")) ? f.map((x) => x.replace(" à vista no ato", " no ato")).join(" + ") : null);
 
+const Comp = ({ d }) => (d.loteadora > 0 && d.imobiliaria > 0 ? <span className="tabular block text-[11px] text-muted-foreground">Loteadora {brl(d.loteadora)} + Imobiliária {brl(d.imobiliaria)}</span> : null);
+
+/** Parcelas da entrada com o valor total (loteadora + imobiliária) somado por vencimento; a composição aparece em letra menor. */
+export const ParcelasEntrada = ({ p }) => (!p ? null : (
+  <div className="border-b py-2 text-sm" data-testid="entrada-parcelas-somadas">
+    <p className="mb-1 font-semibold">Parcelas da entrada parcelada{p.resumo && <span className="tabular ml-2 font-bold" data-testid="entrada-parcelas-resumo">{p.resumo}</span>}</p>
+    {p.ato && <div className="flex justify-between gap-2 py-1" data-testid="entrada-parcela-ato"><span>Ato (sinal à vista) · {p.ato.vencimento}<Comp d={p.ato} /></span><span className="tabular font-semibold">{brl(p.ato.total)}</span></div>}
+    {p.lista.map((d) => (
+      <div key={d.vencimento} className="flex justify-between gap-2 py-1" data-testid={`entrada-parcela-${d.n}`}><span>{d.n}ª · {d.vencimento}<Comp d={d} /></span><span className="tabular font-semibold">{brl(d.total)}</span></div>
+    ))}
+    <div className="mt-1 flex justify-between gap-2 border-t pt-1 font-bold" data-testid="entrada-total-entrada"><span>Total da entrada</span><span className="tabular">{brl(p.total_entrada)}</span></div>
+  </div>
+));
+
 export const QuadroEntrada = ({ q, enxuto }) => (!q ? null : (
   <div className="mb-2" data-testid="quadro-entrada">
     {q.descontos?.map((d, i) => (
@@ -55,6 +69,7 @@ export const QuadroEntrada = ({ q, enxuto }) => (!q ? null : (
         </div>
       );
     })}
+    <ParcelasEntrada p={q.parcelas} />
     {q.aviso && <p className="py-2 text-xs font-semibold text-amber-800" data-testid="quadro-entrada-aviso">{q.aviso}</p>}
   </div>
 ));

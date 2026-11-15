@@ -32,6 +32,16 @@ export const difImob = (res, value, regras, tipo = "imob") => {
   return r2(value.reduce((s, x) => s + (Number(x.valor) || 0), 0) - parte.valor);
 };
 
+/** Divide a parte em N parcelas iguais (a última absorve o centavo), mensais a partir do 1º vencimento atual. */
+export const parcelar = (total, lista, n) => {
+  const d0 = (lista[0]?.vencimento || "").split("-").map(Number);
+  const out = Array.from({ length: n }, (_, k) => {
+    const dt = d0.length === 3 ? new Date(d0[0], d0[1] - 1 + k, d0[2]) : null;
+    return { valor: 0, editada: false, vencimento: dt ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}` : "" };
+  });
+  return redistribuir(total, out);
+};
+
 export default function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "imob" }) {
   const parte = acharParte(res, regras, tipo);
   if (!parte) return null;
@@ -51,7 +61,11 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
     <div className="mt-4 rounded-xl border p-4" data-testid={G}>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold">{/^parcelas/i.test(parte.nome) ? parte.nome : `Parcelas da ${parte.nome}`} — {brl(parte.valor)} {iguais && lista.length > 1 && <span className="font-normal text-muted-foreground">({lista.length} × {brl(lista[0].valor)})</span>}</p>
-        {!readOnly && <Button size="sm" variant="outline" type="button" onClick={() => onChange(redistribuir(parte.valor, lista.map((x) => ({ ...x, editada: false }))))} data-testid={`${G}-redistribuir`}>Redistribuir igualmente</Button>}
+        {!readOnly && <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1 text-xs">Parcelar em
+            <select value={lista.length} onChange={(e) => onChange(parcelar(parte.valor, lista, Number(e.target.value)))} className="rounded border px-1 py-1 text-sm" data-testid={`${G}-qtd`}>{Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}x</option>)}</select></label>
+          <Button size="sm" variant="outline" type="button" onClick={() => onChange(redistribuir(parte.valor, lista.map((x) => ({ ...x, editada: false }))))} data-testid={`${G}-redistribuir`}>Redistribuir igualmente</Button>
+        </div>}
       </div>
       <div className="grid gap-2 lg:grid-cols-2">
         {lista.map((x, i) => (

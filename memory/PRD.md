@@ -338,3 +338,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Backend: _pix_valida also checks the name (accent/case-insensitive); PUT /pix-liberacao/{usuario|pessoa}/{id} (ADMIN = gerente master); people Pix validated (PJ exempt), with history + "Pix de proprietário alterado" notification.
 - Orçamento por valor: /calc and /orcamentos accept valor_simulacao without lote_id (virtual lot, no table/campaign discount); simulacao flag in the PDF (filename Orcamento_{Emp}_SIMULACAO_{Cliente}_{data}.pdf), detail, list, public link, e-mail and notifications; a proposal from a simulation is blocked (asks for the lot in the espelho). Web/mobile: "Valor para cálculo (R$)" field below the product; the lot select is disabled while a value is typed or when there are no lots.
 - Tests: iteration_50 (backend 19/19; the web TDZ crash and the discount reset were fixed after the report).
+
+## Round: Entrada – parcelas com valor total (2026-11-15, web + mobile)
+- calc.parcelas_somadas → quadro.parcelas {ato, lista[n, vencimento, loteadora, imobiliaria, total], total_entrada, resumo}: loteadora + imobiliária summed per due date (ato on its own row). quadro.total.forma is rebuilt from the summed rows, and the Unique "Entrada pretendida" detail shows the real ato.
+- Web/mobile ParcelasEntrada block (composition in small text on screen); the PDF shows totals only (Ato, Parcela N, TOTAL DA ENTRADA) and drops the "Entrada — parte" table; the header Entrada uses total_entrada. ParcelasImob got "Parcelar em Nx" (web + mobile), so the commission can be split.
+- The PDF "Composição dos pagamentos" table (loteadora vs intermediação) is kept as before; to be confirmed with the user.
+- Tests: iteration_51 (9/9 backend; web flows pass).

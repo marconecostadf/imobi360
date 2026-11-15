@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { brl } from "@/src/format";
 import { C, F } from "@/src/theme";
-import { Btn, DateInput, Toggle, s } from "@/src/ui";
+import { Btn, DateInput, Select, Toggle, s } from "@/src/ui";
 
 /** Parcelas da parte da imobiliária editáveis (mesma regra do web ParcelasImob.jsx). */
 export const isImob = (nome: string, regras: any) => {
@@ -46,6 +46,16 @@ function Valor({ v, onCommit, disabled, testID }: { v: number | string; onCommit
   return <TextInput value={t} onChangeText={setT} onBlur={commit} onSubmitEditing={commit} editable={!disabled} keyboardType="decimal-pad" style={st.valor} testID={testID} accessibilityLabel="Valor da parcela" />;
 }
 
+/** Divide a parte em N parcelas iguais (a última absorve o centavo), mensais a partir do 1º vencimento atual. */
+export const parcelar = (total: number, lista: Parc[], n: number): Parc[] => {
+  const d0 = (lista[0]?.vencimento || "").split("-").map(Number);
+  const out = Array.from({ length: n }, (_, k): Parc => {
+    const dt = d0.length === 3 ? new Date(d0[0], d0[1] - 1 + k, d0[2]) : null;
+    return { valor: 0, editada: false, vencimento: dt ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}` : "" };
+  });
+  return redistribuir(total, out);
+};
+
 export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "imob" }: { res: any; regras: any; value?: Parc[] | null; onChange?: (v: Parc[]) => void; readOnly?: boolean; tipo?: Tipo }) {
   const parte = acharParte(res, regras, tipo);
   const T = tipo === "imob" ? "parcela-imob" : "parcela-lot";
@@ -62,6 +72,7 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
     <View style={st.box} testID={G}>
       <Text style={s.bold}>{/^parcelas/i.test(parte.nome) ? parte.nome : `Parcelas da ${parte.nome}`} — {brl(parte.valor)}</Text>
       {iguais && lista.length > 1 && <Text style={[s.p, s.muted]} testID={`${G}-resumo`}>{lista.length} × {brl(lista[0].valor)}</Text>}
+      {!readOnly && <Select label="Parcelar em" value={String(lista.length)} allowEmpty={false} options={Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}x` }))} onChange={(v) => onChange?.(parcelar(parte.valor, lista, Number(v)))} testID={`${G}-qtd`} />}
       {!readOnly && <Btn small variant="outline" label="Redistribuir igualmente" onPress={() => onChange?.(redistribuir(parte.valor, lista.map((x) => ({ ...x, editada: false }))))} testID={`${G}-redistribuir`} style={{ alignSelf: "flex-start" }} />}
       {lista.map((x, i) => (
         <View key={i} style={[st.row, x.editada && st.editada]} testID={`${T}-${i}`}>

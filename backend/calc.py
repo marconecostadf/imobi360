@@ -750,7 +750,41 @@ def quadro_entrada(motor, res, regras, hoje_s=None):
          "aviso": aviso}
     if res.get("entrada", {}).get("itens_unique"):
         q["itens"] = res["entrada"].pop("itens_unique")
+    ps = q["parcelas"] = parcelas_somadas(lot_p, imob_p, hoje_s)
+    if ps:
+        forma = [f"{brl(ps['ato']['total'])} à vista no ato"] if ps.get("ato") else []
+        i, lst = 0, ps["lista"]
+        while i < len(lst):
+            j = i
+            while j + 1 < len(lst) and lst[j + 1]["total"] == lst[i]["total"]:
+                j += 1
+            forma.append(f"{j - i + 1} × {brl(lst[i]['total'])} a partir de {lst[i]['vencimento']}")
+            i = j + 1
+        q["total"]["forma"] = forma
+        for it in q.get("itens") or []:
+            if it.get("pretendida") and ps.get("ato"):
+                it["detalhe"] = f"Total no ato {brl(ps['ato']['total'])}"
     return q
+
+
+def parcelas_somadas(lot_p, imob_p, hoje_s):
+    """Parcelas da entrada com o VALOR TOTAL (loteadora + imobiliária), somando o que vence no mesmo dia; ato em linha própria."""
+    dias = {}
+    for lado, ps in (("loteadora", lot_p), ("imobiliaria", imob_p)):
+        for p in (x for pa in ps for x in pa.get("parcelas") or []):
+            d = dias.setdefault(p["vencimento"], {"vencimento": p["vencimento"], "loteadora": 0.0, "imobiliaria": 0.0})
+            d[lado] = r2(d[lado] + float(p["valor"] or 0))
+    if not dias:
+        return None
+    for d in dias.values():
+        d["total"] = r2(d["loteadora"] + d["imobiliaria"])
+    ato = dias.pop(hoje_s, None)
+    lst = sorted(dias.values(), key=lambda d: parse_date(d["vencimento"]) or date.max)
+    for i, d in enumerate(lst, 1):
+        d["n"] = i
+    tot = r2((ato or {}).get("total", 0) + sum(d["total"] for d in lst))
+    iguais = len(lst) > 1 and len({d["total"] for d in lst}) == 1
+    return {"ato": ato, "lista": lst, "total_entrada": tot, "resumo": f"{len(lst)} × {brl(lst[0]['total'])}" if iguais else None}
 
 
 _TAXA = [re.compile(r"\s*\(\d+(?:[.,]\d+)?% a\.[ma]\.\)"), re.compile(r";\s*\d+(?:[.,]\d+)?% (?:a\.[ma]\.|por período)"),

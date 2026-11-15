@@ -62,6 +62,23 @@ export function CalcStatus({ calculando, erro, tid }: { calculando: boolean; err
 const QLINHAS: [string, string][] = [["total", "quadro-entrada-total"], ["loteadora", "quadro-entrada-loteadora"], ["imobiliaria", "quadro-entrada-imobiliaria"]];
 // Forma de pagamento só quando a entrada é parcelada ("R$ x no ato + 3 × R$ y a partir de …"); à vista não mostra nada.
 const formaParcelada = (f?: string[]) => (f && (f.length > 1 || (f.length === 1 && !f[0].endsWith("à vista no ato"))) ? f.map((x) => x.replace(" à vista no ato", " no ato")).join(" + ") : null);
+const Comp = ({ d }: { d: any }) => (d.loteadora > 0 && d.imobiliaria > 0 ? <Text style={[st.small, { color: C.muted }]}>Loteadora {brl(d.loteadora)} + Imobiliária {brl(d.imobiliaria)}</Text> : null);
+
+/** Parcelas da entrada com o valor total (loteadora + imobiliária) somado por vencimento; a composição aparece em letra menor. */
+export function ParcelasEntrada({ p }: { p: any }) {
+  if (!p) return null;
+  return (
+    <View style={[st.qLinha, st.qSep]} testID="entrada-parcelas-somadas">
+      <Text style={st.bold}>Parcelas da entrada parcelada{p.resumo ? <Text testID="entrada-parcelas-resumo">  {p.resumo}</Text> : null}</Text>
+      {!!p.ato && <View style={st.between} testID="entrada-parcela-ato"><View style={st.flex}><Text style={st.small}>Ato (sinal à vista) · {p.ato.vencimento}</Text><Comp d={p.ato} /></View><Text style={st.bold}>{brl(p.ato.total)}</Text></View>}
+      {p.lista.map((d: any) => (
+        <View key={d.vencimento} style={st.between} testID={`entrada-parcela-${d.n}`}><View style={st.flex}><Text style={st.small}>{d.n}ª · {d.vencimento}</Text><Comp d={d} /></View><Text style={st.bold}>{brl(d.total)}</Text></View>
+      ))}
+      <View style={[st.between, { borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 4 }]} testID="entrada-total-entrada"><Text style={st.bold}>Total da entrada</Text><Text style={st.bold}>{brl(p.total_entrada)}</Text></View>
+    </View>
+  );
+}
+
 export function QuadroEntrada({ q, enxuto }: { q: any; enxuto?: boolean }) {
   if (!q) return null;
   return (
@@ -96,6 +113,7 @@ export function QuadroEntrada({ q, enxuto }: { q: any; enxuto?: boolean }) {
           </View>
         );
       })}
+      <ParcelasEntrada p={q.parcelas} />
       {!!q.aviso && <View style={[st.qLinha, st.qSep, st.line]} testID="quadro-entrada-aviso"><AlertTriangle size={14} color={C.warning} /><Text style={[st.txt, st.boldSm, { color: C.warning }]}>{q.aviso}</Text></View>}
     </View>
   );

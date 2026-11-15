@@ -2215,3 +2215,30 @@ Testes:
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (todos os perfis que preenchem os dados do Pix e que fazem orçamento) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (cadastros e orçamentos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+---
+# NOVA RODADA — Entrada: parcelas com valor total (loteadora + imobiliária)
+Regra permanente: fazer na web e no app mobile. Sistema publicado; trabalhar no preview, usuário republica.
+Pedido do usuário (verbatim):
+
+Faça o seguinte ajuste no sistema Central de Vendas (todos os produtos):
+1. "ENTRADA — COMPOSIÇÃO E PARCELAS": PARCELAS DA ENTRADA COM O VALOR TOTAL (LOTEADORA + IMOBILIÁRIA)
+- Na seção "Entrada — composição e parcelas" da tela de novo orçamento, a linha "Parcelas da entrada parcelada" passa a SOMAR as parcelas da LOTEADORA com as parcelas da IMOBILIÁRIA, mostrando o VALOR TOTAL de cada parcela que o cliente vai pagar.
+- Para cada parcela da entrada, exibir: número da parcela, data de vencimento e VALOR TOTAL da parcela (parte da loteadora + parte da imobiliária).
+  - Na tela, abaixo do valor total, mostrar em letra menor a composição: "Loteadora R$ X + Imobiliária R$ Y".
+  - Quando todas as parcelas tiverem o mesmo valor total, exibir resumido: "{qtd} × {valor total}".
+- Regra de soma:
+  - Parcelas da loteadora e da imobiliária com o MESMO vencimento são somadas em uma única parcela.
+  - Se a quantidade ou as datas forem diferentes (ex.: loteadora em 3x e imobiliária em 5x), listar todas as datas em ordem, somando o que vence no mesmo dia e mostrando o valor total de cada data.
+- O ATO (sinal pago à vista) continua aparecendo em linha própria, também com o valor total (Ato da loteadora + parte da imobiliária paga no ato).
+- Incluir ao final da lista o "Total da entrada" (soma do ato e de todas as parcelas da entrada).
+- As parcelas continuam editáveis separadamente (loteadora e imobiliária, cada uma com a sua crítica de soma – regra já implementada); a linha somada é apenas a apresentação do total para o cliente.
+- PDF, impressão e link do orçamento enviados ao cliente: mostrar somente o valor total de cada parcela e o vencimento (sem a composição loteadora/imobiliária, seguindo a regra já aplicada no PDF).
+- Aplicar também no preenchimento da proposta.
+Teste:
+- Unique: Ato Urba 2% com entrada parcelada em 3x e comissão da imobiliária parcelada em 3x nas mesmas datas → a linha mostra 3 parcelas com o valor total de cada uma (Urba + imobiliária), a composição em letra menor na tela e o "Total da entrada"; no PDF aparece só o valor total.
+- Botânico: entrada GRUPOCAP em 4x e intermediação em 2x → a lista mostra as 4 datas, somando nas datas em que as duas vencem juntas.
+FINALIZAÇÃO
+- Inclua o ajuste nos perfis de acesso (todos os perfis que fazem orçamentos e propostas) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+Nota anterior: o PDF já não mostra os totais por bloco nem as linhas "Entrada da loteadora/imobiliária"; o usuário agora pede o "Total da entrada" no fim da lista de parcelas da entrada.

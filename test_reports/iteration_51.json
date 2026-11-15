@@ -1,0 +1,42 @@
+{
+  "summary": "Tested the round 'Entrada: parcelas com valor total (loteadora + imobiliária)' on backend and web. Backend: 9/9 pytest pass. Tests cover the quadro.parcelas structure (ato, lista, total_entrada, resumo); Unique with 3 commission parcels on the Urba dates (each row = Urba + imob, ato imob = 0, total_entrada = quadro.total = the base total); resumo is null when the totals differ; the sum critique still works; Botânico GRUPOCAP 4x + intermediação 2x (ato and 18/12 rows summed, others loteadora only); dates that don't match are listed in order (5 rows); the PDF for Unique and Botânico shows 'Ato (sinal à vista)', 'Parcela N da entrada' and 'TOTAL DA ENTRADA', with no 'Loteadora R$ .. + Imobiliária' text and no 'Entrada — parte' table; /propostas/validar returns the summed parcels. Web passes for Botânico on /orcamento/novo: ato and 1st row show the composition in small text, 2nd and 3rd show totals only, and 'Total da entrada' is R$ 18.204,60. Editing parcela-imob-valor-0 to 6000 auto-redistributes and updates the rows. Save goes to the orçamento detail, which shows the same block. Emitir proposta goes to /propostas/nova, which shows the same block, and editing the imob parcel there updates it. Unique on the web shows resumo '3 × R$ 666,63'. Moving the commission date to 15/12 merges it into row 1. The public link only offers the PDF. Found the issues below.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/orcamentos/{id}/pdf (Unique)", "issue": "The scenario header line uses r['entrada']['total'] ('Entrada: R$ 13.999,30'), but 'TOTAL DA ENTRADA' in the same PDF is R$ 15.999,19. The web header uses quadro.total.valor. Use quadro.total.valor (or parcelas.total_entrada) in routes_comercial._orc_pdf."},
+      {"endpoint": "POST /api/calc (Unique itens_unique)", "issue": "The item 'Entrada pretendida' has detail 'Total no ato R$ 13.999,30 = Ato Urba R$ 3.999,80 (Urba) + comissão R$ 9.999,50 (imobiliária), pagos separadamente'. It is static and is not recalculated when the commission is moved or split (parcelas_imob). On the web and in the PDF it then contradicts the 'Ato (sinal à vista) R$ 3.999,80' row. It is also loteadora/imobiliária composition text that the requirement says should not be in the PDF."},
+      {"endpoint": "POST /api/calc + PDF 'Entrada total (loteadora + imobiliária)' forma", "issue": "The forma line still joins the separate loteadora and imob parts, out of order and not summed, e.g. 'R$ 7.111,17 à vista no ato; 2 × R$ 1.991,13 a partir de 18/12/2026; 1 × R$ 1.991,12 a partir de 18/02/2027; 1 × R$ 5.120,05 a partir de 18/12/2026'. It sits right above the new summed rows, so it is redundant and confusing on the web and in the PDF. Consider dropping it when quadro.parcelas exists, or building it from parcelas.lista."},
+      {"endpoint": "GET /api/orcamentos/{id}/pdf 'Composição dos pagamentos' table", "issue": "The PDF still has the 'LOTEADORA / PROPRIETÁRIA' and 'INTERMEDIAÇÃO IMOBILIÁRIA' blocks, with the separate imob parcels (e.g. 'Intermediação imobiliária 1 × R$ 5.120,05 18/12/2026'). The requirement says 'PDF ... mostrar somente o valor total de cada parcela e o vencimento (sem a composição loteadora/imobiliária)'. Confirm with the user whether this table should be hidden in the client PDF."},
+      {"endpoint": "calc_unique", "issue": "Info: with Ato 2% the difference to 3% is 1.999,89 (3 × 666,63), not 1.999,90 (1% of 199.990). One cent goes to the saldo (183.990,81). This existed before this round."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Orcamento.jsx / ParcelasImob (Unique)", "issue": "The Unique test scenario ('comissão da imobiliária parcelada em 3x nas mesmas datas') can't be done in the UI. Unique has no 'parcelas da comissão' quantity param, and ParcelasImob only edits the existing parcels (no add/split). The commission is always 1 parcel, so you can only change its date. The API accepts 3 parcelas_imob and works correctly. Add a commission-installment qty param for Unique (like parc_inter_qtd for Botânico) or an add-parcel action in ParcelasImob. Same in mobile.", "selector": "[data-testid=parcelas-imob]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Composição dos pagamentos (orçamento/proposta)", "issues": ["Every split imob parcel repeats the full 'Divisão interna: corretor R$ 5.688,94 · imobiliária R$ 3.413,36 · gerente R$ 1.137,79' (the total division), even though the parcel is only R$ 7.000 / R$ 3.240,09. This is misleading. Existed before this round."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter51_parcelas_somadas.py", "/app/backend/tests/cleanup_iter51.py", "/app/test_reports/pytest/pytest_iter51.xml"],
+  "action_items": [
+    "Unique: allow splitting the commission into N parcels in the UI (param or add-parcel in ParcelasImob), web + mobile, so the requirement's Unique test can be done by users",
+    "Unique itens_unique 'Total no ato ...' detail: recalculate from the actual ato (parcelas.ato.total), or drop the composition wording when parcelas_imob moves the commission",
+    "_orc_pdf: the scenario header 'Entrada:' should use quadro.total.valor (Unique shows 13.999,30 vs TOTAL DA ENTRADA 15.999,19)",
+    "Hide or rebuild the 'Entrada total ... forma' line from the summed parcels; today it lists the separate parts out of order",
+    "Confirm whether the PDF 'Composição dos pagamentos' (loteadora vs intermediação blocks) should be removed from the client PDF per the 'sem composição' rule"
+  ],
+  "critical_code_review_comments": [
+    "parcelas_somadas keys by the vencimento string. This works because _parcelas_edit converts iso to dd/mm/yyyy, but any future engine that emits iso dates would silently not merge. Normalize with parse_date before keying.",
+    "The ato is detected only by vencimento == data_base. An imob parcel dated today goes into the ato (correct). A loteadora 'ato' with a free 1º vencimento (primeiro_vencimento in the future) would show up as 'Parcela 1' with no ato row. Acceptable, but worth knowing.",
+    "ParcelasEntrada (web) uses vencimento as the React key. That's fine since the dates are unique after merging."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter51_parcelas_somadas.py", "/app/backend/tests/cleanup_iter51.py"],
+  "success_rate": {"backend": "100% (9/9 pytest)", "frontend": "~90% (all requested web flows pass; Unique 3x commission not reachable via UI)"},
+  "seed_data_creation": "Created TEST CLIENTE ENTRADA (40c44fbb...) and orçamentos #215-#218. All deleted with cleanup_iter51.py do, along with 5 audit entries. No propostas created (only /propostas/validar and the /propostas/nova form, not submitted). Kept: admin, 11 brokers, MARCONE lead, app version 1.0.5, sessao_unica {ativo:true, excecoes:[]}.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with `-n 0`. test_iter51 creates or reuses the TEST CLIENTE ENTRADA via /proprietarios/rapido (409 → reuses the id) and sets tipos/owner_id in Mongo. Afterwards run `python tests/cleanup_iter51.py do`. Server date is 15/11/2026; the Unique entrada dates are 15/12, 15/01, 15/02 and the Botânico GRUPOCAP dates are today, 18/12, 18/01, 18/02. The web token can be injected with localStorage cv_persist='1' + cv_token. Botânico 2x intermediação = select param-parc-inter '2' (the default 2nd date 18/12 matches GRUPOCAP's 2nd parcel). Mobile was code-reviewed only (CalcResult.tsx mirrors the web).",
+  "rca of the issue": "The Unique UI gap exists because calc_unique always builds 'Comissão imobiliária' with parcelas(com, 1, ...) and has no qty param, and ParcelasImob only maps over the existing parte.parcelas. The stale 'Total no ato' comes from itens_unique, which is built inside calc_unique before _parcelas_edit applies parcelas_imob. The PDF header mismatch comes from _orc_pdf using r['entrada']['total'] (Urba ato + commission only) instead of quadro.total."
+}

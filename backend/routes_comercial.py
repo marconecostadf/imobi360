@@ -318,7 +318,7 @@ def _orc_pdf(o, company):
     for c in o["cenarios"]:
         r = c["resultado"]
         _sem_taxa(r)
-        el.append(Paragraph(f"<b>{c['nome'] or 'Cenário'}</b> — Valor: {brl(r['valor_final'])} · Entrada: {brl(r['entrada']['total'])} · Saldo: {brl(r['saldo'])} · Correção: {r.get('indice', '')}", n))
+        el.append(Paragraph(f"<b>{c['nome'] or 'Cenário'}</b> — Valor: {brl(r['valor_final'])} · Entrada: {brl(((r['entrada'].get('quadro') or {}).get('parcelas') or {}).get('total_entrada') or r['entrada']['total'])} · Saldo: {brl(r['saldo'])} · Correção: {r.get('indice', '')}", n))
         q = r["entrada"].get("quadro")
         if q:
             rows = [["Quadro de entrada", "Valor", "Forma de pagamento"]]
@@ -328,13 +328,25 @@ def _orc_pdf(o, company):
                 ln = q[k]
                 det = "; ".join(ln.get("forma") or [])
                 rows.append([ln["rotulo"].upper(), brl(ln["valor"]) if ln["valor"] is not None else "—", det[:200] or ("—" if ln["valor"] else "")])
+            ps = q.get("parcelas")
+            if ps:
+                if ps.get("ato"):
+                    rows.append(["Ato (sinal à vista)", brl(ps["ato"]["total"]), ps["ato"]["vencimento"]])
+                if ps.get("resumo"):
+                    rows.append(["Parcelas da entrada", ps["resumo"], "; ".join(d["vencimento"] for d in ps["lista"])[:200]])
+                else:
+                    rows += [[f"Parcela {d['n']} da entrada", brl(d["total"]), d["vencimento"]] for d in ps["lista"]]
+                rows.append(["TOTAL DA ENTRADA", brl(ps["total_entrada"]), ""])
             if q.get("aviso"):
                 rows.append([q["aviso"], "", ""])
             t = Table(rows, colWidths=[200, 80, 240]); t.setStyle(ts); el += [Spacer(1, 4), t]
-        rows = [["Entrada — parte", "Valor", "Parcelas"]]
-        for p in r["entrada"]["partes"]:
-            rows.append([p["nome"], brl(p["valor"]), "; ".join(f"{x['n']}ª {brl(x['valor'])} {x['vencimento']} ({x['tipo']})" for x in p["parcelas"])[:180]])
-        t = Table(rows, colWidths=[140, 80, 300]); t.setStyle(ts); el += [Spacer(1, 4), t, Spacer(1, 6)]
+        if not (q or {}).get("parcelas"):
+            rows = [["Entrada — parte", "Valor", "Parcelas"]]
+            for p in r["entrada"]["partes"]:
+                rows.append([p["nome"], brl(p["valor"]), "; ".join(f"{x['n']}ª {brl(x['valor'])} {x['vencimento']} ({x['tipo']})" for x in p["parcelas"])[:180]])
+            t = Table(rows, colWidths=[140, 80, 300]); t.setStyle(ts); el += [Spacer(1, 4), t, Spacer(1, 6)]
+        else:
+            el.append(Spacer(1, 6))
         rows = [["Plano", "Parcelas"]]
         for p in r["planos"]:
             mark = " ★" if p["id"] == c.get("plano_id") else ""

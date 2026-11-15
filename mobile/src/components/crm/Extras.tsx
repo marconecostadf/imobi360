@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { waNum } from "@/src/format";
 import { Linking, Text, View } from "react-native";
 import { api, errMsg } from "@/src/api";
@@ -10,13 +10,13 @@ import { toast } from "@/src/toast";
 
 /** "Configurar CRM" (ADMINISTRADOR): colunas + prazo de follow-up (dias), motivos de encerramento e antecedências. */
 export function ConfigCRM({ cfg, onClose }: { cfg: any; onClose: (ok: boolean) => void }) {
-  const [c, setC] = useState<any>({ ...cfg, motivosTxt: (cfg.motivos || []).join("\n") });
+  const [c, setC] = useState<any>({ ...cfg, motivosTxt: (cfg.motivos || []).join("\n"), descTxt: (cfg.motivos_descarte || []).join("\n") });
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
     try {
-      const { motivosTxt, tipos_imovel, ...rest } = c;
-      await api.put("/crm/config", { ...rest, motivos: motivosTxt.split("\n").map((x: string) => x.trim()).filter(Boolean), visita_horas_antes: Number(c.visita_horas_antes) || 0, antecipar_plantao_dias: Number(c.antecipar_plantao_dias) || 0, atraso_gerente_dias: Number(c.atraso_gerente_dias) || 0 });
+      const { motivosTxt, descTxt, tipos_imovel, ...rest } = c;
+      await api.put("/crm/config", { ...rest, motivos: motivosTxt.split("\n").map((x: string) => x.trim()).filter(Boolean), motivos_descarte: descTxt.split("\n").map((x: string) => x.trim()).filter(Boolean), visita_horas_antes: Number(c.visita_horas_antes) || 0, antecipar_plantao_dias: Number(c.antecipar_plantao_dias) || 0, atraso_gerente_dias: Number(c.atraso_gerente_dias) || 0 });
       toast.success("Configuração do CRM salva"); onClose(true);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
@@ -32,6 +32,7 @@ export function ConfigCRM({ cfg, onClose }: { cfg: any; onClose: (ok: boolean) =
       ))}
       <Btn small variant="outline" label="Adicionar coluna" onPress={() => setC({ ...c, colunas: [...c.colunas, { id: "", nome: "Nova coluna" }] })} testID="crm-cfg-add-coluna" />
       <Input label="Motivos de encerramento (um por linha)" value={c.motivosTxt} onChange={(v) => setC({ ...c, motivosTxt: v })} multiline testID="crm-cfg-motivos" />
+      <Input label="Motivos de descarte (um por linha)" value={c.descTxt} onChange={(v) => setC({ ...c, descTxt: v })} multiline testID="crm-cfg-motivos-descarte" />
       <Input label="Lembrete de visita no dia anterior (hora)" value={c.visita_dia_anterior_hora} onChange={(v) => setC({ ...c, visita_dia_anterior_hora: v })} testID="crm-cfg-vespera" />
       <Input label="Lembrete de visita (horas antes)" keyboardType="numeric" value={String(c.visita_horas_antes ?? "")} onChange={(v) => setC({ ...c, visita_horas_antes: v })} testID="crm-cfg-horas" />
       <Input label="Antecipar follow-ups no plantão (até X dias)" keyboardType="numeric" value={String(c.antecipar_plantao_dias ?? "")} onChange={(v) => setC({ ...c, antecipar_plantao_dias: v })} testID="crm-cfg-antecipar" />
@@ -40,6 +41,18 @@ export function ConfigCRM({ cfg, onClose }: { cfg: any; onClose: (ok: boolean) =
       <TimeInput label="Horário do resumo do dia (push)" value={c.resumo_hora || "08:00"} onChange={(v) => setC({ ...c, resumo_hora: v })} testID="crm-cfg-resumo-hora" />
       <Btn label="Salvar" onPress={save} loading={busy} testID="crm-cfg-salvar" />
     </Sheet>
+  );
+}
+
+function SaidasPainel({ f }: any) {
+  const [rows, setRows] = useState<any[]>([]);
+  useEffect(() => { api.get("/crm/saidas-painel", { ...(f.de ? { de: f.de } : {}), ...(f.ate ? { ate: f.ate } : {}) }).then(setRows).catch(() => {}); }, [f.de, f.ate]);
+  if (!rows.length) return null;
+  return (
+    <Card testID="saidas-painel">
+      <H>Encerrados x descartados por corretor</H>
+      {rows.map((r) => <Text key={r.corretor_nome} style={s.p}><Text style={s.bold}>{r.corretor_nome}</Text> · encerrados {r.encerrados} · descartados {r.descartados}</Text>)}
+    </Card>
   );
 }
 
@@ -66,6 +79,7 @@ export function Encerrados({ d, cfg, corretores, reload, filtro, setFiltro }: an
         <DateInput style={s.half} label="Até" value={filtro.ate || ""} onChange={(v) => setFiltro({ ...filtro, ate: v })} testID="enc-ate" />
       </View>
       <LimparFiltros testID="enc-limpar-filtros" ativo={Object.values(filtro).some(Boolean)} onPress={() => setFiltro({ motivo: "", corretor_id: "", de: "", ate: "" })} />
+      <SaidasPainel f={filtro} />
       {d.painel?.length > 0 && (
         <Card testID="enc-painel">
           <H>Por corretor</H>
@@ -75,7 +89,7 @@ export function Encerrados({ d, cfg, corretores, reload, filtro, setFiltro }: an
       {d.leads.length === 0 ? <Text style={[s.p, s.muted]}>Nenhum lead encerrado.</Text> : d.leads.map((ld: any) => (
         <Card key={ld.id} testID={`enc-lead-${ld.id}`}>
           <Text style={[s.p, s.bold]}>{ld.nome} · {ld.produto?.nome}</Text>
-          <Text style={[s.p, s.muted]}>{ld.encerrado?.motivo}{ld.encerrado?.texto ? ` — ${ld.encerrado.texto}` : ""} · {ld.encerrado?.por_nome}</Text>
+          <Text style={[s.p, s.muted]}>{ld.encerrado?.motivo}{ld.encerrado?.texto ? ` — ${ld.encerrado.texto}` : ""} · corretor {ld.encerrado?.corretor_nome || "-"} · encerrado por {ld.encerrado?.por_nome}</Text>
           {can("leads.gerenciar") && <Btn small variant="outline" label="Reativar" onPress={() => setRe(ld)} testID={`enc-reativar-${ld.id}`} />}
         </Card>
       ))}

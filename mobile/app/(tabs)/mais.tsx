@@ -18,6 +18,7 @@ const NAV = [
   { to: "/pessoas", label: "Clientes e Proprietários", icon: Users, perm: "pessoas.ver", id: "pessoas" },
   { to: "/autocadastros", label: "Autocadastros", icon: Send, perm: "pessoas.editar", id: "autocadastros" },
   { to: "/meu-crm", label: "Meu CRM", icon: Columns3, perm: ["leads.gerenciar", "leads.ver"], id: "meu-crm" },
+  { to: "/leads-descarte", label: "Leads para descarte", icon: Columns3, perm: ["leads.gerenciar"], roles: ["GERENTE", "ADMIN"], id: "leads-descarte" },
   { to: "/loteamentos", label: "Loteamentos", icon: MapPinned, perm: "loteamentos.ver" },
   { to: "/atividades", label: "Atividades", icon: Activity, perm: "notificacoes.ver" },
   { to: "/aprovacoes-usuarios", label: "Aprovações de usuários", icon: BadgeCheck, perm: "usuarios.aprovar" },
@@ -46,7 +47,7 @@ const Item = ({ label, Icon, onPress, testID, danger }: any) => (
 export default function Mais() {
   const { can, logout, user, meta } = useAuth();
   const router = useRouter();
-  const items = NAV.filter((n: any) => [].concat(n.perm).some(can) && ![].concat(n.hideFor || []).includes(user?.role as never));
+  const items = NAV.filter((n: any) => [].concat(n.perm).some(can) && ![].concat(n.hideFor || []).includes(user?.role as never) && (!n.roles || n.roles.includes(user?.role)));
   const group = (admin: boolean) => items.filter((n) => !!n.admin === admin);
   const id = (n: any) => n.id || n.to.replace("/", "");
   return (

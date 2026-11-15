@@ -13,6 +13,7 @@ import routes_rodada2
 import routes_notif
 import routes_leads_edit
 import routes_rodada11b
+import routes_saidas
 import routes_auth
 import routes_people
 import routes_loteamentos
@@ -41,7 +42,7 @@ async def root():
     return {"app": "Central de Vendas", "ok": True}
 
 
-for m in (routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit):
+for m in (routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas):
     api.include_router(m.router)
 app.include_router(api)
 
@@ -102,6 +103,7 @@ async def startup():
     app.state.job6 = asyncio.create_task(routes_app.versoes_job())
     app.state.job7 = asyncio.create_task(routes_notif.fila_job())
     app.state.job8 = asyncio.create_task(routes_rodada2.lembrete_auto_job())
+    app.state.job9 = asyncio.create_task(routes_saidas.recontato_job())
     await db.agenda.create_index([("corretor_id", 1), ("inicio", 1)])
     await db.leads.create_index([("corretor_id", 1), ("created_at", -1)])
     await db.orc_links.create_index("token", unique=True)

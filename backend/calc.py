@@ -591,8 +591,7 @@ def calc_unique(lot, regras, p):
                    entrada={"total": ato, "pct": u_pct + com_pct, "urba": urba, "urba_pct": u_pct, "comissao": com, "ato": ato, "diferenca_urba": dif_tot,
                            "abater_disponivel": ab_disp, "abater_limite": ab_lim, "abater_aplicado": abater,
                             "partes": partes, "itens_unique": itens},
-                   saldo=r2(saldo - pf_tot) if pf else saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras),
-                   cri=lot.get("cri") or regras.get("cri_operacoes"))
+                   saldo=r2(saldo - pf_tot) if pf else saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras))
 
 
 def calc_casas_vale(lot, regras, p):

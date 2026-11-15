@@ -43,7 +43,8 @@ function Detalhe({ ld, cfg, onClose, reload }) {
   const [prox, setProx] = useState("");
   const [fu, setFu] = useState(local(ld.proximo_followup));
   const [vis, setVis] = useState({ inicio: "", local: ld.produto?.nome || "" });
-  const [enc, setEnc] = useState({ motivo: "", texto: "" });
+  const [enc, setEnc] = useState({ motivo: "", texto: "", recontatar_em: "" });
+  const [dsc, setDsc] = useState({ motivo: "", texto: "" });
   const [full, setFull] = useState(null);
   useEffect(() => { api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {}); }, [ld.id]);
   const run = async (fn, ok) => { try { await fn(); toast.success(ok); reload(); api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {}); return true; } catch (e) { toast.error(errMsg(e)); return false; } };
@@ -91,13 +92,33 @@ function Detalhe({ ld, cfg, onClose, reload }) {
             <h4 className="font-semibold">Encerrar atendimento</h4>
             <NativeSelect label="Motivo (obrigatório)" value={enc.motivo} onChange={(v) => setEnc({ ...enc, motivo: v })} options={cfg.motivos} testid="crm-motivo" />
             {enc.motivo === "Outro" && <TextField label="Descreva o motivo" value={enc.texto} onChange={(v) => setEnc({ ...enc, texto: v })} testid="crm-motivo-texto" />}
-            <Button size="sm" variant="destructive" disabled={!enc.motivo} onClick={() => run(() => api.post(`/crm/leads/${ld.id}/encerrar`, enc), "Lead encerrado").then((ok) => ok && onClose())} data-testid="crm-encerrar">Encerrar</Button>
+            <TextField label="Recontatar em (opcional)" type="date" value={enc.recontatar_em} onChange={(v) => setEnc({ ...enc, recontatar_em: v })} testid="crm-recontatar-em" />
+            <p className="text-[11px] text-muted-foreground">Encerrado: o lead ainda pode ser contatado no futuro. Ele sai do seu perfil e vai para "Encerrados – pode contatar".</p>
+            <Button size="sm" variant="destructive" disabled={!enc.motivo} onClick={() => run(() => api.post(`/crm/leads/${ld.id}/encerrar`, { ...enc, recontatar_em: enc.recontatar_em || null }), "Lead encerrado — saiu do seu perfil").then((ok) => ok && onClose())} data-testid="crm-encerrar">Encerrar</Button>
+            <h4 className="pt-2 font-semibold">Descartar lead</h4>
+            <NativeSelect label="Motivo do descarte (obrigatório)" value={dsc.motivo} onChange={(v) => setDsc({ ...dsc, motivo: v })} options={cfg.motivos_descarte || []} testid="crm-descarte-motivo" />
+            <TextField label={dsc.motivo === "Outro" ? "Descreva o motivo" : "Observação (opcional)"} value={dsc.texto} onChange={(v) => setDsc({ ...dsc, texto: v })} testid="crm-descarte-texto" />
+            <p className="text-[11px] text-muted-foreground">Descartar: lead que não serve (telefone inválido, duplicado, spam…). Sai do seu perfil e vai para análise do gerente.</p>
+            <Button size="sm" variant="outline" className="border-red-300 text-red-700" disabled={!dsc.motivo} onClick={() => run(() => api.post(`/crm/leads/${ld.id}/descartar`, dsc), "Descarte enviado para análise do gerente").then((ok) => ok && onClose())} data-testid="crm-descartar">Descartar</Button>
             <h4 className="pt-2 font-semibold">Histórico</h4>
             <div className="max-h-32 space-y-1 overflow-auto">{[...(full?.historico || [])].reverse().map((h, i) => <p key={i} className="text-xs"><b>{fmtDateTime(h.data)}</b> {h.descricao}</p>)}</div>
           </Card>
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function SaidasPainel({ f }) {
+  const [rows, setRows] = useState([]);
+  useEffect(() => { api.get("/crm/saidas-painel", { params: { ...(f.de ? { de: f.de } : {}), ...(f.ate ? { ate: f.ate } : {}) } }).then((r) => setRows(r.data)).catch(() => {}); }, [f.de, f.ate]);
+  return (
+    <Card className="overflow-x-auto p-0" data-testid="saidas-painel">
+      <h4 className="px-3 pt-3 text-sm font-semibold">Encerrados x descartados por corretor</h4>
+      <table className="w-full text-sm"><thead className="bg-secondary/60 text-left text-xs uppercase"><tr><th className="px-3 py-2">Corretor</th><th className="px-3 py-2">Encerrados</th><th className="px-3 py-2">Descartados</th><th className="px-3 py-2">Motivos</th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.corretor_nome} className="border-t"><td className="px-3 py-2">{r.corretor_nome}</td><td className="px-3 py-2">{r.encerrados}</td><td className="px-3 py-2">{r.descartados}</td>
+          <td className="px-3 py-2 text-xs">{Object.entries(r.motivos_encerramento).map(([m, n]) => `${m}: ${n}`).join(" · ")}{Object.keys(r.motivos_descarte).length ? ` | Descarte: ${Object.entries(r.motivos_descarte).map(([m, n]) => `${m}: ${n}`).join(" · ")}` : ""}</td></tr>)}</tbody></table>
+    </Card>
   );
 }
 
@@ -126,13 +147,14 @@ function Encerrados({ cfg, corretores }) {
         <Field label="Até"><DateInput value={f.ate} onChange={(v) => setF({ ...f, ate: v })} testid="enc-ate" /></Field>
         <LimparFiltros testid="enc-limpar-filtros" ativo={Object.values(f).some(Boolean)} onClick={() => setF({ motivo: "", corretor_id: "", de: "", ate: "" })} />
       </div>
+      <SaidasPainel f={f} />
       <Card className="overflow-x-auto p-0" data-testid="enc-painel">
         <table className="w-full text-sm"><thead className="bg-secondary/60 text-left text-xs uppercase"><tr><th className="px-3 py-2">Corretor</th><th className="px-3 py-2">Total</th><th className="px-3 py-2">Motivos</th></tr></thead>
           <tbody>{d.painel.map((r) => <tr key={r.corretor_nome} className="border-t"><td className="px-3 py-2">{r.corretor_nome}</td><td className="px-3 py-2">{r.total}</td><td className="px-3 py-2 text-xs">{Object.entries(r.motivos).map(([m, n]) => `${m}: ${n}`).join(" · ")}</td></tr>)}</tbody></table>
       </Card>
       {d.leads.length === 0 ? <Empty>Nenhum lead encerrado.</Empty> : d.leads.map((ld) => (
         <Card key={ld.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm" data-testid={`enc-lead-${ld.id}`}>
-          <div><b>{ld.nome}</b> · {ld.produto?.nome}<p className="text-xs text-muted-foreground">{ld.encerrado.motivo}{ld.encerrado.texto ? ` — ${ld.encerrado.texto}` : ""} · {fmtDateTime(ld.encerrado.em)} · {ld.encerrado.por_nome}</p></div>
+          <div><b>{ld.nome}</b> · {ld.produto?.nome}<p className="text-xs text-muted-foreground">{ld.encerrado.motivo}{ld.encerrado.texto ? ` — ${ld.encerrado.texto}` : ""} · {fmtDateTime(ld.encerrado.em)} · corretor {ld.encerrado.corretor_nome || "-"} · encerrado por {ld.encerrado.por_nome}</p></div>
           <Button size="sm" variant="outline" onClick={() => setRe(ld)} data-testid={`enc-reativar-${ld.id}`}>Reativar</Button>
         </Card>
       ))}
@@ -153,7 +175,7 @@ function Encerrados({ cfg, corretores }) {
 function ConfigCRM({ cfg, onClose }) {
   const [c, setC] = useState({ ...cfg, motivosTxt: cfg.motivos.join("\n") });
   const save = async () => {
-    try { await api.put("/crm/config", { ...c, motivos: c.motivosTxt.split("\n") }); toast.success("Configuração do CRM salva"); onClose(true); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.put("/crm/config", { ...c, motivos: c.motivosTxt.split("\n"), motivos_descarte: (c.descTxt ?? (cfg.motivos_descarte || []).join("\n")).split("\n") }); toast.success("Configuração do CRM salva"); onClose(true); } catch (e) { toast.error(errMsg(e)); }
   };
   return (
     <Dialog open onOpenChange={() => onClose(false)}>
@@ -169,6 +191,8 @@ function ConfigCRM({ cfg, onClose }) {
         <Button size="sm" variant="outline" onClick={() => setC({ ...c, colunas: [...c.colunas, { id: "", nome: "Nova coluna" }] })} data-testid="crm-cfg-add-coluna">Adicionar coluna</Button>
         <label className="text-xs font-semibold uppercase text-muted-foreground">Motivos de encerramento (um por linha)</label>
         <textarea className="min-h-32 rounded-md border p-2 text-sm" value={c.motivosTxt} onChange={(e) => setC({ ...c, motivosTxt: e.target.value })} data-testid="crm-cfg-motivos" />
+        <label className="text-xs font-semibold uppercase text-muted-foreground">Motivos de descarte (um por linha)</label>
+        <textarea className="min-h-28 rounded-md border p-2 text-sm" value={c.descTxt ?? (cfg.motivos_descarte || []).join("\n")} onChange={(e) => setC({ ...c, descTxt: e.target.value })} data-testid="crm-cfg-motivos-descarte" />
         <div className="grid grid-cols-2 gap-2">
           <TextField label="Lembrete de visita no dia anterior (hora)" value={c.visita_dia_anterior_hora} onChange={(v) => setC({ ...c, visita_dia_anterior_hora: v })} testid="crm-cfg-vespera" />
           <TextField label="Lembrete de visita (horas antes)" type="number" value={c.visita_horas_antes} onChange={(v) => setC({ ...c, visita_horas_antes: v })} testid="crm-cfg-horas" />

@@ -175,7 +175,6 @@ export function CalcResult({ r, plano, onPlano, compact, enxuto }: { r: any; pla
       })}
       <Coordenacao k={r.coordenacao} tid="calc-coordenacao" />
       {!enxuto && <Composicao interno={interno} coord={r.coordenacao} c={r.composicoes?.[plano as string] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />}
-      {!compact && r.cri?.length > 0 && <Card testID="calc-cri"><Text style={st.bold}>Operações CRI (informativo):</Text>{r.cri.map((c: any, i: number) => <Text key={i} style={st.small}>{c.descricao} — parcelamento máx. {c.parcelamento_max}, mín. {c.pct_min_escrituracao}% p/ escrituração</Text>)}</Card>}
     </View>
   );
 }

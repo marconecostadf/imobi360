@@ -90,9 +90,29 @@ async def marcar_leads_proprios():
     return n
 
 
+async def leads_encerrados_fora_do_perfil():
+    """Regra A: leads já encerrados saem do perfil do corretor (o corretor fica registrado em encerrado.corretor_id)."""
+    n = 0
+    async for ld in db.leads.find({"encerrado": {"$nin": [None, {}]}, "corretor_id": {"$ne": None}}, {"_id": 0, "id": 1, "encerrado": 1, "corretor_id": 1, "corretor_nome": 1}):
+        e = ld["encerrado"] if isinstance(ld["encerrado"], dict) else {"motivo": str(ld["encerrado"])}
+        e.setdefault("corretor_id", ld["corretor_id"]); e.setdefault("corretor_nome", ld.get("corretor_nome"))
+        e.setdefault("recontatar_em", None); e.setdefault("recontato_avisado", True)
+        await db.leads.update_one({"id": ld["id"]}, {"$set": {"encerrado": e, "corretor_id": None, "corretor_nome": None, "oferta": None}})
+        n += 1
+    return n
+
+
+async def remover_cri():
+    a = await db.loteamentos.update_many({"regras.cri_operacoes": {"$exists": True}}, {"$unset": {"regras.cri_operacoes": ""}})
+    b = await db.lots.update_many({"cri": {"$exists": True}}, {"$unset": {"cri": ""}})
+    c = await db.price_tables.update_many({"cri": {"$exists": True}}, {"$unset": {"cri": ""}})
+    return a.modified_count + b.modified_count + c.modified_count
+
+
 async def executar():
     try:
-        r = {"imoveis": await recuperar_imoveis(), "clientes": await recuperar_clientes(), "leads_proprios": await marcar_leads_proprios()}
+        r = {"imoveis": await recuperar_imoveis(), "clientes": await recuperar_clientes(), "leads_proprios": await marcar_leads_proprios(),
+             "encerrados_fora_perfil": await leads_encerrados_fora_do_perfil(), "cri_removido": await remover_cri()}
         mudou = any(v for v in r["imoveis"].values()) or any(v for k, v in r["clientes"].items() if k != "sem_corretor") or r["leads_proprios"]
         if mudou:
             await audit(None, "sistema.recuperacao", "sistema", "recuperacao", r)

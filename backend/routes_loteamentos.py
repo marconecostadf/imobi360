@@ -325,7 +325,6 @@ def _rows_from_sheet(data, filename):
 
 AI_TABLE = ('Extraia TODOS os lotes desta tabela de preços em JSON: {"lotes":[{"quadra":"","lote":"","area":0,"valor_tabela":0,'
             '"desconto_tabela":0,"valor_final":0,"planos":{"<qtd parcelas ou nome do plano>":<valor da parcela>}}],'
-            '"cri":[{"descricao":"","parcelamento_max":0,"pct_min_escrituracao":0}],'
             '"campanha":{"nome":"<nome do desconto/campanha impresso, ex. Black Friday, ou vazio>","valor":0,"pct":0,"validade":"aaaa-mm-dd ou vazio"}}. '
             'Use "quadra" também para conjunto. Números sem formatação (ponto decimal).')
 
@@ -436,7 +435,7 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
                 it["valor_tabela"] = it["valor_final"] + it["desconto_tabela"]
             it["planos_impressos"] = {str(k).lower().replace("x", "").strip(): _num(v) for k, v in (x.get("planos") or {}).items() if _num(v)}
             items.append(it)
-        cri = cri or out.get("cri")
+        cri = None
     if not items:
         raise HTTPException(400, "Nenhum lote encontrado no arquivo")
     rec = await store_file(data, file.filename, file.content_type, f"tabelas/{loteamento_id}", user["id"])
@@ -444,7 +443,7 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
     diff = await _diff(l, items)
     doc = {"id": new_id(), "loteamento_id": loteamento_id, "versao": versao, "status": "rascunho", "metodo": metodo,
            "arquivo_id": rec["id"], "arquivo_nome": file.filename, "vigencia_inicio": vigencia or iso()[:10], "items": items,
-           "cri": cri, "diff": diff, "created_by": user["id"], "created_by_name": user["name"], "created_at": iso()}
+           "diff": diff, "created_by": user["id"], "created_by_name": user["name"], "created_at": iso()}
     camp = out.get("campanha") if metodo != "planilha" and isinstance(locals().get("out"), dict) else None
     if camp and (camp.get("nome") or _num(camp.get("valor")) or _num(camp.get("pct"))):
         doc["campanha"] = {"nome": camp.get("nome") or "", "valor": _num(camp.get("valor")), "pct": _num(camp.get("pct")), "validade": camp.get("validade") or ""}
@@ -547,8 +546,7 @@ async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
         if k not in keys and ex["status"] == "disponivel":
             await db.lots.update_one({"id": ex["id"]}, {"$set": {"status": "indisponivel", "updated_at": iso()}})
     await db.price_tables.update_one({"id": tid}, {"$set": {"status": "publicada", "published_at": iso(), "published_by": user["name"]}})
-    if t.get("cri"):
-        await db.loteamentos.update_one({"id": lid}, {"$set": {"regras.cri_operacoes": t["cri"]}})
+    await db.loteamentos.update_one({"id": lid}, {"$unset": {"regras.cri_operacoes": ""}})
     await audit(user, "tabela.publicada", "price_table", tid, {"loteamento": l["nome"], "versao": t["versao"], **t["diff"]["resumo"]})
     rs = t["diff"]["resumo"]
     partes = [f"{rs['mudou']} lote(s) mudaram de preço" if rs["mudou"] else "nenhum lote mudou de preço"]

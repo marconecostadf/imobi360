@@ -139,7 +139,7 @@ async def _linhas(base, f, user, mascarar):
     else:
         q = {}
         if ids is not None:
-            q["$or"] = [{"corretor_id": {"$in": ids}}, {"sdr_id": {"$in": ids}}, {"created_by": {"$in": ids}}]
+            q["$or"] = [{"corretor_id": {"$in": ids}}, {"sdr_id": {"$in": ids}}, {"created_by": {"$in": ids}}, {"encerrado.corretor_id": {"$in": ids}}]
         if f.get("produto"):
             q["$and"] = [{"$or": [{"produto.id": f["produto"]}, {"produto.nome": f["produto"]}, {"produto": f["produto"]}]}]
         for k in ("status", "tipo_imovel", "origem", "roleta", "crm_etapa", "corretor_id", "sdr_id"):
@@ -150,13 +150,18 @@ async def _linhas(base, f, user, mascarar):
             ent = _dt(l.get("created_at"))
             if (f.get("de") and ent < f["de"]) or (f.get("ate") and ent > f["ate"]):
                 continue
-            motivo = l.get("motivo_encerramento") or (l.get("encerramento") or {}).get("motivo") or ""
+            enc = l.get("encerrado") if isinstance(l.get("encerrado"), dict) else {}
+            dsc = l.get("descarte") if isinstance(l.get("descarte"), dict) else {}
+            if l.get("descarte_pendente") and user["role"] not in ("GERENTE", "ADMIN"):
+                continue
+            motivo = (dsc.get("motivo") if l.get("descarte_pendente") else enc.get("motivo")) or l.get("motivo_encerramento") or (l.get("encerramento") or {}).get("motivo") or ""
+            st_lead = "Aguardando análise de descarte" if l.get("descarte_pendente") else ("Encerrado" if enc else l.get("status"))
             if f.get("motivo") and motivo != f["motivo"]:
                 continue
             venc = bool(l.get("timer_expira") and l["timer_expira"] < agora and l.get("status") not in ("convertido", "perdido")) or l.get("status") == "vencido"
             if f.get("timer_vencido") in ("sim", "nao") and venc != (f["timer_vencido"] == "sim"):
                 continue
-            out.append({"_id": l["id"], "nome": l.get("nome"), "telefone": l.get("telefone"), "email": l.get("email"), "status": l.get("status"), "motivo": motivo, "produto": (l.get("produto") or {}).get("nome", "") if isinstance(l.get("produto"), dict) else l.get("produto"),
+            out.append({"_id": l["id"], "nome": l.get("nome"), "telefone": l.get("telefone"), "email": l.get("email"), "status": st_lead, "motivo": motivo, "produto": (l.get("produto") or {}).get("nome", "") if isinstance(l.get("produto"), dict) else l.get("produto"),
                         "tipo_imovel": l.get("tipo_imovel"), "origem": l.get("origem"), "corretor": l.get("corretor_nome") or users.get(l.get("corretor_id"), ""),
                         "sdr": users.get(l.get("sdr_id"), ""), "roleta": l.get("roleta"), "crm_etapa": l.get("crm_etapa"), "timer_vencido": "Sim" if venc else "Não", "created_at": ent})
     return out

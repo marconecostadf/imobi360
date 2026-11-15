@@ -213,9 +213,11 @@ async def lead_scope(user):
         from routes_sdr import equipe_ids
         ids = await equipe_ids(user)
         if ids is None:
-            return {}
-        return {"$or": [{"corretor_id": {"$in": ids}}, {"corretor_id": None, "created_by": {"$in": ids + [user["id"]]}}, {"created_by": user["id"]}, {"roleta.sdr_id": user["id"]}]}
-    return {"corretor_id": user["id"]}
+            return {} if user["role"] in ("GERENTE", "ADMIN") else {"descarte_pendente": {"$ne": True}}
+        sc = {"$or": [{"corretor_id": {"$in": ids}}, {"corretor_id": None, "created_by": {"$in": ids + [user["id"]]}}, {"created_by": user["id"]}, {"roleta.sdr_id": user["id"]},
+                      {"encerrado.corretor_id": {"$in": ids}}, {"descarte.corretor_id": {"$in": ids}}]}
+        return sc if user["role"] in ("GERENTE", "ADMIN") else {"$and": [sc, {"descarte_pendente": {"$ne": True}}]}
+    return {"corretor_id": user["id"], "descarte_pendente": {"$ne": True}}
 
 
 async def get_lead(lid, user):

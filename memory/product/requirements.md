@@ -2242,3 +2242,70 @@ FINALIZAÇÃO
 - Inclua o ajuste nos perfis de acesso (todos os perfis que fazem orçamentos e propostas) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e propostas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
 Nota anterior: o PDF já não mostra os totais por bloco nem as linhas "Entrada da loteadora/imobiliária"; o usuário agora pede o "Total da entrada" no fim da lista de parcelas da entrada.
+
+---
+# NOVA RODADA — (1) Entrada com valor total [JÁ CONSTRUÍDO na rodada anterior: apenas conferir/ajustar o que faltar], (2) CRM Encerrado x Descartar, (3) Retirar Operações CRI
+Regra permanente: fazer na web e no app mobile. Sistema publicado; trabalhar no preview, usuário republica. Cuidado com dados antigos da produção (rodadas anteriores tiveram erro 500 com registros no formato antigo): migrações/leituras devem tolerar dados antigos.
+Pedido do usuário (verbatim):
+
+Faça os seguintes ajustes no sistema Central de Vendas:
+1. "ENTRADA — COMPOSIÇÃO E PARCELAS": PARCELAS DA ENTRADA COM O VALOR TOTAL (LOTEADORA + IMOBILIÁRIA)
+- Na seção "Entrada — composição e parcelas" da tela de novo orçamento (todos os produtos), a linha "Parcelas da entrada parcelada" passa a SOMAR as parcelas da LOTEADORA com as parcelas da IMOBILIÁRIA, mostrando o VALOR TOTAL de cada parcela que o cliente vai pagar.
+- Para cada parcela da entrada, exibir: número da parcela, data de vencimento e VALOR TOTAL da parcela (parte da loteadora + parte da imobiliária).
+  - Na tela, abaixo do valor total, mostrar em letra menor a composição: "Loteadora R$ X + Imobiliária R$ Y".
+  - Quando todas as parcelas tiverem o mesmo valor total, exibir resumido: "{qtd} × {valor total}".
+- Regra de soma:
+  - Parcelas da loteadora e da imobiliária com o MESMO vencimento são somadas em uma única parcela.
+  - Se a quantidade ou as datas forem diferentes (ex.: loteadora em 3x e imobiliária em 5x), listar todas as datas em ordem, somando o que vence no mesmo dia e mostrando o valor total de cada data.
+- O ATO (sinal pago à vista) continua aparecendo em linha própria, também com o valor total (Ato da loteadora + parte da imobiliária paga no ato).
+- Incluir ao final da lista o "Total da entrada" (soma do ato e de todas as parcelas da entrada).
+- As parcelas continuam editáveis separadamente (loteadora e imobiliária, cada uma com a sua crítica de soma – regra já implementada); a linha somada é apenas a apresentação do total para o cliente.
+- PDF, impressão e link do orçamento enviados ao cliente: mostrar somente o valor total de cada parcela e o vencimento (sem a composição loteadora/imobiliária, seguindo a regra já aplicada no PDF).
+- Aplicar também no preenchimento da proposta.
+2. CRM – STATUS "ENCERRADO" E "DESCARTAR"
+- No Meu CRM (e no detalhe do lead), o corretor passa a ter DUAS opções para tirar o lead do seu funil, com finalidades diferentes. Nas DUAS, o lead SAI DO PERFIL DO CORRETOR.
+  A) ENCERRADO – lead que ainda pode ser contatado no futuro
+  - Usado quando a negociação não avançou agora, mas o lead continua válido (ex.: sem perfil no momento, Minha Casa Minha Vida, comprou com terceiros, sem renda/crédito agora, desistiu por enquanto, não atende).
+  - Motivo obrigatório (lista editável pelo ADMINISTRADOR) e observação opcional.
+  - Ao ENCERRAR, o lead SAI DO PERFIL DO CORRETOR: deixa de aparecer no Kanban, no Meu CRM, nas listas e nas buscas do corretor e deixa de ser vinculado a ele (inclusive quando for lead próprio do corretor). O histórico registra quem era o corretor e o motivo do encerramento.
+  - O lead vai para a base da imobiliária, na categoria "ENCERRADOS – PODE CONTATAR", que continua disponível para:
+    - consulta e REATIVAÇÃO somente pelo SDR, GERENTE e GERENTE MASTER, que podem atribuí-lo de novo a um corretor (o mesmo ou outro) ou enviá-lo para a roleta;
+    - campanhas e mensagens para clientes (respeitando o consentimento LGPD);
+    - lembrete opcional de recontato: ao encerrar, o corretor pode sugerir uma data em "Recontatar em"; o aviso na data vai para o SDR/gerente responsável pela base.
+  - Aparece na Extração de Leads com o status "Encerrado" e o motivo.
+  B) DESCARTAR – lead a ser analisado pelo gerente para exclusão
+  - Usado quando o lead não serve (ex.: telefone inválido/inexistente, duplicado, spam/teste, contato falso, pediu para não ser mais contatado, fora da área de atuação).
+  - Motivo obrigatório (lista editável pelo ADMINISTRADOR) e observação opcional.
+  - Ao DESCARTAR, o lead SAI DO PERFIL DO CORRETOR: deixa de aparecer no Kanban, no Meu CRM, nas listas e nas buscas do corretor e deixa de ser vinculado a ele (inclusive quando for lead próprio). O histórico registra quem era o corretor e o motivo do descarte.
+  - O lead fica com o status "AGUARDANDO ANÁLISE DE DESCARTE", visível somente para o GERENTE e o GERENTE MASTER; não recebe mensagens nem campanhas.
+  - O GERENTE (e o GERENTE MASTER) recebe notificação no painel e por push e vê a tela "Leads para descarte", com o motivo, quem pediu e o histórico do lead, e decide:
+    - EXCLUIR: o lead é excluído da base ativa (mantendo apenas o registro mínimo da exclusão: data, quem pediu, quem aprovou e o motivo; no caso de "pediu para não ser contatado", anonimizar os dados pessoais conforme a LGPD);
+    - NÃO EXCLUIR → ENCERRAR: o lead passa para "Encerrados – pode contatar";
+    - REATIVAR E ATRIBUIR: o lead volta ao funil, atribuído pelo gerente a um corretor (o mesmo ou outro) ou enviado para a roleta, com o motivo registrado.
+  - O corretor que pediu o descarte é notificado da decisão.
+  - Exclusão em lote permitida na tela "Leads para descarte" (somente GERENTE e GERENTE MASTER).
+- O status "Encerrado" já existente passa a seguir a regra A; os leads já encerrados continuam na categoria "Encerrados – pode contatar" e deixam de aparecer no perfil dos corretores.
+- Registrar no histórico do lead toda mudança de status, motivo, quem fez e quem aprovou.
+- Painel: quantidade de leads encerrados e descartados por corretor, por motivo e por período.
+3. RETIRAR AS "OPERAÇÕES CRI" DO SISTEMA
+- Retirar do sistema todas as informações de "Operações CRI" (lista de operações como Opea, True, Riza, com parcelamento máximo e % mínimo para escrituração, importada das tabelas da Urba/Unique):
+  - da tela de novo orçamento e do orçamento salvo;
+  - do espelho de lotes e do detalhe do lote;
+  - da proposta e da tela de aprovação;
+  - dos PDFs, impressões e links enviados ao cliente;
+  - do cadastro/configurações do empreendimento e da rotina de importação de tabelas (a IA não deve mais extrair nem exibir essas informações).
+- Remover também qualquer validação, aviso ou cálculo ligado às operações CRI.
+- Os demais dados e regras do Unique continuam iguais.
+Testes:
+- Unique: Ato Urba 2% com entrada parcelada em 3x e comissão da imobiliária parcelada em 3x nas mesmas datas → a linha mostra 3 parcelas com o valor total de cada uma (Urba + imobiliária), a composição em letra menor na tela e o "Total da entrada"; no PDF aparece só o valor total.
+- Botânico: entrada GRUPOCAP em 4x e intermediação em 2x → a lista mostra as 4 datas, somando nas datas em que as duas vencem juntas.
+- Corretor encerra um lead com o motivo "Comprou com terceiros" → o lead some do Kanban, do Meu CRM e das buscas do corretor e aparece em "Encerrados – pode contatar" para o SDR e o gerente; o gerente reativa e atribui a outro corretor → o lead aparece no Kanban do novo corretor.
+- Corretor descarta um lead → o lead some do Kanban, do Meu CRM e das buscas do corretor e aparece só para o gerente em "Leads para descarte"; o gerente reativa e atribui a outro corretor → o lead aparece no Kanban do novo corretor.
+- Gerente exclui um lead descartado com o motivo "Telefone inválido" → o lead sai da base ativa e o histórico registra quem pediu e quem aprovou.
+- Abrir um orçamento, o espelho, o detalhe de um lote e o PDF do Unique → nenhuma informação de "Operações CRI" aparece; importar uma nova tabela da Urba → as operações CRI não são extraídas.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (CORRETOR: encerra e descarta os seus leads, que saem do seu perfil; SDR: consulta e reativa leads encerrados; GERENTE e GERENTE MASTER: consultam e reativam encerrados, analisam, excluem, encerram ou reativam os leads para descarte, inclusive em lote; ADMINISTRADOR: edita as listas de motivos de encerramento e de descarte; todos os perfis que fazem orçamentos e propostas: parcelas da entrada com o valor total e telas sem as operações CRI) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos, propostas, leads, tabelas importadas e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+## Nota para a próxima rodada (decisão do usuário)
+- Quem cuida da base "Encerrados – pode contatar" no dia a dia: "a" = um SDR dedicado. Lembretes de "Recontatar em" vão para o SDR. Ainda não existe usuário SDR real cadastrado.

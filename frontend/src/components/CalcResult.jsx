@@ -120,7 +120,6 @@ export default function CalcResult({ r, plano, onPlano, compact, enxuto }) {
         </table>
       </Card>
       {!enxuto && <Composicao interno={interno} c={r.composicoes?.[plano] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />}
-      {!compact && r.cri?.length > 0 && <div className="rounded-lg border p-3 text-xs" data-testid="calc-cri"><b>Operações CRI (informativo):</b>{r.cri.map((c, i) => <p key={i}>{c.descricao} — parcelamento máx. {c.parcelamento_max}, mín. {c.pct_min_escrituracao}% p/ escrituração</p>)}</div>}
     </div>
   );
 }

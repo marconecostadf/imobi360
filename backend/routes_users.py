@@ -173,8 +173,8 @@ async def list_users(user=Depends(get_current_user)):
 
 
 @router.get("/users/options")
-async def user_options(user=Depends(get_current_user)):
-    return await db.users.find({"pending": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1, "role": 1, "active": 1, "superior_id": 1}).sort("name", 1).to_list(2000)
+async def user_options(role: Optional[str] = None, user=Depends(get_current_user)):
+    return await db.users.find({"pending": {"$ne": True}, **({"role": role, "active": True} if role else {})}, {"_id": 0, "id": 1, "name": 1, "role": 1, "active": 1, "superior_id": 1}).sort("name", 1).to_list(2000)
 
 
 @router.post("/users")

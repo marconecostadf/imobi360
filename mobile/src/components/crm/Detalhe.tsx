@@ -38,7 +38,8 @@ export function DetalheCRM({ ld, cfg, onClose, reload }: { ld: any; cfg: any; on
   const [prox, setProx] = useState({ d: "", t: "" });
   const [fu, setFu] = useState(partes(ld.proximo_followup));
   const [vis, setVis] = useState({ d: "", t: "", local: ld.produto?.nome || "" });
-  const [enc, setEnc] = useState({ motivo: "", texto: "" });
+  const [enc, setEnc] = useState({ motivo: "", texto: "", recontatar_em: "" });
+  const [dsc, setDsc] = useState({ motivo: "", texto: "" });
   const carregar = () => api.get(`/leads/${ld.id}`).then(setFull).catch(() => {});
   useEffect(() => { carregar(); }, [ld.id]); // eslint-disable-line
   useEffect(() => { if (full?.proximo_followup) setFu(partes(full.proximo_followup)); }, [full?.proximo_followup]);
@@ -87,7 +88,16 @@ export function DetalheCRM({ ld, cfg, onClose, reload }: { ld: any; cfg: any; on
         <H>Encerrar atendimento</H>
         <Select label="Motivo (obrigatório)" value={enc.motivo} onChange={(v) => setEnc({ ...enc, motivo: v })} options={cfg.motivos} testID="crm-motivo" />
         {enc.motivo === "Outro" && <Input label="Descreva o motivo" value={enc.texto} onChange={(v) => setEnc({ ...enc, texto: v })} testID="crm-motivo-texto" />}
-        <Btn small variant="danger" label="Encerrar" disabled={!enc.motivo} onPress={() => run(() => api.post(`/crm/leads/${ld.id}/encerrar`, enc), "Lead encerrado").then((ok) => ok && onClose())} testID="crm-encerrar" />
+        <DateInput label="Recontatar em (opcional)" value={enc.recontatar_em} onChange={(v) => setEnc({ ...enc, recontatar_em: v })} testID="crm-recontatar-em" />
+        <Text style={[s.p, s.muted]}>Encerrado: ainda pode ser contatado no futuro. Sai do seu perfil e vai para "Encerrados – pode contatar".</Text>
+        <Btn small variant="danger" label="Encerrar" disabled={!enc.motivo} onPress={() => run(() => api.post(`/crm/leads/${ld.id}/encerrar`, { ...enc, recontatar_em: enc.recontatar_em || null }), "Lead encerrado — saiu do seu perfil").then((ok) => ok && onClose())} testID="crm-encerrar" />
+      </Card>
+      <Card>
+        <H>Descartar lead</H>
+        <Select label="Motivo do descarte (obrigatório)" value={dsc.motivo} onChange={(v) => setDsc({ ...dsc, motivo: v })} options={cfg.motivos_descarte || []} testID="crm-descarte-motivo" />
+        <Input label={dsc.motivo === "Outro" ? "Descreva o motivo" : "Observação (opcional)"} value={dsc.texto} onChange={(v) => setDsc({ ...dsc, texto: v })} testID="crm-descarte-texto" />
+        <Text style={[s.p, s.muted]}>Descartar: lead que não serve (telefone inválido, duplicado, spam…). Sai do seu perfil e vai para análise do gerente.</Text>
+        <Btn small variant="outline" label="Descartar" disabled={!dsc.motivo} onPress={() => run(() => api.post(`/crm/leads/${ld.id}/descartar`, dsc), "Descarte enviado para análise do gerente").then((ok) => ok && onClose())} testID="crm-descartar" />
       </Card>
       <Card>
         <H>Histórico</H>

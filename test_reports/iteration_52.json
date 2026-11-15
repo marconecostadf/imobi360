@@ -1,0 +1,46 @@
+{
+  "summary": "Tested NOVA RODADA (2) CRM Encerrar x Descartar, Leads para descarte, saidas-painel, migração leads_encerrados_fora_do_perfil, CRM config motivos_descarte, extração status/motivo, and (3) CRI removal, plus /api/calc entrada.quadro.parcelas still present. Backend: 14 pytest cases (12 pass, 2 fail – both real bugs that leave leads ORPHANED). Web UI (Playwright): corretor encerra/descarta from Meu CRM detail (cards disappear, toasts OK), gerente sees menu 'Leads para descarte', batch exclude, reativar dialog → atribuir to another broker, Encerrados tab with saidas-painel, Config CRM motivos de descarte, no calc-cri/'Operações CRI' on new orçamento (Unique + Botânico). Corretor has no 'Leads para descarte' menu.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/crm/leads/{id}/reativar", "issue": "Encerrado lead NOT created by someone in the manager's team (e.g. created by ADMIN / integrations) cannot be reactivated by GERENTE (and SDR): reativar first $sets encerrado=None, corretor_id=None, then calls atribuir() which re-checks lead_scope; the lead no longer matches any scope clause (corretor_id None + created_by=admin, encerrado.corretor_id gone) → 404 'Lead não encontrado' AND the lead is left orphaned (status novo, no broker, not encerrado) – invisible to gerente/SDR (only ADMIN sees it). Reproduced: admin creates lead → atribuir to TEST corretor → corretor encerra → gerente sees it in /crm/encerrados → reativar {corretor_id: other TEST broker} → 404. Works only when the lead was created by the broker (own lead).", "priority": "CRITICAL"},
+      {"endpoint": "POST /api/crm/descartes/decidir (acao reativar)", "issue": "Not atomic: lead is $set descarte_pendente=False/status novo/encerrado None BEFORE atribuir/roleta validation. If atribuir fails (invalid/inactive broker → 400, broker outside team → 403, produto_nao_atendido 409 → frontend retries with confirmar_excecao but lead already left the pending list, or no active roleta → 400) the lead disappears from 'Leads para descarte' and has no broker (orphaned). Reproduced with corretor_id='nao-existe-123' → 400 and lead ended status=novo, descarte_pendente=False, corretor_id=None.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/users/options", "issue": "Ignores ?role=CORRETOR → LeadsDescarte reativar dialog (and Encerrados reativar if it uses it) lists ALL users incl. GERENTE, SDR, ADMIN and inactive users (19 options); atribuir does not check role so a lead can be assigned to an SDR/gerente."},
+      {"endpoint": "POST /api/crm/descartes/decidir (excluir LGPD)", "issue": "Notification text for anonymized lead has an empty name: 'O lead  que você pediu para descartar foi excluído…' (double space) – reword."},
+      {"endpoint": "GET /api/crm/saidas-painel", "issue": "A discarded lead that the gerente decided 'encerrar' is counted both as descartado and as encerrado (double-count) – confirm intended."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "LeadsDescarte reativar dialog", "issue": "Broker select shows non-broker and inactive users (backend /users/options ignores role filter)", "selector": "[data-testid='descarte-reativar-corretor']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Encerrados → Reativar (gerente/SDR) for lead created by admin/integration", "issue": "Returns 404 and orphans the lead (see backend critical #1)", "affected_selectors": ["Encerrados tab Reativar button"]}
+    ],
+    "design_issues": [
+      {"screen": "Meu CRM lead detail / Encerrados filters", "issues": ["'Recontatar em' (crm-recontatar-em) and other dates use native browser date inputs instead of shadcn Calendar/date picker", "Encerrados list line shows por_nome (who closed it, e.g. TEST_GERENTE for discard→encerrar) where users expect the broker – label it 'encerrado por' or show corretor_nome", "Encerrados tab shows two near-duplicate tables (saidas-painel + encerrados painel) stacked"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter52_encerrar_descartar_cri.py", "/app/test_reports/pytest/pytest_iter52.xml"],
+  "action_items": [
+    "routes_meucrm.reativar: validate + assign before clearing encerrado (or call atribuir with the lead still in scope / pass a pre-fetched lead), and make lead_scope tolerate reactivated leads (e.g. keep encerrado_anterior.corretor_id or assign directly) – lead created by admin must be reactivatable by GERENTE/SDR without being orphaned",
+    "routes_saidas.decidir reativar: validate corretor (exists, active, in team, produto/perfil → 409 before any write) / roleta availability BEFORE updating the lead; only flip descarte_pendente after success",
+    "GET /api/users/options: honor role filter (and active) or use a broker-specific endpoint in LeadsDescarte/Encerrados dialogs",
+    "Fix anonymized-lead notification text",
+    "Optional: shadcn date picker for 'Recontatar em'"
+  ],
+  "critical_code_review_comments": [
+    "reativar/decidir perform state mutation then delegate to atribuir() which re-applies lead_scope – non-atomic, causes orphans on any failure",
+    "Lead scope for managers depends on encerrado.corretor_id/descarte.corretor_id; once encerrado is cleared the lead may leave scope (created_by admin)",
+    "routes_meucrm.py is 711 lines (>700) – consider splitting",
+    "Migração leads_encerrados_fora_do_perfil works and is idempotent; remover_cri unsets old fields"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter52_encerrar_descartar_cri.py"],
+  "success_rate": {"backend": "86% (12/14)", "frontend": "90%"},
+  "seed_data_creation": "ui_setup_iter48 TEST users/leads + TEST_CORRETOR2 I52 + TEST_I52 leads; ALL cleaned (leads, leads_excluidos rows, notifications, push_fila, activities, audit, users). crm_cfg restored (absent as found), sessao_unica {ativo:true, excecoes:[]} untouched, MARCONE COSTA untouched, 11 real CORRETORES intact.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python tests/ui_setup_iter48.py setup && python -m pytest tests/test_iter52_encerrar_descartar_cri.py -n 0 (needs -n 0: tests are order-dependent). Test file tracks created ids in /tmp/i52_track.json; cleanup = delete those leads/leads_excluidos/notifications by 'TEST_I52' regex + users, then ui_setup_iter48.py cleanup. Kanban board endpoint is GET /api/crm (not /crm/kanban). The 2 failing tests (TestEncerrar.test_flow reativar of admin-created lead, test_decidir_reativar_invalid_broker_keeps_pending) are the bugs to verify.",
+  "rca of the issue": "Bug1: reativar() update_one sets encerrado=None,corretor_id=None → atribuir() queries leads with lead_scope(gerente) = $or[corretor_id in team, corretor_id None & created_by in team+self, created_by self, roleta.sdr_id, encerrado.corretor_id in team, descarte.corretor_id in team]; admin-created lead matches none → 404 after the write. Bug2: decidir() writes descarte_pendente False before atribuir/roleta which may raise. Mitigation: validate first, then single update including corretor assignment (or run atribuir before clearing flags)."
+}

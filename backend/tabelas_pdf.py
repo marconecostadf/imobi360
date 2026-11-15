@@ -28,9 +28,7 @@ def unique(t):
         items.append({"quadra": _z(g[0]), "lote": _z(g[1]), "area": _n(g[2]) if "," in g[2] else float(g[2]), "disponibilidade": g[3],
                       "valor_tabela": vt, "desconto_tabela": dt, "valor_final": vf,
                       "planos_impressos": {"ato": ato, "pf_24": pf, "plano_facil": fin}})
-    cri = [{"descricao": f"{m.group(1)} {m.group(2).strip()}", "parcelamento_max": int(m.group(3)), "pct_min_escrituracao": int(m.group(4))}
-           for m in re.finditer(r"^((?:CRI \d+)|Inter) (.+?) \d+ (\d+) (\d+)%$", t, re.M)]
-    return items, cri
+    return items, None  # operações CRI não são mais extraídas
 
 
 RV_PLANOS = ["12", "24", "36", "48", "60", "84", "120", "180", "240", "baloes_b", "baloes"]

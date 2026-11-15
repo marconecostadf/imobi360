@@ -13,12 +13,13 @@ TZ = ZoneInfo("America/Sao_Paulo")
 TIPOS_IMOVEL = ["Loteamento", "Apartamento", "Casa", "Usados", "Chácara", "Fazenda"]
 MOTIVOS = ["Sem perfil", "Minha Casa Minha Vida", "Comprou com terceiros", "Sem renda/crédito", "Não atende/sem contato", "Desistiu da compra",
            "Comprou outro produto da imobiliária", "Duplicado", "Outro"]
+MOTIVOS_DESCARTE = ["Telefone inválido/inexistente", "Duplicado", "Spam/teste", "Contato falso", "Pediu para não ser mais contatado", "Fora da área de atuação", "Outro"]
 CFG_PADRAO = {
     "colunas": [{"id": "novo", "nome": "Novo"}, {"id": "em_contato", "nome": "Em contato"}, {"id": "visita_agendada", "nome": "Visita agendada"},
                 {"id": "visitou", "nome": "Visitou"}, {"id": "em_negociacao", "nome": "Em negociação"}, {"id": "proposta", "nome": "Proposta"},
                 {"id": "vendido", "nome": "Vendido"}],
     "prazos": {"novo": 1, "em_contato": 2, "visitou": 1, "em_negociacao": 3, "proposta": 2},
-    "motivos": MOTIVOS, "resumo_ativo": True, "resumo_hora": "08:00", "visita_dia_anterior_hora": "18:00", "visita_horas_antes": 2, "antecipar_plantao_dias": 2, "atraso_gerente_dias": 3,
+    "motivos": MOTIVOS, "motivos_descarte": MOTIVOS_DESCARTE, "resumo_ativo": True, "resumo_hora": "08:00", "visita_dia_anterior_hora": "18:00", "visita_horas_antes": 2, "antecipar_plantao_dias": 2, "atraso_gerente_dias": 3,
 }
 CANAIS = {"ligacao": "Ligação", "whatsapp": "WhatsApp", "email": "E-mail", "visita": "Visita"}
 
@@ -47,6 +48,7 @@ class CfgIn(BaseModel):
     colunas: list
     prazos: dict = {}
     motivos: list
+    motivos_descarte: list = []
     visita_dia_anterior_hora: str = "18:00"
     visita_horas_antes: int = 2
     antecipar_plantao_dias: int = 2
@@ -64,6 +66,9 @@ async def put_cfg(body: CfgIn, user=Depends(require("config.gerenciar"))):
         raise HTTPException(400, "Informe ao menos 2 colunas e 1 motivo")
     if "Outro" not in d["motivos"]:
         d["motivos"].append("Outro")
+    d["motivos_descarte"] = [m.strip() for m in d["motivos_descarte"] if m.strip()] or MOTIVOS_DESCARTE
+    if "Outro" not in d["motivos_descarte"]:
+        d["motivos_descarte"].append("Outro")
     d["prazos"] = {k: int(v) for k, v in d["prazos"].items() if v not in ("", None) and int(v) > 0}
     import re
     if not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", d["resumo_hora"] or ""):
@@ -334,6 +339,7 @@ async def plantao_fus(dia: Optional[str] = None, user=Depends(get_current_user))
 class EncerrarIn(BaseModel):
     motivo: str
     texto: str = ""
+    recontatar_em: Optional[str] = None
 
 
 @router.post("/crm/leads/{lid}/encerrar")
@@ -345,9 +351,14 @@ async def encerrar(lid: str, body: EncerrarIn, user=Depends(require_any("leads.v
     if body.motivo == "Outro" and not body.texto.strip():
         raise HTTPException(400, "Descreva o motivo em 'Outro'")
     enc = {"motivo": body.motivo, "texto": body.texto.strip(), "em": iso(), "por_id": user["id"], "por_nome": user["name"],
-           "corretor_id": ld.get("corretor_id"), "corretor_nome": ld.get("corretor_nome"), "etapa": ld.get("crm_etapa") or "novo"}
-    await _set(lid, user, {"encerrado": enc, "status": "perdido", "motivo_perda": body.motivo + (f": {enc['texto']}" if enc["texto"] else ""), "proximo_followup": None},
-               f"Encerrado — motivo: {body.motivo}" + (f" ({enc['texto']})" if enc["texto"] else ""))
+           "corretor_id": ld.get("corretor_id"), "corretor_nome": ld.get("corretor_nome"), "etapa": ld.get("crm_etapa") or "novo",
+           "recontatar_em": (body.recontatar_em or "")[:10] or None, "recontato_avisado": False}
+    # Regra A: o lead sai do perfil do corretor e vai para "Encerrados – pode contatar"
+    await _set(lid, user, {"encerrado": enc, "status": "perdido", "motivo_perda": body.motivo + (f": {enc['texto']}" if enc["texto"] else ""), "proximo_followup": None,
+                           "corretor_id": None, "corretor_nome": None, "oferta": None},
+               f"Encerrado — motivo: {body.motivo}" + (f" ({enc['texto']})" if enc["texto"] else "") + f" · corretor: {ld.get('corretor_nome') or '-'}"
+               + (f" · recontatar em {enc['recontatar_em']}" if enc["recontatar_em"] else ""),
+               extra_push={"saidas": {"tipo": "encerrados", "motivo": body.motivo, "corretor_id": ld.get("corretor_id"), "corretor_nome": ld.get("corretor_nome"), "em": enc["em"]}})
     from routes_crm import parar_timer
     await parar_timer(lid, user, "encerramento")
     await db.agenda.update_many({"lead_id": lid, "status": {"$in": ["agendado", "confirmado"]}}, {"$set": {"status": "cancelado"}, "$push": {"historico": hist(user, "Cancelado: lead encerrado")}})
@@ -361,7 +372,7 @@ ENC_PERMS = ("leads.gerenciar",)
 @router.get("/crm/encerrados")
 async def encerrados(motivo: Optional[str] = None, corretor_id: Optional[str] = None, de: Optional[str] = None, ate: Optional[str] = None,
                      user=Depends(require("leads.gerenciar"))):
-    f = {**(await lead_scope(user)), "encerrado": {"$ne": None}}
+    f = {"$and": [await lead_scope(user), {"encerrado": {"$ne": None}}, {"descarte_pendente": {"$ne": True}}]}
     if motivo:
         f["encerrado.motivo"] = motivo
     if corretor_id:
@@ -371,10 +382,12 @@ async def encerrados(motivo: Optional[str] = None, corretor_id: Optional[str] = 
     leads = await db.leads.find(f, {"_id": 0, "historico": 0, "observacoes": 0}).sort("encerrado.em", -1).to_list(3000)
     painel = {}
     for x in leads:
-        e = x["encerrado"]
+        e = x["encerrado"] if isinstance(x.get("encerrado"), dict) else {"motivo": "-"}
+        x["encerrado"] = {"motivo": "-", **e}
         row = painel.setdefault(e.get("corretor_id") or "-", {"corretor_nome": e.get("corretor_nome") or "—", "total": 0, "motivos": {}})
         row["total"] += 1
-        row["motivos"][e["motivo"]] = row["motivos"].get(e["motivo"], 0) + 1
+        m = e.get("motivo") or "-"
+        row["motivos"][m] = row["motivos"].get(m, 0) + 1
     return {"leads": leads, "painel": sorted(painel.values(), key=lambda r: r["corretor_nome"])}
 
 
@@ -403,18 +416,20 @@ async def reativar(lid: str, body: ReativarIn, user=Depends(require("leads.geren
         if (fora_prod or fora_perfil) and not body.confirmar_excecao:
             msg = "; ".join(([f"Este corretor não atende o produto {ld['produto']['nome']}"] if fora_prod else []) + ([f"Tipo de imóvel {ld['tipo_imovel']} fora do perfil de atendimento do corretor"] if fora_perfil else []))
             raise HTTPException(409, {"code": "produto_nao_atendido", "message": msg, "leads": [lid]})
-    await db.leads.update_one({"id": lid}, {"$set": {"encerrado": None, "status": "novo", "crm_etapa": "novo", "motivo_perda": None, "corretor_id": None, "corretor_nome": None, "oferta": None},
-                                            "$push": {"historico": hist(user, f"Reativado (encerrado por {ld['encerrado']['motivo']})")}})
+    motivo_ant = ld["encerrado"].get("motivo", "-") if isinstance(ld["encerrado"], dict) else "-"
+    reab = {"encerrado": None, "crm_etapa": "novo", "motivo_perda": None, "oferta": None}
+    if body.corretor_id:
+        # atribui ANTES de limpar o encerramento: o lead ainda está no escopo de quem reativa (nada fica órfão se falhar)
+        from routes_leads import atribuir, AtribuirIn
+        out = await atribuir(AtribuirIn(lead_ids=[lid], corretor_id=body.corretor_id, confirmar_excecao=body.confirmar_excecao), user)
+        await db.leads.update_one({"id": lid}, {"$set": {**reab, "status": "atribuido"}, "$push": {"historico": hist(user, f"Reativado (encerrado por {motivo_ant})")}})
+        return out
+    await db.leads.update_one({"id": lid}, {"$set": {**reab, "status": "novo", "corretor_id": None, "corretor_nome": None}, "$push": {"historico": hist(user, f"Reativado (encerrado por {motivo_ant})")}})
     if body.roleta:
         from routes_sdr import roleta_do_produto, enviar_para_roleta
         r = await roleta_do_produto(ld["produto"]["id"])
-        if not r:
-            raise HTTPException(400, "Nenhuma roleta ativa para o produto; atribua a um corretor")
         m = await enviar_para_roleta({**ld, "corretor_id": None}, r, user)
         return {"ok": True, "roleta": r["nome"], "ofertado_a": m["nome"] if m else None}
-    if body.corretor_id:
-        from routes_leads import atribuir, AtribuirIn
-        return await atribuir(AtribuirIn(lead_ids=[lid], corretor_id=body.corretor_id, confirmar_excecao=body.confirmar_excecao), user)
     return {"ok": True}
 
 

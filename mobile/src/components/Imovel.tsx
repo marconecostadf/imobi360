@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { AlertTriangle, Camera, CheckCircle2, Circle, Copy, FileText, MessageCircle, Plus, Star, Trash2, Upload, X } from "lucide-react-native";
 import { api, BASE, errMsg, fileUrl, openFile, upload } from "@/src/api";
@@ -11,6 +11,9 @@ import { C, F } from "@/src/theme";
 import { Banner, Btn, Card, Chip, DateInput, H, Input, P, Select, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { clienteOpts } from "@/src/components/ClienteSelect";
+import { ComissaoImovel, EnderecoFields, ProprietarioRapido } from "@/src/components/Rodada11b";
+
+import { useRouter } from "expo-router";
 
 export const ST = { disponivel: "Disponível", reservado: "Reservado", vendido: "Vendido", suspenso: "Suspenso" };
 const DOCS = ["Certidão de matrícula", "Certidão de ônus", "Contrato de exclusividade", "Boleto do financiamento"];
@@ -40,7 +43,9 @@ const Grid = ({ defs, obj, set, prefix }: { defs: D[]; obj: any; set: (k: string
   <View style={s.grid2}>{defs.map(([k, l, t]) => <Input key={k} style={s.half} label={l} keyboardType={t === "n" ? "numeric" : "default"} value={obj?.[k] == null ? "" : String(obj[k])} onChange={(v) => set(k, v)} testID={`${prefix}-${k}`} />)}</View>
 );
 
-export function ImovelForm({ i, setI, tipos, pessoas, users, gestor }: any) {
+export function ImovelForm({ i, setI, tipos, pessoas, setPessoas, users, gestor, reload }: any) {
+  const router = useRouter();
+  const linkProp = async (pid: string) => { try { const d = await api.post("/autocadastros", { pessoa_id: pid, tipo: "proprietario" }); await Linking.openURL(d.whatsapp_url); } catch (e) { toast.error(errMsg(e)); } };
   const sv = (k: string) => (v: any) => setI({ ...i, [k]: v });
   const sub = (k: string) => (f: string, v: any) => setI({ ...i, [k]: { ...(i[k] || {}), [f]: v } });
   const setEnd = async (f: string, v: string) => {
@@ -51,7 +56,6 @@ export function ImovelForm({ i, setI, tipos, pessoas, users, gestor }: any) {
   const sit = i.situacao || {};
   const total = sit.tipo === "agio" ? Number(sit.valor_agio || 0) + Number(sit.saldo_devedor || 0) : Number(sit.valor_venda || 0);
   const props = i.proprietarios || [];
-  const c = i.comissao || {};
   const setProp = (k: number, patch: any) => sv("proprietarios")(props.map((x: any, j: number) => (j === k ? { ...x, ...patch } : x)));
   return (
     <View style={{ gap: 14 }}>
@@ -62,7 +66,7 @@ export function ImovelForm({ i, setI, tipos, pessoas, users, gestor }: any) {
         <Input label="Descrição" multiline value={i.descricao || ""} onChange={sv("descricao")} testID="imovel-descricao" />
       </Card>
       {camposTipo(i.tipo).length > 0 && <Card><H>Características — {i.tipo}</H><Grid defs={camposTipo(i.tipo)} obj={i.dados} set={sub("dados")} prefix="dados" /></Card>}
-      <Card><H>Endereço</H><Grid defs={END} obj={i.endereco} set={setEnd} prefix="imovel-end" /></Card>
+      <Card><H>Endereço</H><EnderecoFields v={i.endereco || {}} set={(e) => setI((x: any) => ({ ...x, endereco: e }))} testID="imovel-end" /><Grid defs={END.slice(7)} obj={i.endereco} set={setEnd} prefix="imovel-end" /></Card>
       <Card>
         <View style={s.row}><H>Situação</H>{["quitado", "agio"].map((t) => <Chip key={t} label={t === "agio" ? "Ágio" : "Quitado"} active={(sit.tipo || "quitado") === t} onPress={() => sub("situacao")("tipo", t)} testID={`situacao-${t}`} />)}</View>
         <Grid defs={sit.tipo === "agio" ? AGIO : QUIT} obj={sit} set={sub("situacao")} prefix="sit" />
@@ -78,16 +82,17 @@ export function ImovelForm({ i, setI, tipos, pessoas, users, gestor }: any) {
           </View>
         ))}
         <Btn small variant="outline" label="Proprietário" icon={<Plus size={14} color={C.onSurface} />} onPress={() => sv("proprietarios")([...props, { pessoa_id: "", pct: props.length ? 0 : 100 }])} testID="prop-add" />
-        <P muted>Escolha da base de pessoas (cadastre em Proprietários). A soma deve ser 100%.</P>
+        <ProprietarioRapido onCriado={(p) => { setPessoas?.((ps: any[]) => (ps.some((x) => x.id === p.id) ? ps : [...ps, { id: p.id, nome: p.nome }])); setI((x: any) => { const pr = (x.proprietarios || []).filter((y: any) => y.pessoa_id); return { ...x, proprietarios: [...pr, { pessoa_id: p.id, nome: p.nome, pct: pr.length ? 0 : 100, cadastro_incompleto: p.cadastro_incompleto }] }; }); }} />
+        <P muted>Escolha da base de pessoas ou use o cadastro rápido. A soma deve ser 100%.</P>
+        {props.filter((p: any) => p.cadastro_incompleto && i.id).map((p: any) => (
+          <View key={p.pessoa_id} style={{ gap: 6, backgroundColor: C.accentSoft, padding: 10, borderRadius: 12 }} testID={`prop-completar-${p.pessoa_id}`}>
+            <P><Text style={s.bold}>{p.nome}</Text>: cadastro incompleto</P>
+            <Btn small variant="outline" label="Completar cadastro do proprietário" onPress={() => router.push(`/pessoa/${p.pessoa_id}?tipo=proprietario` as any)} testID={`prop-completar-btn-${p.pessoa_id}`} />
+            <Btn small variant="outline" label="Enviar link de autocadastro" onPress={() => linkProp(p.pessoa_id)} testID={`prop-link-${p.pessoa_id}`} />
+          </View>))}
       </Card>
-      <Card>
-        <H>Comissão</H>
-        <Select label="Modo" value={c.modo || "pct"} onChange={(v) => sub("comissao")("modo", v)} options={[{ value: "pct", label: "Percentual" }, { value: "valor", label: "Valor fixo" }]} allowEmpty={false} testID="com-modo" />
-        <Input label={c.modo === "valor" ? "Valor (R$)" : "Percentual (%)"} keyboardType="numeric" value={c.valor == null ? "" : String(c.valor)} onChange={(v) => sub("comissao")("valor", v)} testID="com-valor" />
-        <View style={s.grid2}>{[["captador_pct", "Captador %"], ["vendedor_pct", "Vendedor %"], ["imobiliaria_pct", "Imobiliária %"]].map(([k, l]) => <Input key={k} style={s.half} label={l} keyboardType="numeric" editable={gestor || !i.id} value={c[k] == null ? "" : String(c[k])} onChange={(v) => sub("comissao")(k, v)} testID={`com-${k}`} />)}</View>
-        {i.comissao_calc && <P testID="com-calc">Total {brl(i.comissao_calc.total)} · captador {brl(i.comissao_calc.captador)} · vendedor {brl(i.comissao_calc.vendedor)} · imobiliária {brl(i.comissao_calc.imobiliaria)}{i.comissao_calc.mesmo_corretor ? " · mesmo corretor recebe captação + venda" : ""}</P>}
-        {gestor && i.id && <GestaoBox i={i} users={users} />}
-      </Card>
+      <ComissaoImovel i={i} setI={setI} reload={reload} />
+      {gestor && i.id && <Card><GestaoBox i={i} users={users} /></Card>}
     </View>
   );
 }
@@ -95,13 +100,13 @@ export function ImovelForm({ i, setI, tipos, pessoas, users, gestor }: any) {
 function GestaoBox({ i, users }: any) {
   const [cap, setCap] = useState(i.captador_id);
   const [vend, setVend] = useState(i.vendedor_id || "");
-  const save = async () => { try { await api.post(`/imoveis/${i.id}/gestao`, { captador_id: cap, vendedor_id: vend, comissao: i.comissao }); toast.success("Gestão salva"); } catch (e) { toast.error(errMsg(e)); } };
+  const save = async () => { try { await api.post(`/imoveis/${i.id}/gestao`, { captador_id: cap, vendedor_id: vend }); toast.success("Gestão salva"); } catch (e) { toast.error(errMsg(e)); } };
   const opts = users.filter((u: any) => u.active !== false).map((u: any) => ({ value: u.id, label: u.name }));
   return (
-    <View style={{ gap: 10, borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 12 }}>
+    <View style={{ gap: 10 }}>
       <Select label="Captador (transferir)" value={cap} onChange={setCap} options={opts} testID="gestao-captador" />
       <Select label="Vendedor" value={vend} onChange={setVend} options={opts} placeholder="(nenhum)" testID="gestao-vendedor" />
-      <Btn small label="Salvar gestão e divisão" onPress={save} testID="gestao-save" />
+      <Btn small label="Salvar captador/vendedor" onPress={save} testID="gestao-save" />
     </View>
   );
 }

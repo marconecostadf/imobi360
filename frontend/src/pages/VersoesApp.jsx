@@ -1,3 +1,4 @@
+import { RelatorioVersoes } from "@/components/Rodada11b";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Copy, Download } from "lucide-react";
@@ -77,6 +78,8 @@ export default function VersoesApp() {
         <Button onClick={() => setEdit(null)} data-testid="versao-nova">Nova versão</Button>
       </PageHead>
       <Painel key={k} />
+      <InstRel />
+      <RelatorioVersoes />
       {edit !== undefined && <Form v={edit} onDone={() => { setEdit(undefined); load(); }} />}
       {!vs.length ? <Empty>Nenhuma versão cadastrada.</Empty> : vs.map((v) => (
         <Card key={v.id} className="mb-3 space-y-2" data-testid={`versao-${v.numero}`}>
@@ -107,5 +110,19 @@ export default function VersoesApp() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function InstRel() {
+  const [r, setR] = useState(null);
+  useEffect(() => { api.get("/app/instalacao-relatorio").then((x) => setR(x.data)).catch(() => {}); }, []);
+  if (!r) return null;
+  return (
+    <Card className="mb-4 flex flex-wrap gap-6 text-sm" data-testid="instalacao-relatorio">
+      <span>App instalado: <b data-testid="inst-app">{r.app_instalado}</b></span>
+      <span>Só navegador: <b data-testid="inst-nav">{r.navegador}</b></span>
+      <span>Ofertas de instalação exibidas: <b>{r.ofertas_exibidas}</b></span>
+      <span>Cliques em instalar: <b>{r.cliques_instalar}</b></span>
+    </Card>
   );
 }

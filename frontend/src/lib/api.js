@@ -20,6 +20,7 @@ api.interceptors.response.use(
   async (e) => {
     const cfg = e.config || {};
     if (e.response?.status === 401 && !PUBLIC.some((p) => cfg.url?.includes(p))) {
+      if (/outro aparelho/.test(e.response?.data?.detail || "")) sessionStorage.setItem("cv_sessao_msg", e.response.data.detail);
       const rt = getRefresh();
       if (rt && !cfg._retry) {
         cfg._retry = true;
@@ -29,7 +30,7 @@ api.interceptors.response.use(
           updateTokens(data.token, data.refresh_token);
           cfg.headers.Authorization = `Bearer ${data.token}`;
           return api(cfg);
-        } catch { /* sessão encerrada */ }
+        } catch (er) { if (/outro aparelho/.test(er?.response?.data?.detail || "")) sessionStorage.setItem("cv_sessao_msg", er.response.data.detail); }
       }
       clearSession();
       if (!window.location.pathname.startsWith("/login")) window.location.href = "/login";
@@ -77,9 +78,27 @@ export const maskCPF = (v) => digits(v).slice(0, 11).replace(/(\d{3})(\d)/, "$1.
 export const maskCNPJ = (v) =>
   digits(v).slice(0, 14).replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2");
 export const maskDoc = (v) => (digits(v).length > 11 ? maskCNPJ(v) : maskCPF(v));
+// Configuração central (Configurações → Regional): lista de países, máscaras e país padrão.
+export const REGIONAL = { pais_padrao: "55", masks: {} };
+export const applyMask = (mask, d) => {
+  if (!mask) return d.replace(/(\d{3})(?=\d)/g, "$1 ");
+  let out = "", j = 0;
+  for (const ch of mask) { if (j >= d.length) break; if (ch === "0") out += d[j++]; else out += ch; }
+  return out + d.slice(j);
+};
+export const maskLocal = (cc, n) => { const d = digits(n).replace(/^\+/, ""); const m = REGIONAL.masks[cc]; const cel = m && (m.cel.match(/0/g) || []).length; return applyMask(m ? (d.length >= cel ? m.cel : m.fixo) : "", d); };
+export async function loadRegional() {
+  try {
+    const { data } = await api.get("/config/regional");
+    PAISES.splice(0, PAISES.length, ...data.paises.map((p) => [p.ddi, p.nome]));
+    REGIONAL.pais_padrao = data.pais_padrao;
+    REGIONAL.masks = Object.fromEntries(data.paises.map((p) => [p.ddi, { cel: p.mascara_cel, fixo: p.mascara_fixo }]));
+  } catch { /* mantém a lista padrão */ }
+}
+export const fmtTelIntl = (v) => { if (!v) return ""; const [cc, n] = splitPhone(v); return `+${cc} ${cc === "55" ? maskBR(n) : maskLocal(cc, n)}`; };
 export const maskPhone = (v) => {
   const [cc, n] = splitPhone(v);
-  if (cc !== "55") return n ? `+${cc} ${n.replace(/(\d{3})(?=\d)/g, "$1 ")}` : `+${cc} `;
+  if (cc !== "55") return n ? `+${cc} ${maskLocal(cc, n)}` : `+${cc} `;
   return maskBR(n);
 };
 const maskBR = (v) => {

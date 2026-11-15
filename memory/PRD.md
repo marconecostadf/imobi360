@@ -314,3 +314,21 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - PDF: removed the plan totals, subtotals and TOTAL GERAL, and the loteadora/imobiliária rows of the entrada box; the screens (web and mobile) now show only the Entrada total.
 - The web "Aplicar desconto de tabela" toggle already existed (production was on an older build); verified ON 852,56 → OFF 1.112,12.
 - Tests: tests/test_iter47_orc_pdf_nome.py 9/9; report iteration_47.
+
+## Rodada 11 ajustes — PARTE A (2026-11-15): items 3, 8, 9, 10, 11 (web + mobile)
+- Item 3: clicking a proposta row opens it; "Voltar à lista" keeps filters and scroll (mobile card tap already existed).
+- Item 8: Extração shows the list under the filters (auto, live, total, quick search, sort, pagination, selection → export of selected, row opens lead/client); Extração de Clientes is blocked for CORRETOR (menu, route, backend 403).
+- Items 9/10: routes_leads_edit.py: GET /leads/{id}/edicao, PUT /leads/{id}/editar (CORRETOR own lead, phone lock trava_horas=12 or crm_etapa≠novo; others by scope; duplicate check 409/gerente warned; history; broker notified), solicitar-telefone / pedido-telefone/decidir (GERENTE/ADMIN), editar-lote, config/leads-edicao. Notes (observacoes list) stay on their own routine.
+- Item 11: OfertaInstalacao (mobile browser only: apk steps from /app/apk-atual or PWA; iPhone steps; "Agora não" = 3 days; menu and Meu perfil button), events /app/instalacao-evento, report /app/instalacao-relatorio on Versões do App.
+- PARTE B pending: items 1 (quick owner registration), 2 (commission split in Configurações), 4 (central country/phone config + storing +55 in the international format + address country), 5 (company address with CEP), 6 (version-nagging report + postpone limit), 7 (single session — needs the auth integration playbook).
+- Tests: iteration_48 (backend 20/20; the observacoes 422 bug and 2 ReferenceErrors were fixed).
+
+## Rodada 11 ajustes — PARTE B (2026-11-15): items 1, 2, 4, 5, 6, 7 (web + mobile)
+- New module backend/routes_rodada11b.py (registered FIRST in server.py so /settings/sessao-unica is not swallowed by /settings/{key}).
+- Item 1: POST /proprietarios/rapido (duplicate check by phone/CPF/email → 409 pessoa_existente, usar_id activates the owner role); people.cadastro_incompleto; imóvel shows the "Cadastro incompleto" badge + Completar cadastro + owner autocadastro link (/autocadastros tipo=proprietario, adapted message; validation clears the incomplete flag).
+- Item 2: /config/divisao-comissao (default split + split per property type, sum = 100); captação only gets the comissão inicial (pct/valor); _comissao returns partes; PUT/DELETE /imoveis/{id}/divisao (GERENTE/ADMIN, history + notification to the captador); snapshot divisao_venda when the status becomes vendido. When no setting is saved yet (e.g. production), it falls back to the old general split (30/40/30).
+- Item 4: /config/regional (países, masks, default country, exigir DDD); PhoneField/PhoneInput use the masks; País field in imóvel and company addresses. DEFERRED: converting stored phones to +55 international (storage unchanged; wa.me already prefixes 55) and País in client/broker address forms.
+- Item 5: company endereco_obj with CEP autofill + phone/WhatsApp/site; the composed endereco string feeds Sobre, e-mail footer, PDFs and public pages.
+- Item 6: /app/versao-evento (exibido/adiado/atualizar/bloqueio_exibido; installation confirmed automatically), postpone limit (adiamentos_max 3 / adiamentos_dias 7 → blocked), /app-versoes/relatorio-usuarios, GET/PUT /app-versoes-config.
+- Item 7: single session (default ON for every role, exceptions per role in Configurações → Sessões). Login returns 409 sessao_ativa → "Entrar aqui" (forcar). Old sessions are revoked with the "outro aparelho" message, the old device gets a push, the user gets an e-mail, push subscriptions are cleared, and biometrics on other devices are suspended until re-enabled. Also /sessoes-ativas, /sessoes/{id}/encerrar, /me/sessoes, and the sessoes_hist history.
+- Tests: iteration_49 (31/31 backend incl. iter48; web 95% → login message on full reload fixed). The setup script (tests/ui_setup_iter48.py) is now self-contained and the tests send forcar.

@@ -4,6 +4,7 @@ import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, 
 import { Logo } from "@/components/Marca";
 import AvisoVersao from "@/components/AvisoVersao";
 import NotifPrompt from "@/components/NotifPrompt";
+import OfertaInstalacao, { InstalarAppMenu } from "@/components/OfertaInstalacao";
 import { NotifItem, useAbrirNotif } from "@/components/NotifItem";
 import { APP_VERSION } from "@/version";
 import PushToggle from "@/components/PushToggle";
@@ -38,7 +39,7 @@ const NAV = [
   { to: "/equipe", label: "Minha equipe", icon: KeyRound, perm: ["usuarios.resetar_senha", "equipe.editar"] },
   { to: "/mensagens-equipe", label: "Mensagens para a Equipe", icon: Activity, perm: "mensagens.equipe" },
   { to: "/mensagens-clientes", label: "Mensagens para Clientes", icon: Activity, perm: "mensagens.clientes" },
-  { to: "/extracao/clientes", label: "Extração de Clientes", icon: FileSpreadsheet, perm: "extracao.usar", hideFor: "SDR" },
+  { to: "/extracao/clientes", label: "Extração de Clientes", icon: FileSpreadsheet, perm: "extracao.usar", hideFor: ["SDR", "CORRETOR"] },
   { to: "/extracao/leads", label: "Extração de Leads", icon: FileSpreadsheet, perm: "extracao.usar" },
   { to: "/atividades", label: "Atividades", icon: Activity, perm: "notificacoes.ver" },
   { to: "/configuracoes", label: "Configurações", icon: Settings, perm: "config.gerenciar" },
@@ -107,7 +108,7 @@ export default function Layout({ children }) {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
-  const items = NAV.filter((n) => ([].concat(n.perm).length === 0 || [].concat(n.perm).some(can)) && n.hideFor !== user?.role);
+  const items = NAV.filter((n) => ([].concat(n.perm).length === 0 || [].concat(n.perm).some(can)) && ![].concat(n.hideFor || []).includes(user?.role));
   const side = (
     <nav className="flex flex-col gap-1">
       {items.map(({ to, label, icon: I }) => (
@@ -139,6 +140,7 @@ export default function Layout({ children }) {
         <div className="hidden text-sm text-muted-foreground lg:block">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })}</div>
         <div className="flex items-center gap-2">
           <InstallBtn />
+          <InstalarAppMenu />
           <PushToggle />
           <Bellbox />
           <NavLink to="/perfil" data-testid="nav-perfil" className="flex items-center gap-2 rounded-full border bg-card py-1 pl-1 pr-3 hover:bg-secondary">
@@ -151,6 +153,7 @@ export default function Layout({ children }) {
       </header>
       <AvisoVersao />
       <NotifPrompt />
+      <OfertaInstalacao />
       <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">{children}<OfertaBiometria /></main>
       <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Central de Vendas – LUH Imóveis · versão <span data-testid="rodape-versao-numero">{APP_VERSION}</span></NavLink></footer>
     </div>

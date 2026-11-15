@@ -65,12 +65,17 @@ class ExtIn(BaseModel):
     colunas: list = []
     mascarar: bool = True
     formato: str = "xlsx"
+    q: str = ""
+    ids: list = []
+    ordem: str = ""
+    page: int = 1
+    limit: int = 50
 
 
 async def _scope(base, user):
     c = await cfg()
-    if user["role"] == "SDR" and base == "clientes":
-        raise HTTPException(403, "SDR extrai somente a base de leads")
+    if user["role"] in ("SDR", "CORRETOR") and base == "clientes":
+        raise HTTPException(403, "A Extração de Clientes é exclusiva de GERENTE MASTER/ADMINISTRADOR, GERENTE e SUPERVISOR")
     if user["role"] == "CORRETOR" and not c["corretor_pode_extrair"]:
         raise HTTPException(403, "Extração desabilitada para corretores nas Configurações")
     return await visible_owner_ids(user) if user["role"] != "SDR" else None
@@ -124,7 +129,7 @@ async def _linhas(base, f, user, mascarar):
             if f.get("comprou_loteamento") and (not cp or cp.get("loteamento_id") != f["comprou_loteamento"]):
                 continue
             tipos = p.get("tipos") or []
-            out.append({"nome": p.get("nome"), "doc_numero": mascara(p.get("doc_numero")) if mascarar else p.get("doc_numero"),
+            out.append({"_id": p["id"], "nome": p.get("nome"), "doc_numero": mascara(p.get("doc_numero")) if mascarar else p.get("doc_numero"),
                         "papel": "Ambos" if {"cliente", "proprietario"} <= set(tipos) else ("Proprietário" if "proprietario" in tipos else "Cliente"),
                         "telefone": p.get("telefone") or p.get("whatsapp"), "email": p.get("email"), "cidade": (p.get("endereco") or {}).get("cidade"), "bairro": (p.get("endereco") or {}).get("bairro"),
                         "estado_civil": p.get("estado_civil"), "data_nascimento": p.get("data_nascimento"), "corretor": users.get(p.get("owner_id"), ""),
@@ -151,7 +156,7 @@ async def _linhas(base, f, user, mascarar):
             venc = bool(l.get("timer_expira") and l["timer_expira"] < agora and l.get("status") not in ("convertido", "perdido")) or l.get("status") == "vencido"
             if f.get("timer_vencido") in ("sim", "nao") and venc != (f["timer_vencido"] == "sim"):
                 continue
-            out.append({"nome": l.get("nome"), "telefone": l.get("telefone"), "email": l.get("email"), "status": l.get("status"), "motivo": motivo, "produto": (l.get("produto") or {}).get("nome", "") if isinstance(l.get("produto"), dict) else l.get("produto"),
+            out.append({"_id": l["id"], "nome": l.get("nome"), "telefone": l.get("telefone"), "email": l.get("email"), "status": l.get("status"), "motivo": motivo, "produto": (l.get("produto") or {}).get("nome", "") if isinstance(l.get("produto"), dict) else l.get("produto"),
                         "tipo_imovel": l.get("tipo_imovel"), "origem": l.get("origem"), "corretor": l.get("corretor_nome") or users.get(l.get("corretor_id"), ""),
                         "sdr": users.get(l.get("sdr_id"), ""), "roleta": l.get("roleta"), "crm_etapa": l.get("crm_etapa"), "timer_vencido": "Sim" if venc else "Não", "created_at": ent})
     return out
@@ -177,9 +182,26 @@ async def colunas(base: str, user=Depends(require("extracao.usar"))):
 async def preview(base: str, body: ExtIn, user=Depends(require("extracao.usar"))):
     if base not in COLS:
         raise HTTPException(404, "Base inválida")
-    rows = await _linhas(base, body.filtros, user, _masc_padrao(user, body.mascarar))
+    rows = _refinar(await _linhas(base, body.filtros, user, _masc_padrao(user, body.mascarar)), body)
     cs, labels = _cols(base, body.colunas)
-    return {"total": len(rows), "colunas": [{"id": c, "label": l} for c, l in zip(cs, labels)], "linhas": [{c: r.get(c) for c in cs} for r in rows[:50]]}
+    ini = (max(body.page, 1) - 1) * body.limit
+    return {"total": len(rows), "colunas": [{"id": c, "label": l} for c, l in zip(cs, labels)], "page": body.page, "limit": body.limit,
+            "linhas": [{"_id": r["_id"], **{c: r.get(c) for c in cs}} for r in rows[ini:ini + body.limit]]}
+
+
+def _refinar(rows, body):
+    """Busca rápida (nome/telefone/CPF), ordenação por coluna e seleção (ids)."""
+    if body.q.strip():
+        t = body.q.strip().lower()
+        d = re.sub(r"\D", "", t)
+        rows = [r for r in rows if t in (r.get("nome") or "").lower() or (d and (d in re.sub(r"\D", "", str(r.get("telefone") or "")) or d in re.sub(r"\D", "", str(r.get("doc_numero") or ""))))]
+    if body.ids:
+        s = set(body.ids)
+        rows = [r for r in rows if r["_id"] in s]
+    if body.ordem:
+        k, desc = body.ordem.lstrip("-"), body.ordem.startswith("-")
+        rows = sorted(rows, key=lambda r: str(r.get(k) or "").lower(), reverse=desc)
+    return rows
 
 
 @router.post("/extracao/{base}/exportar")
@@ -187,7 +209,7 @@ async def exportar(base: str, body: ExtIn, user=Depends(require("extracao.usar")
     if base not in COLS or body.formato not in ("xlsx", "csv", "pdf"):
         raise HTTPException(400, "Base ou formato inválido")
     masc = _masc_padrao(user, body.mascarar)
-    rows = await _linhas(base, body.filtros, user, masc)
+    rows = _refinar(await _linhas(base, body.filtros, user, masc), body)
     cs, labels = _cols(base, body.colunas)
     data = [[("" if r.get(c) is None else str(r.get(c))) for c in cs] for r in rows]
     nome = f"extracao_{base}_{datetime.now().strftime('%Y%m%d_%H%M')}"

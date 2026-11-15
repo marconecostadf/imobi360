@@ -212,6 +212,7 @@ function MeusLeads({ onOpen, tick }) {
 }
 
 function Consulta({ onOpen, tick, refresh }) {
+  const { user } = useAuth();
   const produtos = useProdutos();
   const [items, setItems] = useState([]);
   const [cors, setCors] = useState([]);
@@ -253,6 +254,7 @@ function Consulta({ onOpen, tick, refresh }) {
         <IAButton onDone={refresh} />
         <div className="ml-auto flex flex-wrap items-end gap-2" data-testid="atribuir-bar">
           <span className="pb-2 text-sm text-muted-foreground" data-testid="leads-selecionados">{sel.length} selecionado(s)</span>
+          {sel.length > 0 && ["GERENTE", "ADMIN"].includes(user?.role) && <LoteEdit ids={sel} onDone={refresh} />}
           <input className="h-9 w-40 rounded-md border px-2 text-sm" placeholder="Motivo (opcional)" value={motivo} onChange={(e) => setMotivo(e.target.value)} data-testid="reatribuir-motivo" />
           <Button variant="outline" onClick={roleta} disabled={!sel.length} data-testid="reatribuir-roleta-btn">Devolver à roleta</Button>
           <NativeSelect className="w-64" label="" value={alvo} onChange={setAlvo} placeholder="Atribuir a…" options={cors.map((c) => ({ value: c.id, label: `${c.name}${c.produto?.modo === "focado" ? " (focado)" : ""}` }))} testid="atribuir-corretor-select" />
@@ -321,5 +323,33 @@ export default function Leads() {
       ) : gestor ? <Consulta onOpen={setOpen} tick={tick} refresh={refresh} /> : <MeusLeads onOpen={setOpen} tick={tick} />}
       <LeadDetail id={open} onClose={() => setOpen(null)} onChange={refresh} />
     </div>
+  );
+}
+
+function LoteEdit({ ids, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ origem: "", produto_id: "", status: "" });
+  const [prods, setProds] = useState([]);
+  useEffect(() => { if (open && !prods.length) api.get("/produtos").then((r) => setProds(r.data)).catch(() => {}); }, [open]); // eslint-disable-line
+  const salvar = async () => {
+    try {
+      const body = { lead_ids: ids, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) };
+      const { data } = await api.post("/leads/editar-lote", body);
+      toast.success(`${data.alterados} lead(s) alterado(s)`); setOpen(false); onDone?.();
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)} data-testid="leads-editar-lote-btn">Alterar em lote</Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md" data-testid="leads-editar-lote-dialog">
+          <DialogHeader><DialogTitle>Alterar {ids.length} lead(s)</DialogTitle></DialogHeader>
+          <TextField label="Origem" value={f.origem} onChange={(v) => setF({ ...f, origem: v.toUpperCase() })} testid="lote-origem" />
+          <NativeSelect label="Produto de interesse" value={f.produto_id} onChange={(v) => setF({ ...f, produto_id: v })} placeholder="Não alterar" options={prods.map((p) => ({ value: p.id, label: p.nome }))} testid="lote-produto" />
+          <NativeSelect label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} placeholder="Não alterar" options={Object.entries(LEAD_STATUS).map(([value, x]) => ({ value, label: x.label }))} testid="lote-status" />
+          <DialogFooter><Button onClick={salvar} data-testid="lote-salvar">Aplicar</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

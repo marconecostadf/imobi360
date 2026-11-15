@@ -70,6 +70,10 @@ export function refreshSession(): Promise<boolean> {
 }
 const isPublic = (path: string) => PUBLIC.some((p) => path.includes(p));
 
+/** Motivo do último encerramento de sessão (ex.: conta acessada em outro aparelho), mostrado na tela de login. */
+export let sessaoMsg = "";
+export const takeSessaoMsg = () => { const m = sessaoMsg; sessaoMsg = ""; return m; };
+
 export class ApiError extends Error { status = 0; detail: any = null; }
 
 async function handle(r: Response, path: string, sentToken: string | null = token) {
@@ -77,7 +81,7 @@ async function handle(r: Response, path: string, sentToken: string | null = toke
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!r.ok) {
-    if (r.status === 401 && !isPublic(path) && sentToken && sentToken === token) { await clearSession(); onUnauthorized?.(); }
+    if (r.status === 401 && !isPublic(path) && sentToken && sentToken === token) { if (/outro aparelho/.test(data?.detail || "")) sessaoMsg = data.detail; await clearSession(); onUnauthorized?.(); }
     const e = new ApiError(typeof data?.detail === "string" ? data.detail : `Erro ${r.status}`);
     e.status = r.status;
     e.detail = data?.detail;

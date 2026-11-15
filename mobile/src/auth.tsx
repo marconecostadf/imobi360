@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
 import { setRemetente } from "@/src/components/WhatsAcesso";
 import { api, clearSession, loadSession, saveSession, setUnauthorizedHandler } from "@/src/api";
+import { setRegional } from "@/src/format";
 import { unregisterPush } from "@/src/push";
 import { bioInfo, confirmBio, setBioInfo } from "@/src/bio";
 
 type Ctx = {
   user: any; meta: any; unread: number; notifs: any[];
-  login: (e: string, p: string, manter: boolean) => Promise<any>; loginBio: () => Promise<any>; logout: () => Promise<void>;
+  login: (e: string, p: string, manter: boolean, forcar?: boolean) => Promise<any>; loginBio: (forcar?: boolean) => Promise<any>; logout: () => Promise<void>;
   refresh: () => Promise<void>; loadNotifs: () => Promise<void>; can: (p: string) => boolean;
   offerBio: boolean; clearOfferBio: () => void;
 };
@@ -35,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    api.get("/config/regional").then(setRegional).catch(() => {});
     setUnauthorizedHandler(() => setUser(false));
     refresh();
   }, [refresh]);
@@ -62,18 +64,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRemetente(d.user);
     return d.user;
   };
-  const login = async (email: string, password: string, manter: boolean) =>
-    start(await api.post("/auth/login", { email: email.trim(), password, manter }), "senha");
-  const loginBio = async () => {
+  const login = async (email: string, password: string, manter: boolean, forcar = false) =>
+    start(await api.post("/auth/login", { email: email.trim(), password, manter, forcar }), "senha");
+  const loginBio = async (forcar = false) => {
     const b = await bioInfo();
     if (!b) { const e = new BioError("Biometria não cadastrada neste aparelho."); e.kind = "unknown"; throw e; }
     const r = await confirmBio("Entrar na Central de Vendas");
     if (r !== "ok") { const e = new BioError(r === "cancel" ? "Biometria cancelada. Tente de novo." : "Biometria não confirmada. Tente de novo."); e.kind = r; throw e; }
     try {
-      const d = await api.post("/auth/biometria-nativa/login", { credential_id: b.credential_id, secret: b.secret, manter: true });
+      const d = await api.post("/auth/biometria-nativa/login", { credential_id: b.credential_id, secret: b.secret, manter: true, forcar });
       await setBioInfo({ ...b, secret: d.secret });
       return await start(d, "biometria");
     } catch (err: any) {
+      if (err?.status === 409) throw err;
       if (err?.status === 401) await setBioInfo(null);
       const e = new BioError(err?.message || "Não foi possível entrar."); e.kind = "server"; throw e;
     }

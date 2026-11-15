@@ -12,7 +12,7 @@ from webauthn.helpers import base64url_to_bytes, bytes_to_base64url
 from webauthn.helpers.structs import (AuthenticatorSelectionCriteria, UserVerificationRequirement, ResidentKeyRequirement,
                                       AuthenticatorAttachment, PublicKeyCredentialDescriptor)
 
-from core import db, now, iso, new_id, get_current_user, require, audit, issue_session, revoke_sessions, create_token, _hash_rt, session_days
+from core import MSG_OUTRO_APARELHO, db, now, iso, new_id, get_current_user, require, audit, issue_session, revoke_sessions, create_token, _hash_rt, session_days
 
 router = APIRouter()
 
@@ -40,7 +40,7 @@ async def refresh(body: RefreshIn):
     if not s or s["revoked"] or s["expires_at"] < iso():
         if s and not s["revoked"]:
             await db.sessions.update_one({"id": s["id"]}, {"$set": {"revoked": True, "motivo": "expirada"}})
-        raise HTTPException(401, "Sessão expirada. Entre novamente.")
+        raise HTTPException(401, MSG_OUTRO_APARELHO if s and s.get("motivo") == "novo_acesso" else "Sessão expirada. Entre novamente.")
     u = await db.users.find_one({"id": s["user_id"]}, {"_id": 0, "id": 1, "email": 1, "active": 1})
     if not u or not u.get("active", True):
         await revoke_sessions(s["user_id"], "usuario_desativado")
@@ -162,6 +162,7 @@ class AuthVerifyIn(BaseModel):
     challenge_id: str
     credential: dict
     manter: Optional[bool] = True
+    forcar: Optional[bool] = False
 
 
 @router.post("/auth/webauthn/login/verify")
@@ -173,6 +174,8 @@ async def login_verify(body: AuthVerifyIn, request: Request):
     cred = await db.webauthn_credentials.find_one({"credential_id": body.credential.get("id") or body.credential.get("rawId")}, {"_id": 0})
     if not cred:
         raise HTTPException(401, "Biometria não reconhecida neste sistema. Entre com e-mail e senha.")
+    if cred.get("bloqueada_ate_login"):
+        raise HTTPException(401, "A biometria deste aparelho foi suspensa porque sua conta foi acessada em outro aparelho. Entre com e-mail e senha e ative a biometria de novo.")
     try:
         v = verify_authentication_response(credential=body.credential, expected_challenge=base64url_to_bytes(ch["challenge"]), expected_rp_id=rp_id,
                                            expected_origin=origin, credential_public_key=base64url_to_bytes(cred["public_key"]),
@@ -184,7 +187,9 @@ async def login_verify(body: AuthVerifyIn, request: Request):
         raise HTTPException(403, "Usuário inativo. Procure o administrador.")
     await db.webauthn_credentials.update_one({"id": cred["id"]}, {"$set": {"sign_count": v.new_sign_count, "last_used": iso()}})
     await audit({"id": user["id"], "name": user["name"]}, "login.biometria", "user", user["id"], {"dispositivo": cred["device_name"]})
-    return await issue_session(user, bool(body.manter), request, via="biometria")
+    out = await issue_session(user, bool(body.manter), request, via="biometria", forcar=bool(body.forcar))
+    await db.webauthn_credentials.update_one({"id": cred["id"]}, {"$unset": {"bloqueada_ate_login": ""}})
+    return out
 
 
 # ---------- biometria nativa (app de celular: Face ID / digital do aparelho) ----------
@@ -198,6 +203,7 @@ class NativeLoginIn(BaseModel):
     credential_id: str
     secret: str
     manter: Optional[bool] = True
+    forcar: Optional[bool] = False
 
 
 @router.post("/auth/biometria-nativa/register")
@@ -219,12 +225,15 @@ async def native_login(body: NativeLoginIn, request: Request):
     cred = await db.webauthn_credentials.find_one({"credential_id": body.credential_id, "kind": "nativo"}, {"_id": 0})
     if not cred or not hmac.compare_digest(cred.get("secret_hash", ""), _hash_rt(body.secret)):
         raise HTTPException(401, "Biometria não reconhecida neste sistema. Entre com e-mail e senha.")
+    if cred.get("bloqueada_ate_login"):
+        raise HTTPException(401, "A biometria deste aparelho foi suspensa porque sua conta foi acessada em outro aparelho. Entre com e-mail e senha e ative a biometria de novo.")
     user = await db.users.find_one({"id": cred["user_id"]}, {"_id": 0})
     if not user or not user.get("active", True):
         raise HTTPException(403, "Usuário inativo. Procure o administrador.")
+    out = await issue_session(user, bool(body.manter), request, via="biometria", forcar=bool(body.forcar))
     new_secret = secrets.token_urlsafe(48)
     await db.webauthn_credentials.update_one({"id": cred["id"]}, {"$set": {"secret_hash": _hash_rt(new_secret), "last_used": iso()}})
     await audit({"id": user["id"], "name": user["name"]}, "login.biometria", "user", user["id"], {"dispositivo": cred["device_name"], "tipo": "app"})
-    out = await issue_session(user, bool(body.manter), request, via="biometria")
+    await db.webauthn_credentials.update_one({"id": cred["id"]}, {"$unset": {"bloqueada_ate_login": ""}})
     out["secret"] = new_secret
     return out

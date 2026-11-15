@@ -37,15 +37,19 @@ def _valores(i):
     return total
 
 
-def _comissao(i, g):
+def _comissao(i, cfg):
+    from routes_rodada11b import divisao_do, PARTES
     c = i.get("comissao") or {}
     total_neg = _valores(i)
     base = float(c.get("valor") or 0)
-    total = total_neg * base / 100 if (c.get("modo") or "pct") == "pct" else base
-    pc = float(c.get("captador_pct", g.get("comissao_captador_pct", 30)))
-    pv = float(c.get("vendedor_pct", g.get("comissao_vendedor_pct", 40)))
-    pi = float(c.get("imobiliaria_pct", g.get("comissao_imobiliaria_pct", 30)))
-    return {"total": round(total, 2), "captador": round(total * pc / 100, 2), "vendedor": round(total * pv / 100, 2), "imobiliaria": round(total * pi / 100, 2),
+    modo = c.get("modo") or "pct"
+    total = total_neg * base / 100 if modo == "pct" else base
+    div, pers = divisao_do(i, cfg)
+    partes = [{"key": k, "label": lb, "pct": float(div.get(k) or 0), "pct_venda": round(base * float(div.get(k) or 0) / 100, 4) if modo == "pct" else None,
+               "valor": round(total * float(div.get(k) or 0) / 100, 2)} for k, lb in PARTES if float(div.get(k) or 0)]
+    v = {p["key"]: p["valor"] for p in partes}
+    return {"total": round(total, 2), "captador": v.get("captador", 0), "vendedor": v.get("vendedor", 0), "imobiliaria": v.get("imobiliaria", 0), "partes": partes,
+            "personalizada": pers, "modo": modo, "base": base,
             "mesmo_corretor": bool(i.get("vendedor_id") and i.get("vendedor_id") == i.get("captador_id")), "valor_negocio": round(total_neg, 2)}
 
 
@@ -65,9 +69,6 @@ async def _validate(body: ImovelIn):
         tot += float(p.get("pct") or 0)
     if props and abs(tot - 100) > 0.01:
         raise HTTPException(400, "A soma dos percentuais dos proprietários deve ser 100%")
-    c = body.comissao or {}
-    if all(k in c for k in ("captador_pct", "vendedor_pct", "imobiliaria_pct")) and abs(sum(float(c.get(k) or 0) for k in ("captador_pct", "vendedor_pct", "imobiliaria_pct")) - 100) > 0.01:
-        raise HTTPException(400, "A divisão da comissão (captador + vendedor + imobiliária) deve somar 100%")
     return props
 
 
@@ -110,7 +111,8 @@ async def listar(tipo: Optional[str] = None, status: Optional[str] = None, publi
         q["status"] = status
     if publicacao:
         q["publicacao"] = publicacao
-    g = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
+    from routes_rodada11b import divisao_cfg
+    g = await divisao_cfg()
     items = await db.imoveis.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
     for i in items:
         i["valor_negocio"] = _valores(i)
@@ -122,9 +124,13 @@ async def listar(tipo: Optional[str] = None, status: Optional[str] = None, publi
 @router.get("/imoveis/{iid}")
 async def detalhe(iid: str, user=Depends(require("imoveis.ver"))):
     i = await _get(iid, user)
-    g = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
-    i["comissao_calc"] = _comissao(i, g)
+    from routes_rodada11b import divisao_cfg
+    i["comissao_calc"] = _comissao(i, await divisao_cfg())
     i["pode_editar"] = _can_edit(i, user)
+    i["pode_dividir"] = user["role"] in ("ADMIN", "GERENTE")
+    incomp = {p["id"] for p in await db.people.find({"id": {"$in": [x["pessoa_id"] for x in i.get("proprietarios") or []]}, "cadastro_incompleto": True}, {"_id": 0, "id": 1}).to_list(20)}
+    for x in i.get("proprietarios") or []:
+        x["cadastro_incompleto"] = x["pessoa_id"] in incomp
     i["publicacao_label"] = PUB_LABEL.get(i.get("publicacao"), i.get("publicacao"))
     return i
 
@@ -138,9 +144,7 @@ async def criar(body: ImovelIn, user=Depends(require("imoveis.editar"))):
     d.update(id=new_id(), proprietarios=props, captador_id=user["id"], captador_name=user["name"], vendedor_id=None, fotos=[], documentos=[],
              foto_principal_id=None, publicacao="pendente" if g.get("imovel_requer_aprovacao", True) and user["role"] not in ("ADMIN", "GERENTE") else "aprovado",
              gerente_id=ger["id"] if ger else None, gerente_nome=ger["name"] if ger else None, aprovacao_notificada=True, created_at=iso())
-    c = d.get("comissao") or {}
-    for k, dk in (("captador_pct", "comissao_captador_pct"), ("vendedor_pct", "comissao_vendedor_pct"), ("imobiliaria_pct", "comissao_imobiliaria_pct")):
-        c.setdefault(k, g.get(dk, 30))
+    c = {k: v for k, v in (d.get("comissao") or {}).items() if k in ("modo", "valor")}
     c.setdefault("modo", "pct")
     d["comissao"] = c
     await db.imoveis.insert_one(dict(d))
@@ -166,8 +170,11 @@ async def atualizar(iid: str, body: ImovelIn, user=Depends(require("imoveis.edit
     if i.get("publicacao") in ("recusado", "ajuste") and i["captador_id"] == user["id"]:
         d.update(publicacao="pendente", publicacao_motivo="", reenviado_em=iso())
         await notify("aprovacao.imovel", "Imóvel reenviado para aprovação", f"{user['name']} atualizou {i['titulo']}", user["id"], link=f"/imoveis/{iid}")
-    if user["role"] not in ("ADMIN", "GERENTE"):
-        d["comissao"] = {**i.get("comissao", {}), **{k: v for k, v in (d.get("comissao") or {}).items() if k in ("modo", "valor")}}
+    d["comissao"] = {**i.get("comissao", {}), **{k: v for k, v in (d.get("comissao") or {}).items() if k in ("modo", "valor")}}
+    d.pop("historico", None)
+    if d.get("status") == "vendido" and i["status"] != "vendido":
+        from routes_rodada11b import divisao_cfg
+        d["divisao_venda"] = {**_comissao({**i, **d}, await divisao_cfg()), "em": iso()}
     await db.imoveis.update_one({"id": iid}, {"$set": d})
     if d.get("status") != i["status"]:
         await audit(user, "imovel.status", "imovel", iid, {"de": i["status"], "para": d.get("status")})
@@ -214,7 +221,7 @@ class TransfIn(BaseModel):
 
 @router.post("/imoveis/{iid}/gestao")
 async def gestao(iid: str, body: TransfIn, user=Depends(require("imoveis.aprovar"))):
-    i = await _get(iid, user)
+    await _get(iid, user)
     upd = {}
     if body.captador_id:
         u = await db.users.find_one({"id": body.captador_id, "active": True}, {"_id": 0, "id": 1, "name": 1})
@@ -224,11 +231,6 @@ async def gestao(iid: str, body: TransfIn, user=Depends(require("imoveis.aprovar
     if body.vendedor_id is not None:
         u = await db.users.find_one({"id": body.vendedor_id}, {"_id": 0, "id": 1, "name": 1}) if body.vendedor_id else None
         upd.update(vendedor_id=u["id"] if u else None, vendedor_name=u["name"] if u else None)
-    if body.comissao:
-        c = {**i.get("comissao", {}), **body.comissao}
-        if abs(sum(float(c.get(k) or 0) for k in ("captador_pct", "vendedor_pct", "imobiliaria_pct")) - 100) > 0.01:
-            raise HTTPException(400, "A divisão da comissão deve somar 100%")
-        upd["comissao"] = c
     await db.imoveis.update_one({"id": iid}, {"$set": upd})
     await audit(user, "imovel.gestao", "imovel", iid, {k: v for k, v in upd.items() if k != "comissao"})
     return {"ok": True}

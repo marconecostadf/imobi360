@@ -1990,3 +1990,192 @@ Testes:
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (todos os perfis que geram orçamentos, na versão web e mobile) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos e PDFs de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+---
+# NOVA RODADA — 11 ajustes (proprietário rápido, divisão de comissão, propostas, país/telefone, endereço imobiliária, cobrança de versão, sessão única, extrações com lista, edição de leads, instalação do app)
+Regra permanente: fazer na web e no app mobile. O sistema está publicado em produção; trabalhamos no preview e o usuário republica. Nota: o APK 1.0.5 com Firebase já foi gerado e instalado pelo usuário.
+Pedido do usuário (verbatim):
+
+Faça os seguintes ajustes no sistema Central de Vendas:
+1. CADASTRO RÁPIDO DE PROPRIETÁRIO NA TELA DE CAPTAÇÃO DE IMÓVEL
+- Na tela de cadastro/captação de imóvel de terceiros, no campo de escolha do proprietário, incluir o botão "+ Cadastro rápido de proprietário".
+- Ao clicar, abre uma janela (sem sair da tela de captação, mantendo tudo o que já foi preenchido no imóvel) com poucos campos:
+  - Obrigatórios: nome completo e telefone/WhatsApp (com seletor de país e máscara – item 4).
+  - Opcionais: CPF/CNPJ, e-mail e observação.
+- Ao salvar:
+  - o proprietário é criado no CADASTRO ÚNICO (Clientes e Proprietários), ativo como PROPRIETÁRIO, com status "Cadastro incompleto", vinculado ao corretor captador;
+  - ele já fica SELECIONADO como proprietário do imóvel na captação, e o corretor continua o cadastro do imóvel de onde parou;
+  - permitir adicionar mais de um proprietário pelo mesmo caminho (ex.: casal, herdeiros), com percentual de cada um.
+- Antes de salvar, verificar duplicidade por CPF/CNPJ, telefone e e-mail; se a pessoa já existir no cadastro único (como cliente ou proprietário), oferecer usar o cadastro existente (ativando o papel de proprietário, se for o caso) em vez de criar outro.
+- Completar depois:
+  - o proprietário com "Cadastro incompleto" aparece destacado na ficha do imóvel e em "Meus imóveis" do captador, com o botão "Completar cadastro do proprietário" (abre o cadastro completo: dados pessoais, cônjuge, endereço, dados bancários/Pix e documentos);
+  - opção de enviar ao proprietário o LINK DE AUTOCADASTRO pelo WhatsApp (mesma rotina já existente para clientes, com a mensagem adaptada: "Olá, {PRIMEIRO_NOME}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Para concluirmos a captação do seu imóvel, preencha o seu cadastro neste link: {LINK}"), com o mesmo aviso ao corretor quando o proprietário finalizar.
+- O cadastro rápido NÃO impede salvar o imóvel nem enviá-lo para aprovação; o gerente vê na aprovação que o cadastro do proprietário está incompleto, apenas como informação.
+2. CAPTAÇÃO – SÓ A COMISSÃO INICIAL; DIVISÃO DEFINIDA NAS CONFIGURAÇÕES
+- Na tela de cadastro/captação do imóvel de terceiros, o corretor informa SOMENTE a COMISSÃO INICIAL (total) do imóvel: em percentual sobre o valor de venda (ex.: 5%) ou em valor fixo (R$).
+- A DIVISÃO da comissão NÃO é mais digitada na captação. Ela fica cadastrada em Configurações → "Divisão da comissão – Imóveis de terceiros" (somente GERENTE MASTER/ADMINISTRADOR), como PERCENTUAL SOBRE A COMISSÃO:
+  - % do Captador (ex.: 25%)
+  - % do Vendedor (ex.: 50%)
+  - % da Imobiliária (ex.: 25%)
+  - (opcional, conforme a estrutura da equipe) % do Supervisor, % do Gerente e % do Diretor
+  - A soma dos percentuais deve ser exatamente 100%; não deixar salvar se não bater.
+  - Permitir divisão diferente por tipo de imóvel (casa, apartamento, lote, chácara etc.), com uma divisão padrão para todos.
+- Na tela de captação, mostrar a divisão calculada na hora a partir da comissão inicial:
+  - Captador: comissão × % do captador → ex.: 5% × 25% = 1,25% do valor de venda (R$ correspondente);
+  - Vendedor: 5% × 50% = 2,50% (R$);
+  - Imobiliária: 5% × 25% = 1,25% (R$);
+  - e os demais níveis, quando configurados.
+  - Com comissão em valor fixo, a mesma lógica em R$ (ex.: R$ 10.000,00 × 25% = R$ 2.500,00 para o captador).
+- QUEM PODE ALTERAR NO CADASTRO DO IMÓVEL:
+  - CORRETOR: vê a divisão SOMENTE PARA CONSULTA (sem edição).
+  - GERENTE e GERENTE MASTER: podem ALTERAR, no cadastro de um imóvel específico, os percentuais da divisão ou os valores (R$) de cada participante, como exceção à regra das Configurações.
+    - A soma dos percentuais deve continuar exatamente 100% (ou a soma dos valores igual à comissão total); não deixar salvar se não bater.
+    - O imóvel passa a mostrar a etiqueta "Divisão personalizada", e o gerente tem o botão "Voltar ao padrão das Configurações".
+    - Toda alteração fica no histórico do imóvel (valor anterior, valor novo, quem alterou e quando), e o captador é notificado (painel e push).
+- Se o mesmo corretor for captador e vendedor, recebe as duas partes.
+- Na venda do imóvel, as comissões de cada participante (e as contas a pagar) são geradas com a divisão do imóvel (padrão ou personalizada); a venda guarda a divisão vigente na data.
+- Esta regra SUBSTITUI a anterior: a divisão padrão vem sempre das Configurações e só os gerentes podem personalizá-la por imóvel.
+- Imóveis já cadastrados: manter a comissão inicial e passar a usar a divisão das Configurações.
+3. LISTA DE PROPOSTAS – CLICAR NA LINHA ABRE A PROPOSTA ENVIADA
+- Na lista de propostas, ao clicar em qualquer ponto de uma linha (não só em um ícone), abrir a PROPOSTA ENVIADA, exatamente como foi montada/enviada:
+  - cabeçalho com número da proposta, status (Em montagem, Aguardando aprovação, Em ajuste, Aprovada/Venda, Recusada, Cancelada), data de envio, corretor e produto;
+  - dados do cliente e do cônjuge/2º proponente, lote/unidade, valores, entrada (com as parcelas e vencimentos), plano de pagamento, descontos aplicados e observações;
+  - checklist de documentos (anexados e pendentes) e documentos anexados;
+  - botão "Ver PDF" que abre o documento da proposta (pré-contrato/contratos) gerado no envio, com opção de baixar e imprimir;
+  - histórico da proposta (envio, devoluções com motivo, aprovação/recusa, quem fez e quando).
+- Ações disponíveis conforme o perfil e o status:
+  - CORRETOR: em "Em montagem" ou "Em ajuste", botão "Editar"; em "Aguardando aprovação", "Cancelar envio"; nas demais, somente visualização.
+  - GERENTE/GERENTE MASTER: em "Aguardando aprovação", botões "Aprovar", "Devolver para ajuste" e "Recusar" direto nessa tela.
+- Botão "Voltar à lista" mantendo os filtros, a busca e a posição da lista.
+- Na versão mobile, tocar no card da proposta abre a mesma tela.
+- Respeitar a visibilidade: o corretor só abre as suas propostas; gerente, supervisor e gerente master, conforme a hierarquia.
+4. PAÍS E FORMATO DE TELEFONE EM TODO O APP (COM CONFIGURAÇÃO CENTRAL)
+- CONFIGURAÇÕES (GERENTE MASTER/ADMINISTRADOR), seção "Regional / País e telefone":
+  - País padrão do sistema (padrão: Brasil).
+  - Código do país padrão para telefones (padrão: +55).
+  - Formato/máscara de telefone por país (padrão Brasil: celular (00) 00000-0000 e fixo (00) 0000-0000), com a lista de países já cadastrada com o código (DDI) e a máscara de cada um (ex.: Portugal +351, Estados Unidos +1, Paraguai +595, Argentina +54), editável.
+  - Exigir ou não DDD/código de área.
+  - Os telefones e o endereço da própria imobiliária (dados da empresa nas Configurações – item 5) também passam a usar o país e o formato configurados.
+- EM TODOS OS CAMPOS DE TELEFONE DO APP (cadastro único de clientes e proprietários, cônjuge, telefones de recado, leads, lead do plantão, cadastro rápido de proprietário, link de autocadastro, corretores e demais usuários, primeiro acesso, Minha Equipe, dados da imobiliária):
+  - seletor de PAÍS com bandeira e código (DDI), já com o país padrão das Configurações selecionado;
+  - máscara automática conforme o país escolhido e validação da quantidade de dígitos;
+  - gravar o telefone no formato internacional padrão (ex.: +5561999998888), para que os links de WhatsApp (wa.me), as ligações e as integrações funcionem com qualquer país;
+  - exibir o telefone formatado conforme o país (ex.: +55 (61) 99999-8888).
+- CAMPO PAÍS NOS ENDEREÇOS:
+  - incluir o campo "País" em todos os endereços (clientes, proprietários, corretores, imóveis e dados da imobiliária), com o país padrão das Configurações já selecionado;
+  - quando o país for Brasil, manter o CEP automático (ViaCEP) e os campos atuais;
+  - para outros países, mostrar campos de endereço livres (endereço, cidade, estado/província, código postal), sem a busca de CEP.
+- Ajustar também a extração de dados, as mensagens de WhatsApp e a busca por telefone para o novo formato.
+- Converter os telefones já cadastrados para o formato internacional, assumindo o Brasil (+55) para os que não tiverem código do país, sem perder dados.
+5. CONFIGURAÇÕES – ENDEREÇO COMPLETO DA IMOBILIÁRIA COM CEP AUTOMÁTICO
+- Em Configurações → "Dados da imobiliária" (GERENTE MASTER/ADMINISTRADOR), incluir o ENDEREÇO COMPLETO da imobiliária com CEP automático:
+  - País (padrão Brasil, conforme o item 4)
+  - CEP: ao digitar, preencher automaticamente logradouro, bairro, cidade e UF (ViaCEP); para outro país, campos livres
+  - Logradouro, Número, Complemento, Bairro, Cidade, UF
+- Manter nessa mesma seção os demais dados da empresa: razão social, nome fantasia (LUH Imóveis), CNPJ, CRECI jurídico, telefone e WhatsApp (com o seletor de país e máscara do item 4), e-mail e site.
+- Esse endereço e esses dados passam a ser usados automaticamente em: tela Sobre, rodapé dos e-mails, páginas públicas, PDFs e impressões (orçamento, proposta e contratos), mensagens e no passo a passo do primeiro login.
+- Toda alteração fica no histórico (quem alterou e quando).
+6. VERIFICAÇÃO – COBRANÇA DA ATUALIZAÇÃO DO APP NO CELULAR DOS USUÁRIOS
+- Verificar e mostrar se o controle de versão está realmente cobrando a atualização no MOBILE (Android .apk e PWA no celular/iPhone):
+  - qual é a última versão publicada em "Versões do App" e se ela está liberada para os perfis corretos;
+  - qual versão cada usuário tem instalada (informada pelo próprio app a cada abertura) e em qual plataforma;
+  - se o aviso de nova versão está sendo EXIBIDO no celular dos usuários desatualizados, e se a versão obrigatória está BLOQUEANDO o uso.
+- Gerar um relatório na tela "Versões do App" (Super Admin) com, por usuário: nome, perfil, plataforma, versão instalada, data do último acesso, se o aviso foi exibido, quantas vezes clicou em "Lembrar depois" e se já atualizou.
+- Registrar a partir de agora cada exibição do aviso, cada "Lembrar depois", cada clique em "Atualizar agora/Baixar" e a confirmação da nova versão instalada.
+- Se a cobrança NÃO estiver funcionando no mobile, identificar a causa (ex.: versão instalada não embutida no build do .apk, service worker antigo em cache no PWA, verificação só no computador, verificação apenas no login e não ao abrir o app ou voltar do segundo plano) e corrigir, seguindo a regra já implementada:
+  - verificar ao abrir o app, ao voltar do segundo plano e a cada 30 minutos;
+  - versão opcional: aviso com "Atualizar agora" e "Lembrar depois";
+  - versão obrigatória ou abaixo da mínima: tela de bloqueio até atualizar.
+- Limite de adiamentos: após X vezes em "Lembrar depois" (parametrizável, padrão 3) ou X dias (padrão 7), a versão opcional passa a ser cobrada como obrigatória para aquele usuário.
+- Botão "Reavisar pendentes" (já existente) envia de novo, por push e no sino, o aviso aos usuários desatualizados.
+7. SOMENTE UMA SESSÃO ATIVA POR USUÁRIO (UM LOGIN POR VEZ)
+- Configurar o sistema para que cada usuário tenha SOMENTE UMA SESSÃO ATIVA por vez (um aparelho/navegador conectado).
+- Ao fazer login em um novo aparelho ou navegador, se o usuário já estiver conectado em outro:
+  - exibir a mensagem "Você já está conectado em outro aparelho ({tipo do aparelho/navegador}, último acesso {data e hora}). Deseja entrar aqui e desconectar o outro?" com os botões "Entrar aqui" e "Cancelar";
+  - ao confirmar, a sessão anterior é ENCERRADA na hora (inclusive a sessão "Manter conectado" e a biometria daquele aparelho deixam de valer até novo login), e o aparelho antigo mostra, na próxima ação, "Sua sessão foi encerrada porque sua conta foi acessada em outro aparelho" e volta para a tela de login.
+- O aparelho desconectado é avisado por push ("Sua conta foi acessada em outro aparelho") e o usuário recebe também um e-mail, para identificar acesso indevido.
+- As notificações push passam a ser enviadas somente ao aparelho da sessão ativa.
+- Em Configurações (GERENTE MASTER/ADMINISTRADOR):
+  - liga/desliga "Sessão única por usuário" (padrão: ligado);
+  - exceções por perfil (ex.: permitir mais de uma sessão para o ADMINISTRADOR), se necessário.
+- Tela "Sessões ativas" para o GERENTE MASTER: usuário, aparelho/navegador, plataforma, local aproximado (cidade) e horário do login, com o botão "Encerrar sessão".
+- Em "Meu perfil", o usuário vê o aparelho conectado no momento e o histórico dos últimos acessos.
+- Registrar no histórico cada login, cada sessão encerrada por novo acesso e quem encerrou.
+8. TELAS DE EXTRAÇÃO DE CLIENTES E DE LEADS – LISTA DOS REGISTROS ABAIXO DOS FILTROS
+- Aproveitar as telas "Extração de Clientes" e "Extração de Leads" para também CONSULTAR a base: logo abaixo dos filtros, apresentar a LISTA dos registros.
+- SEM FILTRO: ao abrir a tela, a lista já mostra TODOS os leads (na Extração de Leads) e TODOS os clientes (na Extração de Clientes) que o usuário pode ver.
+- COM FILTRO: ao aplicar os filtros, a lista é atualizada na hora mostrando somente os registros filtrados, com o total encontrado ("152 leads encontrados"). Botão "Limpar filtros" volta a mostrar todos.
+- Colunas da lista:
+  - Leads: nome, telefone (com ícone de WhatsApp), produto/tipo de interesse, origem, status, corretor, SDR, data de entrada, situação no CRM.
+  - Clientes: nome, CPF (mascarado conforme as regras de LGPD já definidas), telefone (com ícone de WhatsApp), papel (Cliente/Proprietário), produto de interesse, corretor responsável, cidade, data de cadastro, comprou ou não.
+  - As colunas exibidas seguem a mesma escolha de colunas da extração.
+- Recursos da lista: paginação ou rolagem contínua, ordenação clicando no título da coluna, busca rápida por nome/telefone/CPF, e clicar na linha abre a ficha do lead ou do cliente.
+- Seleção: caixa de seleção por linha e "selecionar todos" para exportar só os selecionados ou toda a lista filtrada (Excel, CSV, PDF), mantendo o registro da extração no histórico.
+- Respeitar as permissões já definidas: SDR só leads; gerente/supervisor a equipe; gerente master tudo; máscara de CPF para quem não for gerente master.
+- A tela "EXTRAÇÃO DE CLIENTES" NÃO deve aparecer para o perfil CORRETOR: retirar do menu (em todos os estilos: Dashboard, Lista e Kanban), bloquear o acesso por link direto e retirar dos perfis de acesso do corretor. A extração de clientes fica disponível somente para GERENTE MASTER/ADMINISTRADOR, GERENTE e SUPERVISOR (conforme a hierarquia). A Extração de Leads para o corretor continua seguindo o parâmetro já existente em Configurações (quando permitida, só os leads dele).
+- Na versão mobile, a lista aparece em cards com as principais informações e as mesmas ações.
+9. ALTERAÇÃO DO LEAD PRÓPRIO DO CORRETOR – COM TRAVA DO TELEFONE
+- Criar a rotina de ALTERAÇÃO do lead próprio do corretor (botão "Editar" no card/detalhe do lead, no Meu CRM e na lista de leads), permitindo a manutenção de TODOS os dados do lead: nome, telefone/WhatsApp, e-mail, produto e tipo de imóvel de interesse, origem, observações e demais campos.
+- TRAVA DO NÚMERO DE TELEFONE: o corretor NÃO pode mais alterar o telefone do lead quando ocorrer qualquer uma destas condições (a que acontecer primeiro):
+  1. passaram 12 HORAS da inclusão do lead (prazo parametrizável em Configurações, padrão 12 horas); ou
+  2. houve EVOLUÇÃO do lead no Kanban do Meu CRM (o lead foi movido da coluna inicial "Novo" para qualquer outra coluna).
+- Com a trava ativa, o campo telefone aparece bloqueado (cadeado) com a explicação "Telefone bloqueado: passou do prazo de 12 horas da inclusão ou o lead já evoluiu no Kanban. Solicite a alteração ao gerente."
+- Botão "Solicitar alteração do telefone": o corretor informa o novo número e o motivo; o GERENTE recebe notificação (painel e push) e aprova ou recusa. Só o GERENTE e o GERENTE MASTER podem alterar o telefone depois da trava.
+- Ao alterar o telefone (antes da trava, pelo corretor, ou depois, pelo gerente), verificar duplicidade: se o novo número já pertencer a outro lead ou cliente, avisar e enviar ao gerente, sem revelar os dados ao corretor.
+- Os demais campos continuam editáveis pelo corretor a qualquer momento.
+- Histórico do lead: registrar toda alteração (campo, valor anterior, valor novo, quem alterou, quando e, no caso do telefone após a trava, quem aprovou).
+- Leads da imobiliária (vindos da roleta/SDR) continuam com a regra atual; esta rotina vale para os leads próprios do corretor.
+10. ALTERAÇÃO DE LEADS PELOS DEMAIS PERFIS (TODOS, MENOS CORRETOR)
+- Criar a rotina de ALTERAÇÃO DE LEADS para os perfis SDR, SUPERVISOR, GERENTE, DIRETOR e GERENTE MASTER/ADMINISTRADOR (o CORRETOR NÃO tem acesso a esta rotina; ele só altera os seus leads próprios, pela regra do item 9).
+- Acesso pelo botão "Editar" no detalhe do lead e na lista/consulta de leads (inclusive na lista da Extração de Leads), permitindo a manutenção de TODOS os dados do lead: nome, telefone/WhatsApp, e-mail, produto e tipo de imóvel de interesse, origem, observações, status e demais campos.
+- Alcance por perfil (respeitando a hierarquia):
+  - SDR: leads da imobiliária que ele cadastrou ou distribuiu (não altera os leads próprios dos corretores).
+  - SUPERVISOR: leads do seu grupo.
+  - GERENTE: leads da sua equipe, inclusive os leads próprios dos corretores.
+  - DIRETOR e GERENTE MASTER: todos os leads.
+- O TELEFONE pode ser alterado por esses perfis sem a trava de 12 horas/evolução no Kanban (a trava vale só para o corretor).
+- Ao alterar o telefone ou o e-mail, verificar duplicidade com outros leads e clientes e avisar antes de salvar.
+- A alteração do lead não muda o corretor responsável (a transferência continua pela rotina própria de transferência).
+- O corretor responsável pelo lead é notificado (painel e push) quando outro perfil alterar o telefone, o produto ou o status do lead dele.
+- Histórico do lead: registrar toda alteração (campo, valor anterior, valor novo, quem alterou, perfil e quando).
+- Permitir também a ALTERAÇÃO EM LOTE de campos simples (ex.: origem, produto de interesse, status) para os leads selecionados, somente para GERENTE e GERENTE MASTER.
+11. OFERECER A INSTALAÇÃO DO APP QUANDO O ACESSO FOR PELO SITE NO CELULAR (ANDROID)
+- Identificar quando o usuário (corretor ou outro perfil) está acessando pelo SITE em um NAVEGADOR DE CELULAR (e não pelo app instalado).
+- NO PRIMEIRO ACESSO/CADASTRO pelo celular (logo após completar o cadastro e trocar a senha) e nos acessos seguintes pelo navegador do celular, exibir a oferta: "Instale o app da Central de Vendas no seu celular: receba leads, visitas e avisos na hora", com os botões "Instalar app" e "Agora não".
+- INSTALAÇÃO NO ANDROID:
+  - Botão "Instalar app": baixar e instalar o .apk da VERSÃO ATUAL cadastrada em "Versões do App" (link de download direto do Drive, já tratado para não parar na página de aviso de antivírus), com as instruções na tela: "1. Toque em Baixar. 2. Abra o arquivo baixado. 3. Se o Android pedir, permita instalar apps desta fonte. 4. Toque em Instalar e entre com o seu login."
+  - Se não houver .apk publicado, usar a instalação do app web (PWA) pelo próprio navegador (pedido de "Adicionar à tela inicial"/"Instalar app" do Chrome).
+- iPhone: mostrar o passo a passo "No Safari, toque em Compartilhar → Adicionar à Tela de Início" (não há .apk para iPhone).
+- BOTÃO NO MENU DO CELULAR: incluir o item "Instalar app" no menu (em todos os estilos: Dashboard, Lista e Kanban) e em "Meu perfil", visível SOMENTE quando o acesso for pelo navegador do celular; quando o usuário já estiver usando o app instalado, o botão não aparece.
+- "Agora não": a oferta volta a aparecer depois de 3 dias (parametrizável); o botão do menu continua disponível.
+- Após a instalação, ao abrir o app, pedir a ativação das notificações (rotina já existente).
+- Registrar por usuário: oferta exibida, clicou em instalar, plataforma e se passou a acessar pelo app instalado; mostrar no relatório do Super Admin (Versões do App) quantos usuários usam o app instalado × navegador.
+Testes:
+- Na captação de um imóvel, clicar em "+ Cadastro rápido de proprietário", informar nome e telefone e salvar → o proprietário fica selecionado no imóvel, sem perder os dados já preenchidos, e aparece no cadastro único como proprietário com "Cadastro incompleto".
+- Informar no cadastro rápido o telefone de um cliente já existente → o sistema oferece usar o cadastro existente e ativa o papel de proprietário.
+- Enviar o link de autocadastro ao proprietário → ele preenche, o corretor recebe o aviso (push e sino), valida, e o status passa para cadastro completo.
+- Em Configurações, cadastrar a divisão captador 25%, vendedor 50%, imobiliária 25%; na captação, informar comissão de 5% em um imóvel de R$ 400.000,00 → a tela mostra: captador 1,25% (R$ 5.000,00), vendedor 2,50% (R$ 10.000,00), imobiliária 1,25% (R$ 5.000,00); tentar salvar a divisão somando 90% → bloqueado.
+- Como corretor, abrir o cadastro do imóvel → a divisão aparece só para consulta; como gerente → alterar o captador para 30% e o vendedor para 45% (somando 100%) e salvar → o imóvel mostra "Divisão personalizada", o histórico registra a alteração e o captador é notificado; "Voltar ao padrão" restaura a divisão das Configurações.
+- Na lista de propostas, clicar em uma linha → abre a proposta enviada com os dados, o plano, os documentos, o histórico e o botão "Ver PDF"; como gerente, numa proposta "Aguardando aprovação", aparecem os botões Aprovar, Devolver e Recusar; "Voltar à lista" mantém os filtros.
+- Em Configurações, o país padrão aparece como Brasil (+55) e a lista de países com as máscaras pode ser editada.
+- Cadastrar um cliente com telefone do Brasil → máscara (61) 99999-8888 e gravação +5561999998888; trocar o país para Portugal → a máscara muda para o formato português; o botão de WhatsApp abre a conversa no número correto.
+- Endereço com país Brasil → CEP automático funciona; com outro país → campos de endereço livres.
+- Telefones antigos aparecem com +55 e os links de WhatsApp continuam funcionando.
+- Em Configurações → Dados da imobiliária, digitar o CEP → logradouro, bairro, cidade e UF são preenchidos; completar número e salvar → o endereço aparece na tela Sobre, no rodapé do e-mail e no PDF do orçamento.
+- Com um celular Android e um iPhone (PWA) em versão antiga, publicar uma versão nova → ao abrir o app, os dois mostram o aviso; o relatório do Super Admin mostra o aviso como exibido; clicar 3 vezes em "Lembrar depois" → na próxima abertura, a atualização passa a ser obrigatória.
+- Entrar com o mesmo usuário no celular e depois no computador → o computador mostra o aviso de sessão em outro aparelho; ao confirmar "Entrar aqui", o celular é desconectado, recebe o push e volta para o login; a tela "Sessões ativas" mostra apenas a sessão do computador.
+- Abrir a Extração de Leads sem filtro → a lista mostra todos os leads que o usuário pode ver, com o total; filtrar por status "Encerrado" e motivo "Minha Casa Minha Vida" → a lista mostra só esses; clicar em uma linha abre a ficha do lead; exportar só os selecionados.
+- Entrar como corretor → a "Extração de Clientes" não aparece no menu e, ao tentar abrir pelo link direto, o acesso é bloqueado; como gerente → a tela aparece com a lista dos clientes da equipe.
+- Corretor cadastra um lead e, dentro de 12 horas e sem mexer no Kanban, altera o telefone → permitido e registrado no histórico.
+- Após 12 horas da inclusão → o campo telefone aparece bloqueado; os demais campos continuam editáveis.
+- Mover o lead de "Novo" para "Em contato" logo após a inclusão → o telefone fica bloqueado na hora.
+- Corretor solicita a alteração do telefone → gerente aprova → telefone alterado e histórico registra quem aprovou.
+- Como SDR, editar um lead da imobiliária e alterar o telefone após 12 horas → permitido, com verificação de duplicidade e registro no histórico; tentar editar um lead próprio de corretor → não permitido.
+- Como gerente, alterar o produto de interesse de um lead próprio de um corretor da equipe → alterado, e o corretor é notificado.
+- Como corretor, a rotina de alteração de leads de outros perfis não aparece.
+- Acessar o site pelo navegador de um celular Android e concluir o primeiro acesso → aparece a oferta de instalação; "Instalar app" baixa o .apk da versão atual com as instruções; após instalar e abrir o app, o botão "Instalar app" não aparece mais no menu.
+- Acessar pelo computador → nem a oferta nem o botão aparecem.
+- No iPhone pelo Safari → aparece o passo a passo para adicionar à tela de início.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (CORRETOR: cadastro rápido de proprietário, informa a comissão inicial, consulta a divisão, abre as suas propostas, altera os seus leads próprios com a trava do telefone e solicita alteração do telefone ao gerente, vê a oferta e o botão de instalação do app; SEM acesso à Extração de Clientes e à alteração de leads de outros perfis; SDR, SUPERVISOR, GERENTE, DIRETOR e GERENTE MASTER: alteram leads conforme o alcance de cada perfil; GERENTE e GERENTE MASTER: alteram a divisão da comissão por imóvel, aprovam/devolvem/recusam propostas pela tela da proposta, aprovam alteração de telefone e fazem alteração de leads em lote; GERENTE MASTER/ADMINISTRADOR: cadastra a divisão padrão da comissão, o país e os formatos de telefone, os dados e o endereço da imobiliária, o limite de adiamentos da atualização, a sessão única e o prazo da trava do telefone, acompanha o relatório de versões e as sessões ativas; todos os perfis: telefones com país e máscara, endereços com país, cobrança da atualização do app e sessão única) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (imóveis, proprietários, propostas, leads, links de cadastro, versões, sessões e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, o imóvel real cadastrado pelo Evandro e os demais dados reais já cadastrados.

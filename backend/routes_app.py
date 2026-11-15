@@ -3,14 +3,14 @@ import asyncio
 import io
 import os
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from core import (db, iso, new_id, get_current_user, require, audit, notify, send_push, send_email, email_template, store_file, read_file,
+from core import (now, db, iso, new_id, get_current_user, require, audit, notify, send_push, send_email, email_template, store_file, read_file,
                   subordinate_ids, ROLE_LABEL, logger, cadastro_faltando, admin_principal_id)
 
 router = APIRouter()
@@ -252,18 +252,32 @@ async def minha_versao(versao: str = "", plataforma: str = "web", user=Depends(g
         obrig = any(v["tipo"] == "obrigatoria" and vkey(v["numero"]) > vkey(versao) for v in vs
                     if role in v["perfis"] and plat_versao(plataforma) in (v.get("plataformas") or PLATS_VERSAO))
         out["bloqueado"] = obrig or (bool(ult.get("versao_minima")) and vkey(versao) < vkey(ult["versao_minima"]))
+        av = user.get("versao_aviso") or {}
+        if not out["bloqueado"] and av.get("numero") == ult["numero"]:
+            lim_n, lim_d = int(cfg.get("adiamentos_max") or 3), int(cfg.get("adiamentos_dias") or 7)
+            dias = (now() - datetime.fromisoformat(av["primeiro_aviso_em"])).days if av.get("primeiro_aviso_em") else 0
+            if av.get("adiamentos", 0) >= lim_n or dias >= lim_d:
+                out["bloqueado"], out["motivo_bloqueio"] = True, f"Limite de adiamentos atingido ({av.get('adiamentos', 0)} de {lim_n} vezes ou {dias} de {lim_d} dias)"
+        out["adiamentos"], out["adiamentos_max"] = av.get("adiamentos", 0) if av.get("numero") == ult["numero"] else 0, int(cfg.get("adiamentos_max") or 3)
+    elif versao and (user.get("versao_aviso") or {}).get("numero") and vkey(versao) >= vkey(user["versao_aviso"]["numero"]) and not user["versao_aviso"].get("instalada_em"):
+        await db.users.update_one({"id": user["id"]}, {"$set": {"versao_aviso.instalada_em": iso()}})
+        await db.versao_eventos.insert_one({"id": new_id(), "user_id": user["id"], "tipo": "instalada", "numero": versao, "plataforma": plataforma, "em": iso()})
     return out
 
 
 class VersaoCfgIn(BaseModel):
     intervalo_min: int = 30
+    adiamentos_max: int = 3
+    adiamentos_dias: int = 7
 
 
 @router.put("/app-versoes-config")
 async def versoes_cfg(body: VersaoCfgIn, user=Depends(require("versoes.gerenciar"))):
     if not 5 <= body.intervalo_min <= 720:
         raise HTTPException(400, "Intervalo entre 5 e 720 minutos")
-    await db.settings.update_one({"id": "versoes_cfg"}, {"$set": {"intervalo_min": body.intervalo_min}}, upsert=True)
+    if not 1 <= body.adiamentos_max <= 50 or not 1 <= body.adiamentos_dias <= 90:
+        raise HTTPException(400, "Limite de adiamentos: 1 a 50 vezes e 1 a 90 dias")
+    await db.settings.update_one({"id": "versoes_cfg"}, {"$set": body.model_dump()}, upsert=True)
     return {"ok": True}
 
 
@@ -314,7 +328,7 @@ async def sobre(versao: str = "", plataforma: str = "web", user=Depends(get_curr
     c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
     v = await minha_versao(versao, plataforma, user)
     return {"app": "Central de Vendas – LUH Imóveis", **await identidade(), **(await sobre_cfg()), "versao": v,
-            "empresa": {k: c.get(k) for k in ("razao_social", "nome", "cnpj", "creci", "endereco", "telefone", "email")},
+            "empresa": {**{k: c.get(k) for k in ("razao_social", "nome_fantasia", "cnpj", "creci", "endereco", "endereco_obj", "telefone", "whatsapp", "email", "site")}, "nome": c.get("nome") or c.get("nome_fantasia") or c.get("razao_social")},
             "usuario": {"nome": user["name"], "perfil": ROLE_LABEL.get(user.get("perfil") or user["role"])}}
 
 
@@ -471,3 +485,40 @@ async def opcoes(user=Depends(get_current_user)):
     from routes_meucrm import TIPOS_IMOVEL
     sup = await db.users.find_one({"id": user.get("superior_id")}, {"_id": 0, "name": 1, "phone": 1, "email": 1}) if user.get("superior_id") else None
     return {"tipos_imovel": ["Todos"] + TIPOS_IMOVEL, "faltando": cadastro_faltando(user), "gerente": sup, "motivo": user.get("devolvido_motivo"), "admin_principal": user["id"] == await admin_principal_id()}
+
+
+@router.get("/app/apk-atual")
+async def apk_atual(user=Depends(get_current_user)):
+    vs = await db.app_versoes.find({"status": "publicada"}, {"_id": 0}).to_list(500)
+    v = versao_para(vs, user.get("perfil") or user["role"], "android")
+    return {"numero": v["numero"], "link_download": v.get("link_download")} if v and v.get("link_download") else {}
+
+
+class InstEvIn(BaseModel):
+    evento: str
+    plataforma: str = ""
+    tipo: str = ""
+
+
+@router.post("/app/instalacao-evento")
+async def instalacao_evento(body: InstEvIn, user=Depends(get_current_user)):
+    if body.evento not in ("oferta_exibida", "agora_nao", "clicou_instalar", "acesso_app"):
+        raise HTTPException(400, "Evento inválido")
+    inc = {"oferta_exibida": "instalacao.ofertas", "agora_nao": "instalacao.agora_nao", "clicou_instalar": "instalacao.cliques"}.get(body.evento)
+    await db.users.update_one({"id": user["id"]}, {"$set": {"instalacao.ultimo_evento": body.evento, "instalacao.plataforma": body.plataforma or user.get("app_plataforma"), "instalacao.em": iso(),
+                                                            **({"instalacao.usa_app": True} if body.evento == "acesso_app" else {})}, **({"$inc": {inc: 1}} if inc else {})})
+    return {"ok": True}
+
+
+@router.get("/app/instalacao-relatorio")
+async def instalacao_relatorio(user=Depends(require("versoes.gerenciar"))):
+    us = await db.users.find({"active": True}, {"_id": 0, "name": 1, "app_plataforma": 1, "instalacao": 1}).to_list(5000)
+    app = sum(1 for u in us if u.get("app_plataforma") in ("android", "pwa", "ios_pwa") or (u.get("instalacao") or {}).get("usa_app"))
+    return {"app_instalado": app, "navegador": len(us) - app, "ofertas_exibidas": sum((u.get("instalacao") or {}).get("ofertas", 0) for u in us),
+            "cliques_instalar": sum((u.get("instalacao") or {}).get("cliques", 0) for u in us)}
+
+
+@router.get("/app-versoes-config")
+async def get_versoes_cfg(user=Depends(require("versoes.gerenciar"))):
+    c = await db.settings.find_one({"id": "versoes_cfg"}, {"_id": 0}) or {}
+    return {"intervalo_min": int(c.get("intervalo_min") or 30), "adiamentos_max": int(c.get("adiamentos_max") or 3), "adiamentos_dias": int(c.get("adiamentos_dias") or 7)}

@@ -10,6 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DateField } from "@/components/Inputs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { ComissaoImovel, ProprietarioRapido, EnderecoFields, usePaises } from "@/components/Rodada11b";
+import { LinkCadastroBtn } from "@/components/LinkCadastro";
 
 const ST = { disponivel: "Disponível", reservado: "Reservado", vendido: "Vendido", suspenso: "Suspenso" };
 const stCls = { disponivel: "st-disponivel", reservado: "st-reservado", vendido: "st-vendido", suspenso: "st-indisponivel" };
@@ -39,7 +41,8 @@ function Grid({ defs, obj, set, prefix }) {
   return <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{defs.map(([k, l, t]) => <TextField key={k} label={l} type={t === "text" ? "text" : t || "text"} value={obj?.[k]} onChange={(v) => set(k, v)} testid={`${prefix}-${k}`} />)}</div>;
 }
 
-function Form({ i, setI, tipos, pessoas, users, gestor }) {
+function Form({ i, setI, tipos, pessoas, setPessoas, users, gestor, reload }) {
+  const paises = usePaises();
   const s = (k) => (v) => setI({ ...i, [k]: v });
   const sub = (k) => (f, v) => setI({ ...i, [k]: { ...(i[k] || {}), [f]: v } });
   const setEnd = async (f, v) => {
@@ -50,7 +53,6 @@ function Form({ i, setI, tipos, pessoas, users, gestor }) {
   const sit = i.situacao || {};
   const total = sit.tipo === "agio" ? Number(sit.valor_agio || 0) + Number(sit.saldo_devedor || 0) : Number(sit.valor_venda || 0);
   const props = i.proprietarios || [];
-  const c = i.comissao || {};
   return (
     <div className="space-y-6">
       <Card className="grid gap-4 sm:grid-cols-3">
@@ -60,7 +62,9 @@ function Form({ i, setI, tipos, pessoas, users, gestor }) {
         <Field label="Descrição" className="sm:col-span-2"><Textarea value={i.descricao || ""} onChange={(e) => s("descricao")(e.target.value)} data-testid="imovel-descricao" /></Field>
       </Card>
       {camposTipo(i.tipo).length > 0 && <Card><h3 className="mb-3 font-display font-semibold">Características — {i.tipo}</h3><Grid defs={camposTipo(i.tipo)} obj={i.dados} set={sub("dados")} prefix="dados" /></Card>}
-      <Card><h3 className="mb-3 font-display font-semibold">Endereço</h3><Grid defs={END} obj={i.endereco} set={setEnd} prefix="imovel-end" /></Card>
+      <Card><h3 className="mb-3 font-display font-semibold">Endereço</h3>
+        <EnderecoFields v={i.endereco || {}} set={(e) => setI((x) => ({ ...x, endereco: e }))} paises={paises} testid="imovel-end" />
+        <div className="mt-3"><Grid defs={END.slice(7)} obj={i.endereco} set={setEnd} prefix="imovel-end" /></div></Card>
       <Card>
         <div className="mb-3 flex items-center gap-3"><h3 className="font-display font-semibold">Situação</h3>
           {["quitado", "agio"].map((t) => <button key={t} onClick={() => sub("situacao")("tipo", t)} data-testid={`situacao-${t}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${(sit.tipo || "quitado") === t ? "bg-primary text-white" : ""}`}>{t === "agio" ? "Ágio" : "Quitado"}</button>)}
@@ -73,23 +77,25 @@ function Form({ i, setI, tipos, pessoas, users, gestor }) {
         {props.map((p, k) => (
           <div key={k} className="mb-2 flex items-end gap-2">
             <NativeSelect className="flex-1" label="Pessoa" value={p.pessoa_id} onChange={(v) => s("proprietarios")(props.map((x, j) => (j === k ? { ...x, pessoa_id: v } : x)))} options={pessoas.map((x) => ({ value: x.id, label: x.nome }))} testid={`prop-pessoa-${k}`} />
+            {p.cadastro_incompleto && <span className="mb-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" data-testid={`prop-incompleto-${k}`}>Cadastro incompleto</span>}
             <TextField className="w-28" label="%" type="number" value={p.pct} onChange={(v) => s("proprietarios")(props.map((x, j) => (j === k ? { ...x, pct: v } : x)))} testid={`prop-pct-${k}`} />
             <button className="pb-2" onClick={() => s("proprietarios")(props.filter((_, j) => j !== k))}><X className="h-4 w-4" /></button>
           </div>
         ))}
-        <Button size="sm" variant="outline" onClick={() => s("proprietarios")([...props, { pessoa_id: "", pct: props.length ? 0 : 100 }])} data-testid="prop-add"><Plus className="h-3 w-3" /> proprietário</Button>
-        <p className="mt-1 text-xs text-muted-foreground">Escolha da base de pessoas (cadastre em Proprietários). A soma deve ser 100%.</p>
-      </Card>
-      <Card>
-        <h3 className="mb-3 font-display font-semibold">Comissão</h3>
-        <div className="grid gap-3 sm:grid-cols-5">
-          <NativeSelect label="Modo" value={c.modo || "pct"} onChange={(v) => sub("comissao")("modo", v)} options={[{ value: "pct", label: "Percentual" }, { value: "valor", label: "Valor fixo" }]} testid="com-modo" />
-          <TextField label={c.modo === "valor" ? "Valor (R$)" : "Percentual (%)"} type="number" value={c.valor} onChange={(v) => sub("comissao")("valor", v)} testid="com-valor" />
-          {[["captador_pct", "Captador %"], ["vendedor_pct", "Vendedor %"], ["imobiliaria_pct", "Imobiliária %"]].map(([k, l]) => <TextField key={k} label={l} type="number" value={c[k]} disabled={!gestor && !!i.id} onChange={(v) => sub("comissao")(k, v)} testid={`com-${k}`} />)}
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => s("proprietarios")([...props, { pessoa_id: "", pct: props.length ? 0 : 100 }])} data-testid="prop-add"><Plus className="h-3 w-3" /> proprietário</Button>
+          <ProprietarioRapido onCriado={(p) => { setPessoas((ps) => (ps.some((x) => x.id === p.id) ? ps : [...ps, { id: p.id, nome: p.nome }])); setI((x) => { const pr = (x.proprietarios || []).filter((y) => y.pessoa_id); return { ...x, proprietarios: [...pr, { pessoa_id: p.id, nome: p.nome, pct: pr.length ? 0 : 100, cadastro_incompleto: p.cadastro_incompleto }] }; }); }} />
         </div>
-        {i.comissao_calc && <p className="mt-3 text-sm tabular" data-testid="com-calc">Total {brl(i.comissao_calc.total)} · captador {brl(i.comissao_calc.captador)} · vendedor {brl(i.comissao_calc.vendedor)} · imobiliária {brl(i.comissao_calc.imobiliaria)}{i.comissao_calc.mesmo_corretor && " · mesmo corretor recebe captação + venda"}</p>}
-        {gestor && i.id && <GestaoBox i={i} users={users} />}
+        <p className="mt-1 text-xs text-muted-foreground">Escolha da base de pessoas ou use o cadastro rápido. A soma deve ser 100%.</p>
+        {props.filter((p) => p.cadastro_incompleto && i.id).map((p) => (
+          <div key={p.pessoa_id} className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-2 text-sm" data-testid={`prop-completar-${p.pessoa_id}`}>
+            <span><b>{p.nome}</b>: cadastro incompleto</span>
+            <Button size="sm" variant="outline" asChild><Link to={`/proprietarios/${p.pessoa_id}`} data-testid={`prop-completar-btn-${p.pessoa_id}`}>Completar cadastro do proprietário</Link></Button>
+            <LinkCadastroBtn pessoaId={p.pessoa_id} tipo="proprietario" testid={`prop-link-${p.pessoa_id}`} />
+          </div>))}
       </Card>
+      <ComissaoImovel i={i} setI={setI} podeDividir={i.pode_dividir} reload={reload} />
+      {gestor && i.id && <Card><GestaoBox i={i} users={users} /></Card>}
     </div>
   );
 }
@@ -97,12 +103,12 @@ function Form({ i, setI, tipos, pessoas, users, gestor }) {
 function GestaoBox({ i, users }) {
   const [cap, setCap] = useState(i.captador_id);
   const [vend, setVend] = useState(i.vendedor_id || "");
-  const save = async () => { try { await api.post(`/imoveis/${i.id}/gestao`, { captador_id: cap, vendedor_id: vend, comissao: i.comissao }); toast.success("Gestão salva"); } catch (e) { toast.error(errMsg(e)); } };
+  const save = async () => { try { await api.post(`/imoveis/${i.id}/gestao`, { captador_id: cap, vendedor_id: vend }); toast.success("Gestão salva"); } catch (e) { toast.error(errMsg(e)); } };
   return (
-    <div className="mt-4 grid items-end gap-3 border-t pt-4 sm:grid-cols-3">
+    <div className="grid items-end gap-3 sm:grid-cols-3">
       <NativeSelect label="Captador (transferir)" value={cap} onChange={setCap} options={users.filter((u) => u.active).map((u) => ({ value: u.id, label: u.name }))} testid="gestao-captador" />
       <NativeSelect label="Vendedor" value={vend} onChange={setVend} options={users.filter((u) => u.active).map((u) => ({ value: u.id, label: u.name }))} placeholder="(nenhum)" testid="gestao-vendedor" />
-      <Button onClick={save} data-testid="gestao-save">Salvar gestão e divisão</Button>
+      <Button onClick={save} data-testid="gestao-save">Salvar captador/vendedor</Button>
     </div>
   );
 }
@@ -242,10 +248,10 @@ function Detalhe({ id }) {
           <DialogFooter><Button disabled={!motivo.trim()} onClick={() => decidir(dec)} data-testid="imovel-decisao-confirmar">Confirmar</Button></DialogFooter>
         </DialogContent>
       </Dialog>
-      {isNew ? <Form i={i} setI={setI} tipos={tipos} pessoas={pessoas} users={users} gestor={gestor} /> : (
+      {isNew ? <Form i={i} setI={setI} tipos={tipos} pessoas={pessoas} setPessoas={setPessoas} users={users} gestor={gestor} reload={load} /> : (
         <Tabs defaultValue="dados">
           <TabsList className="mb-4"><TabsTrigger value="dados">Dados</TabsTrigger><TabsTrigger value="docs" data-testid="tab-imovel-docs">Documentos</TabsTrigger><TabsTrigger value="fotos" data-testid="tab-imovel-fotos">Fotos</TabsTrigger><TabsTrigger value="envio" data-testid="tab-imovel-envio">Card de envio</TabsTrigger></TabsList>
-          <TabsContent value="dados"><Form i={i} setI={setI} tipos={tipos} pessoas={pessoas} users={users} gestor={gestor} /></TabsContent>
+          <TabsContent value="dados"><Form i={i} setI={setI} tipos={tipos} pessoas={pessoas} setPessoas={setPessoas} users={users} gestor={gestor} reload={load} /></TabsContent>
           <TabsContent value="docs"><Docs i={i} reload={load} /></TabsContent>
           <TabsContent value="fotos"><Galeria i={i} reload={load} /></TabsContent>
           <TabsContent value="envio"><Envio i={i} /></TabsContent>

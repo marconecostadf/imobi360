@@ -73,7 +73,7 @@ export default function ImovelDetalhe() {
         <Btn label="Confirmar" onPress={() => dec && decidir(dec)} loading={busy} disabled={!motivo.trim()} testID="imovel-decisao-confirmar" />
       </Sheet>
       {!isNew && <Chips>{tabs.map(([k, l]) => <Chip key={k} label={l} active={tab === k} onPress={() => setTab(k)} testID={`tab-imovel-${k}`} />)}</Chips>}
-      {tab === "dados" && <ImovelForm i={i} setI={setI} tipos={tipos} pessoas={pessoas} users={users} gestor={gestor} />}
+      {tab === "dados" && <ImovelForm i={i} setI={setI} tipos={tipos} pessoas={pessoas} setPessoas={setPessoas} users={users} gestor={gestor} reload={load} />}
       {tab === "docs" && <ImovelDocs i={i} reload={load} />}
       {tab === "fotos" && <ImovelFotos i={i} reload={load} />}
       {tab === "envio" && <ImovelEnvio i={i} />}

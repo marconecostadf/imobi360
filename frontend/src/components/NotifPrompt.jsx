@@ -4,6 +4,7 @@ import { BellRing, Smartphone } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ativarPush, estadoPush, sincronizarPush } from "@/lib/push";
+import { celularNoNavegador } from "@/components/OfertaInstalacao";
 
 const KEY = "luh_push_prompt_em";
 
@@ -19,6 +20,7 @@ export default function NotifPrompt() {
   useEffect(() => {
     sincronizarPush();
     const ult = Number(localStorage.getItem(KEY) || 0);
+    if (celularNoNavegador()) return; // no navegador do celular, primeiro a oferta de instalação; o push é pedido ao abrir o app
     if (["default", "ios_nao_instalado"].includes(estadoPush()) && Date.now() - ult > 3 * 86400000) setOpen(true);
   }, []);
   const fechar = () => { localStorage.setItem(KEY, String(Date.now())); setOpen(false); };

@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PhoneField } from "@/components/PhoneField";
+import { DivisaoCfg, RegionalCfg, SessaoUnicaCfg, SessoesAtivas, EnderecoFields, enderecoTexto, usePaises } from "@/components/Rodada11b";
 
 function useSetting(key) {
   const [v, setV] = useState(null);
@@ -21,8 +23,10 @@ function useSetting(key) {
 }
 
 function Empresa() {
-  const [c, setC, save, load] = useSetting("company");
+  const [c, setC, save0, load] = useSetting("company");
+  const paises = usePaises();
   if (!c) return null;
+  const save = () => save0({ ...c, endereco: c.endereco_obj ? enderecoTexto(c.endereco_obj) : c.endereco });
   const s = (k) => (val) => setC({ ...c, [k]: val });
   const logo = async (f) => {
     const fd = new FormData(); fd.append("file", f);
@@ -31,9 +35,14 @@ function Empresa() {
   const remover = async () => { try { await api.delete("/settings/company/logo"); toast.success("Logotipo removido"); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <Card className="grid gap-4 sm:grid-cols-2">
-      {[["razao_social", "Razão social"], ["nome_fantasia", "Nome fantasia"], ["cnpj", "CNPJ"], ["creci", "CRECI jurídico"], ["email", "E-mail"], ["telefone", "Telefone"], ["endereco", "Endereço"], ["foro", "Foro"]].map(([k, l]) => (
+      {[["razao_social", "Razão social"], ["nome_fantasia", "Nome fantasia"], ["cnpj", "CNPJ"], ["creci", "CRECI jurídico"], ["email", "E-mail"], ["site", "Site"], ["foro", "Foro"]].map(([k, l]) => (
         <TextField key={k} label={l} value={c[k]} onChange={s(k)} testid={`company-${k}-input`} />
       ))}
+      <PhoneField label="Telefone" value={c.telefone} onChange={s("telefone")} testid="company-telefone-input" />
+      <PhoneField label="WhatsApp" value={c.whatsapp} onChange={s("whatsapp")} testid="company-whatsapp-input" />
+      <div className="sm:col-span-2"><p className="mb-2 text-sm font-semibold">Endereço completo da imobiliária</p>
+        <EnderecoFields v={c.endereco_obj || { pais: "Brasil" }} set={(e) => setC({ ...c, endereco_obj: e })} paises={paises} testid="company-end" />
+        {c.endereco && <p className="mt-1 text-xs text-muted-foreground" data-testid="company-endereco-atual">Em uso: {c.endereco}</p>}</div>
       <div className="sm:col-span-2"><Button onClick={() => save()} data-testid="company-save-btn-top">Salvar dados</Button></div>
       <IdentidadeVisual />
       <SobreCfg />
@@ -230,6 +239,11 @@ function LeadsCfg() {
   );
 }
 
+function DivisaoTab() {
+  const [g] = useSetting("general");
+  return g ? <DivisaoCfg tipos={g.imovel_tipos || []} /> : null;
+}
+
 export default function Configuracoes() {
   return (
     <div data-testid="config-page">
@@ -243,8 +257,14 @@ export default function Configuracoes() {
           <TabsTrigger value="estrutura" data-testid="tab-estrutura">Estrutura da equipe</TabsTrigger>
           <TabsTrigger value="mensagens" data-testid="tab-mensagens">Mensagens WhatsApp</TabsTrigger>
           <TabsTrigger value="leads" data-testid="tab-leads-cfg">Leads e timer</TabsTrigger>
+          <TabsTrigger value="comissao" data-testid="tab-divisao">Divisão da comissão</TabsTrigger>
+          <TabsTrigger value="regional" data-testid="tab-regional">Regional</TabsTrigger>
+          <TabsTrigger value="sessoes" data-testid="tab-sessoes">Sessões</TabsTrigger>
         </TabsList>
         <TabsContent value="leads"><LeadsCfg /></TabsContent>
+        <TabsContent value="comissao"><DivisaoTab /></TabsContent>
+        <TabsContent value="regional"><RegionalCfg /></TabsContent>
+        <TabsContent value="sessoes"><div className="space-y-6"><SessaoUnicaCfg /><SessoesAtivas /></div></TabsContent>
         <TabsContent value="estrutura"><Estrutura /></TabsContent>
         <TabsContent value="mensagens"><Mensagens /><MensagensRodada2 /></TabsContent>
         <TabsContent value="empresa"><Empresa /></TabsContent>

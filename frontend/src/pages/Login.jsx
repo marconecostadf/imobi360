@@ -6,11 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/Auth";
-import { errMsg } from "@/lib/api";
 import { PasswordInput, DateInput } from "@/components/Inputs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Fingerprint } from "lucide-react";
 import { bioInfo, setBioInfo } from "@/lib/session";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { errMsg, fmtDateTime } from "@/lib/api";
 
 const BG = "https://static.prod-images.emergentagent.com/jobs/c0ed8e16-edb0-4c57-bc3e-069d385d79f3/images/3861a63aa9bc93630376edf50a599794cc5e6f4b647e926122e6e29cb66bf40e.jpeg";
 
@@ -50,33 +51,40 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [manter, setManter] = useState(() => window.matchMedia?.("(pointer: coarse)").matches || window.innerWidth < 768);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => sessionStorage.getItem("cv_sessao_msg") || "");
+  const [outra, setOutra] = useState(null);
   const [bioFails, setBioFails] = useState(() => Number(sessionStorage.getItem("cv_bio_fails") || 0));
   const bio = bioInfo();
   const bioOk = !!bio && !!window.PublicKeyCredential && bioFails < 3;
   if (user) return <Navigate to="/" replace />;
-  const submit = async (e) => {
-    e.preventDefault();
+  const ativa = (err, via) => { const d = err?.response?.data?.detail; if (err?.response?.status === 409 && d?.code === "sessao_ativa") { setOutra({ ...d, via }); return true; } return false; };
+  const submit = async (e, forcar = false) => {
+    e?.preventDefault();
     setLoading(true);
     setError("");
+    sessionStorage.removeItem("cv_sessao_msg");
     try {
-      await login(email, password, manter);
+      await login(email, password, manter, forcar);
       toast.dismiss();
+      setOutra(null);
       nav("/");
     } catch (err) {
+      if (ativa(err, "senha")) return;
       setError(errMsg(err));
       toast.error(errMsg(err));
     } finally {
       setLoading(false);
     }
   };
-  const entrarBio = async () => {
+  const entrarBio = async (forcar = false) => {
     setError("");
     try {
-      await loginBio(true);
+      await loginBio(true, forcar);
+      setOutra(null);
       sessionStorage.removeItem("cv_bio_fails");
       nav("/");
     } catch (err) {
+      if (ativa(err, "bio")) return;
       const n = bioFails + 1;
       setBioFails(n);
       sessionStorage.setItem("cv_bio_fails", String(n));
@@ -88,10 +96,18 @@ export default function Login() {
     <AuthShell title="Acesso ao sistema" sub="Entre com seu e-mail e senha.">
       {bioOk && (
         <div className="mb-5 space-y-3">
-          <Button type="button" onClick={entrarBio} className="h-12 w-full rounded-full" data-testid="login-bio-btn"><Fingerprint className="mr-2 h-5 w-5" />Entrar com biometria{bio.name ? ` · ${bio.name.split(" ")[0]}` : ""}</Button>
+          <Button type="button" onClick={() => entrarBio()} className="h-12 w-full rounded-full" data-testid="login-bio-btn"><Fingerprint className="mr-2 h-5 w-5" />Entrar com biometria{bio.name ? ` · ${bio.name.split(" ")[0]}` : ""}</Button>
           <p className="text-center text-xs text-muted-foreground">ou use e-mail e senha</p>
         </div>
       )}
+      <Dialog open={!!outra} onOpenChange={(o) => !o && setOutra(null)}>
+        <DialogContent data-testid="sessao-ativa-dialog">
+          <DialogHeader><DialogTitle>Você já está conectado em outro aparelho</DialogTitle></DialogHeader>
+          <p className="text-sm" data-testid="sessao-ativa-texto">Você já está conectado em outro aparelho ({outra?.aparelho}, último acesso {fmtDateTime(outra?.ultimo_acesso)}). Deseja entrar aqui e desconectar o outro?</p>
+          <DialogFooter><Button variant="ghost" onClick={() => setOutra(null)} data-testid="sessao-ativa-cancelar">Cancelar</Button>
+            <Button onClick={() => (outra?.via === "bio" ? entrarBio(true) : submit(null, true))} data-testid="sessao-ativa-entrar">Entrar aqui</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <form onSubmit={submit} className="space-y-4">
         <div className="space-y-1.5">
           <Label>E-mail</Label>

@@ -1,4 +1,5 @@
 import { LinkCadastroBtn } from "@/components/LinkCadastro";
+import { EditarLeadBtn, PedidoTelGerente } from "@/components/LeadEdit";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -99,7 +100,7 @@ function EnviarRoleta({ lead, onDone }) {
 
 export default function LeadDetail({ id, onClose, onChange }) {
   const nav = useNavigate();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [ld, setLd] = useState(null);
   const [obs, setObs] = useState("");
   const [perda, setPerda] = useState(null);
@@ -139,7 +140,11 @@ export default function LeadDetail({ id, onClose, onChange }) {
               <Button asChild size="sm" className="bg-[#1fa855] hover:bg-[#168a45]"><a href={`https://wa.me/${tel}`} onClick={() => contato("whatsapp")} target="_blank" rel="noreferrer" data-testid="lead-whatsapp-btn"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
               {ld.status !== "convertido" && can("pessoas.editar") && <Button size="sm" variant="outline" onClick={() => nav(`/clientes/novo?lead=${ld.id}`)} data-testid="lead-converter-btn"><UserCheck className="mr-1 h-4 w-4" />Transformar em cliente</Button>}
               {can("pessoas.editar") && <LinkCadastroBtn leadId={ld.id} testid="lead-link-cadastro-btn" onDone={reload} />}
+              {(user.role !== "CORRETOR" || (ld.proprio && ld.corretor_id === user.id)) && <EditarLeadBtn lid={ld.id} onDone={reload} />}
               {ld.cliente_id && <Button size="sm" variant="ghost" onClick={() => nav(`/clientes/${ld.cliente_id}`)} data-testid="lead-ver-cliente">Ver cliente</Button>}
+            </div>
+            {["GERENTE", "ADMIN"].includes(user.role) && <PedidoTelGerente ld={ld} onDone={reload} />}
+            <div className="mt-2 flex flex-wrap gap-2">
               {ld.corretor_id && <SolicitarOrcamentoBtn leadId={ld.id} />}
               {!ld.corretor_id && !ld.oferta && can("roleta.gerenciar") && <EnviarRoleta lead={ld} onDone={reload} />}
             </div>

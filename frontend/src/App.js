@@ -65,6 +65,11 @@ function Private({ children, perm }) {
 
 const P = (el, perm) => <Private perm={perm}>{el}</Private>;
 
+function ExtracaoClientesRoute() {
+  const { user } = useAuth();
+  return ["SDR", "CORRETOR"].includes(user?.role) ? <Navigate to="/extracao/leads" replace /> : P(<Extracao base="clientes" key="c" />, "extracao.usar");
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -117,7 +122,7 @@ export default function App() {
           <Route path="/notificacoes" element={P(<Notificacoes />)} />
           <Route path="/mensagens-equipe" element={P(<Mensagens publico="equipe" key="equipe" />, "mensagens.equipe")} />
           <Route path="/mensagens-clientes" element={P(<Mensagens publico="clientes" key="clientes" />, "mensagens.clientes")} />
-          <Route path="/extracao/clientes" element={P(<Extracao base="clientes" key="c" />, "extracao.usar")} />
+          <Route path="/extracao/clientes" element={<ExtracaoClientesRoute />} />
           <Route path="/extracao/leads" element={P(<Extracao base="leads" key="l" />, "extracao.usar")} />
           <Route path="/extracao" element={P(<ExtracaoHistorico />, "extracao.usar")} />
           <Route path="/boletos" element={P(<BoletosAGerar />, ["boletos.solicitar", "boletos.aprovar"])} />

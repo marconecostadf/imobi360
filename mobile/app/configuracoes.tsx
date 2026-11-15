@@ -8,6 +8,8 @@ import { Btn, Card, Chip, Chips, H, Input, Loading, P, Screen, Select, Toggle, s
 import { toast } from "@/src/toast";
 import { Estrutura, LeadsCfg, Mensagens } from "@/src/components/ConfigExtra";
 import { LogoEmpresa } from "@/src/components/LogoEmpresa";
+import { PhoneInput } from "@/src/components/PhoneInput";
+import { DivisaoCfg, EnderecoFields, RegionalCfg, SessaoUnicaCfg, enderecoTexto } from "@/src/components/Rodada11b";
 
 function useSetting(key: string): [any, (v: any) => void, (b?: any) => Promise<void>, () => void] {
   const [v, setV] = useState<any>(null);
@@ -19,13 +21,19 @@ function useSetting(key: string): [any, (v: any) => void, (b?: any) => Promise<v
 
 function Empresa() {
   const { user } = useAuth();
-  const [c, setC, save, load] = useSetting("company");
+  const [c, setC, save0, load] = useSetting("company");
   if (!c) return <Loading />;
+  const save = () => save0({ ...c, endereco: c.endereco_obj ? enderecoTexto(c.endereco_obj) : c.endereco });
   return (
     <Card>
-      {[["razao_social", "Razão social"], ["nome_fantasia", "Nome fantasia"], ["cnpj", "CNPJ"], ["creci", "CRECI jurídico"], ["email", "E-mail"], ["telefone", "Telefone"], ["endereco", "Endereço"], ["foro", "Foro"]].map(([k, l]) => (
+      {[["razao_social", "Razão social"], ["nome_fantasia", "Nome fantasia"], ["cnpj", "CNPJ"], ["creci", "CRECI jurídico"], ["email", "E-mail"], ["site", "Site"], ["foro", "Foro"]].map(([k, l]) => (
         <Input key={k} label={l} value={c[k]} onChange={(val) => setC({ ...c, [k]: val })} testID={`company-${k}-input`} />
       ))}
+      <PhoneInput label="Telefone" value={c.telefone} onChange={(v) => setC({ ...c, telefone: v })} testID="company-telefone-input" />
+      <PhoneInput label="WhatsApp" value={c.whatsapp} onChange={(v) => setC({ ...c, whatsapp: v })} testID="company-whatsapp-input" />
+      <H>Endereço completo</H>
+      <EnderecoFields v={c.endereco_obj || { pais: "Brasil" }} set={(e) => setC({ ...c, endereco_obj: e })} testID="company-end" />
+      {!!c.endereco && <P muted testID="company-endereco-atual">Em uso: {c.endereco}</P>}
       {user?.role === "ADMIN" && <LogoEmpresa logoId={c.logo_id} onChange={load} />}
       <Btn label="Salvar" onPress={() => save()} testID="company-save-btn" />
     </Card>
@@ -116,7 +124,7 @@ function IA() {
 
 export default function Configuracoes() {
   const [tab, setTab] = useState("empresa");
-  const tabs = [["empresa", "Imobiliária"], ["perm", "Permissões"], ["geral", "Geral"], ["ia", "IA"], ["estrutura", "Estrutura da equipe"], ["mensagens", "Mensagens WhatsApp"], ["leads", "Leads e timer"]];
+  const tabs = [["empresa", "Imobiliária"], ["perm", "Permissões"], ["geral", "Geral"], ["ia", "IA"], ["estrutura", "Estrutura da equipe"], ["mensagens", "Mensagens WhatsApp"], ["leads", "Leads e timer"], ["comissao", "Divisão da comissão"], ["regional", "Regional"], ["sessoes", "Sessões"]];
   return (
     <Screen back title="Configurações" sub="Dados da imobiliária, permissões por perfil, parâmetros gerais e IA." testID="config-page">
       <Chips>{tabs.map(([k, l]) => <Chip key={k} label={l} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k === "perm" ? "permissoes" : k === "leads" ? "leads-cfg" : k}`} />)}</Chips>
@@ -127,6 +135,9 @@ export default function Configuracoes() {
       {tab === "estrutura" && <Estrutura />}
       {tab === "mensagens" && <Mensagens />}
       {tab === "leads" && <LeadsCfg />}
+      {tab === "comissao" && <DivisaoCfg />}
+      {tab === "regional" && <RegionalCfg />}
+      {tab === "sessoes" && <SessaoUnicaCfg />}
     </Screen>
   );
 }

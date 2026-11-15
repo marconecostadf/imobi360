@@ -6,7 +6,7 @@ import { api, errMsg, postDownload } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { C } from "@/src/theme";
 import { toast } from "@/src/toast";
-import { Btn, Chip, Chips, Screen } from "@/src/ui";
+import { Btn, Chip, Chips, Input, P, Screen } from "@/src/ui";
 import { Filtros } from "@/src/components/extracao/Filtros";
 import { Colunas } from "@/src/components/extracao/Colunas";
 import { Modelos } from "@/src/components/extracao/Modelos";
@@ -29,7 +29,7 @@ export default function ExtracaoScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const sdr = user?.role === "SDR";
-  const base = sdr ? "leads" : b0 === "clientes" ? "clientes" : "leads";
+  const base = sdr || user?.role === "CORRETOR" ? "leads" : b0 === "clientes" ? "clientes" : "leads";
   const [cols, setCols] = useState<any[]>([]);
   const [sel, setSel] = useState<string[]>([]);
   const [f, setF] = useState<any>({});
@@ -38,6 +38,8 @@ export default function ExtracaoScreen() {
   const [prev, setPrev] = useState<any>(null);
   const [modelos, setModelos] = useState<any[]>([]);
   const [busy, setBusy] = useState("");
+  const [q, setQ] = useState("");
+  const [marc, setMarc] = useState<string[]>([]);
   const opts = useOpcoes();
   const loadModelos = () => api.get(`/extracao/${base}/modelos`).then(setModelos).catch(() => {});
   useEffect(() => {
@@ -45,7 +47,8 @@ export default function ExtracaoScreen() {
     api.get(`/extracao/${base}/colunas`).then((r: any) => { setCols(r.colunas); setSel(r.colunas.map((c: any) => c.id)); setObrig(r.mascarar_obrigatorio); }).catch((e) => toast.error(errMsg(e)));
     loadModelos();
   }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
-  const body = (formato?: string) => ({ filtros: Object.fromEntries(Object.entries(f).filter(([, v]) => v)), colunas: sel, mascarar: obrig || masc, ...(formato ? { formato } : {}) });
+  const body = (formato?: string) => ({ filtros: Object.fromEntries(Object.entries(f).filter(([, v]) => v)), colunas: sel, mascarar: obrig || masc, q, limit: 100, ...(formato ? { formato, ids: marc } : {}) });
+  useEffect(() => { if (!sel.length) return; const t = setTimeout(() => preview(), 400); return () => clearTimeout(t); }, [f, sel, q, masc]); // eslint-disable-line react-hooks/exhaustive-deps
   const preview = async () => { setBusy("prev"); try { setPrev(await api.post(`/extracao/${base}/preview`, body())); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(""); } };
   const exportar = async (fm: string) => {
     setBusy(fm);
@@ -54,15 +57,16 @@ export default function ExtracaoScreen() {
   return (
     <Screen back title={base === "clientes" ? "Extração de Clientes" : "Extração de Leads"} testID={`extracao-${base}-page`}
       sub={`Filtros e colunas, pré-visualize e exporte em Excel, CSV ou PDF. ${user?.role === "ADMIN" ? "Você extrai toda a base." : "Somente a base que você pode ver."}`}>
-      {!sdr && <Chips>{[["clientes", "Clientes"], ["leads", "Leads"]].map(([k, l]) => <Chip key={k} label={l} active={base === k} onPress={() => router.setParams({ base: k })} testID={`ext-base-${k}`} />)}</Chips>}
+      {!sdr && user?.role !== "CORRETOR" && <Chips>{[["clientes", "Clientes"], ["leads", "Leads"]].map(([k, l]) => <Chip key={k} label={l} active={base === k} onPress={() => router.setParams({ base: k })} testID={`ext-base-${k}`} />)}</Chips>}
       <Filtros base={base} f={f} setF={setF} opts={opts} masc={masc} setMasc={setMasc} obrig={obrig} />
       <Colunas cols={cols} sel={sel} setSel={setSel} />
       <Modelos base={base} modelos={modelos} reload={loadModelos} f={f} sel={sel} aplicar={(m) => { setF(m.filtros || {}); setSel(m.colunas?.length ? m.colunas : cols.map((c) => c.id)); }} />
-      <Btn label="Pré-visualizar" onPress={preview} loading={busy === "prev"} disabled={!sel.length} testID="ext-preview" />
+      <Input label="Busca rápida" value={q} onChange={setQ} placeholder="Nome, telefone ou CPF" testID="ext-busca" />
+      {marc.length > 0 && <P muted testID="ext-selecionados">{marc.length} selecionado(s) — a exportação leva só eles (toque longo para marcar)</P>}
       <View style={{ flexDirection: "row", gap: 8 }}>
         {["xlsx", "csv", "pdf"].map((fm) => <Btn key={fm} style={{ flex: 1 }} variant="outline" label={fm === "xlsx" ? "Excel" : fm.toUpperCase()} icon={<Download size={16} color={C.onSurface} />} loading={busy === fm} disabled={!sel.length || !!busy} onPress={() => exportar(fm)} testID={`ext-exportar-${fm}`} />)}
       </View>
-      <Previa prev={prev} />
+      <Previa prev={prev} base={base} marc={marc} setMarc={setMarc} onOpen={(r) => router.push(base === "leads" ? `/lead/${r._id}` : `/pessoa/${r._id}?tipo=cliente`)} />
     </Screen>
   );
 }

@@ -41,23 +41,30 @@ export function useVersao(ativo: boolean) {
 
 /** Opcional: "Nova versão {n} disponível – publicada em {data}" com Atualizar agora / Lembrar depois (volta na próxima abertura).
  *  Obrigatória ou abaixo da mínima: tela de bloqueio só com o botão de atualizar. */
+const evento = (tipo: string, numero: string) => api.post("/app/versao-evento", { tipo, numero, plataforma: PLATAFORMA, versao_instalada: APP_VERSAO }).catch(() => {});
+
 export function AvisoVersao({ v }: { v: any }) {
   const [depois, setDepois] = useState<string | null>(null);
   const [baixou, setBaixou] = useState(false);
   const n = v?.nova;
+  const vis = n && (v.bloqueado || depois !== n.numero) ? `${n.numero}|${v.bloqueado}` : "";
+  useEffect(() => { if (vis) { const [num, b] = vis.split("|"); evento(b === "true" ? "bloqueio_exibido" : "exibido", num); } }, [vis]);
   if (!n || (depois === n.numero && !v.bloqueado)) return null;
-  const go = async () => { if (await baixar(n)) setBaixou(true); };
+  const go = async () => { evento("atualizar", n.numero); if (await baixar(n)) setBaixou(true); };
+  const adiar = () => { evento("adiado", n.numero); setDepois(n.numero); };
   return (
-    <Modal visible transparent={!v.bloqueado} animationType="fade" onRequestClose={() => { if (!v.bloqueado) setDepois(n.numero); }}>
+    <Modal visible transparent={!v.bloqueado} animationType="fade" onRequestClose={() => { if (!v.bloqueado) adiar(); }}>
       <View style={[st.wrap, v.bloqueado && st.full]} testID={v.bloqueado ? "versao-bloqueio" : "aviso-versao"}>
         <View style={st.card}>
           <Logo size={40} />
           <Text style={st.t} testID="aviso-versao-titulo">{v.bloqueado ? "Atualize o app para continuar" : `Nova versão ${n.numero} disponível – publicada em ${dataBR(n.publicada_em)}`}</Text>
           <Text style={[s.p, s.muted]} testID="aviso-versao-data">{v.bloqueado ? `Versão ${n.numero} – publicada em ${dataBR(n.publicada_em)} · ` : ""}Você usa a {v.versao || APP_VERSAO}.</Text>
+          {!!v.motivo_bloqueio && <Text style={[s.p, { color: C.error }]} testID="versao-bloqueio-motivo">{v.motivo_bloqueio}</Text>}
+          {!v.bloqueado && !!v.adiamentos_max && <Text style={[s.p, s.muted]} testID="aviso-versao-adiamentos">"Lembrar depois" usado {v.adiamentos || 0} de {v.adiamentos_max} vezes.</Text>}
           {!!n.notas && <Text style={s.p} testID="aviso-versao-notas">{n.notas}</Text>}
           {baixou && PLATAFORMA !== "web" && <Text style={[s.p, st.instr]} testID="aviso-versao-instrucao">{INSTRUCAO_APK}</Text>}
           <Btn label={baixou ? "Baixar de novo" : "Atualizar agora"} icon={PLATAFORMA === "web" ? <RefreshCw size={18} color="#fff" /> : <Download size={18} color="#fff" />} onPress={go} testID="aviso-versao-atualizar" />
-          {!v.bloqueado && <Btn variant="ghost" label="Lembrar depois" onPress={() => setDepois(n.numero)} testID="aviso-versao-depois" />}
+          {!v.bloqueado && <Btn variant="ghost" label="Lembrar depois" onPress={adiar} testID="aviso-versao-depois" />}
         </View>
       </View>
     </Modal>

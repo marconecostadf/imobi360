@@ -48,9 +48,23 @@ export const maskCPF = (v: any) => digits(v).slice(0, 11).replace(/(\d{3})(\d)/,
 export const maskCNPJ = (v: any) =>
   digits(v).slice(0, 14).replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2");
 export const maskDoc = (v: any) => (digits(v).length > 11 ? maskCNPJ(v) : maskCPF(v));
+// Configuração central (Configurações → Regional): países, máscaras e país padrão.
+export const REGIONAL: { pais_padrao: string; masks: Record<string, { cel: string; fixo: string }> } = { pais_padrao: "55", masks: {} };
+export const applyMask = (mask: string, d: string) => {
+  if (!mask) return d.replace(/(\d{3})(?=\d)/g, "$1 ");
+  let out = "", j = 0;
+  for (const ch of mask) { if (j >= d.length) break; if (ch === "0") out += d[j++]; else out += ch; }
+  return out + d.slice(j);
+};
+export const maskLocal = (cc: string, n: any) => { const d = String(digits(n)).replace(/^\+/, ""); const m = REGIONAL.masks[cc]; const cel = m ? (m.cel.match(/0/g) || []).length : 0; return applyMask(m ? (d.length >= cel ? m.cel : m.fixo) : "", d); };
+export function setRegional(data: any) {
+  PAISES.splice(0, PAISES.length, ...data.paises.map((p: any) => [p.ddi, p.nome]));
+  REGIONAL.pais_padrao = data.pais_padrao;
+  REGIONAL.masks = Object.fromEntries(data.paises.map((p: any) => [p.ddi, { cel: p.mascara_cel, fixo: p.mascara_fixo }]));
+}
 export const maskPhone = (v: any) => {
   const [cc, n] = splitPhone(v);
-  if (cc !== "55") return n ? `+${cc} ${n.replace(/(\d{3})(?=\d)/g, "$1 ")}` : `+${cc} `;
+  if (cc !== "55") return n ? `+${cc} ${maskLocal(cc, n)}` : `+${cc} `;
   return maskBR(n);
 };
 const maskBR = (v: any) => {

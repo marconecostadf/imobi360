@@ -189,6 +189,9 @@ def verify_password(p, h):
         return False
 
 
+MSG_OUTRO_APARELHO = "Sua sessão foi encerrada porque sua conta foi acessada em outro aparelho"
+
+
 def create_token(user_id, email, sid=None):
     payload = {"sub": user_id, "email": email, "exp": now() + timedelta(minutes=30 if sid else 12 * 60), "type": "access", **({"sid": sid} if sid else {})}
     return jwt.encode(payload, os.environ["JWT_SECRET"], algorithm=JWT_ALG)
@@ -209,14 +212,70 @@ def _hash_rt(rt):
     return hashlib.sha256(rt.encode()).hexdigest()
 
 
-async def issue_session(user, persistent, request, via="senha"):
+def aparelho_label(ua):
+    ua = ua or ""
+    so = next((n for k, n in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"), ("Mac OS", "Mac"), ("Linux", "Linux")) if k in ua), "")
+    if "okhttp" in ua or "Expo" in ua or "CentralVendas" in ua:
+        return f"App {so or 'celular'}".strip()
+    nav = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("SamsungBrowser", "Samsung Internet"), ("Firefox", "Firefox"), ("Chrome", "Chrome"), ("Safari", "Safari")) if k in ua), "Navegador")
+    return f"{nav} · {so}" if so else nav
+
+
+async def sessao_unica_cfg():
+    d = await db.settings.find_one({"id": "sessao_unica"}, {"_id": 0}) or {}
+    return {"ativo": d.get("ativo", True), "excecoes": d.get("excecoes") or []}
+
+
+async def _encerrar_outras(user, request):
+    """Sessão única: encerra as sessões anteriores, avisa o aparelho antigo (push) e o usuário (e-mail) e registra no histórico."""
+    flt = {"user_id": user["id"], "revoked": False, "expires_at": {"$gt": iso()}}
+    ativas = await db.sessions.find(flt, {"_id": 0, "refresh_hash": 0, "prev_hashes": 0}).sort("last_used", -1).to_list(20)
+    if not ativas:
+        return
+    await db.sessions.update_many(flt, {"$set": {"revoked": True, "revoked_at": iso(), "motivo": "novo_acesso", "encerrada_por": user["name"]}})
+    novo = aparelho_label((request.headers.get("user-agent") or "") if request else "")
+    try:
+        await entregar_push(user["id"], "Sua conta foi acessada em outro aparelho", f"Novo acesso em {novo}. Se não foi você, troque sua senha.", "/login")
+    except Exception as e:
+        logger.warning(f"push sessao unica: {e}")
+    await db.push_subs.delete_many({"user_id": user["id"]})
+    await db.expo_push_tokens.delete_many({"user_id": user["id"]})
+    await db.push_relay_devices.delete_many({"user_id": user["id"]})
+    await db.webauthn_credentials.update_many({"user_id": user["id"]}, {"$set": {"bloqueada_ate_login": True}})
+    for a in ativas:
+        await db.sessoes_hist.insert_one({"id": new_id(), "user_id": user["id"], "evento": "encerrada_novo_acesso", "sessao_id": a["id"], "aparelho": aparelho_label(a.get("user_agent")),
+                                          "encerrada_por": user["name"], "novo_aparelho": novo, "em": iso()})
+    await audit(user, "sessao.encerrada_novo_acesso", "user", user["id"], {"sessoes": len(ativas), "novo_aparelho": novo})
+    if user.get("email") and "@sem-email" not in user["email"]:
+        asyncio.create_task(send_email(to=user["email"], subject="Sua conta foi acessada em outro aparelho",
+                                       html=email_template("Novo acesso à sua conta", [f"Sua conta da Central de Vendas foi acessada em {novo} em {now().astimezone().strftime('%d/%m/%Y %H:%M')} (UTC) e a sessão anterior foi encerrada.",
+                                                                                         "Se não foi você, troque sua senha imediatamente e avise o seu gerente."])))
+
+
+async def checar_sessao_unica(user, request, forcar):
+    cfg = await sessao_unica_cfg()
+    if not cfg["ativo"] or user["role"] in cfg["excecoes"]:
+        return
+    ult = await db.sessions.find_one({"user_id": user["id"], "revoked": False, "expires_at": {"$gt": iso()}}, {"_id": 0}, sort=[("last_used", -1)])
+    if not ult:
+        return
+    if not forcar:
+        raise HTTPException(409, {"code": "sessao_ativa", "aparelho": aparelho_label(ult.get("user_agent")), "ultimo_acesso": ult.get("last_used"),
+                                  "message": "Você já está conectado em outro aparelho. Deseja entrar aqui e desconectar o outro?"})
+    await _encerrar_outras(user, request)
+
+
+async def issue_session(user, persistent, request, via="senha", forcar=True):
     import secrets as _s
+    await checar_sessao_unica(user, request, forcar)
     rt = _s.token_urlsafe(48)
     exp = now() + (timedelta(days=await session_days()) if persistent else timedelta(hours=12))
     ua = (request.headers.get("user-agent") or "")[:200] if request else ""
     sid = new_id()
     await db.sessions.insert_one({"id": sid, "user_id": user["id"], "refresh_hash": _hash_rt(rt), "persistent": bool(persistent), "via": via,
-                                  "user_agent": ua, "created_at": iso(), "last_used": iso(), "expires_at": iso(exp), "revoked": False})
+                                  "user_agent": ua, "aparelho": aparelho_label(ua), "ip": _ip(request), "created_at": iso(), "last_used": iso(), "expires_at": iso(exp), "revoked": False})
+    await db.sessoes_hist.insert_one({"id": new_id(), "user_id": user["id"], "evento": "login", "sessao_id": sid, "aparelho": aparelho_label(ua), "via": via, "ip": _ip(request), "em": iso()})
+    asyncio.create_task(_cidade(sid, _ip(request)))
     u = {k: v for k, v in user.items() if k not in ("password_hash", "temp_password_hash", "sessions_valid_after")}
     u["cadastro_status"] = await cadastro_status(u)
     if u["role"] == "GERENTE_ADM":
@@ -224,6 +283,28 @@ async def issue_session(user, persistent, request, via="senha"):
     u["permissions"] = [] if u["cadastro_status"] else (ALL if u.get("perfil") == "GERENTE_ADM" else await role_perms(u["role"]))
     u["primeiro_nome"], u["cargo"] = primeiro_nome(u.get("name")), cargo_usuario(u)
     return {"token": create_token(u["id"], u["email"], sid), "refresh_token": rt, "persistent": bool(persistent), "user": u}
+
+
+def _ip(request):
+    if not request:
+        return ""
+    return (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (request.client.host if request.client else "")
+
+
+async def _cidade(sid, ip):
+    """Local aproximado pela rede (melhor esforço)."""
+    if not ip or ip.startswith(("10.", "127.", "192.168.", "172.")):
+        return
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=4) as c:
+            j = (await c.get(f"http://ip-api.com/json/{ip}?fields=status,city,regionName,country&lang=pt-BR")).json()
+        if j.get("status") == "success":
+            loc = ", ".join(x for x in (j.get("city"), j.get("regionName")) if x)
+            await db.sessions.update_one({"id": sid}, {"$set": {"local": loc}})
+            await db.sessoes_hist.update_one({"sessao_id": sid, "evento": "login"}, {"$set": {"local": loc}})
+    except Exception:
+        pass
 
 
 async def role_perms(role):
@@ -299,8 +380,9 @@ async def get_current_user(request: Request):
     if not user or not user.get("active", True):
         raise HTTPException(401, "Usuário inativo ou inexistente")
     if payload.get("sid"):
-        if not await db.sessions.find_one({"id": payload["sid"], "revoked": False}, {"_id": 0, "id": 1}):
-            raise HTTPException(401, "Sessão encerrada")
+        ses = await db.sessions.find_one({"id": payload["sid"]}, {"_id": 0, "revoked": 1, "motivo": 1})
+        if not ses or ses.get("revoked"):
+            raise HTTPException(401, MSG_OUTRO_APARELHO if (ses or {}).get("motivo") == "novo_acesso" else "Sessão encerrada")
     elif user.get("sessions_valid_after") and datetime.fromtimestamp(payload["exp"], timezone.utc) - timedelta(hours=12) < datetime.fromisoformat(user["sessions_valid_after"]):
         raise HTTPException(401, "Sessão encerrada")
     user.pop("sessions_valid_after", None)

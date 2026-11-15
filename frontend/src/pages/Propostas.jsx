@@ -180,6 +180,7 @@ function Detalhe({ id }) {
   return (
     <div data-testid="proposta-detail">
       <PageHead title={`Proposta nº ${p.numero}`} sub={`${p.cliente.nome} · ${p.loteamento.nome} · ${p.loteamento.organizacao} ${p.lote.quadra} Lote ${p.lote.lote} · ${fmtDateTime(p.created_at)}`}>
+        <Button asChild variant="ghost" className="rounded-full" data-testid="prop-voltar-lista"><Link to="/propostas">← Voltar à lista</Link></Button>
         {p.status === "aguardando_aprovacao" && can("propostas.decidir") && <Decisao p={p} act={act} />}
         {p.status === "aguardando_aprovacao" && p.corretor_id === user.id && !can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} data-testid="prop-retirar-btn">Cancelar envio para corrigir</Button>}
         {["aguardando_aprovacao", "em_ajuste"].includes(p.status) && can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => setCancel(true)} data-testid="prop-cancelar-btn">Cancelar</Button>}
@@ -244,8 +245,11 @@ function Detalhe({ id }) {
 export default function Propostas() {
   const { id } = useParams();
   const [all, setItems] = useState([]);
-  const [f, setF] = useState(VAZIO);
-  useEffect(() => { !id && api.get("/propostas").then((r) => setItems(r.data)); }, [id]);
+  const [f, setF0] = useState(() => { try { return { ...VAZIO, ...JSON.parse(sessionStorage.getItem("luh_prop_filtros") || "{}") }; } catch { return VAZIO; } });
+  const setF = (v) => { setF0(v); sessionStorage.setItem("luh_prop_filtros", JSON.stringify(v)); };
+  const nav = useNavigate();
+  useEffect(() => { !id && api.get("/propostas").then((r) => { setItems(r.data); setTimeout(() => window.scrollTo(0, Number(sessionStorage.getItem("luh_prop_scroll") || 0)), 50); }); }, [id]);
+  const abrir = (pid) => { sessionStorage.setItem("luh_prop_scroll", String(window.scrollY)); nav(`/propostas/${pid}`); };
   if (id === "nova") return <Nova />;
   if (id) return <Detalhe id={id} />;
   const items = filtrar(all, f, (p) => p.status, (p) => p.created_at);
@@ -259,7 +263,7 @@ export default function Propostas() {
             <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["Nº", "Cliente", "Lote", "Corretor", "Assinaturas", "Status", "Emitida"].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>
             <tbody>
               {items.map((p) => (
-                <tr key={p.id} className="border-t hover:bg-secondary/30">
+                <tr key={p.id} className="cursor-pointer border-t hover:bg-secondary/30" onClick={() => abrir(p.id)} data-testid={`prop-row-${p.numero}`}>
                   <td className="px-4 py-3"><Link to={`/propostas/${p.id}`} className="font-semibold text-primary hover:underline" data-testid={`prop-row-link-${p.numero}`}>#{p.numero}</Link></td>
                   <td className="px-4 py-3">{p.cliente.nome}</td>
                   <td className="px-4 py-3">{p.loteamento.nome} · {p.lote.quadra}/{p.lote.lote}</td>

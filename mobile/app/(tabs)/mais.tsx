@@ -27,7 +27,7 @@ const NAV = [
   { to: "/contas-a-pagar", label: "Contas a Pagar – Comissões", icon: Calculator, perm: "comissoes.gerenciar" },
   { to: "/mensagens?publico=equipe", label: "Mensagens para a Equipe", icon: Activity, perm: "mensagens.equipe" },
   { to: "/mensagens?publico=clientes", label: "Mensagens para Clientes", icon: Activity, perm: "mensagens.clientes" },
-  { to: "/extracao?base=clientes", label: "Extração de Clientes", icon: FileSpreadsheet, perm: "extracao.usar", hideFor: "SDR" },
+  { to: "/extracao?base=clientes", label: "Extração de Clientes", icon: FileSpreadsheet, perm: "extracao.usar", hideFor: ["SDR", "CORRETOR"] },
   { to: "/extracao?base=leads", label: "Extração de Leads", icon: FileSpreadsheet, perm: "extracao.usar" },
   { to: "/equipe", label: "Minha equipe", icon: KeyRound, perm: ["usuarios.resetar_senha", "equipe.editar", "usuarios.gerenciar"] },
   { to: "/tabelas", label: "Tabelas de preços", icon: FileSpreadsheet, perm: "tabelas.gerenciar", admin: true },
@@ -46,7 +46,7 @@ const Item = ({ label, Icon, onPress, testID, danger }: any) => (
 export default function Mais() {
   const { can, logout, user, meta } = useAuth();
   const router = useRouter();
-  const items = NAV.filter((n: any) => [].concat(n.perm).some(can) && n.hideFor !== user?.role);
+  const items = NAV.filter((n: any) => [].concat(n.perm).some(can) && ![].concat(n.hideFor || []).includes(user?.role as never));
   const group = (admin: boolean) => items.filter((n) => !!n.admin === admin);
   const id = (n: any) => n.id || n.to.replace("/", "");
   return (

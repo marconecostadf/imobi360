@@ -21,6 +21,7 @@ class LoginIn(BaseModel):
     email: str
     password: str
     manter: Optional[bool] = False
+    forcar: Optional[bool] = False
 
 
 class ChangePwIn(BaseModel):
@@ -84,7 +85,7 @@ async def login(body: LoginIn, request: Request):
     if not tmp_ok and user.get("must_change_password") and user.get("temp_access_expires") and user["temp_access_expires"] < iso():
         raise HTTPException(403, "Senha provisória expirada. Peça ao seu gerente um novo acesso.")
     await db.login_attempts.delete_one({"identifier": ident})
-    return await issue_session(user, bool(body.manter), request)
+    return await issue_session(user, bool(body.manter), request, forcar=bool(body.forcar))
 
 
 @router.get("/auth/me")

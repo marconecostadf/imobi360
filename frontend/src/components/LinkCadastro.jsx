@@ -4,12 +4,12 @@ import { MessageCircle } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 
-export function LinkCadastroBtn({ leadId, pessoaId, nome, telefone, size = "sm", variant = "outline", testid = "enviar-link-cadastro-btn", onDone }) {
+export function LinkCadastroBtn({ leadId, pessoaId, nome, telefone, tipo = "cliente", size = "sm", variant = "outline", testid = "enviar-link-cadastro-btn", onDone }) {
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
     try {
-      const { data } = await api.post("/autocadastros", { lead_id: leadId || null, pessoa_id: pessoaId || null, nome: nome || "", telefone: telefone || "" });
+      const { data } = await api.post("/autocadastros", { lead_id: leadId || null, pessoa_id: pessoaId || null, nome: nome || "", telefone: telefone || "", tipo });
       window.open(data.whatsapp_url, "_blank");
       toast.success("Link de cadastro gerado — conversa do WhatsApp aberta");
       onDone?.();

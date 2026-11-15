@@ -1,0 +1,54 @@
+{
+  "summary": "Tested Rodada 11 PARTE B (items 1, 2, 4, 5, 6, 7) on the backend (pytest, 11 new tests plus the iter48 regression suite = 31/31 passing after one fix) and the web UI (Playwright as ADMIN). I found one critical routing bug and fixed it: GET/PUT /api/settings/sessao-unica were caught by the generic /settings/{key} route in routes_misc and returned 404 'Configuração inexistente', so the single-session config (Configurações → Sessões) could not load or save. All other features work as specified.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET/PUT /api/settings/sessao-unica", "issue": "FIXED BY TESTER: returned 404 'Configuração inexistente' because routes_misc's /settings/{key} was registered before routes_rodada11b. I fixed it in server.py by moving routes_rodada11b to the front of the include_router loop. Nothing in rodada11b now hides another route.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/app/versao", "issue": "The real version 1.0.5 is tipo 'obrigatoria' with versao_minima 1.0.5, so every user below 1.0.5 is always blocked and the 'lembrar depois' limit never applies to it. This is a data state, not a code bug. To test the limit I used a temporary SDR-only recommended version 9.9.9 and deleted it afterwards."},
+      {"endpoint": "GET /api/app/versao", "issue": "versao_aviso counters are keyed only by numero, so if a version is deleted and republished with the same number, the old adiamentos still count."},
+      {"endpoint": "CORS", "issue": "Allows any origin together with allow-credentials true (an OPTIONS request with Origin https://evil.com is echoed back). Existing issue; lower risk because the app uses Bearer tokens, not cookies."},
+      {"endpoint": "GET /api/sobre, /api/public/contato", "issue": "'nome' comes back null because the company doc uses nome_fantasia. The new whatsapp and site fields are not exposed in /api/sobre."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Login / api.js interceptor (session kicked)", "issue": "After an in-app action (SPA navigation) the kicked session goes to /login and shows login-error with the 'outro aparelho' message. But on a full page load or reopening the app (page.goto /configuracoes with the revoked token) it lands on /login with NO message. Likely cause: AuthProvider.refresh catch → setUser(false) does an SPA redirect to /login, and Login's useState initializer consumes and removes sessionStorage cv_sessao_msg. Then window.location.href='/login' reloads the page and the message is gone. Fix: don't remove cv_sessao_msg in the initializer (remove it in an effect after display or on next submit), or skip the hard redirect when already navigating to /login.", "selector": "[data-testid=login-error]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Imóvel → Comissão inicial", "issues": ["When the divisão is personalizada, the helper text still says 'Divisão das Configurações; como gerente você pode personalizar neste imóvel'. It should say the split is customized.", "The Modo select shows a 'Selecione…' placeholder option although modo always defaults to pct."]}
+    ]
+  },
+  "passed_features": [
+    "Item 7 API: second login returns 409 sessao_ativa with aparelho and ultimo_acesso; the old token still works after a 409. With forcar the old token gets 401 with the 'outro aparelho' message, and refreshing with the old refresh_token gets the same message. /me/sessoes returns 1 active session with atual=true and history entries login and encerrada_novo_acesso. Exceção by role (SDR): two sessions both stay valid, and invalid roles are filtered out. /sessoes-ativas returns 403 for CORRETOR. /sessoes/{sid}/encerrar revokes the session (that token then gets 401) and a second call returns 404.",
+    "Item 7 web: sessao-ativa-dialog shows the device and the last access, and both buttons work. A context kicked by another context is redirected to /login with the message (SPA action case). Configurações tab-sessoes shows sessao-unica-cfg and the sessoes-ativas list with 'Encerrar sessão' and the city. /perfil shows minhas-sessoes with the current device and the history.",
+    "Item 2: config PUT rejects a sum of 90 with 400 and saves 25/50/25. Imóvel with valor_venda 400k and 5%: total 20000, captador 1.25%/5000, vendedor 2.5%/10000, imobiliária 1.25%/5000. PUT divisão: CORRETOR gets 403, a sum other than 100 gets 400, valor mode with a wrong total gets 400, a correct valor split gets 200. personalizada=true is set with a historico entry and a notification. DELETE restores the default. Web: divisao-tabela values are correct; divisao-editar dialog, divisao-soma, divisao-salvar, divisao-personalizada-tag and divisao-padrao all work; tab-divisao shows divisao-cfg.",
+    "Item 1: /proprietarios/rapido creates the person with tipos ['proprietario'] and cadastro_incompleto, nome uppercased. A single-word name gets 400. Same phone gets 409 pessoa_existente; usar_id adds the 'proprietario' role. Autocadastro tipo proprietario returns the owner message. Web: the dialog saves and selects the owner, the typed title is kept, the 'Cadastro incompleto' badge shows, and the duplicate path (prop-rapido-duplicado / usar existente) works. A saved imóvel shows prop-completar block with the 'Completar cadastro' link and the WhatsApp link button.",
+    "Item 4: GET /config/regional works without auth (pais_padrao 55, PT mask '000 000 000'). PUT validates: default not in list → 400, duplicate DDI → 400, missing mask → 400, no auth → 401/403. Web: regional-cfg mask edit saves and persists. PhoneField with +351 formats as '912 345 678'. imovel-end-pais: Brasil fills the address from the CEP (01001000 → Praça da Sé/São Paulo/SP); Portugal switches to free fields (Endereço, Estado/Província, Código postal).",
+    "Item 5: company-end CEP autofill, company-telefone-input / company-whatsapp-input masks and company-site-input all work. On save, company-endereco-atual shows the composed address and /api/public/contato returns the composed endereco.",
+    "Item 6: /app/versao returns nova and adiamentos_max. After 3 'adiado' events, bloqueado is true with motivo_bloqueio 'Limite de adiamentos atingido'. An invalid event tipo gets 400. relatorio-usuarios rows are correct and CORRETOR gets 403. app-versoes-config PUT validates its limits. Web /versoes-app shows versao-limites and versao-relatorio-usuarios.",
+    "Auth playbook: bcrypt hash starts with $2b$; lockout returns 429 on the 6th wrong attempt. The app uses Bearer tokens, not httpOnly cookies."
+  ],
+  "test_report_links": ["/app/backend/tests/test_iter49_rodada11b.py", "/app/test_reports/pytest/iter49.xml"],
+  "action_items": [
+    "Keep the server.py router-order fix (routes_rodada11b first) or rename the sessao-unica path. Without it the single-session config UI and API are broken.",
+    "Fix the lost 'outro aparelho' message on a full page load or app reopen after the session was revoked (sessionStorage cv_sessao_msg is consumed by the SPA /login render before the hard redirect).",
+    "Remove the leftover TEST imóvel 'TEST IMOVEL DIV' (id ee90cfd2-f494-40da-8e8a-c3b0b06ae694, created 16:45 before this run, captador Administrador LUH). The tester did not create it and did not delete it.",
+    "Optional: when personalizada is true, change the comissão helper text; expose whatsapp, site and nome_fantasia in /api/sobre."
+  ],
+  "critical_code_review_comments": [
+    "Route shadowing risk: generic /settings/{key} in routes_misc catches any /settings/* path registered later. Keep specific routers first or validate the key earlier.",
+    "checar_sessao_unica returns 409 even when the active session is from the same browser (e.g. a non-persistent session still alive after the tab was closed), so users may see 'conectado em outro aparelho' for their own device. Consider matching on user_agent/IP to suggest 'this device'.",
+    "_encerrar_outras deletes all push subscriptions for the user, including any registered for the new device before the login (edge case).",
+    "Item 5: the company 'endereco' string is built only on the frontend (enderecoTexto); PUT /settings/company accepts any dict without validation."
+  ],
+  "updated_files": ["/app/backend/server.py (router include order: routes_rodada11b first)", "/app/backend/tests/test_iter49_rodada11b.py (new)"],
+  "success_rate": {"backend": "100% after fix (31/31 incl. iter48 regression); 1 critical routing bug found and fixed", "frontend": "95% (1 medium issue: kicked message lost on full reload)"},
+  "seed_data_creation": "TEST users via tests/ui_setup_iter48.py (cleaned up). TEST imóveis, people, autocadastro and a temporary app version 9.9.9 (SDR-only) were all deleted. Restored: company (telefone/endereco '', whatsapp/site/endereco_obj unset), regional (doc removed → defaults), divisao 25/50/25, sessao_unica {ativo:true, excecoes:[]}, versoes_cfg 30/3/7, admin app_versao 1.0.5 web with versao_aviso unset. login_attempts for the TEST supervisor cleared.",
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (always forcar:true on API login)",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python tests/ui_setup_iter48.py cleanup; python -m pytest tests/test_iter48_lead_edit_extracao_instalacao.py tests/test_iter49_rodada11b.py -n 0. The iter48 tests are NOT idempotent when /tmp/ui48.json is reused, so start fresh. iter49 test_adiamentos_limit inserts a temporary SDR-only version 9.9.9 because the real 1.0.5 is obrigatoria. Lockout tests lock TEST users in login_attempts (identifier 'login:<email>').",
+  "rca of the issue": "sessao-unica 404: FastAPI matches routes in registration order. routes_misc (registered earlier) defines GET/PUT /settings/{key} with SETTINGS_KEYS whitelist → 'sessao-unica' matched {key} and raised 404 before reaching routes_rodada11b. Reproduced with curl (both GET and PUT returned 404 'Configuração inexistente'), fixed by reordering, verified with pytest + UI (tab-sessoes loads config)."
+}

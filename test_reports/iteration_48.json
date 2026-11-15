@@ -1,0 +1,51 @@
+{
+  "summary": "Iter48 – NOVA RODADA PARTE A (items 3, 8, 9, 10, 11). Backend: 20/20 pytest pass (lead edit CORRETOR lock 12h/crm_etapa, 403 on others' leads, status 400, duplicate 409 + gerente notified, solicitar/decidir telefone incl. 403 for CORRETOR/SUPERVISOR, approve/refuse + history; SDR/GERENTE/SUPERVISOR scope, lead.alterado notification, 409+confirmar_duplicado, editar-lote GERENTE/ADMIN, config leads-edicao 1-720 ADMIN; extração preview q/ordem/page/limit/ids/_id, export only ids, CORRETOR clientes 403; apk-atual 1.0.5, instalacao-evento, relatorio). Frontend: found 2 app-crashing ReferenceErrors ('user is not defined') that I fixed (App.js route + Leads.jsx Consulta) – the whole SPA was white-screened. After the fix: Extração (auto list, total, live filter, busca, sort asc/desc, selection + export only selected, pagination, row → LeadDetail / /clientes/{id}), CORRETOR menu/redirect, Propostas row click + Voltar keeps sessionStorage filters + gerente decision buttons, lote edit, gerente pedido approve, install offer Android/iPhone/desktop, Versões do App report card all work. CRITICAL remaining: saving the Edit Lead dialog always fails with 422 (web and mobile) because 'observacoes' (a list of notes on the lead) is sent as an array.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "PUT /api/leads/{id}/editar (+ GET /edicao)", "issue": "lead.observacoes is a LIST of note objects ({id,data,autor,texto}). GET /edicao returns it inside 'lead'; the edit form sends it back as an array, so Pydantic EditIn.observacoes: Optional[str] returns 422 'Input should be a valid string'. If a string is sent instead, _novos does $set observacoes=<string>, which overwrites the whole notes list (data loss) and breaks the LeadDetail notes rendering ([...string].map). Fix: drop observacoes from the edit form/EditIn (notes already have POST /leads/{id}/observacoes), or map the field to a separate key.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "PUT /api/leads/{id}/editar", "issue": "Frontend always sends email/tipo_imovel/origem as '' while the DB holds None, so the diff counts them as changed and writes noise history lines like 'E-mail: — → — (por X)'. Normalise None↔'' in _novos before comparing."},
+      {"endpoint": "PUT /api/leads/{id}/editar", "issue": "Phone normalisation is different from POST /leads: create strips a leading 55 from 12/13-digit numbers, edit only uses only_digits. A phone typed as 5571... is stored with 55, and the duplicate check (exact match) misses the same number stored without it."},
+      {"endpoint": "PUT /api/leads/{id}/editar / editar-lote", "issue": "STATUS list has no 'vencido', but the web/mobile Status select (LEAD_STATUS) offers it, and the form always resends the current status. Any edit by a non-CORRETOR on a lead whose status is 'vencido' fails with 400 'Status inválido para o seu perfil'. Choosing 'Vencido' in bulk edit makes the whole request fail."},
+      {"endpoint": "duplicado() in routes_leads_edit.py", "issue": "The people check matches only whatsapp/telefone_fixo, while extraction and people docs also use 'telefone'. A client stored only under 'telefone' is not detected."},
+      {"endpoint": "GET /api/app/instalacao-relatorio", "issue": "'navegador' = all active users minus app users, so it includes the 11 brokers with acesso_pendente who never logged in. Consider counting only users who have logged in."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "App.js /extracao/clientes route", "issue": "Used `user?.role` inside App() where `user` is undefined: ReferenceError crashed the WHOLE app (login page white screen). FIXED by testing agent: added ExtracaoClientesRoute component that uses useAuth().", "selector": "n/a", "priority": "CRITICAL (fixed)"},
+      {"component": "pages/Leads.jsx Consulta", "issue": "`user?.role` used for LoteEdit without `const { user } = useAuth()`: /leads crashed for GERENTE/ADMIN. FIXED by testing agent.", "selector": "leads-editar-lote-btn", "priority": "CRITICAL (fixed)"},
+      {"component": "LeadEdit.jsx / mobile LeadEdit.tsx", "issue": "Salvar alterações always returns 422 (observacoes array), so no profile can save a lead edit from the UI. The textarea also gets the notes array as its value.", "selector": "lead-editar-salvar, lead-editar-obs", "priority": "CRITICAL"}
+    ],
+    "integration_issues": [
+      {"flow": "Lead edit duplicate confirmation (409 → confirm)", "issue": "Could not be verified in the UI because every save fails earlier with 422 (works at API level).", "affected_selectors": ["lead-editar-salvar"]}
+    ],
+    "design_issues": [
+      {"screen": "Mobile browser after login (iPhone UA)", "issues": ["push-prompt and oferta-instalacao dialogs open stacked at the same time; show one after the other. On iOS Safari (not installed) web push cannot work anyway, so the push prompt should wait until the app is installed as a PWA."]},
+      {"screen": "Extração de Leads table", "issues": ["Status and Situação no CRM show raw keys (atribuido, em_atendimento, novo) instead of labels."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter48_lead_edit_extracao_instalacao.py", "/app/backend/tests/ui_setup_iter48.py", "/app/test_reports/pytest/iter48.xml"],
+  "action_items": [
+    "CRITICAL: fix lead edit 'observacoes': remove it from GET /edicao 'lead' + EditIn + LeadEdit.jsx/LeadEdit.tsx (notes use POST /leads/{id}/observacoes), or use a separate field. Never $set the notes list to a string.",
+    "Review the 2 fixes made by the testing agent in App.js (ExtracaoClientesRoute) and Leads.jsx (useAuth in Consulta). Run a no-undef lint pass before handing over.",
+    "Normalise ''/None in the _novos diff to avoid empty history entries.",
+    "Normalise phone in editar/solicitar the same way as create_lead (strip leading 55 from 12/13 digits).",
+    "Add 'vencido' handling: skip status if unchanged, or accept it/hide it in the selects.",
+    "Optional: show the push prompt and the install offer one at a time on mobile browsers; show status labels in the extraction table."
+  ],
+  "critical_code_review_comments": [
+    "routes_leads_edit.alcance SDR: (ld.get('roleta') or {}).get('sdr_id') returns AttributeError/500 if roleta is ever a string (the extraction filter treats roleta as a plain value).",
+    "PUT /editar with a locked phone + other fields: the whole request is 403. The web form avoids this by omitting telefone when locked, but API clients lose the other changes.",
+    "decidir(): aprovar with a duplicate requires a 'motivo', but the frontend sends a fixed text automatically after window.confirm. OK, but there is no audit of who confirmed the duplicate beyond the history line.",
+    "OfertaInstalacao: the 'oferta_exibida' event can fire twice in React StrictMode (dev only)."
+  ],
+  "updated_files": ["/app/frontend/src/App.js", "/app/frontend/src/pages/Leads.jsx", "/app/backend/tests/test_iter48_lead_edit_extracao_instalacao.py", "/app/backend/tests/ui_setup_iter48.py"],
+  "success_rate": {"backend": "100% (20/20) for tested flows, plus 1 critical schema bug (observacoes) found in UI", "frontend": "~85% – everything works after the 2 crash fixes except the lead edit save (422)"},
+  "seed_data_creation": "TEST_ GERENTE/SUPERVISOR/CORRETOR/SDR users, 5 TEST_ leads, 2 TEST propostas (999901/999902), 1 TEST_ person were created via ui_setup_iter48.py/mongo and ALL deleted afterwards (users, leads, people, propostas, notifications, push_fila, activities, extracoes, sessions, audit). config leads-edicao restored to 12. MARCONE COSTA and real users untouched; version 1.0.5 still published.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: cd /app/backend/tests && python ui_setup_iter48.py setup && cd .. && pytest tests/test_iter48_lead_edit_extracao_instalacao.py -n 0 ; then python tests/ui_setup_iter48.py cleanup. The test setup writes /tmp/ui48.json. Retest the web LeadEdit save (lead-editar-salvar) for CORRETOR (own lead, phone locked) and GERENTE (duplicate 409 → window.confirm → saved) once observacoes is fixed. Mobile UA tests need browser.new_context(user_agent=...) and is_mobile=True. On iPhone, the push-prompt dialog overlays menu-instalar-app.",
+  "rca of the issue": "1) 'user is not defined': JSX in App() and Consulta referenced `user` without calling useAuth(), so the module crashed on render (App.js for every route). 2) Edit save 422: in routes_leads.create_lead, observacoes is stored as a list of notes; routes_leads_edit treats it as a plain string field (EditIn.observacoes: Optional[str], CAMPOS 'Observações'), and LeadEdit loads it from GET /edicao and sends it back unchanged. Repro: open any lead → Editar → Salvar → 422 body.observacoes string_type."
+}

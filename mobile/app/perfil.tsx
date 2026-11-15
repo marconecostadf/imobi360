@@ -15,6 +15,7 @@ import { PasswordForm } from "@/src/components/PasswordForm";
 import { BiometriaCard } from "@/src/components/Biometria";
 import { PixCard } from "@/src/components/PixCard";
 import { toast } from "@/src/toast";
+import { MinhasSessoes } from "@/src/components/Rodada11b";
 
 export default function Perfil() {
   const router = useRouter();
@@ -49,6 +50,7 @@ export default function Perfil() {
       </Card>
       <NotifPrefs />
       <BiometriaCard />
+      <MinhasSessoes />
       <Btn variant="outline" label="Sobre o app" onPress={() => router.push("/sobre" as any)} testID="perfil-sobre-btn" />
       <Btn variant="outline" label="Sair" onPress={logout} testID="perfil-logout-btn" />
       <PixCard alvo={user} proprio />

@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Download, Save, History } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import LeadDetail from "@/components/LeadDetail";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { maskPhone, waNum } from "@/lib/api";
 import { DateInput } from "@/components/Inputs";
 import { api, errMsg } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
@@ -31,6 +35,12 @@ export default function Extracao({ base }) {
   const [modelos, setModelos] = useState([]);
   const [nomeModelo, setNomeModelo] = useState("");
   const [opts, setOpts] = useState({ corretores: [], loteamentos: [] });
+  const [q, setQ] = useState("");
+  const [ordem, setOrdem] = useState("");
+  const [page, setPage] = useState(1);
+  const [marc, setMarc] = useState([]);
+  const [lead, setLead] = useState(null);
+  const nav = useNavigate();
   const loadModelos = () => api.get(`/extracao/${base}/modelos`).then((r) => setModelos(r.data));
   useEffect(() => {
     setF({}); setPrev(null);
@@ -39,11 +49,16 @@ export default function Extracao({ base }) {
     api.get("/users/options").then((r) => setOpts((o) => ({ ...o, corretores: r.data.map((u) => [u.id, u.name]) }))).catch(() => {});
     api.get("/loteamentos").then((r) => setOpts((o) => ({ ...o, loteamentos: r.data.map((l) => [l.id, l.nome]) }))).catch(() => {});
   }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
-  const body = (formato) => ({ filtros: Object.fromEntries(Object.entries(f).filter(([, v]) => v)), colunas: sel, mascarar: obrig || masc, formato });
+  const body = (formato, ids = []) => ({ filtros: Object.fromEntries(Object.entries(f).filter(([, v]) => v)), colunas: sel, mascarar: obrig || masc, formato, q, ordem, page, limit: 50, ids });
   const preview = () => api.post(`/extracao/${base}/preview`, body()).then((r) => setPrev(r.data)).catch((e) => toast.error(errMsg(e)));
+  useEffect(() => { if (!sel.length) return; const t = setTimeout(preview, 300); return () => clearTimeout(t); }, [f, sel, q, ordem, page, masc]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPage(1); setMarc([]); }, [f, q]);
+  const abrir = (r) => (base === "leads" ? setLead(r._id) : nav(`/clientes/${r._id}`));
+  const ordenar = (c) => setOrdem(ordem === c ? `-${c}` : c);
+  const pags = prev ? Math.max(1, Math.ceil(prev.total / 50)) : 1;
   const exportar = async (formato) => {
     try {
-      const r = await api.post(`/extracao/${base}/exportar`, body(formato), { responseType: "blob" });
+      const r = await api.post(`/extracao/${base}/exportar`, body(formato, marc), { responseType: "blob" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(r.data); a.download = `extracao_${base}.${formato}`; a.click();
       toast.success("Extração gerada e registrada no histórico");
@@ -76,17 +91,25 @@ export default function Extracao({ base }) {
         </div>
       </Card>
       <div className="mb-4 flex flex-wrap gap-2">
-        <Button onClick={preview} data-testid="ext-preview">Pré-visualizar</Button>
+        <Input className="w-64" placeholder="Busca rápida: nome, telefone ou CPF" value={q} onChange={(e) => setQ(e.target.value)} data-testid="ext-busca" />
         <Button asChild variant="ghost" data-testid="ext-historico-link"><Link to="/extracao"><History className="mr-1 h-4 w-4" />Histórico</Link></Button>
-        {["xlsx", "csv", "pdf"].map((fm) => <Button key={fm} variant="outline" onClick={() => exportar(fm)} data-testid={`ext-exportar-${fm}`}><Download className="mr-1 h-4 w-4" />{fm === "xlsx" ? "Excel" : fm.toUpperCase()}</Button>)}
+        {["xlsx", "csv", "pdf"].map((fm) => <Button key={fm} variant="outline" onClick={() => exportar(fm)} data-testid={`ext-exportar-${fm}`}><Download className="mr-1 h-4 w-4" />{fm === "xlsx" ? "Excel" : fm.toUpperCase()}{marc.length ? ` (${marc.length} selec.)` : ""}</Button>)}
       </div>
       {prev && (prev.total === 0 ? <Empty>Nenhum registro com estes filtros.</Empty> : (
         <Card className="overflow-x-auto p-0" data-testid="ext-preview-tabela">
-          <p className="p-3 text-sm font-semibold" data-testid="ext-total">{prev.total} registro(s){prev.total > 50 ? " — mostrando os 50 primeiros" : ""}</p>
-          <table className="w-full text-xs"><thead className="bg-secondary/60"><tr>{prev.colunas.map((c) => <th key={c.id} className="px-2 py-1 text-left">{c.label}</th>)}</tr></thead>
-            <tbody>{prev.linhas.map((r, i) => <tr key={i} className="border-t">{prev.colunas.map((c) => <td key={c.id} className="px-2 py-1">{String(r[c.id] ?? "")}</td>)}</tr>)}</tbody></table>
+          <div className="flex items-center justify-between p-3 text-sm">
+            <p className="font-semibold" data-testid="ext-total">{prev.total} {base === "leads" ? "leads" : "clientes"} encontrados</p>
+            <div className="flex items-center gap-2"><Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)} data-testid="ext-pag-anterior">Anterior</Button><span>{page}/{pags}</span><Button size="sm" variant="outline" disabled={page >= pags} onClick={() => setPage(page + 1)} data-testid="ext-pag-proxima">Próxima</Button></div>
+          </div>
+          <table className="w-full text-xs"><thead className="bg-secondary/60"><tr>
+            <th className="px-2 py-1"><Checkbox checked={prev.linhas.length > 0 && prev.linhas.every((r) => marc.includes(r._id))} onCheckedChange={(c) => setMarc(c ? [...new Set([...marc, ...prev.linhas.map((r) => r._id)])] : marc.filter((x) => !prev.linhas.some((r) => r._id === x)))} data-testid="ext-sel-todos" /></th>
+            {prev.colunas.map((c) => <th key={c.id} className="cursor-pointer px-2 py-1 text-left hover:underline" onClick={() => ordenar(c.id)} data-testid={`ext-ord-${c.id}`}>{c.label}{ordem === c.id ? " ▲" : ordem === `-${c.id}` ? " ▼" : ""}</th>)}</tr></thead>
+            <tbody>{prev.linhas.map((r, i) => <tr key={r._id} className="cursor-pointer border-t hover:bg-secondary/40" onClick={() => abrir(r)} data-testid={`ext-linha-${i}`}>
+              <td className="px-2 py-1" onClick={(e) => e.stopPropagation()}><Checkbox checked={marc.includes(r._id)} onCheckedChange={(c) => setMarc(c ? [...marc, r._id] : marc.filter((x) => x !== r._id))} data-testid={`ext-sel-${i}`} /></td>
+              {prev.colunas.map((c) => <td key={c.id} className="px-2 py-1">{c.id === "telefone" && r.telefone ? <span className="whitespace-nowrap">{maskPhone(r.telefone)} <a href={`https://wa.me/${waNum(r.telefone)}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="font-bold text-[#1fa855]" data-testid={`ext-whats-${i}`}>WhatsApp</a></span> : String(r[c.id] ?? "")}</td>)}</tr>)}</tbody></table>
         </Card>
       ))}
+      <LeadDetail id={lead} onClose={() => setLead(null)} onChange={preview} />
     </div>
   );
 }

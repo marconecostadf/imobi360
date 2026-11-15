@@ -13,6 +13,7 @@ import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
 import { C, F } from "@/src/theme";
 import { Btn, Card, H, Input, KV, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
 import { AutoLinkBtn } from "@/src/components/AutoLinkBtn";
+import { EditarLeadBtn, PedidoTelGerente } from "@/src/components/LeadEdit";
 import { toast } from "@/src/toast";
 
 const TIPO_OPTS = Object.entries(AG_TIPOS).map(([value, label]) => ({ value, label }));
@@ -55,7 +56,7 @@ function NovoAgendamento({ lead, onDone }: { lead: any; onDone: () => void }) {
 export default function LeadDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [ld, setLd] = useState<any>(null);
   const [obs, setObs] = useState("");
   const [perda, setPerda] = useState<string | null>(null);
@@ -100,6 +101,8 @@ export default function LeadDetail() {
       </View>
       {ld.status !== "convertido" && can("pessoas.editar") && <Btn variant="outline" label="Transformar em cliente" icon={<UserCheck size={16} color={C.onSurface} />} onPress={() => router.push(`/pessoa/novo?tipo=cliente&lead=${ld.id}`)} testID="lead-converter-btn" />}
       {!ld.cliente_id && <AutoLinkBtn leadId={ld.id} testID="lead-autocadastro-btn" />}
+      {(user?.role !== "CORRETOR" || (ld.proprio && ld.corretor_id === user?.id)) && <EditarLeadBtn lid={ld.id} onDone={load} />}
+      {["GERENTE", "ADMIN"].includes(user?.role) && <PedidoTelGerente ld={ld} onDone={load} />}
       {!!ld.cliente_id && <Btn variant="ghost" label="Ver cliente" onPress={() => router.push(`/pessoa/${ld.cliente_id}?tipo=cliente`)} testID="lead-ver-cliente" />}
       {!!ld.corretor_id && <SolicitarOrcamentoBtn leadId={ld.id} />}
       {!ld.corretor_id && !ld.oferta && can("roleta.gerenciar") && <EnviarRoleta lead={ld} onDone={load} />}

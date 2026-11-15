@@ -49,7 +49,7 @@ async def public_icone():
 @router.get("/public/contato")
 async def public_contato():
     c = await _empresa()
-    return {k: c.get(k) for k in ("nome", "razao_social", "telefone", "whatsapp", "endereco", "email", "creci")}
+    return {**{k: c.get(k) for k in ("razao_social", "telefone", "whatsapp", "endereco", "email", "creci", "site")}, "nome": c.get("nome") or c.get("nome_fantasia") or c.get("razao_social")}
 
 
 @router.get("/public/link", response_class=HTMLResponse)
@@ -291,6 +291,10 @@ class AutoLinkIn(BaseModel):
     pessoa_id: Optional[str] = None
     nome: str = ""
     telefone: str = ""
+    tipo: str = "cliente"
+
+
+MSG_PROPRIETARIO = "Olá, {PRIMEIRO_NOME}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Para concluirmos a captação do seu imóvel, preencha o seu cadastro neste link: {LINK}"
 
 
 def _msg(tpl, nome, user, link):
@@ -317,7 +321,7 @@ async def gerar_link(body: AutoLinkIn, user=Depends(require("pessoas.editar"))):
     if ors:
         await db.autocadastros.update_many({"$or": ors, "status": {"$in": ["enviado", "devolvido"]}}, {"$set": {"status": "substituido"}})
     tok = secrets.token_urlsafe(24)
-    d = {"id": new_id(), "token": tok, "corretor_id": user["id"], "corretor_nome": user["name"], "lead_id": body.lead_id, "pessoa_id": body.pessoa_id, "prefill": pre,
+    d = {"id": new_id(), "token": tok, "corretor_id": user["id"], "corretor_nome": user["name"], "lead_id": body.lead_id, "pessoa_id": body.pessoa_id, "prefill": pre, "tipo": body.tipo,
          "status": "enviado", "expires_at": iso(now() + timedelta(days=int(cfg["validade_dias"]))), "created_at": iso(), "dados": None, "documentos": [],
          "historico": [{"data": iso(), "descricao": "Link enviado pelo WhatsApp", "usuario": user["name"]}]}
     await db.autocadastros.insert_one(dict(d))
@@ -327,7 +331,7 @@ async def gerar_link(body: AutoLinkIn, user=Depends(require("pessoas.editar"))):
         from routes_leads import hist
         await db.leads.update_one({"id": body.lead_id}, {"$push": {"historico": hist(user, "Link de autocadastro enviado pelo WhatsApp")}})
     tel = only_digits(pre["whatsapp"])
-    msg = _msg(cfg["mensagem"], pre["nome"], user, link)
+    msg = _msg(MSG_PROPRIETARIO if body.tipo == "proprietario" else cfg["mensagem"], pre["nome"], user, link)
     return {"id": d["id"], "link": link, "mensagem": msg, "whatsapp_url": f"https://wa.me/{wa_num(tel)}?text={quote(msg)}", "expires_at": d["expires_at"]}
 
 
@@ -501,14 +505,17 @@ async def validar_auto(aid: str, body: ValidarIn, user=Depends(require("pessoas.
     hist = {"data": iso(), "tipo": "autocadastro", "descricao": f"Cadastro enviado pelo link e validado por {user['name']}", "usuario": user["name"]}
     docs = [{**x, "tipo": tipo_checklist(x["sugestao"]["rotulo"], x["sugestao"]["titular"]) if x.get("sugestao") and x["sugestao"].get("rotulo") else NAO_INFORMADO,
              "rotulo": (x.get("sugestao") or {}).get("rotulo"), "titular": (x.get("sugestao") or {}).get("titular") or "titular"} for x in a.get("documentos", [])]
+    papel = "proprietario" if a.get("tipo") == "proprietario" else "cliente"
+    if not ex and a.get("pessoa_id"):
+        ex = await db.people.find_one({"id": a["pessoa_id"]}, {"_id": 0, "id": 1})
     if ex:
-        await db.people.update_one({"id": ex["id"]}, {"$set": {k: v for k, v in d.items() if v not in (None, "", {})}, "$addToSet": {"tipos": "cliente"},
+        await db.people.update_one({"id": ex["id"]}, {"$set": {**{k: v for k, v in d.items() if v not in (None, "", {})}, "doc_numero": cpf, "cadastro_incompleto": False}, "$addToSet": {"tipos": papel},
                                                       "$push": {"documentos": {"$each": docs}, "historico": hist}})
         pid = ex["id"]
     else:
         pid = new_id()
         await db.people.insert_one({**d, "id": pid, "doc_numero": cpf, "tipos": ["cliente"], "owner_id": a["corretor_id"], "created_by": user["id"], "created_at": iso(),
-                                    "documentos": docs, "historico": [hist], "funil": "Em atendimento", "lead_id": a.get("lead_id"), "origem_cadastro": "autocadastro"})
+                                    "documentos": docs, "historico": [hist], "funil": "Em atendimento", "lead_id": a.get("lead_id"), "origem_cadastro": "autocadastro"} | ({"tipos": [papel]}))
     if a.get("lead_id"):
         from routes_leads import converter_lead
         await converter_lead(a["lead_id"], pid, user)

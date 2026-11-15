@@ -1,18 +1,19 @@
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/Kit";
-import { PAISES, splitPhone, maskPhone } from "@/lib/api";
+import { PAISES, splitPhone, maskPhone, maskLocal, REGIONAL } from "@/lib/api";
 
 // Telefone com país: Brasil (+55) mascarado (71) 99999-9999; demais países gravados como "+CC número".
 export const PhoneInput = ({ value, onChange, testid, placeholder, className = "" }) => {
-  const [cc, n] = splitPhone(value);
+  const [cc0, n] = splitPhone(value);
+  const cc = !value && REGIONAL.pais_padrao !== "55" ? REGIONAL.pais_padrao : cc0;
   const emit = (c, num) => onChange(c === "55" ? maskPhone(num) : maskPhone(`+${c}${num.replace(/\D/g, "")}`));
   return (
     <div className={`flex gap-1 ${className}`}>
       <select className="h-9 w-32 shrink-0 rounded-md border bg-background px-1 text-sm" value={cc} onChange={(e) => emit(e.target.value, n)} data-testid={`${testid}-pais`} aria-label="País">
-        {PAISES.map(([c, nome]) => <option key={c} value={c}>{`+${c} ${nome}`}</option>)}
+        {PAISES.map(([c, nome]) => <option key={c} value={c}>{`${nome} +${c}`}</option>)}
         {!PAISES.some((p) => p[0] === cc) && <option value={cc}>{`+${cc}`}</option>}
       </select>
-      <Input inputMode="tel" placeholder={placeholder || (cc === "55" ? "(00) 00000-0000" : "número")} value={cc === "55" ? maskPhone(n) : n.replace(/(\d{3})(?=\d)/g, "$1 ")}
+      <Input inputMode="tel" placeholder={placeholder || (cc === "55" ? "(00) 00000-0000" : REGIONAL.masks[cc]?.cel || "número")} value={cc === "55" ? maskPhone(n) : maskLocal(cc, n)}
         onChange={(e) => emit(cc, e.target.value)} data-testid={testid} />
     </div>
   );

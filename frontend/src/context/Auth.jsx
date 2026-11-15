@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { setRemetente } from "@/components/WhatsAcesso";
 import { startAuthentication } from "@simplewebauthn/browser";
-import { api } from "@/lib/api";
+import { api, loadRegional } from "@/lib/api";
 import { getToken, getRefresh, saveSession, clearSession, updateTokens } from "@/lib/session";
 import axios from "axios";
 
@@ -21,6 +21,7 @@ export function AuthProvider({ children }) {
     if (!getToken()) return setUser(false);
     try {
       const { data } = await api.get("/auth/me");
+      await loadRegional();
       setUser(data);
       setRemetente(data);
       const m = await api.get("/meta");
@@ -36,6 +37,7 @@ export function AuthProvider({ children }) {
 
   const start = async (data, via) => {
     saveSession(data);
+    await loadRegional();
     if (via === "senha") sessionStorage.setItem("cv_offer_bio", "1");
     setUser(data.user);
     setRemetente(data.user);
@@ -43,11 +45,11 @@ export function AuthProvider({ children }) {
     setMeta(m.data);
     return data.user;
   };
-  const login = async (email, password, manter) => start((await api.post("/auth/login", { email, password, manter })).data, "senha");
-  const loginBio = async (manter) => {
+  const login = async (email, password, manter, forcar = false) => start((await api.post("/auth/login", { email, password, manter, forcar })).data, "senha");
+  const loginBio = async (manter, forcar = false) => {
     const { data: o } = await api.post("/auth/webauthn/login/options");
     const credential = await startAuthentication({ optionsJSON: o.options });
-    return start((await api.post("/auth/webauthn/login/verify", { challenge_id: o.challenge_id, credential, manter })).data, "biometria");
+    return start((await api.post("/auth/webauthn/login/verify", { challenge_id: o.challenge_id, credential, manter, forcar })).data, "biometria");
   };
   const logout = async () => {
     try { await api.post("/auth/logout"); } catch { /* sessão já encerrada */ }

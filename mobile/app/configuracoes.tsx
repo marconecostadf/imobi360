@@ -108,6 +108,22 @@ function SessaoCfg() {
   );
 }
 
+function AlertasPlantaoCfg() {
+  const [c, setC] = useState<any>(null);
+  useEffect(() => { api.get("/config/alertas-plantao").then((r) => setC({ lembrete_min: String(r.lembrete_min), espera_min: String(r.espera_min) })).catch(() => {}); }, []);
+  if (!c) return null;
+  const save = async () => { try { await api.put("/config/alertas-plantao", { lembrete_min: Number(c.lembrete_min), espera_min: Number(c.espera_min) }); toast.success("Tempos dos alertas salvos"); } catch (e) { toast.error(errMsg(e)); } };
+  return (
+    <Card testID="alertas-plantao-config">
+      <H>Alertas do plantão e dos leads aguardando</H>
+      <Input label="Lembrar o corretor antes do plantão (min)" keyboardType="number-pad" value={c.lembrete_min} onChange={(v) => setC({ ...c, lembrete_min: v })} testID="cfg-lembrete-min" />
+      <Input label="Alarme de lead aguardando: avisar a cada (min)" keyboardType="number-pad" value={c.espera_min} onChange={(v) => setC({ ...c, espera_min: v })} testID="cfg-espera-min" />
+      <P muted>Enquanto o lead não for distribuído, o gerente/administrador recebe o alarme de novo a cada intervalo. Entre 5 e 240 minutos.</P>
+      <Btn label="Salvar" onPress={save} testID="cfg-alertas-save" />
+    </Card>
+  );
+}
+
 function IA() {
   const [a, setA, save] = useSetting("ai");
   if (!a) return <Loading />;
@@ -134,7 +150,7 @@ export default function Configuracoes() {
       {tab === "ia" && <IA />}
       {tab === "estrutura" && <Estrutura />}
       {tab === "mensagens" && <Mensagens />}
-      {tab === "leads" && <LeadsCfg />}
+      {tab === "leads" && <><LeadsCfg /><AlertasPlantaoCfg /></>}
       {tab === "comissao" && <DivisaoCfg />}
       {tab === "regional" && <RegionalCfg />}
       {tab === "sessoes" && <SessaoUnicaCfg />}

@@ -172,7 +172,9 @@ async def leads_aguardando(user=Depends(require("leads.distribuir"))):
     q = {"corretor_id": {"$in": [None, ""]}, "oferta": {"$in": [None, {}]}, "status": {"$nin": ["convertido", "perdido"]}, "encerrado": {"$in": [None, {}]},
          "descarte_pendente": {"$ne": True}, **(await lead_scope(user))}
     out = []
-    async for ld in db.leads.find(q, {"_id": 0, "id": 1, "nome": 1, "telefone": 1, "produto": 1, "origem": 1, "created_at": 1, "roleta": 1, "roleta_fila": 1}).sort("created_at", 1).limit(500):
+    async for ld in db.leads.find(q, {"_id": 0, "id": 1, "nome": 1, "telefone": 1, "produto": 1, "origem": 1, "created_at": 1, "roleta": 1, "roleta_fila": 1, "aguardando_desde": 1, "alarme_espera_em": 1}).sort("created_at", 1).limit(500):
+        desde = ld.get("aguardando_desde") or ld.get("created_at")
+        ld["espera_min"] = int((now() - datetime.fromisoformat(desde)).total_seconds() // 60) if desde else None
         out.append({**ld, "motivo": f"Fora do plantão / fila da roleta {(ld.get('roleta') or {}).get('nome') or ''}".strip() if ld.get("roleta_fila") else "Sem plantão ou roleta para o empreendimento"})
     return out
 

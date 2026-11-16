@@ -19,7 +19,7 @@ export function LeadsAguardando({ onOpen }) {
           <button className="text-left" onClick={() => onOpen?.(l.id)} data-testid={`aguardando-abrir-${l.id}`}>
             <p className="text-sm font-semibold">{l.nome}</p>
             <p className="text-xs text-muted-foreground">{maskPhone(l.telefone)} · {l.produto?.nome || "sem empreendimento"} · {l.origem || "-"} · desde {fmtDateTime(l.created_at)}</p>
-            <p className="text-xs text-amber-700">{l.motivo}</p>
+            <p className="text-xs text-amber-700">{l.motivo}{l.espera_min != null && <b className={`ml-2 ${l.espera_min >= 15 ? "text-red-600" : ""}`} data-testid={`aguardando-espera-${l.id}`}>esperando há {l.espera_min >= 60 ? `${Math.floor(l.espera_min / 60)}h${String(l.espera_min % 60).padStart(2, "0")}` : `${l.espera_min} min`}{l.alarme_espera_em ? " · gerente avisado" : ""}</b>}</p>
           </button>
           <DistribuirBtn ids={[l.id]} onDone={load} size="sm" testid={`aguardando-distribuir-${l.id}`} />
         </div>

@@ -390,3 +390,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Aviso do Plantão: no início de cada turno (sync da Roleta do Plantão) cada corretor escalado recebe push "está/não está na roleta" (ou "único corretor"); retirar/incluir manual também avisa. Evento roleta.plantao_turno (crítico).
 - GET /api/leads-aguardando (leads.distribuir): aba "Aguardando distribuição" em Leads + aviso no painel, com botão Distribuir em cada lead (web + mobile).
 - /tmp/rp_test.py 25/25 PASS.
+
+## 2026-11-16 — Lembrete do plantão e alarme de espera
+- lembrete_tick: push ao corretor 30 min antes de cada plantão publicado (1 vez, plantoes.lembrete_em).
+- espera_tick: lead aguardando distribuição >15 min → push a gerente/ADM/SDR (1 vez por espera; leads.aguardando_desde/alarme_espera_em, zerados ao distribuir). Lista "Aguardando" mostra "esperando há X min · gerente avisado" (web + mobile).
+- Ajuste: tempos parametrizáveis em Configurações › Leads e timer (GET/PUT /api/config/alertas-plantao, settings alertas_plantao; padrão 30/15, 5–240 min); alarme de espera repete a cada intervalo enquanto o lead não for distribuído (leads.alarmes_espera).

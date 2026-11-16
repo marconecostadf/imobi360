@@ -2422,3 +2422,12 @@ Pedido do usuário (verbatim):
 Aviso do Plantão: Avise cada corretor no celular quando o turno começar, dizendo se ele está na roleta
 Leads Aguardando: Mostre ao gerente todos os leads aguardando distribuição com um botão rápido para distribuir"
 Contexto: SDR ainda não contratado — gerente/administrador cuidam dos leads aguardando. Roleta do Plantão é por empreendimento.
+
+---
+# NOVA RODADA — Lembrete do plantão e alarme de espera
+Regra permanente: web + app mobile. Sistema publicado; tolerar dados antigos.
+Pedido do usuário (verbatim):
+"Lembrete do Plantão: Lembre cada corretor no celular 30 minutos antes do turno de plantão começar
+Alarme de Espera: Avise o gerente de novo quando um lead esperar mais de 15 minutos por distribuição"
+Contexto: SDR ainda não contratado — gerente/administrador cuidam dos leads aguardando. Roleta do Plantão é por empreendimento; turnos variam por empreendimento.
+- Ajuste do usuário (verbatim): "os tempos devem ser parametrizaveis, sem responder volte a alertar" → os 30 min do lembrete e os 15 min do alarme são editáveis em Configurações; se ninguém distribuir, o alarme volta a avisar repetidamente até o lead ser distribuído.

@@ -239,6 +239,24 @@ function LeadsCfg() {
   );
 }
 
+function AlertasPlantaoCfg() {
+  const [c, setC] = useState(null);
+  useEffect(() => { api.get("/config/alertas-plantao").then((r) => setC(r.data)); }, []);
+  if (!c) return null;
+  const save = async () => { try { await api.put("/config/alertas-plantao", { lembrete_min: Number(c.lembrete_min), espera_min: Number(c.espera_min) }); toast.success("Tempos dos alertas salvos"); } catch (e) { toast.error(errMsg(e)); } };
+  return (
+    <Card className="mt-6 max-w-3xl space-y-3" data-testid="alertas-plantao-config">
+      <p className="font-semibold">Alertas do plantão e dos leads aguardando</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextField label="Lembrar o corretor antes do plantão (min)" type="number" value={c.lembrete_min} onChange={(v) => setC({ ...c, lembrete_min: v })} testid="cfg-lembrete-min" />
+        <TextField label="Alarme de lead aguardando: avisar a cada (min)" type="number" value={c.espera_min} onChange={(v) => setC({ ...c, espera_min: v })} testid="cfg-espera-min" />
+      </div>
+      <p className="text-xs text-muted-foreground">Enquanto o lead não for distribuído, o gerente/administrador recebe o alarme de novo a cada intervalo. Entre 5 e 240 minutos.</p>
+      <Button onClick={save} data-testid="cfg-alertas-save">Salvar</Button>
+    </Card>
+  );
+}
+
 function DivisaoTab() {
   const [g] = useSetting("general");
   return g ? <DivisaoCfg tipos={g.imovel_tipos || []} /> : null;
@@ -261,7 +279,7 @@ export default function Configuracoes() {
           <TabsTrigger value="regional" data-testid="tab-regional">Regional</TabsTrigger>
           <TabsTrigger value="sessoes" data-testid="tab-sessoes">Sessões</TabsTrigger>
         </TabsList>
-        <TabsContent value="leads"><LeadsCfg /></TabsContent>
+        <TabsContent value="leads"><LeadsCfg /><AlertasPlantaoCfg /></TabsContent>
         <TabsContent value="comissao"><DivisaoTab /></TabsContent>
         <TabsContent value="regional"><RegionalCfg /></TabsContent>
         <TabsContent value="sessoes"><div className="space-y-6"><SessaoUnicaCfg /><SessoesAtivas /></div></TabsContent>

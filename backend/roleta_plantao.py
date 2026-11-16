@@ -108,7 +108,81 @@ async def avisar_corretores(r):
 
 
 async def gestores_ids():
-    return [u["id"] async for u in db.users.find({"active": True, "pending": {"$ne": True}, "role": {"$in": ["SDR", "GERENTE"]}}, {"_id": 0, "id": 1})]
+    # SDR ainda não contratado: gerente e administrador também cuidam dos leads aguardando
+    return [u["id"] async for u in db.users.find({"active": True, "pending": {"$ne": True}, "role": {"$in": ["SDR", "GERENTE", "ADMIN"]}}, {"_id": 0, "id": 1})]
+
+
+PADRAO_ALERTAS = {"lembrete_min": 30, "espera_min": 15}
+
+
+async def alertas_cfg():
+    d = await db.settings.find_one({"id": "alertas_plantao"}, {"_id": 0}) or {}
+    return {k: int(d.get(k) or v) for k, v in PADRAO_ALERTAS.items()}
+
+
+class AlertasIn(BaseModel):
+    lembrete_min: int
+    espera_min: int
+
+
+@router.get("/config/alertas-plantao")
+async def get_alertas(user=Depends(get_current_user)):
+    return await alertas_cfg()
+
+
+@router.put("/config/alertas-plantao")
+async def put_alertas(body: AlertasIn, user=Depends(require("config.gerenciar"))):
+    if not 5 <= body.lembrete_min <= 240 or not 5 <= body.espera_min <= 240:
+        raise HTTPException(400, "Os tempos devem ficar entre 5 e 240 minutos")
+    d = body.model_dump()
+    await db.settings.update_one({"id": "alertas_plantao"}, {"$set": {**d, "atualizado_em": iso(), "atualizado_por": user["name"]}}, upsert=True)
+    from core import audit
+    await audit(user, "config.alertas_plantao", "settings", "alertas_plantao", d)
+    return d
+
+Q_AGUARDANDO = {"corretor_id": {"$in": [None, ""]}, "oferta": {"$in": [None, {}]}, "status": {"$nin": ["convertido", "perdido"]}, "encerrado": {"$in": [None, {}]}, "descarte_pendente": {"$ne": True}}
+
+
+async def lembrete_tick():
+    """Lembra cada corretor no celular X min (Configurações) antes do turno de plantão começar (uma vez por plantão)."""
+    t = now().astimezone(TZ)
+    hm, ate = t.strftime("%H:%M"), (t + timedelta(minutes=(await alertas_cfg())["lembrete_min"])).strftime("%H:%M")
+    if ate < hm:
+        ate = "23:59"
+    pub = [e["id"] for e in await db.escalas.find({"status": "publicada"}, {"_id": 0, "id": 1}).to_list(500)]
+    q = {"data": t.date().isoformat(), "escala_id": {"$in": pub}, "corretor_id": {"$nin": [None, ""]}, "status": {"$nin": ["cancelado", "cancelada", "vago"]},
+         "inicio": {"$gt": hm, "$lte": ate}, "lembrete_em": {"$exists": False}}
+    async for p in db.plantoes.find(q, {"_id": 0}):
+        r = await db.plantoes.update_one({"id": p["id"], "lembrete_em": {"$exists": False}}, {"$set": {"lembrete_em": iso()}})
+        if not r.modified_count or p.get("ausente"):
+            continue
+        await notify("roleta.plantao_lembrete", f"Plantão às {p['inicio']}", f"Lembrete: seu plantão em {p.get('local_nome') or 'plantão'} começa às {p['inicio']} (até {p['fim']}).",
+                     None, extra_users=[p["corretor_id"]], link="/escala", admins=False, chave=f"plantao_lembrete|{p['id']}", critico=True)
+
+
+async def espera_tick():
+    """Lead aguardando distribuição: avisa gerente/ADM a cada X min (Configurações) enquanto ninguém distribuir."""
+    await db.leads.update_many({"aguardando_desde": {"$exists": True}, "$or": [{"corretor_id": {"$nin": [None, ""]}}, {"oferta": {"$nin": [None, {}]}}]},
+                               {"$unset": {"aguardando_desde": "", "alarme_espera_em": "", "alarmes_espera": ""}})
+    await db.leads.update_many({**Q_AGUARDANDO, "aguardando_desde": {"$exists": False}}, {"$set": {"aguardando_desde": iso()}})
+    mins = (await alertas_cfg())["espera_min"]
+    lim = iso(now() - timedelta(minutes=mins))
+    vencidos = await db.leads.find({**Q_AGUARDANDO, "aguardando_desde": {"$lte": lim}, "$or": [{"alarme_espera_em": {"$exists": False}}, {"alarme_espera_em": {"$lte": lim}}]},
+                                   {"_id": 0, "id": 1, "nome": 1, "produto": 1, "aguardando_desde": 1, "alarmes_espera": 1}).to_list(500)
+    if not vencidos:
+        return
+    await db.leads.update_many({"id": {"$in": [x["id"] for x in vencidos]}}, {"$set": {"alarme_espera_em": iso()}, "$inc": {"alarmes_espera": 1}})
+    alvo = await gestores_ids()
+    espera = lambda ld: int((now() - datetime.fromisoformat(ld["aguardando_desde"])).total_seconds() // 60)
+    if len(vencidos) <= 3:
+        for ld in vencidos:
+            n = (ld.get("alarmes_espera") or 0) + 1
+            await notify("lead.espera", f"{'Lembrete: lead' if n > 1 else 'Lead'} esperando distribuição há {espera(ld)} min",
+                         f"{ld['nome']} ({(ld.get('produto') or {}).get('nome') or 'sem empreendimento'}) ainda está sem corretor.",
+                         None, extra_users=alvo, link="/leads?tab=aguardando", admins=False, chave=f"espera|{ld['id']}|{n}", critico=True)
+    else:
+        await notify("lead.espera", f"{len(vencidos)} leads esperando distribuição há mais de {mins} min", ", ".join(x["nome"] for x in vencidos[:5]) + ("…" if len(vencidos) > 5 else ""),
+                     None, extra_users=alvo, link="/leads?tab=aguardando", admins=False, critico=True)
 
 
 async def pedir_confirmacao(r, reenvio=False):
@@ -131,6 +205,8 @@ async def avisar_aguardando(lead):
 
 
 async def plantao_tick():
+    await lembrete_tick()
+    await espera_tick()
     async for r in db.roletas.find({"tipo": "plantao", "status": "ativa"}, {"_id": 0}):
         if await sync(r):
             continue

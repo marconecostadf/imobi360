@@ -26,6 +26,7 @@ export function LeadsAguardando({ tick }: { tick: number }) {
             <Text style={st.n}>{l.nome}</Text>
             <Text style={st.sub}>{maskPhone(l.telefone)} · {l.produto?.nome || "sem empreendimento"} · {l.origem || "-"} · desde {fmtDateTime(l.created_at)}</Text>
             <Text style={[st.sub, { color: "#B45309" }]}>{l.motivo}</Text>
+            {l.espera_min != null && <Text style={[st.sub, { color: l.espera_min >= 15 ? "#DC2626" : "#B45309", fontFamily: F.bodyBold }]} testID={`aguardando-espera-${l.id}`}>esperando há {l.espera_min >= 60 ? `${Math.floor(l.espera_min / 60)}h${String(l.espera_min % 60).padStart(2, "0")}` : `${l.espera_min} min`}{l.alarme_espera_em ? " · gerente avisado" : ""}</Text>}
           </Pressable>
           {aberto === l.id ? <DistribuirBox ids={[l.id]} onDone={() => { setAberto(""); load(); }} testID={`aguardando-box-${l.id}`} />
             : <Btn small label="Distribuir" onPress={() => setAberto(l.id)} testID={`aguardando-distribuir-${l.id}`} />}

@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from routes_leads import require_any
 from core import (db, get_current_user, require, iso, now, new_id, logger, NOTIF_TIPOS, NOTIF_CRITICOS, entregar_push, processar_fila_push,
                   relay_push, PUSH_KEY_OK, notify, subordinate_ids)
 
@@ -228,16 +229,34 @@ async def painel(user=Depends(require("integracoes.gerenciar"))):
                                                                           "falhas": await db.push_fila.count_documents({"status": "falhou"})}}
 
 
+@router.get("/push/celulares")
+async def celulares(user=Depends(require_any("integracoes.gerenciar", "equipe.editar"))):
+    """Quais celulares da equipe já aceitaram as notificações (app Android) e quais ainda faltam."""
+    us = await db.users.find({"active": True, "pending": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1, "role": 1, "push_estado": 1, "pedir_push": 1}).sort("name", 1).to_list(2000)
+    out, cont = [], {"celular": 0, "so_navegador": 0, "bloqueado": 0, "falta": 0}
+    for u in us:
+        cel = [{"nome": d.get("nome") or "App Android", "status": d.get("status") or "registrado", "em": d.get("atualizado_em") or d.get("created_at")}
+               for d in await db.push_relay_devices.find({"user_id": u["id"]}, {"_id": 0}).to_list(20) if not str(d.get("status") or "").startswith("erro")]
+        cel += [{"nome": f"App {t.get('platform') or 'android'}", "status": "registrado", "em": t.get("created_at")} for t in await db.expo_push_tokens.find({"user_id": u["id"]}, {"_id": 0}).to_list(20)]
+        web = await db.push_subs.count_documents({"user_id": u["id"]})
+        est = u.get("push_estado") or {}
+        st = "celular" if cel else "so_navegador" if web else "bloqueado" if est.get("permissao") in ("denied", "erro") else "falta"
+        cont[st] += 1
+        out.append({"id": u["id"], "nome": u["name"], "role": u["role"], "status": st, "celulares": cel, "navegadores": web,
+                    "ultimo_estado": est.get("em"), "pedido_reenviado": bool(u.get("pedir_push"))})
+    return {"contagem": cont, "usuarios": out}
+
+
 class PedirIn(BaseModel):
     user_ids: list = []
 
 
 @router.post("/push/pedir-ativacao")
-async def pedir(body: PedirIn, user=Depends(require("integracoes.gerenciar"))):
+async def pedir(body: PedirIn, user=Depends(require_any("integracoes.gerenciar", "equipe.editar"))):
     alvo = body.user_ids
     if not alvo:
-        p = await painel(user)
-        alvo = [u["id"] for u in p["usuarios"] if u["status"] != "ativo"]
+        p = await celulares(user)
+        alvo = [u["id"] for u in p["usuarios"] if u["status"] != "celular"]
     if not alvo:
         raise HTTPException(400, "Todos já estão com as notificações ativas")
     await db.users.update_many({"id": {"$in": alvo}}, {"$set": {"pedir_push": True}})

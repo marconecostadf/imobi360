@@ -10,6 +10,7 @@ import { Banner, Btn, Card, Empty, H, Loading, P, Screen, s } from "@/src/ui";
 import { AgendaHoje } from "@/src/components/AgendaKit";
 import { Indicadores } from "@/app/agenda";
 import { BoasVindas } from "@/src/components/BoasVindas";
+import { AvisoAguardando } from "@/src/components/LeadsAguardando";
 import { MinhaRoletaPlantao } from "@/src/components/RoletaPlantao";
 import { AvisosImportantes } from "@/src/components/AvisosImportantes";
 
@@ -71,6 +72,7 @@ export default function Painel() {
       </View>
       <AvisosImportantes />
       {can("leads.ver") && !can("leads.distribuir") && <MinhaRoletaPlantao />}
+      {can("leads.distribuir") && <AvisoAguardando />}
       {can("agenda.ver") && <AgendaHoje />}
       {can("agenda.equipe") && (
         <Card testID="dash-indicadores-card">

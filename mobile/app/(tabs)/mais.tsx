@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { APP_VERSAO } from "@/src/versao";
-import { Activity, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users } from "lucide-react-native";
+import { Activity, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users, Smartphone } from "lucide-react-native";
 import { useAuth } from "@/src/auth";
 import { PushItem } from "@/src/components/PushItem";
 import { C, F } from "@/src/theme";
@@ -31,6 +31,7 @@ const NAV = [
   { to: "/extracao?base=clientes", label: "Extração de Clientes", icon: FileSpreadsheet, perm: "extracao.usar", hideFor: ["SDR", "CORRETOR"] },
   { to: "/extracao?base=leads", label: "Extração de Leads", icon: FileSpreadsheet, perm: "extracao.usar" },
   { to: "/equipe", label: "Minha equipe", icon: KeyRound, perm: ["usuarios.resetar_senha", "equipe.editar", "usuarios.gerenciar"] },
+  { to: "/celulares", label: "Celulares registrados", icon: Smartphone, perm: ["integracoes.gerenciar", "equipe.editar"] },
   { to: "/tabelas", label: "Tabelas de preços", icon: FileSpreadsheet, perm: "tabelas.gerenciar", admin: true },
   { to: "/usuarios", label: "Usuários e aprovações", icon: UserCog, perm: "usuarios.gerenciar", admin: true },
   { to: "/configuracoes", label: "Configurações", icon: Settings, perm: "config.gerenciar", admin: true },

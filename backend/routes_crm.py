@@ -166,6 +166,17 @@ async def reatribuir_roleta(body: ReRoletaIn, user=Depends(require("leads.gerenc
     return {"reatribuidos": out}
 
 
+@router.get("/leads-aguardando")
+async def leads_aguardando(user=Depends(require("leads.distribuir"))):
+    """Leads sem corretor e sem oferta em andamento: aguardando distribuição (gerente/ADM/SDR decidem)."""
+    q = {"corretor_id": {"$in": [None, ""]}, "oferta": {"$in": [None, {}]}, "status": {"$nin": ["convertido", "perdido"]}, "encerrado": {"$in": [None, {}]},
+         "descarte_pendente": {"$ne": True}, **(await lead_scope(user))}
+    out = []
+    async for ld in db.leads.find(q, {"_id": 0, "id": 1, "nome": 1, "telefone": 1, "produto": 1, "origem": 1, "created_at": 1, "roleta": 1, "roleta_fila": 1}).sort("created_at", 1).limit(500):
+        out.append({**ld, "motivo": f"Fora do plantão / fila da roleta {(ld.get('roleta') or {}).get('nome') or ''}".strip() if ld.get("roleta_fila") else "Sem plantão ou roleta para o empreendimento"})
+    return out
+
+
 class EnviarRoletaIn(BaseModel):
     lead_ids: list
     roleta_id: str

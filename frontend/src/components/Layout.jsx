@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send, CalendarCheck, Info } from "lucide-react";
+import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send, CalendarCheck, Info, Smartphone } from "lucide-react";
 import { Logo } from "@/components/Marca";
 import AvisoVersao from "@/components/AvisoVersao";
 import NotifPrompt from "@/components/NotifPrompt";
@@ -38,6 +38,7 @@ const NAV = [
   { to: "/tabelas", label: "Tabelas de preços", icon: FileSpreadsheet, perm: "tabelas.gerenciar" },
   { to: "/usuarios", label: "Usuários", icon: UserCog, perm: "usuarios.gerenciar" },
   { to: "/equipe", label: "Minha equipe", icon: KeyRound, perm: ["usuarios.resetar_senha", "equipe.editar"] },
+  { to: "/celulares", label: "Celulares registrados", icon: Smartphone, perm: ["integracoes.gerenciar", "equipe.editar"] },
   { to: "/mensagens-equipe", label: "Mensagens para a Equipe", icon: Activity, perm: "mensagens.equipe" },
   { to: "/mensagens-clientes", label: "Mensagens para Clientes", icon: Activity, perm: "mensagens.clientes" },
   { to: "/extracao/clientes", label: "Extração de Clientes", icon: FileSpreadsheet, perm: "extracao.usar", hideFor: ["SDR", "CORRETOR"] },

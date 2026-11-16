@@ -384,3 +384,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-16 — Firebase google-services.json
 - mobile/google-services.json (projeto luh-imoveis, pacote com.emergent.luhimoveis.rrafk1) + app.json android.googleServicesFile. expo-notifications mantido; eas.json intocado; versão 1.0.10.
+
+## 2026-11-16 — Celulares registrados, aviso do plantão, leads aguardando
+- GET /api/push/celulares (+ pedir-ativacao) para ADM/gerente (integracoes.gerenciar ou equipe.editar): tela "Celulares registrados" web /celulares e mobile /celulares.
+- Aviso do Plantão: no início de cada turno (sync da Roleta do Plantão) cada corretor escalado recebe push "está/não está na roleta" (ou "único corretor"); retirar/incluir manual também avisa. Evento roleta.plantao_turno (crítico).
+- GET /api/leads-aguardando (leads.distribuir): aba "Aguardando distribuição" em Leads + aviso no painel, com botão Distribuir em cada lead (web + mobile).
+- /tmp/rp_test.py 25/25 PASS.

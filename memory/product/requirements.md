@@ -2413,3 +2413,12 @@ Decisões: (1) UMA Roleta do Plantão POR EMPREENDIMENTO — o lead vai para os 
 Arquivo enviado pelo usuário (projeto Firebase "luh-imoveis", pacote com.emergent.luhimoveis.rrafk1 — conferido):
 https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/c68e8ee94169a07d_google-services%20%282%29.json
 Pedido: colocar em /app/mobile/google-services.json e apontar "android.googleServicesFile" no app.json, para o push nativo Android funcionar no próximo build (1.0.10). Manter expo-notifications; não alterar eas.json. O service-account.json o usuário envia no formulário de build (não vai para o código).
+
+---
+# NOVA RODADA — Celulares registrados, aviso do plantão, leads aguardando
+Regra permanente: web + app mobile. Sistema publicado; tolerar dados antigos.
+Pedido do usuário (verbatim):
+"Celulares Registrados: Mostre quais celulares da equipe já aceitaram as notificações e quais ainda faltam
+Aviso do Plantão: Avise cada corretor no celular quando o turno começar, dizendo se ele está na roleta
+Leads Aguardando: Mostre ao gerente todos os leads aguardando distribuição com um botão rápido para distribuir"
+Contexto: SDR ainda não contratado — gerente/administrador cuidam dos leads aguardando. Roleta do Plantão é por empreendimento.

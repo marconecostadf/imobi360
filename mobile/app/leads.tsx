@@ -2,7 +2,8 @@ import { DistribuirBox } from "@/src/components/Distribuir";
 import { MinhaRoletaPlantao } from "@/src/components/RoletaPlantao";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { LeadsAguardando } from "@/src/components/LeadsAguardando";
 import { Check, Lock, Plus, SlidersHorizontal, Sparkles } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
@@ -200,7 +201,8 @@ export default function Leads() {
   const gestor = can("leads.gerenciar");
   const meus = can("leads.ver");
   // Aba escolhida pelo usuário; até lá, o padrão segue as permissões (que podem chegar depois do 1º render).
-  const [picked, setTab] = useState<string | null>(null);
+  const qp = useLocalSearchParams<{ tab?: string }>();
+  const [picked, setTab] = useState<string | null>(qp.tab === "aguardando" ? "aguardando" : null);
   const tab = picked || (gestor ? "consulta" : "meus");
   const [tick, setTick] = useState(0);
   const refresh = () => setTick((t) => t + 1);
@@ -211,12 +213,13 @@ export default function Leads() {
       {gestor && meus && (
         <Chips>
           <Chip label="Consulta" active={tab === "consulta"} onPress={() => setTab("consulta")} testID="tab-consulta" />
+          {can("leads.distribuir") && <Chip label="Aguardando distribuição" active={tab === "aguardando"} onPress={() => setTab("aguardando")} testID="tab-leads-aguardando" />}
           <Chip label="Meus leads" active={tab === "meus"} onPress={() => setTab("meus")} testID="tab-meus-leads" />
           <Chip label="Indicadores" active={tab === "indicadores"} onPress={() => setTab("indicadores")} testID="tab-leads-indicadores" />
           <Chip label="Por plantão" active={tab === "plantao"} onPress={() => setTab("plantao")} testID="tab-leads-plantao" />
         </Chips>
       )}
-      {gestor && meus && tab === "plantao" ? <PainelPlantao tick={tick} /> : gestor && meus && tab === "indicadores" ? <PainelTimer tick={tick} /> : gestor && tab === "consulta" ? <Consulta tick={tick} refresh={refresh} /> : meus ? <MeusLeads tick={tick} /> : <Empty>Sem permissão.</Empty>}
+      {tab === "aguardando" && can("leads.distribuir") ? <LeadsAguardando tick={tick} /> : gestor && meus && tab === "plantao" ? <PainelPlantao tick={tick} /> : gestor && meus && tab === "indicadores" ? <PainelTimer tick={tick} /> : gestor && tab === "consulta" ? <Consulta tick={tick} refresh={refresh} /> : meus ? <MeusLeads tick={tick} /> : <Empty>Sem permissão.</Empty>}
     </Screen>
   );
 }

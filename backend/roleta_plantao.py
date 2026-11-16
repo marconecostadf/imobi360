@@ -76,8 +76,35 @@ async def sync(r):
             r["na_vez"] = 0
     novos += [{**a, "qtd": None, "ausente": False, "photo_id": None} for a in alvo.values()]
     r["membros"], r["pos"], r["turno"] = novos, max(0, min(pos, len(novos))), tur
+    if novo:
+        # o turno só "começa" uma vez: grava a chave antes de avisar (evita aviso em dobro em chamadas paralelas)
+        res = await db.roletas.update_one({"id": r["id"], "turno.key": {"$ne": tur["key"]}}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "volta", "turno", "historico")}})
+        if res.modified_count:
+            await pedir_confirmacao(r)
+            await avisar_corretores(r)
+        return novo
     await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "volta", "turno", "historico")}})
     return novo
+
+
+async def aviso_corretor(r, uid, situacao):
+    tur = r["turno"]
+    emp = r.get("produto_nome") or r["nome"]
+    txt = {"participa": f"Seu turno de plantão em {emp} começou ({tur['inicio']}–{tur['fim']}): você ESTÁ na Roleta do Plantão.",
+           "unico": f"Seu turno de plantão em {emp} começou ({tur['inicio']}–{tur['fim']}): você é o único corretor no plantão — os leads vão direto para você.",
+           "fora": f"Você NÃO está na Roleta do Plantão de {emp} neste turno ({tur['inicio']}–{tur['fim']}).",
+           "incluido": f"Você foi incluído(a) na Roleta do Plantão de {emp} neste turno ({tur['inicio']}–{tur['fim']})."}[situacao]
+    tit = "Plantão: você não está na roleta" if situacao == "fora" else "Plantão começou — você está na roleta" if situacao in ("participa", "incluido") else "Plantão começou"
+    await notify("roleta.plantao_turno", tit, txt, None, extra_users=[uid], link="/", admins=False, chave=f"plantao_turno|{r['id']}|{tur['key']}|{uid}|{situacao}", critico=True)
+
+
+async def avisar_corretores(r):
+    ms = r["membros"]
+    for m in ms:
+        await aviso_corretor(r, m["user_id"], "unico" if len(ms) == 1 else "participa")
+    for e in (r["turno"].get("escalados") or []):
+        if e["user_id"] not in {m["user_id"] for m in ms}:
+            await aviso_corretor(r, e["user_id"], "fora")
 
 
 async def gestores_ids():
@@ -106,7 +133,6 @@ async def avisar_aguardando(lead):
 async def plantao_tick():
     async for r in db.roletas.find({"tipo": "plantao", "status": "ativa"}, {"_id": 0}):
         if await sync(r):
-            await pedir_confirmacao(r)
             continue
         tur = r.get("turno") or {}
         lim = int(r.get("confirmacao_reenvio_min") or 30)
@@ -188,7 +214,9 @@ async def ajuste(rid: str, body: AjusteIn, user=Depends(require("roleta.plantao"
     desc += f" — motivo: {body.motivo}" if body.motivo.strip() else ""
     await db.roletas.update_one({"id": rid}, {**({"$set": s} if s else {}), **push,
                                               "$push": {"turno.ajustes": {**_quem(user, body.motivo), "descricao": desc}, "historico": {"data": iso(), "usuario": user["name"], "descricao": desc}}})
-    await _roleta(rid)
+    r = await _roleta(rid)
+    if body.acao in ("retirar", "incluir") and r.get("turno", {}).get("key"):
+        await aviso_corretor(r, u["id"], "fora" if body.acao == "retirar" else "incluido")
     return {"ok": True}
 
 

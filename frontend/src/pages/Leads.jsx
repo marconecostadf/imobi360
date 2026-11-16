@@ -14,6 +14,7 @@ import LeadTimer from "@/components/LeadTimer";
 import LeadWhatsApp from "@/components/LeadWhatsApp";
 import { DistribuirBtn, EscolhaDistribuicao, distribuicaoOk } from "@/components/Distribuir";
 import { MinhaRoletaPlantao } from "@/components/RoletaPlantao";
+import { LeadsAguardando } from "@/components/LeadsAguardando";
 
 function IAButton({ onDone }) {
   const { can } = useAuth();
@@ -299,9 +300,10 @@ export default function Leads() {
     <div data-testid="leads-page">
       <PageHead title={gestor ? "Consulta de leads" : "Meus leads"} sub={gestor ? "Cadastre, filtre e atribua leads aos corretores." : "Leads atribuídos a você. Toque no card para atender."} />
       {gestor && meus ? (
-        <Tabs defaultValue="consulta">
-          <TabsList className="mb-4"><TabsTrigger value="consulta" data-testid="tab-consulta">Consulta</TabsTrigger><TabsTrigger value="meus" data-testid="tab-meus-leads">Meus leads</TabsTrigger><TabsTrigger value="indicadores" data-testid="tab-leads-indicadores">Indicadores de atendimento</TabsTrigger><TabsTrigger value="plantao" data-testid="tab-leads-plantao">Por plantão</TabsTrigger></TabsList>
+        <Tabs defaultValue={new URLSearchParams(window.location.search).get("tab") === "aguardando" && can("leads.distribuir") ? "aguardando" : "consulta"}>
+          <TabsList className="mb-4"><TabsTrigger value="consulta" data-testid="tab-consulta">Consulta</TabsTrigger>{can("leads.distribuir") && <TabsTrigger value="aguardando" data-testid="tab-leads-aguardando">Aguardando distribuição</TabsTrigger>}<TabsTrigger value="meus" data-testid="tab-meus-leads">Meus leads</TabsTrigger><TabsTrigger value="indicadores" data-testid="tab-leads-indicadores">Indicadores de atendimento</TabsTrigger><TabsTrigger value="plantao" data-testid="tab-leads-plantao">Por plantão</TabsTrigger></TabsList>
           <TabsContent value="plantao"><PainelPlantao /></TabsContent>
+          {can("leads.distribuir") && <TabsContent value="aguardando"><LeadsAguardando key={tick} onOpen={setOpen} /></TabsContent>}
           <TabsContent value="indicadores"><PainelTimer /></TabsContent>
           <TabsContent value="consulta"><Consulta onOpen={setOpen} tick={tick} refresh={refresh} /></TabsContent>
           <TabsContent value="meus"><MeusLeads onOpen={setOpen} tick={tick} /></TabsContent>

@@ -43,6 +43,7 @@ import PublicAutocadastro from "@/pages/PublicAutocadastro";
 import PassoAPasso from "@/pages/PassoAPasso";
 import Autocadastros from "@/pages/Autocadastros";
 import Roleta from "@/pages/Roleta";
+import Celulares from "@/pages/Celulares";
 import Escala from "@/pages/Escala";
 import Solicitacoes from "@/pages/Solicitacoes";
 import LeadsDescarte from "@/pages/LeadsDescarte";
@@ -119,6 +120,7 @@ export default function App() {
           <Route path="/leads" element={P(<Leads />)} />
           <Route path="/agenda" element={P(<Agenda />, "agenda.ver")} />
           <Route path="/roleta" element={P(<Roleta />, ["roleta.gerenciar", "roleta.plantao"])} />
+          <Route path="/celulares" element={P(<Celulares />, ["integracoes.gerenciar", "equipe.editar"])} />
           <Route path="/solicitacoes" element={P(<Solicitacoes />)} />
           <Route path="/perfil" element={P(<MeuPerfil />)} />
           <Route path="/notificacoes" element={P(<Notificacoes />)} />

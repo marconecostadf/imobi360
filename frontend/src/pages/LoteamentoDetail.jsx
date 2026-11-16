@@ -10,6 +10,7 @@ import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit
 import { ClienteSelect } from "@/components/ClienteSelect";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { PromocaoCard } from "@/components/PromocaoCard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import RuleEditor, { RegrasHistorico } from "@/components/RuleEditor";
 import { MOTORES } from "@/pages/Loteamentos";
@@ -53,6 +54,7 @@ function Dados({ l, setL, save, edit, reload }) {
         <Field key={k} label={lb}><Textarea value={l[k] || ""} disabled={!edit} onChange={(e) => setL({ ...l, [k]: e.target.value })} data-testid={`lot-${k}-input`} /></Field>
       ))}
       {edit && <Button onClick={save} data-testid="lot-save-btn">Salvar dados</Button>}
+      {l.regras && <PromocaoCard key={`promo-${l.id}`} l={l} reload={reload} />}
     </Card>
   );
 }

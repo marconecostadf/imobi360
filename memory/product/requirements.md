@@ -2490,3 +2490,12 @@ Nota do orquestrador: na rodada original da simulação por valor, a regra era "
 # PRÓXIMA RODADA (enviar depois do bug do orçamento por valor) — Desconto promocional temporário no cadastro do loteamento
 Regra permanente: web + app mobile.
 Pedido do usuário (verbatim): "sugestão colocar no cadastro o valor do desconto ou o percentual no cadastro do loteamento como promocional e temporario"
+Respostas do usuário (verbatim): "1 - a; 2 - a; 3 - b; 4 - b: colocar no cadastro do loteamento o percentual ou valor maximo que o corretor pode conceder"
+Decisões:
+1. Desconto promocional informado em VALOR (R$) OU PERCENTUAL, à escolha de quem cadastra.
+2. Promoção com DATA DE INÍCIO e DATA DE FIM; desliga sozinha no fim.
+3. Quem cadastra/altera: ADMINISTRADOR e GERENTE.
+4. Desconto promocional e desconto de negociação do corretor NÃO se somam: vale só o MAIOR. E no cadastro do loteamento incluir o PERCENTUAL OU VALOR MÁXIMO de desconto que o corretor pode conceder.
+Vale para orçamento por lote e por valor informado; o botão "Aplicar desconto de tabela" continua existindo.
+- Decisão do usuário (resposta "a"): se o corretor tentar dar desconto ACIMA do máximo cadastrado no loteamento, o sistema BLOQUEIA e não deixa passar do limite.
+- Complemento do usuário (verbatim): "informando que extrapolou o limite de desconto" → ao bloquear, mostrar ao corretor uma mensagem clara de que o desconto extrapolou o limite permitido (indicando o máximo do loteamento).

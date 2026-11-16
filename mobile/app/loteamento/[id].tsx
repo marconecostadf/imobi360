@@ -10,6 +10,7 @@ import { pickDocument, pickImages } from "@/src/pick";
 import { C, F } from "@/src/theme";
 import { Btn, Card, Chip, Chips, H, Input, Loading, P, Screen, Select, confirm, s } from "@/src/ui";
 import { MOTORES, RegrasHistorico, RuleEditor } from "@/src/components/RuleEditor";
+import { PromocaoCard } from "@/src/components/PromocaoCard";
 import { DocsExigidos } from "@/src/components/DocsExigidos";
 import { CardEnvio } from "@/src/components/CardEnvio";
 import { toast } from "@/src/toast";
@@ -115,6 +116,7 @@ export default function LoteamentoDetail() {
           <Select label="Organização" value={l.organizacao} onChange={(v) => edit && setL({ ...l, organizacao: v })} options={["Quadra", "Conjunto", "Condomínio"]} allowEmpty={false} testID="lot-org-select" />
           {TEXTOS.map(([k, lb]) => <Input key={k} label={lb} multiline value={l[k] || ""} editable={edit} onChange={(v) => setL({ ...l, [k]: v })} testID={`lot-${k}-input`} />)}
           {edit && <Btn label="Salvar dados" onPress={() => save()} testID="lot-save-btn" />}
+          {!!l.regras && <PromocaoCard key={`promo-${l.id}`} l={l} reload={load} />}
         </Card>
       )}
       {tab === "regras" && regras && (

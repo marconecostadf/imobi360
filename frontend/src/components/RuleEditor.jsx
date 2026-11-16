@@ -78,7 +78,7 @@ export default function RuleEditor({ regras, onChange }) {
   const set = (k, v) => onChange({ ...regras, [k]: v });
   return (
     <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
-      {Object.entries(regras).filter(([k]) => !["cri_operacoes", "regras_versao"].includes(k)).map(([k, v]) => {
+      {Object.entries(regras).filter(([k]) => !["cri_operacoes", "regras_versao", "promocao", "desconto_max_corretor"].includes(k)).map(([k, v]) => {
         const label = LABELS[k] || k;
         let input;
         if (k === "anual_base") input = (

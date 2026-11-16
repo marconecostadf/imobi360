@@ -89,7 +89,9 @@ async def _montar(body: PropostaIn, user, reenvio=False):
     regras = (orc or {}).get("regras") or l["regras"]
     res = calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, regras, {**params, "cliente_nascimento": cli.get("data_nascimento")})
     erros += res["erros"]
-    if res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE") and not (orc and orc["status"] == "valido"):
+    if res.get("desconto_bloqueado") and user["role"] not in ("ADMIN", "GERENTE"):
+        erros.append(f"Você extrapolou o limite de desconto. O máximo permitido neste loteamento é {res['desconto_max_txt']}. Reduza o desconto para continuar.")
+    elif res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE") and not (orc and orc["status"] == "valido"):
         erros.append("Desconto acima do limite do corretor: salve um orçamento e aguarde a aprovação do gerente.")
     faltantes = []
     for k in l["regras"].get("campos_proposta") or CAMPOS_PADRAO.get(l["motor"], ["nome", "doc_numero"]):

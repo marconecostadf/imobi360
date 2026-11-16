@@ -410,3 +410,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Causa: no Novo Orçamento, escolher o empreendimento chamava irAoEspelho (redireciona ao espelho) e o campo de valor ficava bloqueado até haver empreendimento na tela (disabled={!lid}); existe no código atual (web e app).
 - Correção: seletor de modo "Por lote (espelho)" / "Por valor informado (sem lote)"; no modo valor o empreendimento fica na tela, valor com máscara R$, lote bloqueado, troca de empreendimento reinicia campos; rótulo "POR VALOR INFORMADO – sem lote". Campanha/desconto de tabela vigente agora entra no modo valor (backend não força mais aplicar_desconto_tabela=False); botão continua desligando.
 - Conferido: Unique 199.990 PF 24×1.299+156×1.824,41; Botânico 149.963,48 8% 228×852,56 (desligado 1.112,12); Vale 294.370,89 240×1.898,07.
+
+## 2026-11-16 — Desconto promocional temporário (cadastro do loteamento)
+- PUT /api/loteamentos/{lid}/promocao (ADMIN/GERENTE): regras.promocao {ativa,nome,tipo valor|pct,valor,inicio,fim} + regras.desconto_max_corretor {tipo,valor}. Card na aba Dados (web + mobile).
+- calc._aplicar_promocao: vigente só entre início e fim; substitui a campanha da tabela; entra sozinha (por lote e por valor), botão desliga; não soma com o desconto do corretor (vale o maior, com alerta).
+- Máximo do corretor cadastrado: BLOQUEIA (sem aprovação) com "Você extrapolou o limite de desconto. O máximo permitido neste loteamento é X" em /calc, orçamento e proposta; ADMIN/GERENTE sem limite. Sem máximo cadastrado = regra antiga de aprovação.
+- tests/manual/promo_test.py 12/12.

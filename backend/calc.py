@@ -853,7 +853,8 @@ def _descontos_tabela(motor, lot, regras, hoje):
         if pc:
             d = r2(base * pc / 100)
             base = r2(base - d)
-            out.append({"rotulo": f"Desconto {nome} {pc:g}%".replace(".", ",") + f" – {brl(d)}", "valor": d})
+            rot = f"Desconto {regras.get('desconto_campanha_nome') or nome}" if k == "desconto_campanha_pct" else f"Desconto {nome}"
+            out.append({"rotulo": f"{rot} {pc:g}%".replace(".", ",") + f" – {brl(d)}", "valor": d})
     return out
 
 
@@ -905,14 +906,49 @@ def _parcelas_edit(res, parte, ps, rotulo):
 SEM_DESC_TABELA = {"desconto_campanha_valor": 0, "desconto_prevenda_pct": 0, "desconto_campanha_pct": 0}
 
 
+def promocao_vigente(regras, hoje):
+    pr = regras.get("promocao") or {}
+    ini, fim = parse_date(pr.get("inicio")), parse_date(pr.get("fim"))
+    if not pr.get("ativa") or not float(pr.get("valor") or 0) or not ini or not fim or not (ini <= hoje <= fim):
+        return None
+    return pr
+
+
+def _aplicar_promocao(motor, lot, regras, p, hoje, aplicar, avisos):
+    """Promoção do cadastro do loteamento: substitui a campanha da tabela; não soma com o desconto do corretor (vale o maior)."""
+    pr = promocao_vigente(regras, hoje)
+    if not pr:
+        return lot, regras, p
+    base = float(lot.get("valor_final") or lot.get("valor_tabela") or 0)
+    val = float(pr["valor"])
+    d_promo = r2(base * val / 100) if pr["tipo"] == "pct" else val
+    nome = pr.get("nome") or "promocional"
+    dneg = desconto_negociado(p, base)
+    if aplicar and dneg > 0:
+        if dneg > d_promo:
+            avisos.append(f"Desconto do corretor ({brl(dneg)}) maior que a promoção {nome} ({brl(d_promo)}): vale só o maior — promoção não aplicada.")
+            return lot, {**regras, **SEM_DESC_TABELA, "_promo_rotulo": None}, p
+        avisos.append(f"Promoção {nome} ({brl(d_promo)}) maior que o desconto do corretor ({brl(dneg)}): vale só o maior — desconto do corretor não aplicado.")
+        p = {**p, "desconto_valor": 0}
+    camp = {"desconto_campanha_nome": nome, "desconto_campanha_validade": pr["fim"], "desconto_campanha_valor": 0, "desconto_prevenda_pct": 0, "desconto_campanha_pct": 0}
+    camp["desconto_campanha_pct" if pr["tipo"] == "pct" else "desconto_campanha_valor"] = val
+    regras = {**regras, **camp}
+    if motor not in ("botanico", "reserva_vale", "padrao") and aplicar:
+        vt = lot.get("valor_tabela") or lot.get("valor_final")
+        lot = {**lot, "valor_tabela": vt, "valor_final": r2(float(lot.get("valor_final") or vt) - d_promo), "desconto_tabela": r2(float(lot.get("desconto_tabela") or 0) + d_promo)}
+    return lot, regras, p
+
+
 def calcular(motor, lot, regras, p):
     fn = ENGINES.get(motor)
     if not fn:
         return _result(erros=["Regras de cálculo deste loteamento ainda não foram configuradas."])
     p = p or {}
     hoje = parse_date(p.get("data_base")) or date.today()
-    descs = _descontos_tabela(motor, lot, regras, hoje)
     aplicar = p.get("aplicar_desconto_tabela") not in (False, "false", 0, "0")
+    avisos_promo = []
+    lot, regras, p = _aplicar_promocao(motor, lot, regras, p, hoje, aplicar, avisos_promo)
+    descs = _descontos_tabela(motor, lot, regras, hoje)
     lot0, regras0 = lot, regras
     if descs and not aplicar:
         lot = {**lot, "desconto_tabela": 0, **({"valor_final": lot["valor_tabela"]} if lot.get("desconto_tabela") and lot.get("valor_tabela") else {})}
@@ -927,6 +963,15 @@ def calcular(motor, lot, regras, p):
     res["entrada_pct_tabela"] = _entrada_pct_tabela(motor, lot, regras, res)
     _sem_taxa(res)
     res["composicoes"] = {pl["id"]: composicao(res, regras, pl["id"], lot.get("_loteadora")) for pl in res["planos"]}
+    mx = regras.get("desconto_max_corretor") or {}
+    res["alertas"] = avisos_promo + res["alertas"]
+    if float(mx.get("valor") or 0):
+        # máximo cadastrado no loteamento: BLOQUEIA (sem aprovação) para quem não é gerente/administrador
+        lim_v = float(mx["valor"])
+        acima = float(res.get("desconto_negociado") or 0) > lim_v + 0.005 if mx.get("tipo") == "valor" else res.get("desconto_negociado_pct", 0) > lim_v + 1e-9
+        res["desconto_acima_limite"] = res["desconto_bloqueado"] = bool(acima)
+        res["desconto_max_txt"] = brl(lim_v) if mx.get("tipo") == "valor" else pct(lim_v)
+        return res
     lim = float(regras.get("limite_desconto_corretor_pct", 0) or 0)
     res["desconto_acima_limite"] = bool(res.get("desconto_negociado_pct", 0) > lim + 1e-9)
     if res["desconto_acima_limite"]:

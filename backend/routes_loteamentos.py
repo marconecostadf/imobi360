@@ -479,6 +479,42 @@ async def descartar(tid: str, user=Depends(require("tabelas.gerenciar"))):
     return {"ok": True}
 
 
+class PromocaoIn(BaseModel):
+    ativa: bool = False
+    nome: str = ""
+    tipo: str = "valor"
+    valor: float = 0
+    inicio: str = ""
+    fim: str = ""
+    max_tipo: str = "pct"
+    max_valor: float = 0
+
+
+@router.put("/loteamentos/{lid}/promocao")
+async def salvar_promocao(lid: str, body: PromocaoIn, user=Depends(get_current_user)):
+    """Desconto promocional temporário + desconto máximo do corretor (ADMINISTRADOR e GERENTE)."""
+    if user["role"] not in ("ADMIN", "GERENTE"):
+        raise HTTPException(403, "Somente ADMINISTRADOR e GERENTE alteram a promoção")
+    if body.tipo not in ("valor", "pct") or body.max_tipo not in ("valor", "pct"):
+        raise HTTPException(400, "Tipo inválido")
+    if body.ativa:
+        if body.valor <= 0 or (body.tipo == "pct" and body.valor >= 100):
+            raise HTTPException(400, "Informe o desconto promocional (R$ ou % entre 0 e 100)")
+        if not body.inicio or not body.fim or body.fim < body.inicio:
+            raise HTTPException(400, "Informe a data de início e a data de fim da promoção (fim depois do início)")
+    if body.max_valor < 0 or (body.max_tipo == "pct" and body.max_valor >= 100):
+        raise HTTPException(400, "Desconto máximo do corretor inválido")
+    l = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "id": 1})
+    if not l:
+        raise HTTPException(404, "Loteamento não encontrado")
+    promo = {k: getattr(body, k) for k in ("ativa", "nome", "tipo", "valor", "inicio", "fim")} | {"por": user["name"], "em": iso()}
+    mx = {"tipo": body.max_tipo, "valor": body.max_valor}
+    await db.loteamentos.update_one({"id": lid}, {"$set": {"regras.promocao": promo, "regras.desconto_max_corretor": mx,
+                                                           **({"regras.limite_desconto_corretor_pct": body.max_valor} if body.max_tipo == "pct" else {})}})
+    await audit(user, "loteamento.promocao", "loteamento", lid, {"promocao": promo, "desconto_max_corretor": mx})
+    return {"promocao": promo, "desconto_max_corretor": mx}
+
+
 class CampanhaIn(BaseModel):
     nome: str = ""
     valor: float = 0

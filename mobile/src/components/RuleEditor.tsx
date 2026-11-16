@@ -94,7 +94,7 @@ export function RuleEditor({ regras, onChange, edit }: { regras: any; onChange: 
   const set = (k: string, v: any) => onChange({ ...regras, [k]: v });
   return (
     <View style={{ gap: 12 }}>
-      {Object.entries(regras).filter(([k]) => !["cri_operacoes", "regras_versao"].includes(k)).map(([k, v]: any) => {
+      {Object.entries(regras).filter(([k]) => !["cri_operacoes", "regras_versao", "promocao", "desconto_max_corretor"].includes(k)).map(([k, v]: any) => {
         const label = LABELS[k] || k;
         if (k === "anual_base") return edit ? <Select key={k} label={label} value={v} onChange={(x) => set(k, x)} allowEmpty={false} options={BASES} testID="rule-anual_base" />
           : <Input key={k} label={label} editable={false} value={BASES.find((o) => o.value === v)?.label || v} testID="rule-anual_base" />;

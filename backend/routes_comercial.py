@@ -48,10 +48,16 @@ async def _lot_and_rules(lid, lote_id, valor=None):
     return l, lot
 
 
+def bloquear_desconto(res, user):
+    if res.get("desconto_bloqueado") and user["role"] not in ("ADMIN", "GERENTE"):
+        res["erros"].append(f"Você extrapolou o limite de desconto. O máximo permitido neste loteamento é {res['desconto_max_txt']}. Reduza o desconto para continuar.")
+    return res
+
+
 @router.post("/calc")
 async def calc(body: CalcIn, user=Depends(require("orcamento.criar"))):
     l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id, body.valor_simulacao)
-    return sem_divisao(calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], body.params), user)
+    return sem_divisao(bloquear_desconto(calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], body.params), user), user)
 
 
 class Cenario(BaseModel):
@@ -176,7 +182,7 @@ async def _montar(body, user, lote_atual=None):
         if l["motor"] == "unique" and c.plano_id:
             params["plano_id"] = c.plano_id
         params.setdefault("cliente_nascimento", cli.get("data_nascimento"))
-        res = calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], params)
+        res = bloquear_desconto(calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], params), user)
         if res["erros"]:
             raise HTTPException(400, f"{c.nome or 'Cenário'}: " + " ".join(res["erros"]))
         pend = pend or (res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE"))

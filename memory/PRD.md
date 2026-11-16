@@ -381,3 +381,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Perms novas leads.distribuir e roleta.plantao (SDR, SUPERVISOR, GERENTE, DIRETOR, ADMIN; migradas). Botão Distribuir (roleta ou corretor direto com busca) na consulta, ficha e cadastro de lead (web + mobile). Histórico "Atribuição direta"; ordem da roleta inalterada.
 - Roleta do Plantão (backend/roleta_plantao.py): uma por empreendimento; participantes = escala publicada do dia/horário (locais do empreendimento) + ajustes do turno (retirar/incluir/voltar, com motivo); virada de turno zera ajustes e pede confirmação a SDR/gerentes (reenvio único após N min); 1 corretor só = atribuição direta; fora do plantão / sem roleta = Aguardando distribuição + aviso SDR/gerente. Corretor vê só "participando/não participando".
 - Teste: iteration_53 100%; /tmp/rp_test.py 19/19.
+
+## 2026-11-16 — Firebase google-services.json
+- mobile/google-services.json (projeto luh-imoveis, pacote com.emergent.luhimoveis.rrafk1) + app.json android.googleServicesFile. expo-notifications mantido; eas.json intocado; versão 1.0.10.

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1039674254796",
+    "project_id": "luh-imoveis",
+    "storage_bucket": "luh-imoveis.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1039674254796:android:1639ea4359bca27fcd6969",
+        "android_client_info": {
+          "package_name": "com.emergent.luhimoveis.rrafk1"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAuebZ49i0edk680wkNaZLPjAj4wqmMe_I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -2407,3 +2407,9 @@ FINALIZAÇÃO
 "a roleta so existe se tiver mais de um corretor nela, não tendo deve ser atribuiçao direta, pois a roleta não deve ser criada, sim uma roleta por empreendimento,"
 Decisões: (1) UMA Roleta do Plantão POR EMPREENDIMENTO — o lead vai para os corretores no plantão do empreendimento de interesse dele; turnos/horários variam por empreendimento. (2) A roleta só existe com MAIS DE UM corretor; com apenas um corretor no plantão daquele empreendimento, não há roleta: o lead é atribuído direto a ele.
 - Decisão do usuário: lead SEM empreendimento informado, ou cujo empreendimento não tem plantão naquele horário → fica "Aguardando distribuição" e o SDR decide (com aviso ao SDR/gerente).
+
+---
+# NOVA RODADA — Firebase google-services.json no app Android
+Arquivo enviado pelo usuário (projeto Firebase "luh-imoveis", pacote com.emergent.luhimoveis.rrafk1 — conferido):
+https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/c68e8ee94169a07d_google-services%20%282%29.json
+Pedido: colocar em /app/mobile/google-services.json e apontar "android.googleServicesFile" no app.json, para o push nativo Android funcionar no próximo build (1.0.10). Manter expo-notifications; não alterar eas.json. O service-account.json o usuário envia no formulário de build (não vai para o código).

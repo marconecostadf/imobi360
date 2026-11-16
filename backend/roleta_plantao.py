@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from core import db, iso, now, require, get_current_user, notify
+from routes_leads import require_any
 
 router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
@@ -30,11 +31,13 @@ async def turno_atual(r, t=None):
     if not pls:
         return None
     janelas = sorted({f"{p['inicio']}-{p['fim']}" for p in pls})
-    esc, vistos = [], set()
+    esc, vistos = [], {}
     for p in pls:
         if p["corretor_id"] not in vistos:
-            vistos.add(p["corretor_id"])
-            esc.append({"user_id": p["corretor_id"], "nome": p.get("corretor_nome") or "", "local": p.get("local_nome")})
+            vistos[p["corretor_id"]] = {"user_id": p["corretor_id"], "nome": p.get("corretor_nome") or "", "local": p.get("local_nome"), "presenca": None, "plantao_id": p["id"]}
+            esc.append(vistos[p["corretor_id"]])
+        if p.get("presenca") and not vistos[p["corretor_id"]]["presenca"]:
+            vistos[p["corretor_id"]]["presenca"] = p["presenca"].get("hora")
     return {"key": f"{dia}|{','.join(janelas)}", "data": dia, "inicio": min(p["inicio"] for p in pls), "fim": max(p["fim"] for p in pls), "escalados": esc}
 
 
@@ -58,8 +61,9 @@ async def sync(r):
     alvo = {}
     if t:
         for e in t["escalados"]:
-            if e["user_id"] not in tur["retirados"]:
-                alvo[e["user_id"]] = {"user_id": e["user_id"], "nome": e["nome"], "origem": "escala", "local": e.get("local")}
+            # só entra na roleta quem confirmou "Estou no plantão" (ou foi incluído pelo gerente)
+            if e["user_id"] not in tur["retirados"] and e.get("presenca"):
+                alvo[e["user_id"]] = {"user_id": e["user_id"], "nome": e["nome"], "origem": "escala", "local": e.get("local"), "presenca": e["presenca"]}
         for uid, i in tur["incluidos"].items():
             if uid not in tur["retirados"]:
                 alvo.setdefault(uid, {"user_id": uid, "nome": i["nome"], "origem": "manual"})
@@ -89,13 +93,15 @@ async def sync(r):
 
 async def aviso_corretor(r, uid, situacao):
     tur = r["turno"]
+    pid = next((e.get("plantao_id") for e in tur.get("escalados") or [] if e["user_id"] == uid), None)
     emp = r.get("produto_nome") or r["nome"]
     txt = {"participa": f"Seu turno de plantão em {emp} começou ({tur['inicio']}–{tur['fim']}): você ESTÁ na Roleta do Plantão.",
            "unico": f"Seu turno de plantão em {emp} começou ({tur['inicio']}–{tur['fim']}): você é o único corretor no plantão — os leads vão direto para você.",
            "fora": f"Você NÃO está na Roleta do Plantão de {emp} neste turno ({tur['inicio']}–{tur['fim']}).",
-           "incluido": f"Você foi incluído(a) na Roleta do Plantão de {emp} neste turno ({tur['inicio']}–{tur['fim']})."}[situacao]
-    tit = "Plantão: você não está na roleta" if situacao == "fora" else "Plantão começou — você está na roleta" if situacao in ("participa", "incluido") else "Plantão começou"
-    await notify("roleta.plantao_turno", tit, txt, None, extra_users=[uid], link="/", admins=False, chave=f"plantao_turno|{r['id']}|{tur['key']}|{uid}|{situacao}", critico=True)
+           "incluido": f"Você foi incluído(a) na Roleta do Plantão de {emp} neste turno ({tur['inicio']}–{tur['fim']}).",
+           "confirmar": f"Seu turno de plantão em {emp} começou ({tur['inicio']}–{tur['fim']}). Enquanto você não confirmar \"Estou no plantão\", NÃO vai receber os leads de forma automática pela Roleta do Plantão. Confirme por aqui."}[situacao]
+    tit = "Plantão começou — confirme sua presença" if situacao == "confirmar" else "Plantão: você não está na roleta" if situacao == "fora" else "Plantão começou — você está na roleta" if situacao in ("participa", "incluido") else "Plantão começou"
+    await notify("roleta.plantao_turno", tit, txt, None, extra_users=[uid], link=f"/?presenca={pid}" if situacao == "confirmar" else "/", admins=False, extra={"acao": "presenca", "plantao_id": pid} if situacao == "confirmar" and pid else None, chave=f"plantao_turno|{r['id']}|{tur['key']}|{uid}|{situacao}", critico=True)
 
 
 async def avisar_corretores(r):
@@ -104,7 +110,7 @@ async def avisar_corretores(r):
         await aviso_corretor(r, m["user_id"], "unico" if len(ms) == 1 else "participa")
     for e in (r["turno"].get("escalados") or []):
         if e["user_id"] not in {m["user_id"] for m in ms}:
-            await aviso_corretor(r, e["user_id"], "fora")
+            await aviso_corretor(r, e["user_id"], "fora" if e["user_id"] in (r["turno"].get("retirados") or {}) else "confirmar")
 
 
 async def gestores_ids():
@@ -156,8 +162,8 @@ async def lembrete_tick():
         r = await db.plantoes.update_one({"id": p["id"], "lembrete_em": {"$exists": False}}, {"$set": {"lembrete_em": iso()}})
         if not r.modified_count or p.get("ausente"):
             continue
-        await notify("roleta.plantao_lembrete", f"Plantão às {p['inicio']}", f"Lembrete: seu plantão em {p.get('local_nome') or 'plantão'} começa às {p['inicio']} (até {p['fim']}).",
-                     None, extra_users=[p["corretor_id"]], link="/escala", admins=False, chave=f"plantao_lembrete|{p['id']}", critico=True)
+        await notify("roleta.plantao_lembrete", f"Plantão às {p['inicio']}", f"Lembrete: seu plantão em {p.get('local_nome') or 'plantão'} começa às {p['inicio']} (até {p['fim']}). Ao chegar, toque em \"Estou no plantão\".",
+                     None, extra_users=[p["corretor_id"]], link=f"/?presenca={p['id']}", admins=False, chave=f"plantao_lembrete|{p['id']}", critico=True, extra={"acao": "presenca", "plantao_id": p["id"]})
 
 
 async def espera_tick():
@@ -242,7 +248,7 @@ async def painel(rid: str, user=Depends(require("roleta.plantao"))):
     ms = r["membros"]
     n = len(ms)
     ordem = [ms[(r["pos"] + i) % n] for i in range(n)] if n else []
-    parts = [{"user_id": m["user_id"], "nome": m["nome"], "origem": "Escala" if m.get("origem") == "escala" else "Incluído manualmente", "local": m.get("local"),
+    parts = [{"user_id": m["user_id"], "nome": m["nome"], "origem": f"Escala · presença {m.get('presenca') or ''}".strip() if m.get("origem") == "escala" else "Incluído manualmente", "local": m.get("local"),
               "posicao": ordem.index(m) + 1, "recebidos": rec.get(m["user_id"], 0)} for m in ms]
     nomes = {e["user_id"]: e["nome"] for e in tur.get("escalados") or []}
     modo = "vazia" if not ms else ("direta" if n == 1 else "roleta")
@@ -309,6 +315,10 @@ async def confirmar(rid: str, body: ConfirmarIn, user=Depends(require("roleta.pl
         raise HTTPException(400, "Fora do horário de plantão: não há turno para confirmar")
     ret = {e["user_id"]: _quem(user, "Não participando (confirmação)") for e in tur.get("escalados") or [] if e["user_id"] not in body.participando}
     inc = {**tur.get("incluidos", {})}
+    # gerente confirma participando quem está escalado mas não marcou presença: entra como inclusão manual
+    for e in tur.get("escalados") or []:
+        if e["user_id"] in body.participando and not e.get("presenca") and e["user_id"] not in inc:
+            inc[e["user_id"]] = {"nome": e["nome"], **_quem(user, "Confirmado pelo gerente sem presença marcada")}
     for uid in body.incluir:
         u = await _corretor(uid)
         inc[uid] = {"nome": u["name"], **_quem(user, "Incluído na confirmação")}
@@ -345,3 +355,89 @@ async def atribuir_unico(lead, r, m):
     await iniciar_timer(lead["id"])
     await notify("lead.atribuido", "Novo lead para você", f"{lead['nome']} ({lead['produto']['nome']}) — você é o único corretor no plantão.", None, extra_users=[m["user_id"]], link="/leads", admins=False)
     return m
+
+
+# ---------- Presença no plantão ("Estou no plantão") ----------
+async def _plantoes_hoje(q=None):
+    t = now().astimezone(TZ)
+    pub = [e["id"] for e in await db.escalas.find({"status": "publicada"}, {"_id": 0, "id": 1}).to_list(500)]
+    return t, await db.plantoes.find({"data": t.date().isoformat(), "escala_id": {"$in": pub}, "corretor_id": {"$nin": [None, ""]},
+                                      "status": {"$nin": ["cancelado", "cancelada", "vago"]}, **(q or {})}, {"_id": 0}).sort([("inicio", 1), ("local_nome", 1)]).to_list(500)
+
+
+def _situacao(p, hm):
+    if p.get("presenca"):
+        return "chegou"
+    if hm >= p["fim"]:
+        return "nao_marcou"
+    return "atrasado" if hm >= p["inicio"] else "aguardando"
+
+
+@router.get("/plantao/meu-hoje")
+async def meu_hoje(user=Depends(get_current_user)):
+    t, pls = await _plantoes_hoje({"corretor_id": user["id"]})
+    hm = t.strftime("%H:%M")
+    marcaveis = _marcaveis(pls, hm, await _abre(t))
+    return [{"id": p["id"], "local_nome": p.get("local_nome"), "inicio": p["inicio"], "fim": p["fim"], "presenca": p.get("presenca"), "situacao": _situacao(p, hm),
+             "pode_marcar": p["id"] in marcaveis} for p in pls if hm < p["fim"] or p.get("presenca")]
+
+
+async def _abre(t):
+    return (t + timedelta(minutes=(await alertas_cfg())["lembrete_min"])).strftime("%H:%M")
+
+
+def _marcaveis(pls, hm, abre):
+    """Pode confirmar presença: plantão em andamento agora ou o próximo de hoje, se começar dentro do tempo do lembrete."""
+    atuais = [p["id"] for p in pls if p["inicio"] <= hm < p["fim"] and not p.get("presenca")]
+    prox = next((p["id"] for p in sorted(pls, key=lambda x: x["inicio"]) if p["inicio"] > hm), None)
+    prox = prox if prox and prox not in {p["id"] for p in pls if p.get("presenca")} and next(p for p in pls if p["id"] == prox)["inicio"] <= abre else None
+    return set(atuais + ([prox] if prox else []))
+
+
+@router.post("/plantoes/{pid}/presenca")
+async def marcar_presenca(pid: str, user=Depends(get_current_user)):
+    t, pls = await _plantoes_hoje({"id": pid})
+    p = pls[0] if pls else None
+    if not p or p["corretor_id"] != user["id"]:
+        raise HTTPException(404, "Plantão de hoje não encontrado para você")
+    hm = t.strftime("%H:%M")
+    if p.get("presenca"):
+        return {"ok": True, "presenca": p["presenca"]}
+    if hm >= p["fim"]:
+        raise HTTPException(400, "Este plantão já terminou")
+    _, meus = await _plantoes_hoje({"corretor_id": user["id"]})
+    if pid not in _marcaveis(meus, hm, await _abre(t)):
+        raise HTTPException(400, "Só dá para confirmar o plantão em andamento ou o próximo, perto do horário de início")
+    pres = {"em": iso(), "hora": hm, "atraso_min": max(0, (int(hm[:2]) * 60 + int(hm[3:])) - (int(p["inicio"][:2]) * 60 + int(p["inicio"][3:])))}
+    r = await db.plantoes.update_one({"id": pid, "presenca": {"$in": [None]}}, {"$set": {"presenca": pres}})
+    if r.modified_count:
+        await _entrar_roleta(user["id"])
+        from core import manager_of
+        g = await manager_of(user["id"])
+        alvo = list({*(await gestores_ids()), *([g["id"]] if g else [])} - {user["id"]})
+        atraso = f" ({pres['atraso_min']} min após o início)" if pres["atraso_min"] else ""
+        await notify("roleta.plantao_presenca", f"{user['name']} chegou ao plantão", f"{user['name']} está no plantão em {p.get('local_nome') or 'plantão'} desde {hm}{atraso} · turno {p['inicio']}–{p['fim']}.",
+                     None, extra_users=alvo, link="/?presenca=equipe", admins=False, chave=f"presenca|{pid}")
+    return {"ok": True, "presenca": pres}
+
+
+@router.get("/plantao/presenca-hoje")
+async def presenca_hoje(user=Depends(require_any("escala.equipe", "leads.distribuir", "roleta.plantao"))):
+    t, pls = await _plantoes_hoje()
+    hm = t.strftime("%H:%M")
+    rows = [{"id": p["id"], "corretor_id": p["corretor_id"], "corretor_nome": p.get("corretor_nome"), "local_nome": p.get("local_nome"), "inicio": p["inicio"], "fim": p["fim"],
+             "presenca": p.get("presenca"), "situacao": _situacao(p, hm)} for p in pls]
+    cont = {k: sum(1 for r in rows if r["situacao"] == k) for k in ("chegou", "atrasado", "aguardando", "nao_marcou")}
+    return {"data": t.date().isoformat(), "contagem": cont, "plantoes": rows}
+
+
+async def _entrar_roleta(uid):
+    """Presença marcada: entra (no fim da fila) nas Roletas do Plantão em funcionamento e libera leads aguardando."""
+    from routes_sdr import processar_fila
+    async for r in db.roletas.find({"tipo": "plantao", "status": "ativa"}, {"_id": 0}):
+        antes = {m["user_id"] for m in r.get("membros") or []}
+        await sync(r)
+        if uid in {m["user_id"] for m in r["membros"]} and uid not in antes:
+            await db.roletas.update_one({"id": r["id"]}, {"$push": {"historico": {"data": iso(), "usuario": "Sistema", "descricao": "Corretor confirmou presença e entrou na roleta"}}})
+            await aviso_corretor(r, uid, "unico" if len(r["membros"]) == 1 else "participa")
+            await processar_fila(r["id"])

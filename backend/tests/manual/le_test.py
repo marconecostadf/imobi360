@@ -1,0 +1,45 @@
+import asyncio, sys, uuid, pymongo
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+from dotenv import dotenv_values
+sys.path.insert(0, "/app/backend")
+e = dotenv_values('/app/backend/.env'); db = pymongo.MongoClient(e['MONGO_URL'])[e['DB_NAME']]
+from roleta_plantao import lembrete_tick, espera_tick
+L = asyncio.new_event_loop()
+TZ = ZoneInfo("America/Sao_Paulo"); ag = datetime.now(TZ); hm = lambda d: (ag + timedelta(minutes=d)).strftime("%H:%M")
+ok = lambda c, m: print(("PASS " if c else "FAIL ") + m)
+base = db.users.find_one({"role": "CORRETOR", "active": True}, {"_id": 0})
+u = {**base, "id": str(uuid.uuid4()), "email": "teste.rp9@teste.local", "name": "TESTE RP 9", "teste_rp": True}; db.users.insert_one(dict(u))
+esc = {"id": str(uuid.uuid4()), "status": "publicada", "teste_rp": True}; db.escalas.insert_one(dict(esc))
+mk = lambda ini, fim: {"id": str(uuid.uuid4()), "data": ag.date().isoformat(), "local_id": "x", "local_nome": "TESTE RP LOCAL", "inicio": ini, "fim": fim, "vaga": 0, "corretor_id": u["id"], "corretor_nome": u["name"], "escala_id": esc["id"], "status": "escalado", "teste_rp": True}
+db.settings.update_one({"id": "alertas_plantao"}, {"$set": {"lembrete_min": 60, "espera_min": 15}}, upsert=True)
+p1, p2, p3 = mk(hm(20), hm(25)), mk(hm(45), hm(50)), mk(hm(-5), hm(5))
+db.plantoes.insert_many([dict(p1), dict(p2), dict(p3)])
+L.run_until_complete(lembrete_tick()); L.run_until_complete(lembrete_tick())
+ns = list(db.notifications.find({"user_id": u["id"], "event": "roleta.plantao_lembrete"}))
+ok(len(ns) == 2, f"lembrete configurável (60 min): plantões que começam em 20 e 45 min, 1 vez cada ({len(ns)})")
+db.settings.update_one({"id": "alertas_plantao"}, {"$set": {"lembrete_min": 30}})
+lid = str(uuid.uuid4())
+db.leads.insert_one({"id": lid, "nome": "TESTE RP ESPERA", "telefone": "61900000000", "produto": {"id": "x", "nome": "Vale"}, "corretor_id": None, "oferta": None, "status": "novo", "created_at": (datetime.now(ZoneInfo("UTC")) - timedelta(hours=2)).isoformat(), "historico": []})
+L.run_until_complete(espera_tick())
+ld = db.leads.find_one({"id": lid})
+ok(ld.get("aguardando_desde") and not ld.get("alarme_espera_em"), "início da espera marcado, sem alarme ainda")
+db.leads.update_one({"id": lid}, {"$set": {"aguardando_desde": (datetime.now(ZoneInfo("UTC")) - timedelta(minutes=16)).isoformat()}})
+n0 = db.notifications.count_documents({"event": "lead.espera"})
+L.run_until_complete(espera_tick()); L.run_until_complete(espera_tick())
+n1 = db.notifications.count_documents({"event": "lead.espera", "message": {"$regex": "TESTE RP ESPERA"}})
+ok(n1 >= 1 and db.leads.find_one({"id": lid}).get("alarmes_espera") == 1, f"alarme após 15 min, não repete antes do intervalo ({n1} destinatário(s))")
+db.leads.update_one({"id": lid}, {"$set": {"alarme_espera_em": (datetime.now(ZoneInfo("UTC")) - timedelta(minutes=16)).isoformat()}})
+L.run_until_complete(espera_tick())
+n2 = db.notifications.count_documents({"event": "lead.espera", "message": {"$regex": "TESTE RP ESPERA"}})
+ok(n2 == 2 * n1 and db.leads.find_one({"id": lid}).get("alarmes_espera") == 2, f"sem distribuir: volta a alertar a cada intervalo ({n2})")
+db.settings.update_one({"id": "alertas_plantao"}, {"$set": {"espera_min": 30}}, upsert=True)
+db.leads.update_one({"id": lid}, {"$set": {"alarme_espera_em": (datetime.now(ZoneInfo("UTC")) - timedelta(minutes=20)).isoformat()}})
+L.run_until_complete(espera_tick())
+ok(db.leads.find_one({"id": lid}).get("alarmes_espera") == 2, "intervalo configurável (30 min): não alerta aos 20 min")
+db.settings.delete_one({"id": "alertas_plantao"})
+db.leads.update_one({"id": lid}, {"$set": {"corretor_id": u["id"]}})
+L.run_until_complete(espera_tick())
+ok("aguardando_desde" not in db.leads.find_one({"id": lid}), "espera zerada quando o lead é distribuído")
+print("cleanup", db.notifications.delete_many({"$or": [{"user_id": u["id"]}, {"message": {"$regex": "TESTE RP"}}, {"title": {"$regex": "TESTE RP"}}]}).deleted_count,
+      db.leads.delete_one({"id": lid}).deleted_count, db.plantoes.delete_many({"teste_rp": True}).deleted_count, db.escalas.delete_many({"teste_rp": True}).deleted_count, db.users.delete_many({"teste_rp": True}).deleted_count)

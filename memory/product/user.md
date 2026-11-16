@@ -29,3 +29,4 @@
 - Base "Encerrados – pode contatar": cuidada por um SDR dedicado (resposta do usuário). Hoje não há usuário SDR real cadastrado (só admin, 11 corretores, Luciana).
 - Turnos do plantão variam por empreendimento (resposta "d").
 - SDR: ainda será contratado. Até lá, leads "Aguardando distribuição" e confirmações da Roleta do Plantão ficam com gerente/administrador.
+- Presença no plantão: só recebe leads da Roleta do Plantão o corretor que confirmar "estou no plantão".

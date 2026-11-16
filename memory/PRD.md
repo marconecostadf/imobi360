@@ -395,3 +395,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - lembrete_tick: push ao corretor 30 min antes de cada plantão publicado (1 vez, plantoes.lembrete_em).
 - espera_tick: lead aguardando distribuição >15 min → push a gerente/ADM/SDR (1 vez por espera; leads.aguardando_desde/alarme_espera_em, zerados ao distribuir). Lista "Aguardando" mostra "esperando há X min · gerente avisado" (web + mobile).
 - Ajuste: tempos parametrizáveis em Configurações › Leads e timer (GET/PUT /api/config/alertas-plantao, settings alertas_plantao; padrão 30/15, 5–240 min); alarme de espera repete a cada intervalo enquanto o lead não for distribuído (leads.alarmes_espera).
+
+## 2026-11-16 — Presença no plantão
+- POST /api/plantoes/{pid}/presenca ("Estou no plantão": plantão em andamento ou o próximo dentro do tempo do lembrete), GET /api/plantao/meu-hoje, GET /api/plantao/presenca-hoje (gestores). Gerente/ADM avisados ao confirmar.
+- Só entra na Roleta do Plantão quem confirmou presença (ou incluído pelo gerente; confirmar participando sem presença = inclusão manual). Ao confirmar, entra no fim da fila e recebe leads em espera.
+- Aviso ao escalado sem presença no início do turno ("NÃO vai receber os leads de forma automática") e lembrete com botão "Estou no plantão" no próprio aviso (web NotifItem / mobile NotifBell; presenca_ok esconde o botão). Card no painel do corretor; painel "Presença no plantão hoje" para gestores.
+- Testes manuais em /app/backend/tests/manual (pr_test 11/11, rp_test 29/29); iteration_54 corrigido.

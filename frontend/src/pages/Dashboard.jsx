@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { AgendaHoje } from "@/pages/Agenda";
 import { MinhaRoletaPlantao } from "@/components/RoletaPlantao";
 import { AvisoAguardando } from "@/components/LeadsAguardando";
+import { MeuPlantaoHoje, PresencaHoje } from "@/components/PresencaPlantao";
 
 const ResRow = ({ r }) => {
   return (
@@ -45,7 +46,9 @@ export default function Dashboard() {
         {can("espelho.ver") && <Button asChild variant="outline" className="rounded-full"><Link to="/espelho">Abrir espelho</Link></Button>}
       </PageHead>
       {can("leads.ver") && !can("leads.distribuir") && <MinhaRoletaPlantao />}
+      {can("escala.ver") && <MeuPlantaoHoje />}
       {can("leads.distribuir") && <AvisoAguardando />}
+      {(can("escala.equipe") || can("leads.distribuir")) && <PresencaHoje />}
       {can("agenda.ver") && <div className="mb-6"><AgendaHoje /></div>}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="Disponíveis" value={tot.disp} tone="st-disponivel" testid="stat-disponiveis" />

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { DeviceEventEmitter, StyleSheet, Text, View } from "react-native";
 import { CalendarClock, CheckCircle2, Undo2, UserMinus, UserPlus } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { fmtDateTime } from "@/src/format";
@@ -67,6 +67,12 @@ export function PainelPlantao({ id }: { id: string }) {
         </View>
       ))}
       {!!p.turno && !p.participantes.length && <P muted>Ninguém participando agora.</P>}
+      {!!p.turno && p.escalados.filter((e: any) => !e.presenca && !naRoleta.includes(e.user_id)).length > 0 && <View testID="plantao-sem-presenca"><Text style={st.sub}>ESCALADOS SEM PRESENÇA CONFIRMADA (FORA DA ROLETA)</Text>
+        {p.escalados.filter((e: any) => !e.presenca && !naRoleta.includes(e.user_id)).map((e: any) => (
+          <View key={e.user_id} style={st.lin} testID={`plantao-sem-presenca-${e.user_id}`}>
+            <Text style={st.t}>{e.nome} <Text style={st.sub}>{e.local}</Text></Text>
+            <Btn small variant="ghost" label="Incluir mesmo assim" icon={<UserPlus size={14} color={C.onSurface} />} onPress={() => ajuste(e.user_id, "incluir")} testID={`plantao-incluir-sem-presenca-${e.user_id}`} />
+          </View>))}</View>}
       {p.retirados.length > 0 && <View testID="plantao-retirados"><Text style={st.sub}>RETIRADOS NO TURNO</Text>
         {p.retirados.map((x: any) => (
           <View key={x.user_id} style={st.lin} testID={`plantao-retirado-${x.user_id}`}>
@@ -81,7 +87,7 @@ export function PainelPlantao({ id }: { id: string }) {
       </>}
       {conf && !!p.turno && <Confirmacao p={p} cors={cors} onDone={() => { setConf(false); load(); }} />}
       {p.ajustes.length > 0 && <View testID="plantao-ajustes">{[...p.ajustes].reverse().slice(0, 20).map((a: any, i: number) => <Text key={i} style={st.sub}>{fmtDateTime(a.em)} · {a.por}: {a.descricao}</Text>)}</View>}
-      <P muted>Os participantes vêm da escala de plantão publicada. Ajustes valem só para este turno. Sem confirmação, o pedido é reenviado uma vez após {p.reenvio_min} min.</P>
+      <P muted>Só entra na roleta quem está na escala publicada e tocou em "Estou no plantão" (ou foi incluído aqui). Ajustes valem só para este turno. Sem confirmação, o pedido é reenviado uma vez após {p.reenvio_min} min.</P>
     </Card>
   );
 }
@@ -89,7 +95,7 @@ export function PainelPlantao({ id }: { id: string }) {
 /** Corretor: só vê se está participando da Roleta do Plantão no turno atual. */
 export function MinhaRoletaPlantao() {
   const [d, setD] = useState<any>(null);
-  useEffect(() => { api.get("/roleta-plantao/minha").then(setD).catch(() => {}); }, []);
+  useEffect(() => { const l = () => api.get("/roleta-plantao/minha").then(setD).catch(() => {}); l(); const sub = DeviceEventEmitter.addListener("presenca-changed", l); return () => sub.remove(); }, []);
   if (!d?.roletas?.length) return null;
   const t = d.roletas.find((x: any) => x.turno)?.turno;
   return (

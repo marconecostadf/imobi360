@@ -36,6 +36,12 @@ async def listar(tipo: str = "", de: str = "", ate: str = "", q: str = "", lidas
         f["read"] = lidas == "sim"
     limit = max(1, min(limit, 100))
     items = await db.notifications.find(f, {"_id": 0, "chave": 0}).sort("created_at", -1).skip((max(page, 1) - 1) * limit).to_list(limit)
+    pids = [n["plantao_id"] for n in items if n.get("acao") == "presenca" and n.get("plantao_id")]
+    if pids:
+        feitos = {p["id"] async for p in db.plantoes.find({"id": {"$in": pids}, "presenca": {"$nin": [None]}}, {"_id": 0, "id": 1})}
+        for n in items:
+            if n.get("plantao_id") in feitos:
+                n["presenca_ok"] = True
     return {"items": items, "total": await db.notifications.count_documents(f), "unread": await db.notifications.count_documents({"user_id": user["id"], "read": False}),
             "tipos": NOTIF_TIPOS}
 

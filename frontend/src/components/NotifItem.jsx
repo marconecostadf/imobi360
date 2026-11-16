@@ -1,6 +1,19 @@
 import { useNavigate } from "react-router-dom";
 import { Bell, Users, CalendarClock, CalendarDays, FileSignature, Wallet, UserCog, MessageSquare, Info } from "lucide-react";
-import { api, fmtDateTime } from "@/lib/api";
+import { useState } from "react";
+import { toast } from "sonner";
+import { api, errMsg, fmtDateTime } from "@/lib/api";
+
+/** Botão "Estou no plantão" direto no aviso/lembrete do plantão. */
+function PresencaBtn({ n }) {
+  const [ok, setOk] = useState(false);
+  const marcar = async (e) => {
+    e.stopPropagation();
+    try { const { data } = await api.post(`/plantoes/${n.plantao_id}/presenca`); setOk(true); toast.success(`Presença registrada às ${data.presenca.hora} — o gerente foi avisado`); window.dispatchEvent(new Event("notif-changed")); window.dispatchEvent(new Event("presenca-changed")); } catch (er) { toast.error(errMsg(er)); }
+  };
+  return ok || n.presenca_ok ? <span className="mt-1.5 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Presença marcada</span>
+    : <button onClick={marcar} className="mt-1.5 rounded-full bg-primary px-3 py-1 text-[11px] font-semibold text-white" data-testid={`notif-presenca-${n.id}`}>Estou no plantão</button>;
+}
 
 export const TIPO_ICONE = { leads: Users, agenda: CalendarClock, plantoes: CalendarDays, propostas: FileSignature, financeiro: Wallet, equipe: UserCog, mensagens: MessageSquare, sistema: Info };
 
@@ -22,6 +35,7 @@ export function NotifItem({ n, onOpen, testid }) {
       <div className="min-w-0 flex-1">
         <p className={`text-sm ${n.read ? "" : "font-semibold"}`}>{n.title}</p>
         <p className="text-xs text-muted-foreground">{n.message}</p>
+        {n.acao === "presenca" && n.plantao_id && <PresencaBtn n={n} />}
         {n.telefone && <div className="mt-1.5 flex gap-2" onClick={(e) => e.stopPropagation()}>
           <a href={`tel:+${n.telefone}`} className="rounded-full border px-2 py-0.5 text-[11px] font-semibold" data-testid={`notif-ligar-${n.id}`}>Ligar</a>
           <a href={`https://wa.me/${n.telefone}`} target="_blank" rel="noreferrer" className="rounded-full bg-[#1fa855] px-2 py-0.5 text-[11px] font-semibold text-white" data-testid={`notif-whats-${n.id}`}>WhatsApp</a>

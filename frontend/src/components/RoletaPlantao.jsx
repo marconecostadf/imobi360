@@ -78,6 +78,9 @@ export function PainelPlantao({ id }) {
         ))}
         {!p.participantes.length && <tr><td colSpan={6} className="p-4 text-center text-muted-foreground">Ninguém participando agora.</td></tr>}</tbody>
       </table></div>}
+      {p.turno && p.escalados.filter((e) => !e.presenca && !naRoleta.includes(e.user_id)).length > 0 && <div data-testid="plantao-sem-presenca"><p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Escalados que ainda não confirmaram presença (fora da roleta)</p>
+        {p.escalados.filter((e) => !e.presenca && !naRoleta.includes(e.user_id)).map((e) => <div key={e.user_id} className="flex items-center gap-2 text-sm" data-testid={`plantao-sem-presenca-${e.user_id}`}>{e.nome} <span className="text-xs text-muted-foreground">{e.local}</span>
+          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => ajuste(e.user_id, "incluir")} data-testid={`plantao-incluir-sem-presenca-${e.user_id}`}><UserPlus className="mr-1 h-3 w-3" />Incluir mesmo assim</Button></div>)}</div>}
       {p.retirados.length > 0 && <div data-testid="plantao-retirados"><p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Retirados no turno</p>
         {p.retirados.map((x) => <div key={x.user_id} className="flex items-center gap-2 text-sm" data-testid={`plantao-retirado-${x.user_id}`}>{x.nome} <span className="text-xs text-muted-foreground">por {x.por} às {hora(x.em)}{x.motivo ? ` · ${x.motivo}` : ""}</span>
           <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => ajuste(x.user_id, "restaurar")} data-testid={`plantao-restaurar-${x.user_id}`}><Undo2 className="mr-1 h-3 w-3" />Voltar</Button></div>)}</div>}
@@ -89,7 +92,7 @@ export function PainelPlantao({ id }) {
       {conf && p.turno && <Confirmacao p={p} onDone={() => { setConf(false); load(); }} />}
       {p.ajustes.length > 0 && <details><summary className="cursor-pointer text-sm font-semibold">Ajustes do turno</summary>
         <ol className="mt-2 space-y-1 border-l pl-4 text-xs" data-testid="plantao-ajustes">{[...p.ajustes].reverse().map((a, i) => <li key={i}><span className="text-muted-foreground">{fmtDateTime(a.em)} · {a.por}:</span> {a.descricao}</li>)}</ol></details>}
-      <p className="text-xs text-muted-foreground">Os participantes vêm da escala de plantão publicada. Ajustes valem só para este turno; no próximo a roleta volta a seguir a escala. Sem confirmação, o pedido é reenviado uma vez após {p.reenvio_min} min.</p>
+      <p className="text-xs text-muted-foreground">Só entra na roleta quem está na escala publicada E tocou em "Estou no plantão" (ou foi incluído aqui). Ajustes valem só para este turno; no próximo a roleta volta a seguir a escala. Sem confirmação, o pedido é reenviado uma vez após {p.reenvio_min} min.</p>
     </Card>
   );
 }
@@ -97,7 +100,7 @@ export function PainelPlantao({ id }) {
 /** Corretor: só vê se está participando da Roleta do Plantão no turno atual. */
 export function MinhaRoletaPlantao() {
   const [d, setD] = useState(null);
-  useEffect(() => { api.get("/roleta-plantao/minha").then((r) => setD(r.data)).catch(() => {}); }, []);
+  useEffect(() => { const l = () => api.get("/roleta-plantao/minha").then((r) => setD(r.data)).catch(() => {}); l(); window.addEventListener("presenca-changed", l); return () => window.removeEventListener("presenca-changed", l); }, []);
   if (!d?.roletas?.length) return null;
   const t = d.roletas.find((x) => x.turno)?.turno;
   return (

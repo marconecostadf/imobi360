@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { DeviceEventEmitter, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AlertTriangle, Bell, X } from "lucide-react-native";
-import { api } from "@/src/api";
+import { api, errMsg } from "@/src/api";
+import { toast } from "@/src/toast";
 import { useAuth } from "@/src/auth";
 import { fmtDateTime, mapLink } from "@/src/format";
 import { C, F } from "@/src/theme";
@@ -19,13 +20,23 @@ export function useAbrirNotif() {
   };
 }
 
+function PresencaBtn({ n }: { n: any }) {
+  const [ok, setOk] = useState(false);
+  const marcar = async () => {
+    try { const d = await api.post(`/plantoes/${n.plantao_id}/presenca`); setOk(true); toast.success(`Presença registrada às ${d.presenca.hora} — o gerente foi avisado`); DeviceEventEmitter.emit("presenca-changed"); } catch (e) { toast.error(errMsg(e)); }
+  };
+  return ok || n.presenca_ok ? <Text style={st.ok}>Presença marcada</Text>
+    : <Pressable onPress={marcar} style={st.pres} testID={`notif-presenca-${n.id}`}><Text style={st.presTxt}>Estou no plantão</Text></Pressable>;
+}
+
 export function NotifItem({ n, onPress, testID }: { n: any; onPress: () => void; testID: string }) {
   return (
     <Pressable onPress={onPress} testID={testID} style={({ pressed }) => [st.item, !n.read && st.unread, pressed && { opacity: 0.8 }]}>
       <View style={st.ic}>{n.critico ? <AlertTriangle size={16} color={C.accentDeep} /> : <Bell size={16} color={C.brandPrimary} />}</View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={st.t} numberOfLines={2}>{n.title}</Text>
-        {!!n.message && <Text style={st.m} numberOfLines={3}>{n.message}</Text>}
+        {!!n.message && <Text style={st.m} numberOfLines={4}>{n.message}</Text>}
+        {n.acao === "presenca" && !!n.plantao_id && <PresencaBtn n={n} />}
         <Text style={st.d}>{fmtDateTime(n.created_at)}{n.read ? " · lida" : " · não lida"}</Text>
       </View>
     </Pressable>
@@ -80,5 +91,8 @@ const st = StyleSheet.create({
   d: { fontFamily: F.body, fontSize: 11, color: C.muted },
   foot: { flexDirection: "row", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 4 },
   lnk: { minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },
+  pres: { alignSelf: "flex-start", marginTop: 6, backgroundColor: C.brandPrimary, borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: "center" },
+  presTxt: { fontFamily: F.bodyBold, fontSize: 13, color: C.onBrandPrimary },
+  ok: { marginTop: 6, fontFamily: F.bodyBold, fontSize: 12, color: "#065F46" },
   lnkTxt: { fontFamily: F.bodyBold, fontSize: 13, color: C.brandPrimary },
 });

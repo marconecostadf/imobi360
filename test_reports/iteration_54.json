@@ -1,0 +1,41 @@
+{
+  "summary": "Tested 'NOVA RODADA — Presença no plantão' on backend and web. Backend: pr_test.py 9/9 PASS and rp_test.py 30/30 PASS (rp_clean run before and after). Web UI: I seeded TESTE RP 8 (teste.rp8@teste.local) with 3 plantões today (21:08–21:58 running now, 22:08–22:38, 22:48–23:08, America/Sao_Paulo), a TESTE RP Roleta do Plantão for Vale do Sol via plantao_locais.empreendimento_id, and a lembrete notification with acao=presenca for the 2nd plantão. Later I added TESTE RP 9 (no presence) to test 'Incluir mesmo assim'. Everything requested works end to end. Corretor dashboard: the meu-plantao-hoje card shows a button for the current and next plantão only. Clicking one shows the toast 'Presença registrada — o gerente foi avisado' and its row disappears. Notification button notif-presenca-{nid} works in the bell and on /notificacoes; it shows a toast and changes to 'Presença marcada'. Admin dashboard: the presenca-hoje card shows correct statuses: 'Ainda não marcou (turno começou)', 'Turno ainda não começou', and 'Chegou às 21:20 (12 min de atraso)'. Roleta painel: plantao-sem-presenca lists unconfirmed escalados; 'Incluir mesmo assim' (with prompt) moves the corretor into participants as 'Incluído manualmente'. Configurações › alertas: 3 and 300 are rejected with 'Os tempos devem ficar entre 5 e 240 minutos'; 45/20 is saved and survives a reload. The settings doc did not exist before, so I deleted it at the end. Regression: Leads › Aguardando distribuição tab, the Distribuir button (MARCONE COSTA, untouched) and /celulares all render. Two problems found: a business-logic gap (presence can be confirmed in advance for every plantão of the day) and a stale corretor status card. Mobile was not tested.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/plantoes/{pid}/presenca (_marcaveis)", "issue": "The 'next' plantão can be confirmed at any time before it starts, with no time window. Once it is confirmed, the following plantão becomes 'next' and can be confirmed too. Reproduced: at 21:20 the corretor confirmed the 22:08 plantão (stored as 'chegou' with atraso 0), and the dashboard then offered a button for the 22:48 plantão. A corretor can therefore mark presence for all of today's plantões from home, and the gerente panel shows 'Chegou às 21:20' for a turno starting 22:08. This defeats the purpose of 'Estou no plantão'. Suggested fix: allow the next plantão only within lembrete_min (or about 30 min) of its start, and/or allow only one plantão that has not started yet.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/plantoes/{pid}/presenca", "issue": "When the presence is for a plantão that has not started yet, the notif toast still says 'você entra na Roleta do Plantão'. In reality the corretor enters only when that turno starts."},
+      {"endpoint": "tests/manual/rp_clean.py", "issue": "The cleanup deletes ALL notifications with event 'roleta.plantao_confirmar', not only the test ones. Real confirmation requests sent to SDR/GERENTE/ADMIN for real roletas would be wiped too. It should filter by the test roleta ids (link contains the rid) or by the TESTE RP name in the message."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Dashboard MinhaRoletaPlantao", "issue": "After clicking 'Estou no plantão' on the dashboard, the card still says 'você não está participando' until the page is reloaded (the backend /roleta-plantao/minha already returns participando:true). MeuPlantaoHoje.marcar should also refresh MinhaRoletaPlantao, e.g. through a shared event such as 'presenca-changed'.", "selector": "[data-testid='minha-roleta-plantao-status']", "priority": "MEDIUM"},
+      {"component": "NotifItem PresencaBtn", "issue": "Older notifications for a plantão that is already confirmed (e.g. 'Plantão começou — confirme sua presença' after confirming on the dashboard) still show the 'Estou no plantão' button. Clicking it is idempotent, but it is confusing. Either hide it when the plantão already has presença, or send the presença state with the notification.", "selector": "[data-testid^='notif-presenca-']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Header date vs Roleta painel", "issues": ["The header date ('segunda-feira, 16 de novembro') and the notification timestamps use the browser timezone, while the turno uses America/Sao_Paulo ('Hoje 15/11/2026'). This only shows up in a non-BR browser timezone, so it is a low-impact observation."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/manual/pr_test.py", "/app/backend/tests/manual/rp_test.py", "/app/backend/tests/manual/rp_ui_seed.py", "/app/backend/tests/manual/rp_clean.py"],
+  "action_items": [
+    "Restrict confirming the 'next' plantão to a window before its start (e.g. lembrete_min) so a corretor cannot pre-confirm every plantão of the day",
+    "Refresh MinhaRoletaPlantao after a presence is marked from the dashboard or a notification",
+    "Hide or disable the notification 'Estou no plantão' button when that plantão already has presença",
+    "Narrow rp_clean.py so it does not delete real 'roleta.plantao_confirmar' notifications"
+  ],
+  "critical_code_review_comments": [
+    "roleta_plantao._marcaveis: the 'prox' plantão has no time limit, so presence can be chained across all of today's plantões",
+    "The string compare of HH:MM in turno_atual, _situacao and lembrete_tick breaks for plantões that cross midnight (already a known limitation)",
+    "PresencaBtn toast says the corretor enters the roleta even for a future plantão"
+  ],
+  "updated_files": ["/app/backend/tests/manual/rp_ui_seed.py (new UI seed helper; cleaned up by rp_clean.py)"],
+  "success_rate": {"backend": "100% (39/39 script checks)", "frontend": "92% (all requested flows pass; 1 stale-state UI bug)"},
+  "test_credentials": "Admin admin@luhimoveis.com.br / Admin@123 (bcrypt $2b$). Test corretor teste.rp8@teste.local / Teste@1234 (deleted).",
+  "seed_data_creation": "TESTE RP 8 and TESTE RP 9 users, TESTE RP LOCAL, escala, 4 plantões, TESTE RP Roleta, and the lembrete notification. All removed with rp_clean.py; verified 0 remaining. The alertas_plantao settings doc was deleted (it did not exist before). Two audit entries for config.alertas_plantao (admin action) were kept. Real lead MARCONE COSTA was untouched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run 'python3 backend/tests/manual/rp_ui_seed.py' (writes /tmp/rp_seed.json with ids) to seed the UI scenario, then clean up with rp_clean.py. Login shows a single-session dialog: click 'Entrar aqui' with a timeout of about 6 s. Retest the next-plantão window restriction and the MinhaRoletaPlantao refresh."
+}

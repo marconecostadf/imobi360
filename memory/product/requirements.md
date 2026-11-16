@@ -2431,3 +2431,13 @@ Pedido do usuário (verbatim):
 Alarme de Espera: Avise o gerente de novo quando um lead esperar mais de 15 minutos por distribuição"
 Contexto: SDR ainda não contratado — gerente/administrador cuidam dos leads aguardando. Roleta do Plantão é por empreendimento; turnos variam por empreendimento.
 - Ajuste do usuário (verbatim): "os tempos devem ser parametrizaveis, sem responder volte a alertar" → os 30 min do lembrete e os 15 min do alarme são editáveis em Configurações; se ninguém distribuir, o alarme volta a avisar repetidamente até o lead ser distribuído.
+
+---
+# NOVA RODADA — Presença no plantão
+Regra permanente: web + app mobile. Sistema publicado; tolerar dados antigos.
+Pedido do usuário (verbatim):
+"Presença no Plantão: Deixe o corretor tocar em "estou no plantão" no lembrete para o gerente saber quem chegou"
+Contexto: o lembrete do plantão já existe (enviado X minutos antes do turno, tempo editável). Roleta do Plantão é por empreendimento; turnos variam por empreendimento. SDR ainda não contratado — gerente/administrador acompanham.
+- Decisão do usuário (resposta "b"): só entra na Roleta do Plantão quem CONFIRMAR a presença ("estou no plantão"). Quem não confirmou não recebe leads da roleta naquele turno.
+- Pedido do usuário (verbatim): "mande um aviso ao corretor que não confirmou quue enquanto ele nao confirmar na ira receber os leads de forma automática" → o corretor escalado que ainda não confirmou recebe um aviso (celular + painel) explicando que, enquanto não confirmar a presença, não vai receber leads automaticamente da roleta.
+- Decisão do usuário (resposta "a"): além do lembrete e do aviso, ter também um botão "estou no plantão" no painel do app/web do corretor, para confirmar a presença sem depender da notificação.

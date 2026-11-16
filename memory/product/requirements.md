@@ -2499,3 +2499,13 @@ Decisões:
 Vale para orçamento por lote e por valor informado; o botão "Aplicar desconto de tabela" continua existindo.
 - Decisão do usuário (resposta "a"): se o corretor tentar dar desconto ACIMA do máximo cadastrado no loteamento, o sistema BLOQUEIA e não deixa passar do limite.
 - Complemento do usuário (verbatim): "informando que extrapolou o limite de desconto" → ao bloquear, mostrar ao corretor uma mensagem clara de que o desconto extrapolou o limite permitido (indicando o máximo do loteamento).
+
+---
+# NOVA RODADA — Retirar definitivamente a mensagem "notificações na próxima versão"
+Regra permanente: web + app mobile. Sistema publicado.
+Pedido do usuário (verbatim): "retire a mensagem definitivamente sobre a notifição na proxima versão, já esta atualizada para a 1.0.10 e continua com a mensagem"
+Contexto: o celular do usuário está com o APK 1.0.10 e a janela "Quase lá" (MSG_FIREBASE em mobile/src/push.ts, PushPrompt.tsx) continua aparecendo — sinal de que o Android ainda responde "FirebaseApp is not initialized", ou seja, o APK 1.0.10 provavelmente foi gerado a partir de um código publicado ANTIGO, sem o google-services.json (a produção estava rodando publicação antiga).
+Pedido para esta rodada:
+- Retirar essa mensagem do app em definitivo (nenhuma janela/aviso dizendo que as notificações virão "na próxima versão").
+- Como a mudança é no app, subir a versão para 1.0.11 (app.json e version.js). Manter google-services.json, android.googleServicesFile e o plugin expo-notifications; não mexer em eas.json.
+- Para o administrador conseguir saber se o push do aparelho está funcionando sem essa janela, o erro de registro do aparelho deve ficar visível na tela "Celulares registrados" (web), não para o corretor.

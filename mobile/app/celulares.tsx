@@ -9,6 +9,7 @@ import { toast } from "@/src/toast";
 // Espelha frontend/src/pages/Celulares.jsx.
 const ST: Record<string, [string, string, string]> = {
   celular: ["Aceitou no celular", "#D1FAE5", "#065F46"],
+  erro_app: ["Erro no app do celular", "#FEE2E2", "#991B1B"],
   so_navegador: ["Só no navegador", "#E0F2FE", "#0C4A6E"],
   bloqueado: ["Bloqueou as notificações", "#FEE2E2", "#991B1B"],
   falta: ["Ainda falta", "#FEF3C7", "#92400E"],
@@ -34,6 +35,7 @@ export default function Celulares() {
             <Text style={st.n}>{u.nome} <Text style={st.sub}>{u.role}</Text></Text>
             <Text style={[st.pill, { backgroundColor: ST[u.status][1], color: ST[u.status][2] }]} testID={`celular-status-${u.id}`}>{ST[u.status][0]}</Text>
             <Text style={st.sub}>{u.celulares.length ? u.celulares.map((c: any) => `${c.nome}${c.em ? ` · desde ${fmtDateTime(c.em)}` : ""}`).join(" | ") : u.navegadores ? `${u.navegadores} navegador(es), nenhum celular` : "Nenhum aparelho"}{u.pedido_reenviado ? " · pedido enviado" : ""}</Text>
+            {!!u.erro && <Text style={[st.sub, { color: "#B91C1C" }]} testID={`celular-erro-${u.id}`}>{u.erro}</Text>}
             {u.status !== "celular" && <Btn small variant="outline" label="Pedir ativação" onPress={() => pedir([u.id])} testID={`celular-pedir-${u.id}`} />}
           </Card>
         ))}

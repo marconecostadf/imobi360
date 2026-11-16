@@ -416,3 +416,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - calc._aplicar_promocao: vigente só entre início e fim; substitui a campanha da tabela; entra sozinha (por lote e por valor), botão desliga; não soma com o desconto do corretor (vale o maior, com alerta).
 - Máximo do corretor cadastrado: BLOQUEIA (sem aprovação) com "Você extrapolou o limite de desconto. O máximo permitido neste loteamento é X" em /calc, orçamento e proposta; ADMIN/GERENTE sem limite. Sem máximo cadastrado = regra antiga de aprovação.
 - tests/manual/promo_test.py 12/12.
+
+## 2026-11-16 — Mensagem "notificações na próxima versão" removida (1.0.11)
+- App: erro "FirebaseApp is not initialized" não abre mais janela; vai silencioso para /push/estado.
+- Web/app "Celulares registrados": novo status "Erro no app do celular" com o motivo (só para quem gerencia).
+- Versão 1.0.11 (app.json + version.js); google-services.json, googleServicesFile, expo-notifications e eas.json mantidos.

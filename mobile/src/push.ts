@@ -8,7 +8,8 @@ import { storage } from "@/src/utils/storage";
 // Push no app Android/iOS: token NATIVO do aparelho (FCM/APNs) → POST /api/register-push (push gerenciado pela Emergent).
 const KEY = "push_device_token";
 const NOME = "push_device_nome";
-export const MSG_FIREBASE = "As notificações do app serão ativadas na próxima versão.";
+// Erro interno (Android sem Firebase): não é mostrado ao usuário; fica registrado para o administrador em "Celulares registrados".
+export const ERRO_FIREBASE = "firebase_nao_inicializado";
 
 export const pushSupported = () => Platform.OS !== "web" && Device.isDevice;
 export const isExpoGo = () => Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
@@ -51,7 +52,7 @@ export async function registerPush(ask = true, onStep?: (s: string) => void): Pr
   } catch (e: any) {
     const m = String(e?.message || e);
     reportarEstado("erro", m);
-    if (/FirebaseApp is not initialized/i.test(m)) throw new PushError(MSG_FIREBASE);
+    if (/FirebaseApp is not initialized/i.test(m)) throw new PushError(ERRO_FIREBASE);
     if (e instanceof PushError) throw e;
     throw new PushError(`Não foi possível gerar o código de notificações deste aparelho (${m}).`);
   }

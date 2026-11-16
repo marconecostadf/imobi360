@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 
 export const ST_CEL = {
   celular: ["Aceitou no celular", "bg-emerald-100 text-emerald-800"],
+  erro_app: ["Erro no app do celular", "bg-red-100 text-red-800"],
   so_navegador: ["Só no navegador", "bg-sky-100 text-sky-800"],
   bloqueado: ["Bloqueou as notificações", "bg-red-100 text-red-800"],
   falta: ["Ainda falta", "bg-amber-100 text-amber-900"],
@@ -39,6 +40,7 @@ export default function Celulares() {
                 {u.celulares.length ? u.celulares.map((c) => `${c.nome}${c.em ? ` · desde ${fmtDateTime(c.em)}` : ""}`).join(" | ") : u.navegadores ? `${u.navegadores} navegador(es), nenhum celular` : "Nenhum aparelho"}
                 {u.pedido_reenviado ? " · pedido enviado" : ""}
               </p>
+              {u.erro && <p className="text-xs font-semibold text-red-700" data-testid={`celular-erro-${u.id}`}>{u.erro}{u.ultimo_estado ? ` (${fmtDateTime(u.ultimo_estado)})` : ""}</p>}
             </div>
             <div className="flex items-center gap-2">
               <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${ST_CEL[u.status][1]}`} data-testid={`celular-status-${u.id}`}><Smartphone className="mr-1 inline h-3 w-3" />{ST_CEL[u.status][0]}</span>

@@ -122,7 +122,7 @@ class EstadoIn(BaseModel):
 async def estado(body: EstadoIn, user=Depends(get_current_user)):
     if body.permissao not in ("granted", "denied", "default", "unsupported", "ios_nao_instalado", "erro"):
         raise HTTPException(400, "Estado inválido")
-    tem = await db.push_subs.count_documents({"user_id": user["id"]}) + await db.push_relay_devices.count_documents({"user_id": user["id"]}) + await db.expo_push_tokens.count_documents({"user_id": user["id"]})
+    tem = await db.push_subs.count_documents({"user_id": user["id"]}) + await db.push_relay_devices.count_documents({"user_id": user["id"], "token": {"$exists": True}}) + await db.expo_push_tokens.count_documents({"user_id": user["id"]})
     if tem and body.permissao != "granted":
         return {"ok": True, "ignorado": "usuário já tem aparelhos ativos"}
     await db.users.update_one({"id": user["id"]}, {"$set": {"push_estado": {"permissao": body.permissao, "plataforma": body.plataforma, "erro": body.erro[:200], "em": iso()}}})
@@ -221,21 +221,28 @@ async def painel(user=Depends(require("integracoes.gerenciar"))):
                                                                           "falhas": await db.push_fila.count_documents({"status": "falhou"})}}
 
 
+def _erro_txt(e):
+    e = str(e or "")
+    if "FirebaseApp is not initialized" in e:
+        return "App instalado SEM o Firebase (APK gerado sem o google-services.json): instale um build novo (1.0.11 ou mais)"
+    return f"Erro ao registrar o aparelho: {e[:160]}" if e else "Erro ao registrar o aparelho"
+
+
 @router.get("/push/celulares")
 async def celulares(user=Depends(require_any("integracoes.gerenciar", "equipe.editar"))):
     """Quais celulares da equipe já aceitaram as notificações (app Android) e quais ainda faltam."""
     us = await db.users.find({"active": True, "pending": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1, "role": 1, "push_estado": 1, "pedir_push": 1}).sort("name", 1).to_list(2000)
-    out, cont = [], {"celular": 0, "so_navegador": 0, "bloqueado": 0, "falta": 0}
+    out, cont = [], {"celular": 0, "erro_app": 0, "so_navegador": 0, "bloqueado": 0, "falta": 0}
     for u in us:
         cel = [{"nome": d.get("nome") or "App Android", "status": d.get("status") or "registrado", "em": d.get("atualizado_em") or d.get("created_at")}
                for d in await db.push_relay_devices.find({"user_id": u["id"], "token": {"$exists": True}}, {"_id": 0}).to_list(20)]
         cel += [{"nome": f"App {t.get('platform') or 'android'}", "status": "registrado", "em": t.get("created_at")} for t in await db.expo_push_tokens.find({"user_id": u["id"]}, {"_id": 0}).to_list(20)]
         web = await db.push_subs.count_documents({"user_id": u["id"]})
         est = u.get("push_estado") or {}
-        st = "celular" if cel else "so_navegador" if web else "bloqueado" if est.get("permissao") in ("denied", "erro") else "falta"
+        st = "celular" if cel else "erro_app" if est.get("permissao") == "erro" and est.get("plataforma") in ("android", "ios") else "so_navegador" if web else "bloqueado" if est.get("permissao") in ("denied", "erro") else "falta"
         cont[st] += 1
         out.append({"id": u["id"], "nome": u["name"], "role": u["role"], "status": st, "celulares": cel, "navegadores": web,
-                    "ultimo_estado": est.get("em"), "pedido_reenviado": bool(u.get("pedir_push"))})
+                    "ultimo_estado": est.get("em"), "erro": _erro_txt(est.get("erro")) if st == "erro_app" else None, "pedido_reenviado": bool(u.get("pedir_push"))})
     return {"contagem": cont, "usuarios": out}
 
 

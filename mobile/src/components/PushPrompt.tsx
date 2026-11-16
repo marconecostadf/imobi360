@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Linking, Modal, StyleSheet, Text, View } from "react-native";
 import { BellRing } from "lucide-react-native";
-import { MSG_FIREBASE, permissao, pushSupported, registerPush, reportarEstado } from "@/src/push";
+import { ERRO_FIREBASE, permissao, pushSupported, registerPush, reportarEstado } from "@/src/push";
 import { storage } from "@/src/utils/storage";
 import { C, F } from "@/src/theme";
 import { Btn, s } from "@/src/ui";
@@ -14,14 +14,14 @@ const SEMANA = 7 * 24 * 3600 * 1000;
 /** Após o login/abertura: registra o aparelho se já tem permissão; senão explica e oferece "Ativar notificações".
  *  Negado: lembrete semanal com atalho para as configurações do aparelho. */
 export function PushPrompt({ user }: { user: any }) {
-  const [modo, setModo] = useState<"" | "explicar" | "negado" | "firebase">("");
+  const [modo, setModo] = useState<"" | "explicar" | "negado">("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!user || !pushSupported()) return;
     (async () => {
       const p = await permissao();
       if (p.status === "granted") {
-        registerPush(false).catch((e) => { if (e?.message === MSG_FIREBASE) setModo("firebase"); });
+        registerPush(false).catch(() => {});
         return;
       }
       if (p.status === "denied" && !p.canAskAgain) {
@@ -38,14 +38,13 @@ export function PushPrompt({ user }: { user: any }) {
     setBusy(true);
     await storage.setItem(EXPLICADO, "1");
     try { await registerPush(true); toast.success("Notificações ativadas neste aparelho"); setModo(""); }
-    catch (e: any) { if (e?.message === MSG_FIREBASE) setModo("firebase"); else if (e?.settings) setModo("negado"); else { toast.error(e?.message || "Não foi possível ativar"); setModo(""); } }
+    catch (e: any) { if (e?.message === ERRO_FIREBASE) setModo(""); else if (e?.settings) setModo("negado"); else { toast.error(e?.message || "Não foi possível ativar"); setModo(""); } }
     finally { setBusy(false); }
   };
   const fechar = () => { storage.setItem(EXPLICADO, "1"); setModo(""); };
   const txt = {
     explicar: ["Ative as notificações", "Receba na hora os avisos de leads, visitas, plantões, aprovações e comissões — mesmo com o app fechado."],
     negado: ["Notificações bloqueadas", "Para receber leads, visitas e aprovações na hora, abra as configurações do aparelho › Notificações e permita para a Central de Vendas."],
-    firebase: ["Quase lá", MSG_FIREBASE + " Enquanto isso, tudo continua chegando no sino do app."],
   }[modo];
   return (
     <Modal visible transparent animationType="fade" onRequestClose={fechar}>
@@ -56,7 +55,7 @@ export function PushPrompt({ user }: { user: any }) {
           <Text style={s.p}>{txt[1]}</Text>
           {modo === "explicar" && <Btn label="Ativar notificações" onPress={ativar} loading={busy} testID="push-prompt-ativar" />}
           {modo === "negado" && <Btn label="Abrir configurações" onPress={() => { Linking.openSettings().catch(() => {}); fechar(); }} testID="push-prompt-config" />}
-          <Btn variant="ghost" label={modo === "firebase" ? "Entendi" : "Agora não"} onPress={fechar} testID="push-prompt-fechar" />
+          <Btn variant="ghost" label="Agora não" onPress={fechar} testID="push-prompt-fechar" />
         </View>
       </View>
     </Modal>

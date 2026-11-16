@@ -12,7 +12,7 @@ import { useAuth } from "@/context/Auth";
 import { PainelPlantao } from "@/components/RoletaPlantao";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const NOVA = { tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", status: "ativa", fora_horario: "fila", perde_vez: true };
+const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", status: "ativa", fora_horario: "fila", perde_vez: true };
 
 const Avatar = ({ u }) => (u.photo_id ? <img src={fileUrl(u.photo_id)} alt="" className="h-8 w-8 rounded-full object-cover" />
   : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">{(u.name || u.nome || "?").split(" ").map((x) => x[0]).slice(0, 2).join("")}</span>);
@@ -111,6 +111,12 @@ function Editor({ inicial, onSaved }) {
         </div>
       )}
       <Card className="grid gap-4 p-4 md:grid-cols-3">
+        <Field label="Forma de distribuição *">
+          <div className="flex gap-1" data-testid="roleta-forma">
+            {[["sequencial", "Sequencial"], ["aleatoria", "Aleatória"]].map(([k, l]) => <button key={k} onClick={() => s("forma")(k)} data-testid={`roleta-forma-${k}`} className={`rounded-full border px-3 py-1 text-sm font-semibold ${(r.forma || "sequencial") === k ? "bg-primary text-white" : ""}`}>{l}</button>)}
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">{(r.forma || "sequencial") === "sequencial" ? "Segue a ordem da fila (arraste para ordenar)." : "Sorteia entre quem ainda não recebeu na rodada."} Ninguém recebe de novo antes de todos receberem.</p>
+        </Field>
         <Field label="Quantidade por vez (padrão)">
           <div className="flex gap-1">
             {[1, 2].map((n) => <button key={n} onClick={() => { setOutro(false); s("qtd_padrao")(n); }} data-testid={`roleta-padrao-${n}`} className={`rounded-full border px-3 py-1 text-sm font-semibold ${!outro && Number(r.qtd_padrao) === n ? "bg-primary text-white" : ""}`}>{n} a {n}</button>)}
@@ -142,14 +148,15 @@ function Painel({ id, tick, onChange }) {
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="font-display text-lg font-semibold">Painel</h3>
         <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${p.em_funcionamento ? "bg-emerald-100 text-emerald-800" : "bg-stone-200"}`} data-testid="roleta-funcionando">{p.em_funcionamento ? "Em funcionamento" : "Fora do horário / pausada"}</span>
-        <span className="text-xs text-muted-foreground">Posição da fila: {p.pos + 1} · leads aguardando: <b data-testid="roleta-fila">{p.fila}</b></span>
+        <span className="text-xs text-muted-foreground"><b data-testid="roleta-forma-painel">{p.forma === "aleatoria" ? "Aleatória" : "Sequencial"}</b> · rodada <b data-testid="roleta-rodada">{p.rodada}</b> · leads aguardando: <b data-testid="roleta-fila">{p.fila}</b></span>
+        <span className="text-xs" data-testid="roleta-proximo">{p.forma === "aleatoria" ? `Sorteio entre: ${(p.sorteio_entre || []).join(", ") || "-"}` : `Próximo: ${p.proximo || "-"}`} · faltam receber: {(p.faltam || []).join(", ") || "ninguém"}</span>
         {p.pendente && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Nova regra pendente (próxima volta)</span>}
       </div>
       <div className="overflow-x-auto"><table className="w-full text-sm">
-        <thead className="text-left text-xs uppercase text-muted-foreground"><tr>{["Corretor", "Por vez", "Na volta", "Hoje", "Período", "Aceitos", "Recusados", "Expirados", "Tempo médio", ""].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}</tr></thead>
+        <thead className="text-left text-xs uppercase text-muted-foreground"><tr>{["Corretor", "Por vez", "Na rodada", "Hoje", "Período", "Aceitos", "Recusados", "Expirados", "Tempo médio", ""].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}</tr></thead>
         <tbody>{p.linhas.map((l) => (
           <tr key={l.user_id} className={`border-t ${p.da_vez === l.user_id ? "bg-emerald-50 font-semibold" : ""}`} data-testid={`roleta-painel-${l.user_id}`}>
-            <td className="px-2 py-1.5">{l.nome}{p.da_vez === l.user_id && <span className="ml-2 rounded-full bg-emerald-600 px-2 text-[10px] text-white">da vez</span>}</td>
+            <td className="px-2 py-1.5">{l.recebeu_rodada && <span className="mr-1 text-emerald-700" data-testid={`roleta-recebeu-${l.user_id}`}>✓</span>}{l.nome}{p.da_vez === l.user_id && <span className="ml-2 rounded-full bg-emerald-600 px-2 text-[10px] text-white">da vez</span>}{l.fora_notificacoes && <span className="ml-2 rounded-full bg-red-100 px-2 text-[10px] font-semibold text-red-800" data-testid={`roleta-fora-notif-${l.user_id}`}>Fora – notificações desligadas</span>}</td>
             {["qtd", "na_volta", "hoje", "periodo", "aceitos", "recusados", "expirados"].map((k) => <td key={k} className="px-2 py-1.5 tabular">{k === "qtd" ? `x${l[k]}` : l[k]}</td>)}
             <td className="px-2 py-1.5 tabular">{l.tempo_medio_aceite_min == null ? "-" : `${l.tempo_medio_aceite_min} min`}</td>
             <td className="px-2 py-1.5">{l.ausente

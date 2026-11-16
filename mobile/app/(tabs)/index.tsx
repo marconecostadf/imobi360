@@ -13,6 +13,7 @@ import { BoasVindas } from "@/src/components/BoasVindas";
 import { AvisoAguardando } from "@/src/components/LeadsAguardando";
 import { MeuPlantaoHoje, PresencaHoje } from "@/src/components/PresencaPlantao";
 import { MinhaRoletaPlantao } from "@/src/components/RoletaPlantao";
+import { PlantaoNotifBanner } from "@/src/components/PlantaoNotifBanner";
 import { AvisosImportantes } from "@/src/components/AvisosImportantes";
 
 const ResRow = ({ r }: { r: any }) => {
@@ -71,6 +72,7 @@ export default function Painel() {
         {can("orcamento.criar") && <Btn style={s.flex} label="Novo orçamento" onPress={() => router.push("/orcamento/novo")} testID="dash-new-orcamento" />}
         {can("espelho.ver") && <Btn style={s.flex} variant="outline" label="Abrir espelho" onPress={() => router.push("/espelho")} testID="dash-open-espelho" />}
       </View>
+      {user?.role === "CORRETOR" && <PlantaoNotifBanner />}
       <AvisosImportantes />
       {can("leads.ver") && !can("leads.distribuir") && <MinhaRoletaPlantao />}
       {can("escala.ver") && <MeuPlantaoHoje />}

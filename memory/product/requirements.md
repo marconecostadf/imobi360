@@ -2509,3 +2509,206 @@ Pedido para esta rodada:
 - Retirar essa mensagem do app em definitivo (nenhuma janela/aviso dizendo que as notificações virão "na próxima versão").
 - Como a mudança é no app, subir a versão para 1.0.11 (app.json e version.js). Manter google-services.json, android.googleServicesFile e o plugin expo-notifications; não mexer em eas.json.
 - Para o administrador conseguir saber se o push do aparelho está funcionando sem essa janela, o erro de registro do aparelho deve ficar visível na tela "Celulares registrados" (web), não para o corretor.
+
+---
+# NOVA RODADA — 7 itens: Produtos, excluir lead (cascata), lead que entra novamente, roleta sequencial/aleatória, "Crie a sua conta", horário de notificações, bug chave Pix
+Regra permanente: web + app mobile. Sistema publicado; tolerar dados antigos da produção. Versão atual do código 1.0.11 (se mudar o app, avisar). Asaas em Sandbox.
+Pedido do usuário (verbatim):
+
+1. RENOMEAR "LOTEAMENTOS" PARA "PRODUTOS" (MENU E TELA)
+- No menu, o item "Loteamento(s)" passa a se chamar "Produtos".
+- A tela que abre a partir desse menu também passa a se chamar "Produtos": título, subtítulo, breadcrumb, botão "Novo loteamento" → "Novo produto", textos de busca/filtro ("Buscar produto"), mensagens de lista vazia e de confirmação (ex.: "Produto salvo com sucesso").
+- A tela de cadastro/edição aberta a partir da lista também troca os títulos para "Novo produto" / "Editar produto".
+- Aplicar no computador, no celular (PWA) e no app Android, inclusive no menu lateral, no menu inferior/caixinha do celular e nos atalhos do dashboard que apontam para essa tela.
+- Somente a troca de nome: não alterar rotas internas, permissões, dados cadastrados, regras de cálculo nem vínculos com orçamentos, propostas, espelhos e tabelas.
+2. EXCLUSÃO DE LEADS INDEVIDOS – SOMENTE ADMINISTRADOR
+- Na tela de Leads (em todas as visualizações: lista, kanban e dashboard) e dentro do lead, exibir o botão "Excluir lead" (ícone de lixeira) SOMENTE para o perfil ADMINISTRADOR (Gerente Master).
+- Para os demais perfis (Diretor, Gerente, Supervisor, SDR, Corretor, Financeiro), o botão não aparece.
+- Exclusão em lote: na lista, permitir que o Administrador selecione vários leads e use "Excluir selecionados".
+- Ao excluir, abrir uma confirmação com:
+  - nome e telefone do lead (ou a quantidade, no lote);
+  - a lista do que será apagado junto (ex.: "3 acompanhamentos, 1 visita agendada, 2 orçamentos");
+  - motivo obrigatório: "Lead duplicado", "Teste", "Spam / número inválido", "Cadastro indevido" ou "Outro" (com campo de texto);
+  - aviso "Esta ação não pode ser desfeita" e botão "Confirmar exclusão".
+EXCLUSÃO EM CASCATA – APAGAR TUDO O QUE ESTÁ LIGADO AO LEAD
+- Ao excluir o lead, excluir junto, definitivamente, todos os registros relacionados a ele:
+  - acompanhamentos, anotações, histórico de status e movimentações no kanban;
+  - agenda: visitas, compromissos, lembretes e tarefas;
+  - registros de distribuição (roleta, atribuição direta, transferências) e do contador/cronômetro do card;
+  - notificações e alertas referentes ao lead (push e painel), inclusive "orçamento aberto";
+  - solicitações de orçamento ao SDR, orçamentos e PDFs gerados para o lead;
+  - links de autocadastro enviados, mensagens e conversas registradas (inclusive as do WhatsApp/IA);
+  - anexos e documentos enviados pelo lead.
+- Nada relacionado ao lead pode ficar órfão no banco: o lead e seus vínculos somem de todas as telas, contadores, roletas, kanbans, agendas, dashboards, extrações e relatórios.
+- Se o corretor responsável tiver uma visita agendada com o lead, ele recebe uma notificação simples: "O lead [nome] foi excluído pela administração e a visita de [data/hora] foi cancelada".
+- Se o lead já tiver CADASTRO DE CLIENTE vinculado, perguntar na confirmação: "Excluir também o cadastro do cliente?" (Sim / Não); com "Não", o cliente fica mantido e apenas o vínculo com o lead é removido.
+LEAD COM PROPOSTA OU VENDA – AVISO REFORÇADO E EXCLUSÃO SE CONFIRMAR
+- Se o lead tiver PROPOSTA ou VENDA vinculada, a exclusão segue a mesma regra (cascata), mas antes exibir um aviso reforçado, em destaque vermelho:
+  "ATENÇÃO: este lead possui uma VENDA/PROPOSTA vinculada. Se prosseguir, serão excluídos também dados relevantes:"
+  e listar o que será apagado, com quantidades e valores:
+  - proposta(s)/venda(s): produto, quadra/lote, valor e data;
+  - boletos e cobranças Pix (em aberto e pagos) e as baixas;
+  - comissões (corretor, gerente, imobiliária e demais) e lançamentos de contas a pagar ligados à venda, inclusive os já incluídos em lote de pagamento;
+  - pré-contrato/contrato e documentos gerados;
+  - reserva do lote.
+- Para prosseguir, o Administrador precisa digitar a palavra EXCLUIR e clicar em "Prosseguir com a exclusão". Com "Cancelar", nada é alterado.
+- Se prosseguir, executar a exclusão completa, incluindo:
+  - cancelar no Asaas os boletos e cobranças Pix ainda em aberto antes de apagá-los (para o cliente não receber cobrança de algo que não existe mais no sistema);
+  - apagar a proposta/venda, boletos, cobranças, comissões, contas a pagar e contratos vinculados;
+  - liberar o lote no espelho, voltando para "Disponível" (verde);
+  - avisar o Financeiro, o Gerente e o corretor responsável: "A venda do lead [nome] – [produto, quadra/lote] foi excluída pela administração".
+- Se houver comissão já paga (transferência Pix feita), mostrar isso no aviso ("Comissão já paga ao corretor: R$ X") para o Administrador decidir; a exclusão não estorna transferências já feitas.
+LOG DE AUDITORIA
+- Único registro mantido após a exclusão: quem excluiu, data e hora, motivo, nome e telefone do lead, corretor responsável, quantidade de registros apagados por tipo e, quando houver venda, produto, quadra/lote, valor da venda, boletos cancelados no Asaas e comissões excluídas.
+- Os leads marcados como "Descartar" que vão para o gerente para exclusão também aparecem para o Administrador num filtro "Para exclusão", com o mesmo botão e a mesma exclusão em cascata.
+3. LEAD QUE ENTRA NOVAMENTE (JÁ CADASTRADO)
+- Em toda rotina de inclusão de lead (cadastro manual, SDR, plantão, autocadastro, WhatsApp/IA, formulários, importação), verificar antes se o lead já existe, pelo telefone (formato internacional E.164), e-mail ou CPF.
+- Se já existir, NÃO criar um lead novo (nem duplicado): registrar a nova entrada no histórico do lead existente ("Nova entrada em [data/hora] – origem [canal] – produto [produto]") e aplicar as regras abaixo.
+3.1 MESMO PRODUTO – LEAD ATIVO COM O CORRETOR
+- O lead continua com o mesmo corretor.
+- No kanban do corretor, a caixinha (card) do lead fica VERMELHA, com o selo "Lead entrou novamente – [data/hora] – [origem]".
+- O card só volta à cor normal quando o corretor MOVIMENTAR o lead (mudar de etapa no kanban, registrar acompanhamento ou agendar visita).
+- O corretor recebe notificação (push + painel): "O lead [nome] entrou novamente interessado em [produto]. Entre em contato."
+- O card vermelho também aparece para o Gerente/Supervisor da equipe, para acompanhamento.
+3.2 OUTRO PRODUTO – LEAD ATIVO COM CORRETOR QUE NÃO VENDE ESSE PRODUTO
+- Verificar se o corretor responsável vende o novo produto de interesse (pelo vínculo corretor × produtos que ele vende; se ainda não existir, criar no cadastro do corretor o campo "Produtos que vende", com seleção múltipla, editável pelo Gerente/Administrador, e por padrão marcar todos os produtos para os corretores já cadastrados).
+- Se o corretor NÃO vende o novo produto E o lead NÃO tem agendamento em aberto:
+  - avisar o corretor (push + painel): "O lead [nome] demonstrou interesse em [novo produto], que você não atende. Ele será transferido para um corretor desse produto.";
+  - transferir o lead automaticamente para os corretores que vendem o produto de interesse, pela distribuição já definida (Roleta do Plantão, somente entre os escalados que vendem o produto; se não houver nenhum no plantão, pela roleta do produto; se também não houver, fica "Aguardando distribuição" com aviso ao SDR e ao Gerente);
+  - o novo corretor recebe o lead com todo o histórico (acompanhamentos, orçamentos e anotações anteriores) e com o selo "Lead transferido – novo interesse em [produto]";
+  - registrar no histórico: corretor anterior, novo corretor, produto anterior, novo produto, data e hora, motivo "Novo interesse em produto não atendido pelo corretor";
+  - avisar o Gerente/Supervisor das duas equipes, quando forem diferentes.
+- Atualizar no cadastro do lead o PRODUTO DE INTERESSE para o novo produto, mantendo o produto anterior no histórico ("Interesses anteriores").
+COM AGENDAMENTO EM ABERTO (visita, reunião ou compromisso futuro com o corretor atual):
+- NÃO transferir automaticamente e NÃO cancelar o agendamento.
+- O lead fica com o status "Transferência pendente – agendamento em aberto" e o card fica VERMELHO no kanban do corretor.
+- Avisar o CORRETOR e o GERENTE dele (push + painel): "O lead [nome] demonstrou interesse em [novo produto], que o corretor [nome] não atende, mas possui agendamento em [data/hora] – [tipo]. Resolvam a situação."
+- Na notificação e dentro do lead, o Gerente tem as opções:
+  a) "Manter com o corretor atual" → o lead fica com ele (exceção registrada), produto de interesse atualizado;
+  b) "Transferir e manter o agendamento" → transfere pela distribuição acima; o agendamento passa para o novo corretor, que é avisado da data/hora;
+  c) "Transferir e cancelar o agendamento" → transfere pela distribuição acima e cancela o agendamento; o novo corretor é avisado para recontatar o cliente.
+- O corretor pode registrar uma observação no lead para o gerente (ex.: "visita confirmada amanhã, cliente quer ver os dois produtos"), mas a decisão é do Gerente.
+- Enquanto o Gerente não decidir, o lead continua com o corretor atual, e o aviso é reenviado ao Gerente a cada 4 horas (parâmetro editável) e também 2 horas antes do horário do agendamento.
+- Registrar no histórico a decisão: quem decidiu, qual opção, data e hora.
+3.3 OUTRO PRODUTO – CORRETOR VENDE OS DOIS PRODUTOS
+- O lead continua com o mesmo corretor, o produto de interesse é atualizado para o novo (anterior fica no histórico) e o card fica VERMELHO, como no item 3.1, até ele movimentar o lead.
+3.4 LEAD JÁ ENCERRADO OU DESCARTADO
+- Se o lead existente estiver Encerrado ou Descartado (fora do perfil do corretor), ele é reativado com o produto de interesse da nova entrada e segue a distribuição normal (Roleta do Plantão/roleta do produto), com o selo "Lead reativado" e todo o histórico anterior.
+4. ROLETA – FORMA DE DISTRIBUIÇÃO CONFIGURÁVEL (ALEATÓRIA OU SEQUENCIAL)
+- Na criação e na edição de qualquer roleta (inclusive a Roleta do Plantão), incluir o campo obrigatório "Forma de distribuição":
+  a) SEQUENCIAL: os leads seguem a ordem da fila dos corretores (1º, 2º, 3º…), na ordem definida na roleta (arrastar para ordenar); na Roleta do Plantão, a ordem inicial é a da escala;
+  b) ALEATÓRIA: a cada lead, o sistema sorteia o corretor entre os que ainda NÃO receberam lead na rodada atual.
+- Manter junto a configuração já existente de quantidade por vez (1 a 1 / 2 a 2).
+- REGRA DA RODADA (vale para as duas formas): um corretor só volta a receber depois que TODOS os corretores participantes da roleta já receberam na rodada atual. Quando todos receberem, fecha a rodada e começa uma nova:
+  - no sequencial, a nova rodada recomeça a fila na mesma ordem;
+  - no aleatório, todos voltam a concorrer ao sorteio, mas o último corretor da rodada anterior não pode ser o primeiro da nova rodada (não receber 2 seguidos).
+- Participantes que mudam durante a rodada (principalmente na Roleta do Plantão):
+  - corretor que ENTRA (mudança de escala ou inclusão manual) entra na rodada atual como "ainda não recebeu" (no sequencial, vai para o fim da fila);
+  - corretor que SAI (fim do turno, retirado manualmente, inativo, ou notificações desligadas – item 6) é retirado da rodada e não trava o fechamento dela;
+  - se um corretor não puder receber naquele momento (ex.: não vende o produto do lead, regra do item 3.2), ele é pulado só naquele lead e continua como "ainda não recebeu" para o próximo lead compatível.
+- Atribuição direta, transferências por decisão do gerente e leads que entram novamente (item 3) NÃO contam como vez na rodada.
+- Na tela da roleta, mostrar: forma de distribuição (Sequencial / Aleatória), número da rodada atual, quem já recebeu nesta rodada (✓), quem falta receber e o próximo da fila (no sequencial) ou "sorteio entre: [nomes]" (no aleatório).
+- Registrar em cada lead distribuído: roleta, forma de distribuição, número da rodada e posição.
+- A forma de distribuição pode ser alterada na edição da roleta; ao alterar, a rodada atual é mantida (quem já recebeu continua marcado).
+- Para as roletas já existentes, definir "Sequencial" como padrão.
+5. "CRIE A SUA CONTA" – CRÍTICA DOS CAMPOS OBRIGATÓRIOS E SENHA INICIAL
+CRÍTICA ANTES DE ENVIAR PARA APROVAÇÃO
+- Na tela "Crie a sua conta", validar TODOS os campos obrigatórios antes de enviar o cadastro para aprovação do gerente. O cadastro só é enviado se estiver tudo correto.
+- Marcar os campos obrigatórios com asterisco (*).
+- Validar cada campo ao sair dele (e novamente ao clicar em "Enviar para aprovação"):
+  - nome completo (nome e sobrenome);
+  - CPF válido (dígitos verificadores) e não cadastrado para outro usuário;
+  - e-mail em formato válido e não cadastrado para outro usuário;
+  - telefone/WhatsApp válido no formato do país escolhido;
+  - data de nascimento válida (maior de 18 anos);
+  - CRECI (para o perfil Corretor) e demais campos obrigatórios do perfil escolhido;
+  - senha dentro das regras de segurança do sistema e campo "Confirmar senha" igual à senha;
+  - aceite dos termos/LGPD.
+- Ao clicar em "Enviar para aprovação" com pendências:
+  - NÃO enviar e NÃO criar o cadastro;
+  - destacar em vermelho cada campo com problema, com a mensagem logo abaixo (ex.: "CPF inválido", "Este e-mail já possui cadastro", "As senhas não conferem");
+  - mostrar no topo um resumo: "Corrija os campos destacados: [lista]";
+  - levar a tela (rolar) até o primeiro campo com erro;
+  - manter tudo o que já foi digitado (não limpar o formulário).
+- O botão "Enviar para aprovação" fica habilitado, mas só conclui o envio quando não houver nenhuma pendência; mostrar "Enviando..." e bloquear duplo clique.
+- Após o envio correto, mostrar: "Cadastro enviado para aprovação. Você será avisado quando for liberado."
+- Aplicar no computador, no celular (PWA) e no app Android.
+SENHA INICIAL – NÃO PEDIR PARA RECADASTRAR
+- Quem criou a conta pelo "Crie a sua conta" já definiu a própria senha no cadastro. Depois da aprovação do gerente, no primeiro acesso, NÃO exigir troca nem recadastro da senha: o usuário entra direto com o e-mail e a senha que cadastrou.
+- A troca obrigatória de senha no primeiro acesso continua valendo SOMENTE para usuários criados pelo Administrador/Gerente com senha provisória (enviada por WhatsApp/e-mail).
+- Os demais passos obrigatórios do primeiro acesso que não sejam a senha (ex.: aceite de termos, completar dados faltantes) continuam como já estão.
+- Corrigir os usuários que já criaram conta pelo "Crie a sua conta" e ainda estão com a troca de senha pendente: remover essa pendência.
+6. HORÁRIO DE RECEBIMENTO DE NOTIFICAÇÕES DO CORRETOR
+CONFIGURAÇÃO NO PERFIL
+- No perfil do corretor (Meu perfil e cadastro do corretor), incluir o campo "Horário de recebimento de notificações", com hora inicial e hora final (ex.: das 08:00 às 18:00).
+- Valor padrão para todos os corretores (inclusive os já cadastrados): 08:00 às 18:00.
+- O corretor pode ajustar a própria faixa; o Gerente e o Administrador também podem ajustar no cadastro do corretor.
+- Considerar o fuso horário de Brasília (America/Sao_Paulo).
+FORA DO HORÁRIO
+- Fora da faixa configurada, o corretor NÃO recebe notificações push (celular, PWA e computador), EXCETO quando estiver escalado de plantão naquele horário (ver abaixo).
+- As notificações geradas fora do horário ficam guardadas no sino/painel do sistema (sem som e sem push) e, no início da próxima faixa, o corretor recebe um único push de resumo: "Você tem [N] notificações novas".
+RELIGAR AS NOTIFICAÇÕES – SOMENTE SE ESTIVER NA ESCALA E NA ROLETA
+- O sistema só religa/exige as notificações quando o corretor estiver, AO MESMO TEMPO:
+  a) escalado na ESCALA DE PLANTÃO naquele dia e horário; E
+  b) participando de uma ROLETA ativa (Roleta do Plantão ou outra roleta em que esteja incluído).
+- Se o corretor NÃO estiver na escala e na roleta naquele momento, o sistema NÃO religa as notificações, NÃO exibe faixa vermelha e NÃO faz nenhum bloqueio: vale apenas a escolha do corretor e a faixa de horário dele.
+- Quando o corretor estiver na escala e na roleta (no início do turno do plantão e a cada vez que ele abrir o sistema durante o turno), o sistema verifica se as notificações estão ligadas:
+  - se o corretor desligou as notificações nas configurações do sistema, RELIGAR automaticamente;
+  - se a permissão foi bloqueada no aparelho/navegador (o sistema não consegue religar sozinho), exibir uma janela pedindo para reativar, com o botão "Ativar notificações" e o passo a passo do aparelho (Android, iPhone/PWA e navegador).
+- Durante o turno de plantão, o corretor recebe as notificações mesmo que o turno esteja fora da sua faixa de horário configurada.
+- Registrar no histórico do corretor cada religação automática.
+SE O CORRETOR DESLIGAR DE NOVO DURANTE O PLANTÃO
+- Se, estando na escala e na roleta, o corretor voltar a desligar as notificações (ou continuar com a permissão bloqueada no aparelho):
+  - o corretor fica BLOQUEADO PARA RECEBER LEADS: é retirado de todas as roletas, inclusive da Roleta do Plantão, enquanto as notificações estiverem desligadas (não conta como vez na rodada; os leads seguem para os próximos corretores);
+  - a atribuição direta para esse corretor também mostra o aviso "Corretor com notificações desligadas – não está recebendo leads" (o SDR/Gerente pode confirmar mesmo assim, se quiser);
+  - exibir no DASHBOARD do corretor uma faixa fixa em vermelho, no topo: "Você NÃO está recebendo leads porque suas notificações estão desligadas. Ative as notificações para voltar a receber." com o botão "Ativar notificações";
+  - avisar o Gerente/Supervisor da equipe e o SDR (painel): "O corretor [nome] está de plantão com as notificações desligadas e não está recebendo leads".
+- Assim que o corretor religar as notificações, ele volta automaticamente para as roletas (na rodada atual, como "ainda não recebeu") e a faixa vermelha some do dashboard.
+- Quando o turno de plantão do corretor terminar, o bloqueio e a faixa vermelha deixam de valer (ele já não está na escala).
+- Na tela da roleta e na tela da Roleta do Plantão, mostrar o corretor como "Fora – notificações desligadas".
+7. ERRO – CHAVE PIX NÃO SALVA NA ALTERAÇÃO DO CADASTRO DO CORRETOR
+Situação atual: ao alterar o cadastro do corretor e salvar, o registro aparece no HISTÓRICO de alterações, mas a CHAVE PIX não é gravada (ao reabrir o cadastro, a chave continua a antiga ou vazia).
+Antes de corrigir, diagnostique e me mostre a causa, verificando:
+- se o campo da chave Pix (e o tipo da chave: CPF, CNPJ, e-mail, telefone ou aleatória) está sendo enviado na requisição de salvar (payload do formulário);
+- se o backend recebe o campo e se ele está na lista de campos permitidos para atualização (whitelist/schema/modelo) do cadastro do corretor;
+- se o nome do campo é o mesmo no formulário, na API e no banco (ex.: pix_key × chave_pix × pixKey);
+- se a chave Pix está gravada em outra coleção/tabela (dados bancários/financeiro) que não está sendo atualizada junto com o cadastro;
+- se a confirmação de CPF/nome do titular do Pix (botões de confirmação já implementados) está bloqueando a gravação sem mostrar erro;
+- por que o histórico registra a alteração mesmo sem a gravação ter sido feita.
+Comportamento correto:
+- Ao alterar a chave Pix (e o tipo) no cadastro do corretor e salvar, gravar no banco e exibir "Cadastro salvo com sucesso"; ao reabrir, a chave nova aparece.
+- Validar o formato conforme o tipo da chave (CPF/CNPJ válidos, e-mail, telefone no formato +55, chave aleatória com 32 caracteres/UUID) e mostrar o erro no campo, sem salvar, se estiver inválida.
+- O HISTÓRICO só pode ser registrado DEPOIS que a gravação for concluída com sucesso, mostrando o valor anterior e o novo (chave Pix mascarada no histórico, ex.: ***.456.789-**).
+- Se a gravação falhar, mostrar a mensagem de erro na tela e NÃO registrar histórico.
+- A chave Pix atualizada deve ser a usada no contas a pagar e nos lotes de pagamento de comissão a partir do salvamento (lotes já pagos não mudam).
+- A mesma correção vale para quando o próprio corretor altera a chave em "Meu perfil" e para os demais dados bancários do cadastro.
+- Revisar também os demais campos do cadastro do corretor (dados bancários, endereço, CRECI, produtos que vende, horário de notificações) para garantir que todos estão sendo gravados.
+Testes:
+- Conferir o menu e a tela "Produtos" no computador, no celular e no app Android, como Administrador, Gerente e Corretor.
+- Abrir, criar e editar um produto → os títulos aparecem como "Produto" e os dados existentes continuam iguais.
+- Entrar como Administrador → o botão "Excluir lead" aparece; entrar como Gerente, SDR e Corretor → o botão não aparece.
+- Criar um lead de teste com acompanhamentos, visita na agenda, orçamento e notificação → excluir → conferir no banco e nas telas que nada relacionado ficou e que o log registrou as quantidades apagadas.
+- Criar um lead de teste com venda, boletos (Asaas sandbox) e comissões → excluir → o aviso reforçado aparece com a lista; sem digitar EXCLUIR não prossegue; ao prosseguir, boletos cancelados no sandbox, venda/comissões/contas a pagar apagados, lote volta a "Disponível" e Financeiro/Gerente/corretor avisados.
+- Excluir vários leads em lote.
+- Lead ativo com corretor entra de novo no MESMO produto → não duplica, card fica vermelho e só volta ao normal depois de o corretor movimentar.
+- Lead ativo com corretor que só vende Botânico entra interessado em Unique, sem agendamento → corretor é avisado, lead transferido para corretor do plantão que vende Unique, produto de interesse muda para Unique e histórico mantido.
+- Mesmo caso, mas com visita agendada → não transfere, status "Transferência pendente", corretor e gerente avisados; testar as três opções do gerente (manter, transferir mantendo a visita, transferir cancelando a visita) e o reenvio do aviso.
+- Lead ativo com corretor que vende os dois produtos entra em outro produto → continua com ele, produto atualizado e card vermelho.
+- Lead encerrado entra de novo → reativado e distribuído pela roleta.
+- Roleta SEQUENCIAL com 4 corretores, 1 a 1 → distribuir 9 leads → ordem 1-2-3-4 / 1-2-3-4 / 1 e nenhum recebe 2 antes de todos receberem 1.
+- Roleta ALEATÓRIA com 4 corretores → distribuir 12 leads → em cada rodada de 4, todos recebem exatamente 1, e o último de uma rodada não é o primeiro da seguinte.
+- Testar 2 a 2 nas duas formas.
+- Roleta do Plantão: um corretor entra no meio da rodada (recebe ainda nessa rodada) e outro sai (a rodada fecha sem ele).
+- Atribuição direta no meio da rodada → não altera quem já recebeu.
+- "Crie a sua conta": enviar com campos vazios, CPF inválido, e-mail já cadastrado e senhas diferentes → não envia, campos destacados com mensagem e dados mantidos; corrigir tudo → envia para aprovação.
+- Aprovar a conta criada pelo "Crie a sua conta" → primeiro acesso entra direto com a senha cadastrada, sem pedir troca.
+- Usuário criado pelo Administrador com senha provisória → continua exigindo troca no primeiro acesso.
+- Corretor com faixa 08:00–18:00, sem plantão: gerar notificação às 19:00 → sem push, fica no painel; às 08:00 recebe o push de resumo.
+- Corretor FORA da escala desliga as notificações às 10:00 → nada é religado, sem faixa vermelha, sem bloqueio.
+- Corretor NA escala e NA roleta desliga as notificações → são religadas automaticamente; desliga de novo → sai das roletas, faixa vermelha no dashboard, gerente e SDR avisados; religar → volta para a roleta e a faixa some.
+- Corretor de plantão até 13:00 com notificações desligadas → às 13:01 o bloqueio e a faixa vermelha deixam de valer.
+- Corretor escalado às 19:00 (fora da faixa 08–18) → recebe as notificações durante o plantão.
+- Chave Pix: em um corretor de TESTE, alterar a chave Pix pelo cadastro (Gerente/Administrador) e por "Meu perfil" (Corretor), nos cinco tipos de chave → salvar, reabrir e conferir que a chave nova aparece e o histórico mostra anterior × novo; testar chave inválida (não salva, sem histórico); conferir que o contas a pagar usa a chave nova.
+FINALIZAÇÃO
+- Inclua as alterações nos perfis de acesso ("Produtos" no lugar de "Loteamentos", mantendo as mesmas permissões; "Excluir lead" com exclusão em cascata, inclusive de vendas, somente para o ADMINISTRADOR; alerta de lead que entrou novamente para Corretor, Supervisor e Gerente; decisão de transferência pendente por agendamento para Gerente e Administrador, com observação do Corretor; campo "Produtos que vende" editável por Gerente e Administrador; configuração da forma de distribuição da roleta para SDR, Gerente e Administrador; validação do "Crie a sua conta" e senha inicial sem recadastro para todos os perfis; horário de notificações editável pelo Corretor, Gerente e Administrador, com religação e bloqueio de leads somente para corretor na escala e na roleta; chave Pix editável pelo próprio Corretor, Gerente, Financeiro e Administrador) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (leads, acompanhamentos, agendas, orçamentos, propostas, vendas, boletos de sandbox, comissões, transferências, roletas, rodadas e escalas de teste, contas criadas em teste pelo "Crie a sua conta", corretores de teste, chaves Pix de teste, notificações e logs de teste, produtos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe (com as chaves Pix reais) e os demais dados reais já cadastrados.

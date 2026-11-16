@@ -1,0 +1,45 @@
+{
+  "summary": "NOVA RODADA (7 items), web + backend. Backend: new pytest suite tests/test_iter55_nova_rodada7.py, 14 of 16 passing. The 2 failures come from one bug: GET /api/leads/exclusoes-log is caught by GET /api/leads/{lid}. UI checked with Playwright: signup validation and success, Produtos rename, Pix in Minha equipe and Usuários, deleting a single lead and several leads (including one with a VENDA, which needs EXCLUIR), re-entry badge on the Meu CRM card, pending-transfer box with the 3 manager options (tested 'manter'), roleta forma aleatória with the painel showing rodada and sorteio, notification hours in Meu perfil, and the red plantão banner when the corretor is blocked. All test data was removed afterwards.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/leads/exclusoes-log", "issue": "Always returns 404 {'detail':'Lead não encontrado'}. Cause: in server.py, routes_leads is included before lead_exclusao, so GET /leads/{lid} in routes_leads.py:285 catches 'exclusoes-log' as a lid. Non-admins also get 404 instead of 403. Fix: include lead_exclusao.router before routes_leads, or rename the path to e.g. /lead-exclusoes/log."},
+      {"endpoint": "POST /api/leads/excluir (lead_exclusao.py:116)", "issue": "A lot only goes back to 'disponivel' when lots.reserva_id equals proposta.reserva_id. If the proposta has no reserva_id (old or migrated sales), the lot stays reservado/vendido. Also update by lote.id when there is no reserva_id."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Meu CRM kanban card – ReentradaBadge (components/Reentrada.jsx:12-13)", "issue": "The long text 'Lead entrou novamente – <produto> – <data>' inside a narrow card with rounded-full wraps over 4-5 lines and draws as a big red circle with clipped text. Use rounded-md and/or a shorter label in the card. The 'Transferência pendente' badge has the same problem.", "selector": "[data-testid^=badge-reentrada-]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Notification deep links", "issue": "The reentrada, transferência pendente and transferido notifications link to /leads?lead=<id> or /meu-crm?lead=<id>, but neither Leads.jsx nor MeuCRM.jsx reads the 'lead' search param. The list opens but the lead sheet does not, so the gerente cannot go straight to the decision.", "affected_selectors": ["[data-testid=transf-pendente-box]"]},
+      {"flow": "Exclusion audit log", "issue": "No screen uses GET /leads/exclusoes-log, and the endpoint itself is unreachable (see backend issue)."}
+    ],
+    "design_issues": [
+      {"screen": "Produtos rename leftovers", "issues": ["Dashboard chart title 'Lotes por status por loteamento'", "'Loteamento' labels in Solicitações (filter and detail), Propostas form, SolicitarOrcamento dialog, Tabelas/Orçamento 'Loteamento / subdivisão'", "Lead sheet agenda type 'Visita ao loteamento' (may be intended)"]},
+      {"screen": "Lead sheet / dialogs", "issue_note": "Console warning: 'DialogContent requires a DialogTitle' (accessibility) when the lead detail sheet or dialogs open", "issues": ["Add a DialogTitle or wrap it in VisuallyHidden"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter55_nova_rodada7.py", "/app/backend/tests/ui_setup_iter55.py", "/app/backend/tests/plantao_block_iter55.py", "/app/test_reports/pytest/iter55.xml"],
+  "action_items": [
+    "Fix the route shadowing of GET /api/leads/exclusoes-log (include lead_exclusao before routes_leads, or rename the path) and add a UI for the exclusion log if one is required",
+    "Fix the ReentradaBadge / Transferência pendente badge layout on kanban cards (no rounded-full blob)",
+    "Make /leads?lead=<id> and /meu-crm?lead=<id> open the lead sheet (notification links)",
+    "Release the lot on lead deletion even when the proposta has no reserva_id",
+    "Optional: finish renaming the remaining 'Loteamento' labels (dashboard chart, Solicitações, Propostas, SolicitarOrcamento)"
+  ],
+  "critical_code_review_comments": [
+    "lead_exclusao._alvos collects every proposta of the linked cliente (cliente_id). If one cliente has sales from another lead, those sales are also deleted when this lead is deleted. Consider filtering by lead or showing it clearly in the preview.",
+    "lead_exclusao._rx uses the lead id as an unescaped $regex. It is safe for UUIDs but would need re.escape for other ids.",
+    "Signup rate limit counts only successful signups per IP (5/hour). Fine, but note that successful test signups use up the quota.",
+    "In the reentrada transferencia_pendente branch, produto is switched to the new product before the gerente decides. The kanban then shows the new product while the lead is still with the old corretor. Check that this is intended."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter55_nova_rodada7.py", "/app/backend/tests/ui_setup_iter55.py", "/app/backend/tests/plantao_block_iter55.py"],
+  "success_rate": {"backend": "87.5% (14/16; both failures are the exclusoes-log route bug)", "frontend": "~95% (all requested flows work; 1 badge layout bug, deep-link gap)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (login with forcar=true). TEST corretores/gerentes were inserted directly in Mongo with password Teste@123 and then deleted.",
+  "seed_data_creation": "Temporary: TESTE55-* users, TESTE55 leads/agenda/people/propostas, roletas (API, UI and a fake-product DB roleta), escala/plantão TESTE55-ESC/PL, signup users teste55_*@x.com. All deleted by id or by the TESTE55 prefix, together with their notifications and leads_excluidos logs. Real data was not touched. Audit entries in the 'audit' collection remain.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_iter55_nova_rodada7.py -n 0 (it cleans up after itself). For UI: python tests/ui_setup_iter55.py creates a TEST corretor plus 2 leads (pending transfer and re-entry); 'cleanup' removes them. plantao_block_iter55.py creates a published escala, a plantão and a roleta with a fake product so the corretor becomes blocked (red banner); run it with 'cleanup' afterwards. Leads?lead= deep links do not open the sheet, so click the lead row name instead. No real roletas exist, so admin-created leads go to 'aguardando distribuição'. Not tested: the actual Asaas cancel (manual script already exists), sequential/random distribution order with several leads (covered by roleta_forma_test.py manual), out-of-hours push summary timing, transferir_manter/transferir_cancelar via UI (only 'manter' was clicked), mobile Expo.",
+  "rca of the issue": "exclusoes-log 404: FastAPI matches routes in registration order. server.py includes routes_leads (which has GET /leads/{lid}) before lead_exclusao, so /api/leads/exclusoes-log resolves to get_lead(lid='exclusoes-log') and returns 404 'Lead não encontrado'. Repro: curl -H 'Authorization: Bearer <admin>' $URL/api/leads/exclusoes-log. Fix: register lead_exclusao.router before routes_leads in the include loop, or move the endpoint to a non-conflicting path."
+}

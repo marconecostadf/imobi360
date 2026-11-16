@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, RefObject } from "react";
 import { Logo } from "@/src/marca";
 import { ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -6,7 +6,7 @@ import { C, F } from "@/src/theme";
 
 const BG = "https://static.prod-images.emergentagent.com/jobs/c0ed8e16-edb0-4c57-bc3e-069d385d79f3/images/3861a63aa9bc93630376edf50a599794cc5e6f4b647e926122e6e29cb66bf40e.jpeg";
 
-export function AuthShell({ title, sub, children, testID }: { title: string; sub?: string; children: ReactNode; testID?: string }) {
+export function AuthShell({ title, sub, children, testID, scrollRef }: { title: string; sub?: string; children: ReactNode; testID?: string; scrollRef?: RefObject<any> }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={st.root} testID={testID}>
@@ -22,7 +22,7 @@ export function AuthShell({ title, sub, children, testID }: { title: string; sub
         <Text style={st.tag}>Cada lote, cada cliente, num só lugar.</Text>
       </ImageBackground>
       <KeyboardAvoidingView style={st.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <ScrollView contentContainerStyle={[st.body, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} contentContainerStyle={[st.body, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
           <Text style={st.title}>{title}</Text>
           {!!sub && <Text style={st.sub}>{sub}</Text>}
           <View style={st.form}>{children}</View>

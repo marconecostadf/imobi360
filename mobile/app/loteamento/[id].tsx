@@ -98,13 +98,13 @@ export default function LoteamentoDetail() {
   const [regras, setRegras] = useState<any>(null);
   const [, load] = useLoad(async () => { const d = await api.get(`/loteamentos/${id}`); setL(d); setRegras(d.regras); return d; }, [id]);
   const edit = can("loteamentos.gerenciar");
-  if (!l) return <Screen back title="Loteamento"><Loading /></Screen>;
-  const save = async (body = l) => { try { await api.put(`/loteamentos/${id}`, body); toast.success("Salvo"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  if (!l) return <Screen back title="Editar produto"><Loading /></Screen>;
+  const save = async (body = l) => { try { await api.put(`/loteamentos/${id}`, body); toast.success("Produto salvo com sucesso"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const saveRegras = async () => { try { await api.put(`/loteamentos/${id}/regras`, regras); toast.success("Regras salvas"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const leaf = !l.subdivisoes?.length;
   const tabs = [["dados", "Dados"], ...(leaf ? [["regras", "Regras comerciais"]] : []), ...(leaf && can("config.gerenciar") ? [["docs", "Documentos exigidos"]] : []), ["arquivos", "Arquivos"], ...(leaf && can("card.enviar") ? [["card", "Card de apresentação"]] : [])];
   return (
-    <Screen back title={l.nome} sub={`${l.cidade || ""}/${l.uf || ""} · ${l.organizacao} · ${l.loteadora || l.proprietaria || ""}`} onRefresh={load} testID="loteamento-detail-page">
+    <Screen back title={l.nome} sub={`Editar produto · ${l.cidade || ""}/${l.uf || ""} · ${l.organizacao} · ${l.loteadora || l.proprietaria || ""}`} onRefresh={load} testID="loteamento-detail-page">
       {leaf && <Btn variant="outline" label="Ver espelho" onPress={() => router.push(`/espelho?l=${l.id}`)} testID="lot-ver-espelho" />}
       {l.subdivisoes?.length > 0 && <Chips>{l.subdivisoes.map((x: any) => <Chip key={x.id} label={`${x.nome} — ${x.proprietaria || ""}`} onPress={() => router.push(`/loteamento/${x.id}`)} testID={`lot-sub-${x.id}`} />)}</Chips>}
       <Chips>{tabs.map(([k, lb]) => <Chip key={k} label={lb} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k}`} />)}</Chips>
@@ -121,7 +121,7 @@ export default function LoteamentoDetail() {
       )}
       {tab === "regras" && regras && (
         <Card>
-          <P muted>Todos os percentuais, prazos, limites, taxas e faixas são parâmetros deste loteamento/subdivisão.</P>
+          <P muted>Todos os percentuais, prazos, limites, taxas e faixas são parâmetros deste produto/subdivisão.</P>
           <RuleEditor regras={regras} onChange={setRegras} edit={edit} />
           {edit && <Btn label="Salvar regras" onPress={saveRegras} testID="regras-save-btn" />}
           {edit && <RegrasHistorico key={JSON.stringify(l?.regras)} lid={id as string} />}

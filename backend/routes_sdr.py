@@ -149,6 +149,7 @@ class RoletaIn(BaseModel):
     tipo: str = "normal"
     locais: list[str] = []
     confirmacao_reenvio_min: int = 30
+    forma: str = "sequencial"
 
 
 def _atende(u, pid):
@@ -208,6 +209,10 @@ async def _montar(body: RoletaIn, user, atual=None):
         raise HTTPException(400, "Escolha o produto da roleta")
     if body.status not in ("ativa", "pausada") or body.fora_horario not in ("fila", "sdr"):
         raise HTTPException(400, "Parâmetros inválidos")
+    if body.forma != "sequencial" and "roleta.forma" not in (user.get("permissions") or []) and user.get("role") != "ADMIN":
+        raise HTTPException(403, "Sem permissão para configurar a forma de distribuição")
+    if body.forma not in ("sequencial", "aleatoria"):
+        raise HTTPException(400, "Escolha a forma de distribuição: sequencial ou aleatória")
     if body.tipo not in ("normal", "plantao") or not 5 <= body.confirmacao_reenvio_min <= 240:
         raise HTTPException(400, "Tipo de roleta ou tempo de reenvio inválido (5 a 240 min)")
     if body.tipo == "plantao":
@@ -242,7 +247,7 @@ async def _montar(body: RoletaIn, user, atual=None):
 @router.post("/roletas")
 async def criar_roleta(body: RoletaIn, user=Depends(require("roleta.gerenciar"))):
     d = await _montar(body, user)
-    d.update(id=new_id(), pos=0, na_vez=0, volta={}, pendente=None, created_by=user["id"], created_by_nome=user["name"], created_at=iso(),
+    d.update(id=new_id(), pos=0, na_vez=0, volta={}, rodada=1, atual=None, ultimo=None, pendente=None, created_by=user["id"], created_by_nome=user["name"], created_at=iso(),
              historico=[hist(user, "Roleta criada")])
     await db.roletas.insert_one(dict(d))
     await audit(user, "roleta.criada", "roleta", d["id"], {"nome": d["nome"]})
@@ -273,8 +278,12 @@ async def editar_roleta(rid: str, body: RoletaIn, user=Depends(require("roleta.g
     if body.tipo != "plantao" and [m["user_id"] for m in d["membros"]] != [m["user_id"] for m in r["membros"]]:
         eventos.append("Corretores/ordem da roleta alterados: " + ", ".join(m["nome"] for m in d["membros"]))
         d["pos"] = min(r.get("pos", 0), max(len(d["membros"]) - 1, 0))
+        if r.get("atual") and r["atual"]["user_id"] not in {m["user_id"] for m in d["membros"]}:
+            d["atual"] = None
     if d["status"] != r["status"]:
         eventos.append(f"Roleta {d['status']}")
+    if d["forma"] != (r.get("forma") or "sequencial"):
+        eventos.append(f"Forma de distribuição alterada para {'Aleatória' if d['forma'] == 'aleatoria' else 'Sequencial'} (rodada atual mantida)")
     upd = {"$set": d}
     if eventos:
         upd["$push"] = {"historico": {"$each": [hist(user, e) for e in eventos]}}
@@ -301,38 +310,88 @@ def _qtd(r, m):
     return m.get("qtd") or r.get("qtd_padrao") or 1
 
 
+def _participantes(r):
+    return [m for m in r["membros"] if not m.get("ausente") and not m.get("sem_notificacao")]
+
+
+def _nova_rodada(r):
+    r["rodada"] = int(r.get("rodada") or 1) + 1
+    r["volta"], r["atual"], r["pos"], r["na_vez"] = {}, None, 0, 0
+    if r.get("pendente"):
+        r["qtd_padrao"] = r["pendente"]["qtd_padrao"]
+        for m in r["membros"]:
+            m["qtd"] = r["pendente"]["qtds"].get(m["user_id"], m.get("qtd"))
+        r["pendente"] = None
+        r.setdefault("historico", []).append({"data": iso(), "usuario": "Sistema", "descricao": "Nova regra de distribuição em vigor (nova rodada)"})
+
+
+def status_rodada(r):
+    """Quem já recebeu na rodada atual, quem falta e o próximo (sequencial) ou o sorteio (aleatória)."""
+    ps, v = _participantes(r), r.get("volta") or {}
+    falta = [m for m in ps if v.get(m["user_id"], 0) < _qtd(r, m)]
+    at = r.get("atual") or {}
+    prox = next((m for m in falta if m["user_id"] == at.get("user_id")), None) or (falta[0] if falta else (ps[0] if ps else None))
+    sorteio = [m["nome"] for m in falta] or [m["nome"] for m in ps if m["user_id"] != r.get("ultimo") or len(ps) == 1]
+    return {"forma": r.get("forma") or "sequencial", "rodada": int(r.get("rodada") or 1),
+            "receberam": [m["nome"] for m in ps if v.get(m["user_id"], 0) >= _qtd(r, m)], "faltam": [m["nome"] for m in falta],
+            "proximo": prox["nome"] if prox and (r.get("forma") or "sequencial") == "sequencial" else None,
+            "sorteio_entre": sorteio if (r.get("forma") or "sequencial") == "aleatoria" else None}
+
+
+async def marcar_notif(r):
+    from notif_horario import bloqueados
+    b = await bloqueados(m["user_id"] for m in r["membros"])
+    for m in r["membros"]:
+        m["sem_notificacao"] = m["user_id"] in b
+
+
 async def _avancar(r, lead=None):
-    """Escolhe o corretor da vez e atualiza ponteiros da roleta (in-place)."""
-    ms = r["membros"]
-    apto = {m["user_id"]: True for m in ms}
+    """Escolhe o corretor da vez (sequencial ou aleatória). Regra da rodada: ninguém recebe de novo antes de todos receberem."""
+    import random
+    await marcar_notif(r)
+    ps = _participantes(r)
+    apto = {m["user_id"]: True for m in ps}
     if lead:
         from routes_meucrm import perfil_ok
-        us = {u["id"]: u async for u in db.users.find({"id": {"$in": [m["user_id"] for m in ms]}}, {"_id": 0, "id": 1, "produto": 1, "perfil_atendimento": 1})}
-        apto = {m["user_id"]: bool(us.get(m["user_id"])) and _atende(us[m["user_id"]], lead["produto"]["id"]) and perfil_ok(us[m["user_id"]], lead.get("tipo_imovel")) for m in ms}
-    if not any(not m.get("ausente") and apto[m["user_id"]] for m in ms):
+        us = {u["id"]: u async for u in db.users.find({"id": {"$in": [m["user_id"] for m in ps]}}, {"_id": 0, "id": 1, "produto": 1, "perfil_atendimento": 1})}
+        apto = {m["user_id"]: bool(us.get(m["user_id"])) and _atende(us[m["user_id"]], lead["produto"]["id"]) and perfil_ok(us[m["user_id"]], lead.get("tipo_imovel")) for m in ps}
+    aptos = [m for m in ps if apto[m["user_id"]]]
+    if not aptos:
         return None
-    for _ in range(len(ms) * 2 + 2):
-        if r["pos"] >= len(ms):
-            r["pos"], r["na_vez"], r["volta"] = 0, 0, {}
-            if r.get("pendente"):
-                r["qtd_padrao"] = r["pendente"]["qtd_padrao"]
-                for m in ms:
-                    m["qtd"] = r["pendente"]["qtds"].get(m["user_id"], m.get("qtd"))
-                r["pendente"] = None
-                r.setdefault("historico", []).append({"data": iso(), "usuario": "Sistema", "descricao": "Nova regra de distribuição em vigor (nova volta)"})
-        m = ms[r["pos"]]
-        if m.get("ausente") or not apto[m["user_id"]] or r["na_vez"] >= _qtd(r, m):
-            r["pos"] += 1
-            r["na_vez"] = 0
-            continue
-        r["na_vez"] += 1
+    r.setdefault("rodada", 1)
+    r["volta"] = r.get("volta") or {}
+    if not [m for m in ps if r["volta"].get(m["user_id"], 0) < _qtd(r, m)]:
+        _nova_rodada(r)
+    falta = [m for m in aptos if r["volta"].get(m["user_id"], 0) < _qtd(r, m)]
+    extra = not falta
+    if extra:
+        # todos os que faltam nesta rodada não atendem este lead: vai para um compatível, sem contar vez
+        falta = aptos
+    at = r.get("atual") or {}
+    m = next((x for x in falta if x["user_id"] == at.get("user_id")), None) if not extra else None
+    if not m:
+        if (r.get("forma") or "sequencial") == "aleatoria":
+            inicio = not any(r["volta"].values())
+            pool = [x for x in falta if not (inicio and x["user_id"] == r.get("ultimo") and len(falta) > 1)]
+            m = random.choice(pool)
+        else:
+            m = falta[0]
+    if (lead or {}).get("nao_conta_vez"):
+        extra = True
+    if not extra:
         r["volta"][m["user_id"]] = r["volta"].get(m["user_id"], 0) + 1
-        return m
-    return None
+        cheio = r["volta"][m["user_id"]] >= _qtd(r, m)
+        r["atual"] = None if cheio else {"user_id": m["user_id"]}
+        r["ultimo"] = m["user_id"]
+        r["pos"] = next((i for i, x in enumerate(r["membros"]) if x["user_id"] == m["user_id"]), 0) + (1 if cheio else 0)
+        r["na_vez"] = 0 if cheio else r["volta"][m["user_id"]]
+    r["_dist"] = {"roleta_id": r["id"], "roleta": r["nome"], "forma": r.get("forma") or "sequencial", "rodada": r["rodada"],
+                  "posicao": sum(r["volta"].values()) if not extra else None, "extra": extra, "em": iso()}
+    return m
 
 
 async def _salvar_ponteiros(r):
-    await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("pos", "na_vez", "volta", "pendente", "qtd_padrao", "membros", "historico")}})
+    await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("pos", "na_vez", "volta", "pendente", "qtd_padrao", "membros", "historico", "rodada", "atual", "ultimo")}})
 
 
 async def _avisar_gestores(r, titulo, msg, corretor_id=None):
@@ -364,7 +423,7 @@ async def ofertar(lead, r):
         return None
     exp = now() + timedelta(minutes=int(r.get("prazo_aceite_min") or 15))
     of = {"corretor_id": m["user_id"], "nome": m["nome"], "roleta_id": r["id"], "em": iso(), "expira_em": iso(exp)}
-    await db.leads.update_one({"id": lead["id"]}, {"$set": {"oferta": of, "roleta_fila": False},
+    await db.leads.update_one({"id": lead["id"]}, {"$set": {"oferta": of, "roleta_fila": False, "distribuicao": r.pop("_dist", None)},
                                                    "$push": {"passagens": {"corretor_id": m["user_id"], "nome": m["nome"], "roleta_id": r["id"], "ofertado_em": iso(), "resultado": "pendente"},
                                                              "historico": {"data": iso(), "usuario": "Roleta", "descricao": f"Roleta {r['nome']}: ofertado a {m['nome']}"}}})
     await notify("roleta.oferta", "Lead da roleta para você", f"{lead['nome']} ({lead['produto']['nome']}). Aceite em até {r.get('prazo_aceite_min', 15)} min.",
@@ -441,11 +500,12 @@ async def aceitar(lid: str, user=Depends(require("leads.ver"))):
 
 
 async def _passar_adiante(ld, r, resultado):
-    if r and r.get("perde_vez", True):
-        idx = next((i for i, m in enumerate(r["membros"]) if m["user_id"] == ld["oferta"]["corretor_id"]), None)
-        if idx is not None and idx == r["pos"]:
-            r["pos"] += 1
-            r["na_vez"] = 0
+    if r:
+        uid = ld["oferta"]["corretor_id"]
+        if r.get("perde_vez", True):
+            r["atual"] = None if (r.get("atual") or {}).get("user_id") == uid else r.get("atual")
+        elif (r.get("volta") or {}).get(uid):
+            r["volta"][uid] -= 1
     if r:
         await _avisar_gestores(r, "Lead não aceito" if resultado == "recusado" else "Lead expirado sem aceite",
                                f"{ld['nome']} {'recusado' if resultado == 'recusado' else 'não foi aceito no prazo'} por {ld['oferta']['nome']} (roleta {r['nome']}).", ld["oferta"]["corretor_id"])
@@ -510,7 +570,13 @@ async def painel_roleta(rid: str, de: Optional[str] = None, ate: Optional[str] =
         x["tempo_medio_aceite_min"] = round(sum(t) / len(t), 1) if t else None
     vez = r["membros"][r["pos"]] if r["membros"] and r["pos"] < len(r["membros"]) else None
     fila = await db.leads.count_documents({"roleta.id": rid, "roleta_fila": True, "corretor_id": None})
-    return {"pos": r["pos"], "da_vez": vez and vez["user_id"], "na_vez": r.get("na_vez", 0), "em_funcionamento": aberta_agora, "tipo": r.get("tipo") or "normal",
+    await marcar_notif(r)
+    rod = status_rodada(r)
+    vez = next((m for m in r["membros"] if m["nome"] == rod["proximo"]), None) if rod["proximo"] else None
+    for m in r["membros"]:
+        rows[m["user_id"]]["recebeu_rodada"] = rows[m["user_id"]]["na_volta"] >= _qtd(r, m)
+        rows[m["user_id"]]["fora_notificacoes"] = bool(m.get("sem_notificacao"))
+    return {"pos": r["pos"], "da_vez": vez and vez["user_id"], "na_vez": r.get("na_vez", 0), "em_funcionamento": aberta_agora, "tipo": r.get("tipo") or "normal", **rod,
             "fila": fila, "linhas": list(rows.values()), "historico": r.get("historico", [])[-50:], "pendente": r.get("pendente")}
 
 

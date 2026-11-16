@@ -10,6 +10,7 @@ import { PageHead, Card, Empty, NativeSelect, TextField, Field } from "@/compone
 import { DateInput } from "@/components/Inputs";
 import { useProdutos } from "@/components/CadastroCorretor";
 import LeadDetail from "@/components/LeadDetail";
+import { ExcluirLeadBtn } from "@/components/ExcluirLead";
 import LeadTimer from "@/components/LeadTimer";
 import LeadWhatsApp from "@/components/LeadWhatsApp";
 import { DistribuirBtn, EscolhaDistribuicao, distribuicaoOk } from "@/components/Distribuir";
@@ -50,6 +51,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
 const statusOpts = [...Object.entries(LEAD_STATUS).map(([value, s]) => ({ value, label: s.label })), { value: "timer", label: "Com timer em andamento" }];
+const statusOptsAdmin = [...statusOpts, { value: "para_exclusao", label: "Para exclusão (descartados)" }];
 
 const VAZIO = { nome: "", email: "", telefone: "", produto_id: "", imovel_id: "", origem: "", observacao: "" };
 
@@ -238,7 +240,7 @@ function Consulta({ onOpen, tick, refresh }) {
   return (
     <div data-testid="consulta-leads">
       <Card className="mb-4 grid grid-cols-2 gap-3 p-4 md:grid-cols-6">
-        <NativeSelect label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={statusOpts} placeholder="Todos" testid="filtro-lead-status" />
+        <NativeSelect label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={user?.role === "ADMIN" ? statusOptsAdmin : statusOpts} placeholder="Todos" testid="filtro-lead-status" />
         <NativeSelect label="Produto" value={f.produto} onChange={(v) => setF({ ...f, produto: v })} options={produtos.map((p) => ({ value: p.id, label: p.nome }))} placeholder="Todos" testid="filtro-lead-produto" />
         <NativeSelect label="Origem" value={f.origem} onChange={(v) => setF({ ...f, origem: v })} options={ORIGENS} placeholder="Todas" testid="filtro-lead-origem" />
         <NativeSelect label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={[{ value: "sem", label: "Sem corretor" }, ...cors.map((c) => ({ value: c.id, label: c.name }))]} placeholder="Todos" testid="filtro-lead-corretor" />
@@ -252,6 +254,7 @@ function Consulta({ onOpen, tick, refresh }) {
         <div className="ml-auto flex flex-wrap items-end gap-2" data-testid="atribuir-bar">
           <span className="pb-2 text-sm text-muted-foreground" data-testid="leads-selecionados">{sel.length} selecionado(s)</span>
           {sel.length > 0 && ["GERENTE", "ADMIN"].includes(user?.role) && <LoteEdit ids={sel} onDone={refresh} />}
+          {sel.length > 0 && <ExcluirLeadBtn ids={sel} onDone={refresh} label="Excluir selecionados" testid="leads-excluir-selecionados" />}
           {can("leads.distribuir") && <>
             <input className="h-9 w-40 rounded-md border px-2 text-sm" placeholder="Motivo (opcional)" value={motivo} onChange={(e) => setMotivo(e.target.value)} data-testid="reatribuir-motivo" />
             <Button variant="outline" onClick={roleta} disabled={!sel.length} data-testid="reatribuir-roleta-btn">Devolver à roleta do produto</Button>
@@ -291,7 +294,7 @@ function Consulta({ onOpen, tick, refresh }) {
 
 export default function Leads() {
   const { can } = useAuth();
-  const [open, setOpen] = useState(null);
+  const [open, setOpen] = useState(() => new URLSearchParams(window.location.search).get("lead"));
   const [tick, setTick] = useState(0);
   const refresh = () => setTick((t) => t + 1);
   const gestor = can("leads.gerenciar");

@@ -14,7 +14,9 @@ import { C, F } from "@/src/theme";
 import { Btn, Card, H, Input, KV, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
 import { AutoLinkBtn } from "@/src/components/AutoLinkBtn";
 import { EditarLeadBtn, PedidoTelGerente } from "@/src/components/LeadEdit";
+import { ExcluirLeadBtn } from "@/src/components/ExcluirLead";
 import { toast } from "@/src/toast";
+import { ReentradaBadge, TransferenciaPendenteBox } from "@/src/components/Reentrada";
 import { DistribuirBox } from "@/src/components/Distribuir";
 
 const TIPO_OPTS = Object.entries(AG_TIPOS).map(([value, label]) => ({ value, label }));
@@ -67,7 +69,10 @@ export default function LeadDetail() {
       <View style={[s.row, { flexWrap: "wrap" }]}>
         <Text style={[st.pill, { backgroundColor: t.bg, borderColor: t.border, color: t.text }]} testID="lead-detail-status">{t.label}</Text>
         {ld.alerta_contato && <View style={st.alert}><AlertTriangle size={13} color={C.error} /><Text style={st.alertTxt}>Faça novo contato</Text></View>}
+        <ReentradaBadge ld={ld} />
       </View>
+      <TransferenciaPendenteBox ld={ld} onDone={load} />
+      {(ld.interesses_anteriores || []).length > 0 && <Text style={[s.p, s.muted]} testID="lead-interesses-anteriores">Interesses anteriores: {ld.interesses_anteriores.map((x: any) => x.nome).join(", ")}</Text>}
       <Card>
         <KV k="Telefone" v={maskPhone(ld.telefone)} /><KV k="E-mail" v={ld.email || "-"} />
         <KV k="Produto" v={ld.produto.imovel_nome ? `${ld.produto.nome}: ${ld.produto.imovel_nome}` : ld.produto.nome} /><KV k="Origem" v={ld.origem || "-"} />
@@ -91,6 +96,7 @@ export default function LeadDetail() {
       {(user?.role !== "CORRETOR" || (ld.proprio && ld.corretor_id === user?.id)) && <EditarLeadBtn lid={ld.id} onDone={load} />}
       {["GERENTE", "ADMIN"].includes(user?.role) && <PedidoTelGerente ld={ld} onDone={load} />}
       {!!ld.cliente_id && <Btn variant="ghost" label="Ver cliente" onPress={() => router.push(`/pessoa/${ld.cliente_id}?tipo=cliente`)} testID="lead-ver-cliente" />}
+      <ExcluirLeadBtn ids={[ld.id]} onDone={() => router.back()} />
       {!!ld.corretor_id && <SolicitarOrcamentoBtn leadId={ld.id} />}
       {!ld.oferta && can("leads.distribuir") && <Card><DistribuirBox ids={[ld.id]} onDone={load} testID="lead-distribuir" /></Card>}
       {!!ld.oferta && <P testID="lead-oferta-info" style={{ color: "#92400E" }}>Aguardando aceite de {ld.oferta.nome} até {fmtDateTime(ld.oferta.expira_em)}</P>}

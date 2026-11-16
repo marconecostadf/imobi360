@@ -116,6 +116,9 @@ async def meu_crm(corretor_id: Optional[str] = None, user=Depends(require_any("l
 
 async def _set(lid, user, sets, desc, extra_push=None):
     await db.leads.update_one({"id": lid}, {"$set": sets, "$push": {"historico": hist(user, desc), **(extra_push or {})}})
+    if user and user.get("id"):
+        from lead_reentrada import limpar_reentrada
+        await limpar_reentrada(lid)
 
 
 class EtapaIn(BaseModel):

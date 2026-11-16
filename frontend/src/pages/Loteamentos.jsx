@@ -47,12 +47,12 @@ export default function Loteamentos() {
   useEffect(() => { load(); }, []);
   const roots = items.filter((l) => !l.parent_id);
   const create = async () => {
-    try { await api.post("/loteamentos", { ...f, parent_id: f.parent_id || null }); toast.success("Loteamento criado"); setDlg(false); load(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.post("/loteamentos", { ...f, parent_id: f.parent_id || null }); toast.success("Produto salvo com sucesso"); setDlg(false); load(); } catch (e) { toast.error(errMsg(e)); }
   };
   return (
     <div data-testid="loteamentos-page">
-      <PageHead title="Loteamentos" sub="Empreendimentos parceiros, subdivisões e regras comerciais.">
-        {can("loteamentos.gerenciar") && <Button className="rounded-full" onClick={() => setDlg(true)} data-testid="loteamento-new-btn"><Plus className="mr-1 h-4 w-4" /> Novo loteamento</Button>}
+      <PageHead title="Produtos" sub="Produtos (empreendimentos parceiros), subdivisões e regras comerciais.">
+        {can("loteamentos.gerenciar") && <Button className="rounded-full" onClick={() => setDlg(true)} data-testid="loteamento-new-btn"><Plus className="mr-1 h-4 w-4" /> Novo produto</Button>}
       </PageHead>
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {roots.map((l) => <LotCard key={l.id} l={l} subs={items.filter((s) => s.parent_id === l.id)} />)}
@@ -65,7 +65,7 @@ export default function Loteamentos() {
       ))}
       <Dialog open={dlg} onOpenChange={setDlg}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Novo loteamento / subdivisão</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Novo produto / subdivisão</DialogTitle></DialogHeader>
           <div className="grid gap-4">
             <TextField label="Nome" value={f.nome} onChange={(v) => setF({ ...f, nome: v })} testid="new-lot-nome" />
             <NativeSelect label="Motor de cálculo" value={f.motor} onChange={(v) => setF({ ...f, motor: v })} options={MOTORES} testid="new-lot-motor" />

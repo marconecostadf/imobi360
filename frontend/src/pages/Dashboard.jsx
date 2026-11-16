@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { AgendaHoje } from "@/pages/Agenda";
 import { MinhaRoletaPlantao } from "@/components/RoletaPlantao";
 import { AvisoAguardando } from "@/components/LeadsAguardando";
+import { PlantaoNotifBanner } from "@/components/PlantaoNotifBanner";
 import { MeuPlantaoHoje, PresencaHoje } from "@/components/PresencaPlantao";
 
 const ResRow = ({ r }) => {
@@ -39,6 +40,7 @@ export default function Dashboard() {
   const gestor = can("painel.gestor");
   return (
     <div data-testid="dashboard-page">
+      {user?.role === "CORRETOR" && <PlantaoNotifBanner />}
       <BoasVindas />
       <AvisosImportantes />
       <PageHead title={gestor ? "Painel" : "Meu painel"} sub={gestor ? "Visão geral da equipe e dos loteamentos." : "Seus clientes, reservas e orçamentos."}>
@@ -60,7 +62,7 @@ export default function Dashboard() {
       </div>
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.6fr_1fr]">
         <Card>
-          <h3 className="mb-4 font-display text-lg font-semibold">Lotes por status por loteamento</h3>
+          <h3 className="mb-4 font-display text-lg font-semibold">Lotes por status por produto</h3>
           <div className="h-72">
             <ResponsiveContainer>
               <BarChart data={d.lotes} margin={{ left: -20 }}>

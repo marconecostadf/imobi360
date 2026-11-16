@@ -54,9 +54,9 @@ PERMISSIONS = {
     "pessoas.ver": "Ver clientes/proprietários",
     "pessoas.editar": "Cadastrar/editar pessoas",
     "pessoas.ia": "Leitura de documentos por IA",
-    "loteamentos.ver": "Ver loteamentos",
-    "loteamentos.entrada_min": "Editar o Percentual mínimo de entrada do loteamento",
-    "loteamentos.gerenciar": "Cadastrar/editar loteamentos e regras",
+    "loteamentos.ver": "Ver produtos",
+    "loteamentos.entrada_min": "Editar o Percentual mínimo de entrada do produto",
+    "loteamentos.gerenciar": "Cadastrar/editar produtos e regras",
     "tabelas.gerenciar": "Importar/publicar tabelas de preços",
     "espelho.ver": "Ver espelho de lotes",
     "card.enviar": "Enviar card de apresentação",
@@ -84,6 +84,9 @@ PERMISSIONS = {
     "leads.whatsapp": "Criar lead a partir do WhatsApp (IA)",
     "roleta.gerenciar": "Montar e gerenciar roletas de leads",
     "leads.distribuir": "Distribuir leads: enviar para a roleta ou atribuir direto a um corretor",
+    "leads.excluir": "Excluir lead com exclusão em cascata, inclusive vendas (somente ADMINISTRADOR)",
+    "leads.transferencia_decidir": "Decidir transferência pendente por agendamento (Gerente e Administrador)",
+    "roleta.forma": "Configurar a forma de distribuição da roleta (sequencial/aleatória)",
     "roleta.plantao": "Roleta do Plantão: ver, ajustar participantes do turno e confirmar",
     "orcamento.solicitar": "Solicitar orçamento ao SDR",
     "solicitacoes.atender": "Atender solicitações de orçamento",
@@ -123,6 +126,11 @@ FIN_PERMS.pop("CORRETOR_LEADS")
 for _r, _ps in FIN_PERMS.items():
     DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + _ps))
 DEFAULT_ROLE_PERMS["CORRETOR"].append("leads.cadastrar")
+DEFAULT_ROLE_PERMS["GERENTE"] = [p for p in DEFAULT_ROLE_PERMS["GERENTE"] if p != "leads.excluir"]
+DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "leads.excluir"]
+DEFAULT_ROLE_PERMS["GERENTE_ADM"] = [p for p in ALL if p != "leads.excluir"]
+DEFAULT_ROLE_PERMS["SDR"].append("roleta.forma")
+DEFAULT_ROLE_PERMS["SUPERVISOR"] = [p for p in DEFAULT_ROLE_PERMS["SUPERVISOR"] if p != "leads.transferencia_decidir"]
 
 
 def now():
@@ -598,6 +606,11 @@ async def relay_push(recipients, data, idem=None):
 _fila_lock = asyncio.Lock()
 
 
+async def _faixa_ok(uid, u):
+    from notif_horario import permite_push, em_plantao_roleta
+    return permite_push({**u, "id": uid}) or bool(await em_plantao_roleta(uid))
+
+
 async def processar_fila_push():
     if _fila_lock.locked():
         return
@@ -607,7 +620,7 @@ async def processar_fila_push():
             it = await db.push_fila.find_one_and_update({"status": "pendente", "proxima": {"$lte": iso()}}, {"$set": {"status": "enviando"}}, sort=[("proxima", 1)])
             if not it:
                 return
-            u = await db.users.find_one({"id": it["user_id"]}, {"_id": 0, "notif_prefs": 1}) or {}
+            u = await db.users.find_one({"id": it["user_id"]}, {"_id": 0, "notif_prefs": 1, "role": 1, "notif_horario": 1}) or {}
             prefs = u.get("notif_prefs") or {}
             st, extra = None, {}
             if integ.get("push_ativo") is False:
@@ -616,6 +629,8 @@ async def processar_fila_push():
                 st = "desativado_pelo_usuario"
             elif not it["critico"] and _em_silencio(prefs):
                 st = "horario_silencio"
+            elif not await _faixa_ok(it["user_id"], u):
+                st = "fora_horario"
             else:
                 try:
                     r = await entregar_push(it["user_id"], it["title"], it["message"], it["link"])

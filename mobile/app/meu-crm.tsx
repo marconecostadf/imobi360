@@ -13,6 +13,7 @@ import { ConfigCRM, Encerrados } from "@/src/components/crm/Extras";
 import { ResumoDia } from "@/src/components/crm/ResumoDia";
 import { MetaDia, PainelGestor } from "@/src/components/crm/Meta";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
+import { ReentradaBadge, cardReentrada } from "@/src/components/Reentrada";
 import { toast } from "@/src/toast";
 
 const COR: any = { verde: "#10B981", amarelo: "#FBBF24", vermelho: "#EF4444" };
@@ -20,7 +21,7 @@ const COR_TXT: any = { verde: "No prazo", amarelo: "Vence hoje", vermelho: "Atra
 
 function CardLead({ ld, onOpen }: { ld: any; onOpen: (x: any) => void }) {
   return (
-    <Pressable onPress={() => onOpen(ld)} style={({ pressed }) => [st.card, pressed && { opacity: 0.85 }]} testID={`crm-card-${ld.id}`}>
+    <Pressable onPress={() => onOpen(ld)} style={({ pressed }) => [st.card, cardReentrada(ld), pressed && { opacity: 0.85 }]} testID={`crm-card-${ld.id}`}>
       <View style={st.top}>
         <Text style={st.nome} numberOfLines={2}>{ld.nome}</Text>
         {!!ld.cliente_id && <Text style={st.cli} testID={`crm-card-cliente-${ld.id}`}>CLIENTE</Text>}
@@ -32,6 +33,7 @@ function CardLead({ ld, onOpen }: { ld: any; onOpen: (x: any) => void }) {
       <Text style={st.small}>Próximo follow-up: {ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}</Text>
       {!!ld.corretor_nome && <Text style={st.small}>{ld.corretor_nome}</Text>}
       {ld.timer_restante_s != null && <LeadTimer l={ld} testID={`crm-timer-${ld.id}`} />}
+      <ReentradaBadge ld={ld} />
     </Pressable>
   );
 }

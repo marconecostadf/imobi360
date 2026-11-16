@@ -17,10 +17,12 @@ const fromUser = (u) => ({
   name: u.name || "", cpf: maskCPF(u.cpf || ""), birth_date: u.birth_date || "", phone: maskPhone(u.phone || ""), creci: u.creci || "",
   endereco: { cep: maskCEP(u.endereco?.cep || ""), logradouro: "", numero: "", complemento: "", bairro: "", cidade: "", uf: "", ...(u.endereco || {}) },
   produto: u.produto || { modo: "todos", itens: [] },
+  notif_horario: { inicio: "08:00", fim: "18:00", ...(u.notif_horario || {}) },
   email: u.email || "", perfil_atendimento: u.perfil_atendimento || [], aceite_termos: !!u.termos_aceitos_em,
   pix: { tipo: u.pix?.tipo || "cpf", chave: u.pix?.chave || "", titular: u.pix?.titular || u.name || "", titular_doc: u.pix?.titular_doc || u.cpf || "" },
 });
-import { PixCampos, pixBloqueia } from "@/components/PixCampos";
+import { Input } from "@/components/ui/input";
+import { PixCampos, pixBloqueia, pixErro } from "@/components/PixCampos";
 
 function ExtrasPrimeiroAcesso({ f, setF }) {
   const [tipos, setTipos] = useState([]);
@@ -31,10 +33,7 @@ function ExtrasPrimeiroAcesso({ f, setF }) {
     <Field label="Perfil de atendimento (tipos de imóvel que você atende)">
       <div className="flex flex-wrap gap-3" data-testid="cad-perfil-atendimento">{tipos.map((t) => <label key={t} className="flex items-center gap-1 text-sm"><Checkbox checked={f.perfil_atendimento.includes(t)} onCheckedChange={() => tog(t)} data-testid={`cad-perfil-${t}`} />{t}</label>)}</div>
     </Field>
-    <div>
-      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Chave Pix (recebimento de comissões — titular deve ser você)</p>
-      <PixCampos v={f.pix} set={(p) => setF((x) => ({ ...x, pix: { ...x.pix, ...p } }))} doc={f.cpf} nome={f.name} prefix="cad-pix" />
-    </div>
+    <PixBloco f={f} setF={setF} prefix="cad-pix" />
     <label className="flex items-start gap-2 text-sm" data-testid="cad-termos">
       <Checkbox checked={f.aceite_termos} onCheckedChange={(v) => setF((x) => ({ ...x, aceite_termos: !!v }))} data-testid="cad-termos-check" />
       <span>Li e aceito os <a href="/termos" target="_blank" className="text-primary underline">Termos de Uso</a> e a <a href="/privacidade" target="_blank" className="text-primary underline">Política de Privacidade (LGPD)</a>.</span>
@@ -47,7 +46,16 @@ export function ProdutoResumo({ produto, produtos }) {
   return <span data-testid="produto-resumo">Focado: {produto.itens.map((i) => produtos.find((p) => p.id === i)?.nome || i).join(", ")}</span>;
 }
 
-export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro", sdr = user?.role === "SDR", primeiroAcesso = false }) {
+function PixBloco({ f, setF, prefix }) {
+  return (
+    <div>
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Chave Pix (recebimento de comissões — titular deve ser o próprio corretor)</p>
+      <PixCampos v={f.pix} set={(p) => setF((x) => ({ ...x, pix: { ...x.pix, ...p } }))} doc={f.cpf} nome={f.name} prefix={prefix} />
+    </div>
+  );
+}
+
+export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro", sdr = user?.role === "SDR", primeiroAcesso = false, comPix = false }) {
   const produtos = useProdutos();
   const [f, setF] = useState(fromUser(user));
   const [busy, setBusy] = useState(false);
@@ -64,10 +72,12 @@ export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar c
   const toggle = (id) => setF((x) => ({ ...x, produto: { ...x.produto, itens: x.produto.itens.includes(id) ? x.produto.itens.filter((i) => i !== id) : [...x.produto.itens, id] } }));
   const submit = async () => {
     if (!validCPF(f.cpf)) return toast.error("CPF inválido");
-    if (primeiroAcesso && pixBloqueia(f.pix, f.cpf, f.name, !!user?.pix_liberado)) return toast.error("O titular do Pix deve ser o próprio cadastrado");
+    const usaPix = primeiroAcesso || (comPix && !!f.pix.chave);
+    if (usaPix && pixErro(f.pix)) return toast.error(`Chave Pix: ${pixErro(f.pix)}`);
+    if (usaPix && pixBloqueia(f.pix, f.cpf, f.name, !!user?.pix_liberado)) return toast.error("O titular do Pix deve ser o próprio cadastrado");
     setBusy(true);
     const { email, perfil_atendimento, pix, aceite_termos, ...base } = f;
-    try { await onSave({ ...base, cpf: digits(f.cpf), phone: f.phone, ...(primeiroAcesso ? { email, perfil_atendimento, pix, aceite_termos } : {}) }); } catch (err) { toast.error(errMsg(err)); }
+    try { await onSave({ ...base, cpf: digits(f.cpf), phone: f.phone, ...(usaPix ? { pix } : {}), ...(primeiroAcesso ? { email, perfil_atendimento, aceite_termos } : {}) }); } catch (err) { toast.error(errMsg(err)); }
     setBusy(false);
   };
   return (
@@ -91,7 +101,11 @@ export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar c
           <TextField label="UF" value={f.endereco.uf} onChange={e("uf")} testid="cad-uf" />
         </div>
       </div>
-      <Field label="Produto">
+      {comPix && !sdr && <Field label="Horário de recebimento de notificações">
+        <div className="flex items-center gap-2 text-sm">das <Input type="time" className="w-28" value={f.notif_horario.inicio} onChange={(e) => setF((x) => ({ ...x, notif_horario: { ...x.notif_horario, inicio: e.target.value } }))} data-testid="cad-notif-inicio" />
+          às <Input type="time" className="w-28" value={f.notif_horario.fim} onChange={(e) => setF((x) => ({ ...x, notif_horario: { ...x.notif_horario, fim: e.target.value } }))} data-testid="cad-notif-fim" /></div>
+      </Field>}
+      <Field label="Produtos que vende">
         <div className="flex gap-2">
           {[["todos", "Todos"], ["focado", "Focado"]].map(([k, l]) => (
             <button key={k} type="button" onClick={() => setF((x) => ({ ...x, produto: { ...x.produto, modo: k } }))} data-testid={`cad-produto-${k}`}
@@ -109,6 +123,7 @@ export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar c
         )}
       </Field>
       {primeiroAcesso && <ExtrasPrimeiroAcesso f={f} setF={setF} />}
+      {comPix && !primeiroAcesso && <PixBloco f={f} setF={setF} prefix="cad-pix" />}
       <Button className="rounded-full" onClick={submit} disabled={busy} data-testid="cad-submit-btn">{busy ? "Salvando…" : submitLabel}</Button>
     </div>
   );

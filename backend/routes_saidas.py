@@ -165,6 +165,8 @@ async def recontato_job():
     while True:
         try:
             await recontatos()
+            from lead_reentrada import pendentes_tick
+            await pendentes_tick()
         except Exception as e:
             logger.warning(f"recontato_job: {e}")
         await asyncio.sleep(1800)

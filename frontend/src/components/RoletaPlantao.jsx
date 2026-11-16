@@ -66,12 +66,12 @@ export function PainelPlantao({ id }) {
         {p.modo === "direta" && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900" data-testid="plantao-modo-direta">Só 1 corretor no plantão: sem roleta, atribuição direta</span>}
         <span className="text-xs text-muted-foreground">Aguardando distribuição: <b data-testid="plantao-fila">{p.fila}</b></span>
       </div>
-      {p.turno && <p className="text-sm">{p.modo === "direta" ? "Leads vão direto para" : "Próximo a receber"}: <b data-testid="plantao-proximo">{p.proximo || "—"}</b></p>}
+      {p.turno && <p className="text-sm">{p.modo === "direta" ? <>Leads vão direto para: <b data-testid="plantao-proximo">{p.participantes[0]?.nome || "—"}</b></> : <><b data-testid="plantao-forma">{p.forma === "aleatoria" ? "Aleatória" : "Sequencial"}</b> · rodada <b data-testid="plantao-rodada">{p.rodada}</b> · {p.forma === "aleatoria" ? <>sorteio entre: <b data-testid="plantao-proximo">{(p.sorteio_entre || []).join(", ") || "—"}</b></> : <>próximo a receber: <b data-testid="plantao-proximo">{p.proximo || "—"}</b></>} · faltam: {(p.faltam || []).join(", ") || "ninguém"}</>}</p>}
       {p.turno && <div className="overflow-x-auto"><table className="w-full text-sm">
         <thead className="text-left text-xs uppercase text-muted-foreground"><tr>{["Fila", "Corretor", "Origem", "Local", "Recebidos no turno", ""].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}</tr></thead>
         <tbody>{p.participantes.map((x) => (
           <tr key={x.user_id} className={`border-t ${x.posicao === 1 ? "bg-emerald-50 font-semibold" : ""}`} data-testid={`plantao-part-${x.user_id}`}>
-            <td className="px-2 py-1.5 tabular">{x.posicao}º</td><td className="px-2 py-1.5">{x.nome}</td><td className="px-2 py-1.5 text-xs">{x.origem}</td><td className="px-2 py-1.5 text-xs">{x.local || "—"}</td>
+            <td className="px-2 py-1.5 tabular">{x.posicao}º</td><td className="px-2 py-1.5">{x.recebeu_rodada && <span className="mr-1 text-emerald-700" data-testid={`plantao-recebeu-${x.user_id}`}>✓</span>}{x.nome}{x.fora_notificacoes && <span className="ml-2 rounded-full bg-red-100 px-2 text-[10px] font-semibold text-red-800" data-testid={`plantao-fora-notif-${x.user_id}`}>Fora – notificações desligadas</span>}</td><td className="px-2 py-1.5 text-xs">{x.origem}</td><td className="px-2 py-1.5 text-xs">{x.local || "—"}</td>
             <td className="px-2 py-1.5 tabular" data-testid={`plantao-recebidos-${x.user_id}`}>{x.recebidos}</td>
             <td className="px-2 py-1.5"><Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => ajuste(x.user_id, "retirar")} data-testid={`plantao-retirar-${x.user_id}`}><UserMinus className="mr-1 h-3 w-3" />Retirar neste turno</Button></td>
           </tr>

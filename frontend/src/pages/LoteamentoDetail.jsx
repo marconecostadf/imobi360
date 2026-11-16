@@ -179,12 +179,12 @@ export default function LoteamentoDetail() {
   const load = () => api.get(`/loteamentos/${id}`).then((r) => { setL(r.data); setRegras(r.data.regras); });
   useEffect(() => { load(); }, [id]); // eslint-disable-line
   if (!l) return null;
-  const save = async (body = l) => { try { await api.put(`/loteamentos/${id}`, body); toast.success("Salvo"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const save = async (body = l) => { try { await api.put(`/loteamentos/${id}`, body); toast.success("Produto salvo com sucesso"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const saveRegras = async () => { try { await api.put(`/loteamentos/${id}/regras`, regras); toast.success("Regras salvas"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const leaf = !l.subdivisoes?.length;
   return (
     <div data-testid="loteamento-detail-page">
-      <PageHead title={l.nome} sub={`${l.cidade}/${l.uf} · ${l.organizacao} · ${l.loteadora || l.proprietaria || ""}`}>
+      <PageHead title={l.nome} sub={`Editar produto · ${l.cidade}/${l.uf} · ${l.organizacao} · ${l.loteadora || l.proprietaria || ""}`}>
         {leaf && <Button asChild variant="outline" className="rounded-full"><Link to={`/espelho?l=${l.id}`}>Ver espelho</Link></Button>}
       </PageHead>
       {l.subdivisoes?.length > 0 && (
@@ -201,7 +201,7 @@ export default function LoteamentoDetail() {
         <TabsContent value="dados"><Dados l={l} setL={setL} save={() => save()} edit={edit} reload={load} /></TabsContent>
         <TabsContent value="regras">
           <Card>
-            <p className="mb-4 text-sm text-muted-foreground">Todos os percentuais, prazos, limites, taxas e faixas são parâmetros deste loteamento/subdivisão.</p>
+            <p className="mb-4 text-sm text-muted-foreground">Todos os percentuais, prazos, limites, taxas e faixas são parâmetros deste produto/subdivisão.</p>
             {regras && <RuleEditor regras={regras} onChange={setRegras} />}
             {edit && <Button className="mt-6" onClick={saveRegras} data-testid="regras-save-btn">Salvar regras</Button>}
             {edit && <RegrasHistorico key={JSON.stringify(l?.regras)} lid={id} />}

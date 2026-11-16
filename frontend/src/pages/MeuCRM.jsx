@@ -9,6 +9,8 @@ import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Empty, Field } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { ExcluirLeadBtn } from "@/components/ExcluirLead";
+import { ReentradaBadge, TransferenciaPendenteBox, cardReentrada } from "@/components/Reentrada";
 import LeadTimer from "@/components/LeadTimer";
 
 const COR = { verde: "bg-emerald-500", amarelo: "bg-amber-400", vermelho: "bg-red-500" };
@@ -18,7 +20,7 @@ const local = (iso) => (iso ? new Date(new Date(iso).getTime() - new Date().getT
 function CardLead({ ld, onOpen, onDrag }) {
   return (
     <div draggable onDragStart={(e) => { e.dataTransfer.setData("lead", ld.id); onDrag?.(ld.id); }} onClick={() => onOpen(ld)}
-      className="cursor-pointer rounded-xl border bg-white p-3 text-sm shadow-sm transition-shadow hover:shadow-md" data-testid={`crm-card-${ld.id}`}>
+      className={`cursor-pointer rounded-xl border bg-white p-3 text-sm shadow-sm transition-shadow hover:shadow-md ${cardReentrada(ld)}`} data-testid={`crm-card-${ld.id}`}>
       <div className="flex items-start justify-between gap-2">
         <p className="font-semibold leading-tight">{ld.nome}{ld.cliente_id && <span className="ml-1 rounded bg-emerald-100 px-1.5 text-[10px] text-emerald-800" data-testid={`crm-card-cliente-${ld.id}`}>cliente</span>}</p>
         {ld.followup_cor && <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${COR[ld.followup_cor]}`} title="Próximo follow-up" data-testid={`crm-fu-cor-${ld.id}`} />}
@@ -29,6 +31,7 @@ function CardLead({ ld, onOpen, onDrag }) {
       <p className="text-[11px] text-muted-foreground">Próximo follow-up: {ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}</p>
       {ld.corretor_nome && <p className="text-[11px] text-muted-foreground">{ld.corretor_nome}</p>}
       {ld.timer_restante_s != null && <div className="mt-1"><LeadTimer l={ld} testid={`crm-timer-${ld.id}`} /></div>}
+      <ReentradaBadge ld={ld} />
     </div>
   );
 }
@@ -53,11 +56,14 @@ function Detalhe({ ld, cfg, onClose, reload }) {
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto" data-testid="crm-detalhe">
         <DialogHeader><DialogTitle>{ld.nome} · {cfg.colunas.find((c) => c.id === (full?.crm_etapa || ld.crm_etapa))?.nome}</DialogTitle></DialogHeader>
+        <ReentradaBadge ld={full || ld} />
+        <TransferenciaPendenteBox ld={full || ld} onDone={reload} />
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" asChild><a href={`tel:${tel}`} data-testid="crm-ligar"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
           <Button size="sm" variant="outline" asChild><a href={`https://wa.me/${waNum(tel)}`} target="_blank" rel="noreferrer" data-testid="crm-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
           <Button size="sm" variant="outline" onClick={() => nav(`/orcamento/novo${ld.cliente_id ? `?cli=${ld.cliente_id}` : ""}`)} data-testid="crm-novo-orcamento">Novo orçamento</Button>
           <Button size="sm" variant="outline" onClick={() => nav(`/solicitacoes?lead=${ld.id}`)} data-testid="crm-solicitar-sdr">Solicitar orçamento ao SDR</Button>
+          <ExcluirLeadBtn ids={[ld.id]} onDone={onClose} testid="crm-excluir-lead" />
           {!ld.cliente_id && <Button size="sm" variant="outline" onClick={() => nav(`/pessoas/novo?papel=cliente&lead=${ld.id}`)} data-testid="crm-converter">Transformar em cliente</Button>}
           <NativeSelect className="w-44" label="" value={ld.crm_etapa} onChange={(v) => run(() => api.post(`/crm/leads/${ld.id}/etapa`, { etapa: v }), "Situação alterada").then(onClose)} options={cfg.colunas.map((c) => ({ value: c.id, label: c.nome }))} testid="crm-etapa-select" />
         </div>
@@ -356,6 +362,10 @@ export default function MeuCRM() {
   const [d, setD] = useState(null);
   const [aba, setAba] = useState(() => new URLSearchParams(window.location.search).get("aba") || "kanban");
   const [sel, setSel] = useState(null);
+  useEffect(() => {
+    const lid = new URLSearchParams(window.location.search).get("lead");
+    if (lid) api.get(`/leads/${lid}`).then((r) => setSel(r.data)).catch(() => {});
+  }, []);
   const [corr, setCorr] = useState("");
   const [corretores, setCorretores] = useState([]);
   const [cfgOpen, setCfgOpen] = useState(false);

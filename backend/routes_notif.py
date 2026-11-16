@@ -70,7 +70,9 @@ class PrefsIn(BaseModel):
 async def get_prefs(user=Depends(get_current_user)):
     u = await db.users.find_one({"id": user["id"]}, {"_id": 0, "notif_prefs": 1}) or {}
     p = u.get("notif_prefs") or {}
-    return {"push_off": p.get("push_off") or [], "silencio": {"ativo": False, "inicio": "22:00", "fim": "07:00", **(p.get("silencio") or {})},
+    from notif_horario import faixa
+    u2 = await db.users.find_one({"id": user["id"]}, {"_id": 0, "notif_horario": 1})
+    return {"horario": faixa(u2), "push_off": p.get("push_off") or [], "silencio": {"ativo": False, "inicio": "22:00", "fim": "07:00", **(p.get("silencio") or {})},
             "tipos": NOTIF_TIPOS, "criticos": sorted(NOTIF_CRITICOS)}
 
 

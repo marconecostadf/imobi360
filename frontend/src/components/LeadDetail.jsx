@@ -84,6 +84,9 @@ function NovoAgendamento({ lead, onDone }) {
 }
 
 
+import { ReentradaBadge, TransferenciaPendenteBox } from "@/components/Reentrada";
+import { ExcluirLeadBtn } from "@/components/ExcluirLead";
+
 export default function LeadDetail({ id, onClose, onChange }) {
   const nav = useNavigate();
   const { can, user } = useAuth();
@@ -110,7 +113,10 @@ export default function LeadDetail({ id, onClose, onChange }) {
             <div className="flex flex-wrap items-center gap-2">
               <span className={`rounded-full border px-3 py-1 text-xs font-bold ${LEAD_STATUS[ld.status].cls}`} data-testid="lead-detail-status">{LEAD_STATUS[ld.status].label}</span>
               {ld.alerta_contato && <span className="flex items-center gap-1 rounded-full bg-red-100 px-2 py-1 text-xs font-semibold text-red-800"><AlertTriangle className="h-3 w-3" />Faça novo contato</span>}
+              <ReentradaBadge ld={ld} />
             </div>
+            <TransferenciaPendenteBox ld={ld} onDone={reload} />
+            {(ld.interesses_anteriores || []).length > 0 && <p className="text-xs text-muted-foreground" data-testid="lead-interesses-anteriores">Interesses anteriores: {ld.interesses_anteriores.map((x) => x.nome).join(", ")}</p>}
             <dl className="grid grid-cols-2 gap-3 text-sm">
               {[["Telefone", maskPhone(ld.telefone)], ["E-mail", ld.email || "-"], ["Produto", ld.produto.imovel_nome ? `${ld.produto.nome}: ${ld.produto.imovel_nome}` : ld.produto.nome], ["Origem", ld.origem || "-"], ["Entrada", fmtDateTime(ld.created_at)], ["Corretor", ld.corretor_nome || "Não atribuído"]].map(([k, v]) => (
                 <div key={k}><dt className="text-xs uppercase text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
@@ -128,6 +134,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
               {can("pessoas.editar") && <LinkCadastroBtn leadId={ld.id} testid="lead-link-cadastro-btn" onDone={reload} />}
               {(user.role !== "CORRETOR" || (ld.proprio && ld.corretor_id === user.id)) && <EditarLeadBtn lid={ld.id} onDone={reload} />}
               {ld.cliente_id && <Button size="sm" variant="ghost" onClick={() => nav(`/clientes/${ld.cliente_id}`)} data-testid="lead-ver-cliente">Ver cliente</Button>}
+              <ExcluirLeadBtn ids={[ld.id]} onDone={() => { onClose(); onChange?.(); }} />
             </div>
             {["GERENTE", "ADMIN"].includes(user.role) && <PedidoTelGerente ld={ld} onDone={reload} />}
             <div className="mt-2 flex flex-wrap gap-2">

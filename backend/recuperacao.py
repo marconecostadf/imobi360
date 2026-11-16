@@ -121,10 +121,22 @@ async def biometria_computador():
     return n
 
 
+async def senha_autocadastro():
+    """Quem criou a conta pelo 'Crie a sua conta' já definiu a senha: remove a troca obrigatória pendente."""
+    r = await db.users.update_many({"self_signup": True, "must_change_password": True, "temp_password_hash": {"$exists": False}, "temp_access_expires": {"$exists": False}},
+                                   {"$set": {"must_change_password": False}})
+    return r.modified_count
+
+
+async def roleta_forma_padrao():
+    r = await db.roletas.update_many({"forma": {"$exists": False}}, {"$set": {"forma": "sequencial"}})
+    return r.modified_count
+
+
 async def executar():
     try:
         r = {"imoveis": await recuperar_imoveis(), "clientes": await recuperar_clientes(), "leads_proprios": await marcar_leads_proprios(),
-             "encerrados_fora_perfil": await leads_encerrados_fora_do_perfil(), "cri_removido": await remover_cri(), "biometria_computador": await biometria_computador()}
+             "encerrados_fora_perfil": await leads_encerrados_fora_do_perfil(), "cri_removido": await remover_cri(), "biometria_computador": await biometria_computador(), "senha_autocadastro": await senha_autocadastro(), "roleta_forma": await roleta_forma_padrao()}
         mudou = any(v for v in r["imoveis"].values()) or any(v for k, v in r["clientes"].items() if k != "sem_corretor") or r["leads_proprios"]
         if mudou:
             await audit(None, "sistema.recuperacao", "sistema", "recuperacao", r)

@@ -58,10 +58,10 @@ export function PainelPlantao({ id }: { id: string }) {
       <P testID="plantao-turno">{p.turno ? `Hoje ${p.turno.data.split("-").reverse().join("/")} · turno ${p.turno.inicio}–${p.turno.fim}` : "Fora do horário de plantão — sem participantes"}</P>
       {!!p.turno && <Text style={[st.selo, p.confirmacao ? st.ok : st.pend]} testID="plantao-selo">{p.confirmacao ? `Confirmada por ${p.confirmacao.por} às ${hora(p.confirmacao.em)}` : "Pendente de confirmação"}</Text>}
       {p.modo === "direta" && <Text style={[st.selo, { backgroundColor: "#E0F2FE", color: "#0C4A6E" }]} testID="plantao-modo-direta">Só 1 corretor no plantão: sem roleta, atribuição direta</Text>}
-      <P muted>Aguardando distribuição: <Text style={s.bold} testID="plantao-fila">{p.fila}</Text>{p.turno ? ` · ${p.modo === "direta" ? "Leads vão direto para" : "Próximo a receber"}: ${p.proximo || "—"}` : ""}</P>
+      <P muted>Aguardando distribuição: <Text style={s.bold} testID="plantao-fila">{p.fila}</Text>{p.turno ? (p.modo === "direta" ? ` · Leads vão direto para: ${p.participantes[0]?.nome || "—"}` : ` · ${p.forma === "aleatoria" ? "Aleatória" : "Sequencial"} · rodada ${p.rodada} · ${p.forma === "aleatoria" ? `sorteio entre: ${(p.sorteio_entre || []).join(", ") || "—"}` : `próximo: ${p.proximo || "—"}`} · faltam: ${(p.faltam || []).join(", ") || "ninguém"}`) : ""}</P>
       {p.participantes.map((x: any) => (
         <View key={x.user_id} style={[st.lin, x.posicao === 1 && st.vez]} testID={`plantao-part-${x.user_id}`}>
-          <Text style={st.n}>{x.posicao}º · {x.nome}</Text>
+          <Text style={st.n}>{x.posicao}º · {x.recebeu_rodada ? "✓ " : ""}{x.nome}{x.fora_notificacoes ? " · Fora – notificações desligadas" : ""}</Text>
           <Text style={st.sub}>{x.origem}{x.local ? ` · ${x.local}` : ""} · recebidos no turno: {x.recebidos}</Text>
           <Btn small variant="ghost" label="Retirar neste turno" icon={<UserMinus size={14} color={C.onSurface} />} onPress={() => ajuste(x.user_id, "retirar")} testID={`plantao-retirar-${x.user_id}`} />
         </View>

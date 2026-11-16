@@ -421,3 +421,17 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - App: erro "FirebaseApp is not initialized" não abre mais janela; vai silencioso para /push/estado.
 - Web/app "Celulares registrados": novo status "Erro no app do celular" com o motivo (só para quem gerencia).
 - Versão 1.0.11 (app.json + version.js); google-services.json, googleServicesFile, expo-notifications e eas.json mantidos.
+
+## 2026-11-16 — Rodada 7 itens · Parte 1: bug da chave Pix (item 7)
+- Causa: tela não recarregava o cadastro após salvar (histórico vinha fresco, chave vinha da lista antiga); cadastro "Minha equipe" descartava o Pix; só ADMIN podia gravar Pix de outro.
+- Correção: Pix no cadastro do corretor (web+app) gravado junto com o histórico na mesma operação; validação por tipo no campo; Gerente da equipe, Financeiro e Administrador podem alterar; tela recarrega após salvar.
+- Pendente (próximas partes): itens 1 Produtos, 2 excluir lead, 3 lead que entra novamente, 4 roleta sequencial/aleatória, 5 Crie a sua conta, 6 horário de notificações.
+
+## 2026-11-16 — Rodada 7 itens · Partes 2–5 concluídas
+- Produtos (renomeação de textos e permissões "Ver produtos"); Crie a sua conta com crítica completa e sem troca de senha após aprovação.
+- Excluir lead em cascata (ADMIN), com venda/boletos Asaas (cancelamento real testado no sandbox), comissões, lote liberado, log em /lead-exclusoes/log (visível em Leads para descarte).
+- Lead que entra novamente: sem duplicar; card vermelho; transferência automática/pendente com 3 opções do gerente e observação do corretor; reativação; deep link ?lead=.
+- Roleta sequencial/aleatória com regra da rodada; "Produtos que vende".
+- Horário de notificações (padrão 08–18), resumo push, religação/bloqueio no plantão (escala + roleta), faixa vermelha, aviso a gerente/SDR, "Fora – notificações desligadas".
+- Perfis: leads.excluir (ADMIN), leads.transferencia_decidir (Gerente/Admin), roleta.forma (SDR/Gerente/Admin) — migração seed migrar_permissoes_7itens.
+- Testes: iteration_55 + scripts em backend/tests/manual.

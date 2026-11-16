@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { Lock, Smartphone, Trash2 } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
+import { useAuth } from "@/src/auth";
 import { fmtDateTime } from "@/src/format";
 import { nomeDesteAparelho, permissao, pushSupported, registerPush } from "@/src/push";
 import { C, F } from "@/src/theme";
@@ -12,6 +13,7 @@ const ST: Record<string, string> = { granted: "Ativadas neste aparelho", denied:
 
 /** Meu perfil › Notificações: estado deste aparelho, ativar/testar, aparelhos inscritos, push por tipo e horário de silêncio. */
 export function NotifPrefs() {
+  const { user } = useAuth() as any;
   const [perm, setPerm] = useState<any>(null);
   const [aqui, setAqui] = useState<string | null>(null);
   const [dev, setDev] = useState<any>(null);
@@ -68,6 +70,15 @@ export function NotifPrefs() {
           <TimeInput style={s.half} label="Até" value={sil.fim} onChange={(v) => { const n = { ...pr, silencio: { ...sil, fim: v } }; if (/^\d{2}:\d{2}$/.test(v)) salvar(n); else setPr(n); }} testID="push-silencio-fim" />
         </View>}
         <P muted>No silêncio os pushes não críticos ficam só no sino.</P>
+        {user?.role === "CORRETOR" && !!pr.horario && <>
+          <Text style={st.sec}>HORÁRIO DE RECEBIMENTO DE NOTIFICAÇÕES</Text>
+          <View style={s.grid2}>
+            <TimeInput style={s.half} label="Das" value={pr.horario.inicio} onChange={(v) => setPr({ ...pr, horario: { ...pr.horario, inicio: v } })} testID="notif-horario-inicio" />
+            <TimeInput style={s.half} label="Até" value={pr.horario.fim} onChange={(v) => setPr({ ...pr, horario: { ...pr.horario, fim: v } })} testID="notif-horario-fim" />
+          </View>
+          <Btn small variant="outline" label="Salvar horário" onPress={() => api.put("/me/notif-horario", pr.horario).then(() => toast.success("Horário salvo")).catch((e: any) => toast.error(errMsg(e)))} testID="notif-horario-salvar" />
+          <P muted>Fora do horário (Brasília) o push não chega: fica no sino e, no início da faixa, você recebe um resumo. No plantão você recebe sempre.</P>
+        </>}
       </>}
     </Card>
   );

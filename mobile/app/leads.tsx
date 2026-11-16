@@ -16,6 +16,7 @@ import { toast } from "@/src/toast";
 import { LeadTimer } from "@/src/components/LeadTimer";
 import { LeadWhatsAppBtn } from "@/src/components/LeadWhatsApp";
 import { NovoLead } from "@/src/components/NovoLead";
+import { ExcluirLeadBtn } from "@/src/components/ExcluirLead";
 import { PainelPlantao } from "@/src/components/PainelPlantao";
 
 const statusBase = Object.entries(LEAD_STATUS).map(([value, x]) => ({ value, label: x.label }));
@@ -129,6 +130,7 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
         </View>
         {!transfereProprio && items?.some(travado) && <Text style={st.small} testID="leads-proprios-aviso">Leads próprios dos corretores (cadeado) só podem ser transferidos pelo gerente.</Text>}
         {sel.length > 0 && <DistribuirBox ids={sel} onDone={refresh} />}
+        {sel.length > 0 && <ExcluirLeadBtn ids={sel} onDone={refresh} label="Excluir selecionados" testID="leads-excluir-selecionados" />}
         {can("leads.distribuir") && <>
           <Input value={motivo} onChange={setMotivo} placeholder="Motivo da devolução (opcional)" testID="reatribuir-motivo" />
           <Btn variant="outline" label="Devolver à roleta do produto" onPress={roleta} loading={busy} disabled={!sel.length} testID="reatribuir-roleta-btn" />
@@ -155,7 +157,7 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
         );
       })}
       <Sheet visible={showF} onClose={() => setShowF(false)} title="Filtros" testID="leads-filtros-sheet">
-        <Select label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={statusOpts} placeholder="Todos" testID="filtro-lead-status" />
+        <Select label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={user?.role === "ADMIN" ? [...statusOpts, { value: "para_exclusao", label: "Para exclusão (descartados)" }] : statusOpts} placeholder="Todos" testID="filtro-lead-status" />
         <Select label="Produto" value={f.produto} onChange={(v) => setF({ ...f, produto: v })} options={produtos.map((p) => ({ value: p.id, label: p.nome }))} placeholder="Todos" testID="filtro-lead-produto" />
         <Select label="Origem" value={f.origem} onChange={(v) => setF({ ...f, origem: v })} options={ORIGENS} placeholder="Todas" testID="filtro-lead-origem" />
         <Select label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={[{ value: "sem", label: "Sem corretor" }, ...cors.map((c) => ({ value: c.id, label: c.name }))]} placeholder="Todos" testID="filtro-lead-corretor" />

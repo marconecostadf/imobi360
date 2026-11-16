@@ -100,6 +100,7 @@ async def seed():
     await migrar_pf_taxa_modo()
     await migrar_permissoes_msg()
     await migrar_permissoes_etapa2()
+    await migrar_permissoes_7itens()
     await migrar_permissoes_v3()
     await migrar_permissoes_leads()
 
@@ -201,3 +202,17 @@ async def migrar_permissoes_etapa2():
     roles.setdefault("DIRETOR", DEFAULT_ROLE_PERMS["DIRETOR"])
     roles["GERENTE_ADM"] = ALL
     await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "etapa2_v1": True}})
+
+
+async def migrar_permissoes_7itens():
+    """Novas permissões da rodada '7 itens' nos perfis salvos (mesmas regras dos perfis padrão)."""
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if not doc or doc.get("sete_itens_v1"):
+        return
+    roles = doc.get("roles") or {}
+    add = {"ADMIN": ["leads.excluir", "leads.transferencia_decidir", "roleta.forma"], "GERENTE": ["leads.transferencia_decidir", "roleta.forma"],
+           "GERENTE_ADM": ["leads.transferencia_decidir", "roleta.forma"], "DIRETOR": ["leads.transferencia_decidir", "roleta.forma"], "SDR": ["roleta.forma"]}
+    for r, ps in add.items():
+        if r in roles:
+            roles[r] = list(dict.fromkeys(roles[r] + ps))
+    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "sete_itens_v1": True}})

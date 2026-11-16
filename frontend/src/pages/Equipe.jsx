@@ -113,7 +113,7 @@ export default function Equipe() {
       <Dialog open={!!edit} onOpenChange={() => setEdit(null)}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" data-testid="equipe-edit-dialog">
           <DialogHeader><DialogTitle>Cadastro de {edit?.name}</DialogTitle></DialogHeader>
-          {edit && <CadastroCorretor user={edit} onSave={async (d) => { await api.put(`/equipe/${edit.id}/cadastro`, d); toast.success("Cadastro atualizado"); setEdit(null); load(); }} />}
+          {edit && <CadastroCorretor user={edit} comPix onSave={async (d) => { await api.put(`/equipe/${edit.id}/cadastro`, d); toast.success("Cadastro salvo com sucesso"); setEdit(null); load(); }} />}
         </DialogContent>
       </Dialog>
       <Dialog open={!!res} onOpenChange={() => setRes(null)}>

@@ -30,3 +30,4 @@
 - Turnos do plantão variam por empreendimento (resposta "d").
 - SDR: ainda será contratado. Até lá, leads "Aguardando distribuição" e confirmações da Roleta do Plantão ficam com gerente/administrador.
 - Presença no plantão: só recebe leads da Roleta do Plantão o corretor que confirmar "estou no plantão".
+- Alguns corretores atendem só um ou dois produtos (resposta "A"). O campo "Produtos que vende" precisa ser preenchido por corretor; padrão inicial = todos os produtos.

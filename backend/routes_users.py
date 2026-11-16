@@ -242,6 +242,58 @@ class SignupIn(BaseModel):
     name: str
     email: str
     password: str
+    confirm: Optional[str] = None
+    cpf: Optional[str] = None
+    phone: Optional[str] = None
+    birth_date: Optional[str] = None
+    creci: Optional[str] = ""
+    perfil: Optional[str] = "CORRETOR"
+    aceite_termos: Optional[bool] = None
+
+
+async def _signup_erros(b: SignupIn, email):
+    """Crítica de todos os campos obrigatórios do 'Crie a sua conta' (campo → mensagem)."""
+    from datetime import date
+    er = {}
+    if len([p for p in b.name.split() if p]) < 2:
+        er["name"] = "Informe nome e sobrenome"
+    cpf = only_digits(b.cpf)
+    if not valid_cpf(cpf):
+        er["cpf"] = "CPF inválido"
+    elif await db.users.find_one({"cpf": cpf}, {"_id": 0, "id": 1}):
+        er["cpf"] = "Este CPF já possui cadastro"
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        er["email"] = "E-mail inválido"
+    elif await db.users.find_one({"email": email}, {"_id": 0, "id": 1}):
+        er["email"] = "Este e-mail já possui cadastro"
+    ph = (b.phone or "").strip()
+    dph = only_digits(ph)
+    if ph.startswith("+") and not dph.startswith("55"):
+        if not 8 <= len(dph) <= 15:
+            er["phone"] = "Telefone inválido para o país escolhido"
+    elif not 10 <= len(dph.removeprefix("55") if len(dph) > 11 else dph) <= 11:
+        er["phone"] = "WhatsApp inválido (DDD + número)"
+    try:
+        bd = date.fromisoformat((b.birth_date or "")[:10])
+        hoje = date.today()
+        if bd.year < 1900 or (hoje.year - bd.year - ((hoje.month, hoje.day) < (bd.month, bd.day))) < 18:
+            er["birth_date"] = "É preciso ter 18 anos ou mais"
+    except ValueError:
+        er["birth_date"] = "Data de nascimento inválida"
+    perfil = b.perfil if b.perfil in ("CORRETOR", "SDR") else "CORRETOR"
+    creci = (b.creci or "").strip().upper()
+    if perfil == "CORRETOR" and not creci:
+        er["creci"] = "Informe o CRECI"
+    elif creci and await db.users.find_one({"creci": creci}, {"_id": 0, "id": 1}):
+        er["creci"] = "Este CRECI já possui cadastro"
+    if len(b.password) < 8 or not any(c.isdigit() for c in b.password) or not any(c.isalpha() for c in b.password):
+        er["password"] = "A senha deve ter ao menos 8 caracteres, com letras e números"
+    if b.confirm is not None and b.confirm != b.password:
+        er["confirm"] = "As senhas não conferem"
+    if not b.aceite_termos:
+        er["aceite_termos"] = "Aceite os Termos de Uso e a Política de Privacidade (LGPD)"
+    return er, {"cpf": cpf, "phone": ph if ph.startswith("+") and not dph.startswith("55") else dph.removeprefix("55") if len(dph) > 11 else dph,
+                "birth_date": (b.birth_date or "")[:10], "creci": creci, "role": perfil}
 
 
 async def _master():
@@ -257,19 +309,17 @@ async def signup(body: SignupIn, request: Request):
     if att and att.get("count", 0) >= 5 and att.get("locked_until", "") > iso():
         raise HTTPException(429, "Muitos cadastros a partir desta conexão. Tente novamente mais tarde.")
     email = body.email.strip().lower()
-    if not body.name.strip() or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        raise HTTPException(400, "Informe nome e e-mail válidos")
-    _check_pw(body.password)
+    er, extra = await _signup_erros(body, email)
+    if er:
+        raise HTTPException(400, {"code": "campos_invalidos", "erros": er, "message": "Corrija os campos destacados: " + ", ".join(er.values())})
     if att and att.get("locked_until", "") > iso():
         await db.login_attempts.update_one({"identifier": ident}, {"$inc": {"count": 1}})
     else:
         await db.login_attempts.update_one({"identifier": ident}, {"$set": {"count": 1, "locked_until": iso(now() + timedelta(hours=1))}}, upsert=True)
-    msg = {"ok": True, "message": "Conta criada! Entre com seu e-mail e senha para completar o cadastro. O acesso é liberado após aprovação do gerente master."}
-    if await db.users.find_one({"email": email}, {"_id": 0, "id": 1}):
-        return msg
-    d = {"id": new_id(), "name": body.name.strip(), "cpf": "", "creci": "", "phone": "", "email": email, "birth_date": "", "region": "",
-         "role": "CORRETOR", "superior_id": None, "active": True, "pending": True, "cadastro_completo": False, "self_signup": True,
-         "must_change_password": True, "password_hash": hash_password(body.password), "photo_id": None, "created_at": iso()}
+    msg = {"ok": True, "message": "Cadastro enviado para aprovação. Você será avisado quando for liberado."}
+    d = {"id": new_id(), "name": " ".join(body.name.split()), **extra, "email": email, "region": "",
+         "superior_id": None, "active": True, "pending": True, "cadastro_completo": False, "self_signup": True,
+         "must_change_password": False, "termos_aceitos_em": iso(), "password_hash": hash_password(body.password), "photo_id": None, "created_at": iso()}
     await db.users.insert_one(dict(d))
     await audit({"id": d["id"], "name": d["name"]}, "usuario.autocadastro", "user", d["id"], {"email": email})
     return msg
@@ -440,9 +490,9 @@ def _pix_valida(b: PixIn, alvo):
     if t == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", k):
         raise HTTPException(400, "Chave Pix e-mail inválida")
     if t == "telefone" and not 10 <= len(only_digits(k).removeprefix("55")) <= 11:
-        raise HTTPException(400, "Chave Pix telefone inválida (DDD + número)")
-    if t == "aleatoria" and not re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", k):
-        raise HTTPException(400, "Chave aleatória inválida (formato 8-4-4-4-12)")
+        raise HTTPException(400, "Chave Pix telefone inválida (use +55 DDD número)")
+    if t == "aleatoria" and not re.fullmatch(r"[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}", k):
+        raise HTTPException(400, "Chave aleatória inválida (32 caracteres, formato 8-4-4-4-12)")
     doc = only_digits(b.titular_doc)
     if not only_digits(alvo.get("cpf")) and not only_digits(alvo.get("cnpj")):
         raise HTTPException(400, "Cadastre o CPF do corretor primeiro (Minha Equipe → dados pessoais)")
@@ -463,16 +513,34 @@ def _pix_mask(c):
     return (c[:3] + "***" + c[-2:]) if len(c) > 6 else "***"
 
 
+def pix_set(alvo, body, user, extra=None):
+    """Valida e monta o $set + histórico; o histórico vai na MESMA gravação (só existe se gravou)."""
+    pix = _pix_valida(body, {**alvo, **(extra or {})})
+    ant = alvo.get("pix") or {}
+    if all(ant.get(k) == pix[k] for k in ("tipo", "chave", "titular", "titular_doc")):
+        return None, None
+    pix.update(atualizado_em=iso(), atualizado_por=user["name"])
+    h = {"em": iso(), "por": user["name"], "de": f"{ant.get('tipo', '-')} {_pix_mask(ant.get('chave', ''))}" if ant.get("chave") else "-", "para": f"{pix['tipo']} {_pix_mask(pix['chave'])}"}
+    return pix, h
+
+
+async def pode_editar_pix(user, uid):
+    if uid == user["id"] or user["role"] in ("ADMIN", "FINANCEIRO"):
+        return True
+    from core import subordinate_ids
+    return user["role"] in ("GERENTE", "SUPERVISOR", "DIRETOR") and uid in await subordinate_ids(user["id"])
+
+
 async def _salvar_pix(uid, body, user):
     alvo = await db.users.find_one({"id": uid}, {"_id": 0})
     if not alvo:
         raise HTTPException(404, "Usuário não encontrado")
-    pix = _pix_valida(body, alvo)
-    ant = alvo.get("pix") or {}
-    pix["atualizado_em"] = iso()
-    pix["atualizado_por"] = user["name"]
-    h = {"em": iso(), "por": user["name"], "de": f"{ant.get('tipo', '-')} {_pix_mask(ant.get('chave', ''))}" if ant else "-", "para": f"{pix['tipo']} {_pix_mask(pix['chave'])}"}
-    await db.users.update_one({"id": uid}, {"$set": {"pix": pix}, "$push": {"pix_historico": h}})
+    pix, h = pix_set(alvo, body, user)
+    if not pix:
+        return {"ok": True, "pix": alvo.get("pix"), "sem_alteracao": True}
+    r = await db.users.update_one({"id": uid}, {"$set": {"pix": pix}, "$push": {"pix_historico": h}})
+    if not r.matched_count:
+        raise HTTPException(500, "Não foi possível gravar a chave Pix")
     await audit(user, "usuario.pix_alterado", "user", uid, h)
     await notify("usuario.pix", "Chave Pix alterada", f"Chave Pix de {alvo['name']} alterada por {user['name']} ({h['para']}).", actor_id=uid, link="/usuarios")
     return {"ok": True, "pix": pix}
@@ -485,14 +553,14 @@ async def my_pix(body: PixIn, user=Depends(get_current_user)):
 
 @router.put("/users/{uid}/pix")
 async def user_pix(uid: str, body: PixIn, user=Depends(get_current_user)):
-    if user["role"] != "ADMIN":
-        raise HTTPException(403, "Só o próprio corretor ou o GERENTE MASTER (Administrador) podem alterar a chave Pix")
+    if not await pode_editar_pix(user, uid):
+        raise HTTPException(403, "Só o próprio corretor, o gerente da equipe, o Financeiro ou o Administrador podem alterar a chave Pix")
     return await _salvar_pix(uid, body, user)
 
 
 @router.get("/users/{uid}/pix-historico")
 async def pix_hist(uid: str, user=Depends(get_current_user)):
-    if user["role"] != "ADMIN" and uid != user["id"]:
+    if not await pode_editar_pix(user, uid):
         raise HTTPException(403, "Sem permissão")
     u = await db.users.find_one({"id": uid}, {"_id": 0, "pix_historico": 1})
     return list(reversed((u or {}).get("pix_historico") or []))

@@ -68,10 +68,10 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
   );
 }
 
-function PixDialog({ u, onClose }) {
+function PixDialog({ u, onClose, onSaved }) {
   return (
     <Dialog open={!!u} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl" data-testid="user-pix-dialog"><DialogHeader><DialogTitle>Chave Pix — {u?.name}</DialogTitle></DialogHeader>{u && <PixCard alvo={u} />}</DialogContent>
+      <DialogContent className="max-w-2xl" data-testid="user-pix-dialog"><DialogHeader><DialogTitle>Chave Pix — {u?.name}</DialogTitle></DialogHeader>{u && <PixCard alvo={u} onSaved={onSaved} />}</DialogContent>
     </Dialog>
   );
 }
@@ -147,7 +147,7 @@ export default function Usuarios() {
           <DialogFooter><Button onClick={doTransfer} disabled={!transfer?.to} data-testid="transfer-confirm-btn">Transferir</Button></DialogFooter>
         </DialogContent>
       </Dialog>
-      <PixDialog u={pixU} onClose={() => setPixU(null)} />
+      <PixDialog u={pixU} onClose={() => setPixU(null)} onSaved={(pix) => { setPixU((x) => ({ ...x, pix })); load(); }} />
     </div>
   );
 }

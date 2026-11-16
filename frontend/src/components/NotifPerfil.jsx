@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { ativarPush, assinaturaAtual, estadoPush } from "@/lib/push";
+import { useAuth } from "@/context/Auth";
 import { ComoAtivar } from "@/components/NotifPrompt";
 
 const EST = { granted: "Ativadas", denied: "Bloqueadas", default: "Não ativadas", unsupported: "Não suportadas neste navegador", ios_nao_instalado: "iPhone: instale o app na tela inicial" };
@@ -49,7 +50,11 @@ function Aparelho({ est, onChange }) {
 function Preferencias() {
   const [p, setP] = useState(null);
   useEffect(() => { api.get("/me/notif-prefs").then((r) => setP(r.data)).catch(() => {}); }, []);
-  if (!p) return null;
+  const { user } = useAuth();
+  const [h, setH] = useState(null);
+  useEffect(() => { if (p && !h) setH(p.horario); }, [p]); // eslint-disable-line
+  const salvarH = async () => { try { await api.put("/me/notif-horario", h); toast.success("Horário salvo"); } catch (e) { toast.error(errMsg(e)); } };
+  if (!p || !h) return null;
   const tog = (t, on) => setP({ ...p, push_off: on ? p.push_off.filter((x) => x !== t) : [...p.push_off, t] });
   const s = p.silencio;
   const salvar = async () => { try { await api.put("/me/notif-prefs", { push_off: p.push_off, silencio: s }); toast.success("Preferências salvas"); } catch (e) { toast.error(errMsg(e)); } };
@@ -68,6 +73,13 @@ function Preferencias() {
         <span className="text-xs text-muted-foreground">(push não crítico fica só na dashboard)</span>
       </div>
       <Button size="sm" onClick={salvar} data-testid="notif-prefs-salvar">Salvar preferências</Button>
+      {user?.role === "CORRETOR" && <div className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-sm" data-testid="notif-horario">
+        <b>Horário de recebimento de notificações</b>
+        das <Input type="time" className="w-28" value={h.inicio} onChange={(e) => setH({ ...h, inicio: e.target.value })} data-testid="notif-horario-inicio" />
+        às <Input type="time" className="w-28" value={h.fim} onChange={(e) => setH({ ...h, fim: e.target.value })} data-testid="notif-horario-fim" />
+        <Button size="sm" variant="outline" onClick={salvarH} data-testid="notif-horario-salvar">Salvar horário</Button>
+        <span className="w-full text-xs text-muted-foreground">Fora do horário (Brasília) o push não chega: fica no sino e, no início da faixa, você recebe um resumo. No plantão você recebe sempre.</span>
+      </div>}
     </div>
   );
 }

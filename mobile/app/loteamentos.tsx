@@ -44,11 +44,11 @@ export default function Loteamentos() {
   const [dlg, setDlg] = useState(false);
   const [f, setF] = useState({ nome: "", motor: "padrao", organizacao: "Quadra", parent_id: "" });
   const roots = (items || []).filter((l: any) => !l.parent_id);
-  const create = async () => { try { await api.post("/loteamentos", { ...f, parent_id: f.parent_id || null }); toast.success("Loteamento criado"); setDlg(false); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const create = async () => { try { await api.post("/loteamentos", { ...f, parent_id: f.parent_id || null }); toast.success("Produto salvo com sucesso"); setDlg(false); load(); } catch (e) { toast.error(errMsg(e)); } };
   const go = (id: string) => router.push(`/loteamento/${id}`);
   return (
-    <Screen back title="Loteamentos" sub="Empreendimentos parceiros, subdivisões e regras comerciais." onRefresh={load} testID="loteamentos-page">
-      {can("loteamentos.gerenciar") && <Btn label="Novo loteamento" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setDlg(true)} testID="loteamento-new-btn" />}
+    <Screen back title="Produtos" sub="Produtos (empreendimentos parceiros), subdivisões e regras comerciais." onRefresh={load} testID="loteamentos-page">
+      {can("loteamentos.gerenciar") && <Btn label="Novo produto" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setDlg(true)} testID="loteamento-new-btn" />}
       {!items ? <Loading /> : (
         <>
           {roots.map((l: any) => <LotCard key={l.id} l={l} subs={items.filter((x: any) => x.parent_id === l.id)} onPress={() => go(l.id)} />)}
@@ -60,7 +60,7 @@ export default function Loteamentos() {
           ))}
         </>
       )}
-      <Sheet visible={dlg} onClose={() => setDlg(false)} title="Novo loteamento / subdivisão" testID="new-lot-sheet">
+      <Sheet visible={dlg} onClose={() => setDlg(false)} title="Novo produto / subdivisão" testID="new-lot-sheet">
         <Input label="Nome" value={f.nome} onChange={(v) => setF({ ...f, nome: v })} testID="new-lot-nome" />
         <Select label="Motor de cálculo" value={f.motor} onChange={(v) => setF({ ...f, motor: v })} options={MOTORES} allowEmpty={false} testID="new-lot-motor" />
         <Select label="Organização" value={f.organizacao} onChange={(v) => setF({ ...f, organizacao: v })} options={["Quadra", "Conjunto", "Condomínio"]} allowEmpty={false} testID="new-lot-org" />

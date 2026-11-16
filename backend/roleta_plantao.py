@@ -53,7 +53,7 @@ async def sync(r):
     elif novo:
         tur = {"key": t["key"], "data": t["data"], "inicio": t["inicio"], "fim": t["fim"], "iniciado_em": iso(), "confirmacao": None,
                "pedido_em": None, "reenviado": False, "retirados": {}, "incluidos": {}, "ajustes": []}
-        r["pos"], r["na_vez"], r["volta"] = 0, 0, {}
+        r["pos"], r["na_vez"], r["volta"], r["rodada"], r["atual"] = 0, 0, {}, 1, None
         r["membros"] = []
         r.setdefault("historico", []).append({"data": iso(), "usuario": "Sistema", "descricao": f"Novo turno do plantão {t['inicio']}–{t['fim']}: {', '.join(e['nome'] for e in t['escalados'])}"})
     else:
@@ -82,12 +82,12 @@ async def sync(r):
     r["membros"], r["pos"], r["turno"] = novos, max(0, min(pos, len(novos))), tur
     if novo:
         # o turno só "começa" uma vez: grava a chave antes de avisar (evita aviso em dobro em chamadas paralelas)
-        res = await db.roletas.update_one({"id": r["id"], "turno.key": {"$ne": tur["key"]}}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "volta", "turno", "historico")}})
+        res = await db.roletas.update_one({"id": r["id"], "turno.key": {"$ne": tur["key"]}}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "volta", "turno", "historico", "rodada", "atual")}})
         if res.modified_count:
             await pedir_confirmacao(r)
             await avisar_corretores(r)
         return novo
-    await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "volta", "turno", "historico")}})
+    await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "volta", "turno", "historico", "rodada", "atual")}})
     return novo
 
 
@@ -245,15 +245,20 @@ async def painel(rid: str, user=Depends(require("roleta.plantao"))):
             for p in ld.get("passagens", []):
                 if p.get("roleta_id") == rid and p["ofertado_em"] >= tur["iniciado_em"] and p["resultado"] in ("aceito", "pendente"):
                     rec[p["corretor_id"]] = rec.get(p["corretor_id"], 0) + 1
+    from routes_sdr import status_rodada, _qtd, marcar_notif
+    await marcar_notif(r)
     ms = r["membros"]
     n = len(ms)
-    ordem = [ms[(r["pos"] + i) % n] for i in range(n)] if n else []
+    rod = status_rodada(r)
+    v = r.get("volta") or {}
+    ordem = sorted(ms, key=lambda m: (v.get(m["user_id"], 0) >= _qtd(r, m), ms.index(m)))
     parts = [{"user_id": m["user_id"], "nome": m["nome"], "origem": f"Escala · presença {m.get('presenca') or ''}".strip() if m.get("origem") == "escala" else "Incluído manualmente", "local": m.get("local"),
-              "posicao": ordem.index(m) + 1, "recebidos": rec.get(m["user_id"], 0)} for m in ms]
+              "posicao": ordem.index(m) + 1, "recebidos": rec.get(m["user_id"], 0), "recebeu_rodada": v.get(m["user_id"], 0) >= _qtd(r, m),
+              "fora_notificacoes": bool(m.get("sem_notificacao"))} for m in ms]
     nomes = {e["user_id"]: e["nome"] for e in tur.get("escalados") or []}
     modo = "vazia" if not ms else ("direta" if n == 1 else "roleta")
     return {"id": rid, "nome": r["nome"], "status": r["status"], "produto_nome": r.get("produto_nome"), "modo": modo, "turno": {k: tur.get(k) for k in ("data", "inicio", "fim", "iniciado_em")} if tur.get("key") else None,
-            "participantes": sorted(parts, key=lambda x: x["posicao"]), "proximo": ordem[0]["nome"] if ordem else None,
+            "participantes": sorted(parts, key=lambda x: x["posicao"]), **rod, "proximo": rod["proximo"] if rod["forma"] == "sequencial" else None,
             "retirados": [{"user_id": u, "nome": nomes.get(u) or (tur.get("incluidos", {}).get(u) or {}).get("nome") or u, **i} for u, i in (tur.get("retirados") or {}).items()],
             "escalados": tur.get("escalados") or [], "confirmacao": tur.get("confirmacao"), "ajustes": tur.get("ajustes") or [],
             "fila": await db.leads.count_documents({"roleta.id": rid, "roleta_fila": True, "corretor_id": None}), "reenvio_min": int(r.get("confirmacao_reenvio_min") or 30)}

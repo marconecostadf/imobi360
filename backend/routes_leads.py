@@ -78,6 +78,7 @@ class CadastroIn(BaseModel):
     perfil_atendimento: Optional[list] = None
     pix: Optional[dict] = None
     aceite_termos: bool = False
+    notif_horario: Optional[dict] = None
 
 
 async def _cadastro(uid, body: CadastroIn, exigir_creci=True):
@@ -117,13 +118,30 @@ async def _cadastro(uid, body: CadastroIn, exigir_creci=True):
 async def editar_corretor(uid: str, body: CadastroIn, user=Depends(require("equipe.editar"))):
     if user["role"] != "ADMIN" and uid not in await subordinate_ids(user["id"]):
         raise HTTPException(403, "Você só pode editar corretores da sua equipe")
-    alvo = await db.users.find_one({"id": uid}, {"_id": 0, "role": 1})
+    from routes_users import PixIn, pix_set
+    alvo = await db.users.find_one({"id": uid}, {"_id": 0})
     if not alvo:
         raise HTTPException(404, "Usuário não encontrado")
     d = await _cadastro(uid, body, exigir_creci=alvo["role"] != "SDR")
     d["cadastro_completo"] = True
-    await db.users.update_one({"id": uid}, {"$set": d})
-    await audit(user, "corretor.cadastro_atualizado", "user", uid, {"produto": d["produto"]})
+    if body.notif_horario:
+        from notif_horario import valida
+        d["notif_horario"] = valida(body.notif_horario)
+    upd, h = {"$set": d}, None
+    if body.pix and (body.pix.get("chave") or "").strip():
+        try:
+            pix, h = pix_set(alvo, PixIn(**{k: str(body.pix.get(k) or "") for k in ("tipo", "chave", "titular", "titular_doc")}), user, {"cpf": d["cpf"], "name": d["name"]})
+        except HTTPException as e:
+            raise HTTPException(400, e.detail if "Pix" in str(e.detail) else f"Chave Pix: {e.detail}")
+        if pix:
+            d["pix"] = pix
+            upd["$push"] = {"pix_historico": h}
+    r = await db.users.update_one({"id": uid}, upd)
+    if not r.matched_count:
+        raise HTTPException(500, "Não foi possível gravar o cadastro")
+    await audit(user, "corretor.cadastro_atualizado", "user", uid, {"produto": d["produto"], **({"pix": h} if h else {})})
+    if h:
+        await notify("usuario.pix", "Chave Pix alterada", f"Chave Pix de {d['name']} alterada por {user['name']} ({h['para']}).", actor_id=uid, link="/equipe")
     return {"ok": True}
 
 
@@ -254,6 +272,8 @@ async def list_leads(status: Optional[str] = None, produto: Optional[str] = None
         f["corretor_id"] = None if corretor_id == "sem" else corretor_id
     if status == "timer":
         f["timer.atendido_em"], f["timer.vencido_em"], f["timer.inicio"] = None, None, {"$exists": True}
+    elif status == "para_exclusao":
+        f["descarte_pendente"] = True
     elif status:
         f["status"] = status
     if de or ate:
@@ -302,14 +322,24 @@ async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", 
     if proprio:
         from routes_crm import _duplicado
         dup = await _duplicado(tel, body.email.strip().lower(), user)
-        if dup and dup.get("visivel"):
-            raise HTTPException(409, f"Você já tem este lead cadastrado ({dup['nome']})")
+        ex0 = await db.leads.find_one({"$or": [{"telefone": tel}, *([{"email": body.email.strip().lower()}] if body.email.strip() else [])]}, {"_id": 0, "corretor_id": 1, "encerrado": 1, "status": 1}) if dup else None
+        if dup and ex0 and (ex0.get("corretor_id") in (None, user["id"]) or ex0.get("encerrado") or ex0.get("status") == "perdido"):
+            dup = None
         if dup:
             ex = await db.leads.find_one({"$or": [{"telefone": tel}, *([{"email": body.email.strip().lower()}] if body.email.strip() else [])]}, {"_id": 0, "id": 1, "nome": 1, "corretor_nome": 1}) or dup
             g = await manager_of(user["id"])
             await notify("lead.duplicado", "Lead duplicado — verificar", f"{user['name']} tentou cadastrar {body.nome.strip()} ({tel}), que já existe como {ex['nome']}" + (f" com {ex['corretor_nome']}" if ex.get("corretor_nome") else "") + ".",
                          None, extra_users=[g["id"]] if g else None, link="/leads", admins=not g)
             raise HTTPException(409, "Este lead já está cadastrado com outro corretor. O gerente foi avisado para verificar a situação.")
+    from lead_reentrada import achar, reentrada
+    ex = await achar(tel, body.email.strip().lower())
+    if ex and not (proprio and ex.get("corretor_id") not in (None, user["id"]) and not ex.get("encerrado") and ex.get("status") != "perdido"):
+        orig = (f"Plantão – {plantao['local_nome']}" if plantao else ORIGEM_PROPRIA) if proprio else body.origem
+        if body.observacao.strip():
+            await db.leads.update_one({"id": ex["id"]}, {"$push": {"observacoes": {"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": body.observacao.strip()}}})
+        res = await reentrada(ex, await _produto(body), orig, user)
+        return {"id": ex["id"], "reentrada": True, "regra": res["regra"], "ofertado_a": res.get("ofertado_a"), "roleta": None, "corretor_id": None,
+                "mensagem": f"Lead já cadastrado ({ex['nome']}): nova entrada registrada no histórico, sem duplicar."}
     obs = [{"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": ("[IA · WhatsApp] " if body.origem_ia else "") + body.observacao.strip()}] if body.observacao.strip() else []
     origem = (f"Plantão – {plantao['local_nome']}" if plantao else ORIGEM_PROPRIA) if proprio else body.origem
     d = {"id": new_id(), "nome": body.nome.strip().upper(), "email": body.email.strip().lower(), "telefone": tel,
@@ -432,6 +462,8 @@ async def atribuir(body: AtribuirIn, user=Depends(require("leads.distribuir"))):
     prod = c.get("produto") or {"modo": "todos"}
     from routes_meucrm import perfil_ok
     conflitos = [ld for ld in leads if (prod.get("modo") == "focado" and ld["produto"]["id"] not in prod.get("itens", [])) or not perfil_ok(c, ld.get("tipo_imovel"))]
+    if c.get("notif_bloqueio") and not body.confirmar_excecao:
+        raise HTTPException(409, {"code": "produto_nao_atendido", "message": "Corretor com notificações desligadas – não está recebendo leads", "leads": body.lead_ids})
     if conflitos and not body.confirmar_excecao:
         nomes = sorted({ld["produto"]["nome"] for ld in conflitos if prod.get("modo") == "focado" and ld["produto"]["id"] not in prod.get("itens", [])})
         tipos = sorted({ld["tipo_imovel"] for ld in conflitos if not perfil_ok(c, ld.get("tipo_imovel"))})
@@ -596,6 +628,8 @@ async def list_agenda(de: Optional[str] = None, ate: Optional[str] = None, corre
 async def create_ag(body: AgIn, user=Depends(require("agenda.ver"))):
     ld = await get_lead(body.lead_id, user)
     a = await _novo_ag(ld, body.inicio, body.tipo, body.descricao, user)
+    from lead_reentrada import limpar_reentrada
+    await limpar_reentrada(ld["id"])
     from routes_crm import parar_timer
     await parar_timer(ld["id"], user, "agendamento")
     return a
@@ -723,6 +757,11 @@ async def agenda_tick():
 async def agenda_job():
     while True:
         try:
+            from notif_horario import tick as notif_tick
+            try:
+                await notif_tick()
+            except Exception as e:
+                logger.warning(f"notif_tick: {e}")
             from routes_sdr import roleta_tick
             from routes_crm import crm_tick
             await roleta_tick()

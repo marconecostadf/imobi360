@@ -11,7 +11,7 @@ import { useAuth } from "@/src/auth";
 import { PainelPlantao } from "@/src/components/RoletaPlantao";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const NOVA = { tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", status: "ativa", fora_horario: "fila", perde_vez: true };
+const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", status: "ativa", fora_horario: "fila", perde_vez: true };
 
 // Montagem: no celular, toque em "Adicionar à roleta" e use as setas para ordenar o rodízio (equivale ao arrastar do web).
 function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => void }) {
@@ -88,6 +88,9 @@ function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => v
         </Card>
       </>}
       <Card>
+        <Label>Forma de distribuição *</Label>
+        <View style={s.row}>{[["sequencial", "Sequencial"], ["aleatoria", "Aleatória"]].map(([k, l]) => <Chip key={k} label={l} active={(r.forma || "sequencial") === k} onPress={() => sv("forma")(k)} testID={`roleta-forma-${k}`} />)}</View>
+        <P muted>{(r.forma || "sequencial") === "sequencial" ? "Segue a ordem da fila." : "Sorteia entre quem ainda não recebeu na rodada."} Ninguém recebe de novo antes de todos receberem.</P>
         <Label>Quantidade por vez (padrão)</Label>
         <View style={s.row}>
           {[1, 2].map((n) => <Chip key={n} label={`${n} a ${n}`} active={!outro && Number(r.qtd_padrao) === n} onPress={() => { setOutro(false); sv("qtd_padrao")(n); }} testID={`roleta-padrao-${n}`} />)}
@@ -118,11 +121,12 @@ function Painel({ id, tick, onChange }: { id: string; tick: number; onChange: ()
   return (
     <Card testID="roleta-painel">
       <View style={s.between}><H>Painel</H><Text style={[st.badge, p.em_funcionamento && { backgroundColor: "#D1FAE5", color: "#065F46" }]} testID="roleta-funcionando">{p.em_funcionamento ? "Em funcionamento" : "Fora do horário / pausada"}</Text></View>
-      <P muted>Posição da fila: {p.pos + 1} · leads aguardando: <Text style={s.bold} testID="roleta-fila">{p.fila}</Text>{p.pendente ? " · nova regra pendente (próxima volta)" : ""}</P>
+      <P testID="roleta-proximo">{p.forma === "aleatoria" ? "Aleatória" : "Sequencial"} · rodada {p.rodada} · {p.forma === "aleatoria" ? `sorteio entre: ${(p.sorteio_entre || []).join(", ") || "-"}` : `próximo: ${p.proximo || "-"}`} · faltam: {(p.faltam || []).join(", ") || "ninguém"}</P>
+      <P muted>Leads aguardando: <Text style={s.bold} testID="roleta-fila">{p.fila}</Text>{p.pendente ? " · nova regra pendente (próxima volta)" : ""}</P>
       {p.linhas.map((l: any) => (
         <View key={l.user_id} style={[st.lin, p.da_vez === l.user_id && st.daVez]} testID={`roleta-painel-${l.user_id}`}>
-          <View style={s.between}><Text style={st.n}>{l.nome}{p.da_vez === l.user_id ? "  · da vez" : ""}</Text><Text style={st.badge}>x{l.qtd}</Text></View>
-          <Text style={st.sub}>Na volta {l.na_volta} · Hoje {l.hoje} · Período {l.periodo} · Aceitos {l.aceitos} · Recusados {l.recusados} · Expirados {l.expirados} · Tempo médio {l.tempo_medio_aceite_min == null ? "-" : `${l.tempo_medio_aceite_min} min`}</Text>
+          <View style={s.between}><Text style={st.n}>{l.recebeu_rodada ? "✓ " : ""}{l.nome}{p.da_vez === l.user_id ? "  · da vez" : ""}{l.fora_notificacoes ? "  · Fora – notificações desligadas" : ""}</Text><Text style={st.badge}>x{l.qtd}</Text></View>
+          <Text style={st.sub}>Na rodada {l.na_volta} · Hoje {l.hoje} · Período {l.periodo} · Aceitos {l.aceitos} · Recusados {l.recusados} · Expirados {l.expirados} · Tempo médio {l.tempo_medio_aceite_min == null ? "-" : `${l.tempo_medio_aceite_min} min`}</Text>
           {l.ausente
             ? <Btn small variant="outline" label="Ausente · marcar presente" icon={<UserCheck size={14} color={C.success} />} onPress={() => ausente(l.user_id, false)} testID={`roleta-presente-${l.user_id}`} />
             : <Btn small variant="ghost" label="Marcar ausente" icon={<UserMinus size={14} color={C.onSurface} />} onPress={() => ausente(l.user_id, true)} testID={`roleta-ausente-${l.user_id}`} />}

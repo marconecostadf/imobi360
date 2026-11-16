@@ -4,6 +4,7 @@ import { api, errMsg } from "@/src/api";
 import { fmtDateTime } from "@/src/format";
 import { C } from "@/src/theme";
 import { Btn, Card, Screen, Select, Sheet, confirm, s } from "@/src/ui";
+import { ExcluirLeadBtn } from "@/src/components/ExcluirLead";
 import { toast } from "@/src/toast";
 
 /** Leads para descarte: somente GERENTE e GERENTE MASTER analisam (excluir, encerrar ou reativar e atribuir), inclusive em lote. */
@@ -31,6 +32,7 @@ export default function LeadsDescarte() {
         <Btn style={s.flex} small variant="danger" label={`Excluir (${sel.length})`} disabled={!sel.length} onPress={() => decidir(sel, "excluir")} testID="descarte-lote-excluir" />
         <Btn style={s.flex} small variant="outline" label="Não excluir → Encerrar" disabled={!sel.length} onPress={() => decidir(sel, "encerrar")} testID="descarte-lote-encerrar" />
       </View>}
+      {items.length > 0 && <ExcluirLeadBtn ids={sel} onDone={load} label="Excluir definitivamente (cascata)" testID="descarte-lote-excluir-cascata" />}
       {items.length === 0 ? <Text style={[s.p, s.muted]}>Nenhum lead aguardando análise de descarte.</Text> : items.map((ld) => (
         <Card key={ld.id} testID={`descarte-lead-${ld.id}`}>
           <Pressable onPress={() => tog(ld.id)} testID={`descarte-sel-${ld.id}`}>

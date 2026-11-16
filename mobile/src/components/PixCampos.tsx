@@ -18,6 +18,28 @@ export function pixStatus(v: any, doc: any, nome: any) {
 }
 export const pixBloqueia = (v: any, doc: any, nome: any, isento?: boolean) => !isento && pixStatus(v, doc, nome) === "diferente";
 
+const cpfOk = (c: string) => {
+  if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false;
+  const dv = (n: number) => { let t = 0; for (let i = 0; i < n; i++) t += +c[i] * (n + 1 - i); const r = (t * 10) % 11; return r === 10 ? 0 : r; };
+  return dv(9) === +c[9] && dv(10) === +c[10];
+};
+const cnpjOk = (c: string) => {
+  if (c.length !== 14 || /^(\d)\1+$/.test(c)) return false;
+  const dv = (n: number) => { let t = 0, p = n - 7; for (let i = 0; i < n; i++) { t += +c[i] * p--; if (p < 2) p = 9; } const r = t % 11; return r < 2 ? 0 : 11 - r; };
+  return dv(12) === +c[12] && dv(13) === +c[13];
+};
+/** Formato da chave conforme o tipo; retorna a mensagem de erro ou "". */
+export function pixErro(v: any) {
+  const k = String(v.chave || "").trim(), d = dg(k), tel = d.replace(/^55/, "");
+  if (!k) return "";
+  if (v.tipo === "cpf" && !cpfOk(d)) return "CPF inválido";
+  if (v.tipo === "cnpj" && !cnpjOk(d)) return "CNPJ inválido";
+  if (v.tipo === "email" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(k)) return "E-mail inválido";
+  if (v.tipo === "telefone" && !(tel.length >= 10 && tel.length <= 11)) return "Telefone inválido (use +55 DDD número)";
+  if (v.tipo === "aleatoria" && !/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(k)) return "Chave aleatória inválida (32 caracteres, 8-4-4-4-12)";
+  return "";
+}
+
 /** Campos "Dados do Pix" com "Usar meu CPF" / "Usar meu nome", selo de confirmação e aviso de titular diferente. */
 export function PixCampos({ v, set, doc, nome, isento, prefix = "pix" }: { v: any; set: (p: any) => void; doc: any; nome: any; isento?: boolean; prefix?: string }) {
   const st = pixStatus(v, doc, nome);
@@ -26,6 +48,7 @@ export function PixCampos({ v, set, doc, nome, isento, prefix = "pix" }: { v: an
     <View style={{ gap: 10 }} testID={`${prefix}-campos`}>
       <Select label="Tipo da chave" value={v.tipo || "cpf"} allowEmpty={false} options={PIX_TIPOS} onChange={(x) => set({ tipo: x })} testID={`${prefix}-tipo`} />
       <Input label="Chave Pix" value={v.chave || ""} onChange={(x) => set({ chave: x })} autoCapitalize="none" testID={`${prefix}-chave`} />
+      {!!pixErro(v) && <Text style={[s.p, s.bold, { color: C.error }]} testID={`${prefix}-chave-erro`}>{pixErro(v)}</Text>}
       <Btn small variant="outline" label={`Usar meu ${pj ? "CNPJ" : "CPF"}`} disabled={!dg(doc)} onPress={() => set({ tipo: pj ? "cnpj" : "cpf", chave: dg(doc), titular_doc: dg(doc) })} testID={`${prefix}-usar-cpf`} style={{ alignSelf: "flex-start" }} />
       <Input label="Nome do titular" value={v.titular || ""} onChange={(x) => set({ titular: x })} testID={`${prefix}-titular`} />
       <Btn small variant="outline" label="Usar meu nome" disabled={!nome} onPress={() => set({ titular: String(nome || "").trim() })} testID={`${prefix}-usar-nome`} style={{ alignSelf: "flex-start" }} />

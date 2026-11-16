@@ -2451,3 +2451,42 @@ Decisões do usuário:
 1. (a) Campo em Integrações para subir o service-account.json manualmente, somente para o ADMINISTRADOR; o arquivo fica guardado de forma protegida e nunca é exibido depois de enviado; pode ser substituído a qualquer momento.
 2. (b) As notificações push do celular passam a ser enviadas SOMENTE direto pelo Firebase com esse arquivo (sem tentar pelo serviço da Emergent como alternativa).
 3. Botão para TESTAR o envio (ex.: enviar push de teste ao aparelho do administrador) com resultado claro na tela.
+
+---
+# BUG — Orçamento por valor informado (sem lote) redireciona e não libera o campo de valor
+Regra permanente: web + app mobile. Sistema publicado (produção pode estar em publicação antiga — ver rodada "Sobre mostra 1.0.5").
+Pedido do usuário (verbatim):
+
+Corrija o seguinte erro no sistema Central de Vendas:
+ERRO – ORÇAMENTO POR VALOR INFORMADO (SEM LOTE)
+Situação atual: no menu/link "Novo Orçamento", ao fazer o orçamento pelo valor (escolhendo só o empreendimento e informando o valor), assim que o empreendimento é escolhido o sistema leva para outra tela e o campo de valor não é desbloqueado para digitação.
+Antes de corrigir, diagnostique e me mostre a causa, verificando:
+- se ao selecionar o empreendimento existe algum redirecionamento/navegação (rota, onChange ou link) que leva para a tela de espelho/disponibilidade ou para o orçamento por lote;
+- qual condição controla o bloqueio do campo "Valor do lote" e por que ela não é liberada quando há só o empreendimento escolhido;
+- se o problema acontece no computador, no celular (PWA) e no app Android.
+Comportamento correto:
+1. Em "Novo Orçamento", escolher o modo "Orçamento por valor informado" (sem escolher quadra/lote).
+2. O campo EMPREENDIMENTO (obrigatório) fica logo abaixo do LOTEAMENTO, como já definido.
+3. Ao escolher o empreendimento, o sistema PERMANECE na mesma tela, sem redirecionar, e na hora:
+   - desbloqueia o campo "Valor do lote" para digitação (formato R$ com máscara);
+   - carrega as regras de cálculo daquele empreendimento (taxas, prazos, entrada mínima, dias de vencimento, comissão, Plano Fácil etc.);
+   - mantém os campos de quadra/lote desabilitados nesse modo (e também quando não houver espelho disponível cadastrado).
+4. Ao informar o valor, o orçamento é calculado normalmente, com as mesmas regras do orçamento por lote: entrada (valor ou %), desconto, planos, composição loteadora × imobiliária, vencimentos e PDF.
+5. Se o usuário trocar o empreendimento, os campos financeiros são reiniciados e recalculados com as regras do novo empreendimento, sem sair da tela.
+6. O orçamento salvo fica identificado como "Por valor informado – sem lote", com o empreendimento e o valor usados.
+Testes:
+- Novo Orçamento → por valor informado → escolher Unique → digitar R$ 199.990,00 → o campo fica liberado, a tela não muda e os planos aparecem calculados (conferir 156 × R$ 1.824,41 no plano com Plano Fácil, entrada à vista).
+- Repetir com Residencial Botânico (R$ 149.963,48, desconto R$ 35.000, entrada 8% → 228 × R$ 852,56) e com Reserva do Vale (R$ 294.370,89 → 240 × R$ 1.898,07).
+- Testar no computador, no celular (PWA) e no app Android.
+- Trocar o empreendimento depois de digitar o valor → recalcula sem sair da tela.
+FINALIZAÇÃO
+- Inclua o ajuste nos perfis de acesso (todos os perfis que fazem orçamento) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+Nota do orquestrador: na rodada original da simulação por valor, a regra era "valor tratado como valor de tabela, SEM desconto de tabela" (Botânico R$ 149.963,48 com 8% → 228 × R$ 1.112,12). O teste novo do usuário pede, no Botânico, "desconto R$ 35.000 → 228 × R$ 852,56". Entenda como: o usuário pode informar um desconto no modo por valor. Se isso exigir um campo de desconto novo ou mudar a regra anterior, explique no relatório.
+- Respostas do usuário (bug orçamento por valor): (1) acontece "nos dois" (produção e preview). (2) "ao escolher o enpreendimento tras todas as informações" → no modo por valor, ao escolher o empreendimento, TODAS as regras e informações dele entram sozinhas, inclusive a campanha/desconto vigente do empreendimento (ex.: Black Friday R$ 35.000 no Botânico → 228 × R$ 852,56). Isso substitui a regra anterior "por valor, sem desconto de tabela"; o botão "Aplicar desconto de tabela" deve continuar permitindo desligar.
+
+---
+# PRÓXIMA RODADA (enviar depois do bug do orçamento por valor) — Desconto promocional temporário no cadastro do loteamento
+Regra permanente: web + app mobile.
+Pedido do usuário (verbatim): "sugestão colocar no cadastro o valor do desconto ou o percentual no cadastro do loteamento como promocional e temporario"

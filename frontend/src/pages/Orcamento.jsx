@@ -122,6 +122,13 @@ export const DescTabela = ({ on, set }) => (
   </label>
 );
 
+// máscara R$: digita só números, os 2 últimos são centavos (19999000 → 199.990,00)
+const mascaraBRL = (v) => {
+  const d = String(v).replace(/\D/g, "").replace(/^0+/, "");
+  if (!d) return "";
+  const n = (Number(d) / 100).toFixed(2).split(".");
+  return `${n[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${n[1]}`;
+};
 const NEW = () => ({ nome: "", plano_id: null, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 }, res: null });
 
 export default function Orcamento() {
@@ -136,6 +143,7 @@ export default function Orcamento() {
   const [lots, setLots] = useState([]);
   const [lotsOk, setLotsOk] = useState(false);
   const [valorSim, setValorSim] = useState("");
+  const [modo, setModo] = useState(sp.get("modo") === "valor" && !sp.get("lote") && !sp.get("sol") ? "valor" : "lote");
   const vSim = Number(String(valorSim).replace(/\./g, "").replace(",", ".")) || 0;
   const pronto = !!loteId || vSim > 0;
   const [cens, setCens] = useState([NEW()]);
@@ -173,6 +181,12 @@ export default function Orcamento() {
       setLid(v); setLoteId(""); setLots([]); reiniciar();
       return;
     }
+    if (modo === "valor") {
+      // por valor informado: fica nesta tela, libera o valor e carrega as regras do novo empreendimento
+      if (lid && preenchido() && !window.confirm("Trocar o empreendimento reinicia os campos financeiros e recalcula com as regras do novo empreendimento. Continuar?")) return;
+      setLid(v); setLoteId(""); reiniciar();
+      return;
+    }
     if (preenchido() && !window.confirm(AVISO_ESPELHO)) return;
     irAoEspelho(nav, v, "orcamento", cli, { lid, loteId, cli, cens: cens.map((x) => ({ ...x, res: null })), tab });
   };
@@ -182,7 +196,7 @@ export default function Orcamento() {
     const de = sp.get("de");
     de && api.get(`/orcamentos/${de}`).then(({ data: o }) => {
       setEditNum(o.numero);
-      setLid(o.loteamento_id); setLoteId(o.lote_id || ""); setCli(o.cliente_id || ""); if (o.simulacao) setValorSim(String(o.valor_simulacao).replace(".", ","));
+      setLid(o.loteamento_id); setLoteId(o.lote_id || ""); setCli(o.cliente_id || ""); if (o.simulacao) { setModo("valor"); setValorSim(mascaraBRL(String(Math.round(o.valor_simulacao * 100)))); }
       setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), res: null })));
     }).catch((e) => toast.error(errMsg(e)));
   }, []); // eslint-disable-line
@@ -239,11 +253,17 @@ export default function Orcamento() {
     const t = setTimeout(() => rodar(seq), 350);
     return () => clearTimeout(t);
   }, [lid, loteId, vSim, paramsKey, cli, !!lot]); // eslint-disable-line
+  const mudarModo = (m) => {
+    if (m === modo) return;
+    setModo(m);
+    if (m === "valor") { setLoteId(""); } else { setValorSim(""); }
+    reiniciar();
+  };
   const mudarValor = (v) => {
-    const limpo = v.replace(/[^\d,.]/g, "");
+    const limpo = mascaraBRL(v);
     if (limpo && loteId) trocarLote("");
     setValorSim(limpo); calcSeq.current += 1;
-    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: limpo ? false : undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}) } })));
+    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}) } })));
   };
   const imprimir = async () => {
     try {
@@ -275,20 +295,25 @@ export default function Orcamento() {
           <p className="text-xs text-muted-foreground">{[sol.condicao.entrada && `entrada ${sol.condicao.entrada}`, sol.condicao.prazo && `prazo ${sol.condicao.prazo}`, sol.condicao.observacoes].filter(Boolean).join(" · ")}</p></div>
           : <ClienteSelect value={cli} onChange={setCli} clientes={clientes} testid="orc-cliente-select" />}
         <div className="space-y-3">
-          <NativeSelect label="Loteamento / subdivisão" value={lid} onChange={trocarProduto} options={options} testid="orc-loteamento-select" />
-          {!sol && <Field label="Valor para cálculo (R$)">
-            <Input inputMode="decimal" value={valorSim} onChange={(e) => mudarValor(e.target.value)} disabled={!lid} placeholder={lid ? "simular sem escolher lote" : ""} data-testid="orc-valor-simulacao" />
+          {!sol && !editId && <div className="flex flex-wrap gap-2" data-testid="orc-modo">
+            {[["lote", "Por lote (espelho)"], ["valor", "Por valor informado (sem lote)"]].map(([k, l]) => (
+              <button key={k} type="button" onClick={() => mudarModo(k)} data-testid={`orc-modo-${k}`} className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${modo === k ? "bg-primary text-white" : "bg-card"}`}>{l}</button>))}
+          </div>}
+          <NativeSelect label={modo === "valor" ? "Empreendimento (obrigatório)" : "Loteamento / subdivisão"} value={lid} onChange={trocarProduto} options={options} testid="orc-loteamento-select" />
+          {!sol && <Field label={modo === "valor" ? "Valor do lote (R$)" : "Valor para cálculo (R$)"}>
+            <Input inputMode="numeric" value={valorSim ? `R$ ${valorSim}` : ""} onChange={(e) => mudarValor(e.target.value)} disabled={!lid} placeholder={lid ? "R$ 0,00" : ""} data-testid="orc-valor-simulacao" />
             {!lid && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-valor-simulacao-bloqueado">Escolha o empreendimento para calcular pelo valor</p>}
           </Field>}
         </div>
         {lot && pronto && <DateField label={`Validade do orçamento (até ${diasVal} dias)`} value={validade} onChange={(v) => setValidade(v && v > maxVal ? maxVal : v)} min={today()} max={maxVal} testid="orc-validade" />}
         <div>
-        <NativeSelect label="Lote" value={loteId} onChange={trocarLote} disabled={vSim > 0 || semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
+        <NativeSelect label="Lote" value={loteId} onChange={trocarLote} disabled={modo === "valor" || vSim > 0 || semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
           {semLotes && <p className="mt-1 text-[11px] text-amber-800" data-testid="orc-sem-lotes">Sem lotes disponíveis no espelho – informe o valor para calcular</p>}
-          {vSim > 0 && !semLotes && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Apague o valor para cálculo para escolher um lote</p>}
+          {modo === "valor" ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Orçamento por valor informado: sem quadra/lote</p>
+            : vSim > 0 && !semLotes && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Apague o valor para cálculo para escolher um lote</p>}
         </div>
       </Card>
-      {vSim > 0 && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">SIMULAÇÃO POR VALOR – sem lote definido · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote no espelho.</div>}
+      {vSim > 0 && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">POR VALOR INFORMADO – sem lote · {lot?.nome || options.find((o) => o.value === lid)?.label || ""} · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote no espelho.</div>}
       {lot && pronto && (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-2">

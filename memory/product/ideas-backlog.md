@@ -2,3 +2,4 @@
 - Painel da equipe para gerente/supervisor com atrasados por corretor (sugerido, aguardando)
 - (sugerida) Na simulação por valor, botão "Avisar lote fora do espelho": corretor informa quadra/lote e o gerente corrige a disponibilidade. Motivo: espelho às vezes desatualizado.
 - (a confirmar com usuário) Roleta do Plantão separada por empreendimento, com lead indo para o plantão do produto de interesse. Motivo: turnos variam por empreendimento.
+- (pedido do usuário, próxima rodada) Desconto promocional temporário (R$ ou %) no cadastro do loteamento.

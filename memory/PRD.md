@@ -405,3 +405,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-16 — Push Android direto pelo Firebase
 - backend/fcm.py: upload do service-account.json em Integrações (só ADMIN; validado no Google, guardado criptografado com Fernet derivado do JWT_SECRET em settings firebase_sa, nunca exibido; substituível), aviso se project_id != luh-imoveis, POST /api/integracoes/firebase/testar (push de teste ao celular do admin).
 - Envio do app SOMENTE via FCM HTTP v1 (core.entregar_push → fcm.push_app); relay Emergent removido do envio e do /register-push (agora guarda o token nativo). Tokens UNREGISTERED removidos. Sem mudança no app (1.0.10 já registra o token).
+
+## 2026-11-16 — BUG orçamento por valor (sem lote)
+- Causa: no Novo Orçamento, escolher o empreendimento chamava irAoEspelho (redireciona ao espelho) e o campo de valor ficava bloqueado até haver empreendimento na tela (disabled={!lid}); existe no código atual (web e app).
+- Correção: seletor de modo "Por lote (espelho)" / "Por valor informado (sem lote)"; no modo valor o empreendimento fica na tela, valor com máscara R$, lote bloqueado, troca de empreendimento reinicia campos; rótulo "POR VALOR INFORMADO – sem lote". Campanha/desconto de tabela vigente agora entra no modo valor (backend não força mais aplicar_desconto_tabela=False); botão continua desligando.
+- Conferido: Unique 199.990 PF 24×1.299+156×1.824,41; Botânico 149.963,48 8% 228×852,56 (desligado 1.112,12); Vale 294.370,89 240×1.898,07.

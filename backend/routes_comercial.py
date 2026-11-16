@@ -51,8 +51,6 @@ async def _lot_and_rules(lid, lote_id, valor=None):
 @router.post("/calc")
 async def calc(body: CalcIn, user=Depends(require("orcamento.criar"))):
     l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id, body.valor_simulacao)
-    if lot.get("simulacao"):
-        body.params["aplicar_desconto_tabela"] = False
     return sem_divisao(calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], body.params), user)
 
 
@@ -175,8 +173,6 @@ async def _montar(body, user, lote_atual=None):
     pend = False
     for c in body.cenarios:
         params = dict(c.params)
-        if lot.get("simulacao"):
-            params["aplicar_desconto_tabela"] = False
         if l["motor"] == "unique" and c.plano_id:
             params["plano_id"] = c.plano_id
         params.setdefault("cliente_nascimento", cli.get("data_nascimento"))

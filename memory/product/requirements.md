@@ -2441,3 +2441,13 @@ Contexto: o lembrete do plantão já existe (enviado X minutos antes do turno, t
 - Decisão do usuário (resposta "b"): só entra na Roleta do Plantão quem CONFIRMAR a presença ("estou no plantão"). Quem não confirmou não recebe leads da roleta naquele turno.
 - Pedido do usuário (verbatim): "mande um aviso ao corretor que não confirmou quue enquanto ele nao confirmar na ira receber os leads de forma automática" → o corretor escalado que ainda não confirmou recebe um aviso (celular + painel) explicando que, enquanto não confirmar a presença, não vai receber leads automaticamente da roleta.
 - Decisão do usuário (resposta "a"): além do lembrete e do aviso, ter também um botão "estou no plantão" no painel do app/web do corretor, para confirmar a presença sem depender da notificação.
+
+---
+# NOVA RODADA — Push Android direto pelo Firebase, com upload do service-account.json em Integrações
+Regra permanente: web + app mobile. Sistema publicado; tolerar dados antigos.
+Pedido do usuário (verbatim): "não seria possivel deixar um campo na integração para subir o arquivo de forma manual?" — decisões: "1 - a; 2 b; criar botão para testar,"
+Contexto: no formulário de build da Emergent o campo "Upload .json file" não apareceu mais (provavelmente ficou salvo o service-account do projeto errado "gestao-de-locadora"). O app já tem google-services.json do projeto Firebase "luh-imoveis" (pacote com.emergent.luhimoveis.rrafk1), versão 1.0.10.
+Decisões do usuário:
+1. (a) Campo em Integrações para subir o service-account.json manualmente, somente para o ADMINISTRADOR; o arquivo fica guardado de forma protegida e nunca é exibido depois de enviado; pode ser substituído a qualquer momento.
+2. (b) As notificações push do celular passam a ser enviadas SOMENTE direto pelo Firebase com esse arquivo (sem tentar pelo serviço da Emergent como alternativa).
+3. Botão para TESTAR o envio (ex.: enviar push de teste ao aparelho do administrador) com resultado claro na tela.

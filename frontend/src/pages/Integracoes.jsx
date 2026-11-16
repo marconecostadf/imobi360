@@ -1,4 +1,6 @@
 import { PushPainel } from "@/components/PushPainel";
+import { FirebaseCard } from "@/components/FirebaseCard";
+import { useAuth } from "@/context/Auth";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
@@ -8,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 
 export default function Integracoes() {
+  const { user } = useAuth();
   const [c, setC] = useState(null);
   const [log, setLog] = useState([]);
   const [ver, setVer] = useState(false);
@@ -47,6 +50,7 @@ export default function Integracoes() {
           </div>
         </Card>
       </div>
+      {user?.role === "ADMIN" && <FirebaseCard />}
       <PushPainel />
       <Card className="mt-4 overflow-x-auto p-0">
         <h3 className="p-4 font-display font-semibold">Log das integrações</h3>

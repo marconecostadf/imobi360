@@ -137,29 +137,15 @@ class RelayIn(BaseModel):
 
 @router.post("/register-push", status_code=201)
 async def register_push(body: RelayIn, user=Depends(get_current_user)):
-    """App Android/iOS (push gerenciado pela Emergent): registra o token nativo do aparelho para o usuário logado."""
+    """App Android/iOS: guarda o token nativo (FCM) do aparelho para o envio direto pelo Firebase."""
     import hashlib
-    import httpx
-    import os
     if body.platform not in ("android", "ios") or len(body.device_token) < 20:
         raise HTTPException(400, "Aparelho inválido")
     h = hashlib.sha256(body.device_token.encode()).hexdigest()[:24]
     st = "registrado"
-    if PUSH_KEY_OK():
-        try:
-            async with httpx.AsyncClient(base_url="https://integrations.emergentagent.com", headers={"X-Push-Key": os.environ["EMERGENT_PUSH_KEY"]}, timeout=10) as c:
-                r = await c.post("/api/v1/push/users/register", json={"user_id": user["id"], "platform": body.platform, "device_token": body.device_token})
-            if r.status_code >= 300:
-                st = f"erro {r.status_code}"
-        except Exception as e:
-            st = f"erro {type(e).__name__}"
-    else:
-        st = "aguardando chave do build"
-    await db.push_relay_devices.update_one({"hash": h}, {"$set": {"hash": h, "user_id": user["id"], "plataforma": body.platform, "nome": body.nome[:80] or f"App {body.platform}",
+    await db.push_relay_devices.update_one({"hash": h}, {"$set": {"hash": h, "token": body.device_token, "user_id": user["id"], "plataforma": body.platform, "nome": body.nome[:80] or f"App {body.platform}",
                                                                   "status": st, "atualizado_em": iso()}, "$setOnInsert": {"id": new_id(), "created_at": iso()}}, upsert=True)
     await db.users.update_one({"id": user["id"]}, {"$set": {"push_estado": {"permissao": "granted", "plataforma": body.platform, "em": iso()}}, "$unset": {"pedir_push": ""}})
-    if st.startswith("erro"):
-        raise HTTPException(502, "Não foi possível registrar o aparelho no serviço de push. Tente de novo.")
     return {"status": st}
 
 
@@ -242,7 +228,7 @@ async def celulares(user=Depends(require_any("integracoes.gerenciar", "equipe.ed
     out, cont = [], {"celular": 0, "so_navegador": 0, "bloqueado": 0, "falta": 0}
     for u in us:
         cel = [{"nome": d.get("nome") or "App Android", "status": d.get("status") or "registrado", "em": d.get("atualizado_em") or d.get("created_at")}
-               for d in await db.push_relay_devices.find({"user_id": u["id"]}, {"_id": 0}).to_list(20) if not str(d.get("status") or "").startswith("erro")]
+               for d in await db.push_relay_devices.find({"user_id": u["id"], "token": {"$exists": True}}, {"_id": 0}).to_list(20)]
         cel += [{"nome": f"App {t.get('platform') or 'android'}", "status": "registrado", "em": t.get("created_at")} for t in await db.expo_push_tokens.find({"user_id": u["id"]}, {"_id": 0}).to_list(20)]
         web = await db.push_subs.count_documents({"user_id": u["id"]})
         est = u.get("push_estado") or {}
@@ -275,7 +261,7 @@ async def pedir(body: PedirIn, user=Depends(require_any("integracoes.gerenciar",
 async def status(user=Depends(require("integracoes.gerenciar"))):
     import os
     return {"web_push": bool(os.environ.get("VAPID_PUBLIC_KEY") and os.environ.get("VAPID_PRIVATE_KEY")), "vapid_publica": (os.environ.get("VAPID_PUBLIC_KEY") or "")[:12] + "…",
-            "app_relay": PUSH_KEY_OK(), "inscritos_web": await db.push_subs.count_documents({}), "app_expo": await db.expo_push_tokens.count_documents({}),
+            "app_relay": bool(await db.settings.find_one({"id": "firebase_sa", "cifrado": {"$exists": True}})), "app_firebase": True, "inscritos_web": await db.push_subs.count_documents({}), "app_expo": await db.expo_push_tokens.count_documents({}),
             "app_relay_aparelhos": await db.push_relay_devices.count_documents({}),
             "ultimas_falhas": await db.push_fila.find({"status": {"$in": ["falhou", "pendente"]}, "erro": {"$exists": True}}, {"_id": 0, "title": 1, "erro": 1, "tentativas": 1, "created_at": 1}).sort("created_at", -1).to_list(5)}
 

@@ -31,6 +31,7 @@ import routes_crm
 import routes_escala
 import routes_meucrm
 import roleta_plantao
+import fcm
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 
@@ -43,7 +44,7 @@ async def root():
     return {"app": "Central de Vendas", "ok": True}
 
 
-for m in (routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao):
+for m in (routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm):
     api.include_router(m.router)
 app.include_router(api)
 

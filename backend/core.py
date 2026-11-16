@@ -567,15 +567,12 @@ async def entregar_push(user_id, title, body, link="/", device_id=None):
                         out["erros"].append(f"expo: {res.get('message', '')[:120]}")
         except Exception as e:
             out["erros"].append(f"expo: {str(e)[:120]}")
-    if not device_id:
-        rel = await db.push_relay_devices.count_documents({"user_id": user_id})
-        if rel:
-            out["aparelhos"] += rel
-            r = await relay_push([user_id], {"title": title, "message": body, "action_url": link or "/"})
-            if r is True:
-                out["ok"] += rel
-            else:
-                out["erros"].append(f"app: {r}")
+    # app Android/iOS: somente direto pelo Firebase (service-account.json em Integrações)
+    from fcm import push_app
+    r = await push_app(user_id, title, body, link, device_id)
+    out["aparelhos"] += r["aparelhos"]
+    out["ok"] += r["ok"]
+    out["erros"] += [f"app: {e}" for e in r["erros"]]
     return out
 
 

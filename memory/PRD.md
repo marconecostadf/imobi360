@@ -401,3 +401,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Só entra na Roleta do Plantão quem confirmou presença (ou incluído pelo gerente; confirmar participando sem presença = inclusão manual). Ao confirmar, entra no fim da fila e recebe leads em espera.
 - Aviso ao escalado sem presença no início do turno ("NÃO vai receber os leads de forma automática") e lembrete com botão "Estou no plantão" no próprio aviso (web NotifItem / mobile NotifBell; presenca_ok esconde o botão). Card no painel do corretor; painel "Presença no plantão hoje" para gestores.
 - Testes manuais em /app/backend/tests/manual (pr_test 11/11, rp_test 29/29); iteration_54 corrigido.
+
+## 2026-11-16 — Push Android direto pelo Firebase
+- backend/fcm.py: upload do service-account.json em Integrações (só ADMIN; validado no Google, guardado criptografado com Fernet derivado do JWT_SECRET em settings firebase_sa, nunca exibido; substituível), aviso se project_id != luh-imoveis, POST /api/integracoes/firebase/testar (push de teste ao celular do admin).
+- Envio do app SOMENTE via FCM HTTP v1 (core.entregar_push → fcm.push_app); relay Emergent removido do envio e do /register-push (agora guarda o token nativo). Tokens UNREGISTERED removidos. Sem mudança no app (1.0.10 já registra o token).

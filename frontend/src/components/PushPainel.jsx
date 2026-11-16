@@ -19,7 +19,7 @@ export function PushPainel() {
       <h3 className="mb-2 font-display font-semibold">Push: chaves, status e ativação da equipe</h3>
       <div className="mb-3 grid gap-1 text-sm sm:grid-cols-2">
         <p>Web Push (VAPID, PWA/navegador/iPhone): <b data-testid="push-status-web">{s.web_push ? "configurado" : "não configurado"}</b> · chave pública {s.vapid_publica}</p>
-        <p>App Android (push gerenciado Emergent): <b data-testid="push-status-app">{s.app_relay ? "configurado" : "aguardando o novo build"}</b></p>
+        <p>App Android (direto pelo Firebase): <b data-testid="push-status-app">{s.app_relay ? "configurado" : "falta enviar o service-account.json"}</b></p>
         <p>Navegadores inscritos: <b>{s.inscritos_web}</b> · aparelhos do app: <b>{s.app_relay_aparelhos + s.app_expo}</b></p>
         <p>Fila: <b>{p.fila.pendentes}</b> pendente(s) · <b>{p.fila.falhas}</b> falha(s)</p>
       </div>

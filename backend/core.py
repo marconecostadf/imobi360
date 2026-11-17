@@ -290,7 +290,13 @@ async def issue_session(user, persistent, request, via="senha", forcar=True):
     u["cadastro_status"] = await cadastro_status(u)
     if u["role"] == "GERENTE_ADM":
         u["perfil"], u["role"] = "GERENTE_ADM", "ADMIN"
-    u["permissions"] = [] if u["cadastro_status"] else (ALL if u.get("perfil") == "GERENTE_ADM" else await role_perms(u["role"]))
+    if u["cadastro_status"]:
+        u["permissions"] = []
+    elif u.get("perfil") == "GERENTE_ADM" or u["role"] == "ADMIN":
+        u["permissions"] = ALL if u.get("perfil") == "GERENTE_ADM" else await role_perms(u["role"])
+    else:
+        from clonar_acesso import perms_efetivas
+        u["permissions"] = await perms_efetivas(u)
     u["primeiro_nome"], u["cargo"] = primeiro_nome(u.get("name")), cargo_usuario(u)
     return {"token": create_token(u["id"], u["email"], sid), "refresh_token": rt, "persistent": bool(persistent), "user": u}
 
@@ -402,7 +408,13 @@ async def get_current_user(request: Request):
     user["cadastro_status"] = await cadastro_status(user)
     if user["cadastro_status"] and not request.url.path.startswith(LIBERADO_SEM_CADASTRO):
         raise HTTPException(403, {"code": "cadastro_pendente", "message": "Conclua o primeiro acesso (senha, cadastro e aprovação) para usar o sistema."})
-    user["permissions"] = [] if user["cadastro_status"] else (ALL if user.get("perfil") == "GERENTE_ADM" else await role_perms(user["role"]))
+    if user["cadastro_status"]:
+        user["permissions"] = []
+    elif user.get("perfil") == "GERENTE_ADM" or user["role"] == "ADMIN":
+        user["permissions"] = ALL if user.get("perfil") == "GERENTE_ADM" else await role_perms(user["role"])
+    else:
+        from clonar_acesso import perms_efetivas
+        user["permissions"] = await perms_efetivas(user)
     user["primeiro_nome"], user["cargo"] = primeiro_nome(user.get("name")), cargo_usuario(user)
     return user
 

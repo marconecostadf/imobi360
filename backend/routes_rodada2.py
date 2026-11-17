@@ -31,7 +31,7 @@ async def _servir(fid):
         _, data, ct = await read_file(fid)
     except Exception:
         return RedirectResponse("/icon.svg")
-    return Response(content=data, media_type=ct, headers={"Cache-Control": "public, max-age=3600"})
+    return Response(content=data, media_type=ct, headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/public/logo")

@@ -10,6 +10,7 @@ import { C, F } from "@/src/theme";
 import { Btn, Card, DateInput, Input, Loading, P, Screen, Select, Sheet, Toggle, confirm, s, todayISO } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
+import { LevarAcessoSheet } from "@/src/components/ClonarAcesso";
 import { EnviarAcessoBtn } from "@/src/components/WhatsAcesso";
 
 const EMPTY = { name: "", cpf: "", creci: "", phone: "", email: "", birth_date: "", region: "", role: "CORRETOR", superior_id: "", active: true };
@@ -93,26 +94,29 @@ export default function Usuarios() {
   const [cred, setCred] = useState<any>(null);
   const [transfer, setTransfer] = useState<any>(null);
   const [q, setQ] = useState("");
+  const [levar, setLevar] = useState<any>(null);
   if (!users) return <Screen back title="Usuários"><Loading /></Screen>;
   const name = (id: string) => users.find((u: any) => u.id === id)?.name || "-";
-  const reset = async (u: any) => { try { setCred({ ...(await api.post(`/users/${u.id}/reset-access`)), id: u.id, name: u.name, phone: u.phone, email: u.email }); } catch (e) { toast.error(errMsg(e)); } };
+  const reset = async (u: any) => { if (!(await confirm("Reenviar acesso", `Gerar senha provisória para ${u.name}? A senha atual deixará de funcionar.`))) return; try { setCred({ ...(await api.post(`/users/${u.id}/reset-access`)), id: u.id, name: u.name, phone: u.phone, email: u.email }); } catch (e) { toast.error(errMsg(e)); } };
   const doTransfer = async () => { try { const d = await api.post(`/users/${transfer.from.id}/transfer`, { to_user_id: transfer.to }); toast.success(`${d.transferidos} cadastro(s) transferido(s)`); setTransfer(null); } catch (e) { toast.error(errMsg(e)); } };
   const list = users.filter((u: any) => !u.pending && (!q || u.name.toLowerCase().includes(q.toLowerCase()) || u.email.includes(q.toLowerCase())));
   return (
     <Screen back title="Usuários e corretores" sub="Hierarquia: SDR → Corretor → Supervisor → Gerente." onRefresh={load} testID="usuarios-page">
+      {levar && <LevarAcessoSheet key={levar.id} origem={levar} users={users} url={`/users/${levar.id}/clonar-acesso`} onClose={() => setLevar(null)} onDone={load} />}
       <Pendentes users={users} meta={meta} onDone={load} />
       <Input value={q} onChange={setQ} placeholder="Buscar…" testID="users-search" />
       <LimparFiltros testID="users-limpar-filtros" ativo={!!q} onPress={() => setQ("")} />
       <Btn label="Novo usuário" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setDlg({ open: true, initial: null })} testID="user-new-btn" />
       {list.map((u: any) => (
         <View key={u.id} style={st.card} testID={`user-row-${u.email}`}>
-          <View style={s.row}><Text style={[st.n, s.flex]}>{u.name}</Text><Text style={st.role}>{meta?.role_label?.[u.role]}</Text></View>
+          <View style={s.row}><Text style={[st.n, s.flex]}>{u.name}</Text><Text style={st.role}>{meta?.role_label?.[u.role]}{u.perfil_acesso_id || u.permissoes_proprias ? " · acesso personalizado" : ""}</Text></View>
           <Text style={st.m}>{u.email} · {maskPhone(u.phone)}</Text>
           <Text style={st.m}>Superior: {name(u.superior_id)} · CRECI {u.creci || "-"} · nasc. {fmtDate(u.birth_date)} · <Text style={{ color: u.active ? C.success : C.muted }}>{u.active ? "Ativo" : "Inativo"}</Text></Text>
           <View style={s.row}>
             <Btn small variant="outline" label="Editar" onPress={() => setDlg({ open: true, initial: u })} testID={`user-edit-${u.email}`} />
             <Btn small variant="ghost" label="Acesso" icon={<KeyRound size={14} color={C.brandPrimary} />} onPress={() => reset(u)} testID={`user-reset-${u.email}`} />
             <Btn small variant="ghost" label="Transferir" icon={<ArrowRightLeft size={14} color={C.brandPrimary} />} onPress={() => setTransfer({ from: u, to: "" })} testID={`user-transfer-${u.email}`} />
+            {!["ADMIN", "GERENTE_ADM"].includes(u.role) && <Btn small variant="ghost" label="Clonar →" onPress={() => setLevar({ id: u.id, nome: u.name })} testID={`user-clonar-${u.email}`} />}
           </View>
         </View>
       ))}

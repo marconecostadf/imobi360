@@ -1,0 +1,40 @@
+{
+  "summary": "Tested the NOVA RODADA (admin restore, self-reset block, change-password confirm, night window timer, clonar acesso, Unique entrada < 3% with commission) on the backend and frontend. Backend: 13 of 14 new pytest cases pass. The one failure is an edge case: PUT /api/settings/permissions without the 'perfis' key deletes custom profiles. The admin restore did NOT run again after a backend restart (same password_hash, must_change_password False, marker present). Frontend: every requested flow works (self reset disabled, PasswordForm confirm and green success box, levar dialog with no import option, the 'acesso personalizado' badge, the Permissões matrix clone/levar/excluir, the noturno 18:00–09:00 config, and the Novo Orçamento Unique 'Parcelas da entrada (Urba + imobiliária)'). One UI bug: LevarAcessoDialog keeps the previous selection when it is opened again for a different origin.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PUT /api/settings/permissions", "issue": "If the body has no 'perfis' key (old client, script, or stale tab), perfis is set to [] and all custom profiles are deleted. Users who still have perfil_acesso_id then silently fall back to their role permissions. Fix: keep the existing perfis when the 'perfis' key is missing (and ideally refuse to drop a profile that is still assigned)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ClonarAcesso.jsx LevarAcessoDialog", "issue": "The `sel` (and `q`) state survives between openings because the component stays mounted and only returns null. Steps: clone ORIG → DEST, confirm, then open the copy button of another user. DEST is still checked and the button reads 'Levar acesso (1)'. The admin can copy access to a stale destination without noticing. If the stale id is the new origin (hidden from the list), the backend returns 400. Fix: reset sel/q when `origem` changes (useEffect on origem?.id) or mount the dialog with key={origem?.id}.", "selector": "[data-testid=levar-acesso-confirmar]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Configurações → Leads e timer", "issues": ["cfg-noturno-inicio/fim use the browser's native input type=time. It shows '06:00 PM / 09:00 AM' in 12h format depending on the browser locale. A 24h shadcn-style select or text mask would match pt-BR."]},
+      {"screen": "Usuários", "issues": ["The 'acesso personalizado' badge wraps onto 2 lines under the role pill in the Perfil column. Use whitespace-nowrap or place it below the pill."]},
+      {"screen": "LeadTimer", "issues": ["While timer_pausado (night window) the countdown does not tick. At 09:00 it only starts after the leads list refetches. Acceptable if polling exists; otherwise switch the client to running at timer_inicia_em."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter56_admin_noturno_clonar_unique.py", "/app/test_reports/pytest/pytest_iter56.xml", "/app/tests/ui_setup_iter56.py"],
+  "action_items": [
+    "Reset LevarAcessoDialog selection/search when the origin changes (key={origem?.id} or a useEffect)",
+    "PUT /api/settings/permissions: keep the existing 'perfis' when the key is missing from the body",
+    "Optional: 24h time picker for the night window; nowrap on the 'acesso personalizado' badge"
+  ],
+  "critical_code_review_comments": [
+    "clonar_acesso.excluir_perfil blocks deletion while users are assigned, but PUT /settings/permissions can still drop an assigned profile (see above). The two paths are inconsistent.",
+    "clonar_usuario: when the origin has perfil_acesso_id, the destinations get the same profile id. acesso_clonado_de is NOT set in that case, so the badge tooltip shows 'Perfil personalizado' instead of 'Clonado de X'. Minor.",
+    "enriquecer: timer_inicia_em compares ISO strings (tm['inicio'] > iso()). This works only while both are UTC '+00:00' isoformat. Comparing datetimes would be more robust.",
+    "LevarAcessoDialog: `if (!origem) return null` comes after the hooks, which is fine for hooks, but it is the reason state is never reset."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter56_admin_noturno_clonar_unique.py", "/app/tests/ui_setup_iter56.py"],
+  "success_rate": {"backend": "93% (13/14)", "frontend": "95% (all requested flows work; 1 stale-state bug)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (unchanged). TEST users were inserted directly in the DB with password Teste@123 and deleted afterwards.",
+  "seed_data_creation": "TEST56-* and TEST56UI-* users, TEST_56 custom profiles and a TEST_56 lead were created and then deleted by id. leads_cfg noturno was changed and restored to 18:00–09:00. At the end the perfis list is empty, as it was before.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_iter56_admin_noturno_clonar_unique.py -n 0 -v. test_put_permissions_without_perfis is expected to fail until the fix lands (it restores perfis on failure). UI setup: python /app/tests/ui_setup_iter56.py setup|cleanup (users test56ui_orig/dest/pw@x.com, Teste@123). Unique lot 199.990,00 = a72b7cb6-...; Novo Orçamento URL /orcamento/novo?l=<loteamento>&lote=<lote>.",
+  "rca of the issue": "LevarAcessoDialog is always rendered in Usuarios/Configuracoes and only renders null when origem is null, so its useState(sel) is never reset between openings. Reproduce: Usuários → copy on ORIG → select DEST → Levar → open copy on another user → DEST is still checked. Mitigation: key the component by origem.id or clear sel in a useEffect on origem."
+}

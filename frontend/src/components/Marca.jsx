@@ -2,8 +2,11 @@ import { useEffect, useState } from "react";
 import { api, publicFileUrl as fileUrl } from "@/lib/api";
 
 let cache = null;
+let lidoEm = 0;
 const subs = new Set();
-export const recarregarIdentidade = () => api.get("/public/identidade").then((r) => { cache = r.data; subs.forEach((f) => f(cache)); aplicarIcone(cache); return cache; });
+export const recarregarIdentidade = () => api.get("/public/identidade", { params: { t: Date.now() } }).then((r) => { cache = r.data; lidoEm = Date.now(); subs.forEach((f) => f(cache)); aplicarIcone(cache); return cache; });
+// Celular/PWA fica aberto em segundo plano: renova ao voltar para a tela
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lidoEm > 30000) recarregarIdentidade().catch(() => {}); });
 
 const aplicarIcone = (d) => {
   if (!d?.icone_id) return;
@@ -14,7 +17,7 @@ const aplicarIcone = (d) => {
 
 export function useIdentidade() {
   const [d, setD] = useState(cache);
-  useEffect(() => { subs.add(setD); if (!cache) recarregarIdentidade().catch(() => {}); return () => subs.delete(setD); }, []);
+  useEffect(() => { subs.add(setD); if (!cache || Date.now() - lidoEm > 30000) recarregarIdentidade().catch(() => {}); return () => subs.delete(setD); }, []);
   return d || {};
 }
 

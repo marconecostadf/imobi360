@@ -6,6 +6,8 @@ import { C } from "@/src/theme";
 import { Btn, Card, H, Loading, P, Screen, s } from "@/src/ui";
 import { Logo } from "@/src/marca";
 import { toast } from "@/src/toast";
+import Constants from "expo-constants";
+import { CODIGO_ID } from "@/src/build-info";
 import { APP_VERSAO, INSTRUCAO_APK, PLATAFORMA, PLAT_LABEL, baixar, dataBR } from "@/src/versao";
 
 const abrir = (u: string) => (Platform.OS === "web" ? window.open(u, "_blank") : Linking.openURL(u));
@@ -22,7 +24,9 @@ export default function Sobre() {
       <Card>
         <View style={[s.row, { justifyContent: "center", paddingVertical: 8 }]}><Logo size={56} testID="sobre-logo" /></View>
         <H>{d.app}</H>
-        <Linha l="Versão em uso" v={`${v.versao || APP_VERSAO}${v.atual?.publicada_em ? ` – publicada em ${dataBR(v.atual.publicada_em)}` : ""}`} testID="sobre-versao" />
+        <Linha l="Versão instalada" v={`${APP_VERSAO}${v.atual?.publicada_em ? ` – publicada em ${dataBR(v.atual.publicada_em)}` : ""}`} testID="sobre-versao" />
+        {PLATAFORMA !== "web" && <Linha l="Versão do pacote (Android/iOS)" v={`${(Constants as any).nativeAppVersion || "-"} (build ${(Constants as any).nativeBuildVersion || "-"})`} testID="sobre-versao-nativa" />}
+        <Linha l="Código do app" v={CODIGO_ID} testID="sobre-codigo" />
         <Linha l="Plataforma" v={PLAT_LABEL[PLATAFORMA]} testID="sobre-plataforma" />
         <Text style={[s.p, s.bold, { color: n ? C.warning : C.success }]} testID="sobre-situacao">{n ? `Nova versão ${n.numero} disponível – publicada em ${dataBR(n.publicada_em)}` : "App atualizado"}</Text>
         {!!n?.notas && <P muted>{n.notas}</P>}

@@ -2,7 +2,7 @@ import { LimparFiltros } from "@/components/LimparFiltros";
 import { PhoneField } from "@/components/PhoneField";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Plus, KeyRound, ArrowRightLeft } from "lucide-react";
+import { Plus, KeyRound, ArrowRightLeft, Copy } from "lucide-react";
 import { api, errMsg, maskCPF, maskPhone, validCPF, fmtDate } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit";
@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DateField } from "@/components/Inputs";
 import { PixCard } from "@/components/PixCard";
+import { LevarAcessoDialog } from "@/components/ClonarAcesso";
 import { EnviarAcessoWhats } from "@/components/WhatsAcesso";
 
 const EMPTY = { name: "", cpf: "", creci: "", phone: "", email: "", birth_date: "", region: "", role: "CORRETOR", superior_id: "", active: true };
@@ -77,7 +78,7 @@ function PixDialog({ u, onClose, onSaved }) {
 }
 
 export default function Usuarios() {
-  const { meta, user: me } = useAuth();
+  const { meta, user: me, can } = useAuth();
   const [pixU, setPixU] = useState(null);
   const [users, setUsers] = useState([]);
   const [dlg, setDlg] = useState({ open: false, initial: null });
@@ -88,11 +89,13 @@ export default function Usuarios() {
   useEffect(() => { load(); }, []);
   const name = (id) => users.find((u) => u.id === id)?.name || "-";
   const reset = async (u) => {
+    if (!window.confirm(`Reenviar acesso para ${u.name}? Será gerada uma senha provisória e a senha atual deixará de funcionar.`)) return;
     try { const { data } = await api.post(`/users/${u.id}/reset-access`); setCred({ ...data, id: u.id, name: u.name, phone: u.phone, email: u.email }); } catch (e) { toast.error(errMsg(e)); }
   };
   const doTransfer = async () => {
     try { const { data } = await api.post(`/users/${transfer.from.id}/transfer`, { to_user_id: transfer.to }); toast.success(`${data.transferidos} cadastro(s) transferido(s)`); setTransfer(null); } catch (e) { toast.error(errMsg(e)); }
   };
+  const [levar, setLevar] = useState(null);
   const list = users.filter((u) => !u.pending && (!q || u.name.toLowerCase().includes(q.toLowerCase()) || u.email.includes(q.toLowerCase())));
   return (
     <div data-testid="usuarios-page">
@@ -102,6 +105,7 @@ export default function Usuarios() {
         <Button className="rounded-full" onClick={() => setDlg({ open: true, initial: null })} data-testid="user-new-btn"><Plus className="mr-1 h-4 w-4" /> Novo usuário</Button>
       </PageHead>
       <PendentesCadastro users={users} meta={meta} onDone={load} />
+      <LevarAcessoDialog key={levar?.id || "x"} origem={levar} users={users} url={levar ? `/users/${levar.id}/clonar-acesso` : ""} onClose={() => setLevar(null)} onDone={load} />
       <Card className="overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead className="bg-secondary/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
@@ -111,7 +115,7 @@ export default function Usuarios() {
             {list.map((u) => (
               <tr key={u.id} className="border-t hover:bg-secondary/30" data-testid={`user-row-${u.email}`}>
                 <td className="px-4 py-3"><p className="font-medium">{u.name}</p><p className="text-xs text-muted-foreground">{u.email}</p></td>
-                <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">{meta?.role_label?.[u.role]}</span></td>
+                <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">{meta?.role_label?.[u.role]}</span>{(u.perfil_acesso_id || u.permissoes_proprias) && <span className="ml-1 inline-block whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800" title={u.acesso_clonado_de ? `Clonado de ${u.acesso_clonado_de.nome}` : "Perfil personalizado"} data-testid={`user-acesso-personalizado-${u.email}`}>acesso personalizado</span>}</td>
                 <td className="px-4 py-3">{name(u.superior_id)}</td>
                 <td className="px-4 py-3 tabular">{u.creci || "-"}</td>
                 <td className="px-4 py-3 tabular">{maskPhone(u.phone)}</td>
@@ -120,8 +124,9 @@ export default function Usuarios() {
                 <td className="whitespace-nowrap px-4 py-3 text-right">
                   <Button size="sm" variant="ghost" onClick={() => setDlg({ open: true, initial: u })} data-testid={`user-edit-${u.email}`}>Editar</Button>
                   {me.role === "ADMIN" && <Button size="sm" variant="ghost" onClick={() => setPixU(u)} data-testid={`user-pix-${u.email}`}>Pix</Button>}
-                  <Button size="sm" variant="ghost" title="Reenviar acesso" onClick={() => reset(u)} data-testid={`user-reset-${u.email}`}><KeyRound className="h-4 w-4" /></Button>
+                  <Button size="sm" variant="ghost" title="Reenviar acesso" disabled={u.id === me?.id} onClick={() => reset(u)} data-testid={`user-reset-${u.email}`}><KeyRound className="h-4 w-4" /></Button>
                   <Button size="sm" variant="ghost" title="Transferir clientes/leads" onClick={() => setTransfer({ from: u, to: "" })} data-testid={`user-transfer-${u.email}`}><ArrowRightLeft className="h-4 w-4" /></Button>
+                  {can("config.gerenciar") && !["ADMIN", "GERENTE_ADM"].includes(u.role) && <Button size="sm" variant="ghost" title="Clonar acesso deste usuário PARA outro" onClick={() => setLevar({ id: u.id, nome: u.name })} data-testid={`user-clonar-${u.email}`}><Copy className="h-4 w-4" /></Button>}
                 </td>
               </tr>
             ))}

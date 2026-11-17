@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PhoneField } from "@/components/PhoneField";
+import { ClonarPerfilBtn, LevarAcessoDialog } from "@/components/ClonarAcesso";
 import { DivisaoCfg, RegionalCfg, SessaoUnicaCfg, SessoesAtivas, EnderecoFields, enderecoTexto, usePaises } from "@/components/Rodada11b";
 
 function useSetting(key) {
@@ -62,19 +63,28 @@ function Empresa() {
 
 function Permissoes() {
   const { meta } = useAuth();
-  const [p, setP, save] = useSetting("permissions");
+  const [p, setP, save, reload] = useSetting("permissions");
+  const [users, setUsers] = useState([]);
+  const [levar, setLevar] = useState(null);
+  useEffect(() => { api.get("/users").then((r) => setUsers(r.data)).catch(() => {}); }, []);
   if (!p || !meta) return null;
+  const perfis = p.perfis || [];
   const toggle = (role, perm) => {
     const cur = new Set(p.roles[role] || []);
     cur.has(perm) ? cur.delete(perm) : cur.add(perm);
-    setP({ roles: { ...p.roles, [role]: [...cur] } });
+    setP({ ...p, roles: { ...p.roles, [role]: [...cur] } });
   };
+  const toggleP = (pid, perm) => setP({ ...p, perfis: perfis.map((x) => x.id !== pid ? x : { ...x, permissions: x.permissions.includes(perm) ? x.permissions.filter((y) => y !== perm) : [...x.permissions, perm] }) });
+  const recarregar = () => (reload ? reload() : window.location.reload());
+  const excluir = async (x) => { if (!window.confirm(`Excluir o perfil ${x.nome}?`)) return; try { await api.delete(`/perfis-acesso/${x.id}`); toast.success("Perfil excluído"); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
   const roles = meta.roles;
   return (
     <Card className="overflow-x-auto p-0">
       <table className="w-full text-sm" data-testid="perm-matrix">
         <thead className="bg-secondary/60 text-xs uppercase text-muted-foreground">
-          <tr><th className="px-4 py-3 text-left">Tela / ação</th>{roles.map((r) => <th key={r} className="px-3 py-3">{meta.role_label[r]}</th>)}</tr>
+          <tr><th className="px-4 py-3 text-left">Tela / ação</th>{roles.map((r) => <th key={r} className="px-3 py-3">{meta.role_label[r]}{!["ADMIN", "GERENTE_ADM"].includes(r) && <ClonarPerfilBtn origem={r} nome={meta.role_label[r]} onDone={recarregar} />}</th>)}
+            {perfis.map((x) => <th key={x.id} className="bg-sky-50 px-3 py-3" data-testid={`perfil-custom-${x.id}`}>{x.nome}<ClonarPerfilBtn origem={x.id} nome={x.nome} onDone={recarregar} />
+              <div className="mt-1 flex justify-center gap-1 normal-case"><button className="text-[10px] text-primary underline" onClick={() => setLevar({ id: x.id, nome: x.nome })} data-testid={`perfil-levar-${x.id}`}>levar p/ usuário →</button><button className="text-[10px] text-red-600 underline" onClick={() => excluir(x)} data-testid={`perfil-excluir-${x.id}`}>excluir</button></div></th>)}</tr>
         </thead>
         <tbody>
           {Object.entries(meta.permissions).map(([k, label]) => (
@@ -85,11 +95,14 @@ function Permissoes() {
                   <Checkbox checked={(p.roles[r] || []).includes(k)} disabled={r === "ADMIN"} onCheckedChange={() => toggle(r, k)} data-testid={`perm-${r}-${k}`} />
                 </td>
               ))}
+              {perfis.map((x) => <td key={x.id} className="bg-sky-50/40 px-3 py-2.5 text-center"><Checkbox checked={x.permissions.includes(k)} onCheckedChange={() => toggleP(x.id, k)} data-testid={`perm-${x.id}-${k}`} /></td>)}
             </tr>
           ))}
         </tbody>
       </table>
-      <div className="p-4"><Button onClick={() => save()} data-testid="perm-save-btn">Salvar permissões</Button></div>
+      <div className="p-4"><Button onClick={() => save()} data-testid="perm-save-btn">Salvar permissões</Button>
+        <p className="mt-2 text-xs text-muted-foreground">O ícone de copiar ao lado de cada perfil leva os acessos dele para um perfil NOVO (o perfil de origem não muda). "levar p/ usuário" aplica o perfil novo aos usuários escolhidos.</p></div>
+      <LevarAcessoDialog key={levar?.id || "x"} origem={levar} users={users} url={levar ? `/perfis-acesso/${levar.id}/levar` : ""} onClose={() => setLevar(null)} onDone={() => api.get("/users").then((r) => setUsers(r.data))} />
     </Card>
   );
 }
@@ -226,6 +239,12 @@ function LeadsCfg() {
       {c.timer_modo === "horario" && <div className="space-y-2"><p className="text-xs font-semibold">Horário de atendimento (leads da roleta usam o horário da roleta)</p>
         <div className="flex flex-wrap items-center gap-3">{DIAS.map((d, i) => <label key={d} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={c.horario.dias.includes(i)} onChange={() => h("dias")(c.horario.dias.includes(i) ? c.horario.dias.filter((x) => x !== i) : [...c.horario.dias, i])} />{d}</label>)}
           <input type="time" className="h-8 rounded border px-2" value={c.horario.hora_ini} onChange={(e) => h("hora_ini")(e.target.value)} /> às <input type="time" className="h-8 rounded border px-2" value={c.horario.hora_fim} onChange={(e) => h("hora_fim")(e.target.value)} /></div></div>}
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm" data-testid="cfg-noturno">
+        <Switch checked={c.noturno?.ativo !== false} onCheckedChange={(v) => s("noturno")({ ...(c.noturno || {}), ativo: v })} data-testid="cfg-noturno-ativo" />
+        <b>Horário noturno</b> das <input type="time" className="h-8 rounded border px-2" value={c.noturno?.inicio || "18:00"} onChange={(e) => s("noturno")({ ...(c.noturno || {}), inicio: e.target.value })} data-testid="cfg-noturno-inicio" />
+        às <input type="time" className="h-8 rounded border px-2" value={c.noturno?.fim || "09:00"} onChange={(e) => s("noturno")({ ...(c.noturno || {}), fim: e.target.value })} data-testid="cfg-noturno-fim" />
+        <span className="w-full text-xs text-muted-foreground">Lead atribuído no horário noturno só começa a contar no fim da janela (ex.: 09:00 do dia seguinte) e soma o tempo do lead a partir daí.</span>
+      </div>
       <div><p className="mb-1 text-xs font-semibold">Timer por produto (min, vazio = padrão)</p><div className="grid gap-2 sm:grid-cols-2">{prods.map((p) => (
         <label key={p.id} className="flex items-center justify-between gap-2 text-sm">{p.nome}<input type="number" className="h-8 w-24 rounded border px-2" value={c.timer_por_produto[p.id] ?? ""} onChange={(e) => s("timer_por_produto")({ ...c.timer_por_produto, [p.id]: e.target.value })} data-testid={`cfg-timer-produto-${p.id}`} /></label>))}</div></div>
       {rols.length > 0 && <div><p className="mb-1 text-xs font-semibold">Timer por roleta (min, tem prioridade)</p><div className="grid gap-2 sm:grid-cols-2">{rols.map((r) => (

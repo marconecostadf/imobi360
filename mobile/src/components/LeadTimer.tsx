@@ -31,7 +31,7 @@ export function LeadTimer({ l, testID }: { l: any; testID?: string }) {
   if (rest == null || !cor) return null;
   return (
     <Animated.View style={[st.b, { backgroundColor: COR[cor], opacity: op }]} testID={testID} accessibilityLabel={l.timer_pausado ? "Timer pausado fora do horário" : "Tempo para atender"}>
-      <Text style={st.t} testID={testID ? `${testID}-value` : undefined}>{fmtTimer(rest)}</Text>
+      <Text style={st.t} testID={testID ? `${testID}-value` : undefined}>{fmtTimer(rest)}{l.timer_inicia_em ? ` · inicia ${new Date(l.timer_inicia_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}</Text>
       {!!l.timer_pausado && <Pause size={10} color="#FFFFFF" />}
     </Animated.View>
   );

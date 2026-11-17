@@ -17,5 +17,5 @@ export default function LeadTimer({ l, testid }) {
   if (rest == null) return null;
   const c = timerCor(rest, l.timer_total_s);
   const cls = { verde: "bg-emerald-600", amarelo: "bg-amber-500", vermelho: "bg-red-600 animate-pulse", vencido: "bg-red-700" }[c];
-  return <span className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold text-white tabular ${cls}`} data-testid={testid} title={l.timer_pausado ? "Pausado fora do horário" : "Tempo para atender"}>{fmt(rest)}{l.timer_pausado ? " ⏸" : ""}</span>;
+  return <span className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold text-white tabular ${cls}`} data-testid={testid} title={l.timer_inicia_em ? `Horário noturno: começa a contar em ${new Date(l.timer_inicia_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : l.timer_pausado ? "Pausado fora do horário" : "Tempo para atender"}>{fmt(rest)}{l.timer_inicia_em ? ` · inicia ${new Date(l.timer_inicia_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : l.timer_pausado ? " ⏸" : ""}</span>;
 }

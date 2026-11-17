@@ -4,7 +4,7 @@ import os
 import re
 import secrets
 import zipfile
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -21,7 +21,8 @@ router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
 CFG_PADRAO = {"ia_whatsapp_ativo": True, "timer_min_padrao": 120, "timer_por_produto": {}, "timer_por_roleta": {}, "timer_modo": "corrido",
               "horario": {"dias": [1, 2, 3, 4, 5, 6], "hora_ini": "08:00", "hora_fim": "18:00"}, "aviso_pct": 20,
-              "orc_reabertura_h": 24, "orc_nao_aberto_h": 24, "timer_lead_proprio": False}
+              "orc_reabertura_h": 24, "orc_nao_aberto_h": 24, "timer_lead_proprio": False,
+              "noturno": {"ativo": True, "inicio": "18:00", "fim": "09:00"}}
 BOTS = re.compile(r"whatsapp|facebookexternalhit|facebot|telegrambot|slackbot|slack-imgproxy|googlebot|google-inspectiontool|bingbot|twitterbot|linkedinbot|discordbot|"
                   r"skypeuripreview|embedly|pinterest|applebot|yandex|duckduckbot|baiduspider|crawler|spider|preview|bot\b|curl|wget|python-requests|headless", re.I)
 
@@ -47,6 +48,7 @@ class CfgIn(BaseModel):
     orc_reabertura_h: int = 24
     orc_nao_aberto_h: int = 24
     timer_lead_proprio: bool = False
+    noturno: dict = CFG_PADRAO["noturno"]
 
 
 @router.put("/config/leads")
@@ -54,6 +56,10 @@ async def put_cfg(body: CfgIn, user=Depends(require("config.gerenciar"))):
     d = body.model_dump()
     if d["timer_modo"] not in ("corrido", "horario") or d["timer_min_padrao"] < 1 or not 1 <= d["aviso_pct"] <= 99:
         raise HTTPException(400, "Parâmetros inválidos")
+    n = d["noturno"] or {}
+    if not (re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", n.get("inicio") or "") and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", n.get("fim") or "")) or n["inicio"] == n["fim"]:
+        raise HTTPException(400, "Horário noturno inválido (HH:MM, início diferente do fim)")
+    d["noturno"] = {"ativo": bool(n.get("ativo", True)), "inicio": n["inicio"], "fim": n["fim"]}
     d["timer_por_produto"] = {k: int(v) for k, v in d["timer_por_produto"].items() if v not in ("", None) and int(v) > 0}
     d["timer_por_roleta"] = {k: int(v) for k, v in d["timer_por_roleta"].items() if v not in ("", None) and int(v) > 0}
     await db.settings.update_one({"id": "leads_cfg"}, {"$set": d}, upsert=True)
@@ -78,10 +84,27 @@ def _trabalhado(ini, fim, h):
     return tot
 
 
+def inicio_contagem(t, noturno):
+    """Lead atribuído no horário noturno começa a contar no fim da janela (ex.: 09:00 do dia seguinte)."""
+    if not (noturno or {}).get("ativo"):
+        return t
+    loc = t.astimezone(TZ)
+    hm, ini, fim = loc.strftime("%H:%M"), noturno["inicio"], noturno["fim"]
+    noite = (hm >= ini or hm < fim) if ini > fim else (ini <= hm < fim)
+    if not noite:
+        return t
+    alvo = loc.replace(hour=int(fim[:2]), minute=int(fim[3:5]), second=0, microsecond=0)
+    if alvo <= loc:
+        alvo += timedelta(days=1)
+    return alvo
+
+
 def timer_info(tm, t=None):
     """Retorna (restante_s, pausado) do timer ativo."""
     t = t or now()
     ini = datetime.fromisoformat(tm["inicio"])
+    if t < ini:
+        return tm["prazo_s"], True
     if tm.get("modo") == "horario":
         h = tm["horario"]
         loc = t.astimezone(TZ)
@@ -100,7 +123,9 @@ async def iniciar_timer(lead_id):
         r = await db.roletas.find_one({"id": rid}, {"_id": 0, "dias": 1, "hora_ini": 1, "hora_fim": 1})
         if r:
             h = {"dias": r["dias"], "hora_ini": r["hora_ini"], "hora_fim": r["hora_fim"]}
-    tm = {"inicio": iso(), "prazo_s": int(mins) * 60, "modo": cfg["timer_modo"], "horario": h, "aviso": False, "atendido_em": None, "vencido_em": None}
+    t0 = now()
+    ini = inicio_contagem(t0, cfg.get("noturno"))
+    tm = {"inicio": ini.astimezone(timezone.utc).isoformat(), "atribuido_em": iso(), "noturno": ini != t0, "prazo_s": int(mins) * 60, "modo": cfg["timer_modo"], "horario": h, "aviso": False, "atendido_em": None, "vencido_em": None}
     await db.leads.update_one({"id": lead_id}, {"$set": {"timer": tm}})
 
 
@@ -123,6 +148,8 @@ def enriquecer(ld):
     if tm and not tm.get("atendido_em") and ld.get("corretor_id") and ld.get("status") not in ("perdido", "convertido"):
         rest, pausado = timer_info(tm)
         ld["timer_restante_s"], ld["timer_total_s"], ld["timer_pausado"] = max(int(rest), 0), tm["prazo_s"], pausado
+        if tm.get("noturno") and tm["inicio"] > iso():
+            ld["timer_inicia_em"] = tm["inicio"]
     return ld
 
 

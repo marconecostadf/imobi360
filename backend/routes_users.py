@@ -386,6 +386,8 @@ async def recusar_cadastro(uid: str, user=Depends(require("usuarios.aprovar"))):
 
 @router.post("/users/{uid}/reset-senha")
 async def reset_senha(uid: str, user=Depends(require("usuarios.resetar_senha"))):
+    if uid == user["id"]:
+        raise HTTPException(400, "Para trocar a sua própria senha use Meu perfil → Alterar senha")
     u = await db.users.find_one({"id": uid}, {"_id": 0})
     if not u:
         raise HTTPException(404, "Usuário não encontrado")
@@ -400,6 +402,8 @@ async def reset_senha(uid: str, user=Depends(require("usuarios.resetar_senha")))
 
 @router.post("/users/{uid}/reset-access")
 async def reset_access(uid: str, user=Depends(require("usuarios.gerenciar"))):
+    if uid == user["id"]:
+        raise HTTPException(400, "Para trocar a sua própria senha use Meu perfil → Alterar senha (reenviar acesso na própria conta desconectaria você)")
     u = await db.users.find_one({"id": uid}, {"_id": 0})
     if not u:
         raise HTTPException(404, "Usuário não encontrado")

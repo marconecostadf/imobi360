@@ -435,3 +435,16 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Horário de notificações (padrão 08–18), resumo push, religação/bloqueio no plantão (escala + roleta), faixa vermelha, aviso a gerente/SDR, "Fora – notificações desligadas".
 - Perfis: leads.excluir (ADMIN), leads.transferencia_decidir (Gerente/Admin), roleta.forma (SDR/Gerente/Admin) — migração seed migrar_permissoes_7itens.
 - Testes: iteration_55 + scripts em backend/tests/manual.
+
+## 2026-11-17 — Rodada acesso do admin + relógio noturno + nova senha + clonar acesso + Unique < 3%
+- Restauro ÚNICO do admin principal na próxima implantação (marcador admin_restore_2026_11; senha = ADMIN_PASSWORD; troca obrigatória no 1º login). Bloqueado "reenviar acesso/resetar senha" na própria conta (causa da perda de acesso); confirmação antes de resetar outros.
+- Nova senha: confirmação "Deseja realmente criar uma nova senha?" + aviso verde de sucesso (web e app).
+- Relógio dos leads: horário noturno configurável (padrão 18:00–09:00) — lead atribuído à noite começa a contar no fim da janela.
+- Clonar acesso (sempre levando): usuário → usuários; perfil → perfil novo; perfil novo → usuários. Perfis personalizados na matriz de permissões.
+- Unique: Ato Urba < 3% com entrada parcelada → comissão da imobiliária parcelada junto (mesmas datas, soma por parcela).
+- Logo no celular: identidade renovada ao voltar para o app/aba, sem cache longo; Sobre do app mostra versão embutida + código do build (src/build-info.ts).
+- Testes: iteration_56.
+
+## 2026-11-17 — Login limpa campos ao tocar + "Atualizar versão" na aba Conta
+- Login (web e app): tocar em E-mail ou Senha apaga o conteúdo (inclusive preenchimento automático).
+- Aba Conta (app: Menu → Conta; web/PWA: menu lateral → Conta): "Atualizar versão" mostra instalada × mais recente; Android baixa o APK da pasta fixa do Drive (rotina do Atualizar agora); web/PWA limpa cache e recarrega. Versão mantida 1.0.11.

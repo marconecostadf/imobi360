@@ -133,7 +133,10 @@ async def put_setting(key: str, body: dict, user=Depends(require("config.gerenci
     if key == "permissions":
         roles = body.get("roles") or {}
         roles["ADMIN"] = list(PERMISSIONS.keys())
-        body = {"roles": {r: [p for p in roles.get(r, []) if p in PERMISSIONS] for r in ROLES}}
+        if "perfis" not in body:
+            body["perfis"] = (await db.settings.find_one({"id": "permissions"}, {"_id": 0, "perfis": 1}) or {}).get("perfis") or []
+        perfis = [{**p, "permissions": [x for x in p.get("permissions", []) if x in PERMISSIONS]} for p in (body.get("perfis") or []) if p.get("id")]
+        body = {"roles": {r: [p for p in roles.get(r, []) if p in PERMISSIONS] for r in ROLES}, "perfis": perfis}
     await db.settings.update_one({"id": key}, {"$set": body}, upsert=True)
     await audit(user, f"config.{key}", "settings", key, {} if key == "ai" else body)
     return {"ok": True}

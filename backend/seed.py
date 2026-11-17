@@ -30,6 +30,7 @@ async def seed():
             "cpf": "", "creci": "", "phone": "", "birth_date": "", "region": "", "superior_id": None,
             "photo_id": None, "created_at": iso()})
         logger.info("Admin criado")
+    await restaurar_admin_uma_vez(email)
     defaults = {
         "permissions": {"roles": DEFAULT_ROLE_PERMS},
         "regions": {"items": ["Valparaíso de Goiás", "Cidade Ocidental", "Luziânia", "Novo Gama", "Brasília/DF"]},
@@ -103,6 +104,26 @@ async def seed():
     await migrar_permissoes_7itens()
     await migrar_permissoes_v3()
     await migrar_permissoes_leads()
+
+
+RESTAURO_ADMIN = "admin_restore_2026_11"
+
+
+async def restaurar_admin_uma_vez(email):
+    """Restauro ÚNICO do acesso do ADMINISTRADOR principal (pedido do usuário). Marcador impede repetir em reinícios."""
+    if await db.settings.find_one({"id": RESTAURO_ADMIN}):
+        return
+    u = await db.users.find_one({"email": email}, {"_id": 0, "id": 1})
+    if not u:
+        return
+    await db.users.update_one({"id": u["id"]}, {"$set": {"password_hash": hash_password(os.environ["ADMIN_PASSWORD"]), "role": "ADMIN", "active": True, "pending": False,
+                                                          "must_change_password": True, "sessions_valid_after": iso()},
+                                                 "$unset": {"temp_access_expires": "", "temp_password_hash": "", "bloqueado": "", "locked_until": ""}})
+    await db.login_attempts.delete_many({"identifier": {"$regex": email.replace(".", "\\.")}})
+    await db.sessions.update_many({"user_id": u["id"], "revoked": False}, {"$set": {"revoked": True, "revoked_at": iso(), "motivo": "restauro_admin"}})
+    await db.settings.insert_one({"id": RESTAURO_ADMIN, "feito_em": iso(), "user_id": u["id"]})
+    await db.audit.insert_one({"id": new_id(), "actor_id": None, "actor_name": "Sistema (implantação)", "action": "usuario.acesso_admin_restaurado", "entity": "user", "entity_id": u["id"], "created_at": iso()})
+    logger.info("Acesso do administrador principal restaurado (uma única vez)")
 
 
 async def migrar_permissoes_msg():

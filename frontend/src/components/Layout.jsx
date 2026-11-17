@@ -12,6 +12,7 @@ import { useAuth } from "@/context/Auth";
 import { api, fmtDateTime, fileUrl } from "@/lib/api";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
+import { AtualizarVersaoBtn } from "@/components/AtualizarVersao";
 import { OfertaBiometria } from "@/components/Biometria";
 
 const NAV = [
@@ -119,6 +120,8 @@ export default function Layout({ children }) {
           <I className="h-4 w-4" /> {label}
         </NavLink>
       ))}
+      <p className="mt-4 px-3 text-[10px] font-semibold uppercase tracking-widest text-emerald-50/50">Conta</p>
+      <AtualizarVersaoBtn className="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-emerald-50/80 transition-colors hover:bg-white/10 hover:text-white" />
     </nav>
   );
   return (

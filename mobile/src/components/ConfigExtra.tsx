@@ -85,6 +85,11 @@ export function LeadsCfg() {
           <Input style={s.half} label="Timer padrão (minutos)" keyboardType="number-pad" value={num(c.timer_min_padrao)} onChange={(v) => sv("timer_min_padrao")(Number(v.replace(/\D/g, "")))} testID="cfg-timer-padrao" />
           <Input style={s.half} label="Aviso quando faltar (%)" keyboardType="number-pad" value={num(c.aviso_pct)} onChange={(v) => sv("aviso_pct")(Number(v.replace(/\D/g, "")))} testID="cfg-aviso-pct" />
         </View>
+        <Toggle label="Horário noturno (lead atribuído à noite começa a contar no fim da janela)" value={c.noturno?.ativo !== false} onChange={(v) => sv("noturno")({ ...(c.noturno || {}), ativo: v })} testID="cfg-noturno-ativo" />
+        <View style={s.grid2}>
+          <TimeInput style={s.half} label="Noturno das" value={c.noturno?.inicio || "18:00"} onChange={(v) => sv("noturno")({ ...(c.noturno || {}), inicio: v })} testID="cfg-noturno-inicio" />
+          <TimeInput style={s.half} label="Até" value={c.noturno?.fim || "09:00"} onChange={(v) => sv("noturno")({ ...(c.noturno || {}), fim: v })} testID="cfg-noturno-fim" />
+        </View>
         <Select label="Contagem" value={c.timer_modo} onChange={sv("timer_modo")} allowEmpty={false} options={[{ value: "corrido", label: "Tempo corrido" }, { value: "horario", label: "Só no horário de atendimento" }]} testID="cfg-timer-modo" />
         {c.timer_modo === "horario" && <>
           <Label>Horário de atendimento (leads da roleta usam o horário da roleta)</Label>

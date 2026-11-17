@@ -2712,3 +2712,25 @@ Testes:
 FINALIZAÇÃO
 - Inclua as alterações nos perfis de acesso ("Produtos" no lugar de "Loteamentos", mantendo as mesmas permissões; "Excluir lead" com exclusão em cascata, inclusive de vendas, somente para o ADMINISTRADOR; alerta de lead que entrou novamente para Corretor, Supervisor e Gerente; decisão de transferência pendente por agendamento para Gerente e Administrador, com observação do Corretor; campo "Produtos que vende" editável por Gerente e Administrador; configuração da forma de distribuição da roleta para SDR, Gerente e Administrador; validação do "Crie a sua conta" e senha inicial sem recadastro para todos os perfis; horário de notificações editável pelo Corretor, Gerente e Administrador, com religação e bloqueio de leads somente para corretor na escala e na roleta; chave Pix editável pelo próprio Corretor, Gerente, Financeiro e Administrador) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (leads, acompanhamentos, agendas, orçamentos, propostas, vendas, boletos de sandbox, comissões, transferências, roletas, rodadas e escalas de teste, contas criadas em teste pelo "Crie a sua conta", corretores de teste, chaves Pix de teste, notificações e logs de teste, produtos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe (com as chaves Pix reais) e os demais dados reais já cadastrados.
+
+---
+# NOVA RODADA — Acesso do admin (URGENTE), relógio dos leads sem horário noturno, confirmação de nova senha, clonar acesso, entrada Urba < 3% com comissão
+Regra permanente: web + app mobile. Sistema publicado (produção); versão do código 1.0.11.
+Pedido do usuário (verbatim):
+"o relogio dos leads devem desconsiderar o horario noturno, quando um leads for adiocionado no horario noturno adicionar o horario da atribuição até as 9hs da manhã do dia seguinte e mais o tempo do leads; quando for criar uma nova senha perguntar se deseja realmente criar nova senha; perdi o acesso do admin, ao clicar mudar senha sai achando que não tinha reiniciado; levar o registro do admin na implantação para resolver; criar botão para clonar acesso e licenças para outro perfil; na tela novo orçamento do unique ao informar que a entrada urba for menor 3%, a parte que compete a comissão da imobiliaria, deve participar também somando junto com as parcelas da urba"
+
+Itens:
+1. URGENTE – ACESSO DO ADMIN PERDIDO NA PRODUÇÃO: o usuário clicou em mudar senha do admin, saiu achando que não tinha alterado e perdeu o acesso. Ele pede para "levar o registro do admin na implantação" (na próxima publicação, restaurar o acesso do ADMINISTRADOR principal admin@luhimoveis.com.br). Fazer de forma segura: restaurar uma única vez na próxima publicação (não deixar uma porta permanente que sobrescreva a senha a cada reinício), destravar bloqueios/sessão única/troca pendente desse usuário, e não apagar nenhum dado real. Após entrar, o usuário troca a senha. Também investigar o fluxo de "mudar senha": por que o usuário ficou sem saber se a senha foi alterada (deve mostrar confirmação clara de sucesso).
+2. Relógio (timer) dos leads desconsidera o horário noturno: lead atribuído no horário noturno começa a contar às 9h da manhã do dia seguinte, somando o tempo do lead a partir daí.
+3. Ao criar uma nova senha, perguntar "Deseja realmente criar uma nova senha?" antes de concluir.
+4. Botão para CLONAR acessos e licenças (permissões) de um perfil/usuário para outro.
+5. Unique – Novo orçamento: quando a entrada Urba for menor que 3%, a parte da comissão da imobiliária também participa do parcelamento, somando junto com as parcelas da Urba.
+- Decisões do usuário: (2) horário noturno começa às 18:00 (até 09:00 do dia seguinte), deixar editável em Configurações. (4) Clonar acesso: as DUAS coisas — copiar permissões de um usuário para outro usuário E copiar as permissões de um perfil inteiro para criar um perfil novo.
+- Regra do usuário para o clonar acesso (verbatim): "a copia do perfil é sempre levando e nunca trazendo os perfis" → o botão fica no perfil/usuário de ORIGEM e LEVA (copia) as permissões dele PARA outro perfil/usuário escolhido; não existe a opção de "trazer/importar" permissões de outro para o que está aberto.
+
+---
+# PRÓXIMA RODADA (enviar após a rodada atual do acesso do admin)
+Pedido do usuário (verbatim): "ao clicar nos campos de login os mesmos devem reiniciar"
+Entendimento: na tela de login (web e app), ao tocar/clicar nos campos de e-mail e senha, o conteúdo preenchido antes (inclusive o que o navegador/celular preencheu sozinho) é apagado para digitar do zero.
+Pedido do usuário (verbatim): "criar um link na aba conta coma função de atualizar a versão"
+Entendimento: na aba "Conta" (app Android e celular/PWA; no computador também, se existir a aba), um link/botão "Atualizar versão" que mostra a versão instalada e a mais recente e, no Android, baixa o APK atual da pasta fixa do Drive (mesma rotina do "Atualizar agora"); no navegador/PWA, força o carregamento da versão mais recente.

@@ -52,8 +52,8 @@ export default function Login() {
           <Text style={st.or}>ou use e-mail e senha</Text>
         </View>
       )}
-      <Input label="E-mail" value={email} onChange={setEmail} testID="login-email-input" keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-      <Input label="Senha" value={password} onChange={setPassword} testID="login-password-input" password autoComplete="password" onSubmitEditing={() => submit()} />
+      <Input label="E-mail" value={email} onChange={setEmail} onFocus={() => setEmail("")} testID="login-email-input" keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+      <Input label="Senha" value={password} onChange={setPassword} onFocus={() => setPassword("")} testID="login-password-input" password autoComplete="password" onSubmitEditing={() => submit()} />
       <Pressable onPress={() => setManter((v) => !v)} style={st.check} testID="login-manter-checkbox" accessibilityRole="checkbox" accessibilityState={{ checked: manter }}>
         <View style={[st.box, manter && st.boxOn]}>{manter && <Check size={16} color={C.onBrandPrimary} strokeWidth={3} />}</View>
         <Text style={st.checkTxt}>Manter conectado neste aparelho</Text>

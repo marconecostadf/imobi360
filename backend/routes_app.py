@@ -440,7 +440,8 @@ async def sobre_cfg():
 async def identidade():
     c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
     s = await sobre_cfg()
-    return {"logo_id": c.get("logo_id"), "logo_escuro_id": c.get("logo_escuro_id") or c.get("logo_id"), "icone_id": c.get("icone_id") or c.get("icone_auto_id"),
+    return {"versao": "-".join(str(c.get(k) or "") for k in ("logo_id", "logo_escuro_id", "icone_id", "icone_auto_id"))[-60:],
+            "logo_id": c.get("logo_id"), "logo_escuro_id": c.get("logo_escuro_id") or c.get("logo_id"), "icone_id": c.get("icone_id") or c.get("icone_auto_id"),
             "termos_url": s["termos_url"], "privacidade_url": s["privacidade_url"], "termos_texto": s["termos_texto"], "privacidade_texto": s["privacidade_texto"]}
 
 

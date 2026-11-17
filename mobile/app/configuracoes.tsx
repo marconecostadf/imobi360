@@ -9,6 +9,7 @@ import { toast } from "@/src/toast";
 import { Estrutura, LeadsCfg, Mensagens } from "@/src/components/ConfigExtra";
 import { LogoEmpresa } from "@/src/components/LogoEmpresa";
 import { PhoneInput } from "@/src/components/PhoneInput";
+import { ClonarPerfilSheet } from "@/src/components/ClonarAcesso";
 import { DivisaoCfg, EnderecoFields, RegionalCfg, SessaoUnicaCfg, enderecoTexto } from "@/src/components/Rodada11b";
 
 function useSetting(key: string): [any, (v: any) => void, (b?: any) => Promise<void>, () => void] {
@@ -44,18 +45,22 @@ function Permissoes() {
   const { meta } = useAuth();
   const [p, setP, save] = useSetting("permissions");
   const [role, setRole] = useState("GERENTE");
+  const [clone, setClone] = useState(false);
   if (!p || !meta) return <Loading />;
   const cur: string[] = p.roles[role] || [];
   const toggle = (perm: string) => {
     if (role === "ADMIN") return;
     const set = new Set(cur);
     if (set.has(perm)) set.delete(perm); else set.add(perm);
-    setP({ roles: { ...p.roles, [role]: [...set] } });
+    setP({ ...p, roles: { ...p.roles, [role]: [...set] } });
   };
   return (
     <Card testID="perm-matrix">
       <Select label="Perfil" value={role} onChange={setRole} allowEmpty={false} options={meta.roles.map((r: string) => ({ value: r, label: meta.role_label[r] }))} testID="perm-role-select" />
       {role === "ADMIN" && <P muted>O administrador tem todas as permissões.</P>}
+      {!["ADMIN", "GERENTE_ADM"].includes(role) && <Btn small variant="outline" label={`Clonar ${meta.role_label[role]} → perfil novo`} onPress={() => setClone(true)} testID={`perfil-clonar-${role}`} />}
+      {clone && <ClonarPerfilSheet origem={role} nome={meta.role_label[role]} onClose={() => setClone(false)} />}
+      {(p.perfis || []).length > 0 && <P muted>Perfis personalizados: {(p.perfis || []).map((x: any) => x.nome).join(", ")} (edite e leve para usuários pela versão web).</P>}
       {Object.entries(meta.permissions).map(([k, label]: any) => {
         const on = cur.includes(k);
         return (

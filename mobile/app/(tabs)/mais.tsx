@@ -1,10 +1,12 @@
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { APP_VERSAO } from "@/src/versao";
-import { Activity, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users, Smartphone } from "lucide-react-native";
+import { Activity, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users, Smartphone, RefreshCw } from "lucide-react-native";
 import { useAuth } from "@/src/auth";
 import { PushItem } from "@/src/components/PushItem";
 import { C, F } from "@/src/theme";
+import { AtualizarVersaoSheet } from "@/src/components/AtualizarVersao";
 import { Screen, s } from "@/src/ui";
 
 const NAV = [
@@ -51,6 +53,7 @@ export default function Mais() {
   const items = NAV.filter((n: any) => [].concat(n.perm).some(can) && ![].concat(n.hideFor || []).includes(user?.role as never) && (!n.roles || n.roles.includes(user?.role)));
   const group = (admin: boolean) => items.filter((n) => !!n.admin === admin);
   const id = (n: any) => n.id || n.to.replace("/", "");
+  const [atualizar, setAtualizar] = useState(false);
   return (
     <Screen title="Menu" sub={`${user?.name} · ${meta?.role_label?.[user?.role] || user?.role}`} testID="mais-page">
       <View style={st.group}>{group(false).map((n) => <Item key={n.to} label={n.label} Icon={n.icon} onPress={() => router.push(n.to as any)} testID={`nav-${id(n)}`} />)}</View>
@@ -60,9 +63,11 @@ export default function Mais() {
       <View style={st.group}>
         <Item label="Meu perfil" Icon={UserRound} onPress={() => router.push("/perfil")} testID="nav-meu-perfil" />
         <Item label="Sobre" Icon={Info} onPress={() => router.push("/sobre" as any)} testID="nav-sobre" />
+        <Item label="Atualizar versão" Icon={RefreshCw} onPress={() => setAtualizar(true)} testID="nav-atualizar-versao" />
         <PushItem />
         <Item label="Sair" Icon={LogOut} onPress={logout} testID="logout-btn" danger />
       </View>
+      {atualizar && <AtualizarVersaoSheet onClose={() => setAtualizar(false)} />}
       <Text style={[s.p, s.muted, { textAlign: "center", fontSize: 12 }]} testID="menu-versao">Central de Vendas – LUH Imóveis · versão {APP_VERSAO}</Text>
     </Screen>
   );

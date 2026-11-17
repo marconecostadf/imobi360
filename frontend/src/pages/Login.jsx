@@ -112,11 +112,11 @@ export default function Login() {
       <form onSubmit={submit} className="space-y-4">
         <div className="space-y-1.5">
           <Label>E-mail</Label>
-          <Input data-testid="login-email-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" />
+          <Input data-testid="login-email-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} onFocus={() => setEmail("")} required autoComplete="username" />
         </div>
         <div className="space-y-1.5">
           <Label>Senha</Label>
-          <PasswordInput testid="login-password-input" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+          <PasswordInput testid="login-password-input" value={password} onChange={(e) => setPassword(e.target.value)} onFocus={() => setPassword("")} required autoComplete="current-password" />
         </div>
         <label className="flex cursor-pointer items-center gap-2 text-sm" data-testid="login-manter-label">
           <Checkbox checked={manter} onCheckedChange={(v) => setManter(!!v)} data-testid="login-manter-checkbox" />Manter conectado neste dispositivo

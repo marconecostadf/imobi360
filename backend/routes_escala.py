@@ -315,13 +315,23 @@ async def ver_escala(eid: str, user=Depends(require("escala.ver"))):
 
 
 @router.delete("/escalas/{eid}")
-async def remover_escala(eid: str, user=Depends(require("escala.gerenciar"))):
+async def remover_escala(eid: str, confirmar: bool = False, motivo: str = "", user=Depends(require("escala.gerenciar"))):
+    """Exclui rascunho ou escala já publicada (publicada: confirmação + aviso aos corretores com plantões futuros)."""
     e = await get_esc(eid)
-    if e["status"] != "rascunho":
-        raise HTTPException(400, "Só rascunhos podem ser excluídos")
+    pls = await db.plantoes.find({"escala_id": eid}, P).to_list(20000)
+    hj = datetime.now(TZ).date().isoformat()
+    afetados = sorted({p["corretor_id"] for p in pls if p.get("corretor_id") and p["data"] >= hj})
+    if e["status"] == "publicada" and not confirmar:
+        raise HTTPException(409, {"code": "confirmar_escala", "message": f"Esta escala já está publicada ({len(pls)} plantão(ões)). {len(afetados)} corretor(es) com plantões futuros serão avisados. Excluir mesmo assim?"})
+    ids = [p["id"] for p in pls]
+    await db.escala_trocas.update_many({"status": {"$in": ["pendente", "aguardando_gerente"]}, "$or": [{"plantao_id": {"$in": ids}}, {"plantao_contra_id": {"$in": ids}}]},
+                                       {"$set": {"status": "cancelada", "motivo_cancelamento": "Escala excluída"}})
     await db.plantoes.delete_many({"escala_id": eid})
     await db.escalas.delete_one({"id": eid})
-    return {"ok": True}
+    await audit(user, "escala.excluida", "escala", eid, {"nome": e.get("nome"), "status": e["status"], "plantoes": len(ids), "motivo": motivo.strip()})
+    if e["status"] == "publicada" and afetados:
+        await avisar(afetados, "Escala excluída", f"A escala {e.get('nome') or ''} ({br(e['inicio'])} a {br(e['fim'])}) foi excluída por {user['name']}" + (f": {motivo.strip()}" if motivo.strip() else "") + ". Confira Minha escala.")
+    return {"ok": True, "avisados": len(afetados)}
 
 
 @router.post("/escalas/{eid}/publicar")

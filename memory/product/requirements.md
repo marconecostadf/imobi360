@@ -2963,3 +2963,7 @@ FINALIZAÇÃO
 ## Próxima rodada — Escala: mostrar só o primeiro nome
 (Regra contínua: web/PWA E app Android Expo.) Texto do usuário, literal:
 "na apresentação da escala usar somente o primeiro nome"
+
+## Próxima rodada — Excluir escalas já geradas
+(Regra contínua: web/PWA E app Android Expo.) Texto do usuário, literal:
+"permitir excluir escalas já geradas"

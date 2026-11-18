@@ -102,7 +102,13 @@ export default function Montar() {
     try { const e = (await api.post("/escalas/gerar", { ...cfg, participantes: cfg.participantes.length ? cfg.participantes : [], escala_id: esc?.status === "rascunho" ? esc.id : null })).data; setEsc(e); setCfg((x) => ({ ...x, escala_id: e.id })); loadAux(); toast.success(`Escala gerada: ${e.plantoes.length} vagas, ${e.vagas_abertas} sem corretor`); } catch (e) { toast.error(errMsg(e)); }
   };
   const publicar = async () => { try { await api.post(`/escalas/${esc.id}/publicar`); toast.success("Escala publicada e corretores notificados"); recarregar(); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
-  const excluir = async () => { if (!window.confirm("Excluir este rascunho?")) return; await api.delete(`/escalas/${esc.id}`); setEsc(null); setCfg(CFG0()); loadAux(); };
+  const excluir = async () => {
+    const pub = esc.status === "publicada";
+    if (!pub && !window.confirm("Excluir este rascunho?")) return;
+    let motivo = "";
+    if (pub) { motivo = window.prompt(`Excluir a escala publicada "${esc.nome}"? Os corretores com plantões futuros serão avisados.\nMotivo (opcional):`); if (motivo === null) return; }
+    try { const { data } = await api.delete(`/escalas/${esc.id}`, { params: pub ? { confirmar: true, motivo } : {} }); toast.success(pub ? `Escala excluída — ${data.avisados} corretor(es) avisado(s)` : "Rascunho excluído"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); }
+  };
   const salvarModelo = async () => { const nome = window.prompt("Nome do modelo de regras"); if (!nome) return; await api.post("/escala/modelos", { ...cfg, nome }); toast.success("Modelo salvo"); loadAux(); };
   const usarModelo = (id) => { const m = modelos.find((x) => x.id === id); if (m) setCfg((x) => ({ ...x, ...Object.fromEntries(Object.entries(m.config).filter(([, v]) => v != null)) })); };
   const mover = async (a, b) => { try { await api.post(`/plantoes/${a}/trocar-com/${b}`); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
@@ -144,6 +150,7 @@ export default function Montar() {
               <p className="text-xs text-muted-foreground">{esc.status === "publicada" ? `Publicada em ${fmtDateTime(esc.published_at)} — alterações notificam os corretores afetados` : "Rascunho — arraste um nome para outra célula para mover/trocar; clique para trocar o nome"}</p></div>
             <div className="flex gap-2">
               <span className={`rounded-full px-3 py-1 text-xs font-bold ${esc.vagas_abertas ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-800"}`} data-testid="montar-vagas-abertas">{esc.vagas_abertas} vaga(s) sem corretor</span>
+              {esc.status === "publicada" && <Button variant="outline" className="border-red-300 text-red-700" onClick={excluir} data-testid="montar-excluir-publicada">Excluir escala</Button>}
               {esc.status === "rascunho" && <><Button variant="outline" onClick={excluir} data-testid="montar-excluir">Excluir rascunho</Button><Button onClick={publicar} data-testid="montar-publicar"><Send className="mr-1 h-4 w-4" />Publicar</Button></>}
             </div>
           </div>

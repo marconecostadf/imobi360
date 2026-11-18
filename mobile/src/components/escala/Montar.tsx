@@ -92,7 +92,11 @@ export function Montar() {
     try { const e = await api.post("/escalas/gerar", { ...cfg, escala_id: esc?.status === "rascunho" ? esc.id : null }); setEsc(e); setCfg((x: any) => ({ ...x, escala_id: e.id })); loadAux(); toast.success(`Escala gerada: ${e.plantoes.length} vagas, ${e.vagas_abertas} sem corretor`); } catch (e) { toast.error(errMsg(e)); }
   };
   const publicar = async () => { try { await api.post(`/escalas/${esc.id}/publicar`); toast.success("Escala publicada e corretores notificados"); recarregar(); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
-  const excluir = async () => { if (!(await confirm("Excluir rascunho", "Excluir este rascunho?"))) return; try { await api.del(`/escalas/${esc.id}`); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
+  const excluir = async () => {
+    const pub = esc.status === "publicada";
+    if (!(await confirm(pub ? "Excluir escala publicada" : "Excluir rascunho", pub ? `Excluir a escala "${esc.nome}"? Os corretores com plantões futuros serão avisados.` : "Excluir este rascunho?"))) return;
+    try { const d = await api.del(`/escalas/${esc.id}${pub ? "?confirmar=true" : ""}`); toast.success(pub ? `Escala excluída — ${d?.avisados ?? 0} corretor(es) avisado(s)` : "Rascunho excluído"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); }
+  };
   const salvarModelo = async () => { try { await api.post("/escala/modelos", { ...cfg, nome: modeloNome }); toast.success("Modelo salvo"); setModeloNome(""); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
   const usarModelo = (id: string) => { const m = modelos.find((x) => x.id === id); if (m) setCfg((x: any) => ({ ...x, ...Object.fromEntries(Object.entries(m.config).filter(([, v]) => v != null)) })); };
   const tocar = async (p: any) => {
@@ -132,6 +136,7 @@ export function Montar() {
             <Text style={[s.p, s.bold]}>{esc.nome}</Text>
             <P muted>{esc.status === "publicada" ? `Publicada em ${fmtDateTime(esc.published_at)} — alterações notificam os corretores afetados` : "Rascunho — toque num plantão para trocar o nome, excluir a vaga ou trocar com outro plantão"}</P>
             <Text style={[s.p, s.bold, { color: esc.vagas_abertas ? "#B91C1C" : C.success }]} testID="montar-vagas-abertas">{esc.vagas_abertas} vaga(s) sem corretor</Text>
+            {esc.status === "publicada" && <Btn variant="outline" label="Excluir escala" icon={<Trash2 size={15} color={C.error} />} onPress={excluir} testID="montar-excluir-publicada" />}
             {esc.status === "rascunho" && <View style={s.row}>
               <Btn style={s.flex} variant="outline" label="Excluir rascunho" onPress={excluir} testID="montar-excluir" />
               <Btn style={s.flex} label="Publicar" icon={<Send size={15} color={C.onBrandPrimary} />} onPress={publicar} testID="montar-publicar" />

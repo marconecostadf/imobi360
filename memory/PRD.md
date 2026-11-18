@@ -499,3 +499,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-18 — Escala: só o primeiro nome
 - Grade da escala (Escala geral, Montar, imagem exportada) web + app e PDF geral mostram só o primeiro nome (nomesCurtos/nomes_curtos); se dois corretores tiverem o mesmo primeiro nome, acrescenta a inicial do sobrenome; nome completo no tooltip (web). Listas de gestão (solicitações, conflitos, restrições, preferências) mantêm o nome completo.
+
+## 2026-11-18 — Excluir escalas já geradas
+- DELETE /api/escalas/{id}: rascunho direto; publicada exige confirmar=true (409 com nº de plantões e corretores a avisar), motivo opcional; cancela trocas pendentes, registra auditoria e avisa (push + painel) corretores com plantões futuros. Botão "Excluir escala" na escala publicada (web + app).

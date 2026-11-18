@@ -14,14 +14,17 @@ import { ResumoDia } from "@/src/components/crm/ResumoDia";
 import { MetaDia, PainelGestor } from "@/src/components/crm/Meta";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { ReentradaBadge, cardReentrada } from "@/src/components/Reentrada";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { CORES_KANBAN, momentoLead } from "@/src/kanbanCores";
 import { toast } from "@/src/toast";
 
 const COR: any = { verde: "#10B981", amarelo: "#FBBF24", vermelho: "#EF4444" };
 const COR_TXT: any = { verde: "No prazo", amarelo: "Vence hoje", vermelho: "Atrasado" };
 
-function CardLead({ ld, onOpen }: { ld: any; onOpen: (x: any) => void }) {
+function CardLead({ ld, onOpen, colorido }: { ld: any; onOpen: (x: any) => void; colorido?: boolean }) {
+  const cor = colorido && !cardReentrada(ld) ? { backgroundColor: CORES_KANBAN[momentoLead(ld)].rn[0], borderColor: CORES_KANBAN[momentoLead(ld)].rn[1] } : null;
   return (
-    <Pressable onPress={() => onOpen(ld)} style={({ pressed }) => [st.card, cardReentrada(ld), pressed && { opacity: 0.85 }]} testID={`crm-card-${ld.id}`}>
+    <Pressable onPress={() => onOpen(ld)} style={({ pressed }) => [st.card, cor, cardReentrada(ld), cardReentrada(ld) && { borderWidth: 3 }, pressed && { opacity: 0.85 }]} testID={`crm-card-${ld.id}`}>
       <View style={st.top}>
         <Text style={st.nome} numberOfLines={2}>{ld.nome}</Text>
         {!!ld.cliente_id && <Text style={st.cli} testID={`crm-card-cliente-${ld.id}`}>CLIENTE</Text>}
@@ -43,6 +46,9 @@ export default function MeuCRM() {
   const { width } = useWindowDimensions();
   const colW = Math.min(width - 56, 340);
   const [d, setD] = useState<any>(null);
+  const [colorido, setColoridoS] = useState(false);
+  useEffect(() => { AsyncStorage.getItem("crm_kanban_colorido").then((v) => setColoridoS(v === "1")).catch(() => {}); }, []);
+  const setColorido = (v: boolean) => { setColoridoS(v); AsyncStorage.setItem("crm_kanban_colorido", v ? "1" : "0").catch(() => {}); };
   const params = useLocalSearchParams<{ aba?: string }>();
   const [aba, setAba] = useState<"kanban" | "encerrados" | "gestor">(params.aba === "gestor" || params.aba === "encerrados" ? params.aba : "kanban");
   // Aviso "Resumo da equipe" abre /meu-crm?aba=gestor (também quando a tela já está aberta).
@@ -77,7 +83,7 @@ export default function MeuCRM() {
   const cfg = { ...d.config, tipos_imovel: tipos };
   const irCol = (i: number) => { setColIdx(i); sc.current?.scrollTo({ x: i * (colW + 12), animated: true }); };
   return (
-    <Screen back title="Meu CRM" sub="Deslize entre as situações; toque no lead para mudar a situação. Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado." onRefresh={aba === "encerrados" ? loadEnc : load} testID="meu-crm-page">
+    <Screen back title="Meu CRM" sub="Deslize entre as situações; toque no lead para mudar a situação. Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado. Use Kanban Colorido para pintar as caixinhas pelo momento do lead." onRefresh={aba === "encerrados" ? loadEnc : load} testID="meu-crm-page">
       <View style={[s.row, { flexWrap: "wrap" }]}>
         {gestor && <Btn small variant={aba === "gestor" ? "primary" : "outline"} label="Painel do gestor" icon={<Gauge size={16} color={aba === "gestor" ? C.onBrandPrimary : C.onSurface} />} onPress={() => setAba(aba === "gestor" ? "kanban" : "gestor")} testID="crm-aba-gestor" />}
         {can("leads.gerenciar") && <Btn small variant={aba === "encerrados" ? "primary" : "outline"} label="Encerrados" icon={<Archive size={16} color={aba === "encerrados" ? C.onBrandPrimary : C.onSurface} />} onPress={() => setAba(aba === "encerrados" ? "kanban" : "encerrados")} testID="crm-aba-encerrados" />}
@@ -89,6 +95,13 @@ export default function MeuCRM() {
         <>
           {(!equipe || !!corr) && <MetaDia corr={corr} ver={ver} />}
           <ResumoDia corr={corr} ver={ver} abrir={abrirLead} />
+          <View style={[s.row, { flexWrap: "wrap" }]} testID="crm-kanban-modo">
+            <Text style={[s.p, s.bold]}>Kanban:</Text>
+            <Chip label="Normal" active={!colorido} onPress={() => setColorido(false)} testID="crm-kanban-normal" />
+            <Chip label="Colorido" active={colorido} onPress={() => setColorido(true)} testID="crm-kanban-colorido" />
+          </View>
+          {colorido && <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>{Object.entries(CORES_KANBAN).map(([k, c]) => <Text key={k} style={{ fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1, backgroundColor: c.rn[0], borderColor: c.rn[1], color: C.onSurface }} testID={`crm-legenda-${k}`}>{c.rot}</Text>)}
+            <Text style={{ fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 2, borderColor: C.error, color: C.error, fontWeight: "700" }}>Entrou novamente / Transferência pendente</Text></View>}
           <Chips>{cfg.colunas.map((col: any, i: number) => <Chip key={col.id} label={`${col.nome} (${d.leads.filter((l: any) => l.crm_etapa === col.id).length})`} active={colIdx === i} onPress={() => irCol(i)} testID={`crm-chip-${col.id}`} />)}</Chips>
           <ScrollView ref={sc} horizontal showsHorizontalScrollIndicator={false} snapToInterval={colW + 12} decelerationRate="fast" contentContainerStyle={{ gap: 12, paddingRight: 24 }}
             onMomentumScrollEnd={(e) => setColIdx(Math.round(e.nativeEvent.contentOffset.x / (colW + 12)))} testID="crm-kanban">
@@ -97,7 +110,7 @@ export default function MeuCRM() {
               return (
                 <View key={col.id} style={[st.col, { width: colW }]} testID={`crm-coluna-${col.id}`}>
                   <Text style={st.colTit}>{col.nome} ({items.length})</Text>
-                  {items.length === 0 ? <Text style={st.small}>Nenhum lead nesta situação.</Text> : items.map((ld: any) => <CardLead key={ld.id} ld={ld} onOpen={setSel} />)}
+                  {items.length === 0 ? <Text style={st.small}>Nenhum lead nesta situação.</Text> : items.map((ld: any) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} />)}
                 </View>
               );
             })}

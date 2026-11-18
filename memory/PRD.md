@@ -448,3 +448,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-17 — Login limpa campos ao tocar + "Atualizar versão" na aba Conta
 - Login (web e app): tocar em E-mail ou Senha apaga o conteúdo (inclusive preenchimento automático).
 - Aba Conta (app: Menu → Conta; web/PWA: menu lateral → Conta): "Atualizar versão" mostra instalada × mais recente; Android baixa o APK da pasta fixa do Drive (rotina do Atualizar agora); web/PWA limpa cache e recarrega. Versão mantida 1.0.11.
+
+## 2026-11-18 — Kanban colorido (opção)
+- Meu CRM (web e app): seletor "Kanban: Normal | Colorido" (salvo no aparelho). Colorido = cores translúcidas pelo momento: verde novo, vermelho vencido/atrasado (ou timer esgotado), amarelo vence hoje, azul-claro em contato, índigo visita agendada, verde-água visitou, laranja negociação, violeta proposta, fúcsia vendido, cinza outras. Legenda na tela. Alertas "Entrou novamente"/"Transferência pendente" mantêm borda vermelha forte + selo.

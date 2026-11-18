@@ -11,16 +11,19 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ExcluirLeadBtn } from "@/components/ExcluirLead";
 import { ReentradaBadge, TransferenciaPendenteBox, cardReentrada } from "@/components/Reentrada";
+import { CORES_KANBAN, momentoLead } from "@/lib/kanbanCores";
 import LeadTimer from "@/components/LeadTimer";
 
 const COR = { verde: "bg-emerald-500", amarelo: "bg-amber-400", vermelho: "bg-red-500" };
 const CANAIS = [["ligacao", "Ligação"], ["whatsapp", "WhatsApp"], ["email", "E-mail"], ["visita", "Visita"]];
 const local = (iso) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : "");
 
-function CardLead({ ld, onOpen, onDrag }) {
+function CardLead({ ld, onOpen, onDrag, colorido }) {
+  const alerta = cardReentrada(ld);
+  const cor = alerta ? `${alerta} ring-2 ring-red-400` : colorido ? `${CORES_KANBAN[momentoLead(ld)].web}` : "bg-white";
   return (
     <div draggable onDragStart={(e) => { e.dataTransfer.setData("lead", ld.id); onDrag?.(ld.id); }} onClick={() => onOpen(ld)}
-      className={`cursor-pointer rounded-xl border bg-white p-3 text-sm shadow-sm transition-shadow hover:shadow-md ${cardReentrada(ld)}`} data-testid={`crm-card-${ld.id}`}>
+      className={`cursor-pointer rounded-xl border p-3 text-sm shadow-sm transition-shadow hover:shadow-md ${cor}`} data-testid={`crm-card-${ld.id}`} data-momento={colorido ? momentoLead(ld) : undefined}>
       <div className="flex items-start justify-between gap-2">
         <p className="font-semibold leading-tight">{ld.nome}{ld.cliente_id && <span className="ml-1 rounded bg-emerald-100 px-1.5 text-[10px] text-emerald-800" data-testid={`crm-card-cliente-${ld.id}`}>cliente</span>}</p>
         {ld.followup_cor && <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${COR[ld.followup_cor]}`} title="Próximo follow-up" data-testid={`crm-fu-cor-${ld.id}`} />}
@@ -360,6 +363,8 @@ function PainelGestor({ abrir }) {
 export default function MeuCRM() {
   const { can, user } = useAuth();
   const [d, setD] = useState(null);
+  const [colorido, setColoridoS] = useState(() => localStorage.getItem("crm_kanban_colorido") === "1");
+  const setColorido = (v) => { setColoridoS(v); localStorage.setItem("crm_kanban_colorido", v ? "1" : "0"); };
   const [aba, setAba] = useState(() => new URLSearchParams(window.location.search).get("aba") || "kanban");
   const [sel, setSel] = useState(null);
   useEffect(() => {
@@ -388,7 +393,7 @@ export default function MeuCRM() {
   const cfg = { ...d.config, tipos_imovel: tipos };
   return (
     <div data-testid="meu-crm-page">
-      <PageHead title="Meu CRM" sub="Arraste as caixinhas entre as situações (no celular, toque e escolha a situação). Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado.">
+      <PageHead title="Meu CRM" sub="Arraste as caixinhas entre as situações (no celular, toque e escolha a situação). Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado. Use Kanban Colorido para pintar as caixinhas pelo momento do lead.">
         {equipe && <NativeSelect className="w-56" label="" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testid="crm-filtro-corretor" />}
         {equipe && <LimparFiltros testid="crm-limpar-filtros" ativo={!!corr} onClick={() => setCorr("")} />}
         {gestor && <Button variant={aba === "gestor" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "gestor" ? "kanban" : "gestor")} data-testid="crm-aba-gestor">Painel do gestor</Button>}
@@ -399,6 +404,12 @@ export default function MeuCRM() {
         <>
         {(!equipe || corr) && <MetaDia corr={corr} versao={JSON.stringify(d.leads.map((l) => [l.id, l.proximo_followup]))} />}
         <ResumoDia corr={corr} versao={JSON.stringify(d.leads.map((l) => [l.id, l.proximo_followup, l.crm_etapa]))} abrir={(lid) => { const ld = d.leads.find((x) => x.id === lid); if (ld) setSel(ld); else toast.info("Lead fora do quadro atual"); }} />
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-xs" data-testid="crm-kanban-modo">
+          <span className="font-semibold">Kanban:</span>
+          {[[false, "Normal"], [true, "Colorido"]].map(([v, l]) => <button key={l} onClick={() => setColorido(v)} data-testid={`crm-kanban-${v ? "colorido" : "normal"}`} className={`rounded-full border px-3 py-1 font-semibold ${colorido === v ? "bg-primary text-white" : "bg-card"}`}>{l}</button>)}
+          {colorido && Object.entries(CORES_KANBAN).map(([k, c]) => <span key={k} className={`rounded-full border px-2 py-0.5 ${c.web}`} data-testid={`crm-legenda-${k}`}>{c.rot}</span>)}
+          {colorido && <span className="rounded-full border-2 border-red-500 bg-red-50 px-2 py-0.5 font-semibold text-red-800">Entrou novamente / Transferência pendente</span>}
+        </div>
         <div className="flex gap-3 overflow-x-auto pb-4" data-testid="crm-kanban">
           {cfg.colunas.map((col) => {
             const items = d.leads.filter((l) => l.crm_etapa === col.id);
@@ -406,7 +417,7 @@ export default function MeuCRM() {
               <div key={col.id} onDragOver={(e) => e.preventDefault()} onDrop={(e) => mover(e.dataTransfer.getData("lead"), col.id)}
                 className="w-60 shrink-0 rounded-2xl bg-secondary/50 p-2 xl:w-auto xl:min-w-[11rem] xl:flex-1" data-testid={`crm-coluna-${col.id}`}>
                 <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{col.nome} <span className="ml-1">({items.length})</span></p>
-                <div className="space-y-2">{items.map((ld) => <CardLead key={ld.id} ld={ld} onOpen={setSel} />)}</div>
+                <div className="space-y-2">{items.map((ld) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} />)}</div>
               </div>
             );
           })}

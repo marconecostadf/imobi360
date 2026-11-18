@@ -2734,3 +2734,10 @@ Pedido do usuário (verbatim): "ao clicar nos campos de login os mesmos devem re
 Entendimento: na tela de login (web e app), ao tocar/clicar nos campos de e-mail e senha, o conteúdo preenchido antes (inclusive o que o navegador/celular preencheu sozinho) é apagado para digitar do zero.
 Pedido do usuário (verbatim): "criar um link na aba conta coma função de atualizar a versão"
 Entendimento: na aba "Conta" (app Android e celular/PWA; no computador também, se existir a aba), um link/botão "Atualizar versão" que mostra a versão instalada e a mais recente e, no Android, baixa o APK atual da pasta fixa do Drive (mesma rotina do "Atualizar agora"); no navegador/PWA, força o carregamento da versão mais recente.
+
+---
+# NOVA RODADA — Kanban colorido (opção)
+Regra permanente: web + app mobile. Sistema publicado; versão do código 1.0.11.
+Pedido do usuário (verbatim): "na tela kanban, dar uma opção de usar colorida ou normal, a colorida as caixinhas devem ser coloridas com cores pertinentes ao momento mas cores translucidas, verde para novo, vermelho para vencido, as demais voce decide"
+Contexto: já existe card vermelho com selo para "Lead entrou novamente" e "Transferência pendente"; manter esses alertas distinguíveis no modo colorido.
+Pendente (sem resposta do usuário): ele pediu "no unique no novo orcamento quando houver parcelamento juntar as parcelas da urba e da imobiliaria" — já implementado em rodadas anteriores; aguardando onde ele vê separado. Não mexer nisso nesta rodada.

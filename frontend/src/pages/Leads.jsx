@@ -16,6 +16,7 @@ import LeadTimer from "@/components/LeadTimer";
 import LeadWhatsApp from "@/components/LeadWhatsApp";
 import { DistribuirBtn, EscolhaDistribuicao, distribuicaoOk } from "@/components/Distribuir";
 import { MinhaRoletaPlantao } from "@/components/RoletaPlantao";
+import { MinhaPosicao } from "@/components/RoletaOrdem";
 import { LeadsAguardando } from "@/components/LeadsAguardando";
 
 function IAButton({ onDone }) {
@@ -202,7 +203,7 @@ function MeusLeads({ onOpen, tick }) {
   const shown = items.filter((l) => (st ? l.status === st : l.status !== "perdido" && l.status !== "convertido"));
   return (
     <div data-testid="meus-leads">
-      {!can("leads.distribuir") && <MinhaRoletaPlantao />}
+      {!can("leads.distribuir") && <><MinhaRoletaPlantao /><MinhaPosicao /></>}
       <Ofertas tick={tick} onChange={() => setT2((x) => x + 1)} />
       <div className="mb-3 flex flex-wrap gap-2">
         {can("leads.cadastrar") && !can("leads.gerenciar") && <Button className="rounded-full" onClick={() => setNovo(true)} data-testid="meus-novo-lead-btn"><Plus className="mr-1 h-4 w-4" />Novo lead</Button>}

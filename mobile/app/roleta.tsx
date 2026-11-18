@@ -9,6 +9,7 @@ import { Btn, Card, Chip, Empty, H, Input, Label, P, Screen, Select, TimeInput, 
 import { toast } from "@/src/toast";
 import { useAuth } from "@/src/auth";
 import { PainelPlantao } from "@/src/components/RoletaPlantao";
+import { RoletaOrdem } from "@/src/components/RoletaOrdem";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", status: "ativa", fora_horario: "fila", perde_vez: true };
@@ -99,6 +100,7 @@ function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => v
         </View>
         <Input label="Prazo para aceitar (min)" keyboardType="number-pad" value={String(r.prazo_aceite_min)} onChange={sv("prazo_aceite_min")} testID="roleta-prazo-input" />
         <Toggle label="Na recusa/expiração o corretor perde o restante da vez" value={!!r.perde_vez} onChange={sv("perde_vez")} testID="roleta-perde-vez" />
+        {!plantao && (r.forma || "sequencial") === "sequencial" && <Toggle label="Manter a ordem alterada nas próximas rodadas" value={!!r.manter_ordem} onChange={sv("manter_ordem")} testID="roleta-manter-ordem" />}
         {!plantao && <><Label>Dias de funcionamento</Label>
         <View style={[s.row, { flexWrap: "wrap" }]}>{DIAS.map((d, i) => <Chip key={d} label={d} active={r.dias.includes(i)} onPress={() => sv("dias")(r.dias.includes(i) ? r.dias.filter((x: number) => x !== i) : [...r.dias, i])} testID={`roleta-dia-${i}`} />)}</View>
         <View style={s.grid2}>
@@ -144,6 +146,7 @@ export default function Roleta() {
   const [lista, setLista] = useState<any[]>([]);
   const [sel, setSel] = useState<any>(null);
   const [tick, setTick] = useState(0);
+  const [ptick, setPtick] = useState(0);
   const load = () => api.get("/roletas").then((d: any[]) => setLista(gerencia ? d : d.filter((x) => x.tipo === "plantao"))).catch(() => {});
   useEffect(() => { load(); }, []); // eslint-disable-line
   const abrir = (id: string) => (gerencia ? api.get(`/roletas/${id}`).then(setSel).catch((e: any) => toast.error(errMsg(e))) : setSel(lista.find((x) => x.id === id)));
@@ -159,7 +162,8 @@ export default function Roleta() {
         </Pressable>
       ))}
       {!lista.length && !sel && <Empty>Nenhuma roleta ainda. Crie uma por loteamento.</Empty>}
-      {sel?.id && (sel.tipo === "plantao" ? <PainelPlantao key={`${sel.id}-${tick}`} id={sel.id} /> : <Painel id={sel.id} tick={tick} onChange={() => abrir(sel.id)} />)}
+      {sel?.id && can("roleta.ordem") && <RoletaOrdem key={`o-${sel.id}-${tick}`} id={sel.id} onChange={() => { setPtick((t) => t + 1); if (gerencia) abrir(sel.id); }} />}
+      {sel?.id && (sel.tipo === "plantao" ? <PainelPlantao key={`${sel.id}-${tick}-${ptick}`} id={sel.id} /> : <Painel id={sel.id} tick={tick * 1000 + ptick} onChange={() => abrir(sel.id)} />)}
       {sel && gerencia && <Editor inicial={sel} onSaved={(id) => { load(); abrir(id); setTick((t) => t + 1); }} />}
     </Screen>
   );

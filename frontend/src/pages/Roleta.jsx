@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/context/Auth";
 import { PainelPlantao } from "@/components/RoletaPlantao";
+import { RoletaOrdem } from "@/components/RoletaOrdem";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", status: "ativa", fora_horario: "fila", perde_vez: true };
@@ -126,6 +127,7 @@ function Editor({ inicial, onSaved }) {
         </Field>
         <TextField label="Prazo para aceitar (min)" type="number" value={r.prazo_aceite_min} onChange={s("prazo_aceite_min")} testid="roleta-prazo-input" />
         <Field label="Recusa/expiração"><div className="flex h-9 items-center gap-2"><Switch checked={r.perde_vez} onCheckedChange={s("perde_vez")} data-testid="roleta-perde-vez" /><span className="text-xs">Corretor perde o restante da vez</span></div></Field>
+        {!plantao && (r.forma || "sequencial") === "sequencial" && <Field label="Manter a ordem alterada nas próximas rodadas"><div className="flex h-9 items-center gap-2"><Switch checked={!!r.manter_ordem} onCheckedChange={s("manter_ordem")} data-testid="roleta-manter-ordem" /><span className="text-xs">{r.manter_ordem ? "Sim" : "Não (volta à ordem padrão)"}</span></div></Field>}
         {!plantao && <><Field label="Dias de funcionamento">
           <div className="flex flex-wrap gap-2">{DIAS.map((d, i) => <label key={d} className="flex items-center gap-1 text-xs"><Checkbox checked={r.dias.includes(i)} onCheckedChange={() => s("dias")(r.dias.includes(i) ? r.dias.filter((x) => x !== i) : [...r.dias, i])} data-testid={`roleta-dia-${i}`} />{d}</label>)}</div>
         </Field>
@@ -178,6 +180,7 @@ export default function Roleta() {
   const [lista, setLista] = useState([]);
   const [sel, setSel] = useState(null);
   const [tick, setTick] = useState(0);
+  const [ptick, setPtick] = useState(0);
   const load = () => api.get("/roletas").then((r) => { setLista(gerencia ? r.data : r.data.filter((x) => x.tipo === "plantao")); return r.data; });
   const abrir = (id) => (gerencia ? api.get(`/roletas/${id}`).then((r) => setSel(r.data)) : setSel(lista.find((x) => x.id === id) || { id, tipo: "plantao" }));
   useEffect(() => { load().then((d) => { const q = new URLSearchParams(window.location.search).get("plantao"); const r = q && d.find((x) => x.id === q); if (r) gerencia ? abrir(r.id) : setSel(r); }); }, []); // eslint-disable-line
@@ -196,7 +199,8 @@ export default function Roleta() {
         {!lista.length && !sel && <Empty>Nenhuma roleta ainda. Crie uma por loteamento.</Empty>}
       </div>
       {sel && <div className="space-y-6">
-        {sel.id && (sel.tipo === "plantao" ? <PainelPlantao key={`${sel.id}-${tick}`} id={sel.id} /> : <Painel id={sel.id} tick={tick} onChange={() => abrir(sel.id)} />)}
+        {sel.id && can("roleta.ordem") && <RoletaOrdem key={`o-${sel.id}-${tick}`} id={sel.id} onChange={() => { setPtick((t) => t + 1); if (gerencia) abrir(sel.id); }} />}
+        {sel.id && (sel.tipo === "plantao" ? <PainelPlantao key={`${sel.id}-${tick}-${ptick}`} id={sel.id} /> : <Painel id={sel.id} tick={tick * 1000 + ptick} onChange={() => abrir(sel.id)} />)}
         {gerencia && <Editor inicial={sel} onSaved={(id) => { load(); abrir(id); setTick((t) => t + 1); }} />}
       </div>}
     </div>

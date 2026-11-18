@@ -14,6 +14,7 @@ import { AniversariantesCard } from "@/src/components/EquipeCfg";
 import { AvisoAguardando } from "@/src/components/LeadsAguardando";
 import { MeuPlantaoHoje, PresencaHoje } from "@/src/components/PresencaPlantao";
 import { MinhaRoletaPlantao } from "@/src/components/RoletaPlantao";
+import { MinhaPosicao } from "@/src/components/RoletaOrdem";
 import { PlantaoNotifBanner } from "@/src/components/PlantaoNotifBanner";
 import { AvisosImportantes } from "@/src/components/AvisosImportantes";
 
@@ -76,7 +77,7 @@ export default function Painel() {
       {user?.role === "CORRETOR" && <PlantaoNotifBanner />}
       <AniversariantesCard />
       <AvisosImportantes />
-      {can("leads.ver") && !can("leads.distribuir") && <MinhaRoletaPlantao />}
+      {can("leads.ver") && !can("leads.distribuir") && <><MinhaRoletaPlantao /><MinhaPosicao /></>}
       {can("escala.ver") && <MeuPlantaoHoje />}
       {can("leads.distribuir") && <AvisoAguardando />}
       {(can("escala.equipe") || can("leads.distribuir")) && <PresencaHoje />}

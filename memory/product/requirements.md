@@ -2875,3 +2875,60 @@ Pedido do usuário: "Prioridade das Escalas: Defina a ordem de prioridade entre 
 - Decisão do usuário: não criar escalas de Unique e Reserva agora; só definir a prioridade das 3 escalas que já existem.
 - O usuário não informou a ordem; usar como padrão (maior → menor): 1) Garden, 2) Botânico Domingo, 3) Botânico Semana. O usuário poderá alterar depois em Escala → Locais.
 - Não alterar plantões já gerados/publicados.
+
+## Próxima rodada — Painel da Roleta em Fila ou Caixinhas (Kanban) com ordem arrastável
+(Regra contínua: tudo na web/PWA E no app Android Expo.) Texto do usuário, literal:
+
+1. PAINEL DA ROLETA – VISUALIZAÇÃO EM FILA OU EM CAIXINHAS (KANBAN) COM ORDEM ARRASTÁVEL
+OPÇÃO DE VISUALIZAÇÃO
+- No painel da roleta (todas as roletas, inclusive a Roleta do Plantão), incluir o seletor de visualização:
+  a) FILA DE ATENDIMENTO: lista na ordem de atendimento (1º, 2º, 3º…), como hoje;
+  b) CAIXINHAS (KANBAN): cada corretor em uma caixinha (card), organizadas em colunas.
+- A escolha da visualização fica gravada nas preferências do usuário (no servidor) e é trazida sempre do mesmo jeito, no computador, no celular (PWA) e no app Android.
+COLUNAS DO KANBAN
+- "PRÓXIMO A RECEBER" (o 1º da fila, em destaque);
+- "NA FILA" (os demais que ainda não receberam na rodada atual, na ordem de atendimento);
+- "JÁ RECEBEU NESTA RODADA";
+- "FORA DA ROLETA" (retirados no turno, notificações desligadas, fora do plantão, conflito de escala), com o motivo.
+INFORMAÇÕES DENTRO DE CADA CAIXINHA
+- foto e nome do corretor;
+- posição na fila (nº) e número da rodada atual;
+- situação na rodada: "Falta receber" / "✓ Recebeu" (com hora do último lead);
+- quantidade de leads recebidos no turno e no dia;
+- tempo desde o último lead recebido (ex.: "há 35 min");
+- origem na roleta: "Escala" ou "Incluído manualmente"; turno do plantão (Manhã/Tarde) e escala;
+- produtos que vende;
+- status das notificações (ligadas/desligadas) e se está participando (confirmado pelo SDR/Gerente);
+- leads em aberto sem atendimento (contador do card do lead), quando houver;
+- botões rápidos: "Retirar do turno", "Ver leads do corretor" e "Atribuir lead direto".
+MUDAR A ORDEM DE ATENDIMENTO ARRASTANDO
+- Na visualização em CAIXINHAS e também na FILA, permitir arrastar e soltar (drag and drop) para mudar a ordem de atendimento:
+  - arrastar uma caixinha para cima/para frente dentro de "Na fila" ou para "Próximo a receber" muda a posição dela na fila; as demais posições são renumeradas automaticamente;
+  - arrastar de "Fora da roleta" para "Na fila" inclui o corretor no turno (como inclusão manual, se ele estiver apto);
+  - arrastar de "Na fila" para "Fora da roleta" retira o corretor do turno (pedir motivo opcional);
+  - arrastar de "Já recebeu nesta rodada" para "Na fila" devolve a vez ao corretor nesta rodada (ex.: lead inválido/duplicado), com confirmação "Devolver a vez a [corretor]?".
+- No celular: arrastar com o dedo (segurar e mover) e também setas ▲▼ em cada caixinha para quem prefere tocar.
+- A nova ordem vale IMEDIATAMENTE para a distribuição dos próximos leads e fica mantida até o fim da rodada; na rodada seguinte:
+  - na Roleta do Plantão, volta para a ordem padrão (ordem da escala);
+  - nas demais roletas sequenciais, opção na roleta "Manter a ordem alterada nas próximas rodadas" (Sim/Não – padrão: Não).
+- Na roleta com forma de distribuição ALEATÓRIA, a ordem não se aplica (é sorteio): as caixinhas aparecem sem número de posição e o arrastar só serve para incluir/retirar do turno e devolver a vez; mostrar "Roleta aleatória – sorteio entre os que ainda não receberam".
+- Antes de mover, conferir se não há distribuição acontecendo naquele instante (evitar conflito): se houver, aguardar e atualizar a tela.
+ATUALIZAÇÃO E HISTÓRICO
+- O painel atualiza em tempo real (sem recarregar a página) quando um lead é distribuído, quando alguém muda a ordem ou quando um corretor entra/sai do turno; se duas pessoas mexerem ao mesmo tempo, vale a última alteração e a tela da outra é atualizada com o aviso "A ordem foi alterada por [nome]".
+- Registrar no histórico da roleta cada mudança: quem mudou, data/hora, ordem anterior e nova ordem (ou inclusão/retirada/devolução de vez, com motivo).
+PERMISSÕES
+- Ver o painel e mudar a ordem: SDR, Supervisor, Gerente, Diretor e Administrador.
+- O Corretor continua sem acesso ao painel da roleta; apenas vê no próprio painel se está participando e a sua posição na fila ("Você é o 3º da fila").
+Testes:
+- Alternar entre Fila e Caixinhas → a escolha fica salva ao sair, entrar de novo e abrir no celular.
+- Conferir todas as informações dentro das caixinhas, com a roleta em funcionamento (distribuir alguns leads de TESTE).
+- Roleta sequencial: arrastar o 4º para o 1º lugar → o próximo lead de teste vai para ele e as posições são renumeradas; na próxima rodada da Roleta do Plantão, volta para a ordem da escala.
+- Arrastar um corretor para "Fora da roleta" → deixa de receber no turno; trazer de volta → volta a receber.
+- Devolver a vez a quem já recebeu → ele volta para "Na fila" na rodada atual.
+- Roleta aleatória → sem números de posição e com o aviso de sorteio.
+- No celular: arrastar com o dedo e usar as setas ▲▼.
+- Abrir o painel em dois aparelhos, mudar a ordem em um → o outro atualiza sozinho com o aviso.
+- Conferir o histórico das mudanças e que o Corretor só vê a própria posição.
+FINALIZAÇÃO
+- Inclua as novas funções nos perfis de acesso (painel da roleta em fila ou caixinhas, mudança de ordem, inclusão/retirada e devolução de vez para SDR, Supervisor, Gerente, Diretor e Administrador; Corretor vê apenas a própria posição) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (leads, distribuições, alterações de ordem e históricos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as roletas e escalas reais e os demais dados reais já cadastrados.

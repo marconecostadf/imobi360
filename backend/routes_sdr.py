@@ -150,6 +150,7 @@ class RoletaIn(BaseModel):
     locais: list[str] = []
     confirmacao_reenvio_min: int = 30
     forma: str = "sequencial"
+    manter_ordem: bool = False
 
 
 def _atende(u, pid):
@@ -262,6 +263,10 @@ async def editar_roleta(rid: str, body: RoletaIn, user=Depends(require("roleta.g
     d = await _montar(body, user, r)
     if body.tipo == "plantao":
         d["membros"] = r.get("membros", [])
+    elif r.get("ordem_base") and {m["user_id"] for m in d["membros"]} == {m["user_id"] for m in r["membros"]}:
+        # ordem mudada no painel nesta rodada: o editor (dados de antes) não desfaz a fila
+        idx = {m["user_id"]: i for i, m in enumerate(r["membros"])}
+        d["membros"].sort(key=lambda m: idx[m["user_id"]])
     regra_nova = {"qtd_padrao": d["qtd_padrao"], "qtds": {m["user_id"]: m["qtd"] for m in d["membros"]}}
     regra_atual = {"qtd_padrao": r["qtd_padrao"], "qtds": {m["user_id"]: m["qtd"] for m in r["membros"] if m["user_id"] in regra_nova["qtds"]}}
     eventos = []
@@ -317,6 +322,12 @@ def _participantes(r):
 def _nova_rodada(r):
     r["rodada"] = int(r.get("rodada") or 1) + 1
     r["volta"], r["atual"], r["pos"], r["na_vez"] = {}, None, 0, 0
+    base = r.pop("ordem_base", None)
+    r["ordem_base"] = None
+    if base and (r.get("tipo") == "plantao" or not r.get("manter_ordem")):  # ordem alterada vale até o fim da rodada
+        idx = {u: i for i, u in enumerate(base)}
+        r["membros"] = sorted(r["membros"], key=lambda m: (idx.get(m["user_id"], 10 ** 6), r["membros"].index(m)))
+        r.setdefault("historico", []).append({"data": iso(), "usuario": "Sistema", "descricao": "Nova rodada: ordem de atendimento voltou à ordem padrão"})
     if r.get("pendente"):
         r["qtd_padrao"] = r["pendente"]["qtd_padrao"]
         for m in r["membros"]:
@@ -362,6 +373,8 @@ async def _avancar(r, lead=None):
     r["volta"] = r.get("volta") or {}
     if not [m for m in ps if r["volta"].get(m["user_id"], 0) < _qtd(r, m)]:
         _nova_rodada(r)
+        ps = _participantes(r)  # a nova rodada pode ter restaurado a ordem padrão
+        aptos = [m for m in ps if apto[m["user_id"]]]
     falta = [m for m in aptos if r["volta"].get(m["user_id"], 0) < _qtd(r, m)]
     extra = not falta
     if extra:
@@ -391,7 +404,7 @@ async def _avancar(r, lead=None):
 
 
 async def _salvar_ponteiros(r):
-    await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("pos", "na_vez", "volta", "pendente", "qtd_padrao", "membros", "historico", "rodada", "atual", "ultimo")}})
+    await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("pos", "na_vez", "volta", "pendente", "qtd_padrao", "membros", "historico", "rodada", "atual", "ultimo", "ordem_base")}})
 
 
 async def _avisar_gestores(r, titulo, msg, corretor_id=None):
@@ -410,7 +423,25 @@ async def aberta(r):
     return r["status"] == "ativa" and dentro_horario(r)
 
 
+LOCKS = {}
+
+
+def trava(rid):
+    """Uma distribuição/mudança de ordem por vez em cada roleta (evita conflito entre o arrastar e a distribuição)."""
+    import asyncio
+    return LOCKS.setdefault(rid, asyncio.Lock())
+
+
 async def ofertar(lead, r):
+    async with trava(r["id"]):
+        fresh = await db.roletas.find_one({"id": r["id"]}, {"_id": 0})
+        if fresh:
+            r.clear()
+            r.update(fresh)
+        return await _ofertar(lead, r)
+
+
+async def _ofertar(lead, r):
     if eh_plantao(r):
         await sync_plantao(r)
         if len(r["membros"]) == 1:

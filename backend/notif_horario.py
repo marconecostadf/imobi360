@@ -133,7 +133,7 @@ async def meu_horario(body: HorarioIn, user=Depends(get_current_user)):
 
 
 # Preferências individuais do usuário gravadas no servidor (ex.: cores do Kanban) — valem em qualquer aparelho.
-PREFS_OK = {"kanban"}
+PREFS_OK = {"kanban", "roleta"}
 
 
 @router.get("/me/prefs/{chave}")
@@ -148,6 +148,8 @@ async def get_pref(chave: str, user=Depends(get_current_user)):
 async def put_pref(chave: str, body: dict, user=Depends(get_current_user)):
     if chave not in PREFS_OK:
         raise HTTPException(404, "Preferência desconhecida")
+    if chave == "roleta" and body.get("view") not in ("fila", "caixinhas"):
+        raise HTTPException(400, "Visualização inválida")
     if len(json.dumps(body)) > 4000:
         raise HTTPException(400, "Preferência grande demais")
     await db.users.update_one({"id": user["id"]}, {"$set": {f"prefs.{chave}": body}})

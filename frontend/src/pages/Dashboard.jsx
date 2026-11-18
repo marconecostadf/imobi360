@@ -11,6 +11,7 @@ import { AniversariantesCard } from "@/components/AniversariosCfg";
 import { Button } from "@/components/ui/button";
 import { AgendaHoje } from "@/pages/Agenda";
 import { MinhaRoletaPlantao } from "@/components/RoletaPlantao";
+import { MinhaPosicao } from "@/components/RoletaOrdem";
 import { AvisoAguardando } from "@/components/LeadsAguardando";
 import { PlantaoNotifBanner } from "@/components/PlantaoNotifBanner";
 import { MeuPlantaoHoje, PresencaHoje } from "@/components/PresencaPlantao";
@@ -49,7 +50,7 @@ export default function Dashboard() {
         {can("orcamento.criar") && <Button asChild className="rounded-full" data-testid="dash-new-orcamento"><Link to="/orcamento/novo">Novo orçamento</Link></Button>}
         {can("espelho.ver") && <Button asChild variant="outline" className="rounded-full"><Link to="/espelho">Abrir espelho</Link></Button>}
       </PageHead>
-      {can("leads.ver") && !can("leads.distribuir") && <MinhaRoletaPlantao />}
+      {can("leads.ver") && !can("leads.distribuir") && <><MinhaRoletaPlantao /><MinhaPosicao /></>}
       {can("escala.ver") && <MeuPlantaoHoje />}
       {can("leads.distribuir") && <AvisoAguardando />}
       {(can("escala.equipe") || can("leads.distribuir")) && <PresencaHoje />}

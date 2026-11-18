@@ -487,3 +487,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-18 — Prioridade das escalas
 - Definida a prioridade padrão das 3 escalas existentes: 1) GARDEN, 2) BOTANICO DOMINGO, 3) BOTANICO SEMANA (editável em Escala → Locais). Plantões gerados/publicados não alterados (44 antes/depois, idênticos). Unique e Reserva não criadas.
+
+## 2026-11-18 — Painel da Roleta em Fila ou Caixinhas (v1.0.13)
+- Novo painel (todas as roletas): Fila de atendimento / Caixinhas (Kanban: Próximo, Na fila, Já recebeu, Fora da roleta) com preferência salva no servidor (/me/prefs/roleta); arrastar (web DnD; mobile segurar-e-arrastar + ▲▼) para reordenar, incluir/retirar do turno, devolver a vez; trava com a distribuição; atualização a cada 5s com aviso "A ordem foi alterada por X"; histórico antes/depois; ordem volta à padrão na nova rodada (Plantão sempre; demais conforme "Manter a ordem alterada")
+- Permissão nova roleta.ordem (SDR, Supervisor, Gerente, Diretor, Admin); corretor vê só a própria posição (/roletas-minha-posicao)
+- Testes: iteration_64 + correções (nova rodada restaura ordem já no 1º lead; editor não desfaz a ordem do painel; posição do corretor retirado) — 47/47 backend (iter62/63/64)

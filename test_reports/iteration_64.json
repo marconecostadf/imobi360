@@ -1,0 +1,44 @@
+{
+  "summary": "v1.0.13 Painel da Roleta em Fila/Caixinhas. Backend: new suite tests/test_iter64_roleta_ordem.py, 16 tests, 13 pass, 3 fail. The failures are 2 real bugs: (1) the order does NOT go back to the default at the start of the next rodada (when manter_ordem=false), and (2) /roletas-minha-posicao tells a corretor who was removed from the turno that he already received. Regression: test_iter62 (20/20) and test_iter63 (11/11) pass. Mobile: tsc --noEmit is clean. Web UI works: view toggle persisted after reload; the 4 kanban columns; up/down; HTML5 DnD (fila->próximo reorder, fora->fila = incluir, and reorder in list view); retirar with prompt motivo, devolver with confirm; the Ver leads / Atribuir dialogs; the aleatória notice; the manter-ordem switch saves and is hidden for aleatória; the realtime toast 'A ordem foi alterada por TEST_UI SDR Sandra' appears within about 10s; the corretor dashboard and /leads show minha-posicao-roleta. Found 1 HIGH UI integration bug: 'Salvar roleta' in the editor overwrites the order changed in the painel with stale data. Also, the legacy 'Painel' table does not refresh.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "routes_sdr._avancar/_nova_rodada (POST /api/leads/{lid}/roleta)", "issue": "The order does not go back to the default in the next rodada. _avancar builds ps/aptos from the old r['membros'] list before it calls _nova_rodada(r), and _nova_rodada re-sorts r['membros'] by ordem_base. So the 1st lead of the new rodada still follows the altered order: [b,a] reordered → b, a → 3rd lead goes to b, but it should go to a. Later leads follow the restored order because membros were saved. This also affects Roleta do Plantão. Fix: in _avancar, call _nova_rodada BEFORE computing ps/apto/aptos, or recompute them right after it.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/roletas-minha-posicao", "issue": "recebeu_rodada = (pos is None) is also true for members who are ausente (retirado) or have sem_notificacao. So a corretor who was removed from the turno sees 'você já recebeu nesta rodada'. Fix: compute it from volta >= _qtd, and add a status for retirado/fora."},
+      {"endpoint": "PUT /api/me/prefs/roleta", "issue": "Any dict is accepted; view is not validated against 'fila'|'caixinhas'."},
+      {"endpoint": "POST /api/roletas/{rid}/fila/acao devolver", "issue": "Does not check whether the member is ausente: it decrements volta even for a removed member (harmless but inconsistent)."},
+      {"endpoint": "GET /api/roletas/{rid}/kanban/versao", "issue": "The hash does not include notification-block (sem_notificacao) changes, so a card moving to 'Fora – Notificações desligadas' does not trigger a realtime reload."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Roleta editor 'Salvar roleta' after painel reorder", "issue": "The editor (Roleta.jsx) keeps the membros order loaded when the roleta was opened. If the order is changed in RoletaOrdem (▲▼ / DnD / realtime from another user) and the user then clicks 'Salvar roleta' (e.g. to toggle 'Manter a ordem'), the stale order is PUT. This silently reverts the painel order and logs 'Corretores/ordem da roleta alterados'. Verified in the DB: the painel order was C1,C4,C3,C2; after saving the editor it became C3,C4,C2,C1. Fix: reload the editor membros (or bump tick/refetch /roletas/{id}) after each RoletaOrdem change, or have PUT ignore the order of the queue for members while ordem_base is set.", "affected_selectors": ["roleta-manter-ordem", "button 'Salvar roleta'", "roleta-up-*", "roleta-card-*"]},
+      {"flow": "Legacy 'Painel' table below the Ordem card", "issue": "It does not refresh after painel actions: 'Próximo: X', the 'da vez' badge and the ✓ recebeu stay stale after reorder or devolver, even after 9s. It contradicts the new Ordem card until reload. Have RoletaOrdem call an onChange that bumps the parent tick, or let Painel poll.", "affected_selectors": ["roleta-painel-*"]}
+    ],
+    "design_issues": [
+      {"screen": "Roleta → Atribuir lead direto dialog", "issues": ["It lists every lead with corretor 'sem', including leads with an active roleta oferta pending and leads of other products. Consider filtering out leads that have an oferta and showing the product compatibility."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter64_roleta_ordem.py", "/app/backend/tests/ui_setup_iter64.py"],
+  "action_items": [
+    "HIGH: routes_sdr._avancar: call _nova_rodada before building ps/aptos (or recompute after), so the 1st lead of a new rodada follows the restored default order",
+    "HIGH: Roleta.jsx editor: refresh membros after RoletaOrdem changes (or protect the queue order on PUT) so 'Salvar roleta' does not revert the painel order",
+    "Refresh the legacy Painel (Próximo/da vez/✓) after RoletaOrdem actions and realtime reloads",
+    "roleta_painel.minha_posicao: compute recebeu_rodada from volta; show 'retirado do turno' or notifications off instead of 'já recebeu'",
+    "Optional: validate prefs/roleta view; include notification-block state in the versao hash"
+  ],
+  "critical_code_review_comments": [
+    "trava() uses a per-process asyncio.Lock: OK with a single uvicorn worker, but it gives no protection with several workers or pods",
+    "fila/acao on plantão calls ajuste() outside the lock, then _marca. Between the two there is a small window where a distribution can interleave",
+    "mudar_ordem sets atual=None: if the current corretor was in the middle of a multi-lead turn (qtd>1), the rest of his turn is lost when someone reorders"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter64_roleta_ordem.py", "/app/backend/tests/ui_setup_iter64.py"],
+  "success_rate": {"backend": "81% (13/16; regression 31/31)", "frontend": "85%"},
+  "seed_data_creation": "Fictitious TEST_RO_* / TEST_UI_* corretores and SDR (inserted directly in the DB), plus TEST roletas and leads (inserted directly with produto Vale do Sol, then sent to the roleta). Everything was deleted by id; leftover count is 0. Real corretores, escalas, locais and 'TESTE RP Roleta' were untouched (GET kanban only).",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run `python -m pytest -n 0 tests/test_iter64_roleta_ordem.py`. After the fixes, test_nova_rodada_volta_ordem_padrao, TestManterOrdem::test_sem_manter_volta and test_minha_posicao_retirado should pass. UI data: `python tests/ui_setup_iter64.py setup|cleanup` (writes /tmp/ui64.json). Retest: change the order in the painel → Salvar roleta → the order must be kept.",
+  "rca of the issue": "Next-rodada restore: in _avancar, ps = _participantes(r) and aptos are lists taken from r['membros'] before the rodada check. _nova_rodada replaces r['membros'] with a sorted copy, but falta is still derived from the old aptos order, so falta[0] is the old altered-order first member. Reproduce: 2-member roleta [a,b], POST ordem [b,a], send 3 leads: they go to b, a, b (expected b, a, a)."
+}

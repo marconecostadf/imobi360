@@ -1,6 +1,7 @@
 import { useOrigens } from "@/src/components/EquipeCfg";
 import { DistribuirBox } from "@/src/components/Distribuir";
 import { MinhaRoletaPlantao } from "@/src/components/RoletaPlantao";
+import { MinhaPosicao } from "@/src/components/RoletaOrdem";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -63,7 +64,7 @@ function MeusLeads({ tick }: { tick: number }) {
   const shown = items.filter((l) => (f ? l.status === f : ATIVO(l)));
   return (
     <View style={{ gap: 12 }} testID="meus-leads">
-      {!can("leads.distribuir") && <MinhaRoletaPlantao />}
+      {!can("leads.distribuir") && <><MinhaRoletaPlantao /><MinhaPosicao /></>}
       {of.length > 0 && (
         <View style={st.of} testID="ofertas-roleta">
           <Text style={st.ofT}>Leads da roleta aguardando seu aceite</Text>

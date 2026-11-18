@@ -13,7 +13,7 @@ const NAV = [
   { to: "/leads", label: "Leads", icon: Inbox, perm: ["leads.gerenciar", "leads.ver"] },
   { to: "/agenda", label: "Agenda", icon: CalendarDays, perm: "agenda.ver" },
   { to: "/escala", label: "Escala de plantões", icon: CalendarRange, perm: "escala.ver" },
-  { to: "/roleta", label: "Roleta", icon: Shuffle, perm: ["roleta.gerenciar", "roleta.plantao"] },
+  { to: "/roleta", label: "Roleta", icon: Shuffle, perm: ["roleta.gerenciar", "roleta.plantao", "roleta.ordem"] },
   { to: "/solicitacoes", label: "Solicitações", icon: Send, perm: ["solicitacoes.atender", "orcamento.solicitar"] },
   { to: "/reservas", label: "Reservas", icon: CalendarClock, perm: "reserva.criar" },
   { to: "/imoveis", label: "Imóveis de terceiros", icon: Home, perm: "imoveis.ver" },

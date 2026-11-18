@@ -88,6 +88,7 @@ PERMISSIONS = {
     "leads.transferencia_decidir": "Decidir transferência pendente por agendamento (Gerente e Administrador)",
     "roleta.forma": "Configurar a forma de distribuição da roleta (sequencial/aleatória)",
     "roleta.plantao": "Roleta do Plantão: ver, ajustar participantes do turno e confirmar",
+    "roleta.ordem": "Painel da roleta em fila ou caixinhas: mudar a ordem, incluir/retirar do turno e devolver a vez",
     "orcamento.solicitar": "Solicitar orçamento ao SDR",
     "solicitacoes.atender": "Atender solicitações de orçamento",
     "comissao.ver": "Ver divisão interna da comissão",
@@ -118,9 +119,9 @@ DEFAULT_ROLE_PERMS = {
     "GERENTE_ADM": ALL,
     "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar", "comissao.regras", "comissoes.gerenciar", "lotes.aprovar", "integracoes.gerenciar", "versoes.gerenciar")],
     # novas permissões também entram nos perfis salvos (migrar_permissoes_msg)
-    "SUPERVISOR": ["leads.distribuir", "roleta.plantao", "escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
+    "SUPERVISOR": ["leads.distribuir", "roleta.plantao", "roleta.ordem", "escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
     "CORRETOR": ["escala.ver", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
-    "SDR": ["leads.distribuir", "roleta.plantao", "leads.whatsapp", "roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver", "extracao.usar"],
+    "SDR": ["leads.distribuir", "roleta.plantao", "roleta.ordem", "leads.whatsapp", "roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver", "extracao.usar"],
 }
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["GERENTE"] if p not in ("propostas.decidir", "boletos.solicitar", "boletos.aprovar")]
 FIN_PERMS.pop("CORRETOR_LEADS")

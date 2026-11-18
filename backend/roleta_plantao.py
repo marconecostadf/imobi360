@@ -54,6 +54,7 @@ async def sync(r):
         tur = {"key": t["key"], "data": t["data"], "inicio": t["inicio"], "fim": t["fim"], "iniciado_em": iso(), "confirmacao": None,
                "pedido_em": None, "reenviado": False, "retirados": {}, "incluidos": {}, "ajustes": []}
         r["pos"], r["na_vez"], r["volta"], r["rodada"], r["atual"] = 0, 0, {}, 1, None
+        r["ordem_base"] = None
         r["membros"] = []
         r.setdefault("historico", []).append({"data": iso(), "usuario": "Sistema", "descricao": f"Novo turno do plantão {t['inicio']}–{t['fim']}: {', '.join(e['nome'] for e in t['escalados'])}"})
     else:
@@ -82,12 +83,12 @@ async def sync(r):
     r["membros"], r["pos"], r["turno"] = novos, max(0, min(pos, len(novos))), tur
     if novo:
         # o turno só "começa" uma vez: grava a chave antes de avisar (evita aviso em dobro em chamadas paralelas)
-        res = await db.roletas.update_one({"id": r["id"], "turno.key": {"$ne": tur["key"]}}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "volta", "turno", "historico", "rodada", "atual")}})
+        res = await db.roletas.update_one({"id": r["id"], "turno.key": {"$ne": tur["key"]}}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "volta", "turno", "historico", "rodada", "atual", "ordem_base")}})
         if res.modified_count:
             await pedir_confirmacao(r)
             await avisar_corretores(r)
         return novo
-    await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "volta", "turno", "historico", "rodada", "atual")}})
+    await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "volta", "turno", "historico", "rodada", "atual", "ordem_base")}})
     return novo
 
 

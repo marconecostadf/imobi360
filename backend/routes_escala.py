@@ -19,6 +19,16 @@ SOL_STATUS = ["pendente", "atendida", "parcial", "nao_atendida", "cancelada"]
 P = {"_id": 0}
 
 
+def nomes_curtos(nomes):
+    """Apresentação da escala: só o primeiro nome (com a inicial do sobrenome quando dois coincidem)."""
+    cheios = {n.strip() for n in nomes if n}
+    cont = {}
+    for n in cheios:
+        cont[n.split()[0].lower()] = cont.get(n.split()[0].lower(), 0) + 1
+    out = {n: (f"{n.split()[0]} {n.split()[-1][0]}." if cont[n.split()[0].lower()] > 1 and len(n.split()) > 1 else n.split()[0]) for n in cheios}
+    return lambda n: out.get(n.strip(), n.split()[0]) if n else n
+
+
 def br(d):
     return date.fromisoformat(d).strftime("%d/%m/%Y")
 
@@ -537,9 +547,10 @@ async def geral_pdf(inicio: str, fim: str, local_id: Optional[str] = None, corre
     from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
     pls = await geral(inicio, fim, local_id, corretor_id, periodo_id, user)
     linhas = {}
+    curto = nomes_curtos([p.get("corretor_nome") for p in pls])
     for p in pls:
         k = (p["data"], p["local_nome"], f"{p['periodo_nome']} {p['inicio']}–{p['fim']}")
-        linhas.setdefault(k, []).append(p["corretor_nome"] or "VAGO")
+        linhas.setdefault(k, []).append(curto(p["corretor_nome"]) or "VAGO")
     st = getSampleStyleSheet()
     rows = [["Data", "Local", "Período", "Corretores"]] + [[date.fromisoformat(d).strftime("%a %d/%m"), lc, pe, ", ".join(ns)] for (d, lc, pe), ns in sorted(linhas.items())]
     t = Table(rows, repeatRows=1, colWidths=[70, 170, 120, 420])

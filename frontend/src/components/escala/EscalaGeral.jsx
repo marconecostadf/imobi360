@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import { FileDown, ImageDown, ChevronLeft, ChevronRight, Info } from "lucide-react";
 import { api, openBlob } from "@/lib/api";
-import { addDays, br, diaSemana, fimMes, hoje, inicioMes, inicioSemana, range } from "@/lib/escala";
+import { addDays, br, diaSemana, fimMes, hoje, inicioMes, inicioSemana, nomesCurtos, range } from "@/lib/escala";
 import { Card, NativeSelect } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 
@@ -14,6 +14,7 @@ function Indicador({ ps, id }) {
 }
 
 export function Grade({ plantoes, dias, onDrop, onCell, gerenciar }) {
+  const curto = nomesCurtos(plantoes.flatMap((p) => [p.corretor_nome, p.ausente_nome]));
   const locais = [...new Map(plantoes.map((p) => [p.local_id, p.local_nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt", { sensitivity: "base" }));
   const pers = (lid) => [...new Map(plantoes.filter((p) => p.local_id === lid).map((p) => [p.periodo_id, `${p.periodo_nome} ${p.inicio}–${p.fim}`])).entries()];
   return (
@@ -33,7 +34,7 @@ export function Grade({ plantoes, dias, onDrop, onCell, gerenciar }) {
                       onDrop={(e) => { e.preventDefault(); const a = e.dataTransfer.getData("text/plain"); if (a && a !== p.id) onDrop?.(a, p.id); }}
                       onClick={() => onCell?.(p)}
                       className={`mb-1 rounded-md px-1.5 py-1 font-semibold ${p.corretor_id ? "bg-primary/10 text-foreground" : "border border-dashed border-red-400 bg-red-50 text-red-700"} ${gerenciar ? "cursor-pointer" : ""}`}>
-                      {p.corretor_nome || (p.ausente_nome ? `VAGO (${p.ausente_nome})` : "VAGO")}
+                      <span title={p.corretor_nome || undefined}>{curto(p.corretor_nome) || (p.ausente_nome ? `VAGO (${curto(p.ausente_nome)})` : "VAGO")}</span>
                     </div>
                   ))}
                 </td>

@@ -1,10 +1,11 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { br, diaSemana, hoje } from "@/src/escala";
+import { br, diaSemana, hoje, nomesCurtos } from "@/src/escala";
 import { C, F } from "@/src/theme";
 import { indicador } from "@/src/components/escala/Turnos";
 
 /** Grade da escala no celular: um bloco por dia, linhas por local/período. Toque num nome para ajustar (substitui o arrastar do web). */
 export function Grade({ plantoes, dias, onCell, sel }: { plantoes: any[]; dias: string[]; onCell?: (p: any) => void; sel?: string | null }) {
+  const curto = nomesCurtos(plantoes.flatMap((p) => [p.corretor_nome, p.ausente_nome]));
   const comPl = dias.filter((d) => plantoes.some((p) => p.data === d));
   return (
     <View style={{ gap: 10 }} testID="escala-grade">
@@ -17,7 +18,7 @@ export function Grade({ plantoes, dias, onCell, sel }: { plantoes: any[]; dias: 
               <Pressable key={p.id} disabled={!onCell} onPress={() => onCell?.(p)} testID={`grade-pl-${p.id}`}
                 style={({ pressed }) => [st.row, pressed && { opacity: 0.7 }, sel === p.id && st.sel]}>
                 <Text style={st.loc} numberOfLines={3}>{p.local_nome}{"\n"}<Text style={st.per}>{p.periodo_nome} {p.inicio}–{p.fim}</Text>{(() => { const ind = p.vaga === Math.min(...doDia.filter((x) => x.local_id === p.local_id && x.periodo_id === p.periodo_id).map((x) => x.vaga)) && indicador(doDia.filter((x) => x.local_id === p.local_id && x.periodo_id === p.periodo_id)); return ind ? <Text style={[st.per, { color: ind.cor, fontFamily: F.bodyBold }]} testID={`grade-ind-${p.id}`}>{"\n"}{ind.txt}{ind.motivo ? ` ⓘ ${ind.motivo}` : ""}</Text> : null; })()}</Text>
-                <Text style={[st.nome, !p.corretor_id && st.vago]} numberOfLines={2}>{p.corretor_nome || (p.ausente_nome ? `VAGO (${p.ausente_nome})` : "VAGO")}</Text>
+                <Text style={[st.nome, !p.corretor_id && st.vago]} numberOfLines={2}>{curto(p.corretor_nome) || (p.ausente_nome ? `VAGO (${curto(p.ausente_nome)})` : "VAGO")}</Text>
               </Pressable>
             ))}
           </View>

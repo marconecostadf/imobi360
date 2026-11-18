@@ -19,3 +19,14 @@ export const SOL_STATUS: Record<string, string> = { pendente: "Pendente", atendi
 export const TROCA_STATUS: Record<string, string> = { pendente: "Pendente", aguardando_gerente: "Aguardando gerente", concluida: "Concluída", recusada: "Recusada", cancelada: "Cancelada" };
 export const TROCA_TIPO: Record<string, string> = { troca: "Troca", cessao: "Cessão", oferta: "Oferta a todos", vaga: "Vaga por ausência" };
 export const opts = (list: any[], label = (x: any) => x.nome || x.name) => list.map((x) => ({ value: x.id, label: label(x) }));
+
+// Apresentação da escala: só o primeiro nome; se dois corretores tiverem o mesmo, acrescenta a inicial do sobrenome.
+export const nomesCurtos = (nomes: (string | null | undefined)[]) => {
+  const cheios = [...new Set((nomes.filter(Boolean) as string[]).map((n) => n.trim()))];
+  const pri = (n: string) => n.split(/\s+/)[0];
+  const cont: Record<string, number> = {};
+  cheios.forEach((n: string) => { cont[pri(n).toLowerCase()] = (cont[pri(n).toLowerCase()] || 0) + 1; });
+  const out: Record<string, string> = {};
+  cheios.forEach((n: string) => { const p = n.split(/\s+/); out[n] = cont[p[0].toLowerCase()] > 1 && p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0]; });
+  return (n?: string | null) => (n ? out[n.trim()] || n.trim().split(/\s+/)[0] : n);
+};

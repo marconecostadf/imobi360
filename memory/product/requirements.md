@@ -2959,3 +2959,7 @@ Testes:
 FINALIZAÇÃO
 - Inclua a nova função nos perfis de acesso (produto preferencial no espelho e em Meu perfil para todos os perfis que acessam o espelho; corretor limitado aos produtos que vende) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (preferências e produtos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+## Próxima rodada — Escala: mostrar só o primeiro nome
+(Regra contínua: web/PWA E app Android Expo.) Texto do usuário, literal:
+"na apresentação da escala usar somente o primeiro nome"

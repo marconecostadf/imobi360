@@ -496,3 +496,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-18 — Espelho: produto preferencial (v1.0.15)
 - Estrela ao lado do seletor do espelho (web + app): um só produto preferencial por usuário, salvo no servidor (users.produto_preferencial); espelho abre nele; aparece em 1º com ★; corretor só produtos que vende (focado inclui sub-produtos), demais perfis qualquer ativo; invalidação automática com aviso único; editável em Meu perfil
 - Endpoints GET/PUT /api/me/produto-preferencial (permissão espelho.ver). Testes iteration_65: 9/9 backend + UI web
+
+## 2026-11-18 — Escala: só o primeiro nome
+- Grade da escala (Escala geral, Montar, imagem exportada) web + app e PDF geral mostram só o primeiro nome (nomesCurtos/nomes_curtos); se dois corretores tiverem o mesmo primeiro nome, acrescenta a inicial do sobrenome; nome completo no tooltip (web). Listas de gestão (solicitações, conflitos, restrições, preferências) mantêm o nome completo.

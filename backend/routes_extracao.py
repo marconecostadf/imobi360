@@ -18,7 +18,7 @@ COLS = {
                  "documentos": "Documentos", "comprou": "Comprou", "compra_produto": "Produto comprado", "compra_data": "Data da compra",
                  "aceita_promocional": "Aceita promocionais", "created_at": "Cadastro"},
     "leads": {"nome": "Nome", "telefone": "Telefone", "email": "E-mail", "status": "Status", "motivo": "Motivo de encerramento", "produto": "Produto",
-              "tipo_imovel": "Tipo de imóvel", "origem": "Origem", "corretor": "Corretor", "sdr": "SDR", "roleta": "Roleta", "crm_etapa": "Situação no CRM",
+              "tipo_imovel": "Tipo de imóvel", "origem": "Origem", "origem_original": "Origem original", "corretor": "Corretor", "sdr": "SDR", "roleta": "Roleta", "crm_etapa": "Situação no CRM",
               "timer_vencido": "Timer vencido", "created_at": "Entrada"},
 }
 
@@ -162,7 +162,7 @@ async def _linhas(base, f, user, mascarar):
             if f.get("timer_vencido") in ("sim", "nao") and venc != (f["timer_vencido"] == "sim"):
                 continue
             out.append({"_id": l["id"], "nome": l.get("nome"), "telefone": l.get("telefone"), "email": l.get("email"), "status": st_lead, "motivo": motivo, "produto": (l.get("produto") or {}).get("nome", "") if isinstance(l.get("produto"), dict) else l.get("produto"),
-                        "tipo_imovel": l.get("tipo_imovel"), "origem": l.get("origem"), "corretor": l.get("corretor_nome") or users.get(l.get("corretor_id"), ""),
+                        "tipo_imovel": l.get("tipo_imovel"), "origem": l.get("origem"), "origem_original": l.get("origem_original") or l.get("origem"), "corretor": l.get("corretor_nome") or users.get(l.get("corretor_id"), ""),
                         "sdr": users.get(l.get("sdr_id"), ""), "roleta": l.get("roleta"), "crm_etapa": l.get("crm_etapa"), "timer_vencido": "Sim" if venc else "Não", "created_at": ent})
     return out
 

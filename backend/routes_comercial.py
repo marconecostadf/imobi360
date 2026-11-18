@@ -1,3 +1,4 @@
+import json
 import io
 import re
 import asyncio
@@ -204,8 +205,11 @@ async def _montar(body, user, lote_atual=None):
         cli = await db.people.find_one({"id": body.cliente_id, **({} if sol else await _pessoa_scope(user))}, {"_id": 0, "nome": 1, "data_nascimento": 1})
     if not cli:
         raise HTTPException(400, "Cliente não encontrado")
-    if not body.cenarios or len(body.cenarios) > 3:
-        raise HTTPException(400, "Informe de 1 a 3 cenários")
+    if not body.cenarios or len(body.cenarios) > 4:
+        raise HTTPException(400, "Informe de 1 a 4 cenários (limite de 4 cenários por orçamento)")
+    chaves = [json.dumps({"p": {k: v for k, v in sorted(c.params.items()) if k != "_nome_auto" and v not in ("", None)}, "pl": c.plano_id}, sort_keys=True, default=str) for c in body.cenarios]
+    if len(set(chaves)) < len(chaves):
+        raise HTTPException(400, "Este cenário já existe — dois cenários com as mesmas condições")
     cen = []
     pend = False
     for c in body.cenarios:
@@ -267,7 +271,7 @@ async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
     o["vencido"] = o["validade"] < iso()
     for c in o["cenarios"]:
         sem_divisao(c.get("resultado"), user)
-    o["pdf_nome"] = nome_pdf_orc(o)
+    o["pdf_nome"] = nome_pdf_comp(o)
     from routes_crm import status_envio
     o["envio_status"] = (await status_envio([oid])).get(oid)
     ult = await db.orc_links.find_one({"orcamento_id": oid, "canal": "whatsapp", "destino": {"$nin": [None, ""]}}, {"_id": 0, "destino": 1}, sort=[("created_at", -1)])
@@ -327,11 +331,30 @@ def nome_pdf_orc(o):
     return f"Orcamento_{meio}_{cli}_{dt.strftime('%d-%m-%Y')}.pdf"
 
 
+def _nome_cen(o, c):
+    return (c.get("nome") or "").split(" - ")[0] if (c.get("params") or {}).get("_nome_auto") else (c.get("nome") or "")
+
+
+def nome_pdf_comp(o):
+    """Vários cenários: "Orçamento - QD 05 LT 42 x QD 02 LT 45.pdf"; mesmo lote: "Orçamento - QD 05 LT 42 - 3 cenários.pdf"."""
+    if len(o["cenarios"]) < 2:
+        return nome_pdf_orc(o)
+    bases = list(dict.fromkeys(_nome_cen(o, c) or "Cenário" for c in o["cenarios"]))
+    nome = f"Orçamento - {bases[0]} - {len(o['cenarios'])} cenários" if len(bases) == 1 else "Orçamento - " + " x ".join(bases)
+    return re.sub(r'[\\/:*?"<>|]', "", nome)[:150] + ".pdf"
+
+
 def pdf_headers(o):
-    return {"Content-Disposition": f'inline; filename="{nome_pdf_orc(o)}"', "Access-Control-Expose-Headers": "Content-Disposition"}
+    from urllib.parse import quote
+    nm = nome_pdf_comp(o)
+    import unicodedata
+    ascii_nm = unicodedata.normalize("NFKD", nm).encode("ascii", "ignore").decode() or "Orcamento.pdf"
+    return {"Content-Disposition": f"inline; filename=\"{ascii_nm}\"; filename*=UTF-8''{quote(nm)}", "Access-Control-Expose-Headers": "Content-Disposition"}
 
 
 def _orc_pdf(o, company):
+    if len(o.get("cenarios") or []) > 1:
+        return _orc_pdf_comp(o, company)
     from reportlab.lib.pagesizes import A4
     from reportlab.lib import colors
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -408,6 +431,82 @@ def _orc_pdf(o, company):
     return buf.getvalue()
 
 
+def _orc_pdf_comp(o, company):
+    """Comparativo: paisagem, uma coluna por cenário (até 4), linhas alinhadas; o que muda em negrito; "—" quando não se aplica."""
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
+    from calc import _sem_taxa
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=28, rightMargin=28, topMargin=28, bottomMargin=28, title=nome_pdf_comp(o)[:-4], author="LUH Imóveis")
+    ss = getSampleStyleSheet()
+    green = colors.HexColor("#0D5C3A")
+    h = ParagraphStyle("h", parent=ss["Title"], textColor=green, fontSize=15, alignment=0)
+    small = ParagraphStyle("s", parent=ss["Normal"], fontSize=8, textColor=colors.HexColor("#475569"))
+    cel = ParagraphStyle("c", parent=ss["Normal"], fontSize=7.5, leading=9.5)
+    el = []
+    if company.get("_logo"):
+        try:
+            el.append(Image(io.BytesIO(company["_logo"]), width=110, height=40, kind="proportional"))
+        except Exception:
+            pass
+    el += [Paragraph(f"{company.get('nome_fantasia') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)") + f" · {len(o['cenarios'])} cenários", h),
+           Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {o['corretor_name']} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", ss["Normal"]), Spacer(1, 8)]
+    D = "—"
+    cols = []
+    for c in o["cenarios"]:
+        r = c["resultado"]
+        _sem_taxa(r)
+        p = c.get("params") or {}
+        q = r["entrada"].get("quadro") or {}
+        ps = q.get("parcelas") or {}
+        pl = next((x for x in r.get("planos") or [] if x["id"] == c.get("plano_id")), (r.get("planos") or [None])[0])
+        series = (pl or {}).get("series") or []
+        princ = [s for s in series if not re.search(r"anua|interm|semest|plano f", s.get("descricao") or "", re.I)]
+        extra = [s for s in series if re.search(r"anua|interm|semest", s.get("descricao") or "", re.I)]
+        pf = [s for s in series if re.search(r"plano f", s.get("descricao") or "", re.I)]
+        comp = (r.get("composicoes") or {}).get(c.get("plano_id")) or composicao(r, {}, c.get("plano_id"))
+        imob = comp.get("imobiliaria") or {}
+        lo = c.get("_lote") or o
+        ent_tot = ps.get("total_entrada") or r["entrada"]["total"]
+        ent_parc = (ps.get("resumo") or "; ".join(f"{d['n']}ª {brl(d['total'])} {d['vencimento']}" for d in ps.get("lista") or [])) if ps.get("lista") else D
+        dt = r.get("desconto_total") or 0
+        cols.append({
+            "Produto": lo.get("loteamento_nome") or D,
+            "Quadra/Conjunto e lote": "Simulação por valor" if o.get("simulacao") else f"{lo.get('organizacao') or 'Quadra'} {lo.get('quadra')} · Lote {lo.get('lote')}",
+            "Área (m²)": str(lo.get("area") or D).replace(".", ","),
+            "Valor de tabela": brl(r.get("valor_tabela") or r.get("valor_lote") or (r["valor_final"] + dt)),
+            "Desconto": brl(dt) if dt else D,
+            "Valor final": brl(r["valor_final"]),
+            "Entrada": brl(ent_tot),
+            "Parcelas da entrada": ent_parc,
+            "Plano Fácil": " + ".join(f"{s['qtd']} × {brl(s['valor'])}" for s in pf) or ("Sim" if p.get("plano_facil") else D),
+            "Plano (qtd × valor)": " + ".join(f"{s['qtd']} × {brl(s['valor'])}" for s in princ) or D,
+            "Anuais / intermediárias": " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({s['descricao']})" for s in extra) or D,
+            "Índice de correção": r.get("indice") or (r.get("projecao") or {}).get("indice") or o.get("regras", {}).get("indice") or D,
+            "Dia de vencimento": f"Dia {str(p.get('dia_vencimento')).zfill(2)}" if p.get("dia_vencimento") else (comp.get("loteadora", {}).get("itens") or [{}])[0].get("vencimento", D),
+            "Intermediação / imobiliária": "; ".join(f"{x['qtd']} × {brl(x['valor'])} ({x['descricao']})" for x in imob.get("itens") or []) or D,
+        })
+    linhas = list(cols[0].keys())
+    head = [""] + [Paragraph(f"<b>Cenário {i + 1}</b><br/>{c.get('nome') or ''}", ParagraphStyle("hh", parent=cel, textColor=colors.white)) for i, c in enumerate(o["cenarios"])]
+    rows = [head]
+    for k in linhas:
+        vals = [str(x[k]) for x in cols]
+        muda = len(set(vals)) > 1
+        rows.append([Paragraph(f"<b>{k}</b>", cel)] + [Paragraph(f"<b>{v}</b>" if muda and v != D else v, cel) for v in vals])
+    w = (landscape(A4)[0] - 56 - 130) / len(cols)
+    t = Table(rows, colWidths=[130] + [w] * len(cols), repeatRows=1)
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), green), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                           ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F1F5F9")])]))
+    el += [t, Spacer(1, 8), Paragraph("Em negrito: o que muda entre os cenários. \"—\" = não se aplica.", small)]
+    if o.get("simulacao"):
+        el.append(Paragraph("Simulação calculada sobre o valor informado, sem lote definido. Para proposta ou reserva é preciso escolher o lote no espelho.", small))
+    el.append(Paragraph("Valores sujeitos à disponibilidade do lote e à tabela vigente. Projeções de correção são apenas informativas.", small))
+    doc.build(el)
+    return buf.getvalue()
+
+
 async def _company():
     company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
     if company.get("logo_id"):
@@ -434,8 +533,11 @@ async def orc_preview_pdf(body: OrcIn, user=Depends(require("orcamento.criar")))
 
 
 @router.get("/orcamentos/{oid}/pdf")
-async def orc_pdf(oid: str, user=Depends(require("orcamento.criar"))):
+async def orc_pdf(oid: str, cenarios: Optional[str] = None, user=Depends(require("orcamento.criar"))):
     o = await get_orc(oid, user)
+    if cenarios:
+        idx = {int(x) for x in cenarios.split(",") if x.strip().isdigit()}
+        o["cenarios"] = [c for i, c in enumerate(o["cenarios"]) if i in idx] or o["cenarios"]
     for c in o["cenarios"]:
         sem_divisao(c.get("resultado"), {"permissions": []})
     company = await _company()

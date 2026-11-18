@@ -26,8 +26,10 @@ function Editor({ inicial, onSaved, onCancel }) {
         <NativeSelect label="Tipo" value={f.tipo} onChange={s("tipo")} options={[{ value: "empreendimento", label: "Empreendimento" }, { value: "avulso", label: "Local avulso (stand, escritório)" }]} testid="local-tipo" />
         {f.tipo === "empreendimento" && <NativeSelect label="Empreendimento" value={f.empreendimento_id} onChange={s("empreendimento_id")} options={produtos.map((p) => ({ value: p.id, label: p.nome }))} testid="local-emp" />}
         <TextField label={f.tipo === "empreendimento" ? "Nome (opcional)" : "Nome do local"} value={f.nome} onChange={s("nome")} testid="local-nome" />
+        <TextField label="Prioridade (1 = maior)" type="number" min="1" value={f.prioridade ?? ""} onChange={(v) => s("prioridade")(Number(v) || "")} testid="local-prioridade" />
       </div>
-      <div><p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Dias com plantão</p>
+      <div><p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Dias da semana em que a escala funciona</p>
+        <div className="mb-1 flex gap-1">{[["Todos", [0, 1, 2, 3, 4, 5, 6]], ["Seg a Sex", [1, 2, 3, 4, 5]], ["Fim de semana", [0, 6]]].map(([l, d]) => <button key={l} type="button" onClick={() => s("dias")(d)} className="rounded-full border px-2 py-0.5 text-[11px]" data-testid={`local-dias-${l}`}>{l}</button>)}</div>
         <div className="flex flex-wrap gap-1">{DIAS.map((d, i) => (
           <button key={d} type="button" onClick={() => s("dias")(f.dias.includes(i) ? f.dias.filter((x) => x !== i) : [...f.dias, i])} data-testid={`local-dia-${i}`}
             className={`rounded-full border px-3 py-1 text-xs font-semibold ${f.dias.includes(i) ? "bg-primary text-primary-foreground" : ""}`}>{d}</button>))}</div></div>
@@ -62,6 +64,8 @@ function Parametros() {
         <TextField label="Aviso antecipado de ausência (horas)" type="number" value={c.aviso_antecipado_h} onChange={(v) => setC({ ...c, aviso_antecipado_h: Number(v) })} testid="param-antecedencia" />
       </div>
       <label className="flex items-center gap-2 text-sm"><Switch checked={c.trocas_aprovacao} onCheckedChange={(v) => setC({ ...c, trocas_aprovacao: v })} data-testid="param-aprovacao" />Trocas e cessões exigem aprovação do gerente (padrão: só notificar a cadeia acima)</label>
+      <label className="flex items-center gap-2 text-sm"><Switch checked={c.regra_dupla !== false} onCheckedChange={(v) => setC({ ...c, regra_dupla: v })} data-testid="param-regra-dupla" />Evitar a MESMA DUPLA em plantões consecutivos do local</label>
+      <label className="flex items-center gap-2 text-sm"><Switch checked={c.regra_consecutivo !== false} onCheckedChange={(v) => setC({ ...c, regra_consecutivo: v })} data-testid="param-regra-consecutivo" />Evitar o MESMO CORRETOR em dias consecutivos (todas as escalas)</label>
       <label className="flex items-center gap-2 text-sm"><Switch checked={c.oferecer_vaga} onCheckedChange={(v) => setC({ ...c, oferecer_vaga: v })} data-testid="param-oferecer" />Oferecer plantões vagos (ausência) aos colegas elegíveis</label>
       <Button onClick={salvar} data-testid="param-salvar">Salvar parâmetros</Button>
     </Card>
@@ -82,7 +86,7 @@ export default function Locais() {
         {ed && <Editor inicial={ed} onSaved={() => { setEd(null); load(); }} onCancel={() => setEd(null)} />}
         {items.map((l) => (
           <Card key={l.id} className={`flex items-start justify-between p-4 ${l.ativo ? "" : "opacity-60"}`} data-testid={`local-${l.id}`}>
-            <div><p className="font-semibold">{l.nome} {!l.ativo && <span className="text-xs">(inativo)</span>}</p>
+            <div><p className="font-semibold"><span className="mr-1 rounded bg-secondary px-1.5 text-xs" data-testid={`local-prio-${l.id}`}>Prioridade {l.prioridade ?? "—"}</span>{l.nome} {!l.ativo && <span className="text-xs">(inativo)</span>}</p>
               <p className="text-xs text-muted-foreground">{l.tipo === "avulso" ? "Local avulso" : `Empreendimento: ${produtos.find((p) => p.id === l.empreendimento_id)?.nome || "-"}`} · {l.dias.map((d) => DIAS[d]).join(", ")}</p>
               <p className="text-xs">{l.periodos.map((p) => `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})`).join(" · ")}</p></div>
             <div className="flex gap-1"><Button size="icon" variant="ghost" onClick={() => setEd(l)} data-testid={`local-editar-${l.id}`}><Pencil className="h-4 w-4" /></Button>

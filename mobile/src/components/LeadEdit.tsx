@@ -5,7 +5,9 @@ import { api, errMsg } from "@/src/api";
 import { maskPhone } from "@/src/format";
 import { LEAD_STATUS } from "@/src/leads";
 import { C } from "@/src/theme";
-import { Btn, Input, P, Select, Sheet } from "@/src/ui";
+import { Btn, Input, P, Select, Sheet, s } from "@/src/ui";
+import { useAuth } from "@/src/auth";
+import { useOrigens } from "@/src/components/EquipeCfg";
 import { PhoneInput } from "@/src/components/PhoneInput";
 import { toast } from "@/src/toast";
 
@@ -13,6 +15,9 @@ import { toast } from "@/src/toast";
 export function EditarLeadBtn({ lid, onDone }: { lid: string; onDone?: () => void }) {
   const [d, setD] = useState<any>(null);
   const [f, setF] = useState<any>({});
+  const { user } = useAuth();
+  const podeOrigem = ["GERENTE", "DIRETOR", "ADMIN"].includes(user?.role || "");
+  const origens = useOrigens(f.origem);
   const [prods, setProds] = useState<any[]>([]);
   const [ped, setPed] = useState<any>(null);
   const abrir = async () => {
@@ -25,7 +30,7 @@ export function EditarLeadBtn({ lid, onDone }: { lid: string; onDone?: () => voi
   };
   const sv = (k: string) => (v: any) => setF((x: any) => ({ ...x, [k]: v }));
   const salvar = async (confirmar = false): Promise<void> => {
-    const body = { nome: f.nome, email: f.email || "", produto_id: f.produto_id, tipo_imovel: f.tipo_imovel || "", origem: f.origem || "",
+    const body = { nome: f.nome, email: f.email || "", produto_id: f.produto_id, tipo_imovel: f.tipo_imovel || "", ...(podeOrigem ? { origem: f.origem || "" } : {}),
       confirmar_duplicado: confirmar, ...(d.telefone_bloqueado ? {} : { telefone: f.telefone }), ...(d.pode_status ? { status: f.status } : {}) };
     try {
       const r = await api.put(`/leads/${lid}/editar`, body);
@@ -63,7 +68,8 @@ export function EditarLeadBtn({ lid, onDone }: { lid: string; onDone?: () => voi
           <Input label="E-mail" value={f.email} onChange={sv("email")} keyboardType="email-address" autoCapitalize="none" testID="lead-editar-email" />
           <Select label="Produto de interesse" value={f.produto_id} onChange={sv("produto_id")} options={prods.map((p) => ({ value: p.id, label: p.nome }))} testID="lead-editar-produto" />
           <Input label="Tipo de imóvel" value={f.tipo_imovel} onChange={(v) => sv("tipo_imovel")(v.toUpperCase())} testID="lead-editar-tipo" />
-          <Input label="Origem" value={f.origem} onChange={(v) => sv("origem")(v.toUpperCase())} testID="lead-editar-origem" />
+          {podeOrigem ? <Select label="Origem" value={f.origem} onChange={sv("origem")} options={origens} testID="lead-editar-origem" />
+            : <Text style={s.p} testID="lead-editar-origem-bloqueada">🔒 Origem: {f.origem || "—"} (só Gerente, Diretor e Administrador alteram)</Text>}
           {d.pode_status && <Select label="Status" value={f.status} onChange={sv("status")} options={Object.entries(LEAD_STATUS).map(([value, x]: any) => ({ value, label: x.label || x }))} testID="lead-editar-status" />}
           <Btn label="Salvar alterações" onPress={() => salvar()} testID="lead-editar-salvar" />
         </View>}

@@ -202,7 +202,7 @@ export default function PessoaForm() {
   const allDocs = [...docs, ...pend.map((d) => ({ ...d, id: d.file_id, pendente: true }))];
   const edit = can("pessoas.editar");
   return (
-    <Screen back title={isNew ? "Novo cadastro" : p.nome} sub="Proponente, cônjuge/2º proponente, endereço e documentos." testID="pessoa-form-page"
+    <Screen back title={isNew ? "Novo cadastro" : p.nome} sub={p.documentacao_pendente?.length ? `⚠ Documentação pendente: ${p.documentacao_pendente.join(", ")}` : "Proponente, cônjuge/2º proponente, endereço e documentos."} testID="pessoa-form-page"
       footer={edit ? <Btn label="Salvar cadastro" onPress={() => save()} loading={busy} testID="pessoa-save-btn" /> : undefined}>
       {can("pessoas.ia") && <AIReader onApply={applyAI} />}
       {isNew && edit && !lead && <BuscarLead onPick={(lid) => router.setParams({ lead: lid })} />}

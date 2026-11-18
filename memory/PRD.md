@@ -469,3 +469,13 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-18 — Lembrete de link de orçamento não aberto
 - links_tick: lembrete único ao corretor quando o link (WhatsApp/e-mail) não é aberto no prazo de Configurações (orc_nao_aberto_h, padrão 24h, 1–720). Respeita o horário de notificações do corretor (espera a faixa abrir). Ignora link copiado, orçamento vencido/não válido, link já aberto ou reenviado depois.
 - Notificação abre /orcamentos/<id>?reenviar=1: banner vermelho "O cliente ainda não abriu" + "Reenviar pelo WhatsApp" num toque (telefone do último envio → cliente → lead). Web + app.
+
+## 2026-11-18 — Rodada 11 itens (v1.0.11)
+- Nome automático do orçamento/cenário; até 4 cenários; cenário repetido bloqueado; PDF comparativo (paisagem, nome "A x B")
+- Autocadastro: RG/CNH + órgão/UF, validação CPF, checklist de documentos pendentes (selo "documentação pendente")
+- Kanban: preferência de cores salva no servidor por usuário
+- Espelho "Todos"; Origens do Lead configuráveis (5 iniciais + migradas, histórico/origem_original, troca em lote)
+- Aniversários: config + aviso diário aos gestores, card no dashboard
+- Escala: prioridade entre escalas, conflitos (verificar/resolver), restrições de dias (corretor pendente / gerente imediata), dias da semana, vagas por turno (Unique 1; Botânico 2 aceita 1)
+- Teste: iteration_62 (20/21 + fix do mover manual); dados de teste limpos
+- Complemento: telefone com país + máscara no autocadastro (cliente e cônjuge) gravado em E.164 (+55...); "Verificar conflitos" não altera escala PUBLICADA sem prévia + confirmação (rascunho ajusta direto; job diário/publicação só avisam o gerente); Restrições lista só escalas ativas; test_iter62 sequencial 20/20

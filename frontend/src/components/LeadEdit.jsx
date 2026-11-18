@@ -5,6 +5,8 @@ import { api, errMsg, maskPhone } from "@/lib/api";
 import { LEAD_STATUS } from "@/lib/leads";
 import { NativeSelect, TextField, Field } from "@/components/Kit";
 import { PhoneField } from "@/components/PhoneField";
+import { useOrigens } from "@/components/OrigensCfg";
+import { useAuth } from "@/context/Auth";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -27,12 +29,15 @@ export function EditarLeadBtn({ lid, onDone }) {
   const [f, setF] = useState({});
   const [prods, setProds] = useState([]);
   const [pedir, setPedir] = useState(false);
+  const { user } = useAuth();
+  const podeOrigem = ["GERENTE", "DIRETOR", "ADMIN"].includes(user?.role);
+  const origens = useOrigens(d?.lead?.origem);
   const abrir = () => api.get(`/leads/${lid}/edicao`).then((r) => { setD(r.data); const l = r.data.lead; setF({ ...l, telefone: maskPhone(l.telefone), produto_id: l.produto?.id || "" }); setPedir(false); })
     .catch((e) => toast.error(errMsg(e)));
   useEffect(() => { if (d && !prods.length) api.get("/produtos").then((r) => setProds(r.data)).catch(() => {}); }, [d]); // eslint-disable-line
   const s = (k) => (v) => setF({ ...f, [k]: v });
   const salvar = async (confirmar = false) => {
-    const body = { nome: f.nome, email: f.email || "", produto_id: f.produto_id, tipo_imovel: f.tipo_imovel || "", origem: f.origem || "", confirmar_duplicado: confirmar,
+    const body = { nome: f.nome, email: f.email || "", produto_id: f.produto_id, tipo_imovel: f.tipo_imovel || "", ...(podeOrigem ? { origem: f.origem || "", motivo_origem: f.motivo_origem || "" } : {}), confirmar_duplicado: confirmar,
       ...(d.telefone_bloqueado ? {} : { telefone: f.telefone }), ...(d.pode_status ? { status: f.status } : {}) };
     try {
       const { data } = await api.put(`/leads/${lid}/editar`, body);
@@ -62,7 +67,10 @@ export function EditarLeadBtn({ lid, onDone }) {
             <TextField label="E-mail" value={f.email || ""} onChange={s("email")} testid="lead-editar-email" />
             <NativeSelect label="Produto de interesse" value={f.produto_id || ""} onChange={s("produto_id")} options={prods.map((p) => ({ value: p.id, label: p.nome }))} testid="lead-editar-produto" />
             <TextField label="Tipo de imóvel" value={f.tipo_imovel || ""} onChange={(v) => s("tipo_imovel")(v.toUpperCase())} testid="lead-editar-tipo" />
-            <TextField label="Origem" value={f.origem || ""} onChange={(v) => s("origem")(v.toUpperCase())} testid="lead-editar-origem" />
+            {podeOrigem ? <>
+              <NativeSelect label="Origem" value={f.origem || ""} onChange={s("origem")} options={origens} testid="lead-editar-origem" />
+              {f.origem !== d.lead.origem && <TextField label="Motivo da alteração da origem (opcional)" value={f.motivo_origem || ""} onChange={s("motivo_origem")} testid="lead-editar-origem-motivo" />}
+            </> : <Field label="Origem"><p className="flex h-9 items-center gap-1 text-sm" data-testid="lead-editar-origem-bloqueada"><Lock className="h-4 w-4" />{d.lead.origem || "—"} <span className="text-[11px] text-muted-foreground">(só Gerente, Diretor e Administrador alteram)</span></p></Field>}
             {d.pode_status && <NativeSelect label="Status" value={f.status || ""} onChange={s("status")} options={Object.entries(LEAD_STATUS).map(([value, x]) => ({ value, label: x.label || x }))} testid="lead-editar-status" />}
           </div>
           <DialogFooter><Button onClick={() => salvar()} data-testid="lead-editar-salvar">Salvar alterações</Button></DialogFooter>

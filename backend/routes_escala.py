@@ -12,7 +12,7 @@ import escala_gen
 
 router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
-CFG_PADRAO = {"lembrete_hora": "18:00", "trocas_aprovacao": False, "oferecer_vaga": True, "aviso_antecipado_h": 24}
+CFG_PADRAO = {"lembrete_hora": "18:00", "trocas_aprovacao": False, "oferecer_vaga": True, "aviso_antecipado_h": 24, "regra_dupla": True, "regra_consecutivo": True}
 SOL_TIPOS = {"mudar_dia": "Mudar dia/período", "mudar_local": "Mudar local", "folga": "Folga/indisponibilidade", "extra": "Plantão extra",
              "regra": "Alterar regra fixa/recorrente", "outro": "Outro"}
 SOL_STATUS = ["pendente", "atendida", "parcial", "nao_atendida", "cancelada"]
@@ -88,6 +88,7 @@ class LocalIn(BaseModel):
     dias: list[int] = []
     periodos: list[Periodo] = []
     ativo: bool = True
+    prioridade: Optional[int] = 99
 
 
 async def _local_doc(body: LocalIn):
@@ -111,12 +112,13 @@ async def _local_doc(body: LocalIn):
             raise HTTPException(400, "Período inválido: nome, horário inicial < final e vagas ≥ 1")
         pers.append({**p.model_dump(), "id": p.id or new_id(), "nome": p.nome.strip()})
     return {"nome": nome, "tipo": body.tipo, "empreendimento_id": body.empreendimento_id if body.tipo == "empreendimento" else None,
-            "dias": sorted(set(body.dias)), "periodos": pers, "ativo": body.ativo}
+            "dias": sorted(set(body.dias)), "periodos": pers, "ativo": body.ativo, "prioridade": max(1, int(body.prioridade or 99))}
 
 
 @router.get("/plantao-locais")
 async def list_locais(user=Depends(require("escala.ver"))):
-    return await db.plantao_locais.find({}, P).collation({"locale": "pt", "strength": 1}).sort("nome", 1).to_list(200)
+    out = await db.plantao_locais.find({}, P).collation({"locale": "pt", "strength": 1}).sort("nome", 1).to_list(200)
+    return sorted(out, key=lambda x: int(x.get("prioridade") or 99))
 
 
 @router.post("/plantao-locais")
@@ -231,8 +233,15 @@ async def gerar(body: GerarIn, user=Depends(require("escala.gerenciar"))):
             raise HTTPException(400, "Regra inválida ou de corretor que não participa")
         if r["tipo"] in ("fixo", "recorrente") and (r.get("dia_semana") in (None, "") or r.get("local_id") not in body.local_ids):
             raise HTTPException(400, "Plantão fixo/recorrente exige dia da semana e um dos locais escolhidos")
+    from escala_regras import restricoes_de
+    c_ = await cfg()
+    viz_ini, viz_fim = (ini - timedelta(days=1)).isoformat(), (fim + timedelta(days=1)).isoformat()
+    externos = [(x["corretor_id"], x["data"], x["local_id"]) async for x in db.plantoes.find({"data": {"$gte": viz_ini, "$lte": viz_fim}, "corretor_id": {"$ne": None}, "escala_id": {"$ne": body.escala_id or ""}}, {"_id": 0, "corretor_id": 1, "data": 1, "local_id": 1})]
     slots, avisos = escala_gen.gerar(body.inicio, body.fim, locais, {c: todos[c] for c in part}, body.regras, body.modo,
-                                     body.pesos, body.quantidades, body.excecoes)
+                                     body.pesos, body.quantidades, body.excecoes, externos=externos, restricoes=await restricoes_de(part),
+                                     regras_on={"dupla": c_.get("regra_dupla", True), "consecutivo": c_.get("regra_consecutivo", True)})
+    nexc = sum(1 for a in avisos if a["tipo"] == "excecao_regra")
+    avisos.insert(0, {"tipo": "resumo", "mensagem": f"Escala gerada com {nexc} exceções às regras" + (f" e {sum(1 for a in avisos if a['tipo'] == 'vaga_sem_corretor')} vaga(s) sem corretor disponível" if any(a["tipo"] == "vaga_sem_corretor" for a in avisos) else "")})
     if body.escala_id:
         e = await get_esc(body.escala_id)
         if e["status"] != "rascunho":
@@ -296,6 +305,8 @@ async def publicar(eid: str, user=Depends(require("escala.gerenciar"))):
     await avisar({p["corretor_id"] for p in pls}, "Escala de plantões publicada", f"Sua escala de {per} foi publicada", link="/escala")
     await log(eid, None, user, f"Escala {per} publicada")
     await audit(user, "escala.publicada", "escala", eid, {"periodo": per})
+    from escala_regras import verificar_e_avisar
+    await verificar_e_avisar(user)
     return {"ok": True}
 
 
@@ -306,7 +317,7 @@ async def _ocupado(uid, data, inicio, fim, exceto=None):
     return await db.plantoes.find_one({"corretor_id": uid, "data": data, "inicio": {"$lt": fim}, "fim": {"$gt": inicio}, "id": {"$nin": ex}})
 
 
-async def elegivel(uid, p, ignorar=None):
+async def elegivel(uid, p, ignorar=None, gerente=False):
     u = await db.users.find_one({"id": uid, "active": True}, P)
     if not u or u["role"] != "CORRETOR":
         return False, "Corretor inválido"
@@ -325,21 +336,40 @@ async def elegivel(uid, p, ignorar=None):
             idx = next((i for i, x in enumerate(pers) if x["id"] == p["periodo_id"]), 0)
             if len(pers) > 1 and escala_gen.PERIODO_IDX[r["periodo"]] != idx:
                 return False, f"{u['name']} só faz plantão no período da {'manhã' if r['periodo'] == 'manha' else 'tarde'}"
-    if await _ocupado(uid, p["data"], p["inicio"], p["fim"], exceto=ignorar):
+    oc = await _ocupado(uid, p["data"], p["inicio"], p["fim"], exceto=ignorar)
+    if oc and not (gerente and oc["local_id"] != p["local_id"]):  # outro local no mesmo dia: o gerente decide pela prioridade (avaliar)
         return False, f"{u['name']} já tem plantão neste dia e horário"
+    from escala_regras import avaliar
+    bloq, _, _ = await avaliar(uid, p, ignorar)
+    if gerente:
+        bloq = [b for b in bloq if b[0] == "prioridade"]
+    if bloq:  # restrição de dia da semana e escala de maior prioridade no mesmo dia (troca do corretor fica bloqueada)
+        return False, bloq[0][1]
     return True, u
 
 
-async def _set_corretor(p, uid, user, motivo, notificar=True):
-    """Atribui/remove o corretor do plantão; retorna ids afetados."""
+async def _set_corretor(p, uid, user, motivo, notificar=True, confirmar=None):
+    """Atribui/remove o corretor do plantão; retorna ids afetados. confirmar=None: sem checagem das regras de evitar (movimentos internos)."""
     e = await get_esc(p["escala_id"])
     antigo = p.get("corretor_id")
     nome = None
     if uid:
-        ok, u = await elegivel(uid, p, ignorar=p["id"])
+        ok, u = await elegivel(uid, p, ignorar=p["id"], gerente=confirmar is not None)
         if not ok:
             raise HTTPException(400, u)
         nome = u["name"]
+        if confirmar is not None:
+            from escala_regras import avaliar
+            bloq, avisos, remover = await avaliar(uid, p, p["id"])
+            msgs = [b[1] + " — confirmar como exceção?" for b in bloq if b[0] == "restricao"] + avisos
+            if msgs and not confirmar:
+                raise HTTPException(409, {"code": "confirmar_escala", "message": " · ".join(msgs) + ". Deseja confirmar mesmo assim?", "avisos": msgs})
+            if msgs:
+                motivo += f" (exceção confirmada: {'; '.join(msgs)})"
+                for o in remover:
+                    await db.plantoes.update_one({"id": o["id"]}, {"$set": {"corretor_id": None, "corretor_nome": None, "status": "vago"},
+                                                                   "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Retirado: escalado em {p['local_nome']} no mesmo dia"}}})
+                    await avisar([uid], "Alteração na sua escala", f"Você foi retirado do plantão {o['local_nome']} em {br(o['data'])} porque está escalado em {p['local_nome']}")
     h = {"data": iso(), "usuario": user["name"] if user else "Sistema", "descricao": motivo}
     await db.plantoes.update_one({"id": p["id"]}, {"$set": {"corretor_id": uid, "corretor_nome": nome, "status": "escalado" if uid else "vago",
                                                             "origem": "manual", "lembrete": False}, "$push": {"historico": h}})
@@ -354,6 +384,7 @@ async def _set_corretor(p, uid, user, motivo, notificar=True):
 
 class PlantaoPut(BaseModel):
     corretor_id: Optional[str] = None
+    confirmar: bool = False
 
 
 @router.put("/plantoes/{pid}")
@@ -361,7 +392,7 @@ async def atribuir(pid: str, body: PlantaoPut, user=Depends(require("escala.gere
     p = await get_pl(pid)
     novo = body.corretor_id or None
     nome = (await db.users.find_one({"id": novo}, {"_id": 0, "name": 1}) or {}).get("name") if novo else None
-    await _set_corretor(p, novo, user, f"Gerente {'designou ' + nome if novo else 'removeu o corretor'}")
+    await _set_corretor(p, novo, user, f"Gerente {'designou ' + nome if novo else 'removeu o corretor'}", confirmar=body.confirmar)
     return await get_pl(pid)
 
 
@@ -393,6 +424,8 @@ class PlantaoNovo(BaseModel):
     local_id: str
     periodo_id: str
     corretor_id: Optional[str] = None
+    confirmar: bool = False
+    confirmar_extra: bool = False
 
 
 async def _incluir(body: PlantaoNovo, user):
@@ -403,13 +436,19 @@ async def _incluir(body: PlantaoNovo, user):
         raise HTTPException(400, "Local ou período inválido")
     if not (e["inicio"] <= body.data <= e["fim"]):
         raise HTTPException(400, "Data fora do período da escala")
+    if escala_gen.wd(date.fromisoformat(body.data)) not in (lc.get("dias") or []) and not body.confirmar_extra:
+        raise HTTPException(409, {"code": "confirmar_extra", "message": "Dia fora dos dias da escala – confirmar plantão extra?"})
     n = await db.plantoes.count_documents({"escala_id": e["id"], "data": body.data, "local_id": lc["id"], "periodo_id": per["id"]})
     p = {"id": new_id(), "escala_id": e["id"], "data": body.data, "local_id": lc["id"], "local_nome": lc["nome"], "periodo_id": per["id"],
          "periodo_nome": per["nome"], "inicio": per["inicio"], "fim": per["fim"], "vaga": n, "corretor_id": None, "corretor_nome": None,
          "origem": "manual", "status": "vago", "historico": [], "lembrete": False}
     await db.plantoes.insert_one(dict(p))
     if body.corretor_id:
-        await _set_corretor(p, body.corretor_id, user, "Plantão incluído")
+        try:
+            await _set_corretor(p, body.corretor_id, user, "Plantão incluído" + (" (plantão extra)" if body.confirmar_extra else ""), confirmar=body.confirmar)
+        except HTTPException:
+            await db.plantoes.delete_one({"id": p["id"]})
+            raise
     return await get_pl(p["id"])
 
 

@@ -22,7 +22,9 @@ function Editor({ inicial, onSaved, onCancel }: { inicial: any; onSaved: () => v
       <Select label="Tipo" value={f.tipo} onChange={sv("tipo")} allowEmpty={false} options={[{ value: "empreendimento", label: "Empreendimento" }, { value: "avulso", label: "Local avulso (stand, escritório)" }]} testID="local-tipo" />
       {f.tipo === "empreendimento" && <Select label="Empreendimento" value={f.empreendimento_id} onChange={sv("empreendimento_id")} options={opts(produtos)} testID="local-emp" />}
       <Input label={f.tipo === "empreendimento" ? "Nome (opcional)" : "Nome do local"} value={f.nome} onChange={sv("nome")} testID="local-nome" />
-      <Label>Dias com plantão</Label>
+      <Input label="Prioridade (1 = maior)" keyboardType="number-pad" value={f.prioridade == null ? "" : String(f.prioridade)} onChange={(v) => sv("prioridade")(Number(v) || null)} testID="local-prioridade" />
+      <Label>Dias da semana em que a escala funciona</Label>
+      <View style={[s.row, { flexWrap: "wrap" }]}>{([["Todos", [0, 1, 2, 3, 4, 5, 6]], ["Seg a Sex", [1, 2, 3, 4, 5]], ["Fim de semana", [0, 6]]] as [string, number[]][]).map(([l, d]) => <Chip key={l} label={l} active={false} onPress={() => sv("dias")(d)} testID={`local-dias-${l}`} />)}</View>
       <View style={[s.row, { flexWrap: "wrap" }]}>{DIAS.map((d, i) => <Chip key={d} label={d} active={f.dias.includes(i)} onPress={() => sv("dias")(f.dias.includes(i) ? f.dias.filter((x: number) => x !== i) : [...f.dias, i])} testID={`local-dia-${i}`} />)}</View>
       <Label>Períodos (1 ou 2)</Label>
       {f.periodos.map((p: any, i: number) => (
@@ -50,6 +52,8 @@ function Parametros() {
       <TimeInput label="Horário do lembrete (dia anterior)" value={c.lembrete_hora} onChange={(v) => setC({ ...c, lembrete_hora: v })} testID="param-lembrete" />
       <Input label="Aviso antecipado de ausência (horas)" keyboardType="number-pad" value={String(c.aviso_antecipado_h ?? "")} onChange={(v) => setC({ ...c, aviso_antecipado_h: Number(v.replace(/\D/g, "")) })} testID="param-antecedencia" />
       <Toggle label="Trocas e cessões exigem aprovação do gerente (padrão: só notificar a cadeia acima)" value={!!c.trocas_aprovacao} onChange={(v) => setC({ ...c, trocas_aprovacao: v })} testID="param-aprovacao" />
+      <Toggle label="Evitar a MESMA DUPLA em plantões consecutivos do local" value={c.regra_dupla !== false} onChange={(v) => setC({ ...c, regra_dupla: v })} testID="param-regra-dupla" />
+      <Toggle label="Evitar o MESMO CORRETOR em dias consecutivos" value={c.regra_consecutivo !== false} onChange={(v) => setC({ ...c, regra_consecutivo: v })} testID="param-regra-consecutivo" />
       <Toggle label="Oferecer plantões vagos (ausência) aos colegas elegíveis" value={!!c.oferecer_vaga} onChange={(v) => setC({ ...c, oferecer_vaga: v })} testID="param-oferecer" />
       <Btn label="Salvar parâmetros" onPress={salvar} testID="param-salvar" />
     </Card>
@@ -74,6 +78,7 @@ export function Locais() {
             <Btn small variant="ghost" label="" icon={<Pencil size={16} color={C.onSurface} />} onPress={() => setEd(l)} testID={`local-editar-${l.id}`} />
             <Btn small variant="ghost" label="" icon={<Trash2 size={16} color={C.error} />} onPress={() => rem(l)} testID={`local-remover-${l.id}`} />
           </View>
+          <P muted>Prioridade {l.prioridade ?? "—"}</P>
           <P muted>{l.tipo === "avulso" ? "Local avulso" : `Empreendimento: ${produtos.find((p) => p.id === l.empreendimento_id)?.nome || "-"}`} · {l.dias.map((d: number) => DIAS[d]).join(", ")}</P>
           <P>{l.periodos.map((p: any) => `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})`).join(" · ")}</P>
         </Card>

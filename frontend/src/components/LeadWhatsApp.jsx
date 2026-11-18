@@ -3,7 +3,7 @@ import { PhoneInput } from "@/components/PhoneField";
 import { toast } from "sonner";
 import { Sparkles, Upload, CalendarPlus } from "lucide-react";
 import { api, errMsg, maskPhone } from "@/lib/api";
-import { ORIGENS } from "@/lib/leads";
+import { useOrigens } from "@/components/OrigensCfg";
 import { useProdutos } from "@/components/CadastroCorretor";
 import { Field } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -93,7 +93,7 @@ export default function LeadWhatsApp({ open, onClose }) {
                 ))}
                 <Field label="Produto de interesse"><select className={`h-9 w-full rounded-md border px-2 text-sm ${hl("produto_id")}`} value={c.produto_id || ""} onChange={(e) => s("produto_id")(e.target.value)} data-testid="ia-campo-produto">
                   <option value="">Selecione…</option>{produtos.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></Field>
-                <Field label="Origem"><Input className={hl("origem")} list="origens-ia" value={c.origem || ""} onChange={(e) => s("origem")(e.target.value)} data-testid="ia-campo-origem" /><datalist id="origens-ia">{ORIGENS.map((o) => <option key={o} value={o} />)}</datalist></Field>
+                <Field label="Origem"><OrigemIA cls={hl("origem")} value={c.origem || ""} onChange={s("origem")} /></Field>
                 <div className="grid grid-cols-2 gap-2">{INFO.map(([k, l]) => <Field key={k} label={l}><Input className={hl(k)} value={c[k] || ""} onChange={(e) => s(k)(e.target.value)} data-testid={`ia-campo-${k}`} /></Field>)}</div>
                 <Field label="Resumo (vai para as observações)"><Textarea rows={4} className={hl("resumo")} value={c.resumo || ""} onChange={(e) => s("resumo")(e.target.value)} data-testid="ia-campo-resumo" /></Field>
                 <Field label="Próximo passo sugerido"><Input className={hl("proximo_passo")} value={c.proximo_passo || ""} onChange={(e) => s("proximo_passo")(e.target.value)} data-testid="ia-campo-proximo" /></Field>
@@ -114,4 +114,9 @@ export default function LeadWhatsApp({ open, onClose }) {
       </DialogContent>
     </Dialog>
   );
+}
+
+function OrigemIA({ cls, value, onChange }) {
+  const l = useOrigens(value);
+  return <select className={`h-9 w-full rounded-md border px-2 text-sm ${cls}`} value={value} onChange={(e) => onChange(e.target.value)} data-testid="ia-campo-origem"><option value="">Selecione…</option>{l.map((o) => <option key={o} value={o}>{o}</option>)}</select>;
 }

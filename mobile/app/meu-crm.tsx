@@ -49,8 +49,15 @@ export default function MeuCRM() {
   const colW = Math.min(width - 56, 340);
   const [d, setD] = useState<any>(null);
   const [colorido, setColoridoS] = useState(false);
-  useEffect(() => { AsyncStorage.getItem("crm_kanban_colorido").then((v) => setColoridoS(v === "1")).catch(() => {}); }, []);
-  const setColorido = (v: boolean) => { setColoridoS(v); AsyncStorage.setItem("crm_kanban_colorido", v ? "1" : "0").catch(() => {}); };
+  useEffect(() => {
+    AsyncStorage.getItem("crm_kanban_colorido").then((v) => setColoridoS(v === "1")).catch(() => {});
+    api.get("/me/prefs/kanban").then((r: any) => { if (r?.modo) { setColoridoS(r.modo === "colorido"); AsyncStorage.setItem("crm_kanban_colorido", r.modo === "colorido" ? "1" : "0").catch(() => {}); } }).catch(() => {});
+  }, []);
+  // Preferência de cores gravada no servidor (vale em qualquer aparelho).
+  const setColorido = (v: boolean) => {
+    setColoridoS(v); AsyncStorage.setItem("crm_kanban_colorido", v ? "1" : "0").catch(() => {});
+    api.put("/me/prefs/kanban", { modo: v ? "colorido" : "normal" }).then(() => toast.success("Preferência de cores salva")).catch((e) => toast.error(errMsg(e)));
+  };
   const params = useLocalSearchParams<{ aba?: string }>();
   const [aba, setAba] = useState<"kanban" | "encerrados" | "gestor">(params.aba === "gestor" || params.aba === "encerrados" ? params.aba : "kanban");
   // Aviso "Resumo da equipe" abre /meu-crm?aba=gestor (também quando a tela já está aberta).

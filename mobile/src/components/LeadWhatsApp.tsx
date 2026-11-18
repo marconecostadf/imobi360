@@ -1,10 +1,11 @@
+import { useOrigens } from "@/src/components/EquipeCfg";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Camera, CalendarPlus, FileText, Image as ImageIcon, Sparkles, X } from "lucide-react-native";
 import { api, errMsg, uploadMany } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { maskPhone } from "@/src/format";
-import { ORIGENS, toIso, useProdutos } from "@/src/leads";
+import { toIso, useProdutos } from "@/src/leads";
 import { pickDocuments, pickImages, takePhoto } from "@/src/pick";
 import { DataHora } from "@/src/components/AgendaKit";
 import type { LocalFile } from "@/src/utils/upload";
@@ -62,6 +63,7 @@ function Entrada({ onRead }: { onRead: (d: any) => void }) {
 }
 
 function Conferencia({ r, c, setC, produtos }: { r: any; c: any; setC: (f: (x: any) => any) => void; produtos: any[] }) {
+  const origens = useOrigens(c.origem);
   const sv = (k: string) => (v: any) => setC((x: any) => ({ ...x, [k]: v }));
   const inc = (k: string) => (r.campos.incertos || []).includes(k) || (["nome", "telefone", "produto_id"].includes(k) && !c[k]);
   const F_ = ({ k, l, ...p }: any) => <HL on={inc(k)}><Input label={l} value={c[k] || ""} onChange={sv(k)} testID={`ia-campo-${k}`} {...p} /></HL>;
@@ -73,7 +75,7 @@ function Conferencia({ r, c, setC, produtos }: { r: any; c: any; setC: (f: (x: a
       {F_({ k: "email", l: "E-mail", keyboardType: "email-address", autoCapitalize: "none" })}
       {F_({ k: "imovel_ou_lote", l: "Quadra/lote ou imóvel citado" })}
       <HL on={inc("produto_id")}><Select label="Produto de interesse" value={c.produto_id || ""} onChange={sv("produto_id")} options={produtos.map((p) => ({ value: p.id, label: p.nome }))} testID="ia-campo-produto" /></HL>
-      <HL on={inc("origem")}><Select label="Origem" value={c.origem || ""} onChange={sv("origem")} options={[...new Set([...(c.origem ? [c.origem] : []), ...ORIGENS])]} testID="ia-campo-origem" /></HL>
+      <HL on={inc("origem")}><Select label="Origem" value={c.origem || ""} onChange={sv("origem")} options={origens} testID="ia-campo-origem" /></HL>
       <View style={s.grid2}>{INFO.map(([k, l]) => <View key={k} style={s.half}>{F_({ k, l })}</View>)}</View>
       {F_({ k: "resumo", l: "Resumo (vai para as observações)", multiline: true })}
       {F_({ k: "proximo_passo", l: "Próximo passo sugerido" })}

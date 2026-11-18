@@ -73,6 +73,8 @@ export const splitPhone = (v) => {
   const n = d.slice(1), cc = PAISES.map((p) => p[0]).sort((a, b) => b.length - a.length).find((c) => n.startsWith(c)) || n.slice(0, 2);
   return [cc, n.slice(cc.length)];
 };
+export const toE164 = (v) => { const [cc, n] = splitPhone(v); const d = digits(n).replace(/\D/g, ""); return d ? `+${cc}${d}` : ""; };
+export const telOk = (v) => { const [cc, n] = splitPhone(v); const d = digits(n).replace(/\D/g, ""); return !d || (cc === "55" ? [10, 11].includes(d.length) : d.length >= 6); };
 export const waNum = (p) => { const d = digits(p); return d.startsWith("+") ? d.slice(1) : `55${d.replace(/^55(?=\d{10,11}$)/, "")}`; };
 export const maskCPF = (v) => digits(v).slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
 export const maskCNPJ = (v) =>
@@ -139,7 +141,7 @@ export const useTick = (ms = 30000) => {
   React.useEffect(() => { const i = setInterval(() => setT((x) => x + 1), ms); return () => clearInterval(i); }, [ms]);
 };
 
-export const nomeArquivo = (r, padrao) => (/filename="?([^";]+)/.exec(r.headers?.["content-disposition"] || "") || [])[1] || padrao;
+export const nomeArquivo = (r, padrao) => { const h = r.headers?.["content-disposition"] || ""; const u = /filename\*=UTF-8''([^;]+)/.exec(h)?.[1]; return (u && decodeURIComponent(u)) || (/filename="?([^";]+)/.exec(h) || [])[1] || padrao; };
 export async function openBlob(path, filename) {
   const r = await api.get(path, { responseType: "blob" });
   if (filename === true) filename = nomeArquivo(r, "arquivo.pdf");

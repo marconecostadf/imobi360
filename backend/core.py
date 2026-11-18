@@ -93,6 +93,7 @@ PERMISSIONS = {
     "comissao.ver": "Ver divisão interna da comissão",
     "auditoria.ver": "Ver log de auditoria",
     "config.gerenciar": "Configurações do sistema",
+    "config.equipe": "Configurações da equipe: Origens do Lead e Aniversários da equipe (Gerente, Diretor e Administrador)",
     "escala.ver": "Ver a própria escala e a escala geral; trocar, ceder, avisar ausência e solicitar alterações",
     "escala.equipe": "Acompanhar a escala e as solicitações da equipe",
     "escala.gerenciar": "Cadastrar locais, montar, publicar e alterar escalas e decidir solicitações",

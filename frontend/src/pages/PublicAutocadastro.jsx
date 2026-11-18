@@ -3,16 +3,36 @@ import { DateInput } from "@/components/Inputs";
 import { PhoneInput } from "@/components/PhoneField";
 import { useParams } from "react-router-dom";
 import { CheckCircle2, Upload } from "lucide-react";
-import { api, errMsg, maskCPF, maskPhone, maskCEP, viaCep, digits } from "@/lib/api";
+import { api, errMsg, maskCPF, maskPhone, maskCEP, viaCep, digits, validCPF, toE164, telOk } from "@/lib/api";
 import { PublicHeader, PublicFooter } from "@/components/PublicMarca";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 
 const EC = ["Solteiro(a)", "Casado(a)", "Divorciado(a)", "Viúvo(a)", "União estável"];
-const PESSOAIS = [["nome", "Nome completo"], ["doc_numero", "CPF", maskCPF], ["rg", "RG ou CNH"], ["data_nascimento", "Data de nascimento", null, "date"], ["sexo", "Sexo"], ["nacionalidade", "Nacionalidade"],
+const ORGAOS = ["SSP", "PC", "DETRAN", "IFP", "IIRGD", "SDS", "SESP", "PM", "CBM", "MD", "Outro"];
+const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
+function DocId({ obj, set, prefix }) {
+  const tipo = obj.doc_tipo || "RG";
+  const outro = obj.orgao_expedidor && !ORGAOS.includes(obj.orgao_expedidor);
+  const sel = "h-11 w-full rounded-lg border bg-white px-3";
+  return (
+    <div className="grid grid-cols-2 gap-2" data-testid={`auto-${prefix}-docid`}>
+      <label className="text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">Documento</span><select className={sel} value={tipo} onChange={(e) => set("doc_tipo", e.target.value) || (e.target.value === "CNH" && !obj.orgao_expedidor && set("orgao_expedidor", "DETRAN"))} data-testid={`auto-${prefix}-doc_tipo`}><option>RG</option><option>CNH</option></select></label>
+      <label className="text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">{tipo === "CNH" ? "Nº de registro da CNH" : "Número do RG"}</span><input className={sel} value={obj.rg || ""} onChange={(e) => set("rg", e.target.value.toUpperCase())} data-testid={`auto-${prefix}-rg`} /></label>
+      <label className="text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">Órgão emissor *</span><select className={sel} value={outro ? "Outro" : obj.orgao_expedidor || ""} onChange={(e) => set("orgao_expedidor", e.target.value === "Outro" ? " " : e.target.value)} data-testid={`auto-${prefix}-orgao`}><option value="">Selecione…</option>{ORGAOS.map((o) => <option key={o}>{o}</option>)}</select>
+        {outro && <input className={`${sel} mt-1`} placeholder="Qual órgão?" value={obj.orgao_expedidor.trim()} onChange={(e) => set("orgao_expedidor", e.target.value.toUpperCase() || " ")} data-testid={`auto-${prefix}-orgao-outro`} />}</label>
+      <label className="text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">UF *</span><select className={sel} value={obj.rg_uf || ""} onChange={(e) => set("rg_uf", e.target.value)} data-testid={`auto-${prefix}-rg_uf`}><option value="">UF</option>{UFS.map((u) => <option key={u}>{u}</option>)}</select></label>
+      {tipo === "RG" && <label className="col-span-2 text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">Data de emissão (opcional)</span><DateInput value={obj.rg_emissao || ""} onChange={(v) => set("rg_emissao", v)} testid={`auto-${prefix}-rg_emissao`} /></label>}
+      {obj.rg && !(String(obj.orgao_expedidor || "").trim() && obj.rg_uf) && <p className="col-span-2 text-xs font-semibold text-red-700" data-testid={`auto-${prefix}-doc-erro`}>Informe o órgão emissor e a UF</p>}
+    </div>
+  );
+}
+const docOk = (x) => !x.rg || (String(x.orgao_expedidor || "").trim() && x.rg_uf);
+
+const PESSOAIS = [["nome", "Nome completo"], ["doc_numero", "CPF", maskCPF], ["data_nascimento", "Data de nascimento", null, "date"], ["sexo", "Sexo"], ["nacionalidade", "Nacionalidade"],
   ["naturalidade_cidade", "Naturalidade (cidade)"], ["naturalidade_uf", "UF de naturalidade"], ["profissao", "Profissão"], ["renda", "Renda mensal (R$)", null, "number"], ["email", "E-mail", null, "email"],
   ["whatsapp", "WhatsApp", maskPhone], ["recado1_numero", "Telefone de recado", maskPhone]];
-const CONJ = [["nome", "Nome do cônjuge/2º proponente"], ["cpf", "CPF", maskCPF], ["data_nascimento", "Nascimento", null, "date"], ["profissao", "Profissão"]];
+const CONJ = [["nome", "Nome do cônjuge/2º proponente"], ["cpf", "CPF", maskCPF], ["data_nascimento", "Nascimento", null, "date"], ["profissao", "Profissão"], ["whatsapp", "WhatsApp do cônjuge", maskPhone]];
 const END = [["cep", "CEP", maskCEP], ["logradouro", "Endereço"], ["numero", "Número"], ["complemento", "Complemento"], ["bairro", "Bairro"], ["cidade", "Cidade"], ["uf", "UF"]];
 
 const SEXOS = ["Feminino", "Masculino", "Prefiro não informar"];
@@ -48,6 +68,8 @@ export default function PublicAutocadastro() {
   const [docs, setDocs] = useState([]);
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState(false);
+  const [pend, setPend] = useState(null);
+  const [tipoDoc, setTipoDoc] = useState("");
   useEffect(() => {
     api.get(`/public/autocadastro/${token}`).then(({ data }) => {
       const { conjuge, endereco, ...rest } = data.prefill;
@@ -64,12 +86,22 @@ export default function PublicAutocadastro() {
     if (!files.length) return;
     const fd = new FormData(); [...files].forEach((f) => fd.append("files", f));
     setBusy(true);
-    try { const { data } = await api.post(`/public/autocadastro/${token}/documentos`, fd); setDocs((x) => [...x, ...data]); } catch (x) { setErro(""); alert(errMsg(x)); } finally { setBusy(false); }
+    try { const { data } = await api.post(`/public/autocadastro/${token}/documentos`, fd); setDocs((x) => [...x, ...data.map((d) => ({ ...d, tipo_check: tipoDoc }))]); } catch (x) { setErro(""); alert(errMsg(x)); } finally { setBusy(false); }
   };
-  const enviar = async () => {
-    setBusy(true);
+  const cpfErro = p.doc_numero && digits(p.doc_numero).length === 11 && !validCPF(p.doc_numero) ? "CPF inválido" : "";
+  const CHECK = ["Documento de identificação (RG/CNH)", "CPF", "Comprovante de endereço", ...(casado ? ["Documento do cônjuge/2º proponente", "Certidão de casamento"] : [])];
+  const faltando = CHECK.filter((k) => !docs.some((d) => d.tipo_check === k));
+  const tentar = () => {
+    if (cpfErro || (casado && c.cpf && !validCPF(c.cpf))) return alert("CPF inválido");
+    if (!docOk(p) || (casado && !docOk(c))) return alert("Informe o órgão emissor e a UF");
+    if (!telOk(p.whatsapp) || !telOk(p.recado1_numero) || (casado && !telOk(c.whatsapp))) return alert("Telefone inválido");
+    if (faltando.length) return setPend(faltando);
+    enviar([]);
+  };
+  const enviar = async (pendentes) => {
+    setBusy(true); setPend(null);
     try {
-      await api.post(`/public/autocadastro/${token}`, { dados: { ...p, doc_numero: digits(p.doc_numero), whatsapp: digits(p.whatsapp), recado1_numero: digits(p.recado1_numero), conjuge: casado ? { ...c, cpf: digits(c.cpf) } : null, endereco: { ...e, cep: digits(e.cep) } }, aceite_lgpd: lgpd, aceite_mensagens: msgs, site, aberto_em: info.aberto_em });
+      await api.post(`/public/autocadastro/${token}`, { docs_pendentes: pendentes, dados: { ...p, doc_numero: digits(p.doc_numero), whatsapp: toE164(p.whatsapp), recado1_numero: toE164(p.recado1_numero), conjuge: casado ? { ...c, cpf: digits(c.cpf), whatsapp: toE164(c.whatsapp) } : null, endereco: { ...e, cep: digits(e.cep) } }, aceite_lgpd: lgpd, aceite_mensagens: msgs, site, aberto_em: info.aberto_em });
       setOk(true);
     } catch (x) { alert(errMsg(x)); } finally { setBusy(false); }
   };
@@ -83,13 +115,17 @@ export default function PublicAutocadastro() {
       {info.motivo_devolucao && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="autocadastro-motivo">Ajuste solicitado: {info.motivo_devolucao}</p>}
       <section className="space-y-3 rounded-2xl border bg-white p-4"><h2 className="font-semibold">Dados pessoais</h2>
         {PESSOAIS.map((d) => <Campo key={d[0]} def={d} obj={p} set={sp} prefix="p" />)}
+        {cpfErro && <p className="text-xs font-semibold text-red-700" data-testid="auto-cpf-erro">{cpfErro}</p>}
+        <DocId obj={p} set={sp} prefix="p" />
         <label className="block text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">Estado civil</span>
           <select className="h-11 w-full rounded-lg border bg-white px-3" value={p.estado_civil || ""} onChange={(ev) => sp("estado_civil", ev.target.value)} data-testid="auto-p-estado_civil"><option value="">Selecione…</option>{EC.map((x) => <option key={x}>{x}</option>)}</select></label>
         {casado && <Campo def={["regime_casamento", "Regime de casamento"]} obj={p} set={sp} prefix="p" />}
       </section>
-      {casado && <section className="space-y-3 rounded-2xl border bg-white p-4" data-testid="auto-conjuge"><h2 className="font-semibold">Cônjuge / 2º proponente (obrigatório)</h2>{CONJ.map((d) => <Campo key={d[0]} def={d} obj={c} set={(k, v) => setC((x) => ({ ...x, [k]: v }))} prefix="c" />)}</section>}
+      {casado && <section className="space-y-3 rounded-2xl border bg-white p-4" data-testid="auto-conjuge"><h2 className="font-semibold">Cônjuge / 2º proponente (obrigatório)</h2>{CONJ.map((d) => <Campo key={d[0]} def={d} obj={c} set={(k, v) => setC((x) => ({ ...x, [k]: v }))} prefix="c" />)}<DocId obj={c} set={(k, v) => setC((x) => ({ ...x, [k]: v }))} prefix="c" /></section>}
       <section className="space-y-3 rounded-2xl border bg-white p-4"><h2 className="font-semibold">Endereço</h2>{END.map((d) => <Campo key={d[0]} def={d} obj={e} set={setEnd} prefix="e" />)}</section>
-      <section className="space-y-2 rounded-2xl border bg-white p-4"><h2 className="font-semibold">Documentos (opcional)</h2>
+      <section className="space-y-2 rounded-2xl border bg-white p-4" id="auto-docs"><h2 className="font-semibold">Documentos</h2>
+        <select className="h-11 w-full rounded-lg border bg-white px-3" value={tipoDoc} onChange={(ev) => setTipoDoc(ev.target.value)} data-testid="auto-doc-tipo"><option value="">Qual documento vai anexar?</option>{CHECK.map((k) => <option key={k}>{k}</option>)}</select>
+        <ul className="text-xs" data-testid="auto-checklist">{CHECK.map((k) => <li key={k}>{docs.some((d) => d.tipo_check === k) ? "✓" : "○"} {k}</li>)}</ul>
         <p className="text-xs text-muted-foreground">Envie fotos ou PDFs (CNH/RG, CPF, comprovante de endereço, certidão). Até 10MB cada.</p>
         <label className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white ${busy ? "opacity-60" : ""}`}><Upload className="h-4 w-4" />Enviar arquivos
           <input type="file" multiple accept="image/*,application/pdf" className="hidden" onChange={(ev) => { subir(ev.target.files); ev.target.value = ""; }} data-testid="auto-docs-input" /></label>
@@ -98,7 +134,13 @@ export default function PublicAutocadastro() {
       <input className="hidden" tabIndex={-1} autoComplete="off" value={site} onChange={(ev) => setSite(ev.target.value)} aria-hidden="true" />
       <label className="flex items-start gap-2 text-sm"><Checkbox checked={lgpd} onCheckedChange={(v) => setLgpd(!!v)} data-testid="auto-lgpd" />Li e aceito a <a href="/privacidade" target="_blank" className="text-primary underline">Política de Privacidade</a> (LGPD).</label>
       <label className="flex items-start gap-2 text-sm"><Checkbox checked={msgs} onCheckedChange={(v) => setMsgs(!!v)} data-testid="auto-mensagens" />Aceito receber mensagens da LUH Imóveis.</label>
-      <Button className="h-12 w-full rounded-full" disabled={!lgpd || busy} onClick={enviar} data-testid="auto-enviar-btn">Enviar cadastro</Button>
+      <Button className="h-12 w-full rounded-full" disabled={!lgpd || busy} onClick={tentar} data-testid="auto-enviar-btn">Enviar cadastro</Button>
+      {pend && <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" data-testid="auto-pendentes-modal"><div className="w-full max-w-md space-y-3 rounded-2xl bg-white p-5">
+        <p className="font-display text-lg font-bold">Documentos pendentes</p>
+        {pend.map((k) => <div key={k} className="flex items-center justify-between gap-2 text-sm"><span>{k}</span><button className="text-xs font-semibold text-primary underline" onClick={() => { setTipoDoc(k); setPend(null); document.getElementById("auto-docs")?.scrollIntoView({ behavior: "smooth" }); }} data-testid={`auto-anexar-${k}`}>Anexar agora</button></div>)}
+        <div className="flex flex-wrap gap-2"><Button onClick={() => { setTipoDoc(pend[0]); setPend(null); document.getElementById("auto-docs")?.scrollIntoView({ behavior: "smooth" }); }} data-testid="auto-anexar-docs">Anexar documentos</Button>
+          <Button variant="outline" onClick={() => enviar(pend)} data-testid="auto-enviar-assim">ENVIAR ASSIM MESMO</Button></div>
+      </div></div>}
     </div>
   );
 }

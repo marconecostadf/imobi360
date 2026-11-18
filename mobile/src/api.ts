@@ -160,7 +160,9 @@ export async function postDownload(path: string, body: any, filename: string, mi
     throw new Error(msg);
   }
   const pdf = mimeType === "application/pdf";
-  filename = (/filename="?([^";]+)/.exec(r.headers?.get?.("content-disposition") || "") || [])[1] || filename;
+  const cd = r.headers?.get?.("content-disposition") || "";
+  const u8 = /filename\*=UTF-8''([^;]+)/.exec(cd)?.[1];
+  filename = (u8 && decodeURIComponent(u8)) || (/filename="?([^";]+)/.exec(cd) || [])[1] || filename;
   if (Platform.OS === "web") {
     const url = URL.createObjectURL(await r.blob());
     if (pdf) { window.open(url, "_blank"); return; }

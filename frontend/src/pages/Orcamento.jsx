@@ -12,6 +12,7 @@ import ParcelasImob from "@/components/ParcelasImob";
 import CalcResult from "@/components/CalcResult";
 import { ClienteSelect } from "@/components/ClienteSelect";
 import { DateField } from "@/components/Inputs";
+import { nomeAuto, chaveCen } from "@/lib/nomeOrc";
 import { useLeaves, AVISO_TROCA, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 
 const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
@@ -198,7 +199,7 @@ export default function Orcamento() {
     de && api.get(`/orcamentos/${de}`).then(({ data: o }) => {
       setEditNum(o.numero);
       setLid(o.loteamento_id); setLoteId(o.lote_id || ""); setCli(o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : "")); if (o.simulacao) { setModo("valor"); setValorSim(mascaraBRL(String(Math.round(o.valor_simulacao * 100)))); }
-      setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), res: null })));
+      setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, auto: !!c.params._nome_auto, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), res: null })));
     }).catch((e) => toast.error(errMsg(e)));
   }, []); // eslint-disable-line
   const trocarLote = (v) => {
@@ -268,14 +269,20 @@ export default function Orcamento() {
   };
   const imprimir = async () => {
     try {
-      const r = await api.post("/orcamentos/preview/pdf", corpo(), { responseType: "blob" });
+      const r = await api.post("/orcamentos/preview/pdf", corpo(true), { responseType: "blob" });
       const url = URL.createObjectURL(r.data);
       const a = document.createElement("a"); a.href = url; a.download = nomeArquivo(r, "Orcamento.pdf"); a.click();
       window.open(url, "_blank");
     } catch (e) { toast.error(e.response?.data instanceof Blob ? JSON.parse(await e.response.data.text()).detail : errMsg(e)); }
   };
   const upd = (i, patch) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
-  const corpo = () => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
+  const loteSel = lots.find((x) => x.id === loteId);
+  const nomeC = (x) => (x.auto === false ? x.nome : nomeAuto({ lot, lote: loteSel, valorSim: vSim, p: x.params, res: x.res, planoId: x.plano_id }) || x.nome);
+  const chaves = cens.map(chaveCen);
+  const repetido = (i) => chaves.indexOf(chaves[i]) !== i;
+  const [sel, setSel] = useState(null);
+  const marcados = cens.map((_, i) => !sel || sel[i] !== false);
+  const corpo = (soMarcados) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, cenarios: cens.map((c, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
   const save = async () => {
     try {
       const { data } = editId ? await api.put(`/orcamentos/${editId}`, corpo()) : await api.post("/orcamentos", corpo());
@@ -286,10 +293,10 @@ export default function Orcamento() {
   const c = cens[tab];
   return (
     <div data-testid="orcamento-page">
-      <PageHead title={editId ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 3 cenários comparados.">
+      <PageHead title={editId ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 4 cenários comparados.">
         {editId && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamentos/${editId}`)} data-testid="orcamento-cancelar-edicao">Cancelar</Button>}
-        <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={(!cli && !sol) || !pronto || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-imprimir-btn">Imprimir</Button>
-        <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || !pronto || cens.some((x) => x.res?.erros?.length)} data-testid="orcamento-save-btn">Salvar orçamento</Button>
+        <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={(!cli && !sol) || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-imprimir-btn">Imprimir</Button>
+        <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar orçamento</Button>
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
         {sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
@@ -319,14 +326,21 @@ export default function Orcamento() {
         <>
           <div className="mb-4 flex flex-wrap items-center gap-2">
             {cens.map((x, i) => (
-              <button key={i} onClick={() => setTab(i)} data-testid={`cenario-tab-${i}`} className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${tab === i ? "bg-primary text-white" : "bg-card"}`}>{x.nome || `Cenário ${i + 1}`}</button>
+              <span key={i} className="flex items-center gap-1">
+                {cens.length > 1 && <input type="checkbox" checked={marcados[i]} onChange={(e) => setSel(cens.map((_, j) => (j === i ? e.target.checked : marcados[j])))} title="Incluir na impressão" data-testid={`cenario-imprimir-${i}`} />}
+                <button onClick={() => setTab(i)} data-testid={`cenario-tab-${i}`} className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${tab === i ? "bg-primary text-white" : "bg-card"} ${repetido(i) ? "border-red-500" : ""}`}>Cenário {i + 1} – {nomeC(x) || "…"}</button>
+              </span>
             ))}
-            {cens.length < 3 && <Button size="sm" variant="outline" className="rounded-full" onClick={() => { setCens([...cens, { ...NEW(), params: { ...c.params } }]); setTab(cens.length); }} data-testid="cenario-add-btn"><Plus className="h-3 w-3" /> cenário</Button>}
-            {cens.length > 1 && <Button size="sm" variant="ghost" onClick={() => { setCens(cens.filter((_, j) => j !== tab)); setTab(0); }}>remover</Button>}
+            <Button size="sm" variant="outline" className="rounded-full" disabled={cens.length >= 4} title={cens.length >= 4 ? "Limite de 4 cenários por orçamento" : ""} onClick={() => { setCens([...cens, { ...NEW(), params: { ...NEW().params, urba_avista: c.params.urba_avista } }]); setSel(null); setTab(cens.length); }} data-testid="cenario-add-btn"><Plus className="h-3 w-3" /> Novo cenário</Button>
+            <Button size="sm" variant="outline" className="rounded-full" disabled={cens.length >= 4} onClick={() => { setCens([...cens, { ...c, auto: true, res: null, prefill: true }]); setSel(null); setTab(cens.length); }} data-testid="cenario-duplicar-btn">Duplicar cenário</Button>
+            {cens.length > 1 && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { setCens(cens.filter((_, j) => j !== tab)); setSel(null); setTab(0); }} data-testid="cenario-excluir-btn">Excluir cenário</Button>}
+            {cens.length >= 4 && <span className="text-xs text-muted-foreground" data-testid="cenario-limite">Limite de 4 cenários por orçamento</span>}
           </div>
+          {repetido(tab) && <p className="mb-3 rounded-lg bg-red-50 p-2 text-sm font-semibold text-red-800" data-testid="cenario-repetido">Este cenário já existe — altere a condição ou exclua-o.</p>}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
             <Card className="h-fit min-w-0 space-y-4">
-              <TextField label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testid="cenario-nome-input" />
+              <TextField label="Nome do orçamento / cenário" value={nomeC(c)} onChange={(v) => upd(tab, { nome: v, auto: false })} testid="cenario-nome-input" />
+              {c.auto === false && <button type="button" className="-mt-3 text-xs font-semibold text-primary underline" onClick={() => upd(tab, { auto: true })} data-testid="cenario-nome-restaurar">Restaurar nome automático</button>}
               <Params motor={lot.motor} regras={lot.regras} p={c.params} res={c.res} set={(params, reset) => {
                 if (JSON.stringify(params) === JSON.stringify(c.params)) return;
                 if (reset && FIN_KEYS.every((k) => String(params[k] ?? "") === String(c.params[k] ?? ""))) reset = false;
@@ -353,7 +367,7 @@ export default function Orcamento() {
             <Card className="mt-6 overflow-x-auto" data-testid="cenarios-comparacao">
               <h3 className="mb-3 font-display text-lg font-semibold">Comparação de cenários</h3>
               <table className="w-full text-sm">
-                <thead className="text-left text-xs uppercase text-muted-foreground"><tr><th></th>{cens.map((x, i) => <th key={i} className="px-3">{x.nome || `Cenário ${i + 1}`}</th>)}</tr></thead>
+                <thead className="text-left text-xs uppercase text-muted-foreground"><tr><th></th>{cens.map((x, i) => <th key={i} className="px-3">{nomeC(x) || `Cenário ${i + 1}`}</th>)}</tr></thead>
                 <tbody className="tabular">
                   {[["Valor final", (r) => brl(r?.valor_final)], ["Entrada", (r) => brl(r?.entrada?.total)], ["Saldo", (r) => brl(r?.saldo)]].map(([k, f]) => (
                     <tr key={k} className="border-t"><td className="py-2 font-medium">{k}</td>{cens.map((x, i) => <td key={i} className="px-3">{f(x.res)}</td>)}</tr>

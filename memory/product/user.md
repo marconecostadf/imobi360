@@ -32,3 +32,4 @@
 - Presença no plantão: só recebe leads da Roleta do Plantão o corretor que confirmar "estou no plantão".
 - Alguns corretores atendem só um ou dois produtos (resposta "A"). O campo "Produtos que vende" precisa ser preenchido por corretor; padrão inicial = todos os produtos.
 - Builds e publicação da Emergent parecem sair com código antigo (produção e APK 1.0.11 sem as últimas mudanças). Usuário orientado a abrir chamado no suporte.
+- Plantão: Unique 1 corretor por turno; Botânico 2 por turno (pode ser 1).

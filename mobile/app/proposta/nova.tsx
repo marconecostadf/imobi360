@@ -76,7 +76,7 @@ export default function NovaProposta() {
         {!!orc && !orc.cliente_id && !!orc.lead_id && <Banner tone="warning" testID="prop-lead-converter">{`Este orçamento é do lead ${orc.cliente_nome}. Para emitir a proposta, transforme-o em cliente — os dados já cadastrados vêm preenchidos; complete só o que faltar.`}</Banner>}
         {!!orc && !orc.cliente_id && !!orc.lead_id && <Btn label="Transformar em cliente" onPress={() => router.push(`/pessoa/novo?tipo=cliente&lead=${orc.lead_id}&retorno=1` as any)} testID="prop-lead-converter-btn" />}
         {orc ? (
-          <Select label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: Number(v), parcelas_imob: undefined, parcelas_lot: undefined })} allowEmpty={false} options={orc.cenarios.map((c: any, i: number) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testID="prop-cenario-select" />
+          <Select label="Usar este cenário na proposta" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: Number(v), parcelas_imob: undefined, parcelas_lot: undefined })} allowEmpty={false} options={orc.cenarios.map((c: any, i: number) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testID="prop-cenario-select" />
         ) : (
           <>
             <Select label="Loteamento" value={f.loteamento_id} onChange={async (v) => {

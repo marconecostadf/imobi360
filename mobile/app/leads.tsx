@@ -1,3 +1,4 @@
+import { useOrigens } from "@/src/components/EquipeCfg";
 import { DistribuirBox } from "@/src/components/Distribuir";
 import { MinhaRoletaPlantao } from "@/src/components/RoletaPlantao";
 import { useCallback, useEffect, useState } from "react";
@@ -8,7 +9,7 @@ import { Check, Lock, Plus, SlidersHorizontal, Sparkles } from "lucide-react-nat
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { fmtDate, maskPhone } from "@/src/format";
-import { LEAD_STATUS, ORIGENS, useProdutos } from "@/src/leads";
+import { LEAD_STATUS, useProdutos } from "@/src/leads";
 import { C, F } from "@/src/theme";
 import { Btn, Chip, Chips, DateInput, Empty, Input, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
@@ -91,6 +92,7 @@ function MeusLeads({ tick }: { tick: number }) {
 
 const EMPTY_F = { status: "", produto: "", origem: "", de: "", ate: "", corretor_id: "" };
 function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
+  const origens = useOrigens();
   const router = useRouter();
   const { user, can } = useAuth();
   // Leads próprios dos corretores: só GERENTE / gerente master / ADMIN transferem (SDR distribui só os da imobiliária).
@@ -159,7 +161,7 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
       <Sheet visible={showF} onClose={() => setShowF(false)} title="Filtros" testID="leads-filtros-sheet">
         <Select label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={user?.role === "ADMIN" ? [...statusOpts, { value: "para_exclusao", label: "Para exclusão (descartados)" }] : statusOpts} placeholder="Todos" testID="filtro-lead-status" />
         <Select label="Produto" value={f.produto} onChange={(v) => setF({ ...f, produto: v })} options={produtos.map((p) => ({ value: p.id, label: p.nome }))} placeholder="Todos" testID="filtro-lead-produto" />
-        <Select label="Origem" value={f.origem} onChange={(v) => setF({ ...f, origem: v })} options={ORIGENS} placeholder="Todas" testID="filtro-lead-origem" />
+        <Select label="Origem" value={f.origem} onChange={(v) => setF({ ...f, origem: v })} options={origens} placeholder="Todas" testID="filtro-lead-origem" />
         <Select label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={[{ value: "sem", label: "Sem corretor" }, ...cors.map((c) => ({ value: c.id, label: c.name }))]} placeholder="Todos" testID="filtro-lead-corretor" />
         <View style={s.grid2}>
           <DateInput style={s.half} label="De" value={f.de} onChange={(v) => setF({ ...f, de: v })} testID="filtro-lead-de" />

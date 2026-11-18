@@ -1,9 +1,10 @@
+import { useOrigens } from "@/src/components/EquipeCfg";
 import { useEffect, useState } from "react";
 import { PhoneInput } from "@/src/components/PhoneInput";
 import { StyleSheet, Text, View } from "react-native";
 import { api, errMsg } from "@/src/api";
 import { maskPhone } from "@/src/format";
-import { ORIGENS, toIso } from "@/src/leads";
+import { toIso } from "@/src/leads";
 import { DataHora } from "@/src/components/AgendaKit";
 import { C, F } from "@/src/theme";
 import { Banner, Btn, Chip, Chips, Input, P, Select, Sheet, Toggle } from "@/src/ui";
@@ -43,6 +44,7 @@ const msgOk = (d: any) => (d.atribuido_a ? `Lead cadastrado e atribuído direto 
 
 type P = { open: boolean; onClose: (ok: boolean) => void; produtos: any[]; proprio?: boolean; onSaved?: () => void };
 export function NovoLead({ open, onClose, produtos, proprio, onSaved }: P) {
+  const origens = useOrigens();
   const { can } = useAuth();
   const distribui = !proprio && can("leads.distribuir");
   const [dist, setDist] = useState<any>({ modo: "auto" });
@@ -79,7 +81,7 @@ export function NovoLead({ open, onClose, produtos, proprio, onSaved }: P) {
       <Select label={plantao ? "Produto (padrão: empreendimento do plantão)" : "Produto de interesse"} value={f.produto_id} onChange={(x) => setF((y: any) => ({ ...y, produto_id: x, imovel_id: "" }))}
         options={produtos.map((p) => ({ value: p.id, label: p.id === "imoveis" ? "Imóvel" : p.nome }))} placeholder={plantao ? "Do plantão" : "Selecione…"} testID="lead-produto-select" />
       {proprio ? <Text style={st.small} testID="lead-origem-propria">Origem: <Text style={st.bold}>{plantao ? `Plantão – ${localNome || "…"}` : "Captação própria do corretor"}</Text></Text>
-        : <Select label="Origem" value={f.origem} onChange={sv("origem")} options={ORIGENS} testID="lead-origem-select" />}
+        : <Select label="Origem" value={f.origem} onChange={sv("origem")} options={origens} testID="lead-origem-select" />}
       <Select label="Tipo de imóvel de interesse" value={f.tipo_imovel || ""} onChange={sv("tipo_imovel")} options={TIPOS} placeholder="Não informado" testID="lead-tipo-imovel-select" />
       {f.produto_id === "imoveis" && <Select label="Imóvel da carteira" placeholder="Genérico (sem imóvel definido)" value={f.imovel_id} onChange={sv("imovel_id")}
         options={imoveis.map((i) => ({ value: i.id, label: `${i.codigo || ""} ${i.titulo || i.tipo || ""}`.trim() }))} testID="lead-imovel-select" />}

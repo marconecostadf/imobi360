@@ -83,6 +83,7 @@ class EditIn(BaseModel):
     interesse_detalhe: Optional[str] = None
     status: Optional[str] = None
     confirmar_duplicado: bool = False
+    motivo_origem: Optional[str] = ""
 
 
 async def _novos(body, user, ld):
@@ -103,6 +104,11 @@ async def _novos(body, user, ld):
         if not p:
             raise HTTPException(400, "Produto de interesse inválido")
         s["produto"] = {"id": p["id"], "nome": p["nome"], "imovel_id": None, "imovel_nome": None}
+    if body.origem is not None and body.origem.strip() != (ld.get("origem") or ""):
+        from routes_origens import validar_origem, GESTORES
+        if user["role"] not in GESTORES:
+            raise HTTPException(403, "Alterar a origem do lead: somente Gerente, Diretor e Administrador")
+        body.origem = await validar_origem(body.origem, novo=False)
     for k in ("tipo_imovel", "origem", "interesse_detalhe"):
         if getattr(body, k) is not None:
             s[k] = getattr(body, k).strip()
@@ -117,7 +123,12 @@ def _txt(v):
     return v.get("nome") if isinstance(v, dict) else (v or "—")
 
 
-async def aplicar(ld, s, user, aprovado_por=None):
+async def aplicar(ld, s, user, aprovado_por=None, motivo=""):
+    if "origem" in s:
+        from routes_origens import alterar_origem
+        await alterar_origem(ld, s.pop("origem"), user, motivo)
+        if not s:
+            return
     hs = [hist(user, f"{CAMPOS[k]}: {_txt(ld.get(k))} → {_txt(v)} (por {user['name']}, {user['role']}{f'; aprovado por {aprovado_por}' if aprovado_por else ''})") for k, v in s.items()]
     await db.leads.update_one({"id": ld["id"]}, {"$set": {**s, "atualizado_em": iso()}, "$push": {"historico": {"$each": hs}}})
     sens = [CAMPOS[k] for k in ("telefone", "produto", "status") if k in s]
@@ -143,8 +154,9 @@ async def editar(lid: str, body: EditIn, user=Depends(get_current_user)):
             raise HTTPException(409, "Este telefone/e-mail já está cadastrado em outro registro. O gerente foi avisado para verificar.")
         if dup and not body.confirmar_duplicado:
             raise HTTPException(409, f"Atenção: este telefone/e-mail já pertence ao {dup}. Confirme para salvar mesmo assim.")
-    await aplicar(ld, s, user)
-    return {"ok": True, "alterados": list(s)}
+    alt = list(s)
+    await aplicar(ld, s, user, motivo=(body.motivo_origem or "").strip())
+    return {"ok": True, "alterados": alt}
 
 
 class PedidoTelIn(BaseModel):
@@ -201,8 +213,8 @@ class LoteIn(BaseModel):
 
 @router.post("/leads/editar-lote")
 async def editar_lote(body: LoteIn, user=Depends(get_current_user)):
-    if user["role"] not in ("GERENTE", "ADMIN"):
-        raise HTTPException(403, "Alteração em lote: somente GERENTE e GERENTE MASTER")
+    if user["role"] not in ("GERENTE", "DIRETOR", "ADMIN"):
+        raise HTTPException(403, "Alteração em lote: somente Gerente, Diretor e Administrador")
     if not body.lead_ids or not any([body.origem, body.produto_id, body.status]):
         raise HTTPException(400, "Selecione leads e ao menos um campo")
     n = 0

@@ -10,6 +10,7 @@ import { Banner, Btn, Card, Empty, H, Loading, P, Screen, s } from "@/src/ui";
 import { AgendaHoje } from "@/src/components/AgendaKit";
 import { Indicadores } from "@/app/agenda";
 import { BoasVindas } from "@/src/components/BoasVindas";
+import { AniversariantesCard } from "@/src/components/EquipeCfg";
 import { AvisoAguardando } from "@/src/components/LeadsAguardando";
 import { MeuPlantaoHoje, PresencaHoje } from "@/src/components/PresencaPlantao";
 import { MinhaRoletaPlantao } from "@/src/components/RoletaPlantao";
@@ -73,6 +74,7 @@ export default function Painel() {
         {can("espelho.ver") && <Btn style={s.flex} variant="outline" label="Abrir espelho" onPress={() => router.push("/espelho")} testID="dash-open-espelho" />}
       </View>
       {user?.role === "CORRETOR" && <PlantaoNotifBanner />}
+      <AniversariantesCard />
       <AvisosImportantes />
       {can("leads.ver") && !can("leads.distribuir") && <MinhaRoletaPlantao />}
       {can("escala.ver") && <MeuPlantaoHoje />}

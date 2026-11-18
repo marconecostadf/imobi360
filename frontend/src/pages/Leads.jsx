@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { Plus, Sparkles } from "lucide-react";
 import { api, errMsg, maskPhone, fmtDate } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
-import { LEAD_STATUS, ORIGENS } from "@/lib/leads";
+import { LEAD_STATUS } from "@/lib/leads";
+import { useOrigens } from "@/components/OrigensCfg";
 import { PageHead, Card, Empty, NativeSelect, TextField, Field } from "@/components/Kit";
 import { DateInput } from "@/components/Inputs";
 import { useProdutos } from "@/components/CadastroCorretor";
@@ -78,6 +79,7 @@ function NovoLead({ open, onClose, produtos, proprio }) {
   const distribui = !proprio && can("leads.distribuir");
   const [dist, setDist] = useState({ modo: "auto" });
   const [f, setF] = useState(VAZIO);
+  const origens = useOrigens();
   const [imoveis, setImoveis] = useState([]);
   const [plantao, setPlantao] = useState(false);
   const [pl, setPl] = useState({ local_id: "", visita: { modo: "agora", inicio: "", observacao: "" } });
@@ -109,7 +111,7 @@ function NovoLead({ open, onClose, produtos, proprio }) {
           <TextField label="E-mail (opcional)" type="email" value={f.email} onChange={s("email")} testid="lead-email-input" />
           <NativeSelect label={plantao ? "Produto (padrão: empreendimento do plantão)" : "Produto de interesse"} value={f.produto_id} onChange={(v) => setF((x) => ({ ...x, produto_id: v, imovel_id: "" }))} options={produtos.map((p) => ({ value: p.id, label: p.id === "imoveis" ? "Imóvel" : p.nome }))} placeholder={plantao ? "Do plantão" : "Selecione…"} testid="lead-produto-select" />
           {proprio ? <div className="text-xs text-muted-foreground sm:pt-6" data-testid="lead-origem-propria">Origem: <b>{plantao ? `Plantão – ${(info?.locais || []).find((l) => l.id === pl.local_id)?.nome || "…"}` : "Captação própria do corretor"}</b></div>
-            : <NativeSelect label="Origem" value={f.origem} onChange={s("origem")} options={ORIGENS} testid="lead-origem-select" />}
+            : <NativeSelect label="Origem" value={f.origem} onChange={s("origem")} options={origens} testid="lead-origem-select" />}
           <NativeSelect label="Tipo de imóvel de interesse" value={f.tipo_imovel || ""} onChange={s("tipo_imovel")} options={["Loteamento", "Apartamento", "Casa", "Usados", "Chácara", "Fazenda"]} placeholder="Não informado" testid="lead-tipo-imovel-select" />
           {f.produto_id === "imoveis" && <NativeSelect className="sm:col-span-2" label="Imóvel da carteira" placeholder="Genérico (sem imóvel definido)" value={f.imovel_id} onChange={s("imovel_id")}
             options={imoveis.map((i) => ({ value: i.id, label: `${i.codigo || ""} ${i.titulo || i.tipo || ""}`.trim() }))} testid="lead-imovel-select" />}
@@ -228,6 +230,8 @@ function Consulta({ onOpen, tick, refresh }) {
   const [items, setItems] = useState([]);
   const [cors, setCors] = useState([]);
   const [f, setF] = useState({ status: "", produto: "", origem: "", de: "", ate: "", corretor_id: "" });
+  const [todasOrigens, setTodas] = useState([]);
+  useEffect(() => { api.get("/origens").then((r) => setTodas(r.data.map((o) => o.descricao))).catch(() => {}); }, []);
   const [sel, setSel] = useState([]);
   const [novo, setNovo] = useState(false);
   const [motivo, setMotivo] = useState("");
@@ -242,7 +246,8 @@ function Consulta({ onOpen, tick, refresh }) {
       <Card className="mb-4 grid grid-cols-2 gap-3 p-4 md:grid-cols-6">
         <NativeSelect label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={user?.role === "ADMIN" ? statusOptsAdmin : statusOpts} placeholder="Todos" testid="filtro-lead-status" />
         <NativeSelect label="Produto" value={f.produto} onChange={(v) => setF({ ...f, produto: v })} options={produtos.map((p) => ({ value: p.id, label: p.nome }))} placeholder="Todos" testid="filtro-lead-produto" />
-        <NativeSelect label="Origem" value={f.origem} onChange={(v) => setF({ ...f, origem: v })} options={ORIGENS} placeholder="Todas" testid="filtro-lead-origem" />
+        <NativeSelect label="Origem" value={f.origem} onChange={(v) => setF({ ...f, origem: v })} options={todasOrigens} placeholder="Todas" testid="filtro-lead-origem" />
+        <NativeSelect label="Origem original" value={f.origem_original || ""} onChange={(v) => setF({ ...f, origem_original: v })} options={todasOrigens} placeholder="Todas" testid="filtro-lead-origem-original" />
         <NativeSelect label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={[{ value: "sem", label: "Sem corretor" }, ...cors.map((c) => ({ value: c.id, label: c.name }))]} placeholder="Todos" testid="filtro-lead-corretor" />
         <Field label="De"><DateInput value={f.de} onChange={(v) => setF({ ...f, de: v })} testid="filtro-lead-de" /></Field>
         <Field label="Até"><DateInput value={f.ate} onChange={(v) => setF({ ...f, ate: v })} testid="filtro-lead-ate" /></Field>
@@ -320,13 +325,17 @@ export default function Leads() {
 function LoteEdit({ ids, onDone }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ origem: "", produto_id: "", status: "" });
+  const [motivo, setMotivo] = useState("");
+  const origens = useOrigens();
   const [prods, setProds] = useState([]);
   useEffect(() => { if (open && !prods.length) api.get("/produtos").then((r) => setProds(r.data)).catch(() => {}); }, [open]); // eslint-disable-line
   const salvar = async () => {
     try {
-      const body = { lead_ids: ids, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) };
-      const { data } = await api.post("/leads/editar-lote", body);
-      toast.success(`${data.alterados} lead(s) alterado(s)`); setOpen(false); onDone?.();
+      let n = 0;
+      if (f.origem) n = (await api.post("/leads-origem", { lead_ids: ids, origem: f.origem, motivo })).data.alterados;
+      const body = { lead_ids: ids, ...Object.fromEntries(Object.entries({ ...f, origem: "" }).filter(([, v]) => v)) };
+      if (body.produto_id || body.status) n = Math.max(n, (await api.post("/leads/editar-lote", body)).data.alterados);
+      toast.success(`${n} lead(s) alterado(s)`); setOpen(false); onDone?.();
     } catch (e) { toast.error(errMsg(e)); }
   };
   return (
@@ -335,7 +344,8 @@ function LoteEdit({ ids, onDone }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md" data-testid="leads-editar-lote-dialog">
           <DialogHeader><DialogTitle>Alterar {ids.length} lead(s)</DialogTitle></DialogHeader>
-          <TextField label="Origem" value={f.origem} onChange={(v) => setF({ ...f, origem: v.toUpperCase() })} testid="lote-origem" />
+          <NativeSelect label="Alterar origem" value={f.origem} onChange={(v) => setF({ ...f, origem: v })} placeholder="Não alterar" options={origens} testid="lote-origem" />
+          {f.origem && <TextField label="Motivo (opcional)" value={motivo} onChange={setMotivo} testid="lote-origem-motivo" />}
           <NativeSelect label="Produto de interesse" value={f.produto_id} onChange={(v) => setF({ ...f, produto_id: v })} placeholder="Não alterar" options={prods.map((p) => ({ value: p.id, label: p.nome }))} testid="lote-produto" />
           <NativeSelect label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} placeholder="Não alterar" options={Object.entries(LEAD_STATUS).map(([value, x]) => ({ value, label: x.label }))} testid="lote-status" />
           <DialogFooter><Button onClick={salvar} data-testid="lote-salvar">Aplicar</Button></DialogFooter>

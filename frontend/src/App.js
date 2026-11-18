@@ -134,7 +134,7 @@ export default function App() {
           <Route path="/minhas-vendas" element={P(<MinhasVendas />, "vendas.minhas")} />
           <Route path="/meu-extrato" element={P(<MeuExtrato />)} />
           <Route path="/integracoes" element={P(<Integracoes />, "integracoes.gerenciar")} />
-          <Route path="/configuracoes" element={P(<Configuracoes />, "config.gerenciar")} />
+          <Route path="/configuracoes" element={P(<Configuracoes />, ["config.gerenciar", "config.equipe"])} />
           <Route path="/escala" element={P(<Escala />, "escala.ver")} />
           <Route path="/atividades" element={P(<Atividades />, "notificacoes.ver")} />
           <Route path="*" element={<Navigate to="/" replace />} />

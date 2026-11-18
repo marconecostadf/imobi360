@@ -110,7 +110,8 @@ export default function Espelho() {
   const [cliNome, setCliNome] = useState("");
   useEffect(() => { cliId && api.get(`/people/${cliId}`).then((r) => setCliNome(r.data.nome)).catch(() => {}); }, [cliId]);
   const [lots, setLots] = useState([]);
-  const [f, setF] = useState({ quadra: "", status: "", min: "", max: "", amin: "", amax: "" });
+  const F0 = { quadra: "", status: "disponivel", min: "", max: "", amin: "", amax: "" };
+  const [f, setF] = useState(F0);
   const [sel, setSel] = useState(null);
   const [resv, setResv] = useState(false);
   const [vinc, setVinc] = useState(false);
@@ -144,8 +145,9 @@ export default function Espelho() {
         </Card>
       )}
       <div className="mb-4 flex flex-wrap gap-2">
+        <button onClick={() => setF({ ...f, status: "" })} data-testid="filter-status-todos" className={`rounded-full border bg-card px-3 py-1.5 text-xs font-semibold ${!f.status ? "scale-105 ring-2 ring-offset-1" : ""}`}>Todos · <span className="tabular">{lots.length}</span></button>
         {STS.map((s) => (
-          <button key={s} onClick={() => setF({ ...f, status: f.status === s ? "" : s })} data-testid={`filter-status-${s}`}
+          <button key={s} onClick={() => setF({ ...f, status: s })} data-testid={`filter-status-${s}`}
             className={`st-${s} rounded-full border px-3 py-1.5 text-xs font-semibold transition-transform ${f.status === s ? "scale-105 ring-2 ring-offset-1" : ""}`}>
             {STATUS_LABEL[s]} · <span className="tabular" data-testid={`count-${s}`}>{count(s)}</span>
           </button>
@@ -156,7 +158,7 @@ export default function Espelho() {
         {[["min", "Valor mín."], ["max", "Valor máx."], ["amin", "Área mín. (m²)"], ["amax", "Área máx. (m²)"]].map(([k, l]) => (
           <Field key={k} label={l}><Input type="number" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} data-testid={`filter-${k}`} /></Field>
         ))}
-        <LimparFiltros testid="espelho-limpar-filtros" ativo={Object.values(f).some(Boolean)} onClick={() => setF({ quadra: "", status: "", min: "", max: "", amin: "", amax: "" })} />
+        <LimparFiltros testid="espelho-limpar-filtros" ativo={JSON.stringify(f) !== JSON.stringify(F0)} onClick={() => setF(F0)} />
       </Card>
       {lot && !lot.tabela_vigente && lots.filter((l) => l.status === "disponivel").length === 0 ? (
         <Empty><span data-testid="espelho-sem-lotes">Sem lotes disponíveis no momento.</span></Empty>

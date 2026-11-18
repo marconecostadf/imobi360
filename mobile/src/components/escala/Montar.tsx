@@ -1,3 +1,4 @@
+import { comConfirmacao } from "@/src/components/escala/Regras";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { Plus, Repeat, Save, Send, Trash2, Wand2 } from "lucide-react-native";
@@ -58,7 +59,7 @@ function Participante({ c, cfg, setCfg, locais }: any) {
 
 function Ajuste({ p, cors, onClose, onDone, onSwap }: any) {
   const [uid, setUid] = useState(p.corretor_id || "");
-  const salvar = async () => { try { await api.put(`/plantoes/${p.id}`, { corretor_id: uid || null }); onDone(); } catch (e) { toast.error(errMsg(e)); } };
+  const salvar = async () => { try { await comConfirmacao((x) => api.put(`/plantoes/${p.id}`, { corretor_id: uid || null, ...x })); onDone(); } catch (e) { toast.error(errMsg(e)); } };
   const excluir = async () => { try { await api.del(`/plantoes/${p.id}`); onDone(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <Sheet visible onClose={onClose} title={`${p.local_nome} · ${br(p.data)} · ${p.periodo_nome}`} testID="ajuste-dialog">
@@ -99,7 +100,7 @@ export function Montar() {
     if (a.id === p.id) return;
     try { await api.post(`/plantoes/${a.id}/trocar-com/${p.id}`); toast.success("Plantões trocados"); recarregar(); } catch (e) { toast.error(errMsg(e)); }
   };
-  const incluir = async () => { try { await api.post("/plantoes", { escala_id: esc.id, ...extra }); toast.success("Vaga incluída"); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
+  const incluir = async () => { try { await comConfirmacao((x) => api.post("/plantoes", { escala_id: esc.id, ...extra, ...x })); toast.success("Vaga incluída"); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
   const lx = locais.find((x) => x.id === extra.local_id);
   return (
     <View style={{ gap: 12 }} testID="montar-escala">
@@ -135,7 +136,7 @@ export function Montar() {
               <Btn style={s.flex} label="Publicar" icon={<Send size={15} color={C.onBrandPrimary} />} onPress={publicar} testID="montar-publicar" />
             </View>}
           </Card>
-          {esc.avisos?.length > 0 && <Banner testID="montar-avisos">{esc.avisos.map((a: any, i: number) => <P key={i}>{a.mensagem}</P>)}</Banner>}
+          {esc.avisos?.length > 0 && <Banner testID="montar-avisos">{esc.avisos.map((a: any, i: number) => <P key={i} testID={`montar-aviso-${a.tipo}`}>{a.tipo === "excecao_regra" ? "⚠ " : ""}{a.mensagem}</P>)}</Banner>}
           {swap && <Banner testID="montar-swap-aviso"><P>Toque no plantão que vai trocar com <Text style={s.bold}>{swap.corretor_nome}</Text> ({br(swap.data)} {swap.periodo_nome}).</P><Btn small variant="ghost" label="Cancelar troca" onPress={() => setSwap(null)} testID="montar-swap-cancelar" /></Banner>}
           <Grade plantoes={esc.plantoes} dias={range(esc.inicio, esc.fim)} onCell={tocar} sel={swap?.id} />
           <Card>

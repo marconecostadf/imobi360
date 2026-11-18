@@ -389,6 +389,17 @@ class PubAutoIn(BaseModel):
     aceite_mensagens: bool = False
     site: str = ""
     aberto_em: str = ""
+    docs_pendentes: list[str] = []
+
+
+def _doc_ok(x, quem=""):
+    """RG/CNH com número exige órgão emissor e UF; exibição "RG 1234567 SSP/DF"."""
+    if (x.get("rg") or "").strip() and not ((x.get("orgao_expedidor") or "").strip() and (x.get("rg_uf") or "").strip()):
+        raise HTTPException(400, f"Informe o órgão emissor e a UF{quem}")
+    if (x.get("rg") or "").strip():
+        org = x["orgao_expedidor"].strip().upper()
+        if "/" not in org:
+            x["orgao_expedidor"] = f"{org}/{x['rg_uf'].strip().upper()}"
 
 
 @router.post("/public/autocadastro/{tok}")
@@ -404,6 +415,9 @@ async def enviar_auto(tok: str, body: PubAutoIn):
         raise HTTPException(400, "Preencha: " + ", ".join(falt))
     if not valid_cpf(d["doc_numero"]):
         raise HTTPException(400, "CPF inválido")
+    _doc_ok(d)
+    if d.get("conjuge"):
+        _doc_ok(d["conjuge"], " do cônjuge/2º proponente")
     if d["estado_civil"] in ("Casado(a)", "União estável"):
         cj = d.get("conjuge") or {}
         if not (cj.get("nome") and valid_cpf(cj.get("cpf") or "")):
@@ -411,23 +425,27 @@ async def enviar_auto(tok: str, body: PubAutoIn):
         if not (cj.get("regime_casamento") or d.get("regime_casamento")):
             raise HTTPException(400, "Informe o regime de casamento")
         d["conjuge"] = _conjuge(d)
-    d.update(nome=d["nome"].upper(), doc_numero=only_digits(d["doc_numero"]), whatsapp=only_digits(d["whatsapp"]), aceita_promocional=body.aceite_mensagens)
+    d.update(nome=d["nome"].upper(), doc_numero=only_digits(d["doc_numero"]), whatsapp=e164(d["whatsapp"]), aceita_promocional=body.aceite_mensagens)
     for k in ("telefone_fixo", "recado1_numero", "recado2_numero"):
         if d.get(k):
-            d[k] = only_digits(d[k])
+            d[k] = e164(d[k])
     if (d.get("conjuge") or {}).get("whatsapp"):
-        d["conjuge"]["whatsapp"] = only_digits(d["conjuge"]["whatsapp"])
+        d["conjuge"]["whatsapp"] = e164(d["conjuge"]["whatsapp"])
     if (d.get("conjuge") or {}).get("nome"):
         d["conjuge"]["nome"] = d["conjuge"]["nome"].upper()
     reenvio = a["status"] == "devolvido"
     acao = "reenviou o cadastro" if reenvio else "finalizou o cadastro"
     agora = iso()
-    await db.autocadastros.update_one({"token": tok}, {"$set": {"dados": d, "status": "recebido", "recebido_em": agora, "aceite_lgpd_em": agora, "corretor_avisado_em": agora, "reenvio": reenvio},
+    pend = [str(x)[:80] for x in body.docs_pendentes][:20]
+    await db.autocadastros.update_one({"token": tok}, {"$set": {"dados": d, "status": "recebido", "docs_pendentes": pend, "recebido_em": agora, "aceite_lgpd_em": agora, "corretor_avisado_em": agora, "reenvio": reenvio},
                                                        "$unset": {"lembrete_em": ""},
                                                        "$push": {"historico": {"$each": [{"data": agora, "descricao": f"Cliente {acao} pelo link", "usuario": "Cliente"},
                                                                                          {"data": agora, "descricao": f"{a['corretor_nome']} avisado (dashboard e push)", "usuario": "Sistema"}]}}})
     await notify("autocadastro.recebido", f"{d['nome']} {acao} – confira e valide", "Toque para conferir os dados e documentos e validar ou devolver ao cliente.",
                  None, extra_users=[a["corretor_id"]], link=f"/autocadastro/{a['id']}", admins=False, chave=f"autocadastro|{a['id']}|{agora}")
+    if pend:
+        await notify("autocadastro.docs_pendentes", f"Documentação pendente – {d['nome']}", "Faltam: " + ", ".join(pend), None,
+                     extra_users=[a["corretor_id"]], link=f"/autocadastro/{a['id']}", admins=False)
     h = {"data": agora, "descricao": f"Cliente {acao} pelo link de autocadastro; {a['corretor_nome']} avisado em {agora[:16].replace('T', ' ')} UTC", "usuario": "Sistema"}
     if a.get("lead_id"):
         await db.leads.update_one({"id": a["lead_id"]}, {"$push": {"historico": h}})
@@ -464,7 +482,7 @@ def _conjuge(d):
     return cj
 
 
-CAMPOS_AUTO = {"nome", "doc_numero", "rg", "orgao_expedidor", "data_nascimento", "sexo", "nacionalidade", "naturalidade_cidade", "naturalidade_uf", "estado_civil",
+CAMPOS_AUTO = {"nome", "doc_numero", "rg", "orgao_expedidor", "doc_tipo", "rg_uf", "rg_emissao", "data_nascimento", "sexo", "nacionalidade", "naturalidade_cidade", "naturalidade_uf", "estado_civil",
                "regime_casamento", "profissao", "renda", "email", "whatsapp", "recado1_nome", "recado1_numero", "conjuge", "endereco"}
 
 
@@ -486,12 +504,26 @@ class ValidarIn(BaseModel):
     vincular_existente: bool = True
 
 
+def e164(v):
+    d = only_digits(v)
+    if not d or d.startswith("+"):
+        return d
+    if len(d) not in (10, 11):
+        raise HTTPException(400, "Telefone inválido")
+    return "+55" + d
+
+
 @router.post("/autocadastros/{aid}/validar")
 async def validar_auto(aid: str, body: ValidarIn, user=Depends(require("pessoas.editar"))):
     a = await _auto(aid, user)
     if a["status"] != "recebido":
         raise HTTPException(400, "Este cadastro não está aguardando validação")
     d = {k: v for k, v in body.dados.items() if k in CAMPOS_AUTO | {"aceita_promocional"}}
+    for k in ("whatsapp", "telefone_fixo", "recado1_numero", "recado2_numero"):  # cadastro de pessoas usa o formato interno
+        if d.get(k):
+            d[k] = only_digits(d[k])
+    if isinstance(d.get("conjuge"), dict) and d["conjuge"].get("whatsapp"):
+        d["conjuge"]["whatsapp"] = only_digits(d["conjuge"]["whatsapp"])
     cpf = only_digits(d.get("doc_numero"))
     if not valid_cpf(cpf):
         raise HTTPException(400, "CPF inválido")
@@ -519,6 +551,8 @@ async def validar_auto(aid: str, body: ValidarIn, user=Depends(require("pessoas.
     if a.get("lead_id"):
         from routes_leads import converter_lead
         await converter_lead(a["lead_id"], pid, user)
+    if a.get("docs_pendentes"):
+        await db.people.update_one({"id": pid}, {"$set": {"documentacao_pendente": a["docs_pendentes"]}})
     await db.autocadastros.update_one({"id": aid}, {"$set": {"status": "validado", "pessoa_id": pid, "validado_por": user["name"], "validado_em": iso(), "dados": d},
                                                     "$push": {"historico": {"data": iso(), "descricao": "Validado e cadastrado" + (" (vinculado ao cadastro existente)" if ex else ""), "usuario": user["name"]}}})
     await audit(user, "autocadastro.validado", "person", pid, {"autocadastro": aid})

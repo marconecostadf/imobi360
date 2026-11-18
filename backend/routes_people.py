@@ -327,7 +327,7 @@ async def upload_doc(pid: str, tipo: str = Form(...), file: UploadFile = File(..
         raise HTTPException(400, "Arquivo deve ter até 15MB")
     rec = await store_file(data, file.filename, file.content_type, f"pessoas/{pid}", user["id"], {"tipo": tipo})
     item = {"id": rec["id"], "tipo": tipo, "filename": file.filename, "content_type": file.content_type, "uploaded_at": iso()}
-    await db.people.update_one({"id": pid}, {"$push": {"documentos": item}})
+    await db.people.update_one({"id": pid}, {"$push": {"documentos": item}, "$unset": {"documentacao_pendente": ""}})
     return item
 
 
@@ -382,7 +382,7 @@ class AttachIn(BaseModel):
 async def attach_doc(pid: str, body: AttachIn, user=Depends(require("pessoas.editar"))):
     await _get_visible(pid, user)
     item = {"id": body.file_id, "tipo": body.tipo, "filename": body.filename, "content_type": body.content_type, "uploaded_at": iso()}
-    await db.people.update_one({"id": pid}, {"$push": {"documentos": item}})
+    await db.people.update_one({"id": pid}, {"$push": {"documentos": item}, "$unset": {"documentacao_pendente": ""}})
     return item
 
 

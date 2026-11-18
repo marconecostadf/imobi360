@@ -84,7 +84,8 @@ export default function Orcamentos() {
                 <tr key={o.id} className="border-t hover:bg-secondary/30">
                   <td className="px-4 py-3"><Link to={`/orcamentos/${o.id}`} className="font-semibold text-primary hover:underline" data-testid={`orc-link-${o.numero}`}>#{o.numero}</Link></td>
                   <td className="px-4 py-3">{o.cliente_nome}</td>
-                  <td className="px-4 py-3">{o.loteamento_nome} · {o.simulacao ? <span className="font-semibold text-amber-800">Simulação por valor</span> : `${o.quadra}/${o.lote}`}</td>
+                  <td className="px-4 py-3">{o.loteamento_nome} · {o.simulacao ? <span className="font-semibold text-amber-800">Simulação por valor</span> : `${o.quadra}/${o.lote}`}
+                    {o.cenarios.length > 1 && <span className="block text-[11px] text-muted-foreground" data-testid={`orc-cenarios-${o.numero}`}>{o.cenarios.length} cenários: {o.cenarios.map((c) => c.nome).join(" · ")}</span>}</td>
                   <td className="px-4 py-3">{o.corretor_name}</td>
                   <td className="tabular px-4 py-3">{brl(o.cenarios[0]?.resultado?.entrada?.total)}</td>
                   <td className="tabular px-4 py-3">{fmtDate(o.validade)}{o.vencido && <span className="ml-1 text-xs text-red-600">vencido</span>}</td>

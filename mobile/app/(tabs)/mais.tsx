@@ -36,7 +36,7 @@ const NAV = [
   { to: "/celulares", label: "Celulares registrados", icon: Smartphone, perm: ["integracoes.gerenciar", "equipe.editar"] },
   { to: "/tabelas", label: "Tabelas de preços", icon: FileSpreadsheet, perm: "tabelas.gerenciar", admin: true },
   { to: "/usuarios", label: "Usuários e aprovações", icon: UserCog, perm: "usuarios.gerenciar", admin: true },
-  { to: "/configuracoes", label: "Configurações", icon: Settings, perm: "config.gerenciar", admin: true },
+  { to: "/configuracoes", label: "Configurações", icon: Settings, perm: ["config.gerenciar", "config.equipe"], admin: true },
 ];
 
 const Item = ({ label, Icon, onPress, testID, danger }: any) => (

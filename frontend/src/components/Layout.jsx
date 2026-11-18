@@ -45,7 +45,7 @@ const NAV = [
   { to: "/extracao/clientes", label: "Extração de Clientes", icon: FileSpreadsheet, perm: "extracao.usar", hideFor: ["SDR", "CORRETOR"] },
   { to: "/extracao/leads", label: "Extração de Leads", icon: FileSpreadsheet, perm: "extracao.usar" },
   { to: "/atividades", label: "Atividades", icon: Activity, perm: "notificacoes.ver" },
-  { to: "/configuracoes", label: "Configurações", icon: Settings, perm: "config.gerenciar" },
+  { to: "/configuracoes", label: "Configurações", icon: Settings, perm: ["config.gerenciar", "config.equipe"] },
   { to: "/aprovacoes-usuarios", label: "Aprovações de usuários", icon: UserCog, perm: "usuarios.aprovar" },
   { to: "/versoes-app", label: "Versões do App", icon: Download, perm: "versoes.gerenciar" },
   { to: "/sobre", label: "Sobre", icon: Info, perm: [] },

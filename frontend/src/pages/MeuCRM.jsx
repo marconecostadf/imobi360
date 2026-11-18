@@ -367,7 +367,13 @@ export default function MeuCRM() {
   const { can, user } = useAuth();
   const [d, setD] = useState(null);
   const [colorido, setColoridoS] = useState(() => localStorage.getItem("crm_kanban_colorido") === "1");
-  const setColorido = (v) => { setColoridoS(v); localStorage.setItem("crm_kanban_colorido", v ? "1" : "0"); };
+  // Preferência de cores gravada no servidor (vale em qualquer aparelho, após logout ou limpar cache).
+  useEffect(() => { api.get("/me/prefs/kanban").then((r) => { if (r.data?.modo) { setColoridoS(r.data.modo === "colorido"); localStorage.setItem("crm_kanban_colorido", r.data.modo === "colorido" ? "1" : "0"); } }).catch(() => {}); }, []);
+  const setColorido = (v) => {
+    if (v === colorido) return;
+    setColoridoS(v); localStorage.setItem("crm_kanban_colorido", v ? "1" : "0");
+    api.put("/me/prefs/kanban", { modo: v ? "colorido" : "normal" }).then(() => toast.success("Preferência de cores salva", { id: "kanban-pref" })).catch((e) => toast.error(errMsg(e)));
+  };
   const [aba, setAba] = useState(() => new URLSearchParams(window.location.search).get("aba") || "kanban");
   const [sel, setSel] = useState(null);
   useEffect(() => {
@@ -412,6 +418,7 @@ export default function MeuCRM() {
           {[[false, "Normal"], [true, "Colorido"]].map(([v, l]) => <button key={l} onClick={() => setColorido(v)} data-testid={`crm-kanban-${v ? "colorido" : "normal"}`} className={`rounded-full border px-3 py-1 font-semibold ${colorido === v ? "bg-primary text-white" : "bg-card"}`}>{l}</button>)}
           {colorido && Object.entries(CORES_KANBAN).map(([k, c]) => <span key={k} className={`rounded-full border px-2 py-0.5 ${c.web}`} data-testid={`crm-legenda-${k}`}>{c.rot}</span>)}
           {colorido && <span className="rounded-full border-2 border-red-500 bg-red-50 px-2 py-0.5 font-semibold text-red-800">Entrou novamente / Transferência pendente</span>}
+          {colorido && <button className="rounded-full border px-2 py-0.5 font-semibold underline" onClick={() => setColorido(false)} data-testid="crm-kanban-restaurar">Restaurar cores padrão</button>}
         </div>
         <div className="flex gap-3 overflow-x-auto pb-4" data-testid="crm-kanban">
           {cfg.colunas.map((col) => {

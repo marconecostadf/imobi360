@@ -7,6 +7,7 @@ import { Cake, Clock, AlertTriangle, CalendarClock } from "lucide-react";
 import { api, brl, tempoRestante } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Stat, Empty } from "@/components/Kit";
+import { AniversariantesCard } from "@/components/AniversariosCfg";
 import { Button } from "@/components/ui/button";
 import { AgendaHoje } from "@/pages/Agenda";
 import { MinhaRoletaPlantao } from "@/components/RoletaPlantao";
@@ -43,6 +44,7 @@ export default function Dashboard() {
       {user?.role === "CORRETOR" && <PlantaoNotifBanner />}
       <BoasVindas />
       <AvisosImportantes />
+      <AniversariantesCard />
       <PageHead title={gestor ? "Painel" : "Meu painel"} sub={gestor ? "Visão geral da equipe e dos loteamentos." : "Seus clientes, reservas e orçamentos."}>
         {can("orcamento.criar") && <Button asChild className="rounded-full" data-testid="dash-new-orcamento"><Link to="/orcamento/novo">Novo orçamento</Link></Button>}
         {can("espelho.ver") && <Button asChild variant="outline" className="rounded-full"><Link to="/espelho">Abrir espelho</Link></Button>}

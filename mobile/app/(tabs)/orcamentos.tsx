@@ -27,6 +27,7 @@ export default function Orcamentos() {
           <View style={st.top}><Text style={st.num}>#{o.numero}</Text><Text style={st.val}>{brl(o.cenarios[0]?.resultado?.entrada?.total)}<Text style={st.small}> entrada</Text></Text></View>
           <Text style={st.cli}>{o.cliente_nome}</Text>
           <Text style={st.small}>{o.loteamento_nome} · {o.simulacao ? "Simulação por valor" : `${o.quadra}/${o.lote}`} · {o.corretor_name}</Text>
+          {o.cenarios.length > 1 && <Text style={st.small} testID={`orc-cenarios-${o.numero}`}>{o.cenarios.length} cenários: {o.cenarios.map((c: any) => c.nome).join(" · ")}</Text>}
           <View style={[s.row, { flexWrap: "wrap" }]}>
             <Text style={[st.small, o.vencido && { color: C.error }]}>Validade {fmtDate(o.validade)}{o.vencido ? " · vencido" : ""}</Text>
             <Text style={[st.small, { color: o.status === "valido" ? C.success : C.warning }]}>· {STATUS[o.status]}</Text>

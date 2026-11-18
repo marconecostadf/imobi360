@@ -354,7 +354,7 @@ def _pdf(title, subtitle, blocks, p, sig_images):
 
 
 def _pessoa_blocks(f, c):
-    return [("sec", "PROPONENTE / ADQUIRENTE"), ("grid", [("Nome", f["CLIENTE"]), ("CPF/CNPJ", f["CPF_CLIENTE"]), ("RG / Órgão", f"{_v(c.get('rg'))} {_v(c.get('orgao_expedidor'))}"),
+    return [("sec", "PROPONENTE / ADQUIRENTE"), ("grid", [("Nome", f["CLIENTE"]), ("CPF/CNPJ", f["CPF_CLIENTE"]), ("RG / Órgão", f"{(c.get('doc_tipo') or 'RG') + ' ' if c.get('rg') else ''}{_v(c.get('rg'))} {_v(c.get('orgao_expedidor'))}"),
              ("Nascimento", f["NASC_CLIENTE"]), ("Nacionalidade", _v(c.get("nacionalidade"))), ("Naturalidade", f"{_v(c.get('naturalidade_cidade'))}/{_v(c.get('naturalidade_uf'))}"),
              ("Estado civil", f["ESTADO_CIVIL_CLIENTE"]), ("Regime", f["REGIME_CASAMENTO"]), ("Profissão", f["PROFISSAO_CLIENTE"]),
              ("Renda", brl(float(c["renda"])) if c.get("renda") else "-"), ("E-mail", f["EMAIL_CLIENTE"]), ("WhatsApp", f["CELULAR_CLIENTE"]),

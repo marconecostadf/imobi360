@@ -5,6 +5,7 @@ import { api, errMsg, fmtDateTime } from "@/lib/api";
 import { addDays, br, DIAS, hoje, inicioSemana, range } from "@/lib/escala";
 import { Card, NativeSelect, TextField } from "@/components/Kit";
 import { Grade } from "@/components/escala/EscalaGeral";
+import { comConfirmacao } from "@/components/escala/Regras";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/Inputs";
 import { Input } from "@/components/ui/input";
@@ -69,7 +70,7 @@ function Participante({ c, cfg, setCfg, locais }) {
 
 function AjustePlantao({ p, cors, onClose, onDone }) {
   const [uid, setUid] = useState(p.corretor_id || "");
-  const salvar = async () => { try { await api.put(`/plantoes/${p.id}`, { corretor_id: uid || null }); onDone(); } catch (e) { toast.error(errMsg(e)); } };
+  const salvar = async () => { try { await comConfirmacao((x) => api.put(`/plantoes/${p.id}`, { corretor_id: uid || null, ...x })); onDone(); } catch (e) { toast.error(errMsg(e)); } };
   const excluir = async () => { await api.delete(`/plantoes/${p.id}`); onDone(); };
   return (
     <Dialog open onOpenChange={onClose}><DialogContent data-testid="ajuste-dialog">
@@ -104,7 +105,7 @@ export default function Montar() {
   const salvarModelo = async () => { const nome = window.prompt("Nome do modelo de regras"); if (!nome) return; await api.post("/escala/modelos", { ...cfg, nome }); toast.success("Modelo salvo"); loadAux(); };
   const usarModelo = (id) => { const m = modelos.find((x) => x.id === id); if (m) setCfg((x) => ({ ...x, ...Object.fromEntries(Object.entries(m.config).filter(([, v]) => v != null)) })); };
   const mover = async (a, b) => { try { await api.post(`/plantoes/${a}/trocar-com/${b}`); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
-  const incluir = async () => { try { await api.post("/plantoes", { escala_id: esc.id, ...extra }); toast.success("Vaga incluída"); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
+  const incluir = async () => { try { await comConfirmacao((x) => api.post("/plantoes", { escala_id: esc.id, ...extra, ...x })); toast.success("Vaga incluída"); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
   const lx = locais.find((x) => x.id === extra.local_id);
   return (
     <div className="space-y-5" data-testid="montar-escala">
@@ -145,7 +146,7 @@ export default function Montar() {
               {esc.status === "rascunho" && <><Button variant="outline" onClick={excluir} data-testid="montar-excluir">Excluir rascunho</Button><Button onClick={publicar} data-testid="montar-publicar"><Send className="mr-1 h-4 w-4" />Publicar</Button></>}
             </div>
           </div>
-          {esc.avisos?.length > 0 && <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900" data-testid="montar-avisos">{esc.avisos.map((a, i) => <p key={i}>{a.mensagem}</p>)}</div>}
+          {esc.avisos?.length > 0 && <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900" data-testid="montar-avisos">{esc.avisos.map((a, i) => <p key={i} className={a.tipo === "resumo" ? "font-semibold" : ""} data-testid={`montar-aviso-${a.tipo}`}>{a.tipo === "excecao_regra" ? "⚠ " : ""}{a.mensagem}</p>)}</div>}
           <Grade plantoes={esc.plantoes} dias={range(esc.inicio, esc.fim)} gerenciar onDrop={mover} onCell={setAj} />
           <div className="flex flex-wrap items-end gap-2 border-t pt-3">
             <DateField label="Incluir vaga em" value={extra.data} onChange={(v) => setExtra({ ...extra, data: v })} testid="extra-data" className="w-40" />

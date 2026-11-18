@@ -14,7 +14,7 @@ import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
 import { toast } from "@/src/toast";
 
 const STS = ["disponivel", "reservado", "vendido", "indisponivel", "bloqueado"];
-const EMPTY_F = { quadra: "", status: "", min: "", max: "", amin: "", amax: "" };
+const EMPTY_F = { quadra: "", status: "disponivel", min: "", max: "", amin: "", amax: "" };
 
 function Tile({ l, org, onPress }: { l: any; org: string; onPress: () => void }) {
   const c = STATUS_COLORS[l.status] || STATUS_COLORS.indisponivel;
@@ -87,8 +87,8 @@ export default function Espelho() {
         <Pressable onPress={() => setShowF(true)} style={st.filterBtn} testID="espelho-filtros-btn"><SlidersHorizontal size={20} color={C.onSurface} />{nFil > 0 && <View style={st.dot}><Text style={st.dotTxt}>{nFil}</Text></View>}</Pressable>
       </View>
       {!!lid && <AvisoTabela lid={lid} org={org} autoOpen={p.aviso === "1"} />}
-      <Chips>{STS.map((x) => <Chip key={x} status={x} active={f.status === x} label={`${STATUS_LABEL[x]} · ${count(x)}`} onPress={() => setF({ ...f, status: f.status === x ? "" : x })} testID={`filter-status-${x}`} />)}</Chips>
-      <LimparFiltros testID="espelho-limpar-filtros" ativo={Object.values(f).some(Boolean)} onPress={() => setF(EMPTY_F)} />
+      <Chips><Chip active={!f.status} label={`Todos · ${all.length}`} onPress={() => setF({ ...f, status: "" })} testID="filter-status-todos" />{STS.map((x) => <Chip key={x} status={x} active={f.status === x} label={`${STATUS_LABEL[x]} · ${count(x)}`} onPress={() => setF({ ...f, status: x })} testID={`filter-status-${x}`} />)}</Chips>
+      <LimparFiltros testID="espelho-limpar-filtros" ativo={JSON.stringify(f) !== JSON.stringify(EMPTY_F)} onPress={() => setF(EMPTY_F)} />
       {!loaded || (lid && lots === null) ? <Loading /> : lot && !lot.tabela_vigente && count("disponivel") === 0 ? (
         <Empty><Text testID="espelho-sem-lotes">Sem lotes disponíveis no momento.</Text></Empty>
       ) : groups.length === 0 ? <Empty>Nenhum lote para os filtros.</Empty> : (

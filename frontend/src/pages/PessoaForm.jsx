@@ -251,6 +251,7 @@ export default function PessoaForm({ tipo: tipoProp }) {
   const allDocs = [...docs, ...pend.map((d) => ({ ...d, id: d.file_id, pendente: true }))];
   return (
     <div data-testid="pessoa-form-page">
+      {p.documentacao_pendente?.length > 0 && <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900" data-testid="pessoa-doc-pendente">Documentação pendente: {p.documentacao_pendente.join(", ")}</div>}
       <PageHead title={isNew ? "Novo cadastro" : p.nome} sub="Proponente, cônjuge/2º proponente, endereço e documentos.">
         {!isNew && p.tipos?.includes("cliente") && <SolicitarOrcamentoBtn clienteId={id} />}
         {can("pessoas.editar") && <Button className="rounded-full" onClick={save} data-testid="pessoa-save-btn">Salvar cadastro</Button>}

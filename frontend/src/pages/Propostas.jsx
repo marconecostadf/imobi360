@@ -80,7 +80,7 @@ function Nova() {
           <Button size="sm" onClick={() => nav(`/clientes/novo?lead=${orc.lead_id}&retorno=${encodeURIComponent(`/propostas/nova?orc=${orc.id}`)}`)} data-testid="prop-lead-converter-btn">Transformar em cliente</Button>
         </div>}
         {orc ? <>
-          <NativeSelect label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: v })} options={orc.cenarios.map((c, i) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testid="prop-cenario-select" placeholder="Cenário" />
+          <NativeSelect label="Usar este cenário na proposta" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: v })} options={orc.cenarios.map((c, i) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testid="prop-cenario-select" placeholder="Cenário" />
           <div className="md:col-span-3 rounded-lg bg-secondary/60 px-3 py-2 text-sm" data-testid="prop-orc-resumo">
             <b>{orc.loteamento_nome}</b> · {orc.organizacao} {orc.quadra} · Lote {orc.lote} · condições do {orc.cenarios[f.cenario]?.nome || `Cenário ${Number(f.cenario) + 1}`} do orçamento #{orc.numero}
           </div>

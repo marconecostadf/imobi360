@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { api, errMsg, postPdf } from "@/src/api";
+import { nomeAuto, chaveCen } from "@/src/nomeOrc";
 import { useAuth } from "@/src/auth";
 import { useClientes, useLeaves } from "@/src/hooks";
 import { brl, todayISO } from "@/src/format";
 import { C, F } from "@/src/theme";
-import { Btn, Card, Chip, Chips, DateInput, Empty, H, Input, Screen, Select, confirm, s } from "@/src/ui";
+import { Banner, Btn, Card, Chip, Chips, DateInput, Empty, H, Input, Screen, Select, confirm, s } from "@/src/ui";
 
 const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
 import { CalcResult, CalcStatus } from "@/src/components/CalcResult";
@@ -33,7 +34,7 @@ const mascaraBRL = (v: string) => {
   const n = (Number(d) / 100).toFixed(2).split(".");
   return `${n[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${n[1]}`;
 };
-const NEW = () => ({ nome: "", plano_id: null as any, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 } as any, res: null as any, want: null as string | null, prefill: false });
+const NEW = () => ({ nome: "", plano_id: null as any, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 } as any, res: null as any, want: null as string | null, prefill: false, auto: true as boolean });
 
 export default function NovoOrcamento() {
   const sp = useLocalSearchParams<{ l?: string; lote?: string; sol?: string; cli?: string; de?: string; restaurar?: string; modo?: string }>();
@@ -67,7 +68,7 @@ export default function NovoOrcamento() {
     api.get(`/orcamentos/${sp.de}`).then((o: any) => {
       setEditNum(o.numero);
       setLid(o.loteamento_id); setLoteId(o.lote_id || ""); setCli(o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : "")); if (o.simulacao) { setModo("valor"); setValorSim(mascaraBRL(String(Math.round(o.valor_simulacao * 100)))); }
-      setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), prefill: true, res: null })));
+      setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, auto: !!c.params._nome_auto, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), prefill: true, res: null })));
     }).catch((e) => toast.error(errMsg(e)));
   }, [sp.de]);
   // Regras sempre recarregadas do servidor ao trocar de produto/subdivisão (sem cache do anterior).
@@ -175,11 +176,17 @@ export default function NovoOrcamento() {
   const [validade, setValidade] = useState("");
   useEffect(() => { if (lot) setValidade(maxVal); }, [lot?.id]); // eslint-disable-line
   const upd = (i: number, patch: any) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
-  const corpo = () => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, cenarios: cens.map((c, i) => ({ nome: c.nome || `Cenário ${i + 1}`, params: c.params, plano_id: c.plano_id })) });
+  const loteSel = lots.find((x: any) => x.id === loteId);
+  const nomeC = (x: any) => (x.auto === false ? x.nome : nomeAuto({ lot, lote: loteSel, valorSim: vSim, p: x.params, res: x.res, planoId: x.plano_id }) || x.nome);
+  const chaves = cens.map(chaveCen);
+  const repetido = (i: number) => chaves.indexOf(chaves[i]) !== i;
+  const [sel, setSel] = useState<boolean[] | null>(null);
+  const marcados = cens.map((_, i) => !sel || sel[i] !== false);
+  const corpo = (soMarcados?: boolean) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, cenarios: cens.map((c: any, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
   const [imprimindo, setImprimindo] = useState(false);
   const imprimir = async () => {
     setImprimindo(true);
-    try { await postPdf("/orcamentos/preview/pdf", corpo(), "orcamento_previa.pdf"); } catch (e) { toast.error(errMsg(e)); } finally { setImprimindo(false); }
+    try { await postPdf("/orcamentos/preview/pdf", corpo(true), "orcamento_previa.pdf"); } catch (e) { toast.error(errMsg(e)); } finally { setImprimindo(false); }
   };
   const save = async () => {
     setBusy(true);
@@ -193,12 +200,12 @@ export default function NovoOrcamento() {
   };
   const voltarDetalhe = () => (router.canGoBack() ? router.back() : router.replace(`/orcamento/${sp.de}`));
   const c = cens[Math.min(tab, cens.length - 1)];
-  const canSave = (!!cli || !!sol) && pronto && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
-  const canPrint = (!!cli || !!sol) && pronto && !cens.some((x) => !x.res || x.res.erros?.length);
+  const canSave = (!!cli || !!sol) && pronto && !cens.some((_, i) => repetido(i)) && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
+  const canPrint = (!!cli || !!sol) && pronto && marcados.some(Boolean) && !cens.some((x) => !x.res || x.res.erros?.length);
   const salvarBtn = <Btn style={s.flex} label={sp.de ? "Salvar" : "Salvar orçamento"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
   const imprimirBtn = <Btn style={s.flex} variant="outline" label="Imprimir" onPress={imprimir} loading={imprimindo} disabled={!canPrint} testID="orcamento-imprimir-btn" />;
   return (
-    <Screen back title={sp.de ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 3 cenários." testID="orcamento-page"
+    <Screen back title={sp.de ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 4 cenários." testID="orcamento-page"
       footer={<View style={s.row}>{!!sp.de && <Btn style={s.flex} variant="outline" label="Cancelar" onPress={voltarDetalhe} testID="orcamento-cancelar-edicao" />}{imprimirBtn}{salvarBtn}</View>}>
       <Card>
         {sol ? <View testID="orc-solicitacao-info"><Text style={s.label}>Solicitação #{sol.numero} · {sol.corretor_nome}</Text><Text style={[s.p, s.bold]}>{sol.cliente_nome}</Text></View>
@@ -217,12 +224,17 @@ export default function NovoOrcamento() {
       {!(lot && pronto) ? <Empty>Escolha o loteamento e o lote (ou informe o valor para cálculo).</Empty> : (
         <>
           <View style={st.tabs}>
-            {cens.map((x, i) => <Pressable key={i} onPress={() => setTab(i)} testID={`cenario-tab-${i}`} style={[st.tab, tab === i && st.tabOn]}><Text style={[st.tabTxt, tab === i && st.tabTxtOn]}>{x.nome || `Cenário ${i + 1}`}</Text></Pressable>)}
-            {cens.length < 3 && <Pressable onPress={() => { setCens([...cens, { ...NEW(), params: { ...c.params } }]); setTab(cens.length); }} testID="cenario-add-btn" style={st.tab}><Plus size={14} color={C.onSurface} /><Text style={st.tabTxt}>cenário</Text></Pressable>}
-            {cens.length > 1 && <Pressable onPress={() => { setCens(cens.filter((_, j) => j !== tab)); setTab(0); }} testID="cenario-remove-btn" style={st.tab}><Text style={[st.tabTxt, { color: C.error }]}>remover</Text></Pressable>}
+            {cens.map((x, i) => <Pressable key={i} onPress={() => setTab(i)} testID={`cenario-tab-${i}`} style={[st.tab, tab === i && st.tabOn, repetido(i) && { borderColor: C.error }]}><Text style={[st.tabTxt, tab === i && st.tabTxtOn]}>Cenário {i + 1} – {nomeC(x) || "…"}</Text></Pressable>)}
+            <Pressable disabled={cens.length >= 4} onPress={() => { setCens([...cens, { ...NEW(), params: { ...NEW().params, urba_avista: c.params.urba_avista } }]); setSel(null); setTab(cens.length); }} testID="cenario-add-btn" style={[st.tab, cens.length >= 4 && { opacity: 0.4 }]}><Plus size={14} color={C.onSurface} /><Text style={st.tabTxt}>Novo cenário</Text></Pressable>
+            <Pressable disabled={cens.length >= 4} onPress={() => { setCens([...cens, { ...c, auto: true, res: null, prefill: true }]); setSel(null); setTab(cens.length); }} testID="cenario-duplicar-btn" style={[st.tab, cens.length >= 4 && { opacity: 0.4 }]}><Text style={st.tabTxt}>Duplicar cenário</Text></Pressable>
+            {cens.length > 1 && <Pressable onPress={() => { setCens(cens.filter((_, j) => j !== tab)); setSel(null); setTab(0); }} testID="cenario-remove-btn" style={st.tab}><Text style={[st.tabTxt, { color: C.error }]}>Excluir cenário</Text></Pressable>}
           </View>
+          {cens.length >= 4 && <Text style={[s.p, s.muted]} testID="cenario-limite">Limite de 4 cenários por orçamento</Text>}
+          {repetido(Math.min(tab, cens.length - 1)) && <Banner tone="error" testID="cenario-repetido">Este cenário já existe — altere a condição ou exclua-o.</Banner>}
+          {cens.length > 1 && <View style={st.tabs}>{cens.map((x, i) => <Chip key={i} label={`${marcados[i] ? "☑" : "☐"} Imprimir ${i + 1}`} active={marcados[i]} onPress={() => setSel(cens.map((_, j) => (j === i ? !marcados[i] : marcados[j])))} testID={`cenario-imprimir-${i}`} />)}</View>}
           <Card>
-            <Input label="Nome do cenário" value={c.nome} onChange={(v) => upd(tab, { nome: v })} testID="cenario-nome-input" />
+            <Input label="Nome do orçamento / cenário" value={nomeC(c)} onChange={(v) => upd(tab, { nome: v, auto: false })} testID="cenario-nome-input" />
+            {(c as any).auto === false && <Pressable onPress={() => upd(tab, { auto: true })} testID="cenario-nome-restaurar"><Text style={[s.p, { color: C.brandPrimary, textDecorationLine: "underline" }]}>Restaurar nome automático</Text></Pressable>}
             <Params motor={lot.motor} regras={lot.regras || {}} p={c.params} res={c.res} set={(params, reset) => {
               // Mesmo valor/opção já selecionado: sem efeito (não recalcula nem redesenha).
               if (JSON.stringify(params) === JSON.stringify(c.params)) return;
@@ -248,16 +260,18 @@ export default function NovoOrcamento() {
           {cens.length > 1 && (
             <Card testID="cenarios-comparacao">
               <H>Comparação de cenários</H>
+              <ScrollView horizontal testID="cenarios-comparacao-scroll"><View style={{ flexDirection: "row", gap: 10 }}>
               {cens.map((x, i) => {
                 const pl = x.res?.planos?.find((y: any) => y.id === x.plano_id);
                 return (
-                  <View key={i} style={st.cmp}>
-                    <Text style={s.bold}>{x.nome || `Cenário ${i + 1}`}</Text>
+                  <View key={i} style={[st.cmp, { width: 220 }]}>
+                    <Text style={s.bold}>{nomeC(x) || `Cenário ${i + 1}`}</Text>
                     <Text style={s.p}>Valor final {brl(x.res?.valor_final)} · Entrada {brl(x.res?.entrada?.total)} · Saldo {brl(x.res?.saldo)}</Text>
                     <Text style={[s.p, s.muted]} testID={`cenario-${i}-plano`}>{pl ? `${pl.nome}${pl.subtitulo ? ` ${pl.subtitulo}` : ""}: ${pl.series.map((z: any) => `${z.qtd}×${brl(z.valor)}`).join(" + ")}` : "-"}</Text>
                   </View>
                 );
               })}
+              </View></ScrollView>
             </Card>
           )}
         </>

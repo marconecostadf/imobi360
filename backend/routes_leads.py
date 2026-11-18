@@ -261,13 +261,15 @@ async def _produto(body: LeadIn):
 
 
 @router.get("/leads")
-async def list_leads(status: Optional[str] = None, produto: Optional[str] = None, origem: Optional[str] = None, de: Optional[str] = None,
+async def list_leads(status: Optional[str] = None, produto: Optional[str] = None, origem: Optional[str] = None, origem_original: Optional[str] = None, de: Optional[str] = None,
                      ate: Optional[str] = None, corretor_id: Optional[str] = None, user=Depends(require_any("leads.gerenciar", "leads.ver"))):
     f = await lead_scope(user)
     if produto:
         f["produto.id"] = produto
     if origem:
         f["origem"] = origem
+    if origem_original:  # origem com que o lead entrou (antes de alterações do gerente)
+        f["$and"] = f.get("$and", []) + [{"$or": [{"origem_original": origem_original}, {"origem_original": {"$in": [None, ""]}, "origem": origem_original}]}]
     if corretor_id:
         f["corretor_id"] = None if corretor_id == "sem" else corretor_id
     if status == "timer":
@@ -353,6 +355,8 @@ async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", 
                 "mensagem": f"Lead já cadastrado ({ex['nome']}): nova entrada registrada no histórico, sem duplicar."}
     obs = [{"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": ("[IA · WhatsApp] " if body.origem_ia else "") + body.observacao.strip()}] if body.observacao.strip() else []
     origem = (f"Plantão – {plantao['local_nome']}" if plantao else ORIGEM_PROPRIA) if proprio else body.origem
+    from routes_origens import garantir_origem, validar_origem
+    origem = await garantir_origem(origem) if (proprio or body.origem_ia) else await validar_origem(origem)
     d = {"id": new_id(), "nome": body.nome.strip().upper(), "email": body.email.strip().lower(), "telefone": tel,
          "produto": await _produto(body), "origem": origem, "status": "atribuido" if proprio else "novo",
          "corretor_id": user["id"] if proprio else None, "corretor_nome": user["name"] if proprio else None, "proprio": proprio, "plantao": plantao,
@@ -431,9 +435,14 @@ async def painel_plantao(de: Optional[str] = None, ate: Optional[str] = None, us
 
 @router.put("/leads/{lid}")
 async def update_lead(lid: str, body: LeadIn, user=Depends(require("leads.gerenciar"))):
-    await get_lead(lid, user)
+    ld = await get_lead(lid, user)
+    from routes_origens import validar_origem, alterar_origem, GESTORES
+    if (body.origem or "") != (ld.get("origem") or ""):
+        if user["role"] not in GESTORES:
+            raise HTTPException(403, "Alterar a origem do lead: somente Gerente, Diretor e Administrador")
+        await alterar_origem(ld, await validar_origem(body.origem, novo=False), user)
     await db.leads.update_one({"id": lid}, {"$set": {"nome": body.nome.strip().upper(), "email": body.email.strip().lower(), "telefone": only_digits(body.telefone),
-                                                     "produto": await _produto(body), "origem": body.origem, "tipo_imovel": body.tipo_imovel},
+                                                     "produto": await _produto(body), "tipo_imovel": body.tipo_imovel},
                                             "$push": {"historico": hist(user, "Dados do lead atualizados")}})
     return {"ok": True}
 

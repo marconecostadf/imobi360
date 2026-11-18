@@ -62,12 +62,19 @@ def _indisp(regras, d, slot):
     return False
 
 
-def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=None, quantidades=None, excecoes=None):
+def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=None, quantidades=None, excecoes=None, externos=None, restricoes=None, regras_on=None):
     """corretores: {id: {name, produto}}; regras: lista com corretor_id e tipo
     (fixo, recorrente, adicional, periodo, indisponivel, limite). Retorna (slots, avisos)."""
     pesos, quantidades, excecoes = pesos or {}, quantidades or {}, set(excecoes or [])
+    externos, restricoes, regras_on = externos or [], restricoes or {}, {"dupla": True, "consecutivo": True, **(regras_on or {})}
+    from escala_regras import restrito
     loc = {lc["id"]: lc for lc in locais}
-    slots = montar_slots(inicio, fim, locais)
+    prio = {lc["id"]: int(lc.get("prioridade") or 99) for lc in locais}
+    # escalas de maior prioridade primeiro (corretor não fica em duas escalas no mesmo dia)
+    slots = sorted(montar_slots(inicio, fim, locais), key=lambda s: (prio[s["local_id"]], s["data"], s["periodo_idx"], s["vaga"]))
+    dia_local = {}  # (corretor, data) -> local_id (inclui escalas já existentes)
+    for c, d, lid in externos:
+        dia_local.setdefault((c, d), set()).add(lid)
     por = {c: [r for r in regras if r.get("corretor_id") == c] for c in corretores}
     cnt = {c: 0 for c in corretores}
     sem = {c: {} for c in corretores}
@@ -76,7 +83,29 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
     avisos = []
 
     def livre(c, s):
+        if any(lid != s["local_id"] for lid in dia_local.get((c, s["data"]), ())):
+            return False
+        if restrito(restricoes.get(c), s["data"], s["local_id"]):
+            return False
         return not any(o[0] == c and o[1] == s["data"] and o[2] < s["fim"] and s["inicio"] < o[3] for o in ocupado)
+
+    def penal(c, s):
+        """Regras de EVITAR: dupla repetida no plantão seguinte do local e dias consecutivos (inclui escalas já existentes)."""
+        out = []
+        d = date.fromisoformat(s["data"])
+        if regras_on["consecutivo"]:
+            viz = {(d - timedelta(days=1)).isoformat(), (d + timedelta(days=1)).isoformat()}
+            if any((c, v) in dia_local for v in viz):
+                out.append("Dias consecutivos")
+        if regras_on["dupla"]:
+            parc = {x["corretor_id"] for x in slots if x is not s and x["corretor_id"] and x["local_id"] == s["local_id"] and x["data"] == s["data"] and x["periodo_id"] == s["periodo_id"]}
+            ant = [x for x in slots if x["corretor_id"] and x["local_id"] == s["local_id"] and (x["data"], x["periodo_idx"]) < (s["data"], s["periodo_idx"])]
+            if parc and ant:
+                ult = max((x["data"], x["periodo_idx"]) for x in ant)
+                grupo = {x["corretor_id"] for x in ant if (x["data"], x["periodo_idx"]) == ult}
+                if c in grupo and parc & grupo:
+                    out.append("Dupla repetida")
+        return out
 
     def pode_local(c, lid):
         return atende(corretores[c], loc[lid]) or f"{c}|{lid}" in excecoes
@@ -105,6 +134,7 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
         if origem == "auto":
             auto[c][semana(d)] = auto[c].get(semana(d), 0) + 1
         ocupado.append((c, s["data"], s["inicio"], s["fim"]))
+        dia_local.setdefault((c, s["data"]), set()).add(s["local_id"])
 
     for c in corretores:
         for lid in {s["local_id"] for s in slots}:
@@ -149,13 +179,20 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
             elif not any(r["tipo"] in ("fixo", "recorrente") for r in por[c]):
                 livres.append(c)
         if com_cota:
-            c = min(com_cota, key=lambda c: (auto[c].get(semana(d), 0) - adic[c] if adic[c] else cnt[c] - int(quantidades[c]), cnt[c], corretores[c]["name"]))
+            c = min(com_cota, key=lambda c: (len(penal(c, s)), auto[c].get(semana(d), 0) - adic[c] if adic[c] else cnt[c] - int(quantidades[c]), cnt[c], corretores[c]["name"]))
         elif livres:
             peso = (lambda c: float(pesos.get(c) or 1)) if modo == "personalizado" else (lambda c: 1.0)
-            c = min(livres, key=lambda c: (cnt[c] / peso(c), cnt[c], corretores[c]["name"]))
+            c = min(livres, key=lambda c: (len(penal(c, s)), cnt[c] / peso(c), cnt[c], corretores[c]["name"]))
         else:
+            if s["vaga"] == 0:
+                avisos.append({"tipo": "vaga_sem_corretor", "mensagem": f"Vaga sem corretor disponível — {s['local_nome']} {d.strftime('%d/%m')} {s['periodo_nome']}"})
             continue
+        exc = penal(c, s)
+        if exc:
+            s["excecoes_regra"] = exc
+            avisos.append({"tipo": "excecao_regra", "corretor_id": c, "mensagem": f"{corretores[c]['name']}: {', '.join(exc)} — {s['local_nome']} {d.strftime('%d/%m')} {s['periodo_nome']} (sem alternativa: poucos corretores, folgas ou restrições)"})
         por_(c, s, "auto")
+    slots.sort(key=lambda s: (s["data"], s["local_nome"], s["inicio"], s["vaga"]))
     for s in slots:
         s.pop("npers", None)
         s.pop("periodo_idx", None)

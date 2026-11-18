@@ -1,4 +1,5 @@
 """Horário de recebimento de notificações do corretor + religação/bloqueio no plantão (escala E roleta)."""
+import json
 import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -129,3 +130,25 @@ async def meu_horario(body: HorarioIn, user=Depends(get_current_user)):
     f = valida(body.model_dump())
     await db.users.update_one({"id": user["id"]}, {"$set": {"notif_horario": f}})
     return {"ok": True, "horario": f}
+
+
+# Preferências individuais do usuário gravadas no servidor (ex.: cores do Kanban) — valem em qualquer aparelho.
+PREFS_OK = {"kanban"}
+
+
+@router.get("/me/prefs/{chave}")
+async def get_pref(chave: str, user=Depends(get_current_user)):
+    if chave not in PREFS_OK:
+        raise HTTPException(404, "Preferência desconhecida")
+    u = await db.users.find_one({"id": user["id"]}, {"_id": 0, "prefs": 1}) or {}
+    return (u.get("prefs") or {}).get(chave) or {}
+
+
+@router.put("/me/prefs/{chave}")
+async def put_pref(chave: str, body: dict, user=Depends(get_current_user)):
+    if chave not in PREFS_OK:
+        raise HTTPException(404, "Preferência desconhecida")
+    if len(json.dumps(body)) > 4000:
+        raise HTTPException(400, "Preferência grande demais")
+    await db.users.update_one({"id": user["id"]}, {"$set": {f"prefs.{chave}": body}})
+    return body

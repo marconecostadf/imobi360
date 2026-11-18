@@ -9,6 +9,8 @@ import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect } from "@/components/Kit";
 import { BiometriaCard } from "@/components/Biometria";
 import { PixCard } from "@/components/PixCard";
+import { usePreferencial } from "@/components/ProdutoPreferencial";
+import { useLeaves } from "@/pages/Tabelas";
 import { Button } from "@/components/ui/button";
 import { PasswordForm } from "@/pages/FirstAccess";
 import { NotifPerfil } from "@/components/NotifPerfil";
@@ -16,7 +18,7 @@ import { InstalarAppMenu } from "@/components/OfertaInstalacao";
 import { MinhasSessoes } from "@/components/Rodada11b";
 
 export default function MeuPerfil() {
-  const { user, refresh, meta } = useAuth();
+  const { user, refresh, meta, can } = useAuth();
   const produtos = useProdutos();
   const [phone, setPhone] = useState(maskPhone(user.phone));
   const [genero, setGenero] = useState(user.genero || "");
@@ -66,9 +68,22 @@ export default function MeuPerfil() {
         </Card>
         {ehCelular() && <BiometriaCard />}
         <InstalarAppMenu className="w-fit" />
+        {can("espelho.ver") && <PrefPerfil />}
         <NotifPerfil />
         <MinhasSessoes />
       </div>
     </div>
+  );
+}
+
+function PrefPerfil() {
+  const { options } = useLeaves();
+  const pf = usePreferencial();
+  return (
+    <Card className="max-w-xl space-y-2" data-testid="perfil-produto-preferencial">
+      <h3 className="font-display text-lg font-semibold">Produto preferencial do espelho</h3>
+      <p className="text-xs text-muted-foreground">O espelho abre direto neste produto. Só um por vez.</p>
+      <NativeSelect label="" value={pf.pref || ""} onChange={(v) => pf.salvar(v || null)} options={options.filter((o) => pf.pode(o.value))} placeholder="Nenhum (abrir como hoje)" testid="perfil-produto-preferencial-select" />
+    </Card>
   );
 }

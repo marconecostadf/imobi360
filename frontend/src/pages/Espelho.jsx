@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { useLeaves } from "@/pages/Tabelas";
 import { AvisoTabela, PrecoBadge } from "@/components/AvisoTabela";
 import { ImprimirBtn } from "@/components/Impressao";
+import { EstrelaPref, ordenarPref, usePreferencial } from "@/components/ProdutoPreferencial";
 
 export const ResBadge = ({ r }) => {
   if (!r) return null;
@@ -118,7 +119,8 @@ export default function Espelho() {
   const [vinc, setVinc] = useState(false);
   useTick();
   const lot = leaves.find((l) => l.id === lid);
-  useEffect(() => { if (!lid && leaves.length) setSp({ l: (leaves.find((l) => l.tabela_vigente) || leaves[0]).id }); }, [leaves]); // eslint-disable-line
+  const pf = usePreferencial();
+  useEffect(() => { if (!lid && leaves.length && pf.loaded) setSp({ l: (leaves.find((l) => l.id === pf.pref) || leaves.find((l) => l.tabela_vigente) || leaves[0]).id }); }, [leaves, pf.loaded]); // eslint-disable-line
   const load = (alive = { v: true }) => lid && api.get("/lots", { params: { loteamento_id: lid } }).then((r) => alive.v && setLots(r.data));
   useEffect(() => {
     const alive = { v: true };
@@ -138,7 +140,8 @@ export default function Espelho() {
   return (
     <div data-testid="espelho-page">
       <PageHead title="Espelho de lotes" sub="Disponibilidade em tempo real por quadra/conjunto.">
-        <NativeSelect className="w-72" label="" value={lid} onChange={(v) => setSp({ l: v, ...(para ? { para } : {}), ...(cliId ? { cli: cliId } : {}) })} options={options} testid="espelho-loteamento-select" placeholder="Loteamento" />
+        <NativeSelect className="w-80" label="" value={lid} onChange={(v) => setSp({ l: v, ...(para ? { para } : {}), ...(cliId ? { cli: cliId } : {}) })} options={ordenarPref(options, pf.pref)} testid="espelho-loteamento-select" placeholder="Loteamento" />
+        {lid && <EstrelaPref lid={lid} {...pf} />}
         {lid && <>
           <select className="h-9 rounded-full border bg-background px-2 text-sm" value={fmt} onChange={(e) => setFmt(e.target.value)} data-testid="espelho-imprimir-formato" aria-label="Formato da impressão"><option value="grade">Mapa/grade</option><option value="lista">Lista</option></select>
           <ImprimirBtn path={() => `/imprimir/espelho?${qsImp()}&formato=${fmt}`} testid="espelho-imprimir-btn" nomePdf="Espelho.pdf" />

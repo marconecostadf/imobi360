@@ -2932,3 +2932,30 @@ Testes:
 FINALIZAÇÃO
 - Inclua as novas funções nos perfis de acesso (painel da roleta em fila ou caixinhas, mudança de ordem, inclusão/retirada e devolução de vez para SDR, Supervisor, Gerente, Diretor e Administrador; Corretor vê apenas a própria posição) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (leads, distribuições, alterações de ordem e históricos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as roletas e escalas reais e os demais dados reais já cadastrados.
+
+## Próxima rodada — Espelho: produto preferencial do corretor (somente um)
+(Regra contínua: tudo na web/PWA E no app Android Expo. Versão: usar 1.0.15 ou maior, pois o usuário já gerou build 1.0.14.) Texto do usuário, literal:
+
+1. ESPELHO DE LOTES – PRODUTO PREFERENCIAL DO CORRETOR (SOMENTE UM)
+- Na tela do espelho de lotes (disponibilidade), ao lado do seletor de produto, incluir o ícone de estrela "☆ Definir como meu produto preferencial".
+- O corretor pode marcar SOMENTE UM produto como preferencial:
+  - ao marcar a estrela em um produto, ela fica preenchida (★) e o aviso "Produto preferencial salvo" aparece;
+  - se ele marcar outro produto, o novo substitui o anterior automaticamente (o anterior perde a estrela), sem permitir dois ao mesmo tempo;
+  - clicar de novo na estrela preenchida remove a preferência (fica sem produto preferencial).
+- Ao abrir o espelho, o sistema já carrega direto o PRODUTO PREFERENCIAL do usuário, com o filtro padrão (Disponíveis); o corretor pode trocar de produto normalmente na tela, sem perder a preferência.
+- Na lista de produtos do seletor, o produto preferencial aparece em primeiro lugar, com a estrela.
+- Só podem ser escolhidos como preferencial os produtos que o corretor vende (campo "Produtos que vende" do cadastro dele) e que estejam ativos.
+- Se o produto preferencial for inativado ou retirado dos produtos que o corretor vende, a preferência é removida automaticamente e o espelho volta a abrir como hoje (primeiro produto da lista, em ordem alfabética), com o aviso "Seu produto preferencial não está mais disponível. Escolha outro."
+- A preferência fica gravada no cadastro do usuário, no servidor (não só no navegador), e vale no computador, no celular (PWA) e no app Android, mesmo depois de sair/entrar, atualizar o app ou limpar o cache.
+- A opção também fica disponível para os demais perfis que acessam o espelho (SDR, Supervisor, Gerente, Diretor e Administrador), cada um com a sua preferência individual; para esses perfis, qualquer produto ativo pode ser escolhido.
+- Também mostrar e permitir alterar o produto preferencial em "Meu perfil".
+Testes:
+- Como Corretor, marcar a estrela no Botânico → sair e entrar de novo → o espelho abre direto no Botânico, com o filtro Disponíveis.
+- Marcar a estrela no Unique → o Botânico perde a estrela; só o Unique fica preferencial.
+- Desmarcar a estrela → o espelho volta a abrir como hoje.
+- Tentar marcar um produto que o corretor não vende → a estrela não aparece/fica desabilitada.
+- Inativar o produto preferencial (em teste) → preferência removida e aviso exibido.
+- Conferir no celular (PWA), no app Android e no computador com o mesmo usuário → mesma preferência; outro usuário → preferência própria.
+FINALIZAÇÃO
+- Inclua a nova função nos perfis de acesso (produto preferencial no espelho e em Meu perfil para todos os perfis que acessam o espelho; corretor limitado aos produtos que vende) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (preferências e produtos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.

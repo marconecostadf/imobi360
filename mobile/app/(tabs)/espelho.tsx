@@ -12,6 +12,7 @@ import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { AvisoTabela, PrecoBadge, ResBadge, ReservarSheet, VincularClienteSheet, podeVincular } from "@/src/components/Lots";
 import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
 import { ImprimirBtn } from "@/src/components/Impressao";
+import { EstrelaPref, ordenarPref, usePreferencial } from "@/src/components/ProdutoPreferencial";
 import { toast } from "@/src/toast";
 
 const STS = ["disponivel", "reservado", "vendido", "indisponivel", "bloqueado"];
@@ -50,8 +51,9 @@ export default function Espelho() {
   const [vinc, setVinc] = useState(false);
   const [fmt, setFmt] = useState("grade");
   const lot = leaves.find((l) => l.id === lid);
+  const pf = usePreferencial();
   useEffect(() => { if (p.l && p.l !== lid) setLid(p.l); }, [p.l, p.t]); // eslint-disable-line
-  useEffect(() => { if (!lid && leaves.length) setLid((leaves.find((l) => l.tabela_vigente) || leaves[0]).id); }, [leaves]); // eslint-disable-line
+  useEffect(() => { if (!lid && leaves.length && pf.loaded) setLid((leaves.find((l) => l.id === pf.pref) || leaves.find((l) => l.tabela_vigente) || leaves[0]).id); }, [leaves, pf.loaded]); // eslint-disable-line
   const load = async () => { if (lid) setLots(await api.get("/lots", { loteamento_id: lid }).catch(() => [])); };
   useEffect(() => { setLots(null); setF(EMPTY_F); load(); }, [lid]); // eslint-disable-line
   // ?lote= (ex.: Painel de Reservas): abre o detalhe do lote assim que o espelho carregar.
@@ -85,7 +87,8 @@ export default function Espelho() {
         </Banner>
       )}
       <View style={s.row}>
-        <Select style={s.flex} value={lid} onChange={setLid} options={options} allowEmpty={false} placeholder="Loteamento" testID="espelho-loteamento-select" />
+        <Select style={s.flex} value={lid} onChange={setLid} options={ordenarPref(options, pf.pref)} allowEmpty={false} placeholder="Loteamento" testID="espelho-loteamento-select" />
+        {!!lid && <EstrelaPref lid={lid} {...pf} />}
         <Pressable onPress={() => setShowF(true)} style={st.filterBtn} testID="espelho-filtros-btn"><SlidersHorizontal size={20} color={C.onSurface} />{nFil > 0 && <View style={st.dot}><Text style={st.dotTxt}>{nFil}</Text></View>}</Pressable>
       </View>
       {!!lid && <AvisoTabela lid={lid} org={org} autoOpen={p.aviso === "1"} />}

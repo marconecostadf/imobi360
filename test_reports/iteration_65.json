@@ -1,0 +1,24 @@
+{
+  "summary": "v1.0.15 Produto preferencial do espelho. Backend: new pytest file with 9 tests, all passing. They cover the GET shape, PUT save/replace/remove (only one), 400 for unknown and inactive products, corretor focado (permitidos includes child items of a parent; non-sold product returns 400), corretor 'todos' and SDR (any active product), separate preferences per user, invalidation by inactivation and by itens change (id becomes null, aviso shown once, then null), and 401 without auth. Regression test_iter64 passed 16/16. Mobile tsc --noEmit passed (exit 0). Version 1.0.15 is in mobile/app.json and frontend/src/version.js. Web UI tested with Playwright, all passing. Admin: star sets the preference with toast 'Produto preferencial salvo', '★ ' prefix and option moved to first, switching product keeps the preference, reload of /espelho opens the preferred product with Disponível active, clicking again removes it with toast 'Produto preferencial removido'. Perfil: card and select with 'Nenhum (abrir como hoje)' save and clear the preference. Corretor focado: star disabled with tooltip on a non-sold product, Perfil select lists only Botânico, the invalidation warning toast shows once and the espelho falls back as before.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/espelho header", "issues": ["Product select (w-72) truncates long names with the ★ prefix, e.g. '★ Condomínio Unique Club Residenc'. Cosmetic.", "For CORRETOR the controls wrap below the title because the star button is wide. Acceptable."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter65_produto_preferencial.py", "/app/test_reports/pytest/iter65.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Low: the backend accepts a PARENT loteamento id as the preference (it is active), but the web/mobile espelho only lists leaves. A parent preference set through the API would be ignored silently by the espelho (it falls back) and would not appear in the Perfil select. Consider rejecting ids that have children.",
+    "Low (mobile): the espelho tab stays mounted, so a preference changed in perfil.tsx is not reflected in the espelho tab's usePreferencial state until remount (the star shows stale state). Consider refetching on focus.",
+    "Info: a corretor focado with no preference still opens on a product he does not sell (e.g. Unique), which is the pre-existing 'abrir como hoje' behavior."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter65_produto_preferencial.py"],
+  "success_rate": {"backend": "100% (9/9 new + 16/16 regression)", "frontend": "100%"},
+  "seed_data_creation": "Temporary TEST_PP users (2 corretores, 1 SDR), the TEST_PP loteamento and the UI corretor test_ppui_cor@x.com were created and then deleted by id. Admin produto_preferencial was reset to null. No real product was inactivated.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest -n 0 tests/test_iter65_produto_preferencial.py. The test creates users directly in mongo (hash_password from core) and a TEST loteamento via POST /api/loteamentos, toggles its status in mongo, and cleans up afterwards."
+}

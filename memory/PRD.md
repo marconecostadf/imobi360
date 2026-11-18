@@ -492,3 +492,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Novo painel (todas as roletas): Fila de atendimento / Caixinhas (Kanban: Próximo, Na fila, Já recebeu, Fora da roleta) com preferência salva no servidor (/me/prefs/roleta); arrastar (web DnD; mobile segurar-e-arrastar + ▲▼) para reordenar, incluir/retirar do turno, devolver a vez; trava com a distribuição; atualização a cada 5s com aviso "A ordem foi alterada por X"; histórico antes/depois; ordem volta à padrão na nova rodada (Plantão sempre; demais conforme "Manter a ordem alterada")
 - Permissão nova roleta.ordem (SDR, Supervisor, Gerente, Diretor, Admin); corretor vê só a própria posição (/roletas-minha-posicao)
 - Testes: iteration_64 + correções (nova rodada restaura ordem já no 1º lead; editor não desfaz a ordem do painel; posição do corretor retirado) — 47/47 backend (iter62/63/64)
+
+## 2026-11-18 — Espelho: produto preferencial (v1.0.15)
+- Estrela ao lado do seletor do espelho (web + app): um só produto preferencial por usuário, salvo no servidor (users.produto_preferencial); espelho abre nele; aparece em 1º com ★; corretor só produtos que vende (focado inclui sub-produtos), demais perfis qualquer ativo; invalidação automática com aviso único; editável em Meu perfil
+- Endpoints GET/PUT /api/me/produto-preferencial (permissão espelho.ver). Testes iteration_65: 9/9 backend + UI web

@@ -11,6 +11,8 @@ import { pickFile } from "@/src/pick";
 import { C, F } from "@/src/theme";
 import { Btn, Card, H, Input, KV, Screen, Select, s } from "@/src/ui";
 import { NotifPrefs } from "@/src/components/NotifPrefs";
+import { usePreferencial } from "@/src/components/ProdutoPreferencial";
+import { useLeaves } from "@/src/hooks";
 import { PasswordForm } from "@/src/components/PasswordForm";
 import { BiometriaCard } from "@/src/components/Biometria";
 import { PixCard } from "@/src/components/PixCard";
@@ -19,7 +21,7 @@ import { MinhasSessoes } from "@/src/components/Rodada11b";
 
 export default function Perfil() {
   const router = useRouter();
-  const { user, refresh, meta, logout } = useAuth();
+  const { user, refresh, meta, logout, can } = useAuth();
   const [phone, setPhone] = useState(maskPhone(user?.phone));
   const [genero, setGenero] = useState(user?.genero || "");
   const produtos = useProdutos();
@@ -48,6 +50,7 @@ export default function Perfil() {
         <H>Alterar senha</H>
         <PasswordForm askCurrent onSubmit={async (p, cur) => { await api.post("/auth/change-password", { current_password: cur, new_password: p }); toast.success("Senha alterada"); }} />
       </Card>
+      {can("espelho.ver") && <PrefPerfil />}
       <NotifPrefs />
       <BiometriaCard />
       <MinhasSessoes />
@@ -65,3 +68,14 @@ const st = StyleSheet.create({
   link: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
   linkTxt: { fontFamily: F.bodyBold, color: C.brandPrimary, fontSize: 15 },
 });
+
+function PrefPerfil() {
+  const { options } = useLeaves();
+  const pf = usePreferencial();
+  return (
+    <Card testID="perfil-produto-preferencial">
+      <H>Produto preferencial do espelho</H>
+      <Select label="O espelho abre direto neste produto (só um)" value={pf.pref || ""} onChange={(v) => pf.salvar(v || null)} options={options.filter((o) => pf.pode(o.value))} placeholder="Nenhum (abrir como hoje)" testID="perfil-produto-preferencial-select" />
+    </Card>
+  );
+}

@@ -484,3 +484,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - IMPRIMIR (web iframe/print; mobile expo-print nativo Android/AirPrint) em orçamento (prévia e salvo), proposta (Via do cliente), espelho (grade/lista + filtros), tabela; rodapé "Impresso em … por … · Página X de Y"; histórico/impressoes; ajuda "Impressão" (inclui impressora por cabo no roteador, Mopria/plugin, adicionar por IP)
 - Escala: preferência de turno % (aprovada/pendente, obrigatória), grade quantidade por dia × turno (número/TODOS), exceções por período com regerar; gerador com TODOS/faltas/preferência; avisos manuais (fora da preferência, acima/abaixo da quantidade); indicadores na grade e Manhã/Tarde por corretor
 - Versão 1.0.12 (app.json + frontend/src/version.js); testes iteration_63 (11/11) + regressão iteration_62 (20/20)
+
+## 2026-11-18 — Prioridade das escalas
+- Definida a prioridade padrão das 3 escalas existentes: 1) GARDEN, 2) BOTANICO DOMINGO, 3) BOTANICO SEMANA (editável em Escala → Locais). Plantões gerados/publicados não alterados (44 antes/depois, idênticos). Unique e Reserva não criadas.

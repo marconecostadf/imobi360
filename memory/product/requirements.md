@@ -2869,3 +2869,9 @@ FINALIZAÇÃO: incluir nos perfis de acesso (Imprimir para quem acessa cada tela
 ### Impressão — complemento (palavras do usuário)
 "se tiver como colocar também a impressora de rede que está ligada na rede no roteador por cabo"
 - O plantão usa impressora Wi-Fi comum e também impressora de rede ligada ao roteador por cabo. Quem imprime: corretor pelo celular e recepção/gerente pelo computador (ambos).
+
+## Próxima rodada — Prioridade das escalas
+Pedido do usuário: "Prioridade das Escalas: Defina a ordem de prioridade entre Garden, Unique, Botânico e Reserva para resolver conflitos"
+- Decisão do usuário: não criar escalas de Unique e Reserva agora; só definir a prioridade das 3 escalas que já existem.
+- O usuário não informou a ordem; usar como padrão (maior → menor): 1) Garden, 2) Botânico Domingo, 3) Botânico Semana. O usuário poderá alterar depois em Escala → Locais.
+- Não alterar plantões já gerados/publicados.

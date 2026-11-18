@@ -1,0 +1,19 @@
+{
+  "summary": "Tested 'Orçar' button on lead + orçamentos listed inside lead (web + mobile code review/tsc). Backend: 6/6 pytest pass (GET /api/leads/{id} orcamentos: empty list, lead_id isolation, desc sort, all fields incl. vencido/envio, envio status after link, converted lead merges lead_id + cliente_id orçamentos without duplicates, /crm card has cliente_id, 404). Web: Meu CRM card Orçar (crm-card-orcar-<id>) navigates to /orcamento/novo?cli=lead:<id> WITHOUT opening crm-detalhe, lead preselected as [Lead] with lead-aviso; converted lead goes to ?cli=<cliente_id> preselected as [Cliente]. crm-detalhe: crm-novo-orcamento works, lead-orcamentos lists items with envio badge ('Enviado'), lead-orcamentos-vazio for empty lead, clicking item opens /orcamentos/<id>. Leads page sheet (lead-detail-sheet): lead-orcar-btn and lead-orcamentos work. E2E: lead → Orçar → Por valor (Unique) → Salvar → reopen lead → new orçamento #240 listed. Mobile: tsc --noEmit clean; meu-crm card OrcarBtn, crm/Detalhe and lead/[id] use OrcamentosLead.tsx correctly (mobile route /orcamento/<id> exists). No page errors.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/leads/{id}", "issue": "orcamentos query ({lead_id} OR {cliente_id}) does not apply _orc_scope: a CORRETOR opening his lead sees orçamentos (numero, corretor_name) made by other corretores for the same cliente/lead (e.g. after reassignment); clicking them would 404 for him. Consider filtering with _orc_scope(user) if that is not desired."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter59_orcamentos_no_lead.py", "/app/backend/tests/ui_setup_iter59.py", "/app/test_reports/pytest/pytest_iter59.xml"],
+  "action_items": ["Optional: decide whether lead_detail orcamentos should respect _orc_scope for CORRETOR role"],
+  "critical_code_review_comments": ["Orcamento.jsx corpo(): `cliente_id: sol || cli.startsWith('lead:') ? null : cli` relies on precedence ((sol||isLead) ? null : cli) — works but add parentheses for clarity", "Pre-existing leftover TEST_LEAD* leads (TEST_ORIGEM, Residencial Horizontal Botânico) from other runs are visible in /leads — not created by this iteration"],
+  "updated_files": ["/app/backend/tests/test_iter59_orcamentos_no_lead.py", "/app/backend/tests/ui_setup_iter59.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created TESTE UI VAZIO/COMORC/CONV leads (corretor=admin), 3 orçamentos, 1 link, 1 person; all deleted by id (verified 0 remaining).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_iter59_orcamentos_no_lead.py -n 0. UI data: python backend/tests/ui_setup_iter59.py setup|cleanup (ids in /tmp/iter59.json). Leads page opens sheet via /leads?lead=<id>. Click card via '[data-testid=crm-card-<id>] p >> nth=0'. orc-valor-simulacao is a cents mask: fill '19999000' for R$199.990,00."
+}

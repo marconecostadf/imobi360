@@ -1,0 +1,36 @@
+{
+  "summary": "Tested the orçamento list inside the lead (produto, lote/simulação, valor, data, envio badge, Reenviar by WhatsApp) on web and mobile (code review + tsc). Backend: 10/10 pytest pass (4 new iter60 + 6 iter59 regression), covering: valores = list of valor_final per cenário, cliente_nome, corretor_id, no cenarios/_id leak, envio null -> enviado (qtd 0) after POST links canal=whatsapp with destino=lead phone -> aberto (qtd 1) after an anonymous public open, sender opening not counted, and _orc_scope (a TEST CORRETOR sees only his own orçamento while admin sees both). Found and FIXED a CRITICAL regression: GET /api/public/orc/{tok} returned 422 for every link. Web, Leads sheet and Meu CRM dialog: items show '#N · Condomínio Unique… · Simulação por valor', valor 'R$ 199.990,00', date · corretor · status, badge 'Não enviado'. Reenviar shows only on the valid item (hidden on the expired one, with a hint text). Clicking it opens api.whatsapp.com/send?phone=55<lead phone> with the /o/<token> link, and the badge changes to 'Enviado'. After the public link is opened from a non-headless UA, both the sheet and the dialog show 'Aberto (1×)'. lead-orc-<id>-abrir goes to /orcamentos/<id>. The detail page envio-whats-btn still works (popup + new envio-link row). Mobile: tsc --noEmit clean. OrcamentosLead.tsx/enviarWhats match web and are used in lead/[id].tsx and crm/Detalhe.tsx. No page errors.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/public/orc/{tok}", "issue": "FIXED by testing agent. In routes_crm.py the helper `def lote_txt(o)` sat between `@router.get(\"/public/orc/{tok}\")` and `async def pub_info`. The route was therefore bound to lote_txt and every public orçamento link returned 422 (missing query 'o'), so customers could not open any orçamento and no openings were tracked. The code came from commit 480e272 and was already in HEAD, so production is likely affected. Fix: moved lote_txt above the decorator.", "priority": "CRITICAL"}
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Web Reenviar / detail-page WhatsApp message", "issue": "Web enviarWhats passes TELEFONE_CORRETOR: '' so the message ends with 'fale com Administrador LUH pelo .'. The mobile version removes the 'pelo {TELEFONE_CORRETOR}' part when no phone is available (or uses user.phone); web should do the same.", "affected_selectors": ["lead-orc-<id>-reenviar", "envio-whats-btn"]}
+    ],
+    "design_issues": [
+      {"screen": "WhatsApp message for simulação", "issues": ["The text reads 'orçamento do lote -/- no Condomínio … (SIMULAÇÃO POR VALOR…)'. The '-/-' looks odd; consider a separate wording for simulations."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter60_orc_lead_envio.py", "/app/backend/tests/ui_setup_iter60.py", "/app/test_reports/pytest/pytest_iter60.xml"],
+  "action_items": [
+    "Republish soon: the public orçamento link (GET /api/public/orc/{tok}) was broken (422) since commit 480e272; the fix is in routes_crm.py",
+    "Web enviarWhats: remove 'pelo {TELEFONE_CORRETOR}' when there is no phone, or fill it with the corretor/user phone, as mobile does",
+    "Clean up EnvioOrcamento.jsx/.tsx criar(): the old inline canal==='whatsapp' branch (window.open + fillMsg) is now dead code after the early return to enviarWhats"
+  ],
+  "critical_code_review_comments": [
+    "routes_crm.py: decorator/handler mismatch (fixed). Consider a smoke test on /api/public/orc/<invalid> expecting 404 to catch this kind of regression",
+    "EnvioOrcamento.jsx and .tsx: the duplicated WhatsApp branch inside criar() is unreachable (DRY)",
+    "enviarWhats: o.cliente_nome.split fails with a TypeError if cliente_nome is null. It is caught by try/catch and shows a toast, but a fallback ('') would be safer",
+    "The public-open counter ignores UAs containing 'headless' (BOTS regex). This is correct, but automated tests must use a normal UA"
+  ],
+  "updated_files": ["/app/backend/routes_crm.py", "/app/backend/tests/test_iter60_orc_lead_envio.py", "/app/backend/tests/ui_setup_iter60.py"],
+  "success_rate": {"backend": "100% (after fix)", "frontend": "100%"},
+  "seed_data_creation": "Created TESTE UI VAZIO/COMORC/CONV and TESTE ORC * leads (admin), orçamentos (one expired via mongo), orc_links, 1 person and 1 TEST_Cor60 CORRETOR user (onboarding flags set in mongo). All deleted by id; verified 0 remaining.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_iter60_orc_lead_envio.py tests/test_iter59_orcamentos_no_lead.py -n 0. UI data: python backend/tests/ui_setup_iter60.py setup|cleanup (ids in /tmp/iter60.json; comorc lead has a valid and an expired orçamento). Login form clears fields on focus: click and then keyboard.type; handle sessao-ativa-entrar. Public open counting needs a non-headless user_agent in a fresh context (an admin-logged context counts as the sender)."
+}

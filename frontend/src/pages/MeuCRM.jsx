@@ -13,6 +13,7 @@ import { ExcluirLeadBtn } from "@/components/ExcluirLead";
 import { ReentradaBadge, TransferenciaPendenteBox, cardReentrada } from "@/components/Reentrada";
 import { CORES_KANBAN, momentoLead } from "@/lib/kanbanCores";
 import LeadTimer from "@/components/LeadTimer";
+import { OrcarBtn, OrcamentosLead } from "@/components/OrcamentosLead";
 
 const COR = { verde: "bg-emerald-500", amarelo: "bg-amber-400", vermelho: "bg-red-500" };
 const CANAIS = [["ligacao", "Ligação"], ["whatsapp", "WhatsApp"], ["email", "E-mail"], ["visita", "Visita"]];
@@ -35,6 +36,7 @@ function CardLead({ ld, onOpen, onDrag, colorido }) {
       {ld.corretor_nome && <p className="text-[11px] text-muted-foreground">{ld.corretor_nome}</p>}
       {ld.timer_restante_s != null && <div className="mt-1"><LeadTimer l={ld} testid={`crm-timer-${ld.id}`} /></div>}
       <ReentradaBadge ld={ld} />
+      <div className="mt-2"><OrcarBtn ld={ld} className="h-7 px-2 text-xs" testid={`crm-card-orcar-${ld.id}`} /></div>
     </div>
   );
 }
@@ -64,12 +66,13 @@ function Detalhe({ ld, cfg, onClose, reload }) {
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" asChild><a href={`tel:${tel}`} data-testid="crm-ligar"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
           <Button size="sm" variant="outline" asChild><a href={`https://wa.me/${waNum(tel)}`} target="_blank" rel="noreferrer" data-testid="crm-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
-          <Button size="sm" variant="outline" onClick={() => nav(`/orcamento/novo${ld.cliente_id ? `?cli=${ld.cliente_id}` : ""}`)} data-testid="crm-novo-orcamento">Novo orçamento</Button>
+          <OrcarBtn ld={full || ld} testid="crm-novo-orcamento" />
           <Button size="sm" variant="outline" onClick={() => nav(`/solicitacoes?lead=${ld.id}`)} data-testid="crm-solicitar-sdr">Solicitar orçamento ao SDR</Button>
           <ExcluirLeadBtn ids={[ld.id]} onDone={onClose} testid="crm-excluir-lead" />
           {!ld.cliente_id && <Button size="sm" variant="outline" onClick={() => nav(`/pessoas/novo?papel=cliente&lead=${ld.id}`)} data-testid="crm-converter">Transformar em cliente</Button>}
           <NativeSelect className="w-44" label="" value={ld.crm_etapa} onChange={(v) => run(() => api.post(`/crm/leads/${ld.id}/etapa`, { etapa: v }), "Situação alterada").then(onClose)} options={cfg.colunas.map((c) => ({ value: c.id, label: c.nome }))} testid="crm-etapa-select" />
         </div>
+        <Card className="p-4"><OrcamentosLead lista={full?.orcamentos} tel={ld.telefone} onSent={() => api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {})} /></Card>
         <div className="grid gap-4 md:grid-cols-2">
           <Card className="space-y-2 p-4">
             <h4 className="font-semibold">Follow-up</h4>

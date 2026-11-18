@@ -459,3 +459,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-18 — Orçamento busca o lead
 - Busca do orçamento (web + app) mostra LEADS e CLIENTES juntos com etiqueta [Lead]/[Cliente]; escopo: corretor vê os dele, gerente os da equipe (visible_owner_ids). Endpoint GET /api/orcamento-leads; orçamento aceita lead_id (cliente_id vazio).
 - Emitir proposta de orçamento de lead → abre "Transformar em cliente" (rotina existente, dados do lead preenchidos) e volta para a proposta; converter_lead grava o cliente em todos os orçamentos do lead. validar devolve 400 code lead_sem_cliente.
+
+## 2026-11-18 — Botão "Orçar" no lead + orçamentos dentro do lead
+- Botão "Orçar" no card do Kanban, no detalhe do Meu CRM e no detalhe do lead (web + app): abre Novo orçamento com o lead (ou o cliente, se já convertido) escolhido.
+- Seção "Orçamentos" dentro do lead: produto, quadra/lote ou "Simulação por valor", valor(es) por cenário, data, corretor, status, badge de abertura do link (Não enviado/Enviado/Aberto N×/Sem abertura — rastreado via orc_links) e botão "Reenviar" por WhatsApp (novo link rastreável; só p/ válidos e dentro da validade). Lista respeita o escopo de orçamentos do usuário.
+- Fix crítico: GET /api/public/orc/{tok} estava ligado à função errada (422) — links públicos de orçamento não abriam; corrigido.
+- Mensagem do WhatsApp (web) agora igual ao app: sem "pelo ." quando falta o telefone; simulação sem "lote -/-".

@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
+import { OrcarBtn, OrcamentosLead } from "@/components/OrcamentosLead";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const toIso = (d, t) => new Date(`${d}T${t || "09:00"}`).toISOString();
@@ -138,6 +139,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
             </div>
             {["GERENTE", "ADMIN"].includes(user.role) && <PedidoTelGerente ld={ld} onDone={reload} />}
             <div className="mt-2 flex flex-wrap gap-2">
+              <OrcarBtn ld={ld} />
               {ld.corretor_id && <SolicitarOrcamentoBtn leadId={ld.id} />}
               {!ld.oferta && <DistribuirBtn ids={[ld.id]} onDone={reload} size="sm" testid="lead-distribuir-btn" />}
             </div>
@@ -154,6 +156,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
                 ))}
               </div>
             )}
+            <OrcamentosLead lista={ld.orcamentos} tel={ld.telefone} onSent={load} />
             <section>
               <h4 className="mb-2 font-display font-semibold">Agendamentos</h4>
               {ld.status !== "convertido" && ld.status !== "perdido" && <NovoAgendamento lead={ld} onDone={reload} />}

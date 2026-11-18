@@ -2757,3 +2757,12 @@ Decisões do usuário ("1 - b; 2 - a; 3 - a"):
 1. A busca do orçamento mostra LEADS e CLIENTES juntos, com etiqueta "Lead" ou "Cliente".
 2. Quando o orçamento de um lead virar proposta, o lead é transformado em cliente na hora (usando a rotina já existente lead → cliente), com os dados já cadastrados, pedindo só o que faltar.
 3. O corretor vê só os leads/clientes dele na busca; gerente vê os da equipe (seguindo a hierarquia já existente).
+
+---
+# NOVA RODADA — Botão "Orçar" no lead e orçamentos dentro do lead
+Regra permanente: web + app mobile. Sistema publicado; versão do código 1.0.11.
+Pedido do usuário (verbatim):
+"Botão Orçar no Lead: Coloque um botão "Orçar" no card do lead que já abre o orçamento com ele escolhido
+Orçamentos no Lead: Mostre dentro do lead todos os orçamentos já enviados para ele"
+Contexto: o Novo Orçamento já busca "Lead ou cliente" juntos; o lead vira cliente ao emitir a proposta, e os orçamentos passam para o cliente.
+- Decisão do usuário (resposta "c"): cada orçamento na lista dentro do lead mostra produto, lote (ou "simulação por valor"), valor, data e se o link foi aberto pelo cliente, e tem um botão para REENVIAR pelo WhatsApp.

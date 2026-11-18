@@ -5,6 +5,7 @@ import { MessageCircle, Mail, Link2, Eye } from "lucide-react";
 import { api, errMsg, fmtDateTime, maskPhone } from "@/lib/api";
 import { fillMsg, waUrl, getMensagens } from "@/components/WhatsAcesso";
 import { Card } from "@/components/Kit";
+import { useAuth } from "@/context/Auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -28,26 +29,43 @@ export function EnvioBadge({ e, testid }) {
   return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${m[0]}`} data-testid={testid}><Eye className="h-3 w-3" />{m[1]}</span>;
 }
 
+/** Cria link rastreável e abre o WhatsApp com a mensagem padrão do orçamento. */
+export const msgOrcamento = (modelo, o, url, user) => {
+  // Telefone do corretor: o do próprio usuário quando ele é o corretor; senão tira o trecho vazio. Simulação: sem "lote -/-".
+  const fone = user?.id === o.corretor_id && user?.phone ? maskPhone(user.phone) : "";
+  let m = fone ? modelo : modelo.replace(/\s*pelo\s*\{TELEFONE_CORRETOR\}/g, "");
+  if (o.simulacao) m = m.replace(/do lote \{QUADRA\}\/\{LOTE\}/g, "da simulação por valor (sem lote definido)");
+  return fillMsg(m, { NOME_CLIENTE: o.cliente_nome.split(" ")[0], NOME_CORRETOR: o.corretor_name, QUADRA: o.simulacao ? "-" : o.quadra, LOTE: o.simulacao ? "-" : o.lote, LOTEAMENTO: o.loteamento_nome, LINK_DO_ORCAMENTO: url, TELEFONE_CORRETOR: fone });
+};
+
+export async function enviarWhats(o, tel, user) {
+  const win = window.open("about:blank", "_blank");
+  try {
+    const { data } = await api.post(`/orcamentos/${o.id}/links`, { canal: "whatsapp", para: "cliente", destino: tel });
+    const m = await getMensagens();
+    const txt = msgOrcamento(m.orcamento_whatsapp, o, data.url, user);
+    if (win) win.location.href = waUrl(tel, txt); else window.open(waUrl(tel, txt), "_blank");
+    return true;
+  } catch (e) { win?.close(); toast.error(errMsg(e)); return false; }
+}
+
 export default function EnvioOrcamento({ o }) {
+  const { user } = useAuth();
   const [links, setLinks] = useState([]);
   const [email, setEmail] = useState("");
   const [tel, setTel] = useState("");
   const load = () => api.get(`/orcamentos/${o.id}/links`).then((r) => setLinks(r.data)).catch(() => {});
   useEffect(() => { load(); }, [o.id]); // eslint-disable-line
   const criar = async (canal) => {
-    const win = canal === "whatsapp" ? window.open("about:blank", "_blank") : null;
+    if (canal === "whatsapp") { if (await enviarWhats(o, tel, user)) load(); return; }
     try {
-      const { data } = await api.post(`/orcamentos/${o.id}/links`, { canal, para: "cliente", destino: canal === "email" ? email : canal === "whatsapp" ? tel : "" });
-      if (canal === "whatsapp") {
-        const m = await getMensagens();
-        const txt = fillMsg(m.orcamento_whatsapp, { NOME_CLIENTE: o.cliente_nome.split(" ")[0], NOME_CORRETOR: o.corretor_name, QUADRA: o.simulacao ? "-" : o.quadra, LOTE: o.simulacao ? "-" : o.lote, LOTEAMENTO: o.simulacao ? `${o.loteamento_nome} (SIMULAÇÃO POR VALOR – sem lote definido)` : o.loteamento_nome, LINK_DO_ORCAMENTO: data.url, TELEFONE_CORRETOR: "" });
-        if (win) win.location.href = waUrl(tel, txt); else window.open(waUrl(tel, txt), "_blank");
-      } else if (canal === "link") {
+      const { data } = await api.post(`/orcamentos/${o.id}/links`, { canal, para: "cliente", destino: canal === "email" ? email : "" });
+      if (canal === "link") {
         await navigator.clipboard?.writeText(data.url).catch(() => {});
         toast.success("Link copiado");
       } else toast.success("Orçamento enviado por e-mail");
       load();
-    } catch (e) { win?.close(); toast.error(errMsg(e)); }
+    } catch (e) { toast.error(errMsg(e)); }
   };
   const bloqueado = o.status !== "valido" || o.validade < new Date().toISOString();
   return (

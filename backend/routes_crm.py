@@ -480,11 +480,11 @@ async def _link(tok):
     return ln, o
 
 
-@router.get("/public/orc/{tok}")
 def lote_txt(o):
     return "SIMULAÇÃO POR VALOR – sem lote definido" if o.get("simulacao") else f"lote {o.get('quadra')}/{o.get('lote')}"
 
 
+@router.get("/public/orc/{tok}")
 async def pub_info(tok: str):
     ln, o = await _link(tok)
     c = await db.users.find_one({"id": o["corretor_id"]}, {"_id": 0, "name": 1, "phone": 1, "email": 1})

@@ -286,6 +286,17 @@ async def list_leads(status: Optional[str] = None, produto: Optional[str] = None
 async def lead_detail(lid: str, user=Depends(require_any("leads.gerenciar", "leads.ver"))):
     ld = await get_lead(lid, user)
     ld["agendamentos"] = await db.agenda.find({"lead_id": lid}, {"_id": 0}).sort("inicio", -1).to_list(200)
+    from routes_comercial import _orc_scope
+    cond = [{"lead_id": lid}] + ([{"cliente_id": ld["cliente_id"]}] if ld.get("cliente_id") else [])
+    ld["orcamentos"] = await db.orcamentos.find({"$and": [{"$or": cond}, await _orc_scope(user)]}, {"_id": 0, "id": 1, "numero": 1, "loteamento_nome": 1, "organizacao": 1, "quadra": 1, "lote": 1, "simulacao": 1, "valor_simulacao": 1,
+                                                "status": 1, "validade": 1, "created_at": 1, "corretor_id": 1, "corretor_name": 1, "cliente_nome": 1, "cenarios.nome": 1, "cenarios.resultado.valor_final": 1}).sort("created_at", -1).to_list(100)
+    agora = iso()
+    from routes_crm import status_envio
+    st = await status_envio([o["id"] for o in ld["orcamentos"]])
+    for o in ld["orcamentos"]:
+        o["vencido"] = (o.get("validade") or "") < agora
+        o["envio"] = st.get(o["id"])
+        o["valores"] = [c.get("resultado", {}).get("valor_final") for c in o.pop("cenarios", [])]
     return ld
 
 

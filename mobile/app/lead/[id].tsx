@@ -18,6 +18,7 @@ import { ExcluirLeadBtn } from "@/src/components/ExcluirLead";
 import { toast } from "@/src/toast";
 import { ReentradaBadge, TransferenciaPendenteBox } from "@/src/components/Reentrada";
 import { DistribuirBox } from "@/src/components/Distribuir";
+import { OrcarBtn, OrcamentosLead } from "@/src/components/OrcamentosLead";
 
 const TIPO_OPTS = Object.entries(AG_TIPOS).map(([value, label]) => ({ value, label }));
 
@@ -97,6 +98,7 @@ export default function LeadDetail() {
       {["GERENTE", "ADMIN"].includes(user?.role) && <PedidoTelGerente ld={ld} onDone={load} />}
       {!!ld.cliente_id && <Btn variant="ghost" label="Ver cliente" onPress={() => router.push(`/pessoa/${ld.cliente_id}?tipo=cliente`)} testID="lead-ver-cliente" />}
       <ExcluirLeadBtn ids={[ld.id]} onDone={() => router.back()} />
+      <OrcarBtn ld={ld} small={false} />
       {!!ld.corretor_id && <SolicitarOrcamentoBtn leadId={ld.id} />}
       {!ld.oferta && can("leads.distribuir") && <Card><DistribuirBox ids={[ld.id]} onDone={load} testID="lead-distribuir" /></Card>}
       {!!ld.oferta && <P testID="lead-oferta-info" style={{ color: "#92400E" }}>Aguardando aceite de {ld.oferta.nome} até {fmtDateTime(ld.oferta.expira_em)}</P>}
@@ -111,6 +113,7 @@ export default function LeadDetail() {
           ))}
         </View>
       )}
+      <OrcamentosLead lista={ld.orcamentos} tel={ld.telefone} onSent={load} />
       <H>Agendamentos</H>
       {ativo && <NovoAgendamento lead={ld} onDone={load} />}
       {ld.agendamentos.map((a: any) => {

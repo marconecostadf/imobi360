@@ -14,14 +14,15 @@ export function useClientesLista(ativo = true) {
   return lista;
 }
 
-export function ClienteSelect({ value, onChange, clientes, label = "Cliente", testid = "cliente-select", placeholder = "Selecione…", className = "", novo = true }) {
+export function ClienteSelect({ value, onChange, clientes, leads, label = "Cliente", testid = "cliente-select", placeholder = "Selecione…", className = "", novo = true }) {
   const { can } = useAuth();
   const nav = useNavigate();
   const [q, setQ] = useState("");
+  const todos = useMemo(() => (leads ? [...clientes.map((c) => ({ ...c, etiqueta: "Cliente" })), ...leads.map((l) => ({ ...l, id: `lead:${l.id}`, whatsapp: l.telefone, etiqueta: "Lead" }))] : clientes), [clientes, leads]);
   const filtrados = useMemo(() => {
     const t = norm(q), d = q.replace(/\D/g, "");
-    return clientes.filter((c) => !q || norm(c.nome).includes(t) || (d && ((c.doc_numero || "").includes(d) || (c.whatsapp || c.telefone || "").replace(/\D/g, "").includes(d))) || c.id === value);
-  }, [q, clientes, value]);
+    return todos.filter((c) => !q || norm(c.nome).includes(t) || (d && ((c.doc_numero || "").includes(d) || (c.whatsapp || c.telefone || "").replace(/\D/g, "").includes(d))) || c.id === value);
+  }, [q, todos, value]);
   const novoCliente = () => {
     const u = new URL(window.location.href);
     u.searchParams.delete("cli");
@@ -40,9 +41,10 @@ export function ClienteSelect({ value, onChange, clientes, label = "Cliente", te
         <select data-testid={testid} value={value ?? ""} onChange={(e) => onChange(e.target.value)}
           className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring">
           <option value="">{placeholder}</option>
-          {filtrados.map((c) => <option key={c.id} value={c.id}>{c.rotulo || c.nome}</option>)}
+          {filtrados.map((c) => <option key={c.id} value={c.id}>{c.etiqueta ? `[${c.etiqueta}] ` : ""}{c.rotulo || c.nome}</option>)}
         </select>
-        {q && <p className="text-[11px] text-muted-foreground" data-testid={`${testid}-contagem`}>{filtrados.length} cliente(s) encontrado(s)</p>}
+        {value?.startsWith("lead:") && <p className="text-[11px] text-amber-800" data-testid={`${testid}-lead-aviso`}>Lead selecionado: ao emitir a proposta ele vira cliente na hora, com os dados já cadastrados.</p>}
+        {q && <p className="text-[11px] text-muted-foreground" data-testid={`${testid}-contagem`}>{filtrados.length} {leads ? "lead(s)/cliente(s)" : "cliente(s)"} encontrado(s)</p>}
       </div>
     </Field>
   );

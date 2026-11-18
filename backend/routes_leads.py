@@ -541,6 +541,8 @@ async def converter_lead(lid, cliente_id, user):
     if ld:
         await db.leads.update_one({"id": lid}, {"$set": {"status": "convertido", "cliente_id": cliente_id, "alerta_contato": False},
                                                 "$push": {"historico": hist(user, "Convertido em cliente")}})
+        p = await db.people.find_one({"id": cliente_id}, {"_id": 0, "nome": 1})
+        await db.orcamentos.update_many({"lead_id": lid, "cliente_id": None}, {"$set": {"cliente_id": cliente_id, "cliente_nome": (p or {}).get("nome")}})
 
 
 # ---------- agenda ----------

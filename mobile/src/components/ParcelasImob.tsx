@@ -78,10 +78,11 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
         <View key={i} style={[st.row, x.editada && st.editada]} testID={`${T}-${i}`}>
           <Text style={st.n}>{i + 1}ª</Text>
           <Valor v={x.valor} disabled={readOnly} onCommit={(v) => setValor(i, v)} testID={`${T}-valor-${i}`} />
-          {readOnly ? <Text style={s.p}>{(x.vencimento || "").split("-").reverse().join("/")}</Text> : <DateInput style={s.flex} value={x.vencimento} onChange={(v) => setData(i, v)} testID={`${T}-data-${i}`} />}
+          {parte.datas_urba ? <Text style={s.p} testID={`${T}-data-urba-${i}`}>{parte.parcelas[i]?.vencimento}</Text> : readOnly ? <Text style={s.p}>{(x.vencimento || "").split("-").reverse().join("/")}</Text> : <DateInput style={s.flex} value={x.vencimento} onChange={(v) => setData(i, v)} testID={`${T}-data-${i}`} />}
         </View>
       ))}
       {(res?.erros_parcelas || []).filter((e: string) => e.startsWith(`Parcelas da ${rot}:`)).map((e: string) => <Text key={e} style={st.dif} testID={`${G}-erro`}>{e}</Text>)}
+      {parte.datas_urba && <Text style={s.p} testID={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba.</Text>}
       {Math.abs(dif) >= 0.01 && <Text style={st.dif} testID={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</Text>}
     </View>
   );

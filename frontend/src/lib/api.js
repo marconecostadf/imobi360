@@ -44,7 +44,7 @@ export function errMsg(e) {
   if (d == null) return e?.message || "Algo deu errado. Tente novamente.";
   if (typeof d === "string") return d;
   if (Array.isArray(d)) return d.map((x) => x?.msg || JSON.stringify(x)).join(" ");
-  return d.msg || String(d);
+  return d.message || d.msg || String(d);
 }
 
 export const fileUrl = (id) => (id ? `${BASE}/api/files/${id}?auth=${getToken()}` : null);

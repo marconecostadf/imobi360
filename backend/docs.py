@@ -242,7 +242,8 @@ def unique_pdf(p, sig_images):
     ent, pl = r["entrada"], plano_sel(p) or {"series": []}
     m = lambda v: brl(v) if v not in (None, "") else "-"
     series_e = [x["parcelas"] for x in ent["partes"] if x["nome"] == "Parcelas de entrada" or x["nome"].startswith("Parcelas da diferença")]
-    pz = [{**g[0], "valor": round(sum(x["valor"] for x in g), 2)} for g in zip(*series_e)] if series_e else []
+    ps_q = (ent.get("quadro") or {}).get("parcelas") or {}
+    pz = [{"vencimento": d["vencimento"], "valor": d["total"]} for d in ps_q.get("lista") or []] or ([{**g[0], "valor": round(sum(x["valor"] for x in g), 2)} for g in zip(*series_e)] if series_e else [])
     ser = [s for s in pl["series"] if s.get("descricao") != "Intermediárias"]
     inter = next((s for s in pl["series"] if s.get("descricao") == "Intermediárias"), None)
     qv = lambda s: f"{s['qtd']} x {brl(s['valor'])}" if s else "-"
@@ -258,7 +259,7 @@ def unique_pdf(p, sig_images):
         "quadra": p["lote"]["quadra"], "lote": p["lote"]["lote"], "metragem": f"{float(p['lote'].get('area') or 0):,.2f}".replace(",", "X").replace(".", ",").replace("X", "."),
         "valor_tabela": m(vt), "desconto": m(vt - r["valor_final"]), "liquido": m(r["valor_final"]),
         "ato": m(ent.get("urba")), "comissao": m(ent.get("comissao")), "entrada_total": m((ent.get("ato") or 0) + sum(x["valor"] for x in pz)),
-        "parc_entrada": f"{len(pz)} x {brl(pz[0]['valor'])}" if pz else "-", "venc_entrada": pz[0]["vencimento"] if pz else "-",
+        "parc_entrada": f"{len(pz)} x {brl(pz[0]['valor'])}" + (f" (última {brl(pz[-1]['valor'])})" if abs(pz[-1]["valor"] - pz[0]["valor"]) >= 0.005 else "") if pz else "-", "venc_entrada": pz[0]["vencimento"] if pz else "-",
         "saldo": m(r["saldo"]), "serie1": qv(ser[0] if ser else None), "venc1": ser[0].get("inicio") or "-" if ser else "-",
         "serie2": qv(ser[1] if len(ser) > 1 else None), "venc2": ser[1].get("inicio") or "-" if len(ser) > 1 else "-",
         "inter": qv(inter), "venc_inter": (inter or {}).get("inicio") or "-",

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { AlertTriangle, XCircle } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
-import { useClientes, useLeaves } from "@/src/hooks";
+import { useClienteCriado, useClientes, useLeaves } from "@/src/hooks";
 import { brl } from "@/src/format";
 import { C } from "@/src/theme";
 import { Banner, Btn, Card, Input, Screen, Select, s, confirm } from "@/src/ui";
@@ -26,7 +26,9 @@ export default function NovaProposta() {
   const [lots, setLots] = useState<any[]>([]);
   const [val, setVal] = useState<any>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.get("/orcamentos").then(setOrcs).catch(() => {}); }, []);
+  const carregarOrcs = useCallback(() => { api.get("/orcamentos").then(setOrcs).catch(() => {}); }, []);
+  useEffect(() => { carregarOrcs(); }, [carregarOrcs]);
+  useClienteCriado(carregarOrcs);
   useEffect(() => {
     let alive = true;
     setLots([]);
@@ -34,6 +36,7 @@ export default function NovaProposta() {
     return () => { alive = false; };
   }, [f.loteamento_id, user?.id]);
   const orc = orcs.find((o) => o.id === f.orcamento_id);
+  useEffect(() => { if (orc?.cliente_id && f.cliente_id !== orc.cliente_id) setF((x: any) => ({ ...x, cliente_id: orc.cliente_id })); }, [orc?.cliente_id]); // eslint-disable-line
   const extra = { ...(f.parcelas_imob?.length ? { parcelas_imob: f.parcelas_imob } : {}), ...(f.parcelas_lot?.length ? { parcelas_lot: f.parcelas_lot } : {}), ...(f.aplicar_desconto_tabela === false && !f.orcamento_id ? { aplicar_desconto_tabela: false } : {}) };
   const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes });
   const decide = can("propostas.decidir");
@@ -49,7 +52,7 @@ export default function NovaProposta() {
     const t = setTimeout(() => {
       setValidando(true);
       api.post("/propostas/validar", body()).then((r) => { if (seq === vSeq.current) { setVal(r); setValErro(""); } })
-        .catch((e) => seq === vSeq.current && setValErro(`Não foi possível recalcular: ${errMsg(e)}. Valores anteriores mantidos.`))
+        .catch((e) => seq === vSeq.current && setValErro(e?.detail?.code === "lead_sem_cliente" ? "" : `Não foi possível recalcular: ${errMsg(e)} Valores anteriores mantidos.`))
         .finally(() => seq === vSeq.current && setValidando(false));
     }, 300);
     return () => clearTimeout(t);
@@ -70,6 +73,8 @@ export default function NovaProposta() {
       <Card>
         <ClienteSelect value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "", parcelas_imob: undefined, parcelas_lot: undefined })} clientes={clientes} testID="prop-cliente-select" />
         <Select label="Orçamento salvo (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0, parcelas_imob: undefined, parcelas_lot: undefined })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem orçamento — usar tabela vigente)" testID="prop-orcamento-select" />
+        {!!orc && !orc.cliente_id && !!orc.lead_id && <Banner tone="warning" testID="prop-lead-converter">{`Este orçamento é do lead ${orc.cliente_nome}. Para emitir a proposta, transforme-o em cliente — os dados já cadastrados vêm preenchidos; complete só o que faltar.`}</Banner>}
+        {!!orc && !orc.cliente_id && !!orc.lead_id && <Btn label="Transformar em cliente" onPress={() => router.push(`/pessoa/novo?tipo=cliente&lead=${orc.lead_id}&retorno=1` as any)} testID="prop-lead-converter-btn" />}
         {orc ? (
           <Select label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: Number(v), parcelas_imob: undefined, parcelas_lot: undefined })} allowEmpty={false} options={orc.cenarios.map((c: any, i: number) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testID="prop-cenario-select" />
         ) : (

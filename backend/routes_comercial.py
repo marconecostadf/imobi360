@@ -19,6 +19,22 @@ async def _pessoa_scope(user):
     return {} if ids is None else {"owner_id": {"$in": ids}}
 
 
+async def _lead_busca_scope(user):
+    """Leads na busca do orçamento: corretor vê os dele; gerente os da equipe (mesma hierarquia dos clientes)."""
+    ids = await visible_owner_ids(user)
+    return {} if ids is None else {"corretor_id": {"$in": ids}}
+
+
+@router.get("/orcamento-leads")
+async def orcamento_leads(user=Depends(require("orcamento.criar"))):
+    f = {**(await _lead_busca_scope(user)), "cliente_id": None, "status": {"$nin": ["convertido", "perdido"]}, "descarte_pendente": {"$ne": True}}
+    out = await db.leads.find(f, {"_id": 0, "id": 1, "nome": 1, "telefone": 1, "email": 1, "corretor_nome": 1}).sort("created_at", -1).to_list(1000)
+    from routes_people import rotulo_cliente
+    for x in out:
+        x["rotulo"] = rotulo_cliente({"nome": x["nome"], "whatsapp": x.get("telefone")})
+    return out
+
+
 class CalcIn(BaseModel):
     loteamento_id: str
     lote_id: Optional[str] = None
@@ -68,6 +84,7 @@ class Cenario(BaseModel):
 
 class OrcIn(BaseModel):
     cliente_id: Optional[str] = None
+    lead_id: Optional[str] = None
     solicitacao_id: Optional[str] = None
     loteamento_id: str
     lote_id: Optional[str] = None
@@ -105,7 +122,7 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
     validade = _validade(body, l)
     doc = {"id": new_id(), "numero": (await db.counters.find_one_and_update({"id": "orcamentos"}, {"$inc": {"seq": 1}}, upsert=True, return_document=True))["seq"], "cliente_id": body.cliente_id, "cliente_nome": cli["nome"],
            "corretor_id": dono["id"], "corretor_name": dono["name"], "loteamento_id": l["id"],
-           "solicitacao_id": body.solicitacao_id, "lead_id": (sol or {}).get("lead_id"), "montado_por_id": user["id"], "montado_por_nome": user["name"], "loteamento_nome": l["nome"],
+           "solicitacao_id": body.solicitacao_id, "lead_id": body.lead_id, "montado_por_id": user["id"], "montado_por_nome": user["name"], "loteamento_nome": l["nome"],
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "organizacao": l["organizacao"],
            "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"], "status": "aguardando_desconto" if pend else "valido",
            "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None,
@@ -119,6 +136,8 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
                                                              "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Orçamento #{doc['numero']} montado (lote {lot['quadra']}/{lot['lote']})"}}})
         if sol.get("lead_id"):
             await db.leads.update_one({"id": sol["lead_id"]}, {"$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": hdesc}}})
+    elif body.lead_id:
+        await db.leads.update_one({"id": body.lead_id}, {"$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": hdesc}}})
     await audit(user, "orcamento.criado", "orcamento", doc["id"], {"desconto_acima_limite": pend})
     if pend:
         await notify("aprovacao.desconto", "Aprovação de desconto", f"{user['name']} solicitou desconto acima do limite no orçamento #{doc['numero']}", user["id"], link="/orcamentos")
@@ -140,7 +159,7 @@ async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcament
     desc = f"Orçamento #{o['numero']} editado por {user['name']}" + (f" ({antes} → {depois})" if antes != depois else "")
     hist = {"data": iso(), "usuario": user["name"], "descricao": desc, "anterior": {"loteamento_id": o["loteamento_id"], "lote_id": o["lote_id"], "cliente_id": o.get("cliente_id"),
                                                                                   "cenarios": [{"nome": c["nome"], "params": c["params"], "plano_id": c.get("plano_id")} for c in o["cenarios"]]}}
-    upd = {"cliente_id": body.cliente_id, "cliente_nome": cli["nome"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "organizacao": l["organizacao"],
+    upd = {"cliente_id": body.cliente_id, "lead_id": body.lead_id, "cliente_nome": cli["nome"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "organizacao": l["organizacao"],
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"],
            "status": "aguardando_desconto" if pend else "valido", "validade": iso(validade), "updated_at": iso(), "editado_por_nome": user["name"],
            "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None}
@@ -167,7 +186,19 @@ async def _montar(body, user, lote_atual=None):
         body.cliente_id = sol.get("cliente_id")
     if not lot.get("simulacao") and lot["id"] != lote_atual and not _lote_ok_for(lot, dono):
         raise HTTPException(400, "Lote não está disponível nem reservado " + ("pelo corretor" if sol else "por você"))
-    if sol and not body.cliente_id:
+    ld = None
+    if body.cliente_id and not sol:
+        body.lead_id = None
+    if sol:
+        body.lead_id = sol.get("lead_id")
+    elif body.lead_id and not body.cliente_id:
+        ld = await db.leads.find_one({"id": body.lead_id, **(await _lead_busca_scope(user))}, {"_id": 0, "nome": 1, "cliente_id": 1})
+        if not ld:
+            raise HTTPException(400, "Lead não encontrado")
+        body.cliente_id = ld.get("cliente_id")
+    if ld and not body.cliente_id:
+        cli = {"nome": ld["nome"], "data_nascimento": None}
+    elif sol and not body.cliente_id:
         cli = {"nome": sol["cliente_nome"], "data_nascimento": None}
     else:
         cli = await db.people.find_one({"id": body.cliente_id, **({} if sol else await _pessoa_scope(user))}, {"_id": 0, "nome": 1, "data_nascimento": 1})

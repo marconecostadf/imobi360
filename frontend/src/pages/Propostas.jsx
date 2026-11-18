@@ -53,7 +53,7 @@ function Nova() {
     const t = setTimeout(() => {
       setValidando(true);
       api.post("/propostas/validar", body()).then((r) => { if (seq === vSeq.current) { setVal(r.data); setValErro(""); } })
-        .catch((e) => seq === vSeq.current && setValErro(`Não foi possível recalcular: ${errMsg(e)}. Valores anteriores mantidos.`))
+        .catch((e) => seq === vSeq.current && setValErro(e.response?.data?.detail?.code === "lead_sem_cliente" ? "" : `Não foi possível recalcular: ${errMsg(e)} Valores anteriores mantidos.`))
         .finally(() => seq === vSeq.current && setValidando(false));
     }, 300);
     return () => clearTimeout(t);
@@ -75,6 +75,10 @@ function Nova() {
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
         <ClienteSelect value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "" })} clientes={clientes} testid="prop-cliente-select" />
         <NativeSelect label="Orçamento salvo (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0 })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem orçamento — usar tabela vigente)" testid="prop-orcamento-select" />
+        {orc && !orc.cliente_id && orc.lead_id && <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="prop-lead-converter">
+          <span>Este orçamento é do lead <b>{orc.cliente_nome}</b>. Para emitir a proposta, transforme-o em cliente — os dados já cadastrados vêm preenchidos; complete só o que faltar.</span>
+          <Button size="sm" onClick={() => nav(`/clientes/novo?lead=${orc.lead_id}&retorno=${encodeURIComponent(`/propostas/nova?orc=${orc.id}`)}`)} data-testid="prop-lead-converter-btn">Transformar em cliente</Button>
+        </div>}
         {orc ? <>
           <NativeSelect label="Cenário" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: v })} options={orc.cenarios.map((c, i) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testid="prop-cenario-select" placeholder="Cenário" />
           <div className="md:col-span-3 rounded-lg bg-secondary/60 px-3 py-2 text-sm" data-testid="prop-orc-resumo">

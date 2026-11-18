@@ -26,7 +26,7 @@ async def main():
         if foco:
             b = await db.loteamentos.find_one({"nome": {"$regex": foco}, "parent_id": None}, {"_id": 0, "id": 1})
             produto = {"modo": "focado", "itens": [b["id"]]}
-        doc = {"id": uid, "email": email, "name": nome, "role": role, "active": True, "pending": False, "must_change_password": False,
+        doc = {"id": uid, "email": email, "name": nome, "role": role, "active": True, "pending": False, "cadastro_completo": True, "must_change_password": False,
                "password_hash": hash_password(SENHA), "superior_id": ids.get(sup), "produto": produto, "permissions_override": None}
         if not u:
             doc["created_at"] = iso()

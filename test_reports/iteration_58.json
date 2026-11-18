@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 58 – searching leads and clientes together in the orçamento screen. Backend: 9 of 9 pytest tests pass. They cover /orcamento-leads (scope for corretor, gerente and admin; perdido leads and leads with cliente_id are excluded; masked rotulo), POST/PUT /orcamentos with lead_id (lot and valor_simulacao), the 400 'Lead não encontrado' when a corretor uses another corretor's lead, propostas/validar returning lead_sem_cliente, conversion through POST /people with lead_id and through POST /leads/{lid}/vincular-cliente (orçamentos get cliente_id/cliente_nome, lead leaves the list, status becomes convertido), and validar passing after conversion. Web UI (admin): the orc-cliente-select label 'Lead ou cliente' lists [Cliente] and [Lead] options; searching by name and by phone filters both; picking a lead shows the warning; the lead survives the trip to the espelho and back; saving works; Emitir proposta goes to /clientes/novo?lead=…&retorno=… with the data prefilled; saving returns to /propostas/nova?orc=…&cli=… with the client selected. The prop-lead-converter banner and button work. Fixed one generic bug: errMsg showed '[object Object]' for dict details. Mobile: code review only; tsc --noEmit is clean. Found one functional issue in mobile proposta/nova after conversion.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST/PUT /api/orcamentos", "issue": "If both lead_id and cliente_id are sent, lead_id is stored without any scope or existence check (_montar only validates lead_id when cliente_id is empty). A corretor could attach another corretor's lead_id to his own client's orçamento. A later conversion of that lead then only touches orçamentos with cliente_id null, so the impact is low, but lead_id should be validated or cleared."},
+      {"endpoint": "backend/scripts/seed_teste_escala.py", "issue": "The seeded fictitious users do not get cadastro_completo=True, so every API call returns 403 cadastro_pendente. The test fixture sets the flag itself. The script should set cadastro_completo: True (and pending False) so it can be used as documented."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "lib/api.js errMsg", "issue": "Dict details like {code, message} were shown as '[object Object]' (seen on /propostas/nova for a lead-only orçamento: 'Não foi possível recalcular: [object Object]'). FIXED: it now returns d.message || d.msg.", "selector": "Propostas val erro", "priority": "MEDIUM (fixed)"},
+      {"component": "Propostas.jsx (web) and mobile proposta/nova", "issue": "For a lead-only orçamento the page shows both the amber prop-lead-converter banner and a red/amber 'Não foi possível recalcular: Este orçamento é de um lead… proposta.. Valores anteriores mantidos.' line. The text is redundant and has a double period. Suggest skipping the validar call (or hiding valErro) when detail.code === 'lead_sem_cliente'.", "selector": "[data-testid=prop-lead-converter]", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "MOBILE proposta/nova after 'Transformar em cliente' (code review)", "issue": "On return, pessoa/[id] calls emitClienteCriado plus router.back(), which only runs carregarOrcs. f.cliente_id is not resynced from the reloaded orc (web Propostas.jsx does this in a useEffect), and the validar useEffect does not depend on orcs. So the stale lead_sem_cliente error and val=null stay, and proposta-emitir-btn stays blocked until the user changes the cenário or the orçamento. Fix: add an effect like web line 13 (when orc.cliente_id !== f.cliente_id, setF cliente_id) or add orc?.cliente_id to the validar deps.", "affected_selectors": ["prop-lead-converter-btn", "proposta-emitir-btn"]},
+      {"flow": "Web Orcamentos.jsx escolherLote / mobile orcamento/[id] (SIMULAÇÃO of a lead)", "issue": "'Emitir proposta' on a lead-only simulação opens the espelho with &cli=${o.cliente_id}, which is empty for a lead. The lead is lost and the user has to pick it again in the new orçamento. Should pass cli=lead:${o.lead_id} when cliente_id is null.", "affected_selectors": ["orc-emitir-proposta"]},
+      {"flow": "PessoaForm duplicate path with lead plus retorno (web and mobile)", "issue": "When the lead's CPF, phone or e-mail matches an existing client, confirming 'vincular' calls vincular-cliente and then goes to /clientes/{ex.id} (mobile: /pessoa/{id}), ignoring retorno. The user does not return to Emitir proposta. Should honor retorno (?cli=ex.id)."}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter58_orcamento_leads.py", "/app/test_reports/pytest/iter58.xml"],
+  "action_items": [
+    "Mobile proposta/nova: resync f.cliente_id from the reloaded orc (or re-trigger validar) after converting the lead, so the emit button unblocks",
+    "Web Orcamentos.jsx escolherLote and mobile orcamento/[id]: pass cli=lead:<lead_id> to the espelho for lead-only simulações",
+    "PessoaForm (web and mobile): honor retorno in the duplicate→vincular-cliente path",
+    "Suppress the redundant 'Não foi possível recalcular' message when detail.code=lead_sem_cliente (the banner already explains it); fix the double period",
+    "_montar: validate lead_id scope (or drop it) when cliente_id is also given",
+    "seed_teste_escala.py: set cadastro_completo True so the fictitious users can use the API"
+  ],
+  "critical_code_review_comments": [
+    "routes_comercial.py is 712 lines (over the 700-line guideline)",
+    "converter_lead updates only orçamentos with cliente_id None. Correct, but propostas/reservas linked to the lead are not touched (presumably intended)",
+    "orcamento-leads loads up to 1000 leads with no search/pagination; this could get heavy for admin/gerente as the number of leads grows"
+  ],
+  "updated_files": ["/app/frontend/src/lib/api.js", "/app/backend/tests/test_iter58_orcamento_leads.py"],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "100% web flows tested; 1 mobile issue (code review)"},
+  "seed_data_creation": "Ran seed_teste_escala.py (teste.*@luhimoveis.com.br), then deleted those 6 users. Test leads (ids TESTE-*), orçamentos, people and UI-created data were deleted by id. Pre-existing leftovers NOT created by me remain: users teste.rp1-4@teste.local and leads 'TESTE-ASAAS-c63cc', 'TESTE-ASAAS-d46ad', 'TESTE RP LEAD 1/2'.",
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar=true); fictitious users teste.<gerente|supervisor|ana|bruno|carla|davi>@luhimoveis.com.br / Teste@123 (need cadastro_completo=True)",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: cd /app/backend && python -m pytest tests/test_iter58_orcamento_leads.py -n 0. The test inserts leads directly in Mongo, runs the seed script, forces cadastro_completo and cleans up by id. Web routes: /orcamento/novo → picking the loteamento redirects to /espelho?para=orcamento&cli=lead:ID → click a lot → Orçar. Lead-only orçamento detail: /orcamentos/{id} with orc-emitir-proposta. The PessoaForm CPF field is data-testid pessoa-doc_numero."
+}

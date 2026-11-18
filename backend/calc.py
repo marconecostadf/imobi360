@@ -913,6 +913,20 @@ def _parcelas_edit(res, parte, ps, rotulo):
     parte["editadas"] = True
 
 
+def _alinhar_imob_unique(partes, regras, hoje_s):
+    """Unique: parcelas da imobiliária vencem nas MESMAS datas das parcelas da Urba (uma linha só por parcela)."""
+    imob = next((x for x in partes if is_imob(x.get("nome"), regras)), None)
+    urba = sorted({x["vencimento"] for pa in partes if pa is not imob for x in pa.get("parcelas") or [] if x["vencimento"] != hoje_s}, key=parse_date)
+    ps = (imob or {}).get("parcelas") or []
+    if not urba or not ps or (len(ps) == 1 and ps[0]["vencimento"] == hoje_s):
+        return
+    u0, dia = parse_date(urba[0]), parse_date(urba[-1]).day
+    datas = urba + [fmt_d(vm(u0, k, dia)) for k in range(len(urba), len(ps))]
+    for x, d in zip(ps, datas):
+        x["vencimento"] = d
+    imob["datas_urba"] = True
+
+
 SEM_DESC_TABELA = {"desconto_campanha_valor": 0, "desconto_prevenda_pct": 0, "desconto_campanha_pct": 0}
 
 
@@ -967,6 +981,8 @@ def calcular(motor, lot, regras, p):
     partes = res["entrada"]["partes"]
     _parcelas_edit(res, next((x for x in partes if is_imob(x.get("nome"), regras)), None), p.get("parcelas_imob"), "imobiliária")
     _parcelas_edit(res, parte_loteadora(partes, regras), p.get("parcelas_lot"), "loteadora/construtora")
+    if motor == "unique":
+        _alinhar_imob_unique(partes, regras, fmt_d(hoje))
     res["entrada"]["quadro"] = quadro_entrada(motor, res, regras, fmt_d(hoje))
     res["entrada"]["quadro"]["descontos"] = res["descontos_tabela"] = [{**d, "aplicado": aplicar} for d in descs] if not aplicar else descs
     res["desconto_tabela_aplicado"] = aplicar

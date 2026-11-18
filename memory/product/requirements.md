@@ -2741,3 +2741,19 @@ Regra permanente: web + app mobile. Sistema publicado; versão do código 1.0.11
 Pedido do usuário (verbatim): "na tela kanban, dar uma opção de usar colorida ou normal, a colorida as caixinhas devem ser coloridas com cores pertinentes ao momento mas cores translucidas, verde para novo, vermelho para vencido, as demais voce decide"
 Contexto: já existe card vermelho com selo para "Lead entrou novamente" e "Transferência pendente"; manter esses alertas distinguíveis no modo colorido.
 Pendente (sem resposta do usuário): ele pediu "no unique no novo orcamento quando houver parcelamento juntar as parcelas da urba e da imobiliaria" — já implementado em rodadas anteriores; aguardando onde ele vê separado. Não mexer nisso nesta rodada.
+
+---
+# BUG/REGRA — Unique: juntar parcelas da Urba e da imobiliária na entrada (produção 1.0.11)
+Pedido do usuário (verbatim): "no unique no novo orcamento quando houver parcelamento juntar as parcelas da urba e da imobiliaria"
+Onde vê separado: lista "Parcelas da entrada parcelada" do Novo Orçamento, no sistema publicado 1.0.11, com Ato de 3% ou mais.
+Decisão do usuário: quando as datas da Urba e da imobiliária forem diferentes, "A imobiliária passa a vencer nas mesmas datas da Urba, e tudo vira uma linha só por parcela".
+
+---
+# PRÓXIMA RODADA (enviar após o bug das parcelas da Unique) — Orçamento busca o lead
+Regra permanente: web + app mobile. Versão do código 1.0.11.
+Pedido do usuário (verbatim): "na tela de orçamento em vez de procurar o cliente, buscar o cadastro do leads"
+Contexto: já existe "transformar lead em cliente" (lead → cadastro único) e a proposta exige cliente cadastrado.
+Decisões do usuário ("1 - b; 2 - a; 3 - a"):
+1. A busca do orçamento mostra LEADS e CLIENTES juntos, com etiqueta "Lead" ou "Cliente".
+2. Quando o orçamento de um lead virar proposta, o lead é transformado em cliente na hora (usando a rotina já existente lead → cliente), com os dados já cadastrados, pedindo só o que faltar.
+3. O corretor vê só os leads/clientes dele na busca; gerente vê os da equipe (seguindo a hierarquia já existente).

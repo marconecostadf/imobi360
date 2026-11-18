@@ -19,14 +19,14 @@ function Detail({ id }) {
   const load = () => api.get(`/orcamentos/${id}`).then((r) => setO(r.data));
   useEffect(() => { load(); }, [id]); // eslint-disable-line
   if (!o) return null;
-  const escolherLote = () => { if (window.confirm("Este orçamento é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho agora?")) nav(`/espelho?l=${o.loteamento_id}&para=orcamento${o.cliente_id ? `&cli=${o.cliente_id}` : ""}`); };
+  const escolherLote = () => { if (window.confirm("Este orçamento é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho agora?")) nav(`/espelho?l=${o.loteamento_id}&para=orcamento${o.cliente_id ? `&cli=${o.cliente_id}` : o.lead_id ? `&cli=lead:${o.lead_id}` : ""}`); };
   const decidir = async (aprovar) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <div data-testid="orcamento-detail">
       <PageHead title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válido até ${fmtDate(o.validade)}`}>
         <Button variant="outline" className="rounded-full" onClick={() => nav("/orcamentos")}>Voltar</Button>
         {can("orcamento.criar") && !o.solicitacao_id && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamento/novo?de=${id}`)} data-testid="orc-editar">Editar</Button>}
-        {can("propostas.emitir") && o.status === "valido" && <Button variant="outline" className="rounded-full" onClick={() => (o.simulacao ? escolherLote() : nav(`/propostas/nova?orc=${id}`))} data-testid="orc-emitir-proposta">Emitir proposta</Button>}
+        {can("propostas.emitir") && o.status === "valido" && <Button variant="outline" className="rounded-full" onClick={() => (o.simulacao ? escolherLote() : !o.cliente_id && o.lead_id ? nav(`/clientes/novo?lead=${o.lead_id}&retorno=${encodeURIComponent(`/propostas/nova?orc=${id}`)}`) : nav(`/propostas/nova?orc=${id}`))} data-testid="orc-emitir-proposta">Emitir proposta</Button>}
         <Button variant="outline" className="rounded-full" onClick={() => openBlob(`/orcamentos/${id}/pdf`)} data-testid="orcamento-imprimir-btn">Imprimir</Button>
         <Button size="icon" className="justify-center rounded-full" onClick={() => openBlob(`/orcamentos/${id}/pdf`, o.pdf_nome || true)} title="PDF" aria-label="PDF" data-testid="orcamento-pdf-btn"><FileDown className="h-4 w-4" /></Button>
       </PageHead>

@@ -57,6 +57,8 @@ async def _montar(body: PropostaIn, user, reenvio=False):
             raise HTTPException(404, "Orçamento não encontrado")
         if orc.get("simulacao") or not orc.get("lote_id"):
             raise HTTPException(400, "Este orçamento é uma SIMULAÇÃO POR VALOR, sem lote definido. Escolha o lote no espelho para recalcular com o valor da tabela antes de gerar a proposta ou a reserva.")
+        if not orc.get("cliente_id") and orc.get("lead_id"):
+            raise HTTPException(400, {"code": "lead_sem_cliente", "lead_id": orc["lead_id"], "message": "Este orçamento é de um lead. Transforme o lead em cliente (os dados já cadastrados vêm preenchidos) para emitir a proposta."})
         cen = orc["cenarios"][min(body.cenario, len(orc["cenarios"]) - 1)]
         cliente_id, lid, lote_id, params, plano_id = orc["cliente_id"], orc["loteamento_id"], orc["lote_id"], cen["params"], cen.get("plano_id")
         params = {**params, **{k: body.params[k] for k in ("parcelas_imob", "parcelas_lot") if (body.params or {}).get(k)}}

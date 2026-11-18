@@ -451,3 +451,11 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-18 — Kanban colorido (opção)
 - Meu CRM (web e app): seletor "Kanban: Normal | Colorido" (salvo no aparelho). Colorido = cores translúcidas pelo momento: verde novo, vermelho vencido/atrasado (ou timer esgotado), amarelo vence hoje, azul-claro em contato, índigo visita agendada, verde-água visitou, laranja negociação, violeta proposta, fúcsia vendido, cinza outras. Legenda na tela. Alertas "Entrou novamente"/"Transferência pendente" mantêm borda vermelha forte + selo.
+
+## 2026-11-18 — Fix Unique: parcelas Urba + imobiliária juntas
+- Causa: com Ato ≥ 3% e comissão parcelada em "Parcelar em Nx", as datas da imobiliária partiam de hoje/outro dia e não coincidiam com as da Urba; a soma só junta o mesmo dia → linhas separadas.
+- Regra nova (Unique): parcelas da imobiliária vencem nas MESMAS datas das parcelas da Urba (excedentes seguem mês a mês). Uma linha por parcela, composição em letra menor na tela; PDF/link só total. Vale em orçamento e proposta (web + app). Ficha PDF Unique usa os totais.
+
+## 2026-11-18 — Orçamento busca o lead
+- Busca do orçamento (web + app) mostra LEADS e CLIENTES juntos com etiqueta [Lead]/[Cliente]; escopo: corretor vê os dele, gerente os da equipe (visible_owner_ids). Endpoint GET /api/orcamento-leads; orçamento aceita lead_id (cliente_id vazio).
+- Emitir proposta de orçamento de lead → abre "Transformar em cliente" (rotina existente, dados do lead preenchidos) e volta para a proposta; converter_lead grava o cliente em todos os orçamentos do lead. validar devolve 400 code lead_sem_cliente.

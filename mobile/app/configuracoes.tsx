@@ -11,6 +11,7 @@ import { LogoEmpresa } from "@/src/components/LogoEmpresa";
 import { PhoneInput } from "@/src/components/PhoneInput";
 import { ClonarPerfilSheet } from "@/src/components/ClonarAcesso";
 import { AniversariosCfg, OrigensCfg } from "@/src/components/EquipeCfg";
+import { AjudaImpressao } from "@/src/components/Impressao";
 import { DivisaoCfg, EnderecoFields, RegionalCfg, SessaoUnicaCfg, enderecoTexto } from "@/src/components/Rodada11b";
 
 function useSetting(key: string): [any, (v: any) => void, (b?: any) => Promise<void>, () => void] {
@@ -148,7 +149,7 @@ export default function Configuracoes() {
   const { can } = useAuth();
   const total = can("config.gerenciar");
   const [tab, setTab] = useState(total ? "empresa" : "origens");
-  const tabs = (total ? [["empresa", "Imobiliária"], ["perm", "Permissões"], ["geral", "Geral"], ["ia", "IA"], ["estrutura", "Estrutura da equipe"], ["mensagens", "Mensagens WhatsApp"], ["leads", "Leads e timer"], ["comissao", "Divisão da comissão"], ["regional", "Regional"], ["sessoes", "Sessões"]] : []).concat([["origens", "Origens do Lead"], ["aniversarios", "Aniversários da equipe"]]);
+  const tabs = (total ? [["empresa", "Imobiliária"], ["perm", "Permissões"], ["geral", "Geral"], ["ia", "IA"], ["estrutura", "Estrutura da equipe"], ["mensagens", "Mensagens WhatsApp"], ["leads", "Leads e timer"], ["comissao", "Divisão da comissão"], ["regional", "Regional"], ["sessoes", "Sessões"]] : []).concat([["origens", "Origens do Lead"], ["aniversarios", "Aniversários da equipe"], ["impressao", "Impressão"]]);
   return (
     <Screen back title="Configurações" sub="Dados da imobiliária, permissões por perfil, parâmetros gerais e IA." testID="config-page">
       <Chips>{tabs.map(([k, l]) => <Chip key={k} label={l} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k === "perm" ? "permissoes" : k === "leads" ? "leads-cfg" : k}`} />)}</Chips>
@@ -162,6 +163,7 @@ export default function Configuracoes() {
       {tab === "comissao" && <DivisaoCfg />}
       {tab === "regional" && <RegionalCfg />}
       {tab === "sessoes" && <SessaoUnicaCfg />}
+      {tab === "impressao" && <Card><AjudaImpressao /></Card>}
       {tab === "origens" && <OrigensCfg />}
       {tab === "aniversarios" && <AniversariosCfg />}
     </Screen>

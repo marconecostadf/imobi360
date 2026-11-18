@@ -8,6 +8,7 @@ import { Card, NativeSelect, TextField } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { QtdGrid, turnoDe } from "@/components/escala/Turnos";
 
 const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1, 2, 3, 4, 5, 6], ativo: true,
   periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }] };
@@ -39,12 +40,14 @@ function Editor({ inicial, onSaved, onCancel }) {
             <Input className="w-28" value={p.nome} onChange={(e) => per(i, "nome", e.target.value)} data-testid={`local-per-nome-${i}`} />
             <Input className="w-28" type="time" value={p.inicio} onChange={(e) => per(i, "inicio", e.target.value)} data-testid={`local-per-ini-${i}`} />
             <Input className="w-28" type="time" value={p.fim} onChange={(e) => per(i, "fim", e.target.value)} data-testid={`local-per-fim-${i}`} />
+            <select className="h-9 rounded-md border bg-background px-1 text-xs" value={p.turno || turnoDe(p)} onChange={(e) => per(i, "turno", e.target.value)} data-testid={`local-per-turno-${i}`} aria-label="Turno"><option value="manha">Manhã</option><option value="tarde">Tarde</option><option value="outro">Integral/noite</option></select>
             <span className="text-xs">vagas</span><Input className="w-16" type="number" min={1} value={p.vagas} onChange={(e) => per(i, "vagas", e.target.value)} data-testid={`local-per-vagas-${i}`} />
             {f.periodos.length > 1 && <Button size="icon" variant="ghost" onClick={() => s("periodos")(f.periodos.filter((_, j) => j !== i))} data-testid={`local-per-rem-${i}`}><Trash2 className="h-4 w-4" /></Button>}
           </div>
         ))}
         {f.periodos.length < 2 && <Button size="sm" variant="outline" onClick={() => s("periodos")([...f.periodos, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }])} data-testid="local-per-add">+ período</Button>}
       </div>
+      <QtdGrid f={f} setF={setF} />
       <div className="flex items-center gap-2"><Switch checked={f.ativo} onCheckedChange={s("ativo")} data-testid="local-ativo" /><span className="text-sm">Ativo</span></div>
       <div className="flex gap-2"><Button onClick={salvar} data-testid="local-salvar">Salvar local</Button><Button variant="ghost" onClick={onCancel}>Cancelar</Button></div>
     </Card>

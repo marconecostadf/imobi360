@@ -7,6 +7,7 @@ import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import CalcResult from "@/components/CalcResult";
+import { ImprimirBtn } from "@/components/Impressao";
 import EnvioOrcamento, { EnvioBadge, LinksPainel, ReenvioBanner } from "@/components/EnvioOrcamento";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
 
@@ -28,7 +29,7 @@ function Detail({ id }) {
         <Button variant="outline" className="rounded-full" onClick={() => nav("/orcamentos")}>Voltar</Button>
         {can("orcamento.criar") && !o.solicitacao_id && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamento/novo?de=${id}`)} data-testid="orc-editar">Editar</Button>}
         {can("propostas.emitir") && o.status === "valido" && <Button variant="outline" className="rounded-full" onClick={() => (o.simulacao ? escolherLote() : !o.cliente_id && o.lead_id ? nav(`/clientes/novo?lead=${o.lead_id}&retorno=${encodeURIComponent(`/propostas/nova?orc=${id}`)}`) : nav(`/propostas/nova?orc=${id}`))} data-testid="orc-emitir-proposta">Emitir proposta</Button>}
-        <Button variant="outline" className="rounded-full" onClick={() => openBlob(`/orcamentos/${id}/pdf`)} data-testid="orcamento-imprimir-btn">Imprimir</Button>
+        <ImprimirBtn path={`/imprimir/orcamento/${id}`} testid="orcamento-imprimir-btn" nomePdf={o.pdf_nome || "Orcamento.pdf"} />
         <Button size="icon" className="justify-center rounded-full" onClick={() => openBlob(`/orcamentos/${id}/pdf`, o.pdf_nome || true)} title="PDF" aria-label="PDF" data-testid="orcamento-pdf-btn"><FileDown className="h-4 w-4" /></Button>
       </PageHead>
       {o.simulacao && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">SIMULAÇÃO POR VALOR – sem lote definido · valor informado {brl(o.valor_simulacao)}</div>}

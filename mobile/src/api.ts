@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import * as Sharing from "expo-sharing";
+import * as Print from "expo-print";
 import * as FileSystem from "expo-file-system/legacy";
 import { storage } from "@/src/utils/storage";
 import { fetch as expoFetch } from "expo/fetch";
@@ -174,6 +175,34 @@ export async function postDownload(path: string, body: any, filename: string, mi
   const dest = `${FileSystem.cacheDirectory}${filename.replace(/[^\w.-]+/g, "_")}`;
   await FileSystem.writeAsStringAsync(dest, btoa(bin), { encoding: FileSystem.EncodingType.Base64 });
   await Sharing.shareAsync(dest, { mimeType, dialogTitle: filename, ...(pdf ? { UTI: "com.adobe.pdf" } : {}) });
+}
+
+/** IMPRIMIR: gera o PDF e abre a impressão NATIVA (Android Print Framework/Mopria, AirPrint). No navegador abre o PDF (impressão do sistema). */
+export async function printPdf(path: string, body: any, filename: string) {
+  const doFetch: any = Platform.OS === "web" ? fetch : expoFetch;
+  const r = await doFetch(`${BASE}/api${path}`, body ? { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(body) } : { headers: { Authorization: `Bearer ${token}` } });
+  if (!r.ok) {
+    let msg = "Não foi possível gerar o PDF";
+    try { const j = await r.json(); if (typeof j?.detail === "string") msg = j.detail; } catch { /* corpo não é JSON */ }
+    throw new Error(msg);
+  }
+  if (Platform.OS === "web") {
+    const url = URL.createObjectURL(await r.blob());
+    const w = window.open(url, "_blank");
+    if (w && !/Android|iPhone|iPad/i.test(navigator.userAgent)) w.addEventListener?.("load", () => w.print());
+    return;
+  }
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...Array.from(bytes.subarray(i, i + 0x8000)));
+  const dest = `${FileSystem.cacheDirectory}${filename.replace(/[^\w.-]+/g, "_")}`;
+  await FileSystem.writeAsStringAsync(dest, btoa(bin), { encoding: FileSystem.EncodingType.Base64 });
+  try {
+    await Print.printAsync({ uri: dest });
+  } catch (e: any) {
+    if (/cancel/i.test(String(e?.message || e))) return;
+    throw new Error("Nenhuma impressora encontrada");
+  }
 }
 
 /** Abre um PDF/arquivo autenticado no navegador do aparelho. */

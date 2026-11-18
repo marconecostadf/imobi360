@@ -479,3 +479,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Escala: prioridade entre escalas, conflitos (verificar/resolver), restrições de dias (corretor pendente / gerente imediata), dias da semana, vagas por turno (Unique 1; Botânico 2 aceita 1)
 - Teste: iteration_62 (20/21 + fix do mover manual); dados de teste limpos
 - Complemento: telefone com país + máscara no autocadastro (cliente e cônjuge) gravado em E.164 (+55...); "Verificar conflitos" não altera escala PUBLICADA sem prévia + confirmação (rascunho ajusta direto; job diário/publicação só avisam o gerente); Restrições lista só escalas ativas; test_iter62 sequencial 20/20
+
+## 2026-11-18 — Rodada impressão + turnos + quantidade (v1.0.12)
+- IMPRIMIR (web iframe/print; mobile expo-print nativo Android/AirPrint) em orçamento (prévia e salvo), proposta (Via do cliente), espelho (grade/lista + filtros), tabela; rodapé "Impresso em … por … · Página X de Y"; histórico/impressoes; ajuda "Impressão" (inclui impressora por cabo no roteador, Mopria/plugin, adicionar por IP)
+- Escala: preferência de turno % (aprovada/pendente, obrigatória), grade quantidade por dia × turno (número/TODOS), exceções por período com regerar; gerador com TODOS/faltas/preferência; avisos manuais (fora da preferência, acima/abaixo da quantidade); indicadores na grade e Manhã/Tarde por corretor
+- Versão 1.0.12 (app.json + frontend/src/version.js); testes iteration_63 (11/11) + regressão iteration_62 (20/20)

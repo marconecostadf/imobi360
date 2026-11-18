@@ -66,6 +66,19 @@ async def avaliar(uid, p, ignorar=None):
         else:
             avisos.append(f"{u['name']} também está em {o['local_nome']} (mesma prioridade {po}) neste dia — ao confirmar, ele sai de {o['local_nome']}")
             remover.append(o)
+    from escala_turnos import prefs_map, aviso_pref
+    import escala_gen
+    pf = escala_gen.pref_de(await prefs_map([uid], p["data"]), uid, p["local_id"])
+    turno = p.get("turno")
+    if not turno:
+        lc = await db.plantao_locais.find_one({"id": p["local_id"]}, P) or {}
+        per = next((x for x in lc.get("periodos") or [] if x["id"] == p.get("periodo_id")), None)
+        turno = escala_gen.turno_de(per) if per else None
+    b_, a_ = aviso_pref(pf, turno)
+    if b_:
+        bloq.append(("preferencia", b_))
+    if a_:
+        avisos.append(a_)
     if c.get("regra_consecutivo", True):
         d = date.fromisoformat(p["data"])
         viz = [(d - timedelta(days=1)).isoformat(), (d + timedelta(days=1)).isoformat()]

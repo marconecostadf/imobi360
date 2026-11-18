@@ -20,18 +20,57 @@ def semana(d):
     return "%d-%02d" % d.isocalendar()[:2]
 
 
-def montar_slots(inicio, fim, locais):
+def turno_de(p):
+    """Manhã / Tarde (integral e noite ficam fora do cálculo de preferência)."""
+    if p.get("turno") in ("manha", "tarde", "outro"):
+        return p["turno"]
+    if p["inicio"] < "12:00" and p["fim"] <= "14:00":
+        return "manha"
+    if "12:00" <= p["inicio"] < "18:00" and p["fim"] <= "19:00":
+        return "tarde"
+    return "outro"
+
+
+def qtd_padrao(lc, data, p, excecoes=None):
+    """Quantidade do dia/turno: exceção (a maior; "TODOS" vence) ou grade do local (padrão = vagas do período). Retorna (qtd, motivo)."""
+    d = date.fromisoformat(data)
+    base = ((lc.get("qtd") or {}).get(str(wd(d))) or {}).get(p["id"])
+    base = base if base not in (None, "") else int(p.get("vagas") or 1)
+    vals = []
+    for x in excecoes or []:
+        if x["local_id"] == lc["id"] and x["inicio"] <= data <= x["fim"] and (not x.get("dias") or wd(d) in x["dias"]) \
+                and (x.get("turnos") in (None, "", "ambos") or x["turnos"] == turno_de(p)):
+            vals.append(x)
+    if not vals:
+        return base, None
+    top = max(vals, key=lambda x: 10 ** 9 if x["qtd"] == "TODOS" else int(x["qtd"]))
+    return top["qtd"], top.get("motivo") or "Exceção de quantidade"
+
+
+def montar_slots(inicio, fim, locais, excecoes_qtd=None, faltando=None):
     slots = []
     for d in dias(inicio, fim):
         for lc in locais:
             if wd(d) not in lc.get("dias", []):
                 continue
             for pi, p in enumerate(lc.get("periodos", [])):
-                for v in range(int(p.get("vagas") or 1)):
-                    slots.append({"data": d.isoformat(), "local_id": lc["id"], "local_nome": lc["nome"], "periodo_id": p["id"],
-                                  "periodo_nome": p["nome"], "periodo_idx": pi, "inicio": p["inicio"], "fim": p["fim"], "vaga": v,
-                                  "corretor_id": None, "origem": None, "npers": len(lc["periodos"])})
+                q, motivo = qtd_padrao(lc, d.isoformat(), p, excecoes_qtd)
+                if faltando is not None:  # regerar: só o que falta para completar
+                    q = faltando(lc, d.isoformat(), p, q)
+                base = {"data": d.isoformat(), "local_id": lc["id"], "local_nome": lc["nome"], "periodo_id": p["id"], "periodo_nome": p["nome"],
+                        "periodo_idx": pi, "inicio": p["inicio"], "fim": p["fim"], "corretor_id": None, "origem": None, "npers": len(lc["periodos"]),
+                        "turno": turno_de(p), "necessario": q, **({"excecao_motivo": motivo} if motivo else {})}
+                if q == "TODOS":
+                    slots.append({**base, "vaga": 0, "todos": True})
+                    continue
+                for v in range(int(q)):
+                    slots.append({**base, "vaga": v})
     return slots
+
+
+def pref_de(prefs, c, lid):
+    x = (prefs.get(c) or {})
+    return x.get(lid) or x.get(None)
 
 
 def atende(corretor, local):
@@ -62,7 +101,8 @@ def _indisp(regras, d, slot):
     return False
 
 
-def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=None, quantidades=None, excecoes=None, externos=None, restricoes=None, regras_on=None):
+def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=None, quantidades=None, excecoes=None, externos=None, restricoes=None, regras_on=None,
+          prefs=None, excecoes_qtd=None, ocupados=None, faltando=None):
     """corretores: {id: {name, produto}}; regras: lista com corretor_id e tipo
     (fixo, recorrente, adicional, periodo, indisponivel, limite). Retorna (slots, avisos)."""
     pesos, quantidades, excecoes = pesos or {}, quantidades or {}, set(excecoes or [])
@@ -71,16 +111,37 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
     loc = {lc["id"]: lc for lc in locais}
     prio = {lc["id"]: int(lc.get("prioridade") or 99) for lc in locais}
     # escalas de maior prioridade primeiro (corretor não fica em duas escalas no mesmo dia)
-    slots = sorted(montar_slots(inicio, fim, locais), key=lambda s: (prio[s["local_id"]], s["data"], s["periodo_idx"], s["vaga"]))
+    prefs = prefs or {}
+    slots = sorted(montar_slots(inicio, fim, locais, excecoes_qtd, faltando), key=lambda s: (prio[s["local_id"]], s["data"], s["periodo_idx"], s["vaga"]))
     dia_local = {}  # (corretor, data) -> local_id (inclui escalas já existentes)
+    dl_pen = {}  # só plantões normais ("Todos" não conta para dias consecutivos)
     for c, d, lid in externos:
         dia_local.setdefault((c, d), set()).add(lid)
+        dl_pen[(c, d)] = True
+    tm = {c: 0 for c in corretores}
+    tt = {c: 0 for c in corretores}
+    extras = []
+    faltas = {}
     por = {c: [r for r in regras if r.get("corretor_id") == c] for c in corretores}
     cnt = {c: 0 for c in corretores}
     sem = {c: {} for c in corretores}
     auto = {c: {} for c in corretores}
-    ocupado = []
+    ocupado = list(ocupados or [])
     avisos = []
+
+    def obrig_bloq(c, s):
+        pf = pref_de(prefs, c, s["local_id"])
+        if not pf or not pf.get("obrigatoria") or s["turno"] not in ("manha", "tarde"):
+            return False
+        m = int(pf.get("manha", 50))
+        return (m == 100 and s["turno"] == "tarde") or (m == 0 and s["turno"] == "manha")
+
+    def dev(c, s):
+        if s["turno"] not in ("manha", "tarde"):
+            return 0
+        pf = pref_de(prefs, c, s["local_id"])
+        m = int(pf.get("manha", 50)) if pf else 50
+        return abs((tm[c] + (s["turno"] == "manha")) / (tm[c] + tt[c] + 1) - m / 100)
 
     def livre(c, s):
         if any(lid != s["local_id"] for lid in dia_local.get((c, s["data"]), ())):
@@ -95,7 +156,7 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
         d = date.fromisoformat(s["data"])
         if regras_on["consecutivo"]:
             viz = {(d - timedelta(days=1)).isoformat(), (d + timedelta(days=1)).isoformat()}
-            if any((c, v) in dia_local for v in viz):
+            if any((c, v) in dl_pen for v in viz):
                 out.append("Dias consecutivos")
         if regras_on["dupla"]:
             parc = {x["corretor_id"] for x in slots if x is not s and x["corretor_id"] and x["local_id"] == s["local_id"] and x["data"] == s["data"] and x["periodo_id"] == s["periodo_id"]}
@@ -129,12 +190,19 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
     def por_(c, s, origem):
         d = date.fromisoformat(s["data"])
         s["corretor_id"], s["corretor_nome"], s["origem"] = c, corretores[c]["name"], origem
-        cnt[c] += 1
-        sem[c][semana(d)] = sem[c].get(semana(d), 0) + 1
-        if origem == "auto":
-            auto[c][semana(d)] = auto[c].get(semana(d), 0) + 1
         ocupado.append((c, s["data"], s["inicio"], s["fim"]))
         dia_local.setdefault((c, s["data"]), set()).add(s["local_id"])
+        if origem == "todos":  # "Todos" não conta para equilíbrio, percentuais nem dias consecutivos
+            return
+        cnt[c] += 1
+        sem[c][semana(d)] = sem[c].get(semana(d), 0) + 1
+        dl_pen[(c, s["data"])] = True
+        if s["turno"] == "manha":
+            tm[c] += 1
+        elif s["turno"] == "tarde":
+            tt[c] += 1
+        if origem == "auto":
+            auto[c][semana(d)] = auto[c].get(semana(d), 0) + 1
 
     for c in corretores:
         for lid in {s["local_id"] for s in slots}:
@@ -148,13 +216,13 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
                 continue
             for s in slots:
                 d = date.fromisoformat(s["data"])
-                if s["local_id"] != r.get("local_id") or (r.get("periodo_id") and s["periodo_id"] != r["periodo_id"]) or s["corretor_id"]:
+                if s.get("todos") or s["local_id"] != r.get("local_id") or (r.get("periodo_id") and s["periodo_id"] != r["periodo_id"]) or s["corretor_id"]:
                     continue
                 if not r.get("periodo_id") and s["periodo_idx"] != 0:
                     continue
                 if (r["tipo"] == "fixo" and wd(d) != int(r["dia_semana"])) or (r["tipo"] == "recorrente" and not _recorre(d, r, inicio)):
                     continue
-                if not livre(c, s):
+                if not livre(c, s) or obrig_bloq(c, s):
                     continue
                 if _indisp(por[c], s["data"], s):
                     avisos.append({"tipo": "fixo_indisponivel", "corretor_id": c, "mensagem": f"{corretores[c]['name']}: plantão {r['tipo']} de {d.strftime('%d/%m')} não escalado (indisponível)."})
@@ -166,7 +234,35 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
         if s["corretor_id"]:
             continue
         d = date.fromisoformat(s["data"])
-        cands = [c for c in corretores if pode_local(c, s["local_id"]) and livre(c, s)
+        if s.get("todos"):
+            inc, exc = [], []
+            for c in corretores:
+                mot = None
+                if not pode_local(c, s["local_id"]):
+                    mot = "não atende o produto"
+                elif any(lid != s["local_id"] for lid in dia_local.get((c, s["data"]), ())):
+                    mot = "em escala de maior prioridade no dia"
+                elif restrito(restricoes.get(c), s["data"], s["local_id"]):
+                    mot = "restrição de dia da semana"
+                elif _indisp(por[c], s["data"], s):
+                    mot = "folga/férias/indisponível"
+                elif obrig_bloq(c, s) or not periodo_ok(c, s):
+                    mot = "preferência obrigatória de turno"
+                elif not livre(c, s):
+                    mot = "já escalado neste horário"
+                (exc.append({"nome": corretores[c]["name"], "motivo": mot}) if mot else inc.append(c))
+            for i, c in enumerate(inc):
+                x = {**s, "vaga": i}
+                por_(c, x, "todos")
+                extras.append(x)
+            s["_drop"] = bool(inc)
+            msg = f"TODOS — {s['local_nome']} {d.strftime('%d/%m')} {s['periodo_nome']}: {len(inc)} incluído(s)" + (f"; excluídos: {', '.join(e['nome'] + ' (' + e['motivo'] + ')' for e in exc)}" if exc else "")
+            avisos.append({"tipo": "todos", "mensagem": msg, "data": s["data"], "local_id": s["local_id"], "periodo_id": s["periodo_id"],
+                           "incluidos": [corretores[c]["name"] for c in inc], "excluidos": exc})
+            if not inc:
+                avisos.append({"tipo": "vaga_sem_corretor", "mensagem": f"Vaga sem corretor disponível — {s['local_nome']} {d.strftime('%d/%m')} {s['periodo_nome']}"})
+            continue
+        cands = [c for c in corretores if pode_local(c, s["local_id"]) and livre(c, s) and not obrig_bloq(c, s)
                  and not _indisp(por[c], s["data"], s) and periodo_ok(c, s) and limite_ok(c, s)]
         com_cota, livres = [], []
         for c in cands:
@@ -182,8 +278,14 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
             c = min(com_cota, key=lambda c: (len(penal(c, s)), auto[c].get(semana(d), 0) - adic[c] if adic[c] else cnt[c] - int(quantidades[c]), cnt[c], corretores[c]["name"]))
         elif livres:
             peso = (lambda c: float(pesos.get(c) or 1)) if modo == "personalizado" else (lambda c: 1.0)
-            c = min(livres, key=lambda c: (len(penal(c, s)), cnt[c] / peso(c), cnt[c], corretores[c]["name"]))
+            pens = {c: len(penal(c, s)) for c in livres}
+            g = [c for c in livres if pens[c] == min(pens.values())]
+            me = min(cnt[c] / peso(c) for c in g)
+            g = [c for c in g if cnt[c] / peso(c) <= me + 1]  # equilíbrio (tolerância de 1) e, dentro dele, a preferência de turno
+            c = min(g, key=lambda c: (round(dev(c, s), 3), cnt[c] / peso(c), cnt[c], corretores[c]["name"]))
         else:
+            k = (s["data"], s["local_nome"], s["periodo_nome"])
+            faltas[k] = faltas.get(k, 0) + 1
             if s["vaga"] == 0:
                 avisos.append({"tipo": "vaga_sem_corretor", "mensagem": f"Vaga sem corretor disponível — {s['local_nome']} {d.strftime('%d/%m')} {s['periodo_nome']}"})
             continue
@@ -192,6 +294,19 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
             s["excecoes_regra"] = exc
             avisos.append({"tipo": "excecao_regra", "corretor_id": c, "mensagem": f"{corretores[c]['name']}: {', '.join(exc)} — {s['local_nome']} {d.strftime('%d/%m')} {s['periodo_nome']} (sem alternativa: poucos corretores, folgas ou restrições)"})
         por_(c, s, "auto")
+    for (dt, ln, pn), n in sorted(faltas.items()):
+        avisos.append({"tipo": "falta", "mensagem": f"{date.fromisoformat(dt).strftime('%d/%m')} – {ln} – {pn}: faltam {n} corretor(es)"})
+    for c in corretores:
+        tot = tm[c] + tt[c]
+        pfs = [v for v in [(prefs.get(c) or {}).get(None)] + list((prefs.get(c) or {}).values()) if v]
+        if tot >= 2 and pfs:
+            m = int(pfs[0].get("manha", 50))
+            obt = round(100 * tm[c] / tot)
+            if abs(obt - m) > 10:
+                avisos.append({"tipo": "preferencia", "corretor_id": c, "mensagem": f"Preferência de turno não atendida integralmente: {corretores[c]['name']} – desejado {m}% manhã / obtido {obt}% manhã"})
+    slots = [s for s in slots if not s.get("_drop")] + extras
+    for s in slots:
+        s.pop("_drop", None)
     slots.sort(key=lambda s: (s["data"], s["local_nome"], s["inicio"], s["vaga"]))
     for s in slots:
         s.pop("npers", None)

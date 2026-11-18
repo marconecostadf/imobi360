@@ -4,12 +4,13 @@ import { useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { CheckCircle2, Circle, Copy, FileDown, MessageCircle, PenLine, Send, Share2 } from "lucide-react-native";
 import { api, errMsg, openFile, shareFile } from "@/src/api";
+import { ImprimirBtn } from "@/src/components/Impressao";
 import { useAuth } from "@/src/auth";
 import { apresentacao } from "@/src/components/WhatsAcesso";
 import { copy, openWhatsApp, useLoad } from "@/src/hooks";
 import { fmtDateTime } from "@/src/format";
 import { C, F } from "@/src/theme";
-import { Banner, Btn, Card, H, Input, Loading, P, Screen, Sheet, StatusPill, s } from "@/src/ui";
+import { Banner, Btn, Card, H, Input, Loading, P, Screen, Sheet, StatusPill, Toggle, s } from "@/src/ui";
 import { CalcResult } from "@/src/components/CalcResult";
 import { ParcelasImob } from "@/src/components/ParcelasImob";
 import { PROP_ST as ST, PROP_TONE as TONE } from "@/src/components/financeiro/consts";
@@ -25,6 +26,7 @@ export default function PropostaDetalhe() {
   const { can, user } = useAuth();
   const [p, load] = useLoad(() => api.get(`/propostas/${id}`), [id]);
   const [cancel, setCancel] = useState(false);
+  const [via, setVia] = useState(true);
   const [motivo, setMotivo] = useState("");
   if (!p) return <Screen back title="Proposta"><Loading /></Screen>;
   const act = async (fn: () => Promise<any>, msg: string) => { try { await fn(); toast.success(msg); setCancel(false); load(); } catch (e) { toast.error(errMsg(e)); } };
@@ -40,6 +42,8 @@ export default function PropostaDetalhe() {
   return (
     <Screen back title={`Proposta nº ${p.numero}`} sub={`${p.cliente.nome} · ${p.loteamento.nome} · ${p.loteamento.organizacao} ${p.lote.quadra} Lote ${p.lote.lote} · ${fmtDateTime(p.created_at)}`} onRefresh={load} testID="proposta-detail">
       <StatusPill status={TONE[p.status]} label={ST[p.status]} testID="prop-status" />
+      {can("comissao.ver") && <Toggle label="Via do cliente (sem divisão interna da comissão)" value={via} onChange={setVia} testID="prop-via-cliente" />}
+      <ImprimirBtn path={() => `/imprimir/proposta/${id}?via_cliente=${!can("comissao.ver") || via}`} testID="prop-imprimir-btn" nomePdf={`Proposta ${p.numero}.pdf`} />
       {!!p.motivo_cancelamento && <P muted testID="prop-motivo-cancelamento">Motivo: {p.motivo_cancelamento}</P>}
       {p.status === "aguardando_aprovacao" && <Banner testID="prop-aguardando">Aguardando aprovação do gerente. Lote reservado – proposta em aprovação. Os PDFs e as parcelas são gerados na aprovação.</Banner>}
       {espera && <DocsPendentes docs={p.docs_pendentes} />}

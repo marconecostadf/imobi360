@@ -10,17 +10,18 @@ import Solicitacoes from "@/components/escala/Solicitacoes";
 import Trocas from "@/components/escala/Trocas";
 import Painel from "@/components/escala/Painel";
 import { Conflitos, Restricoes } from "@/components/escala/Regras";
+import { Preferencias, Excecoes } from "@/components/escala/Turnos";
 
 export default function Escala() {
   const { can } = useAuth();
   const [sp, setSp] = useSearchParams();
   const ger = can("escala.gerenciar");
   const abas = [["minha", "Minha escala", true], ["geral", "Escala geral", true], ["trocas", "Trocas e cessões", true], ["solicitacoes", "Solicitações", true],
-    ["montar", "Montar escala", ger], ["locais", "Locais e parâmetros", ger], ["painel", "Painel", ger || can("escala.equipe")], ["conflitos", "Conflitos", ger], ["restricoes", "Restrições de dias", true]].filter((a) => a[2]);
+    ["montar", "Montar escala", ger], ["locais", "Locais e parâmetros", ger], ["painel", "Painel", ger || can("escala.equipe")], ["conflitos", "Conflitos", ger], ["restricoes", "Restrições de dias", true], ["preferencias", "Preferência de turno", true], ["quantidades", "Exceções de quantidade", ger]].filter((a) => a[2]);
   const [aba, setAba] = useState(sp.get("aba") || "minha");
   useEffect(() => { if (sp.get("aba")) setAba(sp.get("aba")); }, [sp]);
   const ir = (a) => { setAba(a); setSp({ aba: a }); };
-  const C = { minha: MinhaEscala, geral: EscalaGeral, montar: Montar, locais: Locais, solicitacoes: Solicitacoes, trocas: Trocas, painel: Painel, conflitos: Conflitos, restricoes: Restricoes }[abas.some((a) => a[0] === aba) ? aba : "minha"];
+  const C = { minha: MinhaEscala, geral: EscalaGeral, montar: Montar, locais: Locais, solicitacoes: Solicitacoes, trocas: Trocas, painel: Painel, conflitos: Conflitos, restricoes: Restricoes, preferencias: Preferencias, quantidades: Excecoes }[abas.some((a) => a[0] === aba) ? aba : "minha"];
   return (
     <div>
       <PageHead title="Escala de plantões" sub="Plantões dos corretores nos empreendimentos" />

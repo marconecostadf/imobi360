@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { api, errMsg, postPdf } from "@/src/api";
+import { ImprimirBtn } from "@/src/components/Impressao";
 import { nomeAuto, chaveCen } from "@/src/nomeOrc";
 import { useAuth } from "@/src/auth";
 import { useClientes, useLeaves } from "@/src/hooks";
@@ -203,7 +204,7 @@ export default function NovoOrcamento() {
   const canSave = (!!cli || !!sol) && pronto && !cens.some((_, i) => repetido(i)) && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
   const canPrint = (!!cli || !!sol) && pronto && marcados.some(Boolean) && !cens.some((x) => !x.res || x.res.erros?.length);
   const salvarBtn = <Btn style={s.flex} label={sp.de ? "Salvar" : "Salvar orçamento"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
-  const imprimirBtn = <Btn style={s.flex} variant="outline" label="Imprimir" onPress={imprimir} loading={imprimindo} disabled={!canPrint} testID="orcamento-imprimir-btn" />;
+  const imprimirBtn = <><ImprimirBtn style={s.flex} path="/imprimir/orcamento" body={() => corpo(true)} disabled={!canPrint} testID="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" /><Btn style={s.flex} variant="outline" label="PDF" onPress={imprimir} loading={imprimindo} disabled={!canPrint} testID="orcamento-baixar-pdf-btn" /></>;
   return (
     <Screen back title={sp.de ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 4 cenários." testID="orcamento-page"
       footer={<View style={s.row}>{!!sp.de && <Btn style={s.flex} variant="outline" label="Cancelar" onPress={voltarDetalhe} testID="orcamento-cancelar-edicao" />}{imprimirBtn}{salvarBtn}</View>}>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ImprimirBtn } from "@/components/Impressao";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Plus, X } from "lucide-react";
@@ -295,7 +296,8 @@ export default function Orcamento() {
     <div data-testid="orcamento-page">
       <PageHead title={editId ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 4 cenários comparados.">
         {editId && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamentos/${editId}`)} data-testid="orcamento-cancelar-edicao">Cancelar</Button>}
-        <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={(!cli && !sol) || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-imprimir-btn">Imprimir</Button>
+        <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={(!cli && !sol) || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />
+        <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={(!cli && !sol) || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">Baixar PDF</Button>
         <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar orçamento</Button>
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">

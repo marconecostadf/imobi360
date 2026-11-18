@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import CalcResult from "@/components/CalcResult";
+import { ImprimirBtn } from "@/components/Impressao";
 import { ClienteSelect } from "@/components/ClienteSelect";
 import ParcelasImob, { difImob } from "@/components/ParcelasImob";
 import { DescTabela } from "@/pages/Orcamento";
@@ -172,6 +173,7 @@ function Detalhe({ id }) {
   const [p, setP] = useState(null);
   const [cancel, setCancel] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const [via, setVia] = useState(true);
   const load = () => api.get(`/propostas/${id}`).then((r) => setP(r.data));
   useEffect(() => { load(); }, [id]); // eslint-disable-line
   if (!p) return null;
@@ -181,10 +183,13 @@ function Detalhe({ id }) {
   const msg = `Olá, ${p.cliente.nome.split(" ")[0]}! ${apresentacao()}Segue a proposta nº ${p.numero} do ${p.loteamento.nome} (${p.loteamento.organizacao} ${p.lote.quadra}, Lote ${p.lote.lote}). Veja os PDFs e assine na tela: ${link}`;
   const whats = (phone, text) => { window.open(`https://wa.me/${phone ? waNum(phone) : ""}?text=${encodeURIComponent(text)}`, "_blank"); api.post(`/propostas/${id}/registro-envio`, { canal: "whatsapp" }); };
   const cj = p.cliente.conjuge || {};
+  const interno = can("comissao.ver");
   return (
     <div data-testid="proposta-detail">
       <PageHead title={`Proposta nº ${p.numero}`} sub={`${p.cliente.nome} · ${p.loteamento.nome} · ${p.loteamento.organizacao} ${p.lote.quadra} Lote ${p.lote.lote} · ${fmtDateTime(p.created_at)}`}>
         <Button asChild variant="ghost" className="rounded-full" data-testid="prop-voltar-lista"><Link to="/propostas">← Voltar à lista</Link></Button>
+        {interno && <label className="flex items-center gap-1 text-xs" data-testid="prop-via-cliente-label"><input type="checkbox" checked={via} onChange={(e) => setVia(e.target.checked)} data-testid="prop-via-cliente" />Via do cliente</label>}
+        <ImprimirBtn path={() => `/imprimir/proposta/${id}?via_cliente=${!interno || via}`} testid="prop-imprimir-btn" nomePdf={`Proposta ${p.numero}.pdf`} onDone={load} />
         {p.status === "aguardando_aprovacao" && can("propostas.decidir") && <Decisao p={p} act={act} />}
         {p.status === "aguardando_aprovacao" && p.corretor_id === user.id && !can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} data-testid="prop-retirar-btn">Cancelar envio para corrigir</Button>}
         {["aguardando_aprovacao", "em_ajuste"].includes(p.status) && can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => setCancel(true)} data-testid="prop-cancelar-btn">Cancelar</Button>}

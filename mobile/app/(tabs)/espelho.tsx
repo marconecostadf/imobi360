@@ -11,6 +11,7 @@ import { Banner, Btn, Chip, Chips, Empty, Input, KV, Loading, Screen, Select, Sh
 import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { AvisoTabela, PrecoBadge, ResBadge, ReservarSheet, VincularClienteSheet, podeVincular } from "@/src/components/Lots";
 import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
+import { ImprimirBtn } from "@/src/components/Impressao";
 import { toast } from "@/src/toast";
 
 const STS = ["disponivel", "reservado", "vendido", "indisponivel", "bloqueado"];
@@ -47,6 +48,7 @@ export default function Espelho() {
   const [sel, setSel] = useState<any>(null);
   const [resv, setResv] = useState(false);
   const [vinc, setVinc] = useState(false);
+  const [fmt, setFmt] = useState("grade");
   const lot = leaves.find((l) => l.id === lid);
   useEffect(() => { if (p.l && p.l !== lid) setLid(p.l); }, [p.l, p.t]); // eslint-disable-line
   useEffect(() => { if (!lid && leaves.length) setLid((leaves.find((l) => l.tabela_vigente) || leaves[0]).id); }, [leaves]); // eslint-disable-line
@@ -87,6 +89,11 @@ export default function Espelho() {
         <Pressable onPress={() => setShowF(true)} style={st.filterBtn} testID="espelho-filtros-btn"><SlidersHorizontal size={20} color={C.onSurface} />{nFil > 0 && <View style={st.dot}><Text style={st.dotTxt}>{nFil}</Text></View>}</Pressable>
       </View>
       {!!lid && <AvisoTabela lid={lid} org={org} autoOpen={p.aviso === "1"} />}
+      {!!lid && <View style={s.row}>
+        <Chip label={fmt === "grade" ? "Mapa/grade" : "Lista"} onPress={() => setFmt(fmt === "grade" ? "lista" : "grade")} testID="espelho-imprimir-formato" />
+        <ImprimirBtn small style={s.flex} path={() => `/imprimir/espelho?loteamento_id=${lid}&status=${f.status}${f.quadra ? `&quadra=${encodeURIComponent(f.quadra)}` : ""}${(["min", "max", "amin", "amax"] as const).map((k) => ((f as any)[k] ? `&${k}=${(f as any)[k]}` : "")).join("")}&formato=${fmt}`} testID="espelho-imprimir-btn" nomePdf="Espelho.pdf" />
+        <ImprimirBtn small style={s.flex} label="TABELA" path={() => `/imprimir/tabela?loteamento_id=${lid}&status=${f.status}${f.quadra ? `&quadra=${encodeURIComponent(f.quadra)}` : ""}${(["min", "max", "amin", "amax"] as const).map((k) => ((f as any)[k] ? `&${k}=${(f as any)[k]}` : "")).join("")}`} testID="tabela-imprimir-btn" nomePdf="Tabela.pdf" />
+      </View>}
       <Chips><Chip active={!f.status} label={`Todos · ${all.length}`} onPress={() => setF({ ...f, status: "" })} testID="filter-status-todos" />{STS.map((x) => <Chip key={x} status={x} active={f.status === x} label={`${STATUS_LABEL[x]} · ${count(x)}`} onPress={() => setF({ ...f, status: x })} testID={`filter-status-${x}`} />)}</Chips>
       <LimparFiltros testID="espelho-limpar-filtros" ativo={JSON.stringify(f) !== JSON.stringify(EMPTY_F)} onPress={() => setF(EMPTY_F)} />
       {!loaded || (lid && lots === null) ? <Loading /> : lot && !lot.tabela_vigente && count("disponivel") === 0 ? (

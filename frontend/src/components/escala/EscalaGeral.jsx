@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { toPng } from "html-to-image";
-import { FileDown, ImageDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { FileDown, ImageDown, ChevronLeft, ChevronRight, Info } from "lucide-react";
 import { api, openBlob } from "@/lib/api";
 import { addDays, br, diaSemana, fimMes, hoje, inicioMes, inicioSemana, range } from "@/lib/escala";
 import { Card, NativeSelect } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
+
+function Indicador({ ps, id }) {
+  if (!ps.length || ps[0].necessario == null) return null;
+  const nec = ps[0].necessario, ok = ps.filter((p) => p.corretor_id).length, mot = ps.find((p) => p.excecao_motivo)?.excecao_motivo;
+  const cor = nec === "TODOS" ? "bg-primary/15 text-primary" : ok >= nec ? "bg-emerald-100 text-emerald-800" : ok > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-700";
+  return <p className="mb-1 flex items-center gap-1 text-[10px] font-bold" data-testid={`grade-ind-${id}`}><span className={`rounded px-1 ${cor}`}>{nec === "TODOS" ? `TODOS (${ok})` : `${ok}/${nec}`}</span>{mot && <span title={mot} data-testid={`grade-exc-${id}`}><Info className="h-3 w-3 text-amber-600" /></span>}</p>;
+}
 
 export function Grade({ plantoes, dias, onDrop, onCell, gerenciar }) {
   const locais = [...new Map(plantoes.map((p) => [p.local_id, p.local_nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt", { sensitivity: "base" }));
@@ -19,6 +26,7 @@ export function Grade({ plantoes, dias, onDrop, onCell, gerenciar }) {
               <td className="sticky left-0 bg-card p-2 align-top">{i === 0 && <b className="block">{ln}</b>}<span className="text-muted-foreground">{pn}</span></td>
               {dias.map((d) => (
                 <td key={d} className="min-w-[96px] p-1 align-top">
+                  <Indicador ps={plantoes.filter((p) => p.data === d && p.local_id === lid && p.periodo_id === pid)} id={`${lid}-${pid}-${d}`} />
                   {plantoes.filter((p) => p.data === d && p.local_id === lid && p.periodo_id === pid).map((p) => (
                     <div key={p.id} draggable={gerenciar && !!p.corretor_id} data-testid={`grade-pl-${p.id}`}
                       onDragStart={(e) => e.dataTransfer.setData("text/plain", p.id)} onDragOver={(e) => gerenciar && e.preventDefault()}

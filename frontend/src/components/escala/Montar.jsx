@@ -5,6 +5,7 @@ import { api, errMsg, fmtDateTime } from "@/lib/api";
 import { addDays, br, DIAS, hoje, inicioSemana, range } from "@/lib/escala";
 import { Card, NativeSelect, TextField } from "@/components/Kit";
 import { Grade } from "@/components/escala/EscalaGeral";
+import { TurnoStats } from "@/components/escala/Turnos";
 import { comConfirmacao } from "@/components/escala/Regras";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/Inputs";
@@ -71,7 +72,7 @@ function Participante({ c, cfg, setCfg, locais }) {
 function AjustePlantao({ p, cors, onClose, onDone }) {
   const [uid, setUid] = useState(p.corretor_id || "");
   const salvar = async () => { try { await comConfirmacao((x) => api.put(`/plantoes/${p.id}`, { corretor_id: uid || null, ...x })); onDone(); } catch (e) { toast.error(errMsg(e)); } };
-  const excluir = async () => { await api.delete(`/plantoes/${p.id}`); onDone(); };
+  const excluir = async () => { try { await comConfirmacao((x) => api.delete(`/plantoes/${p.id}`, { params: x.confirmar ? { confirmar: true } : {} })); onDone(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <Dialog open onOpenChange={onClose}><DialogContent data-testid="ajuste-dialog">
       <DialogHeader><DialogTitle>{p.local_nome} · {br(p.data)} · {p.periodo_nome}</DialogTitle></DialogHeader>
@@ -146,7 +147,8 @@ export default function Montar() {
               {esc.status === "rascunho" && <><Button variant="outline" onClick={excluir} data-testid="montar-excluir">Excluir rascunho</Button><Button onClick={publicar} data-testid="montar-publicar"><Send className="mr-1 h-4 w-4" />Publicar</Button></>}
             </div>
           </div>
-          {esc.avisos?.length > 0 && <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900" data-testid="montar-avisos">{esc.avisos.map((a, i) => <p key={i} className={a.tipo === "resumo" ? "font-semibold" : ""} data-testid={`montar-aviso-${a.tipo}`}>{a.tipo === "excecao_regra" ? "⚠ " : ""}{a.mensagem}</p>)}</div>}
+          {esc.avisos?.length > 0 && <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900" data-testid="montar-avisos">{esc.avisos.map((a, i) => <p key={i} className={a.tipo === "resumo" ? "font-semibold" : ""} data-testid={`montar-aviso-${a.tipo}`}>{a.tipo === "excecao_regra" || a.tipo === "preferencia" || a.tipo === "falta" ? "⚠ " : ""}{a.tipo === "todos" ? <span className="mr-1 rounded bg-primary px-1 text-[10px] font-bold text-primary-foreground">TODOS</span> : null}{a.tipo === "todos" ? a.mensagem.replace(/^TODOS — /, "") : a.mensagem}</p>)}</div>}
+          <TurnoStats plantoes={esc.plantoes} />
           <Grade plantoes={esc.plantoes} dias={range(esc.inicio, esc.fim)} gerenciar onDrop={mover} onCell={setAj} />
           <div className="flex flex-wrap items-end gap-2 border-t pt-3">
             <DateField label="Incluir vaga em" value={extra.data} onChange={(v) => setExtra({ ...extra, data: v })} testid="extra-data" className="w-40" />

@@ -14,6 +14,7 @@ import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useLeaves } from "@/pages/Tabelas";
 import { AvisoTabela, PrecoBadge } from "@/components/AvisoTabela";
+import { ImprimirBtn } from "@/components/Impressao";
 
 export const ResBadge = ({ r }) => {
   if (!r) return null;
@@ -131,11 +132,18 @@ export default function Espelho() {
   const count = (s) => lots.filter((l) => l.status === s).length;
   const org = lot?.organizacao || "Quadra";
   const mine = sel?.reserva && sel.reserva.corretor_id === user.id;
+  const [fmt, setFmt] = useState("grade");
+  const qsImp = () => `loteamento_id=${lid}&status=${f.status}${f.quadra ? `&quadra=${encodeURIComponent(f.quadra)}` : ""}${["min", "max", "amin", "amax"].map((k) => (f[k] ? `&${k}=${f[k]}` : "")).join("")}`;
   const bloquear = async (st) => { try { await api.put(`/lots/${sel.id}/status`, { status: st }); setSel(null); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <div data-testid="espelho-page">
       <PageHead title="Espelho de lotes" sub="Disponibilidade em tempo real por quadra/conjunto.">
         <NativeSelect className="w-72" label="" value={lid} onChange={(v) => setSp({ l: v, ...(para ? { para } : {}), ...(cliId ? { cli: cliId } : {}) })} options={options} testid="espelho-loteamento-select" placeholder="Loteamento" />
+        {lid && <>
+          <select className="h-9 rounded-full border bg-background px-2 text-sm" value={fmt} onChange={(e) => setFmt(e.target.value)} data-testid="espelho-imprimir-formato" aria-label="Formato da impressão"><option value="grade">Mapa/grade</option><option value="lista">Lista</option></select>
+          <ImprimirBtn path={() => `/imprimir/espelho?${qsImp()}&formato=${fmt}`} testid="espelho-imprimir-btn" nomePdf="Espelho.pdf" />
+          <ImprimirBtn path={() => `/imprimir/tabela?${qsImp()}`} label="IMPRIMIR TABELA" testid="tabela-imprimir-btn" nomePdf="Tabela.pdf" />
+        </>}
       </PageHead>
       <AvisoTabela lid={lid} org={org} autoOpen={sp.get("aviso") === "1"} />
       {para && (

@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { AlertTriangle, FileDown, Printer, Share2 } from "lucide-react-native";
 import { api, errMsg, openFile, shareFile } from "@/src/api";
+import { ImprimirBtn } from "@/src/components/Impressao";
 import { useAuth } from "@/src/auth";
 import { useLoad } from "@/src/hooks";
 import { brl, fmtDate, fmtDateTime } from "@/src/format";
@@ -30,7 +31,7 @@ export default function OrcamentoDetalhe() {
     <Screen back title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válido até ${fmtDate(o.validade)}`} onRefresh={load} testID="orcamento-detail">
       <View style={s.row}>
         <Btn small iconOnly style={s.flex} label="PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
-        <Btn small iconOnly style={s.flex} variant="outline" label="Imprimir" icon={<Printer size={16} color={C.onSurface} />} onPress={() => pdf(false)} testID="orcamento-imprimir-btn" />
+        <ImprimirBtn small style={s.flex} path={`/imprimir/orcamento/${id}`} testID="orcamento-imprimir-btn" nomePdf={o.pdf_nome || `orcamento_${o.numero}.pdf`} />
         <Btn small iconOnly style={s.flex} variant="outline" label="Compartilhar PDF" icon={<Share2 size={16} color={C.onSurface} />} onPress={() => pdf(true)} testID="orcamento-share-btn" />
       </View>
       {can("orcamento.criar") && !o.solicitacao_id && <Btn variant="outline" label="Editar" onPress={() => router.push(`/orcamento/novo?de=${id}`)} testID="orc-editar" />}

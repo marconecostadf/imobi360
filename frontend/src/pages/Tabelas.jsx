@@ -6,6 +6,7 @@ import { useAuth } from "@/context/Auth";
 import { PageHead, Card, NativeSelect, TextField, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/Inputs";
+import { ImprimirBtn } from "@/components/Impressao";
 
 export const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
 export const AVISO_ESPELHO = "Ao trocar o loteamento, as condições do orçamento serão reiniciadas e você escolherá o lote no espelho. Deseja continuar?";
@@ -116,7 +117,7 @@ export default function Tabelas() {
                   <td className="px-4 py-2">{t.metodo}</td>
                   <td className="px-4 py-2">{t.created_by_name} · {fmtDateTime(t.created_at)}</td>
                   <td className="px-4 py-2"><a className="text-primary hover:underline" href={fileUrl(t.arquivo_id)} target="_blank" rel="noreferrer">{t.arquivo_nome}</a></td>
-                  <td className="px-4 py-2">{t.status === "rascunho" && <Button size="sm" variant="outline" onClick={() => openDraft(t.id)}>Revisar</Button>}</td>
+                  <td className="px-4 py-2">{t.status === "rascunho" && <Button size="sm" variant="outline" onClick={() => openDraft(t.id)}>Revisar</Button>}{t.status === "publicada" && <ImprimirBtn size="sm" path={`/imprimir/tabela?loteamento_id=${t.loteamento_id}`} testid={`tabela-imprimir-${t.id}`} nomePdf="Tabela.pdf" />}</td>
                 </tr>
               ))}
             </tbody>

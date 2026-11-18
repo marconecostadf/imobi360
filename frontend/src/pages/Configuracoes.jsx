@@ -1,6 +1,7 @@
 import { MensagensRodada2 } from "@/components/AcessosEquipe";
 import OrigensCfg from "@/components/OrigensCfg";
 import AniversariosCfg from "@/components/AniversariosCfg";
+import { AjudaImpressao } from "@/components/Impressao";
 import { IdentidadeVisual, SobreCfg } from "@/components/IdentidadeVisual";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -289,8 +290,8 @@ export default function Configuracoes() {
   if (!can("config.gerenciar")) return (
     <div data-testid="config-page">
       <PageHead title="Configurações" sub="Configurações da equipe." />
-      <Tabs defaultValue="origens"><TabsList className="mb-4"><TabsTrigger value="origens" data-testid="tab-origens">Origens do Lead</TabsTrigger><TabsTrigger value="aniversarios" data-testid="tab-aniversarios">Aniversários da equipe</TabsTrigger></TabsList>
-        <TabsContent value="origens"><OrigensCfg /></TabsContent><TabsContent value="aniversarios"><AniversariosCfg /></TabsContent></Tabs>
+      <Tabs defaultValue="origens"><TabsList className="mb-4"><TabsTrigger value="origens" data-testid="tab-origens">Origens do Lead</TabsTrigger><TabsTrigger value="aniversarios" data-testid="tab-aniversarios">Aniversários da equipe</TabsTrigger><TabsTrigger value="impressao" data-testid="tab-impressao">Impressão</TabsTrigger></TabsList>
+        <TabsContent value="origens"><OrigensCfg /></TabsContent><TabsContent value="aniversarios"><AniversariosCfg /></TabsContent><TabsContent value="impressao"><Card className="max-w-2xl"><AjudaImpressao /></Card></TabsContent></Tabs>
     </div>
   );
   return (
@@ -308,6 +309,7 @@ export default function Configuracoes() {
           <TabsTrigger value="comissao" data-testid="tab-divisao">Divisão da comissão</TabsTrigger>
           <TabsTrigger value="regional" data-testid="tab-regional">Regional</TabsTrigger>
           <TabsTrigger value="sessoes" data-testid="tab-sessoes">Sessões</TabsTrigger>
+          <TabsTrigger value="impressao" data-testid="tab-impressao">Impressão</TabsTrigger>
           {equipe && <TabsTrigger value="origens" data-testid="tab-origens">Origens do Lead</TabsTrigger>}
           {equipe && <TabsTrigger value="aniversarios" data-testid="tab-aniversarios">Aniversários da equipe</TabsTrigger>}
         </TabsList>
@@ -323,6 +325,7 @@ export default function Configuracoes() {
         <TabsContent value="perm"><Permissoes /></TabsContent>
         <TabsContent value="geral"><Geral /></TabsContent>
         <TabsContent value="ia"><IA /></TabsContent>
+        <TabsContent value="impressao"><Card className="max-w-2xl"><AjudaImpressao /></Card></TabsContent>
       </Tabs>
     </div>
   );

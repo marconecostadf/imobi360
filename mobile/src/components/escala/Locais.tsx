@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { QtdGrid, turnoDe } from "@/src/components/escala/Turnos";
 import { Text, View } from "react-native";
 import { Pencil, Plus, Trash2 } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
@@ -31,10 +32,12 @@ function Editor({ inicial, onSaved, onCancel }: { inicial: any; onSaved: () => v
         <View key={i} style={{ gap: 6, borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 8 }}>
           <View style={s.grid2}><Input style={s.half} label="Nome" value={p.nome} onChange={(v) => per(i, "nome", v)} testID={`local-per-nome-${i}`} /><Input style={s.half} label="Vagas" keyboardType="number-pad" value={String(p.vagas)} onChange={(v) => per(i, "vagas", v)} testID={`local-per-vagas-${i}`} /></View>
           <View style={s.grid2}><TimeInput style={s.half} label="Início" value={p.inicio} onChange={(v) => per(i, "inicio", v)} testID={`local-per-ini-${i}`} /><TimeInput style={s.half} label="Fim" value={p.fim} onChange={(v) => per(i, "fim", v)} testID={`local-per-fim-${i}`} /></View>
+          <View style={[s.row, { flexWrap: "wrap" }]}>{[["manha", "Manhã"], ["tarde", "Tarde"], ["outro", "Integral/noite"]].map(([k, l]) => <Chip key={k} label={l} active={(p.turno || turnoDe(p)) === k} onPress={() => per(i, "turno", k)} testID={`local-per-turno-${i}-${k}`} />)}</View>
           {f.periodos.length > 1 && <Btn small variant="ghost" label="Remover período" icon={<Trash2 size={14} color={C.error} />} onPress={() => sv("periodos")(f.periodos.filter((_: any, j: number) => j !== i))} testID={`local-per-rem-${i}`} />}
         </View>
       ))}
       {f.periodos.length < 2 && <Btn small variant="outline" label="+ período" onPress={() => sv("periodos")([...f.periodos, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }])} testID="local-per-add" />}
+      <QtdGrid f={f} setF={setF} />
       <Toggle label="Ativo" value={f.ativo} onChange={sv("ativo")} testID="local-ativo" />
       <View style={s.row}><Btn style={s.flex} label="Salvar local" onPress={salvar} testID="local-salvar" /><Btn variant="ghost" label="Cancelar" onPress={onCancel} testID="local-cancelar" /></View>
     </Card>

@@ -1,0 +1,51 @@
+{
+  "summary": "Round v1.0.12 tested end-to-end. Backend: new pytest file test_iter63_impressao_turnos.py, 11/11 tests pass. It covers every print endpoint (espelho grade+lista, tabela, saved orçamento with ?cenarios=0,1, POST prévia, proposta via_cliente true/false), the 'Impresso em … por …' + 'Página X de Y' footer on every page, landscape for espelho and for 2+ cenários, the db.impressoes record, historico acao 'impresso' on orçamento and proposta, and 404 when a corretor opens another user's orçamento/proposta. It also covers shift-preference CRUD and its rules (400/403), the approve flow, quantity-exception CRUD and validation, the local qtd grid validation, the generator on TESTE Garden (Seg–Sex 1, Sáb 2, Dom TODOS, prefs 70/30, 20/80 and Só manhã obrigatória, exception qtd 4 overlapping a smaller one so the biggest wins, 3 days TODOS manhã only, plantões fields turno/necessario/excecao_motivo/todos, avisos todos/falta/preferencia), the manual 409s (outside preference, OBRIGATÓRIA, above quantity, below quantity) with their confirm paths, and regerar on a published escala (completes without removing anyone, notifies, idempotent). Regression test_iter62_rodada11.py: 20/20 pass. Mobile `npx tsc --noEmit -p .` passes and app.json is 1.0.12. Web UI checked with Playwright on all pages in the request. One functional bug: plantões keep a stale 'necessario' value after an exception is added (see rca).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/escala/qtd-excecoes/{id}/regerar (and POST/PUT/DELETE qtd-excecoes)", "issue": "Plantões that already exist keep the 'necessario' and 'excecao_motivo' saved at generation time. After regerar, one day mixes old plantões (necessario=1) with new ones (necessario=3 or 'TODOS'). Effects: (a) the grid indicator shows '3/1' or '4/1' in green instead of 'TODOS (3)' or '3/3'; (b) DELETE /api/plantoes/{id} on an old plantão checks the old value, so the 'Abaixo da quantidade prevista' 409 is skipped when the real quantity is now 3."},
+      {"endpoint": "escala_gen.gerar (aviso 'preferencia')", "issue": "The warning compares against pfs[0], the first preference in the corretor's dict, instead of pref_de(prefs, c, local). A corretor with both a general and a local-specific preference can be compared against the wrong target. prefs_map is also evaluated only at body.inicio, so a preference that expires mid-period still applies to the whole period."},
+      {"endpoint": "PUT /api/escala/qtd-excecoes/{id}", "issue": "local_nome is not updated when local_id changes."},
+      {"endpoint": "POST /api/escala/qtd-excecoes/{id}/regerar", "issue": "Returns a 500 (lc is None) if the exception's local was deleted."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "EscalaGeral Indicador", "issue": "Uses ps[0].necessario. Because of the stale value above, it shows '3/1' or '4/1' (green) after regerar instead of 'TODOS (3)' or '3/3'.", "selector": "[data-testid^='grade-ind-']", "priority": "MEDIUM"},
+      {"component": "ImprimirBtn (Impressao.jsx)", "issue": "Any API error (500/403/404/network) opens the 'Nenhuma impressora encontrada…' dialog, which is misleading. 'Baixar PDF' in that dialog swallows errors silently.", "selector": "[data-testid$='-erro']", "priority": "LOW"},
+      {"component": "Espelho print", "issue": "qsImp only sends loteamento, status and quadra. The screen filters valor mín/máx and área mín/máx are not applied to the printed espelho or tabela, but the requirement says the print follows the screen filters.", "selector": "[data-testid='espelho-imprimir-btn']", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Proposta print history", "issue": "After printing, the proposta detail does not refresh, so 'Impresso por …' only appears after a reload.", "affected_selectors": ["[data-testid='prop-imprimir-btn']"]}
+    ],
+    "design_issues": [
+      {"screen": "Escala > Preferência de turno (desktop 1920)", "issues": ["The form card is narrow (420px with a 4-column grid): the Corretor select is truncated to 'Seleci', Escala shows only 'Todas', and the 'Válida até' input is cut to 'dd/mm'."]},
+      {"screen": "Footer (all pages)", "issues": ["Shows 'versão 1.0.11': frontend/src/version.js APP_VERSION was not bumped to 1.0.12."]},
+      {"screen": "Locais editor", "issues": ["Period times use native time inputs (shown in AM/PM in an en browser locale). This existed before this round."]}
+    ]
+  },
+  "passed_ui_checks": ["Espelho: espelho-imprimir-formato, espelho-imprimir-btn and tabela-imprimir-btn work (PDF 200, blob iframe appended). The failure dialog (forced 500) shows the help text and Baixar PDF downloads 'Espelho - <loteamento>.pdf'", "Orçamento detail orcamento-imprimir-btn returns 200", "Novo orçamento: imprimir and baixar-pdf buttons are present and disabled until the form is complete", "Proposta: prop-via-cliente is checked by default; via_cliente=true, then false after unchecking", "Tabelas: tabela-imprimir-<id> buttons (6) return 200", "Configurações tab-impressao: ajuda-impressao has Mopria, cable on router, add by IP, AirPrint and Computador", "Escala as gerente: Preferências form (all testids, shortcuts, tarde auto-complement, obrigatória only at 0/100) saves", "Quantidades form: TODOS button, save, window.confirm 'Regerar os dias afetados agora?', then toast '5 vaga(s) incluída(s)'", "Montar: turno-stats shows green/amber correctly, grade-ind and grade-exc info icon with the reason in the title", "Locais editor: local-per-turno-i, qtd-grid values and the 3 shortcuts", "Corretor (mobile 390): no Quantidades tab, no corretor select, no obrigatória switch, motivo required, request goes to pendente"],
+  "test_report_links": ["/app/backend/tests/test_iter63_impressao_turnos.py", "/app/backend/tests/ui_setup_iter63.py", "/app/test_reports/pytest/iter63.xml"],
+  "action_items": [
+    "Fix the stale necessario: in regerar, and when an exception is created, edited or deleted, update necessario and excecao_motivo on every plantão of the affected days and turnos. Alternatively, recompute it in excluir_plantao with escala_turnos.necessario(lc, data, per) and have the Indicador use the most recent/max value.",
+    "Preferencia aviso in gerar: use pref_de(prefs, c, lid) per local instead of pfs[0].",
+    "ImprimirBtn: show the printer dialog only when the PDF was received and the print call failed. For API errors show errMsg(e) in a toast.",
+    "Send the valor/área filters to /imprimir/espelho and /imprimir/tabela, or document that they are not applied.",
+    "Bump frontend/src/version.js APP_VERSION to 1.0.12.",
+    "Widen the preference form or use 2 columns so the selects and the date input are not truncated.",
+    "Refresh the proposta after printing so the history shows 'Impresso por'."
+  ],
+  "critical_code_review_comments": [
+    "routes_escala.excluir_plantao trusts the necessario stored on the plantão. It should be computed live, like _incluir does.",
+    "Generator observation: preference is only a tie-breaker inside the ±1 balance tolerance. With a 'Só manhã obrigatória' corretor taking the morning slots, Ana (70% manhã) got 40–43% in both runs. The 'preferencia' aviso was emitted correctly. Consider a stronger weight if the business expects closer percentages.",
+    "regerar runs over every escala that has plantões of that local in the period (rascunho and publicada). That is acceptable, but exceptions on real locais will change real published escalas: confirm in the UI (already does via window.confirm)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter63_impressao_turnos.py", "/app/backend/tests/ui_setup_iter63.py"],
+  "success_rate": {"backend": "100% (11/11 new + 20/20 regression), 4 minor issues found by code/UI review", "frontend": "~92% (all flows work; indicator wrong after regerar)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar=true). Fictitious teste.*@luhimoveis.com.br / Teste@123 created via seed_teste_escala.py and deleted afterwards.",
+  "seed_data_creation": "All test data was removed: test users, TESTE Garden locais, escalas/plantões/log, escala_prefs, escala_qtd_exc, orçamentos, inserted test propostas, people, impressoes from this run (>= 2026-11-18T11:40) and notifications. Real data is untouched (11 corretores, 3 real locais with qtd None). Note: 51 older 'TESTE' notifications from earlier runs (2026-11-18T02:0x, not from this run) remain in db.notifications. The 4 impressoes at 11:30 belong to the main agent.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run `python -m pytest -n 0 backend/tests/test_iter63_impressao_turnos.py`. It uses dates 2027-03 and cleans itself up. For UI: `python backend/tests/ui_setup_iter63.py create` creates an orçamento, proposta test-prop-ui63, local 'TESTE Garden UI' and escala 'TESTE UI63' (2027-04-05..11); run `clean` afterwards (it deletes impressoes >= 2026-11-18T11:40, adjust if needed). To retest the stale necessario fix: add an exception (TODOS manhã or qtd 3) on a day of an existing escala, regerar, then check grade-ind shows 'TODOS (n)' or '3/3' and that DELETE of an old plantão returns 409 'Abaixo'.",
+  "rca of the issue": "Stale necessario. Reproduce: generate an escala on a local with qtd 1 per shift, then create an exception (qtd 3 or TODOS) on one day and call regerar. The old plantão keeps necessario=1 and the new ones get 3 or 'TODOS'. Indicador({ps}) reads ps[0].necessario, which is the old plantão, so it shows '3/1'. excluir_plantao reads p.necessario=1, so the 'below quantity' check passes wrongly. Mitigation: update_many necessario/excecao_motivo on the affected (data, periodo) plantões in regerar and in the exception CRUD, or compute it live."
+}

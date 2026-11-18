@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Plus, FileDown, AlertTriangle } from "lucide-react";
 import { api, errMsg, fmtDate, brl, openBlob } from "@/lib/api";
@@ -7,7 +7,7 @@ import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import CalcResult from "@/components/CalcResult";
-import EnvioOrcamento, { EnvioBadge, LinksPainel } from "@/components/EnvioOrcamento";
+import EnvioOrcamento, { EnvioBadge, LinksPainel, ReenvioBanner } from "@/components/EnvioOrcamento";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
 
 const STATUS = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
@@ -16,6 +16,7 @@ function Detail({ id }) {
   const { can } = useAuth();
   const nav = useNavigate();
   const [o, setO] = useState(null);
+  const [sp, setSp] = useSearchParams();
   const load = () => api.get(`/orcamentos/${id}`).then((r) => setO(r.data));
   useEffect(() => { load(); }, [id]); // eslint-disable-line
   if (!o) return null;
@@ -40,7 +41,8 @@ function Detail({ id }) {
           <Button size="sm" variant="outline" onClick={() => decidir(false)} data-testid="orc-recusar-desconto">Recusar</Button>
         </>}
       </div>
-      {o.status === "valido" && <EnvioOrcamento o={o} />}
+      <ReenvioBanner o={o} forcar={sp.get("reenviar") === "1"} onSent={() => { setSp({}, { replace: true }); load(); }} />
+      {o.status === "valido" && <EnvioOrcamento key={JSON.stringify(o.envio_status)} o={o} />}
       <div className="space-y-10">
         {o.cenarios.map((c, i) => (
           <section key={i}>

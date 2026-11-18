@@ -113,7 +113,7 @@ export function mapLink(link?: string | null): string | null {
   const q = query ? `?${query}` : "";
   const m = (re: RegExp) => path.match(re)?.[1];
   if (m(/^\/propostas\/(.+)$/)) return `/proposta/${m(/^\/propostas\/(.+)$/)}`;
-  if (m(/^\/orcamentos\/(.+)$/)) return `/orcamento/${m(/^\/orcamentos\/(.+)$/)}`;
+  if (m(/^\/orcamentos\/(.+)$/)) return `/orcamento/${m(/^\/orcamentos\/(.+)$/)}${q}`;
   if (m(/^\/imoveis\/(.+)$/)) return `/imovel/${m(/^\/imoveis\/(.+)$/)}`;
   if (m(/^\/clientes\/(.+)$/)) return `/pessoa/${m(/^\/clientes\/(.+)$/)}?tipo=cliente`;
   if (m(/^\/proprietarios\/(.+)$/)) return `/pessoa/${m(/^\/proprietarios\/(.+)$/)}?tipo=proprietario`;

@@ -56,6 +56,8 @@ async def put_cfg(body: CfgIn, user=Depends(require("config.gerenciar"))):
     d = body.model_dump()
     if d["timer_modo"] not in ("corrido", "horario") or d["timer_min_padrao"] < 1 or not 1 <= d["aviso_pct"] <= 99:
         raise HTTPException(400, "Parâmetros inválidos")
+    if not 1 <= d["orc_nao_aberto_h"] <= 720:
+        raise HTTPException(400, "Lembrete de orçamento não aberto: informe de 1 a 720 horas")
     n = d["noturno"] or {}
     if not (re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", n.get("inicio") or "") and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", n.get("fim") or "")) or n["inicio"] == n["fim"]:
         raise HTTPException(400, "Horário noturno inválido (HH:MM, início diferente do fim)")
@@ -570,15 +572,21 @@ async def painel_links(user=Depends(require_any("painel.ver", "solicitacoes.aten
 
 
 async def links_tick():
+    from core import _faixa_ok
     cfg = await lead_cfg()
     lim = iso(now() - timedelta(hours=cfg["orc_nao_aberto_h"]))
-    async for x in db.orc_links.find({"qtd": 0, "alerta_nao_aberto": False, "created_at": {"$lt": lim}}, {"_id": 0}):
-        await db.orc_links.update_one({"id": x["id"]}, {"$set": {"alerta_nao_aberto": True}})
-        o = await db.orcamentos.find_one({"id": x["orcamento_id"]}, {"_id": 0, "cliente_nome": 1, "quadra": 1, "lote": 1, "validade": 1, "id": 1, "simulacao": 1})
-        if not o or o["validade"] < iso() or await db.orc_links.find_one({"orcamento_id": x["orcamento_id"], "qtd": {"$gt": 0}}, {"_id": 0, "id": 1}):
+    async for x in db.orc_links.find({"qtd": 0, "alerta_nao_aberto": False, "created_at": {"$lt": lim}, "canal": {"$ne": "link"}}, {"_id": 0}):
+        o = await db.orcamentos.find_one({"id": x["orcamento_id"]}, {"_id": 0, "cliente_nome": 1, "quadra": 1, "lote": 1, "validade": 1, "id": 1, "simulacao": 1, "status": 1, "numero": 1})
+        if (not o or o["validade"] < iso() or o.get("status") != "valido"
+                or await db.orc_links.find_one({"orcamento_id": x["orcamento_id"], "$or": [{"qtd": {"$gt": 0}}, {"created_at": {"$gt": x["created_at"]}, "canal": {"$ne": "link"}}]}, {"_id": 0, "id": 1})):
+            await db.orc_links.update_one({"id": x["id"]}, {"$set": {"alerta_nao_aberto": True}})
             continue
-        await notify("orcamento.nao_aberto", "Orçamento ainda não aberto", f"{o['cliente_nome']} não abriu o orçamento ({lote_txt(o)}). Faça contato.",
-                     None, extra_users=[x["corretor_id"]], link=f"/orcamentos/{o['id']}", admins=False)
+        u = await db.users.find_one({"id": x["corretor_id"]}, {"_id": 0, "role": 1, "notif_horario": 1, "notif_prefs": 1}) or {}
+        if not await _faixa_ok(x["corretor_id"], u):
+            continue  # fora do horário de notificações do corretor: lembra quando a faixa abrir
+        await db.orc_links.update_one({"id": x["id"]}, {"$set": {"alerta_nao_aberto": True, "alerta_em": iso()}})
+        await notify("orcamento.nao_aberto", "Orçamento ainda não aberto", f"{o['cliente_nome']} não abriu o orçamento #{o['numero']} ({lote_txt(o)}) enviado há mais de {cfg['orc_nao_aberto_h']}h. Toque para reenviar pelo WhatsApp.",
+                     None, extra_users=[x["corretor_id"]], link=f"/orcamentos/{o['id']}?reenviar=1", admins=False)
 
 
 async def crm_tick():

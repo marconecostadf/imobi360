@@ -11,12 +11,12 @@ import { C } from "@/src/theme";
 import { Banner, Btn, Card, H, Loading, Screen, StatusPill, confirm, s } from "@/src/ui";
 import { CalcResult } from "@/src/components/CalcResult";
 import { toast } from "@/src/toast";
-import { EnvioOrcamento } from "@/src/components/EnvioOrcamento";
+import { EnvioOrcamento, ReenvioBanner } from "@/src/components/EnvioOrcamento";
 
 export const ORC_STATUS: Record<string, string> = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
 
 export default function OrcamentoDetalhe() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, reenviar } = useLocalSearchParams<{ id: string; reenviar?: string }>();
   const { can } = useAuth();
   const router = useRouter();
   const [o, load] = useLoad(() => api.get(`/orcamentos/${id}`), [id]);
@@ -45,7 +45,8 @@ export default function OrcamentoDetalhe() {
           <Btn style={s.flex} small variant="outline" label="Recusar" onPress={() => decidir(false)} testID="orc-recusar-desconto" />
         </View>
       )}
-      {o.status === "valido" && <EnvioOrcamento o={o} />}
+      <ReenvioBanner o={o} forcar={reenviar === "1"} onSent={() => { router.setParams({ reenviar: undefined } as any); load(); }} />
+      {o.status === "valido" && <EnvioOrcamento key={JSON.stringify(o.envio_status)} o={o} />}
       {o.cenarios.map((c: any, i: number) => (
         <View key={i} style={{ gap: 10 }}>
           <H style={{ fontSize: 20, marginTop: 8 }}>{c.nome}</H>

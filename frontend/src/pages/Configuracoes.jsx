@@ -251,7 +251,7 @@ function LeadsCfg() {
         <label key={r.id} className="flex items-center justify-between gap-2 text-sm">{r.nome}<input type="number" className="h-8 w-24 rounded border px-2" value={c.timer_por_roleta[r.id] ?? ""} onChange={(e) => s("timer_por_roleta")({ ...c.timer_por_roleta, [r.id]: e.target.value })} data-testid={`cfg-timer-roleta-${r.id}`} /></label>))}</div></div>}
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField label="Orçamento: novo push de reabertura após (h)" type="number" value={c.orc_reabertura_h} onChange={(v) => s("orc_reabertura_h")(Number(v))} testid="cfg-orc-reabertura" />
-        <TextField label="Orçamento: alerta se não aberto em (h)" type="number" value={c.orc_nao_aberto_h} onChange={(v) => s("orc_nao_aberto_h")(Number(v))} testid="cfg-orc-nao-aberto" />
+        <TextField label="Lembrete: link não aberto em (h, padrão 24)" type="number" min="1" value={c.orc_nao_aberto_h} onChange={(v) => s("orc_nao_aberto_h")(Number(v))} testid="cfg-orc-nao-aberto" />
       </div>
       <Button onClick={save} data-testid="cfg-leads-save">Salvar</Button>
     </Card>

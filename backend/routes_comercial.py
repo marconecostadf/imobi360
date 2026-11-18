@@ -268,6 +268,15 @@ async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
     for c in o["cenarios"]:
         sem_divisao(c.get("resultado"), user)
     o["pdf_nome"] = nome_pdf_orc(o)
+    from routes_crm import status_envio
+    o["envio_status"] = (await status_envio([oid])).get(oid)
+    ult = await db.orc_links.find_one({"orcamento_id": oid, "canal": "whatsapp", "destino": {"$nin": [None, ""]}}, {"_id": 0, "destino": 1}, sort=[("created_at", -1)])
+    tel = (ult or {}).get("destino")
+    if not tel:
+        ld = await db.leads.find_one({"id": o["lead_id"]}, {"_id": 0, "telefone": 1}) if o.get("lead_id") else None
+        p = await db.people.find_one({"id": o["cliente_id"]}, {"_id": 0, "whatsapp": 1, "telefone": 1}) if o.get("cliente_id") else None
+        tel = (p or {}).get("whatsapp") or (p or {}).get("telefone") or (ld or {}).get("telefone")
+    o["reenvio_telefone"] = tel
     return o
 
 

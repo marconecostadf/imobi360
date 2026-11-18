@@ -51,6 +51,22 @@ export async function enviarWhats(o: any, tel: string, user: any) {
   } catch (e) { toast.error(errMsg(e)); return false; }
 }
 
+/** Lembrete "cliente não abriu": reenvio pelo WhatsApp num toque (mesmo telefone do último envio). */
+export function ReenvioBanner({ o, forcar, onSent }: { o: any; forcar?: boolean; onSent?: () => void }) {
+  const { user } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const e = o.envio_status;
+  if (o.status !== "valido" || o.vencido || !(e?.status === "sem_abertura" || (forcar && e && e.status !== "aberto"))) return null;
+  const tel = o.reenvio_telefone;
+  const go = async () => { setBusy(true); if (await enviarWhats(o, tel, user)) { toast.success("Novo link enviado pelo WhatsApp"); onSent?.(); } setBusy(false); };
+  return (
+    <View style={{ gap: 8, borderWidth: 1, borderColor: "#FECACA", backgroundColor: "#FEF2F2", borderRadius: 12, padding: 12 }} testID="orc-nao-aberto-banner">
+      <Text style={[st.small, { color: "#7F1D1D" }]}><Text style={{ fontFamily: F.bodyBold }}>O cliente ainda não abriu este orçamento.</Text> Último envio em {fmtDateTime(e.enviado_em)}.{tel ? ` Reenviar para ${maskPhone(tel)}:` : " Informe o WhatsApp do cliente abaixo para reenviar."}</Text>
+      {!!tel && <Btn variant="whatsapp" label="Reenviar pelo WhatsApp" icon={<MessageCircle size={16} color="#FFFFFF" />} loading={busy} onPress={go} testID="orc-reenviar-whats-btn" />}
+    </View>
+  );
+}
+
 export function EnvioOrcamento({ o }: { o: any }) {
   const { user } = useAuth();
   const [links, setLinks] = useState<any[]>([]);

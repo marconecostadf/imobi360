@@ -115,7 +115,7 @@ export function LeadsCfg() {
       <Card>
         <H>Aviso de orçamento aberto</H>
         <Input label="Novo push de reabertura após (h)" keyboardType="number-pad" value={num(c.orc_reabertura_h)} onChange={(v) => sv("orc_reabertura_h")(Number(v.replace(/\D/g, "")))} testID="cfg-orc-reabertura" />
-        <Input label="Alerta se não aberto em (h)" keyboardType="number-pad" value={num(c.orc_nao_aberto_h)} onChange={(v) => sv("orc_nao_aberto_h")(Number(v.replace(/\D/g, "")))} testID="cfg-orc-nao-aberto" />
+        <Input label="Lembrete se o cliente não abrir o link em (horas, padrão 24)" keyboardType="number-pad" value={num(c.orc_nao_aberto_h)} onChange={(v) => sv("orc_nao_aberto_h")(Number(v.replace(/\D/g, "")))} testID="cfg-orc-nao-aberto" />
       </Card>
       <Btn label="Salvar" onPress={save} testID="cfg-leads-save" />
     </View>

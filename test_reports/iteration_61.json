@@ -1,0 +1,33 @@
+{
+  "summary": "Tested the 'Link Não Aberto' reminder. Backend: 11/11 new pytest pass (tests/test_iter61_link_nao_aberto.py), plus 10/10 regression tests from iter59/60. Config orc_nao_aberto_h: default 24; values 0, -5 and 721 return 400 with the 1–720 message; 1, 720 and 24 save. links_tick creates exactly ONE notification for whatsapp and email links (no duplicate on a second tick, admin not targeted). It goes to the corretor with link /orcamentos/<id>?reenviar=1, '#numero' and 'Toque para reenviar pelo WhatsApp' in the message, and sets alerta_nao_aberto True + alerta_em. No notification when: a link was opened, a newer link exists, canal is 'link', the orçamento is expired, or status is not 'valido'. A TEST CORRETOR outside his notif_horario gets nothing and alerta stays False; the reminder goes out once the window includes now. Raising the hours to 48 delays it (envio_status 'enviado'); back to 24 it fires ('sem_abertura'). GET /orcamentos/{id}: envio_status null -> enviado -> sem_abertura -> aberto. reenvio_telefone uses the last WhatsApp destino, then person whatsapp, then lead telefone (empty destino ignored). Web: without ?reenviar=1 the banner shows only for sem_abertura. With ?reenviar=1 it shows for 'enviado'. It never shows for opened or expired orçamentos. One click opens api.whatsapp.com/send?phone=55<tel> and adds a new tracked link. Without ?reenviar=1 the banner disappears afterwards. BUG: with ?reenviar=1, which is the normal path from the notification, the banner stays after the resend (reproduced end to end: bell -> notification -> /orcamentos/<id>?reenviar=1 -> Reenviar -> banner still visible). Configurações cfg-orc-nao-aberto shows the new label, saves 36 (kept after reload), rejects 0 with a toast, restored to 24. Mobile: tsc --noEmit clean. BUG: mapLink drops the query for /orcamentos/<id>.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Web ReenvioBanner (Orcamentos.jsx Detail) + mobile orcamento/[id].tsx", "issue": "When the page has ?reenviar=1 (the notification path), the banner stays after a successful resend. forcar is still true and the status is now 'enviado', which still passes (forcar && e.status !== 'aberto'). The corretor can tap again and send duplicate links. Fix: in onSent clear the param (web: setSearchParams({}, {replace:true}); mobile: router.setParams({reenviar: undefined})), or keep a local 'sent' flag that disables forcar.", "selector": "[data-testid=orc-nao-aberto-banner]", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "Mobile notification tap -> orçamento", "issue": "mobile/src/format.ts mapLink: `if (m(/^\\/orcamentos\\/(.+)$/)) return `/orcamento/${...}`` drops `q`. Verified with node: mapLink('/orcamentos/abc?reenviar=1') returns '/orcamento/abc'. The reenviar param never reaches the screen. It still works in the usual case because the status is sem_abertura, but not if the hours were raised after the notification. Fix: append ${q}.", "affected_selectors": ["mobile/src/format.ts:116"]}
+    ],
+    "design_issues": [
+      {"screen": "Configurações > Leads e timer", "issues": ["The long uppercase label 'Lembrete ao corretor se o cliente não abrir o link do orçamento em (horas, padrão 24)' wraps to 2 lines. The input then sits lower than the 'Novo push de reabertura' input in the same row. Shorten the label or align items-end."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter61_link_nao_aberto.py", "/app/backend/tests/ui_setup_iter61.py", "/app/test_reports/pytest/pytest_iter61.xml"],
+  "action_items": [
+    "Hide the ReenvioBanner after a successful resend even when ?reenviar=1 is present (web Orcamentos.jsx and mobile orcamento/[id].tsx): clear the param in onSent",
+    "mobile/src/format.ts mapLink: keep the query string for /orcamentos/<id> -> /orcamento/<id>${q}",
+    "Optional: align or shorten the cfg-orc-nao-aberto label in web Configurações"
+  ],
+  "critical_code_review_comments": [
+    "links_tick only handles links with alerta_nao_aberto == False. Links created before the field existed are ignored (DB currently has 0 links, so no impact)",
+    "_status (used for envio_status) uses the newest link including canal 'link' copies, while links_tick ignores 'link' copies. After 'Copiar link', the banner can show 'enviado' while the reminder for the older WhatsApp link still fires. Minor inconsistency",
+    "links_tick marks expired or newer-link cases alerta True permanently. This is fine, but an orçamento that goes back to 'valido' (desconto aprovado) after being skipped as 'aguardando_desconto' will never get a reminder for that link",
+    "Each tick does one find_one per candidate link, plus another find_one for newer/opened links (N+1). Fine at current volume"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter61_link_nao_aberto.py", "/app/backend/tests/ui_setup_iter61.py"],
+  "success_rate": {"backend": "100% (11/11 + 10/10 regression)", "frontend": "85% (banner persists after resend with ?reenviar=1; mobile mapLink drops query)"},
+  "seed_data_creation": "TEST_Cor61 CORRETOR user, TESTE leads/orçamentos/orc_links/people, plus 1 notification for admin (UI notification-click test; its push_fila entry was deleted before delivery). All deleted by id; verified 0 orc_links, 0 orcamento.nao_aberto notifications/push_fila, orc_nao_aberto_h = 24.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_iter61_link_nao_aberto.py -n 0 (it calls routes_crm.links_tick directly in a dedicated event loop; the server tick also runs every 60s with the same logic). UI data: python tests/ui_setup_iter61.py setup|cleanup (/tmp/iter61.json: sem/env/aberto/venc orçamentos owned by admin). Login: click the field, then keyboard.type; handle sessao-ativa-entrar."
+}

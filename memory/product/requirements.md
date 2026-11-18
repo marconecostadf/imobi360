@@ -2766,3 +2766,11 @@ Pedido do usuário (verbatim):
 Orçamentos no Lead: Mostre dentro do lead todos os orçamentos já enviados para ele"
 Contexto: o Novo Orçamento já busca "Lead ou cliente" juntos; o lead vira cliente ao emitir a proposta, e os orçamentos passam para o cliente.
 - Decisão do usuário (resposta "c"): cada orçamento na lista dentro do lead mostra produto, lote (ou "simulação por valor"), valor, data e se o link foi aberto pelo cliente, e tem um botão para REENVIAR pelo WhatsApp.
+
+---
+# NOVA RODADA — Lembrete de link de orçamento não aberto
+Regra permanente: web + app mobile. Sistema publicado; versão do código 1.0.11.
+Pedido do usuário (verbatim):
+"Link Não Aberto: Lembre o corretor quando o cliente não abrir o orçamento em um dia, com reenvio num toque"
+Contexto: o sistema já registra se o link do orçamento foi aberto (Não enviado / Enviado / Aberto N× / Sem abertura) e já existe o botão "Reenviar" pelo WhatsApp dentro do lead (só para orçamentos válidos). Corretor tem horário de notificações (padrão 08:00–18:00) e há horário noturno 18:00–09:00 no relógio dos leads.
+- Decisão do usuário (resposta "a"): o prazo do lembrete de link não aberto é ajustável em Configurações, padrão 24 horas.

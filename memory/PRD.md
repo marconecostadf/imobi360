@@ -465,3 +465,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Seção "Orçamentos" dentro do lead: produto, quadra/lote ou "Simulação por valor", valor(es) por cenário, data, corretor, status, badge de abertura do link (Não enviado/Enviado/Aberto N×/Sem abertura — rastreado via orc_links) e botão "Reenviar" por WhatsApp (novo link rastreável; só p/ válidos e dentro da validade). Lista respeita o escopo de orçamentos do usuário.
 - Fix crítico: GET /api/public/orc/{tok} estava ligado à função errada (422) — links públicos de orçamento não abriam; corrigido.
 - Mensagem do WhatsApp (web) agora igual ao app: sem "pelo ." quando falta o telefone; simulação sem "lote -/-".
+
+## 2026-11-18 — Lembrete de link de orçamento não aberto
+- links_tick: lembrete único ao corretor quando o link (WhatsApp/e-mail) não é aberto no prazo de Configurações (orc_nao_aberto_h, padrão 24h, 1–720). Respeita o horário de notificações do corretor (espera a faixa abrir). Ignora link copiado, orçamento vencido/não válido, link já aberto ou reenviado depois.
+- Notificação abre /orcamentos/<id>?reenviar=1: banner vermelho "O cliente ainda não abriu" + "Reenviar pelo WhatsApp" num toque (telefone do último envio → cliente → lead). Web + app.

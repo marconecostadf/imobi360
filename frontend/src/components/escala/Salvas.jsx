@@ -1,0 +1,99 @@
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Copy, Eye, FolderOpen, History, Send, Trash2, CalendarDays } from "lucide-react";
+import { api, errMsg, fmtDateTime } from "@/lib/api";
+import { br, range } from "@/lib/escala";
+import { useAuth } from "@/context/Auth";
+import { Card } from "@/components/Kit";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ImprimirBtn } from "@/components/Impressao";
+import { Grade } from "@/components/escala/EscalaGeral";
+
+// Lista "Escalas salvas" (painel lateral da montagem) — espelhada em mobile/src/components/escala/Salvas.tsx
+const SIT = { RASCUNHO: "bg-slate-100 text-slate-700", PUBLICADA: "bg-emerald-100 text-emerald-800", "PUBLICADA – ALTERAÇÕES PENDENTES": "bg-amber-100 text-amber-800" };
+const dataBR = (s) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec((s || "").trim()); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+
+export async function publicarEscala(id, onOk) {
+  const go = async (confirmar) => {
+    try { await api.post(`/escalas/${id}/publicar`, null, { params: confirmar ? { confirmar: true } : {} }); toast.success("Escala publicada — corretores avisados"); onOk?.(); }
+    catch (e) {
+      const d = e.response?.data?.detail;
+      if (d?.code === "confirmar_publicacao" && window.confirm(`Alertas:\n• ${d.alertas.join("\n• ")}\n\nPublicar mesmo assim?`)) return go(true);
+      if (d?.code === "publicacao_bloqueada") return window.alert(`Publicação bloqueada — resolva antes:\n• ${d.bloqueios.join("\n• ")}`);
+      if (d?.code !== "confirmar_publicacao") toast.error(errMsg(e));
+    }
+  };
+  return go(false);
+}
+
+export async function duplicarEscala(e, onOk) {
+  const ini = dataBR(window.prompt(`Duplicar "${e.nome}" — data inicial (dd/mm/aaaa)`)); if (!ini) return;
+  const fim = dataBR(window.prompt("Data final (dd/mm/aaaa)")); if (!fim) return;
+  try { const r = await api.post(`/escalas/${e.id}/duplicar`, { inicio: ini, fim }); toast.success(`Rascunho criado: ${r.data.nome}`); onOk?.(r.data); } catch (x) { toast.error(errMsg(x)); }
+}
+
+function Historico({ e, onClose }) {
+  const [h, setH] = useState(null);
+  const [v, setV] = useState(null);
+  useEffect(() => { api.get(`/escalas/${e.id}/historico`).then((r) => setH(r.data)).catch((x) => toast.error(errMsg(x))); }, [e.id]);
+  const abrirV = async (sid) => setV((await api.get(`/escalas/${e.id}/versao/${sid}`)).data);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-5xl" data-testid="escala-historico">
+        <DialogHeader><DialogTitle>Histórico — {e.nome}</DialogTitle></DialogHeader>
+        {v ? <div className="max-h-[70vh] overflow-auto"><Button size="sm" variant="ghost" onClick={() => setV(null)} data-testid="historico-voltar">← Voltar</Button><p className="text-sm font-semibold">Como estava em {fmtDateTime(v.em)} ({v.motivo}, por {v.por})</p><Grade plantoes={v.plantoes} dias={range(e.inicio, e.fim)} /></div> : (
+          <div className="grid max-h-[70vh] gap-4 overflow-auto md:grid-cols-[1fr_260px]">
+            <div className="space-y-1 text-sm">{h?.eventos.map((x) => <p key={x.id} className="border-b py-1" data-testid={`historico-ev-${x.id}`}><span className="text-xs text-muted-foreground">{fmtDateTime(x.em)} · {x.usuario}</span><br />{x.descricao}</p>)}{h && !h.eventos.length && <p className="text-muted-foreground">Sem eventos.</p>}</div>
+            <div className="space-y-1"><p className="text-xs font-bold uppercase text-muted-foreground">Ver como estava</p>{h?.versoes.map((x) => <Button key={x.id} size="sm" variant="outline" className="w-full justify-start" onClick={() => abrirV(x.id)} data-testid={`historico-versao-${x.id}`}>{fmtDateTime(x.em)} — {x.motivo}</Button>)}{h && !h.versoes.length && <p className="text-xs text-muted-foreground">Nenhuma versão publicada ainda.</p>}</div>
+          </div>)}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGeral }) {
+  const { can } = useAuth();
+  const [f, setF] = useState({ local: "", sit: "", ano: "" });
+  const [hist, setHist] = useState(null);
+  const [vis, setVis] = useState(null);
+  const filtrada = useMemo(() => lista.filter((e) => (!f.local || e.local_ids.includes(f.local)) && (!f.sit || e.situacao.startsWith(f.sit)) && (!f.ano || e.inicio <= `${f.ano}-12-31` && e.fim >= `${f.ano}-01-01`)), [lista, f]);
+  const grupos = {};
+  filtrada.forEach((e) => { const k = e.locais_nomes.join(" + ") || "—"; (grupos[k] ||= []).push(e); });
+  const excluir = async (e) => { if (!window.confirm(`Excluir o rascunho "${e.nome}"?`)) return; try { await api.delete(`/escalas/${e.id}`); toast.success("Rascunho excluído"); onReload(e.id); } catch (x) { toast.error(errMsg(x)); } };
+  const visualizar = async (e) => setVis((await api.get(`/escalas/${e.id}`)).data);
+  const anos = [...new Set(lista.flatMap((e) => [e.inicio.slice(0, 4), e.fim.slice(0, 4)]))].sort().reverse();
+  return (
+    <Card className="space-y-3 p-3" data-testid="escalas-salvas">
+      <h3 className="font-display text-lg font-semibold">Escalas salvas</h3>
+      <div className="grid grid-cols-3 gap-1">
+        <select className="h-8 rounded border bg-background px-1 text-xs" value={f.local} onChange={(x) => setF({ ...f, local: x.target.value })} data-testid="salvas-f-local" aria-label="Local"><option value="">Todos os locais</option>{locais.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}</select>
+        <select className="h-8 rounded border bg-background px-1 text-xs" value={f.sit} onChange={(x) => setF({ ...f, sit: x.target.value })} data-testid="salvas-f-situacao" aria-label="Situação"><option value="">Todas</option><option value="RASCUNHO">Rascunho</option><option value="PUBLICADA">Publicada</option><option value="PUBLICADA –">Alterações pendentes</option></select>
+        <select className="h-8 rounded border bg-background px-1 text-xs" value={f.ano} onChange={(x) => setF({ ...f, ano: x.target.value })} data-testid="salvas-f-periodo" aria-label="Período"><option value="">Todo período</option>{anos.map((a) => <option key={a} value={a}>{a}</option>)}</select>
+      </div>
+      {Object.entries(grupos).map(([g, es]) => (
+        <div key={g} className="space-y-2"><p className="text-xs font-bold uppercase text-muted-foreground">{g}</p>
+          {es.map((e) => (
+            <div key={e.id} className={`space-y-1 rounded-lg border p-2 text-xs ${atual === e.id || atual === e.copia_id ? "border-primary ring-1 ring-primary" : ""}`} data-testid={`salva-${e.id}`}>
+              <p className="text-sm font-semibold">{e.nome}</p>
+              <p><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${SIT[e.situacao]}`} data-testid={`salva-sit-${e.id}`}>{e.situacao}</span> {br(e.inicio)} a {br(e.fim)}</p>
+              <p className="text-muted-foreground">Montada por {e.created_by || "—"} · alterada {fmtDateTime(e.updated_at)}{e.updated_by ? ` por ${e.updated_by}` : ""}</p>
+              <p><span className={e.vagas_abertas ? "font-semibold text-red-700" : "text-emerald-700"}>{e.vagas_abertas} vaga(s) em aberto</span> · {e.alertas} alerta(s)</p>
+              <div className="flex flex-wrap gap-1">
+                <Button size="sm" className="h-7 px-2 text-[11px]" onClick={() => onAbrir(e)} data-testid={`salva-abrir-${e.id}`}><FolderOpen className="mr-1 h-3 w-3" />Abrir / editar</Button>
+                <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => duplicarEscala(e, (n) => { onReload(); onAbrir(n); })} data-testid={`salva-duplicar-${e.id}`}><Copy className="mr-1 h-3 w-3" />Duplicar</Button>
+                {e.status === "rascunho" && can("escala.gerenciar") && <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => publicarEscala(e.id, () => onReload())} data-testid={`salva-publicar-${e.id}`}><Send className="mr-1 h-3 w-3" />Publicar</Button>}
+                {e.status === "rascunho" && <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-700" onClick={() => excluir(e)} data-testid={`salva-excluir-${e.id}`}><Trash2 className="mr-1 h-3 w-3" />Excluir</Button>}
+                {e.status === "publicada" && <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => onVerGeral(e)} data-testid={`salva-geral-${e.id}`}><CalendarDays className="mr-1 h-3 w-3" />Ver na Escala Geral</Button>}
+                <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => visualizar(e)} data-testid={`salva-visualizar-${e.id}`}><Eye className="mr-1 h-3 w-3" />Visualizar</Button>
+                <ImprimirBtn size="sm" variant="ghost" path={`/escala/geral.pdf?inicio=${e.inicio}&fim=${e.fim}&escala_id=${e.id}`} testid={`salva-imprimir-${e.id}`} nomePdf={`${e.nome}.pdf`} />
+                <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => setHist(e)} data-testid={`salva-historico-${e.id}`}><History className="mr-1 h-3 w-3" />Histórico</Button>
+              </div>
+            </div>))}
+        </div>))}
+      {!filtrada.length && <p className="text-sm text-muted-foreground" data-testid="salvas-vazia">Nenhuma escala salva.</p>}
+      {hist && <Historico e={hist} onClose={() => setHist(null)} />}
+      {vis && <Dialog open onOpenChange={(o) => !o && setVis(null)}><DialogContent className="max-w-6xl" data-testid="salva-visualizacao"><DialogHeader><DialogTitle>{vis.nome}</DialogTitle></DialogHeader><div className="max-h-[70vh] overflow-auto"><Grade plantoes={vis.plantoes} dias={range(vis.inicio, vis.fim)} /></div></DialogContent></Dialog>}
+    </Card>
+  );
+}

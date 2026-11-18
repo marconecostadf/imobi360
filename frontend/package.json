@@ -60,7 +60,9 @@
   "scripts": {
     "start": "craco start",
     "build": "craco build",
-    "test": "craco test"
+    "test": "craco test",
+    "prebuild": "node scripts_version.js",
+    "prestart": "node scripts_version.js"
   },
   "browserslist": {
     "production": [

@@ -10,6 +10,8 @@ import { C } from "@/src/theme";
 import { Banner, Btn, Card, Chip, DateInput, Input, Label, P, Select, Sheet, Toggle, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { Grade } from "@/src/components/escala/Grade";
+import { Salvas, publicarEscala } from "@/src/components/escala/Salvas";
+import { useAuth } from "@/src/auth";
 
 const TIPOS: Record<string, string> = { fixo: "Plantão fixo", recorrente: "Plantão recorrente", adicional: "Adicional livre (por semana)", periodo: "Restrição de período", indisponivel: "Indisponibilidade", limite: "Limite máximo" };
 const CFG0 = () => ({ nome: "", inicio: inicioSemana(addDays(hoje(), 7)), fim: addDays(inicioSemana(addDays(hoje(), 7)), 6), local_ids: [] as string[], participantes: [] as string[], modo: "igualitario", pesos: {} as any, quantidades: {} as any, regras: [] as any[], excecoes: [] as string[] });
@@ -83,19 +85,42 @@ export function Montar() {
   const [swap, setSwap] = useState<any>(null);
   const [modeloNome, setModeloNome] = useState("");
   const [extra, setExtra] = useState({ data: "", local_id: "", periodo_id: "" });
-  const loadAux = () => { api.get("/escalas").then(setLista).catch(() => {}); api.get("/escala/modelos").then(setModelos).catch(() => {}); };
+  const { user, can } = useAuth();
+  const adm = ["ADMIN", "GERENTE_ADM"].includes(user?.role || "");
+  const [nome, setNome] = useState("");
+  const loadAux = () => { api.get("/escalas-salvas").then(setLista).catch(() => {}); api.get("/escala/modelos").then(setModelos).catch(() => {}); };
   useEffect(() => { api.get("/plantao-locais").then((r: any[]) => setLocais(r.filter((x) => x.ativo))).catch(() => {}); api.get("/escala/corretores").then(setCors).catch(() => {}); loadAux(); }, []);
   const sv = (k: string) => (v: any) => setCfg((x: any) => ({ ...x, [k]: v }));
-  const abrir = async (id: string) => { if (!id) { setEsc(null); setCfg(CFG0()); return; } const e = await api.get(`/escalas/${id}`); setEsc(e); setCfg({ ...CFG0(), ...e, escala_id: e.id }); };
-  const recarregar = async () => { if (esc) setEsc(await api.get(`/escalas/${esc.id}`)); };
-  const gerar = async () => {
-    try { const e = await api.post("/escalas/gerar", { ...cfg, escala_id: esc?.status === "rascunho" ? esc.id : null }); setEsc(e); setCfg((x: any) => ({ ...x, escala_id: e.id })); loadAux(); toast.success(`Escala gerada: ${e.plantoes.length} vagas, ${e.vagas_abertas} sem corretor`); } catch (e) { toast.error(errMsg(e)); }
+  const abrir = async (x: any) => {
+    if (!x) { setEsc(null); setCfg(CFG0()); return; }
+    try {
+      const id = typeof x === "string" ? x : x.id;
+      const st = typeof x === "string" ? lista.find((l) => l.id === id)?.status : x.status;
+      const e = st === "publicada" ? await api.post(`/escalas/${id}/editar`, {}) : await api.get(`/escalas/${id}`);
+      setEsc(e); setNome(e.nome); setCfg({ ...CFG0(), ...e, escala_id: e.status === "rascunho" ? e.id : null }); loadAux();
+    } catch (e) { toast.error(errMsg(e)); }
   };
-  const publicar = async () => { try { await api.post(`/escalas/${esc.id}/publicar`); toast.success("Escala publicada e corretores notificados"); recarregar(); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
+  const recarregar = async () => { if (esc) { setEsc(await api.get(`/escalas/${esc.id}`)); loadAux(); } };
+  const salvarNome = async () => { try { const d = await api.put(`/escalas/${esc.id}`, { nome }); setNome(d.nome); setEsc((x: any) => ({ ...x, nome: d.nome, updated_at: d.updated_at })); loadAux(); toast.success(`Salvo às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`); } catch (e) { toast.error(errMsg(e)); } };
+  const aplicar = async (confirmar = false): Promise<void> => {
+    try { const d = await api.post(`/escalas/${esc.id}/aplicar`, { confirmar }); toast.success(`Escala publicada atualizada: ${d.alteracoes} alteração(ões), ${d.avisados} avisado(s)`); setEsc(null); setCfg(CFG0()); loadAux(); }
+    catch (e: any) {
+      const d = e?.detail;
+      if (d?.code === "confirmar_publicacao") { if (await confirm("Atualizar mesmo assim?", `Alertas:\n• ${d.alertas.join("\n• ")}`)) return aplicar(true); return; }
+      if (d?.code === "publicacao_bloqueada") { await confirm("Bloqueado", `Resolva antes:\n• ${d.bloqueios.join("\n• ")}`); return; }
+      toast.error(errMsg(e));
+    }
+  };
+  const descartar = async () => { if (!(await confirm("Descartar alterações", "Voltar à escala como estava publicada?"))) return; try { await api.post(`/escalas/${esc.id}/descartar`, {}); toast.success("Alterações descartadas"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
+  const gerar = async () => {
+    try { const e = await api.post("/escalas/gerar", { ...cfg, escala_id: esc?.status === "rascunho" ? esc.id : null }); setEsc(e); setNome(e.nome); setCfg((x: any) => ({ ...x, escala_id: e.id })); loadAux(); toast.success(`Rascunho salvo: ${e.plantoes.length} vagas, ${e.vagas_abertas} sem corretor`); }
+    catch (e: any) { const d = e?.detail; if (d?.code === "escala_sobreposta") { if (await confirm("Período já usado", `${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else toast.error(errMsg(e)); }
+  };
+  const publicar = () => publicarEscala(esc.id, () => { recarregar(); loadAux(); });
   const excluir = async () => {
-    const pub = esc.status === "publicada";
+    const pub = esc.status === "alteracao";
     if (!(await confirm(pub ? "Excluir escala publicada" : "Excluir rascunho", pub ? `Excluir a escala "${esc.nome}"? Os corretores com plantões futuros serão avisados.` : "Excluir este rascunho?"))) return;
-    try { const d = await api.del(`/escalas/${esc.id}${pub ? "?confirmar=true" : ""}`); toast.success(pub ? `Escala excluída — ${d?.avisados ?? 0} corretor(es) avisado(s)` : "Rascunho excluído"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); }
+    try { const d = await api.del(`/escalas/${pub ? esc.origem_id : esc.id}${pub ? "?confirmar=true" : ""}`); toast.success(pub ? `Escala excluída — ${d?.avisados ?? 0} corretor(es) avisado(s)` : "Rascunho excluído"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); }
   };
   const salvarModelo = async () => { try { await api.post("/escala/modelos", { ...cfg, nome: modeloNome }); toast.success("Modelo salvo"); setModeloNome(""); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
   const usarModelo = (id: string) => { const m = modelos.find((x) => x.id === id); if (m) setCfg((x: any) => ({ ...x, ...Object.fromEntries(Object.entries(m.config).filter(([, v]) => v != null)) })); };
@@ -110,7 +135,7 @@ export function Montar() {
   return (
     <View style={{ gap: 12 }} testID="montar-escala">
       <Card>
-        <Select label="Abrir escala" value={esc?.id || ""} onChange={abrir} options={lista.map((e) => ({ value: e.id, label: `${e.nome} — ${e.status === "publicada" ? "publicada" : "rascunho"}` }))} placeholder="(nova escala)" testID="montar-abrir" />
+        <Btn variant="outline" label="Nova escala" icon={<Plus size={15} color={C.onSurface} />} onPress={() => abrir(null)} testID="montar-nova" />
         <Select label="Aplicar modelo" value="" onChange={usarModelo} options={opts(modelos)} testID="montar-modelo" />
         <Input label="Salvar como modelo (nome)" value={modeloNome} onChange={setModeloNome} testID="montar-modelo-nome"
           right={<Btn small variant="outline" label="Salvar" icon={<Save size={14} color={C.onSurface} />} onPress={salvarModelo} disabled={!modeloNome.trim()} testID="montar-salvar-modelo" />} />
@@ -133,13 +158,18 @@ export function Montar() {
       {esc && (
         <View style={{ gap: 10 }} testID="montar-resultado">
           <Card>
-            <Text style={[s.p, s.bold]}>{esc.nome}</Text>
+            <Input label="Nome da escala" value={nome} onChange={setNome} testID="montar-nome-escala" right={<Btn small label="SALVAR ESCALA" onPress={salvarNome} testID="montar-salvar-escala" />} />
+            <P muted testID="montar-salvo-em">{esc.status === "alteracao" ? "Escala PUBLICADA em edição — alterações pendentes (só valem depois de aplicadas)" : "Rascunho — não aparece na Escala Geral"} · salvo às {new Date(esc.updated_at || Date.now()).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</P>
+            {esc.status === "alteracao" && <View style={{ gap: 6 }}>
+              {adm ? <Btn label="SALVAR E ATUALIZAR A ESCALA PUBLICADA" onPress={() => aplicar(false)} testID="montar-aplicar" /> : <P muted testID="montar-pendente-aviso">O Gerente Administrativo aplica as alterações na escala publicada.</P>}
+              <Btn variant="outline" label="DESCARTAR ALTERAÇÕES" onPress={descartar} testID="montar-descartar" />
+            </View>}
             <P muted>{esc.status === "publicada" ? `Publicada em ${fmtDateTime(esc.published_at)} — alterações notificam os corretores afetados` : "Rascunho — toque num plantão para trocar o nome, excluir a vaga ou trocar com outro plantão"}</P>
             <Text style={[s.p, s.bold, { color: esc.vagas_abertas ? "#B91C1C" : C.success }]} testID="montar-vagas-abertas">{esc.vagas_abertas} vaga(s) sem corretor</Text>
-            {esc.status === "publicada" && <Btn variant="outline" label="Excluir escala" icon={<Trash2 size={15} color={C.error} />} onPress={excluir} testID="montar-excluir-publicada" />}
+            {esc.status === "alteracao" && adm && <Btn variant="outline" label="Excluir escala publicada" icon={<Trash2 size={15} color={C.error} />} onPress={excluir} testID="montar-excluir-publicada" />}
             {esc.status === "rascunho" && <View style={s.row}>
               <Btn style={s.flex} variant="outline" label="Excluir rascunho" onPress={excluir} testID="montar-excluir" />
-              <Btn style={s.flex} label="Publicar" icon={<Send size={15} color={C.onBrandPrimary} />} onPress={publicar} testID="montar-publicar" />
+              {can("escala.gerenciar") && <Btn style={s.flex} label="Publicar" icon={<Send size={15} color={C.onBrandPrimary} />} onPress={publicar} testID="montar-publicar" />}
             </View>}
           </Card>
           {esc.avisos?.length > 0 && <Banner testID="montar-avisos">{esc.avisos.map((a: any, i: number) => <P key={i} testID={`montar-aviso-${a.tipo}`}>{["excecao_regra", "preferencia", "falta"].includes(a.tipo) ? "⚠ " : ""}{a.mensagem}</P>)}</Banner>}
@@ -155,6 +185,7 @@ export function Montar() {
         </View>
       )}
       {aj && <Ajuste p={aj} cors={cors} onClose={() => setAj(null)} onDone={() => { setAj(null); recarregar(); }} onSwap={(p: any) => { setAj(null); setSwap(p); }} />}
+      <Salvas lista={lista} locais={locais} atual={esc?.origem_id || esc?.id} onAbrir={abrir} onReload={loadAux} />
     </View>
   );
 }

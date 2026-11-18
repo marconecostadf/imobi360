@@ -502,3 +502,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-18 — Excluir escalas já geradas
 - DELETE /api/escalas/{id}: rascunho direto; publicada exige confirmar=true (409 com nº de plantões e corretores a avisar), motivo opcional; cancela trocas pendentes, registra auditoria e avisa (push + painel) corretores com plantões futuros. Botão "Excluir escala" na escala publicada (web + app).
+
+## 2026-11-18 — Escalas (rascunho/salvas/publicação/pendências) + CORREÇÃO controle de versão
+- Escalas: draft → Escalas salvas → publish to Escala Geral; changes to a published escala go to a working copy ("Publicada – alterações pendentes"); only GERENTE_ADM/ADMIN can apply or delete a published escala (server-side 403 for the other roles).
+- Version: web build writes public/version.json (prebuild); PWA only gets update notices for versions already deployed in the web build; Atualizar checks version.json, reloads, retries once after clearing SW/caches, then shows "Feche o app e abra novamente". /app/versao no-store. Publish blocked if android versao_apk ≠ numero, or if a pwa/web version is above the deployed build (read by the server from /version.json). Drive download link gets &nocache. Mobile reports native versionName/versionCode (expo-application).
+- Data: 1.0.14 registered as the current version (1.0.5 kept). Code stays 1.0.15 for the next build.

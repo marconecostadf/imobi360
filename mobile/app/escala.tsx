@@ -18,7 +18,7 @@ const COMP: Record<string, () => any> = { minha: MinhaEscala, geral: EscalaGeral
 export default function Escala() {
   const { can } = useAuth();
   const sp = useLocalSearchParams<{ aba?: string }>();
-  const ger = can("escala.gerenciar");
+  const ger = can("escala.gerenciar") || can("escala.montar");
   const abas = ([["minha", "Minha", true], ["geral", "Geral", true], ["trocas", "Trocas", true], ["solicitacoes", "Solicitações", true],
     ["montar", "Montar", ger], ["locais", "Locais e parâmetros", ger], ["painel", "Painel", ger || can("escala.equipe")], ["conflitos", "Conflitos", ger], ["restricoes", "Restrições", true], ["preferencias", "Preferência de turno", true], ["quantidades", "Exceções de quantidade", ger]] as [string, string, boolean][]).filter((a) => a[2]);
   const [aba, setAba] = useState(sp.aba || "minha");

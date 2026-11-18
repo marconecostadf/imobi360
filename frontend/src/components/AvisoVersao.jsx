@@ -12,7 +12,30 @@ const ADIADO = "luh_versao_adiada";
 const dBR = (s) => (s ? new Date(s).toLocaleDateString("pt-BR") : "");
 
 // PWA/navegador: ativa o novo service worker, limpa o cache antigo e recarrega já na versão nova.
-export async function atualizarWeb() {
+const vk = (s) => String(s || "0").split(".").map((x) => parseInt(x, 10) || 0);
+export const vmenor = (a, b) => { const x = vk(a), y = vk(b); for (let i = 0; i < Math.max(x.length, y.length); i += 1) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
+export const buildWeb = () => fetch(`/version.json?t=${Date.now()}`, { cache: "no-store" }).then((r) => r.json()).then((d) => d.versao).catch(() => null);
+const TENT = "upd_tentativa";
+
+async function limparTudo() {
+  try { for (const r of (await navigator.serviceWorker?.getRegistrations()) || []) await r.unregister(); } catch { /* sem SW */ }
+  try { if (window.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k))); } catch { /* sem cache */ }
+}
+
+// Depois do recarregamento: confere se carregou a versão nova; senão tenta 1x limpando tudo e, por fim, mostra o passo a passo.
+export async function conferirAtualizacao() {
+  const t = JSON.parse(sessionStorage.getItem(TENT) || "null");
+  if (!t) return null;
+  if (!vmenor(APP_VERSION, t.alvo)) { sessionStorage.removeItem(TENT); return "ok"; }
+  if (t.n < 2) { sessionStorage.setItem(TENT, JSON.stringify({ ...t, n: t.n + 1 })); await limparTudo(); const u = new URL(window.location.href); u.searchParams.set("v", Date.now().toString(36)); window.location.replace(u.toString()); return "repetindo"; }
+  sessionStorage.removeItem(TENT);
+  return "falhou";
+}
+
+export async function atualizarWeb(alvo) {
+  const b = await buildWeb();
+  if (alvo && b && vmenor(b, alvo)) { window.alert(`A versão ${alvo} ainda não está disponível no servidor (versão implantada: ${b}). Tente mais tarde.`); return; }
+  if (alvo) sessionStorage.setItem(TENT, JSON.stringify({ alvo, n: 1 }));
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
@@ -30,7 +53,7 @@ export async function atualizarWeb() {
 
 export function useVersao() {
   const [v, setV] = useState(null);
-  const checar = useCallback(() => api.get("/app/versao", { params: { versao: APP_VERSION, plataforma: platVersao() } }).then((r) => {
+  const checar = useCallback(async () => api.get("/app/versao", { params: { versao: APP_VERSION, plataforma: platVersao(), build: (await buildWeb()) || "" }, headers: { "Cache-Control": "no-cache" } }).then((r) => {
     APP_VERSAO.publicada_em = r.data.atual?.publicada_em || "";
     setV(r.data);
     return r.data;
@@ -78,13 +101,22 @@ export default function AvisoVersao() {
 }
 
 function AvisoCelular() {
+  const [falha, setFalha] = useState(false);
+  useEffect(() => { conferirAtualizacao().then((r) => r === "falhou" && setFalha(true)); }, []);
   const v = useVersao();
   const [adiada, setAdiada] = useState(sessionStorage.getItem(ADIADO));
   const vis = v?.nova && (v.bloqueado || adiada !== v.nova.numero) ? `${v.nova.numero}|${v.bloqueado}` : "";
   useEffect(() => { if (vis) { const [n, b] = vis.split("|"); evento(b === "true" ? "bloqueio_exibido" : "exibido", n); } }, [vis]);
+  if (falha) return (
+    <div className="fixed inset-x-3 bottom-3 z-[60] rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm shadow-lg" style={{ pointerEvents: "auto" }} data-testid="aviso-versao-falha">
+      <p className="font-semibold">Não foi possível atualizar automaticamente. Feche o app e abra novamente.</p>
+      <ol className="mt-1 list-decimal pl-5 text-xs"><li>Feche o app (tire da lista de apps abertos).</li><li>Abra de novo pelo ícone.</li><li>Se o aviso continuar: no navegador, apague os dados do site e entre outra vez.</li></ol>
+      <Button size="sm" variant="outline" className="mt-2" onClick={() => setFalha(false)} data-testid="aviso-versao-falha-ok">Entendi</Button>
+    </div>
+  );
   if (!v?.nova) return null;
   const n = v.nova;
-  const botao = <Button onClick={() => { evento("atualizar", n.numero); atualizarWeb(); }} data-testid="aviso-versao-atualizar"><RefreshCw className="mr-1 h-4 w-4" />Atualizar agora</Button>;
+  const botao = <Button onClick={() => { evento("atualizar", n.numero); atualizarWeb(n.numero); }} data-testid="aviso-versao-atualizar"><RefreshCw className="mr-1 h-4 w-4" />Atualizar agora</Button>;
   if (v.bloqueado) return (
     <div className="fixed inset-0 z-[100] grid place-items-center bg-background p-6" data-testid="versao-bloqueio">
       <div className="max-w-md space-y-4 text-center">

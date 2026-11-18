@@ -98,6 +98,7 @@ PERMISSIONS = {
     "escala.ver": "Ver a própria escala e a escala geral; trocar, ceder, avisar ausência e solicitar alterações",
     "escala.equipe": "Acompanhar a escala e as solicitações da equipe",
     "escala.gerenciar": "Cadastrar locais, montar, publicar e alterar escalas e decidir solicitações",
+    "escala.montar": "Montar escala: salvar, abrir, duplicar e excluir rascunhos e preparar alterações pendentes (sem publicar)",
     "propostas.decidir": "Aprovar (emitir = venda), devolver ou recusar propostas da equipe",
     "boletos.solicitar": "Solicitar geração de boletos (financeiro)",
     "boletos.aprovar": "Aprovar/recusar geração de boletos",
@@ -119,7 +120,7 @@ DEFAULT_ROLE_PERMS = {
     "GERENTE_ADM": ALL,
     "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar", "comissao.regras", "comissoes.gerenciar", "lotes.aprovar", "integracoes.gerenciar", "versoes.gerenciar")],
     # novas permissões também entram nos perfis salvos (migrar_permissoes_msg)
-    "SUPERVISOR": ["leads.distribuir", "roleta.plantao", "roleta.ordem", "escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
+    "SUPERVISOR": ["leads.distribuir", "roleta.plantao", "roleta.ordem", "escala.montar", "escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
     "CORRETOR": ["escala.ver", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
     "SDR": ["leads.distribuir", "roleta.plantao", "roleta.ordem", "leads.whatsapp", "roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver", "extracao.usar"],
 }

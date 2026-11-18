@@ -2967,3 +2967,133 @@ FINALIZAÇÃO
 ## Próxima rodada — Excluir escalas já geradas
 (Regra contínua: web/PWA E app Android Expo.) Texto do usuário, literal:
 "permitir excluir escalas já geradas"
+
+## Próxima rodada — Montagem de escala: rascunho, escalas salvas, publicação na Escala Geral e alteração após publicada
+(Regra contínua: web/PWA E app Android Expo. Nota: a rodada anterior criou "Excluir escala" para escalas publicadas; este pedido diz que EXCLUIR na lista é somente para rascunhos — seguir este pedido mais recente na lista "Escalas salvas"; mantenha a exclusão de publicada apenas se não conflitar, restrita ao Administrador.) Texto do usuário, literal:
+
+1. MONTAGEM DE ESCALA – SALVAR COMO RASCUNHO, LISTA DE ESCALAS SALVAS, PUBLICAÇÃO NA ESCALA GERAL E ALTERAÇÃO DEPOIS DE PUBLICADA
+SALVAR A ESCALA (RASCUNHO)
+- Na tela de montagem da escala (geração automática e edição manual), incluir o botão "SALVAR ESCALA".
+- Ao salvar, a escala é gravada com a situação "RASCUNHO", com:
+  - nome (preenchido automaticamente, editável): "[Local/Escala] – [período]", ex.: "Botânico – Dezembro/2026";
+  - local/escala, período (data inicial e final), quem montou, data/hora da criação e da última alteração;
+  - todas as regras e parâmetros usados na geração (quantidade por dia/turno, exceções por período, prioridade, restrições, preferências de turno) e as alterações manuais feitas.
+- Salvamento automático do RASCUNHO a cada alteração (ou a cada 1 minuto), com o aviso discreto "Rascunho salvo às hh:mm", para não perder o trabalho se a tela fechar ou cair a conexão.
+- Ao sair da tela com alterações não salvas, perguntar "Deseja salvar antes de sair?".
+VÁRIAS ESCALAS DO MESMO LOCAL – SOMENTE EM PERÍODOS DIFERENTES
+- Permitir salvar VÁRIAS escalas do MESMO LOCAL (ex.: Botânico – Dezembro/2026, Botânico – Janeiro/2027, Botânico – 1ª quinzena de Fevereiro/2027), desde que os PERÍODOS sejam DIFERENTES e NÃO se sobreponham.
+- Ao salvar (ou ao alterar o período), validar: se já existir escala do mesmo local (rascunho ou publicada) com período que coincide total ou parcialmente com o novo, NÃO permitir salvar e mostrar:
+  "Já existe a escala [nome] ([situação]) para este local no período de dd/mm/aaaa a dd/mm/aaaa. Escolha outro período ou abra a escala existente." com o botão "Abrir escala existente".
+- Períodos encostados são permitidos (ex.: 01/12 a 31/12 e 01/01 a 31/01).
+- Escalas de LOCAIS diferentes podem ter o mesmo período normalmente (o conflito de corretores entre elas continua tratado pela prioridade das escalas).
+LISTA DE ESCALAS SALVAS (NA MESMA TELA DA MONTAGEM)
+- Na mesma tela da montagem, exibir a lista "Escalas salvas" (painel lateral no computador; aba/seção abaixo no celular), com:
+  - nome, local/escala, período, situação (RASCUNHO / PUBLICADA / PUBLICADA – ALTERAÇÕES PENDENTES), quem montou, última alteração, quantidade de vagas em aberto e de conflitos/alertas;
+  - agrupada por local, em ordem de período (mais recente primeiro), com filtros por local, período e situação.
+- Botões em cada escala da lista:
+  - "ABRIR / EDITAR": carrega a escala na tela de montagem para continuar ajustando – vale para RASCUNHO e também para PUBLICADA; pode ser aberta e alterada quantas vezes for preciso;
+  - "DUPLICAR PARA OUTRO PERÍODO": cria um novo rascunho a partir dela, pedindo o novo período (que não pode se sobrepor a outra escala do mesmo local);
+  - "PUBLICAR" (somente para rascunhos);
+  - "EXCLUIR" (somente para rascunhos, com confirmação);
+  - "VER NA ESCALA GERAL", "VISUALIZAR" e "IMPRIMIR".
+PUBLICAR (SOMENTE QUANDO PRONTA) → APARECE NA ESCALA GERAL
+- A escala só passa a valer depois de PUBLICADA. Enquanto estiver em RASCUNHO:
+  - NÃO aparece na Escala Geral nem para os corretores;
+  - NÃO é usada pela Roleta do Plantão nem pelas notificações e confirmações de plantão;
+  - NÃO envia avisos aos corretores.
+- Ao clicar em "PUBLICAR", o sistema roda a verificação (conflitos entre escalas, restrições, vagas em aberto, exceções às regras) e mostra o resumo:
+  - se houver CONFLITO não resolvido com escala de maior prioridade ou restrição obrigatória violada: bloquear a publicação até resolver;
+  - se houver apenas alertas (vagas em aberto, duplas repetidas, dias consecutivos, preferência de turno não atendida): mostrar a lista e pedir confirmação "Publicar mesmo assim?".
+- Ao publicar:
+  - a escala fica com a situação "PUBLICADA", com data/hora e quem publicou;
+  - passa a APARECER NA ESCALA GERAL (abaixo), junto com as demais escalas publicadas;
+  - os corretores escalados recebem a notificação (push + painel): "A escala [nome] foi publicada. Confira seus plantões." com o link para os plantões dele;
+  - passa a ser usada pela Roleta do Plantão e pelas demais rotinas.
+- Várias escalas publicadas do mesmo local convivem normalmente, cada uma valendo no seu período.
+ESCALA GERAL
+- Tela "ESCALA GERAL" (no menu de Escalas), que reúne TODAS as escalas PUBLICADAS de todos os locais, em calendário:
+  - visualizações: mês, semana e dia; e também lista;
+  - cada dia mostra, por local e turno, os corretores escalados (com a cor do local/escala);
+  - filtros por local, corretor, turno e período; botão "Hoje";
+  - indicadores de vagas em aberto e de dias com exceção de quantidade.
+- O Corretor vê a Escala Geral com os plantões dele em destaque e a opção "Ver somente os meus plantões".
+- A Escala Geral é atualizada automaticamente sempre que uma escala é publicada ou alterada.
+- Botões "Imprimir" e "Compartilhar" (PDF da visualização atual).
+ALTERAR UMA ESCALA DEPOIS DE PUBLICADA
+- Mesmo depois de publicada, a escala PODE SER ALTERADA diretamente (sem precisar criar outra escala ou nova versão): abrir pelo botão "ABRIR / EDITAR" da lista ou pelo "Editar" na Escala Geral.
+- Para não publicar alterações pela metade, na escala publicada as mudanças ficam primeiro como "ALTERAÇÕES PENDENTES" (salvas automaticamente, mas ainda sem valer), com os botões:
+  - "SALVAR E ATUALIZAR A ESCALA PUBLICADA": roda a mesma verificação da publicação (bloqueia conflito com escala de maior prioridade ou restrição obrigatória; mostra alertas e pede confirmação), aplica as mudanças na escala publicada e atualiza na hora a Escala Geral e a Roleta do Plantão;
+  - "DESCARTAR ALTERAÇÕES": volta para a escala como estava publicada.
+- Pode ser alterada quantas vezes for preciso, inclusive mudando corretores, turnos, quantidades e exceções de dias futuros.
+- Dias/turnos que JÁ PASSARAM ficam bloqueados para alteração (somente o Administrador pode corrigir, com motivo), para manter o histórico do que de fato aconteceu.
+- Ao salvar as alterações, somente os corretores AFETADOS recebem a notificação (push + painel) com o que mudou: "Sua escala foi alterada: [data] [local] [turno] – incluído/retirado/alterado", com o link para os plantões dele.
+- Se a alteração for no dia de hoje, num turno em andamento, a Roleta do Plantão se ajusta na hora (entra/sai do turno atual, conforme as regras já existentes).
+- As trocas de plantão aprovadas e as inclusões/retiradas pela roleta continuam funcionando como hoje, registradas no histórico, e também aparecem na Escala Geral.
+HISTÓRICO
+- Guardar o histórico de cada escala: criação, salvamentos, publicação, cada alteração depois de publicada (o que mudou, antes × depois, quem e quando) e exclusão de rascunho, com a opção de ver como a escala estava em uma data/hora anterior.
+PERMISSÕES
+- Montar, salvar, abrir, duplicar e excluir rascunhos: Gerente, Administrador e Supervisor.
+- Publicar e alterar escala publicada: Gerente e Administrador (Supervisor pode preparar alterações pendentes, mas não aplicá-las).
+- Corrigir dias que já passaram: somente Administrador.
+- Escala Geral: todos os perfis (Corretor com destaque nos próprios plantões).
+Testes:
+- Montar uma escala de TESTE, salvar → aparece na lista "Escalas salvas" como RASCUNHO e NÃO aparece na Escala Geral; fechar a tela, voltar e "Abrir/Editar" → abre exatamente como foi salva; alterar e salvar várias vezes.
+- Fechar o navegador no meio da edição → o salvamento automático preservou as alterações.
+- Salvar 3 escalas de TESTE do mesmo local em meses diferentes → as 3 ficam salvas; tentar período sobreposto → bloqueia; períodos encostados → permite; outro local no mesmo período → permite.
+- Publicar → aparece na Escala Geral (mês, semana, dia e lista), corretores avisados e roleta passa a usar.
+- Abrir a escala publicada, mudar 2 plantões futuros → ficam como "Alterações pendentes" (ainda não aparecem na Escala Geral); "Salvar e atualizar" → aparecem na Escala Geral na hora e só os 2 corretores afetados são avisados; "Descartar alterações" → volta como estava.
+- Alterar o turno de hoje em andamento → a Roleta do Plantão se ajusta na hora.
+- Tentar alterar um dia que já passou como Gerente → bloqueado; como Administrador → permite com motivo.
+- Como Corretor → vê a Escala Geral com os plantões dele em destaque e o filtro "somente os meus"; não vê rascunhos nem alterações pendentes.
+- Conferir o histórico com antes × depois de cada alteração.
+FINALIZAÇÃO
+- Inclua as novas funções nos perfis de acesso (salvar rascunho, lista de escalas salvas, várias escalas do mesmo local em períodos diferentes, duplicar para outro período e excluir rascunho para Gerente, Administrador e Supervisor; publicar e alterar escala publicada para Gerente e Administrador; correção de dias passados somente Administrador; Escala Geral para todos os perfis, com destaque dos próprios plantões para o Corretor) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (escalas, rascunhos, alterações e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as escalas reais já publicadas (que devem aparecer na lista como "PUBLICADA" e na Escala Geral) e os demais dados reais já cadastrados.
+
+### Ajuste de permissão (resposta do usuário, literal)
+"somente o gerente adiministrativo pode excluir escala publicada e alterar da mesma forma"
+- Decisão: EXCLUIR escala PUBLICADA e ALTERAR escala PUBLICADA (aplicar "Salvar e atualizar a escala publicada") = somente perfil GERENTE ADMINISTRATIVO (GERENTE_ADM). O ADMINISTRADOR principal mantém acesso total como dono do sistema. Substitui "Gerente e Administrador" nessas duas ações; Gerente/Supervisor podem preparar alterações pendentes, mas não aplicá-las. Publicar rascunho continua como no pedido.
+- Exclusão de escala publicada continua com confirmação, motivo, aviso aos corretores e auditoria (já existente).
+
+## CORREÇÃO (bug) — Controle de versão e atualização do app
+Contexto do orquestrador: o código foi de 1.0.12 → 1.0.13 (rodada da roleta) → 1.0.15 (o orquestrador pediu 1.0.15 porque o usuário disse que gerou "build 1.0.14" na tela de build) → a rodada de escalas pediu 1.0.16 (CANCELAR esse bump). O número 1.0.14 veio da tela de geração de build (provável incremento próprio do sistema de build), não do código. Texto do usuário, literal:
+
+1. ERROS NO CONTROLE DE VERSÃO E NA ATUALIZAÇÃO DO APP
+Situação atual:
+a) Ao clicar em "Atualizar", às vezes o app NÃO atualiza (continua na versão antiga e o aviso volta a aparecer).
+b) A numeração pulou da versão 1.0.12 para a 1.0.15, sendo que a build atual está na 1.0.14.
+Antes de corrigir, diagnostique e me mostre a causa de cada problema, verificando:
+- de onde vem o número da versão exibido e cobrado: do build (APP_VERSION / package.json / versionName do Android) ou de um registro no banco/tela de administração que é incrementado separadamente;
+- se existe incremento automático da versão a cada publicação/deploy/salvamento (inclusive incrementos duplicados ou publicações repetidas), o que explicaria o salto de 1.0.12 para 1.0.15;
+- se a versão do APK (versionName/versionCode), a versão da build web/PWA e a versão registrada no banco estão diferentes entre si;
+- no PWA/navegador do celular: se o botão "Atualizar" chama corretamente a ativação do novo service worker (skipWaiting/clients.claim), limpa o cache antigo e recarrega a página; se o arquivo de versão é lido com cache (sem "no-cache");
+- no app Android: se o link de download (Google Drive) aponta para o APK novo ou para um arquivo antigo/em cache; se o APK novo tem versionCode maior e a mesma assinatura e package; se, depois de instalar, o app informa ao servidor a versão realmente instalada;
+- como a comparação de versões é feita (deve ser numérica por partes: 1.0.9 < 1.0.10 < 1.0.14, e não por texto).
+Comportamento correto:
+VERSÃO ÚNICA (FONTE DA VERDADE = BUILD)
+- O número da versão deve vir SEMPRE do build: gerar, no momento do build, um arquivo de versão (ex.: version.json com versão, versionCode, data/hora do build e número do build) embutido no app e publicado no servidor.
+- A tela "Versões do App" deve LER a versão do build, e não criar/incrementar números por conta própria. Remover qualquer incremento automático por publicação/deploy.
+- Não permitir publicar/cobrar uma versão maior do que a versão do build disponível (ex.: cobrar 1.0.15 quando o build é 1.0.14).
+- Para o app Android, a versão cobrada só pode ser publicada depois que o APK daquela versão estiver disponível no link de download; validar que o APK do link é da mesma versão (versionName/versionCode) – de preferência fazendo o upload do APK pelo sistema e lendo a versão de dentro do arquivo, ou conferindo o versionName informado no cadastro do link.
+- Mostrar na tela "Versões do App": versão do build web/PWA, versão do APK disponível no link, versão publicada como obrigatória/opcional e, por usuário, a versão instalada no aparelho (informada pelo próprio app a cada abertura).
+ATUALIZAÇÃO QUE REALMENTE ATUALIZA
+- PWA/navegador do celular: ao clicar em "Atualizar", baixar a versão nova, ativar o novo service worker, apagar os caches antigos e recarregar; depois de recarregar, conferir se a versão carregada é a nova; se não for, repetir uma vez limpando todo o cache do app e, se ainda falhar, mostrar "Não foi possível atualizar automaticamente. Feche o app e abra novamente." (com passo a passo).
+- App Android (.apk): ao clicar em "Atualizar", abrir o download do APK pelo link direto do Drive (formato drive.usercontent.google.com/download?id=ID&export=download&confirm=t, com parâmetro para evitar cache), e mostrar o passo a passo de instalação; ao abrir o app depois de instalar, ele informa a versão instalada e o aviso some. Se o app abrir ainda na versão antiga, mostrar "A instalação não foi concluída" com as instruções (permitir instalação de fontes desconhecidas, abrir o arquivo baixado).
+- O APK novo precisa ter versionCode maior que o anterior, mesma assinatura e mesmo package, para instalar por cima sem desinstalar.
+- O arquivo de versão sempre lido sem cache (no-cache), para o app não achar que está desatualizado ou atualizado por engano.
+- Manter a regra já existente: cobrança/aviso/bloqueio de versão SOMENTE no mobile; no computador, atualização silenciosa.
+CORREÇÃO DOS DADOS ATUAIS
+- Ajustar o registro de versões para refletir a realidade: versão atual = 1.0.14 (a do build).
+- Remover/corrigir os registros de versão que não correspondem a um build real (ex.: 1.0.15 e qualquer número pulado), mantendo o histórico das versões reais.
+- Recalcular o relatório "atualizados × pendentes" com base na versão 1.0.14 e na versão realmente instalada informada por cada aparelho.
+- A próxima versão publicada deve ser a 1.0.15, gerada a partir de um build novo (versionName 1.0.15 e versionCode maior).
+Testes:
+- Gerar um build de teste e conferir que a tela "Versões do App" mostra exatamente a versão do build, sem incrementos extras; publicar duas vezes seguidas a mesma versão → o número não muda.
+- Tentar publicar uma versão maior que a do build → bloqueado.
+- PWA no celular: publicar versão obrigatória → clicar "Atualizar" → o app recarrega já na versão nova e o aviso não volta (repetir o teste 3 vezes).
+- App Android: publicar versão obrigatória com o APK novo no Drive → baixar, instalar por cima → ao abrir, versão nova registrada e aviso sumindo; testar também com o link apontando para APK antigo → o sistema identifica a divergência e não cobra a versão.
+- Comparação de versões: 1.0.9 < 1.0.10 < 1.0.14.
+- No computador: nenhum aviso, sempre na versão mais recente.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (tela "Versões do App" e publicação de versão para o Administrador; atualização no mobile para todos os perfis) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (versões, builds, notificações e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, o histórico das versões reais e os demais dados reais já cadastrados.

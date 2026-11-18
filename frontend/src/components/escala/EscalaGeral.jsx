@@ -5,6 +5,7 @@ import { api, openBlob } from "@/lib/api";
 import { addDays, br, diaSemana, fimMes, hoje, inicioMes, inicioSemana, nomesCurtos, range } from "@/lib/escala";
 import { Card, NativeSelect } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/context/Auth";
 
 function Indicador({ ps, id }) {
   if (!ps.length || ps[0].necessario == null) return null;
@@ -13,7 +14,14 @@ function Indicador({ ps, id }) {
   return <p className="mb-1 flex items-center gap-1 text-[10px] font-bold" data-testid={`grade-ind-${id}`}><span className={`rounded px-1 ${cor}`}>{nec === "TODOS" ? `TODOS (${ok})` : `${ok}/${nec}`}</span>{mot && <span title={mot} data-testid={`grade-exc-${id}`}><Info className="h-3 w-3 text-amber-600" /></span>}</p>;
 }
 
-export function Grade({ plantoes, dias, onDrop, onCell, gerenciar }) {
+function ListaGeral({ pls, meu }) {
+  return (
+    <table className="w-full text-sm" data-testid="geral-lista"><thead><tr className="text-left text-xs uppercase text-muted-foreground"><th className="p-1">Data</th><th className="p-1">Local</th><th className="p-1">Turno</th><th className="p-1">Corretor</th></tr></thead>
+      <tbody>{pls.map((p) => <tr key={p.id} className={`border-t ${p.corretor_id === meu ? "bg-amber-50 font-semibold" : ""}`}><td className="p-1">{diaSemana(p.data)} {br(p.data)}</td><td className="p-1">{p.local_nome}</td><td className="p-1">{p.periodo_nome} {p.inicio}–{p.fim}</td><td className="p-1">{p.corretor_nome || <span className="font-semibold text-red-700">VAGO</span>}</td></tr>)}</tbody></table>
+  );
+}
+
+export function Grade({ plantoes, dias, onDrop, onCell, gerenciar, meu }) {
   const curto = nomesCurtos(plantoes.flatMap((p) => [p.corretor_nome, p.ausente_nome]));
   const locais = [...new Map(plantoes.map((p) => [p.local_id, p.local_nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt", { sensitivity: "base" }));
   const pers = (lid) => [...new Map(plantoes.filter((p) => p.local_id === lid).map((p) => [p.periodo_id, `${p.periodo_nome} ${p.inicio}–${p.fim}`])).entries()];
@@ -34,7 +42,7 @@ export function Grade({ plantoes, dias, onDrop, onCell, gerenciar }) {
                       onDrop={(e) => { e.preventDefault(); const a = e.dataTransfer.getData("text/plain"); if (a && a !== p.id) onDrop?.(a, p.id); }}
                       onClick={() => onCell?.(p)}
                       className={`mb-1 rounded-md px-1.5 py-1 font-semibold ${p.corretor_id ? "bg-primary/10 text-foreground" : "border border-dashed border-red-400 bg-red-50 text-red-700"} ${gerenciar ? "cursor-pointer" : ""}`}>
-                      <span title={p.corretor_nome || undefined}>{curto(p.corretor_nome) || (p.ausente_nome ? `VAGO (${curto(p.ausente_nome)})` : "VAGO")}</span>
+                      <span title={p.corretor_nome || undefined} className={meu && p.corretor_id === meu ? "rounded bg-amber-200 px-1 font-bold text-amber-900" : ""} data-testid={meu && p.corretor_id === meu ? `grade-meu-${p.id}` : undefined}>{curto(p.corretor_nome) || (p.ausente_nome ? `VAGO (${curto(p.ausente_nome)})` : "VAGO")}</span>
                     </div>
                   ))}
                 </td>
@@ -48,25 +56,30 @@ export function Grade({ plantoes, dias, onDrop, onCell, gerenciar }) {
 }
 
 export default function EscalaGeral() {
+  const { user, can } = useAuth();
   const [vis, setVis] = useState("semana");
-  const [ref, setRef] = useState(inicioSemana(hoje()));
+  const [ref, setRef] = useState(() => new URLSearchParams(window.location.search).get("data") || hoje());
+  const [meus, setMeus] = useState(false);
   const [f, setF] = useState({ local_id: "", corretor_id: "", periodo_id: "" });
   const [pls, setPls] = useState([]);
   const [locais, setLocais] = useState([]);
   const [cors, setCors] = useState([]);
   const box = useRef(null);
-  const ini = vis === "semana" ? inicioSemana(ref) : inicioMes(ref);
-  const fim = vis === "semana" ? addDays(ini, 6) : fimMes(ini);
+  const ini = vis === "dia" ? ref : vis === "semana" ? inicioSemana(ref) : inicioMes(ref);
+  const fim = vis === "dia" ? ref : vis === "semana" ? addDays(ini, 6) : fimMes(ini);
+  useEffect(() => { const t = setInterval(() => setF((x) => ({ ...x })), 60000); return () => clearInterval(t); }, []);
   useEffect(() => { api.get("/plantao-locais").then((r) => setLocais(r.data)); api.get("/escala/corretores").then((r) => setCors(r.data)); }, []);
   useEffect(() => { api.get("/escala/geral", { params: { inicio: ini, fim, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) } }).then((r) => setPls(r.data)); }, [ini, fim, f]);
-  const nav = (n) => setRef(vis === "semana" ? addDays(ini, 7 * n) : (() => { const d = new Date(ini + "T00:00"); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); })());
+  const nav = (n) => setRef(vis === "dia" ? addDays(ini, n) : vis === "semana" ? addDays(ini, 7 * n) : (() => { const d = new Date(ini + "T00:00"); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); })());
   const img = async () => { const url = await toPng(box.current, { cacheBust: true, pixelRatio: 2, backgroundColor: "#fff" }); const a = document.createElement("a"); a.href = url; a.download = `escala_${ini}_${fim}.png`; a.click(); };
   const pdf = () => openBlob(`/escala/geral.pdf?inicio=${ini}&fim=${fim}${f.local_id ? `&local_id=${f.local_id}` : ""}${f.corretor_id ? `&corretor_id=${f.corretor_id}` : ""}${f.periodo_id ? `&periodo_id=${f.periodo_id}` : ""}`, `escala_${ini}_${fim}.pdf`);
   const lc = locais.find((x) => x.id === f.local_id);
   return (
     <div className="space-y-4" data-testid="escala-geral">
       <Card className="flex flex-wrap items-end gap-3 p-4">
-        <div className="flex gap-1 rounded-lg border p-1">{["semana", "mes"].map((v) => <Button key={v} size="sm" variant={vis === v ? "default" : "ghost"} onClick={() => setVis(v)} data-testid={`geral-vis-${v}`}>{v === "semana" ? "Semanal" : "Mensal"}</Button>)}</div>
+        <div className="flex gap-1 rounded-lg border p-1">{[["dia", "Dia"], ["semana", "Semanal"], ["mes", "Mensal"], ["lista", "Lista"]].map(([v, l]) => <Button key={v} size="sm" variant={vis === v ? "default" : "ghost"} onClick={() => setVis(v)} data-testid={`geral-vis-${v}`}>{l}</Button>)}</div>
+        <Button size="sm" variant="outline" onClick={() => setRef(hoje())} data-testid="geral-hoje">Hoje</Button>
+        {!can("escala.gerenciar") && <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={meus} onChange={(e) => setMeus(e.target.checked)} data-testid="geral-somente-meus" />Ver somente os meus plantões</label>}
         <div className="flex items-center gap-1"><Button size="icon" variant="outline" onClick={() => nav(-1)} data-testid="geral-ant"><ChevronLeft className="h-4 w-4" /></Button>
           <span className="min-w-[170px] text-center text-sm font-semibold" data-testid="geral-intervalo">{br(ini)} a {br(fim)}</span>
           <Button size="icon" variant="outline" onClick={() => nav(1)} data-testid="geral-prox"><ChevronRight className="h-4 w-4" /></Button></div>
@@ -77,7 +90,7 @@ export default function EscalaGeral() {
       </Card>
       <div ref={box} className="rounded-xl border bg-card p-3">
         <p className="mb-2 font-display text-lg font-bold">Escala de plantões — {br(ini)} a {br(fim)}</p>
-        {pls.length ? <Grade plantoes={pls} dias={range(ini, fim)} /> : <p className="p-6 text-center text-sm text-muted-foreground" data-testid="geral-vazia">Nenhum plantão publicado neste período.</p>}
+        {pls.length ? (vis === "lista" ? <ListaGeral pls={vis === "lista" && meus ? pls.filter((p) => p.corretor_id === user.id) : pls} meu={user.id} /> : <Grade plantoes={meus ? pls.filter((p) => p.corretor_id === user.id) : pls} dias={range(ini, fim)} meu={user.id} />) : <p className="p-6 text-center text-sm text-muted-foreground" data-testid="geral-vazia">Nenhum plantão publicado neste período.</p>}
       </div>
     </div>
   );

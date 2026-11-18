@@ -31,6 +31,7 @@ function Form({ v, pasta, onDone }) {
         <p className="text-xs text-muted-foreground" data-testid="versao-link-dica">{pasta?.link ? <>Troque o APK na <a className="underline" href={pasta.link} target="_blank" rel="noreferrer" data-testid="versao-form-abrir-pasta">pasta fixa do Drive</a> (deixe só um arquivo) — não precisa colar link. O link próprio só é usado se a pasta falhar.</> : "Informe a pasta fixa do Drive acima para não precisar colar o link a cada versão."}</p>
       </div>
       <TextField label="Versão mínima permitida (abaixo dela o acesso é bloqueado)" value={f.versao_minima} onChange={(x) => setF({ ...f, versao_minima: x })} testid="versao-minima" />
+      <TextField label="Versão (versionName) do APK do link — Android" value={f.versao_apk || ""} onChange={(x) => setF({ ...f, versao_apk: x })} testid="versao-apk" />
       <Field label="Liberação por perfil"><div className="flex flex-wrap gap-3">{PERFIS.map((p) => (
         <label key={p} className="flex items-center gap-1 text-sm"><Checkbox checked={f.perfis.includes(p)} onCheckedChange={(c) => setF({ ...f, perfis: c ? [...f.perfis, p] : f.perfis.filter((x) => x !== p) })} data-testid={`versao-perfil-${p}`} />{p === "ADMIN" ? "Gerente Master" : meta?.role_label?.[p] || p}</label>
       ))}</div></Field>
@@ -80,6 +81,8 @@ function Painel() {
       <div className="flex flex-wrap gap-6 text-sm">
         <span>Versão atual: <b data-testid="versoes-atual">{p.atual ? `${p.atual.numero} (publicada em ${dBR(p.atual.publicada_em)})` : "nenhuma publicada"}</b></span>
         <span>Versões publicadas: <b data-testid="versoes-total">{p.total_publicadas}</b></span>
+        <span>Build web/PWA implantado: <b data-testid="versoes-build-web">{p.build_web || "—"}</b></span>
+        <span>APK do link: <b data-testid="versoes-apk-link">{p.apk_link || "não informado"}</b></span>
       </div>
       <table className="w-full text-sm"><thead className="text-left text-xs uppercase text-muted-foreground"><tr><th>Versão</th><th>Liberados</th><th>Atualizados</th><th>Pendentes</th><th>%</th><th>Downloads</th><th>Web – sempre atualizado</th></tr></thead>
         <tbody>{p.por_versao.map((x) => <tr key={x.numero} className="border-t" data-testid={`versoes-stats-${x.numero}`}><td className="py-1">{x.numero}</td><td>{x.liberados}</td><td>{x.atualizados}</td><td>{x.pendentes}</td><td>{x.pct}%</td><td>{x.downloads}</td><td data-testid={`versoes-web-${x.numero}`}>{x.web_sempre_atualizado || 0}</td></tr>)}</tbody></table>

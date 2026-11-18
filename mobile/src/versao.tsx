@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState, Linking, Modal, Platform, StyleSheet, Text, View } from "react-native";
 import Constants from "expo-constants";
+import * as Application from "expo-application";
 import { Download, RefreshCw } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { C, F } from "@/src/theme";
@@ -9,7 +10,9 @@ import { Btn, s } from "@/src/ui";
 import { Logo } from "@/src/marca";
 
 /** Versão INSTALADA: embutida no build (app.json → expo.version), nunca lida do banco. */
-export const APP_VERSAO: string = (Constants.expoConfig as any)?.version || "1.0.0";
+// No APK vale o versionName/versionCode NATIVOS (definidos pelo sistema de build); app.json só como reserva.
+export const APP_VERSAO: string = (Platform.OS !== "web" && Application.nativeApplicationVersion) || (Constants.expoConfig as any)?.version || "1.0.0";
+export const APP_VERSAO_CODE: string = (Platform.OS !== "web" && Application.nativeBuildVersion) || "";
 export const PLATAFORMA = Platform.OS === "web" ? "web" : Platform.OS;
 export const PLAT_LABEL: Record<string, string> = { android: "Android", ios: "iOS", web: "Web/PWA" };
 export const dataBR = (x?: string) => (x ? new Date(x).toLocaleDateString("pt-BR") : "");
@@ -27,7 +30,7 @@ export function useVersao(ativo: boolean) {
   const timer = useRef<any>(null);
   useEffect(() => {
     if (!ativo) return undefined;
-    const check = () => api.get("/app/versao", { plataforma: PLATAFORMA, versao: APP_VERSAO }).then((r: any) => {
+    const check = () => api.get("/app/versao", { plataforma: PLATAFORMA, versao: APP_VERSAO, versao_code: APP_VERSAO_CODE }).then((r: any) => {
       setV(r);
       clearInterval(timer.current);
       timer.current = setInterval(check, Math.max(5, r?.intervalo_min || 30) * 60000);

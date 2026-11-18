@@ -15,7 +15,7 @@ import { Preferencias, Excecoes } from "@/components/escala/Turnos";
 export default function Escala() {
   const { can } = useAuth();
   const [sp, setSp] = useSearchParams();
-  const ger = can("escala.gerenciar");
+  const ger = can("escala.gerenciar") || can("escala.montar");
   const abas = [["minha", "Minha escala", true], ["geral", "Escala geral", true], ["trocas", "Trocas e cessões", true], ["solicitacoes", "Solicitações", true],
     ["montar", "Montar escala", ger], ["locais", "Locais e parâmetros", ger], ["painel", "Painel", ger || can("escala.equipe")], ["conflitos", "Conflitos", ger], ["restricoes", "Restrições de dias", true], ["preferencias", "Preferência de turno", true], ["quantidades", "Exceções de quantidade", ger]].filter((a) => a[2]);
   const [aba, setAba] = useState(sp.get("aba") || "minha");

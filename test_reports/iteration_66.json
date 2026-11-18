@@ -1,0 +1,42 @@
+{
+  "summary": "Iter66: tested (B) version control/PWA update fix and (A) Escalas cycle with the publish/apply/delete permission. Backend: new pytest tests/test_iter66_versao_escala.py with 11 tests. 10 passed on the first run. 1 failed: GET /api/sobre returned 500, a regression. I fixed it (1 line) and the rerun passed 11/11, plus iter64 and iter65 regressions (36/36 total). Covered: /version.json is 1.0.15 with no-store/no-cache; /api/app/versao with pwa and build=1.0.13 gives nova=null, with build=1.0.15 gives nova 1.0.14; android is not filtered by build; Cache-Control is no-store; painel build_web=1.0.15, apk_link=1.0.14, and por_versao 1.0.14 and 1.0.5 counts match the users' app_versao in the DB; version create with android and an APK mismatch gives 400; publishing android without versao_apk gives 400; publishing pwa/web above build_web gives 400; the download link has &nocache=. Escalas: draft, then the saved list (RASCUNHO), then publish. Supervisor publish gives 403. The published escala shows in Escala Geral. Direct edit of a published plantão gives 400. Supervisor editar creates the working copy and the list shows 'PUBLICADA – ALTERAÇÕES PENDENTES'. GERENTE and SUPERVISOR apply or delete of a published escala give 403. GERENTE_ADM can apply, and its delete returns 409 asking for confirmation, then 200 with confirmar. ADMIN apply and delete work. Gerente can discard, rename and regenerate drafts, and gerente and supervisor can delete drafts. Web UI with Playwright: Versões do App shows versoes-build-web=1.0.15, versoes-apk-link=1.0.14 and the versao-apk field; the Sobre page loads after the fix. Mobile UA, all simulated by intercepting /api/app/versao: (1) target 1.0.99, Atualizar shows the alert 'ainda não está disponível... versão implantada: 1.0.15'. (2) target 1.0.15 reloads with ?v= and upd_tentativa is cleared. (3) upd_tentativa n=2 shows aviso-versao-falha with the 'Feche o app e abra novamente' steps. (4) n=1 retries once with ?v= and then shows the falha banner. Escala UI: as gerente the Salvas list shows the right situations, there is no Excluir on the published escala, opening it shows montar-pendente-aviso and no aplicar/excluir-publicada, and publishing a draft from the list works. As GERENTE_ADM, montar-aplicar works (confirm, then toast '1 alteração(ões)') and montar-excluir-publicada works (prompt, then removed). Mobile tsc --noEmit passed (exit 0). All test artifacts were removed. Admin was restored to desktop/1.0.11 and the versao_aviso and versao_eventos my UI simulation created were removed. Versions 1.0.14 and 1.0.5, the BOTANICO NOVEMBRO draft, the 11 corretores and build_web=1.0.15 are untouched.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/sobre", "issue": "REGRESSION, fixed by the testing agent: sobre() called minha_versao(versao, plataforma, user) positionally after `response: Response` became the first parameter. Result: AttributeError 'str' object has no attribute 'headers', 500. The Sobre page and IdentidadeVisual (config Sobre) were broken. Fixed to minha_versao(Response(), versao=versao, plataforma=plataforma, user=user).", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/app/versao", "issue": "The `build` query param is client-controlled and any authenticated user can raise the global settings.build_web (it only moves up and is never validated). Example: build=9.9.9 would unlock publishing PWA/web versions that are not deployed and defeat the guard that was just added. Suggest validating against the server-known deployed version (e.g. read frontend version.json / an env var) or only accepting build == the APP_VERSION of the bundle, and never trusting larger values."},
+      {"endpoint": "GET /api/sobre", "issue": "It calls minha_versao without `build`, so for PWA it does not apply the build filter (it may show a 'nova' that is not deployed). It also has a side effect: it writes app_versao/app_plataforma."},
+      {"endpoint": "data", "issue": "Version 1.0.5 has no versao_apk or plataformas (it defaults to android+pwa+web). This is harmless because it is lower than 1.0.14, but the stored teste.label for both versions still says 'centraldevendas1011.apk' while the folder now has centraldevendas1014.apk (stale until re-tested)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AvisoVersao falha banner", "issue": "On mobile the 'Instale o app' Radix Dialog (modal overlay z-50, body pointer-events none) opens at the same time and blocks clicks on aviso-versao-falha-ok ('Entendi'), even though the banner is z-[60]. The user must first close the install dialog. The version dialog and the install offer dialog also stack on top of each other on login.", "selector": "[data-testid='aviso-versao-falha-ok']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Escala Montar", "issues": ["The destructive and confirm actions (apply alerts, delete published with motivo) use native window.confirm/window.prompt instead of a shadcn AlertDialog."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter66_versao_escala.py", "/app/test_reports/ui_setup_iter66.py", "/app/test_reports/pytest/iter66.xml"],
+  "action_items": [
+    "Review the /api/sobre fix applied in routes_app.py (minha_versao call with keyword args and Response()).",
+    "Harden /api/app/versao `build`: do not let any client raise settings.build_web arbitrarily.",
+    "Suppress the install-app dialog while the version notice or falha banner is shown (or render the falha banner outside the modal stacking), so 'Entendi' is clickable.",
+    "Optional: replace window.confirm/prompt in the Escala apply/delete flows with shadcn AlertDialog.",
+    "routes_escala.py is 1035 lines (>700); consider splitting it."
+  ],
+  "critical_code_review_comments": [
+    "routes_app.sobre: the positional call broke when the minha_versao signature changed. Prefer keyword args when reusing route functions, or extract a plain helper function.",
+    "minha_versao: build_web is trusted from the client (see backend minor).",
+    "The backend permission for published escalas is correct: aplicar checks PUB_ADM and remover_escala checks role in ADMIN/GERENTE_ADM. The UI hides the buttons for other roles."
+  ],
+  "updated_files": ["/app/backend/routes_app.py", "/app/backend/tests/test_iter66_versao_escala.py", "/app/test_reports/ui_setup_iter66.py"],
+  "success_rate": {"backend": "100% after fix (10/11 before fix)", "frontend": "95% (falha 'Entendi' blocked by install dialog overlay)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar:true). Test users created directly in mongo with password Teste@123 and removed afterwards.",
+  "seed_data_creation": "None left. TEST_I66/TEST_UI66 users, locais, escalas and versions were created and deleted by id.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest -n 0 tests/test_iter66_versao_escala.py. It creates GERENTE/SUPERVISOR/GERENTE_ADM/CORRETOR users in mongo plus a TEST local with escalas in 2027 (no overlap with real data), and restores admin app_plataforma/app_versao and build_web. For the UI: python /app/test_reports/ui_setup_iter66.py setup|cleanup (IDs go to /tmp/ui66.json). To test the mobile version notice, override navigator.userAgent with add_init_script and intercept /api/app/versao to inject `nova`. Afterwards, unset admin.versao_aviso and delete the admin versao_eventos it creates."
+}

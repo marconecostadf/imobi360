@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from typing import Optional
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel
 
 from core import (now, db, iso, new_id, get_current_user, require, audit, notify, send_push, send_email, email_template, store_file, read_file,
@@ -144,6 +144,7 @@ class VersaoIn(BaseModel):
     link: str = ""
     tipo: str = "opcional"
     versao_minima: str = ""
+    versao_apk: str = ""  # versionName do APK do link (Android)
     perfis: list = PERFIS_VERSAO
     plataformas: list = ["android", "pwa", "web"]
 
@@ -155,6 +156,8 @@ def _check_versao(b):
         raise HTTPException(400, "Versão mínima no formato 1.0.0")
     if b.versao_minima and vkey(b.versao_minima) > vkey(b.numero):
         raise HTTPException(400, "A versão mínima não pode ser maior que a própria versão")
+    if "android" in b.plataformas and b.versao_apk.strip() and vkey(b.versao_apk) != vkey(b.numero):
+        raise HTTPException(400, f"O APK do link é a versão {b.versao_apk.strip()}: não é possível cobrar a versão {b.numero.strip()} no Android")
     if b.tipo not in ("opcional", "obrigatoria"):
         raise HTTPException(400, "Tipo inválido")
     if not b.perfis or any(p not in PERFIS_VERSAO for p in b.perfis):
@@ -253,10 +256,15 @@ async def testar(vid: str, user=Depends(require("versoes.gerenciar"))):
 
 
 @router.post("/app-versoes/{vid}/publicar")
-async def publicar(vid: str, user=Depends(require("versoes.gerenciar"))):
+async def publicar(vid: str, request: Request, user=Depends(require("versoes.gerenciar"))):
     v = await _v(vid)
     if (v.get("teste") or {}).get("status") != "ativo":
         raise HTTPException(400, "Teste o link antes de publicar: ele precisa estar \"Link ativo\"")
+    if "android" in (v.get("plataformas") or []) and vkey(v.get("versao_apk") or "0") != vkey(v["numero"]):
+        raise HTTPException(400, "Informe a versão (versionName) do APK do link: ela precisa ser igual à versão publicada no Android")
+    bw = await build_web_real(request)
+    if set(v.get("plataformas") or []) & {"pwa", "web"} and bw and vkey(v["numero"]) > vkey(bw):
+        raise HTTPException(400, f"A versão do build web/PWA implantado é {bw}: não é possível publicar {v['numero']} para PWA/navegador antes do build")
     await db.app_versoes.update_one({"id": vid}, {"$set": {"status": "publicada", "publicada_em": v.get("publicada_em") or iso(), "publicada_por": user["name"]}})
     await audit(user, "versao.publicada", "app_versao", vid, {"numero": v["numero"]})
     return {"ok": True}
@@ -320,7 +328,7 @@ async def avisar(vid: str, body: AvisarIn, user=Depends(require("versoes.gerenci
 
 
 @router.get("/app-versoes/painel")
-async def painel(perfil: str = "", user=Depends(require("versoes.gerenciar"))):
+async def painel(request: Request, perfil: str = "", user=Depends(require("versoes.gerenciar"))):
     vs = [v for v in await db.app_versoes.find({}, {"_id": 0}).to_list(500)]
     pub = sorted([v for v in vs if v["status"] == "publicada"], key=lambda v: vkey(v["numero"]))
     us = await db.users.find({"active": True, "pending": {"$ne": True}, **({"role": perfil} if perfil else {})},
@@ -335,7 +343,23 @@ async def painel(perfil: str = "", user=Depends(require("versoes.gerenciar"))):
     em_uso = {}
     for u in us:
         em_uso.setdefault("Web – sempre atualizado" if u.get("app_plataforma") == "desktop" else (u.get("app_versao") or "não informado"), []).append({"nome": u["name"], "perfil": ROLE_LABEL.get(u["role"]), "plataforma": u.get("app_plataforma"), "visto_em": u.get("app_visto_em")})
-    return {"atual": pub[-1] if pub else None, "total_publicadas": len(pub), "por_versao": list(reversed(por)), "em_uso": em_uso}
+    return {"atual": pub[-1] if pub else None, "total_publicadas": len(pub), "por_versao": list(reversed(por)), "em_uso": em_uso,
+            "build_web": await build_web_real(request), "apk_link": (pub[-1] if pub else {}).get("versao_apk")}
+
+
+async def build_web_real(request):
+    """Versão do build web/PWA realmente implantado: lida do /version.json servido pelo próprio site (não confia no cliente)."""
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host")
+    try:
+        async with httpx.AsyncClient(timeout=6) as c:
+            r = await c.get(f"https://{host}/version.json", params={"t": int(now().timestamp())}, headers={"Cache-Control": "no-cache"})
+        v = r.json().get("versao")
+        if v:
+            await db.settings.update_one({"id": "build_web"}, {"$set": {"versao": v, "visto_em": iso()}}, upsert=True)
+            return v
+    except Exception:
+        pass
+    return (await db.settings.find_one({"id": "build_web"}, {"_id": 0}) or {}).get("versao")
 
 
 def plat_versao(p):
@@ -351,10 +375,16 @@ def versao_para(vs, role, plat=None):
 
 
 @router.get("/app/versao")
-async def minha_versao(versao: str = "", plataforma: str = "web", user=Depends(get_current_user)):
+async def minha_versao(response: Response, versao: str = "", plataforma: str = "web", build: str = "", versao_code: str = "", user=Depends(get_current_user)):
     """Recebe a versão EMBUTIDA no build (app/web) + plataforma, registra e devolve o aviso para o perfil e a plataforma do usuário."""
+    response.headers["Cache-Control"] = "no-store"
     role = user.get("perfil") or user["role"]
     vs = await db.app_versoes.find({"status": "publicada"}, {"_id": 0}).to_list(500)
+    if build and re.fullmatch(r"\d+\.\d+\.\d+", build):
+        if plat_versao(plataforma) != "android":  # PWA/navegador: só cobra o que já está implantado no build web
+            vs = [v for v in vs if vkey(v["numero"]) <= vkey(build)]
+    if versao_code:
+        await db.users.update_one({"id": user["id"]}, {"$set": {"app_versao_code": versao_code}})
     ult = versao_para(vs, role, plat_versao(plataforma))
     if versao and re.fullmatch(r"\d+(\.\d+){0,3}", versao):
         await db.users.update_one({"id": user["id"]}, {"$set": {"app_versao": versao, "app_plataforma": plataforma, "app_visto_em": iso()}})
@@ -407,7 +437,7 @@ async def download(vid: str, user=Depends(get_current_user)):
     link = await link_efetivo(v)
     if not link:
         raise HTTPException(400, "Download indisponível no momento. Avise o administrador.")
-    return {"link": link}
+    return {"link": f"{link}&nocache={int(now().timestamp())}"}
 
 
 async def versoes_job():
@@ -448,7 +478,7 @@ async def identidade():
 @router.get("/sobre")
 async def sobre(versao: str = "", plataforma: str = "web", user=Depends(get_current_user)):
     c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
-    v = await minha_versao(versao, plataforma, user)
+    v = await minha_versao(Response(), versao=versao, plataforma=plataforma, user=user)
     return {"app": "Central de Vendas – LUH Imóveis", **await identidade(), **(await sobre_cfg()), "versao": v,
             "empresa": {**{k: c.get(k) for k in ("razao_social", "nome_fantasia", "cnpj", "creci", "endereco", "endereco_obj", "telefone", "whatsapp", "email", "site")}, "nome": c.get("nome") or c.get("nome_fantasia") or c.get("razao_social")},
             "usuario": {"nome": user["name"], "perfil": ROLE_LABEL.get(user.get("perfil") or user["role"])}}

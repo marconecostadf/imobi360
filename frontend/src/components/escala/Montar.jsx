@@ -6,6 +6,8 @@ import { addDays, br, DIAS, hoje, inicioSemana, range } from "@/lib/escala";
 import { Card, NativeSelect, TextField } from "@/components/Kit";
 import { Grade } from "@/components/escala/EscalaGeral";
 import { TurnoStats } from "@/components/escala/Turnos";
+import { EscalasSalvas, publicarEscala } from "@/components/escala/Salvas";
+import { useAuth } from "@/context/Auth";
 import { comConfirmacao } from "@/components/escala/Regras";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/Inputs";
@@ -93,21 +95,46 @@ export default function Montar() {
   const [modelos, setModelos] = useState([]);
   const [aj, setAj] = useState(null);
   const [extra, setExtra] = useState({ data: "", local_id: "", periodo_id: "" });
-  const loadAux = () => { api.get("/escalas").then((r) => setLista(r.data)); api.get("/escala/modelos").then((r) => setModelos(r.data)); };
+  const { can, user } = useAuth();
+  const [nome, setNome] = useState("");
+  const [sujo, setSujo] = useState(false);
+  const loadAux = () => { api.get("/escalas-salvas").then((r) => setLista(r.data)); api.get("/escala/modelos").then((r) => setModelos(r.data)); };
   useEffect(() => { api.get("/plantao-locais").then((r) => setLocais(r.data.filter((x) => x.ativo))); api.get("/escala/corretores").then((r) => setCors(r.data)); loadAux(); }, []);
   const s = (k) => (v) => setCfg((x) => ({ ...x, [k]: v }));
-  const abrir = async (id) => { const e = (await api.get(`/escalas/${id}`)).data; setEsc(e); setCfg({ ...CFG0(), ...e, escala_id: e.id }); };
-  const recarregar = async () => { if (esc) setEsc((await api.get(`/escalas/${esc.id}`)).data); };
-  const gerar = async () => {
-    try { const e = (await api.post("/escalas/gerar", { ...cfg, participantes: cfg.participantes.length ? cfg.participantes : [], escala_id: esc?.status === "rascunho" ? esc.id : null })).data; setEsc(e); setCfg((x) => ({ ...x, escala_id: e.id })); loadAux(); toast.success(`Escala gerada: ${e.plantoes.length} vagas, ${e.vagas_abertas} sem corretor`); } catch (e) { toast.error(errMsg(e)); }
+  const abrir = async (x) => {
+    try {
+      const id = typeof x === "string" ? x : x.id;
+      const st = typeof x === "string" ? (lista.find((l) => l.id === id) || {}).status : x.status;
+      const e = st === "publicada" ? (await api.post(`/escalas/${id}/editar`)).data : (await api.get(`/escalas/${id}`)).data;
+      setEsc(e); setNome(e.nome); setSujo(false); setCfg({ ...CFG0(), ...e, escala_id: e.status === "rascunho" ? e.id : null }); loadAux();
+    } catch (e) { toast.error(errMsg(e)); }
   };
-  const publicar = async () => { try { await api.post(`/escalas/${esc.id}/publicar`); toast.success("Escala publicada e corretores notificados"); recarregar(); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
+  const recarregar = async () => { if (esc) { const e = (await api.get(`/escalas/${esc.id}`)).data; setEsc(e); loadAux(); } };
+  const salvarNome = async () => { if (!esc) return; try { const { data } = await api.put(`/escalas/${esc.id}`, { nome }); setNome(data.nome); setSujo(false); setEsc((x) => ({ ...x, nome: data.nome, updated_at: data.updated_at })); loadAux(); toast.success(`${esc.status === "rascunho" ? "Rascunho" : "Alterações"} salvo(as) às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`); } catch (e) { toast.error(errMsg(e)); } };
+  useEffect(() => { if (!sujo) return undefined; const t = setTimeout(salvarNome, 60000); const u = (ev) => { ev.preventDefault(); ev.returnValue = "Deseja salvar antes de sair?"; }; window.addEventListener("beforeunload", u); return () => { clearTimeout(t); window.removeEventListener("beforeunload", u); }; }, [sujo, nome]); // eslint-disable-line
+  const aplicar = async (confirmar = false, motivo = "") => {
+    try { const { data } = await api.post(`/escalas/${esc.id}/aplicar`, { confirmar, motivo }); toast.success(`Escala publicada atualizada: ${data.alteracoes} alteração(ões), ${data.avisados} corretor(es) avisado(s)`); setEsc(null); setCfg(CFG0()); loadAux(); }
+    catch (e) {
+      const d = e.response?.data?.detail;
+      if (d?.code === "confirmar_publicacao" && window.confirm(`Alertas:\n• ${d.alertas.join("\n• ")}\n\nAtualizar a escala publicada mesmo assim?`)) return aplicar(true, motivo);
+      if (d?.code === "publicacao_bloqueada") return window.alert(`Bloqueado — resolva antes:\n• ${d.bloqueios.join("\n• ")}`);
+      if (e.response?.status === 400 && /motivo/i.test(errMsg(e))) { const m = window.prompt("Correção de dias que já passaram — informe o motivo"); if (m) return aplicar(confirmar, m); return undefined; }
+      if (d?.code !== "confirmar_publicacao") toast.error(errMsg(e));
+    }
+    return undefined;
+  };
+  const descartar = async () => { if (!window.confirm("Descartar as alterações pendentes e voltar à escala como estava publicada?")) return; try { await api.post(`/escalas/${esc.id}/descartar`); toast.success("Alterações descartadas"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
+  const gerar = async () => {
+    try { const e = (await api.post("/escalas/gerar", { ...cfg, participantes: cfg.participantes.length ? cfg.participantes : [], escala_id: esc?.status === "rascunho" ? esc.id : null })).data; setEsc(e); setNome(e.nome); setSujo(false); setCfg((x) => ({ ...x, escala_id: e.id })); loadAux(); toast.success(`Rascunho salvo: ${e.plantoes.length} vagas, ${e.vagas_abertas} sem corretor`); }
+    catch (e) { const d = e.response?.data?.detail; if (d?.code === "escala_sobreposta") { if (window.confirm(`${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else toast.error(errMsg(e)); }
+  };
+  const publicar = () => publicarEscala(esc.id, () => { recarregar(); loadAux(); });
   const excluir = async () => {
-    const pub = esc.status === "publicada";
+    const pub = esc.status === "alteracao";
     if (!pub && !window.confirm("Excluir este rascunho?")) return;
     let motivo = "";
     if (pub) { motivo = window.prompt(`Excluir a escala publicada "${esc.nome}"? Os corretores com plantões futuros serão avisados.\nMotivo (opcional):`); if (motivo === null) return; }
-    try { const { data } = await api.delete(`/escalas/${esc.id}`, { params: pub ? { confirmar: true, motivo } : {} }); toast.success(pub ? `Escala excluída — ${data.avisados} corretor(es) avisado(s)` : "Rascunho excluído"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); }
+    try { const { data } = await api.delete(`/escalas/${pub ? esc.origem_id : esc.id}`, { params: pub ? { confirmar: true, motivo } : {} }); toast.success(pub ? `Escala excluída — ${data.avisados} corretor(es) avisado(s)` : "Rascunho excluído"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); }
   };
   const salvarModelo = async () => { const nome = window.prompt("Nome do modelo de regras"); if (!nome) return; await api.post("/escala/modelos", { ...cfg, nome }); toast.success("Modelo salvo"); loadAux(); };
   const usarModelo = (id) => { const m = modelos.find((x) => x.id === id); if (m) setCfg((x) => ({ ...x, ...Object.fromEntries(Object.entries(m.config).filter(([, v]) => v != null)) })); };
@@ -115,9 +142,10 @@ export default function Montar() {
   const incluir = async () => { try { await comConfirmacao((x) => api.post("/plantoes", { escala_id: esc.id, ...extra, ...x })); toast.success("Vaga incluída"); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
   const lx = locais.find((x) => x.id === extra.local_id);
   return (
-    <div className="space-y-5" data-testid="montar-escala">
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="min-w-0 space-y-5" data-testid="montar-escala">
       <Card className="flex flex-wrap items-end gap-3 p-4">
-        <NativeSelect label="Abrir escala" value={esc?.id || ""} onChange={(v) => (v ? abrir(v) : (setEsc(null), setCfg(CFG0())))} options={lista.map((e) => ({ value: e.id, label: `${e.nome} — ${e.status === "publicada" ? "publicada" : "rascunho"}` }))} placeholder="(nova escala)" testid="montar-abrir" className="w-80" />
+        <Button variant="outline" onClick={() => { setEsc(null); setCfg(CFG0()); setNome(""); }} data-testid="montar-nova"><Plus className="mr-1 h-4 w-4" />Nova escala</Button>
         <NativeSelect label="Aplicar modelo" value="" onChange={usarModelo} options={modelos.map((m) => ({ value: m.id, label: m.nome }))} testid="montar-modelo" className="w-56" />
         <Button variant="outline" onClick={salvarModelo} data-testid="montar-salvar-modelo"><Save className="mr-1 h-4 w-4" />Salvar como modelo</Button>
       </Card>
@@ -146,12 +174,19 @@ export default function Montar() {
       {esc && (
         <Card className="space-y-3" data-testid="montar-resultado">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h3 className="font-display text-lg font-semibold">{esc.nome}</h3>
-              <p className="text-xs text-muted-foreground">{esc.status === "publicada" ? `Publicada em ${fmtDateTime(esc.published_at)} — alterações notificam os corretores afetados` : "Rascunho — arraste um nome para outra célula para mover/trocar; clique para trocar o nome"}</p></div>
+            <div className="min-w-[260px] flex-1 space-y-1">
+              <div className="flex items-end gap-2"><TextField label="Nome da escala" value={nome} onChange={(v) => { setNome(v); setSujo(true); }} testid="montar-nome-escala" className="w-full max-w-md" />
+                <Button onClick={salvarNome} data-testid="montar-salvar-escala"><Save className="mr-1 h-4 w-4" />SALVAR ESCALA</Button></div>
+              <p className="text-xs text-muted-foreground" data-testid="montar-salvo-em">{sujo ? "Alterações não salvas" : `${esc.status === "rascunho" ? "Rascunho" : "Alterações pendentes"} salvo às ${new Date(esc.updated_at || Date.now()).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`} · {esc.status === "alteracao" ? "Escala PUBLICADA em edição: as mudanças só valem depois de \"Salvar e atualizar\"" : "Rascunho — não aparece na Escala Geral nem para os corretores; arraste um nome para mover/trocar, clique para trocar"}</p></div>
             <div className="flex gap-2">
               <span className={`rounded-full px-3 py-1 text-xs font-bold ${esc.vagas_abertas ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-800"}`} data-testid="montar-vagas-abertas">{esc.vagas_abertas} vaga(s) sem corretor</span>
-              {esc.status === "publicada" && <Button variant="outline" className="border-red-300 text-red-700" onClick={excluir} data-testid="montar-excluir-publicada">Excluir escala</Button>}
-              {esc.status === "rascunho" && <><Button variant="outline" onClick={excluir} data-testid="montar-excluir">Excluir rascunho</Button><Button onClick={publicar} data-testid="montar-publicar"><Send className="mr-1 h-4 w-4" />Publicar</Button></>}
+              {esc.status === "alteracao" && <>
+                {["ADMIN", "GERENTE_ADM"].includes(user.role) && <Button onClick={() => aplicar(false)} data-testid="montar-aplicar"><Send className="mr-1 h-4 w-4" />SALVAR E ATUALIZAR A ESCALA PUBLICADA</Button>}
+                <Button variant="outline" onClick={descartar} data-testid="montar-descartar">DESCARTAR ALTERAÇÕES</Button>
+                {!["ADMIN", "GERENTE_ADM"].includes(user.role) && <span className="text-xs text-amber-700" data-testid="montar-pendente-aviso">Alterações pendentes: o Gerente Administrativo aplica na escala publicada.</span>}
+                {["ADMIN", "GERENTE_ADM"].includes(user.role) && <Button variant="outline" className="border-red-300 text-red-700" onClick={excluir} data-testid="montar-excluir-publicada">Excluir escala publicada</Button>}
+              </>}
+              {esc.status === "rascunho" && <><Button variant="outline" onClick={excluir} data-testid="montar-excluir">Excluir rascunho</Button>{can("escala.gerenciar") && <Button onClick={publicar} data-testid="montar-publicar"><Send className="mr-1 h-4 w-4" />Publicar</Button>}</>}
             </div>
           </div>
           {esc.avisos?.length > 0 && <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900" data-testid="montar-avisos">{esc.avisos.map((a, i) => <p key={i} className={a.tipo === "resumo" ? "font-semibold" : ""} data-testid={`montar-aviso-${a.tipo}`}>{a.tipo === "excecao_regra" || a.tipo === "preferencia" || a.tipo === "falta" ? "⚠ " : ""}{a.tipo === "todos" ? <span className="mr-1 rounded bg-primary px-1 text-[10px] font-bold text-primary-foreground">TODOS</span> : null}{a.tipo === "todos" ? a.mensagem.replace(/^TODOS — /, "") : a.mensagem}</p>)}</div>}
@@ -166,6 +201,8 @@ export default function Montar() {
         </Card>
       )}
       {aj && <AjustePlantao p={aj} cors={cors} onClose={() => setAj(null)} onDone={() => { setAj(null); recarregar(); }} />}
+    </div>
+    <EscalasSalvas lista={lista} locais={locais} atual={esc?.origem_id || esc?.id} onAbrir={abrir} onReload={(rem) => { if (rem && esc?.id === rem) { setEsc(null); setCfg(CFG0()); } loadAux(); }} onVerGeral={(e) => { window.location.href = `/escala?aba=geral&data=${e.inicio}`; }} />
     </div>
   );
 }

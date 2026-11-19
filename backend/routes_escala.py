@@ -263,8 +263,8 @@ async def gerar(body: GerarIn, user=Depends(_montar())):
     if fim < ini or (fim - ini).days > 62:
         raise HTTPException(400, "Período inválido (a data final deve ser após a inicial, até 2 meses)")
     from escala_ciclo import checar_sobreposicao, nome_auto
-    if body.local_ids:
-        await checar_sobreposicao(body.local_ids, body.inicio, body.fim, exceto=body.escala_id)
+    if body.local_ids and not body.escala_id:  # crítica de período só ao CRIAR (ou duplicar); alteração/regeração nunca
+        await checar_sobreposicao(body.local_ids, body.inicio, body.fim)
     if body.modo not in ("igualitario", "personalizado"):
         raise HTTPException(400, "Modo de distribuição inválido")
     locais = await db.plantao_locais.find({"id": {"$in": body.local_ids}, "ativo": True}, P).to_list(100)
@@ -378,7 +378,7 @@ async def publicar(eid: str, confirmar: bool = False, user=Depends(require("esca
     e = await get_esc(eid)
     if e["status"] != "rascunho":
         raise HTTPException(400, "Escala já publicada")
-    await checar_sobreposicao(e["local_ids"], e["inicio"], e["fim"], exceto=eid)
+    await checar_sobreposicao(e["local_ids"], e["inicio"], e["fim"], exceto=[eid, e.get("origem_id")])
     _exigir(await verificacao(eid), confirmar)
     await db.escalas.update_one({"id": eid}, {"$set": {"status": "publicada", "published_at": iso(), "published_by": user["name"]}})
     pls = await db.plantoes.find({"escala_id": eid}, P).to_list(5000)

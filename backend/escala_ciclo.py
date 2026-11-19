@@ -51,7 +51,9 @@ async def nome_auto(local_ids, ini, fim):
 
 async def checar_sobreposicao(local_ids, ini, fim, exceto=None):
     """Mesmo local: períodos não podem coincidir (encostados podem). Cópias de trabalho não contam."""
-    ex = [x for x in [exceto] if x]
+    ex = [x for x in (exceto if isinstance(exceto, list) else [exceto]) if x]
+    ex += [c["id"] async for c in db.escalas.find({"status": "alteracao", "origem_id": {"$in": ex}}, {"_id": 0, "id": 1})]
+    ex += [c["origem_id"] async for c in db.escalas.find({"id": {"$in": ex}, "status": "alteracao"}, {"_id": 0, "origem_id": 1})]
     q = {"local_ids": {"$in": local_ids}, "inicio": {"$lte": fim}, "fim": {"$gte": ini}, "status": {"$in": ["rascunho", "publicada"]}, "id": {"$nin": ex}}
     o = await db.escalas.find_one(q, P)
     if o:
@@ -112,7 +114,6 @@ async def salvar_config(eid: str, body: ConfigIn, user=Depends(require_any(*MONT
     hj = hoje()
     if e["status"] == "alteracao" and user["role"] != "ADMIN" and ((body.inicio != e["inicio"] and min(body.inicio, e["inicio"]) < hj) or (body.fim != e["fim"] and min(body.fim, e["fim"]) < hj)):
         raise HTTPException(400, "Dias que já passaram estão bloqueados")
-    await checar_sobreposicao(body.local_ids, body.inicio, body.fim, exceto=e.get("origem_id") or eid)
     nome = body.nome.strip() or e["nome"]
     await db.escalas.update_one({"id": eid}, {"$set": {**body.model_dump(), "nome": nome}})
     fora = {"escala_id": eid, "data": {"$gte": hj}, "$or": [{"data": {"$lt": body.inicio}}, {"data": {"$gt": body.fim}}, {"local_id": {"$nin": body.local_ids}}]}

@@ -3179,3 +3179,37 @@ FINALIZAÇÃO
 Palavras do usuário: "o botão aprovar ficou desabilitado" / "mesmo escolhendo perfil e superior; não apareceu nenhuma mensagem na tela aprovações de usuarios, para aprovar basta ter o nome e email"
 - Repro: produção, tela "Aprovações de usuários", cadastro pendente; o gerente escolhe perfil e superior → botão Aprovar continua desabilitado e NENHUMA mensagem aparece.
 - Esperado: Aprovar habilitado. Regra nova de dados mínimos: SOMENTE nome e e-mail (telefone/WhatsApp deixa de ser mínimo; se faltar, vai para "Complete seu cadastro"). Se faltar nome ou e-mail, botão desabilitado COM a mensagem "Faltam dados mínimos para aprovar: [lista]". Botão nunca desabilitado sem motivo visível.
+
+## CORREÇÃO (bug) — Escala: validação de período não pode criticar alteração/regeração da escala existente
+(Regra contínua: web/PWA E app Android Expo. Versão continua 1.0.15.) Texto do usuário, literal:
+
+1. ESCALA – VALIDAÇÃO DE PERÍODO NÃO PODE CRITICAR ALTERAÇÕES NEM REGERAÇÃO DA ESCALA EXISTENTE
+Situação atual: ao alterar ou regerar uma escala que já existe (edição de escala salva ou publicada, botão "Gerar novamente" / regerar dias), o sistema aplica a validação de período ("Já existe a escala [nome] para este local no período...") e bloqueia, como se fosse uma escala nova.
+Antes de corrigir, diagnostique e me mostre a causa, verificando:
+- se a validação de sobreposição de período está comparando a escala com ela mesma (sem excluir o id da escala que está sendo editada/regerada);
+- se a alteração/regeração está criando um registro novo de escala, em vez de atualizar a mesma escala;
+- em quais ações a validação está rodando: salvar, regerar todos os dias, regerar dias selecionados, aplicar exceção de quantidade, salvar alterações de escala publicada.
+Comportamento correto:
+- A validação de período (não permitir duas escalas do MESMO LOCAL com períodos sobrepostos) vale SOMENTE para:
+  - CRIAR uma escala NOVA;
+  - DUPLICAR uma escala para outro período.
+- Em QUALQUER ALTERAÇÃO de uma escala que já existe, NÃO fazer nenhuma crítica de período, incluindo:
+  - editar a escala (rascunho ou publicada) e salvar;
+  - regerar a escala inteira ("Gerar novamente") ou somente dias/turnos selecionados;
+  - aplicar ou alterar exceções de quantidade, regras e parâmetros;
+  - ajustar as datas do período da própria escala;
+  - "Salvar e atualizar a escala publicada".
+- A alteração/regeração sempre ATUALIZA A MESMA ESCALA (mesmo id e mesmo nome), sem criar outra:
+  - rascunho → atualiza o rascunho;
+  - publicada → as mudanças ficam como "Alterações pendentes" até "Salvar e atualizar a escala publicada", como já definido.
+- Na alteração/regeração, continuam valendo as demais verificações (conflito de corretores entre escalas/prioridade, restrições, vagas em aberto, alertas), que não têm relação com a validação de período.
+- Manter a confirmação já existente antes de regerar: "Isso vai refazer a escala do período. Deseja continuar?".
+Testes:
+- Abrir uma escala de TESTE em rascunho, alterar corretores e salvar → sem crítica de período, mesma escala atualizada.
+- "Gerar novamente" e regerar só 3 dias selecionados → sem crítica de período; a lista de escalas salvas continua com 1 registro.
+- Ajustar as datas do período da própria escala → sem crítica de período.
+- Abrir uma escala PUBLICADA de teste → alterar e regerar → sem crítica de período; fica como "Alterações pendentes" até salvar e atualizar.
+- Criar uma escala NOVA ou DUPLICAR para um período sobreposto do mesmo local → a crítica continua aparecendo e bloqueando.
+FINALIZAÇÃO
+- Inclua o ajuste nos perfis de acesso (alteração e regeração de escala para Gerente e Administrador, e Supervisor conforme as regras já existentes) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (escalas, rascunhos e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as escalas reais já publicadas e os demais dados reais já cadastrados.

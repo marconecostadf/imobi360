@@ -520,3 +520,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-19 — CORREÇÃO: "Aprovar" disabled
 - Cause: the minimum data included phone. Legacy/self-signup records with an empty phone (or the number stored in another field, e.g. `whatsapp`) disabled the button. The reason was only shown as a separate line above the form, and the Usuários dialog had no reason shown when no superior was chosen or available.
 - Fix: minimum = name + e-mail only (WhatsApp moves to "Complete seu cadastro"). The reason is always shown next to the disabled button (+ tooltip). The Usuários dialog explains "Escolha o superior" / "Não há superior ativo para este perfil". The legacy `whatsapp`/`telefone` field is displayed.
+
+## 2026-11-19 — CORREÇÃO: escala period validation
+- Cause: on regeneration of a published escala (working copy), the original was compared as if it were another escala. The old code in production sent no escala_id for published escalas, so it was treated as a new escala. "Salvar alterações" also ran the check.
+- Fix: the period check only runs when creating (gerar without escala_id) or duplicating. It never runs on edit, regenerate (all or selected days), date change, parameters or aplicar. Publish excludes own id + working copy/original. The same escala id is always updated.

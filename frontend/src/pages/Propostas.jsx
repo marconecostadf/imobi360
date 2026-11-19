@@ -18,6 +18,8 @@ import { DescTabela } from "@/pages/Orcamento";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
 import { useLeaves, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 
+const docsTxt = (p) => (p.documentos || []).map((d) => d.nome.replace(/\.pdf$/i, "").replace(/_/g, " ")).join(", ") || "documentos";
+
 const ST = { aguardando_aprovacao: "Aguardando aprovação", em_ajuste: "Em ajuste", emitida: "Venda – proposta emitida", assinada: "Assinada", aprovada: "Aprovada pela loteadora", cancelada: "Cancelada" };
 const stTone = { aguardando_aprovacao: "st-reservado", em_ajuste: "st-reservado", emitida: "st-reservado", assinada: "st-reservado", aprovada: "st-vendido", cancelada: "st-indisponivel" };
 
@@ -181,7 +183,7 @@ function Detalhe({ id }) {
   const act = async (fn, msg) => { try { await fn(); toast.success(msg); setCancel(false); load(); } catch (e) { toast.error(errMsg(e)); } };
   const fin = ["cancelada", "aprovada", "aguardando_aprovacao", "em_ajuste"].includes(p.status);
   const link = p.assinaturas[0]?.link;
-  const msg = `Olá, ${p.cliente.nome.split(" ")[0]}! ${apresentacao()}Segue a proposta nº ${p.numero} do ${p.loteamento.nome} (${p.loteamento.organizacao} ${p.lote.quadra}, Lote ${p.lote.lote}). Veja os PDFs e assine na tela: ${link}`;
+  const msg = `Olá, ${p.cliente.nome.split(" ")[0]}! ${apresentacao()}Segue a proposta nº ${p.numero} do ${p.loteamento.nome} (${p.loteamento.organizacao} ${p.lote.quadra}, Lote ${p.lote.lote}) para você assinar: ${docsTxt(p)}. Abra o link, veja os PDFs e assine na tela: ${link}`;
   const whats = (phone, text) => { window.open(`https://wa.me/${phone ? waNum(phone) : ""}?text=${encodeURIComponent(text)}`, "_blank"); api.post(`/propostas/${id}/registro-envio`, { canal: "whatsapp" }); };
   const cj = p.cliente.conjuge || {};
   const interno = can("comissao.ver");

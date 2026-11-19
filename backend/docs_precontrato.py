@@ -46,9 +46,12 @@ def divisao(inter, regras_comissao, regras, exc=None):
     if exc and exc.get("corretor") is not None:
         c = r2(float(exc["corretor"]))
     else:
-        tot = float(regras.get("intermediacao_pct") or 0)
-        pc = float(((regras_comissao or {}).get("corretor") or {}).get("valor") or regras.get("div_corretor_pct") or 0)
-        c = r2(inter * pc / tot) if tot else 0.0
+        tot = float(regras.get("intermediacao_pct") or regras.get("comissao_pct") or 0)
+        rc = (regras_comissao or {}).get("corretor") or {}
+        pc = float((rc.get("valor") if rc.get("tipo", "pct") == "pct" else 0) or regras.get("div_corretor_pct") or 0)
+        if not (tot and pc):  # produto sem divisão cadastrada (aba "Comissão / Intermediação")
+            return {"corretor": None, "imobiliaria": inter, "corretor_pct": None}
+        c = r2(inter * pc / tot)
     c = min(max(c, 0.0), inter)
     return {"corretor": c, "imobiliaria": r2(inter - c), "corretor_pct": round(c / inter * 100, 2) if inter else 0}
 
@@ -68,7 +71,10 @@ def dados(p, empresa, lot_cad, lote_cad):
         return str(val)
     partes = r["entrada"]["partes"]
     cap = partes[0] if partes else {"valor": 0, "parcelas": []}
-    imob = next((x for x in partes[1:] if "ntermedia" in (x.get("nome") or "") or "imob" in (x.get("nome") or "").lower()), partes[1] if len(partes) > 1 else {"valor": 0, "parcelas": []})
+    emp_nome = (empresa.get("razao_social") or empresa.get("nome_fantasia") or "").lower()
+    imob = next((x for x in partes if re.search(r"ntermedia|imob|imóveis|imoveis", (x.get("nome") or "").lower()) or (emp_nome and (x.get("nome") or "").lower() == emp_nome)),
+                partes[1] if len(partes) > 1 else {"valor": 0, "parcelas": []})
+    cap = next((x for x in partes if x is not imob), cap)
     pl = next((x for x in r.get("planos") or [] if x["id"] == p.get("plano_id")), (r.get("planos") or [None])[0]) or {"series": []}
     men = next((s for s in pl["series"] if "Mensais" in (s.get("descricao") or "")), None)
     an = next((s for s in pl["series"] if re.search(r"nua|Bal|Interm", s.get("descricao") or "")), None)
@@ -97,7 +103,9 @@ def dados(p, empresa, lot_cad, lote_cad):
         "dimensoes": v(lote_cad.get("dimensoes"), "dimensões do lote"), "confrontacoes": v(lote_cad.get("confrontacoes"), "confrontações do lote"),
         "entrada": brl(r["entrada"]["total"]), "entrada_extenso": extenso(r["entrada"]["total"]),
         "total_cap": brl(cap["valor"]), "total_intermediacao": brl(imob["valor"]), "total_intermediacao_extenso": extenso(imob["valor"]),
-        "valor_imobiliaria": brl(div["imobiliaria"]), "valor_corretor": brl(div["corretor"]),
+        "valor_imobiliaria": brl(div["imobiliaria"]) if div["corretor"] is not None or v(None, "divisão da intermediação (cadastre em Comissão / Intermediação do produto)") else "",
+        "_inter_valor": float(imob.get("valor") or 0),
+        "valor_corretor": brl(div["corretor"]) if div["corretor"] is not None else "-",
         "fin_qtd": str(men["qtd"]) if men else "-", "fin_valor": brl(men["valor"]) if men else "-", "fin_venc": (men.get("inicio") or "-") if men else "-",
         "an_qtd": str(an["qtd"]) if an else "-", "an_valor": brl(an["valor"]) if an else "-", "an_venc": (an.get("inicio") or "-") if an else "-",
         "correcao": v(" ".join(x for x in [rg.get("indice"), {"anual": "a. a.", "mensal": "a. m."}.get(rg.get("periodicidade_correcao"), rg.get("periodicidade_correcao"))] if x), "índice de correção"),

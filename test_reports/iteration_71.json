@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 71 tested the contrato de intermediação for all products and signing through the WhatsApp link. Botânico regression (test_iter70, 21/21) passed. The new suite test_iter71_intermediacao_produtos.py passed 14 of 17 tests, using Unique, Mirante do Vale (a reserva_vale child of Reserva do Vale, which has no lots of its own) and Vale do Sol E1 (padrão). Working: (1) tipo=precontrato and tipo=ambos return 400 for products other than Botânico. (2) Products without a registered division return 409, and faltando includes 'divisão da intermediação (cadastre em Comissão / Intermediação do produto)'. (3) The forced PDF has 2 pages (PÁGINA 001/002) and TOTAL DA INTERMEDIAÇÃO is the imobiliária part: Unique 'Comissão imobiliária' R$ 9.999,50, Mirante 'LUH IMÓVEIS' R$ 11.678,90. (4) With Unique regras_comissao.corretor set temporarily to 2% (comissao_pct 5), the split was corretor 3.999,80 and imobiliária 5.999,70, and the financeiro comissão for the corretor matched (3999.8). (5) After approval, Unique documentos were [ficha_fluxo_pagamento_urba.pdf, contrato_intermediacao.pdf], with no old Word intermediação. (6) registro-envio is logged, the cônjuge has a separate token, and the public page lists all documents. Signing via POST with a PNG works; non-PNG and double signing return 400. The signed PDF gains the signature registry page. (7) On the web, the non-Botânico card is titled 'Contrato de intermediação' and has only the intermediação button plus print; Botânico keeps 3 buttons plus print. The WhatsApp cliente and cônjuge buttons open wa.me with 'ficha fluxo pagamento urba, contrato intermediacao' and their own /assinar/{token} links. The faltando dialog then 'Gerar assim mesmo' works. Signing on the mobile-sized /assinar page works. (8) Mobile tsc passes. FAILED: (a) Without a division the imobiliária value prints '-' instead of the total, in both the PDF and GET /divisao. (b) Reserva/Mirante: approval stored only proposta_de_compra.pdf with no contrato_intermediacao.pdf. Here the xlsx→PDF step fails because soffice is not installed in preview, and the except fallback in _docs drops the intermediação contract. (c) Padrão Vale do Sol has no intermediação part in the entrada, but the contract is still generated with 'TOTAL DA INTERMEDIAÇÃO: R$ 0,00 (zero reais)', and faltando does not warn about it.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "routes_propostas._docs (Reserva/Mirante/Brisas/Vista/Casas)", "issue": "When rv_pdf or word_pdf raises (in preview: '[Errno 2] No such file or directory: soffice'), the except block returns only gerar_documentos files. contrato_intermediacao.pdf, which does not need soffice, is lost. In preview, Mirante proposta documentos = ['proposta_de_compra.pdf'] only. Fix: build the intermediação contract outside the try, or append it in the fallback too.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "docs_precontrato.dados valor_imobiliaria (GET /propostas/{id}/divisao and the PDF)", "issue": "With no division registered, valor_imobiliaria = '-' (v(None, ...)). The spec says the PDF should print the imobiliária TOTAL and the corretor '-'. The PDF shows 'TEST_IMOB NOVA CORRETOR - -', and /divisao returns imobiliaria '-'. Fix: brl(div['imobiliaria']) always, while still adding the faltando entry."},
+      {"endpoint": "docs_precontrato.dados (motor padrão, e.g. Vale do Sol)", "issue": "Entrada has a single 'Entrada' part, so imob falls back to {'valor':0}. The contract shows TOTAL DA INTERMEDIAÇÃO R$ 0,00 (zero reais) and is still added to documentos and sent for signing. Either skip the contract when the intermediação total is 0, or add a faltando warning ('valor da intermediação')."},
+      {"endpoint": "Email on emission (preview)", "issue": "Resend 429 rate limited: all emission e-mails failed during the test (environment limit, not a code issue)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "mobile PreContrato.tsx", "issues": ["The print file name is always `Pre-contrato ${numero}.pdf`, even for products other than Botânico, which only have the contrato de intermediação."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter71_intermediacao_produtos.py", "/app/backend/tests/iter71_snapshot.py", "/app/backend/tests/test_iter70_precontrato_botanico.py", "/app/test_reports/pytest/iter71.xml", "/app/test_reports/pytest/iter71_botanico.xml"],
+  "action_items": [
+    "routes_propostas._docs: always append contrato_intermediacao.pdf, including in the except fallback when the soffice/xlsx/Word conversion fails (Reserva family loses the contract).",
+    "docs_precontrato.dados: when no division is registered, print the imobiliária total (brl(div['imobiliaria'])) and keep the faltando message.",
+    "Padrão products with no intermediação part: do not generate an R$ 0,00 contract, or flag it in faltando.",
+    "Mobile PreContrato.tsx: use a nomePdf that matches the product (e.g. 'Contrato de intermediação N.pdf' for products other than Botânico)."
+  ],
+  "critical_code_review_comments": [
+    "_docs has a single try/except around several generators, so a failure in one document silently removes the others. Handle each document separately.",
+    "gerar_venda uses docs_precontrato.divisao only for Botânico or divisao_exc. For the other products it uses _base*pct, which matched the contract only because Unique comissao is 5% of the price. Products where the comissão base is different can give a corretor value that differs from the contract.",
+    "Web whats() calls registro-envio even if window.open was blocked. Acceptable, but the log may overstate sends."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter71_intermediacao_produtos.py", "/app/backend/tests/iter71_snapshot.py"],
+  "success_rate": {"backend": "82% (14/17 new) + 100% (21/21 Botânico regression)", "frontend": "100% of tested flows"},
+  "seed_data_creation": "Via iter70_setup: TEST_I70 gerente, corretor and 2 clientes. Created 3 propostas (Unique, Mirante, Vale do Sol E1). Unique regras_comissao.corretor was set temporarily. Everything was cleaned up: iter71_snapshot restore put back Unique regras and the lots, and iter70_cleanup removed propostas, reservas, fin_parcelas, comissoes, files, people, notifications and users and restored company, Botânico lots, counter (999991) and modelos. Verified 0 TEST leftovers, 11 corretores intact, and company razao_social LUH IMÓVEIS.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run order: python3 tests/iter70_setup.py; python3 tests/iter71_snapshot.py save; pytest test_iter70 and test_iter71; then python3 tests/iter71_snapshot.py restore; python3 tests/iter70_cleanup.py. test_iter71 depends on test_iter70 having run first: iter70 test_20 sets company to TEST_IMOB NOVA. Reserva do Vale is a parent with 0 lots, so use Mirante (70277624...) or Vista (3456a73e...). The preview has no soffice, so the Reserva xlsx and the Word models always fail. The login UI shows a 'sessão ativa' dialog: click 'Entrar aqui'.",
+  "rca of the issue": "Reserva missing contract: _docs wraps rv_pdf (xlsx_to_pdf → soffice) and documento('intermediacao') in the same try. The soffice FileNotFoundError jumps to except, which returns gerar_documentos only. Imob '-': dados() uses v(None, ...) for valor_imobiliaria when div['corretor'] is None. Padrão R$ 0,00: the imob part fallback is {'valor': 0} when entrada has a single part."
+}

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="17" time="12.028" timestamp="2026-11-19T22:59:56.720291+00:00" hostname="agent-env-bfe19e6f-3f32-4928-b06c-fe34f942e8f5"><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_01_create_unique" time="1.101" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_02_precontrato_tipo_only_botanico" time="0.291" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_03_unique_sem_divisao_409" time="0.301" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_04_unique_pdf_forcar" time="0.294" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_05_unique_sem_divisao_imob_prints_total" time="0.393"><failure message="AssertionError: imobiliária should be total, got -&#10;assert '-' == 'R$ 9.999,50'&#10;  &#10;  - R$ 9.999,50&#10;  + -">self = &lt;test_iter71_intermediacao_produtos.TestIntermediacaoProdutos object at 0xf9cde3ffd650&gt;
+cor = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2ZmJhNGI4YS1mMzhkLTRkOGMtYTA1NC0zYTFjOTk5OGY...iJhY2Nlc3MiLCJzaWQiOiIwNTQxYTk0My04NzNhLTRkMGMtYWNiNC0xZmQyZjU2NjUzMjcifQ.Cmng1IuxZpIPfrxeAcw3zrV_6jUvoHMGcwAi4QJBYTk'}
+
+    def test_05_unique_sem_divisao_imob_prints_total(self, cor):
+        # spec: imob prints total value, corretor '-'
+        t = pdf_text(gen(cor, ST["U"], "intermediacao").content)[1][0]
+        g = requests.get(f"{API}/propostas/{ST['U']}/divisao", headers=cor).json()
+        print("divisao U:", g)
+        assert g["corretor"] == "-"
+&gt;       assert g["imobiliaria"] == f"R$ {ST['U_tot']}", f"imobiliária should be total, got {g['imobiliaria']}"
+E       AssertionError: imobiliária should be total, got -
+E       assert '-' == 'R$ 9.999,50'
+E         
+E         - R$ 9.999,50
+E         + -
+
+tests/test_iter71_intermediacao_produtos.py:109: AssertionError</failure></testcase><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_06_unique_com_divisao" time="0.685" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_07_unique_aprovar_docs" time="0.734" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_08_unique_comissao_corretor_matches_contract" time="0.152" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_09_stored_pdf_intermediacao" time="0.396" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_10_create_mirante" time="0.496" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_11_mirante_409_and_pdf" time="0.501" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_12_mirante_aprovar_docs" time="1.585"><failure message="AssertionError: assert 'proposta_de_compra.pdf' == 'contrato_intermediacao.pdf'&#10;  &#10;  - contrato_intermediacao.pdf&#10;  + proposta_de_compra.pdf">self = &lt;test_iter71_intermediacao_produtos.TestIntermediacaoProdutos object at 0xf9cde4008f10&gt;
+adm = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2NzNmYmQzZS1lYjhiLTRhMzQtYjNiYS1iYWQ0Y2NjYWE...oiYWNjZXNzIiwic2lkIjoiYjg1YzQ4YzctNDYwNC00MWFkLWExN2YtN2U2ZGFkYjI1N2JlIn0.i2ZOkJokA4JdUUjy9tpr45ikFk00dcnZQIkV1e73n7U'}
+
+    def test_12_mirante_aprovar_docs(self, adm):
+        r = requests.post(f"{API}/propostas/{ST['R']}/decisao", json={"acao": "aprovar"}, headers=adm)
+        assert r.status_code == 200, r.text
+        p = requests.get(f"{API}/propostas/{ST['R']}", headers=adm).json()
+        nomes = [d["nome"] for d in p["documentos"]]
+        print("R docs:", nomes)
+        ST["R_links"] = {a["papel"]: a["link"] for a in p["assinaturas"]}
+&gt;       assert nomes[-1] == "contrato_intermediacao.pdf"
+E       AssertionError: assert 'proposta_de_compra.pdf' == 'contrato_intermediacao.pdf'
+E         
+E         - contrato_intermediacao.pdf
+E         + proposta_de_compra.pdf
+
+tests/test_iter71_intermediacao_produtos.py:170: AssertionError</failure></testcase><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_13_padrao" time="1.563"><failure message="AssertionError: padrão product without intermediação part prints R$ 0,00 contract&#10;assert (&lt;re.Match object; span=(1686, 1717), match='TOTAL DA INTERMEDIAÇÃO: R$ 0,00'&gt; and '0,00' != '0,00')&#10; +  where '0,00' = &lt;built-in method group of re.Match object at 0xf9cde40fd750&gt;(1)&#10; +    where &lt;built-in method group of re.Match object at 0xf9cde40fd750&gt; = &lt;re.Match object; span=(1686, 1717), match='TOTAL DA INTERMEDIAÇÃO: R$ 0,00'&gt;.group">self = &lt;test_iter71_intermediacao_produtos.TestIntermediacaoProdutos object at 0xf9cde4009890&gt;
+cor = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2ZmJhNGI4YS1mMzhkLTRkOGMtYTA1NC0zYTFjOTk5OGY...iJhY2Nlc3MiLCJzaWQiOiIwNTQxYTk0My04NzNhLTRkMGMtYWNiNC0xZmQyZjU2NjUzMjcifQ.Cmng1IuxZpIPfrxeAcw3zrV_6jUvoHMGcwAi4QJBYTk'}
+adm = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2NzNmYmQzZS1lYjhiLTRhMzQtYjNiYS1iYWQ0Y2NjYWE...oiYWNjZXNzIiwic2lkIjoiYjg1YzQ4YzctNDYwNC00MWFkLWExN2YtN2U2ZGFkYjI1N2JlIn0.i2ZOkJokA4JdUUjy9tpr45ikFk00dcnZQIkV1e73n7U'}
+
+    def test_13_padrao(self, cor, adm):
+        criar(cor, VDS, S["cli_sol"], "P")
+        r = gen(cor, ST["P"], "intermediacao", False)
+        print("P status", r.status_code, r.text[:400])
+        n, t = pdf_text(gen(cor, ST["P"], "intermediacao").content)
+        open("/tmp/i71_P_int.txt", "w").write("\n=====\n".join(t))
+        m = re.search(r"TOTAL DA INTERMEDIAÇÃO: R\$ ([\d.,]+)", t[0])
+        print("P partes", ST["P_partes"], "total contrato", m and m.group(1))
+        r = requests.post(f"{API}/propostas/{ST['P']}/decisao", json={"acao": "aprovar"}, headers=adm)
+        assert r.status_code == 200, r.text
+        p = requests.get(f"{API}/propostas/{ST['P']}", headers=adm).json()
+        print("P docs:", [d["nome"] for d in p["documentos"]])
+        assert [d["nome"] for d in p["documentos"]][-1] == "contrato_intermediacao.pdf"
+&gt;       assert m and m.group(1) != "0,00", "padrão product without intermediação part prints R$ 0,00 contract"
+E       AssertionError: padrão product without intermediação part prints R$ 0,00 contract
+E       assert (&lt;re.Match object; span=(1686, 1717), match='TOTAL DA INTERMEDIAÇÃO: R$ 0,00'&gt; and '0,00' != '0,00')
+E        +  where '0,00' = &lt;built-in method group of re.Match object at 0xf9cde40fd750&gt;(1)
+E        +    where &lt;built-in method group of re.Match object at 0xf9cde40fd750&gt; = &lt;re.Match object; span=(1686, 1717), match='TOTAL DA INTERMEDIAÇÃO: R$ 0,00'&gt;.group
+
+tests/test_iter71_intermediacao_produtos.py:187: AssertionError</failure></testcase><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_14_registro_envio" time="0.291" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_15_public_page_lists_docs" time="0.553" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_16_sign_and_registry" time="1.727" /><testcase classname="tests.test_iter71_intermediacao_produtos.TestIntermediacaoProdutos" name="test_17_conjuge_token_sign" time="0.691" /></testsuite></testsuites>

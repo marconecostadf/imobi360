@@ -13,7 +13,7 @@ from core import (db, iso, new_id, get_current_user, require, audit, notify, sto
 from calc import calcular, brl
 from routes_loteamentos import get_lot
 import logging
-from docs import gerar_documentos, campos, merge_docx, word_pdf, TEMPLATES_DIR, BOTANICO_PADRAO, INTERMEDIACAO_PADRAO, rv_pdf, unique_pdf
+from docs import gerar_documentos, campos, merge_docx, word_pdf, TEMPLATES_DIR, BOTANICO_PADRAO, rv_pdf, unique_pdf
 
 router = APIRouter()
 
@@ -147,7 +147,6 @@ async def _docs(p):
         files = []
     l = await db.loteamentos.find_one({"id": p["loteamento"]["id"]}, {"_id": 0, "arquivos": 1})
     tpls = [a for a in (l or {}).get("arquivos", []) if a["pasta"] == "Modelos de proposta" and a["filename"].lower().endswith(".docx")]
-    ler = lambda fn: open(os.path.join(TEMPLATES_DIR, fn), "rb").read()
     try:
         if tpls:
             modelos = [(a["filename"].rsplit(".", 1)[0] + ".pdf", (await read_file(a["id"]))[1]) for a in tpls]
@@ -165,14 +164,21 @@ async def _docs(p):
         rv = [("proposta_de_compra.pdf", await asyncio.to_thread(rv_pdf, p, sig))] if (p["loteamento"]["motor"] in ("reserva_vale", "casas_vale") and not tpls) else []
         if p["loteamento"]["motor"] == "unique" and not tpls:
             rv = [("ficha_fluxo_pagamento_urba.pdf", await asyncio.to_thread(unique_pdf, p, sig))]
-        inter = (await db.settings.find_one({"id": "modelo_intermediacao"}, {"_id": 0})) or {}
-        modelos.append((INTERMEDIACAO_PADRAO[0], (await read_file(inter["file_id"]))[1] if inter.get("file_id") else ler(INTERMEDIACAO_PADRAO[1])))
         word = [(n, await asyncio.to_thread(word_pdf, data, p, sig)) for n, data in modelos]
         base = [] if (tpls or rv or p["loteamento"]["motor"] == "botanico") else files
-        return base + rv + word
+        out = base + rv + word
     except Exception as e:
         logging.getLogger(__name__).warning("Modelo Word falhou, usando layout padrão: %s", e)
-        return files
+        out = files
+    # Contrato de intermediação (modelo editável, o mesmo do Botânico) em todos os produtos — independente dos demais documentos
+    try:
+        from routes_precontrato import contrato_intermediacao
+        cor = await contrato_intermediacao(p, sig)
+        if cor:
+            out = out + [("contrato_intermediacao.pdf", cor)]
+    except Exception:
+        logging.getLogger(__name__).exception("Contrato de intermediação da proposta #%s falhou", p.get("numero"))
+    return out
 
 
 @router.post("/propostas")

@@ -3265,3 +3265,9 @@ FINALIZAÇÃO
 
 ## Próxima rodada — Pré-contrato Botânico + Contrato de Corretagem (Intermediação)
 Requisitos completos (texto literal do usuário + links dos 2 modelos .docx anexados) em: /app/memory/product/round_precontrato_botanico.md
+
+## Próxima rodada — Contrato de intermediação em todos os produtos + assinatura pelo WhatsApp
+(Regra contínua: web/PWA E app Android Expo. Versão continua 1.0.15.) Pedido do usuário, literal:
+- "Contrato nos Produtos: Use o contrato de intermediação também no Unique, no Reserva e nos demais produtos"
+- "Assinar pelo WhatsApp: Envie o pré-contrato e o contrato pelo WhatsApp com link para o cliente assinar"
+Contexto: o contrato de intermediação e o pré-contrato do Botânico já existem (ver /app/memory/product/round_precontrato_botanico.md). O usuário ainda não informou o percentual/divisão de intermediação do Unique, Reserva e demais; usar os parâmetros de comissão já cadastrados em cada produto, editáveis na aba "Comissão / Intermediação".

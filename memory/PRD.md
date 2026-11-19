@@ -535,3 +535,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Editable templates (precontrato_textos.py initial text, settings modelo_doc_*): versions + restore + preview. The proposta freezes modelos_versao at first generation. Permission modelos_doc.editar.
 - Division: corretor = intermediação × corretor pts / total % (cents go to the imob). Per-proposta exception (propostas.decidir, with motivo), blocked after the sale. Financeiro uses the same division.
 - Web/mobile: Configurações → Modelos de documentos; proposta card with 3 buttons + print + division. Botânico header IMPRIMIR = pré-contrato + contrato. Signatures registry page appended once someone has signed.
+
+## 2026-11-19 — Intermediação in all products + WhatsApp signing (fixes)
+- The contract is generated independently of the other documents (a Proposta de compra/xlsx failure no longer drops it). No contract when the imobiliária part is R$ 0,00 (400 on direct generation). Without a split: imobiliária = full total, corretor "-", plus a warning.
+- soffice is not installed in preview or in the deploy image (emergent.yml has only the base image, nothing installs LibreOffice), so the xlsx-based "Proposta de compra"/ficha URBA fall back.
+- Preview DB: only Botânico has a split (regras_comissao). The user's "ADICIONEI" is probably in production.

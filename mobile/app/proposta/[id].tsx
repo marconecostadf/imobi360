@@ -19,6 +19,8 @@ import { Ajuste, Decisao } from "@/src/components/PropostaDecisao";
 import { toast } from "@/src/toast";
 import { DocsPendentes } from "@/src/components/PropChecklist";
 
+const docsTxt = (p: any) => (p.documentos || []).map((d: any) => d.nome.replace(/\.pdf$/i, "").replace(/_/g, " ")).join(", ") || "documentos";
+
 
 const openLink = (url: string) => (Platform.OS === "web" ? window.open(url, "_blank") : WebBrowser.openBrowserAsync(url));
 
@@ -35,7 +37,7 @@ export default function PropostaDetalhe() {
   const espera = ["aguardando_aprovacao", "em_ajuste"].includes(p.status);
   const decide = can("propostas.decidir");
   const link = p.assinaturas[0]?.link;
-  const msg = `Olá, ${p.cliente.nome.split(" ")[0]}! ${apresentacao()}Segue a proposta nº ${p.numero} do ${p.loteamento.nome} (${p.loteamento.organizacao} ${p.lote.quadra}, Lote ${p.lote.lote}). Veja os PDFs e assine na tela: ${link}`;
+  const msg = `Olá, ${p.cliente.nome.split(" ")[0]}! ${apresentacao()}Segue a proposta nº ${p.numero} do ${p.loteamento.nome} (${p.loteamento.organizacao} ${p.lote.quadra}, Lote ${p.lote.lote}) para você assinar: ${docsTxt(p)}. Abra o link, veja os PDFs e assine na tela: ${link}`;
   const whats = (phone: string, text: string) => { openWhatsApp(phone, text); api.post(`/propostas/${id}/registro-envio`, { canal: "whatsapp" }).catch(() => {}); };
   const cj = p.cliente.conjuge || {};
   const conjSig = p.assinaturas.find((a: any) => a.papel === "conjuge");

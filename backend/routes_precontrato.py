@@ -128,6 +128,18 @@ async def documento(p, tipo):
     return await asyncio.to_thread(dp.gerar, d, ver["secoes"]["verso"], cor["secoes"], tipo), falta
 
 
+async def contrato_intermediacao(p, sig):
+    """Contrato de intermediação para os documentos da proposta; None quando o produto não tem parte da imobiliária (R$ 0,00)."""
+    d, _ = await montar(p)
+    if d["_inter_valor"] <= 0:
+        return None
+    pdf, _ = await documento(p, "intermediacao")
+    if sig and (any(sig.values()) if isinstance(sig, dict) else True):
+        from docs import _with_sigs
+        pdf = await asyncio.to_thread(_with_sigs, pdf, p, sig)
+    return pdf
+
+
 @router.get("/propostas/{pid}/precontrato")
 async def gerar_pdf(pid: str, tipo: str = "ambos", forcar: bool = False, user=Depends(get_current_user)):
     if tipo not in ("precontrato", "intermediacao", "ambos"):
@@ -135,8 +147,10 @@ async def gerar_pdf(pid: str, tipo: str = "ambos", forcar: bool = False, user=De
     p = await _prop(pid, user)
     if p["loteamento"].get("motor") != "botanico" and tipo != "intermediacao":
         raise HTTPException(400, "Pré-contrato disponível só para o Residencial Botânico")
+    d0, falta = await montar(p)
+    if d0["_inter_valor"] <= 0 and tipo == "intermediacao":
+        raise HTTPException(400, "Este produto não tem parte da imobiliária na entrada (R$ 0,00): não há contrato de intermediação")
     if not forcar:
-        _, falta = await montar(p)
         if falta:
             raise HTTPException(409, {"code": "dados_faltando", "message": "Dados faltando no documento: " + ", ".join(falta), "faltando": falta})
     pdf, _ = await documento(p, tipo)
@@ -165,7 +179,7 @@ async def divisao_exc(pid: str, body: DivIn, user=Depends(require("propostas.dec
     tot = float(str(d["total_intermediacao"]).replace("R$", "").replace(".", "").replace(",", ".").strip() or 0)
     if not 0 <= body.corretor <= tot:
         raise HTTPException(400, "O valor do corretor deve estar entre zero e o total da intermediação")
-    div = dp.divisao(tot, None, {}, {"corretor": body.corretor})
+    div = dp.divisao(tot, None, {}, {"corretor": body.corretor})  # imobiliária = total − corretor
     await db.propostas.update_one({"id": pid}, {"$set": {"divisao_exc": {"corretor": div["corretor"], "motivo": body.motivo.strip(), "por": user["name"], "em": iso()}},
                                                 "$push": {"historico": {"data": iso(), "acao": f"divisão da intermediação ajustada: corretor {dp.brl(div['corretor'])}, imobiliária {dp.brl(div['imobiliaria'])}", "usuario": user["name"], "obs": body.motivo.strip()}}})
     await audit(user, "proposta.divisao", "proposta", pid, div)

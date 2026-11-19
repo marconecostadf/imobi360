@@ -19,17 +19,17 @@ export function PreContrato({ p }) {
   const [f, setF] = useState({ corretor: "", motivo: "" });
   const load = () => api.get(`/propostas/${p.id}/divisao`).then((r) => setD(r.data)).catch(() => {});
   useEffect(() => { load(); }, [p.id]); // eslint-disable-line
-  if (p.loteamento?.motor !== "botanico") return null;
+  const bot = p.loteamento?.motor === "botanico";
   const abrir = (t) => openBlob(`/propostas/${p.id}/precontrato?tipo=${t}&forcar=true`).catch((e) => toast.error(errMsg(e)));
   const pedir = (t) => (d?.faltando?.length ? setConf(t) : abrir(t));
   const salvar = async () => { try { await api.put(`/propostas/${p.id}/divisao`, { corretor: Number(String(f.corretor).replace(",", ".")), motivo: f.motivo }); toast.success("Divisão ajustada"); setExc(false); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <Card className="mb-6 space-y-3" data-testid="precontrato-card">
-      <h3 className="font-display font-semibold">Pré-contrato e contrato de intermediação</h3>
+      <h3 className="font-display font-semibold">{bot ? "Pré-contrato e contrato de intermediação" : "Contrato de intermediação"}</h3>
       {d?.faltando?.length > 0 && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="precontrato-faltando">Dados faltando no documento: {d.faltando.join(", ")}</p>}
       <div className="flex flex-wrap gap-2">
-        {TIPOS.map(([t, l]) => <Button key={t} variant="outline" size="sm" onClick={() => pedir(t)} data-testid={`precontrato-${t}`}><FileDown className="mr-1 h-4 w-4" />{l}</Button>)}
-        <ImprimirBtn path={`/propostas/${p.id}/precontrato?tipo=ambos&forcar=true`} testid="precontrato-imprimir" size="sm" label="Imprimir pré-contrato + contrato de intermediação" nomePdf={`Pre-contrato ${p.numero}.pdf`} />
+        {TIPOS.filter(([t]) => bot || t === "intermediacao").map(([t, l]) => <Button key={t} variant="outline" size="sm" onClick={() => pedir(t)} data-testid={`precontrato-${t}`}><FileDown className="mr-1 h-4 w-4" />{l}</Button>)}
+        <ImprimirBtn path={`/propostas/${p.id}/precontrato?tipo=${bot ? "ambos" : "intermediacao"}&forcar=true`} testid="precontrato-imprimir" size="sm" label={bot ? "Imprimir pré-contrato + contrato de intermediação" : "Imprimir contrato de intermediação"} nomePdf={`${bot ? "Pre-contrato" : "Contrato de intermediacao"} ${p.numero}.pdf`} />
       </div>
       {d && <p className="text-sm" data-testid="precontrato-divisao">Intermediação {d.total}: Imobiliária <b>{d.imobiliaria}</b> · Corretor <b>{d.corretor}</b>{d.excecao ? ` (ajustada por ${d.excecao.por}: ${d.excecao.motivo})` : ""}
         {can("propostas.decidir") && <Button variant="link" size="sm" onClick={() => setExc(true)} data-testid="precontrato-divisao-ajustar">Ajustar nesta proposta</Button>}</p>}

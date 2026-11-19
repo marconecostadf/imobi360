@@ -43,7 +43,7 @@ export async function registerPush(ask = true, onStep?: (s: string) => void): Pr
   if (perm.status !== "granted" && ask && perm.canAskAgain !== false) perm = await timeout(Notifications.requestPermissionsAsync(), 60000, "O pedido de permissão não respondeu. Tente de novo.");
   if (perm.status !== "granted") {
     reportarEstado("denied");
-    throw new PushError("Notificações bloqueadas neste aparelho. Ative em Configurações › Apps › Central de Vendas › Notificações.", true);
+    throw new PushError("Notificações bloqueadas neste aparelho. Ative em Configurações › Apps › Imobi360 › Notificações.", true);
   }
   onStep?.("Gerando o código do aparelho…");
   let token: string;

@@ -262,7 +262,7 @@ async def _encerrar_outras(user, request):
     await audit(user, "sessao.encerrada_novo_acesso", "user", user["id"], {"sessoes": len(ativas), "novo_aparelho": novo})
     if user.get("email") and "@sem-email" not in user["email"]:
         asyncio.create_task(send_email(to=user["email"], subject="Sua conta foi acessada em outro aparelho",
-                                       html=email_template("Novo acesso à sua conta", [f"Sua conta da Central de Vendas foi acessada em {novo} em {now().astimezone().strftime('%d/%m/%Y %H:%M')} (UTC) e a sessão anterior foi encerrada.",
+                                       html=email_template("Novo acesso à sua conta", [f"Sua conta da Imobi360 foi acessada em {novo} em {now().astimezone().strftime('%d/%m/%Y %H:%M')} (UTC) e a sessão anterior foi encerrada.",
                                                                                          "Se não foi você, troque sua senha imediatamente e avise o seu gerente."])))
 
 

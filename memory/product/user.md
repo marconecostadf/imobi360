@@ -33,3 +33,7 @@
 - Alguns corretores atendem só um ou dois produtos (resposta "A"). O campo "Produtos que vende" precisa ser preenchido por corretor; padrão inicial = todos os produtos.
 - Builds e publicação da Emergent parecem sair com código antigo (produção e APK 1.0.11 sem as últimas mudanças). Usuário orientado a abrir chamado no suporte.
 - Plantão: Unique 1 corretor por turno; Botânico 2 por turno (pode ser 1).
+
+## Purpose update (Nov 2026)
+- Renamed the product from "Central de Vendas" to "Imobi360" (new i360 gold icon).
+- Plans to OFFER Imobi360 TO OTHER REAL-ESTATE AGENCIES in the future (SaaS), beyond LUH Imóveis. Steer future suggestions toward multi-imobiliária readiness (separate companies, own branding, plans/billing), but not mid-build.

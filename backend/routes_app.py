@@ -479,7 +479,7 @@ async def identidade():
 async def sobre(versao: str = "", plataforma: str = "web", user=Depends(get_current_user)):
     c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
     v = await minha_versao(Response(), versao=versao, plataforma=plataforma, user=user)
-    return {"app": "Central de Vendas – LUH Imóveis", **await identidade(), **(await sobre_cfg()), "versao": v,
+    return {"app": "Imobi360 – LUH Imóveis", **await identidade(), **(await sobre_cfg()), "versao": v,
             "empresa": {**{k: c.get(k) for k in ("razao_social", "nome_fantasia", "cnpj", "creci", "endereco", "endereco_obj", "telefone", "whatsapp", "email", "site")}, "nome": c.get("nome") or c.get("nome_fantasia") or c.get("razao_social")},
             "usuario": {"nome": user["name"], "perfil": ROLE_LABEL.get(user.get("perfil") or user["role"])}}
 
@@ -646,7 +646,7 @@ async def devolver(uid: str, body: DevolverIn, user=Depends(require("usuarios.ap
     await db.users.update_one({"id": uid}, {"$set": {"cadastro_status": "devolvido", "devolvido_motivo": body.motivo.strip(), "cadastro_completo": False}})
     await notify("usuario.devolvido", "Cadastro devolvido para correção", body.motivo.strip(), None, extra_users=[uid], admins=False)
     if u.get("email"):
-        await send_email(to=u["email"], subject="Cadastro devolvido para correção - Central de Vendas", html=email_template("Corrija seu cadastro", [body.motivo.strip()], "Entrar",
+        await send_email(to=u["email"], subject="Cadastro devolvido para correção - Imobi360", html=email_template("Corrija seu cadastro", [body.motivo.strip()], "Entrar",
                                                                                                                           f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/login"))
     await audit(user, "usuario.devolvido", "user", uid, {"motivo": body.motivo, "nome": u["name"]})
     return {"ok": True}

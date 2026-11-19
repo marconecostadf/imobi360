@@ -8,8 +8,8 @@ import { Btn, P, Sheet, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 
 const PASSOS = Platform.OS === "ios"
-  ? "Ajustes → Notificações → Central de Vendas → Permitir Notificações."
-  : "Configurações do celular → Apps → Central de Vendas → Notificações → Permitir.";
+  ? "Ajustes → Notificações → Imobi360 → Permitir Notificações."
+  : "Configurações do celular → Apps → Imobi360 → Notificações → Permitir.";
 
 export function PlantaoNotifBanner() {
   const [st, setSt] = useState<any>(null);

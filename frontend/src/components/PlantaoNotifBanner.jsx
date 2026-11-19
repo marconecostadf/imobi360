@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const PASSOS = [
-  ["Android (app)", "Configurações do celular → Apps → Central de Vendas → Notificações → Permitir."],
-  ["iPhone (PWA)", "Ajustes → Notificações → Central de Vendas → Permitir Notificações (o app precisa estar instalado na Tela de Início)."],
+  ["Android (app)", "Configurações do celular → Apps → Imobi360 → Notificações → Permitir."],
+  ["iPhone (PWA)", "Ajustes → Notificações → Imobi360 → Permitir Notificações (o app precisa estar instalado na Tela de Início)."],
   ["Navegador", "Clique no cadeado ao lado do endereço → Notificações → Permitir e recarregue a página."],
 ];
 

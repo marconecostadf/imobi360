@@ -69,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginBio = async (forcar = false) => {
     const b = await bioInfo();
     if (!b) { const e = new BioError("Biometria não cadastrada neste aparelho."); e.kind = "unknown"; throw e; }
-    const r = await confirmBio("Entrar na Central de Vendas");
+    const r = await confirmBio("Entrar na Imobi360");
     if (r !== "ok") { const e = new BioError(r === "cancel" ? "Biometria cancelada. Tente de novo." : "Biometria não confirmada. Tente de novo."); e.kind = r; throw e; }
     try {
       const d = await api.post("/auth/biometria-nativa/login", { credential_id: b.credential_id, secret: b.secret, manter: true, forcar });

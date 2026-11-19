@@ -1,4 +1,4 @@
-// Design tokens — Central de Vendas LUH IMÓVEIS (light only, from /app/design_guidelines.json).
+// Design tokens — Imobi360 LUH IMÓVEIS (light only, from /app/design_guidelines.json).
 import { Appearance, StyleSheet } from "react-native";
 
 export type ColorScheme = "light" | "dark";

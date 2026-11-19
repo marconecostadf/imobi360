@@ -46,7 +46,7 @@ export default function FirstAccess() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   return (
-    <AuthShell title="Primeiro acesso" sub="Defina sua senha para entrar na Central de Vendas.">
+    <AuthShell title="Primeiro acesso" sub="Defina sua senha para entrar na Imobi360.">
       <PasswordForm onSubmit={async (p) => {
         await api.post("/auth/first-access", { token: sp.get("token"), new_password: p });
         toast.success("Senha definida! Faça login.");

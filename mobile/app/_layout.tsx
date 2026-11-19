@@ -27,7 +27,7 @@ if (Platform.OS !== "web") {
     handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true }),
   });
   if (Platform.OS === "android") {
-    Notifications.setNotificationChannelAsync("default", { name: "Avisos da Central de Vendas", importance: Notifications.AndroidImportance.MAX, vibrationPattern: [0, 250, 250, 250], lightColor: "#0F3D2E" }).catch(() => {});
+    Notifications.setNotificationChannelAsync("default", { name: "Avisos da Imobi360", importance: Notifications.AndroidImportance.MAX, vibrationPattern: [0, 250, 250, 250], lightColor: "#0F3D2E" }).catch(() => {});
   }
 }
 

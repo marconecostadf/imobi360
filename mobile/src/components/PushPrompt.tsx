@@ -44,7 +44,7 @@ export function PushPrompt({ user }: { user: any }) {
   const fechar = () => { storage.setItem(EXPLICADO, "1"); setModo(""); };
   const txt = {
     explicar: ["Ative as notificações", "Receba na hora os avisos de leads, visitas, plantões, aprovações e comissões — mesmo com o app fechado."],
-    negado: ["Notificações bloqueadas", "Para receber leads, visitas e aprovações na hora, abra as configurações do aparelho › Notificações e permita para a Central de Vendas."],
+    negado: ["Notificações bloqueadas", "Para receber leads, visitas e aprovações na hora, abra as configurações do aparelho › Notificações e permita para a Imobi360."],
   }[modo];
   return (
     <Modal visible transparent animationType="fade" onRequestClose={fechar}>

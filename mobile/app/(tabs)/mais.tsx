@@ -68,7 +68,7 @@ export default function Mais() {
         <Item label="Sair" Icon={LogOut} onPress={logout} testID="logout-btn" danger />
       </View>
       {atualizar && <AtualizarVersaoSheet onClose={() => setAtualizar(false)} />}
-      <Text style={[s.p, s.muted, { textAlign: "center", fontSize: 12 }]} testID="menu-versao">Central de Vendas – LUH Imóveis · versão {APP_VERSAO}</Text>
+      <Text style={[s.p, s.muted, { textAlign: "center", fontSize: 12 }]} testID="menu-versao">Imobi360 – LUH Imóveis · versão {APP_VERSAO}</Text>
     </Screen>
   );
 }

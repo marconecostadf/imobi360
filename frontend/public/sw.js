@@ -6,7 +6,7 @@ self.addEventListener("message", (e) => {
   if (e.data === "LIMPAR_CACHE") e.waitUntil(caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))));
 });
 self.addEventListener("push", (e) => {
-  const d = e.data ? e.data.json() : { title: "Central de Vendas", body: "" };
+  const d = e.data ? e.data.json() : { title: "Imobi360", body: "" };
   e.waitUntil(self.registration.showNotification(d.title, { body: d.body, icon: d.icon || "/icon-192.png", badge: "/icon-192.png", data: d.link || "/", tag: d.id || String(Date.now()) }));
 });
 self.addEventListener("notificationclick", (e) => {

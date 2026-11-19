@@ -15,7 +15,7 @@ export function AuthShell({ title, sub, children, testID, scrollRef }: { title: 
         <View style={st.brandRow}>
           <Logo escuro size={44} testID="auth-logo" />
           <View>
-            <Text style={st.brand}>Central de Vendas</Text>
+            <Text style={st.brand}>Imobi360</Text>
             <Text style={st.brandSub}>LUH IMÓVEIS</Text>
           </View>
         </View>

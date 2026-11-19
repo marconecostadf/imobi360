@@ -3271,3 +3271,11 @@ Requisitos completos (texto literal do usuário + links dos 2 modelos .docx anex
 - "Contrato nos Produtos: Use o contrato de intermediação também no Unique, no Reserva e nos demais produtos"
 - "Assinar pelo WhatsApp: Envie o pré-contrato e o contrato pelo WhatsApp com link para o cliente assinar"
 Contexto: o contrato de intermediação e o pré-contrato do Botânico já existem (ver /app/memory/product/round_precontrato_botanico.md). O usuário ainda não informou o percentual/divisão de intermediação do Unique, Reserva e demais; usar os parâmetros de comissão já cadastrados em cada produto, editáveis na aba "Comissão / Intermediação".
+
+## Próxima rodada — Novo nome e ícone: IMOBI360
+(Regra contínua: web/PWA E app Android Expo.) Pedido do usuário, literal:
+"vamos usar o icone no projeto, e mudar o nome na applicação mudar de central de vendas para imobi360"
+- Ícone enviado pelo usuário (i360 dourado sobre fundo preto): https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/71f1417a33a7f0fc_IMOBI360_Icone_App.png
+- Usar esse ícone como ícone do projeto (app Android, PWA/atalho na tela, favicon do navegador) e trocar o nome "Central de Vendas" por "Imobi360" na aplicação.
+- Manter o mesmo pacote Android (com.emergent.luhimoveis.rrafk1), assinatura e google-services.json, para o novo APK instalar por cima sem desinstalar e o push continuar funcionando. Não alterar eas.json.
+- A logo da imobiliária configurada em Identidade visual (LUH Imóveis) e os documentos (pré-contrato, contrato) não mudam por causa disso.

@@ -129,9 +129,9 @@ export default function Layout({ children }) {
       <aside className={`grain fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto bg-[#0B3B27] p-4 text-white transition-transform lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>
         <div className="mb-8 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Logo escuro className="h-9 max-w-[56px]" fallback={<img src="/icon.svg" alt="" className="h-9 w-9" />} testid="menu-logo" />
+            <Logo escuro className="h-9 max-w-[56px]" fallback={<img src="/icon-192.png" alt="Imobi360" className="h-9 w-9 rounded-lg" />} testid="menu-logo" />
             <div>
-              <p className="font-display text-lg font-bold leading-none">Central de Vendas</p>
+              <p className="font-display text-lg font-bold leading-none">Imobi360</p>
               <p className="text-[11px] tracking-[0.2em] text-amber-400">LUH IMÓVEIS</p>
             </div>
           </div>
@@ -160,7 +160,7 @@ export default function Layout({ children }) {
       <NotifPrompt />
       <OfertaInstalacao />
       <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">{children}<OfertaBiometria /></main>
-      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Central de Vendas – LUH Imóveis · versão <span data-testid="rodape-versao-numero">{APP_VERSION}</span></NavLink></footer>
+      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Imobi360 – LUH Imóveis · versão <span data-testid="rodape-versao-numero">{APP_VERSION}</span></NavLink></footer>
     </div>
   );
 }

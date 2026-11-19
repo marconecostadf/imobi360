@@ -48,7 +48,7 @@ export default function Sobre() {
         <Linha l="E-mail" v={d.suporte_email} />
         {!d.suporte_whatsapp && !d.suporte_email && <P muted>Contato de suporte não configurado.</P>}
         <View style={[s.row, { flexWrap: "wrap" }]}>
-          {!!d.suporte_whatsapp && <Btn small label="WhatsApp" icon={<MessageCircle size={16} color="#fff" />} onPress={() => openWhatsApp(d.suporte_whatsapp, "Olá! Preciso de ajuda com o app Central de Vendas.")} testID="sobre-whatsapp" />}
+          {!!d.suporte_whatsapp && <Btn small label="WhatsApp" icon={<MessageCircle size={16} color="#fff" />} onPress={() => openWhatsApp(d.suporte_whatsapp, "Olá! Preciso de ajuda com o app Imobi360.")} testID="sobre-whatsapp" />}
           {!!d.suporte_email && <Btn small variant="outline" label="E-mail" icon={<Mail size={16} color={C.onSurface} />} onPress={() => Linking.openURL(`mailto:${d.suporte_email}`)} testID="sobre-email" />}
         </View>
       </Card>

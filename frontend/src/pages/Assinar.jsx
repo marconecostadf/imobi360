@@ -53,7 +53,7 @@ export default function Assinar() {
   return (
     <div className="min-h-screen bg-background px-4 py-10" data-testid="assinar-page">
       <div className="mx-auto max-w-2xl space-y-6">
-        <div className="flex items-center gap-3"><img src="/icon.svg" alt="" className="h-10 w-10" /><div><p className="font-display text-lg font-bold">LUH IMÓVEIS</p><p className="text-xs text-muted-foreground">Assinatura eletrônica</p></div></div>
+        <div className="flex items-center gap-3"><img src="/icon-192.png" alt="Imobi360" className="h-10 w-10 rounded-lg" /><div><p className="font-display text-lg font-bold">LUH IMÓVEIS</p><p className="text-xs text-muted-foreground">Assinatura eletrônica</p></div></div>
         <div className="rounded-2xl border bg-card p-6">
           <h1 className="font-display text-3xl font-bold">Proposta nº {d.numero}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{d.loteamento} · {d.organizacao} {d.lote.quadra} · Lote {d.lote.lote} · {d.cliente}</p>

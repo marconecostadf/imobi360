@@ -133,12 +133,12 @@ async def _issue_access(user_id, email, name):
     token = secrets.token_urlsafe(32)
     await db.password_tokens.insert_one({"token": token, "user_id": user_id, "used": False, "expires_at": iso(now() + timedelta(hours=72))})
     url = f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/primeiro-acesso?token={token}"
-    html = email_template("Seu acesso à Central de Vendas", [
-        f"Olá, {name.split()[0]}! Seu acesso à Central de Vendas da LUH IMÓVEIS foi criado.",
+    html = email_template("Seu acesso à Imobi360", [
+        f"Olá, {name.split()[0]}! Seu acesso à Imobi360 da LUH IMÓVEIS foi criado.",
         f"Seu login é o seu e-mail: <strong>{email}</strong>.",
         "Clique no botão abaixo para definir sua senha (link válido por 72 horas). Você também pode entrar com a senha provisória entregue pelo administrador; a troca será exigida no primeiro acesso."],
         "Definir minha senha", url)
-    ok, _ = await send_email(to=email, subject="Acesso à Central de Vendas - LUH IMÓVEIS", html=html)
+    ok, _ = await send_email(to=email, subject="Acesso à Imobi360 - LUH IMÓVEIS", html=html)
     return temp, ok
 
 
@@ -238,7 +238,7 @@ async def forgot(body: ForgotIn):
                           f"Sua senha provisória é: <strong>{temp}</strong>", "Ao entrar, o sistema pedirá que você crie uma nova senha imediatamente.",
                           "Se não foi você, ignore este e-mail: sua senha atual continua valendo e a provisória expira em 24 horas."],
                           "Entrar na Central", f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/login")
-    ok, _ = await send_email(to=email, subject="Senha provisória - Central de Vendas LUH IMÓVEIS", html=html)
+    ok, _ = await send_email(to=email, subject="Senha provisória - Imobi360 LUH IMÓVEIS", html=html)
     await audit({"id": u["id"], "name": u["name"]}, "usuario.esqueci_senha", "user", u["id"])
     return {"temp_password": temp, "email_sent": ok}
 
@@ -336,7 +336,7 @@ async def aviso_novo_pedido(u):
     await notify("usuario.autocadastro", "Cadastro aguardando aprovação", f"{u['name']} ({u['email']}) completou o cadastro e aguarda aprovação. Confira os dados, o perfil e o superior.",
                  u["id"] if u.get("superior_id") else None, extra_users=[x for x in [m["id"] if m else None, u.get("superior_id")] if x], link="/aprovacoes-usuarios")
     if m:
-        await send_email(to=m["email"], subject="Novo pedido de conta - Central de Vendas", html=email_template(
+        await send_email(to=m["email"], subject="Novo pedido de conta - Imobi360", html=email_template(
             "Novo pedido de conta", [f"{u['name']} ({u['email']}, WhatsApp {u.get('phone')}) completou o cadastro e aguarda sua aprovação."],
             "Revisar pedidos", f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/usuarios?pendentes=1"))
 
@@ -370,9 +370,9 @@ async def aprovar_cadastro(uid: str, body: AprovarIn, user=Depends(require("usua
     await db.users.update_one({"id": uid}, {"$set": {"role": body.role, "superior_id": body.superior_id, "active": True, "approved_by": user["id"], "approved_at": iso(), "cadastro_status": None,
                                             "cadastro_completo": not falta, "incompleto_aprovado": bool(falta), "lembrete_incompleto": False},
                                             "$unset": {"pending": ""}})
-    await notify("usuario.aprovado", "Cadastro aprovado", "Seu acesso à Central de Vendas foi liberado. Bom trabalho!", None, extra_users=[uid], link="/", admins=False)
-    await send_email(to=u["email"], subject="Acesso aprovado - Central de Vendas LUH IMÓVEIS", html=email_template(
-        "Acesso aprovado", [f"Olá, {u['name'].split()[0]}! Seu acesso à Central de Vendas foi aprovado.", "Entre com o e-mail e a senha que você cadastrou."],
+    await notify("usuario.aprovado", "Cadastro aprovado", "Seu acesso à Imobi360 foi liberado. Bom trabalho!", None, extra_users=[uid], link="/", admins=False)
+    await send_email(to=u["email"], subject="Acesso aprovado - Imobi360 LUH IMÓVEIS", html=email_template(
+        "Acesso aprovado", [f"Olá, {u['name'].split()[0]}! Seu acesso à Imobi360 foi aprovado.", "Entre com o e-mail e a senha que você cadastrou."],
         "Entrar", f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/login"))
     await audit(user, "usuario.autocadastro_aprovado", "user", uid, {"role": body.role, "nome": u["name"], **({"incompleto": True, "faltando": falta} if falta else {})})
     if falta:
@@ -388,9 +388,9 @@ async def recusar_cadastro(uid: str, user=Depends(require("usuarios.aprovar"))):
         raise HTTPException(404, "Pedido não encontrado")
     await db.users.update_one({"id": uid}, {"$set": {"active": False, "recusado": True, "recusado_em": iso(), "recusado_por": user["id"]}, "$unset": {"pending": ""}})
     await revoke_sessions(uid, "cadastro_recusado")
-    await notify("usuario.recusado", "Cadastro recusado", "Seu pedido de acesso à Central de Vendas não foi aprovado.", None, extra_users=[uid], admins=False)
-    await send_email(to=u["email"], subject="Pedido de acesso - Central de Vendas LUH IMÓVEIS", html=email_template(
-        "Pedido de acesso não aprovado", [f"Olá, {u['name'].split()[0]}. Seu pedido de acesso à Central de Vendas não foi aprovado.", "Em caso de dúvida, procure a LUH IMÓVEIS."]))
+    await notify("usuario.recusado", "Cadastro recusado", "Seu pedido de acesso à Imobi360 não foi aprovado.", None, extra_users=[uid], admins=False)
+    await send_email(to=u["email"], subject="Pedido de acesso - Imobi360 LUH IMÓVEIS", html=email_template(
+        "Pedido de acesso não aprovado", [f"Olá, {u['name'].split()[0]}. Seu pedido de acesso à Imobi360 não foi aprovado.", "Em caso de dúvida, procure a LUH IMÓVEIS."]))
     await audit(user, "usuario.autocadastro_recusado", "user", uid)
     return {"ok": True}
 

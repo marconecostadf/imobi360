@@ -15,7 +15,7 @@ TZ = ZoneInfo("America/Sao_Paulo")
 from roleta_plantao import eh_plantao, sync as sync_plantao, plantao_tick, avisar_sem_plantao, atribuir_unico  # noqa: E402
 
 MSG_PADRAO = {
-    "acesso_whatsapp": "Olá, {NOME}! Seu acesso à Central de Vendas da LUH Imóveis foi criado.\nAcesse: {LINK_DO_SISTEMA}\nLogin: {EMAIL}\nSenha provisória: {SENHA_PROVISORIA}\nNo primeiro acesso você deverá trocar a senha. Dica: instale o app na tela inicial do celular para receber as notificações.",
+    "acesso_whatsapp": "Olá, {NOME}! Seu acesso à Imobi360 da LUH Imóveis foi criado.\nAcesse: {LINK_DO_SISTEMA}\nLogin: {EMAIL}\nSenha provisória: {SENHA_PROVISORIA}\nNo primeiro acesso você deverá trocar a senha. Dica: instale o app na tela inicial do celular para receber as notificações.",
     "orcamento_whatsapp": "Olá, {NOME_CLIENTE}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Segue o orçamento do lote {QUADRA}/{LOTE} no {LOTEAMENTO}: {LINK_DO_ORCAMENTO}. Qualquer dúvida, fale com {NOME_CORRETOR} pelo {TELEFONE_CORRETOR}.",
 }
 EST_PADRAO = {"usa_gerente": True, "usa_supervisor": True, "usa_sdr": True, "usa_diretor": False, "comissoes_nivel": {}, "nivel_off_volta_imobiliaria": True, "senha_provisoria_h": 48}

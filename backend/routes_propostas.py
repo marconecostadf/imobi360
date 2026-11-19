@@ -348,7 +348,7 @@ async def _enviar(p):
     out = []
     base = os.environ["APP_PUBLIC_URL"].rstrip("/")
     for email, nome, t in alvo:
-        texto = "No link abaixo você visualiza os documentos em PDF e assina na tela." if t else "Cópia para acompanhamento: acesse a proposta na Central de Vendas."
+        texto = "No link abaixo você visualiza os documentos em PDF e assina na tela." if t else "Cópia para acompanhamento: acesse a proposta na Imobi360."
         html = email_template(f"Proposta nº {p['numero']} — {p['loteamento']['nome']}", [
             f"Olá, {nome.split()[0]}!",
             f"Segue a proposta do {p['loteamento']['organizacao']} {p['lote']['quadra']}, Lote {p['lote']['lote']} do {p['loteamento']['nome']}, para {p['cliente']['nome']}.",

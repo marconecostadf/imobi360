@@ -579,9 +579,9 @@ async def devolver_auto(aid: str, body: DevolverIn, user=Depends(require("pessoa
 
 
 # ---------- 12. acesso + passo a passo ----------
-ACESSO_PADRAO = ("Olá, {PRIMEIRO_NOME}! Seu acesso à Central de Vendas da LUH Imóveis está pronto.\nLink: {LINK_DO_SISTEMA}\nLogin: {EMAIL}\n"
+ACESSO_PADRAO = ("Olá, {PRIMEIRO_NOME}! Seu acesso à Imobi360 da LUH Imóveis está pronto.\nLink: {LINK_DO_SISTEMA}\nLogin: {EMAIL}\n"
                  "Senha provisória: {SENHA_PROVISORIA} (válida por 48h)\nPasso a passo do primeiro acesso: {LINK_DO_PASSO_A_PASSO}\nQualquer dúvida, fale com {NOME_GERENTE}.")
-PASSOS = [("Abra o link", "Abra o link da Central de Vendas no celular."),
+PASSOS = [("Abra o link", "Abra o link da Imobi360 no celular."),
           ("Instale o app", "Android: baixe o app pelo link da versão atual (ou adicione à tela inicial). iPhone: no Safari, toque em Compartilhar → \"Adicionar à Tela de Início\"."),
           ("Entre", "Entre com o seu e-mail e a senha provisória."), ("Nova senha", "Crie a sua nova senha."),
           ("Complete o cadastro", "Complete o seu cadastro (dados pessoais, endereço, CRECI, chave Pix) e aceite os termos."),
@@ -633,7 +633,7 @@ async def passo_pdf():
                 im = Image(io.BytesIO(data)); im._restrictSize(160, 60); el += [im, Spacer(1, 10)]
         except Exception:
             pass
-    el += [Paragraph("Passo a passo do primeiro acesso – Central de Vendas LUH Imóveis", st["Title"]), Paragraph(f"Link: {BASE()}", st["Normal"]), Spacer(1, 10)]
+    el += [Paragraph("Passo a passo do primeiro acesso – Imobi360 LUH Imóveis", st["Title"]), Paragraph(f"Link: {BASE()}", st["Normal"]), Spacer(1, 10)]
     for i, (t, x) in enumerate(PASSOS, 1):
         el += [Paragraph(f"<b>{i}. {escape(t)}</b>", st["Heading3"]), Paragraph(escape(x), st["Normal"]), Spacer(1, 6)]
     el.append(Paragraph(" · ".join(x for x in [c.get("nome") or "LUH Imóveis", c.get("telefone"), c.get("endereco") if isinstance(c.get("endereco"), str) else ""] if x), st["Normal"]))
@@ -684,7 +684,7 @@ async def enviar_acesso(body: EnvioAcessoIn, user=Depends(require("usuarios.gere
         raise HTTPException(400, "Nenhum corretor para enviar")
     tpl, out = await acesso_msg(), []
     passo = link_com_previa("/passo-a-passo", "Primeiro acesso – LUH Imóveis", "Passo a passo do primeiro acesso")
-    sistema = link_com_previa("/login", "Central de Vendas – LUH Imóveis")
+    sistema = link_com_previa("/login", "Imobi360 – LUH Imóveis")
     for u in us:
         ativo = status_acesso(u) not in ("Não enviado", "Enviado", "Enviado – senha vencida")
         g = await manager_of(u["id"])
@@ -703,11 +703,11 @@ async def enviar_acesso(body: EnvioAcessoIn, user=Depends(require("usuarios.gere
         for k, v in rep.items():
             msg = msg.replace(k, v)
         if ativo or body.so_passo:
-            msg = f"Olá, {rep['{PRIMEIRO_NOME}']}! Segue o passo a passo da Central de Vendas da LUH Imóveis: {passo}"
+            msg = f"Olá, {rep['{PRIMEIRO_NOME}']}! Segue o passo a passo da Imobi360 da LUH Imóveis: {passo}"
         email_ok = False
         if _email_valido(u.get("email")):
             pars = [escape(x) for x in msg.split("\n")] + ["<b>Passo a passo do primeiro acesso</b>"] + [f"{i}. {escape(x)}" for i, (_, x) in enumerate(PASSOS, 1)]
-            email_ok, _ = await send_email(to=u["email"], subject="Seu acesso à Central de Vendas – LUH Imóveis", html=email_template("Seu acesso à Central de Vendas", pars, "Abrir a Central de Vendas", f"{BASE()}/login"))
+            email_ok, _ = await send_email(to=u["email"], subject="Seu acesso à Imobi360 – LUH Imóveis", html=email_template("Seu acesso à Imobi360", pars, "Abrir a Imobi360", f"{BASE()}/login"))
         tel = only_digits(u.get("phone"))
         canais = (["e-mail"] if email_ok else []) + (["WhatsApp"] if len(tel) >= 10 else [])
         await db.users.update_one({"id": u["id"]}, {"$push": {"acesso_envios": {"data": iso(), "por": user["name"], "canais": canais, "com_senha": bool(senha)},

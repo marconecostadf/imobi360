@@ -35,8 +35,8 @@ export default function OfertaInstalacao() {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && depois()}>
       <DialogContent className="max-w-md" data-testid="oferta-instalacao">
-        <DialogHeader><DialogTitle className="flex items-center gap-2"><Smartphone className="h-5 w-5 text-primary" />Instale o app da Central de Vendas</DialogTitle></DialogHeader>
-        <p className="text-sm text-muted-foreground">Instale o app da Central de Vendas no seu celular: receba leads, visitas e avisos na hora.</p>
+        <DialogHeader><DialogTitle className="flex items-center gap-2"><Smartphone className="h-5 w-5 text-primary" />Instale o app da Imobi360</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">Instale o app da Imobi360 no seu celular: receba leads, visitas e avisos na hora.</p>
         {isIOS() ? (
           <p className="rounded-lg bg-secondary p-3 text-sm" data-testid="oferta-ios-passos">No Safari, toque em Compartilhar → "Adicionar à Tela de Início" e abra o app pelo ícone.</p>
         ) : (

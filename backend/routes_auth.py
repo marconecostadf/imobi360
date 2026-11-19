@@ -114,7 +114,7 @@ async def reg_options(request: Request, user=Depends(get_current_user)):
     rp_id, _ = _rp(request)
     existing = await db.webauthn_credentials.find({"user_id": user["id"]}, {"_id": 0, "credential_id": 1}).to_list(50)
     opts = generate_registration_options(
-        rp_id=rp_id, rp_name="Central de Vendas LUH IMÓVEIS", user_id=user["id"].encode(), user_name=user["email"], user_display_name=user["name"],
+        rp_id=rp_id, rp_name="Imobi360 LUH IMÓVEIS", user_id=user["id"].encode(), user_name=user["email"], user_display_name=user["name"],
         exclude_credentials=[PublicKeyCredentialDescriptor(id=base64url_to_bytes(c["credential_id"])) for c in existing],
         authenticator_selection=AuthenticatorSelectionCriteria(authenticator_attachment=AuthenticatorAttachment.PLATFORM,
                                                                resident_key=ResidentKeyRequirement.REQUIRED, user_verification=UserVerificationRequirement.REQUIRED))

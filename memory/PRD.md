@@ -540,3 +540,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - The contract is generated independently of the other documents (a Proposta de compra/xlsx failure no longer drops it). No contract when the imobiliária part is R$ 0,00 (400 on direct generation). Without a split: imobiliária = full total, corretor "-", plus a warning.
 - soffice is not installed in preview or in the deploy image (emergent.yml has only the base image, nothing installs LibreOffice), so the xlsx-based "Proposta de compra"/ficha URBA fall back.
 - Preview DB: only Botânico has a split (regras_comissao). The user's "ADICIONEI" is probably in production.
+
+## 2026-11-19 — Rebrand to Imobi360
+- "Central de Vendas" → "Imobi360" in web/PWA, the Expo app (app.json name), backend texts/e-mails and EMAIL_FROM_NAME. Icon i360: favicon.ico, icon-192/512, apple-touch, manifest, app icon/adaptive/splash. Package, slug, eas.json and google-services unchanged. The company logo and documents are unchanged.

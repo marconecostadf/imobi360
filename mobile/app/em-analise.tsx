@@ -24,7 +24,7 @@ export default function EmAnalise() {
         </View>
       </Banner>
       {g && <Text style={s.p} testID="analise-gerente">Seu gerente: <Text style={s.bold}>{g.name}</Text>{g.email ? ` · ${g.email}` : ""}</Text>}
-      {!!g?.phone && <Btn variant="outline" label={`WhatsApp do gerente ${g.phone}`} icon={<MessageCircle size={16} color={C.onSurface} />} onPress={() => openWhatsApp(g.phone, "Olá! Enviei meu cadastro no app Central de Vendas.")} testID="analise-gerente-whatsapp" />}
+      {!!g?.phone && <Btn variant="outline" label={`WhatsApp do gerente ${g.phone}`} icon={<MessageCircle size={16} color={C.onSurface} />} onPress={() => openWhatsApp(g.phone, "Olá! Enviei meu cadastro no app Imobi360.")} testID="analise-gerente-whatsapp" />}
       <Btn variant="outline" label="Verificar novamente" loading={busy} onPress={async () => { setBusy(true); await refresh(); setBusy(false); }} testID="analise-refresh-btn" />
       <Btn variant="ghost" label="Sair" onPress={logout} testID="analise-logout-btn" />
     </AuthShell>

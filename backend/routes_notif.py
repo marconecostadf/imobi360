@@ -190,7 +190,7 @@ async def testar(body: TesteIn = TesteIn(), user=Depends(get_current_user)):
         if not s:
             raise HTTPException(400, "Este aparelho ainda não está inscrito. Toque em \"Ativar notificações\".")
         did = s["id"]
-    r = await entregar_push(user["id"], "Central de Vendas – LUH Imóveis", "Teste: as notificações estão funcionando neste aparelho.", "/notificacoes", device_id=did)
+    r = await entregar_push(user["id"], "Imobi360 – LUH Imóveis", "Teste: as notificações estão funcionando neste aparelho.", "/notificacoes", device_id=did)
     if not r["aparelhos"]:
         raise HTTPException(400, "Nenhum aparelho com notificações ativadas")
     await db.notifications.insert_one({"id": new_id(), "user_id": user["id"], "event": "sistema.push_teste", "tipo": "sistema", "title": "Push de teste",

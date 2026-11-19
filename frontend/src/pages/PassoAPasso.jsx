@@ -12,7 +12,7 @@ export default function PassoAPasso() {
     <div className="flex min-h-screen flex-col bg-[#f6f5f0]" data-testid="passo-a-passo-page">
       <PublicHeader />
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8">
-        <h1 className="font-display text-3xl font-bold">Primeiro acesso à Central de Vendas</h1>
+        <h1 className="font-display text-3xl font-bold">Primeiro acesso à Imobi360</h1>
         <p className="mt-2 text-sm text-muted-foreground">Siga os passos abaixo no seu celular.</p>
         <a href={`${BASE}/api/public/passo-a-passo.pdf`} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-full border bg-white px-4 py-2 text-sm font-semibold" data-testid="passo-pdf-btn"><FileDown className="h-4 w-4" />Baixar em PDF</a>
         <ol className="mt-6 space-y-3">
@@ -26,7 +26,7 @@ export default function PassoAPasso() {
             );
           })}
         </ol>
-        {d?.link_sistema && <a href="/login" className="mt-6 inline-block rounded-full bg-primary px-6 py-3 font-semibold text-white" data-testid="passo-abrir-sistema">Abrir a Central de Vendas</a>}
+        {d?.link_sistema && <a href="/login" className="mt-6 inline-block rounded-full bg-primary px-6 py-3 font-semibold text-white" data-testid="passo-abrir-sistema">Abrir a Imobi360</a>}
       </main>
       <PublicFooter />
     </div>

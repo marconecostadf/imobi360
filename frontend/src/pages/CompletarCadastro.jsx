@@ -28,7 +28,9 @@ export function CompletarCadastro() {
       {user.devolvido_motivo && <Card className="mb-4 border-amber-300 bg-amber-50 text-sm" data-testid="completar-motivo"><b>Cadastro devolvido para correção:</b> {user.devolvido_motivo}</Card>}
       {op?.faltando?.length > 0 && <p className="mb-3 text-sm text-muted-foreground" data-testid="completar-faltando">Faltam: {op.faltando.join(", ")}.</p>}
       <Card data-testid="completar-cadastro-page">
-        <CadastroCorretor primeiroAcesso user={user} submitLabel={ativo ? "Salvar e continuar" : "Enviar para aprovação"} onSave={async (d) => { await api.post("/me/completar-cadastro", d); toast.success(ativo ? "Cadastro atualizado" : "Cadastro enviado para análise"); await refresh(); }} />
+        {op && <CadastroCorretor primeiroAcesso user={op.rascunho ? { ...user, ...op.rascunho, termos_aceitos_em: user.termos_aceitos_em } : user} submitLabel={ativo ? "Salvar e continuar" : "Enviar para aprovação"}
+          onDraft={(d) => api.put("/me/cadastro-rascunho", d).catch(() => {})}
+          onSave={async (d) => { const r = await api.post("/me/completar-cadastro", d); toast.success(r.data?.message || (ativo ? "Cadastro atualizado" : "Cadastro enviado para análise")); await refresh(); }} />}
       </Card>
       <button onClick={logout} className="mt-4 text-sm text-muted-foreground hover:underline" data-testid="completar-logout">Sair</button>
     </Shell>

@@ -69,6 +69,60 @@ async def snapshot(eid, user, motivo):
     await db.escala_snapshots.insert_one({"id": new_id(), "escala_id": eid, "em": iso(), "por": user["name"], "motivo": motivo, "plantoes": pls})
 
 
+async def parametros_atuais(local_ids):
+    """Foto dos parâmetros usados na montagem (gravada na escala)."""
+    from routes_escala import cfg
+    from escala_turnos import excecoes_qtd
+    c = await cfg()
+    ls = await db.plantao_locais.find({"id": {"$in": list(local_ids)}}, P).to_list(100)
+    return {"regra_dupla": c.get("regra_dupla", True), "regra_consecutivo": c.get("regra_consecutivo", True), "em": iso(),
+            "locais": [{k: l.get(k) for k in ("id", "nome", "prioridade", "dias", "periodos", "qtd")} for l in ls],
+            "excecoes_qtd": await excecoes_qtd(local_ids)}
+
+
+class ConfigIn(BaseModel):
+    nome: str = ""
+    inicio: str
+    fim: str
+    local_ids: list[str]
+    participantes: list[str] = []
+    modo: str = "igualitario"
+    pesos: dict = {}
+    quantidades: dict = {}
+    regras: list[dict] = []
+    excecoes: list[str] = []
+
+
+@router.put("/escalas/{eid}/config")
+async def salvar_config(eid: str, body: ConfigIn, user=Depends(require_any(*MONTAR))):
+    """Salva cabeçalho e parâmetros na MESMA escala sem regerar (rascunho ou cópia de alterações pendentes)."""
+    e = await db.escalas.find_one({"id": eid}, P)
+    if not e:
+        raise HTTPException(404, "Escala não encontrada")
+    if e["status"] not in ("rascunho", "alteracao"):
+        raise HTTPException(400, "Escala publicada: abra pelo botão Editar")
+    try:
+        a, b = date.fromisoformat(body.inicio), date.fromisoformat(body.fim)
+    except ValueError:
+        raise HTTPException(400, "Datas inválidas")
+    if b < a or (b - a).days > 62:
+        raise HTTPException(400, "Período inválido (a data final deve ser após a inicial, até 2 meses)")
+    if not body.local_ids:
+        raise HTTPException(400, "Selecione ao menos um local de plantão")
+    hj = hoje()
+    if e["status"] == "alteracao" and user["role"] != "ADMIN" and ((body.inicio != e["inicio"] and min(body.inicio, e["inicio"]) < hj) or (body.fim != e["fim"] and min(body.fim, e["fim"]) < hj)):
+        raise HTTPException(400, "Dias que já passaram estão bloqueados")
+    await checar_sobreposicao(body.local_ids, body.inicio, body.fim, exceto=e.get("origem_id") or eid)
+    nome = body.nome.strip() or e["nome"]
+    await db.escalas.update_one({"id": eid}, {"$set": {**body.model_dump(), "nome": nome}})
+    fora = {"escala_id": eid, "data": {"$gte": hj}, "$or": [{"data": {"$lt": body.inicio}}, {"data": {"$gt": body.fim}}, {"local_id": {"$nin": body.local_ids}}]}
+    n = (await db.plantoes.delete_many(fora)).deleted_count
+    await tocar(eid, user)
+    from routes_escala import log, escala_full
+    await log(e.get("origem_id") or eid, None, user, f"Parâmetros da escala salvos ({nome})" + (f" — {n} vaga(s) fora do novo período/locais removidas" if n else ""))
+    return {**await escala_full(eid), "removidas": n}
+
+
 # ---------- lista "Escalas salvas" ----------
 @router.get("/escalas-salvas")
 async def salvas(user=Depends(require_any(*MONTAR))):
@@ -222,6 +276,7 @@ async def aplicar(cid: str, body: AplicarIn, user=Depends(require_any(*MONTAR)))
     if not c:
         raise HTTPException(404, "Não há alterações pendentes")
     oid = c["origem_id"]
+    velha = await db.escalas.find_one({"id": oid}, P) or {}
     novos = await db.plantoes.find({"escala_id": cid}, P).to_list(20000)
     velhos = {p["id"]: p async for p in db.plantoes.find({"escala_id": oid}, P)}
     hj = hoje()
@@ -240,11 +295,12 @@ async def aplicar(cid: str, body: AplicarIn, user=Depends(require_any(*MONTAR)))
             raise HTTPException(403, f"Dias que já passaram estão bloqueados ({', '.join(sorted({_br(x['data']) for x in passados})[:5])}): somente o Administrador pode corrigir, com motivo")
         if not body.motivo.strip():
             raise HTTPException(400, "Informe o motivo da correção de dias que já passaram")
-    if not (mud or ins or rem):
+    campos_mud = [k for k in ("nome", "inicio", "fim", "local_ids", "participantes", "modo", "pesos", "quantidades", "regras", "excecoes") if (c.get(k) or None) != (velha.get(k) or None)]
+    if not (mud or ins or rem or campos_mud):
         await descartar(cid, user)
         return {"ok": True, "alteracoes": 0, "avisados": 0}
     _exigir(await verificacao(cid, oid), body.confirmar)
-    msgs, linhas = {}, []
+    msgs, linhas = {}, [f"Parâmetros alterados: {', '.join(campos_mud)}"] if campos_mud else []
     for o, n in mud:
         await db.plantoes.update_one({"id": o["id"]}, {"$set": {k: n.get(k) for k in CAMPOS} | {"excecao_confirmada": n.get("excecao_confirmada", False)},
                                                       "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Alteração aplicada: {o.get('corretor_nome') or 'VAGO'} → {n.get('corretor_nome') or 'VAGO'}"}}})
@@ -268,7 +324,8 @@ async def aplicar(cid: str, body: AplicarIn, user=Depends(require_any(*MONTAR)))
         linhas.append(f"{_desc(o)}: vaga excluída ({o.get('corretor_nome') or 'VAGO'})")
         if o.get("corretor_id"):
             msgs.setdefault(o["corretor_id"], []).append(f"{_desc(o)} – retirado")
-    await db.escalas.update_one({"id": oid}, {"$set": {"nome": c["nome"], "avisos": c.get("avisos") or [], "updated_at": iso(), "updated_by": user["name"]}})
+    await db.escalas.update_one({"id": oid}, {"$set": {"nome": c["nome"], "avisos": c.get("avisos") or [], "updated_at": iso(), "updated_by": user["name"],
+                                                      **{k: c[k] for k in ("inicio", "fim", "local_ids", "participantes", "modo", "pesos", "quantidades", "regras", "excecoes", "parametros") if k in c}}})
     await db.plantoes.delete_many({"escala_id": cid})
     await db.escalas.delete_one({"id": cid})
     for uid, ls in msgs.items():

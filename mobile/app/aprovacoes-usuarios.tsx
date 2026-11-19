@@ -9,7 +9,7 @@ import { toast } from "@/src/toast";
 import { Btn, Card, Empty, H, Input, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
 
 const SUP: Record<string, string[]> = { CORRETOR: ["SUPERVISOR", "GERENTE"], SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: ["DIRETOR"] };
-const ACAO: Record<string, string> = { "usuario.autocadastro_aprovado": "Aprovado", "usuario.devolvido": "Devolvido", "usuario.autocadastro_recusado": "Recusado" };
+const ACAO: Record<string, string> = { "usuario.cadastro_concluido": "Cadastro concluído", "usuario.autocadastro_aprovado": "Aprovado", "usuario.devolvido": "Devolvido", "usuario.autocadastro_recusado": "Recusado" };
 const dBR = (x?: string) => (x ? new Date(x).toLocaleDateString("pt-BR") : "");
 
 function Pedido({ u, sups, reload }: { u: any; sups: any[]; reload: () => void }) {
@@ -22,26 +22,36 @@ function Pedido({ u, sups, reload }: { u: any; sups: any[]; reload: () => void }
   const roles = user?.role === "ADMIN" ? ["CORRETOR", "SDR", "SUPERVISOR", "GERENTE", "DIRETOR", "GERENTE_ADM"] : ["CORRETOR", "SDR", "SUPERVISOR"];
   const e = u.endereco || {};
   const completo = u.cadastro_completo === true && u.cadastro_status !== "devolvido";
+  const incompleto = u.faltando?.length > 0;
+  const podeAprovar = completo || (u.cadastro_status !== "devolvido" && !!(u.name && u.email && u.phone));
+  const [confInc, setConfInc] = useState(false);
+  const aprovar = () => act(() => api.post(`/users/${u.id}/aprovar`, { role, superior_id: sup || null }), incompleto ? "Usuário aprovado — completará o cadastro no primeiro acesso" : "Usuário aprovado");
   const L = (l: string, v: string) => <Text style={s.p}><Text style={s.muted}>{l}: </Text>{v || "—"}</Text>;
   return (
     <Card testID={`aprov-${u.id}`}>
       <Text style={s.bold}>{u.name}</Text>
+      {incompleto && <Text style={{ alignSelf: "flex-start", backgroundColor: "#fee2e2", color: "#b91c1c", fontWeight: "700", fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99 }} testID={`aprov-incompleto-${u.id}`}>CADASTRO INCOMPLETO</Text>}
       <P muted>{u.email} · enviado {dBR(u.cadastro_enviado_em || u.created_at)}</P>
       <Text style={[s.p, s.bold, { color: u.cadastro_status === "devolvido" ? C.error : completo ? C.warning : C.muted }]} testID={`aprov-status-${u.id}`}>{u.cadastro_status === "devolvido" ? `Devolvido: ${u.devolvido_motivo}` : completo ? "Aguardando aprovação" : "Ainda completando o cadastro"}</Text>
       {L("CPF", u.cpf ? maskCPF(u.cpf) : "")}{L("Nascimento", u.birth_date ? u.birth_date.split("-").reverse().join("/") : "")}{L("WhatsApp", u.phone ? maskPhone(u.phone) : "")}
       {L("CRECI", u.creci)}{L("Pix", u.pix ? `${u.pix.tipo} ${u.pix.chave}` : "")}{L("Perfil de atendimento", (u.perfil_atendimento || []).join(", "))}
       {L("Endereço", [e.logradouro, e.numero, e.bairro, e.cidade, e.uf, e.cep && maskCEP(e.cep)].filter(Boolean).join(", "))}
       {u.faltando?.length > 0 && <Text style={[s.p, { color: C.error }]} testID={`aprov-faltando-${u.id}`}>Faltando: {u.faltando.join(", ")}</Text>}
-      {completo && <View style={{ gap: 8 }}>
+      {podeAprovar && <View style={{ gap: 8 }}>
         <Select label="Perfil" value={role} allowEmpty={false} onChange={(v) => { setRole(v); setSup(""); }} options={roles.map((r) => ({ value: r, label: meta?.role_label?.[r] || r }))} testID={`aprov-role-${u.id}`} />
         <Select label="Superior imediato" value={sup} placeholder="—" onChange={setSup} testID={`aprov-sup-${u.id}`}
           options={sups.filter((x) => (SUP[role] || []).includes(x.role)).map((x) => ({ value: x.id, label: `${x.name} · ${meta?.role_label?.[x.role] || x.role}` }))} />
-        <Btn label="Aprovar" onPress={() => act(() => api.post(`/users/${u.id}/aprovar`, { role, superior_id: sup || null }), "Usuário aprovado")} testID={`aprov-aprovar-${u.id}`} />
+        <Btn label="Aprovar" onPress={() => (incompleto ? setConfInc(true) : aprovar())} testID={`aprov-aprovar-${u.id}`} />
         <View style={s.row}>
           <Btn style={s.flex} small variant="outline" label="Devolver para correção" onPress={() => setDlg("devolver")} testID={`aprov-devolver-${u.id}`} />
           <Btn style={s.flex} small variant="danger" label="Recusar" onPress={() => setDlg("recusar")} testID={`aprov-recusar-${u.id}`} />
         </View>
       </View>}
+      <Sheet visible={confInc} onClose={() => setConfInc(false)} title="Aprovar com cadastro incompleto" testID="aprov-incompleto-dialog">
+        <P testID="aprov-incompleto-aviso">Este usuário será obrigado a completar o cadastro no primeiro acesso.</P>
+        <Text style={[s.p, { color: C.error }]}>Faltando: {(u.faltando || []).join(", ")}</Text>
+        <Btn label="Aprovar" onPress={() => { setConfInc(false); aprovar(); }} testID="aprov-incompleto-confirmar" />
+      </Sheet>
       <Sheet visible={!!dlg} onClose={() => setDlg("")} title={dlg === "devolver" ? "Devolver para correção" : "Recusar cadastro"} testID="aprov-dialog">
         {dlg === "devolver" ? <Input label="Motivo" multiline value={motivo} onChange={setMotivo} testID="aprov-motivo" /> : <P>O usuário perde o acesso. Confirmar?</P>}
         <Btn label="Confirmar" disabled={dlg === "devolver" && !motivo.trim()} testID="aprov-confirmar"

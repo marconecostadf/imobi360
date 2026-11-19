@@ -607,9 +607,28 @@ async def aprovacoes(user=Depends(require("usuarios.aprovar"))):
     out = [u for u in us if await _pode_aprovar(user, u)]
     for u in out:
         u["faltando"] = cadastro_faltando(u)
-    hist = await db.audit.find({"action": {"$in": ["usuario.autocadastro_aprovado", "usuario.devolvido", "usuario.autocadastro_recusado"]}}, {"_id": 0}).sort("created_at", -1).to_list(200) \
+        u.pop("cadastro_rascunho", None)
+    hist = await db.audit.find({"action": {"$in": ["usuario.autocadastro_aprovado", "usuario.devolvido", "usuario.autocadastro_recusado", "usuario.cadastro_concluido"]}}, {"_id": 0}).sort("created_at", -1).to_list(200) \
         if True else []
     return {"pendentes": out, "historico": hist}
+
+
+class PrazoIn(BaseModel):
+    dias: int
+
+
+@router.get("/settings/cadastro-incompleto")
+async def get_prazo(user=Depends(require("usuarios.aprovar"))):
+    return {"dias": int((await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}).get("dias_cadastro_incompleto") or 3)}
+
+
+@router.put("/settings/cadastro-incompleto")
+async def put_prazo(body: PrazoIn, user=Depends(require("usuarios.aprovar"))):
+    if not 1 <= body.dias <= 60:
+        raise HTTPException(400, "Prazo entre 1 e 60 dias")
+    await db.settings.update_one({"id": "general"}, {"$set": {"dias_cadastro_incompleto": body.dias}}, upsert=True)
+    await audit(user, "config.cadastro_incompleto", "settings", "general", {"dias": body.dias})
+    return {"dias": body.dias}
 
 
 class DevolverIn(BaseModel):
@@ -636,7 +655,8 @@ async def devolver(uid: str, body: DevolverIn, user=Depends(require("usuarios.ap
 async def opcoes(user=Depends(get_current_user)):
     from routes_meucrm import TIPOS_IMOVEL
     sup = await db.users.find_one({"id": user.get("superior_id")}, {"_id": 0, "name": 1, "phone": 1, "email": 1}) if user.get("superior_id") else None
-    return {"tipos_imovel": ["Todos"] + TIPOS_IMOVEL, "faltando": cadastro_faltando(user), "gerente": sup, "motivo": user.get("devolvido_motivo"), "admin_principal": user["id"] == await admin_principal_id()}
+    rasc = (await db.users.find_one({"id": user["id"]}, {"_id": 0, "cadastro_rascunho": 1}) or {}).get("cadastro_rascunho")
+    return {"tipos_imovel": ["Todos"] + TIPOS_IMOVEL, "faltando": cadastro_faltando(user), "rascunho": rasc, "incompleto_aprovado": bool(user.get("incompleto_aprovado")), "gerente": sup, "motivo": user.get("devolvido_motivo"), "admin_principal": user["id"] == await admin_principal_id()}
 
 
 @router.get("/app/apk-atual")

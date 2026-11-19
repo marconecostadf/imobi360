@@ -8,6 +8,8 @@ import { Btn, Card, Empty, Select, s } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 import { Grade } from "@/src/components/escala/Grade";
+import { router } from "expo-router";
+import { useAuth } from "@/src/auth";
 
 export function EscalaGeral() {
   const [vis, setVis] = useState("semana");
@@ -24,8 +26,18 @@ export function EscalaGeral() {
   const nav = (n: number) => setRef(vis === "semana" ? addDays(ini, 7 * n) : addMonths(ini, n));
   const pdf = () => shareFile(`/escala/geral.pdf?${new URLSearchParams({ inicio: ini, fim, ...filtros }).toString()}`, `escala_${ini}_${fim}.pdf`).catch((e) => toast.error(errMsg(e)));
   const lc = locais.find((x) => x.id === f.local_id);
+  const { can } = useAuth();
+  const podeEditar = can("escala.gerenciar") || can("escala.montar");
+  const [salvas, setSalvas] = useState<any[]>([]);
+  useEffect(() => { if (podeEditar) api.get("/escalas-salvas").then(setSalvas).catch(() => {}); }, [podeEditar]);
+  const ids = [...new Set(pls.map((p) => p.escala_id))];
+  const daqui = salvas.filter((e) => e.status === "publicada" && ids.includes(e.id));
   return (
     <View style={{ gap: 12 }} testID="escala-geral">
+      {podeEditar && daqui.length > 0 && <Card testID="geral-editar-lista">
+        <Text style={[s.p, s.bold]}>Escalas neste período</Text>
+        {daqui.map((e) => <Btn key={e.id} small variant="outline" label={`Editar ${e.nome}`} onPress={() => router.setParams({ aba: "montar", editar: e.id })} testID={`geral-editar-${e.id}`} />)}
+      </Card>}
       <Card>
         <View style={s.row}>
           {["semana", "mes"].map((v) => <Btn key={v} small style={s.flex} variant={vis === v ? "primary" : "outline"} label={v === "semana" ? "Semanal" : "Mensal"} onPress={() => setVis(v)} testID={`geral-vis-${v}`} />)}

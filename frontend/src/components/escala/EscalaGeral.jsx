@@ -74,8 +74,17 @@ export default function EscalaGeral() {
   const img = async () => { const url = await toPng(box.current, { cacheBust: true, pixelRatio: 2, backgroundColor: "#fff" }); const a = document.createElement("a"); a.href = url; a.download = `escala_${ini}_${fim}.png`; a.click(); };
   const pdf = () => openBlob(`/escala/geral.pdf?inicio=${ini}&fim=${fim}${f.local_id ? `&local_id=${f.local_id}` : ""}${f.corretor_id ? `&corretor_id=${f.corretor_id}` : ""}${f.periodo_id ? `&periodo_id=${f.periodo_id}` : ""}`, `escala_${ini}_${fim}.pdf`);
   const lc = locais.find((x) => x.id === f.local_id);
+  const [salvas, setSalvas] = useState([]);
+  const podeEditar = can("escala.gerenciar") || can("escala.montar");
+  useEffect(() => { if (podeEditar) api.get("/escalas-salvas").then((r) => setSalvas(r.data)).catch(() => {}); }, [podeEditar]);
+  const ids = [...new Set(pls.map((p) => p.escala_id))];
+  const daqui = salvas.filter((e) => e.status === "publicada" && ids.includes(e.id));
   return (
     <div className="space-y-4" data-testid="escala-geral">
+      {podeEditar && daqui.length > 0 && <Card className="flex flex-wrap items-center gap-2 p-3" data-testid="geral-editar-lista">
+        <span className="text-sm font-semibold">Escalas neste período:</span>
+        {daqui.map((e) => <Button key={e.id} size="sm" variant="outline" onClick={() => { window.location.href = `/escala?aba=montar&editar=${e.id}&st=publicada`; }} data-testid={`geral-editar-${e.id}`}>Editar {e.nome}</Button>)}
+      </Card>}
       <Card className="flex flex-wrap items-end gap-3 p-4">
         <div className="flex gap-1 rounded-lg border p-1">{[["dia", "Dia"], ["semana", "Semanal"], ["mes", "Mensal"], ["lista", "Lista"]].map(([v, l]) => <Button key={v} size="sm" variant={vis === v ? "default" : "ghost"} onClick={() => setVis(v)} data-testid={`geral-vis-${v}`}>{l}</Button>)}</div>
         <Button size="sm" variant="outline" onClick={() => setRef(hoje())} data-testid="geral-hoje">Hoje</Button>

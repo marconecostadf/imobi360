@@ -272,7 +272,7 @@ class AjusteIn(BaseModel):
 
 
 async def _corretor(uid):
-    u = await db.users.find_one({"id": uid, "active": True, "pending": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1})
+    u = await db.users.find_one({"id": uid, "active": True, "pending": {"$ne": True}, "incompleto_aprovado": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1})
     if not u:
         raise HTTPException(400, "Corretor inválido ou inativo")
     return u

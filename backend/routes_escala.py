@@ -230,7 +230,7 @@ async def remover_modelo(mid: str, user=Depends(require("escala.gerenciar"))):
 
 # ---------- montagem ----------
 async def corretores_ativos():
-    return await db.users.find({"role": "CORRETOR", "active": True, "pending": {"$ne": True}},
+    return await db.users.find({"role": "CORRETOR", "active": True, "pending": {"$ne": True}, "incompleto_aprovado": {"$ne": True}},
                                {"_id": 0, "id": 1, "name": 1, "produto": 1, "photo_id": 1, "superior_id": 1}).sort("name", 1).to_list(1000)
 
 
@@ -251,6 +251,7 @@ class GerarIn(BaseModel):
     quantidades: dict = {}
     regras: list[dict] = []
     excecoes: list[str] = []
+    dias: list[str] = []  # "Gerar novamente" só destes dias (vazio = período todo)
 
 
 @router.post("/escalas/gerar")
@@ -290,20 +291,27 @@ async def gerar(body: GerarIn, user=Depends(_montar())):
     nexc = sum(1 for a in avisos if a["tipo"] == "excecao_regra")
     avisos.insert(0, {"tipo": "resumo", "mensagem": f"Escala gerada com {nexc} exceções às regras" + (f" e {sum(1 for a in avisos if a['tipo'] == 'vaga_sem_corretor')} vaga(s) sem corretor disponível" if any(a["tipo"] == "vaga_sem_corretor" for a in avisos) else "")
                       + (f" · {sum(1 for a in avisos if a['tipo'] == 'preferencia')} preferência(s) de turno não atendida(s) integralmente" if any(a["tipo"] == "preferencia" for a in avisos) else "")})
+    from escala_ciclo import hoje as _hoje, parametros_atuais
+    hj = _hoje()
     if body.escala_id:
         e = await get_esc(body.escala_id)
-        if e["status"] != "rascunho":
-            raise HTTPException(400, "Escala publicada: ajuste os plantões manualmente")
-        await db.plantoes.delete_many({"escala_id": e["id"]})
+        if e["status"] not in ("rascunho", "alteracao"):
+            raise HTTPException(400, "Escala publicada: abra pelo botão Editar (alterações pendentes)")
+        # dias que já passaram ficam como estão; "só os dias selecionados" mantém os demais (inclusive ajustes manuais)
+        alvo = {d for d in body.dias if d >= hj} if body.dias else None
+        rm = {"escala_id": e["id"], "data": {"$in": sorted(alvo)}} if alvo is not None else {"escala_id": e["id"], "data": {"$gte": hj}}
+        await db.plantoes.delete_many(rm)
+        slots = [s for s in slots if (s["data"] in alvo if alvo is not None else s["data"] >= hj)]
         eid = e["id"]
     else:
+        e = None
         eid = new_id()
     nome = body.nome.strip() or await nome_auto(body.local_ids, body.inicio, body.fim)
     doc = {"id": eid, "nome": nome, "inicio": body.inicio, "fim": body.fim, "local_ids": body.local_ids, "participantes": part, "modo": body.modo,
            "pesos": body.pesos, "quantidades": body.quantidades, "regras": body.regras, "excecoes": body.excecoes, "avisos": avisos,
-           "status": "rascunho", "updated_at": iso(), "updated_by": user["name"]}
+           "status": e["status"] if e else "rascunho", "parametros": await parametros_atuais(body.local_ids), "updated_at": iso(), "updated_by": user["name"]}
     await db.escalas.update_one({"id": eid}, {"$set": doc, "$setOnInsert": {"created_at": iso(), "created_by": user["name"]}}, upsert=True)
-    await log(eid, None, user, "Escala gerada" if not body.escala_id else "Escala gerada novamente")
+    await log((e or {}).get("origem_id") or eid, None, user, "Escala gerada" if not body.escala_id else ("Escala gerada novamente" + (f" (dias: {', '.join(sorted(body.dias))})" if body.dias else "")))
     for s in slots:
         s.update({"id": new_id(), "escala_id": eid, "status": "escalado" if s["corretor_id"] else "vago", "historico": [], "lembrete": False})
         s.setdefault("corretor_nome", None)
@@ -314,6 +322,9 @@ async def gerar(body: GerarIn, user=Depends(_montar())):
 
 async def escala_full(eid):
     e = await get_esc(eid)
+    if not e.get("parametros"):  # escalas antigas: sem foto dos parâmetros → mostra a configuração atual (sem gravar nada)
+        from escala_ciclo import parametros_atuais
+        e["parametros"] = {**await parametros_atuais(e.get("local_ids") or []), "atuais": True}
     e["plantoes"] = await db.plantoes.find({"escala_id": eid}, P).sort([("data", 1), ("local_nome", 1), ("inicio", 1), ("vaga", 1)]).to_list(5000)
     e["vagas_abertas"] = sum(1 for p in e["plantoes"] if not p["corretor_id"])
     return e

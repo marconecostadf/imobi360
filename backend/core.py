@@ -378,7 +378,7 @@ async def cadastro_status(user):
     return None
 
 
-LIBERADO_SEM_CADASTRO = ("/api/auth/", "/api/me/completar-cadastro", "/api/me/cadastro-opcoes", "/api/produtos", "/api/public/", "/api/files/", "/api/me/photo", "/api/meta", "/api/push/")
+LIBERADO_SEM_CADASTRO = ("/api/auth/", "/api/me/completar-cadastro", "/api/me/cadastro-rascunho", "/api/me/cadastro-opcoes", "/api/produtos", "/api/public/", "/api/files/", "/api/me/photo", "/api/meta", "/api/push/")
 
 
 async def get_current_user(request: Request):

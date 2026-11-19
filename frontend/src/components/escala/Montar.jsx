@@ -84,6 +84,41 @@ function AjustePlantao({ p, cors, onClose, onDone }) {
   );
 }
 
+const SIT = { rascunho: "Rascunho", alteracao: "Publicada – alterações pendentes", publicada: "Publicada" };
+const CAMPOS_CFG = ["nome", "inicio", "fim", "local_ids", "participantes", "modo", "pesos", "quantidades", "regras", "excecoes"];
+const doEsc = (e) => ({ ...CFG0(), ...Object.fromEntries(CAMPOS_CFG.filter((k) => e[k] != null).map((k) => [k, e[k]])) });
+
+function ParametrosUsados({ p }) {
+  if (!p) return null;
+  const qtd = (l) => Object.entries(l.qtd || {}).map(([d, v]) => `${DIAS[d] || d}: ${Object.values(v).join("/")}`).join(" · ");
+  return (
+    <details className="rounded-lg border bg-secondary/40 p-3 text-xs" data-testid="montar-parametros">
+      <summary className="cursor-pointer font-semibold">Parâmetros e regras usados {p.atuais ? "(escala antiga: mostrando a configuração atual)" : `(gravados em ${new Date(p.em).toLocaleString("pt-BR")})`}</summary>
+      <p className="mt-2">Evitar duplas consecutivas: <b>{p.regra_dupla ? "ligado" : "desligado"}</b> · Evitar dias consecutivos: <b>{p.regra_consecutivo ? "ligado" : "desligado"}</b></p>
+      {(p.locais || []).map((l) => <p key={l.id} data-testid={`montar-param-local-${l.id}`}><b>{l.nome}</b> (prioridade {l.prioridade || "—"}) · dias: {(l.dias || []).map((d) => DIAS[d]).join(", ")} · turnos: {(l.periodos || []).map((x) => `${x.nome} ${x.inicio}–${x.fim} (${x.vagas})`).join(", ")}{qtd(l) && ` · por dia: ${qtd(l)}`}</p>)}
+      {(p.excecoes_qtd || []).length > 0 && <p>Exceções de quantidade: {p.excecoes_qtd.map((x) => `${x.inicio ? br(x.inicio) : ""}${x.fim ? `–${br(x.fim)}` : ""} ${x.qtd ?? ""} ${x.motivo || ""}`).join("; ")}</p>}
+      <p className="mt-1 text-muted-foreground">Turnos, quantidades e exceções são alterados nas abas "Locais e parâmetros" e "Exceções de quantidade"; use "Gerar novamente" para aplicar.</p>
+    </details>
+  );
+}
+
+function Regerar({ esc, onClose, onOk }) {
+  const [so, setSo] = useState(false);
+  const [dias, setDias] = useState([]);
+  const futuros = range(esc.inicio, esc.fim).filter((d) => d >= hoje());
+  return (
+    <Dialog open onOpenChange={onClose}><DialogContent data-testid="regerar-dialog">
+      <DialogHeader><DialogTitle>Gerar novamente</DialogTitle></DialogHeader>
+      <p className="text-sm">Isso vai refazer a escala do período. Deseja continuar?</p>
+      <label className="flex items-center gap-2 text-sm"><Checkbox checked={so} onCheckedChange={(v) => setSo(!!v)} data-testid="regerar-so-dias" />Regerar só os dias selecionados (os demais e os ajustes manuais ficam como estão)</label>
+      {so && <div className="flex max-h-48 flex-wrap gap-1 overflow-auto">{futuros.map((d) => <button key={d} type="button" onClick={() => setDias((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d]))} data-testid={`regerar-dia-${d}`}
+        className={`rounded-full border px-2 py-0.5 text-xs ${dias.includes(d) ? "bg-primary text-primary-foreground" : ""}`}>{br(d).slice(0, 5)}</button>)}</div>}
+      <p className="text-xs text-muted-foreground">Dias que já passaram não são alterados.</p>
+      <div className="flex gap-2"><Button onClick={() => onOk(so ? dias : [])} disabled={so && !dias.length} data-testid="regerar-confirmar">Sim, gerar novamente</Button><Button variant="outline" onClick={onClose} data-testid="regerar-cancelar">Cancelar</Button></div>
+    </DialogContent></Dialog>
+  );
+}
+
 const CFG0 = () => ({ nome: "", inicio: inicioSemana(addDays(hoje(), 7)), fim: addDays(inicioSemana(addDays(hoje(), 7)), 6), local_ids: [], participantes: [], modo: "igualitario", pesos: {}, quantidades: {}, regras: [], excecoes: [] });
 
 export default function Montar() {
@@ -98,6 +133,8 @@ export default function Montar() {
   const { can, user } = useAuth();
   const [nome, setNome] = useState("");
   const [sujo, setSujo] = useState(false);
+  const [regerar, setRegerar] = useState(false);
+  const editando = esc && ["rascunho", "alteracao"].includes(esc.status);
   const loadAux = () => { api.get("/escalas-salvas").then((r) => setLista(r.data)); api.get("/escala/modelos").then((r) => setModelos(r.data)); };
   useEffect(() => { api.get("/plantao-locais").then((r) => setLocais(r.data.filter((x) => x.ativo))); api.get("/escala/corretores").then((r) => setCors(r.data)); loadAux(); }, []);
   const s = (k) => (v) => setCfg((x) => ({ ...x, [k]: v }));
@@ -106,11 +143,12 @@ export default function Montar() {
       const id = typeof x === "string" ? x : x.id;
       const st = typeof x === "string" ? (lista.find((l) => l.id === id) || {}).status : x.status;
       const e = st === "publicada" ? (await api.post(`/escalas/${id}/editar`)).data : (await api.get(`/escalas/${id}`)).data;
-      setEsc(e); setNome(e.nome); setSujo(false); setCfg({ ...CFG0(), ...e, escala_id: e.status === "rascunho" ? e.id : null }); loadAux();
+      setEsc(e); setNome(e.nome); setSujo(false); setCfg(doEsc(e)); loadAux();
     } catch (e) { toast.error(errMsg(e)); }
   };
   const recarregar = async () => { if (esc) { const e = (await api.get(`/escalas/${esc.id}`)).data; setEsc(e); loadAux(); } };
-  const salvarNome = async () => { if (!esc) return; try { const { data } = await api.put(`/escalas/${esc.id}`, { nome }); setNome(data.nome); setSujo(false); setEsc((x) => ({ ...x, nome: data.nome, updated_at: data.updated_at })); loadAux(); toast.success(`${esc.status === "rascunho" ? "Rascunho" : "Alterações"} salvo(as) às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`); } catch (e) { toast.error(errMsg(e)); } };
+  useEffect(() => { const id = new URLSearchParams(window.location.search).get("editar"); if (id) abrir({ id, status: new URLSearchParams(window.location.search).get("st") || "rascunho" }); }, []); // eslint-disable-line
+  const salvarNome = async () => { if (!esc) return; try { const { data } = await api.put(`/escalas/${esc.id}/config`, { ...cfg, nome }); setNome(data.nome); setSujo(false); setEsc(data); setCfg(doEsc(data)); loadAux(); if (data.removidas) toast.info(`${data.removidas} vaga(s) fora do novo período/locais removidas`); toast.success(`${esc.status === "rascunho" ? "Rascunho salvo" : "Alterações salvas"} às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`); } catch (e) { toast.error(errMsg(e)); } };
   useEffect(() => { if (!sujo) return undefined; const t = setTimeout(salvarNome, 60000); const u = (ev) => { ev.preventDefault(); ev.returnValue = "Deseja salvar antes de sair?"; }; window.addEventListener("beforeunload", u); return () => { clearTimeout(t); window.removeEventListener("beforeunload", u); }; }, [sujo, nome]); // eslint-disable-line
   const aplicar = async (confirmar = false, motivo = "") => {
     try { const { data } = await api.post(`/escalas/${esc.id}/aplicar`, { confirmar, motivo }); toast.success(`Escala publicada atualizada: ${data.alteracoes} alteração(ões), ${data.avisados} corretor(es) avisado(s)`); setEsc(null); setCfg(CFG0()); loadAux(); }
@@ -124,8 +162,9 @@ export default function Montar() {
     return undefined;
   };
   const descartar = async () => { if (!window.confirm("Descartar as alterações pendentes e voltar à escala como estava publicada?")) return; try { await api.post(`/escalas/${esc.id}/descartar`); toast.success("Alterações descartadas"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
-  const gerar = async () => {
-    try { const e = (await api.post("/escalas/gerar", { ...cfg, participantes: cfg.participantes.length ? cfg.participantes : [], escala_id: esc?.status === "rascunho" ? esc.id : null })).data; setEsc(e); setNome(e.nome); setSujo(false); setCfg((x) => ({ ...x, escala_id: e.id })); loadAux(); toast.success(`Rascunho salvo: ${e.plantoes.length} vagas, ${e.vagas_abertas} sem corretor`); }
+  const gerar = async (dias = []) => {
+    setRegerar(false);
+    try { const e = (await api.post("/escalas/gerar", { ...cfg, nome: editando ? nome : cfg.nome, dias, escala_id: editando ? esc.id : null })).data; setEsc(e); setNome(e.nome); setSujo(false); setCfg(doEsc(e)); loadAux(); toast.success(`${e.status === "alteracao" ? "Alterações pendentes salvas" : "Rascunho salvo"}: ${e.plantoes.length} vagas, ${e.vagas_abertas} sem corretor`); }
     catch (e) { const d = e.response?.data?.detail; if (d?.code === "escala_sobreposta") { if (window.confirm(`${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else toast.error(errMsg(e)); }
   };
   const publicar = () => publicarEscala(esc.id, () => { recarregar(); loadAux(); });
@@ -149,12 +188,14 @@ export default function Montar() {
         <NativeSelect label="Aplicar modelo" value="" onChange={usarModelo} options={modelos.map((m) => ({ value: m.id, label: m.nome }))} testid="montar-modelo" className="w-56" />
         <Button variant="outline" onClick={salvarModelo} data-testid="montar-salvar-modelo"><Save className="mr-1 h-4 w-4" />Salvar como modelo</Button>
       </Card>
-      {(!esc || esc.status === "rascunho") && (
+      {editando && <div className="rounded-lg border-l-4 border-amber-500 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="montar-editando">Editando: {esc.nome} – {SIT[esc.status]}</div>}
+      {(!esc || editando) && (
         <Card className="space-y-4">
+          {editando && <ParametrosUsados p={esc.parametros} />}
           <div className="grid gap-3 sm:grid-cols-4">
-            <TextField label="Nome (opcional)" value={cfg.nome} onChange={s("nome")} testid="montar-nome" />
-            <DateField label="Data inicial" value={cfg.inicio} onChange={s("inicio")} testid="montar-inicio" />
-            <DateField label="Data final" value={cfg.fim} onChange={s("fim")} testid="montar-fim" />
+            {!editando && <TextField label="Nome (opcional)" value={cfg.nome} onChange={s("nome")} testid="montar-nome" />}
+            <DateField label="Data inicial" value={cfg.inicio} onChange={(v) => { s("inicio")(v); setSujo(!!esc); }} testid="montar-inicio" />
+            <DateField label="Data final" value={cfg.fim} onChange={(v) => { s("fim")(v); setSujo(!!esc); }} testid="montar-fim" />
             <NativeSelect label="Distribuição" value={cfg.modo} onChange={s("modo")} options={[{ value: "igualitario", label: "Igualitário" }, { value: "personalizado", label: "Personalizado (peso/quantidade)" }]} testid="montar-modo" placeholder="" />
           </div>
           <div><p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Locais</p>
@@ -168,7 +209,10 @@ export default function Montar() {
             {cors.map((c) => <Participante key={c.id} c={c} cfg={cfg} setCfg={setCfg} locais={locais} />)}
             {!cors.length && <p className="text-sm text-muted-foreground">Nenhum corretor ativo.</p>}
           </div>
-          <Button onClick={gerar} data-testid="montar-gerar"><Wand2 className="mr-1 h-4 w-4" />Gerar escala</Button>
+          {editando ? <div className="flex flex-wrap gap-2">
+            <Button onClick={salvarNome} data-testid="montar-salvar-parametros"><Save className="mr-1 h-4 w-4" />Salvar alterações (sem regerar)</Button>
+            <Button variant="outline" onClick={() => setRegerar(true)} data-testid="montar-gerar-novamente"><Wand2 className="mr-1 h-4 w-4" />Gerar novamente</Button>
+          </div> : <Button onClick={() => gerar()} data-testid="montar-gerar"><Wand2 className="mr-1 h-4 w-4" />Gerar escala</Button>}
         </Card>
       )}
       {esc && (
@@ -200,6 +244,7 @@ export default function Montar() {
           </div>
         </Card>
       )}
+      {regerar && <Regerar esc={esc} onClose={() => setRegerar(false)} onOk={gerar} />}
       {aj && <AjustePlantao p={aj} cors={cors} onClose={() => setAj(null)} onDone={() => { setAj(null); recarregar(); }} />}
     </div>
     <EscalasSalvas lista={lista} locais={locais} atual={esc?.origem_id || esc?.id} onAbrir={abrir} onReload={(rem) => { if (rem && esc?.id === rem) { setEsc(null); setCfg(CFG0()); } loadAux(); }} onVerGeral={(e) => { window.location.href = `/escala?aba=geral&data=${e.inicio}`; }} />

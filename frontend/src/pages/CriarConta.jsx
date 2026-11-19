@@ -27,7 +27,7 @@ export function validaCampo(k, f) {
     const b = new Date(`${v}T12:00:00`), h = new Date(), lim = new Date(h.getFullYear() - 18, h.getMonth(), h.getDate(), 12);
     return Number.isNaN(b.getTime()) || b.getFullYear() < 1900 ? "Data de nascimento inválida" : b > lim ? "É preciso ter 18 anos ou mais" : "";
   }
-  if (k === "creci") return f.perfil === "CORRETOR" && !String(v).trim() ? "Informe o CRECI" : "";
+  if (k === "creci") return "";
   if (k === "password") return String(v).length < 8 || !/\d/.test(v) || !/[A-Za-z]/.test(v) ? "A senha deve ter ao menos 8 caracteres, com letras e números" : "";
   if (k === "confirm") return v !== f.password ? "As senhas não conferem" : "";
   if (k === "aceite_termos") return !v ? "Aceite os Termos de Uso e a Política de Privacidade (LGPD)" : "";

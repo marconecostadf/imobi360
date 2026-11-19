@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PhoneField } from "@/components/PhoneField";
 import { toast } from "sonner";
 import { api, errMsg, maskCPF, maskPhone, maskCEP, viaCep, digits, validCPF } from "@/lib/api";
@@ -55,10 +55,14 @@ function PixBloco({ f, setF, prefix }) {
   );
 }
 
-export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro", sdr = user?.role === "SDR", primeiroAcesso = false, comPix = false }) {
+export default function CadastroCorretor({ user, onSave, onDraft, submitLabel = "Salvar cadastro", sdr = user?.role === "SDR", primeiroAcesso = false, comPix = false }) {
   const produtos = useProdutos();
   const [f, setF] = useState(fromUser(user));
   const [busy, setBusy] = useState(false);
+  const [tentou, setTentou] = useState(false);
+  const [erro, setErro] = useState("");
+  const primeira = useRef(true);
+  useEffect(() => { if (!onDraft) return undefined; if (primeira.current) { primeira.current = false; return undefined; } const t = setTimeout(() => onDraft({ ...f, cpf: digits(f.cpf) }), 1500); return () => clearTimeout(t); }, [f]); // eslint-disable-line
   const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const e = (k) => async (v) => {
     const val = k === "cep" ? maskCEP(v) : v;
@@ -71,17 +75,19 @@ export default function CadastroCorretor({ user, onSave, submitLabel = "Salvar c
   };
   const toggle = (id) => setF((x) => ({ ...x, produto: { ...x.produto, itens: x.produto.itens.includes(id) ? x.produto.itens.filter((i) => i !== id) : [...x.produto.itens, id] } }));
   const submit = async () => {
-    if (!validCPF(f.cpf)) return toast.error("CPF inválido");
+    setTentou(true); setErro("");
+    if (!validCPF(f.cpf)) { setErro("CPF inválido"); return toast.error("CPF inválido"); }
     const usaPix = primeiroAcesso || (comPix && !!f.pix.chave);
     if (usaPix && pixErro(f.pix)) return toast.error(`Chave Pix: ${pixErro(f.pix)}`);
     if (usaPix && pixBloqueia(f.pix, f.cpf, f.name, !!user?.pix_liberado)) return toast.error("O titular do Pix deve ser o próprio cadastrado");
     setBusy(true);
     const { email, perfil_atendimento, pix, aceite_termos, ...base } = f;
-    try { await onSave({ ...base, cpf: digits(f.cpf), phone: f.phone, ...(usaPix ? { pix } : {}), ...(primeiroAcesso ? { email, perfil_atendimento, aceite_termos } : {}) }); } catch (err) { toast.error(errMsg(err)); }
+    try { await onSave({ ...base, cpf: digits(f.cpf), phone: f.phone, ...(usaPix ? { pix } : {}), ...(primeiroAcesso ? { email, perfil_atendimento, aceite_termos } : {}) }); } catch (err) { setErro(errMsg(err)); toast.error(errMsg(err)); }
     setBusy(false);
   };
   return (
-    <div className="space-y-5" data-testid="cadastro-corretor-form">
+    <div className={`space-y-5 ${tentou && primeiroAcesso ? "cad-tentou" : ""}`} data-testid="cadastro-corretor-form">
+      {erro && <p className="rounded-lg border border-red-300 bg-red-50 p-2 text-sm text-red-700" data-testid="cad-erro">{erro}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField className="sm:col-span-2" label="Nome completo" value={f.name} onChange={s("name")} testid="cad-name" />
         <TextField label="CPF" value={f.cpf} onChange={(v) => s("cpf")(maskCPF(v))} testid="cad-cpf" />

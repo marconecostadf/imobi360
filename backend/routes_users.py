@@ -282,9 +282,7 @@ async def _signup_erros(b: SignupIn, email):
         er["birth_date"] = "Data de nascimento inválida"
     perfil = b.perfil if b.perfil in ("CORRETOR", "SDR") else "CORRETOR"
     creci = (b.creci or "").strip().upper()
-    if perfil == "CORRETOR" and not creci:
-        er["creci"] = "Informe o CRECI"
-    elif creci and await db.users.find_one({"creci": creci}, {"_id": 0, "id": 1}):
+    if creci and await db.users.find_one({"creci": creci}, {"_id": 0, "id": 1}):
         er["creci"] = "Este CRECI já possui cadastro"
     if len(b.password) < 8 or not any(c.isdigit() for c in b.password) or not any(c.isalpha() for c in b.password):
         er["password"] = "A senha deve ter ao menos 8 caracteres, com letras e números"
@@ -348,8 +346,10 @@ async def aprovar_cadastro(uid: str, body: AprovarIn, user=Depends(require("usua
         raise HTTPException(404, "Pedido não encontrado")
     if user["role"] != "ADMIN" and body.role not in ("CORRETOR", "SDR", "SUPERVISOR"):
         raise HTTPException(403, "O gerente aprova corretores, supervisores e SDRs da sua equipe")
-    if u.get("cadastro_completo") is False:
-        raise HTTPException(400, "O usuário ainda não completou o cadastro")
+    if not (u.get("name") and u.get("email") and u.get("phone")):
+        raise HTTPException(400, "Dados mínimos para criar o acesso: nome, e-mail e WhatsApp")
+    from core import cadastro_faltando
+    falta = cadastro_faltando({**u, "role": body.role}) if u.get("cadastro_completo") is not True or u.get("cadastro_status") == "devolvido" else []
     if body.role not in ROLES or body.role == "ADMIN":
         raise HTTPException(400, "Perfil inválido")
     if body.role not in ("GERENTE", "DIRETOR", "GERENTE_ADM") and not body.superior_id:
@@ -359,14 +359,17 @@ async def aprovar_cadastro(uid: str, body: AprovarIn, user=Depends(require("usua
         ok = {"CORRETOR": ["SUPERVISOR", "GERENTE"], "SDR": ["CORRETOR", "SUPERVISOR", "GERENTE"], "SUPERVISOR": ["GERENTE"]}.get(body.role, [])
         if not sup or sup["role"] not in ok:
             raise HTTPException(400, "Superior inválido para este perfil")
-    await db.users.update_one({"id": uid}, {"$set": {"role": body.role, "superior_id": body.superior_id, "active": True, "approved_by": user["id"], "approved_at": iso(), "cadastro_status": None},
+    await db.users.update_one({"id": uid}, {"$set": {"role": body.role, "superior_id": body.superior_id, "active": True, "approved_by": user["id"], "approved_at": iso(), "cadastro_status": None,
+                                            "cadastro_completo": not falta, "incompleto_aprovado": bool(falta), "lembrete_incompleto": False},
                                             "$unset": {"pending": ""}})
     await notify("usuario.aprovado", "Cadastro aprovado", "Seu acesso à Central de Vendas foi liberado. Bom trabalho!", None, extra_users=[uid], link="/", admins=False)
     await send_email(to=u["email"], subject="Acesso aprovado - Central de Vendas LUH IMÓVEIS", html=email_template(
         "Acesso aprovado", [f"Olá, {u['name'].split()[0]}! Seu acesso à Central de Vendas foi aprovado.", "Entre com o e-mail e a senha que você cadastrou."],
         "Entrar", f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/login"))
-    await audit(user, "usuario.autocadastro_aprovado", "user", uid, {"role": body.role, "nome": u["name"]})
-    return {"ok": True}
+    await audit(user, "usuario.autocadastro_aprovado", "user", uid, {"role": body.role, "nome": u["name"], **({"incompleto": True, "faltando": falta} if falta else {})})
+    if falta:
+        await db.users.update_one({"id": uid}, {"$push": {"historico_cadastro": {"em": iso(), "evento": "Aprovado com cadastro incompleto", "por": user["name"], "faltando": falta}}})
+    return {"ok": True, "incompleto": bool(falta)}
 
 
 @router.post("/users/{uid}/recusar")

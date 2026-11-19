@@ -3097,3 +3097,52 @@ Testes:
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (tela "Versões do App" e publicação de versão para o Administrador; atualização no mobile para todos os perfis) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (versões, builds, notificações e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, o histórico das versões reais e os demais dados reais já cadastrados.
+
+## Próxima rodada — Aceite com cadastro incompleto + CORREÇÃO (bug) Editar escala
+(Regra contínua: web/PWA E app Android Expo. Versão continua 1.0.15 — não incrementar sem pedido.) Texto do usuário, literal:
+
+1. ACEITE DE USUÁRIO COM CADASTRO INCOMPLETO E FINALIZAÇÃO OBRIGATÓRIA NO PRIMEIRO ACESSO
+APROVAÇÃO (ACEITE) PELO GERENTE
+- Na tela de aceite/aprovação de novos usuários, permitir APROVAR o usuário mesmo que ele NÃO esteja com todos os dados preenchidos (ex.: sem CRECI, endereço, chave Pix, data de nascimento, documentos).
+- Na lista de aprovação, mostrar ao lado do usuário o selo "CADASTRO INCOMPLETO" e, ao abrir, a lista dos campos que faltam; ao aprovar, mostrar o aviso "Este usuário será obrigado a completar o cadastro no primeiro acesso" e confirmar.
+- Os dados mínimos para criar o acesso continuam obrigatórios: nome, e-mail, telefone/WhatsApp, perfil e senha (ou senha provisória).
+- A rotina "Crie a sua conta" continua validando o FORMATO dos campos preenchidos (CPF válido, e-mail, telefone etc.); os campos complementares que ficarem em branco passam a ser completados no primeiro acesso, conforme abaixo.
+PRIMEIRO ACESSO – FORÇAR A FINALIZAÇÃO DO CADASTRO
+- No primeiro acesso de um usuário aprovado com cadastro incompleto, logo após o login (e depois da troca de senha, quando ela for obrigatória), abrir a tela obrigatória "COMPLETE SEU CADASTRO":
+  - mostrar somente os campos que faltam (os já preenchidos aparecem para conferência, editáveis);
+  - campos obrigatórios conforme o perfil do usuário (ex.: Corretor: CPF, data de nascimento, CRECI, endereço com CEP, chave Pix e tipo da chave, produtos que vende quando aplicável; demais perfis: os campos obrigatórios do perfil);
+  - mesmas máscaras e validações do sistema (CPF, telefone E.164, CEP com busca automática, chave Pix conforme o tipo, data);
+  - destacar em vermelho os campos com problema, com a mensagem abaixo, e manter tudo o que foi digitado.
+- Enquanto o cadastro não for concluído, o usuário NÃO consegue usar o sistema: menus e telas ficam bloqueados (não recebe leads, não entra em roleta/escala), e só fica disponível o botão "Sair".
+- Salvar o progresso automaticamente: se ele sair no meio, na próxima entrada volta para a mesma tela com o que já preencheu.
+- Ao concluir: mostrar "Cadastro concluído com sucesso", liberar o sistema, remover o selo "Cadastro incompleto" e avisar o Gerente que aprovou (painel): "[Nome] concluiu o cadastro".
+- Se o usuário não concluir o cadastro em 3 dias após a aprovação (parâmetro editável), avisar o Gerente (painel) "[Nome] ainda não concluiu o cadastro".
+- Registrar no histórico do usuário: aprovado com cadastro incompleto (quem aprovou e quando) e data/hora da conclusão.
+- Aplicar no computador, no celular (PWA) e no app Android.
+2. ERRO – BOTÃO "EDITAR" DA ESCALA NÃO TRAZ OS CAMPOS PREENCHIDOS
+Situação atual: na tela de escala, ao clicar em "EDITAR" (na lista de escalas salvas ou na Escala Geral), a tela de montagem não traz todos os campos preenchidos, e não dá para realmente editar a escala salva/publicada.
+Antes de corrigir, diagnostique e me mostre a causa, verificando:
+- se o botão "Editar" está carregando a escala pelo identificador correto (id da escala/versão) ou abrindo a tela de montagem em branco/como nova escala;
+- quais dados são gravados ao salvar/publicar (cabeçalho, período, regras/parâmetros, dias/turnos e corretores de cada dia, exceções, ajustes manuais) e quais deixam de ser carregados ao editar;
+- se os nomes dos campos são os mesmos na gravação e na leitura (formulário × API × banco);
+- se a tela de montagem, ao abrir, executa a geração automática e sobrescreve os dados carregados;
+- se o problema acontece em rascunho, em escala publicada ou nas duas.
+Comportamento correto – ao clicar em "EDITAR", carregar DE FATO a escala com TODOS os campos preenchidos exatamente como foram salvos, prontos para alterar:
+- CABEÇALHO: nome da escala, local/escala, período (data inicial e final), situação (Rascunho/Publicada), prioridade;
+- PARÂMETROS E REGRAS usados: dias da semana em que funciona, turnos e horários, quantidade de corretores por dia/turno (número ou "Todos"), quantidade mínima/ideal, exceções por período (datas, dias, turnos, quantidade e motivo), regras ligadas/desligadas (evitar duplas consecutivas, evitar dias consecutivos), restrições e preferências de turno consideradas;
+- GRADE DA ESCALA: todos os dias e turnos com os corretores escalados em cada um, inclusive os ajustes manuais, plantões extras, vagas em aberto, alertas e exceções confirmadas;
+- CORRETORES participantes da escala.
+- Ao abrir em modo edição, NÃO rodar a geração automática por conta própria (para não apagar o que foi montado); a geração só roda se o usuário clicar em "Gerar novamente" (com confirmação "Isso vai refazer a escala do período. Deseja continuar?"), com opção de regerar só os dias selecionados.
+- Todos os campos devem ficar editáveis (exceto os dias que já passaram, que seguem bloqueados conforme a regra já existente) e, ao salvar, gravar as alterações na MESMA escala (sem criar outra), seguindo as regras já definidas: rascunho → salva o rascunho; publicada → "Alterações pendentes" até "Salvar e atualizar a escala publicada".
+- Mostrar no topo da tela de montagem, em modo edição, o aviso "Editando: [nome da escala] – [situação]", para o usuário saber que está alterando uma escala existente.
+Testes:
+- Criar um usuário de TESTE sem CRECI, endereço e chave Pix → aparece "Cadastro incompleto" na aprovação → aprovar → no primeiro acesso, tela "Complete seu cadastro" com os campos faltantes e o sistema bloqueado.
+- Sair no meio e entrar de novo → volta com o que já preencheu; concluir → sistema liberado e Gerente avisado.
+- Usuário que não conclui em 3 dias (simular) → Gerente avisado.
+- Usuário aprovado com cadastro completo → entra direto, sem a tela.
+- Escala: montar uma escala de TESTE com exceções, quantidades diferentes por dia, "Todos" no domingo e ajustes manuais → salvar → clicar "Editar" → conferir que TODOS os campos e a grade vêm exatamente como salvos; alterar um corretor e salvar → a mesma escala é atualizada (sem duplicar).
+- Repetir com uma escala PUBLICADA (pela lista e pela Escala Geral) → campos completos, alterações pendentes até "Salvar e atualizar".
+- Conferir que abrir em edição não regera a escala sozinho e que "Gerar novamente" pede confirmação.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (aprovação com cadastro incompleto para Gerente e Administrador; tela obrigatória "Complete seu cadastro" para todos os perfis; edição de escala para Gerente e Administrador, e Supervisor conforme as regras já existentes) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (usuários de teste, escalas de teste, notificações e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as escalas reais já publicadas e os demais dados reais já cadastrados.

@@ -1,0 +1,47 @@
+{
+  "summary": "Iter67: tested (1) approving users with an incomplete cadastro and the mandatory 'Complete seu cadastro' screen, and (2) the Editar escala fix (draft, published and legacy escalas). Backend: new pytest tests/test_iter67_cadastro_incompleto_editar_escala.py with 10 tests, 9 passing and 1 failing. The failure is a real bug: renaming a published escala alone is silently discarded. Covered: signup as SDR without CRECI, endereço or Pix is listed in /usuarios/aprovacoes with `faltando` (rascunho and hash are not exposed). Approving as CORRETOR returns incompleto:true and sets historico_cadastro 'Aprovado com cadastro incompleto' with CRECI in faltando. The user is excluded from /escala/corretores. On login cadastro_status is 'completar' and other APIs return 403 cadastro_pendente. The cadastro-rascunho autosave survives re-login (cadastro-opcoes.rascunho, password stripped). completar-cadastro returns 'Cadastro concluído com sucesso', the user is released (not pending), the approver gets the notification '[Nome] concluiu o cadastro', the audit entry usuario.cadastro_concluido is written and appears in the Aprovações history, and the user is then included in escala corretores. Approval without phone gives 400 (dados mínimos). An approved user with a complete cadastro gets cadastro_status null. Prazo GET/PUT works and rejects 0. cadastro_incompleto_job: a user approved 4 days ago is notified once with lembrete_incompleto=true, and a user approved 1 day ago is not. Draft escala: the manual adjustment kept through PUT /config, GET returns every header field plus the parametros snapshot, regenerating only 1 day with dias=[d] changes only that day, and there are no duplicates in escalas-salvas. Published escala: editar returns the same alteracao copy on a second call with all fields; a corretor change plus config save shows one entry 'PUBLICADA – ALTERAÇÕES PENDENTES'; gerente aplicar gives 403; ADMIN aplicar updates the original's plantão, nome and quantidades. Legacy: GET on the real BOTANICO NOVEMBRO returns parametros.atuais=true with an md5 of the doc and plantões unchanged, and a TEST published escala with parametros removed gives the same result through editar. Web UI with Playwright: Aprovações shows the badge, faltando, prazo=3, the dialog text, the toast, and the history row 'Aprovado c/ cadastro incompleto'. The completar page shows only Sair with no nav; /leads stays on completar; autosave keeps CRECI, logradouro and numero after Sair and re-login; CEP auto-fill works; submit shows the toast and releases the user to the Painel, and the approver notification is in the DB. Montar: Abrir shows 'Editando: … – Rascunho', montar-parametros with the recorded date, and modo, local and nome loaded. Opening does NOT regenerate (plantão ids identical before and after). Gerar novamente opens a dialog with the exact text, regerar-so-dias shows 7 day chips with confirm disabled until one is picked, and regenerating 1 day changes only that day's plantão. Salvar parametros renames the same escala. Escala Geral geral-editar-{id} goes to /escala?aba=montar&editar=id&st=publicada with the banner 'Publicada – alterações pendentes' and montar-pendente-aviso for the gerente. The gerente changed a corretor through ajuste-dialog and saved; the admin montar-aplicar toast showed '1 alteração(ões)' and the DB was updated with no copies left. The legacy BOTANICO NOVEMBRO opened in the UI shows '(escala antiga: mostrando a configuração atual)' with its regras, dates and 29 vagas, and the DB doc is unchanged afterwards. Mobile tsc --noEmit exit 0. All test data was cleaned up; the admin is desktop/1.0.11, the 11 CORRETORES are intact, and BOTANICO NOVEMBRO was not modified (no parametros, updated_at unchanged, 44 plantões, 0 copies).",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/escalas/{cid}/aplicar", "issue": "Renaming a PUBLISHED escala alone (editar, then PUT /config with a new nome, then aplicar) returns {alteracoes:0} and DISCARDS the copy, so the new name is lost. campos_mud only checks inicio/fim/local_ids/participantes/modo/pesos/quantidades/regras/excecoes, not 'nome'. Fix: add 'nome' to the campos_mud tuple in escala_ciclo.aplicar (it is already written to the original in $set). Repro: test_escala_publicada_only_name_change.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/auth/signup", "issue": "With perfil CORRETOR the signup still requires CRECI (400 'Informe o CRECI'), so the spec test 'usuário de TESTE sem CRECI' is only possible as SDR, or if the approver changes the role to CORRETOR. The spec says complementary fields left blank should be completed on first access. Decide whether CRECI should be optional at signup."},
+      {"endpoint": "GET /api/usuarios/aprovacoes", "issue": "`faltando` is computed with the signup role (e.g. SDR), so CRECI is not listed. If the approver picks CORRETOR, CRECI becomes required but the badge list and dialog do not show it (aprovar does compute it correctly)."},
+      {"endpoint": "POST /api/escalas/{cid}/aplicar (legacy)", "issue": "For legacy escalas missing pesos or quantidades, the UI sends CFG0 defaults ({}) on save. aplicar then reports 'Parâmetros alterados: pesos, quantidades' and writes those fields to the original even though the user changed nothing there. This is harmless but the log is noisy."},
+      {"endpoint": "cadastro_incompleto_job", "issue": "It swallows all exceptions silently (except: pass) with no logger. A failure would go unnoticed."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Histórico do usuário", "issue": "historico_cadastro (approved incomplete by X at Y, concluded at Z) is stored on the user but never displayed in the web or mobile UI (grep finds no usage). Only the Aprovações audit table shows it.", "affected_selectors": []}
+    ],
+    "design_issues": [
+      {"screen": "Escala Montar", "issues": ["Toast grammar: 'Rascunho salvo(as) às HH:MM' / 'Alterações salvo(as)' should be 'Rascunho salvo' / 'Alterações salvas'.", "Participant rows have no data-testid (e.g. montar-part-{id}), so the participant checkbox state is hard to test.", "Opening a published escala immediately shows 'Publicada – alterações pendentes' and creates the working copy, even when nothing was changed."]},
+      {"screen": "Aprovações", "issues": ["Old history rows show raw user UUIDs instead of names (pre-existing audit entries without details.nome)."]},
+      {"screen": "Complete seu cadastro", "issues": ["Submitting the empty form shows no cad-erro banner (the fields get highlighted via cad-tentou CSS). Verify that the red messages under each field are visible as the spec requires."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter67_cadastro_incompleto_editar_escala.py", "/app/test_reports/ui_setup_iter67.py", "/app/test_reports/pytest/iter67.xml"],
+  "action_items": [
+    "HIGH: escala_ciclo.aplicar, add 'nome' to campos_mud so renaming a published escala alone is applied, not discarded.",
+    "Compute /usuarios/aprovacoes faltando for the role the approver picks (or always include CRECI for CORRETOR), and show it in the confirm dialog.",
+    "Decide whether CRECI should stay mandatory at self-signup for CORRETOR (spec implies it can be completed on first access).",
+    "Show historico_cadastro in the user profile/history (web + mobile).",
+    "Fix the toast grammar 'salvo(as)' in Montar.jsx; add a data-testid to participant rows.",
+    "Add a logger in cadastro_incompleto_job's except."
+  ],
+  "critical_code_review_comments": [
+    "escala_ciclo.aplicar: campos_mud omits 'nome' (confirmed bug). It also compares absent vs {} for legacy docs.",
+    "escala_full: the legacy fallback is correctly read-only (verified with an md5 of the doc and plantões).",
+    "gerar with escala_id plus dias overwrites escala.avisos with the full-period avisos computed for the whole range (minor inconsistency).",
+    "routes_escala.py and routes_leads.py are well over 700 lines; consider splitting."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter67_cadastro_incompleto_editar_escala.py", "/app/test_reports/ui_setup_iter67.py"],
+  "success_rate": {"backend": "90% (9/10; 1 real bug)", "frontend": "100% of tested flows"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar:true). TEST users created directly in mongo (Teste@123) plus 2 /auth/signup calls; all removed.",
+  "seed_data_creation": "None left. TEST_I67 / TEST_UI67 users, locais, escalas (and copies, plantões, snapshots, logs, audit, notifications) were deleted by id. dias_cadastro_incompleto was restored (it was unset before; PUT 3 was reverted).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest -n 0 tests/test_iter67_cadastro_incompleto_editar_escala.py. For the UI: python /app/test_reports/ui_setup_iter67.py setup|cleanup (/tmp/ui67.json). Login UI: fill login-email-input/login-password-input, click the 'Entrar' button, then sessao-ativa-entrar if it appears. Signup is IP rate limited (5/hour). The real escala BOTANICO NOVEMBRO (2a9f7f43...) is a legacy draft without parametros; never edit it."
+}

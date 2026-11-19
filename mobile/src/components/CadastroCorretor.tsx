@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PhoneInput } from "@/src/components/PhoneInput";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Check } from "lucide-react-native";
@@ -19,10 +19,13 @@ const fromUser = (u: any) => ({
 });
 
 /** Cadastro do corretor (Minha equipe, primeiro acesso): CPF, nascimento, WhatsApp, CRECI, endereço com CEP automático e produto. */
-export function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro", sdr = user?.role === "SDR", primeiroAcesso = false, onFoto, comPix = false }: { comPix?: boolean; user: any; onSave: (d: any) => Promise<any>; submitLabel?: string; sdr?: boolean; primeiroAcesso?: boolean; onFoto?: () => void }) {
+export function CadastroCorretor({ user, onSave, onDraft, submitLabel = "Salvar cadastro", sdr = user?.role === "SDR", primeiroAcesso = false, onFoto, comPix = false }: { comPix?: boolean; user: any; onSave: (d: any) => Promise<any>; onDraft?: (d: any) => void; submitLabel?: string; sdr?: boolean; primeiroAcesso?: boolean; onFoto?: () => void }) {
   const produtos = useProdutos();
   const [f, setF] = useState<any>(() => ({ ...fromUser(user), pix: { tipo: user.pix?.tipo || "cpf", chave: user.pix?.chave || "", titular: user.pix?.titular || user.name || "", titular_doc: user.pix?.titular_doc || user.cpf || "" }, ...(primeiroAcesso ? extrasDe(user) : {}) }));
   const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState("");
+  const primeira = useRef(true);
+  useEffect(() => { if (!onDraft) return undefined; if (primeira.current) { primeira.current = false; return undefined; } const t = setTimeout(() => onDraft({ ...f, cpf: digits(f.cpf) }), 1500); return () => clearTimeout(t); }, [f]); // eslint-disable-line
   const sv = (k: string) => (v: any) => setF((x: any) => ({ ...x, [k]: v }));
   const se = (k: string) => async (v: string) => {
     const val = k === "cep" ? maskCEP(v) : v;
@@ -35,18 +38,20 @@ export function CadastroCorretor({ user, onSave, submitLabel = "Salvar cadastro"
   };
   const toggle = (id: string) => setF((x: any) => ({ ...x, produto: { ...x.produto, itens: x.produto.itens.includes(id) ? x.produto.itens.filter((i: string) => i !== id) : [...x.produto.itens, id] } }));
   const submit = async () => {
-    if (!validCPF(f.cpf)) return toast.error("CPF inválido");
+    setErro("");
+    if (!validCPF(f.cpf)) { setErro("CPF inválido"); return toast.error("CPF inválido"); }
     const usaPix = primeiroAcesso || (comPix && !!f.pix?.chave);
     if (usaPix && f.pix && pixErro(f.pix)) return toast.error(`Chave Pix: ${pixErro(f.pix)}`);
     if (usaPix && pixBloqueia(f.pix, f.cpf, f.name, !!user?.pix_liberado)) return toast.error("O titular do Pix deve ser o próprio cadastrado");
     setBusy(true);
     const { email, perfil_atendimento, pix, aceite_termos, ...base } = f;
-    try { await onSave({ ...base, cpf: digits(f.cpf), ...(usaPix ? { pix } : {}), ...(primeiroAcesso ? { email, perfil_atendimento, aceite_termos } : {}) }); } catch (e) { toast.error(errMsg(e)); }
+    try { await onSave({ ...base, cpf: digits(f.cpf), ...(usaPix ? { pix } : {}), ...(primeiroAcesso ? { email, perfil_atendimento, aceite_termos } : {}) }); } catch (e) { setErro(errMsg(e)); toast.error(errMsg(e)); }
     setBusy(false);
   };
   const E = (k: string, l: string, style?: any, kb?: any) => <Input style={style} label={l} value={f.endereco[k]} onChange={se(k)} keyboardType={kb} testID={`cad-${k}`} />;
   return (
     <View style={{ gap: 12 }} testID="cadastro-corretor-form">
+      {!!erro && <Text style={{ color: C.error, borderWidth: 1, borderColor: C.error, borderRadius: 8, padding: 8 }} testID="cad-erro">{erro}</Text>}
       <Input label="Nome completo" value={f.name} onChange={sv("name")} testID="cad-name" />
       <View style={s.grid2}>
         <Input style={s.half} label="CPF" value={f.cpf} onChange={(v) => sv("cpf")(maskCPF(v))} keyboardType="number-pad" testID="cad-cpf" />

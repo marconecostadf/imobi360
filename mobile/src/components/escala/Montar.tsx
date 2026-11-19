@@ -12,8 +12,28 @@ import { toast } from "@/src/toast";
 import { Grade } from "@/src/components/escala/Grade";
 import { Salvas, publicarEscala } from "@/src/components/escala/Salvas";
 import { useAuth } from "@/src/auth";
+import { useLocalSearchParams } from "expo-router";
 
 const TIPOS: Record<string, string> = { fixo: "Plantão fixo", recorrente: "Plantão recorrente", adicional: "Adicional livre (por semana)", periodo: "Restrição de período", indisponivel: "Indisponibilidade", limite: "Limite máximo" };
+const SIT: Record<string, string> = { rascunho: "Rascunho", alteracao: "Publicada – alterações pendentes", publicada: "Publicada" };
+const CAMPOS_CFG = ["nome", "inicio", "fim", "local_ids", "participantes", "modo", "pesos", "quantidades", "regras", "excecoes"];
+const doEsc = (e: any) => ({ ...CFG0(), ...Object.fromEntries(CAMPOS_CFG.filter((k) => e[k] != null).map((k) => [k, e[k]])) });
+
+function ParametrosUsados({ p }: { p: any }) {
+  const [ab, setAb] = useState(false);
+  if (!p) return null;
+  return (
+    <View style={{ borderWidth: 1, borderColor: C.border, borderRadius: 10, padding: 8, gap: 4 }} testID="montar-parametros">
+      <Btn small variant="ghost" label={`${ab ? "▾" : "▸"} Parâmetros e regras usados${p.atuais ? " (configuração atual)" : ""}`} onPress={() => setAb(!ab)} testID="montar-parametros-toggle" />
+      {ab && <>
+        <P muted>Evitar duplas consecutivas: {p.regra_dupla ? "ligado" : "desligado"} · Evitar dias consecutivos: {p.regra_consecutivo ? "ligado" : "desligado"}</P>
+        {(p.locais || []).map((l: any) => <P key={l.id} testID={`montar-param-local-${l.id}`}>{l.nome} (prioridade {l.prioridade || "—"}) · dias: {(l.dias || []).map((d: number) => DIAS[d]).join(", ")} · turnos: {(l.periodos || []).map((x: any) => `${x.nome} ${x.inicio}–${x.fim} (${x.vagas})`).join(", ")}</P>)}
+        {(p.excecoes_qtd || []).length > 0 && <P muted>Exceções de quantidade: {p.excecoes_qtd.length}</P>}
+      </>}
+    </View>
+  );
+}
+
 const CFG0 = () => ({ nome: "", inicio: inicioSemana(addDays(hoje(), 7)), fim: addDays(inicioSemana(addDays(hoje(), 7)), 6), local_ids: [] as string[], participantes: [] as string[], modo: "igualitario", pesos: {} as any, quantidades: {} as any, regras: [] as any[], excecoes: [] as string[] });
 const num = (v: string) => (v === "" ? "" : Number(v.replace(/\D/g, "")));
 
@@ -88,6 +108,12 @@ export function Montar() {
   const { user, can } = useAuth();
   const adm = ["ADMIN", "GERENTE_ADM"].includes(user?.role || "");
   const [nome, setNome] = useState("");
+  const [regerar, setRegerar] = useState(false);
+  const [soDias, setSoDias] = useState<string[]>([]);
+  const [soOn, setSoOn] = useState(false);
+  const editando = esc && ["rascunho", "alteracao"].includes(esc.status);
+  const sp = useLocalSearchParams<{ editar?: string }>();
+  useEffect(() => { if (sp.editar) abrir({ id: sp.editar, status: "publicada" }); }, [sp.editar]); // eslint-disable-line
   const loadAux = () => { api.get("/escalas-salvas").then(setLista).catch(() => {}); api.get("/escala/modelos").then(setModelos).catch(() => {}); };
   useEffect(() => { api.get("/plantao-locais").then((r: any[]) => setLocais(r.filter((x) => x.ativo))).catch(() => {}); api.get("/escala/corretores").then(setCors).catch(() => {}); loadAux(); }, []);
   const sv = (k: string) => (v: any) => setCfg((x: any) => ({ ...x, [k]: v }));
@@ -97,11 +123,11 @@ export function Montar() {
       const id = typeof x === "string" ? x : x.id;
       const st = typeof x === "string" ? lista.find((l) => l.id === id)?.status : x.status;
       const e = st === "publicada" ? await api.post(`/escalas/${id}/editar`, {}) : await api.get(`/escalas/${id}`);
-      setEsc(e); setNome(e.nome); setCfg({ ...CFG0(), ...e, escala_id: e.status === "rascunho" ? e.id : null }); loadAux();
+      setEsc(e); setNome(e.nome); setCfg(doEsc(e)); loadAux();
     } catch (e) { toast.error(errMsg(e)); }
   };
   const recarregar = async () => { if (esc) { setEsc(await api.get(`/escalas/${esc.id}`)); loadAux(); } };
-  const salvarNome = async () => { try { const d = await api.put(`/escalas/${esc.id}`, { nome }); setNome(d.nome); setEsc((x: any) => ({ ...x, nome: d.nome, updated_at: d.updated_at })); loadAux(); toast.success(`Salvo às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`); } catch (e) { toast.error(errMsg(e)); } };
+  const salvarNome = async () => { try { const d = await api.put(`/escalas/${esc.id}/config`, { ...cfg, nome }); setNome(d.nome); setEsc(d); setCfg(doEsc(d)); loadAux(); if (d.removidas) toast.info(`${d.removidas} vaga(s) fora do novo período/locais removidas`); toast.success(`Salvo às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`); } catch (e) { toast.error(errMsg(e)); } };
   const aplicar = async (confirmar = false): Promise<void> => {
     try { const d = await api.post(`/escalas/${esc.id}/aplicar`, { confirmar }); toast.success(`Escala publicada atualizada: ${d.alteracoes} alteração(ões), ${d.avisados} avisado(s)`); setEsc(null); setCfg(CFG0()); loadAux(); }
     catch (e: any) {
@@ -112,8 +138,9 @@ export function Montar() {
     }
   };
   const descartar = async () => { if (!(await confirm("Descartar alterações", "Voltar à escala como estava publicada?"))) return; try { await api.post(`/escalas/${esc.id}/descartar`, {}); toast.success("Alterações descartadas"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
-  const gerar = async () => {
-    try { const e = await api.post("/escalas/gerar", { ...cfg, escala_id: esc?.status === "rascunho" ? esc.id : null }); setEsc(e); setNome(e.nome); setCfg((x: any) => ({ ...x, escala_id: e.id })); loadAux(); toast.success(`Rascunho salvo: ${e.plantoes.length} vagas, ${e.vagas_abertas} sem corretor`); }
+  const gerar = async (dias: string[] = []) => {
+    setRegerar(false);
+    try { const e = await api.post("/escalas/gerar", { ...cfg, nome: editando ? nome : cfg.nome, dias, escala_id: editando ? esc.id : null }); setEsc(e); setNome(e.nome); setCfg(doEsc(e)); loadAux(); toast.success(`${e.status === "alteracao" ? "Alterações pendentes salvas" : "Rascunho salvo"}: ${e.plantoes.length} vagas, ${e.vagas_abertas} sem corretor`); }
     catch (e: any) { const d = e?.detail; if (d?.code === "escala_sobreposta") { if (await confirm("Período já usado", `${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else toast.error(errMsg(e)); }
   };
   const publicar = () => publicarEscala(esc.id, () => { recarregar(); loadAux(); });
@@ -140,9 +167,11 @@ export function Montar() {
         <Input label="Salvar como modelo (nome)" value={modeloNome} onChange={setModeloNome} testID="montar-modelo-nome"
           right={<Btn small variant="outline" label="Salvar" icon={<Save size={14} color={C.onSurface} />} onPress={salvarModelo} disabled={!modeloNome.trim()} testID="montar-salvar-modelo" />} />
       </Card>
-      {(!esc || esc.status === "rascunho") && (
+      {editando && <Banner testID="montar-editando"><Text style={[s.p, s.bold]}>Editando: {esc.nome} – {SIT[esc.status]}</Text></Banner>}
+      {(!esc || editando) && (
         <Card>
-          <Input label="Nome (opcional)" value={cfg.nome} onChange={sv("nome")} testID="montar-nome" />
+          {editando && <ParametrosUsados p={esc.parametros} />}
+          {!editando && <Input label="Nome (opcional)" value={cfg.nome} onChange={sv("nome")} testID="montar-nome" />}
           <View style={s.grid2}><DateInput style={s.half} label="Data inicial" value={cfg.inicio} onChange={sv("inicio")} testID="montar-inicio" /><DateInput style={s.half} label="Data final" value={cfg.fim} onChange={sv("fim")} testID="montar-fim" /></View>
           <Select label="Distribuição" value={cfg.modo} onChange={sv("modo")} allowEmpty={false} options={[{ value: "igualitario", label: "Igualitário" }, { value: "personalizado", label: "Personalizado (peso/quantidade)" }]} testID="montar-modo" />
           <Label>Locais</Label>
@@ -152,7 +181,10 @@ export function Montar() {
             <Btn small variant="ghost" label={cfg.participantes.length === cors.length && cors.length ? "Desmarcar todos" : "Marcar todos"} onPress={() => sv("participantes")(cfg.participantes.length === cors.length ? [] : cors.map((c) => c.id))} testID="montar-todos" /></View>
           {cors.map((c) => <Participante key={c.id} c={c} cfg={cfg} setCfg={setCfg} locais={locais} />)}
           {!cors.length && <P muted>Nenhum corretor ativo.</P>}
-          <Btn label="Gerar escala" icon={<Wand2 size={16} color={C.onBrandPrimary} />} onPress={gerar} testID="montar-gerar" />
+          {editando ? <>
+            <Btn label="Salvar alterações (sem regerar)" icon={<Save size={16} color={C.onBrandPrimary} />} onPress={salvarNome} testID="montar-salvar-parametros" />
+            <Btn variant="outline" label="Gerar novamente" icon={<Wand2 size={16} color={C.onSurface} />} onPress={() => { setSoOn(false); setSoDias([]); setRegerar(true); }} testID="montar-gerar-novamente" />
+          </> : <Btn label="Gerar escala" icon={<Wand2 size={16} color={C.onBrandPrimary} />} onPress={() => gerar()} testID="montar-gerar" />}
         </Card>
       )}
       {esc && (
@@ -184,6 +216,13 @@ export function Montar() {
           </Card>
         </View>
       )}
+      {regerar && esc && <Sheet visible onClose={() => setRegerar(false)} title="Gerar novamente" testID="regerar-dialog">
+        <P>Isso vai refazer a escala do período. Deseja continuar?</P>
+        <Toggle label="Regerar só os dias selecionados" value={soOn} onChange={setSoOn} testID="regerar-so-dias" />
+        {soOn && <View style={[s.row, { flexWrap: "wrap" }]}>{range(esc.inicio, esc.fim).filter((d) => d >= hoje()).map((d) => <Chip key={d} label={br(d).slice(0, 5)} active={soDias.includes(d)} onPress={() => setSoDias((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d]))} testID={`regerar-dia-${d}`} />)}</View>}
+        <P muted>Dias que já passaram não são alterados.</P>
+        <Btn label="Sim, gerar novamente" disabled={soOn && !soDias.length} onPress={() => gerar(soOn ? soDias : [])} testID="regerar-confirmar" />
+      </Sheet>}
       {aj && <Ajuste p={aj} cors={cors} onClose={() => setAj(null)} onDone={() => { setAj(null); recarregar(); }} onSwap={(p: any) => { setAj(null); setSwap(p); }} />}
       <Salvas lista={lista} locais={locais} atual={esc?.origem_id || esc?.id} onAbrir={abrir} onReload={loadAux} />
     </View>

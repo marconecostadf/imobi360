@@ -77,3 +77,5 @@
 .rise { animation: rise 0.45s ease-out both; }
 .tile { transition: transform 0.15s ease, box-shadow 0.15s ease; }
 .tile:hover { transform: translateY(-2px); box-shadow: 0 8px 20px -12px rgba(6, 78, 59, 0.45); }
+
+.cad-tentou input[value=""]:not([data-testid="cad-complemento"]) { border-color: #dc2626; box-shadow: 0 0 0 1px #dc2626; }

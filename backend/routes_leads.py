@@ -145,6 +145,32 @@ async def editar_corretor(uid: str, body: CadastroIn, user=Depends(require("equi
     return {"ok": True}
 
 
+@router.put("/me/cadastro-rascunho")
+async def cadastro_rascunho(body: dict, user=Depends(get_current_user)):
+    """Progresso do "Complete seu cadastro" salvo automaticamente (volta igual na próxima entrada)."""
+    await db.users.update_one({"id": user["id"]}, {"$set": {"cadastro_rascunho": {k: v for k, v in body.items() if k != "password"}}})
+    return {"ok": True}
+
+
+async def cadastro_incompleto_job():
+    """Aprovado com cadastro incompleto e não concluído em N dias (padrão 3) → avisa o gerente que aprovou (uma vez)."""
+    from datetime import timedelta
+    import asyncio
+    from core import now
+    while True:
+        try:
+            dias = int((await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}).get("dias_cadastro_incompleto") or 3)
+            lim = (now() - timedelta(days=dias)).isoformat()
+            async for u in db.users.find({"incompleto_aprovado": True, "cadastro_completo": {"$ne": True}, "lembrete_incompleto": {"$ne": True}, "approved_at": {"$lte": lim}, "active": True}, {"_id": 0}):
+                await notify("usuario.cadastro_nao_concluido", "Cadastro não concluído", f"{u['name']} ainda não concluiu o cadastro", None,
+                             extra_users=[x for x in [u.get("approved_by")] if x], link="/equipe")
+                await db.users.update_one({"id": u["id"]}, {"$set": {"lembrete_incompleto": True}})
+        except Exception:
+            import logging
+            logging.getLogger("central").exception("cadastro_incompleto_job")
+        await asyncio.sleep(3600)
+
+
 @router.post("/me/completar-cadastro")
 async def completar_cadastro(body: CadastroIn, user=Depends(get_current_user)):
     import re
@@ -173,8 +199,16 @@ async def completar_cadastro(body: CadastroIn, user=Depends(get_current_user)):
     if cadastro_faltando({**user, **d}):
         raise HTTPException(400, "Faltam: " + ", ".join(cadastro_faltando({**user, **d})))
     cfg = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}
-    reaprovar = not user.get("pending") and user.get("cadastro_status") != "devolvido" and cfg.get("exigir_reaprovacao_incompletos", False)
-    d.update(cadastro_completo=True, cadastro_status=None, devolvido_motivo=None, cadastro_enviado_em=iso())
+    inc = bool(user.get("incompleto_aprovado"))
+    reaprovar = not inc and not user.get("pending") and user.get("cadastro_status") != "devolvido" and cfg.get("exigir_reaprovacao_incompletos", False)
+    d.update(cadastro_completo=True, cadastro_status=None, devolvido_motivo=None, cadastro_enviado_em=iso(), cadastro_rascunho=None)
+    if inc:
+        d.update(incompleto_aprovado=False, cadastro_concluido_em=iso())
+        await db.users.update_one({"id": user["id"]}, {"$set": d, "$push": {"historico_cadastro": {"em": iso(), "evento": "Cadastro concluído", "por": d.get("name") or user["name"]}}})
+        await notify("usuario.cadastro_concluido", "Cadastro concluído", f"{d.get('name') or user['name']} concluiu o cadastro", None,
+                     extra_users=[x for x in [user.get("approved_by")] if x], link="/equipe")
+        await audit(user, "usuario.cadastro_concluido", "user", user["id"], {"nome": d.get("name") or user["name"]})
+        return {"ok": True, "message": "Cadastro concluído com sucesso"}
     if reaprovar:
         d["pending"] = True
     await db.users.update_one({"id": user["id"]}, {"$set": d})

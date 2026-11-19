@@ -3146,3 +3146,31 @@ Testes:
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (aprovação com cadastro incompleto para Gerente e Administrador; tela obrigatória "Complete seu cadastro" para todos os perfis; edição de escala para Gerente e Administrador, e Supervisor conforme as regras já existentes) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (usuários de teste, escalas de teste, notificações e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as escalas reais já publicadas e os demais dados reais já cadastrados.
+
+## CORREÇÃO (bug) — Botão "Aprovar" não aparece para usuário com cadastro incompleto
+(Regra contínua: web/PWA E app Android Expo. Versão continua 1.0.15.) Texto do usuário, literal:
+
+1. ERRO – BOTÃO "APROVAR" NÃO APARECE PARA USUÁRIO COM CADASTRO INCOMPLETO
+Situação atual: na aprovação (aceite) de novos usuários, quando o usuário está com o cadastro incompleto, o botão de aprovar NÃO aparece, e o gerente não consegue aprovar.
+Antes de corrigir, diagnostique e me mostre a causa, verificando:
+- qual condição controla a exibição do botão "Aprovar" (provavelmente ainda exige o cadastro completo para mostrar o botão);
+- se a regra nova (aprovar com cadastro incompleto) foi aplicada em TODOS os lugares onde a aprovação acontece: tela de aprovação/aceite de usuários, Minha Equipe, cadastro do usuário, notificação/painel de "novo cadastro aguardando aprovação" e versão mobile;
+- se o backend também bloqueia a aprovação de cadastro incompleto (validação na API), mesmo que o botão apareça;
+- se o problema acontece no computador, no celular (PWA) e no app Android.
+Comportamento correto:
+- Para todo usuário pendente de aprovação, exibir SEMPRE os botões "APROVAR" e "RECUSAR", com o cadastro completo ou incompleto, em todos os lugares onde a aprovação é feita.
+- Usuário com cadastro INCOMPLETO:
+  - mostrar o selo "CADASTRO INCOMPLETO" e a lista dos campos que faltam;
+  - ao clicar em "Aprovar", mostrar o aviso "Este usuário será obrigado a completar o cadastro no primeiro acesso" com os botões "Confirmar aprovação" e "Cancelar";
+  - a API deve aceitar a aprovação e marcar o usuário para a tela obrigatória "Complete seu cadastro" no primeiro acesso.
+- Somente se faltar algum dado MÍNIMO para criar o acesso (nome, e-mail, telefone/WhatsApp, perfil), o botão "Aprovar" aparece DESABILITADO, com a mensagem "Faltam dados mínimos para aprovar: [lista]" (nunca escondido).
+- Usuário com cadastro completo: aprovação como já funciona hoje.
+- Conferir que, depois da aprovação, o primeiro acesso abre a tela "Complete seu cadastro" e bloqueia o sistema até a conclusão, conforme já definido.
+Testes:
+- Criar um usuário de TESTE pelo "Crie a sua conta" sem CRECI, endereço e chave Pix → na tela de aprovação (computador, celular e app Android) aparecem o selo e o botão "Aprovar" → aprovar → primeiro acesso com a tela "Complete seu cadastro".
+- Aprovar pelo painel/notificação e pela Minha Equipe → o botão também aparece e funciona.
+- Usuário sem e-mail ou telefone (simular) → botão desabilitado com a mensagem dos dados mínimos.
+- Usuário com cadastro completo → aprovação normal.
+FINALIZAÇÃO
+- Inclua o ajuste nos perfis de acesso (aprovação de usuário com cadastro incompleto para Gerente e Administrador) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (usuários de teste, notificações e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.

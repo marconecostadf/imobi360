@@ -34,9 +34,9 @@ export function validaCampo(k, f) {
   return "";
 }
 
-const Campo = ({ k, label, erro, children, refs }) => (
+const Campo = ({ k, label, erro, children, refs, opcional }) => (
   <div className="space-y-1.5" ref={(el) => { refs.current[k] = el; }}>
-    <Label className={erro ? "text-red-700" : ""}>{label} <span className="text-red-600">*</span></Label>
+    <Label className={erro ? "text-red-700" : ""}>{label} {opcional ? <span className="text-xs text-muted-foreground">(opcional)</span> : <span className="text-red-600">*</span>}</Label>
     <div className={erro ? "rounded-md ring-2 ring-red-500" : ""}>{children}</div>
     {erro && <p className="text-xs font-semibold text-red-700" data-testid={`signup-erro-${k}`}>{erro}</p>}
   </div>
@@ -100,7 +100,7 @@ export default function CriarConta() {
               <option value="CORRETOR">Corretor</option><option value="SDR">SDR</option>
             </select>
           </Campo>
-          {f.perfil === "CORRETOR" && <Campo {...c("creci")} label="CRECI"><Input data-testid="signup-creci-input" value={f.creci} onChange={(e) => set("creci", e.target.value.toUpperCase())} onBlur={blur("creci")} /></Campo>}
+          {f.perfil === "CORRETOR" && <Campo {...c("creci")} label="CRECI" opcional><Input data-testid="signup-creci-input" value={f.creci} onChange={(e) => set("creci", e.target.value.toUpperCase())} onBlur={blur("creci")} /></Campo>}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Campo {...c("password")} label="Senha"><div onBlur={blur("password")}><PasswordInput testid="signup-password-input" value={f.password} onChange={(e) => set("password", e.target.value)} /></div></Campo>

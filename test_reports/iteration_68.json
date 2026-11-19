@@ -1,0 +1,35 @@
+{
+  "summary": "Iter68: 'Aprovar' button for users whose cadastro is incomplete, tested on backend and web (desktop 1920 and mobile 390). Backend pytest: 8/8 passed. Covered: CORRETOR signup without CRECI is accepted; /usuarios/aprovacoes and /users return faltando and minimos=[]; the signup sends 'Novo cadastro aguardando aprovação' to the admin principal with link /aprovacoes-usuarios; the avisos-importantes 'N cadastro(s) aguardando aprovação' count matches the DB; with phone unset, minimos=['telefone/WhatsApp'] and POST /users/{id}/aprovar returns 400 with the exact message; with e-mail also unset, minimos=['e-mail','telefone/WhatsApp']; approving an incomplete user returns {incompleto:true}, first login gives cadastro_status=completar and /leads returns 403 cadastro_pendente; a complete cadastro gets normal approval (incompleto:false, leads 200). Web UI: real signup through /criar-conta as CORRETOR with CRECI empty worked. The dashboard alert showed '6 cadastro(s) aguardando aprovação' and clicking it opened /aprovacoes-usuarios. On that page: CADASTRO INCOMPLETO badge, faltando list and an enabled Aprovar button; the dialog shows the required text with 'Confirmar aprovação'/'Cancelar'; Cancel keeps the user listed and Confirm approves; the user missing a phone shows the minimos message and a visible but DISABLED Aprovar; the complete user is approved with no dialog. On /usuarios and /equipe (pendentes-card): badge, disabled minimos button, aprovar-dialog with the warning text, Cancel/Confirm both work, and the row disappears after approval. First login of the approved web user (mobile viewport) shows 'Complete seu cadastro' and blocks /leads. Mobile Expo was not run (tsc --noEmit passes; code review only).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "core.minimos_faltando", "issue": "The spec lists the minimum data as nome, e-mail, telefone/WhatsApp, perfil, but 'perfil' (role) is not checked. Low impact because signup always sets the role and the role is chosen at approval."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CriarConta (web) and mobile criar-conta.tsx", "issue": "CRECI is now optional but its label still shows a required asterisk (web Campo always adds '*'; mobile label is 'CRECI *'). This misleads users.", "selector": "signup-creci-input", "priority": "LOW"},
+      {"component": "AprovacoesUsuarios card", "issue": "Crashes the whole page with '(u.perfil_atendimento || []).join is not a function' when perfil_atendimento is a string instead of a list. It was triggered by my TEST seed, but the DB already contains a legacy string value 'todos' (distinct values: 'Todos','todos'), so a real pending user could crash the page. Suggest normalizing with Array.isArray.", "selector": "aprov-{id}", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/aprovacoes-usuarios", "issues": ["A self-signup pending user shows the status pill 'Ainda completando o cadastro' next to CADASTRO INCOMPLETO even though they can be approved now. Wording could be 'Aguardando aprovação (cadastro incompleto)'.", "The Histórico table shows raw user UUIDs instead of names for older entries."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter68_aprovar_incompleto_minimos.py", "/app/test_reports/ui_setup_iter68.py", "/app/test_reports/pytest/iter68.xml"],
+  "action_items": [
+    "Make the perfil_atendimento rendering robust in AprovacoesUsuarios.jsx (and mobile): Array.isArray(x) ? x.join(', ') : x || '—'",
+    "Remove the required asterisk from the CRECI label on web CriarConta and mobile criar-conta ('CRECI *')",
+    "Optional: add perfil/role to minimos_faltando to match the spec"
+  ],
+  "critical_code_review_comments": [
+    "_pode_aprovar only lets non-ADMIN approvers see subordinates. Self-signup users have superior_id=None, so a GERENTE never sees new self-signups (only the ADMIN does). This is by design but worth confirming against the spec, which says 'Gerente e Administrador'.",
+    "The avisos cadastros count for non-admins filters superior_id=uid (direct reports only), while _pode_aprovar uses all subordinates. This is a slight inconsistency."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter68_aprovar_incompleto_minimos.py", "/app/test_reports/ui_setup_iter68.py"],
+  "success_rate": {"backend": "100%", "frontend": "100% of tested flows"},
+  "seed_data_creation": "All TEST_I68/TEST_UI68 users, notifications, audit and sessions were deleted. The signup:<ip> login_attempts entry was cleared. Afterwards: 13 users (same as before), the real escala is intact, and the admin is untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use test_reports/ui_setup_iter68.py setup|cleanup for UI seeds. Seeded perfil_atendimento must be a list (['Todos']). Use an absolute URL for /aprovacoes-usuarios after login. The signup rate limit is cleared in setup/cleanup."
+}

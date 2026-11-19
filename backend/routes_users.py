@@ -169,7 +169,12 @@ async def _validate_user(body: UserIn, uid=None):
 async def list_users(user=Depends(get_current_user)):
     ids = await visible_owner_ids(user)
     q = {} if ids is None or "usuarios.gerenciar" in user["permissions"] else {"id": {"$in": ids}}
-    return await db.users.find(q, USER_PUBLIC).sort("name", 1).to_list(2000)
+    us = await db.users.find(q, {**USER_PUBLIC, "cadastro_rascunho": 0, "temp_password_hash": 0}).sort("name", 1).to_list(2000)
+    from core import cadastro_faltando, minimos_faltando
+    for u in us:
+        if u.get("pending"):
+            u["faltando"], u["minimos"] = cadastro_faltando(u), minimos_faltando(u)
+    return us
 
 
 @router.get("/users/options")
@@ -320,6 +325,9 @@ async def signup(body: SignupIn, request: Request):
          "must_change_password": False, "termos_aceitos_em": iso(), "password_hash": hash_password(body.password), "photo_id": None, "created_at": iso()}
     await db.users.insert_one(dict(d))
     await audit({"id": d["id"], "name": d["name"]}, "usuario.autocadastro", "user", d["id"], {"email": email})
+    m = await _master()
+    await notify("usuario.autocadastro", "Novo cadastro aguardando aprovação", f"{d['name']} ({email}) criou a conta e aguarda aprovação (pode ser aprovado com cadastro incompleto).",
+                 None, extra_users=[m["id"]] if m else [], link="/aprovacoes-usuarios")
     return msg
 
 
@@ -346,9 +354,9 @@ async def aprovar_cadastro(uid: str, body: AprovarIn, user=Depends(require("usua
         raise HTTPException(404, "Pedido não encontrado")
     if user["role"] != "ADMIN" and body.role not in ("CORRETOR", "SDR", "SUPERVISOR"):
         raise HTTPException(403, "O gerente aprova corretores, supervisores e SDRs da sua equipe")
-    if not (u.get("name") and u.get("email") and u.get("phone")):
-        raise HTTPException(400, "Dados mínimos para criar o acesso: nome, e-mail e WhatsApp")
-    from core import cadastro_faltando
+    from core import cadastro_faltando, minimos_faltando
+    if minimos_faltando(u):
+        raise HTTPException(400, "Faltam dados mínimos para aprovar: " + ", ".join(minimos_faltando(u)))
     falta = cadastro_faltando({**u, "role": body.role}) if u.get("cadastro_completo") is not True or u.get("cadastro_status") == "devolvido" else []
     if body.role not in ROLES or body.role == "ADMIN":
         raise HTTPException(400, "Perfil inválido")

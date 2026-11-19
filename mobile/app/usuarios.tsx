@@ -57,7 +57,7 @@ function UserSheet({ open, initial, users, meta, onClose, onSaved }: any) {
 }
 
 function Pendentes({ users, meta, onDone }: any) {
-  const pend = users.filter((u: any) => u.pending && u.cadastro_completo !== false);
+  const pend = users.filter((u: any) => u.pending && !u.recusado && (u.cadastro_completo !== false || u.self_signup));
   const [sel, setSel] = useState<any>(null);
   const [f, setF] = useState({ role: "CORRETOR", superior_id: "" });
   if (!pend.length) return null;
@@ -70,10 +70,12 @@ function Pendentes({ users, meta, onDone }: any) {
       {pend.map((u: any) => (
         <View key={u.id} style={st.pend} testID={`pendente-row-${u.email}`}>
           <Text style={st.n}>{u.name}</Text>
+          {u.faltando?.length > 0 && <Text style={{ color: C.error, fontWeight: "700", fontSize: 11 }} testID={`pendente-incompleto-${u.email}`}>CADASTRO INCOMPLETO · Faltando: {u.faltando.join(", ")}</Text>}
+          {u.minimos?.length > 0 && <Text style={{ color: C.error, fontSize: 12 }} testID={`pendente-minimos-${u.email}`}>Faltam dados mínimos para aprovar: {u.minimos.join(", ")}</Text>}
           <Text style={st.m}>{u.email} · CPF {maskCPF(u.cpf)} · {maskPhone(u.phone)} · nasc. {fmtDate(u.birth_date)}{u.creci ? ` · CRECI ${u.creci}` : ""} · pedido em {fmtDate(u.created_at)}</Text>
           {u.endereco && <Text style={st.m}>{u.endereco.logradouro}, {u.endereco.numero} {u.endereco.complemento} · {u.endereco.bairro} · {u.endereco.cidade}/{u.endereco.uf} · Produto: {u.produto?.modo === "focado" ? `focado (${u.produto.itens.length})` : "todos"}</Text>}
           <View style={s.row}>
-            <Btn small label="Aprovar" onPress={() => { setSel(u); setF({ role: "CORRETOR", superior_id: "" }); }} testID={`pendente-aprovar-${u.email}`} />
+            <Btn small label="Aprovar" disabled={u.minimos?.length > 0} onPress={() => { setSel(u); setF({ role: "CORRETOR", superior_id: "" }); }} testID={`pendente-aprovar-${u.email}`} />
             <Btn small variant="ghost" label="Recusar" onPress={() => recusar(u)} testID={`pendente-recusar-${u.email}`} />
           </View>
         </View>
@@ -81,7 +83,9 @@ function Pendentes({ users, meta, onDone }: any) {
       <Sheet visible={!!sel} onClose={() => setSel(null)} title={`Aprovar ${sel?.name || ""}`} testID="aprovar-dialog">
         <Select label="Perfil" value={f.role} onChange={(v) => setF({ role: v, superior_id: "" })} allowEmpty={false} options={Object.keys(SUP_APROV).map((r) => ({ value: r, label: meta?.role_label?.[r] || r }))} testID="aprovar-role-select" />
         {f.role !== "GERENTE" && <Select label="Superior" value={f.superior_id} onChange={(v) => setF({ ...f, superior_id: v })} options={sups.map((u: any) => ({ value: u.id, label: `${u.name} (${meta?.role_label?.[u.role]})` }))} testID="aprovar-superior-select" />}
-        <Btn label="Aprovar acesso" onPress={aprovar} disabled={f.role !== "GERENTE" && !f.superior_id} testID="aprovar-confirm-btn" />
+        {sel?.faltando?.length > 0 && <Text style={[s.p, { color: C.warning }]} testID="aprovar-incompleto-aviso">Este usuário será obrigado a completar o cadastro no primeiro acesso. Faltando: {sel.faltando.join(", ")}</Text>}
+        <Btn label={sel?.faltando?.length > 0 ? "Confirmar aprovação" : "Aprovar acesso"} onPress={aprovar} disabled={f.role !== "GERENTE" && !f.superior_id} testID="aprovar-confirm-btn" />
+        <Btn variant="outline" label="Cancelar" onPress={() => setSel(null)} testID="aprovar-cancelar-btn" />
       </Sheet>
     </Card>
   );

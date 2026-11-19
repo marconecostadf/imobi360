@@ -86,7 +86,7 @@ export default function CriarConta() {
       <Campo k="phone" er={er} ys={ys}><PhoneInput label="WhatsApp *" value={f.phone} onChange={(v) => { set("phone")(v); }} testID="signup-phone-input" /></Campo>
       <Campo k="birth_date" er={er} ys={ys}><DateInput label="Data de nascimento *" value={f.birth_date} onChange={(v) => { set("birth_date")(v); setEr((x) => ({ ...x, birth_date: validaCampo("birth_date", { ...f, birth_date: v }) })); }} testID="signup-birth-input" /></Campo>
       <Chips>{[["CORRETOR", "Corretor"], ["SDR", "SDR"]].map(([k, l]) => <Chip key={k} label={l} active={f.perfil === k} onPress={() => set("perfil")(k)} testID={`signup-perfil-${k}`} />)}</Chips>
-      {f.perfil === "CORRETOR" && <Campo k="creci" er={er} ys={ys}><Input label="CRECI *" value={f.creci} onChange={(v) => set("creci")(v.toUpperCase())} onBlur={blur("creci")} autoCapitalize="characters" testID="signup-creci-input" /></Campo>}
+      {f.perfil === "CORRETOR" && <Campo k="creci" er={er} ys={ys}><Input label="CRECI (opcional)" value={f.creci} onChange={(v) => set("creci")(v.toUpperCase())} onBlur={blur("creci")} autoCapitalize="characters" testID="signup-creci-input" /></Campo>}
       <Campo k="password" er={er} ys={ys}><Input label="Senha *" value={f.password} onChange={set("password")} onBlur={blur("password")} password testID="signup-password-input" /></Campo>
       <Campo k="confirm" er={er} ys={ys}><Input label="Confirmar senha *" value={f.confirm} onChange={set("confirm")} onBlur={blur("confirm")} password testID="signup-confirm-input" /></Campo>
       <Text style={[s.p, s.muted]}>Senha: mínimo de 8 caracteres, com letras e números. É com ela que você vai entrar depois da aprovação.</Text>

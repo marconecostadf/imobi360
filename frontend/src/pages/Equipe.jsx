@@ -10,6 +10,7 @@ import CadastroCorretor, { ProdutoResumo, useProdutos } from "@/components/Cadas
 import { EnviarAcessoWhats } from "@/components/WhatsAcesso";
 import { useAuth } from "@/context/Auth";
 import { AcessosEquipe } from "@/components/AcessosEquipe";
+import { PendentesCadastro } from "@/components/PendentesCadastro";
 import { api, errMsg, maskPhone } from "@/lib/api";
 
 function NovoUsuario({ open, onClose, users, onCreated }) {
@@ -73,7 +74,8 @@ export default function Equipe() {
   const [edit, setEdit] = useState(null);
   const [novo, setNovo] = useState(false);
   const [ap, setAp] = useState(null);
-  const load = () => api.get("/users").then((r) => setUsers(r.data.filter((u) => u.id !== user.id && u.role !== "ADMIN" && !u.pending && !u.recusado)));
+  const [todos, setTodos] = useState([]);
+  const load = () => api.get("/users").then((r) => { setTodos(r.data); setUsers(r.data.filter((u) => u.id !== user.id && u.role !== "ADMIN" && !u.pending && !u.recusado)); });
   useEffect(() => { load(); }, [user.id]); // eslint-disable-line
   const reset = async (u) => {
     if (!window.confirm(`Gerar senha provisória para ${u.name}? A senha atual deixará de funcionar.`)) return;
@@ -85,6 +87,7 @@ export default function Equipe() {
         {can("equipe.editar") && <Button className="rounded-full" onClick={() => setNovo(true)} data-testid="equipe-novo-btn"><Plus className="mr-1 h-4 w-4" />Novo usuário</Button>}
       </PageHead>
       {can("usuarios.gerenciar") && <AcessosEquipe />}
+      {can("usuarios.aprovar") && <PendentesCadastro users={todos} meta={meta} onDone={load} />}
       <NovoUsuario open={novo} users={users} onClose={() => setNovo(false)} onCreated={(d) => { setNovo(false); setRes(d); load(); }} />
       <Card className="divide-y p-0">
         {users.map((u) => (

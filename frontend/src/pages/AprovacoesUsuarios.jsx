@@ -19,25 +19,26 @@ function Pedido({ u, sups, reload }) {
   const e = u.endereco || {};
   const completo = u.cadastro_completo === true && u.cadastro_status !== "devolvido";
   const incompleto = u.faltando?.length > 0;
-  const podeAprovar = completo || (u.cadastro_status !== "devolvido" && u.name && u.email && u.phone);
+  const minimos = u.minimos || [];
   const aprovar = () => act(() => api.post(`/users/${u.id}/aprovar`, { role, superior_id: sup || null }), incompleto ? "Usuário aprovado — completará o cadastro no primeiro acesso" : "Usuário aprovado");
   return (
     <Card className="space-y-3" data-testid={`aprov-${u.id}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold">{u.name} <span className="text-sm font-normal text-muted-foreground">· {u.email} · enviado {dBR(u.cadastro_enviado_em || u.created_at)}</span></p>
         {incompleto && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700" data-testid={`aprov-incompleto-${u.id}`}>CADASTRO INCOMPLETO</span>}
-        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${completo ? "bg-amber-100 text-amber-800" : "bg-secondary"}`}>{u.cadastro_status === "devolvido" ? `Devolvido: ${u.devolvido_motivo}` : completo ? "Aguardando aprovação" : "Ainda completando o cadastro"}</span>
+        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${completo ? "bg-amber-100 text-amber-800" : "bg-secondary"}`}>{u.cadastro_status === "devolvido" ? `Devolvido: ${u.devolvido_motivo}` : completo ? "Aguardando aprovação" : "Aguardando aprovação (cadastro incompleto)"}</span>
       </div>
       <div className="grid gap-1 text-sm sm:grid-cols-3">
         <span>CPF: {u.cpf ? maskCPF(u.cpf) : "—"}</span><span>Nascimento: {u.birth_date ? u.birth_date.split("-").reverse().join("/") : "—"}</span><span>WhatsApp: {u.phone ? maskPhone(u.phone) : "—"}</span>
-        <span>CRECI: {u.creci || "—"}</span><span>Pix: {u.pix ? `${u.pix.tipo} ${u.pix.chave}` : "—"}</span><span>Perfil de atendimento: {(u.perfil_atendimento || []).join(", ") || "—"}</span>
+        <span>CRECI: {u.creci || "—"}</span><span>Pix: {u.pix ? `${u.pix.tipo} ${u.pix.chave}` : "—"}</span><span>Perfil de atendimento: {[].concat(u.perfil_atendimento || []).join(", ") || "—"}</span>
         <span className="sm:col-span-3">Endereço: {[e.logradouro, e.numero, e.bairro, e.cidade, e.uf, e.cep && maskCEP(e.cep)].filter(Boolean).join(", ") || "—"}</span>
         {incompleto && <span className="text-red-600 sm:col-span-3" data-testid={`aprov-faltando-${u.id}`}>Faltando: {u.faltando.join(", ")}</span>}
       </div>
-      {podeAprovar && <div className="flex flex-wrap items-end gap-2">
+      {minimos.length > 0 && <p className="text-sm font-semibold text-red-700" data-testid={`aprov-minimos-${u.id}`}>Faltam dados mínimos para aprovar: {minimos.join(", ")}</p>}
+      {<div className="flex flex-wrap items-end gap-2">
         <NativeSelect label="Perfil" value={role} onChange={setRole} options={roles.map((r) => ({ value: r, label: meta?.role_label?.[r] || r }))} testid={`aprov-role-${u.id}`} />
         <NativeSelect label="Superior imediato" value={sup} onChange={setSup} placeholder="—" options={sups.filter((s) => ({ CORRETOR: ["SUPERVISOR", "GERENTE"], SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: ["DIRETOR"] }[role] || []).includes(s.role)).map((s) => ({ value: s.id, label: `${s.name} (${meta?.role_label?.[s.role]})` }))} testid={`aprov-sup-${u.id}`} />
-        <Button onClick={() => (incompleto ? setDlg("incompleto") : aprovar())} data-testid={`aprov-aprovar-${u.id}`}>Aprovar</Button>
+        <Button disabled={minimos.length > 0} onClick={() => (incompleto ? setDlg("incompleto") : aprovar())} data-testid={`aprov-aprovar-${u.id}`}>Aprovar</Button>
         <Button variant="outline" onClick={() => setDlg("devolver")} data-testid={`aprov-devolver-${u.id}`}>Devolver para correção</Button>
         <Button variant="outline" className="text-red-600" onClick={() => setDlg("recusar")} data-testid={`aprov-recusar-${u.id}`}>Recusar</Button>
       </div>}
@@ -46,7 +47,7 @@ function Pedido({ u, sups, reload }) {
           <DialogHeader><DialogTitle>Aprovar com cadastro incompleto</DialogTitle></DialogHeader>
           <p className="text-sm" data-testid="aprov-incompleto-aviso">Este usuário será obrigado a completar o cadastro no primeiro acesso.</p>
           <p className="text-xs text-red-600">Faltando: {u.faltando.join(", ")}</p>
-          <DialogFooter><Button onClick={aprovar} data-testid="aprov-incompleto-confirmar">Aprovar</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setDlg(null)} data-testid="aprov-incompleto-cancelar">Cancelar</Button><Button onClick={aprovar} data-testid="aprov-incompleto-confirmar">Confirmar aprovação</Button></DialogFooter>
         </> : <><DialogHeader><DialogTitle>{dlg === "devolver" ? "Devolver para correção" : "Recusar cadastro"}</DialogTitle></DialogHeader>
           {dlg === "devolver" ? <TextField label="Motivo" value={motivo} onChange={setMotivo} testid="aprov-motivo" /> : <p className="text-sm">O usuário perde o acesso. Confirmar?</p>}
           <DialogFooter><Button disabled={dlg === "devolver" && !motivo.trim()} onClick={() => act(() => (dlg === "devolver" ? api.post(`/users/${u.id}/devolver`, { motivo }) : api.post(`/users/${u.id}/recusar`)), dlg === "devolver" ? "Devolvido" : "Recusado")} data-testid="aprov-confirmar">Confirmar</Button></DialogFooter></>}

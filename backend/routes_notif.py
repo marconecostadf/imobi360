@@ -290,7 +290,7 @@ async def avisos(versao: str = "", plataforma: str = "web", user=Depends(get_cur
         if n:
             out.append(_a("propostas", f"{n} proposta(s) aguardando sua aprovação", "Aprove, devolva ou recuse.", "/propostas", "critico"))
     if "usuarios.aprovar" in perms:
-        n = await db.users.count_documents({"pending": True, "cadastro_completo": True, **({} if equipe is None else {"superior_id": uid})})
+        n = await db.users.count_documents({"pending": True, "recusado": {"$ne": True}, "$or": [{"cadastro_completo": True}, {"self_signup": True}], **({} if equipe is None else {"superior_id": uid})})
         if n:
             out.append(_a("cadastros", f"{n} cadastro(s) aguardando aprovação", "Confira os dados da equipe.", "/aprovacoes-usuarios", "critico"))
     n = await db.imoveis.count_documents({"publicacao": "pendente", **({} if user["role"] == "ADMIN" else {"gerente_id": uid})}) if user["role"] in ("ADMIN", "GERENTE", "GERENTE_ADM") else 0

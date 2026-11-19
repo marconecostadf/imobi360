@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Resp
 from pydantic import BaseModel
 
 from core import (now, db, iso, new_id, get_current_user, require, audit, notify, send_push, send_email, email_template, store_file, read_file,
-                  subordinate_ids, ROLE_LABEL, logger, cadastro_faltando, admin_principal_id)
+                  subordinate_ids, ROLE_LABEL, logger, cadastro_faltando, minimos_faltando, admin_principal_id)
 
 router = APIRouter()
 PERFIS_VERSAO = ["ADMIN", "GERENTE_ADM", "DIRETOR", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"]
@@ -606,7 +606,8 @@ async def aprovacoes(user=Depends(require("usuarios.aprovar"))):
                              {"_id": 0, "password_hash": 0, "temp_password_hash": 0}).sort("created_at", -1).to_list(500)
     out = [u for u in us if await _pode_aprovar(user, u)]
     for u in out:
-        u["faltando"] = cadastro_faltando(u)
+        u["faltando"] = cadastro_faltando({**u, "role": u.get("role") or "CORRETOR"})
+        u["minimos"] = minimos_faltando(u)
         u.pop("cadastro_rascunho", None)
     hist = await db.audit.find({"action": {"$in": ["usuario.autocadastro_aprovado", "usuario.devolvido", "usuario.autocadastro_recusado", "usuario.cadastro_concluido"]}}, {"_id": 0}).sort("created_at", -1).to_list(200) \
         if True else []

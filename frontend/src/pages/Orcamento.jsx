@@ -22,6 +22,32 @@ const today = () => new Date().toISOString().slice(0, 10);
 const FIN_KEYS = ["entrada_valor", "entrada_tipo", "desconto_valor", "desconto_tipo"];
 const DEFAULTS = { parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, entrada_parcelas: 0, intermediarias: [], plano_facil: false, sinal_parcelas: "", parc_entrada_qtd: "", entrada_maior: false, entrada_maior_valor: "" };
 
+function AtoImob({ p, set, res }) {
+  const e = res?.entrada;
+  const [erro, setErro] = useState("");
+  useEffect(() => { if (e?.ato_imob_ajustado && e.ato_imob_max != null) set({ ...p, ato_imob_tipo: "valor", ato_imob_valor: String(e.ato_imob_max) }); }, [e?.ato_imob_ajustado, e?.ato_imob_max]); // eslint-disable-line
+  if (!e?.ato_imob_visivel) return null;
+  const tipo = p.ato_imob_tipo || "pct";
+  const base = Number(e.ato_imob_base || 0);
+  const max = Number(e.ato_imob_max || 0);
+  const mudar = (v) => {
+    const x = Number(String(v).replace(",", "."));
+    const val = v === "" ? null : tipo === "pct" ? (base * x) / 100 : x;
+    if (val != null && (Number.isNaN(x) || x < 0 || val > max + 0.005)) { setErro(`O Ato Imob não pode ser maior que a comissão da imobiliária (${brl(max)})`); return; }
+    setErro(""); set({ ...p, ato_imob_valor: v });
+  };
+  return (
+    <Field label="ATO IMOB" title="Parte da comissão da imobiliária paga no ato (0 até a comissão); o restante é parcelado junto com a entrada da Urba">
+      <div className="flex gap-1">
+        <Input type="number" step="any" min="0" disabled={e.ato_imob_travado} value={p.ato_imob_valor ?? ""} placeholder={tipo === "pct" ? String(e.ato_imob_pct ?? "") : String(e.ato_imob ?? "")} onChange={(ev) => mudar(ev.target.value)} data-testid="param-ato-imob" />
+        <select className="rounded-md border px-2 text-sm" value={tipo} disabled={e.ato_imob_travado} onChange={(ev) => { setErro(""); set({ ...p, ato_imob_tipo: ev.target.value, ato_imob_valor: "" }); }} data-testid="param-ato-imob-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
+      </div>
+      {erro ? <p className="mt-1 text-[11px] font-semibold text-red-700" data-testid="param-ato-imob-erro">{erro}</p>
+        : <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-ato-imob-calc">{e.ato_imob_travado ? "Sem parcelamento da entrada da Urba: comissão da imobiliária paga integralmente no ato" : `${brl(e.ato_imob)} · ${String(e.ato_imob_pct ?? 0).replace(".", ",")}% · máx. ${brl(max)}${e.comissao_parcelas?.length ? ` · restante ${e.comissao_parcelas.length} × ${brl(e.comissao_parcelas[0])}` : ""}`}{e.ato_imob_ajustado ? " (ajustado para o máximo)" : ""}</p>}
+    </Field>
+  );
+}
+
 function Params({ motor, regras, p, set, res }) {
   const uRef = Number(regras?.entrada_urba_pct ?? 3);
   const atoPct = res?.entrada?.urba_pct ?? (p.entrada_tipo !== "valor" ? Number(p.entrada_valor === "" || p.entrada_valor == null ? uRef : p.entrada_valor) : null);
@@ -57,6 +83,7 @@ function Params({ motor, regras, p, set, res }) {
         {motor === "unique" && atoPct != null && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-entrada-equivalente">{atoPct < uRef ? `Diferença até ${uRef}% parcelada na entrada` : ""}</p>}
         {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" className="rounded-full border px-2 text-xs" onClick={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
       </Field>
+      {motor === "unique" && <AtoImob p={p} set={set} res={res} />}
       {motor === "unique" ? (p.urba_avista && podeAvista ? (
         <Field label="Desconto Urba (À VISTA, automático)">
           <p className="tabular flex h-9 items-center text-sm font-semibold" data-testid="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "—"}</p>

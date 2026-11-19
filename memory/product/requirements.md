@@ -3213,3 +3213,52 @@ Testes:
 FINALIZAÇÃO
 - Inclua o ajuste nos perfis de acesso (alteração e regeração de escala para Gerente e Administrador, e Supervisor conforme as regras já existentes) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (escalas, rascunhos e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as escalas reais já publicadas e os demais dados reais já cadastrados.
+
+## Próxima rodada — Unique: ATO IMOB quando o Ato Urba for menor que 3%
+(Regra contínua: web/PWA E app Android Expo. Versão continua 1.0.15. Refina/substitui a regra anterior do Unique <3%; mantém a regra já existente de parcelas da imobiliária nas mesmas datas da Urba e uma linha somada por parcela.) Texto do usuário, literal:
+
+1. NOVO ORÇAMENTO – UNIQUE: ATO IMOB QUANDO O ATO URBA FOR MENOR QUE 3%
+QUANDO APARECE
+- Na tela de Novo Orçamento do UNIQUE (e no preenchimento da proposta), quando o percentual do ATO URBA for MENOR QUE 3% (entre o mínimo de 1% e 2,99%), abrir automaticamente, AO LADO do campo "Ato Urba", o campo "ATO IMOB".
+- Com Ato Urba igual ou maior que 3%, o campo "Ato Imob" não aparece e tudo continua como hoje (comissão da imobiliária paga integralmente no ato).
+CAMPO ATO IMOB
+- O Ato Imob pode ser informado em PERCENTUAL (%) ou em VALOR (R$), com um seletor % / R$ ao lado do campo; ao digitar um, o sistema mostra o outro calculado.
+- Base do percentual: o valor final do lote (a mesma base da comissão da imobiliária, 5% do valor final). Ex.: Ato Imob 2% de R$ 199.990,00 = R$ 3.999,80.
+- LIMITE: o Ato Imob NUNCA pode ser maior que o VALOR CALCULADO DA COMISSÃO DA IMOBILIÁRIA (5% do valor final), nem em % nem em R$.
+  - Mínimo: 0 (zero). Máximo: o valor calculado da comissão da imobiliária.
+  - Se for digitado valor/percentual acima do máximo, não aceitar: mostrar no campo "O Ato Imob não pode ser maior que a comissão da imobiliária (R$ X)" e manter o valor anterior.
+  - Se a comissão mudar (troca de lote, desconto, valor), revalidar o Ato Imob e, se ficar acima do novo máximo, ajustar para o máximo com aviso.
+- Valor inicial sugerido: o mesmo percentual do Ato Urba (editável), respeitando o limite.
+RESTANTE DA COMISSÃO – PARCELADO JUNTO COM A URBA
+- RESTANTE DA COMISSÃO DA IMOBILIÁRIA = comissão total (5% do valor final) − Ato Imob.
+- O restante é parcelado JUNTO com o parcelamento da entrada da Urba: mesma QUANTIDADE de parcelas e mesmos VENCIMENTOS das parcelas da entrada da Urba.
+  - Ex.: entrada da Urba em 3 parcelas → restante da comissão também em 3 parcelas, nas mesmas datas.
+- Valor de cada parcela da imobiliária = restante ÷ quantidade de parcelas, com a diferença de arredondamento (centavos) na última parcela.
+PRIMEIRA PARCELA (ATO) = ATO URBA + ATO IMOB
+- A primeira parcela/ato do cliente passa a ser a SOMA: ATO URBA + ATO IMOB.
+- Ex.: Ato Urba R$ 3.999,80 + Ato Imob R$ 3.999,80 = Ato do cliente R$ 7.999,60.
+ATO IMOB ZERADO
+- Se o Ato Imob ficar ZERADO (0% ou R$ 0,00), a comissão da imobiliária é parcelada INTEGRALMENTE no MESMO PRAZO das parcelas da entrada da Urba (mesma quantidade e mesmas datas), e o ato do cliente fica só com o Ato Urba.
+- Ex.: comissão R$ 9.999,50, entrada da Urba em 3 parcelas → imobiliária 3 parcelas (R$ 3.333,17 + R$ 3.333,17 + R$ 3.333,16), junto com as parcelas da Urba.
+- Se a entrada da Urba NÃO for parcelada (sem parcelas para acompanhar), o Ato Imob fica travado no valor total da comissão (tudo no ato), com o aviso "Sem parcelamento da entrada da Urba: comissão da imobiliária paga integralmente no ato".
+EXIBIÇÃO NO ORÇAMENTO, NA PROPOSTA E NO PDF
+- No quadro da entrada, mostrar cada parcela com a composição e o total:
+  - Ato: Urba R$ X + Imob R$ Y = Total R$ Z;
+  - Parcelas da entrada: qtd × (Urba R$ X + Imob R$ Y) = Total por parcela R$ Z, com os vencimentos.
+- No quadro "Composição dos pagamentos" (loteadora × imobiliária), o bloco da IMOBILIÁRIA passa a mostrar: Ato Imob + parcelas da comissão (qtd × valor) e vencimentos; o bloco da URBA continua como hoje.
+- O saldo a financiar da Urba NÃO muda por causa do Ato Imob (a comissão da imobiliária continua cobrada separadamente, como já é a regra).
+- Os boletos/cobranças gerados a partir da proposta seguem essa divisão: as parcelas da imobiliária vencem nas mesmas datas das parcelas da entrada da Urba.
+- O nome automático do orçamento/cenário inclui a variação quando houver Ato Imob (ex.: "CJ 01 LT 17 - ATO 2% - IMOB 2%").
+- Ao mudar o Ato Urba, o Ato Imob, a quantidade de parcelas da entrada ou o desconto, recalcular tudo na hora (regra já existente de reinício dos campos financeiros).
+Testes:
+- Unique, valor final R$ 199.990,00, Ato Urba 3% → campo Ato Imob não aparece, comissão integral no ato (como hoje).
+- Ato Urba 2% (R$ 3.999,80) e entrada da Urba em 3 parcelas → campo Ato Imob aparece; informar 2% → Ato Imob R$ 3.999,80; ato do cliente R$ 7.999,60; restante da comissão R$ 5.999,70 em 3 × R$ 1.999,90, nas mesmas datas das parcelas da Urba.
+- Informar o Ato Imob em R$ (ex.: R$ 5.000,00) → percentual calculado e restante R$ 4.999,50 em 3 parcelas (R$ 1.666,50 cada).
+- Ato Imob zerado → comissão R$ 9.999,50 em 3 parcelas (R$ 3.333,17 + R$ 3.333,17 + R$ 3.333,16) junto com a Urba; ato só com o Ato Urba.
+- Limite: tentar Ato Imob de 6% ou R$ 10.000,00 (acima da comissão de R$ 9.999,50) → não aceita, mensagem no campo e valor anterior mantido; informar exatamente R$ 9.999,50 → aceita (sem parcelas da imobiliária).
+- Trocar para um lote mais barato com Ato Imob acima da nova comissão → ajustado para o máximo com aviso.
+- Entrada da Urba sem parcelamento → Ato Imob travado no total da comissão.
+- Conferir que o saldo a financiar e as parcelas do financiamento da Urba não mudam com o Ato Imob, e que o PDF, a proposta e os boletos mostram a composição correta.
+FINALIZAÇÃO
+- Inclua a nova função nos perfis de acesso (campo Ato Imob no orçamento e na proposta do Unique para todos os perfis que fazem orçamento/proposta) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos, propostas, cenários, boletos de sandbox e PDFs de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.

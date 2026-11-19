@@ -1,0 +1,39 @@
+{
+  "summary": "Iter69: tested Unique ATO IMOB when Ato Urba < 3% on the backend and on web (1920 desktop, 390 mobile viewport). New pytest file backend/tests/test_iter69_unique_ato_imob.py: 14/14 passed. All the spec numbers match on lot CJ01 LT14 (valor final 199.990, commission 9.999,50): default Ato Imob = 2% = 3.999,80, ato 7.999,60, 3×1.999,90; R$5.000 gives 2,5% and 3×1.666,50; 0 gives 3.333,17/3.333,17/3.333,16 and the ato is Urba only; 6% or R$10.000 are clamped with the alert 'Ato Imob ajustado para o máximo'; exactly 9.999,50 is accepted with no parcels and one Pix; a negative value becomes 0; entrada_parcelas=0 gives travado, the full commission at the ato and the exact alert; Ato Urba 3% gives ato_imob_visivel false with behaviour unchanged; the saldo and every plan's Price installment and total are identical across Ato Imob values. In partes, the commission has the Ato Imob (Pix, today) plus parcels on the same dates as the Urba diferença parcels. Quadro itens have 'Ato: Urba R$ 3.999,80 + Imob R$ X = Total' and '3 × (Urba … + Imob …)'. The PDF preview (POST /imprimir/orcamento, nothing saved) shows the composition and the IMOBILIÁRIA block (1×5.000,00 today + 3×1.666,50 from 15/12). Other loteamentos never return ato_imob_visivel. Web: the param-ato-imob field is hidden at 3% and appears at 2% with 3 parcels. The placeholder is 2 and param-ato-imob-calc shows 'R$ 3.999,80 · 2% · máx. R$ 9.999,50 · restante 3 × R$ 1.999,90'. 6% and R$10.000 show param-ato-imob-erro with the exact message and keep the previous value (2 / 5000); 9999.5 is accepted. With 0 parcels the field is disabled with the travado text. The auto name is 'CJ 01 LT 14 - ATO 2% - IMOB 2% - ENT 3X' (2,5%, 0%, 5% variants work) and the IMOB part disappears at 3%. Switching from the R$299.990 lot (Ato Imob R$12.000) to the R$199.990 lot clamps to 9.999,50 with '(ajustado para o máximo)' and the alert. Mobile Expo: only `tsc --noEmit` was run (exit 0); the app screens were not tested.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "calc._alinhar_imob_unique (POST /api/calc with parcelas_imob)", "issue": "Regression in test_iter57::test_ato4_imob_3x_combined[from_today]. The new filter `x['vencimento'] != hoje_s` treats any manually edited imob parcel dated TODAY as the Ato Imob, so it is no longer moved to the Urba dates. Ato Urba 4% with 3 edited imob parcels from today now gives the 1st parcel at the ato and only 2 parcels on Urba dates, so row 3 (15/02/2027) has imobiliaria 0. Before, all 3 were aligned. The test depends on the date (it fails when today's day is ≤28, i.e. now). The main agent should decide whether this is intended; if not, apply the 'today = Ato Imob' filter only when ato_imob_visivel / com_parc comes from the Ato Imob rule, not to manual parcelas_imob edits."},
+      {"endpoint": "calc_unique Ato Urba < 3% + entrada_parcelas=0", "issue": "The ato_imob_travado state always comes with the blocking error 'Ato Urba menor que 3,00%: informe o nº de parcelas da entrada…'. The travado alert is correct, but it cannot be a valid orçamento. Spec-consistent but worth knowing."},
+      {"endpoint": "calc_unique diferença até 3%", "issue": "Pre-existing: the diferença is split as 3×666,63 = 1.999,89 instead of 1.999,90 (the cent is not added to the last parcel; the saldo absorbs it). The entrada total shows 15.999,19 instead of 15.999,20. The imob parcels do put the rounding in the last parcel."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Orcamento AtoImob", "issue": "After a lot change the backend clamps the Ato Imob and the calc text says 'R$ 9.999,50 … (ajustado para o máximo)', but the input still shows the stale typed value (12000) and params keep 12000. Sync p.ato_imob_valor to the max when entrada.ato_imob_ajustado is true.", "selector": "[data-testid='param-ato-imob']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Orçamento params (desktop)", "issues": ["ATO IMOB sits in the narrow right column beside Ato Urba; the calc text wraps to 3 lines and pushes '1º vencimento' down, leaving an uneven gap. Acceptable."]},
+      {"screen": "PDF Composição dos pagamentos", "issues": ["The IMOBILIÁRIA block lists 'Comissão imobiliária 1 × R$ 5.000,00' then 'Comissão imobiliária 3 × R$ 1.666,50'. The spec says to show 'Ato Imob' + parcels; label the first line 'Ato Imob' for clarity."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter69_unique_ato_imob.py", "/app/test_reports/pytest/iter69.xml"],
+  "action_items": [
+    "Decide on and fix the iter57 regression: today-dated manual parcelas_imob are no longer aligned to the Urba dates (_alinhar_imob_unique hoje filter)",
+    "Web/mobile AtoImob: when ato_imob_ajustado, update the input to the max value",
+    "Optional: label the Ato Imob line as 'Ato Imob' in the Composição IMOBILIÁRIA block (PDF/screen)",
+    "test_iter57 tests test_orc_pdf_and_public_link_totals and test_proposta_validar_unique_aligned use a hardcoded CLI client that no longer exists (people collection is empty). Update the test data if needed."
+  ],
+  "critical_code_review_comments": [
+    "AtoImob mudar(): a negative/NaN input shows the 'não pode ser maior que a comissão' message, which is misleading for negatives",
+    "calc_unique has grown beyond 240 lines in one function (calc.py ~1076 lines); consider extracting the Ato Imob block",
+    "ato_imob_valor is not in FIN_KEYS, so changing Ato Urba keeps the typed Ato Imob (the backend still clamps). This is fine, but the 'reinício' spec may expect a reset to the default (same %)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter69_unique_ato_imob.py"],
+  "success_rate": {"backend": "100% of the new tests (14/14); iter57 regression 1 real failure + 2 test-data failures", "frontend": "~95% (1 low UX issue)"},
+  "seed_data_creation": "None. No orçamentos/leads saved (orcamentos count still 0). Only the PDF preview was called, which logs an activity entry.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Unique loteamento 8ccbd960-8fcf-470c-a704-a48252529b7e; lot CJ01 LT14 a72b7cb6-1e5d-4c6b-af63-f948df46c3f2 (valor final 199.990, tabela 208.390 − 8.400); a R$299.990 lot is 2d25096f-5a2d-46b0-bbd2-77342851682d. On web, choosing the loteamento redirects to the espelho: open the lot card → 'Orçar', or go to /orcamento/novo?l=<lid>&lote=<id> directly. The quadro items are at entrada.quadro.itens (itens_unique is popped). The people collection is empty; use a lead id for the PDF preview."
+}

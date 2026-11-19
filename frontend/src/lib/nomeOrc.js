@@ -15,6 +15,12 @@ export function nomeAuto({ lot, lote, valorSim, p = {}, res, planoId }) {
   const padrao = Number(lot.motor === "unique" ? rg.entrada_urba_pct ?? 3 : rg.entrada_padrao_pct ?? 0);
   const entR = res?.entrada?.total;
   if (ev != null && (p.entrada_tipo === "valor" ? true : ev > padrao + 1e-9)) out.push(`ENT ${rs(p.entrada_tipo === "valor" ? ev : entR ?? 0)}`);
+  const ai = res?.entrada;
+  if (lot.motor === "unique" && ai?.ato_imob_visivel) {
+    const f = (x) => `${String(+Number(x || 0).toFixed(2)).replace(".", ",")}%`;
+    if (!out.some((x) => x.startsWith("ENT R$"))) out.push(`ATO ${f(ai.urba_pct)}`);
+    out.push(`IMOB ${f(ai.ato_imob_pct)}`);
+  }
   const dv = num(p.desconto_valor);
   if (dv > 0) out.push(p.desconto_tipo === "pct" ? `DESC ${String(dv).replace(".", ",")}%` : `DESC ${rs(dv)}`);
   else if (lot.motor === "unique" && p.urba_avista && res?.desconto_faixa_pct > 0) out.push(`DESC ${String(+Number(res.desconto_faixa_pct).toFixed(2)).replace(".", ",")}%`);

@@ -18,6 +18,33 @@ function Seg({ value, onChange, opts, testID, disabled }: { value: string; onCha
 
 const pctTxt = (v: number) => String(+Number(v).toFixed(2)).replace(".", ",");
 
+function AtoImob({ p, set, res }: { p: any; set: (x: any, reset?: boolean) => void; res?: any }) {
+  const e = res?.entrada;
+  const [erro, setErro] = useState("");
+  useEffect(() => { if (e?.ato_imob_ajustado && e.ato_imob_max != null) set({ ...p, ato_imob_tipo: "valor", ato_imob_valor: String(e.ato_imob_max) }); }, [e?.ato_imob_ajustado, e?.ato_imob_max]); // eslint-disable-line
+  if (!e?.ato_imob_visivel) return null;
+  const tipo = p.ato_imob_tipo || "pct";
+  const base = Number(e.ato_imob_base || 0);
+  const max = Number(e.ato_imob_max || 0);
+  const mudar = (v0: string) => {
+    const v = v0.replace(",", ".");
+    const x = Number(v);
+    const val = v === "" ? null : tipo === "pct" ? (base * x) / 100 : x;
+    if (val != null && (Number.isNaN(x) || x < 0 || val > max + 0.005)) { setErro(`O Ato Imob não pode ser maior que a comissão da imobiliária (${brl(max)})`); return; }
+    setErro(""); set({ ...p, ato_imob_valor: v });
+  };
+  return (
+    <View style={{ gap: 4 }} testID="param-ato-imob-box">
+      <View style={s.row}>
+        <Input style={s.flex} label="ATO IMOB" keyboardType="numeric" editable={!e.ato_imob_travado} value={p.ato_imob_valor ?? ""} placeholder={String(tipo === "pct" ? e.ato_imob_pct ?? "" : e.ato_imob ?? "")} onChange={mudar} testID="param-ato-imob" />
+        <View style={{ paddingTop: 20 }}><Seg value={tipo} onChange={(t: string) => { setErro(""); set({ ...p, ato_imob_tipo: t, ato_imob_valor: "" }); }} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-ato-imob-tipo" /></View>
+      </View>
+      {erro ? <Text style={[s.p, { color: C.error }]} testID="param-ato-imob-erro">{erro}</Text>
+        : <Text style={[s.p, s.muted]} testID="param-ato-imob-calc">{e.ato_imob_travado ? "Sem parcelamento da entrada da Urba: comissão da imobiliária paga integralmente no ato" : `${brl(e.ato_imob)} · ${String(e.ato_imob_pct ?? 0).replace(".", ",")}% · máx. ${brl(max)}${e.comissao_parcelas?.length ? ` · restante ${e.comissao_parcelas.length} × ${brl(e.comissao_parcelas[0])}` : ""}${e.ato_imob_ajustado ? " (ajustado para o máximo)" : ""}`}</Text>}
+    </View>
+  );
+}
+
 /** set(params, reset): reset = true quando entrada/desconto mudam (reinicia os demais campos financeiros). res = último cálculo (Unique: % efetivo do Ato Urba e Desconto Urba). */
 export function Params({ motor, regras, p, set, res }: { motor: string; regras: any; p: any; set: (x: any, reset?: boolean) => void; res?: any }) {
   const uni = motor === "unique";
@@ -59,6 +86,7 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
       {uni && !!p.abater_comissao && abDisp && <Text style={[s.p, s.muted]} testID="param-abater-comissao-hint">Valor digitado = total do cliente; Ato Urba efetivo = valor − comissão{res?.entrada?.urba != null ? ` (${brl(res.entrada.urba)}${res.entrada.urba_pct != null ? ` · ${pctTxt(res.entrada.urba_pct)}%` : ""})` : ""}</Text>}
       {foco && (uni || motor === "botanico") && <Text style={[s.p, s.muted]} testID="param-entrada-dica">{dicaEntrada}</Text>}
       {uni && atoPct != null && atoPct < uRef && <Text style={[s.p, s.muted]} testID="param-entrada-equivalente">Diferença até {pctTxt(uRef)}% parcelada na entrada</Text>}
+      {uni && <AtoImob p={p} set={set} res={res} />}
       {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} onPress={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} testID={`atalho-entrada-${a}`} />)}</View>}
       {uni ? (p.urba_avista && podeAvista && (
         <View style={st.ro} testID="param-desconto-urba-box">

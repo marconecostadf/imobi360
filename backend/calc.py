@@ -444,12 +444,34 @@ def calc_unique(lot, regras, p):
     mem.append(f"5. COMISSÃO DA IMOBILIÁRIA = {brl(V)} × {pct(com_pct)} = {brl(com)}")
     n_e0 = int(p.get("entrada_parcelas") or 0)
     com_parc = []
-    if n_e0 and u_pct < float(regras.get("entrada_urba_pct", 3)) - 1e-9 and com > 0:
-        # Ato Urba abaixo de 3%: a comissão da imobiliária é parcelada junto com a diferença da Urba (mesma quantidade e datas)
-        pc = r2(com / n_e0)
-        com_parc = [pc] * (n_e0 - 1) + [r2(com - pc * (n_e0 - 1))]
-    ato = urba if com_parc else r2(urba + com)
-    mem.append(f"6. ATO DO CLIENTE = Ato Urba {brl(urba)}" + (f" (comissão {brl(com)} parcelada junto com a Urba em {n_e0} × {brl(com_parc[0])})" if com_parc else f" + comissão {brl(com)} = {brl(ato)}"))
+    ai_vis = u_pct < float(regras.get("entrada_urba_pct", 3)) - 1e-9 and com > 0
+    ai, ai_trav, ai_aj = com, False, False
+    if ai_vis:
+        # Ato Urba abaixo de 3%: ATO IMOB (0 até a comissão) no ato; o restante da comissão vai parcelado junto com a entrada da Urba (mesma qtd e datas)
+        if not n_e0:
+            ai_trav = True
+            alert.append("Sem parcelamento da entrada da Urba: comissão da imobiliária paga integralmente no ato")
+        else:
+            raw = p.get("ato_imob_valor")
+            try:
+                v = float(str(raw).replace(",", ".")) if raw not in (None, "") else None
+            except ValueError:
+                v = None
+            ai = r2(V * u_pct / 100) if v is None else r2(V * v / 100 if (p.get("ato_imob_tipo") or "pct") == "pct" else v)
+            ai = max(ai, 0.0)
+            if ai > com + 0.005:
+                ai_aj = v is not None
+                if ai_aj:
+                    alert.append(f"Ato Imob ajustado para o máximo: a comissão da imobiliária é {brl(com)}")
+                ai = com
+            rest = r2(com - ai)
+            if rest > 0:
+                pc = r2(rest / n_e0)
+                com_parc = [pc] * (n_e0 - 1) + [r2(rest - pc * (n_e0 - 1))]
+            mem.append(f"5a. ATO IMOB = {brl(ai)} ({pct(ai / V * 100 if V else 0)} do valor final; máximo = comissão {brl(com)})" +
+                       (f"; restante da comissão {brl(rest)} em {n_e0} × {brl(com_parc[0])} nas mesmas datas da entrada da Urba" if com_parc else ""))
+    ato = r2(urba + ai)
+    mem.append(f"6. ATO DO CLIENTE = Ato Urba {brl(urba)} + " + (f"Ato Imob {brl(ai)} = {brl(ato)}" if ai_vis else f"comissão {brl(com)} = {brl(ato)}"))
     acr_pct = float(regras.get("acrescimo_entrada_parcelada_pct", 0.5))
     acres = T * acr_pct / 100 if n_e and not dif else 0
     pe = r2(acres / n_e) if n_e else 0
@@ -533,7 +555,7 @@ def calc_unique(lot, regras, p):
                     "aviso": "Projeção com IPCA estimado, apenas informativa; não entra na capitalização nem na parcela contratada."}
         return {"id": pid, "nome": nome, "taxa_mensal": i * 100, "memoria": m, "series": series, "saldo_capitalizado": s,
                 "capitalizacao": {"meses": k, "taxa_mensal": i * 100, "saldo_capitalizado": s}, "projecao": proj,
-                "total": r2(pm * n + (pf_tot if com_pf else 0) + ato + (com if com_parc else 0) + pe * n_e + dif_tot + tot_int_parc), "_pm": pm, "_n": k + n, "_k": k}
+                "total": r2(pm * n + (pf_tot if com_pf else 0) + ato + sum(com_parc) + pe * n_e + dif_tot + tot_int_parc), "_pm": pm, "_n": k + n, "_k": k}
 
     planos = []
     if pf and prazo > prazo_max - pf_q:
@@ -574,7 +596,7 @@ def calc_unique(lot, regras, p):
             pl.pop(k, None)
     partes = [{"nome": "Ato Urba", "valor": urba, "extenso": extenso(urba), "parcelas": parcelas(urba, 1, hoje, "Boleto")},
               {"nome": "Comissão imobiliária", "valor": com, "extenso": extenso(com),
-               "parcelas": [{"n": k + 1, "valor": x, "vencimento": fmt_d(vm(pv, k, dia)), "tipo": "Boleto", "serie": "com"} for k, x in enumerate(com_parc)] if com_parc else parcelas(com, 1, hoje, "Pix")}]
+               "parcelas": (([{**x, "serie": "ato_imob", "descricao": "Ato Imob"} for x in parcelas(ai, 1, hoje, "Pix")] if ai > 0 else []) + [{"n": k + 2 if ai > 0 else k + 1, "valor": x, "vencimento": fmt_d(vm(pv, k, dia)), "tipo": "Boleto", "serie": "com"} for k, x in enumerate(com_parc)]) if com_parc else parcelas(com, 1, hoje, "Pix")}]
     if dif_parc:
         partes.append({"nome": f"Parcelas da diferença até {u_ref:g}%", "valor": dif_tot, "extenso": extenso(dif_tot),
                        "parcelas": [{"n": k + 1, "valor": x, "vencimento": fmt_d(vm(pv, k, dia)), "tipo": "Boleto", "serie": "dif"} for k, x in enumerate(dif_parc)]})
@@ -582,23 +604,26 @@ def calc_unique(lot, regras, p):
         partes.append({"nome": "Parcelas de entrada", "valor": acres_tot, "extenso": extenso(acres_tot),
                        "parcelas": [{"n": k + 1, "valor": pe, "vencimento": fmt_d(vm(pv, k, dia)), "tipo": "Boleto"} for k in range(n_e)]})
     itens = [{"rotulo": "Ato Urba", "valor": urba, "detalhe": f"{u_pct:.2f}".rstrip("0").rstrip(".").replace(".", ",") + "% do valor do lote sem desconto"}]
+    if ai_vis:
+        itens.append({"rotulo": "Ato do cliente (Urba + Imob)", "valor": ato, "detalhe": f"Ato: Urba {brl(urba)} + Imob {brl(ai)} = Total {brl(ato)}", "ato_imob": True})
     if avista:
         itens.append({"rotulo": "Desconto Urba (À VISTA)", "valor": d, "detalhe": f"{pct(lim)} do valor do lote sem desconto"})
     if dif_parc and com_parc:
-        itens.append({"rotulo": f"Parcelas da entrada (Urba + imobiliária)", "valor": r2(dif_tot + com), "detalhe": f"{n_e} × {brl(r2(pd + com_parc[0]))}" + (f" (última {brl(r2(pd + com_parc[-1]))})" if com_parc[-1] != com_parc[0] else ""),
+        itens.append({"rotulo": f"Parcelas da entrada (Urba + imobiliária)", "valor": r2(dif_tot + sum(com_parc)), "detalhe": f"{n_e} × (Urba {brl(pd)} + Imob {brl(com_parc[0])}) = {brl(r2(pd + com_parc[0]))} por parcela" + (f" (última {brl(r2(pd + com_parc[-1]))})" if com_parc[-1] != com_parc[0] else ""),
                       "nota": f"Ato Urba abaixo de {pct(u_ref)}: cada parcela soma a diferença da Urba ({brl(pd)}) e a comissão da imobiliária ({brl(com_parc[0])}), nas mesmas datas. Urba e imobiliária continuam cobradas separadamente."})
     if dif_parc:
         itens.append({"rotulo": f"Parcelas da diferença até {u_ref:g}%", "valor": dif_tot, "detalhe": f"{n_e} × {brl(pd)}",
                       "nota": f"Sem o acréscimo de {pct(acr_pct)}: com Ato Urba abaixo de {pct(u_ref)}, a entrada parcelada é só a diferença até {pct(u_ref)}, dividida em parcelas iguais. O acréscimo de {pct(acr_pct)} vale apenas com Ato Urba a partir de {pct(u_ref)}."})
     if n_e and acres_tot:
         itens.append({"rotulo": "Parcelas da entrada parcelada", "valor": acres_tot, "detalhe": f"{n_e} × {brl(pe)}"})
-    itens.append({"rotulo": "Comissão da imobiliária", "valor": com, "detalhe": f"{pct(com_pct)} do valor com desconto" + (f" – parcelada em {n_e} × {brl(com_parc[0])} junto com a Urba" if com_parc else " – cobrada à parte, paga à imobiliária" if ep > 0 else "")})
+    itens.append({"rotulo": "Comissão da imobiliária", "valor": com, "detalhe": f"{pct(com_pct)} do valor com desconto" + (f" – Ato Imob {brl(ai)} + {n_e} × {brl(com_parc[0])} junto com a Urba" if com_parc else " – cobrada à parte, paga à imobiliária" if ep > 0 else "")})
     if ep > 0:
         itens.insert(0, {"rotulo": f"Entrada pretendida: {brl(ep)} " + ("(comissão abatida deste valor)" if abater else "(somente Urba)"), "valor": None,
-                         "detalhe": (f"No ato: Ato Urba {brl(urba)}; a comissão {brl(com)} (imobiliária) vai parcelada junto com a Urba em {n_e} vezes, pagas separadamente" if com_parc else f"Total no ato {brl(ato)} = Ato Urba {brl(urba)} (Urba) + comissão {brl(com)} (imobiliária), pagos separadamente"), "pretendida": True})
+                         "detalhe": (f"No ato: Ato Urba {brl(urba)} + Ato Imob {brl(ai)}; o restante da comissão (imobiliária) vai parcelado junto com a Urba em {n_e} vezes, pagas separadamente" if com_parc else f"Total no ato {brl(ato)} = Ato Urba {brl(urba)} (Urba) + comissão {brl(com)} (imobiliária), pagos separadamente"), "pretendida": True})
     return _result(valor_base=r2(T), valor_final=V, desconto_total=d, desconto_negociado=0.0, loteadora_nome="URBA",
                    desconto_negociado_pct=0.0, desconto_faixa_pct=(d / T * 100 if T else 0), desconto_max_pct=lim, urba_avista=avista,
-                   entrada={"total": r2(urba + com), "comissao_parcelada": bool(com_parc), "pct": u_pct + com_pct, "urba": urba, "urba_pct": u_pct, "comissao": com, "ato": ato, "diferenca_urba": dif_tot,
+                   entrada={"total": r2(urba + com), "comissao_parcelada": bool(com_parc), "pct": u_pct + com_pct, "urba": urba, "urba_pct": u_pct, "comissao": com, "ato": ato, "diferenca_urba": dif_tot, "ato_imob_visivel": ai_vis, "ato_imob": ai if ai_vis else None, "ato_imob_pct": r2(ai / V * 100) if ai_vis and V else None,
+                           "ato_imob_max": com, "ato_imob_base": V, "ato_imob_travado": ai_trav, "ato_imob_ajustado": ai_aj, "comissao_parcelas": com_parc,
                            "abater_disponivel": ab_disp, "abater_limite": ab_lim, "abater_aplicado": abater,
                             "partes": partes, "itens_unique": itens},
                    saldo=r2(saldo - pf_tot) if pf else saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras))
@@ -721,7 +746,7 @@ def composicao(res, regras, plano_id=None, loteadora=None):
     for pa in res.get("entrada", {}).get("partes", []):
         imob = any(k in pa["nome"] for k in IMOB_PARTES) or (gest and pa["nome"] == gest)
         for g in _grp(pa["parcelas"]):
-            lado["imobiliaria" if imob else "loteadora"].append({"descricao": pa["nome"], "qtd": g["qtd"], "valor": g["valor"], "vencimento": g["vencimento"],
+            lado["imobiliaria" if imob else "loteadora"].append({"descricao": "Ato Imob" if g.get("serie") == "ato_imob" else pa["nome"], "qtd": g["qtd"], "valor": g["valor"], "vencimento": g["vencimento"],
                                                                  "total": g["soma"] if g.get("serie") else r2(g["qtd"] * g["valor"]), **({"ultima": g["ultima"]} if g.get("ultima") is not None else {}), **({"divisao": pa["divisao"]} if pa.get("divisao") else {})})
     for s in (pl or {}).get("series", []):
         lado["loteadora"].append({"descricao": s["descricao"], "qtd": s["qtd"], "valor": s["valor"], "vencimento": s.get("inicio") or "-",
@@ -917,7 +942,7 @@ def _alinhar_imob_unique(partes, regras, hoje_s):
     """Unique: parcelas da imobiliária vencem nas MESMAS datas das parcelas da Urba (uma linha só por parcela)."""
     imob = next((x for x in partes if is_imob(x.get("nome"), regras)), None)
     urba = sorted({x["vencimento"] for pa in partes if pa is not imob for x in pa.get("parcelas") or [] if x["vencimento"] != hoje_s}, key=parse_date)
-    ps = (imob or {}).get("parcelas") or []
+    ps = [x for x in (imob or {}).get("parcelas") or [] if x.get("serie") != "ato_imob"]  # o Ato Imob fica no ato
     if not urba or not ps or (len(ps) == 1 and ps[0]["vencimento"] == hoje_s):
         return
     u0, dia = parse_date(urba[0]), parse_date(urba[-1]).day

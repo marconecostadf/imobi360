@@ -524,3 +524,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-19 — CORREÇÃO: escala period validation
 - Cause: on regeneration of a published escala (working copy), the original was compared as if it were another escala. The old code in production sent no escala_id for published escalas, so it was treated as a new escala. "Salvar alterações" also ran the check.
 - Fix: the period check only runs when creating (gerar without escala_id) or duplicating. It never runs on edit, regenerate (all or selected days), date change, parameters or aplicar. Publish excludes own id + working copy/original. The same escala id is always updated.
+
+## 2026-11-19 — Unique: ATO IMOB (Ato Urba < 3%)
+- calc_unique: ato_imob_valor/ato_imob_tipo params, range 0..commission (default = same % as the Ato Urba, over the final value). The rest of the commission is parcelled with the Urba entrada (same qty and dates, rounding on the last parcel). Locked = full commission when there are no entrada parcels; clamp + alert when the commission drops. Saldo unchanged.
+- The commission parte gets the Ato Imob (serie ato_imob, "Ato Imob" in the composição/PDF) + parcels on Urba dates. Quadro: "Ato: Urba X + Imob Y = Total Z" and "n × (Urba + Imob)".
+- Web/mobile: ATO IMOB field (%/R$) appears only when Ato Urba < 3%, blocks values above the commission with a message, and syncs when clamped. Auto name "… - ATO 2% - IMOB 2% - …".

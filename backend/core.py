@@ -333,8 +333,8 @@ async def role_perms(role):
 
 
 def minimos_faltando(u):
-    """Dados mínimos para criar o acesso (sem eles o botão Aprovar fica desabilitado)."""
-    return [l for k, l in (("name", "nome"), ("email", "e-mail"), ("phone", "telefone/WhatsApp")) if not (u.get(k) or "").strip()]
+    """Dados mínimos para aprovar: só nome e e-mail (WhatsApp e o resto vão para "Complete seu cadastro")."""
+    return [l for k, l in (("name", "nome"), ("email", "e-mail")) if not str(u.get(k) or "").strip()]
 
 
 def cadastro_faltando(u):

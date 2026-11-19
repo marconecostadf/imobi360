@@ -84,6 +84,7 @@ function Pendentes({ users, meta, onDone }: any) {
         <Select label="Perfil" value={f.role} onChange={(v) => setF({ role: v, superior_id: "" })} allowEmpty={false} options={Object.keys(SUP_APROV).map((r) => ({ value: r, label: meta?.role_label?.[r] || r }))} testID="aprovar-role-select" />
         {f.role !== "GERENTE" && <Select label="Superior" value={f.superior_id} onChange={(v) => setF({ ...f, superior_id: v })} options={sups.map((u: any) => ({ value: u.id, label: `${u.name} (${meta?.role_label?.[u.role]})` }))} testID="aprovar-superior-select" />}
         {sel?.faltando?.length > 0 && <Text style={[s.p, { color: C.warning }]} testID="aprovar-incompleto-aviso">Este usuário será obrigado a completar o cadastro no primeiro acesso. Faltando: {sel.faltando.join(", ")}</Text>}
+        {f.role !== "GERENTE" && !f.superior_id && <Text style={{ color: C.error, fontSize: 12 }} testID="aprovar-motivo">{sups.length ? "Escolha o superior para aprovar." : "Não há superior ativo para este perfil: escolha outro perfil."}</Text>}
         <Btn label={sel?.faltando?.length > 0 ? "Confirmar aprovação" : "Aprovar acesso"} onPress={aprovar} disabled={f.role !== "GERENTE" && !f.superior_id} testID="aprovar-confirm-btn" />
         <Btn variant="outline" label="Cancelar" onPress={() => setSel(null)} testID="aprovar-cancelar-btn" />
       </Sheet>

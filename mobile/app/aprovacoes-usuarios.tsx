@@ -33,7 +33,7 @@ function Pedido({ u, sups, reload }: { u: any; sups: any[]; reload: () => void }
       {incompleto && <Text style={{ alignSelf: "flex-start", backgroundColor: "#fee2e2", color: "#b91c1c", fontWeight: "700", fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99 }} testID={`aprov-incompleto-${u.id}`}>CADASTRO INCOMPLETO</Text>}
       <P muted>{u.email} · enviado {dBR(u.cadastro_enviado_em || u.created_at)}</P>
       <Text style={[s.p, s.bold, { color: u.cadastro_status === "devolvido" ? C.error : completo ? C.warning : C.muted }]} testID={`aprov-status-${u.id}`}>{u.cadastro_status === "devolvido" ? `Devolvido: ${u.devolvido_motivo}` : completo ? "Aguardando aprovação" : "Aguardando aprovação (cadastro incompleto)"}</Text>
-      {L("CPF", u.cpf ? maskCPF(u.cpf) : "")}{L("Nascimento", u.birth_date ? u.birth_date.split("-").reverse().join("/") : "")}{L("WhatsApp", u.phone ? maskPhone(u.phone) : "")}
+      {L("CPF", u.cpf ? maskCPF(u.cpf) : "")}{L("Nascimento", u.birth_date ? u.birth_date.split("-").reverse().join("/") : "")}{L("WhatsApp", u.phone || u.whatsapp || u.telefone ? maskPhone(String(u.phone || u.whatsapp || u.telefone)) : "")}
       {L("CRECI", u.creci)}{L("Pix", u.pix ? `${u.pix.tipo} ${u.pix.chave}` : "")}{L("Perfil de atendimento", [].concat(u.perfil_atendimento || []).join(", "))}
       {L("Endereço", [e.logradouro, e.numero, e.bairro, e.cidade, e.uf, e.cep && maskCEP(e.cep)].filter(Boolean).join(", "))}
       {u.faltando?.length > 0 && <Text style={[s.p, { color: C.error }]} testID={`aprov-faltando-${u.id}`}>Faltando: {u.faltando.join(", ")}</Text>}
@@ -43,6 +43,7 @@ function Pedido({ u, sups, reload }: { u: any; sups: any[]; reload: () => void }
         <Select label="Superior imediato" value={sup} placeholder="—" onChange={setSup} testID={`aprov-sup-${u.id}`}
           options={sups.filter((x) => (SUP[role] || []).includes(x.role)).map((x) => ({ value: x.id, label: `${x.name} · ${meta?.role_label?.[x.role] || x.role}` }))} />
         <Btn label="Aprovar" disabled={minimos.length > 0} onPress={() => (incompleto ? setConfInc(true) : aprovar())} testID={`aprov-aprovar-${u.id}`} />
+        {minimos.length > 0 && <Text style={[s.p, { color: C.error }]} testID={`aprov-minimos-motivo-${u.id}`}>Faltam dados mínimos para aprovar: {minimos.join(", ")}</Text>}
         <View style={s.row}>
           <Btn style={s.flex} small variant="outline" label="Devolver para correção" onPress={() => setDlg("devolver")} testID={`aprov-devolver-${u.id}`} />
           <Btn style={s.flex} small variant="danger" label="Recusar" onPress={() => setDlg("recusar")} testID={`aprov-recusar-${u.id}`} />

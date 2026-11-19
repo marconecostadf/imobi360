@@ -3174,3 +3174,8 @@ Testes:
 FINALIZAÇÃO
 - Inclua o ajuste nos perfis de acesso (aprovação de usuário com cadastro incompleto para Gerente e Administrador) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (usuários de teste, notificações e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+## CORREÇÃO (bug) — Botão "Aprovar" desabilitado em Aprovações de usuários (PRODUÇÃO, após publicar)
+Palavras do usuário: "o botão aprovar ficou desabilitado" / "mesmo escolhendo perfil e superior; não apareceu nenhuma mensagem na tela aprovações de usuarios, para aprovar basta ter o nome e email"
+- Repro: produção, tela "Aprovações de usuários", cadastro pendente; o gerente escolhe perfil e superior → botão Aprovar continua desabilitado e NENHUMA mensagem aparece.
+- Esperado: Aprovar habilitado. Regra nova de dados mínimos: SOMENTE nome e e-mail (telefone/WhatsApp deixa de ser mínimo; se faltar, vai para "Complete seu cadastro"). Se faltar nome ou e-mail, botão desabilitado COM a mensagem "Faltam dados mínimos para aprovar: [lista]". Botão nunca desabilitado sem motivo visível.

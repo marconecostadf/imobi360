@@ -516,3 +516,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-19 — CORREÇÃO: "Aprovar" button for incomplete cadastro
 - Cause: production still runs the old code (button only shown for complete cadastro + API 400). In preview, the Usuários/Minha Equipe pending list hid incomplete users, and the dashboard alert/notification ignored them.
 - Fix: Aprovar/Recusar always shown for every pending user (Aprovações, Usuários, Minha Equipe; web + app), with the CADASTRO INCOMPLETO badge, the missing fields, and a "Confirmar aprovação/Cancelar" dialog. Disabled with "Faltam dados mínimos para aprovar: …" when name, e-mail or phone is missing (API returns 400 with the same message). Signup notifies the main admin; the dashboard alert counts incomplete users. CRECI is marked optional on signup.
+
+## 2026-11-19 — CORREÇÃO: "Aprovar" disabled
+- Cause: the minimum data included phone. Legacy/self-signup records with an empty phone (or the number stored in another field, e.g. `whatsapp`) disabled the button. The reason was only shown as a separate line above the form, and the Usuários dialog had no reason shown when no superior was chosen or available.
+- Fix: minimum = name + e-mail only (WhatsApp moves to "Complete seu cadastro"). The reason is always shown next to the disabled button (+ tooltip). The Usuários dialog explains "Escolha o superior" / "Não há superior ativo para este perfil". The legacy `whatsapp`/`telefone` field is displayed.

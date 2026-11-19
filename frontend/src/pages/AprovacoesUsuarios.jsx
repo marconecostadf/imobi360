@@ -29,7 +29,7 @@ function Pedido({ u, sups, reload }) {
         <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${completo ? "bg-amber-100 text-amber-800" : "bg-secondary"}`}>{u.cadastro_status === "devolvido" ? `Devolvido: ${u.devolvido_motivo}` : completo ? "Aguardando aprovação" : "Aguardando aprovação (cadastro incompleto)"}</span>
       </div>
       <div className="grid gap-1 text-sm sm:grid-cols-3">
-        <span>CPF: {u.cpf ? maskCPF(u.cpf) : "—"}</span><span>Nascimento: {u.birth_date ? u.birth_date.split("-").reverse().join("/") : "—"}</span><span>WhatsApp: {u.phone ? maskPhone(u.phone) : "—"}</span>
+        <span>CPF: {u.cpf ? maskCPF(u.cpf) : "—"}</span><span>Nascimento: {u.birth_date ? u.birth_date.split("-").reverse().join("/") : "—"}</span><span>WhatsApp: {u.phone || u.whatsapp || u.telefone ? maskPhone(String(u.phone || u.whatsapp || u.telefone)) : "—"}</span>
         <span>CRECI: {u.creci || "—"}</span><span>Pix: {u.pix ? `${u.pix.tipo} ${u.pix.chave}` : "—"}</span><span>Perfil de atendimento: {[].concat(u.perfil_atendimento || []).join(", ") || "—"}</span>
         <span className="sm:col-span-3">Endereço: {[e.logradouro, e.numero, e.bairro, e.cidade, e.uf, e.cep && maskCEP(e.cep)].filter(Boolean).join(", ") || "—"}</span>
         {incompleto && <span className="text-red-600 sm:col-span-3" data-testid={`aprov-faltando-${u.id}`}>Faltando: {u.faltando.join(", ")}</span>}
@@ -38,7 +38,8 @@ function Pedido({ u, sups, reload }) {
       {<div className="flex flex-wrap items-end gap-2">
         <NativeSelect label="Perfil" value={role} onChange={setRole} options={roles.map((r) => ({ value: r, label: meta?.role_label?.[r] || r }))} testid={`aprov-role-${u.id}`} />
         <NativeSelect label="Superior imediato" value={sup} onChange={setSup} placeholder="—" options={sups.filter((s) => ({ CORRETOR: ["SUPERVISOR", "GERENTE"], SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: ["DIRETOR"] }[role] || []).includes(s.role)).map((s) => ({ value: s.id, label: `${s.name} (${meta?.role_label?.[s.role]})` }))} testid={`aprov-sup-${u.id}`} />
-        <Button disabled={minimos.length > 0} onClick={() => (incompleto ? setDlg("incompleto") : aprovar())} data-testid={`aprov-aprovar-${u.id}`}>Aprovar</Button>
+        <Button disabled={minimos.length > 0} title={minimos.length ? `Faltam dados mínimos para aprovar: ${minimos.join(", ")}` : undefined} onClick={() => (incompleto ? setDlg("incompleto") : aprovar())} data-testid={`aprov-aprovar-${u.id}`}>Aprovar</Button>
+        {minimos.length > 0 && <span className="pb-2 text-xs font-semibold text-red-700" data-testid={`aprov-minimos-motivo-${u.id}`}>Faltam dados mínimos para aprovar: {minimos.join(", ")}</span>}
         <Button variant="outline" onClick={() => setDlg("devolver")} data-testid={`aprov-devolver-${u.id}`}>Devolver para correção</Button>
         <Button variant="outline" className="text-red-600" onClick={() => setDlg("recusar")} data-testid={`aprov-recusar-${u.id}`}>Recusar</Button>
       </div>}

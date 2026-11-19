@@ -44,6 +44,7 @@ export function PendentesCadastro({ users, meta, onDone }) {
           <NativeSelect label="Perfil" value={f.role} onChange={(v) => setF({ role: v, superior_id: "" })} options={Object.keys(SUP).map((r) => ({ value: r, label: meta?.role_label?.[r] || r }))} testid="aprovar-role-select" />
           {f.role !== "GERENTE" && <NativeSelect label="Superior" value={f.superior_id} onChange={(v) => setF({ ...f, superior_id: v })} options={sups.map((u) => ({ value: u.id, label: `${u.name} (${meta?.role_label?.[u.role]})` }))} testid="aprovar-superior-select" />}
           {sel?.faltando?.length > 0 && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900" data-testid="aprovar-incompleto-aviso">Este usuário será obrigado a completar o cadastro no primeiro acesso. Faltando: {sel.faltando.join(", ")}</p>}
+          {f.role !== "GERENTE" && !f.superior_id && <p className="text-xs font-semibold text-red-700" data-testid="aprovar-motivo">{sups.length ? "Escolha o superior para aprovar." : "Não há superior ativo para este perfil: escolha outro perfil."}</p>}
           <DialogFooter><Button variant="outline" onClick={() => setSel(null)} data-testid="aprovar-cancelar-btn">Cancelar</Button><Button onClick={aprovar} disabled={f.role !== "GERENTE" && !f.superior_id} data-testid="aprovar-confirm-btn">{sel?.faltando?.length > 0 ? "Confirmar aprovação" : "Aprovar acesso"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>

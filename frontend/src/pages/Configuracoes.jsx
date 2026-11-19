@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ModelosDoc } from "@/components/ModelosDoc";
 import { PhoneField } from "@/components/PhoneField";
 import { ClonarPerfilBtn, LevarAcessoDialog } from "@/components/ClonarAcesso";
 import { DivisaoCfg, RegionalCfg, SessaoUnicaCfg, SessoesAtivas, EnderecoFields, enderecoTexto, usePaises } from "@/components/Rodada11b";
@@ -310,6 +311,7 @@ export default function Configuracoes() {
           <TabsTrigger value="regional" data-testid="tab-regional">Regional</TabsTrigger>
           <TabsTrigger value="sessoes" data-testid="tab-sessoes">Sessões</TabsTrigger>
           <TabsTrigger value="impressao" data-testid="tab-impressao">Impressão</TabsTrigger>
+          {can("modelos_doc.editar") && <TabsTrigger value="modelos" data-testid="tab-modelos-doc">Modelos de documentos</TabsTrigger>}
           {equipe && <TabsTrigger value="origens" data-testid="tab-origens">Origens do Lead</TabsTrigger>}
           {equipe && <TabsTrigger value="aniversarios" data-testid="tab-aniversarios">Aniversários da equipe</TabsTrigger>}
         </TabsList>
@@ -326,6 +328,7 @@ export default function Configuracoes() {
         <TabsContent value="geral"><Geral /></TabsContent>
         <TabsContent value="ia"><IA /></TabsContent>
         <TabsContent value="impressao"><Card className="max-w-2xl"><AjudaImpressao /></Card></TabsContent>
+        <TabsContent value="modelos"><ModelosDoc /></TabsContent>
       </Tabs>
     </div>
   );

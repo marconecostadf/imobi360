@@ -3262,3 +3262,6 @@ Testes:
 FINALIZAÇÃO
 - Inclua a nova função nos perfis de acesso (campo Ato Imob no orçamento e na proposta do Unique para todos os perfis que fazem orçamento/proposta) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos, propostas, cenários, boletos de sandbox e PDFs de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+## Próxima rodada — Pré-contrato Botânico + Contrato de Corretagem (Intermediação)
+Requisitos completos (texto literal do usuário + links dos 2 modelos .docx anexados) em: /app/memory/product/round_precontrato_botanico.md

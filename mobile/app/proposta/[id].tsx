@@ -5,6 +5,7 @@ import * as WebBrowser from "expo-web-browser";
 import { CheckCircle2, Circle, Copy, FileDown, MessageCircle, PenLine, Send, Share2 } from "lucide-react-native";
 import { api, errMsg, openFile, shareFile } from "@/src/api";
 import { ImprimirBtn } from "@/src/components/Impressao";
+import { PreContrato } from "@/src/components/PreContrato";
 import { useAuth } from "@/src/auth";
 import { apresentacao } from "@/src/components/WhatsAcesso";
 import { copy, openWhatsApp, useLoad } from "@/src/hooks";
@@ -43,7 +44,7 @@ export default function PropostaDetalhe() {
     <Screen back title={`Proposta nº ${p.numero}`} sub={`${p.cliente.nome} · ${p.loteamento.nome} · ${p.loteamento.organizacao} ${p.lote.quadra} Lote ${p.lote.lote} · ${fmtDateTime(p.created_at)}`} onRefresh={load} testID="proposta-detail">
       <StatusPill status={TONE[p.status]} label={ST[p.status]} testID="prop-status" />
       {can("comissao.ver") && <Toggle label="Via do cliente (sem divisão interna da comissão)" value={via} onChange={setVia} testID="prop-via-cliente" />}
-      <ImprimirBtn path={() => `/imprimir/proposta/${id}?via_cliente=${!can("comissao.ver") || via}`} testID="prop-imprimir-btn" nomePdf={`Proposta ${p.numero}.pdf`} />
+      <ImprimirBtn path={() => (p.loteamento?.motor === "botanico" ? `/propostas/${id}/precontrato?tipo=ambos&forcar=true` : `/imprimir/proposta/${id}?via_cliente=${!can("comissao.ver") || via}`)} testID="prop-imprimir-btn" nomePdf={`Proposta ${p.numero}.pdf`} />
       {!!p.motivo_cancelamento && <P muted testID="prop-motivo-cancelamento">Motivo: {p.motivo_cancelamento}</P>}
       {p.status === "aguardando_aprovacao" && <Banner testID="prop-aguardando">Aguardando aprovação do gerente. Lote reservado – proposta em aprovação. Os PDFs e as parcelas são gerados na aprovação.</Banner>}
       {espera && <DocsPendentes docs={p.docs_pendentes} />}
@@ -58,6 +59,7 @@ export default function PropostaDetalhe() {
           <Btn style={s.flex} small variant="outline" label="Cancelar" onPress={() => setCancel(true)} testID="prop-cancelar-btn" />
         </View>
       )}
+      <PreContrato p={p} />
       <Card>
         <H>Documentos</H>
         {p.documentos.map((d: any, i: number) => (

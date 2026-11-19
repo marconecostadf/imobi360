@@ -103,6 +103,7 @@ PERMISSIONS = {
     "boletos.solicitar": "Solicitar geração de boletos (financeiro)",
     "boletos.aprovar": "Aprovar/recusar geração de boletos",
     "comissao.regras": "Regras de comissão por produto",
+    "modelos_doc.editar": "Modelos de documentos (Pré-contrato Botânico – Verso e Contrato de Corretagem): editar, versões e restaurar",
     "comissoes.gerenciar": "Contas a Pagar – Comissões de todos e montagem dos lotes",
     "comissoes.equipe": "Ver vendas e comissões da equipe/estrutura",
     "lotes.aprovar": "Aprovar e pagar lotes de comissão",
@@ -118,7 +119,7 @@ ALL = list(PERMISSIONS.keys())
 DEFAULT_ROLE_PERMS = {
     "ADMIN": ALL,
     "GERENTE_ADM": ALL,
-    "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar", "comissao.regras", "comissoes.gerenciar", "lotes.aprovar", "integracoes.gerenciar", "versoes.gerenciar")],
+    "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar", "comissao.regras", "comissoes.gerenciar", "lotes.aprovar", "integracoes.gerenciar", "versoes.gerenciar", "modelos_doc.editar")],
     # novas permissões também entram nos perfis salvos (migrar_permissoes_msg)
     "SUPERVISOR": ["leads.distribuir", "roleta.plantao", "roleta.ordem", "escala.montar", "escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
     "CORRETOR": ["escala.ver", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],

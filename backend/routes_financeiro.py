@@ -216,6 +216,9 @@ async def gerar_venda(p, user):
         if v <= 0 or not imob:
             continue
         total = r2(v if rg.get("tipo") == "fixo" else _base(rg, res, soma) * v / 100)
+        if f == "corretor" and (l.get("motor") == "botanico" or p.get("divisao_exc")):
+            from docs_precontrato import divisao as _div
+            total = _div(soma, rc, l.get("regras") or {}, p.get("divisao_exc"))["corretor"]  # mesmo valor do contrato de intermediação
         totais[f] = {"pessoa_id": uid, "valor": total}
         acc = 0
         for i, pc in enumerate(imob):

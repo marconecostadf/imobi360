@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import CalcResult from "@/components/CalcResult";
 import { ImprimirBtn } from "@/components/Impressao";
+import { PreContrato } from "@/components/PreContrato";
 import { ClienteSelect } from "@/components/ClienteSelect";
 import ParcelasImob, { difImob } from "@/components/ParcelasImob";
 import { DescTabela } from "@/pages/Orcamento";
@@ -189,7 +190,7 @@ function Detalhe({ id }) {
       <PageHead title={`Proposta nº ${p.numero}`} sub={`${p.cliente.nome} · ${p.loteamento.nome} · ${p.loteamento.organizacao} ${p.lote.quadra} Lote ${p.lote.lote} · ${fmtDateTime(p.created_at)}`}>
         <Button asChild variant="ghost" className="rounded-full" data-testid="prop-voltar-lista"><Link to="/propostas">← Voltar à lista</Link></Button>
         {interno && <label className="flex items-center gap-1 text-xs" data-testid="prop-via-cliente-label"><input type="checkbox" checked={via} onChange={(e) => setVia(e.target.checked)} data-testid="prop-via-cliente" />Via do cliente</label>}
-        <ImprimirBtn path={() => `/imprimir/proposta/${id}?via_cliente=${!interno || via}`} testid="prop-imprimir-btn" nomePdf={`Proposta ${p.numero}.pdf`} onDone={load} />
+        <ImprimirBtn path={() => (p.loteamento?.motor === "botanico" ? `/propostas/${id}/precontrato?tipo=ambos&forcar=true` : `/imprimir/proposta/${id}?via_cliente=${!interno || via}`)} testid="prop-imprimir-btn" nomePdf={`Proposta ${p.numero}.pdf`} onDone={load} />
         {p.status === "aguardando_aprovacao" && can("propostas.decidir") && <Decisao p={p} act={act} />}
         {p.status === "aguardando_aprovacao" && p.corretor_id === user.id && !can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} data-testid="prop-retirar-btn">Cancelar envio para corrigir</Button>}
         {["aguardando_aprovacao", "em_ajuste"].includes(p.status) && can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => setCancel(true)} data-testid="prop-cancelar-btn">Cancelar</Button>}
@@ -209,6 +210,7 @@ function Detalhe({ id }) {
       )}
       {p.status === "em_ajuste" && p.corretor_id === user.id && <Ajuste p={p} act={act} />}
       {p.status === "em_ajuste" && p.corretor_id !== user.id && <p className="mb-4 text-sm">Em ajuste pelo corretor: {p.motivo_ajuste}</p>}
+      <PreContrato p={p} />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card>
           <h3 className="mb-3 font-display font-semibold">Documentos</h3>

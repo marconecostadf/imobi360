@@ -529,3 +529,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - calc_unique: ato_imob_valor/ato_imob_tipo params, range 0..commission (default = same % as the Ato Urba, over the final value). The rest of the commission is parcelled with the Urba entrada (same qty and dates, rounding on the last parcel). Locked = full commission when there are no entrada parcels; clamp + alert when the commission drops. Saldo unchanged.
 - The commission parte gets the Ato Imob (serie ato_imob, "Ato Imob" in the composição/PDF) + parcels on Urba dates. Quadro: "Ato: Urba X + Imob Y = Total Z" and "n × (Urba + Imob)".
 - Web/mobile: ATO IMOB field (%/R$) appears only when Ato Urba < 3%, blocks values above the commission with a message, and syncs when clamped. Auto name "… - ATO 2% - IMOB 2% - …".
+
+## 2026-11-19 — Pré-contrato Botânico + Contrato de Corretagem
+- docs_precontrato.py: ReportLab frente/verso (PRÉ-CONTRATO) + corretagem PÁGINA 001/002, auto-fit to 1 page each, no logos/status. Data comes from the system ("-" when missing + 409 dados_faltando unless forcar).
+- Editable templates (precontrato_textos.py initial text, settings modelo_doc_*): versions + restore + preview. The proposta freezes modelos_versao at first generation. Permission modelos_doc.editar.
+- Division: corretor = intermediação × corretor pts / total % (cents go to the imob). Per-proposta exception (propostas.decidir, with motivo), blocked after the sale. Financeiro uses the same division.
+- Web/mobile: Configurações → Modelos de documentos; proposta card with 3 buttons + print + division. Botânico header IMPRIMIR = pré-contrato + contrato. Signatures registry page appended once someone has signed.

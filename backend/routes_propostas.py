@@ -152,7 +152,14 @@ async def _docs(p):
         if tpls:
             modelos = [(a["filename"].rsplit(".", 1)[0] + ".pdf", (await read_file(a["id"]))[1]) for a in tpls]
         elif p["loteamento"]["motor"] == "botanico":
-            modelos = [(n, ler(fn)) for n, fn in BOTANICO_PADRAO]
+            # Botânico: pré-contrato (frente/verso) + contrato de corretagem (001/002) com os modelos editáveis
+            from routes_precontrato import documento
+            pre, _ = await documento(p, "precontrato")
+            cor, _ = await documento(p, "intermediacao")
+            from docs import _with_sigs
+            ok = sig and (any(sig.values()) if isinstance(sig, dict) else True)
+            fx = (lambda b: asyncio.to_thread(_with_sigs, b, p, sig)) if ok else (lambda b: asyncio.sleep(0, b))
+            return [("pre_contrato.pdf", await fx(pre)), ("contrato_intermediacao.pdf", await fx(cor))]
         else:
             modelos = []
         rv = [("proposta_de_compra.pdf", await asyncio.to_thread(rv_pdf, p, sig))] if (p["loteamento"]["motor"] in ("reserva_vale", "casas_vale") and not tpls) else []

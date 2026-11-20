@@ -13,14 +13,14 @@ import { Conflitos, Restricoes } from "@/src/components/escala/Regras";
 import { Preferencias, Excecoes } from "@/src/components/escala/Turnos";
 
 // Espelha frontend/src/pages/Escala.jsx — abas conforme permissões escala.ver / escala.equipe / escala.gerenciar.
-const COMP: Record<string, () => any> = { minha: MinhaEscala, geral: EscalaGeral, trocas: Trocas, solicitacoes: SolicitacoesEscala, montar: Montar, locais: Locais, painel: PainelEscala, conflitos: Conflitos, restricoes: Restricoes, preferencias: Preferencias, quantidades: Excecoes };
+const COMP: Record<string, (p?: any) => any> = { minha: MinhaEscala, geral: EscalaGeral, trocas: Trocas, solicitacoes: SolicitacoesEscala, montar: Montar, locais: Locais, painel: PainelEscala, conflitos: Conflitos, restricoes: Restricoes, preferencias: Preferencias, quantidades: Excecoes };
 
 export default function Escala() {
   const { can } = useAuth();
   const sp = useLocalSearchParams<{ aba?: string }>();
   const ger = can("escala.gerenciar") || can("escala.montar");
   const abas = ([["minha", "Minha", true], ["geral", "Geral", true], ["trocas", "Trocas", true], ["solicitacoes", "Solicitações", true],
-    ["montar", "Montar", ger], ["locais", "Locais e parâmetros", ger], ["painel", "Painel", ger || can("escala.equipe")], ["conflitos", "Conflitos", ger], ["restricoes", "Restrições", true], ["preferencias", "Preferência de turno", true], ["quantidades", "Exceções de quantidade", ger]] as [string, string, boolean][]).filter((a) => a[2]);
+    ["montar", "Montar", ger], ["locais", "Locais e parâmetros", ger], ["painel", "Painel", ger || can("escala.equipe")], ["conflitos", "Conflitos", ger], ["restricoes", "Indisponibilidades", true], ["preferencias", "Preferência de turno", true], ["quantidades", "Exceções de quantidade", ger]] as [string, string, boolean][]).filter((a) => a[2]);
   const [aba, setAba] = useState(sp.aba || "minha");
   useEffect(() => { if (sp.aba) setAba(sp.aba); }, [sp.aba]);
   const atual = abas.some((a) => a[0] === aba) ? aba : "minha";

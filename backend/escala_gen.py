@@ -146,7 +146,7 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
     def livre(c, s):
         if any(lid != s["local_id"] for lid in dia_local.get((c, s["data"]), ())):
             return False
-        if restrito(restricoes.get(c), s["data"], s["local_id"]):
+        if restrito(restricoes.get(c), s["data"], s["local_id"], s.get("turno")):
             return False
         return not any(o[0] == c and o[1] == s["data"] and o[2] < s["fim"] and s["inicio"] < o[3] for o in ocupado)
 
@@ -242,8 +242,8 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
                     mot = "não atende o produto"
                 elif any(lid != s["local_id"] for lid in dia_local.get((c, s["data"]), ())):
                     mot = "em escala de maior prioridade no dia"
-                elif restrito(restricoes.get(c), s["data"], s["local_id"]):
-                    mot = "restrição de dia da semana"
+                elif restrito(restricoes.get(c), s["data"], s["local_id"], s.get("turno")):
+                    mot = "indisponível"
                 elif _indisp(por[c], s["data"], s):
                     mot = "folga/férias/indisponível"
                 elif obrig_bloq(c, s) or not periodo_ok(c, s):

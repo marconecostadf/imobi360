@@ -4,8 +4,9 @@ import { useRouter } from "expo-router";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { DIAS } from "@/src/escala";
+import { TIPOS, TURNOS, descIndisp, situacao } from "@/src/indisp";
 import { C } from "@/src/theme";
-import { Btn, Card, Chip, H, Input, P, Select, confirm, s } from "@/src/ui";
+import { Btn, Card, Chip, DateInput, H, Input, P, Select, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 
 const br = (d?: string) => (d ? d.split("-").reverse().join("/") : "");
@@ -56,36 +57,71 @@ export function Conflitos() {
   );
 }
 
-export function Restricoes() {
+const F0: any = { corretor_id: "", tipo: "semana", dias: [], datas: [], turno: "dia", locais: [], inicio: "", fim: "", obs: "", motivo: "" };
+
+// Indisponibilidades (espelho de frontend/src/components/escala/Regras.jsx)
+export function Restricoes({ corretorId = "" }: { corretorId?: string } = {}) {
   const { can } = useAuth();
-  const ger = can("escala.gerenciar");
+  const ger = can("escala.gerenciar") || can("escala.indisponibilidades");
   const [l, setL] = useState<any[]>([]);
   const [cors, setCors] = useState<any[]>([]);
   const [locais, setLocais] = useState<any[]>([]);
-  const [f, setF] = useState<any>({ corretor_id: "", dias: [], locais: [], inicio: "", fim: "", obs: "", motivo: "" });
-  const load = useCallback(() => api.get("/escala/restricoes").then(setL).catch(() => {}), []);
+  const [f, setF] = useState<any>({ ...F0, corretor_id: corretorId });
+  const [edit, setEdit] = useState<string | null>(null);
+  const [aberto, setAberto] = useState(false);
+  const [filtro, setFiltro] = useState("vigentes");
+  const [novaData, setNovaData] = useState("");
+  const load = useCallback(() => api.get(`/escala/restricoes${corretorId ? `?corretor_id=${corretorId}` : ""}`).then(setL).catch(() => {}), [corretorId]);
   useEffect(() => { load(); api.get("/plantao-locais").then(setLocais).catch(() => {}); if (ger) api.get("/escala/corretores").then(setCors).catch(() => {}); }, [load, ger]);
   const tg = (k: string, v: any) => setF({ ...f, [k]: f[k].includes(v) ? f[k].filter((x: any) => x !== v) : [...f[k], v] });
-  const salvar = async () => { try { await api.post("/escala/restricoes", f); toast.success(ger ? "Restrição cadastrada" : "Solicitação enviada ao gerente"); setF({ ...f, dias: [], locais: [], obs: "", motivo: "" }); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const run = async (fn: () => Promise<any>, ok: string) => { try { await fn(); toast.success(ok); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const imp = (r: any) => { if (r?.impacto?.length) toast.info(`Atenção: o corretor está escalado em ${r.impacto.length} plantão(ões) publicado(s) nessas datas. O gerente foi avisado.`); };
+  const salvar = async () => {
+    try {
+      const d = edit ? await api.put(`/escala/restricoes/${edit}`, f) : await api.post("/escala/restricoes", f);
+      toast.success(edit ? "Indisponibilidade alterada" : ger ? "Indisponibilidade cadastrada" : "Solicitação enviada ao gerente"); imp(d);
+      setF({ ...F0, corretor_id: corretorId || f.corretor_id }); setEdit(null); setAberto(false); load();
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  const run = async (fn: () => Promise<any>, ok: string) => { try { imp(await fn()); toast.success(ok); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const _d = new Date(); const hj = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, "0")}-${String(_d.getDate()).padStart(2, "0")}`;
+  const lista = l.filter((r) => situacao(r, hj) === filtro);
+  const pode = f.tipo === "semana" ? f.dias.length : f.tipo === "periodo" ? f.inicio && f.fim : f.datas.length;
   return (
     <Card testID="escala-restricoes">
-      <H>Dias em que NÃO pode ser escalado</H>
-      {ger && <Select label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={cors.map((c) => ({ value: c.id, label: c.name }))} testID="restr-corretor" />}
-      <View style={[s.row, { flexWrap: "wrap" }]}>{DIAS.map((d, i) => <Chip key={d} label={d} active={f.dias.includes(i)} onPress={() => tg("dias", i)} testID={`restr-dia-${i}`} />)}</View>
-      <P muted>Escalas (nenhuma = todas):</P>
-      <View style={[s.row, { flexWrap: "wrap" }]}>{locais.filter((x) => x.ativo !== false).map((x) => <Chip key={x.id} label={x.nome} active={f.locais.includes(x.id)} onPress={() => tg("locais", x.id)} testID={`restr-local-${x.id}`} />)}</View>
-      <Input label="Válida de (AAAA-MM-DD, opcional)" value={f.inicio} onChange={(v) => setF({ ...f, inicio: v })} testID="restr-inicio" />
-      <Input label="até (AAAA-MM-DD, opcional)" value={f.fim} onChange={(v) => setF({ ...f, fim: v })} testID="restr-fim" />
-      <Input label={ger ? "Observação" : "Motivo (obrigatório)"} value={ger ? f.obs : f.motivo} onChange={(v) => setF({ ...f, [ger ? "obs" : "motivo"]: v })} testID="restr-obs" />
-      <Btn label={ger ? "Cadastrar restrição" : "Solicitar restrição"} disabled={!f.dias.length || (ger && !f.corretor_id)} onPress={salvar} testID="restr-salvar" />
-      {l.map((r) => (
+      <H>INDISPONIBILIDADES</H>
+      <P muted>Regra obrigatória: o corretor nunca é escalado em dia/turno indisponível (só o gerente confirma exceção).</P>
+      {!aberto && <Btn small label="Nova indisponibilidade" onPress={() => { setF({ ...F0, corretor_id: corretorId }); setEdit(null); setAberto(true); }} testID="indisp-nova" />}
+      {aberto && <View style={{ gap: 8 }} testID="indisp-form">
+        {ger && !corretorId && <Select label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={cors.map((c) => ({ value: c.id, label: c.name }))} testID="restr-corretor" />}
+        <View style={[s.row, { flexWrap: "wrap" }]}>{Object.entries(TIPOS).map(([k, v]) => <Chip key={k} label={v} active={f.tipo === k} onPress={() => setF({ ...f, tipo: k })} testID={`indisp-tipo-${k}`} />)}</View>
+        <View style={[s.row, { flexWrap: "wrap" }]}>{Object.entries(TURNOS).map(([k, v]) => <Chip key={k} label={v} active={f.turno === k} onPress={() => setF({ ...f, turno: k })} testID={`indisp-turno-${k}`} />)}</View>
+        {f.tipo === "semana" && <View style={[s.row, { flexWrap: "wrap" }]}>{DIAS.map((d, i) => <Chip key={d} label={d} active={f.dias.includes(i)} onPress={() => tg("dias", i)} testID={`restr-dia-${i}`} />)}</View>}
+        {f.tipo !== "datas" && <>
+          <DateInput label={f.tipo === "periodo" ? "Data inicial" : "Válida de (opcional)"} value={f.inicio} onChange={(v: string) => setF({ ...f, inicio: v })} testID="restr-inicio" />
+          <DateInput label={f.tipo === "periodo" ? "Data final" : "até (opcional)"} value={f.fim} onChange={(v: string) => setF({ ...f, fim: v })} testID="restr-fim" />
+        </>}
+        {f.tipo === "datas" && <>
+          <DateInput label="Escolha a data" value={novaData} onChange={(v: string) => { if (v && !f.datas.includes(v)) setF({ ...f, datas: [...f.datas, v].sort() }); setNovaData(""); }} testID="indisp-data" />
+          <View style={[s.row, { flexWrap: "wrap" }]}>{f.datas.map((d: string) => <Chip key={d} label={`${br(d)} ×`} active onPress={() => tg("datas", d)} testID={`indisp-data-${d}`} />)}</View>
+        </>}
+        <P muted>Escalas (nenhuma = todas):</P>
+        <View style={[s.row, { flexWrap: "wrap" }]}>{locais.filter((x) => x.ativo !== false).map((x) => <Chip key={x.id} label={x.nome} active={f.locais.includes(x.id)} onPress={() => tg("locais", x.id)} testID={`restr-local-${x.id}`} />)}</View>
+        <Input label={ger ? "Motivo (opcional)" : "Motivo (obrigatório)"} value={f.motivo} onChange={(v) => setF({ ...f, motivo: v })} testID="indisp-motivo" />
+        <Input label="Observação" value={f.obs} onChange={(v) => setF({ ...f, obs: v })} testID="restr-obs" />
+        <Btn label={edit ? "Salvar alteração" : ger ? "Cadastrar indisponibilidade" : "Solicitar indisponibilidade"} disabled={!pode || (ger && !f.corretor_id && !edit)} onPress={salvar} testID="restr-salvar" />
+        <Btn variant="ghost" label="Cancelar" onPress={() => { setAberto(false); setEdit(null); }} testID="indisp-cancelar" />
+      </View>}
+      <View style={[s.row, { flexWrap: "wrap" }]}>{["vigentes", "futuras", "encerradas"].map((x) => <Chip key={x} label={`${x} (${l.filter((r) => situacao(r, hj) === x).length})`} active={filtro === x} onPress={() => setFiltro(x)} testID={`indisp-filtro-${x}`} />)}</View>
+      {!lista.length && <P muted testID="indisp-vazio">Nenhuma indisponibilidade {filtro.slice(0, -1)}.</P>}
+      {lista.map((r) => (
         <View key={r.id} style={{ borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 6, gap: 4 }} testID={`restr-${r.id}`}>
-          <Text style={s.p}><Text style={s.bold}>{r.corretor_nome}</Text> · {r.dias.map((d: number) => DIAS[d]).join(", ")} · {r.locais.length ? r.locais.map((id: string) => locais.find((x) => x.id === id)?.nome || "?").join(", ") : "todas as escalas"} · {r.status}{r.motivo ? ` · ${r.motivo}` : ""}</Text>
-          <View style={s.row}>
+          <Text style={s.p}><Text style={s.bold}>{r.corretor_nome}</Text> · {descIndisp(r)} · {r.locais?.length ? r.locais.map((id: string) => locais.find((x) => x.id === id)?.nome || "?").join(", ") : "todas as escalas"} · {r.status === "pendente" ? "Pendente de aprovação" : r.status}{r.motivo ? ` · ${r.motivo}` : ""}</Text>
+          {!!r.historico?.length && <Text style={[s.p, s.muted, { fontSize: 11 }]}>{r.historico.map((h: any) => `${h.evento} por ${h.por}`).join(" · ")}</Text>}
+          <View style={[s.row, { flexWrap: "wrap" }]}>
             {ger && r.status === "pendente" && <Btn small label="Aprovar" onPress={() => run(() => api.post(`/escala/restricoes/${r.id}/decidir`, { aprovar: true }), "Aprovada")} testID={`restr-aprovar-${r.id}`} />}
             {ger && r.status === "pendente" && <Btn small variant="outline" label="Recusar" onPress={() => run(() => api.post(`/escala/restricoes/${r.id}/decidir`, { aprovar: false }), "Recusada")} testID={`restr-recusar-${r.id}`} />}
-            {(ger || r.status === "pendente") && <Btn small variant="ghost" label="Remover" onPress={() => run(() => api.del(`/escala/restricoes/${r.id}`), "Removida")} testID={`restr-remover-${r.id}`} />}
+            {(ger || r.status === "pendente") && <Btn small variant="outline" label="Editar" onPress={() => { setF({ ...F0, ...r, inicio: r.inicio || "", fim: r.fim || "", datas: r.datas || [], dias: r.dias || [], turno: r.turno || "dia", tipo: r.tipo || "semana" }); setEdit(r.id); setAberto(true); }} testID={`restr-editar-${r.id}`} />}
+            {(ger || r.status === "pendente") && <Btn small variant="ghost" label="Excluir" onPress={async () => { if (await confirm("Excluir", "Excluir esta indisponibilidade?")) run(() => api.del(`/escala/restricoes/${r.id}`), "Excluída"); }} testID={`restr-remover-${r.id}`} />}
           </View>
         </View>
       ))}

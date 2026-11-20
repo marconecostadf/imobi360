@@ -194,10 +194,10 @@ export function Sheet({ visible, onClose, title, children, testID, scroll = true
   );
 }
 
-export function Chip({ label, active, onPress, testID, status }: { label: string; active?: boolean; onPress?: () => void; testID?: string; status?: string }) {
+export function Chip({ label, active, onPress, onLongPress, testID, status }: { label: string; active?: boolean; onPress?: () => void; onLongPress?: () => void; testID?: string; status?: string }) {
   const st = status ? STATUS_COLORS[status] : null;
   return (
-    <Pressable testID={testID} onPress={onPress} style={({ pressed }) => [s.chip, st && { backgroundColor: st.bg, borderColor: st.border },
+    <Pressable testID={testID} onPress={onPress} onLongPress={onLongPress} style={({ pressed }) => [s.chip, st && { backgroundColor: st.bg, borderColor: st.border },
       active && !st && s.chipActive, active && st && { borderColor: st.text, borderWidth: 2 }, pressed && s.pressed]}>
       <Text style={[s.chipTxt, st && { color: st.text }, active && !st && s.chipTxtActive]}>{label}</Text>
     </Pressable>

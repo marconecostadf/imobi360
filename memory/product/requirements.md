@@ -3339,3 +3339,6 @@ Testes:
 FINALIZAÇÃO
 - Manter os perfis de acesso e os planos do sistema como estavam antes para a roleta.
 - Ao terminar, apague todos os dados criados para teste durante a correção (leads e distribuições de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as roletas reais e os demais dados reais já cadastrados.
+
+## Próxima rodada — Escala: Indisponibilidades do corretor
+Requisitos completos (texto literal do usuário + notas) em: /app/memory/product/round_indisponibilidades.md

@@ -39,3 +39,4 @@
 - Plans to OFFER Imobi360 TO OTHER REAL-ESTATE AGENCIES in the future (SaaS), beyond LUH Imóveis. Steer future suggestions toward multi-imobiliária readiness (separate companies, own branding, plans/billing), but not mid-build.
 - Multi-imobiliária decisions (Nov 2026): each agency own products; agencies self-signup; one login per agency; billing later.
 - Plantões: busiest shifts (e.g., Botânico weekend) have only 1–2 brokers per turno (Nov 2026). Bulk "same group every weekend" shortcut is low value; manual grid with multi-select is enough.
+- Main reason brokers are unavailable for plantão: days reserved for OTHER sales actions (not plantão) — e.g. external actions/events (Nov 2026).

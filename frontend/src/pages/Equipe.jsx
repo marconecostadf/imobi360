@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Restricoes } from "@/components/escala/Regras";
 import { PhoneField } from "@/components/PhoneField";
 import { toast } from "sonner";
 import { KeyRound, Copy, Pencil, Plus } from "lucide-react";
@@ -118,6 +119,7 @@ export default function Equipe() {
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" data-testid="equipe-edit-dialog">
           <DialogHeader><DialogTitle>Cadastro de {edit?.name}</DialogTitle></DialogHeader>
           {edit && <CadastroCorretor user={edit} comPix onSave={async (d) => { await api.put(`/equipe/${edit.id}/cadastro`, d); toast.success("Cadastro salvo com sucesso"); setEdit(null); load(); }} />}
+          {edit && (can("escala.gerenciar") || can("escala.indisponibilidades")) && <div className="mt-4" data-testid="equipe-indisp"><Restricoes corretorId={edit.id} /></div>}
         </DialogContent>
       </Dialog>
       <Dialog open={!!res} onOpenChange={() => setRes(null)}>

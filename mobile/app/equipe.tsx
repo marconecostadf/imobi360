@@ -8,6 +8,7 @@ import { copy, useLoad } from "@/src/hooks";
 import { maskPhone } from "@/src/format";
 import { produtoResumo, useProdutos } from "@/src/leads";
 import { CadastroCorretor } from "@/src/components/CadastroCorretor";
+import { Restricoes } from "@/src/components/escala/Regras";
 import { EnviarAcessoBtn } from "@/src/components/WhatsAcesso";
 import { EquipeAcessos } from "@/src/components/EquipeAcessos";
 import { C, F } from "@/src/theme";
@@ -90,6 +91,7 @@ export default function Equipe() {
       <Sheet visible={!!edit} onClose={() => setEdit(null)} title={`Cadastro de ${edit?.name || ""}`} testID="equipe-edit-dialog">
         {edit && <AcessoPerfil u={edit} onDone={(cred) => { setEdit(null); load(); if (cred?.temp_password) { setRes({ ...cred, name: cred.name || edit.name }); toast.success("Acesso gerado"); } }} />}
         {edit && <CadastroCorretor user={edit} comPix onSave={async (d) => { await api.put(`/equipe/${edit.id}/cadastro`, d); toast.success("Cadastro salvo com sucesso"); setEdit(null); load(); }} />}
+        {edit && (can("escala.gerenciar") || can("escala.indisponibilidades")) && <Restricoes corretorId={edit.id} />}
       </Sheet>
       <Sheet visible={!!res} onClose={() => setRes(null)} title={`Senha provisória de ${res?.name || ""}`} testID="equipe-reset-dialog">
         <View style={st.pwBox}>

@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Ban, CheckCircle2, Eraser, UserPlus, Wand2, X } from "lucide-react";
+import { Ban, CalendarOff, CheckCircle2, Eraser, UserPlus, Wand2, X } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
+import { descIndisp, indisponivel, bateData, turnoPer } from "@/lib/indisp";
 import { br, DIAS, range } from "@/lib/escala";
 import { Button } from "@/components/ui/button";
 
@@ -64,11 +65,22 @@ export function GradeManual({ esc, locais, cors, setEsc, hl, editavel = true }) 
   const [sel, setSel] = useState([]);
   const [cor, setCor] = useState("");
   const [busca, setBusca] = useState("");
+  const [rs, setRs] = useState([]);
+  useEffect(() => { api.get("/escala/restricoes").then((r) => setRs(r.data.filter((x) => x.status === "aprovada"))).catch(() => {}); }, []);
+  const doCor = (uid) => rs.filter((r) => r.corretor_id === uid && dias.some((d) => bateData(r, d)));
+  const umaCel = sel.length === 1 ? sel[0].split("|") : null;
+  const turnoDe = (lid, pid) => { const per = ls.find((l) => l.id === lid)?.periodos.find((p) => p.id === pid); return per ? turnoPer(per) : null; };
+  const indCel = (uid) => umaCel && indisponivel(doCor(uid), umaCel[0], umaCel[1], turnoDe(umaCel[1], umaCel[2]));
   const toggle = (key) => setSel((x) => (x.includes(key) ? x.filter((y) => y !== key) : [...x, key]));
   const celulas = (keys) => keys.map((x) => { const [data, local_id, periodo_id] = x.split("|"); return { data, local_id, periodo_id }; });
   const avisar = (rs) => { setAvisos((x) => ({ ...x, ...Object.fromEntries(rs.map((r) => [k(r.data, r.local_id, r.periodo_id), r.erro ? [r.erro] : r.alertas || []])) })); const a = rs.flatMap((r) => (r.erro ? [`${br(r.data)}: ${r.erro}`] : (r.alertas || []).map((m) => `${br(r.data)}: ${m}`))); if (a.length) toast.warning(a.slice(0, 4).join(" · ")); };
-  const colocar = async (uid, cs, de) => {
-    try { const { data } = await api.post(`/escalas/${esc.id}/colocar`, { corretor_id: uid, celulas: cs, de_plantao_id: de || null }); setEsc(data.escala); avisar(data.resultados); } catch (e) { toast.error(errMsg(e)); }
+  const colocar = async (uid, cs, de, confirmar = false) => {
+    try {
+      const { data } = await api.post(`/escalas/${esc.id}/colocar`, { corretor_id: uid, celulas: cs, de_plantao_id: de || null, confirmar }); setEsc(data.escala);
+      const ind = data.resultados.filter((r) => r.code === "indisponivel");
+      avisar(data.resultados.filter((r) => r.code !== "indisponivel"));
+      if (ind.length && window.confirm(`${ind.map((r) => r.erro).join("\n")}\n\nConfirmar como exceção (fica registrado no histórico)?`)) colocar(uid, ind.map(({ data: d, local_id, periodo_id }) => ({ data: d, local_id, periodo_id })), de, true);
+    } catch (e) { toast.error(errMsg(e)); }
   };
   const tirar = async (pid) => { try { const p = esc.plantoes.find((x) => x.id === pid); setEsc((await api.post(`/plantoes/${pid}/retirar`)).data); if (p) setAvisos((x) => ({ ...x, [k(p.data, p.local_id, p.periodo_id)]: [] })); } catch (e) { toast.error(errMsg(e)); } };
   const semPlantao = async (remover = false, motivo = null) => {
@@ -90,12 +102,17 @@ export function GradeManual({ esc, locais, cors, setEsc, hl, editavel = true }) 
         <div className="max-h-48 space-y-1 overflow-auto rounded-lg border p-2 lg:max-h-[70vh]" data-testid="gm-corretores">
           <p className="text-[11px] font-bold uppercase text-muted-foreground">Corretores — arraste para a célula</p>
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar" className="h-8 w-full rounded border px-2 text-xs" data-testid="gm-busca" />
-          {lista.map((c) => (
-            <div key={c.id} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", JSON.stringify({ uid: c.id }))} onClick={() => setCor(cor === c.id ? "" : c.id)}
-              className={`cursor-grab rounded border px-2 py-1 text-xs transition-colors ${cor === c.id ? "border-primary bg-primary text-primary-foreground" : "hover:bg-secondary"}`} data-testid={`gm-cor-${c.id}`}>
-              {c.name} <span className="opacity-70">({(esc.plantoes || []).filter((p) => p.corretor_id === c.id).length})</span>
-            </div>
-          ))}
+          {lista.map((c) => {
+            const ind = doCor(c.id), bloq = indCel(c.id);
+            return (
+              <div key={c.id} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", JSON.stringify({ uid: c.id }))} onClick={() => setCor(cor === c.id ? "" : c.id)}
+                title={bloq ? `Indisponível nesta célula${bloq.motivo ? ` – ${bloq.motivo}` : ""}` : ind.length ? ind.map((r) => `${descIndisp(r)}${r.motivo ? ` – ${r.motivo}` : ""}`).join("\n") : ""}
+                className={`cursor-grab rounded border px-2 py-1 text-xs transition-colors ${bloq ? "opacity-40 line-through" : ""} ${cor === c.id ? "border-primary bg-primary text-primary-foreground" : "hover:bg-secondary"}`} data-testid={`gm-cor-${c.id}`}>
+                {ind.length > 0 && <CalendarOff className={`mr-1 inline h-3.5 w-3.5 align-text-bottom ${cor === c.id ? "text-white" : "text-amber-600"}`} data-testid={`gm-indisp-${c.id}`} />}
+                {c.name} <span className="opacity-70">({(esc.plantoes || []).filter((p) => p.corretor_id === c.id).length})</span>
+              </div>
+            );
+          })}
         </div>
       )}
       <div className="min-w-0 space-y-2">

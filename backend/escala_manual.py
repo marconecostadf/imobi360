@@ -78,18 +78,20 @@ class ColocarIn(BaseModel):
     corretor_id: str
     celulas: list[Celula]
     de_plantao_id: Optional[str] = None
+    confirmar: bool = False  # gerente confirma colocar corretor indisponível como exceção
 
 
 @router.post("/escalas/{eid}/colocar")
 async def colocar(eid: str, body: ColocarIn, user=Depends(require_any(*MONTAR))):
     """Solta o corretor em uma ou várias células (dia × turno). Não bloqueia: devolve alertas por célula; a checagem completa é no VALIDAR."""
     from routes_escala import _incluir, PlantaoNovo, log, escala_full, elegivel, desc_pl
-    from escala_regras import avaliar
+    from escala_regras import avaliar, restricoes_de, restrito, msg_indisp
     e = await _esc_editavel(eid)
     u = await db.users.find_one({"id": body.corretor_id, "role": "CORRETOR"}, P)
     if not u:
         raise HTTPException(400, "Corretor inválido")
     res = []
+    rs = (await restricoes_de([u["id"]])).get(u["id"])
     lcs = {lc["id"]: lc async for lc in db.plantao_locais.find({"id": {"$in": e["local_ids"]}}, P)}
     for c in body.celulas:
         cel = c.model_dump()
@@ -109,6 +111,11 @@ async def colocar(eid: str, body: ColocarIn, user=Depends(require_any(*MONTAR)))
         if any(p.get("corretor_id") == u["id"] for p in pls):
             res.append({**cel, "alertas": [f"{u['name']} já está nesta célula"]})
             continue
+        per = next((x for x in lcs[cel["local_id"]].get("periodos") or [] if x["id"] == cel["periodo_id"]), None)
+        ri = restrito(rs, cel["data"], cel["local_id"], escala_gen.turno_de(per) if per else None)
+        if ri and not body.confirmar:
+            res.append({**cel, "erro": msg_indisp(u["name"], ri, cel["data"]), "code": "indisponivel"})
+            continue
         p = next((p for p in pls if not p.get("corretor_id")), None)
         if not p:
             try:
@@ -116,13 +123,13 @@ async def colocar(eid: str, body: ColocarIn, user=Depends(require_any(*MONTAR)))
             except HTTPException as ex:
                 res.append({**cel, "erro": ex.detail if isinstance(ex.detail, str) else ex.detail.get("message")})
                 continue
-        await db.plantoes.update_one({"id": p["id"]}, {"$set": {"corretor_id": u["id"], "corretor_nome": u["name"], "status": "escalado", "origem": "manual", "lembrete": False},
-                                                       "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Gestor colocou {u['name']} (montagem manual)"}}})
+        await db.plantoes.update_one({"id": p["id"]}, {"$set": {"corretor_id": u["id"], "corretor_nome": u["name"], "status": "escalado", "origem": "manual", "lembrete": False, **({"excecao_confirmada": True} if ri else {})},
+                                                       "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Gestor colocou {u['name']} (montagem manual)" + (f" — exceção confirmada: {msg_indisp(u['name'], ri, cel['data'])}" if ri else "")}}})
         ok, msg = await elegivel(u["id"], p, ignorar=p["id"], gerente=True)
         bloq, avisos, _ = await avaliar(u["id"], p, p["id"])
-        res.append({**cel, "plantao_id": p["id"], "alertas": ([] if ok else [msg]) + [b if isinstance(b, str) else (b.get("mensagem") if isinstance(b, dict) else b[-1]) for b in bloq] + [a if isinstance(a, str) else (a.get("mensagem") if isinstance(a, dict) else a[-1]) for a in avisos] })
+        res.append({**cel, "plantao_id": p["id"], "alertas": ([] if ok else [msg]) + [b if isinstance(b, str) else (b.get("mensagem") if isinstance(b, dict) else b[-1]) for b in bloq if not (ri and (b[0] if isinstance(b, tuple) else "") == "restricao")] + [a if isinstance(a, str) else (a.get("mensagem") if isinstance(a, dict) else a[-1]) for a in avisos] })
         await log(e.get("origem_id") or eid, p["id"], user, f"Colocou {u['name']} — {desc_pl(p)}")
-    if body.de_plantao_id:
+    if body.de_plantao_id and any(r.get("plantao_id") for r in res):  # move só se colocou no destino
         await retirar(body.de_plantao_id, user)
     return {"resultados": res, "escala": await escala_full(eid)}
 
@@ -297,8 +304,9 @@ async def validar(eid, origem_id=None):
             it.append(_item("erro", "sem_plantao", p, "Corretor em célula marcada sem plantão"))
         if p.get("excecao_confirmada"):
             continue
-        if restrito(rs.get(p["corretor_id"]), p["data"], p["local_id"]):
-            it.append(_item("erro", "restricao", p, "Restrição de dia da semana violada"))
+        ri = restrito(rs.get(p["corretor_id"]), p["data"], p["local_id"], p.get("turno"))
+        if ri:
+            it.append(_item("erro", "restricao", p, f"Corretor indisponível{' – motivo: ' + ri['motivo'] if ri.get('motivo') else ''}"))
         b_, a_ = aviso_pref(escala_gen.pref_de(pfs, p["corretor_id"], p["local_id"]), p.get("turno"))
         if b_:
             it.append(_item("erro", "preferencia", p, "Preferência de turno obrigatória violada"))

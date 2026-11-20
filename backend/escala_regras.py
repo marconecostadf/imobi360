@@ -31,13 +31,42 @@ async def restricoes_de(uids=None):
     return out
 
 
-def restrito(rs, data, local_id):
-    """Restrição (não preferência): dia da semana marcado, vale para todas as escalas ou as escolhidas, dentro da validade."""
+TIPOS = {"semana": "Dias da semana", "periodo": "Período", "datas": "Datas específicas"}
+TURNOS = {"dia": "Dia todo", "manha": "Somente manhã", "tarde": "Somente tarde"}
+
+
+def bate_data(r, data):
+    t = r.get("tipo") or "semana"
+    if t == "datas":
+        return data in (r.get("datas") or [])
+    if (r.get("inicio") and data < r["inicio"]) or (r.get("fim") and data > r["fim"]):
+        return False
+    return t == "periodo" or wd(data) in (r.get("dias") or [])
+
+
+def restrito(rs, data, local_id, turno=None):
+    """Indisponibilidade (regra obrigatória, não preferência): dias da semana / período / datas, turno e escalas escolhidas.
+    turno desconhecido (None) conta como indisponível (lado seguro)."""
     for r in rs or []:
-        if wd(data) in (r.get("dias") or []) and (not r.get("locais") or local_id in r["locais"]) \
-                and (not r.get("inicio") or r["inicio"] <= data) and (not r.get("fim") or data <= r["fim"]):
+        if bate_data(r, data) and (not r.get("locais") or local_id in r["locais"]) \
+                and ((r.get("turno") or "dia") == "dia" or not turno or r["turno"] == turno):
             return r
     return None
+
+
+def desc(r):
+    t = r.get("tipo") or "semana"
+    if t == "datas":
+        quando = ", ".join(_br(d)[:5] for d in sorted(r.get("datas") or []))
+    elif t == "periodo":
+        quando = f"de {_br(r['inicio'])} a {_br(r['fim'])}"
+    else:
+        quando = ", ".join(DIAS[d] for d in r.get("dias") or []) + (f" ({'de ' + _br(r['inicio']) if r.get('inicio') else ''}{' até ' + _br(r['fim']) if r.get('fim') else ''})" if r.get("inicio") or r.get("fim") else "")
+    return quando + ("" if (r.get("turno") or "dia") == "dia" else f" · {TURNOS[r['turno']].lower()}")
+
+
+def msg_indisp(nome, r, data, turno=None):
+    return f"{nome} está indisponível em {_br(data)}{(' (' + TURNOS[r['turno']].lower() + ')') if (r.get('turno') or 'dia') != 'dia' else ''}{' – motivo: ' + r['motivo'] if r.get('motivo') else ''}"
 
 
 async def prioridades():
@@ -52,10 +81,16 @@ async def avaliar(uid, p, ignorar=None):
     pr = await prioridades()
     bloq, avisos, remover = [], [], []
     rs = (await restricoes_de([uid])).get(uid)
-    r = restrito(rs, p["data"], p["local_id"])
+    import escala_gen
+    turno = p.get("turno")
+    if not turno:
+        lc = await db.plantao_locais.find_one({"id": p["local_id"]}, P) or {}
+        per = next((x for x in lc.get("periodos") or [] if x["id"] == p.get("periodo_id")), None)
+        turno = escala_gen.turno_de(per) if per else None
+    r = restrito(rs, p["data"], p["local_id"], turno)
     u = await db.users.find_one({"id": uid}, {"_id": 0, "name": 1}) or {"name": "Corretor"}
     if r:
-        bloq.append(("restricao", f"{u['name']} tem restrição para {DIAS[wd(p['data'])]} nesta escala"))
+        bloq.append(("restricao", msg_indisp(u["name"], r, p["data"])))
     async for o in db.plantoes.find({"corretor_id": uid, "data": p["data"], "local_id": {"$ne": p["local_id"]}, "id": {"$nin": ign}}, P):
         po, pa = pr.get(o["local_id"], 99), pr.get(p["local_id"], 99)
         if po < pa:
@@ -67,13 +102,7 @@ async def avaliar(uid, p, ignorar=None):
             avisos.append(f"{u['name']} também está em {o['local_nome']} (mesma prioridade {po}) neste dia — ao confirmar, ele sai de {o['local_nome']}")
             remover.append(o)
     from escala_turnos import prefs_map, aviso_pref
-    import escala_gen
     pf = escala_gen.pref_de(await prefs_map([uid], p["data"]), uid, p["local_id"])
-    turno = p.get("turno")
-    if not turno:
-        lc = await db.plantao_locais.find_one({"id": p["local_id"]}, P) or {}
-        per = next((x for x in lc.get("periodos") or [] if x["id"] == p.get("periodo_id")), None)
-        turno = escala_gen.turno_de(per) if per else None
     b_, a_ = aviso_pref(pf, turno)
     if b_:
         bloq.append(("preferencia", b_))
@@ -94,10 +123,13 @@ async def avaliar(uid, p, ignorar=None):
     return bloq, avisos, remover
 
 
-# ---------- restrições ----------
+# ---------- indisponibilidades (antes "restrições": mesma coleção, migradas como tipo "semana") ----------
 class RestricaoIn(BaseModel):
     corretor_id: Optional[str] = None
-    dias: list[int]
+    tipo: str = "semana"
+    dias: list[int] = []
+    datas: list[str] = []
+    turno: str = "dia"
     locais: list[str] = []
     inicio: Optional[str] = None
     fim: Optional[str] = None
@@ -106,12 +138,60 @@ class RestricaoIn(BaseModel):
 
 
 def _gest(user):
-    return user["role"] in ("GERENTE", "ADMIN") or "escala.gerenciar" in user["permissions"]
+    return user["role"] in ("GERENTE", "ADMIN") or bool({"escala.gerenciar", "escala.indisponibilidades"} & set(user["permissions"]))
+
+
+def _validar(body):
+    if body.tipo not in TIPOS or body.turno not in TURNOS:
+        raise HTTPException(400, "Tipo ou turno inválido")
+    try:
+        datas = sorted({date.fromisoformat(d).isoformat() for d in body.datas})
+        ini = date.fromisoformat(body.inicio).isoformat() if body.inicio else None
+        fim = date.fromisoformat(body.fim).isoformat() if body.fim else None
+    except ValueError:
+        raise HTTPException(400, "Data inválida")
+    if ini and fim and fim < ini:
+        raise HTTPException(400, "A data final deve ser depois da inicial")
+    if body.tipo == "semana" and (not body.dias or any(d < 0 or d > 6 for d in body.dias)):
+        raise HTTPException(400, "Selecione os dias da semana em que não pode ser escalado")
+    if body.tipo == "periodo" and not (ini and fim):
+        raise HTTPException(400, "Informe a data inicial e a final do período")
+    if body.tipo == "datas" and not datas:
+        raise HTTPException(400, "Escolha ao menos uma data")
+    return {"tipo": body.tipo, "dias": sorted(set(body.dias)) if body.tipo == "semana" else [], "datas": datas if body.tipo == "datas" else [],
+            "inicio": ini if body.tipo != "datas" else None, "fim": fim if body.tipo != "datas" else None, "turno": body.turno, "locais": body.locais,
+            "obs": body.obs.strip(), "motivo": body.motivo.strip()}
+
+
+def _hist(user, txt):
+    return {"em": iso(), "por": user["name"], "evento": txt}
+
+
+async def impacto(r, user):
+    """Indisponibilidade nova/aprovada em datas já publicadas com o corretor escalado: avisa o gerente (com substituto sugerido); não retira sozinho."""
+    if r.get("status") != "aprovada":
+        return []
+    from escala_ciclo import hoje
+    pub = [e["id"] async for e in db.escalas.find({"status": "publicada"}, {"_id": 0, "id": 1})]
+    afet = [p async for p in db.plantoes.find({"escala_id": {"$in": pub}, "corretor_id": r["corretor_id"], "data": {"$gte": hoje()}}, P)
+            if restrito([r], p["data"], p["local_id"], p.get("turno"))]
+    if not afet:
+        return []
+    from core import manager_of
+    sug = []
+    for p in afet[:10]:
+        s = await substituto(p)
+        sug.append(f"{_br(p['data'])[:5]} {p.get('local_nome') or ''} {p.get('periodo_nome') or ''}{' → sugestão: ' + s['name'] if s else ''}")
+    ger = await manager_of(r["corretor_id"])
+    await notify("escala.indisponivel_escalado", f"{r['corretor_nome']} ficou indisponível e está escalado",
+                 f"{r['corretor_nome']} ficou indisponível em {', '.join(sorted({_br(p['data'])[:5] for p in afet}))} e está escalado – substituir? " + "; ".join(sug),
+                 user["id"], extra_users=[ger["id"]] if ger else [], link="/escala?aba=montar", chave=f"indisp|{r['id']}|{r.get('versao', 0)}", admins=False)
+    return [{"plantao_id": p["id"], "data": p["data"], "local_nome": p.get("local_nome")} for p in afet]
 
 
 @router.get("/escala/restricoes")
-async def listar(user=Depends(require("escala.ver"))):
-    q = {} if _gest(user) else {"corretor_id": user["id"]}
+async def listar(corretor_id: Optional[str] = None, user=Depends(require("escala.ver"))):
+    q = ({"corretor_id": corretor_id} if corretor_id else {}) if _gest(user) else {"corretor_id": user["id"]}
     return await db.escala_restricoes.find(q, P).sort("created_at", -1).to_list(1000)
 
 
@@ -119,21 +199,35 @@ async def listar(user=Depends(require("escala.ver"))):
 async def criar(body: RestricaoIn, user=Depends(require("escala.ver"))):
     g = _gest(user)
     uid = body.corretor_id if g and body.corretor_id else user["id"]
-    if not body.dias or any(d < 0 or d > 6 for d in body.dias):
-        raise HTTPException(400, "Selecione os dias da semana em que não pode ser escalado")
-    if not g and not body.motivo.strip():
+    d = _validar(body)
+    if not g and not d["motivo"]:
         raise HTTPException(400, "Informe o motivo da solicitação")
     u = await db.users.find_one({"id": uid}, {"_id": 0, "name": 1})
     if not u:
         raise HTTPException(404, "Corretor não encontrado")
-    r = {"id": new_id(), "corretor_id": uid, "corretor_nome": u["name"], "dias": sorted(set(body.dias)), "locais": body.locais, "inicio": body.inicio or None, "fim": body.fim or None,
-         "obs": body.obs.strip(), "motivo": body.motivo.strip(), "status": "aprovada" if g else "pendente", "criado_por": user["name"], "created_at": iso()}
+    r = {"id": new_id(), "corretor_id": uid, "corretor_nome": u["name"], **d, "status": "aprovada" if g else "pendente", "criado_por": user["name"], "created_at": iso(),
+         "historico": [_hist(user, "Cadastrada" if g else "Solicitada pelo corretor")]}
     await db.escala_restricoes.insert_one(dict(r))
     if not g:
         from core import manager_of
         ger = await manager_of(uid)
-        await notify("escala.restricao", "Solicitação de restrição de escala", f"{u['name']} pediu para não ser escalado em {', '.join(DIAS[d] for d in r['dias'])}. Motivo: {r['motivo']}",
+        await notify("escala.restricao", "Solicitação de indisponibilidade", f"{u['name']} pediu indisponibilidade: {desc(r)}. Motivo: {r['motivo']}",
                      user["id"], extra_users=[ger["id"]] if ger else [], link="/escala?aba=restricoes")
+    r["impacto"] = await impacto(r, user)
+    return r
+
+
+@router.put("/escala/restricoes/{rid}")
+async def editar(rid: str, body: RestricaoIn, user=Depends(require("escala.ver"))):
+    r = await db.escala_restricoes.find_one({"id": rid}, P)
+    g = _gest(user)
+    if not r or not (g or (r["corretor_id"] == user["id"] and r["status"] == "pendente")):
+        raise HTTPException(403, "Sem permissão")
+    d = _validar(body)
+    v = int(r.get("versao") or 0) + 1
+    await db.escala_restricoes.update_one({"id": rid}, {"$set": {**d, "versao": v, "updated_at": iso()}, "$push": {"historico": _hist(user, "Alterada")}})
+    r = await db.escala_restricoes.find_one({"id": rid}, P)
+    r["impacto"] = await impacto(r, user)
     return r
 
 
@@ -142,13 +236,17 @@ class DecidirIn(BaseModel):
 
 
 @router.post("/escala/restricoes/{rid}/decidir")
-async def decidir(rid: str, body: DecidirIn, user=Depends(require("escala.gerenciar"))):
+async def decidir(rid: str, body: DecidirIn, user=Depends(require("escala.ver"))):
+    if not _gest(user):
+        raise HTTPException(403, "Somente o gerente ou administrador aprova")
     r = await db.escala_restricoes.find_one({"id": rid}, P)
     if not r or r["status"] != "pendente":
         raise HTTPException(400, "Solicitação não está pendente")
-    await db.escala_restricoes.update_one({"id": rid}, {"$set": {"status": "aprovada" if body.aprovar else "recusada", "decidido_por": user["name"], "decidido_em": iso()}})
-    await notify("escala.restricao_decidida", f"Restrição de escala {'aprovada' if body.aprovar else 'recusada'}", ", ".join(DIAS[d] for d in r["dias"]), user["id"], extra_users=[r["corretor_id"]], admins=False)
-    return {"ok": True}
+    st = "aprovada" if body.aprovar else "recusada"
+    await db.escala_restricoes.update_one({"id": rid}, {"$set": {"status": st, "decidido_por": user["name"], "decidido_em": iso()}, "$push": {"historico": _hist(user, st.capitalize())}})
+    await notify("escala.restricao_decidida", f"Indisponibilidade {st}", f"{desc(r)}{' · motivo: ' + r['motivo'] if r.get('motivo') else ''} · decidido por {user['name']}", user["id"], extra_users=[r["corretor_id"]], admins=False, chave=f"indisp_dec|{rid}")
+    r["status"] = st
+    return {"ok": True, "impacto": await impacto(r, user)}
 
 
 @router.delete("/escala/restricoes/{rid}")
@@ -157,13 +255,19 @@ async def remover(rid: str, user=Depends(require("escala.ver"))):
     if not r or not (_gest(user) or (r["corretor_id"] == user["id"] and r["status"] == "pendente")):
         raise HTTPException(403, "Sem permissão")
     await db.escala_restricoes.delete_one({"id": rid})
+    from core import audit
+    await audit(user, "escala.indisponibilidade_excluida", "escala_restricao", rid, {"corretor": r["corretor_nome"], "quando": desc(r)})
     return {"ok": True}
 
 
 # ---------- conflitos ----------
 async def substituto(p):
     from routes_escala import corretores_ativos, elegivel
+    e = await db.escalas.find_one({"id": p.get("escala_id")}, {"_id": 0, "participantes": 1}) or {}
+    part = set(e.get("participantes") or [])
     for c in await corretores_ativos():
+        if part and c["id"] not in part:
+            continue
         if c["id"] == p.get("corretor_id"):
             continue
         ok, _ = await elegivel(c["id"], p, ignorar=p["id"])
@@ -214,11 +318,11 @@ async def verificar(user=None, dias=60, confirmar=False):
                     base["sugestao"] = {"id": sub["id"], "nome": sub["name"]} if sub else None
             vistos.append(base)
         for p in lst:
-            r = restrito(rs.get(uid), data, p["local_id"])
+            r = None if p.get("excecao_confirmada") else restrito(rs.get(uid), data, p["local_id"], p.get("turno"))
             if r:
                 vistos.append({"chave": f"res|{p['id']}", "data": data, "corretor_id": uid, "corretor_nome": p.get("corretor_nome"), "tipo": "restricao",
                                "escalas": [{"local_id": p["local_id"], "local_nome": p["local_nome"], "prioridade": pr.get(p["local_id"], 99), "plantao_id": p["id"], "escala_id": p["escala_id"]}],
-                               "situacao": "Restrição de dia da semana"})
+                               "situacao": f"Corretor indisponível{' – motivo: ' + r['motivo'] if r.get('motivo') else ''}"})
     for v in vistos:
         await db.escala_conflitos.update_one({"chave": v["chave"]}, {"$set": {**v, "verificado_em": iso()}, "$setOnInsert": {"id": new_id(), "created_at": iso()}}, upsert=True)
     return vistos, previa

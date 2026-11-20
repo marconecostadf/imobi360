@@ -1,0 +1,42 @@
+{
+  "summary": "Retest of the iteration_79 findings for the Indisponibilidades round. Backend: test_iter79_indisponibilidades.py had 20 passes and 1 skip (no data for that case: carla also had a morning shift). Its earlier setup errors happened because the test users were missing; seed_teste_escala.py plus imobiliaria_id='luh' fixes that. The existing test_mover_indisponivel_nao_retira_origem now passes. New file test_iter80_indisp_fixes.py: 7 of 7 pass. (1) Moving a broker onto an unavailable cell without confirmar keeps them in the origin cell and places nothing. (2) The same move with confirmar=true places them with excecao_confirmada and empties the origin. (3) A normal move still works. (4) Moving onto a cell where the broker already is keeps the origin. (5) The decidir notification reads '10/03 · motivo: X · decidido por TESTE – Gerente Gil'. (6) impacto(): the suggested substitute was a TESTE participant, and only the broker's gerente got the notice, no ADMIN. (7) verificar(): run on in-memory test plantões with the conflict writes captured, so no real data was touched. A 'somente manhã' unavailability did not flag the afternoon shift, did not flag the confirmed exception, and did flag the morning shift with situacao 'Corretor indisponível – motivo: TEST verif'. Web, logged in as the test gerente: dragging a chip onto an unavailable Monday showed the confirm 'TESTE – Corretora Ana está indisponível em 06/12/2027 – motivo: Faculdade'. Cancel kept the chip in 02/12. Confirm moved it: 02/12 showed 0/1 and 06/12 showed Ana. The CalendarOff icon is white (text-white) when the broker is selected. 'Datas específicas' uses a shadcn Calendar (indisp-calendario) in pt-BR ('novembro 2026', dom..sab). Picking several dates works, including across months; the chips indisp-data-<d> show the year and remove the date when clicked. After saving, the list showed '25/11/2026, 30/11/2026' under Futuras, so the local-date filter works. Empty states read 'Nenhuma indisponibilidade futura.' and 'Nenhuma indisponibilidade encerrada.' Mobile: tsc --noEmit passed (exit 0); not run on a device. Roleta: git diff f348cce and git status show no roleta source changes (only roleta test files from earlier iterations).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "escala_regras.verificar", "issue": "Stale conflicts are never removed. verificar only upserts the conflicts it finds. A 'restricao' conflict that is no longer valid (exception confirmed later, unavailability deleted or edited, or one of the old false morning/afternoon conflicts) stays in escala_conflitos until its date passes. This was already the case before this round. The preview had 0 conflict records, so nothing is affected today."},
+      {"endpoint": "POST /api/escala/restricoes/{rid}/decidir", "issue": "notify() deduplicates on chave = event|link|title|message for 6 hours. If two requests have the same dates and motivo, the second approval notification is silently dropped. Found because my first rerun with the same motivo got no notification. Use a chave with the rid, e.g. f'indisp_dec|{rid}'."},
+      {"endpoint": "POST /api/escalas/{eid}/colocar (confirmar=true)", "issue": "After an exception is confirmed, the cell still shows the amber alert '⚠ ... está indisponível ...' and a toast, because avaliar() adds the unavailability to bloq without checking the exception. It is informational only, but it looks like an unresolved problem."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Regras.jsx Conflitos list (line 36)", "issue": "Color regression from the new label. The situacao is red only when it starts with 'Pendente' or 'Restri'. The new text 'Corretor indisponível – motivo: X' starts with neither, so real unavailability conflicts are shown in green (text-emerald-700), the color used for resolved items. Add c.tipo === 'restricao' (or startsWith('Corretor indisp')) to the red condition.", "selector": "[data-testid^=conflito-]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "GradeManual corretores list", "issues": ["The CalendarOff icon is now white on the selected (green) broker, but it still wraps to a second line under 'TESTE – Corretora Ana (10)' (icon y=542 vs row top 519, row height 42). Consider shrink-0 / nowrap or putting the icon before the name."]},
+      {"screen": "Indisponibilidades › Datas específicas calendar", "issues": ["The calendar always opens on the current month. When editing a record whose dates are in other months, the selected dates are not visible until you navigate there; set defaultMonth to the first selected date.", "Past dates can be selected (no disabled={{before: today}}). This is optional."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter80_indisp_fixes.py", "/app/backend/tests/test_iter79_indisponibilidades.py", "/app/backend/tests/ui_setup_iter79.py", "/app/test_reports/pytest/iter80.xml", "/app/test_reports/pytest/iter80_iter79.xml"],
+  "action_items": [
+    "Regras.jsx Conflitos: also show tipo==='restricao' / 'Corretor indisponível' situacao in red; it is currently green.",
+    "Optional: when verificar runs, remove or mark as resolved any escala_conflitos records that are no longer found.",
+    "Optional: give the decidir notify a unique chave (with the rid) so identical requests are not deduplicated.",
+    "Optional: do not repeat the unavailability alert in colocar/avaliar when excecao_confirmada is set; keep the CalendarOff icon on the same line as the name; set defaultMonth on the multi-date calendar."
+  ],
+  "critical_code_review_comments": [
+    "escala_manual.colocar: the move fix (retirar only if any result has a plantao_id) is correct. It also covers other per-cell errors, not only 'indisponivel'.",
+    "substituto(): the participants filter falls back to all active brokers when the escala has no participantes. That is fine, but a later rule might want to stay inside the same imobiliária.",
+    "impacto() passes admins=False, but notify(actor_id=user.id) still adds the actor's own manager. That is acceptable.",
+    "verificar now passes p.get('turno'). Plantões store turno (escala_gen/routes_escala), so it works; older plantões without turno are treated as unavailable all day (safe side)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter80_indisp_fixes.py"],
+  "success_rate": {"backend": "100% (27 passed, 1 skipped across test_iter79 and test_iter80)", "frontend": "100% of the requested web flows. 1 new color regression found in the Conflitos list by code review (not seen in the UI because there are no conflict records)."},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (logged in with forcar=true by the iter79 suite). TESTE users from scripts/seed_teste_escala.py (Teste@123) with imobiliaria_id='luh'; deleted at the end.",
+  "seed_data_creation": "TESTE users, TEST_ locais, TEST_ escalas (Dec 2027–Jan 2028 and Mar 2028, plus the Dec 2027 UI escala), restrições, notifications and plantões were created. All were removed by id or test-user id: escalas, plantões, escala_log, restrições, locais, 21 notifications with their push_fila records (by notif_id), 11 activities (time window + test actor/text), 17 audit records (test actor ids), 12 sessions and 6 users. No real data was changed; verificar was run against in-memory plantões, and the real conflitos endpoint was not called.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Setup: set -a; . backend/.env; export REACT_APP_BACKEND_URL from frontend/.env. Run python backend/scripts/seed_teste_escala.py, then set imobiliaria_id='luh' on users with email ^teste\\..*@luhimoveis.com.br. Then run pytest tests/test_iter79_indisponibilidades.py tests/test_iter80_indisp_fixes.py -p no:xdist -o addopts=''. The decidir test uses a unique motivo because of notify dedupe. UI: put the token in localStorage (cv_persist=1, cv_token from /api/auth/login with forcar) to skip the login form; use ui_setup_iter79.py [cleanup] for a draft Dec 2027 escala. Clean notifications by user_id / time window and push_fila by notif_id, never by regex alone.",
+  "rca of the issue": "The iter79 HIGH move bug is fixed: colocar now calls retirar(de_plantao_id) only when any(r.get('plantao_id') for r in res). This is verified both through the API and through the web drag with Cancel and with Confirm."
+}

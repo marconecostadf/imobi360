@@ -130,7 +130,7 @@ async def startup():
     perm = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
     if perm and perm.get("roles"):
         from core import DEFAULT_ROLE_PERMS
-        novas = ["usuarios.resetar_senha", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "equipe.editar", "roleta.gerenciar", "orcamento.solicitar", "solicitacoes.atender", "comissao.ver", "leads.whatsapp", "leads.distribuir", "roleta.plantao", "config.equipe", "roleta.ordem", "escala.montar"]
+        novas = ["usuarios.resetar_senha", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "equipe.editar", "roleta.gerenciar", "orcamento.solicitar", "solicitacoes.atender", "comissao.ver", "leads.whatsapp", "leads.distribuir", "roleta.plantao", "config.equipe", "roleta.ordem", "escala.montar", "escala.indisponibilidades"]
         for r, ps in DEFAULT_ROLE_PERMS.items():
             add = [p for p in novas if p in ps and p not in perm["roles"].get(r, []) and p not in perm.get("migrated", [])]
             if add:
@@ -156,6 +156,12 @@ async def startup():
             logger.error(f"índice numero {col}: {e}")
     import recuperacao
     await recuperacao.executar()
+    try:  # indisponibilidades: restrições antigas viram tipo "dias da semana", dia todo (continuam valendo)
+        r = await db.bruto.escala_restricoes.update_many({"tipo": {"$exists": False}}, {"$set": {"tipo": "semana", "turno": "dia", "datas": []}})
+        if r.modified_count:
+            logger.info(f"indisponibilidades: {r.modified_count} restrição(ões) migrada(s)")
+    except Exception as e:
+        logger.error(f"indisponibilidades migração: {e}")
     try:  # varredura do nome: texto de acesso salvo ainda com o nome antigo
         n = 0
         async for s_ in db.bruto.settings.find({"id": "mensagens"}, {"_id": 0}):

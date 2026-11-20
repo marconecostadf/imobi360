@@ -578,3 +578,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Removidos: exige_presenca (código + campo nas roletas), presença por escala (PresencaCfg, escala.presenca, presenca_tick, /plantoes/{pid}/presenca-gestor), perm escala.presenca_confirmar (código + perfis), PresencaHoje na Escala Geral.
 - Mantidos: nome Imobi360, grade manual, sem plantão, VALIDAR, Completar vagas.
 - Testes iter78: 27/27 backend + UI Caixinhas (arrastar, retirar, incluir) OK; dados de teste removidos.
+
+## 2026-11-20 — Indisponibilidades (escala)
+- Mesma coleção escala_restricoes (restrições antigas migradas → tipo "semana", turno "dia"): tipo semana/periodo/datas, turno dia/manha/tarde, escalas (locais), motivo, obs, status (pendente/aprovada/recusada), histórico; PUT para editar; perm escala.indisponibilidades.
+- Regra obrigatória: gerador nunca escala (turno-aware); manual colocar devolve code=indisponivel e só coloca com confirmar (exceção no histórico); VALIDAR e verificar (conflitos) acusam; trocas do corretor bloqueadas.
+- Impacto em escala publicada: avisa o gerente com substituto sugerido entre os participantes (não retira).
+- Web: aba Indisponibilidades (calendário multi-datas), seção em Minha Equipe › Editar, ícone na grade manual; app: idem (long-press no corretor da grade).

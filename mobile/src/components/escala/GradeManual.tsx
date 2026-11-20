@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { bateData, descIndisp } from "@/src/indisp";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, errMsg } from "@/src/api";
 import { br, DIAS, range } from "@/src/escala";
@@ -22,10 +23,15 @@ export function GradeManual({ esc, locais, cors, setEsc, hl }: any) {
   const [sel, setSel] = useState<string[]>([]);
   const [motivo, setMotivo] = useState("");
   const celulas = (keys: string[]) => keys.map((x) => { const [data, local_id, periodo_id] = x.split("|"); return { data, local_id, periodo_id }; });
-  const colocar = async (uid: string, cs: any[], de?: string) => {
+  const [rs, setRs] = useState<any[]>([]);
+  useEffect(() => { api.get("/escala/restricoes").then((r: any[]) => setRs(r.filter((x) => x.status === "aprovada"))).catch(() => {}); }, []);
+  const doCor = (uid: string) => rs.filter((r) => r.corretor_id === uid && dias.some((d) => bateData(r, d)));
+  const colocar = async (uid: string, cs: any[], de?: string, confirmar = false): Promise<void> => {
     try {
-      const d = await api.post(`/escalas/${esc.id}/colocar`, { corretor_id: uid, celulas: cs, de_plantao_id: de || null }); setEsc(d.escala);
-      const a = d.resultados.flatMap((r: any) => (r.erro ? [`${br(r.data)}: ${r.erro}`] : (r.alertas || []).map((m: string) => `${br(r.data)}: ${m}`)));
+      const d = await api.post(`/escalas/${esc.id}/colocar`, { corretor_id: uid, celulas: cs, de_plantao_id: de || null, confirmar }); setEsc(d.escala);
+      const ind = d.resultados.filter((r: any) => r.code === "indisponivel");
+      if (ind.length && await confirm("Corretor indisponível", `${ind.map((r: any) => r.erro).join("\n")}\n\nConfirmar como exceção (fica no histórico)?`)) return colocar(uid, ind.map((r: any) => ({ data: r.data, local_id: r.local_id, periodo_id: r.periodo_id })), de, true);
+      const a = d.resultados.filter((r: any) => r.code !== "indisponivel").flatMap((r: any) => (r.erro ? [`${br(r.data)}: ${r.erro}`] : (r.alertas || []).map((m: string) => `${br(r.data)}: ${m}`)));
       if (a.length) toast.info(a.slice(0, 3).join(" · "));
     } catch (e) { toast.error(errMsg(e)); }
   };
@@ -51,9 +57,9 @@ export function GradeManual({ esc, locais, cors, setEsc, hl }: any) {
   const completar = async () => { try { const d = await api.post(`/escalas/${esc.id}/completar`, {}); setEsc(d.escala); toast.success(`${d.preenchidas} vaga(s) completada(s)`); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <Card testID="grade-manual">
-      <P muted>Toque no corretor e depois na célula. Toque num nome dentro da célula para mover ou retirar.</P>
+      <P muted>Toque no corretor e depois na célula. Toque num nome dentro da célula para mover ou retirar. ⊘ = tem indisponibilidade no período (segure para ver).</P>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} testID="gm-corretores">
-        {cors.map((c: any) => <Chip key={c.id} label={`${c.name} (${(esc.plantoes || []).filter((p: any) => p.corretor_id === c.id).length})`} active={cor === c.id} onPress={() => { setCor(cor === c.id ? "" : c.id); setMov(null); }} testID={`gm-cor-${c.id}`} />)}
+        {cors.map((c: any) => <Chip key={c.id} onLongPress={() => { if (doCor(c.id).length) Alert.alert(`Indisponibilidades de ${c.name}`, doCor(c.id).map((r) => `${descIndisp(r)}${r.motivo ? ` – ${r.motivo}` : ""}`).join("\n")); }} label={`${doCor(c.id).length ? "⊘ " : ""}${c.name} (${(esc.plantoes || []).filter((p: any) => p.corretor_id === c.id).length})`} active={cor === c.id} onPress={() => { setCor(cor === c.id ? "" : c.id); setMov(null); }} testID={`gm-cor-${c.id}`} />)}
       </ScrollView>
       {mov && <Banner testID="gm-movendo"><P>Toque na célula de destino de <Text style={s.bold}>{mov.corretor_nome}</Text>.</P><Btn small variant="ghost" label="Cancelar" onPress={() => setMov(null)} testID="gm-mover-cancelar" /></Banner>}
       <Toggle label="Selecionar várias células" value={multi} onChange={(v: boolean) => { setMulti(v); setSel([]); }} testID="gm-multi" />

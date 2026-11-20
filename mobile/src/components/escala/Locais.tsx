@@ -15,18 +15,11 @@ const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1
 
 function Editor({ inicial, onSaved, onCancel }: { inicial: any; onSaved: () => void; onCancel: () => void }) {
   const produtos = useProdutos().filter((p) => p.id !== "imoveis");
-  const { can } = useAuth();
   const [f, setF] = useState<any>(inicial);
   const sv = (k: string) => (v: any) => setF((x: any) => ({ ...x, [k]: v }));
   const per = (i: number, k: string, v: any) => setF((x: any) => ({ ...x, periodos: x.periodos.map((p: any, j: number) => (j === i ? { ...p, [k]: k === "vagas" ? Number(v) || 1 : v } : p)) }));
   const salvar = async () => {
-    try {
-      const r: any = f.id ? await api.put(`/plantao-locais/${f.id}`, f) : await api.post("/plantao-locais", f);
-      toast.success("Local salvo");
-      const cf = r?.conflitos_dois;
-      if (cf) await confirm("Parâmetro ligado", cf.length ? `Escalas publicadas com corretor nos dois plantões do dia (nada foi alterado):\n• ${cf.map((x: any) => x.texto).join("\n• ")}` : "Nenhum corretor está nos dois plantões do mesmo dia nas escalas publicadas.");
-      onSaved();
-    } catch (e) { toast.error(errMsg(e)); }
+    try { if (f.id) await api.put(`/plantao-locais/${f.id}`, f); else await api.post("/plantao-locais", f); toast.success("Local salvo"); onSaved(); } catch (e) { toast.error(errMsg(e)); }
   };
   return (
     <Card testID="local-editor">
@@ -49,13 +42,33 @@ function Editor({ inicial, onSaved, onCancel }: { inicial: any; onSaved: () => v
       {f.periodos.length < 2 && <Btn small variant="outline" label="+ período" onPress={() => sv("periodos")([...f.periodos, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }])} testID="local-per-add" />}
       <QtdGrid f={f} setF={setF} />
       <Toggle label="Ativo" value={f.ativo} onChange={sv("ativo")} testID="local-ativo" />
-      <Toggle label={`Não permitir o mesmo corretor nos dois plantões do mesmo dia (${f.um_plantao_por_dia ? "Ligado" : "Desligado"})`} hint="Só vale nos dias com mais de um plantão/turno." value={!!f.um_plantao_por_dia} disabled={!can("escala.local_um_plantao")} onChange={sv("um_plantao_por_dia")} testID="local-um-plantao" />
       <View style={s.row}><Btn style={s.flex} label="Salvar local" onPress={salvar} testID="local-salvar" /><Btn variant="ghost" label="Cancelar" onPress={onCancel} testID="local-cancelar" /></View>
     </Card>
   );
 }
 
-function Parametros() {
+// "Não permitir o mesmo corretor nos dois plantões do mesmo dia" — por local, salvo no próprio local (mesma rota/regras)
+function UmPlantaoPorDia({ locais, onSaved }: { locais: any[]; onSaved: () => void }) {
+  const { can } = useAuth();
+  const alternar = async (l: any, v: boolean) => {
+    try {
+      const r: any = await api.put(`/plantao-locais/${l.id}`, { ...l, um_plantao_por_dia: v });
+      toast.success(`${l.nome}: ${v ? "Ligado" : "Desligado"}`);
+      const cf = r?.conflitos_dois;
+      if (cf) await confirm("Parâmetro ligado", cf.length ? `Escalas publicadas com corretor nos dois plantões do dia (nada foi alterado):\n• ${cf.map((x: any) => x.texto).join("\n• ")}` : "Nenhum corretor está nos dois plantões do mesmo dia nas escalas publicadas.");
+      onSaved();
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 8 }} testID="param-um-plantao">
+      <Label>Não permitir o mesmo corretor nos dois plantões do mesmo dia</Label>
+      {locais.map((l) => <Toggle key={l.id} label={`${l.nome} (${l.um_plantao_por_dia ? "Ligado" : "Desligado"})`} hint="Vale somente nos dias com mais de um plantão no local." value={!!l.um_plantao_por_dia} disabled={!can("escala.local_um_plantao")} onChange={(v) => alternar(l, v)} testID={`param-um-plantao-${l.id}`} />)}
+      {!locais.length && <P muted>Cadastre um local primeiro.</P>}
+    </View>
+  );
+}
+
+function Parametros({ locais, onSaved }: { locais: any[]; onSaved: () => void }) {
   const [c, setC] = useState<any>(null);
   useEffect(() => { api.get("/escala/config").then(setC).catch(() => {}); }, []);
   if (!c) return <Loading />;
@@ -70,6 +83,7 @@ function Parametros() {
       <Toggle label="Evitar o MESMO CORRETOR em dias consecutivos" value={c.regra_consecutivo !== false} onChange={(v) => setC({ ...c, regra_consecutivo: v })} testID="param-regra-consecutivo" />
       <Toggle label="Oferecer plantões vagos (ausência) aos colegas elegíveis" value={!!c.oferecer_vaga} onChange={(v) => setC({ ...c, oferecer_vaga: v })} testID="param-oferecer" />
       <Btn label="Salvar parâmetros" onPress={salvar} testID="param-salvar" />
+      <UmPlantaoPorDia locais={locais} onSaved={onSaved} />
     </Card>
   );
 }
@@ -99,7 +113,7 @@ export function Locais() {
         </Card>
       ))}
       {!items.length && !ed && <Empty testID="locais-vazio">Nenhum local cadastrado.</Empty>}
-      <Parametros />
+      <Parametros locais={items} onSaved={load} />
     </View>
   );
 }

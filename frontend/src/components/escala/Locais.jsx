@@ -16,18 +16,11 @@ const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1
 
 function Editor({ inicial, onSaved, onCancel }) {
   const produtos = useProdutos().filter((p) => p.id !== "imoveis");
-  const { can } = useAuth();
   const [f, setF] = useState(inicial);
   const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const per = (i, k, v) => setF((x) => ({ ...x, periodos: x.periodos.map((p, j) => (j === i ? { ...p, [k]: k === "vagas" ? Number(v) : v } : p)) }));
   const salvar = async () => {
-    try {
-      const r = f.id ? await api.put(`/plantao-locais/${f.id}`, f) : await api.post("/plantao-locais", f);
-      toast.success("Local salvo");
-      const cf = r.data?.conflitos_dois;
-      if (cf) window.alert(cf.length ? `Parâmetro ligado. Escalas publicadas com corretor nos dois plantões do dia (nada foi alterado automaticamente):\n• ${cf.map((x) => x.texto).join("\n• ")}` : "Parâmetro ligado. Nenhum corretor está nos dois plantões do mesmo dia nas escalas publicadas.");
-      onSaved();
-    } catch (e) { toast.error(errMsg(e)); }
+    try { f.id ? await api.put(`/plantao-locais/${f.id}`, f) : await api.post("/plantao-locais", f); toast.success("Local salvo"); onSaved(); } catch (e) { toast.error(errMsg(e)); }
   };
   return (
     <Card className="space-y-4" data-testid="local-editor">
@@ -57,13 +50,36 @@ function Editor({ inicial, onSaved, onCancel }) {
       </div>
       <QtdGrid f={f} setF={setF} />
       <div className="flex items-center gap-2"><Switch checked={f.ativo} onCheckedChange={s("ativo")} data-testid="local-ativo" /><span className="text-sm">Ativo</span></div>
-      <label className="flex items-start gap-2 text-sm"><Switch checked={!!f.um_plantao_por_dia} disabled={!can("escala.local_um_plantao")} onCheckedChange={s("um_plantao_por_dia")} data-testid="local-um-plantao" /><span>Não permitir o mesmo corretor nos dois plantões do mesmo dia <b data-testid="local-um-plantao-estado">({f.um_plantao_por_dia ? "Ligado" : "Desligado"})</b><br /><span className="text-xs text-muted-foreground">Só vale nos dias com mais de um plantão/turno.</span></span></label>
       <div className="flex gap-2"><Button onClick={salvar} data-testid="local-salvar">Salvar local</Button><Button variant="ghost" onClick={onCancel}>Cancelar</Button></div>
     </Card>
   );
 }
 
-function Parametros() {
+// "Não permitir o mesmo corretor nos dois plantões do mesmo dia" — por local, salvo no próprio local (mesma rota/regras)
+function UmPlantaoPorDia({ locais, onSaved }) {
+  const { can } = useAuth();
+  const alternar = async (l, v) => {
+    try {
+      const { data } = await api.put(`/plantao-locais/${l.id}`, { ...l, um_plantao_por_dia: v });
+      toast.success(`${l.nome}: ${v ? "Ligado" : "Desligado"}`);
+      const cf = data?.conflitos_dois;
+      if (cf) window.alert(cf.length ? `Parâmetro ligado. Escalas publicadas com corretor nos dois plantões do dia (nada foi alterado automaticamente):\n• ${cf.map((x) => x.texto).join("\n• ")}` : "Parâmetro ligado. Nenhum corretor está nos dois plantões do mesmo dia nas escalas publicadas.");
+      onSaved();
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <div className="space-y-1 border-t pt-3" data-testid="param-um-plantao">
+      <p className="text-sm">Não permitir o mesmo corretor nos dois plantões do mesmo dia</p>
+      <p className="text-xs text-muted-foreground">Vale somente nos dias com mais de um plantão no local.</p>
+      {locais.map((l) => (
+        <label key={l.id} className="flex items-center gap-2 text-sm"><Switch checked={!!l.um_plantao_por_dia} disabled={!can("escala.local_um_plantao")} onCheckedChange={(v) => alternar(l, v)} data-testid={`param-um-plantao-${l.id}`} />
+          {l.nome} <b className="text-xs" data-testid={`param-um-plantao-estado-${l.id}`}>({l.um_plantao_por_dia ? "Ligado" : "Desligado"})</b></label>))}
+      {!locais.length && <p className="text-xs text-muted-foreground">Cadastre um local primeiro.</p>}
+    </div>
+  );
+}
+
+function Parametros({ locais, onSaved }) {
   const [c, setC] = useState(null);
   useEffect(() => { api.get("/escala/config").then((r) => setC(r.data)); }, []);
   if (!c) return null;
@@ -80,6 +96,7 @@ function Parametros() {
       <label className="flex items-center gap-2 text-sm"><Switch checked={c.regra_consecutivo !== false} onCheckedChange={(v) => setC({ ...c, regra_consecutivo: v })} data-testid="param-regra-consecutivo" />Evitar o MESMO CORRETOR em dias consecutivos (todas as escalas)</label>
       <label className="flex items-center gap-2 text-sm"><Switch checked={c.oferecer_vaga} onCheckedChange={(v) => setC({ ...c, oferecer_vaga: v })} data-testid="param-oferecer" />Oferecer plantões vagos (ausência) aos colegas elegíveis</label>
       <Button onClick={salvar} data-testid="param-salvar">Salvar parâmetros</Button>
+      <UmPlantaoPorDia locais={locais} onSaved={onSaved} />
     </Card>
   );
 }
@@ -108,7 +125,7 @@ export default function Locais() {
         ))}
         {!items.length && !ed && <p className="text-sm text-muted-foreground">Nenhum local cadastrado.</p>}
       </div>
-      <Parametros />
+      <Parametros locais={items} onSaved={load} />
     </div>
   );
 }

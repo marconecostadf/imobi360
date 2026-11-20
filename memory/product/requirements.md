@@ -3351,3 +3351,20 @@ Requisitos completos em: /app/memory/product/round_indisp_restricoes_individuais
 
 ## Rodada seguinte 2 (depois da de Restrições individuais) — Contas vinculadas: mesmo CPF/telefone quando um cargo for Gerente
 Requisitos completos em: /app/memory/product/round_contas_vinculadas.md
+
+## Próxima rodada — Locais de Plantão: mover a chave "mesmo corretor nos dois plantões" para a seção Parâmetros
+(web/PWA E app Android Expo. Versão 1.0.15. NÃO mexer na roleta (`git diff f348cce` vazio) nem nas regras da escala.) Texto do usuário, literal:
+1. TELA "LOCAIS DE PLANTÃO" – MUDAR O BOTÃO DE LUGAR
+- Na tela "Locais de Plantão", o botão/chave "Não permitir o mesmo corretor nos dois plantões do mesmo dia" (Ligado/Desligado) SAI da seção onde está hoje e passa para a seção "PARÂMETROS" da MESMA tela.
+- Somente mudança de lugar na tela: manter a MESMA FUNÇÃO e as mesmas regras já implementadas (efeito apenas nos dias com mais de um plantão; regra obrigatória quando ligado; validação, avisos, exceção pelo Gerente/Administrador e verificação das escalas publicadas ao ligar).
+- Manter o valor atual de cada local (quem está Desligado continua Desligado; quem está Ligado continua Ligado) – não alterar nenhum dado.
+- O botão não pode ficar duplicado: deve aparecer SOMENTE na seção "Parâmetros".
+- Na seção "Parâmetros", manter o mesmo padrão visual dos demais parâmetros (rótulo, chave liga/desliga e texto de ajuda: "Vale somente nos dias com mais de um plantão no local").
+- Aplicar no computador, no celular (PWA) e no app Android.
+Testes:
+- Abrir "Locais de Plantão" → o botão aparece somente na seção "Parâmetros", com o mesmo valor que tinha antes em cada local.
+- Ligar e desligar o parâmetro em um local de TESTE → salva e funciona como antes na geração, montagem manual e VALIDAR da escala.
+- Conferir que a roleta, as escalas e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Manter as mesmas permissões do parâmetro nos perfis de acesso (Gerente e Administrador) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (locais e escalas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, os locais reais (com os valores atuais do parâmetro) e os demais dados reais já cadastrados.

@@ -600,3 +600,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - contas_vinculadas.py: no máximo 2 usuários por CPF/telefone, sendo 1 de gerência (GERENTE ou GERENTE_ADM) + 1 de outro cargo, com e-mail diferente. A regra é aplicada na criação e edição de usuário, no signup e no _cadastro.
 - Endpoints GET /users/vinculo-check e GET /users/{id}/vinculadas. Seção "Conta vinculada" em Usuários e em Minha Equipe (web e app). Aniversários sem duplicar a mesma pessoa (agrupados por CPF).
 - Recuperação de senha é só por e-mail; não existe recuperação por telefone.
+
+## 2026-11-20 — Locais: chave "mesmo corretor nos dois plantões" movida para Parâmetros (v1.0.15)
+- Só mudou a tela: a chave saiu do editor do local e foi para a seção Parâmetros, com uma chave por local. Salva pela mesma rota PUT /plantao-locais/{id}, com as mesmas regras e permissão (escala.local_um_plantao).

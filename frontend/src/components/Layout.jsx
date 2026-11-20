@@ -48,6 +48,7 @@ const NAV = [
   { to: "/configuracoes", label: "Configurações", icon: Settings, perm: ["config.gerenciar", "config.equipe"] },
   { to: "/aprovacoes-usuarios", label: "Aprovações de usuários", icon: UserCog, perm: "usuarios.aprovar" },
   { to: "/versoes-app", label: "Versões do App", icon: Download, perm: "versoes.gerenciar" },
+  { to: "/imobiliarias", label: "Imobiliárias", icon: Building2, perm: [], dono: true },
   { to: "/sobre", label: "Sobre", icon: Info, perm: [] },
   { to: "/integracoes", label: "Integrações", icon: Settings, perm: "integracoes.gerenciar" },
 ];
@@ -111,7 +112,7 @@ export default function Layout({ children }) {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
-  const items = NAV.filter((n) => ([].concat(n.perm).length === 0 || [].concat(n.perm).some(can)) && ![].concat(n.hideFor || []).includes(user?.role) && (!n.roles || n.roles.includes(user?.role)));
+  const items = NAV.filter((n) => ([].concat(n.perm).length === 0 || [].concat(n.perm).some(can)) && ![].concat(n.hideFor || []).includes(user?.role) && (!n.roles || n.roles.includes(user?.role)) && (!n.dono || user?.dono_imobi360));
   const side = (
     <nav className="flex flex-col gap-1">
       {items.map(({ to, label, icon: I }) => (
@@ -132,7 +133,7 @@ export default function Layout({ children }) {
             <Logo escuro className="h-9 max-w-[56px]" fallback={<img src="/icon-192.png" alt="Imobi360" className="h-9 w-9 rounded-lg" />} testid="menu-logo" />
             <div>
               <p className="font-display text-lg font-bold leading-none">Imobi360</p>
-              <p className="text-[11px] tracking-[0.2em] text-amber-400">LUH IMÓVEIS</p>
+              <p className="text-[11px] tracking-[0.2em] text-amber-400" data-testid="menu-imobiliaria-nome">{user?.imobiliaria_nome || "LUH IMÓVEIS"}</p>
             </div>
           </div>
           <button className="lg:hidden" onClick={() => setOpen(false)}><X className="h-5 w-5" /></button>
@@ -160,7 +161,7 @@ export default function Layout({ children }) {
       <NotifPrompt />
       <OfertaInstalacao />
       <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">{children}<OfertaBiometria /></main>
-      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Imobi360 – LUH Imóveis · versão <span data-testid="rodape-versao-numero">{APP_VERSION}</span></NavLink></footer>
+      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Imobi360 – {user?.imobiliaria_nome || "LUH IMÓVEIS"} · versão <span data-testid="rodape-versao-numero">{APP_VERSION}</span></NavLink></footer>
     </div>
   );
 }

@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"}],"uuid":"9f28152a72fd4204a7483ee115335ca4","collectionName":"push_relay_devices","type":"collection"}

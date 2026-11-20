@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"loteamento_id":{"$numberInt":"1"},"quadra":{"$numberInt":"1"},"lote":{"$numberInt":"1"}},"name":"loteamento_id_1_quadra_1_lote_1"}],"uuid":"13e8e4be57414600a54842a8bc9191fb","collectionName":"lots","type":"collection"}

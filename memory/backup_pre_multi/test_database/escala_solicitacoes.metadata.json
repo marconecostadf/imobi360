@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"}],"uuid":"46c8ce98c41646e6892e0718007d8886","collectionName":"escala_solicitacoes","type":"collection"}

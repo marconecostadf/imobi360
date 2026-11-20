@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"}],"uuid":"e47273e425f04a689f5708fc22c498c4","collectionName":"regras_historico","type":"collection"}

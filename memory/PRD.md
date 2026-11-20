@@ -547,3 +547,10 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-19 — i360 icon in notifications
 - Web push: icon = /icon-192.png (i360) always (no longer the company logo); badge = /badge-96.png (white i360 silhouette).
 - Android: expo-notifications icon ./assets/images/notification-icon.png (white on transparent) + gold color #C9A227; FCM android.notification icon "notification_icon" + color. Requires a new APK build.
+
+## 2026-11-20 — Multi-imobiliária
+- tenant.py: TenantDB proxy (filter + stamp imobiliaria_id on every data collection; global technical collections listed in GLOBAIS). Context set in get_current_user/issue_session; public /api/public/* routes adopt the tenant of the record found by token; unscoped settings → LUH.
+- Idempotent migration at startup: creates imobiliaria "luh" and only adds imobiliaria_id='luh' where missing (+ index). Counts before: /app/memory/migracao_contagens_antes.json; mongodump in /app/memory/backup_pre_multi.
+- Jobs: one task per active agency (server.iniciar_jobs_imobiliaria); push queue/version jobs are global. Legacy seed/migrations run in the LUH context.
+- Public signup /cadastro-imobiliaria (web+app) → pending + agency ADMIN; owner (main LUH admin) area /imobiliarias: approve/suspend (motivo, sessions revoked)/reactivate, e-mail. Agency name shown in the sidebar/footer.
+- Known: numbering counters are global (shared sequence); some public texts/logo still default to LUH.

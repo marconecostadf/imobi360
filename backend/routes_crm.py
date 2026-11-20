@@ -577,7 +577,9 @@ async def links_tick():
     lim = iso(now() - timedelta(hours=cfg["orc_nao_aberto_h"]))
     async for x in db.orc_links.find({"qtd": 0, "alerta_nao_aberto": False, "created_at": {"$lt": lim}, "canal": {"$ne": "link"}}, {"_id": 0}):
         o = await db.orcamentos.find_one({"id": x["orcamento_id"]}, {"_id": 0, "cliente_nome": 1, "quadra": 1, "lote": 1, "validade": 1, "id": 1, "simulacao": 1, "status": 1, "numero": 1})
-        if (not o or o["validade"] < iso() or o.get("status") != "valido"
+        if not o:  # orçamento de outra imobiliária: o job dela é que trata
+            continue
+        if (o["validade"] < iso() or o.get("status") != "valido"
                 or await db.orc_links.find_one({"orcamento_id": x["orcamento_id"], "$or": [{"qtd": {"$gt": 0}}, {"created_at": {"$gt": x["created_at"]}, "canal": {"$ne": "link"}}]}, {"_id": 0, "id": 1})):
             await db.orc_links.update_one({"id": x["id"]}, {"$set": {"alerta_nao_aberto": True}})
             continue

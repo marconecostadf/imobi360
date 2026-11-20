@@ -45,10 +45,20 @@ import routes_meucrm
 import roleta_plantao
 import fcm
 import routes_precontrato
+import routes_imobiliarias
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 
 app = FastAPI(title="Imobi360 - LUH IMÓVEIS")
+
+
+@app.middleware("http")
+async def _pedido_publico(request, call_next):
+    """Rotas públicas por token: a imobiliária vem do registro encontrado (tenant.publico)."""
+    import tenant
+    if request.url.path.startswith("/api/public/"):
+        tenant.publico.set(True)
+    return await call_next(request)
 api = APIRouter(prefix="/api")
 
 
@@ -57,7 +67,7 @@ async def root():
     return {"app": "Imobi360", "ok": True}
 
 
-for m in (routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato):
+for m in (routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias):
     api.include_router(m.router)
 app.include_router(api)
 
@@ -70,8 +80,30 @@ app.add_middleware(
 )
 
 
+JOBS_IMOBILIARIA = {}
+
+
+def iniciar_jobs_imobiliaria(tid):
+    """Sobe os jobs de dados da imobiliária (idempotente; chamado no início e ao aprovar/reativar)."""
+    import tenant
+    if tid in JOBS_IMOBILIARIA:
+        return
+    JOBS_IMOBILIARIA[tid] = [tenant.iniciar_job(f, tid) for f in (
+        routes_comercial.reservas_job, routes_imoveis.documentos_job, routes_leads.agenda_job, routes_mensagens.mensagens_job,
+        routes_aniversarios.aniversarios_job, escala_regras.conflitos_job, routes_financeiro.fin_job, routes_leads.cadastro_incompleto_job,
+        routes_rodada2.lembrete_auto_job, routes_saidas.recontato_job)]
+
+
+def parar_jobs_imobiliaria(tid):
+    for t in JOBS_IMOBILIARIA.pop(tid, []):
+        t.cancel()
+
+
 @app.on_event("startup")
 async def startup():
+    import tenant
+    await tenant.migrar(db)
+    _tok = tenant.definir(tenant.LUH)  # rotinas de seed/migração antigas: só nos dados da LUH (nunca gravam em outra imobiliária)
     await seed()
     with suppress(Exception):
         await routes_origens.seed_origens()
@@ -114,18 +146,14 @@ async def startup():
         await asyncio.to_thread(init_storage)
     except Exception as e:
         logger.error(f"Storage init falhou: {e}")
-    app.state.job = asyncio.create_task(routes_comercial.reservas_job())
-    app.state.job2 = asyncio.create_task(routes_imoveis.documentos_job())
-    app.state.job3 = asyncio.create_task(routes_leads.agenda_job())
-    app.state.job4 = asyncio.create_task(routes_mensagens.mensagens_job())
-    app.state.job_aniv = asyncio.create_task(routes_aniversarios.aniversarios_job())
-    app.state.job_conf = asyncio.create_task(escala_regras.conflitos_job())
-    app.state.job5 = asyncio.create_task(routes_financeiro.fin_job())
+    tenant._atual.reset(_tok)
+    # jobs globais (fila de push e avisos de versão): uma vez só
     app.state.job6 = asyncio.create_task(routes_app.versoes_job())
     app.state.job7 = asyncio.create_task(routes_notif.fila_job())
-    app.state.job8 = asyncio.create_task(routes_leads.cadastro_incompleto_job())
-    app.state.job8 = asyncio.create_task(routes_rodada2.lembrete_auto_job())
-    app.state.job9 = asyncio.create_task(routes_saidas.recontato_job())
+    # jobs de dados: um por imobiliária ativa (leads, corretores, plantões e avisos nunca se misturam)
+    import tenant
+    for tid in await tenant.ativas(db):
+        iniciar_jobs_imobiliaria(tid)
     await db.agenda.create_index([("corretor_id", 1), ("inicio", 1)])
     await db.leads.create_index([("corretor_id", 1), ("created_at", -1)])
     await db.orc_links.create_index("token", unique=True)
@@ -134,9 +162,9 @@ async def startup():
 
 @app.on_event("shutdown")
 async def shutdown():
-    app.state.job.cancel()
-    app.state.job2.cancel()
-    app.state.job3.cancel()
-    with suppress(asyncio.CancelledError):
-        await app.state.job
+    for tasks in list(JOBS_IMOBILIARIA.values()) + [[app.state.job6, app.state.job7]]:
+        for t in tasks:
+            t.cancel()
+    with suppress(asyncio.CancelledError, AttributeError):
+        await app.state.job6
     client.close()

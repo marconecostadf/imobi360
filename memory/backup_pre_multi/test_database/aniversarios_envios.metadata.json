@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"}],"uuid":"fd630f00538a425aa279d020739b767c","collectionName":"aniversarios_envios","type":"collection"}

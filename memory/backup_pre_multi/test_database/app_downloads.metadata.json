@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"}],"uuid":"615df5cd2a8344eeb5b48ceec90d2e03","collectionName":"app_downloads","type":"collection"}

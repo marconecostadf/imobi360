@@ -83,6 +83,8 @@ async def put_sessao(body: SessaoCfgIn, user=Depends(require("config.gerenciar")
 async def encerrar_acessos(uid: str, user=Depends(require("usuarios.gerenciar"))):
     if uid == user["id"]:
         raise HTTPException(400, "Você não pode encerrar os próprios acessos por aqui. Use Meu perfil.")
+    if not await db.users.find_one({"id": uid}, {"_id": 0, "id": 1}):  # só usuários da própria imobiliária
+        raise HTTPException(404, "Usuário não encontrado")
     await revoke_sessions(uid, "admin_encerrou")
     r = await db.webauthn_credentials.delete_many({"user_id": uid})
     await audit(user, "usuario.acessos_encerrados", "user", uid, {"biometrias_removidas": r.deleted_count})
@@ -91,6 +93,8 @@ async def encerrar_acessos(uid: str, user=Depends(require("usuarios.gerenciar"))
 
 @router.get("/users/{uid}/dispositivos")
 async def user_dispositivos(uid: str, user=Depends(require("usuarios.gerenciar"))):
+    if not await db.users.find_one({"id": uid}, {"_id": 0, "id": 1}):
+        raise HTTPException(404, "Usuário não encontrado")
     creds = await db.webauthn_credentials.find({"user_id": uid}, {"_id": 0, "id": 1, "device_name": 1, "created_at": 1}).to_list(50)
     sess = await db.sessions.count_documents({"user_id": uid, "revoked": False, "expires_at": {"$gt": iso()}})
     return {"biometrias": creds, "sessoes_ativas": sess}

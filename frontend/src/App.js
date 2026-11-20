@@ -34,6 +34,8 @@ import Imoveis from "@/pages/Imoveis";
 import PublicImovel from "@/pages/PublicImovel";
 import EsqueciSenha from "@/pages/EsqueciSenha";
 import CriarConta from "@/pages/CriarConta";
+import CadastroImobiliaria from "@/pages/CadastroImobiliaria";
+import Imobiliarias from "@/pages/Imobiliarias";
 import Equipe from "@/pages/Equipe";
 import Leads from "@/pages/Leads";
 import Agenda from "@/pages/Agenda";
@@ -83,9 +85,11 @@ export default function App() {
           <Route path="/privacidade" element={<Termos tipo="privacidade" />} />
           <Route path="/sobre" element={P(<Sobre />)} />
           <Route path="/versoes-app" element={P(<VersoesApp />, "versoes.gerenciar")} />
+          <Route path="/imobiliarias" element={P(<Imobiliarias />)} />
           <Route path="/aprovacoes-usuarios" element={P(<AprovacoesUsuarios />, "usuarios.aprovar")} />
           <Route path="/esqueci-senha" element={<EsqueciSenha />} />
           <Route path="/criar-conta" element={<CriarConta />} />
+          <Route path="/cadastro-imobiliaria" element={<CadastroImobiliaria />} />
           <Route path="/p/l/:id" element={<PublicLoteamento />} />
           <Route path="/p/i/:id" element={<PublicImovel />} />
           <Route path="/assinar/:token" element={<Assinar />} />

@@ -90,7 +90,10 @@ async def login(body: LoginIn, request: Request):
 
 @router.get("/auth/me")
 async def me(user=Depends(get_current_user)):
-    return user
+    from core import dono_imobi360
+    from core import LUH
+    im = await db.bruto.imobiliarias.find_one({"id": user.get("imobiliaria_id") or LUH}, {"_id": 0, "nome": 1}) or {}
+    return {**user, "dono_imobi360": await dono_imobi360(user), "imobiliaria_nome": im.get("nome")}
 
 
 @router.post("/auth/change-password")

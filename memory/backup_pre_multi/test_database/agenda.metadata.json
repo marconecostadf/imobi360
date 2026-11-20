@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"corretor_id":{"$numberInt":"1"},"inicio":{"$numberInt":"1"}},"name":"corretor_id_1_inicio_1"}],"uuid":"93d3ad24429f4b6b8174cd82f0d73879","collectionName":"agenda","type":"collection"}

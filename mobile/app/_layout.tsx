@@ -31,7 +31,7 @@ if (Platform.OS !== "web") {
   }
 }
 
-const PUBLIC = ["login", "esqueci-senha", "criar-conta"];
+const PUBLIC = ["login", "esqueci-senha", "criar-conta", "cadastro-imobiliaria"];
 const HOLD = ["trocar-senha", "completar-cadastro", "em-analise"];
 /** Mesma ordem do web: troca de senha → completar cadastro → cadastro em análise → app. */
 const holdFor = (u: any) => ({ senha: "trocar-senha", completar: "completar-cadastro", analise: "em-analise" } as Record<string, string>)[u.cadastro_status] || (u.must_change_password ? "trocar-senha" : "");

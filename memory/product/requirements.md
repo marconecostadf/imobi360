@@ -3284,3 +3284,16 @@ Contexto: o contrato de intermediação e o pré-contrato do Botânico já exist
 (web/PWA E app Android Expo.) Pedido do usuário, literal:
 "Ícone nas Notificações: Mostre o ícone i360 nos avisos do celular para reconhecer o app na hora"
 - Ícone: https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/71f1417a33a7f0fc_IMOBI360_Icone_App.png
+
+## Próxima rodada — Várias imobiliárias no Imobi360 (multi-imobiliária)
+(Regra contínua: web/PWA E app Android Expo. Versão continua 1.0.15.) Pedido do usuário, literal:
+"Várias Imobiliárias: Prepare o Imobi360 para cada imobiliária ter seus dados, logo, produtos e usuários separados"
+Decisões do usuário:
+1. Produtos: cada imobiliária cadastra os PRÓPRIOS produtos (não há cadastro compartilhado).
+2. Criação: a própria imobiliária se cadastra sozinha no Imobi360.
+3. Login: cada login pertence a UMA imobiliária.
+4. Cobrança/planos de assinatura: DEPOIS (não nesta rodada); primeiro só separar as imobiliárias.
+Regras do orquestrador (para proteger dados reais):
+- A LUH IMÓVEIS vira a primeira imobiliária; TODOS os dados reais atuais (usuários, corretores, produtos, leads, clientes, propostas, escalas, roletas, comissões, modelos de documentos, configurações, integrações) ficam ligados à LUH, sem perder nem alterar nada. Isso precisa funcionar também na produção ao publicar (migração segura e idempotente).
+- Nenhuma imobiliária vê dados de outra (separação também no servidor).
+- Padrão adotado (o usuário pode mudar): a imobiliária nova que se cadastra sozinha fica ativa após aprovação do dono do Imobi360 (Administrador principal), que terá uma área para ver/aprovar/suspender imobiliárias.

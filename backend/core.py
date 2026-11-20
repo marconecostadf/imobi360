@@ -22,7 +22,8 @@ load_dotenv(Path(__file__).parent / ".env")
 logger = logging.getLogger("central")
 
 client = AsyncIOMotorClient(os.environ["MONGO_URL"])
-db = client[os.environ["DB_NAME"]]
+from tenant import TenantDB, definir as definir_imobiliaria, atual as imobiliaria_atual, LUH  # noqa: E402
+db = TenantDB(client[os.environ["DB_NAME"]])
 
 ROLES = ["ADMIN", "GERENTE_ADM", "DIRETOR", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"]
 ROLE_LABEL = {"ADMIN": "Administrador", "GERENTE_ADM": "Gerente Administrativo", "DIRETOR": "Diretor", "GERENTE": "Gerente", "SUPERVISOR": "Supervisor", "CORRETOR": "Corretor", "SDR": "SDR"}
@@ -281,6 +282,12 @@ async def checar_sessao_unica(user, request, forcar):
 
 async def issue_session(user, persistent, request, via="senha", forcar=True):
     import secrets as _s
+    tid = user.get("imobiliaria_id") or LUH
+    if tid != LUH:
+        im = await db.bruto.imobiliarias.find_one({"id": tid}, {"_id": 0, "status": 1})
+        if (im or {}).get("status") != "ativa":
+            raise HTTPException(403, "Sua imobiliária está " + ("aguardando aprovação do Imobi360" if (im or {}).get("status") == "pendente" else "suspensa") + ". Fale com o suporte do Imobi360.")
+    definir_imobiliaria(tid)
     await checar_sessao_unica(user, request, forcar)
     rt = _s.token_urlsafe(48)
     exp = now() + (timedelta(days=await session_days()) if persistent else timedelta(hours=12))
@@ -302,6 +309,8 @@ async def issue_session(user, persistent, request, via="senha", forcar=True):
         from clonar_acesso import perms_efetivas
         u["permissions"] = await perms_efetivas(u)
     u["primeiro_nome"], u["cargo"] = primeiro_nome(u.get("name")), cargo_usuario(u)
+    im = await db.bruto.imobiliarias.find_one({"id": u.get("imobiliaria_id") or LUH}, {"_id": 0, "nome": 1}) or {}
+    u = {**u, "dono_imobi360": await dono_imobi360(u), "imobiliaria_nome": im.get("nome")}
     return {"token": create_token(u["id"], u["email"], sid), "refresh_token": rt, "persistent": bool(persistent), "user": u}
 
 
@@ -364,10 +373,19 @@ _ADMIN_PRINCIPAL = {}
 
 
 async def admin_principal_id():
-    if "id" not in _ADMIN_PRINCIPAL:
-        a = await db.users.find_one({"role": "ADMIN"}, {"_id": 0, "id": 1}, sort=[("created_at", 1)])
-        _ADMIN_PRINCIPAL["id"] = (a or {}).get("id")
-    return _ADMIN_PRINCIPAL["id"]
+    t = imobiliaria_atual() or LUH  # administrador principal de CADA imobiliária
+    if t not in _ADMIN_PRINCIPAL:
+        a = await db.bruto.users.find_one({"role": "ADMIN", "imobiliaria_id": t}, {"_id": 0, "id": 1}, sort=[("created_at", 1)])
+        if not a:
+            return None
+        _ADMIN_PRINCIPAL[t] = a["id"]
+    return _ADMIN_PRINCIPAL[t]
+
+
+async def dono_imobi360(user):
+    """Dono do Imobi360 = administrador principal da LUH (primeira imobiliária)."""
+    a = await db.bruto.users.find_one({"role": "ADMIN", "imobiliaria_id": LUH}, {"_id": 0, "id": 1}, sort=[("created_at", 1)])
+    return bool(a) and user.get("id") == a["id"]
 
 
 async def cadastro_status(user):
@@ -404,6 +422,12 @@ async def get_current_user(request: Request):
     user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0, "temp_password_hash": 0})
     if not user or not user.get("active", True):
         raise HTTPException(401, "Usuário inativo ou inexistente")
+    tid = user.get("imobiliaria_id") or LUH
+    if tid != LUH:
+        im = await db.bruto.imobiliarias.find_one({"id": tid}, {"_id": 0, "status": 1})
+        if (im or {}).get("status") != "ativa":
+            raise HTTPException(403, {"code": "imobiliaria_" + ((im or {}).get("status") or "inexistente"), "message": "Imobiliária pendente de aprovação ou suspensa. Fale com o suporte do Imobi360."})
+    definir_imobiliaria(tid)
     if payload.get("sid"):
         ses = await db.sessions.find_one({"id": payload["sid"]}, {"_id": 0, "revoked": 1, "motivo": 1})
         if not ses or ses.get("revoked"):
@@ -494,7 +518,7 @@ def tipo_notif(event):
 async def notify(event, title, message, actor_id=None, extra_users=None, link=None, admins=True, telefone=None, chave=None, critico=None, extra=None):
     targets = set(extra_users or [])
     if admins:
-        adm = await db.users.find({"role": {"$in": ["ADMIN", "GERENTE_ADM"]}, "active": True}, {"_id": 0, "id": 1}).to_list(100)
+        adm = await db.users.find({"role": {"$in": ["ADMIN", "GERENTE_ADM"]}, "active": True, "imobiliaria_id": imobiliaria_atual() or LUH}, {"_id": 0, "id": 1}).to_list(100)
         targets.update(a["id"] for a in adm)
     if actor_id:
         g = await manager_of(actor_id)

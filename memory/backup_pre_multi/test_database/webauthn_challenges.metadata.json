@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"}],"uuid":"767da3bd2e0e4c8c88dccc2e5cc8197e","collectionName":"webauthn_challenges","type":"collection"}

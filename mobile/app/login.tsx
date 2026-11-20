@@ -71,6 +71,9 @@ export default function Login() {
       <Pressable onPress={() => router.push("/criar-conta")} testID="login-signup-link" style={{ minHeight: 44, justifyContent: "center" }}>
         <Text style={{ textAlign: "center", color: C.muted, fontFamily: F.body }}>Novo por aqui? <Text style={{ color: C.brandPrimary, fontFamily: F.bodyBold }}>Criar sua conta</Text></Text>
       </Pressable>
+      <Pressable onPress={() => router.push("/cadastro-imobiliaria")} testID="login-cad-imob-link" style={{ minHeight: 44, justifyContent: "center" }}>
+        <Text style={{ textAlign: "center", color: C.brandPrimary, fontFamily: F.bodyBold }}>Cadastrar minha imobiliária</Text>
+      </Pressable>
     </AuthShell>
   );
 }

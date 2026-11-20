@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { APP_VERSAO } from "@/src/versao";
-import { Activity, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users, Smartphone, RefreshCw } from "lucide-react-native";
+import { Activity, Building2, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users, Smartphone, RefreshCw } from "lucide-react-native";
 import { useAuth } from "@/src/auth";
 import { PushItem } from "@/src/components/PushItem";
 import { C, F } from "@/src/theme";
@@ -37,6 +37,7 @@ const NAV = [
   { to: "/tabelas", label: "Tabelas de preços", icon: FileSpreadsheet, perm: "tabelas.gerenciar", admin: true },
   { to: "/usuarios", label: "Usuários e aprovações", icon: UserCog, perm: "usuarios.gerenciar", admin: true },
   { to: "/configuracoes", label: "Configurações", icon: Settings, perm: ["config.gerenciar", "config.equipe"], admin: true },
+  { to: "/imobiliarias", label: "Imobiliárias", icon: Building2, perm: [], admin: true, dono: true },
 ];
 
 const Item = ({ label, Icon, onPress, testID, danger }: any) => (
@@ -50,7 +51,7 @@ const Item = ({ label, Icon, onPress, testID, danger }: any) => (
 export default function Mais() {
   const { can, logout, user, meta } = useAuth();
   const router = useRouter();
-  const items = NAV.filter((n: any) => [].concat(n.perm).some(can) && ![].concat(n.hideFor || []).includes(user?.role as never) && (!n.roles || n.roles.includes(user?.role)));
+  const items = NAV.filter((n: any) => ([].concat(n.perm).length === 0 || [].concat(n.perm).some(can)) && (!n.dono || (user as any)?.dono_imobi360) && ![].concat(n.hideFor || []).includes(user?.role as never) && (!n.roles || n.roles.includes(user?.role)));
   const group = (admin: boolean) => items.filter((n) => !!n.admin === admin);
   const id = (n: any) => n.id || n.to.replace("/", "");
   const [atualizar, setAtualizar] = useState(false);

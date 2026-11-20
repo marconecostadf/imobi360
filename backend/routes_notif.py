@@ -152,6 +152,8 @@ async def register_push(body: RelayIn, user=Depends(get_current_user)):
 
 
 async def _aparelhos(uid):
+    if not await db.users.find_one({"id": uid}, {"_id": 0, "id": 1}):
+        raise HTTPException(404, "Usuário não encontrado")
     out = [{"id": s["id"], "tipo": "web", "nome": s.get("nome") or "Navegador", "plataforma": s.get("plataforma") or "navegador", "created_at": s.get("created_at"),
             "ultimo_ok": s.get("ultimo_ok"), "falhas": s.get("falhas", 0)} for s in await db.push_subs.find({"user_id": uid}, {"_id": 0}).to_list(50) if s.get("id")]
     out += [{"id": t["token"][-12:], "tipo": "expo", "nome": f"App {t.get('platform') or ''}".strip(), "plataforma": t.get("platform") or "android", "created_at": t.get("created_at")}

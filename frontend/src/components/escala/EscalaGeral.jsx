@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PresencaHoje } from "@/components/PresencaPlantao";
 import { toPng } from "html-to-image";
 import { FileDown, ImageDown, ChevronLeft, ChevronRight, Info } from "lucide-react";
 import { api, openBlob } from "@/lib/api";
@@ -81,6 +82,7 @@ export default function EscalaGeral() {
   const daqui = salvas.filter((e) => e.status === "publicada" && ids.includes(e.id));
   return (
     <div className="space-y-4" data-testid="escala-geral">
+      {(can("escala.equipe") || can("leads.distribuir")) && <PresencaHoje />}
       {podeEditar && daqui.length > 0 && <Card className="flex flex-wrap items-center gap-2 p-3" data-testid="geral-editar-lista">
         <span className="text-sm font-semibold">Escalas neste período:</span>
         {daqui.map((e) => <Button key={e.id} size="sm" variant="outline" onClick={() => { window.location.href = `/escala?aba=montar&editar=${e.id}&st=publicada`; }} data-testid={`geral-editar-${e.id}`}>Editar {e.nome}</Button>)}

@@ -20,6 +20,7 @@ import routes_impressao
 import roleta_painel
 import routes_pref_produto
 import escala_ciclo
+import escala_manual
 import lead_exclusao
 import lead_reentrada
 import notif_horario
@@ -77,7 +78,7 @@ async def root():
     return {"app": "Imobi360", "ok": True}
 
 
-for m in (routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias):
+for m in (escala_manual, routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias):
     api.include_router(m.router)
 app.include_router(api)
 
@@ -129,7 +130,7 @@ async def startup():
     perm = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
     if perm and perm.get("roles"):
         from core import DEFAULT_ROLE_PERMS
-        novas = ["usuarios.resetar_senha", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "equipe.editar", "roleta.gerenciar", "orcamento.solicitar", "solicitacoes.atender", "comissao.ver", "leads.whatsapp", "leads.distribuir", "roleta.plantao", "config.equipe", "roleta.ordem", "escala.montar"]
+        novas = ["usuarios.resetar_senha", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "equipe.editar", "roleta.gerenciar", "orcamento.solicitar", "solicitacoes.atender", "comissao.ver", "leads.whatsapp", "leads.distribuir", "roleta.plantao", "config.equipe", "roleta.ordem", "escala.montar", "escala.presenca_confirmar"]
         for r, ps in DEFAULT_ROLE_PERMS.items():
             add = [p for p in novas if p in ps and p not in perm["roles"].get(r, []) and p not in perm.get("migrated", [])]
             if add:
@@ -155,6 +156,23 @@ async def startup():
             logger.error(f"índice numero {col}: {e}")
     import recuperacao
     await recuperacao.executar()
+    try:  # "Exige presença": roletas existentes ficam Não (a Roleta do Plantão continua com o "Estou no plantão" de sempre)
+        b = await db.bruto.roletas.update_many({"exige_presenca": {"$exists": False}}, {"$set": {"exige_presenca": False}})
+        if b.modified_count:
+            logger.info(f"roletas: exige_presenca=Não em {b.modified_count} roleta(s) existente(s)")
+    except Exception as e:
+        logger.error(f"roletas exige_presenca: {e}")
+    try:  # varredura do nome: texto de acesso salvo ainda com o nome antigo
+        n = 0
+        async for s_ in db.bruto.settings.find({"id": "mensagens"}, {"_id": 0}):
+            upd = {k: v.replace("Central de Vendas", "Imobi360").replace("CENTRAL DE VENDAS", "IMOBI360") for k, v in s_.items() if isinstance(v, str) and ("Central de Vendas" in v or "CENTRAL DE VENDAS" in v)}
+            if upd:
+                await db.bruto.settings.update_one({"id": "mensagens", "imobiliaria_id": s_.get("imobiliaria_id")}, {"$set": upd})
+                n += 1
+        if n:
+            logger.info(f"nome Imobi360: {n} configuração(ões) de mensagens atualizada(s)")
+    except Exception as e:
+        logger.error(f"nome Imobi360 mensagens: {e}")
     try:  # caso KLESIA: aprovado incompleto já com cadastro completo volta para escala/roleta (só esta marca muda)
         from core import cadastro_faltando
         liberados = 0

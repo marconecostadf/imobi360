@@ -3,14 +3,15 @@ import { DeviceEventEmitter, StyleSheet, Text, View } from "react-native";
 import { MapPinCheck, UsersRound } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { C, F } from "@/src/theme";
-import { Btn, Card, s } from "@/src/ui";
+import { Btn, Card, Input, Sheet, s } from "@/src/ui";
+import { useAuth } from "@/src/auth";
 import { toast } from "@/src/toast";
 
 // Espelha frontend/src/components/PresencaPlantao.jsx.
 const SIT: Record<string, [string, string, string]> = {
   chegou: ["Chegou", "#D1FAE5", "#065F46"],
-  atrasado: ["Ainda não marcou (turno começou)", "#FEE2E2", "#991B1B"],
-  aguardando: ["Turno ainda não começou", "#F1F5F9", "#334155"],
+  atrasado: ["Aguardando confirmação (turno começou)", "#FEE2E2", "#991B1B"],
+  aguardando: ["Aguardando confirmação", "#F1F5F9", "#334155"],
   nao_marcou: ["Não marcou presença", "#E7E5E4", "#44403C"],
 };
 
@@ -38,7 +39,12 @@ export function MeuPlantaoHoje() {
 
 export function PresencaHoje() {
   const [d, setD] = useState<any>(null);
-  useEffect(() => { const l = () => api.get("/plantao/presenca-hoje").then(setD).catch(() => {}); l(); const t = setInterval(l, 60000); return () => clearInterval(t); }, []);
+  const [conf, setConf] = useState<any>(null);
+  const [motivo, setMotivo] = useState("");
+  const { can } = useAuth() as any;
+  const l = () => api.get("/plantao/presenca-hoje").then(setD).catch(() => {});
+  useEffect(() => { l(); const t = setInterval(l, 60000); return () => clearInterval(t); }, []); // eslint-disable-line
+  const confirmar = async () => { try { await api.post(`/plantoes/${conf.id}/presenca-gestor`, { motivo }); toast.success("Presença confirmada pelo gestor"); setConf(null); setMotivo(""); l(); } catch (e) { toast.error(errMsg(e)); } };
   if (!d?.plantoes?.length) return null;
   return (
     <Card testID="presenca-hoje">
@@ -50,10 +56,15 @@ export function PresencaHoje() {
         <View key={p.id} style={st.lin} testID={`presenca-${p.id}`}>
           <Text style={st.t}><Text style={st.h}>{p.corretor_nome}</Text> · {p.local_nome} · {p.inicio}–{p.fim}</Text>
           <Text style={[st.pill, { backgroundColor: SIT[p.situacao][1], color: SIT[p.situacao][2] }]} testID={`presenca-status-${p.id}`}>
-            {p.situacao === "chegou" ? `Chegou às ${p.presenca.hora}${p.presenca.atraso_min ? ` (${p.presenca.atraso_min} min de atraso)` : ""}` : SIT[p.situacao][0]}
+            {p.situacao === "chegou" ? `Presença confirmada às ${p.presenca.hora}${p.presenca.atraso_min ? ` (${p.presenca.atraso_min} min de atraso)` : ""}${p.presenca.por ? ` · por ${p.presenca.por}` : ""}` : p.situacao === "nao_marcou" ? "Não confirmou" : SIT[p.situacao][0]}
           </Text>
+          {can?.("escala.presenca_confirmar") && !p.presenca && p.situacao !== "nao_marcou" && <Btn small variant="outline" label="Confirmar pelo corretor" onPress={() => setConf(p)} testID={`presenca-confirmar-gestor-${p.id}`} />}
         </View>
       ))}
+      {conf && <Sheet visible onClose={() => setConf(null)} title={`Confirmar presença de ${conf.corretor_nome}`} testID="presenca-gestor-sheet">
+        <Input label="Motivo" value={motivo} onChange={setMotivo} testID="presenca-gestor-motivo" />
+        <Btn label="Confirmar presença" disabled={!motivo.trim()} onPress={confirmar} testID="presenca-gestor-confirmar" />
+      </Sheet>}
     </Card>
   );
 }

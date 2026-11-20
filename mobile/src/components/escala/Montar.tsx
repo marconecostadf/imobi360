@@ -10,13 +10,14 @@ import { C } from "@/src/theme";
 import { Banner, Btn, Card, Chip, DateInput, Input, Label, P, Select, Sheet, Toggle, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { Grade } from "@/src/components/escala/Grade";
+import { GradeManual, ValidacaoPainel, PresencaCfg } from "@/src/components/escala/GradeManual";
 import { Salvas, publicarEscala } from "@/src/components/escala/Salvas";
 import { useAuth } from "@/src/auth";
 import { useLocalSearchParams } from "expo-router";
 
 const TIPOS: Record<string, string> = { fixo: "Plantão fixo", recorrente: "Plantão recorrente", adicional: "Adicional livre (por semana)", periodo: "Restrição de período", indisponivel: "Indisponibilidade", limite: "Limite máximo" };
 const SIT: Record<string, string> = { rascunho: "Rascunho", alteracao: "Publicada – alterações pendentes", publicada: "Publicada" };
-const CAMPOS_CFG = ["nome", "inicio", "fim", "local_ids", "participantes", "modo", "pesos", "quantidades", "regras", "excecoes"];
+const CAMPOS_CFG = ["nome", "inicio", "fim", "local_ids", "participantes", "modo", "pesos", "quantidades", "regras", "excecoes", "presenca"];
 const doEsc = (e: any) => ({ ...CFG0(), ...Object.fromEntries(CAMPOS_CFG.filter((k) => e[k] != null).map((k) => [k, e[k]])) });
 
 function ParametrosUsados({ p }: { p: any }) {
@@ -34,7 +35,7 @@ function ParametrosUsados({ p }: { p: any }) {
   );
 }
 
-const CFG0 = () => ({ nome: "", inicio: inicioSemana(addDays(hoje(), 7)), fim: addDays(inicioSemana(addDays(hoje(), 7)), 6), local_ids: [] as string[], participantes: [] as string[], modo: "igualitario", pesos: {} as any, quantidades: {} as any, regras: [] as any[], excecoes: [] as string[] });
+const CFG0 = () => ({ nome: "", inicio: inicioSemana(addDays(hoje(), 7)), fim: addDays(inicioSemana(addDays(hoje(), 7)), 6), local_ids: [] as string[], participantes: [] as string[], modo: "igualitario", pesos: {} as any, quantidades: {} as any, regras: [] as any[], excecoes: [] as string[], presenca: {} as any, montagem: "automatica" });
 const num = (v: string) => (v === "" ? "" : Number(v.replace(/\D/g, "")));
 
 function Regra({ r, i, locais, onChange, onRemove }: any) {
@@ -113,6 +114,16 @@ export function Montar() {
   const [soDias, setSoDias] = useState<string[]>([]);
   const [soOn, setSoOn] = useState(false);
   const editando = esc && ["rascunho", "alteracao"].includes(esc.status);
+  const [vista, setVista] = useState("lista");
+  const [val, setVal] = useState<any>(null);
+  const [hl, setHl] = useState<string | null>(null);
+  const setEscV = (e: any) => { setEsc(e); setVal(null); };
+  useEffect(() => { if (esc?.id) setVista(esc.montagem === "manual" ? "manual" : "lista"); setVal(null); }, [esc?.id]); // eslint-disable-line
+  const validar = async () => { try { const d = await api.get(`/escalas/${esc.id}/validar`); setVal(d); if (!d.erros.length && !d.alertas.length) toast.success("Escala validada: nenhum erro ou alerta"); } catch (e) { toast.error(errMsg(e)); } };
+  const criarManual = async () => {
+    try { const e = await api.post("/escalas/manual", { nome: cfg.nome, inicio: cfg.inicio, fim: cfg.fim, local_ids: cfg.local_ids, participantes: cfg.participantes, presenca: cfg.presenca }); setEsc(e); setNome(e.nome); setCfg(doEsc(e)); loadAux(); toast.success(`Escala criada para montagem manual: ${e.plantoes.length} vaga(s)`); }
+    catch (e: any) { const d = e?.detail; if (d?.code === "escala_sobreposta") { if (await confirm("Período já usado", `${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else toast.error(errMsg(e)); }
+  };
   const sp = useLocalSearchParams<{ editar?: string }>();
   useEffect(() => { if (sp.editar) abrir({ id: sp.editar, status: "publicada" }); }, [sp.editar]); // eslint-disable-line
   const loadAux = () => { api.get("/escalas-salvas").then(setLista).catch(() => {}); api.get("/escala/modelos").then(setModelos).catch(() => {}); };
@@ -127,7 +138,7 @@ export function Montar() {
       setEsc(e); setNome(e.nome); setCfg(doEsc(e)); loadAux();
     } catch (e) { toast.error(errMsg(e)); }
   };
-  const recarregar = async () => { if (esc) { setEsc(await api.get(`/escalas/${esc.id}`)); loadAux(); } };
+  const recarregar = async () => { if (esc) { setEscV(await api.get(`/escalas/${esc.id}`)); loadAux(); } };
   const salvarNome = async () => { try { const d = await api.put(`/escalas/${esc.id}/config`, { ...cfg, nome }); setNome(d.nome); setEsc(d); setCfg(doEsc(d)); loadAux(); if (d.removidas) toast.info(`${d.removidas} vaga(s) fora do novo período/locais removidas`); toast.success(`Salvo às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`); } catch (e) { toast.error(errMsg(e)); } };
   const aplicar = async (confirmar = false): Promise<void> => {
     try { const d = await api.post(`/escalas/${esc.id}/aplicar`, { confirmar }); toast.success(`Escala publicada atualizada: ${d.alteracoes} alteração(ões), ${d.avisados} avisado(s)`); setEsc(null); setCfg(CFG0()); loadAux(); }
@@ -174,6 +185,7 @@ export function Montar() {
           {editando && <ParametrosUsados p={esc.parametros} />}
           {!editando && <Input label="Nome (opcional)" value={cfg.nome} onChange={sv("nome")} testID="montar-nome" />}
           <View style={s.grid2}><DateInput style={s.half} label="Data inicial" value={cfg.inicio} onChange={sv("inicio")} testID="montar-inicio" /><DateInput style={s.half} label="Data final" value={cfg.fim} onChange={sv("fim")} testID="montar-fim" /></View>
+          {!editando && <Select label="Montagem" value={cfg.montagem} onChange={sv("montagem")} allowEmpty={false} options={[{ value: "automatica", label: "Automática" }, { value: "manual", label: "Manual (tocar e colocar)" }]} testID="montar-montagem" />}
           <Select label="Distribuição" value={cfg.modo} onChange={sv("modo")} allowEmpty={false} options={[{ value: "igualitario", label: "Igualitário" }, { value: "personalizado", label: "Personalizado (peso/quantidade)" }]} testID="montar-modo" />
           <Label>Locais</Label>
           <View style={[s.row, { flexWrap: "wrap" }]}>{locais.map((l) => <Chip key={l.id} label={l.nome} active={cfg.local_ids.includes(l.id)} onPress={() => sv("local_ids")(cfg.local_ids.includes(l.id) ? cfg.local_ids.filter((x: string) => x !== l.id) : [...cfg.local_ids, l.id])} testID={`montar-local-${l.id}`} />)}</View>
@@ -188,10 +200,12 @@ export function Montar() {
               <Text style={[s.p, s.muted, { fontSize: 12 }]} testID={`part-fora-motivo-${c.id}`}>Fora da escala: {c.motivo_fora}</Text>
             </View>
           ))}
+          <PresencaCfg value={cfg.presenca} onChange={sv("presenca")} />
           {editando ? <>
             <Btn label="Salvar alterações (sem regerar)" icon={<Save size={16} color={C.onBrandPrimary} />} onPress={salvarNome} testID="montar-salvar-parametros" />
             <Btn variant="outline" label="Gerar novamente" icon={<Wand2 size={16} color={C.onSurface} />} onPress={() => { setSoOn(false); setSoDias([]); setRegerar(true); }} testID="montar-gerar-novamente" />
-          </> : <Btn label="Gerar escala" icon={<Wand2 size={16} color={C.onBrandPrimary} />} onPress={() => gerar()} testID="montar-gerar" />}
+          </> : cfg.montagem === "manual" ? <Btn label="Criar escala para montar manualmente" icon={<Plus size={16} color={C.onBrandPrimary} />} onPress={criarManual} disabled={!cfg.local_ids.length} testID="montar-criar-manual" />
+            : <Btn label="Gerar escala" icon={<Wand2 size={16} color={C.onBrandPrimary} />} onPress={() => gerar()} testID="montar-gerar" />}
         </Card>
       )}
       {esc && (
@@ -212,9 +226,17 @@ export function Montar() {
             </View>}
           </Card>
           {esc.avisos?.length > 0 && <Banner testID="montar-avisos">{esc.avisos.map((a: any, i: number) => <P key={i} testID={`montar-aviso-${a.tipo}`}>{["excecao_regra", "preferencia", "falta"].includes(a.tipo) ? "⚠ " : ""}{a.mensagem}</P>)}</Banner>}
+          <Btn label="VALIDAR" onPress={validar} testID="montar-validar" />
+          {!val && <P muted testID="montar-validar-dica">Ao publicar, a validação roda de novo: erros bloqueiam, alertas pedem confirmação.</P>}
+          <ValidacaoPainel v={val} onIr={(x: any) => { if (x.data) { setVista("manual"); setHl(`${x.data}|${x.local_id}|${x.periodo_id}`); } }} />
+          <View style={[s.row, { flexWrap: "wrap" }]}>
+            <Chip label="Grade manual" active={vista === "manual"} onPress={() => setVista("manual")} testID="montar-vista-manual" />
+            <Chip label="Visualização por dia" active={vista === "lista"} onPress={() => setVista("lista")} testID="montar-vista-lista" />
+          </View>
+          {vista === "manual" && <GradeManual esc={esc} locais={locais} cors={cors} setEsc={setEscV} hl={hl} />}
           <TurnoStats plantoes={esc.plantoes} />
           {swap && <Banner testID="montar-swap-aviso"><P>Toque no plantão que vai trocar com <Text style={s.bold}>{swap.corretor_nome}</Text> ({br(swap.data)} {swap.periodo_nome}).</P><Btn small variant="ghost" label="Cancelar troca" onPress={() => setSwap(null)} testID="montar-swap-cancelar" /></Banner>}
-          <Grade plantoes={esc.plantoes} dias={range(esc.inicio, esc.fim)} onCell={tocar} sel={swap?.id} />
+          {vista === "lista" && <Grade plantoes={esc.plantoes} dias={range(esc.inicio, esc.fim)} onCell={tocar} sel={swap?.id} />}
           <Card>
             <DateInput label="Incluir vaga em" value={extra.data} onChange={(v) => setExtra({ ...extra, data: v })} testID="extra-data" />
             <Select label="Local" value={extra.local_id} onChange={(v) => setExtra({ ...extra, local_id: v, periodo_id: "" })} options={opts(locais.filter((l) => esc.local_ids.includes(l.id)))} testID="extra-local" />

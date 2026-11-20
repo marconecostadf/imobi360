@@ -1,0 +1,147 @@
+import { useMemo, useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { api, errMsg } from "@/src/api";
+import { br, DIAS, range } from "@/src/escala";
+import { C, F } from "@/src/theme";
+import { Banner, Btn, Card, Chip, Input, P, Toggle, confirm, s } from "@/src/ui";
+import { toast } from "@/src/toast";
+
+// Espelha frontend/src/components/escala/GradeManual.jsx. No celular: toque no corretor e depois na célula
+// (ou no nome dentro da célula para mover); "Selecionar várias" para marcar sem plantão / colocar em várias.
+const k = (d: string, l: string, p: string) => `${d}|${l}|${p}`;
+const wd = (d: string) => new Date(`${d}T12:00:00`).getDay();
+const semDe = (esc: any, d: string, l: string, p: string) => (esc.sem_plantao || []).find((x: any) => x.data === d && x.local_id === l && (!x.periodo_id || x.periodo_id === p));
+
+export function GradeManual({ esc, locais, cors, setEsc, hl }: any) {
+  const dias = range(esc.inicio, esc.fim);
+  const ls = locais.filter((l: any) => esc.local_ids.includes(l.id));
+  const cel = useMemo(() => { const m: Record<string, any[]> = {}; (esc.plantoes || []).forEach((p: any) => { (m[k(p.data, p.local_id, p.periodo_id)] ||= []).push(p); }); Object.values(m).forEach((ps) => ps.sort((a, b) => a.vaga - b.vaga)); return m; }, [esc.plantoes]);
+  const [cor, setCor] = useState("");
+  const [mov, setMov] = useState<any>(null);
+  const [multi, setMulti] = useState(false);
+  const [sel, setSel] = useState<string[]>([]);
+  const [motivo, setMotivo] = useState("");
+  const celulas = (keys: string[]) => keys.map((x) => { const [data, local_id, periodo_id] = x.split("|"); return { data, local_id, periodo_id }; });
+  const colocar = async (uid: string, cs: any[], de?: string) => {
+    try {
+      const d = await api.post(`/escalas/${esc.id}/colocar`, { corretor_id: uid, celulas: cs, de_plantao_id: de || null }); setEsc(d.escala);
+      const a = d.resultados.flatMap((r: any) => (r.erro ? [`${br(r.data)}: ${r.erro}`] : (r.alertas || []).map((m: string) => `${br(r.data)}: ${m}`)));
+      if (a.length) toast.info(a.slice(0, 3).join(" · "));
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+  const tocarCel = (key: string, c: any) => {
+    if (multi) return setSel((x) => (x.includes(key) ? x.filter((y) => y !== key) : [...x, key]));
+    if (mov) { colocar(mov.corretor_id, [c], mov.id); setMov(null); return; }
+    if (cor) colocar(cor, [c]); else toast.info("Escolha um corretor acima (ou ative \"Selecionar várias\")");
+  };
+  const tocarChip = (p: any) => {
+    if (multi) return;
+    Alert.alert(p.corretor_nome, "O que deseja fazer?", [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Retirar", style: "destructive", onPress: async () => { try { setEsc(await api.post(`/plantoes/${p.id}/retirar`, {})); } catch (e) { toast.error(errMsg(e)); } } },
+      { text: "Mover", onPress: () => setMov(p) },
+    ]);
+  };
+  const semPlantao = async (remover = false): Promise<void> => {
+    if (!motivo.trim()) { toast.error("Informe o motivo"); return; }
+    try { setEsc(await api.post(`/escalas/${esc.id}/sem-plantao`, { celulas: celulas(sel), motivo, remover })); setSel([]); toast.success("Marcado sem plantão"); }
+    catch (e: any) { if (e?.detail?.code === "confirmar_sem_plantao") { if (await confirm("Sem plantão", e.detail.message)) return semPlantao(true); } else toast.error(errMsg(e)); }
+  };
+  const desmarcar = async () => { try { setEsc(await api.post(`/escalas/${esc.id}/sem-plantao/desmarcar`, { celulas: celulas(sel) })); setSel([]); } catch (e) { toast.error(errMsg(e)); } };
+  const completar = async () => { try { const d = await api.post(`/escalas/${esc.id}/completar`, {}); setEsc(d.escala); toast.success(`${d.preenchidas} vaga(s) completada(s)`); } catch (e) { toast.error(errMsg(e)); } };
+  return (
+    <Card testID="grade-manual">
+      <P muted>Toque no corretor e depois na célula. Toque num nome dentro da célula para mover ou retirar.</P>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} testID="gm-corretores">
+        {cors.map((c: any) => <Chip key={c.id} label={`${c.name} (${(esc.plantoes || []).filter((p: any) => p.corretor_id === c.id).length})`} active={cor === c.id} onPress={() => { setCor(cor === c.id ? "" : c.id); setMov(null); }} testID={`gm-cor-${c.id}`} />)}
+      </ScrollView>
+      {mov && <Banner testID="gm-movendo"><P>Toque na célula de destino de <Text style={s.bold}>{mov.corretor_nome}</Text>.</P><Btn small variant="ghost" label="Cancelar" onPress={() => setMov(null)} testID="gm-mover-cancelar" /></Banner>}
+      <Toggle label="Selecionar várias células" value={multi} onChange={(v: boolean) => { setMulti(v); setSel([]); }} testID="gm-multi" />
+      {multi && <View style={{ gap: 6 }} testID="gm-barra">
+        <P testID="gm-sel-qtd">{sel.length} célula(s) selecionada(s)</P>
+        <Btn small variant="outline" label={`Colocar ${cors.find((c: any) => c.id === cor)?.name || "corretor escolhido"}`} disabled={!sel.length || !cor} onPress={() => { colocar(cor, celulas(sel)); setSel([]); }} testID="gm-colocar-sel" />
+        <Input label="Motivo do sem plantão (ex.: Feriado – Natal)" value={motivo} onChange={setMotivo} testID="gm-motivo" />
+        <View style={s.row}>
+          <Btn style={s.flex} small variant="outline" label="Marcar sem plantão" disabled={!sel.length} onPress={() => semPlantao()} testID="gm-sem-plantao" />
+          <Btn style={s.flex} small variant="outline" label="Desmarcar" disabled={!sel.length} onPress={desmarcar} testID="gm-desmarcar-sem" />
+        </View>
+      </View>}
+      <Btn small label="Completar vagas em aberto" onPress={completar} testID="gm-completar" />
+      <ScrollView horizontal>
+        <View>
+          <View style={st.row}><View style={[st.cab, st.first]}><Text style={st.ct}>Turno</Text></View>
+            {dias.map((d) => <Pressable key={d} onPress={() => multi && setSel((x) => [...new Set([...x, ...ls.flatMap((l: any) => l.periodos.filter((p: any) => !semDe(esc, d, l.id, p.id) && ((cel[k(d, l.id, p.id)] || []).length || (l.dias || []).includes(wd(d)))).map((p: any) => k(d, l.id, p.id)))])])} style={st.cab} testID={`gm-dia-${d}`}><Text style={st.ct}>{DIAS[wd(d)]} {br(d).slice(0, 5)}</Text></Pressable>)}</View>
+          {ls.map((l: any) => (
+            <View key={l.id}>
+              <Text style={st.local}>{l.nome}</Text>
+              {l.periodos.map((p: any) => (
+                <View key={p.id} style={st.row}>
+                  <View style={[st.cel, st.first]}><Text style={st.ct}>{p.nome}</Text><Text style={st.sub}>{p.inicio}–{p.fim}</Text></View>
+                  {dias.map((d) => {
+                    const key = k(d, l.id, p.id), ps = cel[key] || [], sem = semDe(esc, d, l.id, p.id);
+                    if (!ps.length && !sem && !(l.dias || []).includes(wd(d))) return <View key={d} style={[st.cel, { backgroundColor: "#F1F5F9" }]}><Text style={st.sub}>—</Text></View>;
+                    const nec = ps[0]?.necessario, n = ps.filter((x) => x.corretor_id).length, falta = nec !== "TODOS" && nec != null && n < Number(nec);
+                    return (
+                      <Pressable key={d} onPress={() => !sem || multi ? tocarCel(key, { data: d, local_id: l.id, periodo_id: p.id }) : null} testID={`gm-cel-${key}`}
+                        style={[st.cel, { backgroundColor: sem ? "#E7E5E4" : !falta ? (nec !== "TODOS" && nec != null && n > Number(nec) ? "#F0F9FF" : "#ECFDF5") : n === 0 ? "#FEF2F2" : "#FFFBEB" }, sel.includes(key) && { borderColor: C.brandPrimary, borderWidth: 2 }, hl === key && { borderColor: "#F59E0B", borderWidth: 2 }]}>
+                        {sem ? <Text style={[st.sub, { color: "#44403C" }]} testID={`gm-sem-${key}`}>Sem plantão{sem.motivo ? ` – ${sem.motivo}` : ""}</Text> : <>
+                          {ps.filter((x) => x.corretor_id).map((x, i) => (
+                            <Pressable key={x.id} onPress={() => tocarChip(x)} testID={`gm-chip-${x.id}`}
+                              style={[st.chip, { backgroundColor: nec !== "TODOS" && nec != null && i >= Number(nec) ? "#0284C7" : "#D1FAE5" }, mov?.id === x.id && { opacity: 0.4 }]}>
+                              <Text numberOfLines={1} style={[st.chipT, { color: nec !== "TODOS" && nec != null && i >= Number(nec) ? "#fff" : "#064E3B" }]}>{x.corretor_nome}</Text>
+                            </Pressable>))}
+                          <Text style={[st.sub, falta && { color: "#B91C1C", fontFamily: F.bodyBold }]} testID={`gm-qtd-${key}`}>{nec === "TODOS" ? "TODOS" : `${n}/${nec ?? 0}`}</Text>
+                        </>}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+      <P muted>Verde: completo · Amarelo: incompleto · Vermelho: vazio · Azul: acima da quantidade · Cinza: sem plantão.</P>
+    </Card>
+  );
+}
+
+export function ValidacaoPainel({ v, onIr }: any) {
+  if (!v) return null;
+  const tone = v.erros.length ? "error" : v.alertas.length ? "warning" : "success";
+  return (
+    <Banner tone={tone} testID="validar-painel">
+      <Text style={[s.p, s.bold]} testID="validar-resumo">{v.erros.length ? `${v.erros.length} erro(s) — corrija antes de publicar` : (v.alertas.length ? "Sem erros — pode publicar (com confirmação dos alertas)" : "Escala validada sem inconsistências")}{v.alertas.length ? ` · ${v.alertas.length} alerta(s)` : ""}</Text>
+      {[...v.erros, ...v.alertas].slice(0, 40).map((x: any, i: number) => (
+        <Pressable key={i} onPress={() => onIr(x)} testID={`validar-item-${i}`}><Text style={[s.p, { fontSize: 12, color: x.nivel === "erro" ? "#991B1B" : "#92400E" }]}><Text style={s.bold}>{x.nivel === "erro" ? "ERRO" : "ALERTA"}</Text> · {x.celula ? `${x.celula} · ` : ""}{x.corretor ? `${x.corretor} · ` : ""}{x.motivo}</Text></Pressable>
+      ))}
+    </Banner>
+  );
+}
+
+export function PresencaCfg({ value, onChange }: any) {
+  const v = { exigir: false, antes_min: 15, reenvio_min: 15, aviso_gerente_min: 30, ...(value || {}) };
+  const campo = (key: string, label: string) => (
+    <View key={key} style={{ gap: 4 }}><Text style={st.sub}>{label}</Text>
+      <TextInput keyboardType="number-pad" value={String(v[key])} onChangeText={(t) => onChange({ ...v, [key]: Number(t.replace(/\D/g, "")) || 0 })} style={st.num} testID={`presenca-${key}`} /></View>
+  );
+  return (
+    <View style={{ gap: 8 }} testID="presenca-cfg">
+      <Toggle label="Corretores devem confirmar presença" value={!!v.exigir} onChange={(x: boolean) => onChange({ ...v, exigir: x })} testID="presenca-exigir" />
+      {v.exigir && <>{campo("antes_min", "Pedir confirmação (min antes do início)")}{campo("reenvio_min", "Reenviar a cada (min)")}{campo("aviso_gerente_min", "Avisar o gerente após (min do início)")}</>}
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  row: { flexDirection: "row" },
+  cab: { width: 112, padding: 6, backgroundColor: "#ECFDF5", borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
+  first: { width: 92 },
+  ct: { fontFamily: F.bodyBold, fontSize: 11, color: C.onSurface },
+  sub: { fontFamily: F.body, fontSize: 10, color: C.muted },
+  local: { fontFamily: F.bodyBold, fontSize: 11, color: "#FFFBEB", backgroundColor: "#022C22", paddingHorizontal: 8, paddingVertical: 4 },
+  cel: { width: 112, minHeight: 56, padding: 4, gap: 2, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
+  chip: { borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2 },
+  chipT: { fontFamily: F.bodyBold, fontSize: 10 },
+  num: { borderWidth: 1, borderColor: C.border, borderRadius: 10, paddingHorizontal: 10, height: 40, fontFamily: F.body, color: C.onSurface },
+});

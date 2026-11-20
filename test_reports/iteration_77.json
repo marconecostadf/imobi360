@@ -1,0 +1,38 @@
+{
+  "summary": "Iter 77: retest of the iteration_76 fixes. Backend: test_iter76_escala_manual_presenca.py fixed and extended to 20 tests. The last run had 19 passed and 1 failed. The failure was in my new test_26 itself: it checked Bruno, whose presence was already confirmed by the gestor in test_23. The real check in that test (Carla's own antes_min) passed. I fixed the assertion but did not re-run the suite. iter76_avancar_unit.py prints 'OK chosen: A'. Fixes confirmed: (1) _avancar no longer crashes. End to end with 2 members and only Ana present: 4 leads in a row all went to Ana, never to Carla (who was absent), and painel da_vez/proximo were never Carla. (3) colocar on a closed Saturday returns 'Dia sem plantão pela configuração do local' and creates no slot. Missing data/local_id keys give 422 on colocar, sem-plantao and sem-plantao/desmarcar. (7) The startup log shows 'nome Imobi360: 1 configuração(ões)' and no settings document still contains 'Central de Vendas'. (8) meu-hoje uses each plantão's own escala antes_min: Carla (own escala antes_min=10) cannot confirm 75 min before start, even though another escala has antes_min=90. Web UI (1920 and 390): turno header selects only open, non-sem-plantão cells (Tarde 9 cells, Manhã 10). The day header on a closed Saturday selects 0 cells, and on a day with one sem-plantão turno it selects 1. The inline warning gm-aviso-<key> appears after Colocar. Escalas salvas is below the grid. The corretores panel has max-h 192px with scroll on mobile. Painel 'Próximo'/'da vez' skip the member who is not present. Remaining bug: the 'Ordem de atendimento' board (GET /roletas/{rid}/kanban, RoletaOrdem.jsx) still puts the absent member (Carla) as 1º / próximo. All test data removed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/roletas/{rid}/kanban (roleta_painel.kanban/_fila)", "issue": "Fix (2) is only partial. _fila() uses routes_sdr._participantes and does not apply the exige_presenca filter (presentes_agora). On a roleta with exige_presenca where Ana is present and Carla is not, the kanban gives colunas.proximo=[Carla] and the Ordem de atendimento UI shows '1º TESTE – Corretora Carla' (roleta-fila-<carla>). Meanwhile the painel correctly says Próximo: Ana and marks Carla 'Fora – presença não confirmada'. Carla should go to colunas.fora with motivo 'Presença não confirmada'."},
+      {"endpoint": "GET /api/roletas-minha-posicao", "issue": "Same gap: an absent broker on an exige_presenca roleta is shown a position in the queue (posicao 1, fora=None) instead of fora='presença não confirmada'."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "RoletaOrdem (Ordem de atendimento)", "issue": "Shows the absent member as 1º / next on exige_presenca roletas (root cause is the kanban backend above)", "selector": "[data-testid^=roleta-fila-], roleta-card-*", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Montar › Grade manual (desktop 1920)", "issues": ["The grid now uses the full content width, but only about 8 of 14 days fit because the page container is ~1300px wide. Acceptable, just noting it.", "When the grid is scrolled horizontally, the sticky 'Local / turno' header and the local name band are partly cut off."]},
+      {"screen": "GradeManual (web + mobile)", "issues": ["Because day/turno headers now skip sem-plantão cells, you cannot use the headers to select sem-plantão cells for 'Desmarcar sem plantão'. Each one must be clicked separately.", "gm-aviso warnings are kept in local state per cell and are not cleared when the chip is removed, so an old warning can stay on screen.", "Mobile GradeManual.tsx has no inline gm-aviso (web only) and no turno-row selection (day header only). Mobile was code-reviewed only, not run."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter76_escala_manual_presenca.py", "/app/backend/tests/iter76_avancar_unit.py", "/app/backend/tests/iter76_cleanup.py", "/app/test_reports/pytest/iter77.xml"],
+  "action_items": [
+    "Apply the exige_presenca filter in roleta_painel._fila/kanban: absent members go to colunas.fora with motivo 'Presença não confirmada' and never to proximo/fila.",
+    "Apply the same filter in /roletas-minha-posicao: fora='presença não confirmada', posicao None.",
+    "Optional: clear gm-aviso for a cell after retirar/move. Allow header selection to include sem-plantão cells when the action is Desmarcar."
+  ],
+  "critical_code_review_comments": [
+    "routes_sdr._avancar: OK. part() re-applies the presence filter after _nova_rodada and apto.get avoids the KeyError. Side effect: with only 1 member present, every lead starts a new round (rodada went to 4 after 4 leads). The absent member's count is reset each time, which is acceptable.",
+    "Painel finds 'vez' by name (m['nome'] == rod['proximo']). Two members with the same name would pick the wrong one. Match by user_id instead.",
+    "server.py name migration only replaces top-level string fields of settings id='mensagens'. Nested texts would not be migrated (none exist today).",
+    "test_iter76: the KeyError 'lo_eid' was a test-dependency problem. The test users (seed_teste_escala) were missing, so fixture U skipped test_01, but test_02/test_10 do not use U and kept running. test_02 then created a real overlap escala on TEST_L76_LO ('TEST_L76_LO – 05/03 a 08/03/2027', left over from the main agent's run; I deleted it), and test_10 read lo_eid. Fixed: added an _eid() helper that skips, test_02 requires lo_eid and registers anything it creates for cleanup, test_04 now asserts the exact erro and that no slot was created plus the 422 cases, and TestIter77 was added (test_25 distribution end to end, test_26 own antes_min)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter76_escala_manual_presenca.py", "/app/backend/tests/iter76_cleanup.py"],
+  "success_rate": {"backend": "95% (19/20 on the last run; the one failure was a bug in my test_26 assertion, fixed but not re-run). Fixes 1, 3, 7, 8 verified; fix 2 only partial (kanban)", "frontend": "90% (fixes 4, 5, 6 OK; painel OK; Ordem de atendimento still shows the absent member)"},
+  "seed_data_creation": "Ran scripts/seed_teste_escala.py (teste.* users, imobiliaria_id=luh). Created TEST_L76_* locais, TEST_ESC76_* escalas (2027 + today), TEST_ROL76_* roletas (the exige roleta was paused right after distribution), 4 TEST_LEAD77_* leads inserted directly in Mongo. Everything was removed with iter76_cleanup.py (extended to cover leads and L_pres2). Verified 0 leftovers.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: python3 backend/scripts/seed_teste_escala.py; mongosh set imobiliaria_id='luh' on teste.* users; rm /tmp/iter76_state.json; pytest backend/tests/test_iter76_escala_manual_presenca.py -n 0 (about 60s, run before ~21:45 BRT); then python3 backend/tests/iter76_cleanup.py. To check the kanban fix: after test_25, GET /roletas/{rid_pres}/kanban should not have Carla in colunas.proximo/fila. UI login trick: put the API token in localStorage cv_token, set cv_persist=1 and cv_imob=luh (the UI login hits the single-session dialog). No roletas exist in real data, so an active TEST roleta on GARDEN could catch real leads; keep it paused or short-lived."
+}

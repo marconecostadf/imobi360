@@ -1,0 +1,51 @@
+{
+  "summary": "Iter 76: tested the new manual escala (montagem manual), sem plantão, Completar, VALIDAR/publish blocking, presence confirmation (tick, antes_min, gerente alert, gestor confirm), roletas 'Exige presença' and the 'Central de Vendas' name sweep. Backend: 17/18 pytest pass, plus 1 method-level test of _avancar that reproduces a crash (KeyError). Web UI (desktop and 390px): creating a manual escala with presença config, drag&drop, tap corretor + turno header + 'Colocar', chip x, sem plantão with prompt+confirm, desmarcar, VALIDAR panel + click-to-highlight, vista toggle, PresencaHoje on Escala Geral and Roleta + 'Confirmar pelo corretor' (prompt motivo), roleta badges and Switch all work. Main bugs: (1) CRITICAL: the lead roleta with exige_presenca crashes with KeyError when a new round starts and a member has not confirmed presence; (2) selecting a turno row or day header includes closed days, and 'Colocar' then silently creates extra slots on closed days (the backend also accepts closed days with no alert); (3) the WhatsApp access template stored in the DB still says 'Central de Vendas'. All test data removed.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "routes_sdr._avancar (lead distribution / processar_fila / POST /leads/{lid}/roleta)", "issue": "Roleta with exige_presenca=true: `ps` is filtered to the present members and `apto` is built only from them. When every present member already had their turn, `_nova_rodada` runs and `ps = _participantes(r)` (line 383) puts back the members who are NOT present. Then `aptos = [m for m in ps if apto[m['user_id']]]` raises KeyError. Repro (tests/iter76_avancar_unit.py): members A (present) and B (not present), volta {A:1} → `KeyError 'B'`. In practice: 2 members, 1 present → the 2nd lead crashes distribution. Fix: re-apply the presence filter after _nova_rodada (or use apto.get(uid, False)), and do not start a new round only because the present members are done.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/escalas/{eid}/colocar", "issue": "A cell on a day when the local is closed (not in local.dias, e.g. Saturday for a Mon–Fri local) is accepted with no erro/alerta: _incluir is called with confirmar_extra=True and creates a slot. After /retirar, the vacant slot stays (the closed day is not 'acima'), and VALIDAR then shows 'Vagas incompletas (0/2) Sáb'. Spec: closed days are grey/blocked. Return erro 'Dia sem plantão pela configuração' (or at least an alerta), and delete vacant extra slots on closed days when retiring."},
+      {"endpoint": "GET /api/plantao/meu-hoje (_abre)", "issue": "The window is max(lembrete_min, antes_min of ALL published escalas with exigir). One escala with a big antes_min widens the window for every plantão. It should use the antes_min of that plantão's own escala."},
+      {"endpoint": "POST /escalas/{eid}/colocar, /sem-plantao", "issue": "celulas are raw dicts: a missing data/local_id key gives a 500 (KeyError). Use a pydantic Celula model."},
+      {"endpoint": "settings.mensagens.acesso_whatsapp (DB)", "issue": "The saved WhatsApp access template still says 'Seu acesso à Central de Vendas da LUH Imóveis foi criado'. This text is sent to brokers. The code and source files are clean (only mobile/.metro-cache has old strings), but this stored text was not migrated."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "GradeManual selTurno/selDia", "issue": "Clicking the turno header selects every day of the period, including closed days ('—' cells) and sem-plantão cells (14 selected in a 14-day escala where 10 days are open). 'Colocar' then creates slots on the closed days (see the backend minor issue) and shows error toasts for the sem-plantão cells. Filter the selection to active, non-sem cells.", "selector": "[data-testid^=gm-turno-], [data-testid^=gm-dia-]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Roleta painel with exige_presenca", "issue": "The painel 'Próximo' line, the 'da vez' badge and Ordem de atendimento 1° point to a member who is marked 'Fora – presença não confirmada' (Carla). They should skip members with fora_presenca.", "affected_selectors": ["roleta-proximo", "roleta-fila", "roleta-fora-presenca-<uid>"]}
+    ],
+    "design_issues": [
+      {"screen": "Montar escala › Grade manual (desktop)", "issues": ["The grid sits in the middle column between the corretores panel and the Escalas salvas sidebar, so only about 4 day columns are visible at 1920px. Consider full width or hiding Salvas in manual mode."]},
+      {"screen": "Montar escala › Grade manual (mobile 390px)", "issues": ["The corretores panel lists every broker (15+ rows) above the grid, so the user must scroll far before seeing any cell. Make it collapsible or a horizontal chip bar."]},
+      {"screen": "Spec gaps (not implemented on web)", "issues": ["No 'ver por semana' option", "The corretores panel has no photo, no restriction/preference/folga icons and no equipe/produto filter (only name search)", "No visual alert inside the cell after a drop (only a toast)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter76_escala_manual_presenca.py", "/app/backend/tests/iter76_avancar_unit.py", "/app/backend/tests/iter76_cleanup.py", "/app/test_reports/pytest/pytest_iter76.xml"],
+  "action_items": [
+    "Fix the KeyError in routes_sdr._avancar for exige_presenca roletas after _nova_rodada: re-filter ps by presence and use apto.get(); run tests/iter76_avancar_unit.py",
+    "Block or warn on colocar for closed days (local.dias), and do not leave vacant slots on closed days after retirar",
+    "GradeManual: selTurno/selDia should select only active, non-sem-plantão cells",
+    "Roleta painel: 'Próximo'/'da vez' should skip members with fora_presenca",
+    "Migrate settings.mensagens.acesso_whatsapp 'Central de Vendas' → 'Imobi360' (one-time, idempotent)",
+    "Optional: _abre should use each plantão's own escala antes_min; add a pydantic model for celulas; add the spec gaps (week view, filters/icons in the corretores panel)"
+  ],
+  "critical_code_review_comments": [
+    "_avancar: the presence filter is applied only before _nova_rodada, so ps/aptos go out of sync with apto (crash). Also, a new round now starts as soon as all PRESENT members got their turn, which resets volta for the absent ones",
+    "colocar calls _incluir(confirmar_extra=True) with no check of local.dias, so the manual mode can create plantões on non-working days without telling the user",
+    "validar: the folga check only reads escala.regras of type indisponivel and plantão ausencia. It does not check ferias/folga records outside the escala (if they exist elsewhere)",
+    "validar dias consecutivos gives one alert per broker per day (about 20 alerts for a 2-week escala). Consider grouping them per broker",
+    "presenca_tick sends the gerente alert to all active GERENTE/ADMIN/SDR (gestores_ids) plus the manager. That may be noisy with many brokers"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter76_escala_manual_presenca.py", "/app/backend/tests/iter76_avancar_unit.py", "/app/backend/tests/iter76_cleanup.py"],
+  "success_rate": {"backend": "94% (17/18 API tests; plus the method-level _avancar crash)", "frontend": "90% (all requested flows work; closed-day selection bug and roleta 'Próximo' inconsistency)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar=true). Test brokers come from backend/scripts/seed_teste_escala.py (Teste@123). NOTE: that script does not set imobiliaria_id, so the users are invisible to tenant-scoped endpoints until you set imobiliaria_id='luh' on them.",
+  "seed_data_creation": "Temporary only: TEST_L76_HI/LO/PRES locais, TEST_ESC76_* escalas (2027-03 plus one published today for presence, plus a UI-created TEST_L76_HI 23–29/11 rascunho), restriction/prefs, TEST_ROL76 roletas, TESTE – users. All deleted (cleanup script + manual removal of a leftover rascunho/locais). Only audit entries remain. The real BOTANICO NOVEMBRO rascunho was not touched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: python3 backend/scripts/seed_teste_escala.py; set imobiliaria_id='luh' on the teste.* users (mongosh); rm /tmp/iter76_state.json; pytest backend/tests/test_iter76_escala_manual_presenca.py -n 0 (sequential, about 50s; the presence test needs the time of day < 21:45 BRT); then python3 backend/tests/iter76_cleanup.py (it also deletes the teste.* users). If a run fails half-way, check for leftover TEST_L76_* locais and escalas. test_04 (closed day) is expected to fail until fixed. Method-level crash repro: python3 backend/tests/iter76_avancar_unit.py (prints BUG: KeyError). Mobile (Expo) was not runnable here and was not tested.",
+  "rca of the issue": "KeyError: in _avancar, `apto` is a dict built only from the presence-filtered `ps`. After `_nova_rodada`, `ps` is rebuilt with `_participantes(r)`, which has no presence filter. The next comprehension indexes apto for members who are not present."
+}

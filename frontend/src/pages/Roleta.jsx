@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/context/Auth";
 import { PainelPlantao } from "@/components/RoletaPlantao";
+import { PresencaHoje } from "@/components/PresencaPlantao";
 import { RoletaOrdem } from "@/components/RoletaOrdem";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -127,6 +128,7 @@ function Editor({ inicial, onSaved }) {
         </Field>
         <TextField label="Prazo para aceitar (min)" type="number" value={r.prazo_aceite_min} onChange={s("prazo_aceite_min")} testid="roleta-prazo-input" />
         <Field label="Recusa/expiração"><div className="flex h-9 items-center gap-2"><Switch checked={r.perde_vez} onCheckedChange={s("perde_vez")} data-testid="roleta-perde-vez" /><span className="text-xs">Corretor perde o restante da vez</span></div></Field>
+        <Field label="Exige presença no plantão"><div className="flex h-9 items-center gap-2"><Switch checked={!!r.exige_presenca} onCheckedChange={s("exige_presenca")} data-testid="roleta-exige-presenca" /><span className="text-xs">{r.exige_presenca ? "Sim: só recebe quem confirmou presença no turno atual (o pedido de confirmação é enviado aos corretores)" : plantao ? "Não (a Roleta do Plantão continua com o \"Estou no plantão\" de sempre)" : "Não"}</span></div></Field>
         {!plantao && (r.forma || "sequencial") === "sequencial" && <Field label="Manter a ordem alterada nas próximas rodadas"><div className="flex h-9 items-center gap-2"><Switch checked={!!r.manter_ordem} onCheckedChange={s("manter_ordem")} data-testid="roleta-manter-ordem" /><span className="text-xs">{r.manter_ordem ? "Sim" : "Não (volta à ordem padrão)"}</span></div></Field>}
         {!plantao && <><Field label="Dias de funcionamento">
           <div className="flex flex-wrap gap-2">{DIAS.map((d, i) => <label key={d} className="flex items-center gap-1 text-xs"><Checkbox checked={r.dias.includes(i)} onCheckedChange={() => s("dias")(r.dias.includes(i) ? r.dias.filter((x) => x !== i) : [...r.dias, i])} data-testid={`roleta-dia-${i}`} />{d}</label>)}</div>
@@ -158,7 +160,7 @@ function Painel({ id, tick, onChange }) {
         <thead className="text-left text-xs uppercase text-muted-foreground"><tr>{["Corretor", "Por vez", "Na rodada", "Hoje", "Período", "Aceitos", "Recusados", "Expirados", "Tempo médio", ""].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}</tr></thead>
         <tbody>{p.linhas.map((l) => (
           <tr key={l.user_id} className={`border-t ${p.da_vez === l.user_id ? "bg-emerald-50 font-semibold" : ""}`} data-testid={`roleta-painel-${l.user_id}`}>
-            <td className="px-2 py-1.5">{l.recebeu_rodada && <span className="mr-1 text-emerald-700" data-testid={`roleta-recebeu-${l.user_id}`}>✓</span>}{l.nome}{p.da_vez === l.user_id && <span className="ml-2 rounded-full bg-emerald-600 px-2 text-[10px] text-white">da vez</span>}{l.fora_notificacoes && <span className="ml-2 rounded-full bg-red-100 px-2 text-[10px] font-semibold text-red-800" data-testid={`roleta-fora-notif-${l.user_id}`}>Fora – notificações desligadas</span>}</td>
+            <td className="px-2 py-1.5">{l.recebeu_rodada && <span className="mr-1 text-emerald-700" data-testid={`roleta-recebeu-${l.user_id}`}>✓</span>}{l.nome}{p.da_vez === l.user_id && <span className="ml-2 rounded-full bg-emerald-600 px-2 text-[10px] text-white">da vez</span>}{l.fora_notificacoes && <span className="ml-2 rounded-full bg-red-100 px-2 text-[10px] font-semibold text-red-800" data-testid={`roleta-fora-notif-${l.user_id}`}>Fora – notificações desligadas</span>}{l.fora_presenca && <span className="ml-2 rounded-full bg-amber-100 px-2 text-[10px] font-semibold text-amber-800" data-testid={`roleta-fora-presenca-${l.user_id}`}>Fora – presença não confirmada</span>}</td>
             {["qtd", "na_volta", "hoje", "periodo", "aceitos", "recusados", "expirados"].map((k) => <td key={k} className="px-2 py-1.5 tabular">{k === "qtd" ? `x${l[k]}` : l[k]}</td>)}
             <td className="px-2 py-1.5 tabular">{l.tempo_medio_aceite_min == null ? "-" : `${l.tempo_medio_aceite_min} min`}</td>
             <td className="px-2 py-1.5">{l.ausente
@@ -186,6 +188,7 @@ export default function Roleta() {
   useEffect(() => { load().then((d) => { const q = new URLSearchParams(window.location.search).get("plantao"); const r = q && d.find((x) => x.id === q); if (r) gerencia ? abrir(r.id) : setSel(r); }); }, []); // eslint-disable-line
   return (
     <div data-testid="roleta-page">
+      {gerencia && <PresencaHoje />}
       <PageHead title="Roleta de leads" sub="Monte o rodízio de corretores por produto. Leads novos do produto vão para o corretor da vez.">
         {gerencia && <><Button className="rounded-full" onClick={() => setSel({ ...NOVA })} data-testid="roleta-nova-btn"><Plus className="mr-1 h-4 w-4" />Nova roleta</Button>
         <Button variant="outline" className="rounded-full" onClick={() => setSel({ ...NOVA, tipo: "plantao", nome: "Roleta do Plantão", produto_id: "", dias: [0, 1, 2, 3, 4, 5, 6], hora_ini: "00:00", hora_fim: "23:59" })} data-testid="roleta-nova-plantao-btn"><Plus className="mr-1 h-4 w-4" />Nova Roleta do Plantão</Button></>}
@@ -193,7 +196,7 @@ export default function Roleta() {
       <div className="mb-6 flex flex-wrap gap-2">
         {lista.map((r) => (
           <button key={r.id} onClick={() => abrir(r.id)} data-testid={`roleta-item-${r.id}`} className={`rounded-xl border-2 px-4 py-2 text-left ${sel?.id === r.id ? "border-primary bg-primary/5" : "bg-card"}`}>
-            <p className="font-semibold">{r.nome}</p><p className="text-[11px] text-muted-foreground">{r.tipo === "plantao" ? "Roleta do Plantão · pela escala" : r.produto_nome} · {r.membros.length} corretor(es) agora · {r.status}</p>
+            <p className="font-semibold">{r.nome}</p><p className="text-[11px] text-muted-foreground">{r.tipo === "plantao" ? "Roleta do Plantão · pela escala" : r.produto_nome} · {r.membros.length} corretor(es) agora · {r.status}</p>{r.exige_presenca && <span className="mt-0.5 inline-block rounded-full bg-amber-100 px-2 text-[10px] font-semibold text-amber-800" data-testid={`roleta-presenca-obrig-${r.id}`}>Presença obrigatória</span>}
           </button>
         ))}
         {!lista.length && !sel && <Empty>Nenhuma roleta ainda. Crie uma por loteamento.</Empty>}

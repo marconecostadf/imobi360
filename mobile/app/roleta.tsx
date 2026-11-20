@@ -100,6 +100,7 @@ function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => v
         </View>
         <Input label="Prazo para aceitar (min)" keyboardType="number-pad" value={String(r.prazo_aceite_min)} onChange={sv("prazo_aceite_min")} testID="roleta-prazo-input" />
         <Toggle label="Na recusa/expiração o corretor perde o restante da vez" value={!!r.perde_vez} onChange={sv("perde_vez")} testID="roleta-perde-vez" />
+        <Toggle label="Exige presença no plantão (só recebe quem confirmou &quot;Estou no plantão&quot;)" value={!!r.exige_presenca} onChange={sv("exige_presenca")} testID="roleta-exige-presenca" />
         {!plantao && (r.forma || "sequencial") === "sequencial" && <Toggle label="Manter a ordem alterada nas próximas rodadas" value={!!r.manter_ordem} onChange={sv("manter_ordem")} testID="roleta-manter-ordem" />}
         {!plantao && <><Label>Dias de funcionamento</Label>
         <View style={[s.row, { flexWrap: "wrap" }]}>{DIAS.map((d, i) => <Chip key={d} label={d} active={r.dias.includes(i)} onPress={() => sv("dias")(r.dias.includes(i) ? r.dias.filter((x: number) => x !== i) : [...r.dias, i])} testID={`roleta-dia-${i}`} />)}</View>
@@ -127,7 +128,7 @@ function Painel({ id, tick, onChange }: { id: string; tick: number; onChange: ()
       <P muted>Leads aguardando: <Text style={s.bold} testID="roleta-fila">{p.fila}</Text>{p.pendente ? " · nova regra pendente (próxima volta)" : ""}</P>
       {p.linhas.map((l: any) => (
         <View key={l.user_id} style={[st.lin, p.da_vez === l.user_id && st.daVez]} testID={`roleta-painel-${l.user_id}`}>
-          <View style={s.between}><Text style={st.n}>{l.recebeu_rodada ? "✓ " : ""}{l.nome}{p.da_vez === l.user_id ? "  · da vez" : ""}{l.fora_notificacoes ? "  · Fora – notificações desligadas" : ""}</Text><Text style={st.badge}>x{l.qtd}</Text></View>
+          <View style={s.between}><Text style={st.n}>{l.recebeu_rodada ? "✓ " : ""}{l.nome}{p.da_vez === l.user_id ? "  · da vez" : ""}{l.fora_presenca ? "  · Fora – presença não confirmada" : ""}{l.fora_notificacoes ? "  · Fora – notificações desligadas" : ""}</Text><Text style={st.badge}>x{l.qtd}</Text></View>
           <Text style={st.sub}>Na rodada {l.na_volta} · Hoje {l.hoje} · Período {l.periodo} · Aceitos {l.aceitos} · Recusados {l.recusados} · Expirados {l.expirados} · Tempo médio {l.tempo_medio_aceite_min == null ? "-" : `${l.tempo_medio_aceite_min} min`}</Text>
           {l.ausente
             ? <Btn small variant="outline" label="Ausente · marcar presente" icon={<UserCheck size={14} color={C.success} />} onPress={() => ausente(l.user_id, false)} testID={`roleta-presente-${l.user_id}`} />
@@ -158,7 +159,7 @@ export default function Roleta() {
       </>}
       {lista.map((r) => (
         <Pressable key={r.id} onPress={() => abrir(r.id)} style={[st.item, sel?.id === r.id && { borderColor: C.brandPrimary }]} testID={`roleta-item-${r.id}`}>
-          <Text style={st.n}>{r.nome}</Text><Text style={st.sub}>{r.tipo === "plantao" ? "Roleta do Plantão · pela escala" : r.produto_nome} · {r.membros.length} corretor(es) agora · {r.status}</Text>
+          <Text style={st.n}>{r.nome}</Text><Text style={st.sub}>{r.tipo === "plantao" ? "Roleta do Plantão · pela escala" : r.produto_nome} · {r.membros.length} corretor(es) agora · {r.status}{r.exige_presenca ? " · Presença obrigatória" : ""}</Text>
         </Pressable>
       ))}
       {!lista.length && !sel && <Empty>Nenhuma roleta ainda. Crie uma por loteamento.</Empty>}

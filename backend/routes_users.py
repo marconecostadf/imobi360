@@ -240,7 +240,7 @@ async def forgot(body: ForgotIn):
     html = email_template("Senha provisória", [f"Olá, {u['name'].split()[0]}! Recebemos um pedido de nova senha.",
                           f"Sua senha provisória é: <strong>{temp}</strong>", "Ao entrar, o sistema pedirá que você crie uma nova senha imediatamente.",
                           "Se não foi você, ignore este e-mail: sua senha atual continua valendo e a provisória expira em 24 horas."],
-                          "Entrar na Central", f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/login")
+                          "Entrar no Imobi360", f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/login")
     ok, _ = await send_email(to=email, subject=f"Senha provisória - Imobi360 {await nome_da(u.get('imobiliaria_id'))}", html=html)
     await audit({"id": u["id"], "name": u["name"]}, "usuario.esqueci_senha", "user", u["id"])
     return {"temp_password": temp, "email_sent": ok}

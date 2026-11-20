@@ -566,3 +566,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Correção: PUT /equipe/{uid}/cadastro limpa incompleto_aprovado quando nada falta (+cadastro_concluido_em, histórico "Cadastro concluído (pelo gestor)", audit); perfil_atendimento ausente vira ["Todos"].
 - Escala › Montar (web+app): GET /escala/corretores?fora=true mostra excluídos em cinza com motivo; badge em Minha Equipe (web+app).
 - Startup idempotente: libera users com incompleto_aprovado+cadastro_completo e cadastro_faltando vazio (só muda essa marca); loga quantidade.
+
+## 2026-11-20 — Escala manual + sem plantão + VALIDAR + presença + roleta "Exige presença"
+- escala_manual.py: POST /escalas/manual, /escalas/{eid}/colocar (multi-célula, mover via de_plantao_id, alerta sem bloquear), /plantoes/{pid}/retirar, /escalas/{eid}/sem-plantao (+/desmarcar), /escalas/{eid}/completar, GET /escalas/{eid}/validar (erros/alertas; publicar/aplicar usam a mesma validação via escala_ciclo.verificacao).
+- Presença por escala (presenca {exigir, antes_min, reenvio_min, aviso_gerente_min}); roleta_plantao.presenca_tick (pedido, reenvio, alerta ao gerente), POST /plantoes/{pid}/presenca-gestor (perm escala.presenca_confirmar), janela de marcação usa antes_min da própria escala.
+- Roleta exige_presenca (existentes = Não; Roleta do Plantão mantém o "Estou no plantão"); normais com Sim: só presentes recebem (_avancar, painel, kanban, minha-posição).
+- Web GradeManual.jsx / mobile GradeManual.tsx (dias × turnos, arrastar/tocar, seleção múltipla, sem plantão, completar, VALIDAR painel). Varredura "Central de Vendas" → Imobi360 (inclui textos salvos em settings.mensagens).

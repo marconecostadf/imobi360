@@ -1,0 +1,374 @@
+"""Escala: montagem manual (colocar/mover/retirar), dias sem plantão, completar vagas e VALIDAR."""
+from datetime import date, timedelta
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from core import db, iso, new_id
+from escala_ciclo import require_any, MONTAR, hoje
+import escala_gen
+
+router = APIRouter()
+P = {"_id": 0}
+DS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+PRESENCA0 = {"exigir": False, "antes_min": 15, "reenvio_min": 15, "aviso_gerente_min": 30}
+
+
+def presenca_cfg(e):
+    return {**PRESENCA0, **((e or {}).get("presenca") or {})}
+
+
+def _br(d):
+    x = date.fromisoformat(d)
+    return f"{DS[x.weekday()]} {x.strftime('%d/%m')}"
+
+
+def _cel(c):
+    return (c["data"], c["local_id"], c.get("periodo_id") or None)
+
+
+def em_sem_plantao(e, p):
+    return any(s["data"] == p["data"] and s["local_id"] == p["local_id"] and (not s.get("periodo_id") or s["periodo_id"] == p["periodo_id"]) for s in (e or {}).get("sem_plantao") or [])
+
+
+async def _esc_editavel(eid):
+    from routes_escala import _editavel, get_esc
+    await _editavel(eid)
+    return await get_esc(eid)
+
+
+class ManualIn(BaseModel):
+    nome: str = ""
+    inicio: str
+    fim: str
+    local_ids: list[str]
+    participantes: list[str] = []
+    presenca: dict = {}
+
+
+@router.post("/escalas/manual")
+async def criar_manual(body: ManualIn, user=Depends(require_any(*MONTAR))):
+    """Escala vazia (todas as vagas pela configuração dos locais) para o gestor montar arrastando."""
+    from escala_ciclo import checar_sobreposicao, nome_auto, parametros_atuais
+    from escala_turnos import excecoes_qtd
+    from routes_escala import log, escala_full
+    try:
+        ini, fim = date.fromisoformat(body.inicio), date.fromisoformat(body.fim)
+    except ValueError:
+        raise HTTPException(400, "Datas inválidas")
+    if fim < ini or (fim - ini).days > 62:
+        raise HTTPException(400, "Período inválido (a data final deve ser após a inicial, até 2 meses)")
+    locais = await db.plantao_locais.find({"id": {"$in": body.local_ids}, "ativo": True}, P).to_list(100)
+    if not locais:
+        raise HTTPException(400, "Selecione ao menos um local de plantão")
+    await checar_sobreposicao(body.local_ids, body.inicio, body.fim)
+    eid = new_id()
+    doc = {"id": eid, "nome": body.nome.strip() or await nome_auto(body.local_ids, body.inicio, body.fim), "inicio": body.inicio, "fim": body.fim,
+           "local_ids": body.local_ids, "participantes": body.participantes, "modo": "igualitario", "pesos": {}, "quantidades": {}, "regras": [], "excecoes": [],
+           "avisos": [], "montagem": "manual", "presenca": {**PRESENCA0, **body.presenca}, "sem_plantao": [], "status": "rascunho",
+           "parametros": await parametros_atuais(body.local_ids), "created_at": iso(), "created_by": user["name"], "updated_at": iso(), "updated_by": user["name"]}
+    await db.escalas.insert_one(dict(doc))
+    slots = escala_gen.montar_slots(body.inicio, body.fim, locais, await excecoes_qtd(body.local_ids))
+    for s in slots:
+        s.update({"id": new_id(), "escala_id": eid, "status": "vago", "historico": [], "lembrete": False, "corretor_nome": None})
+    if slots:
+        await db.plantoes.insert_many([dict(s) for s in slots])
+    await log(eid, None, user, "Escala criada para montagem manual")
+    return await escala_full(eid)
+
+
+class Celula(BaseModel):
+    data: str
+    local_id: str
+    periodo_id: Optional[str] = None
+
+
+class ColocarIn(BaseModel):
+    corretor_id: str
+    celulas: list[Celula]
+    de_plantao_id: Optional[str] = None
+
+
+@router.post("/escalas/{eid}/colocar")
+async def colocar(eid: str, body: ColocarIn, user=Depends(require_any(*MONTAR))):
+    """Solta o corretor em uma ou várias células (dia × turno). Não bloqueia: devolve alertas por célula; a checagem completa é no VALIDAR."""
+    from routes_escala import _incluir, PlantaoNovo, log, escala_full, elegivel, desc_pl
+    from escala_regras import avaliar
+    e = await _esc_editavel(eid)
+    u = await db.users.find_one({"id": body.corretor_id, "role": "CORRETOR"}, P)
+    if not u:
+        raise HTTPException(400, "Corretor inválido")
+    res = []
+    lcs = {lc["id"]: lc async for lc in db.plantao_locais.find({"id": {"$in": e["local_ids"]}}, P)}
+    for c in body.celulas:
+        cel = c.model_dump()
+        if cel["local_id"] not in lcs or not cel["periodo_id"]:
+            res.append({**cel, "erro": "Local/turno fora desta escala"})
+            continue
+        if not (e["inicio"] <= cel["data"] <= e["fim"]):
+            res.append({**cel, "erro": "Fora do período da escala"})
+            continue
+        if em_sem_plantao(e, cel):
+            res.append({**cel, "erro": "Célula marcada sem plantão"})
+            continue
+        pls = await db.plantoes.find({"escala_id": eid, **cel}, P).sort("vaga", 1).to_list(100)
+        if not pls and escala_gen.wd(date.fromisoformat(cel["data"])) not in (lcs[cel["local_id"]].get("dias") or []):
+            res.append({**cel, "erro": "Dia sem plantão pela configuração do local"})
+            continue
+        if any(p.get("corretor_id") == u["id"] for p in pls):
+            res.append({**cel, "alertas": [f"{u['name']} já está nesta célula"]})
+            continue
+        p = next((p for p in pls if not p.get("corretor_id")), None)
+        if not p:
+            try:
+                p = await _incluir(PlantaoNovo(escala_id=eid, confirmar=True, confirmar_extra=True, **cel), user)
+            except HTTPException as ex:
+                res.append({**cel, "erro": ex.detail if isinstance(ex.detail, str) else ex.detail.get("message")})
+                continue
+        await db.plantoes.update_one({"id": p["id"]}, {"$set": {"corretor_id": u["id"], "corretor_nome": u["name"], "status": "escalado", "origem": "manual", "lembrete": False},
+                                                       "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Gestor colocou {u['name']} (montagem manual)"}}})
+        ok, msg = await elegivel(u["id"], p, ignorar=p["id"], gerente=True)
+        bloq, avisos, _ = await avaliar(u["id"], p, p["id"])
+        res.append({**cel, "plantao_id": p["id"], "alertas": ([] if ok else [msg]) + [b if isinstance(b, str) else (b.get("mensagem") if isinstance(b, dict) else b[-1]) for b in bloq] + [a if isinstance(a, str) else (a.get("mensagem") if isinstance(a, dict) else a[-1]) for a in avisos] })
+        await log(e.get("origem_id") or eid, p["id"], user, f"Colocou {u['name']} — {desc_pl(p)}")
+    if body.de_plantao_id:
+        await retirar(body.de_plantao_id, user)
+    return {"resultados": res, "escala": await escala_full(eid)}
+
+
+async def retirar(pid, user):
+    from routes_escala import get_pl, log, desc_pl
+    p = await get_pl(pid)
+    await _esc_editavel(p["escala_id"])
+    nec = p.get("necessario")
+    extra = nec not in (None, "TODOS") and await db.plantoes.count_documents({"escala_id": p["escala_id"], "data": p["data"], "local_id": p["local_id"], "periodo_id": p["periodo_id"]}) > int(nec)
+    if extra:  # vaga acima da quantidade: some junto
+        await db.plantoes.delete_one({"id": pid})
+    else:
+        await db.plantoes.update_one({"id": pid}, {"$set": {"corretor_id": None, "corretor_nome": None, "status": "vago", "excecao_confirmada": False},
+                                                  "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": "Gestor retirou o corretor (montagem manual)"}}})
+    await log(p["escala_id"], pid, user, f"Retirou {p.get('corretor_nome') or ''} — {desc_pl(p)}")
+
+
+@router.post("/plantoes/{pid}/retirar")
+async def retirar_ep(pid: str, user=Depends(require_any(*MONTAR))):
+    from routes_escala import get_pl, escala_full
+    eid = (await get_pl(pid))["escala_id"]
+    await retirar(pid, user)
+    return await escala_full(eid)
+
+
+class SemIn(BaseModel):
+    celulas: list[Celula]
+    motivo: str = ""
+    remover: bool = False
+
+
+@router.post("/escalas/{eid}/sem-plantao")
+async def marcar_sem(eid: str, body: SemIn, user=Depends(require_any(*MONTAR))):
+    from routes_escala import log, escala_full
+    e = await _esc_editavel(eid)
+    if not body.motivo.strip():
+        raise HTTPException(400, "Informe o motivo (ex.: Feriado – Natal)")
+    cs = [c.model_dump() for c in body.celulas]
+    qs = [{"escala_id": eid, "data": c["data"], "local_id": c["local_id"], **({"periodo_id": c["periodo_id"]} if c.get("periodo_id") else {})} for c in cs]
+    if not qs:
+        raise HTTPException(400, "Selecione ao menos uma célula")
+    com = sum([await db.plantoes.count_documents({**q, "corretor_id": {"$nin": [None, ""]}}) for q in qs])
+    if com and not body.remover:
+        raise HTTPException(409, {"code": "confirmar_sem_plantao", "message": f"Remover os {com} corretor(es) escalados e marcar sem plantão?"})
+    atuais = {_cel(s) for s in e.get("sem_plantao") or []}
+    novos = [{"data": c["data"], "local_id": c["local_id"], "periodo_id": c.get("periodo_id") or None, "motivo": body.motivo.strip(), "por": user["name"], "em": iso()}
+             for c in cs if _cel(c) not in atuais]
+    for q in qs:
+        await db.plantoes.delete_many(q)
+    await db.escalas.update_one({"id": eid}, {"$push": {"sem_plantao": {"$each": novos}}})
+    await log(e.get("origem_id") or eid, None, user, f"Marcado sem plantão ({body.motivo.strip()}): {len(body.celulas)} célula(s){f', {com} corretor(es) removido(s)' if com else ''}")
+    return await escala_full(eid)
+
+
+@router.post("/escalas/{eid}/sem-plantao/desmarcar")
+async def desmarcar_sem(eid: str, body: SemIn, user=Depends(require_any(*MONTAR))):
+    from routes_escala import log, escala_full
+    from escala_turnos import excecoes_qtd
+    e = await _esc_editavel(eid)
+    cs = [c.model_dump() for c in body.celulas]
+    tirar = {_cel(c) for c in cs}
+    ficam = [s for s in e.get("sem_plantao") or [] if _cel(s) not in tirar]
+    await db.escalas.update_one({"id": eid}, {"$set": {"sem_plantao": ficam}})
+    exc = await excecoes_qtd(e["local_ids"])
+    novos = []
+    for c in cs:
+        lc = await db.plantao_locais.find_one({"id": c["local_id"]}, P)
+        if not lc:
+            continue
+        for s in escala_gen.montar_slots(c["data"], c["data"], [lc], exc):
+            if c.get("periodo_id") and s["periodo_id"] != c["periodo_id"]:
+                continue
+            if em_sem_plantao({"sem_plantao": ficam}, s) or await db.plantoes.find_one({"escala_id": eid, "data": s["data"], "local_id": s["local_id"], "periodo_id": s["periodo_id"], "vaga": s["vaga"]}):
+                continue
+            novos.append({**s, "id": new_id(), "escala_id": eid, "status": "vago", "historico": [], "lembrete": False, "corretor_nome": None})
+    if novos:
+        await db.plantoes.insert_many([dict(x) for x in novos])
+    await log(e.get("origem_id") or eid, None, user, f"Desmarcado sem plantão: {len(body.celulas)} célula(s)")
+    return await escala_full(eid)
+
+
+@router.post("/escalas/{eid}/completar")
+async def completar(eid: str, user=Depends(require_any(*MONTAR))):
+    """Completa só as vagas em aberto com a distribuição automática (o que o gestor colocou fica como está)."""
+    from routes_escala import corretores_ativos, log, escala_full
+    from escala_regras import restricoes_de
+    from escala_turnos import prefs_map, excecoes_qtd
+    e = await _esc_editavel(eid)
+    ini, fim = max(hoje(), e["inicio"]), e["fim"]
+    ativos = {c["id"]: c for c in await corretores_ativos()}
+    part = {c: ativos[c] for c in (e.get("participantes") or list(ativos)) if c in ativos}
+    locais = await db.plantao_locais.find({"id": {"$in": e["local_ids"]}}, P).to_list(100)
+    exist = await db.plantoes.find({"escala_id": eid, "data": {"$gte": ini, "$lte": fim}}, P).to_list(20000)
+    vagos = {}
+    for p in exist:
+        if not p.get("corretor_id") and not p.get("todos"):
+            vagos.setdefault((p["data"], p["local_id"], p["periodo_id"]), []).append(p)
+
+    def faltando(lc, data, per, q):
+        return len(vagos.get((data, lc["id"], per["id"]), []))
+    outros = [(o["corretor_id"], o["data"], o["local_id"]) async for o in db.plantoes.find({"data": {"$gte": ini, "$lte": fim}, "corretor_id": {"$ne": None}, "escala_id": {"$ne": eid}}, P)]
+    ocup = [(p["corretor_id"], p["data"], p["inicio"], p["fim"]) for p in exist if p.get("corretor_id")]
+    slots, _ = escala_gen.gerar(ini, fim, locais, part, e.get("regras") or [], e.get("modo") or "igualitario", e.get("pesos"), e.get("quantidades"), e.get("excecoes"),
+                                externos=outros + [(p["corretor_id"], p["data"], p["local_id"]) for p in exist if p.get("corretor_id")],
+                                restricoes=await restricoes_de(list(part)), prefs=await prefs_map(list(part), ini), excecoes_qtd=await excecoes_qtd(e["local_ids"]),
+                                ocupados=ocup, faltando=faltando)
+    n = 0
+    for s in slots:
+        fila = vagos.get((s["data"], s["local_id"], s["periodo_id"])) or []
+        if not s.get("corretor_id") or not fila:
+            continue
+        p = fila.pop(0)
+        await db.plantoes.update_one({"id": p["id"], "corretor_id": None}, {"$set": {"corretor_id": s["corretor_id"], "corretor_nome": s.get("corretor_nome") or ativos[s["corretor_id"]]["name"],
+                                                                                    "status": "escalado", "origem": "completar"}})
+        n += 1
+    await log(e.get("origem_id") or eid, None, user, f"Completar vagas em aberto: {n} vaga(s) preenchida(s)")
+    return {"preenchidas": n, "escala": await escala_full(eid)}
+
+
+# ---------- VALIDAR ----------
+def _item(nivel, tipo, p, motivo, corretor=None):
+    cel = f"{_br(p['data'])} · {p.get('local_nome') or ''} {p.get('periodo_nome') or ''}".strip()
+    quem = corretor or p.get("corretor_nome") or ""
+    return {"nivel": nivel, "tipo": tipo, "data": p["data"], "local_id": p["local_id"], "periodo_id": p.get("periodo_id"), "plantao_id": p.get("id"),
+            "corretor_id": p.get("corretor_id"), "corretor": quem, "celula": cel, "motivo": motivo, "texto": f"{motivo}: {quem + ' – ' if quem else ''}{cel}"}
+
+
+async def validar(eid, origem_id=None):
+    from escala_regras import restricoes_de, restrito, prioridades
+    from escala_turnos import prefs_map, aviso_pref
+    from routes_escala import motivo_fora, cfg as escala_cfg
+    e = await db.escalas.find_one({"id": eid}, P) or {}
+    pls = await db.plantoes.find({"escala_id": eid}, P).to_list(20000)
+    hj = hoje()
+    pr = await prioridades()
+    c_ = await escala_cfg()
+    ch = [p for p in pls if p.get("corretor_id") and p["data"] >= hj]
+    uids = list({p["corretor_id"] for p in ch})
+    us = {u["id"]: u async for u in db.users.find({"id": {"$in": uids}}, P)}
+    lcs = {lc["id"]: lc async for lc in db.plantao_locais.find({"id": {"$in": e.get("local_ids") or []}}, P)}
+    rs, pfs = await restricoes_de(uids), await prefs_map(uids)
+    outras = [x["id"] async for x in db.escalas.find({"status": "publicada", "id": {"$nin": [eid, origem_id]}}, {"_id": 0, "id": 1})]
+    oc = {}
+    async for o in db.plantoes.find({"escala_id": {"$in": outras}, "corretor_id": {"$in": uids}, "data": {"$gte": hj}}, P):
+        oc.setdefault((o["corretor_id"], o["data"]), []).append(o)
+    it = []
+    por_dia = {}
+    for p in ch:
+        por_dia.setdefault((p["corretor_id"], p["data"]), []).append(p)
+    for p in ch:
+        u = us.get(p["corretor_id"]) or {}
+        mf = "Usuário não encontrado" if not u else ("Não é corretor" if u.get("role") != "CORRETOR" else motivo_fora(u))
+        if mf:
+            it.append(_item("erro", "inativo", p, f"Corretor fora da escala ({mf})"))
+        if u and not escala_gen.atende(u, lcs.get(p["local_id"]) or {}) and f"{u['id']}|{p['local_id']}" not in (e.get("excecoes") or []):
+            it.append(_item("erro", "produto", p, "Corretor não vende o produto desta escala"))
+        for o in por_dia[(p["corretor_id"], p["data"])]:
+            if o["id"] > p["id"] and o["inicio"] < p["fim"] and o["fim"] > p["inicio"]:
+                it.append(_item("erro", "sobreposicao", p, f"Dois turnos sobrepostos no mesmo horário ({o['local_nome']} {o['inicio']}–{o['fim']})"))
+        for o in oc.get((p["corretor_id"], p["data"]), []):
+            if o["local_id"] != p["local_id"] and pr.get(o["local_id"], 99) < pr.get(p["local_id"], 99):
+                it.append(_item("erro", "prioridade", p, f"Escalado em escala de maior prioridade no mesmo dia ({o['local_nome']})"))
+            elif o["inicio"] < p["fim"] and o["fim"] > p["inicio"]:
+                it.append(_item("erro", "sobreposicao", p, f"Já está em outra escala no mesmo horário ({o['local_nome']})"))
+        for r in e.get("regras") or []:
+            if r.get("corretor_id") == p["corretor_id"] and r.get("tipo") == "indisponivel" and r.get("data_inicio", "") <= p["data"] <= (r.get("data_fim") or r.get("data_inicio", "")):
+                it.append(_item("erro", "folga", p, "Corretor de folga/indisponível nesta data"))
+        if p.get("ausente") or (p.get("ausencia") or {}).get("status") in ("aprovada", "confirmada"):
+            it.append(_item("erro", "folga", p, "Ausência/folga aprovada neste plantão"))
+        if em_sem_plantao(e, p):
+            it.append(_item("erro", "sem_plantao", p, "Corretor em célula marcada sem plantão"))
+        if p.get("excecao_confirmada"):
+            continue
+        if restrito(rs.get(p["corretor_id"]), p["data"], p["local_id"]):
+            it.append(_item("erro", "restricao", p, "Restrição de dia da semana violada"))
+        b_, a_ = aviso_pref(escala_gen.pref_de(pfs, p["corretor_id"], p["local_id"]), p.get("turno"))
+        if b_:
+            it.append(_item("erro", "preferencia", p, "Preferência de turno obrigatória violada"))
+        elif a_:
+            it.append(_item("alerta", "preferencia", p, "Preferência de turno não atendida"))
+    cels = {}
+    for p in pls:
+        if p["data"] >= hj:
+            cels.setdefault((p["data"], p["local_id"], p["periodo_id"]), []).append(p)
+    for k, ps in cels.items():
+        nec = ps[0].get("necessario")
+        if nec in (None, "TODOS"):
+            continue
+        n = sum(1 for p in ps if p.get("corretor_id"))
+        if n < int(nec):
+            it.append(_item("alerta", "vagas", {**ps[0], "id": None, "corretor_id": None, "corretor_nome": ""}, f"Vagas incompletas ({n}/{nec})"))
+        elif n > int(nec):
+            it.append(_item("alerta", "vagas", {**ps[0], "id": None, "corretor_id": None, "corretor_nome": ""}, f"Acima da quantidade configurada ({n}/{nec})"))
+    dias_u = {}
+    for p in ch:
+        dias_u.setdefault(p["corretor_id"], {}).setdefault(p["data"], p)
+    if c_.get("regra_consecutivo", True):
+        for uid, ds in dias_u.items():
+            for d, p in ds.items():
+                if (date.fromisoformat(d) - timedelta(days=1)).isoformat() in ds:
+                    it.append(_item("alerta", "consecutivo", p, "Corretor em dias consecutivos"))
+    if c_.get("regra_dupla", True):
+        duplas = {}
+        for (d, lid, per), ps in cels.items():
+            ids = tuple(sorted(p["corretor_id"] for p in ps if p.get("corretor_id")))
+            if len(ids) >= 2:
+                duplas[(lid, per, d)] = (ids, ps[0])
+        for (lid, per, d), (ids, p0) in duplas.items():
+            ant = duplas.get((lid, per, (date.fromisoformat(d) - timedelta(days=1)).isoformat()))
+            if ant and ant[0] == ids:
+                it.append(_item("alerta", "dupla", {**p0, "id": None, "corretor_id": None}, "Dupla repetida em plantões consecutivos", corretor=" e ".join(p["corretor_nome"] for p in cels[(d, lid, per)] if p.get("corretor_id"))))
+    cont = {}
+    fds = {}
+    for p in ch:
+        cont[p["corretor_nome"]] = cont.get(p["corretor_nome"], 0) + 1
+        if date.fromisoformat(p["data"]).weekday() >= 5:
+            fds[p["corretor_nome"]] = fds.get(p["corretor_nome"], 0) + 1
+    for nome_, mapa, lim, txt in (("geral", cont, 3, "plantões"), ("fds", fds, 2, "plantões de fim de semana")):
+        if len(cont) >= 2:
+            vals = {k: mapa.get(k, 0) for k in cont}
+            mx, mn = max(vals.values()), min(vals.values())
+            if mx - mn >= lim:
+                quem = max(vals, key=vals.get)
+                it.append({"nivel": "alerta", "tipo": "equilibrio", "data": None, "local_id": None, "periodo_id": None, "plantao_id": None, "corretor_id": None, "corretor": quem,
+                           "celula": "", "motivo": f"Distribuição desequilibrada de {txt} ({mn} a {mx})", "texto": f"Distribuição desequilibrada de {txt}: {quem} com {mx}, mínimo {mn}"})
+    for a in e.get("avisos") or []:
+        if a.get("tipo") == "falta":
+            it.append({"nivel": "alerta", "tipo": "falta", "data": None, "local_id": None, "periodo_id": None, "plantao_id": None, "corretor_id": None, "corretor": "", "celula": "", "motivo": a["mensagem"], "texto": a["mensagem"]})
+    it.sort(key=lambda x: (x["nivel"] != "erro", x["data"] or "9999", x["celula"]))
+    erros = [x for x in it if x["nivel"] == "erro"]
+    alertas = [x for x in it if x["nivel"] == "alerta"]
+    return {"ok": not it, "erros": erros, "alertas": alertas, "bloqueios": [x["texto"] for x in erros][:50], "alertas_txt": [x["texto"] for x in alertas][:50]}
+
+
+@router.get("/escalas/{eid}/validar")
+async def validar_ep(eid: str, user=Depends(require_any(*MONTAR))):
+    e = await db.escalas.find_one({"id": eid}, P)
+    if not e:
+        raise HTTPException(404, "Escala não encontrada")
+    return await validar(eid, e.get("origem_id"))

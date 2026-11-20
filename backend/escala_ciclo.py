@@ -93,6 +93,7 @@ class ConfigIn(BaseModel):
     quantidades: dict = {}
     regras: list[dict] = []
     excecoes: list[str] = []
+    presenca: dict = {}
 
 
 @router.put("/escalas/{eid}/config")
@@ -175,6 +176,12 @@ async def duplicar(eid: str, body: DupIn, user=Depends(require_any(*MONTAR))):
 
 # ---------- verificação (publicar / aplicar) ----------
 async def verificacao(eid, origem_id=None):
+    from escala_manual import validar
+    v = await validar(eid, origem_id)
+    return {"bloqueios": v["bloqueios"], "alertas": v["alertas_txt"], "itens": v["erros"] + v["alertas"]}
+
+
+async def verificacao_antiga(eid, origem_id=None):
     from escala_regras import restricoes_de, restrito, prioridades
     from escala_turnos import prefs_map, aviso_pref
     import escala_gen

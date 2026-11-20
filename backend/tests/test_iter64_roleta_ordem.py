@@ -35,7 +35,7 @@ def login(email, pw=PW):
 
 def mk_user(key, role):
     uid = str(uuid.uuid4())
-    mdb.users.insert_one({"id": uid, "email": f"test_ro_{key}_{SUF}@x.com", "name": f"TEST_RO {key.upper()} {SUF}", "role": role, "active": True, "pending": False,
+    mdb.users.insert_one({"id": uid, "email": f"test_ro_{key}_{SUF}@x.com", "name": f"TEST_RO {key.upper()} {SUF}", "role": role, "imobiliaria_id": "luh", "active": True, "pending": False,
                           "cadastro_completo": True, "must_change_password": False, "password_hash": hash_password(PW), "superior_id": None,
                           "produto": {"modo": "todos", "itens": []}, "permissions_override": None, "created_at": T0})
     ST["users"].append(uid)
@@ -57,7 +57,7 @@ def mk_roleta(adm, nome, membros, **kw):
 def send_lead(adm, rid):
     lid = str(uuid.uuid4())
     mdb.leads.insert_one({"id": lid, "nome": f"TEST_RO LEAD {SUF} {len(ST['leads'])}", "telefone": "119" + uuid.uuid4().hex[:8].translate(str.maketrans("abcdef", "123456")),
-                          "email": "", "produto": PROD, "status": "novo", "corretor_id": None, "oferta": None, "historico": [], "passagens": [], "created_at": T0})
+                          "email": "", "produto": PROD, "imobiliaria_id": "luh", "status": "novo", "corretor_id": None, "oferta": None, "historico": [], "passagens": [], "created_at": T0})
     ST["leads"].append(lid)
     r = adm.post(f"{BASE}/leads/{lid}/roleta", json={"roleta_id": rid})
     assert r.status_code == 200, r.text

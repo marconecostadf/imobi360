@@ -1,5 +1,5 @@
 """Roleta do Plantão: participantes vêm da escala publicada do dia/horário + ajustes manuais do turno."""
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -213,11 +213,6 @@ async def avisar_aguardando(lead):
 
 async def plantao_tick():
     await lembrete_tick()
-    try:
-        await presenca_tick()
-    except Exception:
-        import logging
-        logging.getLogger("central").exception("presenca_tick")
     await espera_tick()
     async for r in db.roletas.find({"tipo": "plantao", "status": "ativa"}, {"_id": 0}):
         if await sync(r):
@@ -388,7 +383,7 @@ def _situacao(p, hm):
 async def meu_hoje(user=Depends(get_current_user)):
     t, pls = await _plantoes_hoje({"corretor_id": user["id"]})
     hm = t.strftime("%H:%M")
-    marcaveis = _marcaveis(pls, hm, await _abre(t), await _antes(t, pls))
+    marcaveis = _marcaveis(pls, hm, await _abre(t))
     return [{"id": p["id"], "local_nome": p.get("local_nome"), "inicio": p["inicio"], "fim": p["fim"], "presenca": p.get("presenca"), "situacao": _situacao(p, hm),
              "pode_marcar": p["id"] in marcaveis} for p in pls if hm < p["fim"] or p.get("presenca")]
 
@@ -397,19 +392,11 @@ async def _abre(t):
     return (t + timedelta(minutes=(await alertas_cfg())["lembrete_min"])).strftime("%H:%M")
 
 
-async def _antes(t, pls):
-    """Abertura por plantão: a da escala dele ("Corretores devem confirmar presença") se for maior que o lembrete."""
-    from escala_manual import presenca_cfg
-    ids = list({p["escala_id"] for p in pls})
-    cfg = {e["id"]: presenca_cfg(e) async for e in db.escalas.find({"id": {"$in": ids}, "presenca.exigir": True}, {"_id": 0, "id": 1, "presenca": 1})}
-    return {i: (t + timedelta(minutes=int(c["antes_min"]))).strftime("%H:%M") for i, c in cfg.items()}
-
-
-def _marcaveis(pls, hm, abre, por_escala=None):
+def _marcaveis(pls, hm, abre):
     """Pode confirmar presença: plantão em andamento agora ou o próximo de hoje, se começar dentro do tempo do lembrete."""
     atuais = [p["id"] for p in pls if p["inicio"] <= hm < p["fim"] and not p.get("presenca")]
     prox = next((p["id"] for p in sorted(pls, key=lambda x: x["inicio"]) if p["inicio"] > hm), None)
-    prox = prox if prox and prox not in {p["id"] for p in pls if p.get("presenca")} and next(p for p in pls if p["id"] == prox)["inicio"] <= max(abre, (por_escala or {}).get(next(p for p in pls if p["id"] == prox)["escala_id"], "")) else None
+    prox = prox if prox and prox not in {p["id"] for p in pls if p.get("presenca")} and next(p for p in pls if p["id"] == prox)["inicio"] <= abre else None
     return set(atuais + ([prox] if prox else []))
 
 
@@ -425,7 +412,7 @@ async def marcar_presenca(pid: str, user=Depends(get_current_user)):
     if hm >= p["fim"]:
         raise HTTPException(400, "Este plantão já terminou")
     _, meus = await _plantoes_hoje({"corretor_id": user["id"]})
-    if pid not in _marcaveis(meus, hm, await _abre(t), await _antes(t, meus)):
+    if pid not in _marcaveis(meus, hm, await _abre(t)):
         raise HTTPException(400, "Só dá para confirmar o plantão em andamento ou o próximo, perto do horário de início")
     pres = {"em": iso(), "hora": hm, "atraso_min": max(0, (int(hm[:2]) * 60 + int(hm[3:])) - (int(p["inicio"][:2]) * 60 + int(p["inicio"][3:])))}
     r = await db.plantoes.update_one({"id": pid, "presenca": {"$in": [None]}}, {"$set": {"presenca": pres}})
@@ -450,89 +437,9 @@ async def presenca_hoje(user=Depends(require_any("escala.equipe", "leads.distrib
     return {"data": t.date().isoformat(), "contagem": cont, "plantoes": rows}
 
 
-async def presentes_agora():
-    t, pls = await _plantoes_hoje({"presenca": {"$nin": [None, {}]}})
-    hm = t.strftime("%H:%M")
-    return {p["corretor_id"] for p in pls if p["inicio"] <= hm < p["fim"]}
-
-
-def _min(hm):
-    return int(hm[:2]) * 60 + int(hm[3:5])
-
-
-async def presenca_tick():
-    """Escala com "Corretores devem confirmar presença" (ou roleta que exige presença): pede a confirmação X min antes,
-    reenvia a cada Y min até confirmar e avisa o gerente depois de Z min do início."""
-    from escala_manual import presenca_cfg, PRESENCA0
-    from core import manager_of
-    t = now().astimezone(TZ)
-    hm = t.strftime("%H:%M")
-    cfgs = {e["id"]: presenca_cfg(e) async for e in db.escalas.find({"status": "publicada"}, {"_id": 0, "id": 1, "presenca": 1})}
-    exig = set()
-    async for r in db.roletas.find({"status": "ativa", "exige_presenca": True, "tipo": {"$ne": "plantao"}}, {"_id": 0, "membros": 1}):
-        exig |= {m["user_id"] for m in r.get("membros") or []}
-    _, pls = await _plantoes_hoje({"presenca": {"$in": [None, {}]}, "fim": {"$gt": hm}})
-    for p in pls:
-        c = cfgs.get(p["escala_id"]) or PRESENCA0
-        roleta = p["corretor_id"] in exig
-        if not (c["exigir"] or roleta) or p.get("ausente"):
-            continue
-        agora, ini = _min(hm), _min(p["inicio"])
-        if agora < ini - int(c["antes_min"]):
-            continue
-        ult = p.get("presenca_pedido_hm")
-        if not ult or agora - _min(ult) >= int(c["reenvio_min"]):
-            n = int(p.get("presenca_pedidos") or 0) + 1
-            r = await db.plantoes.update_one({"id": p["id"], "presenca_pedidos": p.get("presenca_pedidos")}, {"$set": {"presenca_pedido_hm": hm, "presenca_pedidos": n}})
-            if r.modified_count:
-                txt = f"Confirme sua presença no plantão {p.get('local_nome') or ''} – {date.fromisoformat(p['data']).strftime('%d/%m')} – {p['inicio']}–{p['fim']}."
-                if roleta:
-                    txt += " Você não está recebendo leads porque ainda não confirmou presença no plantão."
-                await notify("roleta.plantao_presenca_pedido", "Confirme sua presença no plantão", txt, None, extra_users=[p["corretor_id"]], link=f"/?presenca={p['id']}",
-                             admins=False, chave=f"presenca_pedido|{p['id']}|{n}", critico=True, extra={"acao": "presenca", "plantao_id": p["id"]})
-        if agora >= ini + int(c["aviso_gerente_min"]) and not p.get("presenca_alerta_gerente"):
-            r = await db.plantoes.update_one({"id": p["id"], "presenca_alerta_gerente": {"$exists": False}}, {"$set": {"presenca_alerta_gerente": iso()}})
-            if r.modified_count:
-                g = await manager_of(p["corretor_id"])
-                alvo = list({*(await gestores_ids()), *([g["id"]] if g else [])} - {p["corretor_id"]})
-                await notify("roleta.plantao_presenca_falta", f"{p.get('corretor_nome')} não confirmou presença",
-                             f"{p.get('corretor_nome')} ainda não confirmou presença no plantão {p.get('local_nome') or ''} ({p['inicio']}–{p['fim']}), {c['aviso_gerente_min']} min após o início.",
-                             None, extra_users=alvo, link="/?presenca=equipe", admins=False, chave=f"presenca_falta|{p['id']}")
-
-
-class PresencaGestorIn(BaseModel):
-    motivo: str
-
-
-@router.post("/plantoes/{pid}/presenca-gestor")
-async def presenca_gestor(pid: str, body: PresencaGestorIn, user=Depends(require("escala.presenca_confirmar"))):
-    """Gerente/ADM confirma a presença no lugar do corretor (com motivo e registro de quem confirmou)."""
-    from core import audit
-    if not body.motivo.strip():
-        raise HTTPException(400, "Informe o motivo")
-    t, pls = await _plantoes_hoje({"id": pid})
-    p = pls[0] if pls else None
-    if not p:
-        raise HTTPException(404, "Plantão de hoje não encontrado")
-    if p.get("presenca"):
-        return {"ok": True, "presenca": p["presenca"]}
-    hm = t.strftime("%H:%M")
-    pres = {"em": iso(), "hora": hm, "atraso_min": max(0, _min(hm) - _min(p["inicio"])), "por_id": user["id"], "por": user["name"], "motivo": body.motivo.strip()}
-    r = await db.plantoes.update_one({"id": pid, "presenca": {"$in": [None, {}]}}, {"$set": {"presenca": pres},
-                                     "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Presença confirmada pelo gestor: {body.motivo.strip()}"}}})
-    if r.modified_count:
-        await audit(user, "plantao.presenca_gestor", "plantao", pid, {"corretor": p.get("corretor_nome"), "motivo": body.motivo.strip()})
-        await _entrar_roleta(p["corretor_id"])
-        await notify("roleta.plantao_presenca", "Presença confirmada pelo gestor", f"{user['name']} confirmou sua presença no plantão {p.get('local_nome') or ''} ({p['inicio']}–{p['fim']}). Motivo: {body.motivo.strip()}",
-                     None, extra_users=[p["corretor_id"]], link="/", admins=False, chave=f"presenca_gestor|{pid}")
-    return {"ok": True, "presenca": pres}
-
-
 async def _entrar_roleta(uid):
     """Presença marcada: entra (no fim da fila) nas Roletas do Plantão em funcionamento e libera leads aguardando."""
     from routes_sdr import processar_fila
-    async for r in db.roletas.find({"status": "ativa", "exige_presenca": True, "tipo": {"$ne": "plantao"}, "membros.user_id": uid}, {"_id": 0, "id": 1}):
-        await processar_fila(r["id"])
     async for r in db.roletas.find({"tipo": "plantao", "status": "ativa"}, {"_id": 0}):
         antes = {m["user_id"] for m in r.get("membros") or []}
         await sync(r)

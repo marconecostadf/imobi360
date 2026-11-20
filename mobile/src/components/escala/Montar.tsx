@@ -10,14 +10,14 @@ import { C } from "@/src/theme";
 import { Banner, Btn, Card, Chip, DateInput, Input, Label, P, Select, Sheet, Toggle, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { Grade } from "@/src/components/escala/Grade";
-import { GradeManual, ValidacaoPainel, PresencaCfg } from "@/src/components/escala/GradeManual";
+import { GradeManual, ValidacaoPainel } from "@/src/components/escala/GradeManual";
 import { Salvas, publicarEscala } from "@/src/components/escala/Salvas";
 import { useAuth } from "@/src/auth";
 import { useLocalSearchParams } from "expo-router";
 
 const TIPOS: Record<string, string> = { fixo: "Plantão fixo", recorrente: "Plantão recorrente", adicional: "Adicional livre (por semana)", periodo: "Restrição de período", indisponivel: "Indisponibilidade", limite: "Limite máximo" };
 const SIT: Record<string, string> = { rascunho: "Rascunho", alteracao: "Publicada – alterações pendentes", publicada: "Publicada" };
-const CAMPOS_CFG = ["nome", "inicio", "fim", "local_ids", "participantes", "modo", "pesos", "quantidades", "regras", "excecoes", "presenca"];
+const CAMPOS_CFG = ["nome", "inicio", "fim", "local_ids", "participantes", "modo", "pesos", "quantidades", "regras", "excecoes"];
 const doEsc = (e: any) => ({ ...CFG0(), ...Object.fromEntries(CAMPOS_CFG.filter((k) => e[k] != null).map((k) => [k, e[k]])) });
 
 function ParametrosUsados({ p }: { p: any }) {
@@ -35,7 +35,7 @@ function ParametrosUsados({ p }: { p: any }) {
   );
 }
 
-const CFG0 = () => ({ nome: "", inicio: inicioSemana(addDays(hoje(), 7)), fim: addDays(inicioSemana(addDays(hoje(), 7)), 6), local_ids: [] as string[], participantes: [] as string[], modo: "igualitario", pesos: {} as any, quantidades: {} as any, regras: [] as any[], excecoes: [] as string[], presenca: {} as any, montagem: "automatica" });
+const CFG0 = () => ({ nome: "", inicio: inicioSemana(addDays(hoje(), 7)), fim: addDays(inicioSemana(addDays(hoje(), 7)), 6), local_ids: [] as string[], participantes: [] as string[], modo: "igualitario", pesos: {} as any, quantidades: {} as any, regras: [] as any[], excecoes: [] as string[], montagem: "automatica" });
 const num = (v: string) => (v === "" ? "" : Number(v.replace(/\D/g, "")));
 
 function Regra({ r, i, locais, onChange, onRemove }: any) {
@@ -121,7 +121,7 @@ export function Montar() {
   useEffect(() => { if (esc?.id) setVista(esc.montagem === "manual" ? "manual" : "lista"); setVal(null); }, [esc?.id]); // eslint-disable-line
   const validar = async () => { try { const d = await api.get(`/escalas/${esc.id}/validar`); setVal(d); if (!d.erros.length && !d.alertas.length) toast.success("Escala validada: nenhum erro ou alerta"); } catch (e) { toast.error(errMsg(e)); } };
   const criarManual = async () => {
-    try { const e = await api.post("/escalas/manual", { nome: cfg.nome, inicio: cfg.inicio, fim: cfg.fim, local_ids: cfg.local_ids, participantes: cfg.participantes, presenca: cfg.presenca }); setEsc(e); setNome(e.nome); setCfg(doEsc(e)); loadAux(); toast.success(`Escala criada para montagem manual: ${e.plantoes.length} vaga(s)`); }
+    try { const e = await api.post("/escalas/manual", { nome: cfg.nome, inicio: cfg.inicio, fim: cfg.fim, local_ids: cfg.local_ids, participantes: cfg.participantes }); setEsc(e); setNome(e.nome); setCfg(doEsc(e)); loadAux(); toast.success(`Escala criada para montagem manual: ${e.plantoes.length} vaga(s)`); }
     catch (e: any) { const d = e?.detail; if (d?.code === "escala_sobreposta") { if (await confirm("Período já usado", `${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else toast.error(errMsg(e)); }
   };
   const sp = useLocalSearchParams<{ editar?: string }>();
@@ -200,7 +200,6 @@ export function Montar() {
               <Text style={[s.p, s.muted, { fontSize: 12 }]} testID={`part-fora-motivo-${c.id}`}>Fora da escala: {c.motivo_fora}</Text>
             </View>
           ))}
-          <PresencaCfg value={cfg.presenca} onChange={sv("presenca")} />
           {editando ? <>
             <Btn label="Salvar alterações (sem regerar)" icon={<Save size={16} color={C.onBrandPrimary} />} onPress={salvarNome} testID="montar-salvar-parametros" />
             <Btn variant="outline" label="Gerar novamente" icon={<Wand2 size={16} color={C.onSurface} />} onPress={() => { setSoOn(false); setSoDias([]); setRegerar(true); }} testID="montar-gerar-novamente" />

@@ -268,7 +268,6 @@ class GerarIn(BaseModel):
     regras: list[dict] = []
     excecoes: list[str] = []
     dias: list[str] = []  # "Gerar novamente" só destes dias (vazio = período todo)
-    presenca: Optional[dict] = None
 
 
 @router.post("/escalas/gerar")
@@ -328,8 +327,6 @@ async def gerar(body: GerarIn, user=Depends(_montar())):
     doc = {"id": eid, "nome": nome, "inicio": body.inicio, "fim": body.fim, "local_ids": body.local_ids, "participantes": part, "modo": body.modo,
            "pesos": body.pesos, "quantidades": body.quantidades, "regras": body.regras, "excecoes": body.excecoes, "avisos": avisos,
            "status": e["status"] if e else "rascunho", "parametros": await parametros_atuais(body.local_ids), "updated_at": iso(), "updated_by": user["name"]}
-    if body.presenca is not None:
-        doc["presenca"] = body.presenca
     await db.escalas.update_one({"id": eid}, {"$set": doc, "$setOnInsert": {"created_at": iso(), "created_by": user["name"]}}, upsert=True)
     await log((e or {}).get("origem_id") or eid, None, user, "Escala gerada" if not body.escala_id else ("Escala gerada novamente" + (f" (dias: {', '.join(sorted(body.dias))})" if body.dias else "")))
     for s in slots:

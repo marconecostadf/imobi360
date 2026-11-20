@@ -24,19 +24,11 @@ async def _carregar(rid):
     return r
 
 
-async def presentes_da(r):
-    """Roleta (não plantão) que exige presença: quem confirmou no turno atual; None = não exige."""
-    if not r.get("exige_presenca") or r.get("tipo") == "plantao":
-        return None
-    from roleta_plantao import presentes_agora
-    return await presentes_agora()
-
-
-def _fila(r, pres=None):
+def _fila(r):
     """Participantes que ainda não receberam na rodada, na ordem de atendimento (o 'atual' em vez múltipla vem primeiro)."""
     from routes_sdr import _participantes, _qtd
     v = r.get("volta") or {}
-    falta = [m for m in _participantes(r) if v.get(m["user_id"], 0) < _qtd(r, m) and (pres is None or m["user_id"] in pres)]
+    falta = [m for m in _participantes(r) if v.get(m["user_id"], 0) < _qtd(r, m)]
     at = (r.get("atual") or {}).get("user_id")
     return sorted(falta, key=lambda m: (m["user_id"] != at, falta.index(m)))
 
@@ -70,8 +62,7 @@ async def kanban(rid: str, user=Depends(require("roleta.ordem"))):
     async for ld in db.leads.find({"corretor_id": {"$in": list(uids)}, "status": "atribuido"}, {"_id": 0, "corretor_id": 1}):
         abertos[ld["corretor_id"]] = abertos.get(ld["corretor_id"], 0) + 1
     esc = {e["user_id"]: e for e in tur.get("escalados") or []}
-    pres = await presentes_da(r)
-    fila = _fila(r, pres)
+    fila = _fila(r)
     pos = {m["user_id"]: i + 1 for i, m in enumerate(fila)}
     v = r.get("volta") or {}
 
@@ -99,8 +90,6 @@ async def kanban(rid: str, user=Depends(require("roleta.ordem"))):
             col["fora"].append(card(m["user_id"], m["nome"], m, "Retirado do turno" + (f" — {m.get('ausente_motivo')}" if m.get("ausente_motivo") else "")))
         elif m.get("sem_notificacao"):
             col["fora"].append(card(m["user_id"], m["nome"], m, "Notificações desligadas"))
-        elif pres is not None and m["user_id"] not in pres:
-            col["fora"].append(card(m["user_id"], m["nome"], m, "Presença não confirmada"))
         else:
             col["recebeu"].append(card(m["user_id"], m["nome"], m))
     na = {m["user_id"] for m in r["membros"]}
@@ -222,13 +211,12 @@ async def minha_posicao(user=Depends(require("leads.ver"))):
         if not any(m["user_id"] == user["id"] for m in r["membros"]):
             continue
         await marcar_notif(r)
-        pres = await presentes_da(r)
-        fila = _fila(r, pres)
+        fila = _fila(r)
         aleat = (r.get("forma") or "sequencial") == "aleatoria"
         from routes_sdr import _qtd
         eu = next(m for m in r["membros"] if m["user_id"] == user["id"])
         pos = next((i + 1 for i, m in enumerate(fila) if m["user_id"] == user["id"]), None)
-        fora = "retirado do turno" if eu.get("ausente") else "notificações desligadas" if eu.get("sem_notificacao") else "presença não confirmada" if pres is not None and user["id"] not in pres else None
+        fora = "retirado do turno" if eu.get("ausente") else "notificações desligadas" if eu.get("sem_notificacao") else None
         out.append({"roleta": r["nome"], "posicao": None if aleat or fora else pos, "aleatoria": aleat, "fora": fora,
                     "recebeu_rodada": not fora and (r.get("volta") or {}).get(user["id"], 0) >= _qtd(r, eu), "rodada": int(r.get("rodada") or 1)})
     return out

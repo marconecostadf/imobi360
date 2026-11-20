@@ -93,7 +93,6 @@ class ConfigIn(BaseModel):
     quantidades: dict = {}
     regras: list[dict] = []
     excecoes: list[str] = []
-    presenca: dict = {}
 
 
 @router.put("/escalas/{eid}/config")

@@ -2,14 +2,13 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { MapPinCheck, UsersRound } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
-import { useAuth } from "@/context/Auth";
 import { Card } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 
 export const SIT = {
   chegou: ["Chegou", "bg-emerald-100 text-emerald-800"],
-  atrasado: ["Aguardando confirmação (turno começou)", "bg-red-100 text-red-800"],
-  aguardando: ["Aguardando confirmação", "bg-slate-100 text-slate-700"],
+  atrasado: ["Ainda não marcou (turno começou)", "bg-red-100 text-red-800"],
+  aguardando: ["Turno ainda não começou", "bg-slate-100 text-slate-700"],
   nao_marcou: ["Não marcou presença", "bg-stone-200 text-stone-700"],
 };
 
@@ -39,14 +38,7 @@ export function MeuPlantaoHoje() {
 /** Gerente/ADM: quem já chegou ao plantão hoje. */
 export function PresencaHoje() {
   const [d, setD] = useState(null);
-  const { can } = useAuth();
-  const l = () => api.get("/plantao/presenca-hoje").then((r) => setD(r.data)).catch(() => {});
-  useEffect(() => { l(); const t = setInterval(l, 60000); return () => clearInterval(t); }, []); // eslint-disable-line
-  const confirmar = async (p) => {
-    const motivo = window.prompt(`Confirmar a presença de ${p.corretor_nome} no plantão? Informe o motivo:`);
-    if (!motivo) return;
-    try { await api.post(`/plantoes/${p.id}/presenca-gestor`, { motivo }); toast.success("Presença confirmada pelo gestor"); l(); } catch (e) { toast.error(errMsg(e)); }
-  };
+  useEffect(() => { const l = () => api.get("/plantao/presenca-hoje").then((r) => setD(r.data)).catch(() => {}); l(); const t = setInterval(l, 60000); return () => clearInterval(t); }, []);
   if (!d?.plantoes?.length) return null;
   return (
     <Card className="mb-6 space-y-3 p-4" data-testid="presenca-hoje" id="presenca">
@@ -59,9 +51,8 @@ export function PresencaHoje() {
           <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-sm" data-testid={`presenca-${p.id}`}>
             <span><b>{p.corretor_nome}</b> · {p.local_nome} · {p.inicio}–{p.fim}</span>
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${SIT[p.situacao][1]}`} data-testid={`presenca-status-${p.id}`}>
-              {p.situacao === "chegou" ? `Presença confirmada às ${p.presenca.hora}${p.presenca.atraso_min ? ` (${p.presenca.atraso_min} min de atraso)` : ""}${p.presenca.por ? ` · por ${p.presenca.por}` : ""}` : p.situacao === "nao_marcou" ? "Não confirmou" : SIT[p.situacao][0]}
+              {p.situacao === "chegou" ? `Chegou às ${p.presenca.hora}${p.presenca.atraso_min ? ` (${p.presenca.atraso_min} min de atraso)` : ""}` : SIT[p.situacao][0]}
             </span>
-            {can("escala.presenca_confirmar") && !p.presenca && p.situacao !== "nao_marcou" && <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => confirmar(p)} data-testid={`presenca-confirmar-gestor-${p.id}`}>Confirmar pelo corretor</Button>}
           </div>
         ))}
       </div>

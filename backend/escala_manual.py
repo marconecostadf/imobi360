@@ -10,13 +10,6 @@ import escala_gen
 router = APIRouter()
 P = {"_id": 0}
 DS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
-PRESENCA0 = {"exigir": False, "antes_min": 15, "reenvio_min": 15, "aviso_gerente_min": 30}
-
-
-def presenca_cfg(e):
-    return {**PRESENCA0, **((e or {}).get("presenca") or {})}
-
-
 def _br(d):
     x = date.fromisoformat(d)
     return f"{DS[x.weekday()]} {x.strftime('%d/%m')}"
@@ -42,7 +35,6 @@ class ManualIn(BaseModel):
     fim: str
     local_ids: list[str]
     participantes: list[str] = []
-    presenca: dict = {}
 
 
 @router.post("/escalas/manual")
@@ -64,7 +56,7 @@ async def criar_manual(body: ManualIn, user=Depends(require_any(*MONTAR))):
     eid = new_id()
     doc = {"id": eid, "nome": body.nome.strip() or await nome_auto(body.local_ids, body.inicio, body.fim), "inicio": body.inicio, "fim": body.fim,
            "local_ids": body.local_ids, "participantes": body.participantes, "modo": "igualitario", "pesos": {}, "quantidades": {}, "regras": [], "excecoes": [],
-           "avisos": [], "montagem": "manual", "presenca": {**PRESENCA0, **body.presenca}, "sem_plantao": [], "status": "rascunho",
+           "avisos": [], "montagem": "manual", "sem_plantao": [], "status": "rascunho",
            "parametros": await parametros_atuais(body.local_ids), "created_at": iso(), "created_by": user["name"], "updated_at": iso(), "updated_by": user["name"]}
     await db.escalas.insert_one(dict(doc))
     slots = escala_gen.montar_slots(body.inicio, body.fim, locais, await excecoes_qtd(body.local_ids))

@@ -9,7 +9,7 @@ import { TurnoStats } from "@/components/escala/Turnos";
 import { EscalasSalvas, publicarEscala } from "@/components/escala/Salvas";
 import { useAuth } from "@/context/Auth";
 import { comConfirmacao } from "@/components/escala/Regras";
-import { GradeManual, ValidacaoPainel, PresencaCfg } from "@/components/escala/GradeManual";
+import { GradeManual, ValidacaoPainel } from "@/components/escala/GradeManual";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/Inputs";
 import { Input } from "@/components/ui/input";
@@ -86,7 +86,7 @@ function AjustePlantao({ p, cors, onClose, onDone }) {
 }
 
 const SIT = { rascunho: "Rascunho", alteracao: "Publicada – alterações pendentes", publicada: "Publicada" };
-const CAMPOS_CFG = ["nome", "inicio", "fim", "local_ids", "participantes", "modo", "pesos", "quantidades", "regras", "excecoes", "presenca"];
+const CAMPOS_CFG = ["nome", "inicio", "fim", "local_ids", "participantes", "modo", "pesos", "quantidades", "regras", "excecoes"];
 const doEsc = (e) => ({ ...CFG0(), ...Object.fromEntries(CAMPOS_CFG.filter((k) => e[k] != null).map((k) => [k, e[k]])) });
 
 function ParametrosUsados({ p }) {
@@ -120,7 +120,7 @@ function Regerar({ esc, onClose, onOk }) {
   );
 }
 
-const CFG0 = () => ({ nome: "", inicio: inicioSemana(addDays(hoje(), 7)), fim: addDays(inicioSemana(addDays(hoje(), 7)), 6), local_ids: [], participantes: [], modo: "igualitario", pesos: {}, quantidades: {}, regras: [], excecoes: [], presenca: {}, montagem: "automatica" });
+const CFG0 = () => ({ nome: "", inicio: inicioSemana(addDays(hoje(), 7)), fim: addDays(inicioSemana(addDays(hoje(), 7)), 6), local_ids: [], participantes: [], modo: "igualitario", pesos: {}, quantidades: {}, regras: [], excecoes: [], montagem: "automatica" });
 
 export default function Montar() {
   const [locais, setLocais] = useState([]);
@@ -144,7 +144,7 @@ export default function Montar() {
   const validar = async () => { try { const { data } = await api.get(`/escalas/${esc.id}/validar`); setVal(data); if (!data.erros.length && !data.alertas.length) toast.success("Escala validada: nenhum erro ou alerta"); } catch (e) { toast.error(errMsg(e)); } };
   const irPara = (x) => { if (!x.data) return; setVista("manual"); setHl(`${x.data}|${x.local_id}|${x.periodo_id}`); setTimeout(() => document.querySelector(`[data-testid="gm-cel-${x.data}|${x.local_id}|${x.periodo_id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }), 80); };
   const criarManual = async () => {
-    try { const e = (await api.post("/escalas/manual", { nome: cfg.nome, inicio: cfg.inicio, fim: cfg.fim, local_ids: cfg.local_ids, participantes: cfg.participantes, presenca: cfg.presenca })).data; setEsc(e); setNome(e.nome); setSujo(false); setCfg(doEsc(e)); loadAux(); toast.success(`Escala criada para montagem manual: ${e.plantoes.length} vaga(s)`); }
+    try { const e = (await api.post("/escalas/manual", { nome: cfg.nome, inicio: cfg.inicio, fim: cfg.fim, local_ids: cfg.local_ids, participantes: cfg.participantes })).data; setEsc(e); setNome(e.nome); setSujo(false); setCfg(doEsc(e)); loadAux(); toast.success(`Escala criada para montagem manual: ${e.plantoes.length} vaga(s)`); }
     catch (e) { const d = e.response?.data?.detail; if (d?.code === "escala_sobreposta") { if (window.confirm(`${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else toast.error(errMsg(e)); }
   };
   const editando = esc && ["rascunho", "alteracao"].includes(esc.status);
@@ -229,7 +229,6 @@ export default function Montar() {
               </div>
             ))}
           </div>
-          <PresencaCfg value={cfg.presenca} onChange={(v) => { s("presenca")(v); setSujo(!!esc); }} />
           {editando ? <div className="flex flex-wrap gap-2">
             <Button onClick={salvarNome} data-testid="montar-salvar-parametros"><Save className="mr-1 h-4 w-4" />Salvar alterações (sem regerar)</Button>
             <Button variant="outline" onClick={() => setRegerar(true)} data-testid="montar-gerar-novamente"><Wand2 className="mr-1 h-4 w-4" />Gerar novamente</Button>

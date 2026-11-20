@@ -130,7 +130,7 @@ async def startup():
     perm = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
     if perm and perm.get("roles"):
         from core import DEFAULT_ROLE_PERMS
-        novas = ["usuarios.resetar_senha", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "equipe.editar", "roleta.gerenciar", "orcamento.solicitar", "solicitacoes.atender", "comissao.ver", "leads.whatsapp", "leads.distribuir", "roleta.plantao", "config.equipe", "roleta.ordem", "escala.montar", "escala.presenca_confirmar"]
+        novas = ["usuarios.resetar_senha", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "equipe.editar", "roleta.gerenciar", "orcamento.solicitar", "solicitacoes.atender", "comissao.ver", "leads.whatsapp", "leads.distribuir", "roleta.plantao", "config.equipe", "roleta.ordem", "escala.montar"]
         for r, ps in DEFAULT_ROLE_PERMS.items():
             add = [p for p in novas if p in ps and p not in perm["roles"].get(r, []) and p not in perm.get("migrated", [])]
             if add:
@@ -156,12 +156,6 @@ async def startup():
             logger.error(f"índice numero {col}: {e}")
     import recuperacao
     await recuperacao.executar()
-    try:  # "Exige presença": roletas existentes ficam Não (a Roleta do Plantão continua com o "Estou no plantão" de sempre)
-        b = await db.bruto.roletas.update_many({"exige_presenca": {"$exists": False}}, {"$set": {"exige_presenca": False}})
-        if b.modified_count:
-            logger.info(f"roletas: exige_presenca=Não em {b.modified_count} roleta(s) existente(s)")
-    except Exception as e:
-        logger.error(f"roletas exige_presenca: {e}")
     try:  # varredura do nome: texto de acesso salvo ainda com o nome antigo
         n = 0
         async for s_ in db.bruto.settings.find({"id": "mensagens"}, {"_id": 0}):

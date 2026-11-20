@@ -572,3 +572,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Presença por escala (presenca {exigir, antes_min, reenvio_min, aviso_gerente_min}); roleta_plantao.presenca_tick (pedido, reenvio, alerta ao gerente), POST /plantoes/{pid}/presenca-gestor (perm escala.presenca_confirmar), janela de marcação usa antes_min da própria escala.
 - Roleta exige_presenca (existentes = Não; Roleta do Plantão mantém o "Estou no plantão"); normais com Sim: só presentes recebem (_avancar, painel, kanban, minha-posição).
 - Web GradeManual.jsx / mobile GradeManual.tsx (dias × turnos, arrastar/tocar, seleção múltipla, sem plantão, completar, VALIDAR painel). Varredura "Central de Vendas" → Imobi360 (inclui textos salvos em settings.mensagens).
+
+## 2026-11-20 — CORREÇÃO: roleta revertida ao estado anterior (commit f348cce)
+- Revertidos: routes_sdr.py, roleta_painel.py, roleta_plantao.py, Roleta.jsx, PresencaPlantao.jsx (web), roleta.tsx, PresencaPlantao.tsx (app) — idênticos a f348cce.
+- Removidos: exige_presenca (código + campo nas roletas), presença por escala (PresencaCfg, escala.presenca, presenca_tick, /plantoes/{pid}/presenca-gestor), perm escala.presenca_confirmar (código + perfis), PresencaHoje na Escala Geral.
+- Mantidos: nome Imobi360, grade manual, sem plantão, VALIDAR, Completar vagas.
+- Testes iter78: 27/27 backend + UI Caixinhas (arrastar, retirar, incluir) OK; dados de teste removidos.

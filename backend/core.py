@@ -98,7 +98,6 @@ PERMISSIONS = {
     "config.equipe": "Configurações da equipe: Origens do Lead e Aniversários da equipe (Gerente, Diretor e Administrador)",
     "escala.ver": "Ver a própria escala e a escala geral; trocar, ceder, avisar ausência e solicitar alterações",
     "escala.equipe": "Acompanhar a escala e as solicitações da equipe",
-    "escala.presenca_confirmar": "Confirmar a presença no plantão por um corretor (com motivo)",
     "escala.gerenciar": "Cadastrar locais, montar, publicar e alterar escalas e decidir solicitações",
     "escala.montar": "Montar escala: salvar, abrir, duplicar e excluir rascunhos e preparar alterações pendentes (sem publicar)",
     "propostas.decidir": "Aprovar (emitir = venda), devolver ou recusar propostas da equipe",

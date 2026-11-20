@@ -151,7 +151,6 @@ class RoletaIn(BaseModel):
     confirmacao_reenvio_min: int = 30
     forma: str = "sequencial"
     manter_ordem: bool = False
-    exige_presenca: Optional[bool] = None
 
 
 def _atende(u, pid):
@@ -243,8 +242,6 @@ async def _montar(body: RoletaIn, user, atual=None):
         membros.append({"user_id": u["id"], "nome": u["name"], "photo_id": u.get("photo_id"), "qtd": m.qtd, "ausente": m.ausente, "excecao": exc})
     d = {k: v for k, v in body.model_dump().items() if k not in ("membros", "confirmar_excecao")}
     d.update(nome=body.nome.strip(), produto_nome=prods[body.produto_id], membros=membros)
-    if body.exige_presenca is None:  # não informado: mantém o atual (nova = Não)
-        d["exige_presenca"] = bool((atual or {}).get("exige_presenca", False))
     return d
 
 
@@ -363,14 +360,7 @@ async def _avancar(r, lead=None):
     """Escolhe o corretor da vez (sequencial ou aleatória). Regra da rodada: ninguém recebe de novo antes de todos receberem."""
     import random
     await marcar_notif(r)
-    pres = None
-    if r.get("exige_presenca") and (r.get("tipo") or "normal") != "plantao":
-        from roleta_plantao import presentes_agora
-        pres = await presentes_agora()
-
-    def part():  # sem presença confirmada no turno: fica fora e não conta vez
-        return [m for m in _participantes(r) if pres is None or m["user_id"] in pres]
-    ps = part()
+    ps = _participantes(r)
     apto = {m["user_id"]: True for m in ps}
     if lead:
         from routes_meucrm import perfil_ok
@@ -383,8 +373,8 @@ async def _avancar(r, lead=None):
     r["volta"] = r.get("volta") or {}
     if not [m for m in ps if r["volta"].get(m["user_id"], 0) < _qtd(r, m)]:
         _nova_rodada(r)
-        ps = part()  # a nova rodada pode ter restaurado a ordem padrão
-        aptos = [m for m in ps if apto.get(m["user_id"])]
+        ps = _participantes(r)  # a nova rodada pode ter restaurado a ordem padrão
+        aptos = [m for m in ps if apto[m["user_id"]]]
     falta = [m for m in aptos if r["volta"].get(m["user_id"], 0) < _qtd(r, m)]
     extra = not falta
     if extra:
@@ -612,18 +602,13 @@ async def painel_roleta(rid: str, de: Optional[str] = None, ate: Optional[str] =
     vez = r["membros"][r["pos"]] if r["membros"] and r["pos"] < len(r["membros"]) else None
     fila = await db.leads.count_documents({"roleta.id": rid, "roleta_fila": True, "corretor_id": None})
     await marcar_notif(r)
-    pres = None
-    if r.get("exige_presenca") and (r.get("tipo") or "normal") != "plantao":
-        from roleta_plantao import presentes_agora
-        pres = await presentes_agora()
-    rod = status_rodada({**r, "membros": [m for m in r["membros"] if pres is None or m["user_id"] in pres]})
+    rod = status_rodada(r)
     vez = next((m for m in r["membros"] if m["nome"] == rod["proximo"]), None) if rod["proximo"] else None
     for m in r["membros"]:
         rows[m["user_id"]]["recebeu_rodada"] = rows[m["user_id"]]["na_volta"] >= _qtd(r, m)
         rows[m["user_id"]]["fora_notificacoes"] = bool(m.get("sem_notificacao"))
-        rows[m["user_id"]]["fora_presenca"] = pres is not None and m["user_id"] not in pres
     return {"pos": r["pos"], "da_vez": vez and vez["user_id"], "na_vez": r.get("na_vez", 0), "em_funcionamento": aberta_agora, "tipo": r.get("tipo") or "normal", **rod,
-            "fila": fila, "exige_presenca": bool(r.get("exige_presenca")), "linhas": list(rows.values()), "historico": r.get("historico", [])[-50:], "pendente": r.get("pendente")}
+            "fila": fila, "linhas": list(rows.values()), "historico": r.get("historico", [])[-50:], "pendente": r.get("pendente")}
 
 
 async def processar_fila(rid=None):

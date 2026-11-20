@@ -148,16 +148,3 @@ export function ValidacaoPainel({ v, onIr }) {
   );
 }
 
-export function PresencaCfg({ value, onChange }) {
-  const v = { exigir: false, antes_min: 15, reenvio_min: 15, aviso_gerente_min: 30, ...(value || {}) };
-  const s = (key) => (e) => onChange({ ...v, [key]: key === "exigir" ? e : Number(e.target.value) });
-  return (
-    <div className="space-y-2 rounded-lg border p-3" data-testid="presenca-cfg">
-      <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={v.exigir} onChange={(e) => s("exigir")(e.target.checked)} data-testid="presenca-exigir" />Corretores devem confirmar presença</label>
-      {v.exigir && <div className="grid gap-2 sm:grid-cols-3">
-        {[["antes_min", "Pedir confirmação (min antes do início)"], ["reenvio_min", "Reenviar a cada (min)"], ["aviso_gerente_min", "Avisar o gerente após (min do início)"]].map(([key, l]) => (
-          <label key={key} className="text-xs">{l}<input type="number" min="1" max="240" value={v[key]} onChange={s(key)} className="mt-1 h-8 w-full rounded border px-2" data-testid={`presenca-${key}`} /></label>))}
-      </div>}
-    </div>
-  );
-}

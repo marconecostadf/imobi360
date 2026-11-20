@@ -119,20 +119,6 @@ export function ValidacaoPainel({ v, onIr }: any) {
   );
 }
 
-export function PresencaCfg({ value, onChange }: any) {
-  const v = { exigir: false, antes_min: 15, reenvio_min: 15, aviso_gerente_min: 30, ...(value || {}) };
-  const campo = (key: string, label: string) => (
-    <View key={key} style={{ gap: 4 }}><Text style={st.sub}>{label}</Text>
-      <TextInput keyboardType="number-pad" value={String(v[key])} onChangeText={(t) => onChange({ ...v, [key]: Number(t.replace(/\D/g, "")) || 0 })} style={st.num} testID={`presenca-${key}`} /></View>
-  );
-  return (
-    <View style={{ gap: 8 }} testID="presenca-cfg">
-      <Toggle label="Corretores devem confirmar presença" value={!!v.exigir} onChange={(x: boolean) => onChange({ ...v, exigir: x })} testID="presenca-exigir" />
-      {v.exigir && <>{campo("antes_min", "Pedir confirmação (min antes do início)")}{campo("reenvio_min", "Reenviar a cada (min)")}{campo("aviso_gerente_min", "Avisar o gerente após (min do início)")}</>}
-    </View>
-  );
-}
-
 const st = StyleSheet.create({
   row: { flexDirection: "row" },
   cab: { width: 112, padding: 6, backgroundColor: "#ECFDF5", borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },

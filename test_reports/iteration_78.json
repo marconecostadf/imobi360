@@ -1,0 +1,27 @@
+{
+  "summary": "Checked the roleta rollback to f348cce. Roleta files (routes_sdr.py, roleta_painel.py, roleta_plantao.py, Roleta.jsx, RoletaOrdem.jsx, PresencaPlantao, RoletaPlantao, mobile roleta/PresencaPlantao, core.py) have no difference from f348cce. Nothing in backend, frontend or mobile still mentions exige_presenca, presenca_tick, presenca-gestor, escala.presenca_confirmar or PresencaCfg. No roleta, escala or user in the DB has these fields. BACKEND: 27/27 pytest pass. (1) Kanban/Caixinhas: columns, ordering, history entries, devolver, retirar/incluir, nova rodada going back to the standard order vs manter_ordem, aleatória, versão hash, per-user prefs, permissions, minha posição. (2) The new tests cover: exige_presenca is ignored by the API and missing from GET /roletas; 2-at-a-time gives a,a,b,b,a; aleatória sorteio never repeats anyone inside a round (two rounds checked); notifications turned off puts the broker in 'Fora' with 'Notificações desligadas', they get no leads, 'incluir' is blocked with 400, and they get leads again once unblocked. (3) Roleta do Plantão with a TEST empreendimento, TEST local and TEST escala published today: escalados who have not marked presence go to 'Fora' with 'Fora do plantão — não confirmou \"Estou no plantão\"' (never 'Presença não confirmada'). The first 'Estou no plantão' puts the broker in Próximo with origem Escala, and a lead goes to them by atribuição direta. A second presence turns it into a roleta and both brokers get leads. When the gerente confirms, someone escalado without presence comes in as 'Incluído manualmente' and someone left out shows as Retirado. (4) Escala manual smoke: far-future manual escala → colocar → sem plantão → validar all OK, and the 'presenca' body key is ignored. FRONTEND (Playwright, desktop): login, title and menu show Imobi360. The TEST roleta in Caixinhas shows Próximo 1 and Na fila 2. Dragging C3 to Próximo makes it 1º, with a toast and a history entry. Retirar (prompt reason) moves the broker to Fora and shows the reason. Dragging from Fora back to Na fila includes them again. The Caixinhas view is still selected after a reload, and switching to Fila de atendimento works. The real 'Roleta do Plantão' panel opens with 'Fora do horário de plantão — sem participantes agora' (no published escala today in the preview, so live brokers could not be shown), with no 'Exige presença' or 'Presença não confirmada' text. The real roleta's config and order were not changed (no ordem_ver, membros [] as before). In the escala form with Montagem = 'Manual (arrastar corretores)', there is no mention of 'presença' and no 'Corretores devem confirmar presença' block.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "login / central email", "issue": "Each admin login logs 'Email falhou: 422 Undeliverable recipient admin@luhimoveis.com.br' (Resend). Already there before this round, harmless, but it is noise in the logs."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter64_roleta_ordem.py", "/app/backend/tests/test_iter78_roleta_regras_plantao.py", "/app/backend/tests/ui_setup_iter78.py", "/app/test_reports/pytest/pytest_iter78.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "RoletaOrdem onChange → Roleta.abrir(sel.id) → setSel(new object) → the Editor useEffect resets the form (setR(inicial)) on every kanban reload, including the 5s version poll when the hash changes. If a gestor is editing the roleta form while someone reorders or a lead is distributed, unsaved edits can be lost. This behaviour already existed in f348cce and is not a regression; consider resetting only when the id changes.",
+    "test_iter64_roleta_ordem.py was failing on setup because of multi-tenant scoping: users and leads inserted without imobiliaria_id → 'Corretor inválido ou inativo' / 'Lead não encontrado'. Fixed in the test only by adding imobiliaria_id='luh'."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter64_roleta_ordem.py", "/app/backend/tests/test_iter78_roleta_regras_plantao.py", "/app/backend/tests/ui_setup_iter78.py"],
+  "success_rate": {"backend": "100% (27/27)", "frontend": "100% of executed flows"},
+  "seed_data_creation": "All TEST data was created and deleted by id: TEST_R78B/TEST_R78UI brokers, roletas, leads, TEST loteamento, plantao_locais, the TEST escala published today plus its plantões, and the far-future 2028 manual escala. Notifications to test users and the TEST-named gestor notifications were removed. 10 TEST_RO users left by my own first failed run of iter64 (setup failed before teardown) were deleted by email. The admin's roleta view pref is back to 'fila'. The real Roleta do Plantão was not modified.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Test users and leads must be inserted with imobiliaria_id='luh' (tenant scoping). The preview has no escala published today, so the real Roleta do Plantão is always out of turno. To test plantão, insert a TEST loteamento + plantao_local (empreendimento_id = TEST lot) + escala status=publicada + plantões for today 00:00-23:59, as test_iter78_roleta_regras_plantao.py does. Not tested: the mobile app (roleta.tsx/PresencaPlantao.tsx were only checked with grep and diff), and the live plantão brokers on the real roleta (no turno today).",
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar=true)"
+}

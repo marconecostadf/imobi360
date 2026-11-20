@@ -3316,3 +3316,26 @@ Usuário aprovou a correção proposta ("a"):
 
 ## Próxima rodada — Imobi360 (varredura do nome) + Escala manual/arrastar, sem plantão, VALIDAR + Presença + Roletas "Exige presença"
 Requisitos completos (texto literal do usuário + notas) em: /app/memory/product/round_imobi360_escala_manual_presenca.md
+
+## CORREÇÃO — Reverter a rotina da ROLETA para como estava antes da rodada "Imobi360 + escala manual + presença"
+Nota do orquestrador: as mudanças na roleta vieram da rodada /app/memory/product/round_imobi360_escala_manual_presenca.md (itens 3 e 4: presença/"Exige presença"), entregue junto com a varredura do nome. O usuário agora pede para desfazer TUDO o que mudou na roleta naquela rodada. Manter a troca de nome Imobi360 e o restante (montagem manual, sem plantão, VALIDAR) fora da roleta. Diagnóstico ANTES de alterar. Versão continua 1.0.15. Texto do usuário, literal:
+
+1. REVERTER A ROTINA DA ROLETA PARA COMO ESTAVA ANTES DA TROCA DE NOME
+Situação: ao implementar a troca do nome do sistema para "Imobi360", a rotina da ROLETA foi alterada, o que NÃO foi pedido. A roleta deve voltar a funcionar EXATAMENTE como estava antes dessa implementação.
+Antes de alterar, diagnostique e me mostre:
+- a lista de todos os arquivos/telas/rotinas da roleta que foram modificados na implementação da troca de nome (comparar com a versão/checkpoint imediatamente anterior);
+- o que mudou em cada um (telas, regras de distribuição, painel em fila/caixinhas, Roleta do Plantão, rodadas, forma aleatória/sequencial, 1 a 1 / 2 a 2, atribuição direta, confirmação de participantes, regras de notificações);
+- se algum dado das roletas foi alterado ou perdido (roletas cadastradas, participantes, ordem da fila, rodada atual, histórico de distribuição).
+Correção:
+- Restaurar o código, as telas e as regras da roleta para a versão IMEDIATAMENTE ANTERIOR à implementação da troca de nome, desfazendo todas as alterações feitas na roleta.
+- MANTER a troca do nome para "Imobi360" (login, menu, títulos, "Sobre", PWA, app, mensagens) e tudo o que não for da roleta.
+- Na roleta, a única mudança permitida é trocar o texto "Central de Vendas" por "Imobi360", se ele aparecer em alguma tela ou mensagem da roleta.
+- Se algum dado das roletas foi alterado, restaurar a partir do estado anterior; se não for possível, me informar exatamente o que foi perdido antes de prosseguir.
+- Não aplicar nenhuma das funções novas de presença/escala nesta correção (elas serão tratadas depois).
+Testes:
+- Comparar o funcionamento da roleta com a versão anterior: painel (fila e caixinhas), arrastar para mudar a ordem, Roleta do Plantão seguindo a escala, rodadas, aleatória/sequencial, 1 a 1 / 2 a 2, atribuição direta, confirmação de participantes pelo SDR/Gerente e bloqueio por notificações desligadas.
+- Distribuir leads de TESTE e conferir que a ordem e as rodadas funcionam como antes.
+- Conferir que o nome "Imobi360" continua em todas as telas.
+FINALIZAÇÃO
+- Manter os perfis de acesso e os planos do sistema como estavam antes para a roleta.
+- Ao terminar, apague todos os dados criados para teste durante a correção (leads e distribuições de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as roletas reais e os demais dados reais já cadastrados.

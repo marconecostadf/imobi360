@@ -552,9 +552,8 @@ def _em_silencio(prefs):
 
 
 async def push_icone():
-    c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
-    base = os.environ["APP_PUBLIC_URL"].rstrip("/")
-    return f"{base}/api/public/icone" if (c.get("icone_id") or c.get("icone_auto_id") or c.get("logo_id")) else f"{base}/icon-192.png"
+    """Ícone do app (i360) nos avisos, para reconhecer o app na hora."""
+    return f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/icon-192.png"
 
 
 async def entregar_push(user_id, title, body, link="/", device_id=None):

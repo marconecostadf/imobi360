@@ -7,7 +7,7 @@ self.addEventListener("message", (e) => {
 });
 self.addEventListener("push", (e) => {
   const d = e.data ? e.data.json() : { title: "Imobi360", body: "" };
-  e.waitUntil(self.registration.showNotification(d.title, { body: d.body, icon: d.icon || "/icon-192.png", badge: "/icon-192.png", data: d.link || "/", tag: d.id || String(Date.now()) }));
+  e.waitUntil(self.registration.showNotification(d.title, { body: d.body, icon: d.icon || "/icon-192.png", badge: "/badge-96.png", data: d.link || "/", tag: d.id || String(Date.now()) }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

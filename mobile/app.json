@@ -55,7 +55,8 @@
       [
         "expo-notifications",
         {
-          "color": "#0F3D2E"
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#C9A227"
         }
       ]
     ],

@@ -543,3 +543,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-19 — Rebrand to Imobi360
 - "Central de Vendas" → "Imobi360" in web/PWA, the Expo app (app.json name), backend texts/e-mails and EMAIL_FROM_NAME. Icon i360: favicon.ico, icon-192/512, apple-touch, manifest, app icon/adaptive/splash. Package, slug, eas.json and google-services unchanged. The company logo and documents are unchanged.
+
+## 2026-11-19 — i360 icon in notifications
+- Web push: icon = /icon-192.png (i360) always (no longer the company logo); badge = /badge-96.png (white i360 silhouette).
+- Android: expo-notifications icon ./assets/images/notification-icon.png (white on transparent) + gold color #C9A227; FCM android.notification icon "notification_icon" + color. Requires a new APK build.

@@ -3279,3 +3279,8 @@ Contexto: o contrato de intermediação e o pré-contrato do Botânico já exist
 - Usar esse ícone como ícone do projeto (app Android, PWA/atalho na tela, favicon do navegador) e trocar o nome "Central de Vendas" por "Imobi360" na aplicação.
 - Manter o mesmo pacote Android (com.emergent.luhimoveis.rrafk1), assinatura e google-services.json, para o novo APK instalar por cima sem desinstalar e o push continuar funcionando. Não alterar eas.json.
 - A logo da imobiliária configurada em Identidade visual (LUH Imóveis) e os documentos (pré-contrato, contrato) não mudam por causa disso.
+
+## Próxima rodada — Ícone i360 nas notificações
+(web/PWA E app Android Expo.) Pedido do usuário, literal:
+"Ícone nas Notificações: Mostre o ícone i360 nos avisos do celular para reconhecer o app na hora"
+- Ícone: https://customer-assets-7cd3h4nn.emergentagent.net/job_luh-imoveis--9k4ochv6/artifacts/71f1417a33a7f0fc_IMOBI360_Icone_App.png

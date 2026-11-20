@@ -71,7 +71,7 @@ async def fcm_enviar(tokens, title, body, link):
     async with httpx.AsyncClient(timeout=15, headers={"Authorization": f"Bearer {at}"}) as c:
         for t in tokens:
             msg = {"message": {"token": t, "notification": {"title": title, "body": body or ""}, "data": {"link": link or "/", "action_url": link or "/"},
-                               "android": {"priority": "HIGH", "notification": {"sound": "default"}}}}
+                               "android": {"priority": "HIGH", "notification": {"sound": "default", "icon": "notification_icon", "color": "#C9A227"}}}}
             try:
                 r = await c.post(url, json=msg)
             except Exception as e:

@@ -12,7 +12,7 @@ import escala_gen
 
 router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
-CFG_PADRAO = {"lembrete_hora": "18:00", "trocas_aprovacao": False, "oferecer_vaga": True, "aviso_antecipado_h": 24, "regra_dupla": True, "regra_consecutivo": True}
+CFG_PADRAO = {"lembrete_hora": "18:00", "trocas_aprovacao": False, "oferecer_vaga": True, "aviso_antecipado_h": 24, "regra_dupla": True, "regra_consecutivo": True, "lixeira_dias": 30}
 SOL_TIPOS = {"mudar_dia": "Mudar dia/período", "mudar_local": "Mudar local", "folga": "Folga/indisponibilidade", "extra": "Plantão extra",
              "regra": "Alterar regra fixa/recorrente", "outro": "Outro"}
 SOL_STATUS = ["pendente", "atendida", "parcial", "nao_atendida", "cancelada"]
@@ -116,6 +116,12 @@ class LocalIn(BaseModel):
     ativo: bool = True
     prioridade: Optional[int] = 99
     qtd: dict = {}
+    um_plantao_por_dia: bool = False
+
+
+def _perm_um(user, antes, depois):
+    if bool(antes) != bool(depois) and "escala.local_um_plantao" not in user["permissions"]:
+        raise HTTPException(403, "Sem permissão para ligar/desligar \"mesmo corretor nos dois plantões\"")
 
 
 async def _local_doc(body: LocalIn):
@@ -152,7 +158,8 @@ async def _local_doc(body: LocalIn):
                 raise HTTPException(400, "Quantidade por dia inválida (número ≥ 1 ou TODOS)")
             qtd.setdefault(str(dia), {})[pid] = "TODOS" if v == "TODOS" else int(v)
     return {"nome": nome, "tipo": body.tipo, "empreendimento_id": body.empreendimento_id if body.tipo == "empreendimento" else None,
-            "dias": sorted(set(body.dias)), "periodos": pers, "ativo": body.ativo, "prioridade": max(1, int(body.prioridade or 99)), "qtd": qtd}
+            "dias": sorted(set(body.dias)), "periodos": pers, "ativo": body.ativo, "prioridade": max(1, int(body.prioridade or 99)), "qtd": qtd,
+            "um_plantao_por_dia": bool(body.um_plantao_por_dia)}
 
 
 @router.get("/plantao-locais")
@@ -163,6 +170,7 @@ async def list_locais(user=Depends(require("escala.ver"))):
 
 @router.post("/plantao-locais")
 async def criar_local(body: LocalIn, user=Depends(require("escala.gerenciar"))):
+    _perm_um(user, False, body.um_plantao_por_dia)
     d = {"id": new_id(), **await _local_doc(body), "created_at": iso()}
     await db.plantao_locais.insert_one(dict(d))
     await audit(user, "escala.local_criado", "plantao_local", d["id"], {"nome": d["nome"]})
@@ -171,14 +179,22 @@ async def criar_local(body: LocalIn, user=Depends(require("escala.gerenciar"))):
 
 @router.put("/plantao-locais/{lid}")
 async def editar_local(lid: str, body: LocalIn, user=Depends(require("escala.gerenciar"))):
-    d = await _local_doc(body)
-    r = await db.plantao_locais.update_one({"id": lid}, {"$set": d})
-    if not r.matched_count:
+    antes = await db.plantao_locais.find_one({"id": lid}, P)
+    if not antes:
         raise HTTPException(404, "Local não encontrado")
+    _perm_um(user, antes.get("um_plantao_por_dia"), body.um_plantao_por_dia)
+    d = await _local_doc(body)
+    await db.plantao_locais.update_one({"id": lid}, {"$set": d})
     from escala_turnos import recalc
     await recalc(lid)
     await audit(user, "escala.local_editado", "plantao_local", lid, {"nome": d["nome"]})
-    return {"ok": True}
+    out = {"ok": True}
+    if bool(antes.get("um_plantao_por_dia")) != d["um_plantao_por_dia"]:
+        await audit(user, "escala.local_um_plantao", "plantao_local", lid, {"nome": d["nome"], "ligado": d["um_plantao_por_dia"]})
+        if d["um_plantao_por_dia"]:
+            from escala_lixeira import conflitos_dois
+            out["conflitos_dois"] = await conflitos_dois(lid)
+    return out
 
 
 @router.delete("/plantao-locais/{lid}")
@@ -199,10 +215,23 @@ async def get_cfg(user=Depends(require("escala.ver"))):
 @router.put("/escala/config")
 async def put_cfg(body: dict, user=Depends(require("escala.gerenciar"))):
     d = {k: body[k] for k in CFG_PADRAO if k in body}
+    if "lixeira_dias" in d:
+        atual = (await cfg()).get("lixeira_dias")
+        try:
+            d["lixeira_dias"] = int(d["lixeira_dias"])
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Prazo da lixeira inválido (dias ≥ 1)")
+        if d["lixeira_dias"] < 1:
+            raise HTTPException(400, "Prazo da lixeira inválido (dias ≥ 1)")
+        if d["lixeira_dias"] != atual and "escala.excluir_total" not in user["permissions"]:
+            raise HTTPException(403, "Somente o Administrador altera o prazo da lixeira")
     h = str(d.get("lembrete_hora", "18:00"))
     if len(h) != 5 or not h[:2].isdigit() or not h[3:].isdigit() or int(h[:2]) > 23 or int(h[3:]) > 59:
         raise HTTPException(400, "Horário do lembrete inválido (HH:MM)")
     await db.settings.update_one({"id": "escala"}, {"$set": d}, upsert=True)
+    if "lixeira_dias" in d:
+        async for t in db.escalas_lixeira.find({}, {"_id": 0, "id": 1, "em": 1}):
+            await db.escalas_lixeira.update_one({"id": t["id"]}, {"$set": {"expira_em": (datetime.fromisoformat(t["em"]) + timedelta(days=d["lixeira_dias"])).isoformat()}})
     return await cfg()
 
 
@@ -362,31 +391,10 @@ async def ver_escala(eid: str, user=Depends(require("escala.ver"))):
 
 
 @router.delete("/escalas/{eid}")
-async def remover_escala(eid: str, confirmar: bool = False, motivo: str = "", user=Depends(_montar())):
-    """Exclui rascunho (Gerente/Admin/Supervisor). Publicada: somente o Administrador, com confirmação e aviso aos corretores."""
-    e = await get_esc(eid)
-    if e["status"] == "alteracao":
-        raise HTTPException(400, "Use \"Descartar alterações\"")
-    if e["status"] == "publicada" and user["role"] not in ("ADMIN", "GERENTE_ADM"):
-        raise HTTPException(403, "Escala publicada: somente o Gerente Administrativo pode excluir")
-    for c in await db.escalas.find({"origem_id": eid, "status": "alteracao"}, {"_id": 0, "id": 1}).to_list(5):
-        await db.plantoes.delete_many({"escala_id": c["id"]})
-        await db.escalas.delete_one({"id": c["id"]})
-    pls = await db.plantoes.find({"escala_id": eid}, P).to_list(20000)
-    hj = datetime.now(TZ).date().isoformat()
-    afetados = sorted({p["corretor_id"] for p in pls if p.get("corretor_id") and p["data"] >= hj})
-    if e["status"] == "publicada" and not confirmar:
-        raise HTTPException(409, {"code": "confirmar_escala", "message": f"Esta escala já está publicada ({len(pls)} plantão(ões)). {len(afetados)} corretor(es) com plantões futuros serão avisados. Excluir mesmo assim?"})
-    ids = [p["id"] for p in pls]
-    await db.escala_trocas.update_many({"status": {"$in": ["pendente", "aguardando_gerente"]}, "$or": [{"plantao_id": {"$in": ids}}, {"plantao_contra_id": {"$in": ids}}]},
-                                       {"$set": {"status": "cancelada", "motivo_cancelamento": "Escala excluída"}})
-    await db.plantoes.delete_many({"escala_id": eid})
-    await db.escalas.delete_one({"id": eid})
-    await log(eid, None, user, f"Escala excluída ({e['status']})")
-    await audit(user, "escala.excluida", "escala", eid, {"nome": e.get("nome"), "status": e["status"], "plantoes": len(ids), "motivo": motivo.strip()})
-    if e["status"] == "publicada" and afetados:
-        await avisar(afetados, "Escala excluída", f"A escala {e.get('nome') or ''} ({br(e['inicio'])} a {br(e['fim'])}) foi excluída por {user['name']}" + (f": {motivo.strip()}" if motivo.strip() else "") + ". Confira Minha escala.")
-    return {"ok": True, "avisados": len(afetados)}
+async def remover_escala(eid: str, confirmar: bool = False, motivo: str = "", modo: str = "inteira", user=Depends(_montar())):
+    """Exclusão com lixeira (escala_lixeira.excluir): rascunho direto; publicada exige motivo e confirmação."""
+    from escala_lixeira import excluir, ExcluirIn
+    return await excluir(eid, ExcluirIn(modo=modo, motivo=motivo, palavra="EXCLUIR" if confirmar else ""), user)
 
 
 @router.post("/escalas/{eid}/publicar")
@@ -466,12 +474,15 @@ async def _set_corretor(p, uid, user, motivo, notificar=True, confirmar=None):
         if confirmar is not None:
             from escala_regras import avaliar
             bloq, avisos, remover = await avaliar(uid, p, p["id"])
-            msgs = [b[1] + " — confirmar como exceção?" for b in bloq if b[0] in ("restricao", "preferencia")] + avisos
+            msgs = [b[1] + " — confirmar como exceção?" for b in bloq if b[0] in ("restricao", "preferencia", "dois_plantoes")] + avisos
+            if any(b[0] in ("dois_plantoes", "restricao") for b in bloq) and user["role"] not in ("GERENTE", "GERENTE_ADM", "ADMIN"):
+                raise HTTPException(403, next(b[1] for b in bloq if b[0] in ("dois_plantoes", "restricao")) + " — somente o Gerente/Administrador pode confirmar como exceção")
             if msgs and not confirmar:
                 raise HTTPException(409, {"code": "confirmar_escala", "message": " · ".join(msgs) + ". Deseja confirmar mesmo assim?", "avisos": msgs})
             if msgs:
                 motivo += f" (exceção confirmada: {'; '.join(msgs)})"
-                await db.plantoes.update_one({"id": p["id"]}, {"$set": {"excecao_confirmada": True}})
+                await db.plantoes.update_one({"id": p["id"]}, {"$set": {"excecao_confirmada": any(b[0] in ("restricao", "preferencia") for b in bloq) or bool(avisos),
+                                                                        **({"excecao_dois": True} if any(b[0] == "dois_plantoes" for b in bloq) else {})}})
                 for o in remover:
                     await db.plantoes.update_one({"id": o["id"]}, {"$set": {"corretor_id": None, "corretor_nome": None, "status": "vago"},
                                                                    "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Retirado: escalado em {p['local_nome']} no mesmo dia"}}})

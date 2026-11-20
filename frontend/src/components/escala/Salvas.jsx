@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ImprimirBtn } from "@/components/Impressao";
 import { Grade } from "@/components/escala/EscalaGeral";
+import { ExcluirEscala, Lixeira, podeExcluir } from "@/components/escala/Excluir";
 
 // Lista "Escalas salvas" (painel lateral da montagem) — espelhada em mobile/src/components/escala/Salvas.tsx
 const SIT = { RASCUNHO: "bg-slate-100 text-slate-700", PUBLICADA: "bg-emerald-100 text-emerald-800", "PUBLICADA – ALTERAÇÕES PENDENTES": "bg-amber-100 text-amber-800" };
@@ -53,19 +54,20 @@ function Historico({ e, onClose }) {
 }
 
 export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGeral }) {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const [exc, setExc] = useState(null);
+  const [lix, setLix] = useState(false);
   const [f, setF] = useState({ local: "", sit: "", ano: "" });
   const [hist, setHist] = useState(null);
   const [vis, setVis] = useState(null);
   const filtrada = useMemo(() => lista.filter((e) => (!f.local || e.local_ids.includes(f.local)) && (!f.sit || e.situacao.startsWith(f.sit)) && (!f.ano || e.inicio <= `${f.ano}-12-31` && e.fim >= `${f.ano}-01-01`)), [lista, f]);
   const grupos = {};
   filtrada.forEach((e) => { const k = e.locais_nomes.join(" + ") || "—"; (grupos[k] ||= []).push(e); });
-  const excluir = async (e) => { if (!window.confirm(`Excluir o rascunho "${e.nome}"?`)) return; try { await api.delete(`/escalas/${e.id}`); toast.success("Rascunho excluído"); onReload(e.id); } catch (x) { toast.error(errMsg(x)); } };
   const visualizar = async (e) => setVis((await api.get(`/escalas/${e.id}`)).data);
   const anos = [...new Set(lista.flatMap((e) => [e.inicio.slice(0, 4), e.fim.slice(0, 4)]))].sort().reverse();
   return (
     <Card className="space-y-3 p-3" data-testid="escalas-salvas">
-      <h3 className="font-display text-lg font-semibold">Escalas salvas</h3>
+      <div className="flex items-center justify-between"><h3 className="font-display text-lg font-semibold">Escalas salvas</h3>{(can("escala.restaurar") || can("escala.excluir_total")) && <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => setLix(true)} data-testid="salvas-lixeira"><Trash2 className="mr-1 h-3 w-3" />Lixeira de escalas</Button>}</div>
       <div className="grid grid-cols-3 gap-1">
         <select className="h-8 rounded border bg-background px-1 text-xs" value={f.local} onChange={(x) => setF({ ...f, local: x.target.value })} data-testid="salvas-f-local" aria-label="Local"><option value="">Todos os locais</option>{locais.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}</select>
         <select className="h-8 rounded border bg-background px-1 text-xs" value={f.sit} onChange={(x) => setF({ ...f, sit: x.target.value })} data-testid="salvas-f-situacao" aria-label="Situação"><option value="">Todas</option><option value="RASCUNHO">Rascunho</option><option value="PUBLICADA">Publicada</option><option value="PUBLICADA –">Alterações pendentes</option></select>
@@ -83,7 +85,7 @@ export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGe
                 <Button size="sm" className="h-7 px-2 text-[11px]" onClick={() => onAbrir(e)} data-testid={`salva-abrir-${e.id}`}><FolderOpen className="mr-1 h-3 w-3" />Abrir / editar</Button>
                 <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => duplicarEscala(e, (n) => { onReload(); onAbrir(n); })} data-testid={`salva-duplicar-${e.id}`}><Copy className="mr-1 h-3 w-3" />Duplicar</Button>
                 {e.status === "rascunho" && can("escala.gerenciar") && <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => publicarEscala(e.id, () => onReload())} data-testid={`salva-publicar-${e.id}`}><Send className="mr-1 h-3 w-3" />Publicar</Button>}
-                {e.status === "rascunho" && <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-700" onClick={() => excluir(e)} data-testid={`salva-excluir-${e.id}`}><Trash2 className="mr-1 h-3 w-3" />Excluir</Button>}
+                {podeExcluir(can, user, e) && <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-700" onClick={() => setExc(e.id)} data-testid={`salva-excluir-${e.id}`}><Trash2 className="mr-1 h-3 w-3" />EXCLUIR ESCALA</Button>}
                 {e.status === "publicada" && <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => onVerGeral(e)} data-testid={`salva-geral-${e.id}`}><CalendarDays className="mr-1 h-3 w-3" />Ver na Escala Geral</Button>}
                 <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => visualizar(e)} data-testid={`salva-visualizar-${e.id}`}><Eye className="mr-1 h-3 w-3" />Visualizar</Button>
                 <ImprimirBtn size="sm" variant="ghost" path={`/escala/geral.pdf?inicio=${e.inicio}&fim=${e.fim}&escala_id=${e.id}`} testid={`salva-imprimir-${e.id}`} nomePdf={`${e.nome}.pdf`} />
@@ -92,6 +94,8 @@ export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGe
             </div>))}
         </div>))}
       {!filtrada.length && <p className="text-sm text-muted-foreground" data-testid="salvas-vazia">Nenhuma escala salva.</p>}
+      {exc && <ExcluirEscala id={exc} onClose={() => setExc(null)} onDone={() => onReload(exc)} />}
+      {lix && <Lixeira onClose={() => setLix(false)} onRestaurada={() => onReload()} />}
       {hist && <Historico e={hist} onClose={() => setHist(null)} />}
       {vis && <Dialog open onOpenChange={(o) => !o && setVis(null)}><DialogContent className="max-w-6xl" data-testid="salva-visualizacao"><DialogHeader><DialogTitle>{vis.nome}</DialogTitle></DialogHeader><div className="max-h-[70vh] overflow-auto"><Grade plantoes={vis.plantoes} dias={range(vis.inicio, vis.fim)} /></div></DialogContent></Dialog>}
     </Card>

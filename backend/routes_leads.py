@@ -87,8 +87,10 @@ async def _cadastro(uid, body: CadastroIn, exigir_creci=True):
     if not valid_cpf(body.cpf):
         raise HTTPException(400, "CPF inválido")
     cpf = only_digits(body.cpf)
-    if await db.users.find_one({"cpf": cpf, "id": {"$ne": uid}}):
-        raise HTTPException(400, "CPF já cadastrado para outro usuário")
+    from contas_vinculadas import checar
+    atual = await db.users.find_one({"id": uid}, {"_id": 0, "role": 1, "email": 1, "phone": 1}) if uid else None
+    await checar(cpf, body.phone if body.phone is not None else (atual or {}).get("phone"), (atual or {}).get("email") or getattr(body, "email", "") or "",
+                 (atual or {}).get("role") or getattr(body, "role", None), uid)
     creci = body.creci.strip().upper()
     if not creci and exigir_creci:
         raise HTTPException(400, "Informe o CRECI")

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ContaVinculada } from "@/components/ContaVinculada";
 import { Restricoes } from "@/components/escala/Regras";
 import { PhoneField } from "@/components/PhoneField";
 import { toast } from "sonner";
@@ -119,6 +120,7 @@ export default function Equipe() {
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" data-testid="equipe-edit-dialog">
           <DialogHeader><DialogTitle>Cadastro de {edit?.name}</DialogTitle></DialogHeader>
           {edit && <CadastroCorretor user={edit} comPix onSave={async (d) => { await api.put(`/equipe/${edit.id}/cadastro`, d); toast.success("Cadastro salvo com sucesso"); setEdit(null); load(); }} />}
+          {edit && <div className="mt-4"><ContaVinculada key={edit.id} uid={edit.id} onAbrir={(id) => { const o = users.find((x) => x.id === id); if (o) setEdit(o); else toast.info("Conta vinculada fora da sua equipe (abra em Usuários)"); }} /></div>}
           {edit && (can("escala.gerenciar") || can("escala.indisponibilidades")) && <div className="mt-4" data-testid="equipe-indisp"><Restricoes corretorId={edit.id} /></div>}
         </DialogContent>
       </Dialog>

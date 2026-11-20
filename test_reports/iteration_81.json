@@ -1,0 +1,43 @@
+{
+  "summary": "Iter81: tested the escala delete routine (rascunho/publicada, futuros/inteira, impact, reason+EXCLUIR, Lixeira, restore, definitive delete, permissions, audit, notifications) and the local flag um_plantao_por_dia (migration, generator, TODOS split, manual colocar+confirmar, VALIDAR erro/alerta, corretor troca blocked, flag OFF again, conflitos_dois). Backend: 12/13 pytest passed. The 1 failure is a real edge case: a GERENTE cannot delete a published escala that starts TODAY. Web UI (admin, 1920x1080): every requested data-testid was present and worked: Salvas EXCLUIR ESCALA for rascunho and publicada, rascunho confirm text, Cancel, impact block, futuros disabled for a not-started escala, motivo Outro + text + EXCLUIR gating, toast, Lixeira items with restore/definitivo/dias save (saved 20 in DB), restored publicada shows RASCUNHO, montar-excluir, Locais switch Desligado->Ligado + card badge. Roleta production code unchanged (git diff f348cce only touches roleta tests). All test data cleaned up: test locais/escalas/plantões/lixeira/trocas/audit/notifications, lixeira_dias reset, fictitious TESTE users and their sessions/push_fila deleted. The 3 real locais are still OFF. Real data was not touched (the DB had 0 escalas).",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/escalas/{id}/excluir", "issue": "A published escala with inicio == today and no shift in progress cannot be deleted by a GERENTE in either mode (403 'Escala já iniciada: somente o Administrador...'). Cause: in escala_lixeira.excluir, modo 'futuros' with corte <= inicio is silently switched to 'inteira', and then iniciada (inicio <= hj) needs escala.excluir_total. No day has passed, so 'futuros' (from today on = the whole escala) should be allowed for GERENTE. Fix: treat the escala as started only if inicio < corte (e.g. iniciada = e['inicio'] < corte), or skip the excluir_total check when the futuros->inteira switch happens because corte <= inicio. The UI has the same problem: futuros is enabled, gerente confirms, then gets the 403.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "escala_regras.dois_plantoes", "issue": "Queries db.plantoes by corretor/data/local with no escala_id filter. In an 'alteracao' working copy, the original published escala's plantões also match. Moving a corretor from manhã to tarde in the copy is therefore flagged falsely. Filter to the same escala, or to its origem/copy, excluding the counterpart."},
+      {"endpoint": "escala_manual.colocar / validar", "issue": "Confirming a dois_plantoes exception sets the shared excecao_confirmada flag. validar then does `continue` for that plantão and skips the restricao and preferencia checks, which can hide other errors. Use a dedicated flag (e.g. excecao_dois)."},
+      {"endpoint": "POST /api/escalas/{id}/colocar confirmar=true", "issue": "Not role-gated: SUPERVISOR (escala.montar) can confirm the two-turns exception. The spec says only Gerente/Administrador."},
+      {"endpoint": "PUT /api/escala/config lixeira_dias", "issue": "GERENTE (escala.gerenciar) can edit it via the API (the UI shows it only with excluir_total). The value is not validated (int >= 1). Changing it does not update expira_em of existing items."},
+      {"endpoint": "POST /api/escalas/{id}/excluir", "issue": "The backend accepts motivo 'Outro' with no description, and any text outside MOTIVOS. Only the UI enforces this."},
+      {"endpoint": "escala_gen.gerar (um_plantao_por_dia)", "issue": "With few corretores and vagas=2, the aviso 'Vaga sem corretor disponível' is emitted only for vaga index 0. Partly filled cells only get 'falta' avisos ('faltam N corretor(es)'). The summary still tells the user, so this is acceptable, but the wording differs from the spec."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ExcluirEscala dialog", "issue": "For a GERENTE on a published escala starting today, the 'futuros' radio is enabled but the backend answers 403 (same root cause as the backend issue).", "selector": "[data-testid=excluir-modo-futuros]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter81_exclusao_lixeira_um_plantao.py", "/app/backend/tests/ui_setup_iter81.py", "/app/test_reports/pytest/pytest_iter81.xml"],
+  "action_items": [
+    "Allow GERENTE to delete a published escala starting today when no shift is in progress (fix iniciada/corte logic in escala_lixeira.excluir and in the UI inteiraOk/futuros logic)",
+    "Scope dois_plantoes() to the same escala (or origem/copy pair)",
+    "Use a separate flag for the dois_plantoes exception so validar keeps checking restricao/preferencia",
+    "Gate colocar confirmar=true for dois_plantoes to GERENTE/GERENTE_ADM/ADMIN",
+    "Validate lixeira_dias (int >= 1) and restrict it to escala.excluir_total; validate motivo server-side (Outro needs text)"
+  ],
+  "critical_code_review_comments": [
+    "escala_lixeira.excluir: the silent futuros->inteira switch, combined with iniciada = inicio <= hj, blocks GERENTE on escalas that start today",
+    "validar reports dois_plantoes twice per conflict (once per plantão). Acceptable, but the error count doubles",
+    "conflitos_dois only scans published escalas from today on, which matches the spec. Suggestions use elegivel and work (verified that the list contained the confirmed-exception day)"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter81_exclusao_lixeira_um_plantao.py", "/app/backend/tests/ui_setup_iter81.py"],
+  "success_rate": {"backend": "92% (12/13)", "frontend": "100%"},
+  "seed_data_creation": "Ran backend/scripts/seed_teste_escala.py (TESTE users, imobiliaria_id=luh). Test locais TEST_L81*, escalas TEST_R81* (2027 dates plus a few near-today ones on a test local). Everything was removed afterwards, including the 6 TESTE users and their sessions, push_fila, sessoes_hist and notifications.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Setup: set -a; . backend/.env; export REACT_APP_BACKEND_URL from frontend/.env. Run python backend/scripts/seed_teste_escala.py, then set imobiliaria_id='luh' on ^teste\\..*@luhimoveis.com.br. Run pytest tests/test_iter81_exclusao_lixeira_um_plantao.py -p no:xdist -o addopts=''. The module cleans up after itself (escalas by local, lixeira, trocas, audit, notifications). UI: python backend/tests/ui_setup_iter81.py, then [cleanup]. Log in by putting cv_persist=1 and cv_token in localStorage. Delete the TESTE users at the end. The DB has 0 real escalas; the real locais are BOTANICO, GARDEN and UNIQUE (flag OFF).",
+  "rca of the issue": "Gerente cannot delete an escala starting today: impacto.corte = hoje (no shift in progress) equals e.inicio, so `modo == 'futuros' and corte <= inicio` forces modo='inteira'. imp['iniciada'] = inicio <= hj is True, so 'escala.excluir_total' is required and GERENTE gets 403. Repro: test_gerente_escala_comeca_hoje (publish a test escala, set inicio=today in the DB, then POST excluir as gerente in both modes: both return 403)."
+}

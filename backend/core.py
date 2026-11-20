@@ -99,6 +99,12 @@ PERMISSIONS = {
     "escala.ver": "Ver a própria escala e a escala geral; trocar, ceder, avisar ausência e solicitar alterações",
     "escala.equipe": "Acompanhar a escala e as solicitações da equipe",
     "escala.indisponibilidades": "Cadastrar, editar e aprovar indisponibilidades dos corretores",
+    "escala.indisp_escala": "Incluir/editar/excluir indisponibilidade do corretor pela tela da escala (Restrições individuais)",
+    "escala.excluir_rascunho": "Excluir escala em rascunho (Supervisor: somente os rascunhos que ele mesmo criou)",
+    "escala.excluir_publicada": "Excluir escala publicada (somente os dias futuros, ou inteira se ainda não começou)",
+    "escala.excluir_total": "Excluir escala publicada inteira já iniciada, gerenciar a lixeira e excluir definitivamente",
+    "escala.restaurar": "Restaurar escala da lixeira (volta como rascunho)",
+    "escala.local_um_plantao": "Ligar/desligar \"mesmo corretor nos dois plantões do dia\" no cadastro de locais",
     "escala.gerenciar": "Cadastrar locais, montar, publicar e alterar escalas e decidir solicitações",
     "escala.montar": "Montar escala: salvar, abrir, duplicar e excluir rascunhos e preparar alterações pendentes (sem publicar)",
     "propostas.decidir": "Aprovar (emitir = venda), devolver ou recusar propostas da equipe",
@@ -120,10 +126,10 @@ FIN_PERMS = {"CORRETOR_LEADS": [], "GERENTE": ["usuarios.aprovar", "propostas.de
 ALL = list(PERMISSIONS.keys())
 DEFAULT_ROLE_PERMS = {
     "ADMIN": ALL,
-    "GERENTE_ADM": ALL,
-    "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar", "comissao.regras", "comissoes.gerenciar", "lotes.aprovar", "integracoes.gerenciar", "versoes.gerenciar", "modelos_doc.editar")],
+    "GERENTE_ADM": [p for p in ALL if p != "escala.excluir_total"],
+    "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar", "comissao.regras", "comissoes.gerenciar", "lotes.aprovar", "integracoes.gerenciar", "versoes.gerenciar", "modelos_doc.editar", "escala.excluir_total")],
     # novas permissões também entram nos perfis salvos (migrar_permissoes_msg)
-    "SUPERVISOR": ["leads.distribuir", "roleta.plantao", "roleta.ordem", "escala.montar", "escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
+    "SUPERVISOR": ["leads.distribuir", "roleta.plantao", "roleta.ordem", "escala.montar", "escala.excluir_rascunho", "escala.indisp_escala", "escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
     "CORRETOR": ["escala.ver", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
     "SDR": ["leads.distribuir", "roleta.plantao", "roleta.ordem", "leads.whatsapp", "roleta.gerenciar", "solicitacoes.atender", "orcamento.criar", "agenda.ver", "leads.gerenciar", "imoveis.ver", "painel.ver", "pessoas.ver", "pessoas.editar", "loteamentos.ver", "espelho.ver", "card.enviar", "notificacoes.ver", "extracao.usar"],
 }

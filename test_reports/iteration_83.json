@@ -1,0 +1,37 @@
+{
+  "summary": "Contas vinculadas (same CPF/phone, max 2 users, 1 mgmt [GERENTE/GERENTE_ADM] + 1 other role, different e-mail). Backend: 17/17 pytest pass — POST /api/users GERENTE+CORRETOR same CPF+phone -> 200 with exact aviso_vinculo; 3rd user (SDR/CORRETOR/GERENTE/SUPERVISOR, by CPF or by phone) -> 400 'limite de 2'; same e-mail -> exact 400 message; CORRETOR+CORRETOR, CORRETOR+SDR, GERENTE+GERENTE, GERENTE+GERENTE_ADM, SDR+SUPERVISOR -> 400 'Só é permitido repetir'; phone-only rules identical (GERENTE_ADM+SDR and CORRETOR+GERENTE allowed); PUT Gerente->CORRETOR -> 400 and not saved in DB, Gerente->GERENTE_ADM allowed; vinculo-check returns {erro,aviso} correctly (uid excludes self); /users/{id}/vinculadas lists the other account both ways with name/cargo/email/active/pending; signup with Gerente CPF -> 200 with aviso_vinculo, 3rd signup -> 400 campos_invalidos cpf limit, signup with Corretor CPF or phone -> 400 campos_invalidos; normal unique create/edit/signup unchanged; login on each e-mail gives own role (GERENTE / CORRETOR); /api/escala/corretores lists only the CORRETOR account; /api/aniversarios lists the linked person once. Web UI (1920x1080, admin): Usuários > Editar shows conta-vinculada + conta-vinculada-{id}; switching role to Corretor shows vinculo-erro live and Salvar is rejected with toast, dialog stays open; conta-vinculada-abrir-{id} switches the dialog to the other user; Novo usuário shows vinculo-erro for CPF and for phone at limit, nothing for unique CPF; Minha Equipe > Completar/Editar cadastro shows conta-vinculada. Mobile reviewed only (code mirrors web). Roleta: no production roleta file changed vs f348cce (only test files). All test data cleaned (users back to 13; no TEST_CV sessions/notifications/audit/password_tokens/login_attempts left).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "contas_vinculadas.avaliar", "issue": "If the new CPF matches user A and the phone matches a different user B (two different people), the message is 'Este CPF/telefone já possui o limite de 2 usuários (A e B)', which is misleading. It still blocks correctly."},
+      {"endpoint": "contas_vinculadas._q", "issue": "The phone is matched by exact digits. Admin-created users store only_digits(phone) as sent, while signup strips the leading 55. A number saved once as 5511... and once as 11... would not be seen as the same phone. This storage behaviour existed before; worth normalising (strip 55) in _fone."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Usuários > Editar usuário (existing linked account)", "issues": ["The amber vinculo-aviso says 'Este novo usuário será vinculado como conta adicional...' even when editing an account that is already linked. Consider different wording on edit, e.g. 'Conta vinculada a X'."]},
+      {"screen": "Minha Equipe > Editar cadastro", "issues": ["conta-vinculada has no 'Abrir' link (no onAbrir is passed). The spec asks for a 'link para abrir'. It also has no inline VinculoAviso while editing CPF/WhatsApp; the backend still validates on save."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter83_contas_vinculadas.py", "/app/backend/tests/ui_setup_iter83.py", "/app/test_reports/pytest/iter83.xml"],
+  "action_items": [
+    "Optional: pass onAbrir in Equipe.jsx/equipe.tsx ContaVinculada so it has a link to open the other account",
+    "Optional: on edit, use different vinculo-aviso wording for an account that is already linked",
+    "Optional: normalise the phone (strip a leading 55) in contas_vinculadas._fone so the same number stored in different formats is still matched"
+  ],
+  "critical_code_review_comments": [
+    "Implementation is small and coherent: avaliar() is used by create, update, signup, _cadastro (equipe/completar/SDR) and vinculo-check",
+    "Usuarios list hides pending users (admin-created users stay pending until cadastro is complete). Opening a pending linked account through 'Abrir' still works because abrir() searches the unfiltered users array",
+    "Self /users/{id}/vinculadas returns 403 cadastro_pendente for pending users. This comes from the existing first-access gate and is expected",
+    "Pix uniqueness for two linked accounts using the same CPF key was not tested"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter83_contas_vinculadas.py", "/app/backend/tests/ui_setup_iter83.py"],
+  "success_rate": {"backend": "100% (17/17)", "frontend": "100% of tested web flows"},
+  "seed_data_creation": "Only temporary TEST_CV users (emails test_cv_*@x.com) were created by the tests and ui_setup_iter83.py. All were deleted by id, together with their sessions, notifications (including the signup notifications sent to the admin), audit entries, password_tokens and signup/login attempts. Real users were not touched (13 users before and after).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: cd /app/backend && export REACT_APP_BACKEND_URL=... && python -m pytest tests/test_iter83_contas_vinculadas.py -n0. Use -n0, because the admin login with forcar=true revokes sessions across xdist workers. The tests clean up after themselves. For UI: run python tests/ui_setup_iter83.py setup, then set pending:false on the 2 ids by hand so they show up in /usuarios, then run cleanup. Password recovery by phone does not exist (only e-mail + birth date), so the 'ask which account' step was not tested.",
+  "rca of the issue": ""
+}

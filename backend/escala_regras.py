@@ -73,6 +73,20 @@ async def prioridades():
     return {x["id"]: int(x.get("prioridade") or 99) async for x in db.plantao_locais.find({}, {"_id": 0, "id": 1, "prioridade": 1})}
 
 
+async def dois_plantoes(uid, p, ign, nome):
+    """Local com "um plantão por dia" ligado: mensagem se o corretor já está no outro plantão do mesmo dia neste local."""
+    lc = await db.plantao_locais.find_one({"id": p["local_id"]}, {"_id": 0, "um_plantao_por_dia": 1, "periodos": 1}) or {}
+    if not lc.get("um_plantao_por_dia") or len(lc.get("periodos") or []) < 2:
+        return None
+    o = await db.plantoes.find_one({"escala_id": p.get("escala_id"), "corretor_id": uid, "data": p["data"], "local_id": p["local_id"], "periodo_id": {"$ne": p.get("periodo_id")}, "id": {"$nin": [x for x in ign if x]}}, P)
+    if not o:
+        return None
+    import escala_gen
+    per = next((x for x in lc["periodos"] if x["id"] == o["periodo_id"]), None)
+    t = escala_gen.turno_de(per) if per else None
+    return f"{nome} já está no plantão da {'manhã' if t == 'manha' else 'tarde' if t == 'tarde' else (o.get('periodo_nome') or '').lower()} deste dia neste local"
+
+
 async def avaliar(uid, p, ignorar=None):
     """Para alteração manual: bloqueios (restrição, escala de maior prioridade) e avisos (menor/mesma prioridade, dupla repetida, dias consecutivos)."""
     from routes_escala import cfg
@@ -91,6 +105,9 @@ async def avaliar(uid, p, ignorar=None):
     u = await db.users.find_one({"id": uid}, {"_id": 0, "name": 1}) or {"name": "Corretor"}
     if r:
         bloq.append(("restricao", msg_indisp(u["name"], r, p["data"])))
+    d2 = await dois_plantoes(uid, p, ign, u["name"])
+    if d2:
+        bloq.append(("dois_plantoes", d2))
     async for o in db.plantoes.find({"corretor_id": uid, "data": p["data"], "local_id": {"$ne": p["local_id"]}, "id": {"$nin": ign}}, P):
         po, pa = pr.get(o["local_id"], 99), pr.get(p["local_id"], 99)
         if po < pa:
@@ -135,10 +152,38 @@ class RestricaoIn(BaseModel):
     fim: Optional[str] = None
     obs: str = ""
     motivo: str = ""
+    escala_id: Optional[str] = None  # cadastrada pela tela da escala (Restrições individuais do corretor)
 
 
-def _gest(user):
+def _gest_base(user):
     return user["role"] in ("GERENTE", "ADMIN") or bool({"escala.gerenciar", "escala.indisponibilidades"} & set(user["permissions"]))
+
+
+async def _gest(user, escala_id=None, corretor_id=None):
+    """Gestor da indisponibilidade; pela tela da escala (escala.indisp_escala) só com escala existente em montagem e corretor ativo."""
+    if _gest_base(user):
+        return True
+    if not escala_id or "escala.indisp_escala" not in user["permissions"]:
+        return False
+    if not await db.escalas.find_one({"id": escala_id, "status": {"$in": ["rascunho", "alteracao"]}}, {"_id": 0, "id": 1}):
+        raise HTTPException(400, "Escala não encontrada ou não está em montagem")
+    if corretor_id and not await db.users.find_one({"id": corretor_id, "role": "CORRETOR", "active": True}, {"_id": 0, "id": 1}):
+        raise HTTPException(400, "Corretor inválido")
+    return True
+
+
+async def _hist_txt(txt, escala_id):
+    e = await db.escalas.find_one({"id": escala_id}, {"_id": 0, "nome": 1}) if escala_id else None
+    return f"{txt} pela escala {e['nome']}" if e else txt
+
+
+async def impacto_escala(r, escala_id):
+    """Plantões desta escala (rascunho/cópia em montagem) em que o corretor já está escalado nos dias/turnos da indisponibilidade."""
+    if not escala_id or r.get("status") != "aprovada":
+        return []
+    return [{"plantao_id": p["id"], "data": p["data"], "local_nome": p.get("local_nome"), "periodo_nome": p.get("periodo_nome")}
+            async for p in db.plantoes.find({"escala_id": escala_id, "corretor_id": r["corretor_id"]}, P).sort("data", 1)
+            if restrito([r], p["data"], p["local_id"], p.get("turno"))]
 
 
 def _validar(body):
@@ -191,13 +236,13 @@ async def impacto(r, user):
 
 @router.get("/escala/restricoes")
 async def listar(corretor_id: Optional[str] = None, user=Depends(require("escala.ver"))):
-    q = ({"corretor_id": corretor_id} if corretor_id else {}) if _gest(user) else {"corretor_id": user["id"]}
+    q = ({"corretor_id": corretor_id} if corretor_id else {}) if _gest_base(user) or "escala.indisp_escala" in user["permissions"] else {"corretor_id": user["id"]}
     return await db.escala_restricoes.find(q, P).sort("created_at", -1).to_list(1000)
 
 
 @router.post("/escala/restricoes")
 async def criar(body: RestricaoIn, user=Depends(require("escala.ver"))):
-    g = _gest(user)
+    g = await _gest(user, body.escala_id, body.corretor_id)
     uid = body.corretor_id if g and body.corretor_id else user["id"]
     d = _validar(body)
     if not g and not d["motivo"]:
@@ -206,7 +251,7 @@ async def criar(body: RestricaoIn, user=Depends(require("escala.ver"))):
     if not u:
         raise HTTPException(404, "Corretor não encontrado")
     r = {"id": new_id(), "corretor_id": uid, "corretor_nome": u["name"], **d, "status": "aprovada" if g else "pendente", "criado_por": user["name"], "created_at": iso(),
-         "historico": [_hist(user, "Cadastrada" if g else "Solicitada pelo corretor")]}
+         "historico": [_hist(user, await _hist_txt("Cadastrada", body.escala_id) if g else "Solicitada pelo corretor")], **({"escala_id": body.escala_id} if body.escala_id else {})}
     await db.escala_restricoes.insert_one(dict(r))
     if not g:
         from core import manager_of
@@ -214,20 +259,22 @@ async def criar(body: RestricaoIn, user=Depends(require("escala.ver"))):
         await notify("escala.restricao", "Solicitação de indisponibilidade", f"{u['name']} pediu indisponibilidade: {desc(r)}. Motivo: {r['motivo']}",
                      user["id"], extra_users=[ger["id"]] if ger else [], link="/escala?aba=restricoes")
     r["impacto"] = await impacto(r, user)
+    r["impacto_escala"] = await impacto_escala(r, body.escala_id)
     return r
 
 
 @router.put("/escala/restricoes/{rid}")
 async def editar(rid: str, body: RestricaoIn, user=Depends(require("escala.ver"))):
     r = await db.escala_restricoes.find_one({"id": rid}, P)
-    g = _gest(user)
+    g = await _gest(user, body.escala_id, r["corretor_id"] if r else None)
     if not r or not (g or (r["corretor_id"] == user["id"] and r["status"] == "pendente")):
         raise HTTPException(403, "Sem permissão")
     d = _validar(body)
     v = int(r.get("versao") or 0) + 1
-    await db.escala_restricoes.update_one({"id": rid}, {"$set": {**d, "versao": v, "updated_at": iso()}, "$push": {"historico": _hist(user, "Alterada")}})
+    await db.escala_restricoes.update_one({"id": rid}, {"$set": {**d, "versao": v, "updated_at": iso()}, "$push": {"historico": _hist(user, await _hist_txt("Alterada", body.escala_id))}})
     r = await db.escala_restricoes.find_one({"id": rid}, P)
     r["impacto"] = await impacto(r, user)
+    r["impacto_escala"] = await impacto_escala(r, body.escala_id)
     return r
 
 
@@ -237,7 +284,7 @@ class DecidirIn(BaseModel):
 
 @router.post("/escala/restricoes/{rid}/decidir")
 async def decidir(rid: str, body: DecidirIn, user=Depends(require("escala.ver"))):
-    if not _gest(user):
+    if not _gest_base(user):
         raise HTTPException(403, "Somente o gerente ou administrador aprova")
     r = await db.escala_restricoes.find_one({"id": rid}, P)
     if not r or r["status"] != "pendente":
@@ -250,14 +297,36 @@ async def decidir(rid: str, body: DecidirIn, user=Depends(require("escala.ver"))
 
 
 @router.delete("/escala/restricoes/{rid}")
-async def remover(rid: str, user=Depends(require("escala.ver"))):
+async def remover(rid: str, escala_id: Optional[str] = None, user=Depends(require("escala.ver"))):
     r = await db.escala_restricoes.find_one({"id": rid}, P)
-    if not r or not (_gest(user) or (r["corretor_id"] == user["id"] and r["status"] == "pendente")):
+    if not r or not (await _gest(user, escala_id, r["corretor_id"]) or (r["corretor_id"] == user["id"] and r["status"] == "pendente")):
         raise HTTPException(403, "Sem permissão")
     await db.escala_restricoes.delete_one({"id": rid})
     from core import audit
-    await audit(user, "escala.indisponibilidade_excluida", "escala_restricao", rid, {"corretor": r["corretor_nome"], "quando": desc(r)})
+    await audit(user, "escala.indisponibilidade_excluida", "escala_restricao", rid, {"corretor": r["corretor_nome"], "quando": desc(r), **({"escala_id": escala_id} if escala_id else {})})
     return {"ok": True}
+
+
+class RetirarIndispIn(BaseModel):
+    restricao_id: str
+
+
+@router.post("/escalas/{eid}/retirar-indisponivel")
+async def retirar_indisponivel(eid: str, body: RetirarIndispIn, user=Depends(require("escala.ver"))):
+    """Após o Gerente confirmar: retira o corretor dos plantões desta escala que caem na indisponibilidade e sugere substitutos (não coloca sozinho)."""
+    r = await db.escala_restricoes.find_one({"id": body.restricao_id}, P)
+    if not r:
+        raise HTTPException(404, "Indisponibilidade não encontrada")
+    if not await _gest(user, eid, r["corretor_id"]):
+        raise HTTPException(403, "Sem permissão")
+    from escala_manual import retirar
+    sug = []
+    for x in await impacto_escala(r, eid):
+        p = await db.plantoes.find_one({"id": x["plantao_id"]}, P)
+        await retirar(x["plantao_id"], user, f"Retirado por indisponibilidade ({desc(r)}{' – ' + r['motivo'] if r.get('motivo') else ''})")
+        s = await substituto({**p, "corretor_id": r["corretor_id"]})
+        sug.append({**x, "sugestao": s["name"] if s else None})
+    return {"retirados": len(sug), "sugestoes": sug}
 
 
 # ---------- conflitos ----------

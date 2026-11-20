@@ -40,3 +40,4 @@
 - Multi-imobiliária decisions (Nov 2026): each agency own products; agencies self-signup; one login per agency; billing later.
 - Plantões: busiest shifts (e.g., Botânico weekend) have only 1–2 brokers per turno (Nov 2026). Bulk "same group every weekend" shortcut is low value; manual grid with multi-select is enough.
 - Main reason brokers are unavailable for plantão: days reserved for OTHER sales actions (not plantão) — e.g. external actions/events (Nov 2026).
+- Contas vinculadas (Nov 2026): rule applies to both GERENTE and GERENTE_ADM.

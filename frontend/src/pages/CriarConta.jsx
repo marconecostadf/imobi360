@@ -70,7 +70,7 @@ export default function CriarConta() {
     setLoading(true);
     try {
       const { data } = await api.post("/auth/signup", { ...f, email: f.email.trim(), cpf: digits(f.cpf), convite });
-      setDone(data.message);
+      setDone(data.message + (data.aviso_vinculo ? ` ${data.aviso_vinculo}` : ""));
     } catch (err) {
       const d = err?.response?.data?.detail;
       if (d?.erros) mostrar(d.erros); else setResumo(errMsg(err));

@@ -75,7 +75,7 @@ export default function CriarConta() {
     const e = Object.fromEntries(ORDEM.map((k) => [k, validaCampo(k, f)]).filter(([, m]) => m));
     if (mostrar(e)) return;
     setLoading(true);
-    try { const d: any = await api.post("/auth/signup", { ...f, email: f.email.trim(), cpf: digits(f.cpf), convite: codigo }); setDone(d.message); }
+    try { const d: any = await api.post("/auth/signup", { ...f, email: f.email.trim(), cpf: digits(f.cpf), convite: codigo }); setDone(d.message + (d.aviso_vinculo ? `\n\n${d.aviso_vinculo}` : "")); }
     catch (err: any) { if (err?.detail?.erros) mostrar(err.detail.erros); else setResumo(errMsg(err)); }
     setLoading(false);
   };

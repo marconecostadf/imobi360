@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Wand2, Send, Save, Trash2, Plus, CheckCircle2 } from "lucide-react";
+import { Wand2, Send, Save, Trash2, Plus, CheckCircle2, CalendarX } from "lucide-react";
+import { indisponivel } from "@/lib/indisp";
 import { api, errMsg, fmtDateTime } from "@/lib/api";
 import { addDays, br, DIAS, hoje, inicioSemana, range } from "@/lib/escala";
 import { Card, NativeSelect, TextField } from "@/components/Kit";
 import { Grade } from "@/components/escala/EscalaGeral";
 import { TurnoStats } from "@/components/escala/Turnos";
 import { EscalasSalvas, publicarEscala } from "@/components/escala/Salvas";
+import { ExcluirEscala, podeExcluir } from "@/components/escala/Excluir";
 import { useAuth } from "@/context/Auth";
-import { comConfirmacao } from "@/components/escala/Regras";
+import { comConfirmacao, Restricoes } from "@/components/escala/Regras";
 import { GradeManual, ValidacaoPainel } from "@/components/escala/GradeManual";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/Inputs";
@@ -43,8 +45,13 @@ function Regra({ r, locais, onChange, onRemove, i }) {
   );
 }
 
-function Participante({ c, cfg, setCfg, locais }) {
+// dias do período da escala em que o corretor está indisponível (em algum local da escala)
+export const diasIndisp = (rs, cfg) => (cfg.inicio && cfg.fim && cfg.inicio <= cfg.fim ? range(cfg.inicio, cfg.fim) : []).filter((d) => (cfg.local_ids.length ? cfg.local_ids : [null]).some((lid) => indisponivel(rs, d, lid ?? undefined)));
+
+function Participante({ c, cfg, setCfg, locais, indisps = [], escopo, onIndisp }) {
   const on = cfg.participantes.includes(c.id);
+  const [ind, setInd] = useState(false);
+  const di = diasIndisp(indisps.filter((r) => r.corretor_id === c.id), cfg);
   const focoFora = c.produto?.modo === "focado" ? locais.filter((l) => cfg.local_ids.includes(l.id) && l.empreendimento_id && !(c.produto.itens || []).includes(l.empreendimento_id)) : [];
   const regras = cfg.regras.map((r, i) => [r, i]).filter(([r]) => r.corretor_id === c.id);
   const set = (k, v) => setCfg((x) => ({ ...x, [k]: v }));
@@ -53,7 +60,8 @@ function Participante({ c, cfg, setCfg, locais }) {
     <div className="rounded-lg border p-3" data-testid={`part-${c.id}`}>
       <div className="flex flex-wrap items-center gap-3">
         <Checkbox checked={on} onCheckedChange={(v) => set("participantes", v ? [...cfg.participantes, c.id] : cfg.participantes.filter((x) => x !== c.id))} data-testid={`part-check-${c.id}`} />
-        <b className="text-sm">{c.name}</b><span className="text-xs text-muted-foreground">{c.produto?.modo === "focado" ? "Focado" : "Todos"}</span>
+        <b className="text-sm">{c.name}</b>{di.length > 0 && <span title={`Indisponível: ${di.map(br).join(", ")}`} className="cursor-help text-red-700" data-testid={`part-indisp-icone-${c.id}`}><CalendarX className="h-4 w-4" /></span>}<span className="text-xs text-muted-foreground">{c.produto?.modo === "focado" ? "Focado" : "Todos"}</span>
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setInd(!ind)} data-testid={`part-indisp-${c.id}`}>+ Indisponibilidade</Button>
         {on && cfg.modo === "personalizado" && <>
           <span className="text-xs">peso</span><Input className="h-7 w-16" type="number" value={cfg.pesos[c.id] ?? 1} onChange={(e) => set("pesos", { ...cfg.pesos, [c.id]: Number(e.target.value) })} data-testid={`part-peso-${c.id}`} />
           <span className="text-xs">ou qtd.</span><Input className="h-7 w-16" type="number" value={cfg.quantidades[c.id] ?? ""} onChange={(e) => set("quantidades", { ...cfg.quantidades, [c.id]: e.target.value === "" ? "" : Number(e.target.value) })} data-testid={`part-qtd-${c.id}`} /></>}
@@ -66,6 +74,7 @@ function Participante({ c, cfg, setCfg, locais }) {
           Focado: não atende {l.nome}. Marque para confirmar a exceção e permitir plantão lá.
         </label>
       ))}
+      {ind && <div className="mt-2" data-testid={`part-indisp-secao-${c.id}`}><Restricoes corretorId={c.id} escopo={escopo} onChange={onIndisp} /></div>}
       {on && regras.length > 0 && <div className="mt-2 space-y-2">{regras.map(([r, i]) => <Regra key={i} i={i} r={r} locais={locais.filter((l) => cfg.local_ids.includes(l.id))}
         onChange={(nr) => set("regras", cfg.regras.map((x, j) => (j === i ? nr : x)))} onRemove={() => set("regras", cfg.regras.filter((_, j) => j !== i))} />)}</div>}
     </div>
@@ -148,7 +157,10 @@ export default function Montar() {
     catch (e) { const d = e.response?.data?.detail; if (d?.code === "escala_sobreposta") { if (window.confirm(`${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else toast.error(errMsg(e)); }
   };
   const editando = esc && ["rascunho", "alteracao"].includes(esc.status);
-  const loadAux = () => { api.get("/escalas-salvas").then((r) => setLista(r.data)); api.get("/escala/modelos").then((r) => setModelos(r.data)); };
+  const [indisps, setIndisps] = useState([]);
+  const loadIndisps = () => api.get("/escala/restricoes").then((r) => setIndisps(r.data)).catch(() => {});
+  useEffect(() => { loadIndisps(); }, []);
+  const loadAux = () => { api.get("/escalas-salvas").then((r) => setLista(r.data)); api.get("/escala/modelos").then((r) => setModelos(r.data)).catch(() => setModelos([])); };
   useEffect(() => { api.get("/plantao-locais").then((r) => setLocais(r.data.filter((x) => x.ativo))); api.get("/escala/corretores", { params: { fora: true } }).then((r) => { setCors(r.data.filter((c) => !c.motivo_fora)); setFora(r.data.filter((c) => c.motivo_fora)); }); loadAux(); }, []);
   const s = (k) => (v) => setCfg((x) => ({ ...x, [k]: v }));
   const abrir = async (x) => {
@@ -181,13 +193,8 @@ export default function Montar() {
     catch (e) { const d = e.response?.data?.detail; if (d?.code === "escala_sobreposta") { if (window.confirm(`${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else toast.error(errMsg(e)); }
   };
   const publicar = () => publicarEscala(esc.id, () => { recarregar(); loadAux(); });
-  const excluir = async () => {
-    const pub = esc.status === "alteracao";
-    if (!pub && !window.confirm("Excluir este rascunho?")) return;
-    let motivo = "";
-    if (pub) { motivo = window.prompt(`Excluir a escala publicada "${esc.nome}"? Os corretores com plantões futuros serão avisados.\nMotivo (opcional):`); if (motivo === null) return; }
-    try { const { data } = await api.delete(`/escalas/${pub ? esc.origem_id : esc.id}`, { params: pub ? { confirmar: true, motivo } : {} }); toast.success(pub ? `Escala excluída — ${data.avisados} corretor(es) avisado(s)` : "Rascunho excluído"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); }
-  };
+  const [exc, setExc] = useState(null);
+  const escBase = esc && (esc.status === "alteracao" ? { ...esc, id: esc.origem_id, status: "publicada" } : esc);
   const salvarModelo = async () => { const nome = window.prompt("Nome do modelo de regras"); if (!nome) return; await api.post("/escala/modelos", { ...cfg, nome }); toast.success("Modelo salvo"); loadAux(); };
   const usarModelo = (id) => { const m = modelos.find((x) => x.id === id); if (m) setCfg((x) => ({ ...x, ...Object.fromEntries(Object.entries(m.config).filter(([, v]) => v != null)) })); };
   const mover = async (a, b) => { try { await api.post(`/plantoes/${a}/trocar-com/${b}`); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
@@ -220,7 +227,8 @@ export default function Montar() {
           <div className="space-y-2">
             <div className="flex items-center justify-between"><p className="text-xs font-semibold uppercase text-muted-foreground">Participantes (nenhum marcado = todos)</p>
               <Button size="sm" variant="ghost" onClick={() => s("participantes")(cfg.participantes.length === cors.length ? [] : cors.map((c) => c.id))} data-testid="montar-todos">{cfg.participantes.length === cors.length ? "Desmarcar todos" : "Marcar todos"}</Button></div>
-            {cors.map((c) => <Participante key={c.id} c={c} cfg={cfg} setCfg={setCfg} locais={locais} />)}
+            {cors.map((c) => <Participante key={c.id} c={c} cfg={cfg} setCfg={setCfg} locais={locais} indisps={indisps} onIndisp={loadIndisps}
+              escopo={{ escala_id: esc?.id, local_ids: cfg.local_ids, onRetirado: recarregar }} />)}
             {!cors.length && <p className="text-sm text-muted-foreground">Nenhum corretor ativo.</p>}
             {fora.map((c) => (
               <div key={c.id} className="rounded-lg border border-dashed bg-muted/40 p-3 opacity-70" data-testid={`part-fora-${c.id}`}>
@@ -248,9 +256,10 @@ export default function Montar() {
                 {["ADMIN", "GERENTE_ADM"].includes(user.role) && <Button onClick={() => aplicar(false)} data-testid="montar-aplicar"><Send className="mr-1 h-4 w-4" />SALVAR E ATUALIZAR A ESCALA PUBLICADA</Button>}
                 <Button variant="outline" onClick={descartar} data-testid="montar-descartar">DESCARTAR ALTERAÇÕES</Button>
                 {!["ADMIN", "GERENTE_ADM"].includes(user.role) && <span className="text-xs text-amber-700" data-testid="montar-pendente-aviso">Alterações pendentes: o Gerente Administrativo aplica na escala publicada.</span>}
-                {["ADMIN", "GERENTE_ADM"].includes(user.role) && <Button variant="outline" className="border-red-300 text-red-700" onClick={excluir} data-testid="montar-excluir-publicada">Excluir escala publicada</Button>}
               </>}
-              {esc.status === "rascunho" && <><Button variant="outline" onClick={excluir} data-testid="montar-excluir">Excluir rascunho</Button>{can("escala.gerenciar") && <Button onClick={publicar} data-testid="montar-publicar"><Send className="mr-1 h-4 w-4" />Publicar</Button>}</>}
+              {podeExcluir(can, user, escBase) && <Button variant="outline" className="border-red-300 text-red-700" onClick={() => setExc(escBase.id)} data-testid="montar-excluir"><Trash2 className="mr-1 h-4 w-4" />EXCLUIR ESCALA</Button>}
+              {exc && <ExcluirEscala id={exc} onClose={() => setExc(null)} onDone={(d) => { if (d.modo === "inteira") { setEsc(null); setCfg(CFG0()); } else recarregar(); loadAux(); }} />}
+              {esc.status === "rascunho" && <>{can("escala.gerenciar") && <Button onClick={publicar} data-testid="montar-publicar"><Send className="mr-1 h-4 w-4" />Publicar</Button>}</>}
             </div>
           </div>
           {esc.avisos?.length > 0 && <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900" data-testid="montar-avisos">{esc.avisos.map((a, i) => <p key={i} className={a.tipo === "resumo" ? "font-semibold" : ""} data-testid={`montar-aviso-${a.tipo}`}>{a.tipo === "excecao_regra" || a.tipo === "preferencia" || a.tipo === "falta" ? "⚠ " : ""}{a.tipo === "todos" ? <span className="mr-1 rounded bg-primary px-1 text-[10px] font-bold text-primary-foreground">TODOS</span> : null}{a.tipo === "todos" ? a.mensagem.replace(/^TODOS — /, "") : a.mensagem}</p>)}</div>}

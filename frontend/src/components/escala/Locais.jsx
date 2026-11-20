@@ -9,17 +9,25 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { QtdGrid, turnoDe } from "@/components/escala/Turnos";
+import { useAuth } from "@/context/Auth";
 
 const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1, 2, 3, 4, 5, 6], ativo: true,
   periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }] };
 
 function Editor({ inicial, onSaved, onCancel }) {
   const produtos = useProdutos().filter((p) => p.id !== "imoveis");
+  const { can } = useAuth();
   const [f, setF] = useState(inicial);
   const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const per = (i, k, v) => setF((x) => ({ ...x, periodos: x.periodos.map((p, j) => (j === i ? { ...p, [k]: k === "vagas" ? Number(v) : v } : p)) }));
   const salvar = async () => {
-    try { f.id ? await api.put(`/plantao-locais/${f.id}`, f) : await api.post("/plantao-locais", f); toast.success("Local salvo"); onSaved(); } catch (e) { toast.error(errMsg(e)); }
+    try {
+      const r = f.id ? await api.put(`/plantao-locais/${f.id}`, f) : await api.post("/plantao-locais", f);
+      toast.success("Local salvo");
+      const cf = r.data?.conflitos_dois;
+      if (cf) window.alert(cf.length ? `Parâmetro ligado. Escalas publicadas com corretor nos dois plantões do dia (nada foi alterado automaticamente):\n• ${cf.map((x) => x.texto).join("\n• ")}` : "Parâmetro ligado. Nenhum corretor está nos dois plantões do mesmo dia nas escalas publicadas.");
+      onSaved();
+    } catch (e) { toast.error(errMsg(e)); }
   };
   return (
     <Card className="space-y-4" data-testid="local-editor">
@@ -49,6 +57,7 @@ function Editor({ inicial, onSaved, onCancel }) {
       </div>
       <QtdGrid f={f} setF={setF} />
       <div className="flex items-center gap-2"><Switch checked={f.ativo} onCheckedChange={s("ativo")} data-testid="local-ativo" /><span className="text-sm">Ativo</span></div>
+      <label className="flex items-start gap-2 text-sm"><Switch checked={!!f.um_plantao_por_dia} disabled={!can("escala.local_um_plantao")} onCheckedChange={s("um_plantao_por_dia")} data-testid="local-um-plantao" /><span>Não permitir o mesmo corretor nos dois plantões do mesmo dia <b data-testid="local-um-plantao-estado">({f.um_plantao_por_dia ? "Ligado" : "Desligado"})</b><br /><span className="text-xs text-muted-foreground">Só vale nos dias com mais de um plantão/turno.</span></span></label>
       <div className="flex gap-2"><Button onClick={salvar} data-testid="local-salvar">Salvar local</Button><Button variant="ghost" onClick={onCancel}>Cancelar</Button></div>
     </Card>
   );
@@ -91,7 +100,8 @@ export default function Locais() {
           <Card key={l.id} className={`flex items-start justify-between p-4 ${l.ativo ? "" : "opacity-60"}`} data-testid={`local-${l.id}`}>
             <div><p className="font-semibold"><span className="mr-1 rounded bg-secondary px-1.5 text-xs" data-testid={`local-prio-${l.id}`}>Prioridade {l.prioridade ?? "—"}</span>{l.nome} {!l.ativo && <span className="text-xs">(inativo)</span>}</p>
               <p className="text-xs text-muted-foreground">{l.tipo === "avulso" ? "Local avulso" : `Empreendimento: ${produtos.find((p) => p.id === l.empreendimento_id)?.nome || "-"}`} · {l.dias.map((d) => DIAS[d]).join(", ")}</p>
-              <p className="text-xs">{l.periodos.map((p) => `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})`).join(" · ")}</p></div>
+              <p className="text-xs">{l.periodos.map((p) => `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})`).join(" · ")}</p>
+              {l.um_plantao_por_dia && <p className="text-xs font-semibold text-amber-700" data-testid={`local-um-plantao-${l.id}`}>Mesmo corretor nos dois plantões do dia: não permitido</p>}</div>
             <div className="flex gap-1"><Button size="icon" variant="ghost" onClick={() => setEd(l)} data-testid={`local-editar-${l.id}`}><Pencil className="h-4 w-4" /></Button>
               <Button size="icon" variant="ghost" onClick={() => rem(l)} data-testid={`local-remover-${l.id}`}><Trash2 className="h-4 w-4" /></Button></div>
           </Card>

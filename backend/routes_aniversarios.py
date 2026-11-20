@@ -60,9 +60,20 @@ def _txt(modelo, a):
     return modelo.replace("[Nome]", a["nome"]).replace("[cargo]", a["cargo"]).replace("[equipe]", a["equipe"] or "-")
 
 
+async def _pessoas():
+    """Usuários ativos com nascimento; contas vinculadas (mesmo CPF) contam uma única vez."""
+    vistos = set()
+    async for u in db.users.find({"active": {"$ne": False}, "pending": {"$ne": True}, "birth_date": {"$nin": [None, ""]}}, {"_id": 0, "id": 1, "name": 1, "role": 1, "phone": 1, "birth_date": 1, "superior_id": 1, "cpf": 1}).sort("created_at", 1):
+        if u.get("cpf") and u["cpf"] in vistos:
+            continue
+        vistos.add(u.get("cpf"))
+        u.pop("cpf", None)
+        yield u
+
+
 async def aniversariantes_do_dia(d):
     out = []
-    async for u in db.users.find({"active": {"$ne": False}, "pending": {"$ne": True}, "birth_date": {"$nin": [None, ""]}}, {"_id": 0, "id": 1, "name": 1, "role": 1, "phone": 1, "birth_date": 1, "superior_id": 1}):
+    async for u in _pessoas():
         if faz_hoje(u["birth_date"], d):
             out.append(await _info(u))
     return out
@@ -123,7 +134,7 @@ async def card(user=Depends(get_current_user)):
     c = await cfg()
     hoje = datetime.now(TZ).date()
     dia, prox = [], []
-    async for u in db.users.find({"active": {"$ne": False}, "pending": {"$ne": True}, "birth_date": {"$nin": [None, ""]}}, {"_id": 0, "id": 1, "name": 1, "role": 1, "phone": 1, "birth_date": 1, "superior_id": 1}):
+    async for u in _pessoas():
         md = _md(u["birth_date"])
         if not md:
             continue

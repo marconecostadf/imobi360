@@ -143,7 +143,32 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
         m = int(pf.get("manha", 50)) if pf else 50
         return abs((tm[c] + (s["turno"] == "manha")) / (tm[c] + tt[c] + 1) - m / 100)
 
+    def um_por_dia(s):
+        return bool(loc.get(s["local_id"], {}).get("um_plantao_por_dia")) and s.get("npers", 1) > 1
+
+    def dois(c, s):
+        return um_por_dia(s) and any(x["corretor_id"] == c and x["local_id"] == s["local_id"] and x["data"] == s["data"] and x["periodo_id"] != s["periodo_id"] for x in slots + extras)
+
+    def mot_todos(c, s):
+        if not pode_local(c, s["local_id"]):
+            return "não atende o produto"
+        if any(lid != s["local_id"] for lid in dia_local.get((c, s["data"]), ())):
+            return "em escala de maior prioridade no dia"
+        if restrito(restricoes.get(c), s["data"], s["local_id"], s.get("turno")):
+            return "indisponível"
+        if _indisp(por[c], s["data"], s):
+            return "folga/férias/indisponível"
+        if obrig_bloq(c, s) or not periodo_ok(c, s):
+            return "preferência obrigatória de turno"
+        if dois(c, s):
+            return "já está no outro plantão do dia"
+        if not livre(c, s):
+            return "já escalado neste horário"
+        return None
+
     def livre(c, s):
+        if dois(c, s):
+            return False
         if any(lid != s["local_id"] for lid in dia_local.get((c, s["data"]), ())):
             return False
         if restrito(restricoes.get(c), s["data"], s["local_id"], s.get("turno")):
@@ -237,20 +262,17 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
         if s.get("todos"):
             inc, exc = [], []
             for c in corretores:
-                mot = None
-                if not pode_local(c, s["local_id"]):
-                    mot = "não atende o produto"
-                elif any(lid != s["local_id"] for lid in dia_local.get((c, s["data"]), ())):
-                    mot = "em escala de maior prioridade no dia"
-                elif restrito(restricoes.get(c), s["data"], s["local_id"], s.get("turno")):
-                    mot = "indisponível"
-                elif _indisp(por[c], s["data"], s):
-                    mot = "folga/férias/indisponível"
-                elif obrig_bloq(c, s) or not periodo_ok(c, s):
-                    mot = "preferência obrigatória de turno"
-                elif not livre(c, s):
-                    mot = "já escalado neste horário"
+                mot = mot_todos(c, s)
                 (exc.append({"nome": corretores[c]["name"], "motivo": mot}) if mot else inc.append(c))
+            sib = [x for x in slots if x is not s and x.get("todos") and not x["corretor_id"] and not x.get("_drop") and x["data"] == s["data"]
+                   and x["local_id"] == s["local_id"] and x["periodo_id"] != s["periodo_id"]] if um_por_dia(s) else []
+            if sib:  # um plantão por dia: distribui os aptos entre os turnos "Todos" do dia (preferência de turno primeiro)
+                flex = [c for c in inc if any(not mot_todos(c, y) for y in sib)]
+                fixos = [c for c in inc if c not in flex]
+                outros = {c for y in sib for c in corretores if not mot_todos(c, y)} - set(fixos)
+                alvo = max(0, -(-len(set(inc) | outros) // (len(sib) + 1)) - len(fixos))
+                flex.sort(key=lambda c: dev(c, s) - min(dev(c, y) for y in sib))
+                inc = fixos + flex[:alvo]
             for i, c in enumerate(inc):
                 x = {**s, "vaga": i}
                 por_(c, x, "todos")

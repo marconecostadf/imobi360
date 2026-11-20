@@ -1,4 +1,5 @@
-import { comConfirmacao } from "@/src/components/escala/Regras";
+import { comConfirmacao, Restricoes } from "@/src/components/escala/Regras";
+import { indisponivel } from "@/src/indisp";
 import { TurnoStats } from "@/src/components/escala/Turnos";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
@@ -12,6 +13,7 @@ import { toast } from "@/src/toast";
 import { Grade } from "@/src/components/escala/Grade";
 import { GradeManual, ValidacaoPainel } from "@/src/components/escala/GradeManual";
 import { Salvas, publicarEscala } from "@/src/components/escala/Salvas";
+import { ExcluirEscala, podeExcluir } from "@/src/components/escala/Excluir";
 import { useAuth } from "@/src/auth";
 import { useLocalSearchParams } from "expo-router";
 
@@ -61,8 +63,14 @@ function Regra({ r, i, locais, onChange, onRemove }: any) {
   );
 }
 
-function Participante({ c, cfg, setCfg, locais }: any) {
+// dias do período da escala em que o corretor está indisponível (em algum local da escala)
+const diasIndisp = (rs: any[], cfg: any) => (cfg.inicio && cfg.fim && cfg.inicio <= cfg.fim ? range(cfg.inicio, cfg.fim) : []).filter((d: string) => (cfg.local_ids.length ? cfg.local_ids : [undefined]).some((lid: any) => indisponivel(rs, d, lid)));
+
+function Participante({ c, cfg, setCfg, locais, indisps = [], escopo, onIndisp }: any) {
   const on = cfg.participantes.includes(c.id);
+  const [ind, setInd] = useState(false);
+  const [verDias, setVerDias] = useState(false);
+  const di = diasIndisp(indisps.filter((r: any) => r.corretor_id === c.id), cfg);
   const set = (k: string, v: any) => setCfg((x: any) => ({ ...x, [k]: v }));
   const focoFora = c.produto?.modo === "focado" ? locais.filter((l: any) => cfg.local_ids.includes(l.id) && l.empreendimento_id && !(c.produto.itens || []).includes(l.empreendimento_id)) : [];
   const regras = cfg.regras.map((r: any, i: number) => [r, i]).filter(([r]: any) => r.corretor_id === c.id);
@@ -70,6 +78,12 @@ function Participante({ c, cfg, setCfg, locais }: any) {
   return (
     <View style={{ gap: 8, borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: 10 }} testID={`part-${c.id}`}>
       <Toggle label={`${c.name} · ${c.produto?.modo === "focado" ? "Focado" : "Todos"}`} value={on} onChange={(v) => set("participantes", v ? [...cfg.participantes, c.id] : cfg.participantes.filter((x: string) => x !== c.id))} testID={`part-check-${c.id}`} />
+      <View style={[s.row, { flexWrap: "wrap" }]}>
+        {di.length > 0 && <Btn small variant="ghost" label={`⚠ Indisponível (${di.length} dia(s))`} onPress={() => setVerDias(!verDias)} testID={`part-indisp-icone-${c.id}`} />}
+        <Btn small variant="ghost" label="+ Indisponibilidade" onPress={() => setInd(!ind)} testID={`part-indisp-${c.id}`} />
+      </View>
+      {verDias && <P muted testID={`part-indisp-dias-${c.id}`}>Indisponível: {di.map(br).join(", ")}</P>}
+      {ind && <View testID={`part-indisp-secao-${c.id}`}><Restricoes corretorId={c.id} escopo={escopo} onChange={onIndisp} /></View>}
       {on && cfg.modo === "personalizado" && <View style={s.grid2}>
         <Input style={s.half} label="Peso" keyboardType="number-pad" value={String(cfg.pesos[c.id] ?? 1)} onChange={(v) => set("pesos", { ...cfg.pesos, [c.id]: Number(v) || 0 })} testID={`part-peso-${c.id}`} />
         <Input style={s.half} label="ou qtd." keyboardType="number-pad" value={String(cfg.quantidades[c.id] ?? "")} onChange={(v) => set("quantidades", { ...cfg.quantidades, [c.id]: num(v) })} testID={`part-qtd-${c.id}`} />
@@ -126,6 +140,9 @@ export function Montar() {
   };
   const sp = useLocalSearchParams<{ editar?: string }>();
   useEffect(() => { if (sp.editar) abrir({ id: sp.editar, status: "publicada" }); }, [sp.editar]); // eslint-disable-line
+  const [indisps, setIndisps] = useState<any[]>([]);
+  const loadIndisps = () => api.get("/escala/restricoes").then(setIndisps).catch(() => {});
+  useEffect(() => { loadIndisps(); }, []);
   const loadAux = () => { api.get("/escalas-salvas").then(setLista).catch(() => {}); api.get("/escala/modelos").then(setModelos).catch(() => {}); };
   useEffect(() => { api.get("/plantao-locais").then((r: any[]) => setLocais(r.filter((x) => x.ativo))).catch(() => {}); api.get("/escala/corretores?fora=true").then((r: any[]) => { setCors(r.filter((c) => !c.motivo_fora)); setFora(r.filter((c) => c.motivo_fora)); }).catch(() => {}); loadAux(); }, []);
   const sv = (k: string) => (v: any) => setCfg((x: any) => ({ ...x, [k]: v }));
@@ -156,11 +173,8 @@ export function Montar() {
     catch (e: any) { const d = e?.detail; if (d?.code === "escala_sobreposta") { if (await confirm("Período já usado", `${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else toast.error(errMsg(e)); }
   };
   const publicar = () => publicarEscala(esc.id, () => { recarregar(); loadAux(); });
-  const excluir = async () => {
-    const pub = esc.status === "alteracao";
-    if (!(await confirm(pub ? "Excluir escala publicada" : "Excluir rascunho", pub ? `Excluir a escala "${esc.nome}"? Os corretores com plantões futuros serão avisados.` : "Excluir este rascunho?"))) return;
-    try { const d = await api.del(`/escalas/${pub ? esc.origem_id : esc.id}${pub ? "?confirmar=true" : ""}`); toast.success(pub ? `Escala excluída — ${d?.avisados ?? 0} corretor(es) avisado(s)` : "Rascunho excluído"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); }
-  };
+  const [exc, setExc] = useState<string | null>(null);
+  const escBase = esc && (esc.status === "alteracao" ? { ...esc, id: esc.origem_id, status: "publicada" } : esc);
   const salvarModelo = async () => { try { await api.post("/escala/modelos", { ...cfg, nome: modeloNome }); toast.success("Modelo salvo"); setModeloNome(""); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
   const usarModelo = (id: string) => { const m = modelos.find((x) => x.id === id); if (m) setCfg((x: any) => ({ ...x, ...Object.fromEntries(Object.entries(m.config).filter(([, v]) => v != null)) })); };
   const tocar = async (p: any) => {
@@ -192,7 +206,8 @@ export function Montar() {
           {!locais.length && <P muted>Cadastre locais na aba “Locais e parâmetros”.</P>}
           <View style={s.between}><Label>Participantes (nenhum marcado = todos)</Label>
             <Btn small variant="ghost" label={cfg.participantes.length === cors.length && cors.length ? "Desmarcar todos" : "Marcar todos"} onPress={() => sv("participantes")(cfg.participantes.length === cors.length ? [] : cors.map((c) => c.id))} testID="montar-todos" /></View>
-          {cors.map((c) => <Participante key={c.id} c={c} cfg={cfg} setCfg={setCfg} locais={locais} />)}
+          {cors.map((c) => <Participante key={c.id} c={c} cfg={cfg} setCfg={setCfg} locais={locais} indisps={indisps} onIndisp={loadIndisps}
+            escopo={{ escala_id: esc?.id, local_ids: cfg.local_ids, onRetirado: recarregar }} />)}
           {!cors.length && <P muted>Nenhum corretor ativo.</P>}
           {fora.map((c) => (
             <View key={c.id} style={{ borderWidth: 1, borderStyle: "dashed", borderColor: C.border, borderRadius: 12, padding: 10, opacity: 0.6 }} testID={`part-fora-${c.id}`}>
@@ -218,9 +233,9 @@ export function Montar() {
             </View>}
             <P muted>{esc.status === "publicada" ? `Publicada em ${fmtDateTime(esc.published_at)} — alterações notificam os corretores afetados` : "Rascunho — toque num plantão para trocar o nome, excluir a vaga ou trocar com outro plantão"}</P>
             <Text style={[s.p, s.bold, { color: esc.vagas_abertas ? "#B91C1C" : C.success }]} testID="montar-vagas-abertas">{esc.vagas_abertas} vaga(s) sem corretor</Text>
-            {esc.status === "alteracao" && adm && <Btn variant="outline" label="Excluir escala publicada" icon={<Trash2 size={15} color={C.error} />} onPress={excluir} testID="montar-excluir-publicada" />}
+            {podeExcluir(can, user, escBase) && <Btn variant="outline" label="EXCLUIR ESCALA" icon={<Trash2 size={15} color={C.error} />} onPress={() => setExc(escBase.id)} testID="montar-excluir" />}
+            {exc && <ExcluirEscala id={exc} onClose={() => setExc(null)} onDone={(d) => { if (d.modo === "inteira") { setEsc(null); setCfg(CFG0()); } else recarregar(); loadAux(); }} />}
             {esc.status === "rascunho" && <View style={s.row}>
-              <Btn style={s.flex} variant="outline" label="Excluir rascunho" onPress={excluir} testID="montar-excluir" />
               {can("escala.gerenciar") && <Btn style={s.flex} label="Publicar" icon={<Send size={15} color={C.onBrandPrimary} />} onPress={publicar} testID="montar-publicar" />}
             </View>}
           </Card>

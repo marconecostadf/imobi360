@@ -584,3 +584,19 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Regra obrigatória: gerador nunca escala (turno-aware); manual colocar devolve code=indisponivel e só coloca com confirmar (exceção no histórico); VALIDAR e verificar (conflitos) acusam; trocas do corretor bloqueadas.
 - Impacto em escala publicada: avisa o gerente com substituto sugerido entre os participantes (não retira).
 - Web: aba Indisponibilidades (calendário multi-datas), seção em Minha Equipe › Editar, ícone na grade manual; app: idem (long-press no corretor da grade).
+
+## 2026-11-20 — Exclusão de escala + Lixeira; Locais: "mesmo corretor nos dois plantões" (v1.0.15)
+- EXCLUIR ESCALA (Salvas + tela da escala, web e app): rascunho com confirmação simples; publicada com janela de impacto, modos "somente dias futuros" e "escala inteira", motivo obrigatório e palavra EXCLUIR. Trocas pendentes são canceladas, corretores e o gerente responsável são avisados, e há registro na auditoria.
+- Lixeira de escalas (escalas_lixeira): prazo editável (lixeira_dias, padrão 30 dias, só o ADMIN altera), limpeza automática ao vencer, RESTAURAR (volta como rascunho, bloqueada se o período estiver ocupado) e Excluir definitivamente (ADMIN).
+- Novas permissões: escala.excluir_rascunho, escala.excluir_publicada, escala.excluir_total, escala.restaurar, escala.local_um_plantao.
+- Locais: parâmetro um_plantao_por_dia (DESLIGADO por padrão, migração idempotente). Vale no gerador (inclusive dias "Todos", divididos entre os turnos), na montagem manual (exceção só pelo Gerente/Admin, flag excecao_dois), nas trocas (bloqueadas para o corretor) e no VALIDAR (erro, ou alerta quando há exceção). Ao ligar, lista os conflitos já existentes com sugestão de substituto.
+- Roleta não alterada (git diff f348cce vazio no código da roleta). Testes: iteration_81, 13/13 após as correções.
+
+## 2026-11-20 — Indisponibilidade nas Restrições individuais da escala (v1.0.15)
+- Montagem: "+ Indisponibilidade" por corretor (Restricoes com escopo; mesma base escala_restricoes). Abrangência "somente esta escala/local" (padrão) ou "todas". Ícone de dias indisponíveis no período. "Retirar e sugerir substituto" mediante confirmação (POST /escalas/{eid}/retirar-indisponivel).
+- Permissão escala.indisp_escala (Gerente, Admin, Supervisor), validada contra uma escala em montagem.
+
+## 2026-11-20 — Contas vinculadas (mesmo CPF/telefone) (v1.0.15)
+- contas_vinculadas.py: no máximo 2 usuários por CPF/telefone, sendo 1 de gerência (GERENTE ou GERENTE_ADM) + 1 de outro cargo, com e-mail diferente. A regra é aplicada na criação e edição de usuário, no signup e no _cadastro.
+- Endpoints GET /users/vinculo-check e GET /users/{id}/vinculadas. Seção "Conta vinculada" em Usuários e em Minha Equipe (web e app). Aniversários sem duplicar a mesma pessoa (agrupados por CPF).
+- Recuperação de senha é só por e-mail; não existe recuperação por telefone.

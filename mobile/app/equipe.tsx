@@ -9,6 +9,7 @@ import { maskPhone } from "@/src/format";
 import { produtoResumo, useProdutos } from "@/src/leads";
 import { CadastroCorretor } from "@/src/components/CadastroCorretor";
 import { Restricoes } from "@/src/components/escala/Regras";
+import { ContaVinculada } from "@/src/components/ContaVinculada";
 import { EnviarAcessoBtn } from "@/src/components/WhatsAcesso";
 import { EquipeAcessos } from "@/src/components/EquipeAcessos";
 import { C, F } from "@/src/theme";
@@ -91,6 +92,7 @@ export default function Equipe() {
       <Sheet visible={!!edit} onClose={() => setEdit(null)} title={`Cadastro de ${edit?.name || ""}`} testID="equipe-edit-dialog">
         {edit && <AcessoPerfil u={edit} onDone={(cred) => { setEdit(null); load(); if (cred?.temp_password) { setRes({ ...cred, name: cred.name || edit.name }); toast.success("Acesso gerado"); } }} />}
         {edit && <CadastroCorretor user={edit} comPix onSave={async (d) => { await api.put(`/equipe/${edit.id}/cadastro`, d); toast.success("Cadastro salvo com sucesso"); setEdit(null); load(); }} />}
+        {edit && <ContaVinculada key={edit.id} uid={edit.id} onAbrir={(id: string) => { const o = (users || []).find((x: any) => x.id === id); if (o) setEdit(o); else toast.info("Conta vinculada fora da sua equipe (abra em Usuários)"); }} />}
         {edit && (can("escala.gerenciar") || can("escala.indisponibilidades")) && <Restricoes corretorId={edit.id} />}
       </Sheet>
       <Sheet visible={!!res} onClose={() => setRes(null)} title={`Senha provisória de ${res?.name || ""}`} testID="equipe-reset-dialog">

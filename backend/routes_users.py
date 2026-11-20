@@ -152,8 +152,8 @@ async def _validate_user(body: UserIn, uid=None):
         raise HTTPException(400, "CPF inválido")
     cpf = only_digits(body.cpf)
     q = {"id": {"$ne": uid}} if uid else {}
-    if await db.users.find_one({**q, "cpf": cpf}):
-        raise HTTPException(400, "CPF já cadastrado para outro usuário")
+    from contas_vinculadas import checar
+    aviso = await checar(cpf, body.phone, body.email.strip().lower(), body.role, uid)
     if body.creci and await db.users.find_one({**q, "creci": body.creci.strip().upper()}):
         raise HTTPException(400, "CRECI já cadastrado para outro usuário")
     if await db.users.find_one({**q, "email": body.email.strip().lower()}):
@@ -165,6 +165,7 @@ async def _validate_user(body: UserIn, uid=None):
     d = body.model_dump()
     d["genero"] = body.genero or None
     d.update(cpf=cpf, email=body.email.strip().lower(), creci=(body.creci or "").strip().upper(), phone=only_digits(body.phone))
+    d["_aviso"] = aviso
     return d
 
 
@@ -188,11 +189,12 @@ async def user_options(role: Optional[str] = None, user=Depends(get_current_user
 @router.post("/users")
 async def create_user(body: UserIn, user=Depends(require("usuarios.gerenciar"))):
     d = await _validate_user(body)
+    aviso = d.pop("_aviso")
     d.update(id=new_id(), created_at=iso(), must_change_password=True, password_hash="", pending=True, cadastro_completo=False, criado_por=user["id"])
     await db.users.insert_one(dict(d))
     temp, sent = await _issue_access(d["id"], d["email"], d["name"])
     await audit(user, "usuario.criado", "user", d["id"], {"email": d["email"], "role": d["role"]})
-    return {"id": d["id"], "temp_password": temp, "email_sent": sent}
+    return {"id": d["id"], "temp_password": temp, "email_sent": sent, "aviso_vinculo": aviso}
 
 
 @router.put("/users/{uid}")
@@ -200,11 +202,12 @@ async def update_user(uid: str, body: UserIn, user=Depends(require("usuarios.ger
     if not await db.users.find_one({"id": uid}):
         raise HTTPException(404, "Usuário não encontrado")
     d = await _validate_user(body, uid)
+    aviso = d.pop("_aviso")
     await db.users.update_one({"id": uid}, {"$set": d})
     if not d["active"]:
         await revoke_sessions(uid, "usuario_desativado")
     await audit(user, "usuario.atualizado", "user", uid, {"active": d["active"], "role": d["role"]})
-    return {"ok": True}
+    return {"ok": True, "aviso_vinculo": aviso}
 
 
 async def _issue_temp(user_id):
@@ -269,8 +272,11 @@ async def _signup_erros(b: SignupIn, email):
     cpf = only_digits(b.cpf)
     if not valid_cpf(cpf):
         er["cpf"] = "CPF inválido"
-    elif await db.users.find_one({"cpf": cpf}, {"_id": 0, "id": 1}):
-        er["cpf"] = "Este CPF já possui cadastro"
+    else:
+        from contas_vinculadas import avaliar
+        erro_v, _ = await avaliar(cpf, b.phone, email, b.perfil if b.perfil in ("CORRETOR", "SDR") else "CORRETOR")
+        if erro_v:
+            er["cpf"] = erro_v
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         er["email"] = "E-mail inválido"
     elif await db.users.find_one({"email": email}, {"_id": 0, "id": 1}):
@@ -331,6 +337,10 @@ async def signup(body: SignupIn, request: Request):
     else:
         await db.login_attempts.update_one({"identifier": ident}, {"$set": {"count": 1, "locked_until": iso(now() + timedelta(hours=1))}}, upsert=True)
     msg = {"ok": True, "message": "Cadastro enviado para aprovação. Você será avisado quando for liberado."}
+    from contas_vinculadas import avaliar
+    _, aviso = await avaliar(extra["cpf"], extra["phone"], email, extra["role"])
+    if aviso:
+        msg["aviso_vinculo"] = aviso
     d = {"id": new_id(), "name": " ".join(body.name.split()), **extra, "email": email, "region": "",
          "superior_id": None, "active": True, "pending": True, "cadastro_completo": False, "self_signup": True,
          "must_change_password": False, "termos_aceitos_em": iso(), "password_hash": hash_password(body.password), "photo_id": None, "created_at": iso()}

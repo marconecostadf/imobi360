@@ -3342,3 +3342,12 @@ FINALIZAÇÃO
 
 ## Próxima rodada — Escala: Indisponibilidades do corretor
 Requisitos completos (texto literal do usuário + notas) em: /app/memory/product/round_indisponibilidades.md
+
+## Próxima rodada — Escala: exclusão + lixeira; Locais: mesmo corretor não ocupa os dois plantões do dia
+Requisitos completos (texto literal do usuário + notas) em: /app/memory/product/round_exclusao_escala_locais.md
+
+## Rodada seguinte (NÃO iniciar antes de terminar a rodada de exclusão/locais) — Indisponibilidade nas Restrições individuais da escala
+Requisitos completos em: /app/memory/product/round_indisp_restricoes_individuais.md
+
+## Rodada seguinte 2 (depois da de Restrições individuais) — Contas vinculadas: mesmo CPF/telefone quando um cargo for Gerente
+Requisitos completos em: /app/memory/product/round_contas_vinculadas.md

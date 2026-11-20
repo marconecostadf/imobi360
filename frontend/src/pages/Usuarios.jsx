@@ -14,6 +14,7 @@ import { DateField } from "@/components/Inputs";
 import { PixCard } from "@/components/PixCard";
 import { LevarAcessoDialog } from "@/components/ClonarAcesso";
 import { EnviarAcessoWhats } from "@/components/WhatsAcesso";
+import { ContaVinculada, VinculoAviso } from "@/components/ContaVinculada";
 
 const EMPTY = { name: "", cpf: "", creci: "", phone: "", email: "", birth_date: "", region: "", role: "CORRETOR", superior_id: "", active: true };
 const SUPERIOR_ROLE = { SDR: ["CORRETOR", "SUPERVISOR", "GERENTE", "ADMIN"], CORRETOR: ["SUPERVISOR", "GERENTE", "ADMIN"], SUPERVISOR: ["GERENTE", "ADMIN"], GERENTE: ["ADMIN"], ADMIN: [] };
@@ -25,6 +26,7 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => setF(initial ? { ...EMPTY, ...initial, cpf: maskCPF(initial.cpf), phone: maskPhone(initial.phone), superior_id: initial.superior_id || "" } : EMPTY), [initial, open]);
   const s = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
+  const abrir = (id) => { const u = users.find((x) => x.id === id); if (u) setF({ ...EMPTY, ...u, cpf: maskCPF(u.cpf), phone: maskPhone(u.phone), superior_id: u.superior_id || "" }); };
   const sups = users.filter((u) => (SUPERIOR_ROLE[f.role] || []).includes(u.role) && (meta?.roles_ativos || ROLES_ALL).includes(u.role) && u.id !== f.id && u.active);
   const save = async () => {
     if (!validCPF(f.cpf)) return toast.error("CPF inválido");
@@ -32,10 +34,12 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
     try {
       const body = { ...f, superior_id: f.superior_id || null };
       if (f.id) {
-        await api.put(`/users/${f.id}`, body);
+        const { data } = await api.put(`/users/${f.id}`, body);
         toast.success("Usuário atualizado");
+        if (data.aviso_vinculo) toast.warning(data.aviso_vinculo, { duration: 9000 });
       } else {
         const { data } = await api.post("/users", body);
+        if (data.aviso_vinculo) toast.warning(data.aviso_vinculo, { duration: 9000 });
         onSaved({ ...data, name: f.name, email: f.email, phone: f.phone });
       }
       onClose(true);
@@ -57,6 +61,8 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
           <NativeSelect label="Perfil" value={f.role} onChange={(v) => setF((p) => ({ ...p, role: v, superior_id: "" }))} options={(meta?.roles_ativos || meta?.roles || []).map((r) => ({ value: r, label: meta.role_label[r] }))} testid="user-role-select" />
           <NativeSelect label="Superior imediato" value={f.superior_id} onChange={s("superior_id")} options={sups.map((u) => ({ value: u.id, label: `${u.name} (${meta.role_label[u.role]})` }))} testid="user-superior-select" placeholder="Nenhum" />
           <Field label="Status"><div className="flex h-9 items-center gap-2"><Switch checked={f.active} onCheckedChange={s("active")} data-testid="user-active-switch" /><span className="text-sm">{f.active ? "Ativo" : "Inativo"}</span></div></Field>
+          <VinculoAviso f={f} />
+          {f.id && <ContaVinculada key={f.id} uid={f.id} onAbrir={abrir} />}
         </div>
         <DialogFooter className="gap-2">
           {f.id && f.id !== me?.id && <Button variant="outline" className="text-red-700" data-testid="user-encerrar-btn" onClick={async () => {

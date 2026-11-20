@@ -309,7 +309,7 @@ async def aplicar(cid: str, body: AplicarIn, user=Depends(require_any(*MONTAR)))
     _exigir(await verificacao(cid, oid), body.confirmar)
     msgs, linhas = {}, [f"Parâmetros alterados: {', '.join(campos_mud)}"] if campos_mud else []
     for o, n in mud:
-        await db.plantoes.update_one({"id": o["id"]}, {"$set": {k: n.get(k) for k in CAMPOS} | {"excecao_confirmada": n.get("excecao_confirmada", False)},
+        await db.plantoes.update_one({"id": o["id"]}, {"$set": {k: n.get(k) for k in CAMPOS} | {"excecao_confirmada": n.get("excecao_confirmada", False), "excecao_dois": n.get("excecao_dois", False)},
                                                       "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Alteração aplicada: {o.get('corretor_nome') or 'VAGO'} → {n.get('corretor_nome') or 'VAGO'}"}}})
         linhas.append(f"{_desc(o)}: {o.get('corretor_nome') or 'VAGO'} → {n.get('corretor_nome') or 'VAGO'}" + (f" (agora {_desc(n)})" if _desc(n) != _desc(o) else ""))
         if o.get("corretor_id") != n.get("corretor_id"):

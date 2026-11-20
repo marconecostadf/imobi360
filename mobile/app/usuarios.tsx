@@ -12,6 +12,7 @@ import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 import { LevarAcessoSheet } from "@/src/components/ClonarAcesso";
 import { EnviarAcessoBtn } from "@/src/components/WhatsAcesso";
+import { ContaVinculada, VinculoAviso } from "@/src/components/ContaVinculada";
 
 const EMPTY = { name: "", cpf: "", creci: "", phone: "", email: "", birth_date: "", region: "", role: "CORRETOR", superior_id: "", active: true };
 const SUPERIOR_ROLE: Record<string, string[]> = { SDR: ["CORRETOR", "SUPERVISOR", "GERENTE", "ADMIN"], CORRETOR: ["SUPERVISOR", "GERENTE", "ADMIN"], SUPERVISOR: ["GERENTE", "ADMIN"], GERENTE: ["ADMIN"], ADMIN: [] };
@@ -28,13 +29,16 @@ function UserSheet({ open, initial, users, meta, onClose, onSaved }: any) {
   };
   useEffect(() => setF(initial ? { ...EMPTY, ...initial, cpf: maskCPF(initial.cpf), phone: maskPhone(initial.phone), superior_id: initial.superior_id || "" } : EMPTY), [initial, open]);
   const sv = (k: string) => (v: any) => setF((p: any) => ({ ...p, [k]: v }));
+  const abrir = (id: string) => { const u = users.find((x: any) => x.id === id); if (u) setF({ ...EMPTY, ...u, cpf: maskCPF(u.cpf), phone: maskPhone(u.phone), superior_id: u.superior_id || "" }); };
   const sups = users.filter((u: any) => (SUPERIOR_ROLE[f.role] || []).includes(u.role) && (meta?.roles_ativos || ROLES_ALL).includes(u.role) && u.id !== f.id && u.active);
   const save = async () => {
     if (!validCPF(f.cpf)) return toast.error("CPF inválido");
     setBusy(true);
     try {
       const body = { ...f, email: f.email.trim(), superior_id: f.superior_id || null };
-      if (f.id) { await api.put(`/users/${f.id}`, body); toast.success("Usuário atualizado"); } else onSaved({ ...(await api.post("/users", body)), name: f.name, email: f.email, phone: f.phone });
+      const d: any = f.id ? await api.put(`/users/${f.id}`, body) : await api.post("/users", body);
+      if (d?.aviso_vinculo) toast.info(d.aviso_vinculo);
+      if (f.id) toast.success("Usuário atualizado"); else onSaved({ ...d, name: f.name, email: f.email, phone: f.phone });
       onClose(true);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
@@ -50,6 +54,8 @@ function UserSheet({ open, initial, users, meta, onClose, onSaved }: any) {
       <Select label="Perfil" value={f.role} onChange={(v) => setF((p: any) => ({ ...p, role: v, superior_id: "" }))} allowEmpty={false} options={(meta?.roles_ativos || meta?.roles || []).map((r: string) => ({ value: r, label: meta?.role_label?.[r] || r }))} testID="user-role-select" />
       <Select label="Superior imediato" value={f.superior_id} onChange={sv("superior_id")} options={sups.map((u: any) => ({ value: u.id, label: `${u.name} (${meta?.role_label?.[u.role] || u.role})` }))} placeholder="Nenhum" testID="user-superior-select" />
       <Toggle label={f.active ? "Ativo" : "Inativo"} value={f.active} onChange={sv("active")} testID="user-active-switch" />
+      <VinculoAviso f={f} />
+      {!!f.id && <ContaVinculada key={f.id} uid={f.id} onAbrir={abrir} />}
       <Btn label={busy ? "Salvando…" : "Salvar"} onPress={save} loading={busy} testID="user-save-btn" />
       {f.id && f.id !== me?.id && <Btn variant="outline" label="Remover biometrias e encerrar sessões" onPress={encerrar} testID="user-encerrar-btn" style={{ borderColor: C.error }} />}
     </Sheet>

@@ -113,8 +113,16 @@ async def colocar(eid: str, body: ColocarIn, user=Depends(require_any(*MONTAR)))
             continue
         per = next((x for x in lcs[cel["local_id"]].get("periodos") or [] if x["id"] == cel["periodo_id"]), None)
         ri = restrito(rs, cel["data"], cel["local_id"], escala_gen.turno_de(per) if per else None)
+        if ri and body.confirmar and user["role"] not in ("GERENTE", "GERENTE_ADM", "ADMIN"):
+            res.append({**cel, "erro": msg_indisp(u["name"], ri, cel["data"]) + " — somente o Gerente/Administrador pode confirmar como exceção"})
+            continue
         if ri and not body.confirmar:
             res.append({**cel, "erro": msg_indisp(u["name"], ri, cel["data"]), "code": "indisponivel"})
+            continue
+        from escala_regras import dois_plantoes
+        d2 = await dois_plantoes(u["id"], {**cel, "escala_id": eid}, [], u["name"])
+        if d2 and (not body.confirmar or user["role"] not in ("GERENTE", "GERENTE_ADM", "ADMIN")):
+            res.append({**cel, "erro": d2 + " — somente o Gerente/Administrador pode confirmar como exceção", **({} if body.confirmar else {"code": "indisponivel"})})
             continue
         p = next((p for p in pls if not p.get("corretor_id")), None)
         if not p:
@@ -123,18 +131,18 @@ async def colocar(eid: str, body: ColocarIn, user=Depends(require_any(*MONTAR)))
             except HTTPException as ex:
                 res.append({**cel, "erro": ex.detail if isinstance(ex.detail, str) else ex.detail.get("message")})
                 continue
-        await db.plantoes.update_one({"id": p["id"]}, {"$set": {"corretor_id": u["id"], "corretor_nome": u["name"], "status": "escalado", "origem": "manual", "lembrete": False, **({"excecao_confirmada": True} if ri else {})},
-                                                       "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Gestor colocou {u['name']} (montagem manual)" + (f" — exceção confirmada: {msg_indisp(u['name'], ri, cel['data'])}" if ri else "")}}})
+        await db.plantoes.update_one({"id": p["id"]}, {"$set": {"corretor_id": u["id"], "corretor_nome": u["name"], "status": "escalado", "origem": "manual", "lembrete": False, **({"excecao_confirmada": True} if ri else {}), **({"excecao_dois": True} if d2 else {})},
+                                                       "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Gestor colocou {u['name']} (montagem manual)" + (f" — exceção confirmada: {msg_indisp(u['name'], ri, cel['data'])}" if ri else "") + (f" — exceção confirmada: {d2}" if d2 else "")}}})
         ok, msg = await elegivel(u["id"], p, ignorar=p["id"], gerente=True)
         bloq, avisos, _ = await avaliar(u["id"], p, p["id"])
-        res.append({**cel, "plantao_id": p["id"], "alertas": ([] if ok else [msg]) + [b if isinstance(b, str) else (b.get("mensagem") if isinstance(b, dict) else b[-1]) for b in bloq if not (ri and (b[0] if isinstance(b, tuple) else "") == "restricao")] + [a if isinstance(a, str) else (a.get("mensagem") if isinstance(a, dict) else a[-1]) for a in avisos] })
+        res.append({**cel, "plantao_id": p["id"], "alertas": ([] if ok else [msg]) + [b if isinstance(b, str) else (b.get("mensagem") if isinstance(b, dict) else b[-1]) for b in bloq if not ((ri and (b[0] if isinstance(b, tuple) else "") == "restricao") or (d2 and (b[0] if isinstance(b, tuple) else "") == "dois_plantoes"))] + [a if isinstance(a, str) else (a.get("mensagem") if isinstance(a, dict) else a[-1]) for a in avisos] })
         await log(e.get("origem_id") or eid, p["id"], user, f"Colocou {u['name']} — {desc_pl(p)}")
     if body.de_plantao_id and any(r.get("plantao_id") for r in res):  # move só se colocou no destino
         await retirar(body.de_plantao_id, user)
     return {"resultados": res, "escala": await escala_full(eid)}
 
 
-async def retirar(pid, user):
+async def retirar(pid, user, descricao="Gestor retirou o corretor (montagem manual)"):
     from routes_escala import get_pl, log, desc_pl
     p = await get_pl(pid)
     await _esc_editavel(p["escala_id"])
@@ -143,8 +151,8 @@ async def retirar(pid, user):
     if extra:  # vaga acima da quantidade: some junto
         await db.plantoes.delete_one({"id": pid})
     else:
-        await db.plantoes.update_one({"id": pid}, {"$set": {"corretor_id": None, "corretor_nome": None, "status": "vago", "excecao_confirmada": False},
-                                                  "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": "Gestor retirou o corretor (montagem manual)"}}})
+        await db.plantoes.update_one({"id": pid}, {"$set": {"corretor_id": None, "corretor_nome": None, "status": "vago", "excecao_confirmada": False, "excecao_dois": False},
+                                                  "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": descricao}}})
     await log(p["escala_id"], pid, user, f"Retirou {p.get('corretor_nome') or ''} — {desc_pl(p)}")
 
 
@@ -302,6 +310,12 @@ async def validar(eid, origem_id=None):
             it.append(_item("erro", "folga", p, "Ausência/folga aprovada neste plantão"))
         if em_sem_plantao(e, p):
             it.append(_item("erro", "sem_plantao", p, "Corretor em célula marcada sem plantão"))
+        lc_ = lcs.get(p["local_id"]) or {}
+        if lc_.get("um_plantao_por_dia") and len(lc_.get("periodos") or []) > 1:
+            outro = next((o for o in por_dia[(p["corretor_id"], p["data"])] if o["local_id"] == p["local_id"] and o["periodo_id"] != p["periodo_id"]), None)
+            if outro:
+                exc_ = p.get("excecao_dois") or outro.get("excecao_dois")
+                it.append(_item("alerta" if exc_ else "erro", "dois_plantoes", p, "Nos dois plantões do mesmo dia (exceção confirmada pelo Gerente)" if exc_ else "Mesmo corretor nos dois plantões do dia (local não permite)"))
         if p.get("excecao_confirmada"):
             continue
         ri = restrito(rs.get(p["corretor_id"]), p["data"], p["local_id"], p.get("turno"))

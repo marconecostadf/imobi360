@@ -1,0 +1,49 @@
+{
+  "summary": "Iter82 - Escala '+ Indisponibilidade' nas Restrições individuais do corretor. Backend: 10 pytest (8 pass, 2 fail). Web UI as SUPERVISOR on a test rascunho escala (2027) and ADMIN for Restrições tab and Minha Equipe: icon+tooltip, section, form, abrangência default, confirm 'está escalado em ... retirar e sugerir substituto?' then alert with substitute, edit (historico 'Alterada pela escala X'), delete, same base shown in Minha Equipe > editar > INDISPONIBILIDADES and Escala > Indisponibilidades tab all worked. Main bug: on a NEW escala that is not saved yet (no esc.id), the supervisor's '+ Indisponibilidade' fails, or creates the record for the wrong person. A second, security bug: any escala_id string, even a fake one, gives the supervisor gestor rights. Roleta files not in diff.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST/PUT/DELETE /api/escala/restricoes (escala_regras._gest)", "issue": "Rights are granted when escala_id is just truthy. A SUPERVISOR who sends any fake escala_id (e.g. 'nao-existe-xyz') creates an APPROVED indisponibilidade for any corretor. The same trick lets him edit or delete anyone's record. Fix: check that the escala exists and is editable, and that corretor_id is a participant of it or of its team.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/escalas/{eid}/colocar", "issue": "Bug from before this change: restriction exception is only checked with `if ri and not body.confirmar`, with no role check. A SUPERVISOR who sends confirmar=true places a corretor on an unavailable day (excecao_confirmada=true, so VALIDAR stays silent). Spec says only Gerente/Admin may make this exception. dois_plantoes already checks the role."},
+      {"endpoint": "GET /api/escala/modelos", "issue": "Returns 403 for SUPERVISOR. Montar.loadAux has no .catch, so an unhandled rejection shows the dev error overlay on every Montar load for the supervisor. Bug from before this change."},
+      {"endpoint": "POST /api/escalas/{eid}/retirar-indisponivel", "issue": "The plantão historico says only 'Gestor retirou o corretor (montagem manual)'. It does not say the removal was due to an indisponibilidade."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Montar > Participante > Restricoes(escopo) on NEW escala (before generating or saving, esc undefined)", "issue": "escopo.escala_id is undefined, so the request goes with escala_id=null. The UI shows 'Motivo (opcional)' because ger is true from escopo plus indisp_escala. For a SUPERVISOR, saving without motivo gives the toast 'Informe o motivo da solicitação'. With a motivo, it silently creates a PENDING indisponibilidade for the SUPERVISOR himself, not for the chosen corretor. Fix: hide or disable '+ Indisponibilidade' until the escala exists, or pass the cfg.local_ids context and let the backend accept supervisor + corretor without escala_id.", "selector": "part-indisp-{id} / restr-salvar", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Montar > Restrições individuais (escopo)", "issues": [
+        "The list defaults to the 'Vigentes' filter. Indisponibilidades just created for the escala period (2027) only appear under 'Futuras', so after saving the user sees 'Nenhuma indisponibilidade vigente'. In escopo mode, consider defaulting to 'Futuras' or to the escala period.",
+        "Validade, início and fim use the browser's native date input (mm/dd/yyyy shown) instead of the shadcn calendar / pt-BR format.",
+        "Abrangência radio 'SOMENTE ESTA ESCALA/LOCAL' is shown as checked whenever locais is not empty. A record from the cadastro with other locais (e.g. local B) would show as 'somente esta escala' while editing.",
+        "On a new escala with no local selected, the abrangência defaults to 'TODAS AS ESCALAS' (locais=[]). The spec's default is 'somente esta escala'."
+      ]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter82_indisp_restricoes_individuais.py", "/app/backend/tests/ui_setup_iter82.py", "/app/test_reports/pytest/pytest_iter82.xml"],
+  "action_items": [
+    "Validate escala_id in _gest/criar/editar/remover: the escala must exist and be editable, and the corretor must be in its scope. Do not grant gestor rights for any truthy string.",
+    "Fix the new-escala case in Montar (web and mobile Regras/Montar): no escala_id means the supervisor's request becomes his own pending request. Disable the button until the escala is saved, or support creating without escala_id.",
+    "(pre-existing) /escalas/{eid}/colocar: block the supervisor from confirming a restriction exception (only GERENTE/GERENTE_ADM/ADMIN).",
+    "(pre-existing) Add .catch to loadAux /escala/modelos in Montar.jsx, or allow the supervisor to read modelos.",
+    "Optional UX: in escopo mode default the filter to cover the escala period. Add the reason to the plantão historico when retirar-indisponivel runs."
+  ],
+  "critical_code_review_comments": [
+    "_gest(user, escala_id) trusts the client-provided escala_id (privilege escalation for supervisor).",
+    "listar(): a supervisor with escala.indisp_escala can list ALL corretores' indisponibilidades, including motivos (possibly medical). Acceptable per spec but worth noting.",
+    "impacto_escala uses p.get('turno'). Plantões without turno count as restricted (safe side), which is OK.",
+    "retirar_indisponivel calls escala_manual.retirar, which needs an editable escala. A published escala without an 'alteracao' copy will raise. The frontend passes esc.id (the copy), which is fine.",
+    "Mobile Regras.tsx and Montar.tsx mirror the web, including the same no-escala_id bug."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter82_indisp_restricoes_individuais.py", "/app/backend/tests/ui_setup_iter82.py"],
+  "success_rate": {"backend": "80% (8/10)", "frontend": "90% (all requested testids/flows OK; new-escala supervisor flow broken)"},
+  "seed_data_creation": "Ran scripts/seed_teste_escala.py (6 TESTE users, imobiliaria_id='luh'), with test locais TEST_L82*, escalas TEST_E82* (2027) and their restricoes. ALL removed afterwards: escalas, plantões, locais, restricoes of test users, notifications, audit, sessions, sessoes_hist, users. Real data untouched (escala_restricoes count back to 1; locais BOTANICO/GARDEN/UNIQUE).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend; export MONGO_URL/DB_NAME from .env and REACT_APP_BACKEND_URL from frontend/.env; python -m pytest tests/test_iter82_indisp_restricoes_individuais.py -n0. It needs the TESTE users (seed_teste_escala.py + imobiliaria_id='luh'). UI: python tests/ui_setup_iter82.py setup|cleanup, then open /escala?aba=montar&editar=<id>&st=rascunho. Supervisor UI shows an emergent overlay because of the /escala/modelos 403; remove [data-emergent-overlay-host] in scripts. Expected fixes to retest: fake escala_id rejected (test_supervisor_escala_id_inexistente) and supervisor exception confirm (test_supervisor_nao_confirma_excecao).",
+  "rca of the issue": "Supervisor rights hinge on `bool(escala_id and 'escala.indisp_escala' in perms)`. A missing escala_id (new escala in Montar) drops the request into the 'self request' path (uid=user.id, pendente, motivo required). Any non-empty escala_id grants rights without checking that it exists."
+}

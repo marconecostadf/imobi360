@@ -7,16 +7,28 @@ const _coll = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" })
 export const natCmp = (a, b) => _coll.compare(String(a ?? ""), String(b ?? ""));
 export const api = axios.create({ baseURL: `${BASE}/api` });
 
+// Marca da imobiliária nas páginas públicas: vem do link (?imob=), do usuário logado ou da resposta do servidor
+let imob = new URLSearchParams(window.location.search).get("imob") || localStorage.getItem("cv_imob") || "";
+export const getImob = () => imob;
+export const resetImob = () => { localStorage.removeItem("cv_imob"); imob = ""; window.dispatchEvent(new Event("cv-imob")); };
+export const setImob = (tid, persistir = false) => {
+  if (persistir && tid) localStorage.setItem("cv_imob", tid);  // só o usuário logado fica guardado; páginas públicas valem só nesta visita
+  if (!tid || tid === imob) return;
+  imob = tid;
+  window.dispatchEvent(new Event("cv-imob"));
+};
+const MARCA = ["/public/identidade", "/public/contato", "/public/logo", "/public/icone"];
 api.interceptors.request.use((cfg) => {
   const t = getToken();
   if (t) cfg.headers.Authorization = `Bearer ${t}`;
+  if (imob && MARCA.some((p) => cfg.url?.startsWith(p))) cfg.params = { ...cfg.params, imob };
   return cfg;
 });
 
 let refreshing = null;
 const PUBLIC = ["/auth/login", "/auth/refresh", "/auth/webauthn/login", "/auth/signup", "/auth/forgot"];
 api.interceptors.response.use(
-  (r) => r,
+  (r) => { const h = r.headers?.["x-imobiliaria"]; if (h) setImob(h); return r; },
   async (e) => {
     const cfg = e.config || {};
     if (e.response?.status === 401 && !PUBLIC.some((p) => cfg.url?.includes(p))) {

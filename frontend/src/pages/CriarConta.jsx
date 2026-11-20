@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { AlertTriangle, CheckCircle2, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -49,6 +49,10 @@ export default function CriarConta() {
   const [done, setDone] = useState("");
   const [loading, setLoading] = useState(false);
   const refs = useRef({});
+  const [qs] = useSearchParams();
+  const convite = qs.get("convite") || "";
+  const [imob, setImobC] = useState(null);
+  useEffect(() => { if (convite) api.get(`/public/convite/${convite}`).then((r) => setImobC(r.data)).catch((e) => setImobC({ erro: errMsg(e) })); }, [convite]);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const blur = (k) => () => setEr((x) => ({ ...x, [k]: validaCampo(k, f) }));
   const mostrar = (e) => {
@@ -65,7 +69,7 @@ export default function CriarConta() {
     if (mostrar(e)) return;
     setLoading(true);
     try {
-      const { data } = await api.post("/auth/signup", { ...f, email: f.email.trim(), cpf: digits(f.cpf) });
+      const { data } = await api.post("/auth/signup", { ...f, email: f.email.trim(), cpf: digits(f.cpf), convite });
       setDone(data.message);
     } catch (err) {
       const d = err?.response?.data?.detail;
@@ -86,6 +90,8 @@ export default function CriarConta() {
   return (
     <AuthShell title="Crie a sua conta" sub="Campos com * são obrigatórios. O acesso é liberado após aprovação do gerente.">
       <form onSubmit={submit} className="space-y-3" noValidate data-testid="signup-form">
+        {imob?.nome && <div className="flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="signup-convite-imob"><Building2 className="h-4 w-4 shrink-0" /><span>Você está entrando na equipe da <b>{imob.nome}</b>.</span></div>}
+        {imob?.erro && <div className="flex gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm font-semibold text-red-800" data-testid="signup-convite-erro"><AlertTriangle className="h-4 w-4 shrink-0" />{imob.erro}</div>}
         {resumo && <div className="flex gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm font-semibold text-red-800" data-testid="signup-resumo-erros"><AlertTriangle className="h-4 w-4 shrink-0" />{resumo}</div>}
         <Campo {...c("name")} label="Nome completo"><Input data-testid="signup-name-input" value={f.name} onChange={(e) => set("name", e.target.value)} onBlur={blur("name")} /></Campo>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -114,7 +120,7 @@ export default function CriarConta() {
           </label>
           {er.aceite_termos && <p className="mt-1 text-xs font-semibold text-red-700" data-testid="signup-erro-aceite_termos">{er.aceite_termos}</p>}
         </div>
-        <Button data-testid="signup-submit-btn" className="h-11 w-full rounded-full" disabled={loading}>{loading ? "Enviando…" : "Enviar para aprovação"}</Button>
+        <Button data-testid="signup-submit-btn" className="h-11 w-full rounded-full" disabled={loading || !!imob?.erro}>{loading ? "Enviando…" : "Enviar para aprovação"}</Button>
         <Link to="/login" className="block text-center text-sm text-primary hover:underline" data-testid="signup-back-link">Já tenho conta</Link>
       </form>
     </AuthShell>

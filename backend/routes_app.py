@@ -10,7 +10,7 @@ import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel
 
-from core import (now, db, iso, new_id, get_current_user, require, audit, notify, send_push, send_email, email_template, store_file, read_file,
+from core import (nome_marca, now, db, iso, new_id, get_current_user, require, audit, notify, send_push, send_email, email_template, store_file, read_file,
                   subordinate_ids, ROLE_LABEL, logger, cadastro_faltando, minimos_faltando, admin_principal_id)
 
 router = APIRouter()
@@ -472,7 +472,8 @@ async def identidade():
     s = await sobre_cfg()
     return {"versao": "-".join(str(c.get(k) or "") for k in ("logo_id", "logo_escuro_id", "icone_id", "icone_auto_id"))[-60:],
             "logo_id": c.get("logo_id"), "logo_escuro_id": c.get("logo_escuro_id") or c.get("logo_id"), "icone_id": c.get("icone_id") or c.get("icone_auto_id"),
-            "termos_url": s["termos_url"], "privacidade_url": s["privacidade_url"], "termos_texto": s["termos_texto"], "privacidade_texto": s["privacidade_texto"]}
+            "termos_url": s["termos_url"], "privacidade_url": s["privacidade_url"], "termos_texto": s["termos_texto"], "privacidade_texto": s["privacidade_texto"],
+            "nome": await nome_marca()}
 
 
 @router.get("/sobre")

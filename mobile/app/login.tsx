@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Check, Fingerprint } from "lucide-react-native";
 import { AuthShell } from "@/src/components/AuthShell";
 import { Btn, Input, P, Sheet, s } from "@/src/ui";
 import { BioError, useAuth } from "@/src/auth";
-import { errMsg, takeSessaoMsg } from "@/src/api";
+import { BASE, errMsg, takeSessaoMsg } from "@/src/api";
 import { fmtDateTime } from "@/src/format";
 import { bioInfo, bioSupported, BioInfo } from "@/src/bio";
 import { C, F } from "@/src/theme";
@@ -73,6 +73,9 @@ export default function Login() {
       </Pressable>
       <Pressable onPress={() => router.push("/cadastro-imobiliaria")} testID="login-cad-imob-link" style={{ minHeight: 44, justifyContent: "center" }}>
         <Text style={{ textAlign: "center", color: C.brandPrimary, fontFamily: F.bodyBold }}>Cadastrar minha imobiliária</Text>
+      </Pressable>
+      <Pressable onPress={() => Linking.openURL(`${BASE}/imobi360`)} testID="login-conheca-link" style={{ minHeight: 44, justifyContent: "center" }}>
+        <Text style={{ textAlign: "center", color: C.muted, fontFamily: F.body, fontSize: 13 }}>Conheça o Imobi360</Text>
       </Pressable>
     </AuthShell>
   );

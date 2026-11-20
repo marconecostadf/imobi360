@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
 import { setRemetente } from "@/src/components/WhatsAcesso";
+import { setImobMarca } from "@/src/marca";
 import { api, clearSession, loadSession, saveSession, setUnauthorizedHandler } from "@/src/api";
 import { setRegional } from "@/src/format";
 import { unregisterPush } from "@/src/push";
@@ -30,6 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setMeta(await api.get("/meta"));
       setUser(me);
       setRemetente(me);
+      setImobMarca(me.imobiliaria_id || "luh");
     } catch {
       setUser(false);
     }
@@ -62,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMeta(await api.get("/meta"));
     setUser(d.user);
     setRemetente(d.user);
+    setImobMarca(d.user?.imobiliaria_id || "luh");
     return d.user;
   };
   const login = async (email: string, password: string, manter: boolean, forcar = false) =>

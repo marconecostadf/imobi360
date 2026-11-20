@@ -1,11 +1,24 @@
 import { useEffect, useState } from "react";
-import { api, publicFileUrl as fileUrl } from "@/lib/api";
+import { api, getImob, publicFileUrl as fileUrl } from "@/lib/api";
 
 let cache = null;
 let lidoEm = 0;
 const subs = new Set();
-export const recarregarIdentidade = () => api.get("/public/identidade", { params: { t: Date.now() } }).then((r) => { cache = r.data; lidoEm = Date.now(); subs.forEach((f) => f(cache)); aplicarIcone(cache); return cache; });
+// Uma leitura por imobiliária; respostas antigas (de outra imobiliária) são ignoradas
+let emCurso = null;
+let emCursoImob = null;
+export const recarregarIdentidade = () => {
+  const im = getImob();
+  if (emCurso && emCursoImob === im) return emCurso;
+  emCursoImob = im;
+  emCurso = api.get("/public/identidade", { params: { t: Date.now() } }).then((r) => {
+    if (im !== getImob()) return cache;
+    cache = r.data; lidoEm = Date.now(); subs.forEach((f) => f(cache)); aplicarIcone(cache); return cache;
+  }).finally(() => { if (emCursoImob === im) emCurso = null; });
+  return emCurso;
+};
 // Celular/PWA fica aberto em segundo plano: renova ao voltar para a tela
+window.addEventListener("cv-imob", () => recarregarIdentidade().catch(() => {}));
 if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lidoEm > 30000) recarregarIdentidade().catch(() => {}); });
 
 const aplicarIcone = (d) => {
@@ -21,8 +34,16 @@ export function useIdentidade() {
   return d || {};
 }
 
+export const nomeMarca = () => cache?.nome || "LUH Imóveis";
+// Texto da marca: mantém o texto original da LUH; nas outras imobiliárias usa o nome delas
+export function MarcaTxt({ luh = "LUH IMÓVEIS", up = true }) {
+  const d = useIdentidade();
+  const n = d.nome || "LUH Imóveis";
+  return n === "LUH Imóveis" ? luh : up ? n.toUpperCase() : n;
+}
+
 export function Logo({ escuro, className = "h-10", fallback = null, testid = "marca-logo" }) {
   const d = useIdentidade();
   const id = escuro ? d.logo_escuro_id : d.logo_id;
-  return id ? <img src={fileUrl(id)} alt="LUH Imóveis" className={`object-contain ${className}`} data-testid={testid} /> : fallback;
+  return id ? <img src={fileUrl(id)} alt={d.nome || "Logo"} className={`object-contain ${className}`} data-testid={testid} /> : fallback;
 }

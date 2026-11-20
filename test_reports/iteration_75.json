@@ -1,0 +1,41 @@
+{
+  "summary": "Iter75 retest of the iter74 multi-agency branding fixes (v1.0.15). Backend: the iter74 regression suite passed 28/28 on fresh ALFA/BETA agencies, and the new test_iter75_marca_retest.py passed 7/7. Covered: names match across /auth/me, /imobiliaria/convite, /public/convite and /public/identidade for ALFA ('TESTE ALFA MARCA'); /public/convite returns id; nome_marca gives the agency name in the approval e-mail subject; a signup with an invalid convite returns 400 and creates no signup:<ip> login_attempts doc; /public/assinatura sends X-Imobiliaria=ALFA and signing works for ALFA and LUH. Frontend: /assinar/<ALFA token> shows the ALFA name and logo (passed 6 of 6 reloads) and the UI signing works for ALFA and LUH; /assinar for LUH shows 'LUH IMÓVEIS'. The consent text reads 'Aceito receber mensagens da TESTE ALFA MARCA.' for ALFA and '...da LUH Imóveis.' for LUH. The /login LUH texts are unchanged. Visiting ALFA public pages does not write cv_imob. An ALFA login persists cv_imob and logout removes it, and /login shows LUH after a reload. PublicLoteamento and the LoteamentoDetail card show ALFA for ALFA and LUH IMÓVEIS for LUH. LUH login and dashboard work. Two bugs found: (1) the login response still returns the raw agency name, and (2) /criar-conta?convite has a brand race that showed the LUH brand in 2 of 5 loads.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/login (core.issue_session line 312-313)", "issue": "user.imobiliaria_nome comes from imobiliarias.nome ('TESTE IMOB ALFA'), not nome_marca ('TESTE ALFA MARCA'). Right after login, the menu (menu-imobiliaria-nome) and the footer (rodape-versao) show 'TESTE IMOB ALFA'. After a reload, /auth/me shows 'TESTE ALFA MARCA'. Fix: use the same logic as /auth/me. Set the tenant to the user's imobiliaria_id first (tenant.definir) so that nome_marca reads that agency's company settings, or share a helper."},
+      {"endpoint": "routes_users.py lines 146, 246, 405", "issue": "Other e-mail subjects are still hardcoded: 'Acesso à Imobi360 - LUH IMÓVEIS', 'Senha provisória - Imobi360 LUH IMÓVEIS' and 'Pedido de acesso - Imobi360 LUH IMÓVEIS' (recusa). ALFA users receive LUH branding."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Marca.jsx recarregarIdentidade / CriarConta", "issue": "Race condition on /criar-conta?convite=<ALFA> (fresh load): the AuthShell subtitle and left panel showed 'LUH IMÓVEIS' and the fallback icon in 2 of 5 loads, while the banner said 'TESTE ALFA MARCA'. Root cause: several useIdentidade instances each fire /public/identidade without imob. The /public/convite X-Imobiliaria header triggers a reload with imob=ALFA. When one of the earlier no-imob LUH responses resolves after the ALFA one, it overwrites cache and subs. Fix: keep a request sequence (or the imob used per request) and ignore stale responses, and dedupe in-flight requests. The same race can occur on /assinar, but it did not happen in 6 runs because /public/assinatura is slow.", "selector": "p.tracking-[0.25em] under login-logo", "priority": "MEDIUM"},
+      {"component": "Logout -> /login without reload", "issue": "After an ALFA logout, /login (SPA navigation, no reload) still shows the ALFA brand. The in-memory imob in api.js and the identity cache are not reset; only localStorage is cleared. After a reload it is LUH. Suggest resetting imob to '' and calling recarregarIdentidade on logout.", "selector": "[data-testid=logout-btn]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/assinar header", "issues": ["The bold font-display name 'TESTE ALFA MARCA' renders with almost invisible word spaces ('TESTEALFAMARCA') at text-lg. Consider a small tracking or a normal-weight font for multi-word names."]},
+      {"screen": "Remaining hardcoded LUH (non-public, low priority)", "issues": ["Sobre.jsx logo fallback 'LUH'", "Configuracoes.jsx 'Logotipo da LUH'", "AniversariosCfg.jsx 'Parabéns automático ... em nome da LUH'", "Orcamento.jsx labels 'Parcelas LUH IMÓVEIS'/'Tipo pgto. LUH' (business labels, maybe intended)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter75_marca_retest.py", "/app/backend/tests/test_iter74_convite_marca_numeracao.py", "/app/backend/tests/iter75_cleanup.py", "/app/test_reports/pytest/pytest_iter75.xml"],
+  "action_items": [
+    "core.issue_session: return imobiliaria_nome using the same rule as /auth/me (nome_marca within the user's tenant) so the name is right immediately after login.",
+    "Marca.jsx: ignore stale /public/identidade responses (request seq or compare the imob of each request with getImob()) and dedupe in-flight requests. This fixes the intermittent LUH brand on /criar-conta?convite.",
+    "Brand the remaining e-mail subjects in routes_users.py (lines 146, 246, 405) with nome_marca.",
+    "Optional: on logout reset the in-memory imob and reload identity; the remaining minor hardcoded LUH texts are listed in design_issues."
+  ],
+  "critical_code_review_comments": [
+    "setImob(tid, persistir) writes localStorage before the early return; this is fine. clearSession removes cv_imob but not the module-level imob variable.",
+    "useIdentidade fires one recarregarIdentidade per mounted component while cache is null (3 identical requests per page load); there is no promise dedupe.",
+    "Signup: the invalid-convite check and campos_invalidos both run before the counter increment, as intended."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter75_marca_retest.py (new)", "/app/backend/tests/iter75_cleanup.py (new)"],
+  "success_rate": {"backend": "100% (35/35 tests); 2 minor code issues", "frontend": "~85%: all requested items pass except the brand race on /criar-conta?convite (40% of loads) and the login-time agency name"},
+  "seed_data_creation": "ALFA/BETA test agencies via multi_imob_setup_iter73.py; fake propostas TEST_prop_alfa_iter75 (ALFA) and TEST_prop_luh_iter75 (LUH) with signature tokens; one LUH TEST autocadastro. All deleted: test agencies and all their data, counters 'orcamentos:/propostas:<tid>', orc_links of the test orçamentos, the signature files, notifications, push_fila and activities of the fake propostas, and orphan docs (5 aniversarios_envios). Side effect: the iter74 suite creates and deletes a LUH test orçamento, so the real LUH 'orcamentos' counter went up by 1. No other LUH real data was touched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (bcrypt $2b$ verified). Test agencies: resp@alfa-teste.com / resp@beta-teste.com, password Senha1234 (removed after the run).",
+  "context_for_next_testing_agent": "Setup: python3 backend/tests/multi_imob_setup_iter73.py, then pytest test_iter74_convite_marca_numeracao.py -n 0, then test_iter75_marca_retest.py -n 0. iter75 needs ALFA company nome_fantasia 'TESTE ALFA MARCA', which iter74 sets. Use KEEP_FAKE=1 to keep the fake propostas for the UI test; tokens are in /tmp/iter75_tokens.txt. Cleanup: backend/tests/iter75_cleanup.py (it calls multi_imob_cleanup.py and removes orphans). Then also delete push_fila/activities that mention TEST_prop_. The backend must be restarted after cleanup to stop the jobs of deleted agencies. To reproduce the race, load /criar-conta?convite=<ALFA code> fresh 5 times and read the subtitle under the login logo.",
+  "rca of the issue": "Login name mismatch: issue_session builds imobiliaria_nome from db.bruto.imobiliarias.nome, while /auth/me uses nome_marca() (company settings first). Brand race: recarregarIdentidade applies every response in arrival order. Slow no-imob requests made at mount can finish after the imob=ALFA request triggered by the X-Imobiliaria header, and then they overwrite the cache with the LUH identity."
+}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MarcaTxt } from "@/components/Marca";
 import { toast } from "sonner";
 import { Hourglass } from "lucide-react";
 import { api, waNum } from "@/lib/api";
@@ -10,7 +11,7 @@ import CadastroCorretor from "@/components/CadastroCorretor";
 const Shell = ({ children, title, sub }) => (
   <div className="min-h-screen bg-secondary/40 px-4 py-10">
     <div className="mx-auto max-w-3xl">
-      <p className="text-[11px] tracking-[0.2em] text-amber-600">LUH IMÓVEIS · CENTRAL DE VENDAS</p>
+      <p className="text-[11px] tracking-[0.2em] text-amber-600"><MarcaTxt luh="LUH IMÓVEIS · CENTRAL DE VENDAS" /></p>
       <h1 className="mt-2 font-display text-3xl font-bold sm:text-4xl">{title}</h1>
       <p className="mb-6 mt-1 text-sm text-muted-foreground">{sub}</p>
       {children}

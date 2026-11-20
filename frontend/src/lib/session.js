@@ -19,7 +19,7 @@ export function updateTokens(token, refresh_token) {
 }
 
 export function clearSession() {
-  ["cv_token", "cv_refresh", "cv_persist"].forEach((k) => { localStorage.removeItem(k); sessionStorage.removeItem(k); });
+  ["cv_token", "cv_refresh", "cv_persist", "cv_imob"].forEach((k) => { localStorage.removeItem(k); sessionStorage.removeItem(k); });
 }
 
 // Biometria cadastrada neste dispositivo (não é apagada ao sair).

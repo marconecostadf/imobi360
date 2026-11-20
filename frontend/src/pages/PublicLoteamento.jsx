@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MarcaTxt } from "@/components/Marca";
 import { useParams, useSearchParams } from "react-router-dom";
 import { MapPin, MessageCircle } from "lucide-react";
 import { BASE, brl, publicFileUrl, waNum } from "@/lib/api";
@@ -20,7 +21,7 @@ export default function PublicLoteamento() {
         {l.foto_principal_id && <img src={publicFileUrl(l.foto_principal_id)} alt={l.nome} className="h-full w-full object-cover" />}
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20" />
         <div className="absolute bottom-8 left-6 right-6 mx-auto max-w-5xl text-white">
-          <p className="text-xs font-bold tracking-[0.3em] text-amber-400">LUH IMÓVEIS</p>
+          <p className="text-xs font-bold tracking-[0.3em] text-amber-400"><MarcaTxt /></p>
           <h1 className="font-display text-4xl font-bold sm:text-5xl lg:text-6xl">{l.nome}</h1>
           <p className="mt-2 flex items-center gap-1 text-sm text-white/80"><MapPin className="h-4 w-4" />{l.endereco || `${l.cidade}/${l.uf}`}</p>
         </div>

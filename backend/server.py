@@ -56,9 +56,19 @@ app = FastAPI(title="Imobi360 - LUH IMÓVEIS")
 async def _pedido_publico(request, call_next):
     """Rotas públicas por token: a imobiliária vem do registro encontrado (tenant.publico)."""
     import tenant
-    if request.url.path.startswith("/api/public/"):
-        tenant.publico.set(True)
-    return await call_next(request)
+    if not request.url.path.startswith("/api/public/"):
+        return await call_next(request)
+    tenant.publico.set(True)
+    origem = {}
+    tenant.origem.set(origem)
+    imob = request.query_params.get("imob")
+    if imob and any(request.url.path.startswith(p) for p in tenant.ROTAS_MARCA) and await db.bruto.imobiliarias.find_one({"id": imob, "status": "ativa"}, {"_id": 1}):
+        tenant.definir(imob)
+        origem["tid"] = imob
+    resp = await call_next(request)
+    if origem.get("tid"):
+        resp.headers["X-Imobiliaria"] = origem["tid"]
+    return resp
 api = APIRouter(prefix="/api")
 
 
@@ -77,6 +87,7 @@ app.add_middleware(
     allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Imobiliaria"],
 )
 
 
@@ -136,8 +147,10 @@ async def startup():
                 c = await db.counters.find_one_and_update({"id": col}, {"$inc": {"seq": 1}}, return_document=True)
                 await db[col].update_one({"id": d["id"]}, {"$set": {"numero": c["seq"]}})
             seen.add(d.get("numero"))
-        try:
-            await db[col].create_index("numero", unique=True)
+        try:  # numeração própria por imobiliária: único por (imobiliaria_id, numero)
+            if "numero_1" in await db.bruto[col].index_information():
+                await db.bruto[col].drop_index("numero_1")
+            await db.bruto[col].create_index([("imobiliaria_id", 1), ("numero", 1)], unique=True)
         except Exception as e:
             logger.error(f"índice numero {col}: {e}")
     import recuperacao

@@ -1,0 +1,49 @@
+{
+  "summary": "Tested the round 'invite links, brand per agency, own numbering, Imobi360 landing'. I created 2 approved test agencies (ALFA, BETA). Backend: 28/28 new pytest pass. Covered: invite GET, regenerate (old code then returns 404), public convite returns 404 for a suspended agency, signup with an invite lands in the right agency's approvals list, an invalid invite returns 400, signup without an invite still goes to LUH; identidade/contato/logo with ?imob=; the X-Imobiliaria header; autocadastro message and og link use the agency name; ALFA and BETA first orçamento = 1, then 2; the 'propostas:<tid>' counter starts at 1 (checked in-process); LUH orçamento = previous seq + 1 (322 -> 323) and its link has no imob; compound unique index (imobiliaria_id, numero) exists and numero_1 is dropped; isolation holds. Frontend: /imobi360 landing has the CTAs and no prices; login-conheca-link works; /criar-conta shows the invite banner, and an invalid code shows the error and disables submit; the convite card (link, copy, WhatsApp, new link) works; /o/:token and /cadastro/:token for an ALFA record show ALFA's logo and footer; an ALFA logged-in user sees ALFA's logo and name; LUH login and dashboard still OK. Mobile tsc passes. Main failure: /assinar/:token for an ALFA record still shows 'LUH IMÓVEIS' and the LUH icon.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/users/{uid}/aprovar (routes_users.py:385)", "issue": "Approval e-mail subject is hardcoded 'Acesso aprovado - Imobi360 LUH IMÓVEIS'. Brokers of other agencies get LUH's name in the subject."},
+      {"endpoint": "GET /api/public/convite/{code}", "issue": "Returns {imobiliaria_id, nome}, not {id, nome} as the spec says. The frontend only uses nome, so nothing breaks."},
+      {"endpoint": "POST /api/auth/signup", "issue": "The convite is checked only after field validation and after the signup rate-limit counter goes up. A bad invite still uses up one of the 5 allowed attempts. Check the convite before the counter goes up."},
+      {"endpoint": "Background jobs (server.py JOBS_IMOBILIARIA)", "issue": "After test agencies are deleted, their jobs keep running until the backend restarts. They write orphan docs (aniversarios_envios, settings escala_conflitos_dia with the deleted imobiliaria_id). I deleted the orphans, but more can appear until restart. Add parar_jobs_imobiliaria + orphan deletion to the cleanup tooling."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "pages/Assinar.jsx:56 (/assinar/:token)", "issue": "Header is hardcoded '<img src=/icon-192.png> LUH IMÓVEIS'. The page does not use PublicHeader/PublicFooter, and it loads data with raw fetch() instead of the api client, so X-Imobiliaria never sets the agency. Checked with an ALFA proposta: the page shows LUH branding and no ALFA name or logo. This misses a spec item.", "selector": "[data-testid=assinar-page]", "priority": "HIGH"},
+      {"component": "pages/PublicAutocadastro.jsx:136", "issue": "The LGPD consent checkbox text is hardcoded 'Aceito receber mensagens da LUH Imóveis.', even on the autocadastro page of another agency's client. The client is consenting to the wrong company.", "selector": "[data-testid=auto-mensagens]", "priority": "HIGH"},
+      {"component": "Other hardcoded LUH texts", "issue": "PublicImovel.jsx:22 and PublicLoteamento.jsx:23 (public pages, 'LUH IMÓVEIS' title); Imoveis.jsx:186 (WhatsApp message 'da LUH Imóveis'); components/WhatsAcesso.jsx:10 apresentacao(); CompletarCadastro.jsx:13; LoteamentoDetail.jsx:137. All of these show LUH to other agencies or their clients.", "selector": "n/a", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Brand persistence (lib/api.js cv_imob)", "issue": "setImob stores the X-Imobiliaria value in localStorage. After a device opens agency B's invite link, later visits to /login and /criar-conta (no convite, so the signup goes to LUH) show B's logo, while the text still says 'LUH IMÓVEIS'. Logout does not reset it. Suggest: don't persist the value from public pages, or reset to LUH on logout and on non-token pages that have no ?imob.", "affected_selectors": ["[data-testid=login-email-input]", "[data-testid=signup-submit-btn]"]}
+    ],
+    "design_issues": [
+      {"screen": "/criar-conta?convite=CODE", "issues": ["The page still shows the subtitle 'LUH IMÓVEIS' and the left panel 'LUH IMÓVEIS · VALPARAÍSO DE GOIÁS' while the banner says the broker is joining another agency.", "Banner layout: the bold agency name wraps in its own column and the final '.' floats far right. Render it as a single inline text."]},
+      {"screen": "Name consistency", "issues": ["The logged-in menu and footer, and the convite card, use imobiliarias.nome ('TESTE IMOB ALFA'). Public pages and the signup banner use nome_marca (company nome_fantasia, 'TESTE ALFA MARCA'). Pick one source."]},
+      {"screen": "Aprovações > Convite de corretores", "issues": ["'Gerar novo link' regenerates the code at once, with no confirmation, and links already shared stop working. Add a confirm dialog."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter74_convite_marca_numeracao.py", "/app/test_reports/pytest/pytest_iter74.xml", "/app/test_reports/pytest/pytest_iter74_regression.xml"],
+  "action_items": [
+    "HIGH: Brand Assinar.jsx: use PublicHeader/PublicFooter (or Logo + contato) and the api client (or read the X-Imobiliaria header) so /assinar/:token shows the agency's name and logo.",
+    "HIGH: PublicAutocadastro consent text must use the agency name (from /public/contato nome), not 'LUH Imóveis'.",
+    "MEDIUM: Replace the remaining hardcoded 'LUH IMÓVEIS/LUH Imóveis' in PublicImovel, PublicLoteamento, Imoveis WhatsApp msg, WhatsAcesso.apresentacao, CompletarCadastro, LoteamentoDetail, and the approval e-mail subject in routes_users.py:385.",
+    "MEDIUM: /criar-conta with a convite: hide or replace the 'LUH IMÓVEIS' subtitle and left-panel copy; fix the banner layout.",
+    "MINOR: Reset cv_imob on logout and on non-token pages without ?imob (or don't persist it from public pages), so unauthenticated LUH pages don't show another agency's logo.",
+    "MINOR: Add confirmation before 'Gerar novo link'; check the convite before the signup rate-limit counter goes up; unify the agency display name source."
+  ],
+  "critical_code_review_comments": [
+    "tenant.py/server.py: proximo_numero uses 'col' for LUH and 'col:<tid>' for others. The startup $max seeding and duplicate renumbering run in LUH context, which is correct. The compound unique index is created and numero_1 is dropped.",
+    "Middleware applies ?imob only to ROTAS_MARCA and only for ACTIVE agencies, so an unknown or suspended imob falls back to LUH. Good.",
+    "signup: definir_imobiliaria(im['id']) is set before insert, so the user, audit and notify all land in agency B. _master() then resolves B's admin. Correct.",
+    "Assinar.jsx uses fetch() directly and bypasses the axios interceptors, so the whole brand mechanism (X-Imobiliaria -> setImob) is skipped on that page.",
+    "/api/public/convite name comes from nome_marca (company settings), but the convite card and menu use imobiliarias.nome, so they disagree once nome_fantasia is set."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter74_convite_marca_numeracao.py (new)"],
+  "success_rate": {"backend": "100% (28/28 new tests)", "frontend": "~85% (all flows OK except /assinar branding and the hardcoded LUH consent text)"},
+  "seed_data_creation": "Created test agencies ALFA/BETA (via multi_imob_setup_iter73.py), TEST_ people, orçamentos, TEST_LOT_NUM loteamentos, autocadastro, an ALFA fake proposta (TEST_prop_alfa, numero 999001) and TEST Convite signup users. All deleted: multi_imob_cleanup.py, counters 'orcamentos:<tid>'/'propostas:<tid>', orc_links, LUH TEST person/orçamento/orc_link/user and LUH 'usuario.autocadastro' activities, plus orphan aniversarios_envios/settings written by jobs of the deleted agencies. The LUH counter 'orcamentos' advanced 321 -> 323 (one LUH orçamento per run, deleted afterwards). 'propostas' stays at 999991. LUH imobiliarias doc unchanged (no convite generated for LUH). The remaining LUH audit diff is only 'sessao.encerrada_novo_acesso' entries from my test logins.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Setup: python3 backend/tests/multi_imob_setup_iter73.py. Then PYTHONPATH=/app/backend pytest backend/tests/test_iter74_convite_marca_numeracao.py -n 0 (export MONGO_URL, DB_NAME, APP_PUBLIC_URL, REACT_APP_BACKEND_URL first). The test expects FRESH agencies (first orçamento = 1), so always clean up and set up again before re-running. Cleanup: multi_imob_cleanup.py, then delete counters 'orcamentos:<tid>'/'propostas:<tid>' and orc_links of the test orçamentos BEFORE running it (orc_links are global, with no imobiliaria_id), then delete docs with imobiliaria_id not in imobiliarias (jobs of deleted agencies keep writing until backend restart). The regression suites test_multi_imob_iter73/test_multi_imobiliaria fail when ALFA already has data (TestIsolation expects empty ALFA), so run them before iter74. Their TestRateLimit tests also fail now: routes_imobiliarias uses the LAST X-Forwarded-For entry, so the real ingress IP is shared by all requests. To check /assinar branding, insert a fake proposta in ALFA with assinaturas[].token and open /assinar/<token>?imob=<tid>."
+}

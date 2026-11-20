@@ -10,6 +10,8 @@ import contextvars
 LUH = "luh"
 _atual = contextvars.ContextVar("imobiliaria_id", default=None)
 publico = contextvars.ContextVar("pedido_publico", default=False)
+origem = contextvars.ContextVar("pedido_publico_origem", default=None)  # devolve ao front a imobiliária da página pública
+ROTAS_MARCA = ("/api/public/identidade", "/api/public/logo", "/api/public/icone", "/api/public/contato", "/api/public/link", "/api/public/convite")
 
 GLOBAIS = {"imobiliarias", "counters", "login_attempts", "sessions", "password_tokens", "webauthn_challenges", "webauthn_credentials",
            "push_subs", "expo_push_tokens", "push_relay_devices", "push_fila", "notifications", "app_versoes", "app_downloads",
@@ -61,6 +63,8 @@ class TenantCollection:
             tid = r.get("imobiliaria_id") or ((await self._c.find_one(self._f(filtro), {"_id": 0, "imobiliaria_id": 1})) or {}).get("imobiliaria_id")
             if tid:  # página pública por token: daqui em diante tudo fica na imobiliária do registro
                 _atual.set(tid)
+                if origem.get() is not None:
+                    origem.get()["tid"] = tid
         return r
 
     async def find_one_and_update(self, filtro, *a, **k):

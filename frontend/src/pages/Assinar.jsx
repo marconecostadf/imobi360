@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CheckCircle2, Circle, FileDown } from "lucide-react";
-import { BASE, brl, fmtDateTime } from "@/lib/api";
+import { api, errMsg, BASE, brl, fmtDateTime } from "@/lib/api";
+import { Logo, MarcaTxt } from "@/components/Marca";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -36,15 +37,13 @@ export default function Assinar() {
   const [img, setImg] = useState(null);
   const [aceite, setAceite] = useState(false);
   const [busy, setBusy] = useState(false);
-  const url = `${BASE}/api/public/assinatura/${token}`;
-  const load = () => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject())).then(setD).catch(() => setD(false));
+  const url = `/public/assinatura/${token}`;
+  const load = () => api.get(url).then((r) => setD(r.data)).catch(() => setD(false));
   useEffect(() => { load(); }, [token]); // eslint-disable-line
   const send = async () => {
     setBusy(true);
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ imagem: img, aceite }) });
-    const j = await r.json();
+    try { await api.post(url, { imagem: img, aceite }); } catch (e) { setBusy(false); return toast.error(errMsg(e)); }
     setBusy(false);
-    if (!r.ok) return toast.error(j.detail || "Erro ao assinar");
     toast.success("Assinatura registrada. Obrigado!");
     load();
   };
@@ -53,7 +52,7 @@ export default function Assinar() {
   return (
     <div className="min-h-screen bg-background px-4 py-10" data-testid="assinar-page">
       <div className="mx-auto max-w-2xl space-y-6">
-        <div className="flex items-center gap-3"><img src="/icon-192.png" alt="Imobi360" className="h-10 w-10 rounded-lg" /><div><p className="font-display text-lg font-bold">LUH IMÓVEIS</p><p className="text-xs text-muted-foreground">Assinatura eletrônica</p></div></div>
+        <div className="flex items-center gap-3" data-testid="assinar-marca"><Logo className="h-10 max-w-[140px]" fallback={<img src="/icon-192.png" alt="Imobi360" className="h-10 w-10 rounded-lg" />} testid="assinar-logo" /><div><p className="text-lg font-bold tracking-wide" data-testid="assinar-marca-nome"><MarcaTxt /></p><p className="text-xs text-muted-foreground">Assinatura eletrônica</p></div></div>
         <div className="rounded-2xl border bg-card p-6">
           <h1 className="font-display text-3xl font-bold">Proposta nº {d.numero}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{d.loteamento} · {d.organizacao} {d.lote.quadra} · Lote {d.lote.lote} · {d.cliente}</p>

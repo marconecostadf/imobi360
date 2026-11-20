@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from core import (db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, visible_owner_ids,
+from core import (proximo_numero, db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, visible_owner_ids,
                   manager_of, send_email, email_template)
 from calc import calcular, brl
 from routes_loteamentos import get_lot
@@ -194,7 +194,7 @@ async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
     if cj.get("nome"):
         sigs.append({"papel": "conjuge", "rotulo": "Cônjuge / 2º proponente", "nome": cj["nome"], "token": new_id()})
     sigs.append({"papel": "corretor", "rotulo": "Corretor", "nome": user["name"], "token": new_id()})
-    p = {"id": new_id(), "numero": (await db.counters.find_one_and_update({"id": "propostas"}, {"$inc": {"seq": 1}}, upsert=True, return_document=True))["seq"], "status": "aguardando_aprovacao", "orcamento_id": m["orc"]["id"] if m["orc"] else None,
+    p = {"id": new_id(), "numero": await proximo_numero("propostas"), "status": "aguardando_aprovacao", "orcamento_id": m["orc"]["id"] if m["orc"] else None,
          "cliente_id": cli["id"], "cliente": cli, "loteamento": {k: l.get(k) for k in ("id", "nome", "motor", "organizacao", "proprietaria", "loteadora", "endereco")},
          "lote": {k: lot.get(k) for k in ("id", "quadra", "lote", "area", "valor_tabela", "desconto_tabela", "valor_final")}, "params": m["params"], "plano_id": m["plano_id"], "resultado": m["res"],
          "observacoes": body.observacoes, "corretor_id": user["id"], "corretor": _pub(user), "gerente": _pub(ger), "empresa": empresa,
@@ -329,7 +329,7 @@ async def _cancelar(p, motivo, user, acao="cancelada"):
 
 
 def _link(token):
-    return f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/assinar/{token}"
+    return f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/assinar/{token}" + _imob_q()
 
 
 async def _enviar(p):
@@ -526,3 +526,9 @@ async def assinar(token: str, body: AssinarIn, request: Request):
     await audit({"id": None, "name": a["nome"]}, "proposta.assinada", "proposta", p["id"], {"papel": a["papel"], "ip": ip})
     await notify("contrato.assinado", "Proposta assinada", f"{a['nome']} ({a['rotulo']}) assinou a proposta #{p['numero']}", p["corretor_id"], extra_users=[p["corretor_id"]], link=f"/propostas/{p['id']}")
     return {"ok": True}
+
+
+def _imob_q():
+    import tenant
+    t = tenant.atual()
+    return f"?imob={t}" if t and t != tenant.LUH else ""

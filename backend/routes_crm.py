@@ -406,7 +406,7 @@ class LinkIn(BaseModel):
 
 
 def _url(tok):
-    return f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/o/{tok}"
+    return f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/o/{tok}" + _imob_q()
 
 
 async def criar_link(o, user, canal, para, destino, sol_id=None):
@@ -597,3 +597,9 @@ async def crm_tick():
             await f()
         except Exception as e:
             logger.error(f"crm tick {f.__name__}: {e}")
+
+
+def _imob_q():
+    import tenant
+    t = tenant.atual()
+    return f"?imob={t}" if t and t != tenant.LUH else ""

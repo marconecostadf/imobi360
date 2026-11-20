@@ -2,7 +2,8 @@
 import re
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
-from core import db, iso, new_id, get_current_user, audit, hash_password, send_email, email_template, dono_imobi360, LUH, notify, admin_principal_id
+from core import db, iso, new_id, get_current_user, audit, hash_password, send_email, email_template, dono_imobi360, LUH, notify, admin_principal_id, require
+from routes_leads import require_any
 import tenant
 
 router = APIRouter()
@@ -117,3 +118,52 @@ async def mudar(tid: str, b: StatusIn, user=Depends(_dono)):
         except Exception:
             pass
     return {"ok": True, "status": b.status}
+
+
+# ---------- Convite de corretores: link próprio de cada imobiliária ----------
+async def _convite(tid, novo=False):
+    import secrets
+    im = await db.bruto.imobiliarias.find_one({"id": tid}, P) or {}
+    if novo or not im.get("convite"):
+        im["convite"] = secrets.token_urlsafe(9)
+        await db.bruto.imobiliarias.update_one({"id": tid}, {"$set": {"convite": im["convite"]}})
+    return im
+
+
+async def _nome(im):
+    from core import nome_marca
+    return im.get("nome") if im["id"] == LUH else await nome_marca()
+
+
+def _link_convite(code):
+    import os
+    return f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/criar-conta?convite={code}"
+
+
+@router.get("/imobiliaria/convite")
+async def meu_convite(user=Depends(require_any("usuarios.gerenciar", "usuarios.aprovar"))):
+    im = await _convite(user.get("imobiliaria_id") or LUH)
+    return {"codigo": im["convite"], "link": _link_convite(im["convite"]), "nome": await _nome(im)}
+
+
+@router.post("/imobiliaria/convite/novo")
+async def novo_convite(user=Depends(require("usuarios.gerenciar"))):
+    im = await _convite(user.get("imobiliaria_id") or LUH, novo=True)
+    await audit(user, "imobiliaria.convite_novo", "imobiliaria", im["id"], {})
+    return {"codigo": im["convite"], "link": _link_convite(im["convite"]), "nome": await _nome(im)}
+
+
+async def imobiliaria_do_convite(code):
+    if not code:
+        return None
+    return await db.bruto.imobiliarias.find_one({"convite": code, "status": "ativa"}, {"_id": 0, "id": 1, "nome": 1})
+
+
+@router.get("/public/convite/{code}")
+async def ver_convite(code: str):
+    im = await imobiliaria_do_convite(code)
+    if not im:
+        raise HTTPException(404, "Link de convite inválido ou desativado. Peça um novo link à imobiliária.")
+    tenant.definir(im["id"])
+    tenant.origem.get()["tid"] = im["id"]
+    return {"id": im["id"], "imobiliaria_id": im["id"], "nome": await _nome(im)}

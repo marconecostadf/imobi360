@@ -5,10 +5,19 @@ import { Logo } from "@/components/Marca";
 let contato = null;
 function useContato() {
   const [c, setC] = useState(contato);
-  useEffect(() => { if (!contato) api.get("/public/contato").then((r) => { contato = r.data; setC(r.data); }).catch(() => {}); }, []);
+  useEffect(() => {
+    const ler = () => api.get("/public/contato").then((r) => { contato = r.data; setC(r.data); }).catch(() => {});
+    if (!contato) ler();
+    window.addEventListener("cv-imob", ler);
+    return () => window.removeEventListener("cv-imob", ler);
+  }, []);
   return c || {};
 }
-const fallback = <span className="font-display text-lg font-bold text-emerald-900">LUH Imóveis</span>;
+function Nome() {
+  const c = useContato();
+  return <span className="font-display text-lg font-bold text-emerald-900" data-testid="public-marca-nome">{c.nome || c.razao_social || ""}</span>;
+}
+const fallback = <Nome />;
 
 export function PublicHeader({ className = "" }) {
   return (

@@ -554,3 +554,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Jobs: one task per active agency (server.iniciar_jobs_imobiliaria); push queue/version jobs are global. Legacy seed/migrations run in the LUH context.
 - Public signup /cadastro-imobiliaria (web+app) → pending + agency ADMIN; owner (main LUH admin) area /imobiliarias: approve/suspend (motivo, sessions revoked)/reactivate, e-mail. Agency name shown in the sidebar/footer.
 - Known: numbering counters are global (shared sequence); some public texts/logo still default to LUH.
+
+## 2026-11-20 — Convite, marca por imobiliária, numeração própria, página Imobi360
+- Convite: imobiliarias.convite (código); GET /api/imobiliaria/convite, POST /api/imobiliaria/convite/novo, GET /api/public/convite/{code}; signup com `convite` entra na imobiliária do link. Card "Convite de corretores" em Aprovações (web + app); campo de convite no "Crie a sua conta" do app.
+- Marca: middleware aplica ?imob= às rotas de marca (identidade/logo/icone/contato/link/convite) e devolve X-Imobiliaria nas páginas públicas; links de clientes de outras imobiliárias levam ?imob=; nome_marca/marca_txt/nome_da no core; MarcaTxt/nomeMarca no web; app usa imob do usuário.
+- Numeração: proximo_numero — LUH usa counters 'propostas'/'orcamentos' (inalterados); demais 'col:<tid>' a partir de 1; índice único (imobiliaria_id, numero).
+- Página pública /imobi360 (sem preços), link na tela de login (web e app).

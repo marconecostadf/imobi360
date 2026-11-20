@@ -36,6 +36,7 @@ import EsqueciSenha from "@/pages/EsqueciSenha";
 import CriarConta from "@/pages/CriarConta";
 import CadastroImobiliaria from "@/pages/CadastroImobiliaria";
 import Imobiliarias from "@/pages/Imobiliarias";
+import Imobi360 from "@/pages/Imobi360";
 import Equipe from "@/pages/Equipe";
 import Leads from "@/pages/Leads";
 import Agenda from "@/pages/Agenda";
@@ -90,6 +91,7 @@ export default function App() {
           <Route path="/esqueci-senha" element={<EsqueciSenha />} />
           <Route path="/criar-conta" element={<CriarConta />} />
           <Route path="/cadastro-imobiliaria" element={<CadastroImobiliaria />} />
+          <Route path="/imobi360" element={<Imobi360 />} />
           <Route path="/p/l/:id" element={<PublicLoteamento />} />
           <Route path="/p/i/:id" element={<PublicImovel />} />
           <Route path="/assinar/:token" element={<Assinar />} />

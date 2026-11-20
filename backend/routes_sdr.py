@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from core import (db, iso, now, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of,
+from core import (marca_txt, db, iso, now, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of,
                   subordinate_ids, only_digits)
 from routes_leads import require_any, hist, produtos, CadastroIn, _cadastro, to_utc
 
@@ -73,7 +73,7 @@ ORC_ANTIGO = "Olá, {NOME_CLIENTE}! Conforme solicitado por {NOME_CORRETOR}, seg
 @router.get("/config/mensagens")
 async def get_mensagens(user=Depends(get_current_user)):
     d = await db.settings.find_one({"id": "mensagens"}, {"_id": 0}) or {}
-    return {k: v if (not d.get(k) or d.get(k) == ORC_ANTIGO) else d[k] for k, v in MSG_PADRAO.items()}
+    return {k: await marca_txt(v) if (not d.get(k) or d.get(k) == ORC_ANTIGO) else d[k] for k, v in MSG_PADRAO.items()}
 
 
 class MsgIn(BaseModel):

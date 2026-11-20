@@ -1,5 +1,5 @@
 import { ehCelular } from "@/version";
-import { Logo } from "@/components/Marca";
+import { Logo, MarcaTxt } from "@/components/Marca";
 import { useState } from "react";
 import { useNavigate, Navigate, Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -22,7 +22,7 @@ export const AuthShell = ({ children, title, sub }) => (
       <img src={BG} alt="Loteamento aéreo" className="absolute inset-0 h-full w-full object-cover" />
       <div className="absolute inset-0 bg-gradient-to-t from-[#06301f]/90 via-[#06301f]/30 to-transparent" />
       <div className="absolute bottom-12 left-12 max-w-md text-white">
-        <p className="text-xs font-bold tracking-[0.3em] text-amber-400">LUH IMÓVEIS · VALPARAÍSO DE GOIÁS</p>
+        <p className="text-xs font-bold tracking-[0.3em] text-amber-400"><MarcaTxt luh="LUH IMÓVEIS · VALPARAÍSO DE GOIÁS" /></p>
         <h2 className="mt-3 font-display text-5xl font-bold leading-[1.05]">Cada lote, cada cliente, num só lugar.</h2>
         <p className="mt-4 text-sm text-white/80">Espelho de disponibilidade, orçamentos com memória de cálculo e reservas com prazo — tudo para o corretor fechar mais rápido.</p>
       </div>
@@ -33,7 +33,7 @@ export const AuthShell = ({ children, title, sub }) => (
           <Logo className="h-11 max-w-[120px]" fallback={<img src="/icon-192.png" alt="Imobi360" className="h-11 w-11 rounded-lg" />} testid="login-logo" />
           <div>
             <p className="font-display text-xl font-bold">Imobi360</p>
-            <p className="text-[11px] tracking-[0.25em] text-amber-600">LUH IMÓVEIS</p>
+            <p className="text-[11px] tracking-[0.25em] text-amber-600"><MarcaTxt /></p>
           </div>
         </div>
         <h1 className="font-display text-3xl font-bold">{title}</h1>
@@ -125,6 +125,7 @@ export default function Login() {
         <Button data-testid="login-submit-button" className="h-11 w-full rounded-full" disabled={loading}>{loading ? "Entrando…" : "Entrar"}</Button>
         <Link to="/esqueci-senha" className="block text-center text-sm text-primary hover:underline" data-testid="login-forgot-link">Esqueci a senha</Link>
         <p className="text-center text-sm text-muted-foreground">Novo por aqui? <Link to="/criar-conta" className="font-semibold text-primary hover:underline" data-testid="login-signup-link">Criar sua conta</Link> · <Link to="/cadastro-imobiliaria" className="font-semibold text-primary hover:underline" data-testid="login-cad-imob-link">Cadastrar minha imobiliária</Link></p>
+        <Link to="/imobi360" className="block text-center text-xs text-muted-foreground hover:text-primary hover:underline" data-testid="login-conheca-link">Conheça o Imobi360</Link>
       </form>
     </AuthShell>
   );

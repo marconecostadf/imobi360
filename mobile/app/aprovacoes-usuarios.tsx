@@ -6,6 +6,7 @@ import { useLoad } from "@/src/hooks";
 import { maskCEP, maskCPF, maskPhone } from "@/src/format";
 import { C } from "@/src/theme";
 import { toast } from "@/src/toast";
+import { ConviteCorretores } from "@/src/components/ConviteCorretores";
 import { Btn, Card, Empty, H, Input, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
 
 const SUP: Record<string, string[]> = { CORRETOR: ["SUPERVISOR", "GERENTE"], SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: ["DIRETOR"] };
@@ -69,6 +70,7 @@ export default function AprovacoesUsuarios() {
   const [sups] = useLoad(() => api.get("/users/options").then((r: any[]) => r.filter((u) => u.active !== false && ["GERENTE", "SUPERVISOR", "DIRETOR", "CORRETOR"].includes(u.role))), []);
   return (
     <Screen back title="Aprovações de usuários" sub="Primeiro acesso: o usuário troca a senha, completa os dados e aguarda aqui a sua aprovação." onRefresh={load} testID="aprovacoes-page">
+      <ConviteCorretores />
       {!d ? <Loading /> : <>
         {!d.pendentes.length ? <Empty testID="aprov-vazio">Nenhum cadastro pendente.</Empty> : d.pendentes.map((u: any) => <Pedido key={u.id} u={u} sups={sups || []} reload={load} />)}
         <H>Histórico</H>

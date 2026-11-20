@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, R
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
-from core import (db, iso, now, new_id, get_current_user, require, audit, notify, only_digits, valid_cpf, store_file, read_file,
+from core import (nome_marca, marca_txt, db, iso, now, new_id, get_current_user, require, audit, notify, only_digits, valid_cpf, store_file, read_file,
                   send_email, email_template, admin_principal_id, manager_of, subordinate_ids, hash_password, revoke_sessions, logger, remetente, wa_num)
 from routes_people import ai_read, AI_PROMPTS, _get_visible, rotulo_cliente
 
@@ -53,17 +53,22 @@ async def public_contato():
 
 
 @router.get("/public/link", response_class=HTMLResponse)
-async def og_link(to: str, t: str = "LUH Imóveis", d: str = ""):
+async def og_link(to: str, t: str = "", d: str = "", imob: str = ""):
     if not to.startswith("/") or to.startswith("//"):
         raise HTTPException(400, "Destino inválido")
-    target = escape(BASE() + to)
+    t = t or await nome_marca()
+    q = f"imob={quote(imob)}" if imob else ""
+    target = escape(BASE() + to + (("&" if "?" in to else "?") + q if q else ""))
+    logo = f"{BASE()}/api/public/logo" + (f"?{q}" if q else "")
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>{escape(t)}</title><meta property="og:title" content="{escape(t)}">'
-            f'<meta property="og:description" content="{escape(d)}"><meta property="og:image" content="{BASE()}/api/public/logo">'
+            f'<meta property="og:description" content="{escape(d)}"><meta property="og:image" content="{logo}">'
             f'<meta property="og:type" content="website"><meta http-equiv="refresh" content="0;url={target}"></head><body><a href="{target}">Abrir</a></body></html>')
 
 
 def link_com_previa(path, titulo, desc=""):
-    return f"{BASE()}/api/public/link?to={quote(path, safe='')}&t={quote(titulo)}&d={quote(desc)}"
+    import tenant
+    t = tenant.atual()
+    return f"{BASE()}/api/public/link?to={quote(path, safe='')}&t={quote(titulo)}&d={quote(desc)}" + (f"&imob={t}" if t and t != tenant.LUH else "")
 
 
 # ---------- 1. lead → cliente ----------
@@ -326,12 +331,13 @@ async def gerar_link(body: AutoLinkIn, user=Depends(require("pessoas.editar"))):
          "historico": [{"data": iso(), "descricao": "Link enviado pelo WhatsApp", "usuario": user["name"]}]}
     await db.autocadastros.insert_one(dict(d))
     rem = remetente(user)
-    link = link_com_previa(f"/cadastro/{tok}", "Cadastro – LUH Imóveis", f"{rem['PRIMEIRO_NOME_USUARIO']}, {rem['CARGO_USUARIO']} da LUH Imóveis, enviou o seu link de cadastro")
+    marca = await nome_marca()
+    link = link_com_previa(f"/cadastro/{tok}", f"Cadastro – {marca}", f"{rem['PRIMEIRO_NOME_USUARIO']}, {rem['CARGO_USUARIO']} da {marca}, enviou o seu link de cadastro")
     if body.lead_id:
         from routes_leads import hist
         await db.leads.update_one({"id": body.lead_id}, {"$push": {"historico": hist(user, "Link de autocadastro enviado pelo WhatsApp")}})
     tel = only_digits(pre["whatsapp"])
-    msg = _msg(MSG_PROPRIETARIO if body.tipo == "proprietario" else cfg["mensagem"], pre["nome"], user, link)
+    msg = await marca_txt(_msg(MSG_PROPRIETARIO if body.tipo == "proprietario" else cfg["mensagem"], pre["nome"], user, link))
     return {"id": d["id"], "link": link, "mensagem": msg, "whatsapp_url": f"https://wa.me/{wa_num(tel)}?text={quote(msg)}", "expires_at": d["expires_at"]}
 
 
@@ -572,9 +578,10 @@ async def devolver_auto(aid: str, body: DevolverIn, user=Depends(require("pessoa
     await db.autocadastros.update_one({"id": aid}, {"$set": {"status": "devolvido", "motivo_devolucao": body.motivo.strip(), "expires_at": iso(now() + timedelta(days=int(cfg["validade_dias"])))},
                                                     "$push": {"historico": {"data": iso(), "descricao": f"Devolvido ao cliente: {body.motivo.strip()}", "usuario": user["name"]}}})
     pre = {**a["prefill"], **(a.get("dados") or {})}
-    link = link_com_previa(f"/cadastro/{a['token']}", "Cadastro – LUH Imóveis")
+    marca = await nome_marca()
+    link = link_com_previa(f"/cadastro/{a['token']}", f"Cadastro – {marca}")
     rem = remetente(user)
-    msg = f"Olá, {pre['nome'].split(' ')[0]}! Sou {rem['PRIMEIRO_NOME_USUARIO']}, {rem['CARGO_USUARIO']} da LUH Imóveis. Precisamos de um ajuste no seu cadastro: {body.motivo.strip()}. Corrija neste link: {link}"
+    msg = f"Olá, {pre['nome'].split(' ')[0]}! Sou {rem['PRIMEIRO_NOME_USUARIO']}, {rem['CARGO_USUARIO']} da {marca}. Precisamos de um ajuste no seu cadastro: {body.motivo.strip()}. Corrija neste link: {link}"
     return {"ok": True, "whatsapp_url": f"https://wa.me/{wa_num(pre['whatsapp'])}?text={quote(msg)}"}
 
 

@@ -1,4 +1,5 @@
 import RegrasComissao from "@/components/RegrasComissao";
+import { MarcaTxt } from "@/components/Marca";
 import { useEffect, useState, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -134,7 +135,7 @@ export function CardEnvio({ l, edit, onSaveMsg }) {
         <div className="relative h-56 bg-gradient-to-br from-emerald-700 to-emerald-950">
           {l.foto_principal_id && <img src={fileUrl(l.foto_principal_id)} alt="" className="h-full w-full object-cover" crossOrigin="anonymous" />}
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 p-5 text-white">
-            <p className="text-[11px] font-bold tracking-[0.25em] text-amber-400">LUH IMÓVEIS</p>
+            <p className="text-[11px] font-bold tracking-[0.25em] text-amber-400"><MarcaTxt /></p>
             <h3 className="font-display text-2xl font-bold">{l.nome}</h3>
           </div>
         </div>

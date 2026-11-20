@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
-from core import db, now, iso, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of, logger
+from core import proximo_numero, db, now, iso, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of, logger
 from calc import calcular, composicao, brl, pct, fmt_d, parse_date
 from routes_loteamentos import get_lot
 
@@ -121,7 +121,7 @@ def _lote_ok_for(lot, user):
 async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar"))):
     l, lot, sol, dono, cli, cen, pend = await _montar(body, user)
     validade = _validade(body, l)
-    doc = {"id": new_id(), "numero": (await db.counters.find_one_and_update({"id": "orcamentos"}, {"$inc": {"seq": 1}}, upsert=True, return_document=True))["seq"], "cliente_id": body.cliente_id, "cliente_nome": cli["nome"],
+    doc = {"id": new_id(), "numero": await proximo_numero("orcamentos"), "cliente_id": body.cliente_id, "cliente_nome": cli["nome"],
            "corretor_id": dono["id"], "corretor_name": dono["name"], "loteamento_id": l["id"],
            "solicitacao_id": body.solicitacao_id, "lead_id": body.lead_id, "montado_por_id": user["id"], "montado_por_nome": user["name"], "loteamento_nome": l["nome"],
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "organizacao": l["organizacao"],

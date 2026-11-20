@@ -309,8 +309,7 @@ async def issue_session(user, persistent, request, via="senha", forcar=True):
         from clonar_acesso import perms_efetivas
         u["permissions"] = await perms_efetivas(u)
     u["primeiro_nome"], u["cargo"] = primeiro_nome(u.get("name")), cargo_usuario(u)
-    im = await db.bruto.imobiliarias.find_one({"id": u.get("imobiliaria_id") or LUH}, {"_id": 0, "nome": 1}) or {}
-    u = {**u, "dono_imobi360": await dono_imobi360(u), "imobiliaria_nome": im.get("nome")}
+    u = {**u, "dono_imobi360": await dono_imobi360(u), "imobiliaria_nome": await nome_da(u.get("imobiliaria_id"))}
     return {"token": create_token(u["id"], u["email"], sid), "refresh_token": rt, "persistent": bool(persistent), "user": u}
 
 
@@ -386,6 +385,42 @@ async def dono_imobi360(user):
     """Dono do Imobi360 = administrador principal da LUH (primeira imobiliária)."""
     a = await db.bruto.users.find_one({"role": "ADMIN", "imobiliaria_id": LUH}, {"_id": 0, "id": 1}, sort=[("created_at", 1)])
     return bool(a) and user.get("id") == a["id"]
+
+
+async def nome_marca():
+    t = imobiliaria_atual() or LUH
+    if t == LUH:
+        return "LUH Imóveis"
+    c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    im = await db.bruto.imobiliarias.find_one({"id": t}, {"_id": 0, "nome": 1}) or {}
+    return c.get("nome") or c.get("nome_fantasia") or c.get("razao_social") or im.get("nome") or "Imobi360"
+
+
+async def nome_da(tid):
+    """Nome exibido da imobiliária (mesma regra em login, /auth/me e convite)."""
+    tid = tid or LUH
+    if tid == LUH:
+        return ((await db.bruto.imobiliarias.find_one({"id": LUH}, {"_id": 0, "nome": 1})) or {}).get("nome")
+    tok = definir_imobiliaria(tid)
+    try:
+        return await nome_marca()
+    finally:
+        from tenant import _atual
+        _atual.reset(tok)
+
+
+async def marca_txt(s):
+    """Textos padrão escritos para a LUH: nas outras imobiliárias usam o nome delas."""
+    if not s or (imobiliaria_atual() or LUH) == LUH:
+        return s
+    return re.sub(r"LUH Im[óo]veis", await nome_marca(), s, flags=re.I)
+
+
+async def proximo_numero(col):
+    """Numeração própria: a LUH segue no contador original; cada imobiliária nova começa do 1."""
+    t = imobiliaria_atual() or LUH
+    cid = col if t == LUH else f"{col}:{t}"
+    return (await db.counters.find_one_and_update({"id": cid}, {"$inc": {"seq": 1}}, upsert=True, return_document=True))["seq"]
 
 
 async def cadastro_status(user):

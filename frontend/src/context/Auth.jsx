@@ -2,7 +2,7 @@ import { ehCelular } from "@/version";
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { setRemetente } from "@/components/WhatsAcesso";
 import { startAuthentication } from "@simplewebauthn/browser";
-import { api, loadRegional } from "@/lib/api";
+import { api, loadRegional, setImob, resetImob } from "@/lib/api";
 import { getToken, getRefresh, saveSession, clearSession, updateTokens } from "@/lib/session";
 import axios from "axios";
 
@@ -25,6 +25,7 @@ export function AuthProvider({ children }) {
       await loadRegional();
       setUser(data);
       setRemetente(data);
+      setImob(data.imobiliaria_id || "luh", true);
       const m = await api.get("/meta");
       setMeta(m.data);
     } catch {
@@ -42,6 +43,7 @@ export function AuthProvider({ children }) {
     if (via === "senha" && ehCelular()) sessionStorage.setItem("cv_offer_bio", "1");
     setUser(data.user);
     setRemetente(data.user);
+    setImob(data.user?.imobiliaria_id || "luh", true);
     const m = await api.get("/meta");
     setMeta(m.data);
     return data.user;
@@ -55,6 +57,7 @@ export function AuthProvider({ children }) {
   const logout = async () => {
     try { await api.post("/auth/logout"); } catch { /* sessão já encerrada */ }
     clearSession();
+    resetImob();
     setUser(false);
   };
   const can = (p) => !!user && user.permissions?.includes(p);

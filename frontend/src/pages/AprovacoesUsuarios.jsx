@@ -4,6 +4,7 @@ import { api, errMsg, maskCPF, maskPhone, maskCEP } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
+import { ConviteCorretores } from "@/components/ConviteCorretores";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
 const dBR = (s) => (s ? new Date(s).toLocaleDateString("pt-BR") : "");
@@ -79,6 +80,7 @@ export default function AprovacoesUsuarios() {
   return (
     <div data-testid="aprovacoes-page">
       <PageHead title="Aprovações de usuários" sub="Primeiro acesso: o usuário troca a senha, completa os dados e aguarda aqui a sua aprovação." />
+      <ConviteCorretores />
       <Prazo />
       <div className="space-y-3">{!d.pendentes.length ? <Empty>Nenhum cadastro pendente.</Empty> : d.pendentes.map((u) => <Pedido key={u.id} u={u} sups={sups} reload={load} />)}</div>
       <h3 className="mb-2 mt-8 font-display font-semibold">Histórico</h3>

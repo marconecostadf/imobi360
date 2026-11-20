@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { CheckCircle2, AlertTriangle, Check } from "lucide-react-native";
 import { AuthShell } from "@/src/components/AuthShell";
 import { PhoneInput } from "@/src/components/PhoneInput";
@@ -51,6 +51,15 @@ export default function CriarConta() {
   const [done, setDone] = useState("");
   const [loading, setLoading] = useState(false);
   const scroll = useRef<any>(null);
+  const q = useLocalSearchParams<{ convite?: string }>();
+  const [conv, setConv] = useState(String(q.convite || ""));
+  const [imob, setImob] = useState<any>(null);
+  const codigo = (conv.match(/convite=([\w-]+)/)?.[1] || conv).trim();
+  useEffect(() => {
+    if (!codigo) { setImob(null); return; }
+    const t = setTimeout(() => api.get(`/public/convite/${codigo}`).then(setImob).catch((e: any) => setImob({ erro: errMsg(e) })), 400);
+    return () => clearTimeout(t);
+  }, [codigo]);
   const ys = useRef<Record<string, number>>({});
   const set = (k: string) => (v: any) => setF((x: any) => ({ ...x, [k]: v }));
   const blur = (k: string) => () => setEr((x) => ({ ...x, [k]: validaCampo(k, f) }));
@@ -66,7 +75,7 @@ export default function CriarConta() {
     const e = Object.fromEntries(ORDEM.map((k) => [k, validaCampo(k, f)]).filter(([, m]) => m));
     if (mostrar(e)) return;
     setLoading(true);
-    try { const d: any = await api.post("/auth/signup", { ...f, email: f.email.trim(), cpf: digits(f.cpf) }); setDone(d.message); }
+    try { const d: any = await api.post("/auth/signup", { ...f, email: f.email.trim(), cpf: digits(f.cpf), convite: codigo }); setDone(d.message); }
     catch (err: any) { if (err?.detail?.erros) mostrar(err.detail.erros); else setResumo(errMsg(err)); }
     setLoading(false);
   };
@@ -79,6 +88,9 @@ export default function CriarConta() {
   );
   return (
     <AuthShell title="Crie a sua conta" sub="Campos com * são obrigatórios. O acesso é liberado após aprovação do gerente." scrollRef={scroll}>
+      <Input label="Link ou código de convite da imobiliária (opcional)" value={conv} onChange={setConv} autoCapitalize="none" testID="signup-convite-input" />
+      {!!imob?.nome && <Banner tone="success" testID="signup-convite-imob"><Text style={s.p}>Você está entrando na equipe da <Text style={s.bold}>{imob.nome}</Text>.</Text></Banner>}
+      {!!imob?.erro && <Banner tone="error" testID="signup-convite-erro"><Text style={[s.p, s.bold, { color: C.error }]}>{imob.erro}</Text></Banner>}
       {!!resumo && <Banner tone="error" testID="signup-resumo-erros"><View style={s.row}><AlertTriangle size={18} color={C.error} /><Text style={[s.p, s.flex, s.bold, { color: C.error }]}>{resumo}</Text></View></Banner>}
       <Campo k="name" er={er} ys={ys}><Input label="Nome completo *" value={f.name} onChange={set("name")} onBlur={blur("name")} testID="signup-name-input" /></Campo>
       <Campo k="cpf" er={er} ys={ys}><Input label="CPF *" value={f.cpf} onChange={(v) => set("cpf")(maskCPF(v))} onBlur={blur("cpf")} keyboardType="number-pad" testID="signup-cpf-input" /></Campo>
@@ -98,7 +110,7 @@ export default function CriarConta() {
           <Text style={[s.p, s.flex]}>Li e aceito os Termos de Uso e a Política de Privacidade (LGPD) *</Text>
         </Pressable>
       </Campo>
-      <Btn label={loading ? "Enviando…" : "Enviar para aprovação"} onPress={submit} loading={loading} testID="signup-submit-btn" />
+      <Btn label={loading ? "Enviando…" : "Enviar para aprovação"} onPress={submit} loading={loading} disabled={!!imob?.erro} testID="signup-submit-btn" />
       <Pressable onPress={() => router.back()} testID="signup-back-link" style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ textAlign: "center", color: C.brandPrimary, fontFamily: F.bodyBold }}>Já tenho conta</Text></Pressable>
     </AuthShell>
   );

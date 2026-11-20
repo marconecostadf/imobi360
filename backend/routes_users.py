@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from pydantic import BaseModel
 
-from core import (db, now, iso, new_id, hash_password, verify_password, create_token, get_current_user, require,
+from core import (nome_marca, nome_da, db, now, iso, new_id, hash_password, verify_password, create_token, get_current_user, require,
                   valid_cpf, only_digits, audit, notify, send_email, email_template, store_file, role_perms,
                   visible_owner_ids, ROLES, revoke_sessions, issue_session)
 
@@ -80,7 +80,7 @@ async def login(body: LoginIn, request: Request):
         if user.get("pending"):
             raise HTTPException(403, "Seu cadastro está aguardando aprovação do gerente master.")
         if user.get("recusado"):
-            raise HTTPException(403, "Seu pedido de cadastro foi recusado. Procure a LUH IMÓVEIS.")
+            raise HTTPException(403, f"Seu pedido de cadastro foi recusado. Procure a {await nome_da(user.get('imobiliaria_id'))}.")
         raise HTTPException(403, "Usuário inativo. Procure o administrador.")
     if not tmp_ok and user.get("must_change_password") and user.get("temp_access_expires") and user["temp_access_expires"] < iso():
         raise HTTPException(403, "Senha provisória expirada. Peça ao seu gerente um novo acesso.")
@@ -92,8 +92,8 @@ async def login(body: LoginIn, request: Request):
 async def me(user=Depends(get_current_user)):
     from core import dono_imobi360
     from core import LUH
-    im = await db.bruto.imobiliarias.find_one({"id": user.get("imobiliaria_id") or LUH}, {"_id": 0, "nome": 1}) or {}
-    return {**user, "dono_imobi360": await dono_imobi360(user), "imobiliaria_nome": im.get("nome")}
+    from core import nome_da
+    return {**user, "dono_imobi360": await dono_imobi360(user), "imobiliaria_nome": await nome_da(user.get("imobiliaria_id"))}
 
 
 @router.post("/auth/change-password")
@@ -137,11 +137,11 @@ async def _issue_access(user_id, email, name):
     await db.password_tokens.insert_one({"token": token, "user_id": user_id, "used": False, "expires_at": iso(now() + timedelta(hours=72))})
     url = f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/primeiro-acesso?token={token}"
     html = email_template("Seu acesso à Imobi360", [
-        f"Olá, {name.split()[0]}! Seu acesso à Imobi360 da LUH IMÓVEIS foi criado.",
+        f"Olá, {name.split()[0]}! Seu acesso à Imobi360 da {await nome_marca()} foi criado.",
         f"Seu login é o seu e-mail: <strong>{email}</strong>.",
         "Clique no botão abaixo para definir sua senha (link válido por 72 horas). Você também pode entrar com a senha provisória entregue pelo administrador; a troca será exigida no primeiro acesso."],
         "Definir minha senha", url)
-    ok, _ = await send_email(to=email, subject="Acesso à Imobi360 - LUH IMÓVEIS", html=html)
+    ok, _ = await send_email(to=email, subject=f"Acesso à Imobi360 - {await nome_marca()}", html=html)
     return temp, ok
 
 
@@ -241,7 +241,7 @@ async def forgot(body: ForgotIn):
                           f"Sua senha provisória é: <strong>{temp}</strong>", "Ao entrar, o sistema pedirá que você crie uma nova senha imediatamente.",
                           "Se não foi você, ignore este e-mail: sua senha atual continua valendo e a provisória expira em 24 horas."],
                           "Entrar na Central", f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/login")
-    ok, _ = await send_email(to=email, subject="Senha provisória - Imobi360 LUH IMÓVEIS", html=html)
+    ok, _ = await send_email(to=email, subject=f"Senha provisória - Imobi360 {await nome_da(u.get('imobiliaria_id'))}", html=html)
     await audit({"id": u["id"], "name": u["name"]}, "usuario.esqueci_senha", "user", u["id"])
     return {"temp_password": temp, "email_sent": ok}
 
@@ -257,6 +257,7 @@ class SignupIn(BaseModel):
     creci: Optional[str] = ""
     perfil: Optional[str] = "CORRETOR"
     aceite_termos: Optional[bool] = None
+    convite: Optional[str] = ""
 
 
 async def _signup_erros(b: SignupIn, email):
@@ -308,6 +309,13 @@ async def _master():
 
 @router.post("/auth/signup")
 async def signup(body: SignupIn, request: Request):
+    if body.convite:  # link de convite: o corretor entra direto na imobiliária certa
+        from routes_imobiliarias import imobiliaria_do_convite
+        im = await imobiliaria_do_convite(body.convite.strip())
+        if not im:
+            raise HTTPException(400, "Link de convite inválido ou desativado. Peça um novo link à imobiliária.")
+        from tenant import definir as definir_imobiliaria
+        definir_imobiliaria(im["id"])
     xff = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
     ip = request.headers.get("x-real-ip") or (xff[-1] if xff else (request.client.host if request.client else ""))
     ident = f"signup:{ip}"
@@ -374,7 +382,7 @@ async def aprovar_cadastro(uid: str, body: AprovarIn, user=Depends(require("usua
                                             "cadastro_completo": not falta, "incompleto_aprovado": bool(falta), "lembrete_incompleto": False},
                                             "$unset": {"pending": ""}})
     await notify("usuario.aprovado", "Cadastro aprovado", "Seu acesso à Imobi360 foi liberado. Bom trabalho!", None, extra_users=[uid], link="/", admins=False)
-    await send_email(to=u["email"], subject="Acesso aprovado - Imobi360 LUH IMÓVEIS", html=email_template(
+    await send_email(to=u["email"], subject=f"Acesso aprovado - Imobi360 {await nome_marca()}", html=email_template(
         "Acesso aprovado", [f"Olá, {u['name'].split()[0]}! Seu acesso à Imobi360 foi aprovado.", "Entre com o e-mail e a senha que você cadastrou."],
         "Entrar", f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/login"))
     await audit(user, "usuario.autocadastro_aprovado", "user", uid, {"role": body.role, "nome": u["name"], **({"incompleto": True, "faltando": falta} if falta else {})})
@@ -392,8 +400,8 @@ async def recusar_cadastro(uid: str, user=Depends(require("usuarios.aprovar"))):
     await db.users.update_one({"id": uid}, {"$set": {"active": False, "recusado": True, "recusado_em": iso(), "recusado_por": user["id"]}, "$unset": {"pending": ""}})
     await revoke_sessions(uid, "cadastro_recusado")
     await notify("usuario.recusado", "Cadastro recusado", "Seu pedido de acesso à Imobi360 não foi aprovado.", None, extra_users=[uid], admins=False)
-    await send_email(to=u["email"], subject="Pedido de acesso - Imobi360 LUH IMÓVEIS", html=email_template(
-        "Pedido de acesso não aprovado", [f"Olá, {u['name'].split()[0]}. Seu pedido de acesso à Imobi360 não foi aprovado.", "Em caso de dúvida, procure a LUH IMÓVEIS."]))
+    await send_email(to=u["email"], subject=f"Pedido de acesso - Imobi360 {await nome_marca()}", html=email_template(
+        "Pedido de acesso não aprovado", [f"Olá, {u['name'].split()[0]}. Seu pedido de acesso à Imobi360 não foi aprovado.", f"Em caso de dúvida, procure a {await nome_marca()}."]))
     await audit(user, "usuario.autocadastro_recusado", "user", uid)
     return {"ok": True}
 

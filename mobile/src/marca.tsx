@@ -7,7 +7,10 @@ import { C, F } from "@/src/theme";
 let cache: any = null;
 let lidoEm = 0;
 const subs = new Set<(d: any) => void>();
-export const recarregarIdentidade = () => api.get(`/public/identidade?t=${Date.now()}`).then((d: any) => { cache = d; lidoEm = Date.now(); subs.forEach((f) => f(d)); return d; });
+let imob = "";
+export const setImobMarca = (tid?: string) => { if (tid && tid !== imob) { imob = tid; recarregarIdentidade().catch(() => {}); } };
+const qImob = () => (imob ? `&imob=${imob}` : "");
+export const recarregarIdentidade = () => api.get(`/public/identidade?t=${Date.now()}${qImob()}`).then((d: any) => { cache = d; lidoEm = Date.now(); subs.forEach((f) => f(d)); return d; });
 // Renova a logo ao voltar para o app (o Android mantém o app em memória por dias)
 AppState.addEventListener("change", (s) => { if (s === "active" && Date.now() - lidoEm > 30000) recarregarIdentidade().catch(() => {}); });
 export const publicFile = (id?: string | null) => (id ? `${BASE}/api/public/files/${id}` : undefined);
@@ -23,9 +26,9 @@ export function Logo({ escuro, icone, size = 44, width, testID = "marca-logo" }:
   const d = useIdentidade();
   const id = icone ? d.icone_id || d.logo_id : escuro ? d.logo_escuro_id : d.logo_id;
   const [falhou, setFalhou] = useState(false);
-  if (id) return <Image source={{ uri: publicFile(id) }} style={{ height: size, width: width ?? size * 2.5 }} resizeMode="contain" testID={testID} accessibilityLabel="LUH Imóveis" />;
+  if (id) return <Image source={{ uri: publicFile(id) }} style={{ height: size, width: width ?? size * 2.5 }} resizeMode="contain" testID={testID} accessibilityLabel={d.nome || "Logo"} />;
   // Sem logo configurada aqui: usa a logo pública oficial (/api/public/logo); se não houver, o selo "L".
-  if (!falhou) return <Image source={{ uri: `${BASE}/api/public/${icone ? "icone" : "logo"}?escuro=${!!escuro}&v=${d.versao || lidoEm}` }} onError={() => setFalhou(true)} style={{ height: size, width: width ?? size * 2.5 }} resizeMode="contain" testID={`${testID}-publica`} accessibilityLabel="LUH Imóveis" />;
+  if (!falhou) return <Image source={{ uri: `${BASE}/api/public/${icone ? "icone" : "logo"}?escuro=${!!escuro}&v=${d.versao || lidoEm}${qImob()}` }} onError={() => setFalhou(true)} style={{ height: size, width: width ?? size * 2.5 }} resizeMode="contain" testID={`${testID}-publica`} accessibilityLabel={d.nome || "Logo"} />;
   return <View style={[st.selo, { width: size, height: size, borderRadius: size / 4 }]} testID={`${testID}-fallback`}><Text style={[st.seloTxt, { fontSize: size * 0.55 }]}>L</Text></View>;
 }
 

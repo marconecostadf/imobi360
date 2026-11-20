@@ -3297,3 +3297,13 @@ Regras do orquestrador (para proteger dados reais):
 - A LUH IMÓVEIS vira a primeira imobiliária; TODOS os dados reais atuais (usuários, corretores, produtos, leads, clientes, propostas, escalas, roletas, comissões, modelos de documentos, configurações, integrações) ficam ligados à LUH, sem perder nem alterar nada. Isso precisa funcionar também na produção ao publicar (migração segura e idempotente).
 - Nenhuma imobiliária vê dados de outra (separação também no servidor).
 - Padrão adotado (o usuário pode mudar): a imobiliária nova que se cadastra sozinha fica ativa após aprovação do dono do Imobi360 (Administrador principal), que terá uma área para ver/aprovar/suspender imobiliárias.
+
+## Próxima rodada — Convite de corretores, marca por imobiliária, numeração própria e página do Imobi360
+(Regra contínua: web/PWA E app Android Expo. Versão continua 1.0.15.) Pedido do usuário, literal:
+- "Convite de Corretores: Dê a cada imobiliária um link próprio para novos corretores entrarem na imobiliária certa"
+- "Marca de Cada Imobiliária: Mostre o nome e a logo de cada imobiliária nas páginas públicas e links de clientes"
+- "Numeração Própria: Dê a cada imobiliária sua própria numeração de propostas e orçamentos, começando do 1"
+- "Página do Imobi360: Crie uma página de apresentação do Imobi360 para mostrar a outras imobiliárias"
+Regras do orquestrador:
+- LUH: a numeração atual de propostas e orçamentos continua exatamente de onde está (sem renumerar nada existente); só imobiliárias novas começam do 1.
+- A tela de login atual continua sendo a entrada do sistema; a página de apresentação é uma página pública separada, com link para "Cadastrar minha imobiliária". Sem preços (cobrança fica para depois).

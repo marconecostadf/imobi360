@@ -146,12 +146,16 @@ export function Restricoes({ corretorId = "", escopo = null, onChange }) {
 }
 
 // Alterações manuais: avisos das regras (dupla repetida, dias consecutivos, prioridade, restrição, plantão extra) pedem confirmação do gerente.
+// Quebra de regra pede o MOTIVO (obrigatório), registrado no histórico.
+const motivoDe = (d) => { if (!d.pede_motivo) return {}; const m = window.prompt(`${d.message}\n\nMotivo da quebra de regra (obrigatório) — ex.: Falta de corretores disponíveis · Pedido do corretor · Cobertura de urgência`); return m && m.trim() ? { motivo: m.trim() } : null; };
 export async function comConfirmacao(fn) {
   try { return await fn({}); } catch (e) {
     const d = e.response?.data?.detail;
-    if (e.response?.status === 409 && d?.code && window.confirm(d.message)) return fn(d.code === "confirmar_extra" ? { confirmar_extra: true } : { confirmar: true }).catch(async (e2) => {
+    const m1 = e.response?.status === 409 && d?.code && (d.pede_motivo ? motivoDe(d) : window.confirm(d.message) ? {} : null);
+    if (m1) return fn(d.code === "confirmar_extra" ? { confirmar_extra: true } : { confirmar: true, ...m1 }).catch(async (e2) => {
       const d2 = e2.response?.data?.detail;
-      if (e2.response?.status === 409 && d2?.code && window.confirm(d2.message)) return fn({ confirmar: true, confirmar_extra: true });
+      const m2 = e2.response?.status === 409 && d2?.code && (d2.pede_motivo ? motivoDe(d2) : window.confirm(d2.message) ? {} : null);
+      if (m2) return fn({ confirmar: true, confirmar_extra: true, ...m1, ...m2 });
       throw e2;
     });
     throw e;

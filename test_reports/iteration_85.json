@@ -1,0 +1,33 @@
+{
+  "summary": "Retest of the iteration_84 fixes (Imobi360 v1.0.15), backend and web UI, using only TESTE users and TEST_L85/TEST_E85 data dated 2027/2028. All 5 fixes work. 1) Notification link: the link is now /escala?aba=montar&editar={eid}&st=publicada&vdata&vlocal&vper. Opened in the web as teste.gerente, it called POST /escalas/{id}/editar, which created the 'alteracao' copy. The vaga-dialog then opened for the matching empty plantão of the copy. 'Escolher' with a motivo returned PUT 200, and the corretor and quebras {origem: manual} were saved on the copy plantão. On the published escala, GET candidatos and POST manter-vago now return 400 'Escala publicada…'. 2) Percentual: 'abc', 0, '0', 150, 101, -5 and 'nan' return 400 'Percentual do período inválido (1 a 100%)'. Empty and null are treated as 100%, so the preference is obligatory. Exception: 'inf' still returns 500. 3) Locais with um_plantao_por_dia=false: with 2 corretores and 10 days, the turns are split every day and alternate correctly, and 80% manhã gives 8/2 with no same-day doubling. 4) Undo after a cancelled motivo prompt (drop from the list) clears the gm-aviso. Undoing a moved chip puts the corretor back in the origin cell. 5) The percent label fits on one line (16px high). Regression run serially (-n 0): iter84 8/8 passed; iter81+82+79 43 passed and 1 skipped; new iter85 file 12/13 passed (the 'inf' case fails). Two new issues found: the link does not switch the view to the manual grid, and the removal does not reach an alteração copy that already exists.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/escalas/gerar", "issue": "percentual 'inf' (or '1e400') returns 500. int(float('inf')) raises OverflowError, which the try in routes_escala.gerar (line ~335) does not catch; it only catches TypeError/ValueError. escala_gen.pct_val has the same gap. Add OverflowError to both excepts."},
+      {"endpoint": "Solicitação decidir (remover) on a published escala that already has an 'alteracao' copy", "issue": "Reproduced through the API. Steps: publish the escala, call POST /escalas/{id}/editar (creates the copy), then the corretor's solicitação is decided with remover. The plantão is removed only from the published escala. The existing copy still has the corretor in that slot. Result: the 'Plantão vago' link opens the copy, but no empty plantão matches vdata/vlocal/vper, so the dialog does not open and no message is shown. Publishing the copy later would also put the removed corretor back. Fix: apply removals to the pending copy too, or show a toast when the vaga is not found in the copy."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Montar.jsx vdata useEffect (link Plantão vago)", "issue": "The link opens the vaga-dialog, but the view stays 'Visualização por dia' instead of the manual grid; grade-manual was not visible after the link. Cause: the vdata effect calls setVista('manual'), then the next effect on [esc?.id] (line ~172) runs after it and calls setVista(esc.montagem === 'manual' ? 'manual' : 'lista'). For a generated escala this overrides the view to 'lista'. Fix: move the vdata effect after that effect, or apply the vdata check inside it.", "selector": "[data-testid='grade-manual']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter85_retest_vagas_pct.py", "/app/backend/tests/ui_setup_iter85.py", "/app/backend/tests/test_iter84_percentual_inversao_vagas.py", "/app/test_reports/pytest/pytest_iter85.xml"],
+  "action_items": [
+    "Catch OverflowError in the gerar percentual validation and in escala_gen.pct_val ('inf' → 400)",
+    "Notification link: make the manual grid view stick (effect ordering in Montar.jsx)",
+    "When a solicitação removes a plantão from a published escala that has a pending 'alteracao' copy, apply the removal to the copy too (or warn), so the link finds the vaga and publishing the copy does not put the corretor back"
+  ],
+  "critical_code_review_comments": [
+    "GradeManual undo of a move puts the corretor back with a plain colocar (no confirmar). Any quebras/motivo recorded on the original plantão are lost, and new alerts at the origin are not prompted.",
+    "The 80% scenario with only 2 corretores gives 18 'Dias consecutivos' regra_quebrada avisos (unavoidable). Consider grouping repeated avisos of the same rule to reduce noise."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter85_retest_vagas_pct.py", "/app/backend/tests/ui_setup_iter85.py"],
+  "success_rate": {"backend": "96% (all regression passed; 1 edge case 'inf' → 500)", "frontend": "100% of the requested flows work (1 low-priority view issue)"},
+  "seed_data_creation": "TESTE users (seed_teste_escala.py), TEST_L85 locais, TEST_E85 escalas, plus an alteração copy, solicitações and notifications. All removed by id: escalas, plantões, log/snap, solicitações, notifications, push_fila, activities, audit, locais, TESTE users and their sessions. Real data and roleta were not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Setup: cd /app/backend; python scripts/seed_teste_escala.py; export .env plus REACT_APP_BACKEND_URL; then python -m pytest tests/test_iter85_retest_vagas_pct.py -n 0. UI: python tests/ui_setup_iter85.py setup|cleanup. The setup writes /tmp/ui85.json, which has the notification link and a manual escala for the undo tests. For drag/drop, dispatch synthetic DragEvent with DataTransfer {uid, de}. Delete the TESTE users at the end (by id: users, sessions, notifications, push_fila)."
+}

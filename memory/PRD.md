@@ -603,3 +603,11 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-20 — Locais: chave "mesmo corretor nos dois plantões" movida para Parâmetros (v1.0.15)
 - Só mudou a tela: a chave saiu do editor do local e foi para a seção Parâmetros, com uma chave por local. Salva pela mesma rota PUT /plantao-locais/{id}, com as mesmas regras e permissão (escala.local_um_plantao).
+
+## 2026-11-20 — Percentual manhã/tarde, inversão, regras quebradas e plantões vagos (v1.0.15)
+- Preferência de período (antes "Restrição") ganhou percentual de 1 a 100%, arredondado para baixo, com prévia na tela. Sem percentual (ou 100%) continua obrigatória. O gerador faz o rebalanceamento por troca no mesmo dia e penaliza o mesmo corretor nos dois turnos.
+- Inversão manhã/tarde automática quando a mesma turma se repete em dias seguidos. Também há botão "Inverter" no VALIDAR (POST /escalas/{id}/inverter).
+- Regras quebradas: para cada uma, regra, onde, quem e motivo concreto. Aparecem no resumo, num ícone na grade, numa lista separada no VALIDAR, no histórico e na confirmação de publicação. Alteração manual que quebra regra exige motivo (pede_motivo; POST /plantoes/{pid}/quebra).
+- Plantões vagos: avisos "vaga_aberta" e seção "PREENCHER MANUALMENTE". Na grade, "VAGA ABERTA" e "+ Preencher vaga". GET candidatos separa disponíveis, com quebra e indisponíveis; "Manter vago" exige motivo. Quando uma escala publicada fica com vaga, o Gerente recebe aviso com link.
+- "+ REGRA › Indisponibilidade" abre o formulário de INDISPONIBILIDADES (sem botão separado).
+- Testes iter84/85 passam.

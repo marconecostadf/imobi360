@@ -3368,3 +3368,6 @@ Testes:
 FINALIZAÇÃO
 - Manter as mesmas permissões do parâmetro nos perfis de acesso (Gerente e Administrador) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (locais e escalas de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, os locais reais (com os valores atuais do parâmetro) e os demais dados reais já cadastrados.
+
+## Próxima rodada — Escala: percentual Manhã/Tarde, Preferência, inversão, regras quebradas, plantões vagos, "+ REGRA"
+Requisitos completos em: /app/memory/product/round_percentual_inversao_vagas.md

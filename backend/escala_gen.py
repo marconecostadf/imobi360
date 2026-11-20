@@ -2,6 +2,15 @@
 from datetime import date, timedelta
 
 PERIODO_IDX = {"manha": 0, "tarde": 1}
+def pct_val(v):
+    """Percentual do período: inteiro 1–100; vazio/inválido = 100%."""
+    try:
+        return max(1, min(100, int(float(v)))) if v not in (None, "") else 100
+    except (TypeError, ValueError, OverflowError):
+        return 100
+
+
+DIAS_N = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
 
 
 def dias(inicio, fim):
@@ -136,11 +145,17 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
         m = int(pf.get("manha", 50))
         return (m == 100 and s["turno"] == "tarde") or (m == 0 and s["turno"] == "manha")
 
+    def pct_de(c):
+        """Preferência de período com percentual (1–100; sem percentual = 100%)."""
+        r = next((r for r in por[c] if r["tipo"] == "periodo" and r.get("periodo") in PERIODO_IDX), None)
+        return (r["periodo"], pct_val(r.get("percentual"))) if r else (None, 100)
+
     def dev(c, s):
         if s["turno"] not in ("manha", "tarde"):
             return 0
+        pp, pc = pct_de(c)
         pf = pref_de(prefs, c, s["local_id"])
-        m = int(pf.get("manha", 50)) if pf else 50
+        m = (pc if pp == "manha" else 100 - pc) if pp else (int(pf.get("manha", 50)) if pf else 50)
         return abs((tm[c] + (s["turno"] == "manha")) / (tm[c] + tt[c] + 1) - m / 100)
 
     def um_por_dia(s):
@@ -179,6 +194,8 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
         """Regras de EVITAR: dupla repetida no plantão seguinte do local e dias consecutivos (inclui escalas já existentes)."""
         out = []
         d = date.fromisoformat(s["data"])
+        if s.get("npers", 1) > 1 and any(x["corretor_id"] == c and x["local_id"] == s["local_id"] and x["data"] == s["data"] and x["periodo_id"] != s["periodo_id"] for x in slots + extras):
+            out.append("Mesmo corretor nos dois turnos do dia")
         if regras_on["consecutivo"]:
             viz = {(d - timedelta(days=1)).isoformat(), (d + timedelta(days=1)).isoformat()}
             if any((c, v) in dl_pen for v in viz):
@@ -207,10 +224,20 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
         return True
 
     def periodo_ok(c, s):
-        for r in por[c]:
-            if r["tipo"] == "periodo" and r.get("periodo") in PERIODO_IDX and s["npers"] > 1 and PERIODO_IDX[r["periodo"]] != s["periodo_idx"]:
-                return False
-        return True
+        pp, pc = pct_de(c)
+        return not (pp and pc >= 100 and s["npers"] > 1 and PERIODO_IDX[pp] != s["periodo_idx"])
+
+    def motivo_slot(s):
+        exc = [(corretores[c]["name"], m) for c in corretores for m in [mot_todos(c, s)] if m and m != "já escalado neste horário"]
+        disp = len(corretores) - len(exc)
+        det = "; ".join(f"{n} {m}" for n, m in exc[:6]) + (f"; +{len(exc) - 6}" if len(exc) > 6 else "")
+        return f"só {disp} corretor(es) disponível(is) nesse turno" + (f" ({det})" if det else "")
+
+    def quebra(s, regra, quem, motivo, extra=None):
+        s.setdefault("quebras", []).append({"regra": regra, "motivo": motivo, "origem": "gerador"})
+        onde = f"{DIAS_N[date.fromisoformat(s['data']).weekday()]} {date.fromisoformat(s['data']).strftime('%d/%m')} – {s['periodo_nome']} – {s['local_nome']}"
+        avisos.append({"tipo": "regra_quebrada", "regra": regra, "onde": onde, "quem": quem, "motivo": motivo, "data": s["data"], "local_id": s["local_id"],
+                       "periodo_id": s["periodo_id"], "mensagem": f"{regra}: {onde} – {quem}. Motivo: {motivo}", **(extra or {})})
 
     def por_(c, s, origem):
         d = date.fromisoformat(s["data"])
@@ -282,7 +309,7 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
             avisos.append({"tipo": "todos", "mensagem": msg, "data": s["data"], "local_id": s["local_id"], "periodo_id": s["periodo_id"],
                            "incluidos": [corretores[c]["name"] for c in inc], "excluidos": exc})
             if not inc:
-                avisos.append({"tipo": "vaga_sem_corretor", "mensagem": f"Vaga sem corretor disponível — {s['local_nome']} {d.strftime('%d/%m')} {s['periodo_nome']}"})
+                faltas[(s["data"], s["local_id"], s["periodo_id"])] = [s, "todas", motivo_slot(s)]
             continue
         cands = [c for c in corretores if pode_local(c, s["local_id"]) and livre(c, s) and not obrig_bloq(c, s)
                  and not _indisp(por[c], s["data"], s) and periodo_ok(c, s) and limite_ok(c, s)]
@@ -306,20 +333,33 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
             g = [c for c in g if cnt[c] / peso(c) <= me + 1]  # equilíbrio (tolerância de 1) e, dentro dele, a preferência de turno
             c = min(g, key=lambda c: (round(dev(c, s), 3), cnt[c] / peso(c), cnt[c], corretores[c]["name"]))
         else:
-            k = (s["data"], s["local_nome"], s["periodo_nome"])
-            faltas[k] = faltas.get(k, 0) + 1
-            if s["vaga"] == 0:
-                avisos.append({"tipo": "vaga_sem_corretor", "mensagem": f"Vaga sem corretor disponível — {s['local_nome']} {d.strftime('%d/%m')} {s['periodo_nome']}"})
+            kf = (s["data"], s["local_id"], s["periodo_id"])
+            faltas.setdefault(kf, [s, 0, motivo_slot(s)])[1] += 1
             continue
         exc = penal(c, s)
         if exc:
             s["excecoes_regra"] = exc
-            avisos.append({"tipo": "excecao_regra", "corretor_id": c, "mensagem": f"{corretores[c]['name']}: {', '.join(exc)} — {s['local_nome']} {d.strftime('%d/%m')} {s['periodo_nome']} (sem alternativa: poucos corretores, folgas ou restrições)"})
+            mot = motivo_slot(s)
+            for x in exc:
+                quebra(s, x[0].upper() + x[1:], corretores[c]["name"], mot, {"corretor_id": c})
         por_(c, s, "auto")
-    for (dt, ln, pn), n in sorted(faltas.items()):
-        avisos.append({"tipo": "falta", "mensagem": f"{date.fromisoformat(dt).strftime('%d/%m')} – {ln} – {pn}: faltam {n} corretor(es)"})
+    todos_sl = [x for x in slots if not x.get("_drop")] + extras
+    _pos_ajustes(todos_sl, corretores, por, pct_de, troca_ok_f(pode_local, restricoes, por, obrig_bloq, periodo_ok, _indisp), quebra)
+    for (dt, lid, pid), (s0, n, mot) in sorted(faltas.items(), key=lambda x: (x[0][0], x[1][0]["local_nome"], x[1][0]["inicio"])):
+        tot = sum(1 for x in slots if x["data"] == dt and x["local_id"] == lid and x["periodo_id"] == pid and not x.get("todos"))
+        ab = "todas as vagas" if n == "todas" else f"{n} de {tot}"
+        dd = date.fromisoformat(dt)
+        avisos.append({"tipo": "vaga_aberta", "data": dt, "local_id": lid, "periodo_id": pid, "local_nome": s0["local_nome"], "periodo_nome": s0["periodo_nome"],
+                       "abertas": ab, "motivo": mot, "mensagem": f"{DIAS_N[dd.weekday()]} {dd.strftime('%d/%m')} – {s0['periodo_nome']} – {s0['local_nome']}: {ab} em aberto. Motivo: {mot}"})
+    tm = {c: 0 for c in corretores}
+    tt = {c: 0 for c in corretores}
+    for x in todos_sl:
+        if x.get("corretor_id") in tm and x["turno"] in ("manha", "tarde"):
+            (tm if x["turno"] == "manha" else tt)[x["corretor_id"]] += 1
     for c in corretores:
         tot = tm[c] + tt[c]
+        if pct_de(c)[0]:
+            continue
         pfs = [v for v in [(prefs.get(c) or {}).get(None)] + list((prefs.get(c) or {}).values()) if v]
         if tot >= 2 and pfs:
             m = int(pfs[0].get("manha", 50))
@@ -334,3 +374,75 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
         s.pop("npers", None)
         s.pop("periodo_idx", None)
     return slots, avisos
+
+
+def troca_ok_f(pode_local, restricoes, por, obrig_bloq, periodo_ok, _indisp):
+    from escala_regras import restrito
+
+    def ok(c, s):
+        return pode_local(c, s["local_id"]) and not restrito(restricoes.get(c), s["data"], s["local_id"], s.get("turno")) \
+            and not _indisp(por[c], s["data"], s) and not obrig_bloq(c, s) and periodo_ok(c, s)
+    return ok
+
+
+def _pos_ajustes(sl, corretores, por, pct_de, troca_ok, quebra):
+    """Inversão manhã/tarde quando a mesma turma se repete em dias seguidos; depois fecha o percentual de período por troca no mesmo dia."""
+    from datetime import timedelta
+    cel = {}
+    for x in sl:
+        if x.get("npers") == 2 and x["periodo_idx"] in (0, 1) and not x.get("todos"):
+            cel.setdefault((x["local_id"], x["data"], x["periodo_idx"]), []).append(x)
+
+    def ids(k):
+        return sorted(x["corretor_id"] for x in cel.get(k, []) if x.get("corretor_id"))
+
+    def setc(x, c):
+        x["corretor_id"], x["corretor_nome"] = c, corretores[c]["name"]
+
+    for (lid, d, idx) in sorted(k for k in cel if k[2] == 0):
+        d2 = (date.fromisoformat(d) + timedelta(days=1)).isoformat()
+        m1, t1, m2, t2 = ids((lid, d, 0)), ids((lid, d, 1)), ids((lid, d2, 0)), ids((lid, d2, 1))
+        if not (m1 and t1 and m1 == m2 and t1 == t2 and len(m1) == len(t1)):
+            continue
+        ms = [x for x in cel[(lid, d2, 0)] if x.get("corretor_id")]
+        ts = [x for x in cel[(lid, d2, 1)] if x.get("corretor_id")]
+        falha = [corretores[c]["name"] + " (manhã)" for c in t1 if not troca_ok(c, ms[0])] + [corretores[c]["name"] + " (tarde)" for c in m1 if not troca_ok(c, ts[0])]
+        if falha:
+            quebra(ms[0], "Inversão manhã/tarde", " e ".join(corretores[c]["name"] for c in m1 + t1), f"turma repetida de {date.fromisoformat(d).strftime('%d/%m')} sem inversão: indisponível/preferência obrigatória para {', '.join(falha)}")
+            continue
+        for x, c in zip(ms, t1):
+            setc(x, c)
+        for x, c in zip(ts, m1):
+            setc(x, c)
+    for c in corretores:
+        pp, pc = pct_de(c)
+        if not pp or pc >= 100:
+            continue
+        alvo_i = PERIODO_IDX[pp]
+        meus = lambda: [x for x in sl if x.get("corretor_id") == c and x.get("npers", 1) > 1 and x["periodo_idx"] in (0, 1)]
+        n = len(meus())
+        alvo = n * pc // 100
+        for _ in range(n):
+            cur = sum(1 for x in meus() if x["periodo_idx"] == alvo_i)
+            if cur == alvo:
+                break
+            de_i = 1 - alvo_i if cur < alvo else alvo_i
+            feito = False
+            for s in [x for x in meus() if x["periodo_idx"] == de_i]:
+                for o in cel.get((s["local_id"], s["data"], 1 - de_i), []):
+                    x = o.get("corretor_id")
+                    if x and x != c and not pct_de(x)[0] and troca_ok(c, o) and troca_ok(x, s):
+                        setc(o, c)
+                        setc(s, x)
+                        feito = True
+                        break
+                if feito:
+                    break
+            if not feito:
+                break
+        cur = sum(1 for x in meus() if x["periodo_idx"] == alvo_i)
+        if n and cur != alvo:
+            nm = "manhã" if pp == "manha" else "tarde"
+            ref = next(iter(meus()))
+            quebra(ref, "Percentual de período", corretores[c]["name"], f"previsto {nm} {alvo}/{n}, realizado {cur}/{n}: sem troca possível no mesmo dia (colegas do outro turno indisponíveis, com preferência obrigatória ou com percentual próprio)",
+                   {"corretor_id": c})

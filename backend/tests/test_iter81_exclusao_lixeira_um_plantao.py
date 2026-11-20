@@ -53,7 +53,7 @@ def manual(s, lid, ini, fim, part, nome):
 
 
 def colocar(s, eid, cid, data, lid, per, confirmar=False):
-    r = s.post(f"{BASE}/escalas/{eid}/colocar", json={"corretor_id": cid, "celulas": [{"data": data, "local_id": lid, "periodo_id": per}], "confirmar": confirmar})
+    r = s.post(f"{BASE}/escalas/{eid}/colocar", json={"corretor_id": cid, "celulas": [{"data": data, "local_id": lid, "periodo_id": per}], "confirmar": confirmar, "motivo": "teste" if confirmar else ""})
     assert r.status_code == 200, r.text
     return r.json()["resultados"][0]
 
@@ -317,8 +317,8 @@ class TestUmPlantao:
         assert all(len(v) == 1 for v in dia.values())
         assert e["vagas_abertas"] >= 7
         tipos = {a.get("tipo") for a in e["avisos"] if isinstance(a, dict)}
-        assert "falta" in tipos or "vaga_sem_corretor" in tipos, e["avisos"][:5]
-        S["gen2_vaga_sem"] = "vaga_sem_corretor" in tipos
+        assert "vaga_aberta" in tipos, e["avisos"][:5]
+        S["gen2_vaga_sem"] = "vaga_aberta" in tipos
         assert S["ger"].post(f"{BASE}/escalas/{e['id']}/excluir", json={}).status_code == 200
         assert put_local(S["ger"], S["L2"]).status_code == 200
 

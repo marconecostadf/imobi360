@@ -6,6 +6,7 @@ import { br, DIAS, range } from "@/src/escala";
 import { C, F } from "@/src/theme";
 import { Banner, Btn, Card, Chip, Input, P, Toggle, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { useMotivo } from "@/src/components/escala/Vagas";
 
 // Espelha frontend/src/components/escala/GradeManual.jsx. No celular: toque no corretor e depois na célula
 // (ou no nome dentro da célula para mover); "Selecionar várias" para marcar sem plantão / colocar em várias.
@@ -13,7 +14,8 @@ const k = (d: string, l: string, p: string) => `${d}|${l}|${p}`;
 const wd = (d: string) => new Date(`${d}T12:00:00`).getDay();
 const semDe = (esc: any, d: string, l: string, p: string) => (esc.sem_plantao || []).find((x: any) => x.data === d && x.local_id === l && (!x.periodo_id || x.periodo_id === p));
 
-export function GradeManual({ esc, locais, cors, setEsc, hl }: any) {
+export function GradeManual({ esc, locais, cors, setEsc, hl, onPreencher }: any) {
+  const mot = useMotivo();
   const dias = range(esc.inicio, esc.fim);
   const ls = locais.filter((l: any) => esc.local_ids.includes(l.id));
   const cel = useMemo(() => { const m: Record<string, any[]> = {}; (esc.plantoes || []).forEach((p: any) => { (m[k(p.data, p.local_id, p.periodo_id)] ||= []).push(p); }); Object.values(m).forEach((ps) => ps.sort((a, b) => a.vaga - b.vaga)); return m; }, [esc.plantoes]);
@@ -26,11 +28,16 @@ export function GradeManual({ esc, locais, cors, setEsc, hl }: any) {
   const [rs, setRs] = useState<any[]>([]);
   useEffect(() => { api.get("/escala/restricoes").then((r: any[]) => setRs(r.filter((x) => x.status === "aprovada"))).catch(() => {}); }, []);
   const doCor = (uid: string) => rs.filter((r) => r.corretor_id === uid && dias.some((d) => bateData(r, d)));
-  const colocar = async (uid: string, cs: any[], de?: string, confirmar = false): Promise<void> => {
+  const colocar = async (uid: string, cs: any[], de?: string, confirmar = false, motivo = ""): Promise<void> => {
     try {
-      const d = await api.post(`/escalas/${esc.id}/colocar`, { corretor_id: uid, celulas: cs, de_plantao_id: de || null, confirmar }); setEsc(d.escala);
+      const d = await api.post(`/escalas/${esc.id}/colocar`, { corretor_id: uid, celulas: cs, de_plantao_id: de || null, confirmar, motivo }); setEsc(d.escala);
+      for (const r of d.resultados.filter((x: any) => x.code !== "indisponivel" && x.plantao_id && x.alertas?.length)) {  // quebra de regra manual: motivo obrigatório (ou desfaz)
+        const m = await mot.pedir(`Regra quebrada em ${br(r.data)}: ${r.alertas.join(" · ")}`);
+        if (m) await api.post(`/plantoes/${r.plantao_id}/quebra`, { regra: r.alertas.join("; "), motivo: m }).catch((e) => toast.error(errMsg(e)));
+        else { setEsc(await api.post(`/plantoes/${r.plantao_id}/retirar`, {})); toast.info("Alteração desfeita (sem motivo)"); }
+      }
       const ind = d.resultados.filter((r: any) => r.code === "indisponivel");
-      if (ind.length && await confirm("Corretor indisponível", `${ind.map((r: any) => r.erro).join("\n")}\n\nConfirmar como exceção (fica no histórico)?`)) return colocar(uid, ind.map((r: any) => ({ data: r.data, local_id: r.local_id, periodo_id: r.periodo_id })), de, true);
+      if (ind.length) { const m = await mot.pedir(`${ind.map((r: any) => r.erro).join("\n")}\n\nConfirmar como exceção (fica no histórico)?`); if (m) return colocar(uid, ind.map((r: any) => ({ data: r.data, local_id: r.local_id, periodo_id: r.periodo_id })), de, true, m); }
       const a = d.resultados.filter((r: any) => r.code !== "indisponivel").flatMap((r: any) => (r.erro ? [`${br(r.data)}: ${r.erro}`] : (r.alertas || []).map((m: string) => `${br(r.data)}: ${m}`)));
       if (a.length) toast.info(a.slice(0, 3).join(" · "));
     } catch (e) { toast.error(errMsg(e)); }
@@ -87,9 +94,11 @@ export function GradeManual({ esc, locais, cors, setEsc, hl }: any) {
                     const key = k(d, l.id, p.id), ps = cel[key] || [], sem = semDe(esc, d, l.id, p.id);
                     if (!ps.length && !sem && !(l.dias || []).includes(wd(d))) return <View key={d} style={[st.cel, { backgroundColor: "#F1F5F9" }]}><Text style={st.sub}>—</Text></View>;
                     const nec = ps[0]?.necessario, n = ps.filter((x) => x.corretor_id).length, falta = nec !== "TODOS" && nec != null && n < Number(nec);
+                    const vz = ps.filter((x) => !x.corretor_id), confirmado = falta && vz.length > 0 && vz.every((x) => x.vago_confirmado), aberta = falta && !confirmado && vz.length > 0;
+                    const qb = ps.flatMap((x) => (x.quebras || []).map((q: any) => `${x.corretor_nome || ""}: ${q.regra} — motivo: ${q.motivo}`));
                     return (
                       <Pressable key={d} onPress={() => !sem || multi ? tocarCel(key, { data: d, local_id: l.id, periodo_id: p.id }) : null} testID={`gm-cel-${key}`}
-                        style={[st.cel, { backgroundColor: sem ? "#E7E5E4" : !falta ? (nec !== "TODOS" && nec != null && n > Number(nec) ? "#F0F9FF" : "#ECFDF5") : n === 0 ? "#FEF2F2" : "#FFFBEB" }, sel.includes(key) && { borderColor: C.brandPrimary, borderWidth: 2 }, hl === key && { borderColor: "#F59E0B", borderWidth: 2 }]}>
+                        style={[st.cel, { backgroundColor: sem ? "#E7E5E4" : confirmado ? "#F5F5F4" : aberta ? "#FEE2E2" : !falta ? (nec !== "TODOS" && nec != null && n > Number(nec) ? "#F0F9FF" : "#ECFDF5") : n === 0 ? "#FEF2F2" : "#FFFBEB" }, sel.includes(key) && { borderColor: C.brandPrimary, borderWidth: 2 }, hl === key && { borderColor: "#F59E0B", borderWidth: 2 }]}>
                         {sem ? <Text style={[st.sub, { color: "#44403C" }]} testID={`gm-sem-${key}`}>Sem plantão{sem.motivo ? ` – ${sem.motivo}` : ""}</Text> : <>
                           {ps.filter((x) => x.corretor_id).map((x, i) => (
                             <Pressable key={x.id} onPress={() => tocarChip(x)} testID={`gm-chip-${x.id}`}
@@ -97,6 +106,9 @@ export function GradeManual({ esc, locais, cors, setEsc, hl }: any) {
                               <Text numberOfLines={1} style={[st.chipT, { color: nec !== "TODOS" && nec != null && i >= Number(nec) ? "#fff" : "#064E3B" }]}>{x.corretor_nome}</Text>
                             </Pressable>))}
                           <Text style={[st.sub, falta && { color: "#B91C1C", fontFamily: F.bodyBold }]} testID={`gm-qtd-${key}`}>{nec === "TODOS" ? "TODOS" : `${n}/${nec ?? 0}`}</Text>
+                          {qb.length > 0 && <Pressable onPress={() => Alert.alert("Regras quebradas", qb.join("\n"))} testID={`gm-quebra-${key}`}><Text style={[st.sub, { color: "#C2410C", fontFamily: F.bodyBold }]}>⚠ {qb.length} regra(s) quebrada(s)</Text></Pressable>}
+                          {aberta && <Pressable onPress={() => onPreencher?.(vz[0].id)} testID={`gm-preencher-${key}`}><Text style={[st.sub, { color: "#B91C1C", fontFamily: F.bodyBold }]}>VAGA ABERTA · + Preencher vaga</Text></Pressable>}
+                          {confirmado && <Text style={st.sub} testID={`gm-vago-confirmado-${key}`}>Vago (confirmado)</Text>}
                         </>}
                       </Pressable>
                     );
@@ -107,19 +119,24 @@ export function GradeManual({ esc, locais, cors, setEsc, hl }: any) {
           ))}
         </View>
       </ScrollView>
-      <P muted>Verde: completo · Amarelo: incompleto · Vermelho: vazio · Azul: acima da quantidade · Cinza: sem plantão.</P>
+      <P muted>Verde: completo · Amarelo: incompleto · Vermelho: vazio/vaga aberta · Azul: acima da quantidade · Cinza: sem plantão.</P>
+      {mot.node}
     </Card>
   );
 }
 
-export function ValidacaoPainel({ v, onIr }: any) {
+export function ValidacaoPainel({ v, onIr, onAcao }: any) {
   if (!v) return null;
   const tone = v.erros.length ? "error" : v.alertas.length ? "warning" : "success";
   return (
     <Banner tone={tone} testID="validar-painel">
       <Text style={[s.p, s.bold]} testID="validar-resumo">{v.erros.length ? `${v.erros.length} erro(s) — corrija antes de publicar` : (v.alertas.length ? "Sem erros — pode publicar (com confirmação dos alertas)" : "Escala validada sem inconsistências")}{v.alertas.length ? ` · ${v.alertas.length} alerta(s)` : ""}</Text>
-      {[...v.erros, ...v.alertas].slice(0, 40).map((x: any, i: number) => (
-        <Pressable key={i} onPress={() => onIr(x)} testID={`validar-item-${i}`}><Text style={[s.p, { fontSize: 12, color: x.nivel === "erro" ? "#991B1B" : "#92400E" }]}><Text style={s.bold}>{x.nivel === "erro" ? "ERRO" : "ALERTA"}</Text> · {x.celula ? `${x.celula} · ` : ""}{x.corretor ? `${x.corretor} · ` : ""}{x.motivo}</Text></Pressable>
+      {[...v.erros, ...v.alertas.filter((x: any) => !x.quebrada), ...v.alertas.filter((x: any) => x.quebrada)].slice(0, 60).map((x: any, i: number) => (
+        <View key={i} style={{ gap: 2 }}>
+          <Pressable onPress={() => onIr(x)} testID={`validar-item-${i}`}><Text style={[s.p, { fontSize: 12, color: x.nivel === "erro" ? "#991B1B" : x.quebrada ? "#9A3412" : "#92400E" }]}><Text style={s.bold}>{x.nivel === "erro" ? "ERRO" : x.quebrada ? "REGRA QUEBRADA" : "ALERTA"}</Text> · {x.celula ? `${x.celula} · ` : ""}{x.corretor ? `${x.corretor} · ` : ""}{x.motivo}</Text></Pressable>
+          {onAcao && x.acao?.tipo === "inverter" && <Btn small variant="outline" label="Inverter manhã/tarde" onPress={() => onAcao(x)} testID={`validar-inverter-${i}`} />}
+          {onAcao && x.tipo === "vaga_aberta" && x.plantao_id && <Btn small label="Preencher" onPress={() => onAcao(x)} testID={`validar-preencher-${i}`} />}
+        </View>
       ))}
     </Banner>
   );

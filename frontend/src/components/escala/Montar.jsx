@@ -11,6 +11,7 @@ import { EscalasSalvas, publicarEscala } from "@/components/escala/Salvas";
 import { ExcluirEscala, podeExcluir } from "@/components/escala/Excluir";
 import { useAuth } from "@/context/Auth";
 import { comConfirmacao, Restricoes } from "@/components/escala/Regras";
+import { PreencherVaga, ResumoGeracao } from "@/components/escala/Vagas";
 import { GradeManual, ValidacaoPainel } from "@/components/escala/GradeManual";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/Inputs";
@@ -18,9 +19,18 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-const TIPOS = { fixo: "Plantão fixo", recorrente: "Plantão recorrente", adicional: "Adicional livre (por semana)", periodo: "Restrição de período", indisponivel: "Indisponibilidade", limite: "Limite máximo" };
+const TIPOS = { fixo: "Plantão fixo", recorrente: "Plantão recorrente", adicional: "Adicional livre (por semana)", periodo: "Preferência de período", indisponivel: "Indisponibilidade (De/Até – antiga)", limite: "Limite máximo" };
 
-function Regra({ r, locais, onChange, onRemove, i }) {
+// Percentual do período: N plantões × % arredondado para baixo no período escolhido; o resto no outro
+function PrevPct({ r, pls }) {
+  const pc = Math.max(1, Math.min(100, Number(r.percentual) || 100));
+  const n = pls.length, x = Math.floor((n * pc) / 100);
+  const [m, t] = r.periodo === "tarde" ? [n - x, x] : [x, n - x];
+  const rm = pls.filter((p) => p.turno === "manha").length, rt = pls.filter((p) => p.turno === "tarde").length;
+  return <span className="pb-2 text-xs" data-testid={`regra-pct-previa-${r.corretor_id}`}>Com {n} plantões: {m} manhã / {t} tarde{n ? <b className={rm !== m || rt !== t ? " text-amber-700" : " text-emerald-700"}> · realizado Manhã {rm}/{m} – Tarde {rt}/{t}</b> : null}</span>;
+}
+
+function Regra({ r, locais, onChange, onRemove, i, pls = [] }) {
   const s = (k) => (v) => onChange({ ...r, [k]: v });
   const lc = locais.find((x) => x.id === r.local_id);
   const sel = (label, k, opts, w = "w-36") => <NativeSelect label={label} value={r[k] ?? ""} onChange={s(k)} options={opts} className={w} testid={`regra-${i}-${k}`} />;
@@ -35,7 +45,8 @@ function Regra({ r, locais, onChange, onRemove, i }) {
       {r.tipo === "recorrente" && <>{sel("Frequência", "frequencia", [{ value: "semanal", label: "Semanal" }, { value: "quinzenal", label: "A cada 15 dias" }, { value: "mensal", label: "Mensal" }])}
         <DateField label="A partir de" value={r.data_ref} onChange={s("data_ref")} className="w-40" testid={`regra-${i}-ref`} /></>}
       {r.tipo === "adicional" && <TextField label="Plantões extras/semana" type="number" value={r.qtd} onChange={(v) => s("qtd")(Number(v))} className="w-32" testid={`regra-${i}-qtd`} />}
-      {r.tipo === "periodo" && sel("Só", "periodo", [{ value: "manha", label: "Manhã" }, { value: "tarde", label: "Tarde" }])}
+      {r.tipo === "periodo" && <>{sel("Período", "periodo", [{ value: "manha", label: "Manhã" }, { value: "tarde", label: "Tarde" }])}
+        {r.periodo && <><TextField label="Percentual dos plantões neste período" type="number" value={r.percentual ?? 100} onChange={(v) => s("percentual")(v === "" ? "" : Math.max(1, Math.min(100, Number(v))))} className="w-72" testid={`regra-${i}-pct`} /><PrevPct r={r} pls={pls} /></>}</>}
       {r.tipo === "indisponivel" && <><DateField label="De" value={r.data_inicio} onChange={s("data_inicio")} className="w-40" testid={`regra-${i}-de`} />
         <DateField label="Até" value={r.data_fim} onChange={s("data_fim")} className="w-40" testid={`regra-${i}-ate`} /></>}
       {r.tipo === "limite" && <><TextField label="Máx. no período" type="number" value={r.max_periodo} onChange={(v) => s("max_periodo")(v ? Number(v) : "")} className="w-28" testid={`regra-${i}-maxp`} />
@@ -48,7 +59,7 @@ function Regra({ r, locais, onChange, onRemove, i }) {
 // dias do período da escala em que o corretor está indisponível (em algum local da escala)
 export const diasIndisp = (rs, cfg) => (cfg.inicio && cfg.fim && cfg.inicio <= cfg.fim ? range(cfg.inicio, cfg.fim) : []).filter((d) => (cfg.local_ids.length ? cfg.local_ids : [null]).some((lid) => indisponivel(rs, d, lid ?? undefined)));
 
-function Participante({ c, cfg, setCfg, locais, indisps = [], escopo, onIndisp }) {
+function Participante({ c, cfg, setCfg, locais, indisps = [], escopo, onIndisp, pls = [] }) {
   const on = cfg.participantes.includes(c.id);
   const [ind, setInd] = useState(false);
   const di = diasIndisp(indisps.filter((r) => r.corretor_id === c.id), cfg);
@@ -61,12 +72,11 @@ function Participante({ c, cfg, setCfg, locais, indisps = [], escopo, onIndisp }
       <div className="flex flex-wrap items-center gap-3">
         <Checkbox checked={on} onCheckedChange={(v) => set("participantes", v ? [...cfg.participantes, c.id] : cfg.participantes.filter((x) => x !== c.id))} data-testid={`part-check-${c.id}`} />
         <b className="text-sm">{c.name}</b>{di.length > 0 && <span title={`Indisponível: ${di.map(br).join(", ")}`} className="cursor-help text-red-700" data-testid={`part-indisp-icone-${c.id}`}><CalendarX className="h-4 w-4" /></span>}<span className="text-xs text-muted-foreground">{c.produto?.modo === "focado" ? "Focado" : "Todos"}</span>
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setInd(!ind)} data-testid={`part-indisp-${c.id}`}>+ Indisponibilidade</Button>
         {on && cfg.modo === "personalizado" && <>
           <span className="text-xs">peso</span><Input className="h-7 w-16" type="number" value={cfg.pesos[c.id] ?? 1} onChange={(e) => set("pesos", { ...cfg.pesos, [c.id]: Number(e.target.value) })} data-testid={`part-peso-${c.id}`} />
           <span className="text-xs">ou qtd.</span><Input className="h-7 w-16" type="number" value={cfg.quantidades[c.id] ?? ""} onChange={(e) => set("quantidades", { ...cfg.quantidades, [c.id]: e.target.value === "" ? "" : Number(e.target.value) })} data-testid={`part-qtd-${c.id}`} /></>}
-        {on && <select className="ml-auto h-7 rounded-md border text-xs" value="" onChange={(e) => e.target.value && set("regras", [...cfg.regras, { corretor_id: c.id, tipo: e.target.value, frequencia: "semanal" }])} data-testid={`part-addregra-${c.id}`}>
-          <option value="">+ regra…</option>{Object.entries(TIPOS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
+        {on && <select className="ml-auto h-7 rounded-md border text-xs" value="" onChange={(e) => { const v = e.target.value; if (v === "indisponivel") setInd(true); else if (v) set("regras", [...cfg.regras, { corretor_id: c.id, tipo: v, frequencia: "semanal", ...(v === "periodo" ? { percentual: 100 } : {}) }]); }} data-testid={`part-addregra-${c.id}`}>
+          <option value="">+ REGRA…</option>{Object.entries(TIPOS).map(([k, l]) => <option key={k} value={k}>{k === "indisponivel" ? "Indisponibilidade" : l}</option>)}</select>}
       </div>
       {on && focoFora.map((l) => (
         <label key={l.id} className="mt-2 flex items-center gap-2 text-xs text-amber-800" data-testid={`part-focado-${c.id}-${l.id}`}>
@@ -74,8 +84,8 @@ function Participante({ c, cfg, setCfg, locais, indisps = [], escopo, onIndisp }
           Focado: não atende {l.nome}. Marque para confirmar a exceção e permitir plantão lá.
         </label>
       ))}
-      {ind && <div className="mt-2" data-testid={`part-indisp-secao-${c.id}`}><Restricoes corretorId={c.id} escopo={escopo} onChange={onIndisp} /></div>}
-      {on && regras.length > 0 && <div className="mt-2 space-y-2">{regras.map(([r, i]) => <Regra key={i} i={i} r={r} locais={locais.filter((l) => cfg.local_ids.includes(l.id))}
+      {ind && <div className="mt-2 rounded-lg border p-2" data-testid={`part-indisp-secao-${c.id}`}><div className="flex justify-end"><Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => setInd(false)} data-testid={`part-indisp-fechar-${c.id}`}>Fechar</Button></div><Restricoes corretorId={c.id} escopo={escopo} onChange={onIndisp} /></div>}
+      {on && regras.length > 0 && <div className="mt-2 space-y-2">{regras.map(([r, i]) => <Regra key={i} i={i} r={r} pls={pls.filter((p) => p.corretor_id === c.id && ["manha", "tarde"].includes(p.turno))} locais={locais.filter((l) => cfg.local_ids.includes(l.id))}
         onChange={(nr) => set("regras", cfg.regras.map((x, j) => (j === i ? nr : x)))} onRemove={() => set("regras", cfg.regras.filter((_, j) => j !== i))} />)}</div>}
     </div>
   );
@@ -149,7 +159,18 @@ export default function Montar() {
   const [val, setVal] = useState(null);
   const [hl, setHl] = useState(null);
   const setEscV = (e) => { setEsc(e); setVal(null); };
-  useEffect(() => { if (esc?.id) setVista(esc.montagem === "manual" ? "manual" : "lista"); setVal(null); }, [esc?.id]); // eslint-disable-line
+  const [vagaPid, setVagaPid] = useState(null);
+  const vq = new URLSearchParams(window.location.search);
+  useEffect(() => {  // link "Preencher vaga" do aviso: abre a vaga na escala aberta (cópia de trabalho, se publicada)
+    if (!esc?.plantoes || !vq.get("vdata")) return;
+    const p = esc.plantoes.find((x) => x.data === vq.get("vdata") && x.local_id === vq.get("vlocal") && x.periodo_id === vq.get("vper") && !x.corretor_id);
+    if (p && ["rascunho", "alteracao"].includes(esc.status)) { setVista("manual"); setVagaPid(p.id); window.history.replaceState(null, "", "/escala?aba=montar"); }
+  }, [esc?.id, esc?.status]); // eslint-disable-line
+  const acaoValidar = async (x) => {
+    if (x.tipo === "vaga_aberta" && x.plantao_id) return setVagaPid(x.plantao_id);
+    if (x.acao?.tipo === "inverter") { try { setEscV((await api.post(`/escalas/${esc.id}/inverter`, { data: x.acao.data, local_id: x.acao.local_id })).data); toast.success("Manhã/tarde invertidos"); } catch (e) { toast.error(errMsg(e)); } }
+  };
+  useEffect(() => { if (esc?.id) setVista(esc.montagem === "manual" || new URLSearchParams(window.location.search).get("vdata") ? "manual" : "lista"); setVal(null); }, [esc?.id]); // eslint-disable-line
   const validar = async () => { try { const { data } = await api.get(`/escalas/${esc.id}/validar`); setVal(data); if (!data.erros.length && !data.alertas.length) toast.success("Escala validada: nenhum erro ou alerta"); } catch (e) { toast.error(errMsg(e)); } };
   const irPara = (x) => { if (!x.data) return; setVista("manual"); setHl(`${x.data}|${x.local_id}|${x.periodo_id}`); setTimeout(() => document.querySelector(`[data-testid="gm-cel-${x.data}|${x.local_id}|${x.periodo_id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }), 80); };
   const criarManual = async () => {
@@ -227,7 +248,7 @@ export default function Montar() {
           <div className="space-y-2">
             <div className="flex items-center justify-between"><p className="text-xs font-semibold uppercase text-muted-foreground">Participantes (nenhum marcado = todos)</p>
               <Button size="sm" variant="ghost" onClick={() => s("participantes")(cfg.participantes.length === cors.length ? [] : cors.map((c) => c.id))} data-testid="montar-todos">{cfg.participantes.length === cors.length ? "Desmarcar todos" : "Marcar todos"}</Button></div>
-            {cors.map((c) => <Participante key={c.id} c={c} cfg={cfg} setCfg={setCfg} locais={locais} indisps={indisps} onIndisp={loadIndisps}
+            {cors.map((c) => <Participante key={c.id} c={c} cfg={cfg} setCfg={setCfg} locais={locais} indisps={indisps} onIndisp={loadIndisps} pls={esc?.plantoes || []}
               escopo={{ escala_id: esc?.id, local_ids: cfg.local_ids, onRetirado: recarregar }} />)}
             {!cors.length && <p className="text-sm text-muted-foreground">Nenhum corretor ativo.</p>}
             {fora.map((c) => (
@@ -262,7 +283,7 @@ export default function Montar() {
               {esc.status === "rascunho" && <>{can("escala.gerenciar") && <Button onClick={publicar} data-testid="montar-publicar"><Send className="mr-1 h-4 w-4" />Publicar</Button>}</>}
             </div>
           </div>
-          {esc.avisos?.length > 0 && <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900" data-testid="montar-avisos">{esc.avisos.map((a, i) => <p key={i} className={a.tipo === "resumo" ? "font-semibold" : ""} data-testid={`montar-aviso-${a.tipo}`}>{a.tipo === "excecao_regra" || a.tipo === "preferencia" || a.tipo === "falta" ? "⚠ " : ""}{a.tipo === "todos" ? <span className="mr-1 rounded bg-primary px-1 text-[10px] font-bold text-primary-foreground">TODOS</span> : null}{a.tipo === "todos" ? a.mensagem.replace(/^TODOS — /, "") : a.mensagem}</p>)}</div>}
+          {esc.avisos?.length > 0 && <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900" data-testid="montar-avisos">{esc.avisos.filter((a) => !["regra_quebrada", "vaga_aberta"].includes(a.tipo)).map((a, i) => <p key={i} className={a.tipo === "resumo" ? "font-semibold" : ""} data-testid={`montar-aviso-${a.tipo}`}>{a.tipo === "excecao_regra" || a.tipo === "preferencia" || a.tipo === "falta" ? "⚠ " : ""}{a.tipo === "todos" ? <span className="mr-1 rounded bg-primary px-1 text-[10px] font-bold text-primary-foreground">TODOS</span> : null}{a.tipo === "todos" ? a.mensagem.replace(/^TODOS — /, "") : a.mensagem}</p>)}</div>}
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-full border p-0.5 text-xs" data-testid="montar-vista">
               {[["manual", "Grade manual (dias × turnos)"], ["lista", "Visualização por dia"]].map(([v, l]) => <button key={v} type="button" onClick={() => setVista(v)} className={`rounded-full px-3 py-1 transition-colors ${vista === v ? "bg-primary text-primary-foreground" : ""}`} data-testid={`montar-vista-${v}`}>{l}</button>)}
@@ -270,9 +291,11 @@ export default function Montar() {
             <Button onClick={validar} variant={val && !val.erros.length ? "outline" : "default"} data-testid="montar-validar"><CheckCircle2 className="mr-1 h-4 w-4" />VALIDAR</Button>
             {!val && <span className="text-xs text-muted-foreground" data-testid="montar-validar-dica">Ao publicar, a validação roda de novo: erros bloqueiam, alertas pedem confirmação.</span>}
           </div>
-          <ValidacaoPainel v={val} onIr={irPara} />
+          <ResumoGeracao esc={esc} onPreencher={setVagaPid} />
+          {vagaPid && <PreencherVaga pid={vagaPid} onClose={() => setVagaPid(null)} onDone={recarregar} />}
+          <ValidacaoPainel v={val} onIr={irPara} onAcao={acaoValidar} />
           <TurnoStats plantoes={esc.plantoes} />
-          {vista === "manual" ? <GradeManual esc={esc} locais={locais} cors={cors} setEsc={setEscV} hl={hl} />
+          {vista === "manual" ? <GradeManual esc={esc} locais={locais} cors={cors} setEsc={setEscV} hl={hl} onPreencher={setVagaPid} />
             : <Grade plantoes={esc.plantoes} dias={range(esc.inicio, esc.fim)} gerenciar onDrop={mover} onCell={setAj} />}
           <div className="flex flex-wrap items-end gap-2 border-t pt-3">
             <DateField label="Incluir vaga em" value={extra.data} onChange={(v) => setExtra({ ...extra, data: v })} testid="extra-data" className="w-40" />

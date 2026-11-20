@@ -79,6 +79,7 @@ class ColocarIn(BaseModel):
     celulas: list[Celula]
     de_plantao_id: Optional[str] = None
     confirmar: bool = False  # gerente confirma colocar corretor indisponível como exceção
+    motivo: str = ""  # motivo obrigatório da exceção (quebra de regra)
 
 
 @router.post("/escalas/{eid}/colocar")
@@ -119,10 +120,13 @@ async def colocar(eid: str, body: ColocarIn, user=Depends(require_any(*MONTAR)))
         if ri and not body.confirmar:
             res.append({**cel, "erro": msg_indisp(u["name"], ri, cel["data"]), "code": "indisponivel"})
             continue
+        if ri and not body.motivo.strip():
+            res.append({**cel, "erro": "Informe o motivo da exceção", "code": "indisponivel"})
+            continue
         from escala_regras import dois_plantoes
         d2 = await dois_plantoes(u["id"], {**cel, "escala_id": eid}, [], u["name"])
-        if d2 and (not body.confirmar or user["role"] not in ("GERENTE", "GERENTE_ADM", "ADMIN")):
-            res.append({**cel, "erro": d2 + " — somente o Gerente/Administrador pode confirmar como exceção", **({} if body.confirmar else {"code": "indisponivel"})})
+        if d2 and (not body.confirmar or user["role"] not in ("GERENTE", "GERENTE_ADM", "ADMIN") or not body.motivo.strip()):
+            res.append({**cel, "erro": d2 + " — somente o Gerente/Administrador pode confirmar como exceção", **({} if body.confirmar and body.motivo.strip() else {"code": "indisponivel"})})
             continue
         p = next((p for p in pls if not p.get("corretor_id")), None)
         if not p:
@@ -131,8 +135,9 @@ async def colocar(eid: str, body: ColocarIn, user=Depends(require_any(*MONTAR)))
             except HTTPException as ex:
                 res.append({**cel, "erro": ex.detail if isinstance(ex.detail, str) else ex.detail.get("message")})
                 continue
-        await db.plantoes.update_one({"id": p["id"]}, {"$set": {"corretor_id": u["id"], "corretor_nome": u["name"], "status": "escalado", "origem": "manual", "lembrete": False, **({"excecao_confirmada": True} if ri else {}), **({"excecao_dois": True} if d2 else {})},
-                                                       "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Gestor colocou {u['name']} (montagem manual)" + (f" — exceção confirmada: {msg_indisp(u['name'], ri, cel['data'])}" if ri else "") + (f" — exceção confirmada: {d2}" if d2 else "")}}})
+        await db.plantoes.update_one({"id": p["id"]}, {"$set": {"corretor_id": u["id"], "corretor_nome": u["name"], "status": "escalado", "origem": "manual", "lembrete": False, "vago_confirmado": False, **({"excecao_confirmada": True} if ri else {}), **({"excecao_dois": True} if d2 else {})},
+                                                       "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Gestor colocou {u['name']} (montagem manual)" + (f" — exceção confirmada: {msg_indisp(u['name'], ri, cel['data'])}" if ri else "") + (f" — exceção confirmada: {d2}" if d2 else "") + (f" — motivo: {body.motivo.strip()}" if ri or d2 else "")},
+                                                                **({"quebras": {"regra": msg_indisp(u["name"], ri, cel["data"]) if ri else d2, "motivo": body.motivo.strip(), "origem": "manual", "por": user["name"], "em": iso()}} if ri or d2 else {})}})
         ok, msg = await elegivel(u["id"], p, ignorar=p["id"], gerente=True)
         bloq, avisos, _ = await avaliar(u["id"], p, p["id"])
         res.append({**cel, "plantao_id": p["id"], "alertas": ([] if ok else [msg]) + [b if isinstance(b, str) else (b.get("mensagem") if isinstance(b, dict) else b[-1]) for b in bloq if not ((ri and (b[0] if isinstance(b, tuple) else "") == "restricao") or (d2 and (b[0] if isinstance(b, tuple) else "") == "dois_plantoes"))] + [a if isinstance(a, str) else (a.get("mensagem") if isinstance(a, dict) else a[-1]) for a in avisos] })
@@ -259,6 +264,51 @@ async def completar(eid: str, user=Depends(require_any(*MONTAR))):
 
 
 # ---------- VALIDAR ----------
+QUEBRA_TIPOS = ("quebrada", "percentual", "inversao", "dupla", "consecutivo", "preferencia", "dois_plantoes")
+
+
+def _quebradas(e, pls, hj, lcs):
+    """Regras quebradas registradas (gerador/manual), percentual de período previsto × realizado e turma repetida sem inversão."""
+    from datetime import timedelta
+    it = []
+    for p in pls:
+        if p["data"] >= hj and p.get("corretor_id"):
+            for q in p.get("quebras") or []:
+                quem = "gerador automático" if q.get("origem") == "gerador" else f"alteração manual por {q.get('por') or '—'}"
+                it.append(_item("alerta", "quebrada", p, f"Regra quebrada – {q['regra']}. Motivo: {q['motivo']} ({quem})"))
+    multi = {lid for lid, lc in lcs.items() if len(lc.get("periodos") or []) == 2}
+    idx = {lid: {per["id"]: i for i, per in enumerate(lcs[lid]["periodos"])} for lid in multi}
+    for r in e.get("regras") or []:
+        pc = escala_gen.pct_val(r.get("percentual"))
+        if r.get("tipo") != "periodo" or r.get("periodo") not in ("manha", "tarde") or pc >= 100:
+            continue
+        mp = [p for p in pls if p.get("corretor_id") == r["corretor_id"] and p["local_id"] in multi]
+        if not mp:
+            continue
+        n = len(mp)
+        alvo = n * pc // 100
+        m_alvo = alvo if r["periodo"] == "manha" else n - alvo
+        m = sum(1 for p in mp if idx[p["local_id"]].get(p["periodo_id"]) == 0)
+        if m != m_alvo:
+            it.append(_item("alerta", "percentual", mp[0], f"Percentual de período ({pc}% {'manhã' if r['periodo'] == 'manha' else 'tarde'}): Manhã {m}/{m_alvo} – Tarde {n - m}/{n - m_alvo}", corretor=mp[0]["corretor_nome"]))
+    cel = {}
+    for p in pls:
+        if p["local_id"] in multi and p.get("corretor_id"):
+            cel.setdefault((p["local_id"], p["data"], idx[p["local_id"]].get(p["periodo_id"])), []).append(p)
+    for (lid, d, i), ps in sorted(cel.items()):
+        if i != 0 or d < hj:
+            continue
+        d2 = (date.fromisoformat(d) + timedelta(days=1)).isoformat()
+        st = lambda k: sorted(p["corretor_id"] for p in cel.get(k, []))
+        if st((lid, d, 1)) and st((lid, d, 0)) == st((lid, d2, 0)) and st((lid, d, 1)) == st((lid, d2, 1)):
+            p2 = cel[(lid, d2, 0)][0]
+            nomes = " e ".join(sorted({p["corretor_nome"] for p in ps + cel[(lid, d, 1)]}))
+            x = _item("alerta", "inversao", p2, f"Mesmos corretores de {_br(d)} sem inverter manhã/tarde ({nomes})", corretor=nomes)
+            x["acao"] = {"tipo": "inverter", "data": d2, "local_id": lid}
+            it.append(x)
+    return it
+
+
 def _item(nivel, tipo, p, motivo, corretor=None):
     cel = f"{_br(p['data'])} · {p.get('local_nome') or ''} {p.get('periodo_nome') or ''}".strip()
     quem = corretor or p.get("corretor_nome") or ""
@@ -335,8 +385,9 @@ async def validar(eid, origem_id=None):
         if nec in (None, "TODOS"):
             continue
         n = sum(1 for p in ps if p.get("corretor_id"))
-        if n < int(nec):
-            it.append(_item("alerta", "vagas", {**ps[0], "id": None, "corretor_id": None, "corretor_nome": ""}, f"Vagas incompletas ({n}/{nec})"))
+        vz = [p for p in ps if not p.get("corretor_id")]
+        if n < int(nec) and not (vz and all(p.get("vago_confirmado") for p in vz)):
+            it.append(_item("alerta", "vaga_aberta", {**(vz[0] if vz else ps[0]), "corretor_id": None, "corretor_nome": ""}, f"Vaga aberta ({int(nec) - n} de {nec}) – preencher ou manter vago"))
         elif n > int(nec):
             it.append(_item("alerta", "vagas", {**ps[0], "id": None, "corretor_id": None, "corretor_nome": ""}, f"Acima da quantidade configurada ({n}/{nec})"))
     dias_u = {}
@@ -371,13 +422,14 @@ async def validar(eid, origem_id=None):
                 quem = max(vals, key=vals.get)
                 it.append({"nivel": "alerta", "tipo": "equilibrio", "data": None, "local_id": None, "periodo_id": None, "plantao_id": None, "corretor_id": None, "corretor": quem,
                            "celula": "", "motivo": f"Distribuição desequilibrada de {txt} ({mn} a {mx})", "texto": f"Distribuição desequilibrada de {txt}: {quem} com {mx}, mínimo {mn}"})
-    for a in e.get("avisos") or []:
-        if a.get("tipo") == "falta":
-            it.append({"nivel": "alerta", "tipo": "falta", "data": None, "local_id": None, "periodo_id": None, "plantao_id": None, "corretor_id": None, "corretor": "", "celula": "", "motivo": a["mensagem"], "texto": a["mensagem"]})
+    it += _quebradas(e, pls, hj, lcs)
     it.sort(key=lambda x: (x["nivel"] != "erro", x["data"] or "9999", x["celula"]))
     erros = [x for x in it if x["nivel"] == "erro"]
+    for x in it:
+        if x["tipo"] in QUEBRA_TIPOS:
+            x["quebrada"] = True
     alertas = [x for x in it if x["nivel"] == "alerta"]
-    return {"ok": not it, "erros": erros, "alertas": alertas, "bloqueios": [x["texto"] for x in erros][:50], "alertas_txt": [x["texto"] for x in alertas][:50]}
+    return {"ok": not it, "erros": erros, "alertas": alertas, "quebradas": [x for x in alertas if x.get("quebrada")], "vagas": [x for x in alertas if x["tipo"] == "vaga_aberta"], "bloqueios": [x["texto"] for x in erros][:50], "alertas_txt": [x["texto"] for x in alertas][:50]}
 
 
 @router.get("/escalas/{eid}/validar")
@@ -386,3 +438,21 @@ async def validar_ep(eid: str, user=Depends(require_any(*MONTAR))):
     if not e:
         raise HTTPException(404, "Escala não encontrada")
     return await validar(eid, e.get("origem_id"))
+
+
+class QuebraIn(BaseModel):
+    regra: str
+    motivo: str
+
+
+@router.post("/plantoes/{pid}/quebra")
+async def registrar_quebra(pid: str, body: QuebraIn, user=Depends(require_any(*MONTAR))):
+    """Alteração manual que quebrou regra (dupla, dias consecutivos, preferência...): registra o motivo informado pelo gestor."""
+    from routes_escala import get_pl, log, desc_pl
+    p = await get_pl(pid)
+    if not body.motivo.strip():
+        raise HTTPException(400, "Informe o motivo da quebra de regra")
+    q = {"regra": body.regra[:300], "motivo": body.motivo.strip(), "origem": "manual", "por": user["name"], "em": iso()}
+    await db.plantoes.update_one({"id": pid}, {"$push": {"quebras": q, "historico": {"data": iso(), "usuario": user["name"], "descricao": f"Regra quebrada: {q['regra']} — motivo: {q['motivo']}"}}})
+    await log(p["escala_id"], pid, user, f"Regra quebrada (alteração manual): {q['regra']} — {desc_pl(p)}. Motivo: {q['motivo']}")
+    return {"ok": True}

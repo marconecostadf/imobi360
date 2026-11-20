@@ -167,10 +167,10 @@ class TestGerador:
         print("ana 04/12:", [p.get("turno") for p in e["plantoes"] if p["corretor_id"] == S["ana_id"] and p["data"] == "2027-12-04"])
         vago = [p for p in e["plantoes"] if p["data"] == "2027-12-13"]
         assert vago and all(not p["corretor_id"] for p in vago), vago
-        av = [a for a in e["avisos"] if a["tipo"] == "vaga_sem_corretor" and "13/12" in a["mensagem"]]
+        av = [a for a in e["avisos"] if a["tipo"] == "vaga_aberta" and "13/12" in a["mensagem"]]
         print("avisos 13/12:", av)
         assert av  # spec text "Vaga sem corretor disponível"; motivo only shown for TODOS slots (reported as minor)
-        assert "vaga(s) sem corretor" in e["avisos"][0]["mensagem"]
+        assert "plantão(ões) vago(s)" in e["avisos"][0]["mensagem"]
 
 
 # ---------- manual montagem / validar / troca ----------
@@ -197,7 +197,7 @@ class TestManual:
 
     def test_colocar_confirmar_excecao_e_validar(self, S):
         eid = S["esc"]["id"]
-        r = S["ger"].post(f"{BASE}/escalas/{eid}/colocar", json={"corretor_id": S["ana_id"], "celulas": [self._cel(S, "2027-12-13")], "confirmar": True})
+        r = S["ger"].post(f"{BASE}/escalas/{eid}/colocar", json={"corretor_id": S["ana_id"], "celulas": [self._cel(S, "2027-12-13")], "confirmar": True, "motivo": "teste"})
         res = r.json()["resultados"][0]
         assert res.get("plantao_id"), res
         p = MDB.plantoes.find_one({"id": res["plantao_id"]})
@@ -219,7 +219,7 @@ class TestManual:
         r = S["ger"].put(f"{BASE}/plantoes/{pid}", json={"corretor_id": S["ana_id"]})
         print(r.status_code, r.text[:300])
         assert r.status_code == 409 and "indisponível" in r.text
-        r = S["ger"].put(f"{BASE}/plantoes/{pid}", json={"corretor_id": S["ana_id"], "confirmar": True})
+        r = S["ger"].put(f"{BASE}/plantoes/{pid}", json={"corretor_id": S["ana_id"], "confirmar": True, "motivo": "teste"})
         assert r.status_code == 200, r.text
         assert r.json().get("excecao_confirmada") is True
 
@@ -241,7 +241,7 @@ class TestImpacto:
         # remove exception/injected violations so publish is not blocked
         MDB.plantoes.update_many({"escala_id": eid, "corretor_id": S["ana_id"], "$or": [{"excecao_confirmada": True}, {"data": "2027-12-15"}]},
                                  {"$set": {"corretor_id": None, "corretor_nome": None, "status": "vago", "excecao_confirmada": False}})
-        r = S["ger"].post(f"{BASE}/escalas/{eid}/publicar", params={"confirmar": True})
+        r = S["ger"].post(f"{BASE}/escalas/{eid}/publicar", params={"confirmar": True, "motivo": "teste"})
         print("publicar", r.status_code, r.text[:300])
         assert r.status_code == 200
         p = MDB.plantoes.find_one({"escala_id": eid, "corretor_id": S["bruno_id"], "data": {"$gte": "2027-12-05"}}, sort=[("data", 1)])

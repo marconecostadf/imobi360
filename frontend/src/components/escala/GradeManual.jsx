@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Ban, CalendarOff, CheckCircle2, Eraser, UserPlus, Wand2, X } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
+import { pedirMotivo } from "@/components/escala/Vagas";
 import { descIndisp, indisponivel, bateData, turnoPer } from "@/lib/indisp";
 import { br, DIAS, range } from "@/lib/escala";
 import { Button } from "@/components/ui/button";
@@ -33,7 +34,7 @@ function Chip({ p, acima, onTirar, editavel }) {
   );
 }
 
-function Celula({ esc, d, lc, per, ps, sel, hl, onToggle, onDrop, onTirar, editavel, avisos }) {
+function Celula({ esc, d, lc, per, ps, sel, hl, onToggle, onDrop, onTirar, editavel, avisos, onPreencher }) {
   const sem = semDe(esc, d, lc.id, per.id);
   const ativo = ps.length || (lc.dias || []).includes(wd(d));
   if (!ativo && !sem) return <td className="border bg-muted/30 text-center text-[10px] text-muted-foreground">—</td>;
@@ -42,7 +43,11 @@ function Celula({ esc, d, lc, per, ps, sel, hl, onToggle, onDrop, onTirar, edita
   const falta = nec !== "TODOS" && nec != null && n < Number(nec);
   const key = k(d, lc.id, per.id);
   const acimaQ = nec !== "TODOS" && nec != null && n > Number(nec);
-  const cls = sem ? "bg-stone-200" : !falta ? (acimaQ ? "bg-sky-50" : "bg-emerald-50") : n === 0 ? "bg-red-50" : "bg-amber-50";
+  const vz = ps.filter((p) => !p.corretor_id);
+  const confirmado = falta && vz.length > 0 && vz.every((p) => p.vago_confirmado);
+  const vagaAberta = falta && !confirmado && vz.length > 0;
+  const qb = ps.flatMap((p) => (p.quebras || []).map((q) => `${p.corretor_nome || ""}: ${q.regra} — motivo: ${q.motivo}${q.origem === "gerador" ? " (gerador automático)" : q.por ? ` (${q.por})` : ""}`));
+  const cls = sem ? "bg-stone-200" : confirmado ? "bg-stone-100" : vagaAberta ? "bg-red-100 ring-1 ring-inset ring-red-400" : !falta ? (acimaQ ? "bg-sky-50" : "bg-emerald-50") : n === 0 ? "bg-red-50" : "bg-amber-50";
   return (
     <td onClick={() => editavel && onToggle(key)} onDragOver={(e) => editavel && !sem && e.preventDefault()}
       onDrop={(e) => { e.preventDefault(); try { onDrop(JSON.parse(e.dataTransfer.getData("text/plain")), { data: d, local_id: lc.id, periodo_id: per.id }); } catch { /* nada */ } }}
@@ -51,6 +56,10 @@ function Celula({ esc, d, lc, per, ps, sel, hl, onToggle, onDrop, onTirar, edita
         <>
           <div className="flex flex-wrap gap-0.5">{ps.filter((p) => p.corretor_id).map((p, i) => <Chip key={p.id} p={p} acima={nec !== "TODOS" && nec != null && i >= Number(nec)} onTirar={onTirar} editavel={editavel} />)}</div>
           {avisos?.length > 0 && <p className="mt-0.5 text-[10px] font-semibold text-amber-700" title={avisos.join("\n")} data-testid={`gm-aviso-${key}`}>⚠ {avisos[0]}{avisos.length > 1 ? ` (+${avisos.length - 1})` : ""}</p>}
+          {qb.length > 0 && <p className="mt-0.5 cursor-help text-[10px] font-semibold text-orange-700" title={qb.join("\n")} onClick={(e) => { e.stopPropagation(); window.alert(qb.join("\n")); }} data-testid={`gm-quebra-${key}`}>⚠ {qb.length} regra(s) quebrada(s)</p>}
+          {vagaAberta && <><span className="mt-0.5 inline-block rounded bg-red-700 px-1 text-[9px] font-bold text-white" data-testid={`gm-vaga-aberta-${key}`}>VAGA ABERTA</span>
+            {editavel && onPreencher && <button type="button" className="ml-1 text-[10px] font-semibold text-red-800 underline" onClick={(e) => { e.stopPropagation(); onPreencher(vz[0].id); }} data-testid={`gm-preencher-${key}`}>+ Preencher vaga</button>}</>}
+          {confirmado && <p className="mt-0.5 text-[10px] font-semibold text-stone-600" title={vz.map((p) => p.motivo_vago).join("; ")} data-testid={`gm-vago-confirmado-${key}`}>Vago (confirmado)</p>}
           <p className={`mt-0.5 text-[10px] ${falta ? "font-bold text-red-700" : "text-muted-foreground"}`} data-testid={`gm-qtd-${key}`}>{nec === "TODOS" ? "TODOS" : `${n}/${nec ?? 0}`}</p>
         </>
       )}
@@ -58,7 +67,7 @@ function Celula({ esc, d, lc, per, ps, sel, hl, onToggle, onDrop, onTirar, edita
   );
 }
 
-export function GradeManual({ esc, locais, cors, setEsc, hl, editavel = true }) {
+export function GradeManual({ esc, locais, cors, setEsc, hl, editavel = true, onPreencher }) {
   const dias = range(esc.inicio, esc.fim);
   const ls = locais.filter((l) => esc.local_ids.includes(l.id));
   const cel = useCelulas(esc);
@@ -74,12 +83,25 @@ export function GradeManual({ esc, locais, cors, setEsc, hl, editavel = true }) 
   const toggle = (key) => setSel((x) => (x.includes(key) ? x.filter((y) => y !== key) : [...x, key]));
   const celulas = (keys) => keys.map((x) => { const [data, local_id, periodo_id] = x.split("|"); return { data, local_id, periodo_id }; });
   const avisar = (rs) => { setAvisos((x) => ({ ...x, ...Object.fromEntries(rs.map((r) => [k(r.data, r.local_id, r.periodo_id), r.erro ? [r.erro] : r.alertas || []])) })); const a = rs.flatMap((r) => (r.erro ? [`${br(r.data)}: ${r.erro}`] : (r.alertas || []).map((m) => `${br(r.data)}: ${m}`))); if (a.length) toast.warning(a.slice(0, 4).join(" · ")); };
-  const colocar = async (uid, cs, de, confirmar = false) => {
+  const colocarM = (uid, cs, de, motivo) => colocar(uid, cs, de, true, motivo);
+  const colocar = async (uid, cs, de, confirmar = false, motivo = "") => {
     try {
-      const { data } = await api.post(`/escalas/${esc.id}/colocar`, { corretor_id: uid, celulas: cs, de_plantao_id: de || null, confirmar }); setEsc(data.escala);
+      const { data } = await api.post(`/escalas/${esc.id}/colocar`, { corretor_id: uid, celulas: cs, de_plantao_id: de || null, confirmar, motivo }); setEsc(data.escala);
       const ind = data.resultados.filter((r) => r.code === "indisponivel");
-      avisar(data.resultados.filter((r) => r.code !== "indisponivel"));
-      if (ind.length && window.confirm(`${ind.map((r) => r.erro).join("\n")}\n\nConfirmar como exceção (fica registrado no histórico)?`)) colocar(uid, ind.map(({ data: d, local_id, periodo_id }) => ({ data: d, local_id, periodo_id })), de, true);
+      const ok = data.resultados.filter((r) => r.code !== "indisponivel");
+      avisar(ok);
+      for (const r of ok.filter((x) => x.plantao_id && x.alertas?.length)) {  // alteração manual que quebra regra: motivo obrigatório (ou desfaz)
+        const m = pedirMotivo(`Regra quebrada em ${br(r.data)}: ${r.alertas.join(" · ")}`);
+        if (m) await api.post(`/plantoes/${r.plantao_id}/quebra`, { regra: r.alertas.join("; "), motivo: m }).catch((e) => toast.error(errMsg(e)));
+        else {
+          setEsc((await api.post(`/plantoes/${r.plantao_id}/retirar`)).data);
+          setAvisos((x) => ({ ...x, [k(r.data, r.local_id, r.periodo_id)]: [] }));
+          const o = de && esc.plantoes.find((x) => x.id === de);  // movimento desfeito: volta o corretor à célula de origem
+          if (o) setEsc((await api.post(`/escalas/${esc.id}/colocar`, { corretor_id: uid, celulas: [{ data: o.data, local_id: o.local_id, periodo_id: o.periodo_id }] })).data.escala);
+          toast.info("Alteração desfeita (sem motivo)");
+        }
+      }
+      if (ind.length) { const m = pedirMotivo(`${ind.map((r) => r.erro).join("\n")}\n\nConfirmar como exceção (fica registrado no histórico)?`); if (m) colocarM(uid, ind.map(({ data: d, local_id, periodo_id }) => ({ data: d, local_id, periodo_id })), de, m); }
     } catch (e) { toast.error(errMsg(e)); }
   };
   const tirar = async (pid) => { try { const p = esc.plantoes.find((x) => x.id === pid); setEsc((await api.post(`/plantoes/${pid}/retirar`)).data); if (p) setAvisos((x) => ({ ...x, [k(p.data, p.local_id, p.periodo_id)]: [] })); } catch (e) { toast.error(errMsg(e)); } };
@@ -137,7 +159,7 @@ export function GradeManual({ esc, locais, cors, setEsc, hl, editavel = true }) 
                   <tr key={`${l.id}-${p.id}`}>
                     <td onClick={() => editavel && selTurno(l, p)} className="sticky left-0 z-10 cursor-pointer whitespace-nowrap border bg-background p-1 font-semibold hover:bg-secondary" title="Selecionar o turno em todos os dias" data-testid={`gm-turno-${l.id}-${p.id}`}>{p.nome}<br /><span className="font-normal text-muted-foreground">{p.inicio}–{p.fim}</span></td>
                     {dias.map((d) => <Celula key={d} esc={esc} d={d} lc={l} per={p} ps={cel[k(d, l.id, p.id)] || []} sel={sel.includes(k(d, l.id, p.id))} hl={hl} editavel={editavel}
-                      onToggle={toggle} onDrop={(x, c) => colocar(x.uid, [c], x.de)} onTirar={tirar} avisos={avisos[k(d, l.id, p.id)]} />)}
+                      onToggle={toggle} onDrop={(x, c) => colocar(x.uid, [c], x.de)} onTirar={tirar} avisos={avisos[k(d, l.id, p.id)]} onPreencher={onPreencher} />)}
                   </tr>
                 )),
               ])}
@@ -150,17 +172,24 @@ export function GradeManual({ esc, locais, cors, setEsc, hl, editavel = true }) 
   );
 }
 
-export function ValidacaoPainel({ v, onIr }) {
+export function ValidacaoPainel({ v, onIr, onAcao }) {
   if (!v) return null;
-  const Linha = ({ x, i }) => (
-    <button type="button" onClick={() => onIr(x)} className={`block w-full rounded px-2 py-1 text-left text-xs hover:bg-black/5 ${x.nivel === "erro" ? "text-red-800" : "text-amber-900"}`} data-testid={`validar-${x.nivel}-${i}`}>
-      <b>{x.nivel === "erro" ? "ERRO" : "ALERTA"}</b> · {x.celula ? `${x.celula} · ` : ""}{x.corretor ? `${x.corretor} · ` : ""}{x.motivo}
-    </button>
+  const Linha = ({ x, i, pre = x.nivel }) => (
+    <div className="flex items-center gap-1">
+      <button type="button" onClick={() => onIr(x)} className={`block w-full rounded px-2 py-1 text-left text-xs hover:bg-black/5 ${x.nivel === "erro" ? "text-red-800" : "text-amber-900"}`} data-testid={`validar-${pre}-${i}`}>
+        <b>{x.nivel === "erro" ? "ERRO" : x.quebrada ? "REGRA QUEBRADA" : "ALERTA"}</b> · {x.celula ? `${x.celula} · ` : ""}{x.corretor ? `${x.corretor} · ` : ""}{x.motivo}
+      </button>
+      {onAcao && x.acao?.tipo === "inverter" && <Button size="sm" variant="outline" className="h-6 shrink-0 px-2 text-[10px]" onClick={() => onAcao(x)} data-testid={`validar-inverter-${i}`}>Inverter manhã/tarde</Button>}
+      {onAcao && x.tipo === "vaga_aberta" && x.plantao_id && <Button size="sm" className="h-6 shrink-0 bg-red-700 px-2 text-[10px] text-white" onClick={() => onAcao(x)} data-testid={`validar-preencher-${i}`}>Preencher</Button>}
+    </div>
   );
+  const comuns = v.alertas.filter((x) => !x.quebrada);
+  const qb = v.alertas.filter((x) => x.quebrada);
   return (
     <div className={`space-y-1 rounded-lg border-l-4 p-3 ${v.erros.length ? "border-red-500 bg-red-50" : v.alertas.length ? "border-amber-500 bg-amber-50" : "border-emerald-500 bg-emerald-50"}`} data-testid="validar-painel">
       <p className="text-sm font-semibold" data-testid="validar-resumo">{v.erros.length ? `${v.erros.length} erro(s) — corrija antes de publicar` : (v.alertas.length ? "Sem erros — pode publicar (com confirmação dos alertas)" : "Escala validada sem inconsistências")}{v.alertas.length ? ` · ${v.alertas.length} alerta(s)` : ""}</p>
-      <div className="max-h-60 overflow-auto">{v.erros.map((x, i) => <Linha key={`e${i}`} x={x} i={i} />)}{v.alertas.map((x, i) => <Linha key={`a${i}`} x={x} i={i} />)}</div>
+      <div className="max-h-60 overflow-auto">{v.erros.map((x, i) => <Linha key={`e${i}`} x={x} i={i} />)}{comuns.map((x, i) => <Linha key={`a${i}`} x={x} i={i} />)}</div>
+      {qb.length > 0 && <div className="max-h-60 overflow-auto border-t pt-1" data-testid="validar-quebradas"><p className="text-xs font-bold uppercase text-orange-800">Regras quebradas ({qb.length})</p>{qb.map((x, i) => <Linha key={`q${i}`} x={x} i={i} pre="quebrada" />)}</div>}
     </div>
   );
 }

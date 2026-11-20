@@ -12,13 +12,22 @@ import { toast } from "@/src/toast";
 const br = (d?: string) => (d ? d.split("-").reverse().join("/") : "");
 
 /** Espelha frontend/src/components/escala/Regras.jsx. */
-export async function comConfirmacao(fn: (x: any) => Promise<any>) {
+// Quebra de regra (pede_motivo): motivo obrigatório, registrado no histórico. pedirMotivo vem de useMotivo() (Vagas.tsx); sem ele usa um motivo padrão.
+export async function comConfirmacao(fn: (x: any) => Promise<any>, pedirMotivo?: (t: string) => Promise<string | null>) {
+  const ask = async (d: any) => {
+    if (!(await confirm("Confirmar", d.message))) return null;
+    if (!d.pede_motivo) return {};
+    const m = pedirMotivo ? await pedirMotivo(d.message) : "Confirmado pelo gestor no app";
+    return m ? { motivo: m } : null;
+  };
   try { return await fn({}); } catch (e: any) {
     const d = e?.detail;
-    if (e?.status === 409 && d?.code && await confirm("Confirmar", d.message)) {
-      try { return await fn(d.code === "confirmar_extra" ? { confirmar_extra: true } : { confirmar: true }); } catch (e2: any) {
+    const m1 = e?.status === 409 && d?.code ? await ask(d) : null;
+    if (m1) {
+      try { return await fn(d.code === "confirmar_extra" ? { confirmar_extra: true } : { confirmar: true, ...m1 }); } catch (e2: any) {
         const d2 = e2?.detail;
-        if (e2?.status === 409 && d2?.code && await confirm("Confirmar", d2.message)) return fn({ confirmar: true, confirmar_extra: true });
+        const m2 = e2?.status === 409 && d2?.code ? await ask(d2) : null;
+        if (m2) return fn({ confirmar: true, confirmar_extra: true, ...m1, ...m2 });
         throw e2;
       }
     }

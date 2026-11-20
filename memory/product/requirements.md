@@ -3307,3 +3307,9 @@ Regras do orquestrador (para proteger dados reais):
 Regras do orquestrador:
 - LUH: a numeração atual de propostas e orçamentos continua exatamente de onde está (sem renumerar nada existente); só imobiliárias novas começam do 1.
 - A tela de login atual continua sendo a entrada do sistema; a página de apresentação é uma página pública separada, com link para "Cadastrar minha imobiliária". Sem preços (cobrança fica para depois).
+
+## CORREÇÃO (bug) — Corretor fora da escala/roleta com "aprovado com cadastro incompleto" já completo (caso KLESIA, produção)
+Usuário aprovou a correção proposta ("a"):
+1. Código: ao completar o cadastro pelo gestor (Minha Equipe › Editar), também limpar a marca de aprovado incompleto, registrar data de conclusão e histórico "Cadastro concluído (pelo gestor)".
+2. Escala (montagem, web + app): mostrar os corretores excluídos em cinza, com o motivo, em vez de escondê-los; badge em Minha Equipe para quem ainda está marcado como aprovado incompleto.
+3. Dados: correção automática, segura e repetível ao publicar, liberando quem tem cadastro completo, sem nada faltando, e ainda marcado como aprovado incompleto. Não mexer em nenhum outro campo. Não criar dados de teste em produção.

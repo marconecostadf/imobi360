@@ -95,6 +95,7 @@ export default function Equipe() {
             <div>
               <p className="font-medium">{u.name} {u.cadastro_completo === false || !u.endereco ? <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800" data-testid={`equipe-incompleto-${u.id}`}>Cadastro incompleto</span> : null}
                 {u.produto?.modo === "focado" && !(u.produto.itens || []).length ? <span className="ml-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800" data-testid={`equipe-sem-produtos-${u.id}`}>Focado sem produtos — não recebe leads</span> : null}
+                {u.incompleto_aprovado ? <span className="ml-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800" data-testid={`equipe-aprov-incompleto-${u.id}`}>Aprovado c/ cadastro incompleto — fora da escala e da roleta</span> : null}
                 {u.acesso_pendente ? <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold">sem acesso</span> : null}</p>
               <p className="text-xs text-muted-foreground">{meta?.role_label?.[u.role]} · {u.acesso_pendente ? "sem e-mail" : u.email} · {maskPhone(u.phone)}{u.creci ? ` · CRECI ${u.creci}` : ""} · <ProdutoResumo produto={u.produto} produtos={produtos} /> · Perfil: {(Array.isArray(u.perfil_atendimento) ? u.perfil_atendimento : ["Todos"]).join(", ")}</p>
             </div>

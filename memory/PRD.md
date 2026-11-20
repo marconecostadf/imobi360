@@ -560,3 +560,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Marca: middleware aplica ?imob= às rotas de marca (identidade/logo/icone/contato/link/convite) e devolve X-Imobiliaria nas páginas públicas; links de clientes de outras imobiliárias levam ?imob=; nome_marca/marca_txt/nome_da no core; MarcaTxt/nomeMarca no web; app usa imob do usuário.
 - Numeração: proximo_numero — LUH usa counters 'propostas'/'orcamentos' (inalterados); demais 'col:<tid>' a partir de 1; índice único (imobiliaria_id, numero).
 - Página pública /imobi360 (sem preços), link na tela de login (web e app).
+
+## 2026-11-20 — Correção: corretor fora da escala/roleta (caso KLESIA)
+- Causa: "Minha Equipe › Editar" marcava cadastro_completo mas não limpava incompleto_aprovado → excluído de /escala/corretores e da roleta.
+- Correção: PUT /equipe/{uid}/cadastro limpa incompleto_aprovado quando nada falta (+cadastro_concluido_em, histórico "Cadastro concluído (pelo gestor)", audit); perfil_atendimento ausente vira ["Todos"].
+- Escala › Montar (web+app): GET /escala/corretores?fora=true mostra excluídos em cinza com motivo; badge em Minha Equipe (web+app).
+- Startup idempotente: libera users com incompleto_aprovado+cadastro_completo e cadastro_faltando vazio (só muda essa marca); loga quantidade.

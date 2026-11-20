@@ -234,9 +234,25 @@ async def corretores_ativos():
                                {"_id": 0, "id": 1, "name": 1, "produto": 1, "photo_id": 1, "superior_id": 1}).sort("name", 1).to_list(1000)
 
 
+def motivo_fora(u):
+    if u.get("pending"):
+        return "Aguardando aprovação"
+    if not u.get("active", True):
+        return "Usuário inativo"
+    if u.get("incompleto_aprovado"):
+        return "Aprovado com cadastro incompleto: precisa concluir o cadastro (Minha Equipe › Completar cadastro)"
+    return None
+
+
 @router.get("/escala/corretores")
-async def list_corretores(user=Depends(require("escala.ver"))):
-    return await corretores_ativos()
+async def list_corretores(fora: bool = False, user=Depends(require("escala.ver"))):
+    ativos = await corretores_ativos()
+    if not fora:
+        return ativos
+    ids = {c["id"] for c in ativos}
+    excl = await db.users.find({"role": "CORRETOR", "recusado": {"$ne": True}, "id": {"$nin": list(ids)}},
+                               {"_id": 0, "id": 1, "name": 1, "produto": 1, "photo_id": 1, "superior_id": 1, "pending": 1, "active": 1, "incompleto_aprovado": 1}).sort("name", 1).to_list(1000)
+    return ativos + [{**{k: u.get(k) for k in ("id", "name", "produto", "photo_id", "superior_id")}, "motivo_fora": motivo_fora(u)} for u in excl if motivo_fora(u)]
 
 
 class GerarIn(BaseModel):

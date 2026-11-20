@@ -124,6 +124,15 @@ async def editar_corretor(uid: str, body: CadastroIn, user=Depends(require("equi
         raise HTTPException(404, "Usuário não encontrado")
     d = await _cadastro(uid, body, exigir_creci=alvo["role"] != "SDR")
     d["cadastro_completo"] = True
+    from core import cadastro_faltando
+    from routes_meucrm import TIPOS_IMOVEL
+    if body.perfil_atendimento is not None:
+        d["perfil_atendimento"] = [p for p in body.perfil_atendimento if p in ["Todos"] + TIPOS_IMOVEL] or ["Todos"]
+    elif not alvo.get("perfil_atendimento"):
+        d["perfil_atendimento"] = ["Todos"]  # mesmo padrão exibido em Minha Equipe
+    concluiu = bool(alvo.get("incompleto_aprovado")) and not cadastro_faltando({**alvo, **d, **({"pix": body.pix} if body.pix and (body.pix.get("chave") or "").strip() else {})})
+    if concluiu:  # aprovado com cadastro incompleto e completado pelo gestor: libera escala/roleta
+        d.update(incompleto_aprovado=False, cadastro_concluido_em=iso())
     if body.notif_horario:
         from notif_horario import valida
         d["notif_horario"] = valida(body.notif_horario)
@@ -136,10 +145,14 @@ async def editar_corretor(uid: str, body: CadastroIn, user=Depends(require("equi
         if pix:
             d["pix"] = pix
             upd["$push"] = {"pix_historico": h}
+    if concluiu:
+        upd.setdefault("$push", {})["historico_cadastro"] = {"em": iso(), "evento": "Cadastro concluído (pelo gestor)", "por": user["name"]}
     r = await db.users.update_one({"id": uid}, upd)
     if not r.matched_count:
         raise HTTPException(500, "Não foi possível gravar o cadastro")
     await audit(user, "corretor.cadastro_atualizado", "user", uid, {"produto": d["produto"], **({"pix": h} if h else {})})
+    if concluiu:
+        await audit(user, "usuario.cadastro_concluido", "user", uid, {"nome": d["name"], "pelo_gestor": True})
     if h:
         await notify("usuario.pix", "Chave Pix alterada", f"Chave Pix de {d['name']} alterada por {user['name']} ({h['para']}).", actor_id=uid, link="/equipe")
     return {"ok": True}

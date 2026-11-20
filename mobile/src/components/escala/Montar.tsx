@@ -97,6 +97,7 @@ function Ajuste({ p, cors, onClose, onDone, onSwap }: any) {
 export function Montar() {
   const [locais, setLocais] = useState<any[]>([]);
   const [cors, setCors] = useState<any[]>([]);
+  const [fora, setFora] = useState<any[]>([]);
   const [cfg, setCfg] = useState<any>(CFG0());
   const [esc, setEsc] = useState<any>(null);
   const [lista, setLista] = useState<any[]>([]);
@@ -115,7 +116,7 @@ export function Montar() {
   const sp = useLocalSearchParams<{ editar?: string }>();
   useEffect(() => { if (sp.editar) abrir({ id: sp.editar, status: "publicada" }); }, [sp.editar]); // eslint-disable-line
   const loadAux = () => { api.get("/escalas-salvas").then(setLista).catch(() => {}); api.get("/escala/modelos").then(setModelos).catch(() => {}); };
-  useEffect(() => { api.get("/plantao-locais").then((r: any[]) => setLocais(r.filter((x) => x.ativo))).catch(() => {}); api.get("/escala/corretores").then(setCors).catch(() => {}); loadAux(); }, []);
+  useEffect(() => { api.get("/plantao-locais").then((r: any[]) => setLocais(r.filter((x) => x.ativo))).catch(() => {}); api.get("/escala/corretores?fora=true").then((r: any[]) => { setCors(r.filter((c) => !c.motivo_fora)); setFora(r.filter((c) => c.motivo_fora)); }).catch(() => {}); loadAux(); }, []);
   const sv = (k: string) => (v: any) => setCfg((x: any) => ({ ...x, [k]: v }));
   const abrir = async (x: any) => {
     if (!x) { setEsc(null); setCfg(CFG0()); return; }
@@ -181,6 +182,12 @@ export function Montar() {
             <Btn small variant="ghost" label={cfg.participantes.length === cors.length && cors.length ? "Desmarcar todos" : "Marcar todos"} onPress={() => sv("participantes")(cfg.participantes.length === cors.length ? [] : cors.map((c) => c.id))} testID="montar-todos" /></View>
           {cors.map((c) => <Participante key={c.id} c={c} cfg={cfg} setCfg={setCfg} locais={locais} />)}
           {!cors.length && <P muted>Nenhum corretor ativo.</P>}
+          {fora.map((c) => (
+            <View key={c.id} style={{ borderWidth: 1, borderStyle: "dashed", borderColor: C.border, borderRadius: 12, padding: 10, opacity: 0.6 }} testID={`part-fora-${c.id}`}>
+              <Text style={[s.p, s.bold, s.muted]}>{c.name}</Text>
+              <Text style={[s.p, s.muted, { fontSize: 12 }]} testID={`part-fora-motivo-${c.id}`}>Fora da escala: {c.motivo_fora}</Text>
+            </View>
+          ))}
           {editando ? <>
             <Btn label="Salvar alterações (sem regerar)" icon={<Save size={16} color={C.onBrandPrimary} />} onPress={salvarNome} testID="montar-salvar-parametros" />
             <Btn variant="outline" label="Gerar novamente" icon={<Wand2 size={16} color={C.onSurface} />} onPress={() => { setSoOn(false); setSoDias([]); setRegerar(true); }} testID="montar-gerar-novamente" />

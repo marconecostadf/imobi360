@@ -65,6 +65,7 @@ export default function Equipe() {
           <View style={[s.row, { flexWrap: "wrap" }]}>
             <Text style={st.n}>{u.name}</Text>
             {(u.cadastro_completo === false || !u.endereco) && <Text style={st.inc} testID={`equipe-incompleto-${u.id}`}>Cadastro incompleto</Text>}
+            {!!u.incompleto_aprovado && <Text style={st.inc} testID={`equipe-aprov-incompleto-${u.id}`}>Aprovado c/ cadastro incompleto — fora da escala e da roleta</Text>}
             {u.produto?.modo === "focado" && !(u.produto.itens || []).length && <Text style={st.semProd} testID={`equipe-sem-produtos-${u.id}`}>Focado sem produtos — não recebe leads</Text>}
             {u.acesso_pendente && <Text style={st.semAcesso} testID={`equipe-sem-acesso-${u.id}`}>sem acesso</Text>}
           </View>

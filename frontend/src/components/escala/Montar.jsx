@@ -124,6 +124,7 @@ const CFG0 = () => ({ nome: "", inicio: inicioSemana(addDays(hoje(), 7)), fim: a
 export default function Montar() {
   const [locais, setLocais] = useState([]);
   const [cors, setCors] = useState([]);
+  const [fora, setFora] = useState([]);
   const [cfg, setCfg] = useState(CFG0());
   const [esc, setEsc] = useState(null);
   const [lista, setLista] = useState([]);
@@ -136,7 +137,7 @@ export default function Montar() {
   const [regerar, setRegerar] = useState(false);
   const editando = esc && ["rascunho", "alteracao"].includes(esc.status);
   const loadAux = () => { api.get("/escalas-salvas").then((r) => setLista(r.data)); api.get("/escala/modelos").then((r) => setModelos(r.data)); };
-  useEffect(() => { api.get("/plantao-locais").then((r) => setLocais(r.data.filter((x) => x.ativo))); api.get("/escala/corretores").then((r) => setCors(r.data)); loadAux(); }, []);
+  useEffect(() => { api.get("/plantao-locais").then((r) => setLocais(r.data.filter((x) => x.ativo))); api.get("/escala/corretores", { params: { fora: true } }).then((r) => { setCors(r.data.filter((c) => !c.motivo_fora)); setFora(r.data.filter((c) => c.motivo_fora)); }); loadAux(); }, []);
   const s = (k) => (v) => setCfg((x) => ({ ...x, [k]: v }));
   const abrir = async (x) => {
     try {
@@ -208,6 +209,12 @@ export default function Montar() {
               <Button size="sm" variant="ghost" onClick={() => s("participantes")(cfg.participantes.length === cors.length ? [] : cors.map((c) => c.id))} data-testid="montar-todos">{cfg.participantes.length === cors.length ? "Desmarcar todos" : "Marcar todos"}</Button></div>
             {cors.map((c) => <Participante key={c.id} c={c} cfg={cfg} setCfg={setCfg} locais={locais} />)}
             {!cors.length && <p className="text-sm text-muted-foreground">Nenhum corretor ativo.</p>}
+            {fora.map((c) => (
+              <div key={c.id} className="rounded-lg border border-dashed bg-muted/40 p-3 opacity-70" data-testid={`part-fora-${c.id}`}>
+                <b className="text-sm text-muted-foreground">{c.name}</b>
+                <p className="text-xs text-muted-foreground" data-testid={`part-fora-motivo-${c.id}`}>Fora da escala: {c.motivo_fora}</p>
+              </div>
+            ))}
           </div>
           {editando ? <div className="flex flex-wrap gap-2">
             <Button onClick={salvarNome} data-testid="montar-salvar-parametros"><Save className="mr-1 h-4 w-4" />Salvar alterações (sem regerar)</Button>

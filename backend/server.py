@@ -155,6 +155,16 @@ async def startup():
             logger.error(f"índice numero {col}: {e}")
     import recuperacao
     await recuperacao.executar()
+    try:  # caso KLESIA: aprovado incompleto já com cadastro completo volta para escala/roleta (só esta marca muda)
+        from core import cadastro_faltando
+        liberados = 0
+        async for u in db.bruto.users.find({"incompleto_aprovado": True, "cadastro_completo": True}, {"_id": 0, "password_hash": 0}):
+            if not cadastro_faltando(u):
+                r = await db.bruto.users.update_one({"id": u["id"], "incompleto_aprovado": True}, {"$set": {"incompleto_aprovado": False}})
+                liberados += r.modified_count
+        logger.info(f"correção aprovado incompleto já completo: {liberados} usuário(s) liberado(s)")
+    except Exception as e:
+        logger.error(f"correção aprovado incompleto: {e}")
     try:
         await asyncio.to_thread(init_storage)
     except Exception as e:

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import ParcelasImob from "@/components/ParcelasImob";
-import CalcResult from "@/components/CalcResult";
+import CalcResult, { linhasEntrada } from "@/components/CalcResult";
 import { ClienteSelect } from "@/components/ClienteSelect";
 import { DateField } from "@/components/Inputs";
 import { nomeAuto, chaveCen } from "@/lib/nomeOrc";
@@ -406,6 +406,7 @@ export default function Orcamento() {
                   {[["Valor final", (r) => brl(r?.valor_final)], ["Entrada", (r) => brl(r?.entrada?.total)], ["Ato Urba", atoUrba], ["Saldo", (r) => brl(r?.saldo)]].map(([k, f]) => (
                     <tr key={k} className="border-t" data-testid={`cmp-linha-${k}`}><td className="py-2 font-medium">{k}</td>{cens.map((x, i) => { const v = f(x.res); return <td key={i} className={`px-3 ${new Set(cens.map((y) => f(y.res))).size > 1 && v !== "—" ? "font-bold" : ""}`}>{v}</td>; })}</tr>
                   ))}
+                  <tr className="border-t align-top" data-testid="cmp-linha-parcelas-entrada"><td className="py-2 font-medium">Parcelas da entrada</td>{cens.map((x, i) => { const e = linhasEntrada(x.res?.entrada?.quadro); return <td key={i} className="px-3 py-2" data-testid={`cmp-parcelas-entrada-${i}`}>{e ? <>{e.lin.map((l) => <p key={l.k} className="text-xs">{l.rot} – <b>{l.total}</b> <span className="text-[11px] text-muted-foreground">{l.comp}</span></p>)}<p className="mt-1 text-xs font-bold">TOTAL DA ENTRADA – {e.total} <span className="text-[11px] font-normal text-muted-foreground">{e.comp}</span></p></> : "—"}</td>; })}</tr>
                   <tr className="border-t"><td className="py-2 font-medium">Plano escolhido</td>{cens.map((x, i) => { const p = x.res?.planos?.find((y) => y.id === x.plano_id); return <td key={i} className="px-3">{p ? `${p.nome}: ${p.series.map((s) => `${s.qtd}×${brl(s.valor)}`).join(" + ")}` : "-"}</td>; })}</tr>
                 </tbody>
               </table>

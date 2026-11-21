@@ -64,8 +64,37 @@ const QLINHAS: [string, string][] = [["total", "quadro-entrada-total"], ["lotead
 const formaParcelada = (f?: string[]) => (f && (f.length > 1 || (f.length === 1 && !f[0].endsWith("à vista no ato"))) ? f.map((x) => x.replace(" à vista no ato", " no ato")).join(" + ") : null);
 const Comp = ({ d }: { d: any }) => (d.loteadora > 0 && d.imobiliaria > 0 ? <Text style={[st.small, { color: C.muted }]}>Loteadora {brl(d.loteadora)} + Imobiliária {brl(d.imobiliaria)}</Text> : null);
 
-/** Parcelas da entrada com o valor total (loteadora + imobiliária) somado por vencimento; a composição aparece em letra menor. */
-export function ParcelasEntrada({ p }: { p: any }) {
+/** Nome curto da loteadora para a composição ("Urba", "GRUPOCAP"...). */
+export const nomeLot = (q: any) => { const m = q?.loteadora?.rotulo?.match(/\(([^)]+)\)\s*$/)?.[1]; return m === "URBA" ? "Urba" : m || "Loteadora"; };
+/** Linhas da entrada parcelada: Ato, Parcela 1, 2... com total (loteadora + imob) e a composição; null se não houver parcelamento. */
+export const linhasEntrada = (q: any) => {
+  const p = q?.parcelas;
+  if (!p?.lista?.length) return null;
+  const L = nomeLot(q);
+  const comp = (d: any) => `(${L} ${brl(d.loteadora)} + Imob ${brl(d.imobiliaria)})`;
+  const lin = [...(p.ato ? [{ k: "ato", rot: `Ato – ${p.ato.vencimento}`, d: p.ato }] : []), ...p.lista.map((d: any) => ({ k: d.n, rot: `Parcela ${d.n} – ${d.vencimento}`, d }))].map((x: any) => ({ ...x, total: `TOTAL ${brl(x.d.total)}`, comp: comp(x.d) }));
+  const lot = lin.reduce((s: number, x: any) => s + x.d.loteadora, 0), imob = lin.reduce((s: number, x: any) => s + x.d.imobiliaria, 0);
+  return { lin, total: brl(p.total_entrada), comp: comp({ loteadora: Math.round(lot * 100) / 100, imobiliaria: Math.round(imob * 100) / 100 }) };
+};
+
+/** Parcelas da entrada juntas: cada vencimento com o TOTAL (loteadora + imob) em negrito e a composição menor. */
+export function ParcelasEntrada({ p, q }: { p: any; q?: any }) {
+  const e = linhasEntrada(q);
+  if (e) return (
+    <View style={[st.qLinha, st.qSep]} testID="entrada-parcelas-somadas">
+      <Text style={st.bold}>Parcelas da entrada</Text>
+      {e.lin.map((x: any) => (
+        <View key={x.k} style={{ paddingVertical: 2 }} testID={`entrada-parcela-${x.k}`}>
+          <Text style={st.small}>{x.rot} – <Text style={st.bold} testID={`entrada-parcela-${x.k}-total`}>{x.total}</Text></Text>
+          <Text style={[st.small, { color: C.muted, fontSize: 11 }]} testID={`entrada-parcela-${x.k}-comp`}>{x.comp}</Text>
+        </View>
+      ))}
+      <View style={{ borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 4 }} testID="entrada-total-entrada">
+        <Text style={st.bold}>TOTAL DA ENTRADA – {e.total}</Text>
+        <Text style={[st.small, { color: C.muted, fontSize: 11 }]} testID="entrada-total-entrada-comp">{e.comp}</Text>
+      </View>
+    </View>
+  );
   if (!p) return null;
   return (
     <View style={[st.qLinha, st.qSep]} testID="entrada-parcelas-somadas">
@@ -113,7 +142,7 @@ export function QuadroEntrada({ q, enxuto }: { q: any; enxuto?: boolean }) {
           </View>
         );
       })}
-      <ParcelasEntrada p={q.parcelas} />
+      <ParcelasEntrada p={q.parcelas} q={q} />
       {!!q.aviso && <View style={[st.qLinha, st.qSep, st.line]} testID="quadro-entrada-aviso"><AlertTriangle size={14} color={C.warning} /><Text style={[st.txt, st.boldSm, { color: C.warning }]}>{q.aviso}</Text></View>}
     </View>
   );

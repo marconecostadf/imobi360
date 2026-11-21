@@ -31,10 +31,34 @@ export const Composicao = ({ c, interno = true }) => (!c ? null : (
 
 const formaParcelada = (f) => (f?.length > 1 || (f?.length === 1 && !f[0].endsWith("à vista no ato")) ? f.map((x) => x.replace(" à vista no ato", " no ato")).join(" + ") : null);
 
+/** Nome curto da loteadora para a composição ("Urba", "GRUPOCAP"...). */
+export const nomeLot = (q) => { const m = q?.loteadora?.rotulo?.match(/\(([^)]+)\)\s*$/)?.[1]; return m === "URBA" ? "Urba" : m || "Loteadora"; };
+/** Linhas da entrada parcelada: Ato, Parcela 1, 2... com total (loteadora + imob) e a composição; null se não houver parcelamento. */
+export const linhasEntrada = (q) => {
+  const p = q?.parcelas;
+  if (!p?.lista?.length) return null;
+  const L = nomeLot(q);
+  const comp = (d) => `(${L} ${brl(d.loteadora)} + Imob ${brl(d.imobiliaria)})`;
+  const lin = [...(p.ato ? [{ k: "ato", rot: `Ato – ${p.ato.vencimento}`, d: p.ato }] : []), ...p.lista.map((d) => ({ k: d.n, rot: `Parcela ${d.n} – ${d.vencimento}`, d }))].map((x) => ({ ...x, total: `TOTAL ${brl(x.d.total)}`, comp: comp(x.d) }));
+  const lot = lin.reduce((s, x) => s + x.d.loteadora, 0), imob = lin.reduce((s, x) => s + x.d.imobiliaria, 0);
+  return { lin, total: brl(p.total_entrada), comp: comp({ loteadora: Math.round(lot * 100) / 100, imobiliaria: Math.round(imob * 100) / 100 }) };
+};
+
 const Comp = ({ d }) => (d.loteadora > 0 && d.imobiliaria > 0 ? <span className="tabular block text-[11px] text-muted-foreground">Loteadora {brl(d.loteadora)} + Imobiliária {brl(d.imobiliaria)}</span> : null);
 
-/** Parcelas da entrada com o valor total (loteadora + imobiliária) somado por vencimento; a composição aparece em letra menor. */
-export const ParcelasEntrada = ({ p }) => (!p ? null : (
+/** Parcelas da entrada juntas: cada vencimento com o TOTAL (loteadora + imob) em negrito e a composição menor. */
+export const ParcelasEntrada = ({ p, q }) => {
+  const e = linhasEntrada(q);
+  if (e) return (
+    <div className="border-b py-2 text-sm" data-testid="entrada-parcelas-somadas">
+      <p className="mb-1 font-semibold">Parcelas da entrada</p>
+      {e.lin.map((x) => (
+        <div key={x.k} className="py-1" data-testid={`entrada-parcela-${x.k}`}><span>{x.rot} – </span><b className="tabular" data-testid={`entrada-parcela-${x.k}-total`}>{x.total}</b><span className="tabular ml-2 text-[11px] text-muted-foreground" data-testid={`entrada-parcela-${x.k}-comp`}>{x.comp}</span></div>
+      ))}
+      <div className="mt-1 border-t pt-1" data-testid="entrada-total-entrada"><b>TOTAL DA ENTRADA – <span className="tabular">{e.total}</span></b><span className="tabular ml-2 text-[11px] text-muted-foreground" data-testid="entrada-total-entrada-comp">{e.comp}</span></div>
+    </div>
+  );
+  return !p ? null : (
   <div className="border-b py-2 text-sm" data-testid="entrada-parcelas-somadas">
     <p className="mb-1 font-semibold">Parcelas da entrada parcelada{p.resumo && <span className="tabular ml-2 font-bold" data-testid="entrada-parcelas-resumo">{p.resumo}</span>}</p>
     {p.ato && <div className="flex justify-between gap-2 py-1" data-testid="entrada-parcela-ato"><span>Ato (sinal à vista) · {p.ato.vencimento}<Comp d={p.ato} /></span><span className="tabular font-semibold">{brl(p.ato.total)}</span></div>}
@@ -43,7 +67,8 @@ export const ParcelasEntrada = ({ p }) => (!p ? null : (
     ))}
     <div className="mt-1 flex justify-between gap-2 border-t pt-1 font-bold" data-testid="entrada-total-entrada"><span>Total da entrada</span><span className="tabular">{brl(p.total_entrada)}</span></div>
   </div>
-));
+  );
+};
 
 export const QuadroEntrada = ({ q, enxuto }) => (!q ? null : (
   <div className="mb-2" data-testid="quadro-entrada">
@@ -69,7 +94,7 @@ export const QuadroEntrada = ({ q, enxuto }) => (!q ? null : (
         </div>
       );
     })}
-    <ParcelasEntrada p={q.parcelas} />
+    <ParcelasEntrada p={q.parcelas} q={q} />
     {q.aviso && <p className="py-2 text-xs font-semibold text-amber-800" data-testid="quadro-entrada-aviso">{q.aviso}</p>}
   </div>
 ));

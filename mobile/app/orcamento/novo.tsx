@@ -14,7 +14,7 @@ import { C, F } from "@/src/theme";
 import { Banner, Btn, Card, Chip, Chips, DateInput, Empty, H, Input, Screen, Select, confirm, s } from "@/src/ui";
 
 const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
-import { CalcResult, CalcStatus } from "@/src/components/CalcResult";
+import { CalcResult, CalcStatus, linhasEntrada } from "@/src/components/CalcResult";
 import { ClienteSelect } from "@/src/components/ClienteSelect";
 import { ContatoCampos, useContato } from "@/src/components/ContatoOrcamento";
 import { DescTabela, ParcelasImob, difImob } from "@/src/components/ParcelasImob";
@@ -275,6 +275,7 @@ export default function NovoOrcamento() {
                     <Text style={s.p}>Valor final {brl(x.res?.valor_final)} · Entrada {brl(x.res?.entrada?.total)}</Text>
                     <Text style={[s.p, new Set(cens.map((y) => atoUrba(y.res))).size > 1 && atoUrba(x.res) !== "—" && s.bold]} testID={`cenario-${i}-ato-urba`}>Ato Urba {atoUrba(x.res)}</Text>
                     <Text style={s.p}>Saldo {brl(x.res?.saldo)}</Text>
+                    {(() => { const e = linhasEntrada(x.res?.entrada?.quadro); return e ? <View testID={`cenario-${i}-parcelas-entrada`}>{e.lin.map((l: any) => <Text key={l.k} style={[s.p, { fontSize: 12 }]}>{l.rot} – <Text style={s.bold}>{l.total}</Text> <Text style={[s.muted, { fontSize: 11 }]}>{l.comp}</Text></Text>)}<Text style={[s.p, s.bold, { fontSize: 12 }]}>TOTAL DA ENTRADA – {e.total} <Text style={[s.muted, { fontSize: 11, fontWeight: "400" }]}>{e.comp}</Text></Text></View> : <Text style={[s.p, s.muted]} testID={`cenario-${i}-parcelas-entrada`}>Parcelas da entrada —</Text>; })()}
                     <Text style={[s.p, s.muted]} testID={`cenario-${i}-plano`}>{pl ? `${pl.nome}${pl.subtitulo ? ` ${pl.subtitulo}` : ""}: ${pl.series.map((z: any) => `${z.qtd}×${brl(z.valor)}`).join(" + ")}` : "-"}</Text>
                   </View>
                 );

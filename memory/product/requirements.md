@@ -3565,3 +3565,31 @@ Testes (com orçamentos de TESTE):
 FINALIZAÇÃO
 - Inclua o ajuste nos perfis de acesso (todos os perfis que imprimem/enviam orçamento) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos, cenários e PDFs de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+## Rodada: Parcelas da entrada com o total junto (Urba + Imob) na tela do orçamento
+Contexto: o item 1 (linha ATO URBA no comparativo) JÁ FOI construído na rodada anterior; apenas conferir que continua correto, sem refazer. Construir o item 2.
+Pedido do usuário (literal):
+
+No sistema Imobi360, faça os seguintes ajustes (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente nos cálculos do orçamento):
+1. (já feito – linha "ATO URBA" abaixo da entrada no comparativo)
+2. TELA DO ORÇAMENTO – PARCELAS DA ENTRADA COM O TOTAL JUNTO (URBA + IMOB)
+- Na tela do orçamento, em TODOS os cenários em que houver PARCELAMENTO da entrada, mostrar as parcelas JUNTAS, com o VALOR TOTAL de cada parcela (parte da Urba + parte da imobiliária), e não em blocos separados.
+- Formato de cada linha (na ordem dos vencimentos):
+  - "Ato – [data] – TOTAL R$ [Urba + Imob]  (Urba R$ X + Imob R$ Y)";
+  - "Parcela 1 – [data] – TOTAL R$ [Urba + Imob]  (Urba R$ X + Imob R$ Y)";
+  - "Parcela 2 – ..." e assim por diante.
+- O TOTAL de cada parcela aparece em destaque (negrito); a composição (Urba + Imob) aparece menor, ao lado ou abaixo.
+- Quando uma parcela tiver só a parte da Urba ou só a da imobiliária (ex.: Ato Imob zerado, ou parcela só de comissão), mostrar o total com a parte existente e a outra como R$ 0,00.
+- Ao final da lista, mostrar o "TOTAL DA ENTRADA" (soma de todas as parcelas, com Urba e Imob separados entre parênteses).
+- Mesmo padrão para os demais produtos que tenham entrada parcelada dividida entre loteadora e imobiliária (ex.: Botânico: GRUPOCAP + Imob), com o nome da loteadora no lugar de "Urba".
+- Valer em cada cenário (abas/cartões) e na visualização do comparativo na tela.
+- Somente apresentação: não alterar valores, vencimentos, cálculos nem os boletos/cobranças já gerados.
+Testes (com orçamentos de TESTE):
+- Orçamento com 3 cenários do Unique (Ato Urba 3%, 2% e 1%) → PDF com a linha "ATO URBA" logo abaixo da entrada (conferir que continua).
+- Unique com Ato Urba 2%, Ato Imob 2% e entrada em 3 parcelas → na tela, Ato e cada parcela com o TOTAL (Urba + Imob) e a composição; total da entrada correto.
+- Unique com Ato Imob zerado → parcelas com a parte da Imob somando a comissão e Ato só com a Urba (Imob R$ 0,00).
+- Botânico com entrada GRUPOCAP e comissão em 3 parcelas → mesmas linhas com "GRUPOCAP + Imob".
+- Conferir que os valores conferem com os cálculos atuais, que a impressão com um único cenário continua igual e que nada mais mudou.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (todos os perfis que fazem, imprimem ou enviam orçamento) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos, cenários e PDFs de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.

@@ -3374,3 +3374,10 @@ Requisitos completos em: /app/memory/product/round_percentual_inversao_vagas.md
 
 ## Próxima rodada — CORREÇÃO inversão manhã/tarde + variação de duplas/aleatório + distribuição uniforme
 Requisitos completos em: /app/memory/product/round_inversao_duplas_uniforme.md
+
+## Rodada: diagnóstico de duplas repetidas (produção)
+Usuário: "porque priscila repete tanto com naiara e paula com jacinta? o que fazer para resolver essa repetencia?"
+- Produção, após publicar a última correção e gerar de novo.
+- Escala Unique, 23/11 a 31/12, 4 corretores (Priscila, Naiara, Paula, Jacinta).
+- Usuário disse que elas têm regras especiais (preferência de turno/indisponibilidade/local), sem detalhar.
+- Pedido: DIAGNOSTICAR antes de corrigir, reproduzindo no preview com cenário equivalente (dados fictícios, apagar ao final). Não alterar a roleta nem outras rotinas.

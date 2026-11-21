@@ -3381,3 +3381,52 @@ Usuário: "porque priscila repete tanto com naiara e paula com jacinta? o que fa
 - Escala Unique, 23/11 a 31/12, 4 corretores (Priscila, Naiara, Paula, Jacinta).
 - Usuário disse que elas têm regras especiais (preferência de turno/indisponibilidade/local), sem detalhar.
 - Pedido: DIAGNOSTICAR antes de corrigir, reproduzindo no preview com cenário equivalente (dados fictícios, apagar ao final). Não alterar a roleta nem outras rotinas.
+
+## Rodada: Datas e períodos de exclusão (sem plantão) por local
+Contexto: app já existe (web + Expo). Manter paridade web/app. A decisão sobre "Priorizar variação de duplas" (A/B/C) da rodada anterior NÃO foi aprovada; não construir.
+Pedido do usuário (literal):
+
+No sistema Imobi360, faça o seguinte ajuste (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta):
+1. REGRA DE PLANTÃO POR EMPREENDIMENTO/LOCAL – DATAS E PERÍODOS DE EXCLUSÃO (SEM PLANTÃO)
+CADASTRO
+- Nas regras de plantão de cada empreendimento/local (cadastro de Locais de Plantão, seção Parâmetros), incluir a lista "DATAS E PERÍODOS DE EXCLUSÃO", com o botão "+ Incluir exclusão", onde se informa:
+  - DATA: uma data específica, ou um PERÍODO (data inicial e data final), ou várias datas avulsas (seleção múltipla no calendário);
+  - TURNO excluído: "Dia todo" (padrão), "Somente manhã" ou "Somente tarde" (conforme os turnos do local);
+  - DIAS DA SEMANA dentro do período (opcional): permitir excluir só alguns dias da semana dentro do período (ex.: de 01/12 a 31/12, somente as segundas e terças);
+  - MOTIVO (opcional, ex.: "Feriado", "Stand fechado", "Evento", "Manutenção").
+- Permitir várias exclusões no mesmo local, inclusive dentro do mesmo período da escala (vários dias e determinados turnos sem plantão).
+- Lista das exclusões com data/período, dias da semana, turno, motivo, e os botões editar e excluir; filtro "vigentes / futuras / encerradas".
+COMO A ESCALA USA
+- Nos dias/turnos excluídos, NÃO haverá plantão nesse local:
+  - a geração automática não coloca nenhum corretor nesses dias/turnos e não conta essas vagas no equilíbrio de plantões nem nos percentuais de preferência de turno;
+  - na montagem manual, a célula fica bloqueada para receber corretores (somente Gerente/Administrador pode desbloquear, removendo a exclusão);
+  - o VALIDAR mostra como ERRO qualquer corretor escalado em dia/turno excluído;
+  - a Roleta do Plantão não tem participantes vindos desse local nesses dias/turnos (sem nenhuma outra alteração na roleta);
+  - os avisos de plantão e pedidos de confirmação não são enviados para esses dias/turnos.
+- PREENCHIMENTO VISUAL: em todas as telas e impressões da escala (grade da montagem, Escala Geral, lista de plantões do corretor, PDF/impressão), o lugar do dia/turno excluído deve ser preenchido com:
+  -x-x-x-x-x-x-x-
+  (ocupando o espaço da célula, em cinza), e ao passar o mouse/tocar mostrar o motivo da exclusão.
+- Ao incluir uma exclusão em datas que já têm escala (rascunho ou publicada) com corretores escalados: avisar "Existem corretores escalados em [datas/turnos]. Ao confirmar, eles serão retirados e avisados." – ao confirmar, retirar esses plantões, enviar notificação (push + painel) aos corretores afetados ("O plantão de [data] [turno] no [local] foi cancelado – motivo: [motivo]") e registrar no histórico da escala.
+- Ao excluir uma exclusão (voltar a ter plantão), o dia/turno volta a aparecer como vaga em aberto para preenchimento (manual ou "Completar vagas em aberto").
+PERMISSÕES E HISTÓRICO
+- Incluir, editar e excluir datas/períodos de exclusão: Gerente e Administrador.
+- Registrar no histórico do local e da escala quem incluiu/alterou e quando.
+Testes (em locais e escalas de TESTE):
+- Incluir no local: o dia 25/12 (dia todo), o período de 26/12 a 31/12 somente à tarde, e no mês somente as segundas pela manhã → gerar a escala do mês → nenhum corretor nesses dias/turnos e as células preenchidas com "-x-x-x-x-x-x-x-" na grade, na Escala Geral, na lista do corretor e no PDF/impressão.
+- Tentar arrastar um corretor para um dia/turno excluído → bloqueado; VALIDAR com corretor nesse dia → erro.
+- Incluir exclusão numa data já publicada com corretores → aviso, corretores retirados e notificados, histórico registrado.
+- Remover a exclusão → o dia/turno volta como vaga em aberto.
+- Conferir que a roleta e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua a nova função nos perfis de acesso (datas e períodos de exclusão no cadastro de locais para Gerente e Administrador; visualização "-x-x-x-x-x-x-x-" para todos os perfis que veem a escala) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (locais, exclusões, escalas e notificações de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, os locais e escalas reais e os demais dados reais já cadastrados.
+
+## Próxima rodada (salvo, não enviado): Escala Geral a partir de hoje
+Usuário: "ao apresentar a escala geral mostre do dia em que está para frente"
+
+## Bug (produção): KLESIA ainda não aparece na força de trabalho da montagem
+Usuário: "porque a klesia continua sem aparecer na forma de trabalho na montagem da escala"
+Correção anterior (limpar incompleto_aprovado ao gestor completar cadastro + mostrar excluídos em cinza com motivo + correção idempotente no startup só para cadastro completo) já foi publicada.
+
+## Correção pequena: máscara de CPF na confirmação da chave Pix
+Usuário: "o campo do cpf na confirmação da chave pix está sem mascara, ajustar isso"

@@ -97,7 +97,7 @@ export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGe
       {exc && <ExcluirEscala id={exc} onClose={() => setExc(null)} onDone={() => onReload(exc)} />}
       {lix && <Lixeira onClose={() => setLix(false)} onRestaurada={() => onReload()} />}
       {hist && <Historico e={hist} onClose={() => setHist(null)} />}
-      {vis && <Dialog open onOpenChange={(o) => !o && setVis(null)}><DialogContent className="max-w-6xl" data-testid="salva-visualizacao"><DialogHeader><DialogTitle>{vis.nome}</DialogTitle></DialogHeader><div className="max-h-[70vh] overflow-auto"><Grade plantoes={vis.plantoes} dias={range(vis.inicio, vis.fim)} /></div></DialogContent></Dialog>}
+      {vis && <Dialog open onOpenChange={(o) => !o && setVis(null)}><DialogContent className="max-w-6xl" data-testid="salva-visualizacao"><DialogHeader><DialogTitle>{vis.nome}</DialogTitle></DialogHeader><div className="max-h-[70vh] overflow-auto"><Grade plantoes={vis.plantoes} exclusoes={vis.exclusoes} dias={range(vis.inicio, vis.fim)} /></div></DialogContent></Dialog>}
     </Card>
   );
 }

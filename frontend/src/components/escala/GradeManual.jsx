@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { XCel, xDe } from "@/components/escala/Exclusoes";
 import { toast } from "sonner";
 import { Ban, CalendarOff, CheckCircle2, Eraser, UserPlus, Wand2, X } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
@@ -35,6 +36,8 @@ function Chip({ p, acima, onTirar, editavel }) {
 }
 
 function Celula({ esc, d, lc, per, ps, sel, hl, onToggle, onDrop, onTirar, editavel, avisos, onPreencher }) {
+  const x = xDe(esc.exclusoes, d, lc.id, per.id);
+  if (x) return <td className="border bg-muted/50 p-1 align-middle" data-testid={`gm-cel-${k(d, lc.id, per.id)}`}><XCel c={x} testid={`gm-x-${k(d, lc.id, per.id)}`} /></td>;
   const sem = semDe(esc, d, lc.id, per.id);
   const ativo = ps.length || (lc.dias || []).includes(wd(d));
   if (!ativo && !sem) return <td className="border bg-muted/30 text-center text-[10px] text-muted-foreground">—</td>;
@@ -67,7 +70,7 @@ function Celula({ esc, d, lc, per, ps, sel, hl, onToggle, onDrop, onTirar, edita
   );
 }
 
-export function GradeManual({ esc, locais, cors, setEsc, hl, editavel = true, onPreencher }) {
+export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel = true, onPreencher }) {
   const dias = range(esc.inicio, esc.fim);
   const ls = locais.filter((l) => esc.local_ids.includes(l.id));
   const cel = useCelulas(esc);
@@ -113,7 +116,7 @@ export function GradeManual({ esc, locais, cors, setEsc, hl, editavel = true, on
   };
   const desmarcar = async () => { try { setEsc((await api.post(`/escalas/${esc.id}/sem-plantao/desmarcar`, { celulas: celulas(sel) })).data); setSel([]); } catch (e) { toast.error(errMsg(e)); } };
   const completar = async () => { try { const { data } = await api.post(`/escalas/${esc.id}/completar`); setEsc(data.escala); toast.success(`${data.preenchidas} vaga(s) completada(s) automaticamente`); } catch (e) { toast.error(errMsg(e)); } };
-  const aberta = (d, l, p) => !semDe(esc, d, l.id, p.id) && ((cel[k(d, l.id, p.id)] || []).length || (l.dias || []).includes(wd(d)));
+  const aberta = (d, l, p) => !semDe(esc, d, l.id, p.id) && !xDe(esc.exclusoes, d, l.id, p.id) && ((cel[k(d, l.id, p.id)] || []).length || (l.dias || []).includes(wd(d)));
   const selDia = (d) => setSel((x) => [...new Set([...x, ...ls.flatMap((l) => l.periodos.filter((p) => aberta(d, l, p)).map((p) => k(d, l.id, p.id)))])]);
   const selTurno = (l, p) => setSel((x) => [...new Set([...x, ...dias.filter((d) => aberta(d, l, p)).map((d) => k(d, l.id, p.id))])]);
   const [avisos, setAvisos] = useState({});
@@ -135,6 +138,11 @@ export function GradeManual({ esc, locais, cors, setEsc, hl, editavel = true, on
               </div>
             );
           })}
+          {fora.filter((c) => !busca || c.name.toLowerCase().includes(busca.toLowerCase())).map((c) => (
+            <div key={c.id} title={`Fora da força de trabalho: ${c.motivo_fora}`} className="cursor-not-allowed rounded border border-dashed bg-muted/40 px-2 py-1 text-xs text-muted-foreground opacity-70" data-testid={`gm-fora-${c.id}`}>
+              {c.name}<span className="block text-[10px] leading-tight" data-testid={`gm-fora-motivo-${c.id}`}>{c.motivo_fora}</span>
+            </div>
+          ))}
         </div>
       )}
       <div className="min-w-0 space-y-2">

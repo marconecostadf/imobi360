@@ -9,6 +9,7 @@ import { C } from "@/src/theme";
 import { Btn, Card, Chip, Empty, H, Input, Label, Loading, P, Select, TimeInput, Toggle, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { useAuth } from "@/src/auth";
+import { Exclusoes } from "@/src/components/escala/Exclusoes";
 
 const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1, 2, 3, 4, 5, 6], ativo: true,
   periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }] };
@@ -84,6 +85,7 @@ function Parametros({ locais, onSaved }: { locais: any[]; onSaved: () => void })
       <Toggle label="Oferecer plantões vagos (ausência) aos colegas elegíveis" value={!!c.oferecer_vaga} onChange={(v) => setC({ ...c, oferecer_vaga: v })} testID="param-oferecer" />
       <Btn label="Salvar parâmetros" onPress={salvar} testID="param-salvar" />
       <UmPlantaoPorDia locais={locais} onSaved={onSaved} />
+      <Exclusoes locais={locais} />
     </Card>
   );
 }

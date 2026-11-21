@@ -123,8 +123,9 @@ def aviso_pref(pf, turno):
 
 # ---------- exceções de quantidade ----------
 async def excecoes_qtd(local_ids=None):
+    from local_exclusoes import como_excecoes
     q = {"local_id": {"$in": list(local_ids)}} if local_ids is not None else {}
-    return await db.escala_qtd_exc.find(q, P).to_list(2000)
+    return await db.escala_qtd_exc.find(q, P).to_list(2000) + await como_excecoes(local_ids)
 
 
 async def recalc(local_id, inicio=None, fim=None):

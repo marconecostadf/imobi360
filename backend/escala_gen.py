@@ -47,6 +47,11 @@ def qtd_padrao(lc, data, p, excecoes=None):
     base = base if base not in (None, "") else int(p.get("vagas") or 1)
     vals = []
     for x in excecoes or []:
+        if x.get("exclusao"):  # data/período de exclusão do local: sem plantão (vence qualquer quantidade)
+            if x["local_id"] == lc["id"] and x["inicio"] <= data <= x["fim"] and (not x.get("datas") or data in x["datas"]) \
+                    and (not x.get("dias") or wd(d) in x["dias"]) and x.get("turno", "dia") in ("dia", turno_de(p)):
+                return 0, f"Sem plantão – {x.get('motivo') or 'exclusão do local'}"
+            continue
         if x["local_id"] == lc["id"] and x["inicio"] <= data <= x["fim"] and (not x.get("dias") or wd(d) in x["dias"]) \
                 and (x.get("turnos") in (None, "", "ambos") or x["turnos"] == turno_de(p)):
             vals.append(x)

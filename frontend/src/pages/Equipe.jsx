@@ -3,7 +3,8 @@ import { ContaVinculada } from "@/components/ContaVinculada";
 import { Restricoes } from "@/components/escala/Regras";
 import { PhoneField } from "@/components/PhoneField";
 import { toast } from "sonner";
-import { KeyRound, Copy, Pencil, Plus } from "lucide-react";
+import { KeyRound, Copy, Pencil, Plus, Stethoscope } from "lucide-react";
+import { DiagnosticoEscala } from "@/components/DiagnosticoEscala";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -77,6 +78,7 @@ export default function Equipe() {
   const [novo, setNovo] = useState(false);
   const [ap, setAp] = useState(null);
   const [todos, setTodos] = useState([]);
+  const [diag, setDiag] = useState(null);
   const load = () => api.get("/users").then((r) => { setTodos(r.data); setUsers(r.data.filter((u) => u.id !== user.id && u.role !== "ADMIN" && !u.pending && !u.recusado)); });
   useEffect(() => { load(); }, [user.id]); // eslint-disable-line
   const reset = async (u) => {
@@ -105,11 +107,13 @@ export default function Equipe() {
               {can("equipe.editar") && <Button size="sm" variant="outline" onClick={() => setEdit(u)} data-testid={`equipe-edit-${u.email || u.id}`}><Pencil className="mr-1 h-4 w-4" />{u.cadastro_completo === false || !u.endereco ? "Completar cadastro" : "Editar cadastro"}</Button>}
               {can("equipe.editar") && <Button size="sm" variant="outline" onClick={() => setAp(u)} data-testid={`equipe-perfil-${u.id}`}>Perfil/acesso</Button>}
               {can("usuarios.resetar_senha") && <Button size="sm" variant="outline" onClick={() => reset(u)} disabled={!u.active} data-testid={`equipe-reset-${u.email}`}><KeyRound className="mr-1 h-4 w-4" />Resetar senha</Button>}
+              {can("usuarios.gerenciar") && <Button size="sm" variant="outline" onClick={() => setDiag(u)} data-testid={`equipe-diag-${u.id}`}><Stethoscope className="mr-1 h-4 w-4" />Diagnosticar</Button>}
             </div>
           </div>
         ))}
         {!users.length && <p className="p-6 text-sm text-muted-foreground">Nenhum usuário na sua equipe.</p>}
       </Card>
+      {diag && <DiagnosticoEscala u={diag} onClose={() => setDiag(null)} />}
       <Dialog open={!!ap} onOpenChange={() => setAp(null)}>
         <DialogContent className="max-w-xl" data-testid="equipe-perfil-dialog">
           <DialogHeader><DialogTitle>Perfil de atendimento e acesso — {ap?.name}</DialogTitle></DialogHeader>

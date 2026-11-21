@@ -6,6 +6,7 @@ import { addDays, br, diaSemana, fimMes, hoje, inicioMes, inicioSemana, nomesCur
 import { Card, NativeSelect } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/Auth";
+import { XCel, xDe } from "@/components/escala/Exclusoes";
 
 function Indicador({ ps, id }) {
   if (!ps.length || ps[0].necessario == null) return null;
@@ -14,17 +15,19 @@ function Indicador({ ps, id }) {
   return <p className="mb-1 flex items-center gap-1 text-[10px] font-bold" data-testid={`grade-ind-${id}`}><span className={`rounded px-1 ${cor}`}>{nec === "TODOS" ? `TODOS (${ok})` : `${ok}/${nec}`}</span>{mot && <span title={mot} data-testid={`grade-exc-${id}`}><Info className="h-3 w-3 text-amber-600" /></span>}</p>;
 }
 
-function ListaGeral({ pls, meu }) {
+function ListaGeral({ pls, meu, xs = [] }) {
+  const linhas = [...pls, ...xs.map((c) => ({ ...c, id: `x-${c.local_id}-${c.periodo_id}-${c.data}`, x: true }))].sort((a, b) => a.data.localeCompare(b.data) || a.inicio.localeCompare(b.inicio) || a.local_nome.localeCompare(b.local_nome));
   return (
     <table className="w-full text-sm" data-testid="geral-lista"><thead><tr className="text-left text-xs uppercase text-muted-foreground"><th className="p-1">Data</th><th className="p-1">Local</th><th className="p-1">Turno</th><th className="p-1">Corretor</th></tr></thead>
-      <tbody>{pls.map((p) => <tr key={p.id} className={`border-t ${p.corretor_id === meu ? "bg-amber-50 font-semibold" : ""}`}><td className="p-1">{diaSemana(p.data)} {br(p.data)}</td><td className="p-1">{p.local_nome}</td><td className="p-1">{p.periodo_nome} {p.inicio}–{p.fim}</td><td className="p-1">{p.corretor_nome || <span className="font-semibold text-red-700">VAGO</span>}</td></tr>)}</tbody></table>
+      <tbody>{linhas.map((p) => <tr key={p.id} className={`border-t ${p.corretor_id && p.corretor_id === meu ? "bg-amber-50 font-semibold" : ""}`}><td className="p-1">{diaSemana(p.data)} {br(p.data)}</td><td className="p-1">{p.local_nome}</td><td className="p-1">{p.periodo_nome} {p.inicio}–{p.fim}</td><td className="p-1">{p.x ? <XCel c={p} testid={`lista-x-${p.id}`} /> : p.corretor_nome || <span className="font-semibold text-red-700">VAGO</span>}</td></tr>)}</tbody></table>
   );
 }
 
-export function Grade({ plantoes, dias, onDrop, onCell, gerenciar, meu }) {
+export function Grade({ plantoes, dias, onDrop, onCell, gerenciar, meu, exclusoes = [] }) {
   const curto = nomesCurtos(plantoes.flatMap((p) => [p.corretor_nome, p.ausente_nome]));
-  const locais = [...new Map(plantoes.map((p) => [p.local_id, p.local_nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt", { sensitivity: "base" }));
-  const pers = (lid) => [...new Map(plantoes.filter((p) => p.local_id === lid).map((p) => [p.periodo_id, `${p.periodo_nome} ${p.inicio}–${p.fim}`])).entries()];
+  const todas = [...plantoes, ...exclusoes.filter((c) => dias.includes(c.data))];
+  const locais = [...new Map(todas.map((p) => [p.local_id, p.local_nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt", { sensitivity: "base" }));
+  const pers = (lid) => [...new Map(todas.filter((p) => p.local_id === lid).sort((a, b) => a.inicio.localeCompare(b.inicio)).map((p) => [p.periodo_id, `${p.periodo_nome} ${p.inicio}–${p.fim}`])).entries()];
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-xs" data-testid="escala-grade">
@@ -35,6 +38,7 @@ export function Grade({ plantoes, dias, onDrop, onCell, gerenciar, meu }) {
               <td className="sticky left-0 bg-card p-2 align-top">{i === 0 && <b className="block">{ln}</b>}<span className="text-muted-foreground">{pn}</span></td>
               {dias.map((d) => (
                 <td key={d} className="min-w-[96px] p-1 align-top">
+                  {xDe(exclusoes, d, lid, pid) && <XCel c={xDe(exclusoes, d, lid, pid)} testid={`grade-x-${lid}-${pid}-${d}`} />}
                   <Indicador ps={plantoes.filter((p) => p.data === d && p.local_id === lid && p.periodo_id === pid)} id={`${lid}-${pid}-${d}`} />
                   {plantoes.filter((p) => p.data === d && p.local_id === lid && p.periodo_id === pid).map((p) => (
                     <div key={p.id} draggable={gerenciar && !!p.corretor_id} data-testid={`grade-pl-${p.id}`}
@@ -65,12 +69,16 @@ export default function EscalaGeral() {
   const [locais, setLocais] = useState([]);
   const [cors, setCors] = useState([]);
   const box = useRef(null);
-  const ini = vis === "dia" ? ref : vis === "semana" ? inicioSemana(ref) : inicioMes(ref);
-  const fim = vis === "dia" ? ref : vis === "semana" ? addDays(ini, 6) : fimMes(ini);
+  const base = vis === "dia" ? ref : vis === "semana" ? inicioSemana(ref) : inicioMes(ref);
+  const fim = vis === "dia" ? ref : vis === "semana" ? addDays(base, 6) : fimMes(base);
+  const ini = base < hoje() && hoje() <= fim ? hoje() : base; // período atual: do dia de hoje em diante
   useEffect(() => { const t = setInterval(() => setF((x) => ({ ...x })), 60000); return () => clearInterval(t); }, []);
   useEffect(() => { api.get("/plantao-locais").then((r) => setLocais(r.data)); api.get("/escala/corretores").then((r) => setCors(r.data)); }, []);
   useEffect(() => { api.get("/escala/geral", { params: { inicio: ini, fim, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) } }).then((r) => setPls(r.data)); }, [ini, fim, f]);
-  const nav = (n) => setRef(vis === "dia" ? addDays(ini, n) : vis === "semana" ? addDays(ini, 7 * n) : (() => { const d = new Date(ini + "T00:00"); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); })());
+  const [xs0, setXs] = useState([]);
+  useEffect(() => { api.get("/local-exclusoes/celulas", { params: { inicio: ini, fim, ...(f.local_id ? { local_id: f.local_id } : {}) } }).then((r) => setXs(r.data)).catch(() => setXs([])); }, [ini, fim, f.local_id]);
+  const xs = f.corretor_id || meus ? [] : xs0.filter((c) => !f.periodo_id || c.periodo_id === f.periodo_id);
+  const nav = (n) => setRef(vis === "dia" ? addDays(base, n) : vis === "semana" ? addDays(base, 7 * n) : (() => { const d = new Date(base + "T00:00"); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); })());
   const img = async () => { const url = await toPng(box.current, { cacheBust: true, pixelRatio: 2, backgroundColor: "#fff" }); const a = document.createElement("a"); a.href = url; a.download = `escala_${ini}_${fim}.png`; a.click(); };
   const pdf = () => openBlob(`/escala/geral.pdf?inicio=${ini}&fim=${fim}${f.local_id ? `&local_id=${f.local_id}` : ""}${f.corretor_id ? `&corretor_id=${f.corretor_id}` : ""}${f.periodo_id ? `&periodo_id=${f.periodo_id}` : ""}`, `escala_${ini}_${fim}.pdf`);
   const lc = locais.find((x) => x.id === f.local_id);
@@ -99,7 +107,7 @@ export default function EscalaGeral() {
       </Card>
       <div ref={box} className="rounded-xl border bg-card p-3">
         <p className="mb-2 font-display text-lg font-bold">Escala de plantões — {br(ini)} a {br(fim)}</p>
-        {pls.length ? (vis === "lista" ? <ListaGeral pls={vis === "lista" && meus ? pls.filter((p) => p.corretor_id === user.id) : pls} meu={user.id} /> : <Grade plantoes={meus ? pls.filter((p) => p.corretor_id === user.id) : pls} dias={range(ini, fim)} meu={user.id} />) : <p className="p-6 text-center text-sm text-muted-foreground" data-testid="geral-vazia">Nenhum plantão publicado neste período.</p>}
+        {pls.length || xs.length ? (vis === "lista" ? <ListaGeral xs={xs} pls={vis === "lista" && meus ? pls.filter((p) => p.corretor_id === user.id) : pls} meu={user.id} /> : <Grade exclusoes={xs} plantoes={meus ? pls.filter((p) => p.corretor_id === user.id) : pls} dias={range(ini, fim)} meu={user.id} />) : <p className="p-6 text-center text-sm text-muted-foreground" data-testid="geral-vazia">Nenhum plantão publicado neste período.</p>}
       </div>
     </div>
   );

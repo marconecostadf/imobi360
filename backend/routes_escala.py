@@ -1,4 +1,5 @@
 import io
+import re
 from datetime import datetime, timedelta, date
 from typing import Optional
 from zoneinfo import ZoneInfo
@@ -271,25 +272,83 @@ async def corretores_ativos():
                                {"_id": 0, "id": 1, "name": 1, "produto": 1, "photo_id": 1, "superior_id": 1}).sort("name", 1).to_list(1000)
 
 
+PERFIS = {"ADMIN": "Administrador", "GERENTE_ADM": "Gerente Adm", "GERENTE": "Gerente", "DIRETOR": "Diretor", "SUPERVISOR": "Supervisor", "SDR": "SDR"}
+
+
 def motivo_fora(u):
+    """Por que o usuário não está na força de trabalho (None = está)."""
+    from core import cadastro_faltando
+    if u.get("role") != "CORRETOR":
+        return f"Perfil {PERFIS.get(u.get('role'), u.get('role') or 'não definido')} não é Corretor (Minha Equipe › Editar › Perfil)"
     if u.get("pending"):
         return "Aguardando aprovação"
-    if not u.get("active", True):
-        return "Usuário inativo"
+    if u.get("active") is None:
+        return "Status ativo não definido (Minha Equipe › Editar › Ativo)"
+    if u.get("active") is not True and u.get("active"):
+        return f"Status ativo gravado em formato inválido ({u.get('active')!r}, {type(u.get('active')).__name__}) – use Diagnosticar em Minha Equipe"
+    if not u.get("active"):
+        return "Recusado" if u.get("recusado") else "Usuário inativo"
     if u.get("incompleto_aprovado"):
-        return "Aprovado com cadastro incompleto: precisa concluir o cadastro (Minha Equipe › Completar cadastro)"
+        f = cadastro_faltando(u)
+        return "Aprovado com cadastro incompleto – " + (f"falta: {', '.join(f)}" if f else "cadastro ainda não confirmado como concluído") + " (Minha Equipe › Completar cadastro)"
     return None
 
 
 @router.get("/escala/corretores")
 async def list_corretores(fora: bool = False, user=Depends(require("escala.ver"))):
+    from core import visible_owner_ids
     ativos = await corretores_ativos()
     if not fora:
         return ativos
     ids = {c["id"] for c in ativos}
-    excl = await db.users.find({"role": "CORRETOR", "recusado": {"$ne": True}, "id": {"$nin": list(ids)}},
-                               {"_id": 0, "id": 1, "name": 1, "produto": 1, "photo_id": 1, "superior_id": 1, "pending": 1, "active": 1, "incompleto_aprovado": 1}).sort("name", 1).to_list(1000)
-    return ativos + [{**{k: u.get(k) for k in ("id", "name", "produto", "photo_id", "superior_id")}, "motivo_fora": motivo_fora(u)} for u in excl if motivo_fora(u)]
+    vis = await visible_owner_ids(user)
+    q = {"id": {"$nin": list(ids), **({"$in": vis} if vis is not None and "usuarios.gerenciar" not in user["permissions"] else {})}}
+    excl = await db.users.find(q, {"_id": 0, "password_hash": 0, "temp_password_hash": 0, "cadastro_rascunho": 0}).to_list(2000)
+    out = [{**{k: u.get(k) for k in ("id", "name", "produto", "photo_id", "superior_id", "role")}, "motivo_fora": motivo_fora(u) or NAO_ID} for u in excl]
+    out.sort(key=lambda c: (c["role"] != "CORRETOR", (c["name"] or "").lower()))
+    return ativos + out
+
+
+NAO_ID = "Fora da força de trabalho por motivo não identificado – use Diagnosticar em Minha Equipe"
+
+
+def _v(x):
+    return {"valor": x if isinstance(x, (str, int, float, bool)) or x is None else str(x), "tipo": type(x).__name__}
+
+
+@router.get("/users/{uid}/diagnostico-escala")
+async def diagnostico_escala(uid: str, user=Depends(require("usuarios.gerenciar"))):
+    """Somente leitura: por que o usuário está (ou não) na força de trabalho da escala."""
+    from core import cadastro_faltando, only_digits
+    from tenant import atual
+    u = await db.users.find_one({"id": uid}, {"_id": 0, "password_hash": 0, "temp_password_hash": 0, "cadastro_rascunho": 0})
+    if not u:
+        raise HTTPException(404, "Usuário não encontrado")
+    na = bool(await db.users.find_one({"id": uid, "role": "CORRETOR", "active": True, "pending": {"$ne": True}, "incompleto_aprovado": {"$ne": True}}, {"_id": 0, "id": 1}))
+    falta = cadastro_faltando(u)
+    ch = [
+        ("Perfil (role)", u.get("role"), u.get("role") == "CORRETOR", "precisa ser exatamente CORRETOR"),
+        ("Ativo (active)", u.get("active"), u.get("active") is True, "precisa ser verdadeiro (booleano true)"),
+        ("Aguardando aprovação (pending)", u.get("pending"), u.get("pending") is not True, "precisa não ser true"),
+        ("Aprovado c/ cadastro incompleto (incompleto_aprovado)", u.get("incompleto_aprovado"), u.get("incompleto_aprovado") is not True, "precisa não ser true"),
+        ("Recusado (recusado)", u.get("recusado"), not u.get("recusado"), "recusado não entra na lista de fora; informativo"),
+        ("Cadastro completo (cadastro_completo)", u.get("cadastro_completo"), u.get("cadastro_completo") is not False, "informativo (badge em Minha Equipe)"),
+        ("Campos obrigatórios faltando", ", ".join(falta) or "nenhum", not falta, "só bloqueia se incompleto_aprovado = true"),
+        ("Imobiliária (imobiliaria_id)", u.get("imobiliaria_id"), (u.get("imobiliaria_id") or "luh") == (atual() or "luh"), f"imobiliária atual: {atual()}"),
+        ("Produto que vende", u.get("produto"), bool(u.get("produto")), "não tira da lista; afeta a geração automática"),
+        ("Nome", repr(u.get("name")), (u.get("name") or "") == (u.get("name") or "").strip() and (u.get("name") or " ")[0].isupper(), "espaço no início/fim ou inicial minúscula muda a posição na lista (ordem alfabética)"),
+    ]
+    dig = lambda x: only_digits(x or "")
+    ors = [{"name": {"$regex": f"^{re.escape((u.get('name') or '').strip())}$", "$options": "i"}}] + \
+          [{k: u[k]} for k in ("cpf", "email", "phone") if u.get(k)] + ([{"cpf": dig(u.get("cpf"))}] if dig(u.get("cpf")) else [])
+    dup = await db.bruto.users.find({"$or": ors, "id": {"$ne": uid}}, {"_id": 0, "id": 1, "name": 1, "email": 1, "role": 1, "active": 1, "pending": 1, "imobiliaria_id": 1, "incompleto_aprovado": 1}).to_list(20)
+    for d in dup:
+        d["na_forca"] = d.get("role") == "CORRETOR" and d.get("active") is True and d.get("pending") is not True and d.get("incompleto_aprovado") is not True
+    abertas = await db.escalas.find({"status": {"$in": ["rascunho", "publicada", "alteracao"]}, "participantes.0": {"$exists": True}}, {"_id": 0, "id": 1, "nome": 1, "participantes": 1}).to_list(100)
+    return {"id": uid, "nome": u.get("name"), "na_forca": na, "motivo": None if na else (motivo_fora(u) or NAO_ID),
+            "verificacoes": [{"campo": c, **_v(v), "ok": ok, "regra": r} for c, v, ok, r in ch],
+            "outras_contas": dup,
+            "fora_dos_participantes": [e["nome"] for e in abertas if uid not in e["participantes"]]}
 
 
 class GerarIn(BaseModel):
@@ -395,6 +454,8 @@ async def escala_full(eid):
         e["parametros"] = {**await parametros_atuais(e.get("local_ids") or []), "atuais": True}
     e["plantoes"] = await db.plantoes.find({"escala_id": eid}, P).sort([("data", 1), ("local_nome", 1), ("inicio", 1), ("vaga", 1)]).to_list(5000)
     e["vagas_abertas"] = sum(1 for p in e["plantoes"] if not p["corretor_id"])
+    from local_exclusoes import celulas
+    e["exclusoes"] = await celulas(e["inicio"], e["fim"], e.get("local_ids") or [])
     return e
 
 
@@ -489,6 +550,10 @@ async def _set_corretor(p, uid, user, motivo, notificar=True, confirmar=None, mo
     antigo = p.get("corretor_id")
     nome = None
     if uid:
+        from local_exclusoes import excluido, msg_bloqueio
+        mx = await excluido(p["data"], p["local_id"], p["periodo_id"])
+        if mx:
+            raise HTTPException(400, msg_bloqueio(mx))
         ok, u = await elegivel(uid, p, ignorar=p["id"], gerente=confirmar is not None)
         if not ok:
             raise HTTPException(400, u)
@@ -605,6 +670,10 @@ async def _incluir(body: PlantaoNovo, user):
         raise HTTPException(400, "Local ou período inválido")
     if not (e["inicio"] <= body.data <= e["fim"]):
         raise HTTPException(400, "Data fora do período da escala")
+    from local_exclusoes import excluido, msg_bloqueio
+    mx = await excluido(body.data, body.local_id, body.periodo_id)
+    if mx:
+        raise HTTPException(400, msg_bloqueio(mx))
     if escala_gen.wd(date.fromisoformat(body.data)) not in (lc.get("dias") or []) and not body.confirmar_extra:
         raise HTTPException(409, {"code": "confirmar_extra", "message": "Dia fora dos dias da escala – confirmar plantão extra?"})
     n = await db.plantoes.count_documents({"escala_id": e["id"], "data": body.data, "local_id": lc["id"], "periodo_id": per["id"]})
@@ -666,7 +735,10 @@ async def minha(inicio: Optional[str] = None, fim: Optional[str] = None, user=De
     if fim:
         q["data"]["$lte"] = fim
     pls = await _publicados(q)
-    return {"plantoes": pls, "proximo": next((p["id"] for p in pls if p["corretor_id"] == user["id"] and (p["data"] > hoje or (p["data"] == hoje and p["fim"] > datetime.now(TZ).strftime("%H:%M")))), None)}
+    from local_exclusoes import celulas
+    lids = list({p["local_id"] for p in pls})
+    exc = await celulas(inicio or hoje, fim or max([p["data"] for p in pls] or [hoje]), lids) if lids else []
+    return {"plantoes": pls, "exclusoes": exc, "proximo": next((p["id"] for p in pls if p["corretor_id"] == user["id"] and (p["data"] > hoje or (p["data"] == hoje and p["fim"] > datetime.now(TZ).strftime("%H:%M")))), None)}
 
 
 @router.get("/escala/geral")
@@ -695,6 +767,12 @@ async def geral_pdf(inicio: str, fim: str, local_id: Optional[str] = None, corre
     for p in pls:
         k = (p["data"], p["local_nome"], f"{p['periodo_nome']} {p['inicio']}–{p['fim']}")
         linhas.setdefault(k, []).append(curto(p["corretor_nome"]) or "VAGO")
+    if not corretor_id:  # dias/turnos excluídos do local: -x-x-x-x-x-x-x-
+        from local_exclusoes import celulas
+        e_ = await db.escalas.find_one({"id": escala_id}, {"_id": 0, "inicio": 1, "fim": 1, "local_ids": 1}) if escala_id else None
+        for c in await celulas((e_ or {}).get("inicio") or inicio, (e_ or {}).get("fim") or fim, (e_ or {}).get("local_ids") or ([local_id] if local_id else None)):
+            if not periodo_id or c["periodo_id"] == periodo_id:
+                linhas[(c["data"], c["local_nome"], f"{c['periodo_nome']} {c['inicio']}–{c['fim']}")] = [f"-x-x-x-x-x-x-x-  ({c['motivo']})"]
     st = getSampleStyleSheet()
     rows = [["Data", "Local", "Período", "Corretores"]] + [[date.fromisoformat(d).strftime("%a %d/%m"), lc, pe, ", ".join(ns)] for (d, lc, pe), ns in sorted(linhas.items())]
     t = Table(rows, repeatRows=1, colWidths=[70, 170, 120, 420])

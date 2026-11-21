@@ -79,7 +79,7 @@ async def parametros_atuais(local_ids):
     ls = await db.plantao_locais.find({"id": {"$in": list(local_ids)}}, P).to_list(100)
     return {"regra_dupla": c.get("regra_dupla", True), "regra_consecutivo": c.get("regra_consecutivo", True), "em": iso(),
             "locais": [{k: l.get(k) for k in ("id", "nome", "prioridade", "dias", "periodos", "qtd")} for l in ls],
-            "excecoes_qtd": await excecoes_qtd(local_ids)}
+            "excecoes_qtd": [x for x in await excecoes_qtd(local_ids) if not x.get("exclusao")]}
 
 
 class ConfigIn(BaseModel):

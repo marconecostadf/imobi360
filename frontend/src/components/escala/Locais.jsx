@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { QtdGrid, turnoDe } from "@/components/escala/Turnos";
 import { useAuth } from "@/context/Auth";
+import { Exclusoes } from "@/components/escala/Exclusoes";
 
 const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1, 2, 3, 4, 5, 6], ativo: true,
   periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }] };
@@ -97,6 +98,7 @@ function Parametros({ locais, onSaved }) {
       <label className="flex items-center gap-2 text-sm"><Switch checked={c.oferecer_vaga} onCheckedChange={(v) => setC({ ...c, oferecer_vaga: v })} data-testid="param-oferecer" />Oferecer plantões vagos (ausência) aos colegas elegíveis</label>
       <Button onClick={salvar} data-testid="param-salvar">Salvar parâmetros</Button>
       <UmPlantaoPorDia locais={locais} onSaved={onSaved} />
+      <Exclusoes locais={locais} />
     </Card>
   );
 }

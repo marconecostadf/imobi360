@@ -14,7 +14,7 @@ const k = (d: string, l: string, p: string) => `${d}|${l}|${p}`;
 const wd = (d: string) => new Date(`${d}T12:00:00`).getDay();
 const semDe = (esc: any, d: string, l: string, p: string) => (esc.sem_plantao || []).find((x: any) => x.data === d && x.local_id === l && (!x.periodo_id || x.periodo_id === p));
 
-export function GradeManual({ esc, locais, cors, setEsc, hl, onPreencher }: any) {
+export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, onPreencher }: any) {
   const mot = useMotivo();
   const dias = range(esc.inicio, esc.fim);
   const ls = locais.filter((l: any) => esc.local_ids.includes(l.id));
@@ -67,7 +67,9 @@ export function GradeManual({ esc, locais, cors, setEsc, hl, onPreencher }: any)
       <P muted>Toque no corretor e depois na célula. Toque num nome dentro da célula para mover ou retirar. ⊘ = tem indisponibilidade no período (segure para ver).</P>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} testID="gm-corretores">
         {cors.map((c: any) => <Chip key={c.id} onLongPress={() => { if (doCor(c.id).length) Alert.alert(`Indisponibilidades de ${c.name}`, doCor(c.id).map((r) => `${descIndisp(r)}${r.motivo ? ` – ${r.motivo}` : ""}`).join("\n")); }} label={`${doCor(c.id).length ? "⊘ " : ""}${c.name} (${(esc.plantoes || []).filter((p: any) => p.corretor_id === c.id).length})`} active={cor === c.id} onPress={() => { setCor(cor === c.id ? "" : c.id); setMov(null); }} testID={`gm-cor-${c.id}`} />)}
+        {fora.map((c: any) => <Pressable key={c.id} onPress={() => Alert.alert(`${c.name} – fora da escala`, c.motivo_fora)} style={{ borderWidth: 1, borderStyle: "dashed", borderColor: C.border, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, opacity: 0.55 }} testID={`gm-fora-${c.id}`}><Text style={[s.muted, { fontSize: 12 }]}>{c.name} (fora)</Text></Pressable>)}
       </ScrollView>
+      {fora.length > 0 && <P muted testID="gm-fora-dica">Em cinza: fora da força de trabalho – toque para ver o motivo.</P>}
       {mov && <Banner testID="gm-movendo"><P>Toque na célula de destino de <Text style={s.bold}>{mov.corretor_nome}</Text>.</P><Btn small variant="ghost" label="Cancelar" onPress={() => setMov(null)} testID="gm-mover-cancelar" /></Banner>}
       <Toggle label="Selecionar várias células" value={multi} onChange={(v: boolean) => { setMulti(v); setSel([]); }} testID="gm-multi" />
       {multi && <View style={{ gap: 6 }} testID="gm-barra">
@@ -83,7 +85,7 @@ export function GradeManual({ esc, locais, cors, setEsc, hl, onPreencher }: any)
       <ScrollView horizontal>
         <View>
           <View style={st.row}><View style={[st.cab, st.first]}><Text style={st.ct}>Turno</Text></View>
-            {dias.map((d) => <Pressable key={d} onPress={() => multi && setSel((x) => [...new Set([...x, ...ls.flatMap((l: any) => l.periodos.filter((p: any) => !semDe(esc, d, l.id, p.id) && ((cel[k(d, l.id, p.id)] || []).length || (l.dias || []).includes(wd(d)))).map((p: any) => k(d, l.id, p.id)))])])} style={st.cab} testID={`gm-dia-${d}`}><Text style={st.ct}>{DIAS[wd(d)]} {br(d).slice(0, 5)}</Text></Pressable>)}</View>
+            {dias.map((d) => <Pressable key={d} onPress={() => multi && setSel((x) => [...new Set([...x, ...ls.flatMap((l: any) => l.periodos.filter((p: any) => !semDe(esc, d, l.id, p.id) && !(esc.exclusoes || []).some((c: any) => c.data === d && c.local_id === l.id && c.periodo_id === p.id) && ((cel[k(d, l.id, p.id)] || []).length || (l.dias || []).includes(wd(d)))).map((p: any) => k(d, l.id, p.id)))])])} style={st.cab} testID={`gm-dia-${d}`}><Text style={st.ct}>{DIAS[wd(d)]} {br(d).slice(0, 5)}</Text></Pressable>)}</View>
           {ls.map((l: any) => (
             <View key={l.id}>
               <Text style={st.local}>{l.nome}</Text>
@@ -92,6 +94,8 @@ export function GradeManual({ esc, locais, cors, setEsc, hl, onPreencher }: any)
                   <View style={[st.cel, st.first]}><Text style={st.ct}>{p.nome}</Text><Text style={st.sub}>{p.inicio}–{p.fim}</Text></View>
                   {dias.map((d) => {
                     const key = k(d, l.id, p.id), ps = cel[key] || [], sem = semDe(esc, d, l.id, p.id);
+                    const xc = (esc.exclusoes || []).find((c: any) => c.data === d && c.local_id === l.id && c.periodo_id === p.id);
+                    if (xc) return <Pressable key={d} onPress={() => Alert.alert("Sem plantão", `${xc.motivo} – só o Gerente/Administrador pode desbloquear, removendo a exclusão no cadastro do local.`)} style={[st.cel, { backgroundColor: "#E5E7EB", justifyContent: "center" }]} testID={`gm-x-${key}`}><Text numberOfLines={1} style={[st.sub, { color: "#6B7280", textAlign: "center" }]}>-x-x-x-x-x-x-x-</Text></Pressable>;
                     if (!ps.length && !sem && !(l.dias || []).includes(wd(d))) return <View key={d} style={[st.cel, { backgroundColor: "#F1F5F9" }]}><Text style={st.sub}>—</Text></View>;
                     const nec = ps[0]?.necessario, n = ps.filter((x) => x.corretor_id).length, falta = nec !== "TODOS" && nec != null && n < Number(nec);
                     const vz = ps.filter((x) => !x.corretor_id), confirmado = falta && vz.length > 0 && vz.every((x) => x.vago_confirmado), aberta = falta && !confirmado && vz.length > 0;

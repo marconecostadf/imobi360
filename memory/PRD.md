@@ -617,3 +617,14 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - _pos_ajustes: inversão (também contra o dia anterior de outra escala e contra dias mantidos em "Gerar novamente", via _vizinhos), depois quantidade e sequência uniforme do percentual (_seq_alvo) sem desfazer inversão, e por fim uma verificação final. Quando não dá, vira regra quebrada.
 - Aviso "duplas" (variação) e "Dupla repetida no período". O colocar manual avisa quando a turma se repete sem inverter. A prévia do percentual mostra a sequência prevista.
 - Prioridade: inversão acima do percentual (com 2 corretores, o percentual vira regra quebrada).
+
+## 2026-11-21 — Datas e períodos de exclusão + KLESIA (diagnóstico) + máscara CPF no Pix (v1.0.15)
+- Locais › Parâmetros: "Datas e períodos de exclusão (sem plantão)" (data, período com dias da semana, várias datas; dia todo/manhã/tarde; motivo). Filtros vigentes/futuras/encerradas. Permissão escala.local_exclusoes (Gerente, Gerente Adm, Admin). Coleção local_exclusoes, módulo backend/local_exclusoes.py.
+- Gerador/manual/completar: exclusão = quantidade 0, então essas vagas não contam no equilíbrio nem no percentual. Colocar/incluir/atribuir: bloqueado. VALIDAR: ERRO "exclusao". Incluir em data com corretores: 409, depois confirmar (retira os plantões, avisa push+painel, grava no histórico da escala e do local). Remover: a vaga volta em aberto.
+- -x-x-x-x-x-x-x- em cinza com o motivo: grade da montagem (automática e manual), Escala Geral (grade e lista), Minha escala, PDF. Web e app.
+- Força de trabalho: todo usuário de Minha Equipe que não está nela aparece em cinza com o motivo exato, inclusive na lista de arrastar da grade manual. Motivos: perfil, ativo indefinido ou inválido, falta de campos, ou motivo não identificado. Botão "Diagnosticar" em Minha Equipe (Admin) via GET /api/users/{uid}/diagnostico-escala (somente leitura). As regras de elegibilidade não mudaram.
+- Chave Pix tipo CPF e CPF/CNPJ do titular com máscara (o valor continua salvo só com dígitos).
+- Testes: tests/teste_exclusoes.py, tests/diag_klesia.py, tests/test_iter87_exclusoes_api.py; iteration_87 100%.
+
+## 2026-11-21 — Escala Geral a partir de hoje (v1.0.15)
+- Escala Geral (web e app): na semana ou no mês atual, a exibição começa no dia de hoje (Semanal, Mensal e Lista; também no PDF e na imagem). As setas continuam navegando por semana ou mês inteiro, e períodos passados ou futuros aparecem completos.

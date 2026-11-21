@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 import { BadgeCheck, AlertTriangle } from "lucide-react-native";
-import { digits } from "@/src/format";
+import { digits, maskCPF, maskDoc } from "@/src/format";
 import { C } from "@/src/theme";
 import { Btn, Input, Select, s } from "@/src/ui";
 
@@ -47,12 +47,12 @@ export function PixCampos({ v, set, doc, nome, isento, prefix = "pix" }: { v: an
   return (
     <View style={{ gap: 10 }} testID={`${prefix}-campos`}>
       <Select label="Tipo da chave" value={v.tipo || "cpf"} allowEmpty={false} options={PIX_TIPOS} onChange={(x) => set({ tipo: x })} testID={`${prefix}-tipo`} />
-      <Input label="Chave Pix" value={v.chave || ""} onChange={(x) => set({ chave: x })} autoCapitalize="none" testID={`${prefix}-chave`} />
+      <Input label="Chave Pix" value={(v.tipo || "cpf") === "cpf" ? maskCPF(v.chave || "") : v.chave || ""} onChange={(x) => set({ chave: (v.tipo || "cpf") === "cpf" ? dg(x).slice(0, 11) : x })} keyboardType={(v.tipo || "cpf") === "cpf" ? "number-pad" : "default"} placeholder={(v.tipo || "cpf") === "cpf" ? "000.000.000-00" : undefined} autoCapitalize="none" testID={`${prefix}-chave`} />
       {!!pixErro(v) && <Text style={[s.p, s.bold, { color: C.error }]} testID={`${prefix}-chave-erro`}>{pixErro(v)}</Text>}
       <Btn small variant="outline" label={`Usar meu ${pj ? "CNPJ" : "CPF"}`} disabled={!dg(doc)} onPress={() => set({ tipo: pj ? "cnpj" : "cpf", chave: dg(doc), titular_doc: dg(doc) })} testID={`${prefix}-usar-cpf`} style={{ alignSelf: "flex-start" }} />
       <Input label="Nome do titular" value={v.titular || ""} onChange={(x) => set({ titular: x })} testID={`${prefix}-titular`} />
       <Btn small variant="outline" label="Usar meu nome" disabled={!nome} onPress={() => set({ titular: String(nome || "").trim() })} testID={`${prefix}-usar-nome`} style={{ alignSelf: "flex-start" }} />
-      <Input label="CPF/CNPJ do titular" value={v.titular_doc || ""} keyboardType="number-pad" onChange={(x) => set({ titular_doc: x })} testID={`${prefix}-titular-doc`} />
+      <Input label="CPF/CNPJ do titular" value={maskDoc(v.titular_doc || "")} keyboardType="number-pad" placeholder="000.000.000-00" onChange={(x) => set({ titular_doc: dg(x).slice(0, 14) })} testID={`${prefix}-titular-doc`} />
       {st === "ok" && <View style={s.row} testID={`${prefix}-confirmado`}><BadgeCheck size={16} color={C.success} /><Text style={[s.p, s.bold, { color: C.success }]}>Confirmado – mesmo titular do cadastro</Text></View>}
       {st === "diferente" && <View style={s.row} testID={`${prefix}-aviso-titular`}><AlertTriangle size={16} color={isento ? C.warning : C.error} /><Text style={[s.p, s.flex, { color: isento ? C.warning : C.error }]}>O titular do Pix deve ser o próprio cadastrado{isento ? " (liberado: pessoa jurídica ou autorização do gerente master)" : ""}</Text></View>}
     </View>

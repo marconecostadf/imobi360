@@ -105,6 +105,7 @@ PERMISSIONS = {
     "escala.excluir_publicada": "Excluir escala publicada (somente os dias futuros, ou inteira se ainda não começou)",
     "escala.excluir_total": "Excluir escala publicada inteira já iniciada, gerenciar a lixeira e excluir definitivamente",
     "escala.restaurar": "Restaurar escala da lixeira (volta como rascunho)",
+    "escala.local_exclusoes": "Incluir/editar/excluir datas e períodos de exclusão (sem plantão) no cadastro de locais",
     "escala.local_um_plantao": "Ligar/desligar \"mesmo corretor nos dois plantões do dia\" no cadastro de locais",
     "escala.gerenciar": "Cadastrar locais, montar, publicar e alterar escalas e decidir solicitações",
     "escala.montar": "Montar escala: salvar, abrir, duplicar e excluir rascunhos e preparar alterações pendentes (sem publicar)",

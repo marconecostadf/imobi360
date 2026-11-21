@@ -18,12 +18,16 @@ export function EscalaGeral() {
   const [pls, setPls] = useState<any[]>([]);
   const [locais, setLocais] = useState<any[]>([]);
   const [cors, setCors] = useState<any[]>([]);
-  const ini = vis === "semana" ? inicioSemana(ref) : inicioMes(ref);
-  const fim = vis === "semana" ? addDays(ini, 6) : fimMes(ini);
+  const base = vis === "semana" ? inicioSemana(ref) : inicioMes(ref);
+  const fim = vis === "semana" ? addDays(base, 6) : fimMes(base);
+  const ini = base < hoje() && hoje() <= fim ? hoje() : base; // período atual: do dia de hoje em diante
   const filtros = Object.fromEntries(Object.entries(f).filter(([, v]) => v));
   useEffect(() => { api.get("/plantao-locais").then(setLocais).catch(() => {}); api.get("/escala/corretores").then(setCors).catch(() => {}); }, []);
   useEffect(() => { api.get("/escala/geral", { inicio: ini, fim, ...filtros }).then(setPls).catch(() => setPls([])); }, [ini, fim, JSON.stringify(f)]); // eslint-disable-line
-  const nav = (n: number) => setRef(vis === "semana" ? addDays(ini, 7 * n) : addMonths(ini, n));
+  const [xs, setXs] = useState<any[]>([]);
+  useEffect(() => { api.get("/local-exclusoes/celulas", { inicio: ini, fim, ...(f.local_id ? { local_id: f.local_id } : {}) }).then(setXs).catch(() => setXs([])); }, [ini, fim, f.local_id]);
+  const xv = f.corretor_id ? [] : xs.filter((c) => !f.periodo_id || c.periodo_id === f.periodo_id);
+  const nav = (n: number) => setRef(vis === "semana" ? addDays(base, 7 * n) : addMonths(base, n));
   const pdf = () => shareFile(`/escala/geral.pdf?${new URLSearchParams({ inicio: ini, fim, ...filtros }).toString()}`, `escala_${ini}_${fim}.pdf`).catch((e) => toast.error(errMsg(e)));
   const lc = locais.find((x) => x.id === f.local_id);
   const { can } = useAuth();
@@ -55,7 +59,7 @@ export function EscalaGeral() {
           <Btn iconOnly variant="outline" label="Compartilhar PDF" icon={<FileDown size={18} color={C.onSurface} />} onPress={pdf} testID="geral-pdf" />
         </View>
       </Card>
-      {pls.length ? <Grade plantoes={pls} dias={range(ini, fim)} /> : <Empty testID="geral-vazia">Nenhum plantão publicado neste período.</Empty>}
+      {pls.length || xv.length ? <Grade plantoes={pls} exclusoes={xv} dias={range(ini, fim)} /> : <Empty testID="geral-vazia">Nenhum plantão publicado neste período.</Empty>}
     </View>
   );
 }

@@ -1,0 +1,38 @@
+{
+  "summary": "Round A/B/C verified. Backend: teste_exclusoes.py smoke passes with no failures; diag_klesia.py gives the expected grey reasons; the new pytest test_iter87_exclusoes_api.py passes 12/12 (permissions for CORRETOR/SUPERVISOR = 403 and GERENTE CRUD, validation 400s, 404s, edit with weekdays and várias datas, /local-exclusoes/celulas, fora=true vs eligible list). Web UI was tested end to end on TEST_UIX Stand. Exclusões card: 3 modes, weekdays, turno, motivo, filters, edit, remove, multi-select calendar. The Dec-2026 escala shows 12 -x-x-x- cells in the Montar automatic grid (grade-x) and the manual grid (gm-x), with the motivo on hover. Escala Geral shows them in the semana, mês and lista views (lista-x). Minha Escala of teste.ana shows the minha-x cards. Placing a corretor into a cell excluded after the grid loaded gives the error toast 'Dia/turno sem plantão neste local (exclusão: ...)'. Adding an exclusion on a published date with corretores shows the exact window.confirm message, then '2 corretor(es) retirado(s) e avisado(s)'. Removing it brings the 2 cells back as VAGO. KLESIA: Participantes (part-fora) and the drag list (gm-fora) show grey, non-draggable items with the motivo. PIX: typing 52998224725 into pix-chave shows 529.982.247-25 and pix-titular-doc is masked (CNPJ too); it saved as digits. Mobile tsc passes. Roleta: no production code changed since f348cce; only test files from earlier rounds differ.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "backend/tests/teste_exclusoes.py cleanup", "issue": "Cleanup runs MDB.notifications.delete_many({'title': 'Plantão cancelado'}) with no user/test filter, so it also deletes REAL users' 'Plantão cancelado' notifications. It also never deletes escala_snapshots (119 orphan snapshots of deleted escalas exist in the DB). Scope the cleanup to TEST user ids and to created escala ids, including escala_snapshots."},
+      {"endpoint": "GET /api/escala/minha", "issue": "Exclusion cells are only returned up to the corretor's last plantão date (fim defaults to max plantão date), and they cover all exclusion cells of the local, not just the corretor's. Ana saw 12 grey cards; the month has 13. Acceptable, but every corretor of the local sees every -x- card in 'Minha escala', which adds a lot of clutter."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Locais e parâmetros › Datas e períodos de exclusão", "issues": [
+        "The default filter is 'Vigentes'. A future exclusion that was just saved disappears from the list, leaving 'Nenhuma exclusão vigentes.' after the 'Exclusão salva' toast, which is confusing. Consider switching the filter to the saved item's status, or defaulting to vigentes+futuras.",
+        "Grammar: 'Nenhuma exclusão vigentes/futuras/encerradas' should be singular (vigente/futura/encerrada).",
+        "The 'Turno excluído' select has an empty first option (placeholder=\"\").",
+        "The 'Várias datas' description has no year ('24/11, 26/11 – Dia todo'). The other modes show dd/mm/yyyy."
+      ]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter87_exclusoes_api.py", "/app/backend/tests/teste_exclusoes.py", "/app/backend/tests/diag_klesia.py", "/app/test_reports/ui_setup_iter87.py", "/app/test_reports/pytest/pytest_iter87.xml"],
+  "action_items": [
+    "Scope the notification cleanup in teste_exclusoes.py to TEST user ids or TEST_EXCL messages only, and also delete escala_snapshots of the created escalas",
+    "Optional UX: after saving an exclusion, show it in the list (filter switch); fix the singular wording; remove the empty turno option; add the year to the várias-datas description"
+  ],
+  "critical_code_review_comments": [
+    "local_exclusoes._afetados scans every active escala for every exclusion save. Fine at current volume.",
+    "Exclusion cells are not droppable or selectable in either grid, so the backend block is reached only from a stale grid or the API. Correct defense in depth.",
+    "diag_klesia case 08 'recusado (ativo)' still counts as FORÇA DE TRABALHO. This matches 'eligibility must not change', but the 'Recusado' grey reason only shows when the user is also inactive or pending. Confirm this is the intended behaviour."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter87_exclusoes_api.py", "/app/test_reports/ui_setup_iter87.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created and deleted: TEST_UIX Stand local, 6 exclusions, escala 'TEST_UIX dez' with its plantões, logs, snapshot and notifications, and TEST_IT87 Stand. teste.ana was given cpf/pix temporarily; cpf, pix and pix_historico were removed afterwards, and the 2 'Chave Pix alterada' notifications were deleted. local_exclusoes is now empty.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "UI setup helper: /app/test_reports/ui_setup_iter87.py local|gerar|publicar|excl15|cleanup (state in /tmp/ui87.json). 'Today' in the env is 21/11/2026, so December exclusions count as 'futuras'. The token is in sessionStorage/localStorage cv_token, so API calls from the page can use fetch without logging in again (login with forcar would revoke the browser session). The Pix dialog is in /usuarios (user-pix-{email}, ADMIN only)."
+}

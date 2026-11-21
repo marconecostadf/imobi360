@@ -266,10 +266,10 @@ export function Montar() {
             <Chip label="Grade manual" active={vista === "manual"} onPress={() => setVista("manual")} testID="montar-vista-manual" />
             <Chip label="Visualização por dia" active={vista === "lista"} onPress={() => setVista("lista")} testID="montar-vista-lista" />
           </View>
-          {vista === "manual" && <GradeManual esc={esc} locais={locais} cors={cors} setEsc={setEscV} hl={hl} onPreencher={setVagaPid} />}
+          {vista === "manual" && <GradeManual esc={esc} locais={locais} cors={cors} fora={fora} setEsc={setEscV} hl={hl} onPreencher={setVagaPid} />}
           <TurnoStats plantoes={esc.plantoes} />
           {swap && <Banner testID="montar-swap-aviso"><P>Toque no plantão que vai trocar com <Text style={s.bold}>{swap.corretor_nome}</Text> ({br(swap.data)} {swap.periodo_nome}).</P><Btn small variant="ghost" label="Cancelar troca" onPress={() => setSwap(null)} testID="montar-swap-cancelar" /></Banner>}
-          {vista === "lista" && <Grade plantoes={esc.plantoes} dias={range(esc.inicio, esc.fim)} onCell={tocar} sel={swap?.id} />}
+          {vista === "lista" && <Grade plantoes={esc.plantoes} exclusoes={esc.exclusoes} dias={range(esc.inicio, esc.fim)} onCell={tocar} sel={swap?.id} />}
           <Card>
             <DateInput label="Incluir vaga em" value={extra.data} onChange={(v) => setExtra({ ...extra, data: v })} testID="extra-data" />
             <Select label="Local" value={extra.local_id} onChange={(v) => setExtra({ ...extra, local_id: v, periodo_id: "" })} options={opts(locais.filter((l) => esc.local_ids.includes(l.id)))} testID="extra-local" />

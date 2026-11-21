@@ -296,8 +296,8 @@ export default function Montar() {
           {vagaPid && <PreencherVaga pid={vagaPid} onClose={() => setVagaPid(null)} onDone={recarregar} />}
           <ValidacaoPainel v={val} onIr={irPara} onAcao={acaoValidar} />
           <TurnoStats plantoes={esc.plantoes} />
-          {vista === "manual" ? <GradeManual esc={esc} locais={locais} cors={cors} setEsc={setEscV} hl={hl} onPreencher={setVagaPid} />
-            : <Grade plantoes={esc.plantoes} dias={range(esc.inicio, esc.fim)} gerenciar onDrop={mover} onCell={setAj} />}
+          {vista === "manual" ? <GradeManual esc={esc} locais={locais} cors={cors} fora={fora} setEsc={setEscV} hl={hl} onPreencher={setVagaPid} />
+            : <Grade plantoes={esc.plantoes} exclusoes={esc.exclusoes} dias={range(esc.inicio, esc.fim)} gerenciar onDrop={mover} onCell={setAj} />}
           <div className="flex flex-wrap items-end gap-2 border-t pt-3">
             <DateField label="Incluir vaga em" value={extra.data} onChange={(v) => setExtra({ ...extra, data: v })} testid="extra-data" className="w-40" />
             <NativeSelect label="Local" value={extra.local_id} onChange={(v) => setExtra({ ...extra, local_id: v, periodo_id: "" })} options={locais.filter((l) => esc.local_ids.includes(l.id)).map((l) => ({ value: l.id, label: l.nome }))} testid="extra-local" className="w-48" />

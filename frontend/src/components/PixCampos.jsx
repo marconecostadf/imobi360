@@ -1,5 +1,5 @@
 import { BadgeCheck, AlertTriangle } from "lucide-react";
-import { digits, validCPF } from "@/lib/api";
+import { digits, maskCPF, maskDoc, validCPF } from "@/lib/api";
 import { TextField, NativeSelect } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 
@@ -43,7 +43,7 @@ export function PixCampos({ v, set, doc, nome, isento, prefix = "pix", docLabel 
         <NativeSelect className="self-end" label="Tipo da chave" value={v.tipo || "cpf"} onChange={(x) => set({ tipo: x || "cpf" })} placeholder="Tipo da chave" options={PIX_TIPOS.map(([value, label]) => ({ value, label }))} testid={`${prefix}-tipo`} />
         <div className="flex items-end gap-2">
           <div className="flex-1">
-            <TextField label="Chave Pix" value={v.chave} onChange={(x) => set({ chave: x })} testid={`${prefix}-chave`} />
+            <TextField label="Chave Pix" value={(v.tipo || "cpf") === "cpf" ? maskCPF(v.chave || "") : v.chave} onChange={(x) => set({ chave: (v.tipo || "cpf") === "cpf" ? digits(x).slice(0, 11) : x })} inputMode={(v.tipo || "cpf") === "cpf" ? "numeric" : undefined} placeholder={(v.tipo || "cpf") === "cpf" ? "000.000.000-00" : undefined} testid={`${prefix}-chave`} />
             {pixErro(v) && <p className="mt-1 text-xs font-semibold text-red-700" data-testid={`${prefix}-chave-erro`}>{pixErro(v)}</p>}
           </div>
           <Button type="button" size="sm" variant="outline" className="mb-0.5 shrink-0" disabled={!digits(doc)} onClick={usarCpf} data-testid={`${prefix}-usar-cpf`}>Usar meu {digits(doc).length === 14 ? "CNPJ" : docLabel}</Button>
@@ -52,7 +52,7 @@ export function PixCampos({ v, set, doc, nome, isento, prefix = "pix", docLabel 
           <TextField className="flex-1" label="Nome do titular" value={v.titular} onChange={(x) => set({ titular: x })} testid={`${prefix}-titular`} />
           <Button type="button" size="sm" variant="outline" className="mb-0.5 shrink-0" disabled={!nome} onClick={() => set({ titular: (nome || "").trim() })} data-testid={`${prefix}-usar-nome`}>Usar meu nome</Button>
         </div>
-        <TextField label="CPF/CNPJ do titular" value={v.titular_doc} onChange={(x) => set({ titular_doc: x })} testid={`${prefix}-titular-doc`} />
+        <TextField label="CPF/CNPJ do titular" value={maskDoc(v.titular_doc || "")} onChange={(x) => set({ titular_doc: digits(x).slice(0, 14) })} inputMode="numeric" placeholder="000.000.000-00" testid={`${prefix}-titular-doc`} />
       </div>
       {st === "ok" && <p className="flex items-center gap-1 text-sm font-semibold text-emerald-700" data-testid={`${prefix}-confirmado`}><BadgeCheck className="h-4 w-4" />Confirmado – mesmo titular do cadastro</p>}
       {st === "diferente" && <p className={`flex items-center gap-1 text-sm ${isento ? "text-amber-700" : "font-semibold text-red-700"}`} data-testid={`${prefix}-aviso-titular`}><AlertTriangle className="h-4 w-4" />O titular do Pix deve ser o próprio cadastrado{isento ? " (liberado: pessoa jurídica ou autorização do gerente master)" : ""}</p>}

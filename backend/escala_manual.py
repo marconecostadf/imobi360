@@ -105,6 +105,11 @@ async def colocar(eid: str, body: ColocarIn, user=Depends(require_any(*MONTAR)))
         if em_sem_plantao(e, cel):
             res.append({**cel, "erro": "Célula marcada sem plantão"})
             continue
+        from local_exclusoes import excluido, msg_bloqueio
+        mx = await excluido(cel["data"], cel["local_id"], cel["periodo_id"])
+        if mx:
+            res.append({**cel, "erro": msg_bloqueio(mx)})
+            continue
         pls = await db.plantoes.find({"escala_id": eid, **cel}, P).sort("vaga", 1).to_list(100)
         if not pls and escala_gen.wd(date.fromisoformat(cel["data"])) not in (lcs[cel["local_id"]].get("dias") or []):
             res.append({**cel, "erro": "Dia sem plantão pela configuração do local"})
@@ -350,6 +355,8 @@ async def validar(eid, origem_id=None):
     us = {u["id"]: u async for u in db.users.find({"id": {"$in": uids}}, P)}
     lcs = {lc["id"]: lc async for lc in db.plantao_locais.find({"id": {"$in": e.get("local_ids") or []}}, P)}
     rs, pfs = await restricoes_de(uids), await prefs_map(uids)
+    from local_exclusoes import exclusoes as _excl, bate as _bate
+    xs = await _excl(e.get("local_ids") or [])
     outras = [x["id"] async for x in db.escalas.find({"status": "publicada", "id": {"$nin": [eid, origem_id]}}, {"_id": 0, "id": 1})]
     oc = {}
     async for o in db.plantoes.find({"escala_id": {"$in": outras}, "corretor_id": {"$in": uids}, "data": {"$gte": hj}}, P):
@@ -380,6 +387,9 @@ async def validar(eid, origem_id=None):
             it.append(_item("erro", "folga", p, "Ausência/folga aprovada neste plantão"))
         if em_sem_plantao(e, p):
             it.append(_item("erro", "sem_plantao", p, "Corretor em célula marcada sem plantão"))
+        xe = next((x for x in xs if _bate(x, p["data"], p["local_id"], p.get("turno"))), None)
+        if xe:
+            it.append(_item("erro", "exclusao", p, f"Corretor escalado em dia/turno excluído do local (sem plantão – {xe.get('motivo') or 'exclusão'})"))
         lc_ = lcs.get(p["local_id"]) or {}
         if lc_.get("um_plantao_por_dia") and len(lc_.get("periodos") or []) > 1:
             outro = next((o for o in por_dia[(p["corretor_id"], p["data"])] if o["local_id"] == p["local_id"] and o["periodo_id"] != p["periodo_id"]), None)

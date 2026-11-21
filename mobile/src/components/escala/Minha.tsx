@@ -7,6 +7,7 @@ import { useAuth } from "@/src/auth";
 import { br, diaSemana, DIAS_LONGO, parse } from "@/src/escala";
 import { C, F } from "@/src/theme";
 import { Btn, Empty, Loading, s } from "@/src/ui";
+import { XCel } from "@/src/components/escala/Exclusoes";
 import { AusenciaSheet, SolicitarSheet, TrocaSheet } from "@/src/components/escala/Dialogs";
 
 function Acoes({ p, abrir }: { p: any; abrir: (t: string, p: any) => void }) {
@@ -32,6 +33,8 @@ export function MinhaEscala() {
   if (!d) return <Loading />;
   const meus = d.plantoes.filter((p: any) => p.corretor_id === user?.id);
   const vagos = d.plantoes.filter((p: any) => p.ausente_id === user?.id && !p.corretor_id);
+  const xs = (d.exclusoes || []).map((c: any) => ({ ...c, x: true, id: `x-${c.local_id}-${c.periodo_id}-${c.data}` }));
+  const todos = [...meus, ...xs].sort((a: any, b: any) => a.data.localeCompare(b.data) || a.inicio.localeCompare(b.inicio));
   return (
     <View style={{ gap: 12 }} testID="minha-escala">
       <View style={s.row}>
@@ -40,8 +43,14 @@ export function MinhaEscala() {
       </View>
       <Btn variant="outline" label="Solicitar alteração" icon={<MessageSquarePlus size={16} color={C.onSurface} />} onPress={() => abrir("solicitar", null)} testID="minha-solicitar-geral" />
       {!meus.length && <Empty testID="minha-vazia">Nenhum plantão futuro. Quando a escala for publicada, seus plantões aparecem aqui.</Empty>}
-      {meus.map((p: any) => {
+      {todos.map((p: any) => {
         const prox = p.id === d.proximo;
+        if (p.x) return (
+          <View key={p.id} style={[modo === "cards" ? st.card : st.line, { backgroundColor: "#F3F4F6" }]} testID={`minha-x-${p.id}`}>
+            <Text style={st.muted}><Text style={s.bold}>{diaSemana(p.data)} {br(p.data)}</Text> · {p.local_nome} · {p.periodo_nome} ({p.inicio}–{p.fim})</Text>
+            <XCel c={p} />
+          </View>
+        );
         return modo === "cards" ? (
           <View key={p.id} style={[st.card, prox && st.prox]} testID={`minha-card-${p.id}`}>
             {prox && <Text style={st.badge} testID="minha-proximo">PRÓXIMO PLANTÃO</Text>}

@@ -15,6 +15,7 @@ import { EquipeAcessos } from "@/src/components/EquipeAcessos";
 import { C, F } from "@/src/theme";
 import { Btn, Chip, Empty, Input, Loading, P, Screen, Select, Sheet, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { DiagnosticoEscala } from "@/src/components/DiagnosticoEscala";
 
 const PERFIS = ["Todos", "Loteamento", "Apartamento", "Casa", "Usados", "Chácara", "Fazenda"];
 
@@ -48,6 +49,7 @@ export default function Equipe() {
   const produtos = useProdutos();
   const [users, load] = useLoad(async () => ((await api.get("/users")) || []).filter((u: any) => u.id !== user?.id && u.role !== "ADMIN" && !u.pending && !u.recusado), [user?.id]);
   const [res, setRes] = useState<any>(null);
+  const [diag, setDiag] = useState<any>(null);
   const [edit, setEdit] = useState<any>(null);
   const [novo, setNovo] = useState(false);
   const [nf, setNf] = useState({ email: "", role: "CORRETOR", superior_id: "" });
@@ -77,8 +79,10 @@ export default function Equipe() {
             {can("equipe.editar") && <Btn small variant="outline" style={s.flex} label={u.cadastro_completo === false || !u.endereco ? "Completar cadastro" : "Editar cadastro"} icon={<Pencil size={14} color={C.onSurface} />} onPress={() => setEdit(u)} testID={`equipe-edit-${u.email || u.id}`} />}
             {can("usuarios.resetar_senha") && !u.acesso_pendente && <Btn small variant="outline" style={s.flex} label="Resetar senha" icon={<KeyRound size={14} color={C.onSurface} />} onPress={() => reset(u)} disabled={!u.active} testID={`equipe-reset-${u.email || u.id}`} />}
           </View>
+          {can("usuarios.gerenciar") && <Btn small variant="ghost" label="Diagnosticar (escala)" onPress={() => setDiag(u)} testID={`equipe-diag-${u.id}`} style={{ alignSelf: "flex-start" }} />}
         </View>
       ))}
+      {diag && <DiagnosticoEscala u={diag} onClose={() => setDiag(null)} />}
       <Sheet visible={novo} onClose={() => setNovo(false)} title="Novo usuário da equipe" testID="equipe-novo-dialog">
         <Input label="E-mail (login)" value={nf.email} onChange={(v) => setNf({ ...nf, email: v })} keyboardType="email-address" autoCapitalize="none" testID="equipe-novo-email" />
         <Select label="Perfil" value={nf.role} onChange={(v) => setNf({ ...nf, role: v })} allowEmpty={false} options={roles.map((r: string) => ({ value: r, label: meta?.role_label?.[r] || r }))} testID="equipe-novo-role" />

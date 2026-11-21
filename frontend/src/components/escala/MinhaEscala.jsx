@@ -1,3 +1,4 @@
+import { XCel } from "@/components/escala/Exclusoes";
 import { useEffect, useState } from "react";
 import { CalendarDays, List, LayoutGrid, Repeat, Gift, Megaphone, UserX, MessageSquarePlus } from "lucide-react";
 import { api } from "@/lib/api";
@@ -33,6 +34,9 @@ export default function MinhaEscala() {
   if (!d) return null;
   const meus = d.plantoes.filter((p) => p.corretor_id === user.id);
   const vagos = d.plantoes.filter((p) => p.ausente_id === user.id && !p.corretor_id);
+  const xs = (d.exclusoes || []).map((c) => ({ ...c, x: true, id: `${c.local_id}-${c.periodo_id}-${c.data}` }));
+  const todos = [...meus, ...xs].sort((a, b) => a.data.localeCompare(b.data) || a.inicio.localeCompare(b.inicio));
+  const ordem = (p) => todos.indexOf(p) >= 0 ? todos.indexOf(p) : todos.findIndex((q) => q.id === p.id);
   return (
     <div className="space-y-4" data-testid="minha-escala">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -45,8 +49,17 @@ export default function MinhaEscala() {
       {!meus.length && <Empty icon={CalendarDays} title="Nenhum plantão futuro" sub="Quando a escala for publicada, seus plantões aparecem aqui." />}
       {modo === "cards" ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {xs.map((c) => (
+            <Card key={c.id} className="order-none bg-muted/40 p-4 text-muted-foreground" style={{ order: ordem(c) }} data-testid={`minha-x-${c.id}`}>
+              <p className="text-xs uppercase tracking-wide">{DIAS_LONGO[parse(c.data).getDay()]}</p>
+              <p className="font-display text-2xl font-bold">{br(c.data)}</p>
+              <p className="mt-1 font-semibold">{c.local_nome}</p>
+              <p className="mb-1 text-sm">{c.periodo_nome} · {c.inicio}–{c.fim}</p>
+              <XCel c={c} />
+            </Card>
+          ))}
           {meus.map((p) => (
-            <Card key={p.id} className={`p-4 ${p.id === d.proximo ? "border-primary ring-2 ring-primary/30" : ""}`} data-testid={`minha-card-${p.id}`}>
+            <Card key={p.id} style={{ order: ordem(p) }} className={`p-4 ${p.id === d.proximo ? "border-primary ring-2 ring-primary/30" : ""}`} data-testid={`minha-card-${p.id}`}>
               {p.id === d.proximo && <span className="mb-2 inline-block rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold uppercase text-primary-foreground" data-testid="minha-proximo">Próximo plantão</span>}
               <p className="text-xs uppercase tracking-wide text-muted-foreground">{DIAS_LONGO[parse(p.data).getDay()]}</p>
               <p className="font-display text-2xl font-bold">{br(p.data)}</p>
@@ -58,7 +71,11 @@ export default function MinhaEscala() {
         </div>
       ) : (
         <Card className="divide-y p-0">
-          {meus.map((p) => (
+          {[...meus, ...xs].sort((a, b) => ordem(a) - ordem(b)).map((p) => p.x ? (
+            <div key={p.id} className="flex flex-wrap items-center gap-2 p-3 text-sm text-muted-foreground" data-testid={`minha-linha-x-${p.id}`}>
+              <b>{diaSemana(p.data)} {br(p.data)}</b> · {p.local_nome} · {p.periodo_nome} ({p.inicio}–{p.fim}) <span className="min-w-[140px]"><XCel c={p} /></span>
+            </div>
+          ) : (
             <div key={p.id} className={`p-3 ${p.id === d.proximo ? "bg-primary/5" : ""}`} data-testid={`minha-linha-${p.id}`}>
               <p className="text-sm"><b>{diaSemana(p.data)} {br(p.data)}</b> · {p.local_nome} · {p.periodo_nome} ({p.inicio}–{p.fim}) {p.id === d.proximo && <span className="ml-2 text-xs font-bold text-primary">PRÓXIMO</span>}</p>
               <Acoes p={p} abrir={abrir} />

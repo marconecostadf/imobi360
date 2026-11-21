@@ -435,8 +435,15 @@ async def proximo_numero(col):
 async def cadastro_status(user):
     if user.get("must_change_password"):
         return "senha"
-    if user["id"] == await admin_principal_id():
-        return None
+    st = None if user["id"] == await admin_principal_id() else _status_cadastro(user)
+    if st:
+        return st
+    from termos_padrao import versao_atual
+    v = await versao_atual()
+    return "termos" if v and user.get("termos_versao_aceita") != v else None
+
+
+def _status_cadastro(user):
     if user.get("cadastro_status") == "devolvido":
         return "completar"
     if user.get("pending"):
@@ -446,7 +453,7 @@ async def cadastro_status(user):
     return None
 
 
-LIBERADO_SEM_CADASTRO = ("/api/auth/", "/api/me/completar-cadastro", "/api/me/cadastro-rascunho", "/api/me/cadastro-opcoes", "/api/produtos", "/api/public/", "/api/files/", "/api/me/photo", "/api/meta", "/api/push/")
+LIBERADO_SEM_CADASTRO = ("/api/auth/", "/api/me/completar-cadastro", "/api/me/cadastro-rascunho", "/api/me/cadastro-opcoes", "/api/produtos", "/api/public/", "/api/files/", "/api/me/photo", "/api/meta", "/api/push/", "/api/termos/")
 
 
 async def get_current_user(request: Request):

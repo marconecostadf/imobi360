@@ -1,0 +1,25 @@
+{
+  "summary": "Round 'Termos de Uso e Política de Privacidade' (v1.0.15). Backend smoke: python /app/backend/tests/teste_termos.py passed 12/12 (FALHAS: []). WEB: a TEST corretor inserted in Mongo (luh, CORRETOR, cadastro_completo, old termos_aceitos_em, no termos_versao_aceita) gets cadastro_status 'termos' at login. The aceite-termos screen shows: title 'Termos atualizados', aceite-link-termos=/termos and aceite-link-privacidade=/privacidade (open in a new tab and load), 'Li e aceito' and the Sair button. Going straight to /leads still shows the aceite screen. Clicking 'Li e aceito' shows the toast 'Aceite registrado' and releases the app (Meus leads loads), and the screen stays gone after a reload. The DB recorded termos_aceitos_em, termos_versao_aceita = settings termos_versao, and a termos_aceites history entry. Public /termos and /privacidade show the full LUH text (Luciana Alencar Venancio Imobiliária, 12.314.900/0001-92, luhimoveis@gmail.com; Termos also shows foro Brasília/DF), with no {} placeholders and 'Última atualização: 21/11/2026'. Configurações › Imobiliária shows both filled texts (nothing saved). Admin login works with no aceite screen. Mobile not tested at runtime.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "termos_padrao.versao_atual (30s per-process cache)", "issue": "teste_termos.py bumps the version through PUT /config/sobre (which clears the server cache), then restores the settings doc directly in Mongo without clearing the server cache. For up to 30s after the test, real users logging in are asked to accept a version that no longer exists and are asked again later. Only a test side effect; suggest the restore go through the API or that a cache TTL bust be added."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Configurações › Imobiliária", "issues": ["The privacy textarea's testid is 'sobre-cfg-priv', not 'sobre-cfg-privacidade' as the review request says (works, naming only)", "Two stacked 'Salvar' buttons (sobre-cfg-salvar and another below the card) could confuse admins, which matters now that saving changed texts forces everyone to re-accept"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/teste_termos.py", "/app/backend/tests/ui_setup_iter88.py"],
+  "action_items": ["Optional: make teste_termos.py cleanup clear the server versao cache (or restore via API) to avoid a 30s false re-accept window", "Optional: confirm with the admin before saving changed termos/privacidade texts, since it forces everyone to re-accept"],
+  "critical_code_review_comments": ["cadastro_status: the admin principal skips _status_cadastro but still gets the termos check. That is correct, and the admin is recorded as accepted when they save /config/sobre.", "Termos.jsx renders the date with toLocaleDateString in the browser timezone. Fine for BR users, but a version saved around 00:00-03:00 UTC shows the previous day in BRT."],
+  "updated_files": ["/app/backend/tests/ui_setup_iter88.py (new; setup/check/cleanup of TEST corretor)"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "TEST corretor test_termos_ui88@x.com created directly in Mongo, then deleted along with its 2 sessions. No notifications or push_fila rows. settings sobre unchanged (termos_versao 2026-11-21T04:06:40.734196+00:00).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use python /app/backend/tests/ui_setup_iter88.py setup|check|cleanup to create a corretor who still needs to accept the terms (password Teste@123). Never save the Termos/Privacidade texts in Configurações: that creates a new version and every user must re-accept. Login form selectors: login-email-input, login-password-input, login-submit-button, and sessao-ativa-entrar if the session dialog appears."
+}

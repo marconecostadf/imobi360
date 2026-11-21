@@ -3430,3 +3430,10 @@ Correção anterior (limpar incompleto_aprovado ao gestor completar cadastro + m
 
 ## Correção pequena: máscara de CPF na confirmação da chave Pix
 Usuário: "o campo do cpf na confirmação da chave pix está sem mascara, ajustar isso"
+
+## Rodada: Termos de Uso e Política de Privacidade
+Usuário aprovou os textos em /app/memory/product/termos_privacidade_aprovados.md. Decisões do usuário: "luciana alencar venancio imobiliaria, cada empresa cadastra com o nome da sua empresa"; CNPJ 12.314.900/0001-92; e-mail luhimoveis@gmail.com; foro Brasília; sem cobrança definida ainda (cláusula genérica).
+- Cadastrar na LUH (Identidade Visual: termos_texto / privacidade_texto) com os dados acima.
+- Novas imobiliárias: começar com o mesmo texto preenchido com o nome, CNPJ e e-mail delas (editável).
+- Mostrar a data da última versão no topo das páginas /termos e /privacidade.
+- Usuário: "não deixe de implementar o botão de aceite". Decisão: usuários que ainda não aceitaram (ou quando o texto mudar de versão) veem, ao entrar, uma tela com links para Termos e Política e o botão "Li e aceito"; registrar data/hora e versão aceita. Manter o checkbox de aceite no cadastro.

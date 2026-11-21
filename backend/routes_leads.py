@@ -210,7 +210,8 @@ async def completar_cadastro(body: CadastroIn, user=Depends(get_current_user)):
     pix = _pix_valida(PixIn(**body.pix), {**user, "cpf": d["cpf"], "name": d.get("name") or user["name"]})
     if not body.aceite_termos:
         raise HTTPException(400, "Aceite os Termos de Uso e a Política de Privacidade")
-    d.update(email=email, perfil_atendimento=perfil, pix={**pix, "atualizado_em": iso(), "atualizado_por": user["name"]}, termos_aceitos_em=user.get("termos_aceitos_em") or iso())
+    from termos_padrao import versao_atual
+    d.update(email=email, perfil_atendimento=perfil, pix={**pix, "atualizado_em": iso(), "atualizado_por": user["name"]}, termos_aceitos_em=iso(), termos_versao_aceita=await versao_atual())
     if cadastro_faltando({**user, **d}):
         raise HTTPException(400, "Faltam: " + ", ".join(cadastro_faltando({**user, **d})))
     cfg = await db.settings.find_one({"id": "general"}, {"_id": 0}) or {}

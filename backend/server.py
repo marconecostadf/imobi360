@@ -199,6 +199,15 @@ async def startup():
     app.state.job7 = asyncio.create_task(routes_notif.fila_job())
     # jobs de dados: um por imobiliária ativa (leads, corretores, plantões e avisos nunca se misturam)
     import tenant
+    import termos_padrao
+    n_termos = 0
+    for tid in {tenant.LUH, *await tenant.ativas(db)}:
+        _tok = tenant._atual.set(tid)
+        try:
+            n_termos += await termos_padrao.garantir()
+        finally:
+            tenant._atual.reset(_tok)
+    logger.info(f"termos/privacidade padrão: preenchidos em {n_termos} imobiliária(s) (campos vazios)")
     for tid in await tenant.ativas(db):
         iniciar_jobs_imobiliaria(tid)
     await db.agenda.create_index([("corretor_id", 1), ("inicio", 1)])

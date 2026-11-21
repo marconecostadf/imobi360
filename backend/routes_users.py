@@ -341,9 +341,10 @@ async def signup(body: SignupIn, request: Request):
     _, aviso = await avaliar(extra["cpf"], extra["phone"], email, extra["role"])
     if aviso:
         msg["aviso_vinculo"] = aviso
+    from termos_padrao import versao_atual
     d = {"id": new_id(), "name": " ".join(body.name.split()), **extra, "email": email, "region": "",
          "superior_id": None, "active": True, "pending": True, "cadastro_completo": False, "self_signup": True,
-         "must_change_password": False, "termos_aceitos_em": iso(), "password_hash": hash_password(body.password), "photo_id": None, "created_at": iso()}
+         "must_change_password": False, "termos_aceitos_em": iso(), "termos_versao_aceita": await versao_atual(), "password_hash": hash_password(body.password), "photo_id": None, "created_at": iso()}
     await db.users.insert_one(dict(d))
     await audit({"id": d["id"], "name": d["name"]}, "usuario.autocadastro", "user", d["id"], {"email": email})
     m = await _master()

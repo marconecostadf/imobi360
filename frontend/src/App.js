@@ -51,7 +51,7 @@ import Escala from "@/pages/Escala";
 import Solicitacoes from "@/pages/Solicitacoes";
 import LeadsDescarte from "@/pages/LeadsDescarte";
 import MeuCRM from "@/pages/MeuCRM";
-import { CompletarCadastro, EmAnalise } from "@/pages/CompletarCadastro";
+import { AceiteTermos, CompletarCadastro, EmAnalise } from "@/pages/CompletarCadastro";
 import Sobre from "@/pages/Sobre";
 import VersoesApp from "@/pages/VersoesApp";
 import AprovacoesUsuarios from "@/pages/AprovacoesUsuarios";
@@ -64,6 +64,7 @@ function Private({ children, perm }) {
   if (user.cadastro_status === "senha" || user.must_change_password) return <ForceChange />;
   if (user.cadastro_status === "completar") return <CompletarCadastro />;
   if (user.cadastro_status === "analise") return <EmAnalise />;
+  if (user.cadastro_status === "termos") return <AceiteTermos />;
   if (perm && !(Array.isArray(perm) ? perm.some(can) : can(perm))) return <Layout><div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground" data-testid="sem-permissao">Sem permissão para acessar esta tela.</div></Layout>;
   return <Layout>{children}</Layout>;
 }

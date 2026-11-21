@@ -38,6 +38,31 @@ export function CompletarCadastro() {
   );
 }
 
+export function AceiteTermos() {
+  const { user, refresh, logout } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const novo = !!user.termos_aceitos_em;
+  const aceitar = async () => {
+    setBusy(true);
+    try { await api.post("/termos/aceitar"); toast.success("Aceite registrado"); await refresh(); } catch (e) { toast.error("Não foi possível registrar o aceite"); } finally { setBusy(false); }
+  };
+  return (
+    <Shell title={novo ? "Termos atualizados" : "Termos de Uso e Privacidade"} sub={`Olá, ${user.name.split(" ")[0]}! ${novo ? "Os Termos de Uso e a Política de Privacidade foram atualizados." : "Antes de continuar, leia os documentos abaixo."}`}>
+      <Card className="space-y-4" data-testid="aceite-termos">
+        <p className="text-sm">Para usar o sistema, leia e aceite os Termos de Uso e a Política de Privacidade (LGPD).</p>
+        <div className="flex flex-wrap gap-2">
+          <a href="/termos" target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary underline" data-testid="aceite-link-termos">Termos de Uso</a>
+          <a href="/privacidade" target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary underline" data-testid="aceite-link-privacidade">Política de Privacidade</a>
+        </div>
+        <div className="flex gap-2">
+          <Button onClick={aceitar} disabled={busy} data-testid="aceite-termos-btn">Li e aceito</Button>
+          <Button variant="ghost" onClick={logout} data-testid="aceite-logout-btn">Sair</Button>
+        </div>
+      </Card>
+    </Shell>
+  );
+}
+
 export function EmAnalise() {
   const { user, refresh, logout } = useAuth();
   const [g, setG] = useState(null);

@@ -59,7 +59,8 @@ export function IdentidadeVisual() {
 
 export function SobreCfg() {
   const [c, setC] = useState(null);
-  useEffect(() => { api.get("/sobre").then((r) => setC({ suporte_whatsapp: r.data.suporte_whatsapp, suporte_email: r.data.suporte_email, termos_url: r.data.termos_url, privacidade_url: r.data.privacidade_url, termos_texto: r.data.termos_texto, privacidade_texto: r.data.privacidade_texto })); }, []);
+  const [orig, setOrig] = useState(null);
+  useEffect(() => { api.get("/sobre").then((r) => setOrig(r.data) || setC({ suporte_whatsapp: r.data.suporte_whatsapp, suporte_email: r.data.suporte_email, termos_url: r.data.termos_url, privacidade_url: r.data.privacidade_url, termos_texto: r.data.termos_texto, privacidade_texto: r.data.privacidade_texto })); }, []);
   if (!c) return null;
   const s = (k) => (v) => setC({ ...c, [k]: v });
   return (
@@ -71,7 +72,7 @@ export function SobreCfg() {
       <TextField label="Link externo da Política de Privacidade (opcional)" value={c.privacidade_url} onChange={s("privacidade_url")} testid="sobre-cfg-priv-url" />
       <div><p className="mb-1 text-sm">Texto dos Termos de Uso</p><Textarea rows={5} value={c.termos_texto} onChange={(e) => s("termos_texto")(e.target.value)} data-testid="sobre-cfg-termos" /></div>
       <div><p className="mb-1 text-sm">Texto da Política de Privacidade (LGPD)</p><Textarea rows={5} value={c.privacidade_texto} onChange={(e) => s("privacidade_texto")(e.target.value)} data-testid="sobre-cfg-priv" /></div>
-      <div><Button onClick={() => api.put("/config/sobre", c).then(() => { toast.success("Salvo"); recarregarIdentidade(); }).catch((e) => toast.error(errMsg(e)))} data-testid="sobre-cfg-salvar">Salvar</Button></div>
+      <div><Button onClick={() => { const muda = ["termos", "privacidade"].some((k) => (c[`${k}_texto`] || "").trim() !== (orig?.[`${k}_texto`] || "").trim() || c[`${k}_url`] !== orig?.[`${k}_url`]); if (muda && !window.confirm("Os Termos/Política foram alterados. Ao salvar, é criada uma nova versão e TODOS os usuários terão de aceitar de novo no próximo acesso. Continuar?")) return; api.put("/config/sobre", c).then((r) => { toast.success(r.data?.nova_versao ? "Salvo – nova versão dos Termos/Política publicada" : "Salvo"); setOrig({ ...orig, ...c }); recarregarIdentidade(); }).catch((e) => toast.error(errMsg(e))); }} data-testid="sobre-cfg-salvar">Salvar</Button></div>
     </Card>
   );
 }

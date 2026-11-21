@@ -463,6 +463,10 @@ SOBRE_PADRAO = {"suporte_whatsapp": "", "suporte_email": "", "termos_url": "", "
 
 async def sobre_cfg():
     d = await db.settings.find_one({"id": "sobre"}, {"_id": 0}) or {}
+    if not (d.get("termos_texto") and d.get("privacidade_texto") and d.get("termos_versao")):
+        import termos_padrao
+        await termos_padrao.garantir()
+        d = await db.settings.find_one({"id": "sobre"}, {"_id": 0}) or {}
     return {**SOBRE_PADRAO, **{k: v for k, v in d.items() if k != "id"}}
 
 
@@ -473,6 +477,7 @@ async def identidade():
     return {"versao": "-".join(str(c.get(k) or "") for k in ("logo_id", "logo_escuro_id", "icone_id", "icone_auto_id"))[-60:],
             "logo_id": c.get("logo_id"), "logo_escuro_id": c.get("logo_escuro_id") or c.get("logo_id"), "icone_id": c.get("icone_id") or c.get("icone_auto_id"),
             "termos_url": s["termos_url"], "privacidade_url": s["privacidade_url"], "termos_texto": s["termos_texto"], "privacidade_texto": s["privacidade_texto"],
+            "termos_atualizado_em": s.get("termos_atualizado_em"), "privacidade_atualizado_em": s.get("privacidade_atualizado_em"), "termos_versao": s.get("termos_versao"),
             "nome": await nome_marca()}
 
 
@@ -496,9 +501,28 @@ class SobreIn(BaseModel):
 
 @router.put("/config/sobre")
 async def put_sobre(body: SobreIn, user=Depends(require("config.gerenciar"))):
-    await db.settings.update_one({"id": "sobre"}, {"$set": body.model_dump()}, upsert=True)
+    import termos_padrao
+    old, agora, extra = await sobre_cfg(), iso(), {}
+    for k in ("termos", "privacidade"):
+        if (getattr(body, f"{k}_texto") or "").strip() != (old.get(f"{k}_texto") or "").strip() or getattr(body, f"{k}_url") != old.get(f"{k}_url"):
+            extra[f"{k}_atualizado_em"] = extra["termos_versao"] = agora  # nova versão: todos aceitam de novo no próximo acesso
+    await db.settings.update_one({"id": "sobre"}, {"$set": {**body.model_dump(), **extra}}, upsert=True)
+    termos_padrao.limpar_cache()
     await audit(user, "config.sobre", "settings", "sobre")
-    return {"ok": True}
+    if extra:
+        await db.users.update_one({"id": user["id"]}, {"$set": {"termos_aceitos_em": agora, "termos_versao_aceita": agora}})
+    return {"ok": True, "nova_versao": bool(extra)}
+
+
+@router.post("/termos/aceitar")
+async def aceitar_termos(user=Depends(get_current_user)):
+    """'Li e aceito': registra data/hora e a versão aceita (vale como aceite dos Termos do cadastro)."""
+    import termos_padrao
+    v = await termos_padrao.versao_atual()
+    agora = iso()
+    await db.users.update_one({"id": user["id"]}, {"$set": {"termos_aceitos_em": agora, "termos_versao_aceita": v},
+                                                    "$push": {"termos_aceites": {"em": agora, "versao": v}}})
+    return {"ok": True, "termos_aceitos_em": agora, "termos_versao_aceita": v}
 
 
 # ---------- Identidade visual ----------

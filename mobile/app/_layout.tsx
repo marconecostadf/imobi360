@@ -32,9 +32,9 @@ if (Platform.OS !== "web") {
 }
 
 const PUBLIC = ["login", "esqueci-senha", "criar-conta", "cadastro-imobiliaria"];
-const HOLD = ["trocar-senha", "completar-cadastro", "em-analise"];
+const HOLD = ["trocar-senha", "completar-cadastro", "em-analise", "aceite-termos"];
 /** Mesma ordem do web: troca de senha → completar cadastro → cadastro em análise → app. */
-const holdFor = (u: any) => ({ senha: "trocar-senha", completar: "completar-cadastro", analise: "em-analise" } as Record<string, string>)[u.cadastro_status] || (u.must_change_password ? "trocar-senha" : "");
+const holdFor = (u: any) => ({ senha: "trocar-senha", completar: "completar-cadastro", analise: "em-analise", termos: "aceite-termos" } as Record<string, string>)[u.cadastro_status] || (u.must_change_password ? "trocar-senha" : "");
 
 function Gate() {
   const { user, loadNotifs } = useAuth();

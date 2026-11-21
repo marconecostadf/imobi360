@@ -628,3 +628,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-21 — Escala Geral a partir de hoje (v1.0.15)
 - Escala Geral (web e app): na semana ou no mês atual, a exibição começa no dia de hoje (Semanal, Mensal e Lista; também no PDF e na imagem). As setas continuam navegando por semana ou mês inteiro, e períodos passados ou futuros aparecem completos.
+
+## 2026-11-21 — Termos de Uso e Política de Privacidade + botão de aceite (v1.0.15)
+- Textos aprovados (literais) em backend/termos_padrao.py. Na LUH: Luciana Alencar Venancio Imobiliária, CNPJ 12.314.900/0001-92, luhimoveis@gmail.com, foro Brasília/DF. Novas imobiliárias usam o nome, CNPJ e e-mail delas. Preenchimento automático e idempotente só em campos vazios (na inicialização e no primeiro acesso a /sobre ou /public/identidade); texto existente nunca é sobrescrito.
+- /termos e /privacidade mostram "Última atualização". Alterar os textos em Configurações cria uma nova versão (com confirmação antes de salvar).
+- Aceite: cadastro_status "termos" (web e app) para quem não aceitou a versão vigente. Tela com links + "Li e aceito" chamando POST /api/termos/aceitar, que grava termos_aceitos_em, termos_versao_aceita e o histórico termos_aceites. Esse aceite conta para o cadastro completo. As caixas de aceite do cadastro e do autocadastro continuam e também registram a versão.
+- Testes: tests/teste_termos.py (12/12); iteration_88 100%.

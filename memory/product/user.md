@@ -41,3 +41,6 @@
 - Plantões: busiest shifts (e.g., Botânico weekend) have only 1–2 brokers per turno (Nov 2026). Bulk "same group every weekend" shortcut is low value; manual grid with multi-select is enough.
 - Main reason brokers are unavailable for plantão: days reserved for OTHER sales actions (not plantão) — e.g. external actions/events (Nov 2026).
 - Contas vinculadas (Nov 2026): rule applies to both GERENTE and GERENTE_ADM.
+
+- Purpose update (Nov/2026): Imobi360 will be offered to other imobiliárias later, but the current priority is "primeiro quero deixar a LUH redonda" (no other imobiliária in view yet). Focus suggestions on LUH's day-to-day operation (escala, CRM, documentos), not multi-tenant onboarding/billing.
+- LUH legal: Luciana Alencar Venancio Imobiliária, CNPJ 12.314.900/0001-92, luhimoveis@gmail.com, foro Brasília. Approved adapted Termos/Política texts.

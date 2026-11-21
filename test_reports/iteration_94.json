@@ -1,0 +1,17 @@
+{
+  "summary": "Tested the new ATO URBA row in the multi-cenário comparison. Offline script tests/teste_ato_urba_comp.py: FALHAS: []. New pytest tests/test_iter94_ato_urba_comp.py plus the iter93 regression: 18/18 pass. API end to end with 3 Unique cenários (3/2/1%, prazo 60, entrada_parcelas=2 when below 3%, which a business rule requires): GET /api/imprimir/orcamento/{id}, the public link PDF and POST /api/imprimir/orcamento (direct preview print) all show 'ATO URBA' directly below 'Entrada' and above 'Parcelas da entrada'. Values are R$ 5.999,70 (3%), R$ 3.999,80 (2%) and R$ 1.999,90 (1%), equal to resultado.entrada.urba/urba_pct. Printing a subset (?cenarios=0,2) keeps the row. Printing one cenário (?cenarios=1, or a 1-cenário orçamento) has no ATO URBA row. A comparison of Vale do Sol – Etapa 2 (not Unique) shows '—' for every cenário. There are no correção/Price words in the printed PDFs. /api/calc for Unique 3% gives urba 5999.7, urba_pct 3.0 (unchanged). Web UI /orcamento/novo with Unique and 2 cenários (3% and 5%): card cenarios-comparacao shows row cmp-linha-Ato Urba between Entrada and Saldo with 'R$ 5.999,70 (3%)' and 'R$ 9.999,50 (5%)', both cells with the font-bold class. Mobile novo.tsx was code review only: the Ato Urba line sits between Entrada and Saldo with the bold rule. A Unique + Botânico mixed comparison cannot be built through the API: OrcIn has a single loteamento_id and cenarios carry no lote, and _lote is never set by the API. Only the offline test covers that case.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter94_ato_urba_comp.py", "/app/backend/tests/teste_ato_urba_comp.py", "/app/backend/tests/test_iter93_sem_correcao.py", "/app/test_reports/pytest/iter94.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Web Orcamento.jsx and mobile novo.tsx use String(urba_pct) without rounding, while the backend PDF rounds to 2 decimals. A fractional urba_pct (e.g. 3.3333) would show '3,3333%' on screen but '3,33%' in the PDF. Consider rounding to 2 decimals on the frontend for consistency (low priority; integer percentages work fine).",
+    "Mixed-product comparisons (Unique + Botânico in one orçamento) are not reachable via the API (single loteamento_id). The '—' branch for other products is verified only offline and with a non-Unique loteamento."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter94_ato_urba_comp.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Temporary TEST_ATOURBA people and orçamentos/links/audit, all deleted by the fixture (verified 0 left). No real users touched, roleta not touched, nothing saved from the UI.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run with: pytest tests/test_iter94_ato_urba_comp.py tests/test_iter93_sem_correcao.py -p no:xdist -o addopts=''. Unique Ato Urba below 3% needs params.entrada_parcelas, otherwise 400. The UI route is /orcamento/novo?l=<loteamento_id>&lote=<lote_id> (not /orcamento). pypdf puts the values on the lines after the 'ATO URBA' label."
+}

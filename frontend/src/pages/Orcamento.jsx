@@ -17,6 +17,8 @@ import { nomeAuto, chaveCen } from "@/lib/nomeOrc";
 import { useLeaves, AVISO_TROCA, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 import { ContatoCampos, useContato } from "@/components/ContatoOrcamento";
 
+const atoUrba = (r) => (r?.entrada?.urba_pct != null ? `${brl(r.entrada.urba)} (${String(Math.round(r.entrada.urba_pct * 100) / 100).replace(".", ",")}%)` : "—");
+
 const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
 const n = (v) => (v === "" || v == null ? "" : v);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -401,8 +403,8 @@ export default function Orcamento() {
               <table className="w-full text-sm">
                 <thead className="text-left text-xs uppercase text-muted-foreground"><tr><th></th>{cens.map((x, i) => <th key={i} className="px-3">{nomeC(x) || `Cenário ${i + 1}`}</th>)}</tr></thead>
                 <tbody className="tabular">
-                  {[["Valor final", (r) => brl(r?.valor_final)], ["Entrada", (r) => brl(r?.entrada?.total)], ["Saldo", (r) => brl(r?.saldo)]].map(([k, f]) => (
-                    <tr key={k} className="border-t"><td className="py-2 font-medium">{k}</td>{cens.map((x, i) => <td key={i} className="px-3">{f(x.res)}</td>)}</tr>
+                  {[["Valor final", (r) => brl(r?.valor_final)], ["Entrada", (r) => brl(r?.entrada?.total)], ["Ato Urba", atoUrba], ["Saldo", (r) => brl(r?.saldo)]].map(([k, f]) => (
+                    <tr key={k} className="border-t" data-testid={`cmp-linha-${k}`}><td className="py-2 font-medium">{k}</td>{cens.map((x, i) => { const v = f(x.res); return <td key={i} className={`px-3 ${new Set(cens.map((y) => f(y.res))).size > 1 && v !== "—" ? "font-bold" : ""}`}>{v}</td>; })}</tr>
                   ))}
                   <tr className="border-t"><td className="py-2 font-medium">Plano escolhido</td>{cens.map((x, i) => { const p = x.res?.planos?.find((y) => y.id === x.plano_id); return <td key={i} className="px-3">{p ? `${p.nome}: ${p.series.map((s) => `${s.qtd}×${brl(s.valor)}`).join(" + ")}` : "-"}</td>; })}</tr>
                 </tbody>

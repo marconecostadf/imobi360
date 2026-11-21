@@ -6,3 +6,4 @@
 
 - (Nov 2026) Multi-imobiliária / SaaS readiness for Imobi360: separate company data per agency, own logo/branding, subscription plans. Pending discussion with user — not pitched as a build yet.
 - (Nov 2026) "Ações comerciais" (external actions/events) as their own scheduled item that automatically blocks the broker in the escala — suggest after the indisponibilidades round, not mid-build.
+- (não sugerido ainda) Comparativo Unique: atalho para criar 3 cenários de Ato Urba (ex.: 3%/2%/1%) de uma vez a partir do cenário atual.

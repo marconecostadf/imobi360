@@ -3544,3 +3544,24 @@ FINALIZAÇÃO
 Usuário: "na proposta retire as palavras da correção, price"
 Decisão: só no documento da proposta (tela/PDF/DOCX enviados ao cliente). Retirar os textos que falam de correção (índice/reajuste) e "Price" (Tabela Price). Não mudar valores, cálculos, orçamento, contratos nem a roleta.
 - Usuário, sobre incluir o orçamento: "do orçamento". Decisão: retirar também do orçamento enviado ao cliente (página pública /o, cenários, PDF e mensagem de envio). Valores e cálculos idênticos.
+
+## Rodada: Comparativo de cenários – linha "ATO URBA" abaixo da entrada
+Contexto: ATO IMOB/Ato Urba do Unique já existe (v1.0.15). Rodada anterior retirou palavras de correção/Price do orçamento impresso; manter isso.
+Pedido do usuário (literal):
+
+No sistema Imobi360, faça o seguinte ajuste (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente nos cálculos do orçamento):
+1. IMPRESSÃO/PDF DO ORÇAMENTO COM MAIS DE UM CENÁRIO – LINHA "ATO URBA" ABAIXO DA ENTRADA
+- Na impressão/PDF do orçamento COMPARATIVO (2 a 4 cenários lado a lado), incluir a linha "ATO URBA" logo ABAIXO da linha do valor da ENTRADA, alinhada entre as colunas como as demais linhas.
+- Conteúdo da linha em cada coluna (cenário):
+  - cenários do UNIQUE: o valor do Ato Urba em R$ e o percentual entre parênteses (ex.: "R$ 5.999,70 (3%)"), exatamente o valor já calculado no orçamento;
+  - cenários de outros produtos (sem Ato Urba): "—".
+- Manter o destaque visual já existente quando o valor muda de um cenário para o outro (ex.: valor diferente em negrito).
+- Não alterar nenhum valor, cálculo, ordem das demais linhas nem o layout de impressão com um único cenário.
+- Aplicar também na visualização do comparativo na tela, no envio (WhatsApp/e-mail/link) e na impressão direta.
+Testes (com orçamentos de TESTE):
+- Orçamento com 3 cenários do Unique (Ato Urba 3%, 2% e 1%) → PDF com a linha "ATO URBA" logo abaixo da entrada, com valor e percentual em cada coluna e destaque nas diferenças.
+- Orçamento com 1 cenário do Unique e 1 do Botânico → Unique com o valor; Botânico com "—".
+- Conferir que os valores conferem com os da tela do orçamento e que a impressão com um único cenário continua igual.
+FINALIZAÇÃO
+- Inclua o ajuste nos perfis de acesso (todos os perfis que imprimem/enviam orçamento) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos, cenários e PDFs de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.

@@ -44,3 +44,4 @@
 
 - Purpose update (Nov/2026): Imobi360 will be offered to other imobiliárias later, but the current priority is "primeiro quero deixar a LUH redonda" (no other imobiliária in view yet). Focus suggestions on LUH's day-to-day operation (escala, CRM, documentos), not multi-tenant onboarding/billing.
 - LUH legal: Luciana Alencar Venancio Imobiliária, CNPJ 12.314.900/0001-92, luhimoveis@gmail.com, foro Brasília. Approved adapted Termos/Política texts.
+- Uso (Nov/2026): no Unique, a comparação mais comum é vários cenários variando o Ato Urba para mostrar ao cliente o efeito na entrada/parcelas. Comparativo de cenários é peça central de venda.

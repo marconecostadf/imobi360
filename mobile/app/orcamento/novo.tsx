@@ -8,6 +8,8 @@ import { nomeAuto, chaveCen } from "@/src/nomeOrc";
 import { useAuth } from "@/src/auth";
 import { useClientes, useLeaves } from "@/src/hooks";
 import { brl, todayISO } from "@/src/format";
+
+const atoUrba = (r: any) => (r?.entrada?.urba_pct != null ? `${brl(r.entrada.urba)} (${String(Math.round(r.entrada.urba_pct * 100) / 100).replace(".", ",")}%)` : "—");
 import { C, F } from "@/src/theme";
 import { Banner, Btn, Card, Chip, Chips, DateInput, Empty, H, Input, Screen, Select, confirm, s } from "@/src/ui";
 
@@ -270,7 +272,9 @@ export default function NovoOrcamento() {
                 return (
                   <View key={i} style={[st.cmp, { width: 220 }]}>
                     <Text style={s.bold}>{nomeC(x) || `Cenário ${i + 1}`}</Text>
-                    <Text style={s.p}>Valor final {brl(x.res?.valor_final)} · Entrada {brl(x.res?.entrada?.total)} · Saldo {brl(x.res?.saldo)}</Text>
+                    <Text style={s.p}>Valor final {brl(x.res?.valor_final)} · Entrada {brl(x.res?.entrada?.total)}</Text>
+                    <Text style={[s.p, new Set(cens.map((y) => atoUrba(y.res))).size > 1 && atoUrba(x.res) !== "—" && s.bold]} testID={`cenario-${i}-ato-urba`}>Ato Urba {atoUrba(x.res)}</Text>
+                    <Text style={s.p}>Saldo {brl(x.res?.saldo)}</Text>
                     <Text style={[s.p, s.muted]} testID={`cenario-${i}-plano`}>{pl ? `${pl.nome}${pl.subtitulo ? ` ${pl.subtitulo}` : ""}: ${pl.series.map((z: any) => `${z.qtd}×${brl(z.valor)}`).join(" + ")}` : "-"}</Text>
                   </View>
                 );

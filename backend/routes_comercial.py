@@ -531,6 +531,7 @@ def _orc_pdf_comp(o, company):
             "Desconto": brl(dt) if dt else D,
             "Valor final": brl(r["valor_final"]),
             "Entrada": brl(ent_tot),
+            "ATO URBA": f"{brl(r['entrada'].get('urba'))} ({str(round(r['entrada']['urba_pct'], 2)).removesuffix('.0').replace('.', ',')}%)" if r["entrada"].get("urba_pct") is not None else D,
             "Parcelas da entrada": ent_parc,
             "Plano Fácil": " + ".join(f"{s['qtd']} × {brl(s['valor'])}" for s in pf) or ("Sim" if p.get("plano_facil") else D),
             "Plano (qtd × valor)": " + ".join(f"{s['qtd']} × {brl(s['valor'])}" for s in princ) or D,

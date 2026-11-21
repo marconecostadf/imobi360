@@ -3371,3 +3371,6 @@ FINALIZAÇÃO
 
 ## Próxima rodada — Escala: percentual Manhã/Tarde, Preferência, inversão, regras quebradas, plantões vagos, "+ REGRA"
 Requisitos completos em: /app/memory/product/round_percentual_inversao_vagas.md
+
+## Próxima rodada — CORREÇÃO inversão manhã/tarde + variação de duplas/aleatório + distribuição uniforme
+Requisitos completos em: /app/memory/product/round_inversao_duplas_uniforme.md

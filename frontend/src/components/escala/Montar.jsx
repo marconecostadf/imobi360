@@ -27,7 +27,8 @@ function PrevPct({ r, pls }) {
   const n = pls.length, x = Math.floor((n * pc) / 100);
   const [m, t] = r.periodo === "tarde" ? [n - x, x] : [x, n - x];
   const rm = pls.filter((p) => p.turno === "manha").length, rt = pls.filter((p) => p.turno === "tarde").length;
-  return <span className="pb-2 text-xs" data-testid={`regra-pct-previa-${r.corretor_id}`}>Com {n} plantões: {m} manhã / {t} tarde{n ? <b className={rm !== m || rt !== t ? " text-amber-700" : " text-emerald-700"}> · realizado Manhã {rm}/{m} – Tarde {rt}/{t}</b> : null}</span>;
+  const seq = Array.from({ length: n }, (_, k) => (Math.floor(((k + 1) * (n - x)) / n) > Math.floor((k * (n - x)) / n) ? (r.periodo === "tarde" ? "M" : "T") : (r.periodo === "tarde" ? "T" : "M"))).join(" ");
+  return <span className="pb-2 text-xs" data-testid={`regra-pct-previa-${r.corretor_id}`}>Com {n} plantões: {m} manhã / {t} tarde{n ? <span className="ml-1 font-mono text-muted-foreground" title="Distribuição uniforme ao longo do período">({seq})</span> : null}{n ? <b className={rm !== m || rt !== t ? " text-amber-700" : " text-emerald-700"}> · realizado Manhã {rm}/{m} – Tarde {rt}/{t}</b> : null}</span>;
 }
 
 function Regra({ r, locais, onChange, onRemove, i, pls = [] }) {

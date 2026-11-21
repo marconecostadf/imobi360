@@ -345,10 +345,12 @@ async def gerar(body: GerarIn, user=Depends(_montar())):
     c_ = await cfg()
     viz_ini, viz_fim = (ini - timedelta(days=1)).isoformat(), (fim + timedelta(days=1)).isoformat()
     externos = [(x["corretor_id"], x["data"], x["local_id"]) async for x in db.plantoes.find({"data": {"$gte": viz_ini, "$lte": viz_fim}, "corretor_id": {"$ne": None}, "escala_id": {"$ne": body.escala_id or ""}}, {"_id": 0, "corretor_id": 1, "data": 1, "local_id": 1})]
+    from escala_ciclo import hoje as _hoje
+    vizinhos = await _vizinhos(locais, viz_ini, body, _hoje())
     slots, avisos = escala_gen.gerar(body.inicio, body.fim, locais, {c: todos[c] for c in part}, body.regras, body.modo,
                                      body.pesos, body.quantidades, body.excecoes, externos=externos, restricoes=await restricoes_de(part),
                                      regras_on={"dupla": c_.get("regra_dupla", True), "consecutivo": c_.get("regra_consecutivo", True)},
-                                     prefs=await prefs_map(part, body.inicio), excecoes_qtd=await excecoes_qtd(body.local_ids))
+                                     prefs=await prefs_map(part, body.inicio), excecoes_qtd=await excecoes_qtd(body.local_ids), vizinhos=vizinhos)
     nexc = sum(1 for a in avisos if a["tipo"] == "regra_quebrada")
     nvg = sum(1 for a in avisos if a["tipo"] == "vaga_aberta")
     avisos.insert(0, {"tipo": "resumo", "mensagem": f"Escala gerada com {nexc} regra(s) quebrada(s)" + (f" e {nvg} plantão(ões) vago(s) para preencher manualmente" if nvg else "")
@@ -527,6 +529,22 @@ async def _set_corretor(p, uid, user, motivo, notificar=True, confirmar=None, mo
         if uid and uid != antigo:
             await avisar([uid], "Alteração na sua escala", f"Você foi escalado no plantão {desc_pl(p)}. {motivo}")
     return [x for x in (antigo, uid) if x]
+
+
+async def _vizinhos(locais, dia_antes, body, hj):
+    """Referência para a inversão manhã/tarde: dia anterior (outras escalas do local) e dias desta escala que não serão gerados de novo."""
+    idx = {lc["id"]: {p["id"]: i for i, p in enumerate(lc.get("periodos") or [])} for lc in locais if len(lc.get("periodos") or []) == 2}
+    validas = [x["id"] async for x in db.escalas.find({"status": {"$in": ["rascunho", "publicada"]}, "id": {"$ne": body.escala_id or ""}}, {"_id": 0, "id": 1})]
+    q = [{"data": dia_antes, "escala_id": {"$in": validas}}]
+    if body.escala_id:
+        q.append({"escala_id": body.escala_id, **({"data": {"$nin": [d for d in body.dias if d >= hj]}} if body.dias else {"data": {"$lt": hj}})})
+    out, vistos = [], set()
+    async for p in db.plantoes.find({"$or": q, "local_id": {"$in": list(idx)}, "corretor_id": {"$ne": None}}, {"_id": 0, "data": 1, "local_id": 1, "periodo_id": 1, "corretor_id": 1}):
+        i = idx[p["local_id"]].get(p["periodo_id"])
+        if i is not None and (p["data"], p["local_id"], i, p["corretor_id"]) not in vistos:
+            vistos.add((p["data"], p["local_id"], i, p["corretor_id"]))
+            out.append({**p, "periodo_idx": i})
+    return out
 
 
 class PlantaoPut(BaseModel):

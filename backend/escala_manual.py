@@ -140,7 +140,8 @@ async def colocar(eid: str, body: ColocarIn, user=Depends(require_any(*MONTAR)))
                                                                 **({"quebras": {"regra": msg_indisp(u["name"], ri, cel["data"]) if ri else d2, "motivo": body.motivo.strip(), "origem": "manual", "por": user["name"], "em": iso()}} if ri or d2 else {})}})
         ok, msg = await elegivel(u["id"], p, ignorar=p["id"], gerente=True)
         bloq, avisos, _ = await avaliar(u["id"], p, p["id"])
-        res.append({**cel, "plantao_id": p["id"], "alertas": ([] if ok else [msg]) + [b if isinstance(b, str) else (b.get("mensagem") if isinstance(b, dict) else b[-1]) for b in bloq if not ((ri and (b[0] if isinstance(b, tuple) else "") == "restricao") or (d2 and (b[0] if isinstance(b, tuple) else "") == "dois_plantoes"))] + [a if isinstance(a, str) else (a.get("mensagem") if isinstance(a, dict) else a[-1]) for a in avisos] })
+        inv = await alerta_inversao(eid, cel["data"], cel["local_id"])
+        res.append({**cel, "plantao_id": p["id"], "alertas": inv + ([] if ok else [msg]) + [b if isinstance(b, str) else (b.get("mensagem") if isinstance(b, dict) else b[-1]) for b in bloq if not ((ri and (b[0] if isinstance(b, tuple) else "") == "restricao") or (d2 and (b[0] if isinstance(b, tuple) else "") == "dois_plantoes"))] + [a if isinstance(a, str) else (a.get("mensagem") if isinstance(a, dict) else a[-1]) for a in avisos] })
         await log(e.get("origem_id") or eid, p["id"], user, f"Colocou {u['name']} — {desc_pl(p)}")
     if body.de_plantao_id and any(r.get("plantao_id") for r in res):  # move só se colocou no destino
         await retirar(body.de_plantao_id, user)
@@ -264,6 +265,25 @@ async def completar(eid: str, user=Depends(require_any(*MONTAR))):
 
 
 # ---------- VALIDAR ----------
+async def alerta_inversao(eid, data, local_id):
+    """Montagem manual: a mesma turma manhã/tarde repetida com o dia anterior ou seguinte (sem inverter)."""
+    lc = await db.plantao_locais.find_one({"id": local_id}, {"_id": 0, "periodos": 1}) or {}
+    pers = [p["id"] for p in lc.get("periodos") or []]
+    if len(pers) != 2:
+        return []
+    d0 = date.fromisoformat(data)
+    dias = [(d0 + timedelta(days=k)).isoformat() for k in (-1, 0, 1)]
+    t = {}
+    async for p in db.plantoes.find({"escala_id": eid, "local_id": local_id, "data": {"$in": dias}, "corretor_id": {"$ne": None}}, {"_id": 0, "data": 1, "periodo_id": 1, "corretor_id": 1}):
+        t.setdefault((p["data"], p["periodo_id"]), []).append(p["corretor_id"])
+    st = lambda d, i: sorted(t.get((d, pers[i]), []))
+    out = []
+    for a, b in ((dias[0], dias[1]), (dias[1], dias[2])):
+        if st(a, 0) and st(a, 1) and st(a, 0) == st(b, 0) and st(a, 1) == st(b, 1):
+            out.append(f"Inversão manhã/tarde: mesmos corretores de {_br(a)} e {_br(b)} sem inverter")
+    return out
+
+
 QUEBRA_TIPOS = ("quebrada", "percentual", "inversao", "dupla", "consecutivo", "preferencia", "dois_plantoes")
 
 

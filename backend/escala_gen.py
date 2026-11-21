@@ -111,7 +111,7 @@ def _indisp(regras, d, slot):
 
 
 def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=None, quantidades=None, excecoes=None, externos=None, restricoes=None, regras_on=None,
-          prefs=None, excecoes_qtd=None, ocupados=None, faltando=None):
+          prefs=None, excecoes_qtd=None, ocupados=None, faltando=None, vizinhos=None):
     """corretores: {id: {name, produto}}; regras: lista com corretor_id e tipo
     (fixo, recorrente, adicional, periodo, indisponivel, limite). Retorna (slots, avisos)."""
     pesos, quantidades, excecoes = pesos or {}, quantidades or {}, set(excecoes or [])
@@ -137,6 +137,19 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
     auto = {c: {} for c in corretores}
     ocupado = list(ocupados or [])
     avisos = []
+    import random
+    rnd = random.Random()
+    sorteio = {c: rnd.random() for c in corretores}  # desempate aleatório (cada "Gerar" pode variar, sempre dentro das regras)
+    uso_par = {}
+
+    def par_score(c, s):
+        """Quantas vezes c já fez dupla com quem está no plantão ou no outro turno do mesmo dia/local (preferir colegas diferentes)."""
+        viz = {x["corretor_id"] for x in slots + extras if x["corretor_id"] and x["corretor_id"] != c and x["local_id"] == s["local_id"] and x["data"] == s["data"]}
+        return sum(uso_par.get(frozenset((c, x)), 0) for x in viz)
+
+    def pscore(c, s):
+        p = penal(c, s)
+        return (int("Mesmo corretor nos dois turnos do dia" in p), len(p))
 
     def obrig_bloq(c, s):
         pf = pref_de(prefs, c, s["local_id"])
@@ -241,6 +254,10 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
 
     def por_(c, s, origem):
         d = date.fromisoformat(s["data"])
+        for x in slots + extras:
+            if x["corretor_id"] and x["corretor_id"] != c and x["local_id"] == s["local_id"] and x["data"] == s["data"]:
+                k_ = frozenset((c, x["corretor_id"]))
+                uso_par[k_] = uso_par.get(k_, 0) + 1
         s["corretor_id"], s["corretor_nome"], s["origem"] = c, corretores[c]["name"], origem
         ocupado.append((c, s["data"], s["inicio"], s["fim"]))
         dia_local.setdefault((c, s["data"]), set()).add(s["local_id"])
@@ -324,14 +341,14 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
             elif not any(r["tipo"] in ("fixo", "recorrente") for r in por[c]):
                 livres.append(c)
         if com_cota:
-            c = min(com_cota, key=lambda c: (len(penal(c, s)), auto[c].get(semana(d), 0) - adic[c] if adic[c] else cnt[c] - int(quantidades[c]), cnt[c], corretores[c]["name"]))
+            c = min(com_cota, key=lambda c: (pscore(c, s), auto[c].get(semana(d), 0) - adic[c] if adic[c] else cnt[c] - int(quantidades[c]), cnt[c], par_score(c, s), sorteio[c]))
         elif livres:
             peso = (lambda c: float(pesos.get(c) or 1)) if modo == "personalizado" else (lambda c: 1.0)
-            pens = {c: len(penal(c, s)) for c in livres}
+            pens = {c: pscore(c, s) for c in livres}
             g = [c for c in livres if pens[c] == min(pens.values())]
             me = min(cnt[c] / peso(c) for c in g)
             g = [c for c in g if cnt[c] / peso(c) <= me + 1]  # equilíbrio (tolerância de 1) e, dentro dele, a preferência de turno
-            c = min(g, key=lambda c: (round(dev(c, s), 3), cnt[c] / peso(c), cnt[c], corretores[c]["name"]))
+            c = min(g, key=lambda c: (round(dev(c, s), 3), par_score(c, s), cnt[c] / peso(c), cnt[c], sorteio[c]))
         else:
             kf = (s["data"], s["local_id"], s["periodo_id"])
             faltas.setdefault(kf, [s, 0, motivo_slot(s)])[1] += 1
@@ -344,7 +361,20 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
                 quebra(s, x[0].upper() + x[1:], corretores[c]["name"], mot, {"corretor_id": c})
         por_(c, s, "auto")
     todos_sl = [x for x in slots if not x.get("_drop")] + extras
-    _pos_ajustes(todos_sl, corretores, por, pct_de, troca_ok_f(pode_local, restricoes, por, obrig_bloq, periodo_ok, _indisp), quebra)
+    _pos_ajustes(todos_sl, corretores, por, pct_de, troca_ok_f(pode_local, restricoes, por, obrig_bloq, periodo_ok, _indisp), quebra, vizinhos)
+    dp = duplas(todos_sl, corretores)
+    if dp["contagem"]:
+        ndias = len({(x["local_id"], x["data"]) for x in todos_sl if x.get("corretor_id")})
+        npar = len(corretores) * (len(corretores) - 1) // 2
+        lim = max(1, -(-sum(dp["contagem"].values()) // max(1, npar)))  # o mínimo inevitável por dupla (distribuição perfeita)
+        exc_ = [(k, v) for k, v in dp["contagem"].items() if v > lim + 1]
+        avisos.append({"tipo": "duplas", "diferentes": dp["diferentes"], "top": dp["top"],
+                       "mensagem": f"Variação de duplas: {dp['diferentes']} dupla(s) diferente(s) em {ndias} dia(s)/local" + (f" · mais repetidas: {', '.join(t['par'] + ': ' + str(t['vezes']) + ' vezes' for t in dp['top'][:3])}" if dp["top"] else "")})
+        for (a, b), v in exc_:
+            ref = next(x for x in todos_sl if x.get("corretor_id") == a)
+            avisos.append({"tipo": "regra_quebrada", "regra": "Dupla repetida no período", "onde": f"{ref['local_nome']} – período da escala", "quem": f"{corretores[a]['name']} + {corretores[b]['name']}",
+                           "motivo": f"{v} vezes (o esperado seria até {lim + 1}): poucos corretores aptos nos mesmos dias/turnos", "data": ref["data"], "local_id": ref["local_id"], "periodo_id": ref["periodo_id"],
+                           "mensagem": f"Dupla repetida no período: {corretores[a]['name']} + {corretores[b]['name']} – {v} vezes. Motivo: poucos corretores aptos nos mesmos dias/turnos"})
     for (dt, lid, pid), (s0, n, mot) in sorted(faltas.items(), key=lambda x: (x[0][0], x[1][0]["local_nome"], x[1][0]["inicio"])):
         tot = sum(1 for x in slots if x["data"] == dt and x["local_id"] == lid and x["periodo_id"] == pid and not x.get("todos"))
         ab = "todas as vagas" if n == "todas" else f"{n} de {tot}"
@@ -385,13 +415,28 @@ def troca_ok_f(pode_local, restricoes, por, obrig_bloq, periodo_ok, _indisp):
     return ok
 
 
-def _pos_ajustes(sl, corretores, por, pct_de, troca_ok, quebra):
-    """Inversão manhã/tarde quando a mesma turma se repete em dias seguidos; depois fecha o percentual de período por troca no mesmo dia."""
+def _seq_alvo(n, alvo):
+    """Sequência uniforme: posições (0..n-1) do turno preferido; o outro turno fica espaçado (sem blocos)."""
+    q = n - alvo
+    return [not ((k + 1) * q // n > k * q // n) for k in range(n)] if n else []
+
+
+def _pos_ajustes(sl, corretores, por, pct_de, troca_ok, quebra, vizinhos=None):
+    """1) inversão manhã/tarde quando a mesma turma se repete em dias seguidos (inclui o dia anterior de outra escala / dias mantidos);
+    2) percentual de período: quantidade e distribuição uniforme, por troca no mesmo dia, sem desfazer inversão;
+    3) verificação final da inversão; o que não der vira regra quebrada com motivo."""
     from datetime import timedelta
     cel = {}
     for x in sl:
         if x.get("npers") == 2 and x["periodo_idx"] in (0, 1) and not x.get("todos"):
             cel.setdefault((x["local_id"], x["data"], x["periodo_idx"]), []).append(x)
+    fixos = set()
+    for v in vizinhos or []:  # dias que não são gerados agora: valem só como referência
+        k = (v["local_id"], v["data"], v["periodo_idx"])
+        if k not in fixos:
+            fixos.add(k)
+            cel[k] = []
+        cel[k].append({"corretor_id": v["corretor_id"], "_fixo": True})
 
     def ids(k):
         return sorted(x["corretor_id"] for x in cel.get(k, []) if x.get("corretor_id"))
@@ -399,50 +444,125 @@ def _pos_ajustes(sl, corretores, por, pct_de, troca_ok, quebra):
     def setc(x, c):
         x["corretor_id"], x["corretor_nome"] = c, corretores[c]["name"]
 
-    for (lid, d, idx) in sorted(k for k in cel if k[2] == 0):
-        d2 = (date.fromisoformat(d) + timedelta(days=1)).isoformat()
-        m1, t1, m2, t2 = ids((lid, d, 0)), ids((lid, d, 1)), ids((lid, d2, 0)), ids((lid, d2, 1))
-        if not (m1 and t1 and m1 == m2 and t1 == t2 and len(m1) == len(t1)):
-            continue
-        ms = [x for x in cel[(lid, d2, 0)] if x.get("corretor_id")]
-        ts = [x for x in cel[(lid, d2, 1)] if x.get("corretor_id")]
-        falha = [corretores[c]["name"] + " (manhã)" for c in t1 if not troca_ok(c, ms[0])] + [corretores[c]["name"] + " (tarde)" for c in m1 if not troca_ok(c, ts[0])]
+    def nxt(d):
+        return (date.fromisoformat(d) + timedelta(days=1)).isoformat()
+
+    def repetido(lid, d):  # d e d+1 com a mesma turma sem inverter
+        m1, t1 = ids((lid, d, 0)), ids((lid, d, 1))
+        return bool(m1 and t1 and m1 == ids((lid, nxt(d), 0)) and t1 == ids((lid, nxt(d), 1)))
+
+    def n_rep(lid, d):
+        ant = (date.fromisoformat(d) - timedelta(days=1)).isoformat()
+        return repetido(lid, ant) + repetido(lid, d)
+
+    def inverter(lid, d, registrar):
+        d2 = nxt(d)
+        if not repetido(lid, d) or ((lid, d, 0) in fixos and (lid, d2, 0) in fixos):
+            return True
+        alvo_d = d if (lid, d2, 0) in fixos else d2  # dia seguinte mantido/fixo: inverte o dia gerado (d)
+        ms = [x for x in cel[(lid, alvo_d, 0)] if x.get("corretor_id")]
+        ts = [x for x in cel[(lid, alvo_d, 1)] if x.get("corretor_id")]
+        m1, t1 = ids((lid, d, 0)), ids((lid, d, 1))
+        if len(ms) == len(ts) == len(m1) == len(t1):
+            falha = [corretores[c]["name"] + " (manhã)" for c in t1 if not troca_ok(c, ms[0])] + [corretores[c]["name"] + " (tarde)" for c in m1 if not troca_ok(c, ts[0])]
+        else:
+            falha = ["quantidade diferente de corretores na manhã e na tarde"]
         if falha:
-            quebra(ms[0], "Inversão manhã/tarde", " e ".join(corretores[c]["name"] for c in m1 + t1), f"turma repetida de {date.fromisoformat(d).strftime('%d/%m')} sem inversão: indisponível/preferência obrigatória para {', '.join(falha)}")
-            continue
+            if registrar:
+                quebra(ms[0], "Inversão manhã/tarde", " e ".join(corretores[c]["name"] for c in m1 + t1 if c in corretores),
+                       f"mesmos corretores de {date.fromisoformat(d).strftime('%d/%m')} sem inversão: indisponível/preferência obrigatória para {', '.join(falha)}")
+            return False
         for x, c in zip(ms, t1):
             setc(x, c)
         for x, c in zip(ts, m1):
             setc(x, c)
+        return True
+
+    def todas_inversoes(registrar):
+        for (lid, d, i) in sorted(k for k in list(cel) if k[2] == 0):
+            inverter(lid, d, registrar)
+
+    def trocar(s, o):  # troca os corretores de dois plantões do mesmo dia/local, sem criar repetição sem inversão
+        a, b = s["corretor_id"], o["corretor_id"]
+        antes = n_rep(s["local_id"], s["data"])
+        setc(s, b)
+        setc(o, a)
+        if n_rep(s["local_id"], s["data"]) > antes:
+            setc(s, a)
+            setc(o, b)
+            return False
+        return True
+
+    def parceiro(c, s, livre_pct):
+        for o in cel.get((s["local_id"], s["data"], 1 - s["periodo_idx"]), []):
+            x = o.get("corretor_id")
+            if x and x != c and not o.get("_fixo") and (livre_pct or not pct_de(x)[0]) and troca_ok(c, o) and troca_ok(x, s):
+                return o
+        return None
+
+    todas_inversoes(False)
     for c in corretores:
         pp, pc = pct_de(c)
         if not pp or pc >= 100:
             continue
-        alvo_i = PERIODO_IDX[pp]
-        meus = lambda: [x for x in sl if x.get("corretor_id") == c and x.get("npers", 1) > 1 and x["periodo_idx"] in (0, 1)]
+        ai = PERIODO_IDX[pp]
+        meus = lambda: sorted([x for x in sl if x.get("corretor_id") == c and x.get("npers", 1) > 1 and x["periodo_idx"] in (0, 1) and not x.get("todos")], key=lambda x: x["data"])
         n = len(meus())
         alvo = n * pc // 100
-        for _ in range(n):
-            cur = sum(1 for x in meus() if x["periodo_idx"] == alvo_i)
+        for _ in range(n):  # quantidade
+            cur = sum(1 for x in meus() if x["periodo_idx"] == ai)
             if cur == alvo:
                 break
-            de_i = 1 - alvo_i if cur < alvo else alvo_i
+            de_i = 1 - ai if cur < alvo else ai
+            if not any((o := parceiro(c, s, False)) and trocar(s, o) for s in meus() if s["periodo_idx"] == de_i):
+                break
+        for _ in range(n):  # distribuição uniforme: troca um par de posições fora da sequência (mantém a quantidade)
+            seq, ms = _seq_alvo(n, alvo), meus()
+            err = [(k, x) for k, x in enumerate(ms) if (x["periodo_idx"] == ai) != seq[k]]
             feito = False
-            for s in [x for x in meus() if x["periodo_idx"] == de_i]:
-                for o in cel.get((s["local_id"], s["data"], 1 - de_i), []):
-                    x = o.get("corretor_id")
-                    if x and x != c and not pct_de(x)[0] and troca_ok(c, o) and troca_ok(x, s):
-                        setc(o, c)
-                        setc(s, x)
-                        feito = True
-                        break
+            for _, s1 in [e for e in err if e[1]["periodo_idx"] != ai]:
+                for _, s2 in [e for e in err if e[1]["periodo_idx"] == ai]:
+                    o1, o2 = parceiro(c, s1, False), parceiro(c, s2, False)
+                    if o1 and o2 and o2 is not s1 and o1 is not s2:
+                        a1 = o1["corretor_id"]
+                        if trocar(s1, o1):
+                            if trocar(s2, o2):
+                                feito = True
+                                break
+                            setc(s1, c)
+                            setc(o1, a1)
                 if feito:
                     break
             if not feito:
                 break
-        cur = sum(1 for x in meus() if x["periodo_idx"] == alvo_i)
+        cur = sum(1 for x in meus() if x["periodo_idx"] == ai)
+
+        def run_max(v):
+            r = m = 0
+            for i, x in enumerate(v):
+                r = r + 1 if i and x == v[i - 1] else 1
+                m = max(m, r)
+            return m
+        if n and cur == alvo and run_max([x["periodo_idx"] == ai for x in meus()]) > run_max(_seq_alvo(n, alvo)) + 1:
+            quebra(meus()[0], "Distribuição uniforme do percentual", corretores[c]["name"], "turnos agrupados em sequência: sem troca possível no mesmo dia sem desfazer inversão, indisponibilidade ou preferência obrigatória")
         if n and cur != alvo:
             nm = "manhã" if pp == "manha" else "tarde"
-            ref = next(iter(meus()))
-            quebra(ref, "Percentual de período", corretores[c]["name"], f"previsto {nm} {alvo}/{n}, realizado {cur}/{n}: sem troca possível no mesmo dia (colegas do outro turno indisponíveis, com preferência obrigatória ou com percentual próprio)",
-                   {"corretor_id": c})
+            quebra(meus()[0], "Percentual de período", corretores[c]["name"], f"previsto {nm} {alvo}/{n}, realizado {cur}/{n}: sem troca possível no mesmo dia sem quebrar inversão, indisponibilidade ou preferência obrigatória")
+    todas_inversoes(True)
+
+
+def duplas(sl, corretores):
+    """Variação de duplas: quem divide o plantão ou se reveza no mesmo dia (manhã/tarde) no mesmo local."""
+    from collections import Counter
+    dia = {}
+    for x in sl:
+        if x.get("corretor_id") and not x.get("todos"):
+            dia.setdefault((x["local_id"], x["data"]), set()).add(x["corretor_id"])
+    cnt = Counter()
+    for g in dia.values():
+        g = sorted(g)
+        for i in range(len(g)):
+            for j in range(i + 1, len(g)):
+                cnt[(g[i], g[j])] += 1
+    nm = lambda c: corretores[c]["name"] if c in corretores else c
+    return {"diferentes": len(cnt), "top": [{"par": f"{nm(a)} + {nm(b)}", "vezes": v} for (a, b), v in cnt.most_common(5)], "contagem": cnt}

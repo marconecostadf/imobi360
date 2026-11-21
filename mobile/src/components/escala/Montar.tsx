@@ -45,7 +45,8 @@ function prevPct(r: any, pls: any[]) {
   const pc = Math.max(1, Math.min(100, Number(r.percentual) || 100)), n = pls.length, x = Math.floor((n * pc) / 100);
   const [m, t] = r.periodo === "tarde" ? [n - x, x] : [x, n - x];
   const rm = pls.filter((p) => p.turno === "manha").length, rt = pls.filter((p) => p.turno === "tarde").length;
-  return `Com ${n} plantões: ${m} manhã / ${t} tarde${n ? ` · realizado Manhã ${rm}/${m} – Tarde ${rt}/${t}` : ""}`;
+  const seq = Array.from({ length: n }, (_, k) => (Math.floor(((k + 1) * (n - x)) / n) > Math.floor((k * (n - x)) / n) ? (r.periodo === "tarde" ? "M" : "T") : (r.periodo === "tarde" ? "T" : "M"))).join(" ");
+  return `Com ${n} plantões: ${m} manhã / ${t} tarde${n ? ` (${seq})` : ""}${n ? ` · realizado Manhã ${rm}/${m} – Tarde ${rt}/${t}` : ""}`;
 }
 
 function Regra({ r, i, locais, onChange, onRemove, pls = [] }: any) {

@@ -611,3 +611,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Plantões vagos: avisos "vaga_aberta" e seção "PREENCHER MANUALMENTE". Na grade, "VAGA ABERTA" e "+ Preencher vaga". GET candidatos separa disponíveis, com quebra e indisponíveis; "Manter vago" exige motivo. Quando uma escala publicada fica com vaga, o Gerente recebe aviso com link.
 - "+ REGRA › Indisponibilidade" abre o formulário de INDISPONIBILIDADES (sem botão separado).
 - Testes iter84/85 passam.
+
+## 2026-11-20 — Correção da inversão manhã/tarde, variação de duplas, percentual uniforme (v1.0.15)
+- Pontuação do gerador: "mesmo corretor nos dois turnos do dia" pesa mais que as regras de evitar. Desempate por par_score (prefere duplas diferentes) e depois sorteio aleatório.
+- _pos_ajustes: inversão (também contra o dia anterior de outra escala e contra dias mantidos em "Gerar novamente", via _vizinhos), depois quantidade e sequência uniforme do percentual (_seq_alvo) sem desfazer inversão, e por fim uma verificação final. Quando não dá, vira regra quebrada.
+- Aviso "duplas" (variação) e "Dupla repetida no período". O colocar manual avisa quando a turma se repete sem inverter. A prévia do percentual mostra a sequência prevista.
+- Prioridade: inversão acima do percentual (com 2 corretores, o percentual vira regra quebrada).

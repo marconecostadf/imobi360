@@ -11,6 +11,7 @@ import { Locais } from "@/src/components/escala/Locais";
 import { PainelEscala } from "@/src/components/escala/Painel";
 import { Conflitos, Restricoes } from "@/src/components/escala/Regras";
 import { Preferencias, Excecoes } from "@/src/components/escala/Turnos";
+import { ErroEscalaSheet } from "@/src/components/escala/ErroEscala";
 
 // Espelha frontend/src/pages/Escala.jsx — abas conforme permissões escala.ver / escala.equipe / escala.gerenciar.
 const COMP: Record<string, (p?: any) => any> = { minha: MinhaEscala, geral: EscalaGeral, trocas: Trocas, solicitacoes: SolicitacoesEscala, montar: Montar, locais: Locais, painel: PainelEscala, conflitos: Conflitos, restricoes: Restricoes, preferencias: Preferencias, quantidades: Excecoes };
@@ -29,6 +30,7 @@ export default function Escala() {
     <Screen back title="Escala de plantões" sub="Plantões dos corretores nos empreendimentos" testID="escala-page">
       <Chips>{abas.map(([k, l]) => <Chip key={k} label={l} active={atual === k} onPress={() => setAba(k)} testID={`escala-aba-${k}`} />)}</Chips>
       <C />
+      <ErroEscalaSheet />
     </Screen>
   );
 }

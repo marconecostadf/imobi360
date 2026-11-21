@@ -1,0 +1,23 @@
+{
+  "summary": "Round 'Erro na escala do Botânico + mensagens claras + log de erros' (v1.0.15). Backend smoke teste_erros_escala.py: 13/13 OK, FALHAS []. WEB (admin, 1920x1080) all requested flows passed: (1) TEST local with a period that has inicio/fim '' -> Gerar opens erro-escala-dialog, title 'Não foi possível concluir', the message lists 1 problem 'Não foi possível gerar a escala do TESTE_ERR SemHorario: o turno 'Tarde' está sem horário cadastrado.' with Onde/Como resolver, and erro-escala-abrir-0 goes to /escala?aba=locais. After 'Entendi' the montagem form stays the same (local checked, name kept, no result created). (2) TEST local with periodos ['quebrado'] -> dialog 'Erro inesperado' with 'Ocorreu um erro inesperado ao gerar a escala do TESTE_ERR Quebrado. Código: ESC-42BF93. O administrador foi avisado.' The technical details are hidden at first; the admin toggle shows Código, Data/hora and 'AttributeError: ...'. Configurações › tab-erros-escala lists log-erro-ESC-42BF93 with user, local, ação, message, code and traceback. The local filter narrows the list to 1 row; ação=publicar shows the empty state and ação=gerar shows the row. (3) A valid TEST local (copy of BOTANICO) generates normally: 12 vagas, 0 without a corretor, no priority warning. A TEST local with prioridade '1.5' also generates 12/0 and shows the warning 'Prioridade do local TESTE_ERR Prio15 inválida ('1.5') – tratada como sem prioridade...'. (4) Roleta: git diff f348cce on roleta files is NOT literally empty. The only differences are 2 test files (tests/test_iter64_roleta_ordem.py and tests/test_iter78_roleta_regras_plantao.py), committed in earlier rounds. No roleta production code differs, and the working tree has no roleta changes.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Locais.jsx list (Escala › Locais e parâmetros)", "issue": "A local whose periodos holds a non-dict (old/imported bad data) shows 'undefined undefined–undefined (undefined vaga)' in the list. Tolerant reading is not applied in this list; show something like 'turno inválido – corrigir' instead.", "selector": "Locais list card", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Configurações › Log de erros – Escalas", "issues": ["The period filters use the browser's native date input (shown as mm/dd/yyyy in an en-US browser). The rest of the app uses dd/mm/aaaa with its own calendar.", "The expanded traceback makes the row very tall. Consider a max-height with scroll."]},
+      {"screen": "Erro dialog (validação)", "issues": ["'Ver detalhes técnicos' also appears for known validation errors (escala_problemas). These only show Código and Data/hora; acceptable, but not strictly needed."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/teste_erros_escala.py", "/app/backend/tests/ui_setup_iter89.py"],
+  "action_items": ["(LOW) In Locais.jsx, render invalid/non-dict periods safely instead of 'undefined undefined–undefined'.", "(LOW) Optionally use the app DateField in the LogErrosEscala filters (pt-BR format)."],
+  "critical_code_review_comments": ["escala_erros.capturar adds CORS headers by hand with the request origin and Allow-Credentials. This is fine because the 500 is built outside CORSMiddleware, but any origin gets reflected.", "LogErrosEscala swallows fetch errors (catch -> []), so a 403 shows 'Nenhum erro registrado' instead of an error state.", "The log also stores validation errors (tipo 'validacao'), so the list mixes them with unexpected errors. Consider a tipo column or filter."],
+  "updated_files": ["/app/backend/tests/ui_setup_iter89.py (new, UI setup/cleanup helper)"],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "4 TEST locais (TESTE_ERR SemHorario/Quebrado/Valido/Prio15), 2 draft escalas, 3 escala_erros rows and 1 notification were created. All were deleted by id or exact name (verified count 0). Real locais BOTANICO/GARDEN/UNIQUE are untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use backend/tests/ui_setup_iter89.py setup|cleanup (ids are stored in /tmp/iter89.json) to recreate the TEST locais for UI checks. Log in with forcar (sessao-ativa-entrar). Montar checkboxes: [data-testid=montar-local-{id}] button[role=checkbox]. Not tested: the dialog as a non-admin (should show only erro-escala-codigo, no tecnico); the mobile Expo screen was not opened on a device."
+}

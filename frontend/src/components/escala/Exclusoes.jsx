@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { api, errMsg } from "@/lib/api";
+import { api } from "@/lib/api";
 import { DIAS, br, hoje, iso, parse } from "@/lib/escala";
 import { NativeSelect, TextField } from "@/components/Kit";
 import { DateField } from "@/components/Inputs";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { useAuth } from "@/context/Auth";
 import { turnoDe } from "@/components/escala/Turnos";
+import { erroEscala } from "@/components/escala/ErroEscala";
 
 export const XTXT = "-x-x-x-x-x-x-x-";
 
@@ -34,7 +35,7 @@ function Form({ local, inicial, onSaved, onCancel }) {
       onSaved(data);
     } catch (e) {
       const d = e.response?.data?.detail;
-      if (d?.code === "exclusao_com_corretores") { if (window.confirm(d.message)) salvar(true); } else toast.error(errMsg(e));
+      if (d?.code === "exclusao_com_corretores") { if (window.confirm(d.message)) salvar(true); } else erroEscala(e);
     }
   };
   return (
@@ -71,7 +72,7 @@ export function Exclusoes({ locais }) {
   useEffect(() => { setEd(null); load(); }, [lid]); // eslint-disable-line react-hooks/exhaustive-deps
   const rem = async (x) => {
     if (!window.confirm(`Remover a exclusão ${x.descricao}? O dia/turno volta a ter plantão (vaga em aberto).`)) return;
-    try { const { data } = await api.delete(`/local-exclusoes/${x.id}`); toast.success(`Exclusão removida – ${data.vagas} vaga(s) em aberto`); load(); } catch (e) { toast.error(errMsg(e)); }
+    try { const { data } = await api.delete(`/local-exclusoes/${x.id}`); toast.success(`Exclusão removida – ${data.vagas} vaga(s) em aberto`); load(); } catch (e) { erroEscala(e); }
   };
   const lista = xs.filter((x) => filtro === "todas" || st(x) === filtro);
   return (

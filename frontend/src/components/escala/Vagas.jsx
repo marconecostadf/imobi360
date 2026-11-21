@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { api, errMsg } from "@/lib/api";
+import { api } from "@/lib/api";
 import { br } from "@/lib/escala";
 import { useAuth } from "@/context/Auth";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { erroEscala } from "@/components/escala/ErroEscala";
 
 // Plantão vago: escolher corretor (disponíveis / com quebra de regra / indisponíveis) ou manter vago — espelho: mobile/src/components/escala/Vagas.tsx
 export const pedirMotivo = (titulo) => {
@@ -16,13 +17,13 @@ export function PreencherVaga({ pid, onClose, onDone }) {
   const { user } = useAuth();
   const [c, setC] = useState(null);
   const ger = ["GERENTE", "GERENTE_ADM", "ADMIN"].includes(user?.role);
-  useEffect(() => { api.get(`/plantoes/${pid}/candidatos`).then((r) => setC(r.data)).catch((e) => { toast.error(errMsg(e)); onClose(); }); }, [pid]); // eslint-disable-line
+  useEffect(() => { api.get(`/plantoes/${pid}/candidatos`).then((r) => setC(r.data)).catch((e) => { erroEscala(e); onClose(); }); }, [pid]); // eslint-disable-line
   const escolher = async (u, quebra) => {
     let motivo = "";
     if (quebra) { motivo = pedirMotivo(`${u.name}: ${u.motivo}`); if (!motivo) return; }
-    try { await api.put(`/plantoes/${pid}`, { corretor_id: u.id, confirmar: !!quebra, motivo }); toast.success(`${u.name} colocado na vaga`); onDone(); onClose(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.put(`/plantoes/${pid}`, { corretor_id: u.id, confirmar: !!quebra, motivo }); toast.success(`${u.name} colocado na vaga`); onDone(); onClose(); } catch (e) { erroEscala(e); }
   };
-  const manter = async () => { const m = pedirMotivo("Manter o plantão vago"); if (!m) return; try { await api.post(`/plantoes/${pid}/manter-vago`, { motivo: m }); toast.success("Vago (confirmado)"); onDone(); onClose(); } catch (e) { toast.error(errMsg(e)); } };
+  const manter = async () => { const m = pedirMotivo("Manter o plantão vago"); if (!m) return; try { await api.post(`/plantoes/${pid}/manter-vago`, { motivo: m }); toast.success("Vago (confirmado)"); onDone(); onClose(); } catch (e) { erroEscala(e); } };
   const Grupo = ({ t, l, quebra, bloq, id }) => (
     <div data-testid={`vaga-grupo-${id}`}>
       <p className="mb-1 text-xs font-bold uppercase text-muted-foreground">{t} ({l.length})</p>

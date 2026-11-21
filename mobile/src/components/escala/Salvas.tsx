@@ -6,6 +6,7 @@ import { C } from "@/src/theme";
 import { Btn, Card, Chip, DateInput, H, P, Sheet, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { ExcluirEscala, Lixeira, podeExcluir } from "@/src/components/escala/Excluir";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 // Lista "Escalas salvas" (seção abaixo da montagem no celular) — espelha frontend/src/components/escala/Salvas.jsx
 const br = (d?: string) => (d ? d.split("-").reverse().join("/") : "");
@@ -18,7 +19,7 @@ export async function publicarEscala(id: string, onOk?: () => void) {
       const d = e?.detail || e?.data?.detail;
       if (d?.code === "confirmar_publicacao") { if (await confirm("Publicar mesmo assim?", `Alertas:\n• ${d.alertas.join("\n• ")}`)) return go(true); return; }
       if (d?.code === "publicacao_bloqueada") { await confirm("Publicação bloqueada", `Resolva antes:\n• ${d.bloqueios.join("\n• ")}`); return; }
-      toast.error(errMsg(e));
+      erroEscala(e);
     }
   };
   return go(false);

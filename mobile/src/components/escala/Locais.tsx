@@ -10,6 +10,7 @@ import { Btn, Card, Chip, Empty, H, Input, Label, Loading, P, Select, TimeInput,
 import { toast } from "@/src/toast";
 import { useAuth } from "@/src/auth";
 import { Exclusoes } from "@/src/components/escala/Exclusoes";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1, 2, 3, 4, 5, 6], ativo: true,
   periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }] };
@@ -20,7 +21,7 @@ function Editor({ inicial, onSaved, onCancel }: { inicial: any; onSaved: () => v
   const sv = (k: string) => (v: any) => setF((x: any) => ({ ...x, [k]: v }));
   const per = (i: number, k: string, v: any) => setF((x: any) => ({ ...x, periodos: x.periodos.map((p: any, j: number) => (j === i ? { ...p, [k]: k === "vagas" ? Number(v) || 1 : v } : p)) }));
   const salvar = async () => {
-    try { if (f.id) await api.put(`/plantao-locais/${f.id}`, f); else await api.post("/plantao-locais", f); toast.success("Local salvo"); onSaved(); } catch (e) { toast.error(errMsg(e)); }
+    try { if (f.id) await api.put(`/plantao-locais/${f.id}`, f); else await api.post("/plantao-locais", f); toast.success("Local salvo"); onSaved(); } catch (e) { erroEscala(e); }
   };
   return (
     <Card testID="local-editor">
@@ -58,7 +59,7 @@ function UmPlantaoPorDia({ locais, onSaved }: { locais: any[]; onSaved: () => vo
       const cf = r?.conflitos_dois;
       if (cf) await confirm("Parâmetro ligado", cf.length ? `Escalas publicadas com corretor nos dois plantões do dia (nada foi alterado):\n• ${cf.map((x: any) => x.texto).join("\n• ")}` : "Nenhum corretor está nos dois plantões do mesmo dia nas escalas publicadas.");
       onSaved();
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) { erroEscala(e); }
   };
   return (
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 8 }} testID="param-um-plantao">
@@ -73,7 +74,7 @@ function Parametros({ locais, onSaved }: { locais: any[]; onSaved: () => void })
   const [c, setC] = useState<any>(null);
   useEffect(() => { api.get("/escala/config").then(setC).catch(() => {}); }, []);
   if (!c) return <Loading />;
-  const salvar = async () => { try { setC(await api.put("/escala/config", c)); toast.success("Parâmetros salvos"); } catch (e) { toast.error(errMsg(e)); } };
+  const salvar = async () => { try { setC(await api.put("/escala/config", c)); toast.success("Parâmetros salvos"); } catch (e) { erroEscala(e); } };
   return (
     <Card testID="escala-parametros">
       <H>Parâmetros da escala</H>
@@ -96,7 +97,7 @@ export function Locais() {
   const produtos = useProdutos();
   const load = () => api.get("/plantao-locais").then(setItems).catch(() => {});
   useEffect(() => { load(); }, []);
-  const rem = async (l: any) => { if (!(await confirm("Remover local", `Remover ${l.nome}?`))) return; try { const r = await api.del(`/plantao-locais/${l.id}`); toast.success(r?.desativado ? "Local tem plantões: foi desativado" : "Local removido"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const rem = async (l: any) => { if (!(await confirm("Remover local", `Remover ${l.nome}?`))) return; try { const r = await api.del(`/plantao-locais/${l.id}`); toast.success(r?.desativado ? "Local tem plantões: foi desativado" : "Local removido"); load(); } catch (e) { erroEscala(e); } };
   return (
     <View style={{ gap: 12 }} testID="escala-locais">
       <Btn label="Novo local" icon={<Plus size={16} color={C.onBrandPrimary} />} onPress={() => setEd(NOVO)} testID="local-novo" />
@@ -111,7 +112,7 @@ export function Locais() {
           <P muted>Prioridade {l.prioridade ?? "—"}</P>
           {l.um_plantao_por_dia && <P testID={`local-um-plantao-${l.id}`}>Mesmo corretor nos dois plantões do dia: não permitido</P>}
           <P muted>{l.tipo === "avulso" ? "Local avulso" : `Empreendimento: ${produtos.find((p) => p.id === l.empreendimento_id)?.nome || "-"}`} · {l.dias.map((d: number) => DIAS[d]).join(", ")}</P>
-          <P>{l.periodos.map((p: any) => `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})`).join(" · ")}</P>
+          <P>{l.periodos.map((p: any) => (p && typeof p === "object" ? `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})` : "turno inválido – corrigir")).join(" · ")}</P>
         </Card>
       ))}
       {!items.length && !ed && <Empty testID="locais-vazio">Nenhum local cadastrado.</Empty>}

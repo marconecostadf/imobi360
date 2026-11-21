@@ -9,6 +9,7 @@ import { Btn, Card, DateInput, Empty, Input, P, Select, Sheet, s } from "@/src/u
 import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 import { SolicitarSheet } from "@/src/components/escala/Dialogs";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 function Decidir({ x, onClose, onDone }: { x: any; onClose: () => void; onDone: () => void }) {
   const [dec, setDec] = useState("atendida");
@@ -26,7 +27,7 @@ function Decidir({ x, onClose, onDone }: { x: any; onClose: () => void; onDone: 
   useEffect(() => { setAfet(null); if (alteracao && dec !== "nao_atendida") api.post(`/escala/solicitacoes/${x.id}/previa`, alteracao).then((r) => setAfet(r.afetados)).catch(() => {}); }, [acao, JSON.stringify(alt), dec]); // eslint-disable-line
   const lc = locais.find((l) => l.id === alt.local_id);
   const enviar = async () => {
-    try { await api.post(`/escala/solicitacoes/${x.id}/decidir`, { decisao: dec, justificativa: just, alteracoes: dec !== "nao_atendida" && alteracao ? [alteracao] : [] }); toast.success("Decisão registrada e corretor notificado"); onDone(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.post(`/escala/solicitacoes/${x.id}/decidir`, { decisao: dec, justificativa: just, alteracoes: dec !== "nao_atendida" && alteracao ? [alteracao] : [] }); toast.success("Decisão registrada e corretor notificado"); onDone(); } catch (e) { erroEscala(e); }
   };
   const sa = (k: string) => (v: any) => setAlt((a: any) => ({ ...a, [k]: v, ...(k === "local_id" ? { periodo_id: "" } : {}) }));
   return (
@@ -65,7 +66,7 @@ export function SolicitacoesEscala() {
   const load = () => api.get("/escala/solicitacoes", Object.fromEntries(Object.entries(f).filter(([, v]) => v))).then(setItems).catch(() => {});
   useEffect(() => { load(); }, [JSON.stringify(f)]); // eslint-disable-line
   useEffect(() => { api.get("/escala/corretores").then(setCors).catch(() => {}); api.get("/plantao-locais").then(setLocais).catch(() => {}); }, []);
-  const cancelar = async (x: any) => { try { await api.post(`/escala/solicitacoes/${x.id}/cancelar`); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const cancelar = async (x: any) => { try { await api.post(`/escala/solicitacoes/${x.id}/cancelar`); load(); } catch (e) { erroEscala(e); } };
   const sf = (k: string) => (v: any) => setF((x) => ({ ...x, [k]: v }));
   return (
     <View style={{ gap: 10 }} testID="escala-solicitacoes">

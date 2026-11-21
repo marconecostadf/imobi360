@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Trash2, Pencil } from "lucide-react";
-import { api, errMsg } from "@/lib/api";
+import { api } from "@/lib/api";
 import { DIAS } from "@/lib/escala";
 import { useProdutos } from "@/components/CadastroCorretor";
 import { Card, NativeSelect, TextField } from "@/components/Kit";
@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { QtdGrid, turnoDe } from "@/components/escala/Turnos";
 import { useAuth } from "@/context/Auth";
 import { Exclusoes } from "@/components/escala/Exclusoes";
+import { erroEscala } from "@/components/escala/ErroEscala";
 
 const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1, 2, 3, 4, 5, 6], ativo: true,
   periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }] };
@@ -21,7 +22,7 @@ function Editor({ inicial, onSaved, onCancel }) {
   const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const per = (i, k, v) => setF((x) => ({ ...x, periodos: x.periodos.map((p, j) => (j === i ? { ...p, [k]: k === "vagas" ? Number(v) : v } : p)) }));
   const salvar = async () => {
-    try { f.id ? await api.put(`/plantao-locais/${f.id}`, f) : await api.post("/plantao-locais", f); toast.success("Local salvo"); onSaved(); } catch (e) { toast.error(errMsg(e)); }
+    try { f.id ? await api.put(`/plantao-locais/${f.id}`, f) : await api.post("/plantao-locais", f); toast.success("Local salvo"); onSaved(); } catch (e) { erroEscala(e); }
   };
   return (
     <Card className="space-y-4" data-testid="local-editor">
@@ -66,7 +67,7 @@ function UmPlantaoPorDia({ locais, onSaved }) {
       const cf = data?.conflitos_dois;
       if (cf) window.alert(cf.length ? `Parâmetro ligado. Escalas publicadas com corretor nos dois plantões do dia (nada foi alterado automaticamente):\n• ${cf.map((x) => x.texto).join("\n• ")}` : "Parâmetro ligado. Nenhum corretor está nos dois plantões do mesmo dia nas escalas publicadas.");
       onSaved();
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) { erroEscala(e); }
   };
   return (
     <div className="space-y-1 border-t pt-3" data-testid="param-um-plantao">
@@ -84,7 +85,7 @@ function Parametros({ locais, onSaved }) {
   const [c, setC] = useState(null);
   useEffect(() => { api.get("/escala/config").then((r) => setC(r.data)); }, []);
   if (!c) return null;
-  const salvar = async () => { try { setC((await api.put("/escala/config", c)).data); toast.success("Parâmetros salvos"); } catch (e) { toast.error(errMsg(e)); } };
+  const salvar = async () => { try { setC((await api.put("/escala/config", c)).data); toast.success("Parâmetros salvos"); } catch (e) { erroEscala(e); } };
   return (
     <Card className="space-y-3" data-testid="escala-parametros">
       <h3 className="font-display text-lg font-semibold">Parâmetros da escala</h3>
@@ -119,7 +120,7 @@ export default function Locais() {
           <Card key={l.id} className={`flex items-start justify-between p-4 ${l.ativo ? "" : "opacity-60"}`} data-testid={`local-${l.id}`}>
             <div><p className="font-semibold"><span className="mr-1 rounded bg-secondary px-1.5 text-xs" data-testid={`local-prio-${l.id}`}>Prioridade {l.prioridade ?? "—"}</span>{l.nome} {!l.ativo && <span className="text-xs">(inativo)</span>}</p>
               <p className="text-xs text-muted-foreground">{l.tipo === "avulso" ? "Local avulso" : `Empreendimento: ${produtos.find((p) => p.id === l.empreendimento_id)?.nome || "-"}`} · {l.dias.map((d) => DIAS[d]).join(", ")}</p>
-              <p className="text-xs">{l.periodos.map((p) => `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})`).join(" · ")}</p>
+              <p className="text-xs">{l.periodos.map((p) => (p && typeof p === "object" ? `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})` : "turno inválido – corrigir")).join(" · ")}</p>
               {l.um_plantao_por_dia && <p className="text-xs font-semibold text-amber-700" data-testid={`local-um-plantao-${l.id}`}>Mesmo corretor nos dois plantões do dia: não permitido</p>}</div>
             <div className="flex gap-1"><Button size="icon" variant="ghost" onClick={() => setEd(l)} data-testid={`local-editar-${l.id}`}><Pencil className="h-4 w-4" /></Button>
               <Button size="icon" variant="ghost" onClick={() => rem(l)} data-testid={`local-remover-${l.id}`}><Trash2 className="h-4 w-4" /></Button></div>

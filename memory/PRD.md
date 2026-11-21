@@ -634,3 +634,10 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - /termos e /privacidade mostram "Última atualização". Alterar os textos em Configurações cria uma nova versão (com confirmação antes de salvar).
 - Aceite: cadastro_status "termos" (web e app) para quem não aceitou a versão vigente. Tela com links + "Li e aceito" chamando POST /api/termos/aceitar, que grava termos_aceitos_em, termos_versao_aceita e o histórico termos_aceites. Esse aceite conta para o cadastro completo. As caixas de aceite do cadastro e do autocadastro continuam e também registram a versão.
 - Testes: tests/teste_termos.py (12/12); iteration_88 100%.
+
+## 2026-11-21 — Erro na escala do Botânico + mensagens claras + log de erros (v1.0.15)
+- O erro não foi reproduzido com o Botânico do preview. Causas que geram o erro genérico: prioridade não inteira em qualquer local (quebrava gerar, VALIDAR e a lista de locais de TODAS as escalas) e quantidade por dia malformada. Agora a leitura é tolerante (escala_gen.num/prio_de, qtd_padrao) e mostra avisos claros. Dados válidos funcionam como antes.
+- Gerar confere tudo antes e devolve todos os problemas de uma vez (400 escala_problemas com o que, onde, como e link).
+- Middleware escala_erros.capturar: erro inesperado em rota de escala devolve 500 com código ESC-XXXX, grava em escala_erros e avisa o Admin no painel.
+- Web e app: quadro de erro estruturado (ErroEscala) com botão Abrir e detalhes técnicos só para o Admin. Configurações › "Log de erros – Escalas" com filtros e coluna tipo.
+- Testes: tests/teste_erros_escala.py (13/13), diag_botanico.py; iteration_89 100%.

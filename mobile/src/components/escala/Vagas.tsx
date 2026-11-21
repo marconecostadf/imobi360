@@ -5,6 +5,7 @@ import { useAuth } from "@/src/auth";
 import { br } from "@/src/escala";
 import { Banner, Btn, Input, Loading, P, Sheet, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 // Espelha frontend/src/components/escala/Vagas.jsx: motivo obrigatório da quebra de regra, preencher vaga, resumo da geração
 const SUG = ["Falta de corretores disponíveis", "Pedido do corretor", "Cobertura de urgência", "Acordo com a equipe"];
@@ -31,13 +32,13 @@ export function PreencherVaga({ pid, onClose, onDone }: { pid: string; onClose: 
   const [c, setC] = useState<any>(null);
   const mot = useMotivo();
   const ger = ["GERENTE", "GERENTE_ADM", "ADMIN"].includes(user?.role);
-  useEffect(() => { api.get(`/plantoes/${pid}/candidatos`).then(setC).catch((e) => { toast.error(errMsg(e)); onClose(); }); }, [pid]);
+  useEffect(() => { api.get(`/plantoes/${pid}/candidatos`).then(setC).catch((e) => { erroEscala(e); onClose(); }); }, [pid]);
   const escolher = async (u: any, quebra: boolean) => {
     let motivo: string | null = "";
     if (quebra) { motivo = await mot.pedir(`${u.name}: ${u.motivo}`); if (!motivo) return; }
-    try { await api.put(`/plantoes/${pid}`, { corretor_id: u.id, confirmar: quebra, motivo }); toast.success(`${u.name} colocado na vaga`); onDone(); onClose(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.put(`/plantoes/${pid}`, { corretor_id: u.id, confirmar: quebra, motivo }); toast.success(`${u.name} colocado na vaga`); onDone(); onClose(); } catch (e) { erroEscala(e); }
   };
-  const manter = async () => { const m = await mot.pedir("Manter o plantão vago"); if (!m) return; try { await api.post(`/plantoes/${pid}/manter-vago`, { motivo: m }); toast.success("Vago (confirmado)"); onDone(); onClose(); } catch (e) { toast.error(errMsg(e)); } };
+  const manter = async () => { const m = await mot.pedir("Manter o plantão vago"); if (!m) return; try { await api.post(`/plantoes/${pid}/manter-vago`, { motivo: m }); toast.success("Vago (confirmado)"); onDone(); onClose(); } catch (e) { erroEscala(e); } };
   const Grupo = ({ t, l, quebra = false, bloq = false, id }: any) => (
     <View style={{ gap: 4 }} testID={`vaga-grupo-${id}`}>
       <Text style={[s.p, s.bold]}>{t} ({l.length})</Text>

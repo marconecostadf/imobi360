@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { RotateCcw, Trash2 } from "lucide-react";
-import { api, errMsg, fmtDateTime } from "@/lib/api";
+import { api, fmtDateTime } from "@/lib/api";
 import { br } from "@/lib/escala";
 import { useAuth } from "@/context/Auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { erroEscala } from "@/components/escala/ErroEscala";
 
 // Exclusão de escala (rascunho / publicada) e Lixeira — espelhado em mobile/src/components/escala/Excluir.tsx
 export function podeExcluir(can, user, e) {
@@ -31,7 +32,7 @@ export function ExcluirEscala({ id, onClose, onDone }) {
   const [m, setM] = useState(null);
   const [f, setF] = useState({ modo: "inteira", motivo: "", outro: "", palavra: "" });
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.get(`/escalas/${id}/impacto-exclusao`).then((r) => { setM(r.data); setF((x) => ({ ...x, modo: r.data.modo_padrao })); }).catch((e) => { toast.error(errMsg(e)); onClose(); }); }, [id]); // eslint-disable-line
+  useEffect(() => { api.get(`/escalas/${id}/impacto-exclusao`).then((r) => { setM(r.data); setF((x) => ({ ...x, modo: r.data.modo_padrao })); }).catch((e) => { erroEscala(e); onClose(); }); }, [id]); // eslint-disable-line
   if (!m) return null;
   const pub = m.status === "publicada";
   const inteiraOk = !m.iniciada || can("escala.excluir_total");
@@ -40,7 +41,7 @@ export function ExcluirEscala({ id, onClose, onDone }) {
   const go = async () => {
     setBusy(true);
     try { const { data } = await api.post(`/escalas/${id}/excluir`, { modo: f.modo, motivo, palavra: f.palavra }); toast.success(pub ? `Exclusão feita — ${data.removidos} plantão(ões) removido(s), ${data.avisados} corretor(es) avisado(s). Item na lixeira.` : "Rascunho excluído — enviado para a lixeira"); onDone?.(data); onClose(); }
-    catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+    catch (e) { erroEscala(e); } finally { setBusy(false); }
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -67,11 +68,11 @@ export function Lixeira({ onClose, onRestaurada }) {
   const { can } = useAuth();
   const [items, setItems] = useState(null);
   const [dias, setDias] = useState("");
-  const load = () => api.get("/escalas-lixeira").then((r) => setItems(r.data)).catch((e) => toast.error(errMsg(e)));
+  const load = () => api.get("/escalas-lixeira").then((r) => setItems(r.data)).catch((e) => erroEscala(e));
   useEffect(() => { load(); api.get("/escala/config").then((r) => setDias(String(r.data.lixeira_dias ?? 30))); }, []);
-  const restaurar = async (t) => { try { const { data } = await api.post(`/escalas-lixeira/${t.id}/restaurar`); toast.success(`Restaurada como rascunho: ${data.nome}`); load(); onRestaurada?.(data); } catch (e) { toast.error(errMsg(e)); } };
-  const definitivo = async (t) => { if (!window.confirm(`Excluir DEFINITIVAMENTE "${t.nome}"? Não poderá ser restaurada.`)) return; try { await api.delete(`/escalas-lixeira/${t.id}`); toast.success("Excluída definitivamente"); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const salvarDias = async () => { try { await api.put("/escala/config", { lixeira_dias: Math.max(1, Number(dias) || 30) }); toast.success("Prazo da lixeira salvo"); } catch (e) { toast.error(errMsg(e)); } };
+  const restaurar = async (t) => { try { const { data } = await api.post(`/escalas-lixeira/${t.id}/restaurar`); toast.success(`Restaurada como rascunho: ${data.nome}`); load(); onRestaurada?.(data); } catch (e) { erroEscala(e); } };
+  const definitivo = async (t) => { if (!window.confirm(`Excluir DEFINITIVAMENTE "${t.nome}"? Não poderá ser restaurada.`)) return; try { await api.delete(`/escalas-lixeira/${t.id}`); toast.success("Excluída definitivamente"); load(); } catch (e) { erroEscala(e); } };
+  const salvarDias = async () => { try { await api.put("/escala/config", { lixeira_dias: Math.max(1, Number(dias) || 30) }); toast.success("Prazo da lixeira salvo"); } catch (e) { erroEscala(e); } };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-3xl" data-testid="escala-lixeira">

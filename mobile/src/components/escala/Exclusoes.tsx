@@ -8,6 +8,7 @@ import { Btn, Chip, DateInput, Input, Label, P, Select, confirm, s } from "@/src
 import { toast } from "@/src/toast";
 import { useAuth } from "@/src/auth";
 import { turnoDe } from "@/src/components/escala/Turnos";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 export const XTXT = "-x-x-x-x-x-x-x-";
 
@@ -36,7 +37,7 @@ function Form({ local, inicial, onSaved, onCancel }: any) {
       onSaved(d);
     } catch (e: any) {
       const d = e?.detail || e?.response?.data?.detail;
-      if (d?.code === "exclusao_com_corretores") { if (await confirm("Corretores escalados", d.message)) return salvar(true); } else toast.error(errMsg(e));
+      if (d?.code === "exclusao_com_corretores") { if (await confirm("Corretores escalados", d.message)) return salvar(true); } else erroEscala(e);
     }
   };
   return (
@@ -74,7 +75,7 @@ export function Exclusoes({ locais }: { locais: any[] }) {
   useEffect(() => { setEd(null); load(); }, [lid]); // eslint-disable-line
   const rem = async (x: any) => {
     if (!(await confirm("Remover exclusão", `Remover ${x.descricao}? O dia/turno volta a ter plantão (vaga em aberto).`))) return;
-    try { const d: any = await api.del(`/local-exclusoes/${x.id}`); toast.success(`Exclusão removida – ${d.vagas} vaga(s) em aberto`); load(); } catch (e) { toast.error(errMsg(e)); }
+    try { const d: any = await api.del(`/local-exclusoes/${x.id}`); toast.success(`Exclusão removida – ${d.vagas} vaga(s) em aberto`); load(); } catch (e) { erroEscala(e); }
   };
   const lista = xs.filter((x) => filtro === "todas" || st(x) === filtro);
   return (

@@ -7,6 +7,7 @@ import { C, F } from "@/src/theme";
 import { Banner, Btn, Card, Chip, Input, P, Toggle, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { useMotivo } from "@/src/components/escala/Vagas";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 // Espelha frontend/src/components/escala/GradeManual.jsx. No celular: toque no corretor e depois na célula
 // (ou no nome dentro da célula para mover); "Selecionar várias" para marcar sem plantão / colocar em várias.
@@ -33,14 +34,14 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, onPreenc
       const d = await api.post(`/escalas/${esc.id}/colocar`, { corretor_id: uid, celulas: cs, de_plantao_id: de || null, confirmar, motivo }); setEsc(d.escala);
       for (const r of d.resultados.filter((x: any) => x.code !== "indisponivel" && x.plantao_id && x.alertas?.length)) {  // quebra de regra manual: motivo obrigatório (ou desfaz)
         const m = await mot.pedir(`Regra quebrada em ${br(r.data)}: ${r.alertas.join(" · ")}`);
-        if (m) await api.post(`/plantoes/${r.plantao_id}/quebra`, { regra: r.alertas.join("; "), motivo: m }).catch((e) => toast.error(errMsg(e)));
+        if (m) await api.post(`/plantoes/${r.plantao_id}/quebra`, { regra: r.alertas.join("; "), motivo: m }).catch((e) => erroEscala(e));
         else { setEsc(await api.post(`/plantoes/${r.plantao_id}/retirar`, {})); toast.info("Alteração desfeita (sem motivo)"); }
       }
       const ind = d.resultados.filter((r: any) => r.code === "indisponivel");
       if (ind.length) { const m = await mot.pedir(`${ind.map((r: any) => r.erro).join("\n")}\n\nConfirmar como exceção (fica no histórico)?`); if (m) return colocar(uid, ind.map((r: any) => ({ data: r.data, local_id: r.local_id, periodo_id: r.periodo_id })), de, true, m); }
       const a = d.resultados.filter((r: any) => r.code !== "indisponivel").flatMap((r: any) => (r.erro ? [`${br(r.data)}: ${r.erro}`] : (r.alertas || []).map((m: string) => `${br(r.data)}: ${m}`)));
       if (a.length) toast.info(a.slice(0, 3).join(" · "));
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) { erroEscala(e); }
   };
   const tocarCel = (key: string, c: any) => {
     if (multi) return setSel((x) => (x.includes(key) ? x.filter((y) => y !== key) : [...x, key]));
@@ -51,17 +52,17 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, onPreenc
     if (multi) return;
     Alert.alert(p.corretor_nome, "O que deseja fazer?", [
       { text: "Cancelar", style: "cancel" },
-      { text: "Retirar", style: "destructive", onPress: async () => { try { setEsc(await api.post(`/plantoes/${p.id}/retirar`, {})); } catch (e) { toast.error(errMsg(e)); } } },
+      { text: "Retirar", style: "destructive", onPress: async () => { try { setEsc(await api.post(`/plantoes/${p.id}/retirar`, {})); } catch (e) { erroEscala(e); } } },
       { text: "Mover", onPress: () => setMov(p) },
     ]);
   };
   const semPlantao = async (remover = false): Promise<void> => {
     if (!motivo.trim()) { toast.error("Informe o motivo"); return; }
     try { setEsc(await api.post(`/escalas/${esc.id}/sem-plantao`, { celulas: celulas(sel), motivo, remover })); setSel([]); toast.success("Marcado sem plantão"); }
-    catch (e: any) { if (e?.detail?.code === "confirmar_sem_plantao") { if (await confirm("Sem plantão", e.detail.message)) return semPlantao(true); } else toast.error(errMsg(e)); }
+    catch (e: any) { if (e?.detail?.code === "confirmar_sem_plantao") { if (await confirm("Sem plantão", e.detail.message)) return semPlantao(true); } else erroEscala(e); }
   };
-  const desmarcar = async () => { try { setEsc(await api.post(`/escalas/${esc.id}/sem-plantao/desmarcar`, { celulas: celulas(sel) })); setSel([]); } catch (e) { toast.error(errMsg(e)); } };
-  const completar = async () => { try { const d = await api.post(`/escalas/${esc.id}/completar`, {}); setEsc(d.escala); toast.success(`${d.preenchidas} vaga(s) completada(s)`); } catch (e) { toast.error(errMsg(e)); } };
+  const desmarcar = async () => { try { setEsc(await api.post(`/escalas/${esc.id}/sem-plantao/desmarcar`, { celulas: celulas(sel) })); setSel([]); } catch (e) { erroEscala(e); } };
+  const completar = async () => { try { const d = await api.post(`/escalas/${esc.id}/completar`, {}); setEsc(d.escala); toast.success(`${d.preenchidas} vaga(s) completada(s)`); } catch (e) { erroEscala(e); } };
   return (
     <Card testID="grade-manual">
       <P muted>Toque no corretor e depois na célula. Toque num nome dentro da célula para mover ou retirar. ⊘ = tem indisponibilidade no período (segure para ver).</P>

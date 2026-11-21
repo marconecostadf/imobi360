@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { api, errMsg } from "@/lib/api";
+import { api } from "@/lib/api";
 import { descPl, SOL_TIPOS } from "@/lib/escala";
 import { NativeSelect, Field, TextField } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/Inputs";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { erroEscala } from "@/components/escala/ErroEscala";
 
 export function TrocaDialog({ p, tipo, onClose, onDone }) {
   const [eleg, setEleg] = useState(null);
@@ -16,7 +17,7 @@ export function TrocaDialog({ p, tipo, onClose, onDone }) {
   if (!p) return null;
   const c = (eleg || []).find((x) => x.id === colega);
   const enviar = async () => {
-    try { await api.post(`/plantoes/${p.id}/troca`, { tipo, colega_id: colega || null, plantao_colega_id: contra || null }); toast.success("Pedido enviado"); onDone(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.post(`/plantoes/${p.id}/troca`, { tipo, colega_id: colega || null, plantao_colega_id: contra || null }); toast.success("Pedido enviado"); onDone(); } catch (e) { erroEscala(e); }
   };
   return (
     <Dialog open onOpenChange={onClose}>
@@ -39,7 +40,7 @@ export function TrocaDialog({ p, tipo, onClose, onDone }) {
 export function AusenciaDialog({ p, onClose, onDone }) {
   const [motivo, setMotivo] = useState("");
   const enviar = async () => {
-    try { const r = await api.post(`/plantoes/${p.id}/ausencia`, { motivo }); toast.success(r.data.antecipado ? "Ausência registrada" : "Ausência registrada (aviso em cima da hora)"); onDone(); } catch (e) { toast.error(errMsg(e)); }
+    try { const r = await api.post(`/plantoes/${p.id}/ausencia`, { motivo }); toast.success(r.data.antecipado ? "Ausência registrada" : "Ausência registrada (aviso em cima da hora)"); onDone(); } catch (e) { erroEscala(e); }
   };
   return (
     <Dialog open onOpenChange={onClose}>
@@ -62,7 +63,7 @@ export function SolicitarDialog({ p, onClose, onDone }) {
   const lc = locais.find((x) => x.id === f.local_id);
   const tipos = Object.entries(SOL_TIPOS).filter(([k]) => p || !["mudar_dia", "mudar_local"].includes(k));
   const enviar = async () => {
-    try { await api.post("/escala/solicitacoes", { ...f, plantao_id: p?.id || null, local_id: f.local_id || null, periodo_id: f.periodo_id || null, data: f.data || null }); toast.success("Solicitação enviada"); onDone(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.post("/escala/solicitacoes", { ...f, plantao_id: p?.id || null, local_id: f.local_id || null, periodo_id: f.periodo_id || null, data: f.data || null }); toast.success("Solicitação enviada"); onDone(); } catch (e) { erroEscala(e); }
   };
   return (
     <Dialog open onOpenChange={onClose}>

@@ -17,6 +17,7 @@ import routes_aniversarios
 import escala_regras
 import escala_turnos
 import local_exclusoes
+import escala_erros
 import routes_impressao
 import roleta_painel
 import routes_pref_produto
@@ -58,6 +59,12 @@ app = FastAPI(title="Imobi360 - LUH IMÓVEIS")
 
 
 @app.middleware("http")
+async def _erros_escala(request, call_next):
+    import escala_erros
+    return await escala_erros.capturar(request, call_next)
+
+
+@app.middleware("http")
 async def _pedido_publico(request, call_next):
     """Rotas públicas por token: a imobiliária vem do registro encontrado (tenant.publico)."""
     import tenant
@@ -82,7 +89,7 @@ async def root():
     return {"app": "Imobi360", "ok": True}
 
 
-for m in (local_exclusoes, contas_vinculadas, escala_vagas, escala_manual, escala_lixeira, routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias):
+for m in (escala_erros, local_exclusoes, contas_vinculadas, escala_vagas, escala_manual, escala_lixeira, routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias):
     api.include_router(m.router)
 app.include_router(api)
 

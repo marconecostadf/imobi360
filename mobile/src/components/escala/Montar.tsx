@@ -17,6 +17,7 @@ import { Salvas, publicarEscala } from "@/src/components/escala/Salvas";
 import { ExcluirEscala, podeExcluir } from "@/src/components/escala/Excluir";
 import { useAuth } from "@/src/auth";
 import { useLocalSearchParams } from "expo-router";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 const TIPOS: Record<string, string> = { fixo: "Plantão fixo", recorrente: "Plantão recorrente", adicional: "Adicional livre (por semana)", periodo: "Preferência de período", indisponivel: "Indisponibilidade (De/Até – antiga)", limite: "Limite máximo" };
 const SIT: Record<string, string> = { rascunho: "Rascunho", alteracao: "Publicada – alterações pendentes", publicada: "Publicada" };
@@ -108,8 +109,8 @@ function Participante({ c, cfg, setCfg, locais, indisps = [], escopo, onIndisp, 
 function Ajuste({ p, cors, onClose, onDone, onSwap }: any) {
   const mot = useMotivo();
   const [uid, setUid] = useState(p.corretor_id || "");
-  const salvar = async () => { try { await comConfirmacao((x) => api.put(`/plantoes/${p.id}`, { corretor_id: uid || null, ...x }), mot.pedir); onDone(); } catch (e) { toast.error(errMsg(e)); } };
-  const excluir = async () => { try { await comConfirmacao((x) => api.del(`/plantoes/${p.id}${x.confirmar ? "?confirmar=true" : ""}`)); onDone(); } catch (e) { toast.error(errMsg(e)); } };
+  const salvar = async () => { try { await comConfirmacao((x) => api.put(`/plantoes/${p.id}`, { corretor_id: uid || null, ...x }), mot.pedir); onDone(); } catch (e) { erroEscala(e); } };
+  const excluir = async () => { try { await comConfirmacao((x) => api.del(`/plantoes/${p.id}${x.confirmar ? "?confirmar=true" : ""}`)); onDone(); } catch (e) { erroEscala(e); } };
   return (
     <Sheet visible onClose={onClose} title={`${p.local_nome} · ${br(p.data)} · ${p.periodo_nome}`} testID="ajuste-dialog">
       <Select label="Corretor" value={uid} onChange={setUid} options={opts(cors)} placeholder="(vago)" testID="ajuste-corretor" />
@@ -147,13 +148,13 @@ export function Montar() {
   const [vagaPid, setVagaPid] = useState<string | null>(null);
   const acaoValidar = async (x: any) => {
     if (x.tipo === "vaga_aberta" && x.plantao_id) return setVagaPid(x.plantao_id);
-    if (x.acao?.tipo === "inverter") { try { setEscV(await api.post(`/escalas/${esc.id}/inverter`, { data: x.acao.data, local_id: x.acao.local_id })); toast.success("Manhã/tarde invertidos"); } catch (e) { toast.error(errMsg(e)); } }
+    if (x.acao?.tipo === "inverter") { try { setEscV(await api.post(`/escalas/${esc.id}/inverter`, { data: x.acao.data, local_id: x.acao.local_id })); toast.success("Manhã/tarde invertidos"); } catch (e) { erroEscala(e); } }
   };
   useEffect(() => { if (esc?.id) setVista(esc.montagem === "manual" ? "manual" : "lista"); setVal(null); }, [esc?.id]); // eslint-disable-line
-  const validar = async () => { try { const d = await api.get(`/escalas/${esc.id}/validar`); setVal(d); if (!d.erros.length && !d.alertas.length) toast.success("Escala validada: nenhum erro ou alerta"); } catch (e) { toast.error(errMsg(e)); } };
+  const validar = async () => { try { const d = await api.get(`/escalas/${esc.id}/validar`); setVal(d); if (!d.erros.length && !d.alertas.length) toast.success("Escala validada: nenhum erro ou alerta"); } catch (e) { erroEscala(e); } };
   const criarManual = async () => {
     try { const e = await api.post("/escalas/manual", { nome: cfg.nome, inicio: cfg.inicio, fim: cfg.fim, local_ids: cfg.local_ids, participantes: cfg.participantes }); setEsc(e); setNome(e.nome); setCfg(doEsc(e)); loadAux(); toast.success(`Escala criada para montagem manual: ${e.plantoes.length} vaga(s)`); }
-    catch (e: any) { const d = e?.detail; if (d?.code === "escala_sobreposta") { if (await confirm("Período já usado", `${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else toast.error(errMsg(e)); }
+    catch (e: any) { const d = e?.detail; if (d?.code === "escala_sobreposta") { if (await confirm("Período já usado", `${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else erroEscala(e); }
   };
   const sp = useLocalSearchParams<{ editar?: string }>();
   useEffect(() => { if (sp.editar) abrir({ id: sp.editar, status: "publicada" }); }, [sp.editar]); // eslint-disable-line
@@ -170,37 +171,37 @@ export function Montar() {
       const st = typeof x === "string" ? lista.find((l) => l.id === id)?.status : x.status;
       const e = st === "publicada" ? await api.post(`/escalas/${id}/editar`, {}) : await api.get(`/escalas/${id}`);
       setEsc(e); setNome(e.nome); setCfg(doEsc(e)); loadAux();
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) { erroEscala(e); }
   };
   const recarregar = async () => { if (esc) { setEscV(await api.get(`/escalas/${esc.id}`)); loadAux(); } };
-  const salvarNome = async () => { try { const d = await api.put(`/escalas/${esc.id}/config`, { ...cfg, nome }); setNome(d.nome); setEsc(d); setCfg(doEsc(d)); loadAux(); if (d.removidas) toast.info(`${d.removidas} vaga(s) fora do novo período/locais removidas`); toast.success(`Salvo às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`); } catch (e) { toast.error(errMsg(e)); } };
+  const salvarNome = async () => { try { const d = await api.put(`/escalas/${esc.id}/config`, { ...cfg, nome }); setNome(d.nome); setEsc(d); setCfg(doEsc(d)); loadAux(); if (d.removidas) toast.info(`${d.removidas} vaga(s) fora do novo período/locais removidas`); toast.success(`Salvo às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`); } catch (e) { erroEscala(e); } };
   const aplicar = async (confirmar = false): Promise<void> => {
     try { const d = await api.post(`/escalas/${esc.id}/aplicar`, { confirmar }); toast.success(`Escala publicada atualizada: ${d.alteracoes} alteração(ões), ${d.avisados} avisado(s)`); setEsc(null); setCfg(CFG0()); loadAux(); }
     catch (e: any) {
       const d = e?.detail;
       if (d?.code === "confirmar_publicacao") { if (await confirm("Atualizar mesmo assim?", `Alertas:\n• ${d.alertas.join("\n• ")}`)) return aplicar(true); return; }
       if (d?.code === "publicacao_bloqueada") { await confirm("Bloqueado", `Resolva antes:\n• ${d.bloqueios.join("\n• ")}`); return; }
-      toast.error(errMsg(e));
+      erroEscala(e);
     }
   };
-  const descartar = async () => { if (!(await confirm("Descartar alterações", "Voltar à escala como estava publicada?"))) return; try { await api.post(`/escalas/${esc.id}/descartar`, {}); toast.success("Alterações descartadas"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
+  const descartar = async () => { if (!(await confirm("Descartar alterações", "Voltar à escala como estava publicada?"))) return; try { await api.post(`/escalas/${esc.id}/descartar`, {}); toast.success("Alterações descartadas"); setEsc(null); setCfg(CFG0()); loadAux(); } catch (e) { erroEscala(e); } };
   const gerar = async (dias: string[] = []) => {
     setRegerar(false);
     try { const e = await api.post("/escalas/gerar", { ...cfg, nome: editando ? nome : cfg.nome, dias, escala_id: editando ? esc.id : null }); setEsc(e); setNome(e.nome); setCfg(doEsc(e)); loadAux(); toast.success(`${e.status === "alteracao" ? "Alterações pendentes salvas" : "Rascunho salvo"}: ${e.plantoes.length} vagas, ${e.vagas_abertas} sem corretor`); }
-    catch (e: any) { const d = e?.detail; if (d?.code === "escala_sobreposta") { if (await confirm("Período já usado", `${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else toast.error(errMsg(e)); }
+    catch (e: any) { const d = e?.detail; if (d?.code === "escala_sobreposta") { if (await confirm("Período já usado", `${d.message}\n\nAbrir escala existente?`)) abrir(d.escala_id); } else erroEscala(e); }
   };
   const publicar = () => publicarEscala(esc.id, () => { recarregar(); loadAux(); });
   const [exc, setExc] = useState<string | null>(null);
   const escBase = esc && (esc.status === "alteracao" ? { ...esc, id: esc.origem_id, status: "publicada" } : esc);
-  const salvarModelo = async () => { try { await api.post("/escala/modelos", { ...cfg, nome: modeloNome }); toast.success("Modelo salvo"); setModeloNome(""); loadAux(); } catch (e) { toast.error(errMsg(e)); } };
+  const salvarModelo = async () => { try { await api.post("/escala/modelos", { ...cfg, nome: modeloNome }); toast.success("Modelo salvo"); setModeloNome(""); loadAux(); } catch (e) { erroEscala(e); } };
   const usarModelo = (id: string) => { const m = modelos.find((x) => x.id === id); if (m) setCfg((x: any) => ({ ...x, ...Object.fromEntries(Object.entries(m.config).filter(([, v]) => v != null)) })); };
   const tocar = async (p: any) => {
     if (!swap) return setAj(p);
     const a = swap; setSwap(null);
     if (a.id === p.id) return;
-    try { await api.post(`/plantoes/${a.id}/trocar-com/${p.id}`); toast.success("Plantões trocados"); recarregar(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.post(`/plantoes/${a.id}/trocar-com/${p.id}`); toast.success("Plantões trocados"); recarregar(); } catch (e) { erroEscala(e); }
   };
-  const incluir = async () => { try { await comConfirmacao((x) => api.post("/plantoes", { escala_id: esc.id, ...extra, ...x })); toast.success("Vaga incluída"); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
+  const incluir = async () => { try { await comConfirmacao((x) => api.post("/plantoes", { escala_id: esc.id, ...extra, ...x })); toast.success("Vaga incluída"); recarregar(); } catch (e) { erroEscala(e); } };
   const lx = locais.find((x) => x.id === extra.local_id);
   return (
     <View style={{ gap: 12 }} testID="montar-escala">

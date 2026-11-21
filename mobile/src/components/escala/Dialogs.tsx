@@ -4,6 +4,7 @@ import { api, errMsg } from "@/src/api";
 import { descPl, opts, SOL_TIPOS } from "@/src/escala";
 import { Btn, DateInput, Input, P, Select, Sheet } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 type DP = { p: any; onClose: () => void; onDone: () => void };
 
@@ -14,7 +15,7 @@ export function TrocaSheet({ p, tipo, onClose, onDone }: DP & { tipo: string }) 
   useEffect(() => { if (tipo !== "oferta") api.get(`/plantoes/${p.id}/elegiveis`).then(setEleg).catch(() => setEleg([])); }, [p.id, tipo]);
   const c = (eleg || []).find((x) => x.id === colega);
   const enviar = async () => {
-    try { await api.post(`/plantoes/${p.id}/troca`, { tipo, colega_id: colega || null, plantao_colega_id: contra || null }); toast.success("Pedido enviado"); onDone(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.post(`/plantoes/${p.id}/troca`, { tipo, colega_id: colega || null, plantao_colega_id: contra || null }); toast.success("Pedido enviado"); onDone(); } catch (e) { erroEscala(e); }
   };
   return (
     <Sheet visible onClose={onClose} title={({ troca: "Trocar plantão", cessao: "Ceder plantão", oferta: "Oferecer a todos" } as any)[tipo]} testID="troca-dialog">
@@ -34,7 +35,7 @@ export function TrocaSheet({ p, tipo, onClose, onDone }: DP & { tipo: string }) 
 export function AusenciaSheet({ p, onClose, onDone }: DP) {
   const [motivo, setMotivo] = useState("");
   const enviar = async () => {
-    try { const r = await api.post(`/plantoes/${p.id}/ausencia`, { motivo }); toast.success(r.antecipado ? "Ausência registrada" : "Ausência registrada (aviso em cima da hora)"); onDone(); } catch (e) { toast.error(errMsg(e)); }
+    try { const r = await api.post(`/plantoes/${p.id}/ausencia`, { motivo }); toast.success(r.antecipado ? "Ausência registrada" : "Ausência registrada (aviso em cima da hora)"); onDone(); } catch (e) { erroEscala(e); }
   };
   return (
     <Sheet visible onClose={onClose} title="Não poderei comparecer" testID="ausencia-dialog">
@@ -54,7 +55,7 @@ export function SolicitarSheet({ p, onClose, onDone }: DP) {
   const lc = locais.find((x) => x.id === f.local_id);
   const tipos = Object.entries(SOL_TIPOS).filter(([k]) => p || !["mudar_dia", "mudar_local"].includes(k));
   const enviar = async () => {
-    try { await api.post("/escala/solicitacoes", { ...f, plantao_id: p?.id || null, local_id: f.local_id || null, periodo_id: f.periodo_id || null, data: f.data || null }); toast.success("Solicitação enviada"); onDone(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.post("/escala/solicitacoes", { ...f, plantao_id: p?.id || null, local_id: f.local_id || null, periodo_id: f.periodo_id || null, data: f.data || null }); toast.success("Solicitação enviada"); onDone(); } catch (e) { erroEscala(e); }
   };
   return (
     <Sheet visible onClose={onClose} title="Solicitar alteração na escala" testID="solicitar-dialog">

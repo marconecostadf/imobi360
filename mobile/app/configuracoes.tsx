@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Check } from "lucide-react-native";
@@ -13,6 +14,7 @@ import { ClonarPerfilSheet } from "@/src/components/ClonarAcesso";
 import { AniversariosCfg, OrigensCfg } from "@/src/components/EquipeCfg";
 import { AjudaImpressao } from "@/src/components/Impressao";
 import { ModelosDoc } from "@/src/components/ModelosDoc";
+import { LogErrosEscala } from "@/src/components/escala/ErroEscala";
 import { DivisaoCfg, EnderecoFields, RegionalCfg, SessaoUnicaCfg, enderecoTexto } from "@/src/components/Rodada11b";
 
 function useSetting(key: string): [any, (v: any) => void, (b?: any) => Promise<void>, () => void] {
@@ -149,8 +151,9 @@ function IA() {
 export default function Configuracoes() {
   const { can } = useAuth();
   const total = can("config.gerenciar");
-  const [tab, setTab] = useState(total ? "empresa" : "origens");
-  const tabs0 = (total ? [["empresa", "Imobiliária"], ["perm", "Permissões"], ["geral", "Geral"], ["ia", "IA"], ["estrutura", "Estrutura da equipe"], ["mensagens", "Mensagens WhatsApp"], ["leads", "Leads e timer"], ["comissao", "Divisão da comissão"], ["regional", "Regional"], ["sessoes", "Sessões"]] : []).concat([["origens", "Origens do Lead"], ["aniversarios", "Aniversários da equipe"], ["impressao", "Impressão"]]);
+  const sp = useLocalSearchParams<{ aba?: string }>();
+  const [tab, setTab] = useState(sp.aba || (total ? "empresa" : "origens"));
+  const tabs0 = (total ? [["empresa", "Imobiliária"], ["perm", "Permissões"], ["geral", "Geral"], ["ia", "IA"], ["estrutura", "Estrutura da equipe"], ["mensagens", "Mensagens WhatsApp"], ["leads", "Leads e timer"], ["comissao", "Divisão da comissão"], ["regional", "Regional"], ["sessoes", "Sessões"], ["erros_escala", "Log de erros – Escalas"]] : []).concat([["origens", "Origens do Lead"], ["aniversarios", "Aniversários da equipe"], ["impressao", "Impressão"]]);
   const tabs = can("modelos_doc.editar") ? [...tabs0, ["modelos", "Modelos de documentos"]] : tabs0;
   return (
     <Screen back title="Configurações" sub="Dados da imobiliária, permissões por perfil, parâmetros gerais e IA." testID="config-page">
@@ -169,6 +172,7 @@ export default function Configuracoes() {
       {tab === "modelos" && <ModelosDoc />}
       {tab === "origens" && <OrigensCfg />}
       {tab === "aniversarios" && <AniversariosCfg />}
+      {tab === "erros_escala" && <LogErrosEscala />}
     </Screen>
   );
 }

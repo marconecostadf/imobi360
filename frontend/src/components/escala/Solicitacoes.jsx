@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { api, errMsg, fmtDateTime } from "@/lib/api";
+import { api, fmtDateTime } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { br, SOL_STATUS, SOL_TIPOS } from "@/lib/escala";
 import { Card, NativeSelect, TextField, Field } from "@/components/Kit";
@@ -9,6 +9,7 @@ import { DateField } from "@/components/Inputs";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { SolicitarDialog } from "@/components/escala/Dialogs";
+import { erroEscala } from "@/components/escala/ErroEscala";
 
 const COR = { pendente: "bg-amber-100 text-amber-900", atendida: "bg-emerald-100 text-emerald-800", parcial: "bg-sky-100 text-sky-800", nao_atendida: "bg-red-100 text-red-800", cancelada: "bg-secondary" };
 
@@ -28,7 +29,7 @@ function Decidir({ s, onClose, onDone }) {
   useEffect(() => { setAfet(null); if (alteracao && dec !== "nao_atendida") api.post(`/escala/solicitacoes/${s.id}/previa`, alteracao).then((r) => setAfet(r.data.afetados)).catch(() => {}); }, [acao, alt, dec]); // eslint-disable-line
   const lc = locais.find((x) => x.id === alt.local_id);
   const enviar = async () => {
-    try { await api.post(`/escala/solicitacoes/${s.id}/decidir`, { decisao: dec, justificativa: just, alteracoes: dec !== "nao_atendida" && alteracao ? [alteracao] : [] }); toast.success("Decisão registrada e corretor notificado"); onDone(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.post(`/escala/solicitacoes/${s.id}/decidir`, { decisao: dec, justificativa: just, alteracoes: dec !== "nao_atendida" && alteracao ? [alteracao] : [] }); toast.success("Decisão registrada e corretor notificado"); onDone(); } catch (e) { erroEscala(e); }
   };
   return (
     <Dialog open onOpenChange={onClose}><DialogContent className="max-w-xl" data-testid="decidir-dialog">
@@ -65,7 +66,7 @@ export default function Solicitacoes() {
   const load = () => api.get("/escala/solicitacoes", { params: Object.fromEntries(Object.entries(f).filter(([, v]) => v)) }).then((r) => setItems(r.data));
   useEffect(() => { load(); }, [f]); // eslint-disable-line
   useEffect(() => { api.get("/escala/corretores").then((r) => setCors(r.data)); api.get("/plantao-locais").then((r) => setLocais(r.data)); }, []);
-  const cancelar = async (s) => { try { await api.post(`/escala/solicitacoes/${s.id}/cancelar`); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const cancelar = async (s) => { try { await api.post(`/escala/solicitacoes/${s.id}/cancelar`); load(); } catch (e) { erroEscala(e); } };
   return (
     <div className="space-y-4" data-testid="escala-solicitacoes">
       <Card className="flex flex-wrap items-end gap-3 p-4">

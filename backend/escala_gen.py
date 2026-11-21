@@ -40,11 +40,31 @@ def turno_de(p):
     return "outro"
 
 
+def num(v, padrao):
+    """Leitura tolerante de dado antigo/importado: inteiro válido (ex.: 2, "2", 2.0) ou o padrão."""
+    if isinstance(v, bool):
+        return padrao
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    if isinstance(v, str) and v.strip().isdigit():
+        return int(v.strip())
+    return padrao
+
+
+def prio_de(lc):
+    return num(lc.get("prioridade"), 99) or 99
+
+
 def qtd_padrao(lc, data, p, excecoes=None):
     """Quantidade do dia/turno: exceção (a maior; "TODOS" vence) ou grade do local (padrão = vagas do período). Retorna (qtd, motivo)."""
     d = date.fromisoformat(data)
-    base = ((lc.get("qtd") or {}).get(str(wd(d))) or {}).get(p["id"])
-    base = base if base not in (None, "") else int(p.get("vagas") or 1)
+    grade = lc.get("qtd") if isinstance(lc.get("qtd"), dict) else {}
+    dia = grade.get(str(wd(d))) if isinstance(grade.get(str(wd(d))), dict) else {}
+    base = dia.get(p["id"])
+    base = base if base == "TODOS" or (isinstance(base, int) and not isinstance(base, bool)) else (num(base, None) if base not in (None, "") else None)
+    base = base if base is not None else num(p.get("vagas"), 1) or 1
     vals = []
     for x in excecoes or []:
         if x.get("exclusao"):  # data/período de exclusão do local: sem plantão (vence qualquer quantidade)
@@ -123,7 +143,7 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
     externos, restricoes, regras_on = externos or [], restricoes or {}, {"dupla": True, "consecutivo": True, **(regras_on or {})}
     from escala_regras import restrito
     loc = {lc["id"]: lc for lc in locais}
-    prio = {lc["id"]: int(lc.get("prioridade") or 99) for lc in locais}
+    prio = {lc["id"]: prio_de(lc) for lc in locais}
     # escalas de maior prioridade primeiro (corretor não fica em duas escalas no mesmo dia)
     prefs = prefs or {}
     slots = sorted(montar_slots(inicio, fim, locais, excecoes_qtd, faltando), key=lambda s: (prio[s["local_id"]], s["data"], s["periodo_idx"], s["vaga"]))

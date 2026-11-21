@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ImprimirBtn } from "@/components/Impressao";
 import { Grade } from "@/components/escala/EscalaGeral";
 import { ExcluirEscala, Lixeira, podeExcluir } from "@/components/escala/Excluir";
+import { erroEscala } from "@/components/escala/ErroEscala";
 
 // Lista "Escalas salvas" (painel lateral da montagem) — espelhada em mobile/src/components/escala/Salvas.tsx
 const SIT = { RASCUNHO: "bg-slate-100 text-slate-700", PUBLICADA: "bg-emerald-100 text-emerald-800", "PUBLICADA – ALTERAÇÕES PENDENTES": "bg-amber-100 text-amber-800" };
@@ -22,7 +23,7 @@ export async function publicarEscala(id, onOk) {
       const d = e.response?.data?.detail;
       if (d?.code === "confirmar_publicacao" && window.confirm(`Alertas:\n• ${d.alertas.join("\n• ")}\n\nPublicar mesmo assim?`)) return go(true);
       if (d?.code === "publicacao_bloqueada") return window.alert(`Publicação bloqueada — resolva antes:\n• ${d.bloqueios.join("\n• ")}`);
-      if (d?.code !== "confirmar_publicacao") toast.error(errMsg(e));
+      if (d?.code !== "confirmar_publicacao") erroEscala(e);
     }
   };
   return go(false);

@@ -487,6 +487,7 @@ async def get_current_user(request: Request):
         raise HTTPException(401, "Sessão encerrada")
     user.pop("sessions_valid_after", None)
     request.state.sid = payload.get("sid")
+    request.state.usuario = {"id": user["id"], "name": user.get("name"), "role": user.get("role"), "imob": tid}
     if user["role"] == "GERENTE_ADM":
         user["perfil"], user["role"] = "GERENTE_ADM", "ADMIN"
     user["cadastro_status"] = await cadastro_status(user)

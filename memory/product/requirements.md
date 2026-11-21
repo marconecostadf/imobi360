@@ -3437,3 +3437,43 @@ Usuário aprovou os textos em /app/memory/product/termos_privacidade_aprovados.m
 - Novas imobiliárias: começar com o mesmo texto preenchido com o nome, CNPJ e e-mail delas (editável).
 - Mostrar a data da última versão no topo das páginas /termos e /privacidade.
 - Usuário: "não deixe de implementar o botão de aceite". Decisão: usuários que ainda não aceitaram (ou quando o texto mudar de versão) veem, ao entrar, uma tela com links para Termos e Política e o botão "Li e aceito"; registrar data/hora e versão aceita. Manter o checkbox de aceite no cadastro.
+
+## Rodada: Erro na escala do Botânico + mensagens de erro claras + log de erros
+Contexto: preview e produção têm bancos separados; o construtor não acessa a produção. Reproduzir no preview (Botânico real do preview + locais de TESTE). Se não reproduzir, dizer isso claramente e listar as causas possíveis no código. DIAGNÓSTICO PRIMEIRO, mostrar ao root antes de corrigir.
+Pedido do usuário (literal):
+
+No sistema Imobi360, faça os seguintes ajustes (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta e nas regras da escala):
+1. ERRO NA CRIAÇÃO DA ESCALA DO BOTÂNICO – DESCOBRIR E CORRIGIR A CAUSA
+Situação atual: ao criar/gerar a escala do local Botânico, aparece uma mensagem de erro GENÉRICA (ex.: "Erro ao gerar escala" / "Ocorreu um erro"), sem dizer o que aconteceu.
+Antes de corrigir, diagnostique e me mostre:
+- a mensagem de erro REAL registrada no servidor/log (erro técnico, linha/rotina onde acontece);
+- em qual etapa acontece (abrir a montagem, gerar automaticamente, completar vagas, salvar rascunho, validar, publicar, regerar);
+- qual dado do Botânico provoca o erro (ex.: configuração do local, turnos/horários, quantidade por dia, exceções/datas de exclusão, indisponibilidades, preferências e percentuais, prioridade, corretores vinculados, escala anterior do mesmo período);
+- se o mesmo erro acontece em outros locais.
+- Depois de mostrar o diagnóstico, corrigir a causa para que a escala do Botânico seja criada normalmente, sem mudar nenhuma regra da escala.
+2. MENSAGENS DE ERRO CLARAS NA ESCALA (NO LUGAR DA MENSAGEM GENÉRICA)
+- Em TODAS as ações da escala (abrir, gerar, completar vagas, salvar, validar, publicar, regerar, editar publicada, excluir), substituir as mensagens genéricas por mensagens que digam DE FATO qual foi o erro, em linguagem simples, com 3 partes:
+  1) O QUE ACONTECEU: ex.: "Não foi possível gerar a escala do Botânico: o turno 'Tarde' de sábado está sem horário cadastrado.";
+  2) ONDE: local, data, turno e/ou corretor envolvido (ex.: "Sábado 13/12 – Tarde – Botânico");
+  3) COMO RESOLVER: o que o usuário deve fazer, com botão de atalho quando possível (ex.: "Cadastre o horário do turno em Locais de Plantão → Botânico → Parâmetros" [Abrir]).
+- Exemplos de mensagens esperadas (conforme o erro encontrado):
+  - "Período da escala inválido: a data final (10/12) é anterior à data inicial (15/12)."
+  - "Quantidade de corretores por plantão não configurada para domingo no Botânico."
+  - "Não há corretores vinculados ao Botânico (verifique 'Produtos que vende' no cadastro dos corretores)."
+  - "A preferência de turno da JACY tem percentual inválido (0%)."
+  - "Já existe a escala 'Botânico – Dezembro/2026' para este período."
+  - "A escala foi alterada por outra pessoa enquanto você editava. Recarregue para ver a versão atual."
+- Quando houver mais de um problema, listar TODOS de uma vez (e não um por vez), cada um com onde e como resolver.
+- Incluir o link "Ver detalhes técnicos" (recolhido), com o código do erro, data/hora e a mensagem técnica, para enviar ao suporte; os detalhes técnicos não aparecem abertos para o usuário comum.
+- Erros inesperados (que o sistema não sabe explicar): mostrar "Ocorreu um erro inesperado ao [ação] a escala do [local]. Código: [código]. O administrador foi avisado." e registrar o erro completo no log, avisando o Administrador (painel) com o código, usuário, local, ação e mensagem técnica.
+- Não perder o que o usuário já montou: em caso de erro ao gerar/salvar, manter na tela a escala como estava (e o rascunho salvo automaticamente), para tentar de novo depois de corrigir.
+3. LOG DE ERROS DA ESCALA
+- Em Configurações (somente Administrador), incluir "Log de erros – Escalas", com: data/hora, usuário, local, ação, mensagem exibida, código e detalhe técnico, com filtro por local, período e ação.
+Testes (em locais e escalas de TESTE, e conferindo o Botânico):
+- Gerar a escala do Botânico → depois da correção, gera normalmente.
+- Provocar erros de propósito em um local de TESTE (turno sem horário, período invertido, sem corretores vinculados, percentual inválido, período já ocupado) → cada um mostra a mensagem clara com o que aconteceu, onde e como resolver, com botão de atalho; vários problemas ao mesmo tempo → todos listados juntos.
+- Simular um erro inesperado → mensagem com código, Administrador avisado e registro no "Log de erros – Escalas"; a escala montada continua na tela.
+- Conferir que a roleta e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (mensagens claras para todos os perfis que montam escala; "Ver detalhes técnicos" e "Log de erros – Escalas" para o Administrador) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (locais, escalas e registros de erro de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, os locais e escalas reais e os demais dados reais já cadastrados.

@@ -8,6 +8,7 @@ import { TIPOS, TURNOS, descIndisp, situacao } from "@/src/indisp";
 import { C } from "@/src/theme";
 import { Btn, Card, Chip, DateInput, H, Input, P, Select, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 const br = (d?: string) => (d ? d.split("-").reverse().join("/") : "");
 
@@ -38,11 +39,11 @@ export async function comConfirmacao(fn: (x: any) => Promise<any>, pedirMotivo?:
 export function Conflitos() {
   const router = useRouter();
   const [l, setL] = useState<any[]>([]);
-  const load = useCallback(() => api.get("/escala/conflitos").then(setL).catch((e) => toast.error(errMsg(e))), []);
+  const load = useCallback(() => api.get("/escala/conflitos").then(setL).catch((e) => erroEscala(e)), []);
   useEffect(() => { load(); }, [load]);
   const [previa, setPrevia] = useState<any[] | null>(null);
-  const verificar = async (confirmar = false) => { try { const d = await api.post("/escala/conflitos/verificar", { confirmar }); setPrevia(d.precisa_confirmar ? d.previa : null); toast.success(confirmar ? "Alterações aplicadas nas escalas publicadas" : `${d.encontrados} conflito(s) encontrado(s)`); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const resolver = async (c: any, pid: string) => { try { await api.post(`/escala/conflitos/${c.id}/resolver`, { manter_plantao_id: pid }); toast.success("Conflito resolvido"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const verificar = async (confirmar = false) => { try { const d = await api.post("/escala/conflitos/verificar", { confirmar }); setPrevia(d.precisa_confirmar ? d.previa : null); toast.success(confirmar ? "Alterações aplicadas nas escalas publicadas" : `${d.encontrados} conflito(s) encontrado(s)`); load(); } catch (e) { erroEscala(e); } };
+  const resolver = async (c: any, pid: string) => { try { await api.post(`/escala/conflitos/${c.id}/resolver`, { manter_plantao_id: pid }); toast.success("Conflito resolvido"); load(); } catch (e) { erroEscala(e); } };
   return (
     <Card testID="escala-conflitos">
       <H>Conflitos de escala</H>
@@ -94,7 +95,7 @@ export function Restricoes({ corretorId = "", escopo = null, onChange }: { corre
       const d = await api.post(`/escalas/${escopo.escala_id}/retirar-indisponivel`, { restricao_id: r.id });
       await confirm("Plantões liberados", `${d.retirados} plantão(ões) liberado(s). Sugestões:\n• ${d.sugestoes.map((x: any) => `${br(x.data)} ${x.local_nome || ""} ${x.periodo_nome || ""} → ${x.sugestao || "sem substituto disponível"}`).join("\n• ")}`);
       escopo.onRetirado?.();
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) { erroEscala(e); }
   };
   const salvar = async () => {
     try {
@@ -102,9 +103,9 @@ export function Restricoes({ corretorId = "", escopo = null, onChange }: { corre
       const d = edit ? await api.put(`/escala/restricoes/${edit}`, body) : await api.post("/escala/restricoes", body);
       toast.success(edit ? "Indisponibilidade alterada" : ger ? "Indisponibilidade cadastrada" : "Solicitação enviada ao gerente"); imp(d);
       setF({ ...F1, corretor_id: corretorId || f.corretor_id }); setEdit(null); setAberto(false); load(); naEscala(d);
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) { erroEscala(e); }
   };
-  const run = async (fn: () => Promise<any>, ok: string) => { try { imp(await fn()); toast.success(ok); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const run = async (fn: () => Promise<any>, ok: string) => { try { imp(await fn()); toast.success(ok); load(); } catch (e) { erroEscala(e); } };
   const _d = new Date(); const hj = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, "0")}-${String(_d.getDate()).padStart(2, "0")}`;
   const lista = l.filter((r) => filtro === "todas" || situacao(r, hj) === filtro);
   const soEsta = escopo && escopo.local_ids?.length && f.locais.length === escopo.local_ids.length && escopo.local_ids.every((x: string) => f.locais.includes(x));

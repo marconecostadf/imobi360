@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { XCel, xDe } from "@/components/escala/Exclusoes";
 import { toast } from "sonner";
 import { Ban, CalendarOff, CheckCircle2, Eraser, UserPlus, Wand2, X } from "lucide-react";
-import { api, errMsg } from "@/lib/api";
+import { api } from "@/lib/api";
 import { pedirMotivo } from "@/components/escala/Vagas";
 import { descIndisp, indisponivel, bateData, turnoPer } from "@/lib/indisp";
 import { br, DIAS, range } from "@/lib/escala";
 import { Button } from "@/components/ui/button";
+import { erroEscala } from "@/components/escala/ErroEscala";
 
 // Montagem manual: dias nas colunas, locais/turnos nas linhas. Arraste o corretor para a célula,
 // ou selecione várias células e use a barra de ações. Espelho: mobile/src/components/escala/GradeManual.tsx
@@ -95,7 +96,7 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel
       avisar(ok);
       for (const r of ok.filter((x) => x.plantao_id && x.alertas?.length)) {  // alteração manual que quebra regra: motivo obrigatório (ou desfaz)
         const m = pedirMotivo(`Regra quebrada em ${br(r.data)}: ${r.alertas.join(" · ")}`);
-        if (m) await api.post(`/plantoes/${r.plantao_id}/quebra`, { regra: r.alertas.join("; "), motivo: m }).catch((e) => toast.error(errMsg(e)));
+        if (m) await api.post(`/plantoes/${r.plantao_id}/quebra`, { regra: r.alertas.join("; "), motivo: m }).catch((e) => erroEscala(e));
         else {
           setEsc((await api.post(`/plantoes/${r.plantao_id}/retirar`)).data);
           setAvisos((x) => ({ ...x, [k(r.data, r.local_id, r.periodo_id)]: [] }));
@@ -105,17 +106,17 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel
         }
       }
       if (ind.length) { const m = pedirMotivo(`${ind.map((r) => r.erro).join("\n")}\n\nConfirmar como exceção (fica registrado no histórico)?`); if (m) colocarM(uid, ind.map(({ data: d, local_id, periodo_id }) => ({ data: d, local_id, periodo_id })), de, m); }
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) { erroEscala(e); }
   };
-  const tirar = async (pid) => { try { const p = esc.plantoes.find((x) => x.id === pid); setEsc((await api.post(`/plantoes/${pid}/retirar`)).data); if (p) setAvisos((x) => ({ ...x, [k(p.data, p.local_id, p.periodo_id)]: [] })); } catch (e) { toast.error(errMsg(e)); } };
+  const tirar = async (pid) => { try { const p = esc.plantoes.find((x) => x.id === pid); setEsc((await api.post(`/plantoes/${pid}/retirar`)).data); if (p) setAvisos((x) => ({ ...x, [k(p.data, p.local_id, p.periodo_id)]: [] })); } catch (e) { erroEscala(e); } };
   const semPlantao = async (remover = false, motivo = null) => {
     const m = motivo ?? window.prompt("Motivo (ex.: Feriado – Natal)");
     if (!m) return;
     try { setEsc((await api.post(`/escalas/${esc.id}/sem-plantao`, { celulas: celulas(sel), motivo: m, remover })).data); setSel([]); toast.success("Marcado sem plantão"); }
-    catch (e) { const d = e.response?.data?.detail; if (d?.code === "confirmar_sem_plantao") { if (window.confirm(d.message)) semPlantao(true, m); } else toast.error(errMsg(e)); }
+    catch (e) { const d = e.response?.data?.detail; if (d?.code === "confirmar_sem_plantao") { if (window.confirm(d.message)) semPlantao(true, m); } else erroEscala(e); }
   };
-  const desmarcar = async () => { try { setEsc((await api.post(`/escalas/${esc.id}/sem-plantao/desmarcar`, { celulas: celulas(sel) })).data); setSel([]); } catch (e) { toast.error(errMsg(e)); } };
-  const completar = async () => { try { const { data } = await api.post(`/escalas/${esc.id}/completar`); setEsc(data.escala); toast.success(`${data.preenchidas} vaga(s) completada(s) automaticamente`); } catch (e) { toast.error(errMsg(e)); } };
+  const desmarcar = async () => { try { setEsc((await api.post(`/escalas/${esc.id}/sem-plantao/desmarcar`, { celulas: celulas(sel) })).data); setSel([]); } catch (e) { erroEscala(e); } };
+  const completar = async () => { try { const { data } = await api.post(`/escalas/${esc.id}/completar`); setEsc(data.escala); toast.success(`${data.preenchidas} vaga(s) completada(s) automaticamente`); } catch (e) { erroEscala(e); } };
   const aberta = (d, l, p) => !semDe(esc, d, l.id, p.id) && !xDe(esc.exclusoes, d, l.id, p.id) && ((cel[k(d, l.id, p.id)] || []).length || (l.dias || []).includes(wd(d)));
   const selDia = (d) => setSel((x) => [...new Set([...x, ...ls.flatMap((l) => l.periodos.filter((p) => aberta(d, l, p)).map((p) => k(d, l.id, p.id)))])]);
   const selTurno = (l, p) => setSel((x) => [...new Set([...x, ...dias.filter((d) => aberta(d, l, p)).map((d) => k(d, l.id, p.id))])]);

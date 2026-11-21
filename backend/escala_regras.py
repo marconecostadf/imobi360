@@ -70,7 +70,8 @@ def msg_indisp(nome, r, data, turno=None):
 
 
 async def prioridades():
-    return {x["id"]: int(x.get("prioridade") or 99) async for x in db.plantao_locais.find({}, {"_id": 0, "id": 1, "prioridade": 1})}
+    from escala_gen import prio_de
+    return {x["id"]: prio_de(x) async for x in db.plantao_locais.find({}, {"_id": 0, "id": 1, "prioridade": 1})}
 
 
 async def dois_plantoes(uid, p, ign, nome):

@@ -6,20 +6,21 @@ import { Calendar } from "@/components/ui/calendar";
 import { ptBR } from "date-fns/locale";
 
 const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-import { api, errMsg } from "@/lib/api";
+import { api } from "@/lib/api";
 import { br, DIAS } from "@/lib/escala";
 import { useAuth } from "@/context/Auth";
 import { Card, NativeSelect, TextField } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
+import { erroEscala } from "@/components/escala/ErroEscala";
 
 // Conflitos de escala (mesmo corretor em duas escalas no mesmo dia; restrições) — espelhado em mobile/src/components/escala/Regras.tsx
 export function Conflitos() {
   const [l, setL] = useState([]);
-  const load = useCallback(() => api.get("/escala/conflitos").then((r) => setL(r.data)).catch((e) => toast.error(errMsg(e))), []);
+  const load = useCallback(() => api.get("/escala/conflitos").then((r) => setL(r.data)).catch((e) => erroEscala(e)), []);
   useEffect(() => { load(); }, [load]);
   const [previa, setPrevia] = useState(null);
-  const verificar = async (confirmar = false) => { try { const { data } = await api.post("/escala/conflitos/verificar", { confirmar }); setPrevia(data.precisa_confirmar ? data.previa : null); toast.success(confirmar ? "Alterações aplicadas nas escalas publicadas" : `${data.encontrados} conflito(s) encontrado(s)`); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const resolver = async (c, pid) => { try { await api.post(`/escala/conflitos/${c.id}/resolver`, { manter_plantao_id: pid }); toast.success("Conflito resolvido"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const verificar = async (confirmar = false) => { try { const { data } = await api.post("/escala/conflitos/verificar", { confirmar }); setPrevia(data.precisa_confirmar ? data.previa : null); toast.success(confirmar ? "Alterações aplicadas nas escalas publicadas" : `${data.encontrados} conflito(s) encontrado(s)`); load(); } catch (e) { erroEscala(e); } };
+  const resolver = async (c, pid) => { try { await api.post(`/escala/conflitos/${c.id}/resolver`, { manter_plantao_id: pid }); toast.success("Conflito resolvido"); load(); } catch (e) { erroEscala(e); } };
   return (
     <Card className="space-y-3" data-testid="escala-conflitos">
       <div className="flex items-center justify-between"><h3 className="font-display text-lg font-semibold">Conflitos de escala</h3>
@@ -70,7 +71,7 @@ export function Restricoes({ corretorId = "", escopo = null, onChange }) {
       const { data } = await api.post(`/escalas/${escopo.escala_id}/retirar-indisponivel`, { restricao_id: r.id });
       window.alert(`${data.retirados} plantão(ões) liberado(s). Sugestões de substituto:\n• ${data.sugestoes.map((x) => `${br(x.data)} ${x.local_nome || ""} ${x.periodo_nome || ""} → ${x.sugestao || "sem substituto disponível"}`).join("\n• ")}`);
       escopo.onRetirado?.();
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) { erroEscala(e); }
   };
   const salvar = async () => {
     try {
@@ -78,9 +79,9 @@ export function Restricoes({ corretorId = "", escopo = null, onChange }) {
       const { data } = edit ? await api.put(`/escala/restricoes/${edit}`, body) : await api.post("/escala/restricoes", body);
       toast.success(edit ? "Indisponibilidade alterada" : ger ? "Indisponibilidade cadastrada" : "Solicitação enviada ao gerente (pendente de aprovação)");
       mostrarImpacto(data); setF({ ...F1, corretor_id: corretorId || f.corretor_id }); setEdit(null); setAberto(false); load(); naEscala(data);
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) { erroEscala(e); }
   };
-  const run = async (fn, ok) => { try { const { data } = await fn(); toast.success(ok); mostrarImpacto(data); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const run = async (fn, ok) => { try { const { data } = await fn(); toast.success(ok); mostrarImpacto(data); load(); } catch (e) { erroEscala(e); } };
   const editar = (r) => { setF({ ...F0, ...r, inicio: r.inicio || "", fim: r.fim || "", datas: r.datas || [], dias: r.dias || [], turno: r.turno || "dia", tipo: r.tipo || "semana" }); setEdit(r.id); setAberto(true); };
   const hj = isoLocal(new Date());
   const lista = l.filter((r) => filtro === "todas" || situacao(r, hj) === filtro);

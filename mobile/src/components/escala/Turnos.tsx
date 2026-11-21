@@ -6,6 +6,7 @@ import { DIAS } from "@/src/escala";
 import { C } from "@/src/theme";
 import { Btn, Card, Chip, DateInput, H, Input, P, Select, Toggle, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 // Preferência de turno, quantidade por dia e exceções — espelha frontend/src/components/escala/Turnos.jsx
 const br = (d?: string) => (d ? d.split("-").reverse().join("/") : "");
@@ -24,9 +25,9 @@ export function Preferencias() {
   const sv = (k: string) => (v: any) => setF((x: any) => ({ ...x, [k]: v }));
   const load = useCallback(() => { api.get("/escala/preferencias").then(setItems).catch(() => {}); }, []);
   useEffect(() => { load(); api.get("/plantao-locais").then(setLocais).catch(() => {}); if (ger) api.get("/escala/corretores").then(setCors).catch(() => {}); }, [load, ger]);
-  const salvar = async () => { try { await api.post("/escala/preferencias", { ...f, local_id: f.local_id || null, validade_ate: f.validade_ate || null }); toast.success(ger ? "Preferência salva" : "Solicitação enviada ao gerente"); setF(F0); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const decidir = async (id: string, aprovar: boolean) => { try { await api.post(`/escala/preferencias/${id}/decidir`, { aprovar }); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const rem = async (id: string) => { try { await api.del(`/escala/preferencias/${id}`); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const salvar = async () => { try { await api.post("/escala/preferencias", { ...f, local_id: f.local_id || null, validade_ate: f.validade_ate || null }); toast.success(ger ? "Preferência salva" : "Solicitação enviada ao gerente"); setF(F0); load(); } catch (e) { erroEscala(e); } };
+  const decidir = async (id: string, aprovar: boolean) => { try { await api.post(`/escala/preferencias/${id}/decidir`, { aprovar }); load(); } catch (e) { erroEscala(e); } };
+  const rem = async (id: string) => { try { await api.del(`/escala/preferencias/${id}`); load(); } catch (e) { erroEscala(e); } };
   return (
     <View style={{ gap: 12 }} testID="escala-preferencias">
       <Card>
@@ -102,7 +103,7 @@ export function Excecoes() {
       if (d.escalas_afetadas && await confirm("Regerar os dias afetados agora?", "Completa sem retirar os já escalados e avisa os incluídos.")) {
         const r = await api.post(`/escala/qtd-excecoes/${d.id}/regerar`, {}); toast.success(`${r.incluidos} vaga(s) incluída(s)`);
       }
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) { erroEscala(e); }
   };
   const rem = async (id: string) => { if (!(await confirm("Excluir exceção", "Excluir esta exceção?"))) return; await api.del(`/escala/qtd-excecoes/${id}`); load(); };
   return (

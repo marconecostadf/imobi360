@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, date
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
@@ -174,7 +174,7 @@ async def _local_doc(body: LocalIn):
 @router.get("/plantao-locais")
 async def list_locais(user=Depends(require("escala.ver"))):
     out = await db.plantao_locais.find({}, P).collation({"locale": "pt", "strength": 1}).sort("nome", 1).to_list(200)
-    return sorted(out, key=lambda x: int(x.get("prioridade") or 99))
+    return sorted(out, key=escala_gen.prio_de)
 
 
 @router.post("/plantao-locais")
@@ -367,38 +367,68 @@ class GerarIn(BaseModel):
 
 
 @router.post("/escalas/gerar")
-async def gerar(body: GerarIn, user=Depends(_montar())):
+async def gerar(body: GerarIn, request: Request, user=Depends(_montar())):
+    from escala_erros import falhar, problema, _br as br5, LINK_LOCAL
+    locais = await db.plantao_locais.find({"id": {"$in": body.local_ids}, "ativo": True}, P).to_list(100)
+    nomes = ", ".join(lc["nome"] for lc in locais)
+    request.state.escala_local = nomes
+    probs = []
     try:
         ini, fim = date.fromisoformat(body.inicio), date.fromisoformat(body.fim)
+        if fim < ini:
+            probs.append(problema(f"Período da escala inválido: a data final ({br5(body.fim)}) é anterior à data inicial ({br5(body.inicio)}).", "Período da escala", "Corrija as datas inicial e final."))
+        elif (fim - ini).days > 62:
+            probs.append(problema(f"Período da escala muito longo: {(fim - ini).days + 1} dias (máximo de 2 meses).", "Período da escala", "Divida em escalas de até 2 meses."))
     except ValueError:
-        raise HTTPException(400, "Datas inválidas")
-    if fim < ini or (fim - ini).days > 62:
-        raise HTTPException(400, "Período inválido (a data final deve ser após a inicial, até 2 meses)")
-    from escala_ciclo import checar_sobreposicao, nome_auto
-    if body.local_ids and not body.escala_id:  # crítica de período só ao CRIAR (ou duplicar); alteração/regeração nunca
-        await checar_sobreposicao(body.local_ids, body.inicio, body.fim)
+        probs.append(problema("Datas da escala inválidas.", "Período da escala", "Informe a data inicial e a final."))
     if body.modo not in ("igualitario", "personalizado"):
-        raise HTTPException(400, "Modo de distribuição inválido")
-    locais = await db.plantao_locais.find({"id": {"$in": body.local_ids}, "ativo": True}, P).to_list(100)
+        probs.append(problema("Modo de distribuição inválido.", "Parâmetros da escala", "Escolha Igualitário ou Personalizado."))
     if not locais:
-        raise HTTPException(400, "Selecione ao menos um local de plantão")
+        probs.append(problema("Nenhum local de plantão ativo foi escolhido.", "Locais da escala", "Selecione ao menos um local ativo.", LINK_LOCAL))
+    for lc in locais:
+        if not lc.get("periodos"):
+            probs.append(problema(f"O local {lc['nome']} não tem turnos cadastrados.", lc["nome"], f"Cadastre os turnos em Locais de Plantão → {lc['nome']}.", LINK_LOCAL))
+        for p_ in lc.get("periodos") or []:
+            hi, hf = str(p_.get("inicio") or ""), str(p_.get("fim") or "")
+            if not re.fullmatch(r"\d{2}:\d{2}", hi) or not re.fullmatch(r"\d{2}:\d{2}", hf):
+                probs.append(problema(f"Não foi possível gerar a escala do {lc['nome']}: o turno '{p_.get('nome') or '?'}' está sem horário cadastrado.", f"{lc['nome']} – {p_.get('nome') or '?'}",
+                                      f"Cadastre o horário do turno em Locais de Plantão → {lc['nome']} → Parâmetros.", LINK_LOCAL))
+            elif hf <= hi:
+                probs.append(problema(f"O turno '{p_.get('nome')}' do {lc['nome']} tem horário inválido ({hi} a {hf}).", f"{lc['nome']} – {p_.get('nome')}",
+                                      f"Corrija o horário em Locais de Plantão → {lc['nome']}.", LINK_LOCAL))
     todos = {c["id"]: c for c in await corretores_ativos()}
     part = [p for p in body.participantes if p in todos] if body.participantes else list(todos)
     if not part:
-        raise HTTPException(400, "Nenhum corretor participante")
+        probs.append(problema("Nenhum corretor participa da escala.", "Participantes", "Marque ao menos um corretor em Participantes (e confira a força de trabalho)."))
     for r in body.regras:
+        nm = (todos.get(r.get("corretor_id")) or {}).get("name") or "corretor"
         if r.get("tipo") not in ("fixo", "recorrente", "adicional", "periodo", "indisponivel", "limite") or r.get("corretor_id") not in part:
-            raise HTTPException(400, "Regra inválida ou de corretor que não participa")
+            probs.append(problema(f"Regra inválida para {nm} (tipo '{r.get('tipo')}' ou corretor que não participa).", f"Regras – {nm}", "Remova a regra ou marque o corretor como participante."))
+            continue
         if r["tipo"] == "periodo" and r.get("percentual") not in (None, ""):
             try:
                 pv = int(float(r["percentual"]))
             except (TypeError, ValueError, OverflowError):
-                raise HTTPException(400, "Percentual do período inválido (1 a 100%)")
-            if not 1 <= pv <= 100:
-                raise HTTPException(400, "Percentual do período inválido (1 a 100%)")
-            r["percentual"] = pv
+                pv = None
+            if pv is None or not 1 <= pv <= 100:
+                probs.append(problema(f"A preferência de turno de {nm} tem percentual inválido ({r.get('percentual')}%).", f"Regras – {nm}", "Informe um percentual de 1 a 100%."))
+            else:
+                r["percentual"] = pv
         if r["tipo"] in ("fixo", "recorrente") and (r.get("dia_semana") in (None, "") or r.get("local_id") not in body.local_ids):
-            raise HTTPException(400, "Plantão fixo/recorrente exige dia da semana e um dos locais escolhidos")
+            probs.append(problema(f"O plantão fixo/recorrente de {nm} está sem dia da semana ou com um local fora da escala.", f"Regras – {nm}", "Escolha o dia da semana e um dos locais da escala."))
+    if probs:
+        await falhar(request, "gerar", f"Não foi possível gerar a escala{' do ' + nomes if nomes else ''}: {len(probs)} problema(s) para corrigir.", probs, local=nomes)
+    from escala_ciclo import checar_sobreposicao, nome_auto
+    if body.local_ids and not body.escala_id:  # crítica de período só ao CRIAR (ou duplicar); alteração/regeração nunca
+        await checar_sobreposicao(body.local_ids, body.inicio, body.fim)
+    alertas = []
+    for lc in locais:
+        if escala_gen.num(lc.get("prioridade"), None) is None and lc.get("prioridade") not in (None, ""):
+            alertas.append({"tipo": "dado_local", "local_id": lc["id"], "mensagem": f"Prioridade do local {lc['nome']} inválida ('{lc.get('prioridade')}') – tratada como sem prioridade. Corrija em Locais de Plantão → {lc['nome']} → Parâmetros."})
+        if lc.get("qtd") not in (None, {}) and (not isinstance(lc.get("qtd"), dict) or any(not isinstance(v, dict) for v in lc["qtd"].values())):
+            alertas.append({"tipo": "dado_local", "local_id": lc["id"], "mensagem": f"Quantidade por dia do local {lc['nome']} com formato inválido – usada a quantidade padrão do turno. Confira em Locais de Plantão → {lc['nome']} → Quantidade por dia."})
+        if part and not any(escala_gen.atende(todos[c], lc) or f"{c}|{lc['id']}" in body.excecoes for c in part):
+            alertas.append({"tipo": "dado_local", "local_id": lc["id"], "mensagem": f"Não há corretores vinculados ao {lc['nome']} (verifique 'Produtos que vende' no cadastro dos corretores) – as vagas ficarão em aberto."})
     from escala_regras import restricoes_de
     from escala_turnos import prefs_map, excecoes_qtd
     c_ = await cfg()
@@ -410,6 +440,7 @@ async def gerar(body: GerarIn, user=Depends(_montar())):
                                      body.pesos, body.quantidades, body.excecoes, externos=externos, restricoes=await restricoes_de(part),
                                      regras_on={"dupla": c_.get("regra_dupla", True), "consecutivo": c_.get("regra_consecutivo", True)},
                                      prefs=await prefs_map(part, body.inicio), excecoes_qtd=await excecoes_qtd(body.local_ids), vizinhos=vizinhos)
+    avisos = alertas + avisos
     nexc = sum(1 for a in avisos if a["tipo"] == "regra_quebrada")
     nvg = sum(1 for a in avisos if a["tipo"] == "vaga_aberta")
     avisos.insert(0, {"tipo": "resumo", "mensagem": f"Escala gerada com {nexc} regra(s) quebrada(s)" + (f" e {nvg} plantão(ões) vago(s) para preencher manualmente" if nvg else "")

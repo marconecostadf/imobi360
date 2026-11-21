@@ -7,13 +7,14 @@ import { TROCA_STATUS, TROCA_TIPO } from "@/src/escala";
 import { C } from "@/src/theme";
 import { Btn, Card, Empty, P, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 export function Trocas() {
   const { user, can } = useAuth();
   const [items, setItems] = useState<any[]>([]);
   const load = () => api.get("/escala/trocas").then(setItems).catch(() => {});
   useEffect(() => { load(); }, []);
-  const act = async (url: string, body?: any) => { try { const r = await api.post(url, body); toast.success(r?.aguardando_gerente ? "Aceito — aguardando aprovação do gerente" : "Feito"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const act = async (url: string, body?: any) => { try { const r = await api.post(url, body); toast.success(r?.aguardando_gerente ? "Aceito — aguardando aprovação do gerente" : "Feito"); load(); } catch (e) { erroEscala(e); } };
   return (
     <View style={{ gap: 10 }} testID="escala-trocas">
       {items.map((t) => {

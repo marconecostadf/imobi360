@@ -10,6 +10,7 @@ import { toast } from "@/src/toast";
 import { Grade } from "@/src/components/escala/Grade";
 import { router } from "expo-router";
 import { useAuth } from "@/src/auth";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 export function EscalaGeral() {
   const [vis, setVis] = useState("semana");
@@ -28,7 +29,7 @@ export function EscalaGeral() {
   useEffect(() => { api.get("/local-exclusoes/celulas", { inicio: ini, fim, ...(f.local_id ? { local_id: f.local_id } : {}) }).then(setXs).catch(() => setXs([])); }, [ini, fim, f.local_id]);
   const xv = f.corretor_id ? [] : xs.filter((c) => !f.periodo_id || c.periodo_id === f.periodo_id);
   const nav = (n: number) => setRef(vis === "semana" ? addDays(base, 7 * n) : addMonths(base, n));
-  const pdf = () => shareFile(`/escala/geral.pdf?${new URLSearchParams({ inicio: ini, fim, ...filtros }).toString()}`, `escala_${ini}_${fim}.pdf`).catch((e) => toast.error(errMsg(e)));
+  const pdf = () => shareFile(`/escala/geral.pdf?${new URLSearchParams({ inicio: ini, fim, ...filtros }).toString()}`, `escala_${ini}_${fim}.pdf`).catch((e) => erroEscala(e));
   const lc = locais.find((x) => x.id === f.local_id);
   const { can } = useAuth();
   const podeEditar = can("escala.gerenciar") || can("escala.montar");

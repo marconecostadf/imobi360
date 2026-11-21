@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { api, errMsg, fmtDateTime } from "@/lib/api";
+import { api, fmtDateTime } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { TROCA_STATUS, TROCA_TIPO } from "@/lib/escala";
 import { Card } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
+import { erroEscala } from "@/components/escala/ErroEscala";
 
 export default function Trocas() {
   const { user, can } = useAuth();
   const [items, setItems] = useState([]);
   const load = () => api.get("/escala/trocas").then((r) => setItems(r.data));
   useEffect(() => { load(); }, []);
-  const act = async (url, body) => { try { const r = await api.post(url, body); toast.success(r.data.aguardando_gerente ? "Aceito — aguardando aprovação do gerente" : "Feito"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const act = async (url, body) => { try { const r = await api.post(url, body); toast.success(r.data.aguardando_gerente ? "Aceito — aguardando aprovação do gerente" : "Feito"); load(); } catch (e) { erroEscala(e); } };
   return (
     <div className="space-y-3" data-testid="escala-trocas">
       {items.map((t) => {

@@ -11,6 +11,7 @@ import Trocas from "@/components/escala/Trocas";
 import Painel from "@/components/escala/Painel";
 import { Conflitos, Restricoes } from "@/components/escala/Regras";
 import { Preferencias, Excecoes } from "@/components/escala/Turnos";
+import { ErroEscalaDialog } from "@/components/escala/ErroEscala";
 
 export default function Escala() {
   const { can } = useAuth();
@@ -24,6 +25,7 @@ export default function Escala() {
   const C = { minha: MinhaEscala, geral: EscalaGeral, montar: Montar, locais: Locais, solicitacoes: Solicitacoes, trocas: Trocas, painel: Painel, conflitos: Conflitos, restricoes: Restricoes, preferencias: Preferencias, quantidades: Excecoes }[abas.some((a) => a[0] === aba) ? aba : "minha"];
   return (
     <div>
+      <ErroEscalaDialog />
       <PageHead title="Escala de plantões" sub="Plantões dos corretores nos empreendimentos" />
       <div className="mb-6 flex flex-wrap gap-1 rounded-xl border bg-card p-1" data-testid="escala-abas">
         {abas.map(([k, l]) => (

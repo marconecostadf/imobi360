@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
-import { api, errMsg } from "@/lib/api";
+import { api } from "@/lib/api";
 import { DIAS, br } from "@/lib/escala";
 import { useAuth } from "@/context/Auth";
 import { Card, NativeSelect, TextField } from "@/components/Kit";
 import { DateField } from "@/components/Inputs";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { erroEscala } from "@/components/escala/ErroEscala";
 
 // Preferência de turno, grade de quantidade por dia e exceções — espelhado em mobile/src/components/escala/Turnos.tsx
 export const turnoDe = (p) => p.turno || (p.inicio < "12:00" && p.fim <= "14:00" ? "manha" : p.inicio >= "12:00" && p.inicio < "18:00" && p.fim <= "19:00" ? "tarde" : "outro");
@@ -17,7 +18,7 @@ function PrefForm({ ger, cors, locais, onSaved }) {
   const F0 = { corretor_id: "", local_id: "", manha: 50, obrigatoria: false, validade_ate: "", obs: "", motivo: "" };
   const [f, setF] = useState(F0);
   const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
-  const salvar = async () => { try { await api.post("/escala/preferencias", { ...f, local_id: f.local_id || null, validade_ate: f.validade_ate || null }); toast.success(ger ? "Preferência salva" : "Solicitação enviada ao gerente"); setF(F0); onSaved(); } catch (e) { toast.error(errMsg(e)); } };
+  const salvar = async () => { try { await api.post("/escala/preferencias", { ...f, local_id: f.local_id || null, validade_ate: f.validade_ate || null }); toast.success(ger ? "Preferência salva" : "Solicitação enviada ao gerente"); setF(F0); onSaved(); } catch (e) { erroEscala(e); } };
   return (
     <Card className="space-y-3" data-testid="pref-form">
       <h3 className="font-display text-lg font-semibold">{ger ? "Preferência de turno" : "Solicitar alteração da minha preferência"}</h3>
@@ -47,8 +48,8 @@ export function Preferencias() {
   const [locais, setLocais] = useState([]);
   const load = useCallback(() => api.get("/escala/preferencias").then((r) => setItems(r.data)), []);
   useEffect(() => { load(); api.get("/plantao-locais").then((r) => setLocais(r.data)); ger && api.get("/escala/corretores").then((r) => setCors(r.data)); }, [load, ger]);
-  const decidir = async (id, aprovar) => { try { await api.post(`/escala/preferencias/${id}/decidir`, { aprovar }); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const rem = async (id) => { try { await api.delete(`/escala/preferencias/${id}`); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const decidir = async (id, aprovar) => { try { await api.post(`/escala/preferencias/${id}/decidir`, { aprovar }); load(); } catch (e) { erroEscala(e); } };
+  const rem = async (id) => { try { await api.delete(`/escala/preferencias/${id}`); load(); } catch (e) { erroEscala(e); } };
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_520px]" data-testid="escala-preferencias">
       <Card className="space-y-2">
@@ -109,7 +110,7 @@ export function Excecoes() {
       if (data.escalas_afetadas && window.confirm("Este período já tem escala gerada/publicada. Regerar os dias afetados agora? (completa sem retirar os já escalados e avisa os incluídos)")) {
         const r = await api.post(`/escala/qtd-excecoes/${data.id}/regerar`); toast.success(`${r.data.incluidos} vaga(s) incluída(s)`);
       }
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) { erroEscala(e); }
   };
   const rem = async (id) => { if (!window.confirm("Excluir esta exceção?")) return; await api.delete(`/escala/qtd-excecoes/${id}`); load(); };
   return (

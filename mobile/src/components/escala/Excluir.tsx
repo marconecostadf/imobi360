@@ -6,6 +6,7 @@ import { fmtDateTime } from "@/src/format";
 import { C } from "@/src/theme";
 import { Banner, Btn, Chip, Input, Loading, P, Sheet, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { erroEscala } from "@/src/components/escala/ErroEscala";
 
 // Exclusão de escala (rascunho / publicada) e Lixeira — espelha frontend/src/components/escala/Excluir.jsx
 const br = (d?: string) => (d ? d.split("-").reverse().join("/") : "");
@@ -21,7 +22,7 @@ export function ExcluirEscala({ id, onClose, onDone }: { id: string; onClose: ()
   const [m, setM] = useState<any>(null);
   const [f, setF] = useState({ modo: "inteira", motivo: "", outro: "", palavra: "" });
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.get(`/escalas/${id}/impacto-exclusao`).then((r: any) => { setM(r); setF((x) => ({ ...x, modo: r.modo_padrao })); }).catch((e) => { toast.error(errMsg(e)); onClose(); }); }, [id]);
+  useEffect(() => { api.get(`/escalas/${id}/impacto-exclusao`).then((r: any) => { setM(r); setF((x) => ({ ...x, modo: r.modo_padrao })); }).catch((e) => { erroEscala(e); onClose(); }); }, [id]);
   const pub = m?.status === "publicada";
   const inteiraOk = m && (!m.iniciada || can("escala.excluir_total"));
   const motivo = f.motivo === "Outro" ? (f.outro.trim() ? `Outro: ${f.outro.trim()}` : "") : f.motivo;
@@ -29,7 +30,7 @@ export function ExcluirEscala({ id, onClose, onDone }: { id: string; onClose: ()
   const go = async () => {
     setBusy(true);
     try { const d = await api.post(`/escalas/${id}/excluir`, { modo: f.modo, motivo, palavra: f.palavra }); toast.success(pub ? `${d.removidos} plantão(ões) removido(s), ${d.avisados} corretor(es) avisado(s)` : "Rascunho excluído — enviado para a lixeira"); onDone?.(d); onClose(); }
-    catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+    catch (e) { erroEscala(e); } finally { setBusy(false); }
   };
   return (
     <Sheet visible onClose={onClose} title={pub ? `Excluir escala publicada — ${m?.nome || ""}` : "Excluir rascunho"} testID="excluir-escala-sheet">
@@ -60,11 +61,11 @@ export function Lixeira({ onClose, onRestaurada }: { onClose: () => void; onRest
   const { can } = useAuth();
   const [items, setItems] = useState<any[] | null>(null);
   const [dias, setDias] = useState("");
-  const load = () => api.get("/escalas-lixeira").then(setItems).catch((e) => toast.error(errMsg(e)));
+  const load = () => api.get("/escalas-lixeira").then(setItems).catch((e) => erroEscala(e));
   useEffect(() => { load(); api.get("/escala/config").then((c: any) => setDias(String(c.lixeira_dias ?? 30))).catch(() => {}); }, []);
-  const restaurar = async (t: any) => { try { const d = await api.post(`/escalas-lixeira/${t.id}/restaurar`, {}); toast.success(`Restaurada como rascunho: ${d.nome}`); load(); onRestaurada?.(); } catch (e) { toast.error(errMsg(e)); } };
-  const definitivo = async (t: any) => { if (!(await confirm("Excluir definitivamente", `"${t.nome}" não poderá ser restaurada.`))) return; try { await api.del(`/escalas-lixeira/${t.id}`); toast.success("Excluída definitivamente"); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const salvarDias = async () => { try { await api.put("/escala/config", { lixeira_dias: Math.max(1, Number(dias) || 30) }); toast.success("Prazo da lixeira salvo"); } catch (e) { toast.error(errMsg(e)); } };
+  const restaurar = async (t: any) => { try { const d = await api.post(`/escalas-lixeira/${t.id}/restaurar`, {}); toast.success(`Restaurada como rascunho: ${d.nome}`); load(); onRestaurada?.(); } catch (e) { erroEscala(e); } };
+  const definitivo = async (t: any) => { if (!(await confirm("Excluir definitivamente", `"${t.nome}" não poderá ser restaurada.`))) return; try { await api.del(`/escalas-lixeira/${t.id}`); toast.success("Excluída definitivamente"); load(); } catch (e) { erroEscala(e); } };
+  const salvarDias = async () => { try { await api.put("/escala/config", { lixeira_dias: Math.max(1, Number(dias) || 30) }); toast.success("Prazo da lixeira salvo"); } catch (e) { erroEscala(e); } };
   return (
     <Sheet visible onClose={onClose} title="Lixeira de escalas" testID="escala-lixeira">
       {can("escala.excluir_total") && <View style={s.row}><Input style={s.flex} label="Excluir definitivamente após (dias)" keyboardType="number-pad" value={dias} onChange={setDias} testID="lixeira-dias" /><Btn small variant="outline" label="Salvar" onPress={salvarDias} testID="lixeira-dias-salvar" /></View>}

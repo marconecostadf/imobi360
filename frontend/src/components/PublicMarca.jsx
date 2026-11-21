@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
-import { Logo } from "@/components/Marca";
+import { api, BASE, getImob } from "@/lib/api";
+import { Logo, useIdentidade } from "@/components/Marca";
 
 let contato = null;
 function useContato() {
@@ -18,6 +18,36 @@ function Nome() {
   return <span className="font-display text-lg font-bold text-emerald-900" data-testid="public-marca-nome">{c.nome || c.razao_social || ""}</span>;
 }
 const fallback = <Nome />;
+
+const setLink = (rel, href, extra = {}) => {
+  let l = document.querySelector(`link[rel='${rel}']`);
+  const antes = l ? l.getAttribute("href") : null;
+  if (!l) { l = document.createElement("link"); l.rel = rel; document.head.appendChild(l); }
+  Object.entries(extra).forEach(([k, v]) => l.setAttribute(k, v));
+  l.setAttribute("href", href);
+  return () => (antes ? l.setAttribute("href", antes) : l.remove());
+};
+
+// Páginas abertas pelo CLIENTE: favicon, ícone de atalho, manifesto e título da aba da imobiliária (telas internas seguem Imobi360)
+export function usePublicMarca(assunto) {
+  const nome = useIdentidade().nome || "";
+  useEffect(() => {
+    const im = getImob();
+    const q = `?${im ? `imob=${encodeURIComponent(im)}&` : ""}inicio=${encodeURIComponent(window.location.pathname)}`;
+    // ícones do Imobi360 do index.html saem enquanto o cliente está na página pública (voltam ao sair)
+    const extras = [...document.querySelectorAll("link[rel='icon']")].slice(1);
+    extras.forEach((l) => l.parentNode.removeChild(l));
+    const fs = [setLink("icon", `${BASE}/api/public/icone/32.png${q}`, { type: "image/png", sizes: "32x32" }),
+      setLink("apple-touch-icon", `${BASE}/api/public/icone/180.png${q}`), setLink("manifest", `${BASE}/api/public/manifest.webmanifest${q}`)];
+    return () => { fs.forEach((f) => f()); extras.forEach((l) => document.head.appendChild(l)); };
+  }, [window.location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!nome) return undefined;
+    const antes = document.title;
+    document.title = assunto ? `${nome} – ${assunto}` : nome;
+    return () => { document.title = antes; };
+  }, [nome, assunto]);
+}
 
 export function PublicHeader({ className = "" }) {
   return (

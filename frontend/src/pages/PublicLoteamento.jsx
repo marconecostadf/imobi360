@@ -3,12 +3,13 @@ import { MarcaTxt } from "@/components/Marca";
 import { useParams, useSearchParams } from "react-router-dom";
 import { MapPin, MessageCircle } from "lucide-react";
 import { BASE, brl, publicFileUrl, waNum } from "@/lib/api";
-import { PublicFooter } from "@/components/PublicMarca";
+import { PublicFooter, usePublicMarca } from "@/components/PublicMarca";
 
 export default function PublicLoteamento() {
   const { id } = useParams();
   const [sp] = useSearchParams();
   const [d, setD] = useState(null);
+  usePublicMarca(d?.loteamento?.nome);
   useEffect(() => { fetch(`${BASE}/api/public/loteamentos/${id}?c=${sp.get("c") || ""}`).then((r) => r.json()).then(setD); }, [id, sp]);
   if (!d?.loteamento) return <div className="grid h-screen place-items-center text-muted-foreground">Carregando…</div>;
   const l = d.loteamento;

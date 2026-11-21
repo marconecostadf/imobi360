@@ -1,0 +1,33 @@
+{
+  "summary": "Retest of the iteration 91 fixes for the round 'Tudo o que vai ao cliente usa o ícone/logo da imobiliária' (v1.0.15). All fixes are verified. The backend script teste_marca_cliente.py passed 14/14 checks and restored the logo (logo_id=None). The new pytest test_iter92_marca_publica.py passed 28/28: the manifest start_url follows ?inicio for public paths, internal and external paths fall back to '/', 8 public destinations return 200, 8 bad destinations return 400 (/, /usuarios, //evil.com, https://..., /o//evil.com, javascript:, empty), t and d are cut to 90 and 160 characters, the title is not given the agency name twice, the HTML is escaped, and the manifest name matches identidade.nome. In the browser: /p/l/99475aa1 shows the tab title 'LUH Imóveis – Residencial Horizontal Botânico', /termos and /privacidade show termos-marca-nome='LUH Imóveis', and /cadastro/x, /assinar/x, /p/i/naoexiste and /o/invalido all show agency titles. Every public page has exactly ONE link[rel=icon] (/api/public/icone/32.png?inicio=...), plus apple-touch 180.png and the agency manifest. The orçamento whatsapp link redirects to /o/{token} with the title 'LUH Imóveis – Sua simulação de orçamento', the header shows 'LUH IMÓVEIS', no Imobi360 text appears, and the manifest start_url is /o/{token}. After admin login, an SPA visit from '/' to /p/l and back restores the 'Imobi360' title, /favicon.ico, /icon-192.png, /apple-touch-icon.png and /manifest.json. The same happens from /login with /termos and /o. /p/i could not be tested with real data because there are no imoveis in the DB; only the fallback was checked.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/public/manifest.webmanifest?inicio=", "issue": "The prefix check accepts '/o/../usuarios' (the browser resolves it to /usuarios) and '/termosXYZ'. Low risk: same origin, and internal screens need login. Fix: normalise the path with posixpath.normpath and reject '..', or match exact segments ('/termos' must equal the path or be followed by '?' or '/')."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "usePublicMarca (PublicMarca.jsx)", "issue": "The icon, apple-touch and manifest effect has [] dependencies. On an SPA move between two routes that render the same component (/termos → /privacidade, both <Termos>), React reuses the instance. The links keep ?inicio=/termos, so the manifest start_url is stale. The title updates correctly. Fix: add location.pathname to the effect deps, or key the Route elements.", "selector": "link[rel=manifest]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Public pages", "issues": ["The name text is not consistent: the header and footer fallback (public-marca-nome, from /public/contato) show 'LUH IMÓVEIS', while /termos (termos-marca-nome, from identidade) and the tab title show 'LUH Imóveis'. This is probably intentional LUH styling (as in MarcaTxt). Only the casing differs."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter92_marca_publica.py", "/app/backend/tests/teste_marca_cliente.py", "/app/test_reports/pytest/iter92.xml"],
+  "action_items": [
+    "Optional (LOW): normalise or reject '..' in the manifest 'inicio' and use exact-segment matching for PUBLICAS",
+    "Optional (LOW): make the usePublicMarca icon/manifest effect depend on location.pathname so ?inicio updates on /termos → /privacidade SPA moves"
+  ],
+  "critical_code_review_comments": [
+    "The PUBLICAS startswith check is shared by the manifest and og_link. og_link is safe because the target is always BASE + to and '//' is rejected, but '/termos' also matches '/termosanything'.",
+    "usePublicMarca puts the removed extra icons back with appendChild, so their order in <head> changes. This is harmless."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter92_marca_publica.py"],
+  "success_rate": {"backend": "100% (28/28 pytest + 14/14 script)", "frontend": "100% of requested checks"},
+  "seed_data_creation": "TEST orçamento, cliente and link were created with ui_setup_iter91.py and deleted with 'clean' (1/1/1/1). The company settings were not changed; logo_id is still None. The roleta was not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the pytest with: cd /app/backend && REACT_APP_BACKEND_URL=... python -m pytest tests/test_iter92_marca_publica.py (xdist comes from pytest.ini). The UI login shows a 'sessão ativa' dialog: click 'Entrar aqui'. Use pushState plus a popstate event for SPA navigation checks. There are no imoveis in the DB, so /p/i/:id with real data has not been tested."
+}

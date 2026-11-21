@@ -881,13 +881,20 @@ async def _rodape_email():
     return " · ".join(partes)
 
 
-async def send_email(*, to, subject, html):
-    """Returns (ok, message). Never raises to callers."""
+async def send_email(*, to, subject, html, cliente=False):
+    """Returns (ok, message). Never raises to callers. cliente=True: remetente e assinatura com o nome da imobiliária (sem Imobi360)."""
     try:
         if "{{RODAPE_EMPRESA}}" in html:
             html = html.replace("{{RODAPE_EMPRESA}}", await _rodape_email())
+        rem = await nome_marca() if cliente else os.environ["EMAIL_FROM_NAME"]
+        html = html.replace("{{REMETENTE}}", escape(rem))
+        if cliente:
+            c = await db.settings.find_one({"id": "company"}, {"_id": 0, "logo_id": 1}) or {}
+            if not c.get("logo_id"):
+                import marca_cliente
+                await marca_cliente.avisar_sem_logo()
         _assert_safe_email(subject, html)
-        payload = {"to": [to], "subject": subject, "html": html, "from_name": os.environ["EMAIL_FROM_NAME"]}
+        payload = {"to": [to], "subject": subject, "html": html, "from_name": rem}
         async with httpx.AsyncClient(timeout=30) as c:
             r = await c.post(f"{EMAIL_BASE_URL}/api/v1/email/send", headers={"X-Email-Key": os.environ["EMERGENT_EMAIL_KEY"]}, json=payload)
         r.raise_for_status()
@@ -907,12 +914,13 @@ def email_template(title, paragraphs, button_text=None, button_url=None):
     if button_url:
         btn = (f'<p style="margin:22px 0"><a href="{escape(button_url)}" style="background:#0D5C3A;color:#fff;'
                f'padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">{escape(button_text)}</a></p>')
-    logo = f'{os.environ["APP_PUBLIC_URL"].rstrip("/")}/api/public/logo'
+    t = imobiliaria_atual()
+    logo = f'{os.environ["APP_PUBLIC_URL"].rstrip("/")}/api/public/logo' + (f"?imob={t}" if t and t != LUH else "")
     return (f'<table role="presentation" width="100%" style="background:#f8fafc"><tr><td style="padding:28px;font-family:Arial,sans-serif">'
             f'<table role="presentation" width="560" align="center" style="background:#fff;border-radius:12px;border:1px solid #e2e8f0"><tr><td align="center" style="padding:24px 28px 0">'
-            f'<img src="{logo}" alt="LUH Imóveis" width="160" style="display:block;max-width:160px;height:auto;border:0"></td></tr><tr><td style="padding:20px 28px 28px">'
+            f'<img src="{logo}" alt="{{REMETENTE}}" width="160" style="display:block;max-width:160px;height:auto;border:0"></td></tr><tr><td style="padding:20px 28px 28px">'
             f'<h2 style="margin:0 0 18px;color:#0D5C3A">{escape(title)}</h2>{body}{btn}'
-            f'<p style="font-size:12px;color:#64748b;margin-top:24px">Enviado por {name}. Nunca pedimos sua senha por e-mail.</p>'
+            f'<p style="font-size:12px;color:#64748b;margin-top:24px">Enviado por {{{{REMETENTE}}}}. Nunca pedimos sua senha por e-mail.</p>'
             f'<p style="font-size:12px;color:#64748b;margin:8px 0 0;border-top:1px solid #e2e8f0;padding-top:10px;text-align:center">{{{{RODAPE_EMPRESA}}}}</p>'
             f'</td></tr></table></td></tr></table>')
 

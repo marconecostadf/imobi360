@@ -4,12 +4,13 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { MapPin, MessageCircle } from "lucide-react";
 import { BASE, brl, publicFileUrl, waNum } from "@/lib/api";
 import { camposTipo } from "@/pages/Imoveis";
-import { PublicFooter } from "@/components/PublicMarca";
+import { PublicFooter, usePublicMarca } from "@/components/PublicMarca";
 
 export default function PublicImovel() {
   const { id } = useParams();
   const [sp] = useSearchParams();
   const [d, setD] = useState(null);
+  usePublicMarca(d?.imovel?.titulo || d?.imovel?.tipo);
   useEffect(() => { fetch(`${BASE}/api/public/imoveis/${id}?c=${sp.get("c") || ""}`).then((r) => (r.ok ? r.json() : false)).then(setD); }, [id, sp]);
   if (d === null) return <div className="grid h-screen place-items-center text-muted-foreground">Carregando…</div>;
   if (!d) return <div className="grid h-screen place-items-center text-muted-foreground">Imóvel indisponível.</div>;

@@ -3,11 +3,12 @@ import { useParams } from "react-router-dom";
 import { FileDown, Phone, MessageCircle } from "lucide-react";
 import { BASE, maskPhone, fmtDate, waNum } from "@/lib/api";
 import { getToken } from "@/lib/session";
-import { PublicHeader, PublicFooter } from "@/components/PublicMarca";
+import { PublicHeader, PublicFooter, usePublicMarca } from "@/components/PublicMarca";
 
 export default function PublicOrc() {
   const { token } = useParams();
   const [d, setD] = useState(null);
+  usePublicMarca(d && !d.vencido ? (d.simulacao ? "Sua simulação de orçamento" : `Seu orçamento QD ${d.quadra} LT ${d.lote}`) : "Seu orçamento");
   const [err, setErr] = useState(false);
   useEffect(() => {
     fetch(`${BASE}/api/public/orc/${token}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((x) => {

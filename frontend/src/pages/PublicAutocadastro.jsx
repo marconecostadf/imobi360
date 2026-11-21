@@ -5,7 +5,7 @@ import { PhoneInput } from "@/components/PhoneField";
 import { useParams } from "react-router-dom";
 import { CheckCircle2, Upload } from "lucide-react";
 import { api, errMsg, maskCPF, maskPhone, maskCEP, viaCep, digits, validCPF, toE164, telOk } from "@/lib/api";
-import { PublicHeader, PublicFooter } from "@/components/PublicMarca";
+import { PublicHeader, PublicFooter, usePublicMarca } from "@/components/PublicMarca";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -58,6 +58,7 @@ function Campo({ def: [k, l, mask, type], obj, set, prefix }) {
 
 export default function PublicAutocadastro() {
   const { token } = useParams();
+  usePublicMarca("Cadastro");
   const [info, setInfo] = useState(null);
   const [erro, setErro] = useState("");
   const [p, setP] = useState({});

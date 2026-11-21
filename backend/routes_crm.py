@@ -405,8 +405,9 @@ class LinkIn(BaseModel):
     destino: str = ""
 
 
-def _url(tok):
-    return f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/o/{tok}" + _imob_q()
+def _url(tok, o=None):
+    from routes_rodada2 import link_com_previa  # prévia (WhatsApp/e-mail/redes) com o logo e o nome da imobiliária
+    return link_com_previa(f"/o/{tok}", ("Sua simulação de orçamento" if o.get("simulacao") else f"Seu orçamento QD {o.get('quadra')} LT {o.get('lote')}") if o else "Seu orçamento", f"{o['loteamento_nome']}" if o else "")
 
 
 async def criar_link(o, user, canal, para, destino, sol_id=None):
@@ -443,8 +444,8 @@ async def novo_link(oid: str, body: LinkIn, user=Depends(require_any("orcamento.
     if body.canal == "email":
         await send_email(to=destino, subject=f"Orçamento - {lote_txt(o)} - {o['loteamento_nome']}", html=email_template(
             "Seu orçamento", [f"Olá, {o['cliente_nome'].split()[0]}! Segue o orçamento ({lote_txt(o)}) no {o['loteamento_nome']}.",
-                              f"Qualquer dúvida, fale com {o['corretor_name']}."], "Ver orçamento", _url(tok)))
-    return {"token": tok, "url": _url(tok)}
+                              f"Qualquer dúvida, fale com {o['corretor_name']}."], "Ver orçamento", _url(tok, o)), cliente=True)
+    return {"token": tok, "url": _url(tok, o)}
 
 
 def _status(links, cfg):

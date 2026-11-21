@@ -11,7 +11,7 @@ LUH = "luh"
 _atual = contextvars.ContextVar("imobiliaria_id", default=None)
 publico = contextvars.ContextVar("pedido_publico", default=False)
 origem = contextvars.ContextVar("pedido_publico_origem", default=None)  # devolve ao front a imobiliária da página pública
-ROTAS_MARCA = ("/api/public/identidade", "/api/public/logo", "/api/public/icone", "/api/public/contato", "/api/public/link", "/api/public/convite")
+ROTAS_MARCA = ("/api/public/identidade", "/api/public/logo", "/api/public/icone", "/api/public/contato", "/api/public/link", "/api/public/convite", "/api/public/og.png", "/api/public/manifest.webmanifest")
 
 GLOBAIS = {"imobiliarias", "counters", "login_attempts", "sessions", "password_tokens", "webauthn_challenges", "webauthn_credentials",
            "push_subs", "expo_push_tokens", "push_relay_devices", "push_fila", "notifications", "app_versoes", "app_downloads",

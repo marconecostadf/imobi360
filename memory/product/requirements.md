@@ -3503,3 +3503,39 @@ Testes (com clientes e orçamentos de TESTE):
 FINALIZAÇÃO
 - Inclua o ajuste nos perfis de acesso (todos os perfis que fazem orçamento) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (clientes e orçamentos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+## Rodada: Tudo o que vai ao cliente usa o ícone/logo da imobiliária
+Contexto: já existe branding público por imobiliária (rodada multi-imobiliária). Pré-contrato Botânico e Contrato de intermediação seguem SEM logos. LEVANTAMENTO PRIMEIRO: mostrar ao root a lista de pontos de contato e o logo que cada um usa hoje, antes de implementar.
+Pedido do usuário (literal):
+
+No sistema Imobi360, faça o seguinte ajuste (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta e nos cálculos):
+1. TUDO O QUE FOR ENVIADO AO CLIENTE DEVE USAR O ÍCONE/LOGO DA IMOBILIÁRIA
+REGRA
+- Em tudo o que o sistema enviar ou mostrar ao CLIENTE, usar o ÍCONE/LOGO DA IMOBILIÁRIA (LUH Imóveis), cadastrado em Configurações → Dados da imobiliária, e NÃO o ícone/logo do sistema Imobi360 (nem ícone padrão da plataforma).
+Antes de implementar, verifique e me mostre a lista de todos os pontos de contato com o cliente e qual ícone/logo cada um usa hoje, incluindo:
+- PRÉVIA DO LINK no WhatsApp/e-mail/redes (imagem e título que aparecem quando o link é colado – metatags Open Graph/Twitter: og:image, og:title, og:site_name);
+- ícone da aba do navegador (favicon) e ícone de atalho das PÁGINAS PÚBLICAS abertas pelo cliente: orçamento enviado (com os cenários), formulário de autocadastro, página de documentos, página de pagamento/boleto/Pix, confirmações;
+- cabeçalho/rodapé das páginas públicas e das mensagens;
+- e-mails enviados ao cliente (cabeçalho, assinatura e rodapé);
+- PDF do orçamento enviado ao cliente;
+- mensagens de WhatsApp com mídia/cartão.
+COMO DEVE FICAR
+- Prévia do link (WhatsApp, e-mail, redes): imagem = logo/ícone da imobiliária; título = "[nome da imobiliária] – [assunto]" (ex.: "LUH Imóveis – Seu orçamento QD 05 LT 42"); nome do site = nome da imobiliária.
+- Páginas públicas: favicon e ícone de atalho com o ícone da imobiliária; título da aba com o nome da imobiliária; logo da imobiliária no topo; sem logo do Imobi360 (no máximo um discreto "Enviado por [nome da imobiliária]").
+- E-mails ao cliente: logo da imobiliária no cabeçalho, nome da imobiliária como remetente exibido e assinatura com os dados da imobiliária.
+- PDF do orçamento: logo da imobiliária no cabeçalho.
+- Gerar automaticamente, a partir do logo cadastrado, as versões necessárias (ícone quadrado para favicon/atalho e imagem para prévia de link, ex.: 1200×630), com boa qualidade; se o logo for trocado em Configurações, atualizar todas as versões.
+- Se não houver logo da imobiliária cadastrado, usar só o nome da imobiliária em texto (nunca o ícone do Imobi360) e avisar o Administrador.
+EXCEÇÕES (NÃO ALTERAR)
+- Pré-contrato do Botânico e Contrato de Corretagem (intermediação) continuam SEM LOGOS, conforme já definido.
+- Telas e notificações internas (usadas pelos corretores e gestores) continuam com a identidade do Imobi360.
+Testes:
+- Enviar um orçamento de TESTE pelo WhatsApp → a prévia do link mostra o logo e o nome da imobiliária; abrir o link → favicon, título da aba e topo da página com a imobiliária.
+- Enviar o link de autocadastro e o e-mail de orçamento → logo da imobiliária na prévia, na página e no e-mail.
+- Baixar o PDF do orçamento → logo da imobiliária no cabeçalho.
+- Trocar o logo em Configurações (teste) → as prévias, favicons e e-mails passam a usar o novo; voltar ao logo real.
+- Conferir que pré-contrato e contrato de intermediação continuam sem logos e que as telas internas continuam com o Imobi360.
+- Conferir que a roleta e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua o ajuste nos perfis de acesso (todos os envios ao cliente; troca do logo em Configurações para o Administrador) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos, links, e-mails e logos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, o logo real da imobiliária e os demais dados reais já cadastrados.

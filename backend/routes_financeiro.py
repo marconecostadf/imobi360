@@ -974,7 +974,7 @@ async def envio(pid: str, body: EnvioIn, user=Depends(require("vendas.minhas")))
             raise HTTPException(400, "Cliente sem e-mail cadastrado")
         ok, _ = await send_email(to=cli["email"], subject=f"Boleto parcela {pc['n']}/{pc['qtd']} — {pc['loteamento_nome']}",
                                  html=email_template("Seu boleto", [f"Olá, {cli['nome'].split()[0]}!", f"Segue o boleto da parcela {pc['n']}/{pc['qtd']} ({brl(pc['valor'])}, vencimento {'/'.join(reversed(pc['vencimento'].split('-')))})."],
-                                                     "Abrir boleto / Pix", pc.get("invoice_url") or pc.get("bank_slip_url")))
+                                                     "Abrir boleto / Pix", pc.get("invoice_url") or pc.get("bank_slip_url")), cliente=True)
         if not ok:
             raise HTTPException(400, "Falha ao enviar o e-mail")
     await db.fin_parcelas.update_one({"id": pid}, {"$push": {"historico": _hist(f"enviado ao cliente ({body.canal})", user)}})

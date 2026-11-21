@@ -306,7 +306,7 @@ async def disparar(m, d, forcar=False, so_para=None, marcar=True):
             if canais.get("email") and p.get("email"):
                 html = email_template(render(m["titulo"], ctx), [escape(txt).replace("\n", "<br>")] + [f'<img src="{escape(f)}" style="max-width:100%;border-radius:8px">' for f in fotos] +
                                       [f'<a href="{escape(desc_url)}" style="font-size:12px;color:#64748b">Não quero mais receber estas mensagens</a>'])
-                ok, _ = await send_email(to=p["email"], subject=render(m["titulo"], ctx), html=html)
+                ok, _ = await send_email(to=p["email"], subject=render(m["titulo"], ctx), html=html, cliente=True)
                 envios.append({"destinatario_id": p["id"], "destinatario": p.get("nome"), "canal": "email", "status": "entregue" if ok else "falhou", "texto": txt})
             fone = only_digits(p.get("whatsapp") or p.get("telefone"))
             if canais.get("whatsapp") and fone:

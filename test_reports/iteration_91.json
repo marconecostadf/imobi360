@@ -1,0 +1,41 @@
+{
+  "summary": "Round 'Tudo o que vai ao cliente usa o ícone/logo da imobiliária' (v1.0.15). Backend smoke test teste_marca_cliente.py passed 14/14: og.png and icons are generated from the logo and regenerated when it changes, the no-logo fallback uses the name, the Admin notice works, the preview HTML has og/twitter tags, the PDF has the logo, the client e-mail is branded and the internal e-mail is unchanged. The real logo state (logo_id=None) was restored. Web checks on the orçamento whatsapp link (/api/public/link → meta-refresh → /o/{token}) passed: icon 32.png, apple-touch 180.png, agency manifest, the header shows the agency name and no Imobi360 text appears. /termos, /privacidade, /cadastro/x, /assinar/x (fallback shows the agency name) and /o/invalid all use the agency title and icons. After admin login, '/' shows the 'Imobi360' title with /favicon.ico, /manifest.json and /apple-touch-icon.png, and these come back after an SPA visit to /privacidade and going back. Endpoints: icone 32/180/192/512 return 200 with the right size and 999 returns 404; /api/public/link?to=//evil.com returns 400. No roleta source files changed since f348cce (only 2 roleta test files, from the earlier commit 2172b1e). docs_precontrato.py is unchanged. 4 issues found: 2 tab-title bugs and 2 favicon/naming inconsistencies.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/public/link", "issue": "Free-text t/d params are reflected into og:title/description on the agency domain (e.g. t='Pague o PIX aqui' → 'LUH Imóveis – Pague o PIX aqui'). Anyone can craft a branded preview, which is a phishing risk. Consider signing the params or reading the title from the token's record server-side."},
+      {"endpoint": "GET /api/public/manifest.webmanifest", "issue": "start_url is '/'. A client who adds the orçamento page to the home screen gets a shortcut that opens the internal Imobi360 login, not the page they saved."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PublicLoteamento.jsx", "issue": "usePublicMarca(d?.nome) is wrong because the API returns {loteamento:{nome}}. The tab title is only 'LUH IMÓVEIS' instead of '[agência] – [loteamento]' (verified on /p/l/99475aa1-...). Fix: usePublicMarca(d?.loteamento?.nome).", "selector": "document.title", "priority": "MEDIUM"},
+      {"component": "PublicImovel.jsx", "issue": "Same bug: usePublicMarca(d?.titulo || d?.tipo) but the data is d.imovel.titulo/tipo, so the title never includes the property. Fix: d?.imovel?.titulo || d?.imovel?.tipo. Found in code review only, not run in a browser.", "selector": "document.title", "priority": "MEDIUM"},
+      {"component": "PublicMarca.jsx setLink('icon')", "issue": "Only the first link[rel=icon] (/favicon.ico) is replaced. index.html's second <link rel=icon sizes=192x192 href=/icon-192.png> (Imobi360) stays on public pages, and browsers that pick the largest icon may still show the Imobi360 favicon. Also the static <meta og:image=/icon-512.png> stays in index.html. Fix: hide or swap all rel=icon links and restore them on unmount.", "selector": "link[rel=icon]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Agency name consistency", "issue": "The tab title and header use /api/public/contato nome = 'LUH IMÓVEIS' (upper case), but og:title, og:site_name, the manifest and e-mails use nome_marca() = hard-coded 'LUH Imóveis'. The review expected 'LUH Imóveis – ...' as the tab title, but the browser shows 'LUH IMÓVEIS – Sua simulação de orçamento'.", "affected_selectors": ["document.title", "[data-testid=public-marca-nome]"]}
+    ],
+    "design_issues": [
+      {"screen": "/termos, /privacidade", "issues": ["<Logo> has no fallback, so with no logo the top of the page shows no agency name at all. The other public pages use the name fallback. The legal text says 'Imobi360' (the product name), which is acceptable."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/teste_marca_cliente.py", "/app/backend/tests/ui_setup_iter91.py"],
+  "action_items": [
+    "PublicLoteamento: usePublicMarca(d?.loteamento?.nome)",
+    "PublicImovel: usePublicMarca(d?.imovel?.titulo || d?.imovel?.tipo)",
+    "usePublicMarca: replace or hide ALL link[rel=icon] (index.html also has /icon-192.png, the Imobi360 icon) and restore them on leave",
+    "Use one agency-name source: public/contato nome ('LUH IMÓVEIS') vs nome_marca() ('LUH Imóveis')",
+    "Optional: give /termos and /privacidade a name fallback on Logo; set manifest start_url to the page the client opened; limit free-text t/d in /api/public/link"
+  ],
+  "critical_code_review_comments": [
+    "og_link blocks '//' and non-'/' targets and always prefixes BASE(), so there is no open redirect. Title and description are HTML-escaped.",
+    "Hook cleanup restores title, icon, apple-touch and manifest correctly (verified with SPA navigation back to the internal screen)."
+  ],
+  "updated_files": ["/app/backend/tests/ui_setup_iter91.py"],
+  "success_rate": {"backend": "100% (14/14)", "frontend": "85% (core favicon/title/manifest/revert OK; loteamento/imóvel titles wrong; leftover Imobi360 icon-192 link)"},
+  "seed_data_creation": "One TESTE_LOGO Cliente UI and one orçamento with its orc_link were created and then deleted, along with their audit records (0 TESTE_LOGO left). The test script restored the company settings exactly, and logo_id is still None.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use ui_setup_iter91.py to create the TEST orçamento link (prints the JSON with oid, pid and url) and 'clean <oid> <pid>' to delete it. The internal dashboard route is '/'. Loteamento id for /p/l: 99475aa1-0ad1-428f-8839-e565634a9fc1."
+}

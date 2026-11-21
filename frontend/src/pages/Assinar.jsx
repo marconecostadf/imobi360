@@ -6,6 +6,7 @@ import { api, errMsg, BASE, brl, fmtDateTime } from "@/lib/api";
 import { Logo, MarcaTxt } from "@/components/Marca";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { usePublicMarca } from "@/components/PublicMarca";
 
 function Pad({ onChange }) {
   const ref = useRef(null);
@@ -34,6 +35,7 @@ function Pad({ onChange }) {
 export default function Assinar() {
   const { token } = useParams();
   const [d, setD] = useState(null);
+  usePublicMarca("Documentos para assinatura");
   const [img, setImg] = useState(null);
   const [aceite, setAceite] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,7 +54,7 @@ export default function Assinar() {
   return (
     <div className="min-h-screen bg-background px-4 py-10" data-testid="assinar-page">
       <div className="mx-auto max-w-2xl space-y-6">
-        <div className="flex items-center gap-3" data-testid="assinar-marca"><Logo className="h-10 max-w-[140px]" fallback={<img src="/icon-192.png" alt="Imobi360" className="h-10 w-10 rounded-lg" />} testid="assinar-logo" /><div><p className="text-lg font-bold tracking-wide" data-testid="assinar-marca-nome"><MarcaTxt /></p><p className="text-xs text-muted-foreground">Assinatura eletrônica</p></div></div>
+        <div className="flex items-center gap-3" data-testid="assinar-marca"><Logo className="h-10 max-w-[140px]" fallback={<span className="font-display text-lg font-bold" data-testid="assinar-marca-nome"><MarcaTxt up={false} /></span>} testid="assinar-logo" /><div><p className="text-lg font-bold tracking-wide" data-testid="assinar-marca-nome"><MarcaTxt /></p><p className="text-xs text-muted-foreground">Assinatura eletrônica</p></div></div>
         <div className="rounded-2xl border bg-card p-6">
           <h1 className="font-display text-3xl font-bold">Proposta nº {d.numero}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{d.loteamento} · {d.organizacao} {d.lote.quadra} · Lote {d.lote.lote} · {d.cliente}</p>

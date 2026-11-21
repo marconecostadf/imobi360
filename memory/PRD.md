@@ -647,3 +647,11 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Ao abrir orçamentos antigos com cliente e esses campos vazios, eles são preenchidos pelo cadastro e gravados. O envio (WhatsApp/e-mail) e o reenvio usam esses campos.
 - Web e app (ContatoOrcamento): preenchimento ao escolher ou trocar o cliente (com aviso se havia algo digitado), dica "Cliente sem … no cadastro" e pergunta "Atualizar também no cadastro do cliente?" ao salvar (padrão Não). Os cálculos não mudaram. Usa a permissão existente orcamento.criar.
 - Testes: tests/teste_orc_contato.py (11/11); iteration_90 100%.
+
+## 2026-11-21 — Tudo o que vai ao cliente usa o ícone/logo da imobiliária (v1.0.15)
+- backend/marca_cliente.py gera, a partir do logo cadastrado (e de novo quando ele muda), o ícone quadrado (/api/public/icone/{32|180|192|512}.png), a prévia de link 1200×630 (/api/public/og.png) e o /api/public/manifest.webmanifest (start_url = a página pública aberta). Sem logo, as imagens trazem o nome da imobiliária em texto e o Admin recebe um aviso no painel (1 por dia). /api/public/logo e /api/public/icone não redirecionam mais para /icon.svg, que não existia.
+- Prévia de link no servidor (previa_html): og:title "[agência] – [assunto]", og:site_name, og:image e tags twitter. Vale para o link do orçamento (/o, "Seu orçamento QD x LT y"), documentos/assinatura, autocadastro e loteamento. /api/public/link só aceita destinos públicos e limita o tamanho de t/d.
+- Páginas públicas (usePublicMarca): ícone da aba, apple-touch, manifesto e título com a agência; voltam ao Imobi360 ao sair. Assinar e Termos sem logo mostram o nome da agência.
+- E-mails ao cliente com send_email(cliente=True): remetente = agência, logo com ?imob, "Enviado por [agência]". Os e-mails internos não mudaram.
+- Sem alteração: pré-contrato, contrato de intermediação, telas internas, roleta e cálculos.
+- Testes: tests/teste_marca_cliente.py (14/14), tests/test_iter92_marca_publica.py (28/28); iterations 91–92.

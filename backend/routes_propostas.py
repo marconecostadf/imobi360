@@ -329,7 +329,8 @@ async def _cancelar(p, motivo, user, acao="cancelada"):
 
 
 def _link(token):
-    return f"{os.environ['APP_PUBLIC_URL'].rstrip('/')}/assinar/{token}" + _imob_q()
+    from routes_rodada2 import link_com_previa
+    return link_com_previa(f"/assinar/{token}", "Documentos para assinatura")
 
 
 async def _enviar(p):
@@ -355,7 +356,7 @@ async def _enviar(p):
             texto], "Ver documentos e assinar" if t else "Abrir proposta", _link(t) if t else f"{base}/propostas/{p['id']}")
         ok = False
         for tentativa in range(3):
-            ok, _ = await send_email(to=email, subject=f"Proposta nº {p['numero']} - {p['loteamento']['nome']}", html=html)
+            ok, _ = await send_email(to=email, subject=f"Proposta nº {p['numero']} - {p['loteamento']['nome']}", html=html, cliente=True)
             if ok:
                 break
             await asyncio.sleep(1.5 * (tentativa + 1))

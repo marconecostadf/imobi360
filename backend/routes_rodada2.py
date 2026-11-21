@@ -37,13 +37,18 @@ async def _servir(fid):
 @router.get("/public/logo")
 async def public_logo(escuro: bool = False):
     c = await _empresa()
-    return await _servir((c.get("logo_escuro_id") if escuro else None) or c.get("logo_id"))
+    if escuro and c.get("logo_escuro_id"):
+        return await _servir(c["logo_escuro_id"])
+    import marca_cliente  # sem logo: nome da imobiliária em texto (nunca o ícone do Imobi360)
+    data, ct = await marca_cliente.imagem("logo")
+    return Response(content=data, media_type=ct, headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/public/icone")
 async def public_icone():
-    c = await _empresa()
-    return await _servir(c.get("icone_id") or c.get("icone_auto_id") or c.get("logo_id"))
+    import marca_cliente
+    data, ct = await marca_cliente.imagem("icone", 512)
+    return Response(content=data, media_type=ct, headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/public/contato")
@@ -54,14 +59,25 @@ async def public_contato():
 
 @router.get("/public/link", response_class=HTMLResponse)
 async def og_link(to: str, t: str = "", d: str = "", imob: str = ""):
-    if not to.startswith("/") or to.startswith("//"):
+    from marca_cliente import publica
+    if not publica(to, ("/login",)):
         raise HTTPException(400, "Destino inválido")
-    t = t or await nome_marca()
+    t, d = t[:90], d[:160]
+    nome = await nome_marca()
+    t = t if t.lower().startswith(nome.lower()) else (f"{nome} – {t}" if t else nome)
     q = f"imob={quote(imob)}" if imob else ""
     target = escape(BASE() + to + (("&" if "?" in to else "?") + q if q else ""))
-    logo = f"{BASE()}/api/public/logo" + (f"?{q}" if q else "")
-    return (f'<!doctype html><html><head><meta charset="utf-8"><title>{escape(t)}</title><meta property="og:title" content="{escape(t)}">'
-            f'<meta property="og:description" content="{escape(d)}"><meta property="og:image" content="{logo}">'
+    return previa_html(t, d, nome, target, q)
+
+
+def previa_html(t, d, nome, target, q="", img=None):
+    """HTML para o robô do WhatsApp/e-mail/redes: imagem, título e nome do site da imobiliária; o navegador segue para a página."""
+    img = img or f"{BASE()}/api/public/og.png" + (f"?{q}" if q else "")
+    ic = f"{BASE()}/api/public/icone/192.png" + (f"?{q}" if q else "")
+    return (f'<!doctype html><html><head><meta charset="utf-8"><title>{escape(t)}</title><link rel="icon" href="{ic}">'
+            f'<meta property="og:title" content="{escape(t)}"><meta property="og:site_name" content="{escape(nome)}">'
+            f'<meta property="og:description" content="{escape(d)}"><meta property="og:image" content="{img}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
+            f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{escape(t)}"><meta name="twitter:image" content="{img}">'
             f'<meta property="og:type" content="website"><meta http-equiv="refresh" content="0;url={target}"></head><body><a href="{target}">Abrir</a></body></html>')
 
 

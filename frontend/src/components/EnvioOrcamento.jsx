@@ -68,8 +68,8 @@ export function ReenvioBanner({ o, forcar, onSent }) {
 export default function EnvioOrcamento({ o }) {
   const { user } = useAuth();
   const [links, setLinks] = useState([]);
-  const [email, setEmail] = useState("");
-  const [tel, setTel] = useState("");
+  const [email, setEmail] = useState(o.cliente_email || "");
+  const [tel, setTel] = useState(o.cliente_whatsapp || "");
   const load = () => api.get(`/orcamentos/${o.id}/links`).then((r) => setLinks(r.data)).catch(() => {});
   useEffect(() => { load(); }, [o.id]); // eslint-disable-line
   const criar = async (canal) => {
@@ -89,7 +89,7 @@ export default function EnvioOrcamento({ o }) {
       <h3 className="font-display font-semibold">Enviar ao cliente (link rastreável)</h3>
       {bloqueado ? <p className="text-sm text-muted-foreground">Disponível para orçamentos válidos e dentro da validade.</p> : (
         <div className="flex flex-wrap items-end gap-2">
-          <PhoneInput className="w-64" placeholder="WhatsApp do cliente" value={tel} onChange={setTel} testid="envio-whats-input" />
+          <PhoneInput className="w-80" placeholder="WhatsApp do cliente" value={tel} onChange={setTel} testid="envio-whats-input" />
           <Button size="sm" className="bg-[#1fa855] hover:bg-[#168a45]" onClick={() => criar("whatsapp")} disabled={tel.replace(/\D/g, "").length < 10} data-testid="envio-whats-btn"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>
           <Input className="w-56" type="email" placeholder="E-mail do cliente" value={email} onChange={(e) => setEmail(e.target.value)} data-testid="envio-email-input" />
           <Button size="sm" variant="outline" onClick={() => criar("email")} disabled={!email.includes("@")} data-testid="envio-email-btn"><Mail className="mr-1 h-4 w-4" />E-mail</Button>

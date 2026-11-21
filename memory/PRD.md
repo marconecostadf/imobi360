@@ -641,3 +641,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Middleware escala_erros.capturar: erro inesperado em rota de escala devolve 500 com código ESC-XXXX, grava em escala_erros e avisa o Admin no painel.
 - Web e app: quadro de erro estruturado (ErroEscala) com botão Abrir e detalhes técnicos só para o Admin. Configurações › "Log de erros – Escalas" com filtros e coluna tipo.
 - Testes: tests/teste_erros_escala.py (13/13), diag_botanico.py; iteration_89 100%.
+
+## 2026-11-21 — Orçamento: WhatsApp e e-mail do cliente preenchidos automaticamente (v1.0.15)
+- GET /api/orcamento-contato?cliente_id|lead_id devolve o WhatsApp (E.164) e o e-mail do cadastro. OrcIn ganhou cliente_whatsapp, cliente_email e atualizar_cadastro; o contato é gravado no orçamento, e o cadastro do cliente ou lead só é atualizado com "Sim", com registro no histórico.
+- Ao abrir orçamentos antigos com cliente e esses campos vazios, eles são preenchidos pelo cadastro e gravados. O envio (WhatsApp/e-mail) e o reenvio usam esses campos.
+- Web e app (ContatoOrcamento): preenchimento ao escolher ou trocar o cliente (com aviso se havia algo digitado), dica "Cliente sem … no cadastro" e pergunta "Atualizar também no cadastro do cliente?" ao salvar (padrão Não). Os cálculos não mudaram. Usa a permissão existente orcamento.criar.
+- Testes: tests/teste_orc_contato.py (11/11); iteration_90 100%.

@@ -3477,3 +3477,29 @@ Testes (em locais e escalas de TESTE, e conferindo o Botânico):
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (mensagens claras para todos os perfis que montam escala; "Ver detalhes técnicos" e "Log de erros – Escalas" para o Administrador) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (locais, escalas e registros de erro de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, os locais e escalas reais e os demais dados reais já cadastrados.
+
+## Rodada: Orçamento com cliente – WhatsApp e e-mail preenchidos automaticamente
+Contexto: app já existe (web/PWA + Expo). Manter paridade. Pedido do usuário (literal):
+
+No sistema Imobi360, faça o seguinte ajuste (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta e nos cálculos do orçamento):
+1. ORÇAMENTO COM CLIENTE – WHATSAPP E E-MAIL PREENCHIDOS AUTOMATICAMENTE
+- No Novo Orçamento (e na edição de orçamento salvo), quando o orçamento tiver CLIENTE (ou lead) selecionado, os campos "WhatsApp" e "E-mail" do orçamento devem ser PREENCHIDOS AUTOMATICAMENTE com os dados do cadastro do cliente, SE HOUVER:
+  - WhatsApp: o celular/WhatsApp do cadastro, no formato do país (ex.: +55 (61) 99999-9999), gravado em E.164, como já é feito no sistema;
+  - E-mail: o e-mail do cadastro.
+- O preenchimento acontece assim que o cliente é escolhido e os dados são GRAVADOS junto com o orçamento ao salvar.
+- Se o cliente não tiver WhatsApp ou e-mail cadastrado, o campo correspondente fica em branco (sem erro), para preenchimento manual, com a dica "Cliente sem WhatsApp/e-mail no cadastro".
+- Os campos continuam editáveis; se o usuário alterar o WhatsApp ou o e-mail no orçamento, perguntar ao salvar: "Atualizar também no cadastro do cliente?" (Sim/Não – padrão: Não).
+- Se o cliente for trocado no orçamento, atualizar os campos com os dados do novo cliente (avisando se havia algo digitado manualmente).
+- Ao enviar o orçamento (WhatsApp/e-mail), usar esses campos já preenchidos, sem precisar digitar de novo.
+- Valer também para os cenários do orçamento (todos usam o WhatsApp e o e-mail do cliente do orçamento) e para os orçamentos já salvos com cliente que estiverem com esses campos vazios: ao abrir, preencher automaticamente a partir do cadastro.
+- Aplicar no computador, no celular (PWA) e no app Android.
+Testes (com clientes e orçamentos de TESTE):
+- Cliente com WhatsApp e e-mail → escolher no orçamento → campos preenchidos; salvar e reabrir → continuam preenchidos; enviar por WhatsApp e e-mail → usa os dados sem digitar.
+- Cliente só com WhatsApp (sem e-mail) → e-mail em branco com a dica; cliente sem nenhum dos dois → ambos em branco, sem erro.
+- Alterar o e-mail no orçamento → ao salvar pergunta se atualiza o cadastro; "Sim" → cadastro atualizado; "Não" → só no orçamento.
+- Trocar o cliente → campos atualizados com o novo cliente.
+- Orçamento antigo com cliente e campos vazios → ao abrir, preenchidos.
+- Conferir que os cálculos do orçamento, a roleta e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua o ajuste nos perfis de acesso (todos os perfis que fazem orçamento) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (clientes e orçamentos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.

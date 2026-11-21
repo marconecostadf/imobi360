@@ -1,0 +1,25 @@
+{
+  "summary": "Round 'Orçamento com cliente – WhatsApp e e-mail preenchidos automaticamente' (v1.0.15). Backend smoke: backend/tests/teste_orc_contato.py (a standalone script, not pytest; run with the backend .env loaded) gave 11/11 OK. WEB (desktop 1920, ADMIN, Novo orçamento, mode 'Por valor informado', Residencial Horizontal Botânico, R$ 100.000,00), all checks passed: full cliente -> whatsapp (61) 99999-8888 (+55) and the e-mail filled, no hint; cliente with only WhatsApp -> e-mail empty and hint 'Cliente sem e-mail no cadastro'; cliente with nothing -> both empty, hint 'Cliente sem WhatsApp e e-mail no cadastro', no error; switching cliente after typing an e-mail -> fields refilled plus the info toast. Changed e-mail + Salvar -> dialog 'Atualizar também no cadastro do cliente?' with Não autofocused; Não -> people.email unchanged and orçamento saved with the typed e-mail; the detail page's envio-whats-input/envio-email-input are pre-filled. Edit (?de=id) loads the saved values (not the cadastro); changing WhatsApp + e-mail and choosing Sim -> people.whatsapp=+5561977776666 and people.email updated, with a historico entry; the envio inputs show the new values. Cliente with nothing saved without a dialog; the envio inputs are empty. Calculations unchanged: Valor final R$ 65.000,00 and Entrada R$ 5.200,00 were identical before and after picking a cliente and on the saved detail; the backend compares the result with /calc and it is equal. Mobile tsc --noEmit passes.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Orçamento detail – Enviar ao cliente", "issues": ["envio-whats-input: the PhoneInput has className w-64 and the country select takes w-32, so the number is cut off ('(61) 99999-88', '(61) 97777-666'). Widen it (e.g. w-80) or narrow the country select."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/teste_orc_contato.py", "/app/backend/tests/ui_setup_iter90.py"],
+  "action_items": ["Minor: widen the WhatsApp field in EnvioOrcamento.jsx so the full number shows."],
+  "critical_code_review_comments": [
+    "ContatoOrcamento.mudou compares with the cadastro, not with the values loaded into the form. When you edit an orçamento that was saved earlier with 'Não' (so its contato differs from the cadastro), every later save asks the 'Atualizar cadastro' question again even if nothing was changed. This may be acceptable; to change it, compare with the values loaded when editing.",
+    "Clearing a field (typing an empty e-mail) does not count as a change and is never sent to the cadastro. That is fine, but it is not documented.",
+    "_e164 returns plain digits without '+' for numbers shorter than 10 digits, so those are not E.164. Consider rejecting them with a 400 instead.",
+    "teste_orc_contato.py is a plain script that runs at import time and hardcodes localhost:8001. pytest collection fails with KeyError MONGO_URL unless the env is loaded. Consider converting it to pytest with fixtures."
+  ],
+  "updated_files": ["/app/backend/tests/ui_setup_iter90.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created 3 TESTE_ORC UI clientes and 2 orçamentos (#336, #337) through the UI. All were deleted (people 3, orcamentos 2, audit 3, orc_links 0); no TESTE_ORC records remain. Real clientes and the roleta were not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the backend check with: cd /app/backend && set -a && . ./.env && set +a && python tests/teste_orc_contato.py. For UI data use tests/ui_setup_iter90.py setup|show|cleanup (ids in /tmp/iter90_ids.json). Log in through the UI (session is not kept across page.goto), then go to Novo orçamento with [data-testid=dash-new-orcamento]. Not tested: lead (lead:) selection and updating the lead telefone through the UI, and the mobile screens on a device (only tsc)."
+}

@@ -15,6 +15,7 @@ import { ClienteSelect } from "@/components/ClienteSelect";
 import { DateField } from "@/components/Inputs";
 import { nomeAuto, chaveCen } from "@/lib/nomeOrc";
 import { useLeaves, AVISO_TROCA, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
+import { ContatoCampos, useContato } from "@/components/ContatoOrcamento";
 
 const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
 const n = (v) => (v === "" || v == null ? "" : v);
@@ -169,6 +170,7 @@ export default function Orcamento() {
   const [loteId, setLoteId] = useState(sp.get("lote") || "");
   const [cli, setCli] = useState(sp.get("cli") || "");
   const [clientes, setClientes] = useState([]);
+  const contato = useContato(sp.get("sol") ? "" : cli);
   const [leads, setLeads] = useState([]);
   const [lots, setLots] = useState([]);
   const [lotsOk, setLotsOk] = useState(false);
@@ -225,7 +227,7 @@ export default function Orcamento() {
     if (d) { setLid(d.lid); setLoteId(d.loteId); setCli(d.cli); setCens(d.cens); setTab(d.tab || 0); }
     const de = sp.get("de");
     de && api.get(`/orcamentos/${de}`).then(({ data: o }) => {
-      setEditNum(o.numero);
+      setEditNum(o.numero); contato.carregar(o);
       setLid(o.loteamento_id); setLoteId(o.lote_id || ""); setCli(o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : "")); if (o.simulacao) { setModo("valor"); setValorSim(mascaraBRL(String(Math.round(o.valor_simulacao * 100)))); }
       setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, auto: !!c.params._nome_auto, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), res: null })));
     }).catch((e) => toast.error(errMsg(e)));
@@ -310,10 +312,11 @@ export default function Orcamento() {
   const repetido = (i) => chaves.indexOf(chaves[i]) !== i;
   const [sel, setSel] = useState(null);
   const marcados = cens.map((_, i) => !sel || sel[i] !== false);
-  const corpo = (soMarcados) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, cenarios: cens.map((c, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
+  const corpo = (soMarcados) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, ...contato.corpo(), cenarios: cens.map((c, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
   const save = async () => {
     try {
-      const { data } = editId ? await api.put(`/orcamentos/${editId}`, corpo()) : await api.post("/orcamentos", corpo());
+      const body = { ...corpo(), atualizar_cadastro: await contato.salvar() };
+      const { data } = editId ? await api.put(`/orcamentos/${editId}`, body) : await api.post("/orcamentos", body);
       toast.success(data.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : editId ? `Orçamento #${data.numero} atualizado` : "Orçamento salvo");
       nav(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamentos/${data.id}`);
     } catch (e) { toast.error(errMsg(e)); }
@@ -330,7 +333,7 @@ export default function Orcamento() {
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
         {sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
           <p className="text-xs text-muted-foreground">{[sol.condicao.entrada && `entrada ${sol.condicao.entrada}`, sol.condicao.prazo && `prazo ${sol.condicao.prazo}`, sol.condicao.observacoes].filter(Boolean).join(" · ")}</p></div>
-          : <ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente" testid="orc-cliente-select" />}
+          : <div className="space-y-3"><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente" testid="orc-cliente-select" />{cli && <ContatoCampos k={contato} />}</div>}
         <div className="space-y-3">
           {!sol && !editId && <div className="flex flex-wrap gap-2" data-testid="orc-modo">
             {[["lote", "Por lote (espelho)"], ["valor", "Por valor informado (sem lote)"]].map(([k, l]) => (

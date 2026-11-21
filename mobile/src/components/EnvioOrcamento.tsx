@@ -70,8 +70,8 @@ export function ReenvioBanner({ o, forcar, onSent }: { o: any; forcar?: boolean;
 export function EnvioOrcamento({ o }: { o: any }) {
   const { user } = useAuth();
   const [links, setLinks] = useState<any[]>([]);
-  const [email, setEmail] = useState("");
-  const [tel, setTel] = useState("");
+  const [email, setEmail] = useState(o.cliente_email || "");
+  const [tel, setTel] = useState(o.cliente_whatsapp || "");
   const [busy, setBusy] = useState("");
   const load = () => api.get(`/orcamentos/${o.id}/links`).then(setLinks).catch(() => {});
   useEffect(() => { load(); }, [o.id]); // eslint-disable-line

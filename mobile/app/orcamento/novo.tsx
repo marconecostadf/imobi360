@@ -14,6 +14,7 @@ import { Banner, Btn, Card, Chip, Chips, DateInput, Empty, H, Input, Screen, Sel
 const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
 import { CalcResult, CalcStatus } from "@/src/components/CalcResult";
 import { ClienteSelect } from "@/src/components/ClienteSelect";
+import { ContatoCampos, useContato } from "@/src/components/ContatoOrcamento";
 import { DescTabela, ParcelasImob, difImob } from "@/src/components/ParcelasImob";
 import { FIN_DEFAULTS, FIN_KEYS, Params } from "@/src/components/Params";
 import { toast } from "@/src/toast";
@@ -50,6 +51,7 @@ export default function NovoOrcamento() {
   const [lid, setLid] = useState(draft?.lid ?? sp.l ?? "");
   const [loteId, setLoteId] = useState(draft?.loteId ?? sp.lote ?? "");
   const [cli, setCli] = useState(draft?.cli ?? sp.cli ?? "");
+  const contato = useContato(sp.sol ? "" : cli);
   const [lots, setLots] = useState<any[]>([]);
   const [lotsOk, setLotsOk] = useState(false);
   const [valorSim, setValorSim] = useState<string>(draft?.valorSim ?? "");
@@ -67,7 +69,7 @@ export default function NovoOrcamento() {
   useEffect(() => {
     if (!sp.de) return;
     api.get(`/orcamentos/${sp.de}`).then((o: any) => {
-      setEditNum(o.numero);
+      setEditNum(o.numero); contato.carregar(o);
       setLid(o.loteamento_id); setLoteId(o.lote_id || ""); setCli(o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : "")); if (o.simulacao) { setModo("valor"); setValorSim(mascaraBRL(String(Math.round(o.valor_simulacao * 100)))); }
       setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, auto: !!c.params._nome_auto, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), prefill: true, res: null })));
     }).catch((e) => toast.error(errMsg(e)));
@@ -183,7 +185,7 @@ export default function NovoOrcamento() {
   const repetido = (i: number) => chaves.indexOf(chaves[i]) !== i;
   const [sel, setSel] = useState<boolean[] | null>(null);
   const marcados = cens.map((_, i) => !sel || sel[i] !== false);
-  const corpo = (soMarcados?: boolean) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, cenarios: cens.map((c: any, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
+  const corpo = (soMarcados?: boolean) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, ...contato.corpo(), cenarios: cens.map((c: any, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
   const [imprimindo, setImprimindo] = useState(false);
   const imprimir = async () => {
     setImprimindo(true);
@@ -193,7 +195,8 @@ export default function NovoOrcamento() {
     setBusy(true);
     try {
       // "Editar": atualiza o mesmo orçamento (mesmo número) e volta ao detalhe dele.
-      const d = sp.de ? await api.put(`/orcamentos/${sp.de}`, corpo()) : await api.post("/orcamentos", corpo());
+      const body = { ...corpo(), atualizar_cadastro: await contato.salvar() };
+      const d = sp.de ? await api.put(`/orcamentos/${sp.de}`, body) : await api.post("/orcamentos", body);
       toast.success(d.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : sp.de ? `Orçamento #${d.numero} atualizado` : "Orçamento salvo");
       if (sp.de) return voltarDetalhe();
       router.replace(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamento/${d.id}`);
@@ -210,7 +213,7 @@ export default function NovoOrcamento() {
       footer={<View style={s.row}>{!!sp.de && <Btn style={s.flex} variant="outline" label="Cancelar" onPress={voltarDetalhe} testID="orcamento-cancelar-edicao" />}{imprimirBtn}{salvarBtn}</View>}>
       <Card>
         {sol ? <View testID="orc-solicitacao-info"><Text style={s.label}>Solicitação #{sol.numero} · {sol.corretor_nome}</Text><Text style={[s.p, s.bold]}>{sol.cliente_nome}</Text></View>
-          : <ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente" testID="orc-cliente-select" />}
+          : <><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente" testID="orc-cliente-select" />{!!cli && <ContatoCampos k={contato} />}</>}
         {!sol && !sp.de && <Chips>{[["lote", "Por lote (espelho)"], ["valor", "Por valor informado"]].map(([k, l]) => <Chip key={k} label={l} active={modo === k} onPress={() => mudarModo(k)} testID={`orc-modo-${k}`} />)}</Chips>}
         <Select label={modo === "valor" ? "Empreendimento (obrigatório)" : "Loteamento / subdivisão"} value={lid} onChange={trocarProduto} options={options} testID="orc-loteamento-select" />
         {!sol && <Input label={modo === "valor" ? "Valor do lote (R$)" : "Valor para cálculo (R$)"} keyboardType="number-pad" value={valorSim ? `R$ ${valorSim}` : ""} onChange={mudarValor} editable={!!lid} placeholder={lid ? "R$ 0,00" : ""} testID="orc-valor-simulacao" />}

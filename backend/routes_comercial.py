@@ -92,7 +92,51 @@ class OrcIn(BaseModel):
     valor_simulacao: Optional[float] = None
     cenarios: list[Cenario]
     validade: Optional[str] = None
+    cliente_whatsapp: Optional[str] = None
+    cliente_email: Optional[str] = None
+    atualizar_cadastro: bool = False
 
+
+def _e164(v):
+    s = (v or "").strip()
+    d = re.sub(r"\D", "", s)
+    if not d:
+        return ""
+    if s.startswith("+"):
+        return "+" + d
+    return "+55" + d if len(d) in (10, 11) else ("+" + d if len(d) > 11 else d)
+
+
+async def contato_de(cliente_id=None, lead_id=None):
+    """WhatsApp (E.164) e e-mail do cadastro do cliente (ou do lead)."""
+    p = await db.people.find_one({"id": cliente_id}, {"_id": 0, "whatsapp": 1, "telefone": 1, "email": 1}) if cliente_id else None
+    ld = await db.leads.find_one({"id": lead_id}, {"_id": 0, "telefone": 1, "email": 1}) if lead_id and not p else None
+    x = p or ld or {}
+    return {"whatsapp": _e164(x.get("whatsapp") or x.get("telefone")), "email": (x.get("email") or "").strip()}
+
+
+@router.get("/orcamento-contato")
+async def orcamento_contato(cliente_id: Optional[str] = None, lead_id: Optional[str] = None, user=Depends(require("orcamento.criar"))):
+    return await contato_de(cliente_id, lead_id)
+
+
+async def _contato(body, user, cli_desc=""):
+    """Grava WhatsApp/e-mail no orçamento; com 'atualizar_cadastro' também no cadastro do cliente (ou lead)."""
+    wa, em = _e164(body.cliente_whatsapp), (body.cliente_email or "").strip()
+    if wa and len(re.sub(r"\D", "", wa)) < 10:
+        raise HTTPException(400, "WhatsApp do cliente inválido (informe DDD e número)")
+    if em and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", em):
+        raise HTTPException(400, "E-mail do cliente inválido")
+    if body.atualizar_cadastro and (body.cliente_id or body.lead_id):
+        cad = await contato_de(body.cliente_id, body.lead_id)
+        mud = {k: v for k, v in (("whatsapp", wa), ("email", em)) if v and v != cad[k]}
+        if mud and body.cliente_id:
+            await db.people.update_one({"id": body.cliente_id}, {"$set": mud, "$push": {"historico": {"data": iso(), "tipo": "edicao", "usuario": user["name"],
+                                       "descricao": "Contato atualizado pelo orçamento: " + ", ".join(f"{k} {v}" for k, v in mud.items())}}})
+        elif mud:
+            await db.leads.update_one({"id": body.lead_id}, {"$set": {("telefone" if k == "whatsapp" else k): v for k, v in mud.items()},
+                                      "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": "Contato atualizado pelo orçamento"}}})
+    return {"cliente_whatsapp": wa, "cliente_email": em}
 
 def _validade(body, l):
     dias = int(l["regras"].get("validade_orcamento_dias", 7) or 7)
@@ -127,7 +171,7 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "organizacao": l["organizacao"],
            "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"], "status": "aguardando_desconto" if pend else "valido",
            "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None,
-           "validade": iso(validade), "created_at": iso()}
+           "validade": iso(validade), "created_at": iso(), **(await _contato(body, user))}
     await db.orcamentos.insert_one(dict(doc))
     hdesc = f"Orçamento #{doc['numero']} — {l['nome']} " + (f"{SIMULACAO_TXT} ({brl(lot['valor_final'])})" if lot.get("simulacao") else f"{l['organizacao']} {lot['quadra']} Lote {lot['lote']}") + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else "")
     if body.cliente_id:
@@ -163,7 +207,7 @@ async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcament
     upd = {"cliente_id": body.cliente_id, "lead_id": body.lead_id, "cliente_nome": cli["nome"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "organizacao": l["organizacao"],
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"],
            "status": "aguardando_desconto" if pend else "valido", "validade": iso(validade), "updated_at": iso(), "editado_por_nome": user["name"],
-           "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None}
+           "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None, **(await _contato(body, user))}
     await db.orcamentos.update_one({"id": oid}, {"$set": upd, "$push": {"historico": hist}})
     if body.cliente_id:
         await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": desc, "usuario": user["name"]}}})
@@ -274,8 +318,14 @@ async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
     o["pdf_nome"] = nome_pdf_comp(o)
     from routes_crm import status_envio
     o["envio_status"] = (await status_envio([oid])).get(oid)
+    if (o.get("cliente_id") or o.get("lead_id")) and not (o.get("cliente_whatsapp") and o.get("cliente_email")):  # orçamento antigo: completa pelo cadastro
+        cad = await contato_de(o.get("cliente_id"), o.get("lead_id"))
+        novo = {f"cliente_{k}": v for k, v in cad.items() if v and not o.get(f"cliente_{k}")}
+        if novo:
+            await db.orcamentos.update_one({"id": oid}, {"$set": novo})
+            o.update(novo)
     ult = await db.orc_links.find_one({"orcamento_id": oid, "canal": "whatsapp", "destino": {"$nin": [None, ""]}}, {"_id": 0, "destino": 1}, sort=[("created_at", -1)])
-    tel = (ult or {}).get("destino")
+    tel = (ult or {}).get("destino") or o.get("cliente_whatsapp")
     if not tel:
         ld = await db.leads.find_one({"id": o["lead_id"]}, {"_id": 0, "telefone": 1}) if o.get("lead_id") else None
         p = await db.people.find_one({"id": o["cliente_id"]}, {"_id": 0, "whatsapp": 1, "telefone": 1}) if o.get("cliente_id") else None

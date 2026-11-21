@@ -119,8 +119,13 @@ export function QuadroEntrada({ q, enxuto }: { q: any; enxuto?: boolean }) {
   );
 }
 
-export function CalcResult({ r, plano, onPlano, compact, enxuto }: { r: any; plano?: string | null; onPlano?: (id: string) => void; compact?: boolean; enxuto?: boolean }) {
+// Proposta: sem as palavras de correção/índice e "Price" (só rótulos; valores iguais).
+export const semCorrecao = (s: any) => (typeof s !== "string" ? s : s.replace(/\s*\(\s*(?:Price|IPCA|INCC|IGP-?M|IGP|INPC)\s*\)/gi, "").replace(/\s*\+\s*(?:IPCA|INCC|IGP-?M|IGP|INPC)\b/gi, "").replace(/\s*[-–]?\s*\bPrice\b/g, "").trim());
+const limpa = (v: any, k?: string): any => (Array.isArray(v) ? v.map((x) => limpa(x)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([kk]) => kk !== "projecao").map(([kk, x]) => [kk, limpa(x, kk)])) : ["descricao", "nome"].includes(k || "") ? semCorrecao(v) : v);
+
+export function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cliente }: { r: any; plano?: string | null; onPlano?: (id: string) => void; compact?: boolean; enxuto?: boolean; cliente?: boolean }) {
   const { can } = useAuth(); // divisão interna da comissão só com comissao.ver (SDR não vê)
+  const r = cliente && r0 ? limpa(r0) : r0;
   if (!r) return null;
   // Cálculo fora da política (ou recusado): mostra só a mensagem de erro, sem planos/composição parciais.
   // Erros só das parcelas editadas não escondem os planos (aparecem no editor e bloqueiam salvar/enviar).

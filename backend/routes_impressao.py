@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Response
 from core import db, iso, new_id, require
 from calc import brl, composicao, fmt_d, parse_date
+from texto_cliente import sem_correcao
 
 router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
@@ -129,7 +130,7 @@ def _proposta_pdf(p, company, user, interno):
     r = p.get("resultado") or {}
     pl = next((x for x in r.get("planos") or [] if x["id"] == p.get("plano_id")), (r.get("planos") or [None])[0])
     if pl:
-        rows = [["Plano escolhido", "Parcelas"], [pl["nome"], Paragraph(" + ".join(f"{s['qtd']} × {brl(s['valor'])} ({escape(s['descricao'])})" for s in pl.get("series") or []), n)]]
+        rows = [["Plano escolhido", "Parcelas"], [sem_correcao(pl["nome"]), Paragraph(" + ".join(f"{s['qtd']} × {brl(s['valor'])} ({escape(sem_correcao(s['descricao']))})" for s in pl.get("series") or []), n)]]
         t = Table(rows, colWidths=[160, 380]); t.setStyle(_tstyle()); el += [t, Spacer(1, 8)]
     try:
         comp = (r.get("composicoes") or {}).get(p.get("plano_id")) or composicao(r, {}, p.get("plano_id"))
@@ -144,7 +145,7 @@ def _proposta_pdf(p, company, user, interno):
                 linha = f"{x['qtd']} × {brl(x['valor'])}" + (f" (última {brl(x['ultima'])})" if x.get("ultima") is not None else "")
                 if interno and x.get("divisao"):
                     linha += " · divisão: " + ", ".join(f"{k} {v}" for k, v in x["divisao"].items())
-                rows.append([Paragraph(f"&nbsp;&nbsp;{escape(x.get('descricao') or '')}", n), Paragraph(linha, n), x.get("vencimento") or ""])
+                rows.append([Paragraph(f"&nbsp;&nbsp;{escape(sem_correcao(x.get('descricao') or ''))}", n), Paragraph(linha, n), x.get("vencimento") or ""])
         t = Table(rows, colWidths=[200, 240, 100], repeatRows=1); t.setStyle(_tstyle()); el += [t, Spacer(1, 18)]
     sig = [("Adquirente", cli.get("nome"))] + ([("Cônjuge / 2º proponente", cj["nome"])] if cj.get("nome") else []) + [("Corretor", (p.get("corretor") or {}).get("name")), ("Imobiliária", company.get("nome_fantasia") or "LUH Imóveis")]
     rows = [[f"______________________________\n{a}: {b or ''}"] for a, b in sig]

@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 from datetime import date
 from calc import brl, fmt_d, parse_date, extenso
+from texto_cliente import sem_correcao
 
 
 def _d(s):
@@ -154,7 +155,7 @@ def fill_rv(xlsx_bytes, p):
         "F21": p["empresa"].get("razao_social") or "LUH IMÓVEIS", "F24": _v(p["loteamento"].get("endereco")),
         "Y24": float(p["lote"].get("area") or 0) or "", "AI24": p["lote"]["quadra"], "AR24": p["lote"]["lote"],
         "F26": r["valor_final"], "E41": p.get("observacoes") or "",
-        "F39": r.get("indice") or "", "V39": f"{pl.get('taxa_mensal', 0):.2f}% AO MÊS".replace(".", ","), "AL39": _v(c.get("motivo_compra")),
+        "A39": "", "F39": "", "V39": f"{pl.get('taxa_mensal', 0):.2f}% AO MÊS".replace(".", ","), "AL39": _v(c.get("motivo_compra")),
         "A50": corr["name"], "J50": _v(corr.get("creci")), "P50": _tel(corr.get("phone")),
         "A52": _v(ger.get("name")), "J52": _v(ger.get("creci")), "P52": _tel(ger.get("phone")),
         "E55": hoje.day if hoje else "", "G55": hoje.month if hoje else "", "J55": hoje.year if hoje else "",
@@ -174,7 +175,7 @@ def fill_rv(xlsx_bytes, p):
             vals[f"{col}{row}"] = v
     for i, row in enumerate(range(35, 38) if casas else range(36, 38)):
         s = pl["series"][i] if i < len(pl["series"]) else None
-        g = [s["qtd"], s["valor"], (s.get("periodicidade") or "").upper(), _dt(s.get("inicio")), "REAJUSTÁVEL" if r.get("indice") else "FIXA"] if s else [""] * 5
+        g = [s["qtd"], s["valor"], (s.get("periodicidade") or "").upper(), _dt(s.get("inicio")), ""] if s else [""] * 5
         for col, v in zip(["A", "H", "R", "AA", "AL"], g):
             vals[f"{col}{row}"] = v
     br = lambda v: f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") if isinstance(v, (int, float)) and not isinstance(v, bool) else v
@@ -186,11 +187,12 @@ def fill_rv(xlsx_bytes, p):
         vals[k] = "R$ " + br(vals[k])
     vals["U45"] = vals["X45"] = ""
     if casas:
-        ren = {"F39": "F40", "V39": "V40", "AL39": "AL40", "E41": "E42", "A50": "A51", "J50": "J51", "P50": "P51", "A52": "A53", "J52": "J53",
+        ren = {"A39": "A40", "F39": "F40", "V39": "V40", "AL39": "AL40", "E41": "E42", "A50": "A51", "J50": "J51", "P50": "P51", "A52": "A53", "J52": "J53",
                "P52": "P53", "E55": "E56", "G55": "G56", "J55": "J56", "U45": "U46", "X45": "X46"}
         vals = {ren.get(k, k): v for k, v in vals.items() if k != "F23"}
         mod = r.get("modelo") or {}
         vals.update({"Q23": (mod.get("nome") or "").upper(), "AE23": f"{br(mod['area_construida'])} m²" if mod.get("area_construida") else ""})
+    vals["AL34" if casas else "AL35"] = ""
     for k in ("F19", "AD19"):
         vals[k] = vals[k].strip(" -") or ""
     for k, v in vals.items():
@@ -263,7 +265,7 @@ def unique_pdf(p, sig_images):
         "saldo": m(r["saldo"]), "serie1": qv(ser[0] if ser else None), "venc1": ser[0].get("inicio") or "-" if ser else "-",
         "serie2": qv(ser[1] if len(ser) > 1 else None), "venc2": ser[1].get("inicio") or "-" if len(ser) > 1 else "-",
         "inter": qv(inter), "venc_inter": (inter or {}).get("inicio") or "-",
-        "obs": " ".join(x for x in [f"Plano: {pl.get('nome', '')}{' ' + pl['subtitulo'] if pl.get('subtitulo') else ''}.", _pretendida(r), p.get("observacoes") or ""] if x).strip(),
+        "obs": " ".join(x for x in [f"Plano: {sem_correcao(pl.get('nome', ''))}{' ' + pl['subtitulo'] if pl.get('subtitulo') else ''}.", _pretendida(r), p.get("observacoes") or ""] if x).strip(),
         "responsavel": corr["name"], "data_simulacao": f_data, "validade": (hoje + timedelta(days=int(valid))).strftime("%d/%m/%Y"),
     }
     checks = {"vista": not pz, "parcelado": bool(pz), "d06": dia == 6, "d09": dia == 9, "d15": dia == 15, "d25": dia == 25,
@@ -384,6 +386,7 @@ def gerar_documentos(p, sig_images):
     imovel = [("Empreendimento", p["loteamento"]["nome"]), ("Proprietária", _v(p["loteamento"].get("proprietaria"))),
               ("Logradouro", _v(p["loteamento"].get("endereco"))), (p["loteamento"]["organizacao"], f["QUADRA"]), ("Lote", f["LOTE"]), ("Área", f["AREA"])]
     obs = " ".join(x for x in [_pretendida(r), p.get("observacoes") or ""] if x) or "-"
+    plano_cli = [[sem_correcao(x[0])] + x[1:] for x in plano_rows]
     docs = []
     if motor == "botanico":
         b = _pessoa_blocks(f, c) + [("sec", "IMÓVEL"), ("grid", imovel),
@@ -410,8 +413,8 @@ def gerar_documentos(p, sig_images):
         b = _pessoa_blocks(f, c) + [("sec", "IMOBILIÁRIA / PROPRIETÁRIO / EMPREENDIMENTO"), ("grid", [("Imobiliária", p["empresa"].get("razao_social") or "LUH IMÓVEIS")] + imovel),
              ("sec", "VALORES"), ("grid", [("Valor de venda", brl(r["valor_final"])), ("Valor da intermediação", brl(r["entrada"]["partes"][0]["valor"] + r["entrada"]["partes"][1]["valor"])), ("Saldo a financiar", brl(r["saldo"]))]),
              ("sec", "FORMA DE PAGAMENTO DA INTERMEDIAÇÃO"), ("table", ["Favorecido", "Nº", "Valor", "Vencimento", "Tipo"], rows),
-             ("sec", "SALDO A FINANCIAR VIA BOLETO (PROPRIETÁRIO)"), ("table", ["Série", "Qtd", "Valor", "1º venc.", "Periodicidade"], plano_rows),
-             ("grid", [("Plano", pl["nome"] + (f" {pl['subtitulo']}" if pl.get("subtitulo") else "")), ("Índice", r.get("indice")), ("Juros", f"{pl.get('taxa_mensal', 0):.2f}% a.m.".replace(".", ",")), ("Motivo da compra", _v(c.get("motivo_compra")))], 4),
+             ("sec", "SALDO A FINANCIAR VIA BOLETO (PROPRIETÁRIO)"), ("table", ["Série", "Qtd", "Valor", "1º venc.", "Periodicidade"], plano_cli),
+             ("grid", [("Plano", sem_correcao(pl["nome"]) + (f" {pl['subtitulo']}" if pl.get("subtitulo") else "")), ("Juros", f"{pl.get('taxa_mensal', 0):.2f}% a.m.".replace(".", ",")), ("Motivo da compra", _v(c.get("motivo_compra")))], 4),
              ("sec", "OBSERVAÇÕES"), ("p", obs), ("grid", equipe)]
         docs.append(("proposta_de_compra.pdf", _pdf("PROPOSTA DE COMPRA", f"{p['loteamento']['nome']} · {_v(p['loteamento'].get('proprietaria'))}", b, p, sig_images)))
     else:
@@ -420,9 +423,9 @@ def gerar_documentos(p, sig_images):
             rows += _parcelas_rows(parte)
         b = _pessoa_blocks(f, c) + [("sec", "IMÓVEL"), ("grid", imovel),
              ("sec", "VALORES"), ("grid", [("Valor de tabela", brl(r["valor_base"])), ("Desconto", brl(r["desconto_total"])), ("Valor final", brl(r["valor_final"])),
-                                          ("Ato / entrada", brl(r["entrada"]["total"])), ("Financiamento", brl(r["saldo"])), ("Correção", r.get("indice"))]),
+                                          ("Ato / entrada", brl(r["entrada"]["total"])), ("Financiamento", brl(r["saldo"]))]),
              ("table", ["Entrada", "Nº", "Valor", "Vencimento", "Tipo"], rows),
-             ("p", f"<b>Plano:</b> {pl['nome']}"), ("table", ["Série", "Qtd", "Valor", "1º venc.", "Periodicidade"], plano_rows),
+             ("p", f"<b>Plano:</b> {sem_correcao(pl['nome'])}"), ("table", ["Série", "Qtd", "Valor", "1º venc.", "Periodicidade"], plano_cli),
              ("sec", "OBSERVAÇÕES"), ("p", obs), ("grid", equipe)]
         docs.append(("proposta.pdf", _pdf("PROPOSTA DE COMPRA", f"{p['loteamento']['nome']} · {_v(p['loteamento'].get('proprietaria'))}", b, p, sig_images)))
     return docs

@@ -1,0 +1,18 @@
+{
+  "summary": "Small fix verified: removed correção/índice and 'Price' words from the PROPOSTA (all products) and the printed ORÇAMENTO (single, comparativo, public /o PDF); values unchanged. (1) teste_sem_correcao.py: every line is 'limpo' except 'Botânico | pre_contrato.pdf', which still has Correção/INCC/Price as expected (28 lines). (2) New pytest test_iter93_sem_correcao.py: 13/13 pass. It covers sem_correcao unit cases, internal /api/calc still returning 'Mensais (Price)' plus a projecao índice (IPCA) for Unique and Mirante, and e2e create orçamento (Vale do Sol Etapa 2 and Unique) -> /api/imprimir/orcamento PDF -> link -> /api/public/orc/{tok}/pdf. These PDFs have no forbidden words and all series R$ values match the saved calc. The 2-cenário comparativo has no 'Índice de correção' row. (3) Web UI on a temporary proposta (Mirante, plan 24x 'Mensais (Price)' + projeção IPCA): /propostas/{id} shows '24 × R$ 9.317,09 (Mensais, …)' with no 'Projeção' line and no forbidden words. /orcamentos/{id} with the same data still shows '(Mensais (Price) …)' and 'Projeção IPCA 4.5% a.a.'. Valor final is identical (R$ 233.578,00). /api/imprimir/proposta via_cliente true and false PDFs are clean and keep R$ 9.317,09. The orçamento PDF for Mirante (Price plan) is clean. (4) Node eval of web semCorrecao/limpa matches the backend outputs. Mobile CalcResult.tsx uses identical code (code review only, app not run).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter93_sem_correcao.py", "/app/backend/tests/teste_sem_correcao.py", "/app/backend/tests/iter93_seed_proposta.py", "/app/test_reports/pytest/iter93.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "limpa() in CalcResult only cleans 'descricao'/'nome' keys and drops 'projecao'. A scan of raw calc results for all 6 products shows the only other strings with these words are r.memoria[], planos[].memoria[] and r.indice. CalcResult does not render any of them, so nothing leaks today. If someone later renders memoria or indice in CalcResult, the cliente mode would leak them.",
+    "The semCorrecao regex is now copied in 3 places (backend texto_cliente.py, web CalcResult.jsx, mobile CalcResult.tsx). Keep them in sync.",
+    "The 'Juros x% a.m.' grid cell is still in the proposta. That is fine, because it is not a correção/índice word."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter93_sem_correcao.py (new)", "/app/backend/tests/iter93_seed_proposta.py (new helper)"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Temporary data, all deleted: proposta TEST_iter93_prop and orçamento TEST_iter93_orc inserted directly into the DB; orçamentos and people (TESTE_SEMCORR Cliente) created via the API, plus their orc_links and audit records. Verified 0 remaining. The orçamento counter (proximo_numero) went up by 3 because of the API creates.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python3 -m pytest tests/test_iter93_sem_correcao.py -p no:xdist -o addopts=''. pytest.ini addopts use xdist, so -p no:xdist needs -o addopts=''. For the UI check: python3 tests/iter93_seed_proposta.py add|del, then open /propostas/TEST_iter93_prop and /orcamentos/TEST_iter93_orc. The mobile app was not run (code review only)."
+}

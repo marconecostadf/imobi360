@@ -99,7 +99,7 @@ export default function PropostaDetalhe() {
         {espera && <P muted testID="prop-envio-aguardando">Disponível após a aprovação do gerente.</P>}
         {p.envios.map((e: any, i: number) => <Text key={i} style={[st.env, !e.ok && { color: C.error }]}>{fmtDateTime(e.data)} · {e.canal} {e.email || ""} {e.ok ? "✓" : "falhou"}</Text>)}
       </Card>
-      <CalcResult r={p.resultado} plano={p.plano_id} />
+      <CalcResult r={p.resultado} plano={p.plano_id} cliente />
       {!!p.params?.parcelas_imob?.length && p.status !== "em_ajuste" && <ParcelasImob readOnly res={p.resultado} regras={p.loteamento.regras} value={p.params.parcelas_imob} />}
       {!!p.params?.parcelas_lot?.length && p.status !== "em_ajuste" && <ParcelasImob tipo="lot" readOnly res={p.resultado} regras={p.loteamento.regras} value={p.params.parcelas_lot} />}
       <Sheet visible={cancel} onClose={() => setCancel(false)} title="Cancelar proposta" testID="prop-cancelar-sheet">

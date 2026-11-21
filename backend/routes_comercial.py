@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from core import proximo_numero, db, now, iso, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of, logger
 from calc import calcular, composicao, brl, pct, fmt_d, parse_date
 from routes_loteamentos import get_lot
+from texto_cliente import sem_correcao
 
 router = APIRouter()
 
@@ -433,7 +434,7 @@ def _orc_pdf(o, company):
     for c in o["cenarios"]:
         r = c["resultado"]
         _sem_taxa(r)
-        el.append(Paragraph(f"<b>{c['nome'] or 'Cenário'}</b> — Valor: {brl(r['valor_final'])} · Entrada: {brl(((r['entrada'].get('quadro') or {}).get('parcelas') or {}).get('total_entrada') or r['entrada']['total'])} · Saldo: {brl(r['saldo'])} · Correção: {r.get('indice', '')}", n))
+        el.append(Paragraph(f"<b>{c['nome'] or 'Cenário'}</b> — Valor: {brl(r['valor_final'])} · Entrada: {brl(((r['entrada'].get('quadro') or {}).get('parcelas') or {}).get('total_entrada') or r['entrada']['total'])} · Saldo: {brl(r['saldo'])}", n))
         q = r["entrada"].get("quadro")
         if q:
             rows = [["Quadro de entrada", "Valor", "Forma de pagamento"]]
@@ -465,18 +466,18 @@ def _orc_pdf(o, company):
         rows = [["Plano", "Parcelas"]]
         for p in r["planos"]:
             mark = " ★" if p["id"] == c.get("plano_id") else ""
-            rows.append([p["nome"] + mark + (f"\n{p['subtitulo']}" if p.get("subtitulo") else ""), " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({s['descricao']})" for s in p["series"])])
+            rows.append([sem_correcao(p["nome"]) + mark + (f"\n{p['subtitulo']}" if p.get("subtitulo") else ""), " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({sem_correcao(s['descricao'])})" for s in p["series"])])
         t = Table(rows, colWidths=[150, 370]); t.setStyle(ts); el += [t, Spacer(1, 6)]
         comp = (r.get("composicoes") or {}).get(c.get("plano_id")) or composicao(r, {}, c.get("plano_id"))
         rows = [["Composição dos pagamentos", "Parcelas", "1º venc."]]
         for lado in ("loteadora", "imobiliaria"):
             b = comp[lado]
             rows.append([b["nome"].upper(), "", ""])
-            rows += [[f"   {x['descricao']}", f"{x['qtd']} × {brl(x['valor'])}" + (f" (última {brl(x['ultima'])})" if x.get("ultima") is not None else ""), x["vencimento"]] for x in b["itens"]]
+            rows += [[f"   {sem_correcao(x['descricao'])}", f"{x['qtd']} × {brl(x['valor'])}" + (f" (última {brl(x['ultima'])})" if x.get("ultima") is not None else ""), x["vencimento"]] for x in b["itens"]]
         t = Table(rows, colWidths=[230, 190, 100]); t.setStyle(ts); el += [t, Spacer(1, 12)]
     if o.get("simulacao"):
         el.append(Paragraph("Simulação calculada sobre o valor informado, sem lote definido. Para proposta ou reserva é preciso escolher o lote no espelho (o cálculo é refeito com o valor da tabela).", small))
-    el.append(Paragraph("Valores sujeitos à disponibilidade do lote e à tabela vigente. Projeções de correção são apenas informativas.", small))
+    el.append(Paragraph("Valores sujeitos à disponibilidade do lote e à tabela vigente.", small))
     doc.build(el)
     return buf.getvalue()
 
@@ -533,10 +534,9 @@ def _orc_pdf_comp(o, company):
             "Parcelas da entrada": ent_parc,
             "Plano Fácil": " + ".join(f"{s['qtd']} × {brl(s['valor'])}" for s in pf) or ("Sim" if p.get("plano_facil") else D),
             "Plano (qtd × valor)": " + ".join(f"{s['qtd']} × {brl(s['valor'])}" for s in princ) or D,
-            "Anuais / intermediárias": " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({s['descricao']})" for s in extra) or D,
-            "Índice de correção": r.get("indice") or (r.get("projecao") or {}).get("indice") or o.get("regras", {}).get("indice") or D,
+            "Anuais / intermediárias": " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({sem_correcao(s['descricao'])})" for s in extra) or D,
             "Dia de vencimento": f"Dia {str(p.get('dia_vencimento')).zfill(2)}" if p.get("dia_vencimento") else (comp.get("loteadora", {}).get("itens") or [{}])[0].get("vencimento", D),
-            "Intermediação / imobiliária": "; ".join(f"{x['qtd']} × {brl(x['valor'])} ({x['descricao']})" for x in imob.get("itens") or []) or D,
+            "Intermediação / imobiliária": "; ".join(f"{x['qtd']} × {brl(x['valor'])} ({sem_correcao(x['descricao'])})" for x in imob.get("itens") or []) or D,
         })
     linhas = list(cols[0].keys())
     head = [""] + [Paragraph(f"<b>Cenário {i + 1}</b><br/>{c.get('nome') or ''}", ParagraphStyle("hh", parent=cel, textColor=colors.white)) for i, c in enumerate(o["cenarios"])]
@@ -552,7 +552,7 @@ def _orc_pdf_comp(o, company):
     el += [t, Spacer(1, 8), Paragraph("Em negrito: o que muda entre os cenários. \"—\" = não se aplica.", small)]
     if o.get("simulacao"):
         el.append(Paragraph("Simulação calculada sobre o valor informado, sem lote definido. Para proposta ou reserva é preciso escolher o lote no espelho.", small))
-    el.append(Paragraph("Valores sujeitos à disponibilidade do lote e à tabela vigente. Projeções de correção são apenas informativas.", small))
+    el.append(Paragraph("Valores sujeitos à disponibilidade do lote e à tabela vigente.", small))
     doc.build(el)
     return buf.getvalue()
 

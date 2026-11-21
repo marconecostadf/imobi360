@@ -74,8 +74,13 @@ export const QuadroEntrada = ({ q, enxuto }) => (!q ? null : (
   </div>
 ));
 
-export default function CalcResult({ r, plano, onPlano, compact, enxuto }) {
+// Proposta: sem as palavras de correção/índice e "Price" (só rótulos; valores iguais).
+export const semCorrecao = (s) => (typeof s !== "string" ? s : s.replace(/\s*\(\s*(?:Price|IPCA|INCC|IGP-?M|IGP|INPC)\s*\)/gi, "").replace(/\s*\+\s*(?:IPCA|INCC|IGP-?M|IGP|INPC)\b/gi, "").replace(/\s*[-–]?\s*\bPrice\b/g, "").trim());
+const limpa = (v, k) => (Array.isArray(v) ? v.map((x) => limpa(x)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([kk]) => kk !== "projecao").map(([kk, x]) => [kk, limpa(x, kk)])) : ["descricao", "nome"].includes(k) ? semCorrecao(v) : v);
+
+export default function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cliente }) {
   const { can } = useAuth();
+  const r = cliente && r0 ? limpa(r0) : r0;
   if (!r) return null;
   const errosBloq = (r.erros || []).filter((e) => !(r.erros_parcelas || []).includes(e));
   if (errosBloq.length) return <div className="h-fit space-y-1 self-start rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="calc-erros">{errosBloq.map((e) => <p key={e} className="flex gap-2"><XCircle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>;

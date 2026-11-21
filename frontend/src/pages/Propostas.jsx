@@ -243,7 +243,7 @@ function Detalhe({ id }) {
           </div>
         </Card>
       </div>
-      <div className="mt-8"><CalcResult r={p.resultado} plano={p.plano_id} /></div>
+      <div className="mt-8"><CalcResult r={p.resultado} plano={p.plano_id} cliente /></div>
       <Dialog open={cancel} onOpenChange={setCancel}>
         <DialogContent>
           <DialogHeader><DialogTitle>Cancelar proposta</DialogTitle></DialogHeader>

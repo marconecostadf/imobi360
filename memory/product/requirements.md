@@ -3539,3 +3539,8 @@ Testes:
 FINALIZAÇÃO
 - Inclua o ajuste nos perfis de acesso (todos os envios ao cliente; troca do logo em Configurações para o Administrador) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos, links, e-mails e logos de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, o logo real da imobiliária e os demais dados reais já cadastrados.
+
+## Correção pequena: proposta sem as palavras de correção e Price
+Usuário: "na proposta retire as palavras da correção, price"
+Decisão: só no documento da proposta (tela/PDF/DOCX enviados ao cliente). Retirar os textos que falam de correção (índice/reajuste) e "Price" (Tabela Price). Não mudar valores, cálculos, orçamento, contratos nem a roleta.
+- Usuário, sobre incluir o orçamento: "do orçamento". Decisão: retirar também do orçamento enviado ao cliente (página pública /o, cenários, PDF e mensagem de envio). Valores e cálculos idênticos.

@@ -1,0 +1,37 @@
+{
+  "summary": "Tested the Botânico 2-vagas round: POST /api/escala/diagnostico, the qtd_menor aviso in the diagnostic and in /escalas/gerar, the vaga_aberta reasons (Personalizado cota and limite max_semana), the 403 permission check, the web Diagnóstico dialog and the web QtdGrid (placeholder 'vazio', red warning, Limpar grade with confirm). Everything requested works. New suite: 8/8 pass. Real BOTANICO dez/2026: 27 dia/turno rows, 54 vagas, 54 preenchidas, 0 abertas, origem 'vagas do período', nothing written. A TEST copy with grade=1 shows configuradas 1, origem 'grade do local…' and one qtd_menor aviso; /escalas/gerar returns the same aviso with 27 plantões. A TEST exceção qtd=1 on 07–12/12 shows origem 'exceção de quantidade' and an aviso mentioning 'exceção (1)' and '6 dia(s)'. Regression: a TEST copy with no grade generates 54/54 with 0 vagas abertas. In edit mode (escala_id) the diagnostic fills na_escala {2,2} and writes nothing. Web: montar-diagnostico is disabled until a local is selected and then opens diag-dialog with diag-resumo, diag-tabela, diag-linha-* and diag-corretores. The grid inputs show placeholder 'vazio' for the TEST local and for the real BOTANICO (both have an empty grade). Typing 1 shows qtd-grade-abaixo listing the days; qtd-limpar-grade opens a window.confirm and clears the form. Nothing was saved (Cancelar). Mobile tsc passes; the mobile app was not run. git status shows no roleta/calc changes. All TEST data was deleted and counts match the baseline (escalas 0, plantoes 0, escala_log 42, escala_snapshots 126, lixeira 0, qtd_exc 0, locais 3, corretores 11). Older escala test files fail for setup reasons that existed before this round; see context_for_next_testing_agent.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/escala/diagnostico", "issue": "The generator breaks ties at random, so the diagnostic is one simulated run. The diagnostic and a later real generation can assign different corretores; vagas and origem stay the same."},
+      {"endpoint": "escala_gen.origem_qtd", "issue": "If a grade cell holds an invalid value (e.g. 'abc', old data), origem says 'grade do local' while qtd_padrao actually falls back to the vagas do período. The label is misleading in that case."},
+      {"endpoint": "POST /api/escala/diagnostico", "issue": "body.dias (regenerate only some days) and the 'past days are kept' logic of gerar are ignored. In edit mode the diagnostic simulates the whole period; the na_escala column partly makes up for this."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Locais e parâmetros → QtdGrid", "issues": ["The input has the class 'uppercase', so the placeholder 'vazio' shows as 'VAZIO' (cosmetic; the spec says 'vazio')."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter100_diag_botanico_2vagas.py", "/app/backend/tests/manual/ui_setup_iter100.py", "/app/test_reports/pytest/iter100.xml"],
+  "action_items": [
+    "Optional: remove the 'uppercase' class effect on the placeholder (e.g. placeholder:normal-case) so it reads 'vazio'.",
+    "Optional: in origem_qtd, report 'vagas do período (valor da grade inválido)' when the grade cell cannot be parsed.",
+    "Optional: say in the diagnostic dialog that the corretores are a simulation; the tie-breaking is random.",
+    "Update the old tests that no longer run: test_escala_gen.py::test_personalizado_peso_e_limite (expects na>=7, gets 5; fails the same way with the HEAD version of escala_gen.py), test_escala_api.py (needs users from seed_teste_escala.py), and test_iter66/67 (users get 401 cadastro_pendente because completar-cadastro + aprovar are not done)."
+  ],
+  "critical_code_review_comments": [
+    "routes_escala.py is well over 700 lines and the diagnostic adds about 100 more. Consider moving diagnostico_geracao and qtd_menor_avisos into escala_diag.py.",
+    "diagnostico_geracao loops over all diag entries and all slots for every row (O(rows × slots)). This is fine for one month and one local; a dict keyed by (data, local, periodo) would scale to several locais or long periods.",
+    "The _entradas refactor keeps the gerar inputs the same (externos, restricoes, regras_on, prefs, excecoes_qtd, vizinhos). The regression 54/54 and the manual scenarios A–K all match."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter100_diag_botanico_2vagas.py (new)", "/app/backend/tests/manual/ui_setup_iter100.py (new)"],
+  "success_rate": {"backend": "100% (8/8 new tests)", "frontend": "100% (diag dialog + QtdGrid flows)"},
+  "seed_data_creation": "Temporary only: TEST_BOT_COPIA locais, TEST_ESCALA escalas (cleanup also removed the lixeira, escala_log and snapshot records), one TEST qtd exceção, one TEST_I100 corretor, and the TEST_UI_BOT_COPIA local for the UI test. All deleted by id. Audit-log entries for local create and delete remain (append-only).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && set -a && . ./.env && set +a && export REACT_APP_BACKEND_URL=<frontend .env> && pytest tests/test_iter100_diag_botanico_2vagas.py -n 0. Preview baseline: 3 real locais (BOTANICO 398792b0…, GARDEN, UNIQUE), 0 escalas, escala_log 42, escala_snapshots 126, 11 corretores (3 do not sell BOTANICO: IRENE, NAIARA, POLLYANNA). Deleting an escala moves it to the lixeira; purge with DELETE /api/escalas-lixeira/{id}. Admin login with forcar=true; the web login shows sessao-ativa-entrar when another session exists. Old escala tests (test_escala_api, iter66, iter67, iter76) need test users that do not exist; they fail for that reason, not because of this round.",
+  "rca of the issue": "Confirmed: the generator fills the quantity set by the grade (local.qtd) or an exceção de quantidade, and that overrides the period's vagas. With grade=1 only one slot is created, so no VAGA ABERTA is shown. The real preview BOTANICO has an empty grade and gets 2/2. The fix adds visibility only: the diagnostic, the qtd_menor aviso, the grid warning and the clear button. Generation logic is unchanged."
+}

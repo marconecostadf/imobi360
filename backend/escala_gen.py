@@ -81,6 +81,22 @@ def qtd_padrao(lc, data, p, excecoes=None):
     return top["qtd"], top.get("motivo") or "Exceção de quantidade"
 
 
+def origem_qtd(lc, data, p, excecoes=None):
+    """De onde vem a quantidade do dia/turno (somente leitura, para o diagnóstico): (qtd, origem)."""
+    q, mot = qtd_padrao(lc, data, p, excecoes)
+    if mot and str(mot).startswith("Sem plantão"):
+        return q, mot
+    if mot:
+        return q, f"exceção de quantidade ({mot})"
+    dia = (lc.get("qtd") or {}).get(str(wd(date.fromisoformat(data)))) if isinstance(lc.get("qtd"), dict) else None
+    if isinstance(dia, dict) and dia.get(p["id"]) not in (None, ""):
+        v = dia[p["id"]]
+        if v != "TODOS" and num(v, None) is None:
+            return q, f"vagas do período (valor da grade inválido: {v!r})"
+        return q, "grade do local (Quantidade de corretores por plantão)"
+    return q, "vagas do período"
+
+
 def montar_slots(inicio, fim, locais, excecoes_qtd=None, faltando=None):
     slots = []
     for d in dias(inicio, fim):
@@ -136,7 +152,7 @@ def _indisp(regras, d, slot):
 
 
 def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=None, quantidades=None, excecoes=None, externos=None, restricoes=None, regras_on=None,
-          prefs=None, excecoes_qtd=None, ocupados=None, faltando=None, vizinhos=None):
+          prefs=None, excecoes_qtd=None, ocupados=None, faltando=None, vizinhos=None, diag=None):
     """corretores: {id: {name, produto}}; regras: lista com corretor_id e tipo
     (fixo, recorrente, adicional, periodo, indisponivel, limite). Retorna (slots, avisos)."""
     pesos, quantidades, excecoes = pesos or {}, quantidades or {}, set(excecoes or [])
@@ -265,8 +281,24 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
         pp, pc = pct_de(c)
         return not (pp and pc >= 100 and s["npers"] > 1 and PERIODO_IDX[pp] != s["periodo_idx"])
 
+    def mot_vaga(c, s):
+        """Motivo de o corretor não entrar numa vaga automática (mesmas regras do preenchimento; só o texto)."""
+        m = mot_todos(c, s)
+        if m or s.get("todos"):
+            return m
+        d = date.fromisoformat(s["data"])
+        if not limite_ok(c, s):
+            return "limite de plantões (máx. por semana/período) atingido"
+        if adic[c]:
+            return "cota de plantões adicionais da semana atingida" if auto[c].get(semana(d), 0) >= adic[c] else None
+        if modo == "personalizado" and quantidades.get(c) not in (None, ""):
+            return f"cota do Personalizado atingida ({quantidades[c]})" if cnt[c] >= int(quantidades[c]) else None
+        if any(r["tipo"] in ("fixo", "recorrente") for r in por[c]):
+            return "tem plantão fixo/recorrente (entra só nos fixos)"
+        return None
+
     def motivo_slot(s):
-        exc = [(corretores[c]["name"], m) for c in corretores for m in [mot_todos(c, s)] if m and m != "já escalado neste horário"]
+        exc = [(corretores[c]["name"], m) for c in corretores for m in [mot_vaga(c, s)] if m and m != "já escalado neste horário"]
         disp = len(corretores) - len(exc)
         det = "; ".join(f"{n} {m}" for n, m in exc[:6]) + (f"; +{len(exc) - 6}" if len(exc) > 6 else "")
         return f"só {disp} corretor(es) disponível(is) nesse turno" + (f" ({det})" if det else "")
@@ -353,6 +385,9 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
             if not inc:
                 faltas[(s["data"], s["local_id"], s["periodo_id"])] = [s, "todas", motivo_slot(s)]
             continue
+        if diag is not None:
+            diag.append({"data": s["data"], "local_id": s["local_id"], "periodo_id": s["periodo_id"], "vaga": s["vaga"],
+                         "descartados": [{"nome": corretores[c]["name"], "motivo": m} for c in corretores for m in [mot_vaga(c, s)] if m and m != "já escalado neste horário"]})
         cands = [c for c in corretores if pode_local(c, s["local_id"]) and livre(c, s) and not obrig_bloq(c, s)
                  and not _indisp(por[c], s["data"], s) and periodo_ok(c, s) and limite_ok(c, s)]
         com_cota, livres = [], []

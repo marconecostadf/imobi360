@@ -371,6 +371,107 @@ class GerarIn(BaseModel):
     dias: list[str] = []  # "Gerar novamente" só destes dias (vazio = período todo)
 
 
+async def _entradas(body, locais, part, ini, fim, ignorar_escala=None):
+    """Dados que o gerador usa além da configuração (outras escalas, restrições, preferências, exceções)."""
+    from escala_regras import restricoes_de
+    from escala_turnos import prefs_map, excecoes_qtd
+    from escala_ciclo import hoje as _hoje
+    c_ = await cfg()
+    viz_ini, viz_fim = (ini - timedelta(days=1)).isoformat(), (fim + timedelta(days=1)).isoformat()
+    ign = ignorar_escala or body.escala_id or ""
+    externos = [(x["corretor_id"], x["data"], x["local_id"]) async for x in db.plantoes.find({"data": {"$gte": viz_ini, "$lte": viz_fim}, "corretor_id": {"$ne": None}, "escala_id": {"$ne": ign}}, {"_id": 0, "corretor_id": 1, "data": 1, "local_id": 1})]
+    return {"externos": externos, "restricoes": await restricoes_de(part), "regras_on": {"dupla": c_.get("regra_dupla", True), "consecutivo": c_.get("regra_consecutivo", True)},
+            "prefs": await prefs_map(part, body.inicio), "excecoes_qtd": await excecoes_qtd(body.local_ids), "vizinhos": await _vizinhos(locais, viz_ini, body, _hoje())}
+
+
+async def qtd_menor_avisos(locais, inicio, fim):
+    """Aviso: quantidade do dia definida pela grade/exceção menor que as vagas do período (a grade continua valendo)."""
+    from escala_turnos import excecoes_qtd
+    exc = await excecoes_qtd([lc["id"] for lc in locais])
+    out = []
+    for lc in locais:
+        for p in lc.get("periodos") or []:
+            vg = escala_gen.num(p.get("vagas"), 1) or 1
+            menores = {}
+            for d in escala_gen.dias(inicio, fim):
+                if escala_gen.wd(d) not in lc.get("dias", []):
+                    continue
+                q, org = escala_gen.origem_qtd(lc, d.isoformat(), p, exc)
+                if q != "TODOS" and 0 < int(q) < vg:
+                    menores.setdefault((int(q), org), []).append(d.strftime("%d/%m"))
+            for (q, org), ds in menores.items():
+                out.append({"tipo": "qtd_menor", "local_id": lc["id"], "periodo_id": p["id"],
+                            "mensagem": f"{lc['nome']} – {p['nome']}: quantidade do dia definida pela {'grade' if org.startswith('grade') else 'exceção'} ({q}) menor que as vagas do período ({vg}) em {len(ds)} dia(s)"
+                                        f" ({', '.join(ds[:8])}{'…' if len(ds) > 8 else ''}). Origem: {org}. Para usar as vagas do período, limpe a grade em Locais e parâmetros."})
+    return out
+
+
+@router.post("/escala/diagnostico")
+async def diagnostico_geracao(body: GerarIn, user=Depends(require("escala.gerenciar"))):
+    """Diagnóstico da geração (somente leitura): roda o gerador em memória, sem gravar nada."""
+    locais = await db.plantao_locais.find({"id": {"$in": body.local_ids}, "ativo": True}, P).to_list(100)
+    if not locais:
+        raise HTTPException(400, "Escolha ao menos um local ativo")
+    ini, fim = date.fromisoformat(body.inicio), date.fromisoformat(body.fim)
+    todos = {c["id"]: c for c in await corretores_ativos()}
+    part = [p for p in body.participantes if p in todos] if body.participantes else list(todos)
+    ent = await _entradas(body, locais, part, ini, fim)
+    diag = []
+    slots, avisos = escala_gen.gerar(body.inicio, body.fim, locais, {c: todos[c] for c in part}, body.regras, body.modo, body.pesos, body.quantidades, body.excecoes, diag=diag, **ent)
+    reais = {}
+    if body.escala_id:
+        async for p in db.plantoes.find({"escala_id": body.escala_id}, {"_id": 0, "data": 1, "local_id": 1, "periodo_id": 1, "corretor_id": 1}):
+            r = reais.setdefault((p["data"], p["local_id"], p["periodo_id"]), [0, 0])
+            r[0] += 1
+            r[1] += 1 if p.get("corretor_id") else 0
+    vaga_mot = {(a["data"], a["local_id"], a["periodo_id"]): a["motivo"] for a in avisos if a["tipo"] == "vaga_aberta"}
+    quebras = {}
+    for a in avisos:
+        if a["tipo"] == "regra_quebrada" and a.get("data"):
+            quebras.setdefault((a["data"], a["local_id"], a["periodo_id"]), []).append(f"{a['regra']} – {a['quem']}")
+    linhas = []
+    for d in escala_gen.dias(body.inicio, body.fim):
+        for lc in locais:
+            if escala_gen.wd(d) not in lc.get("dias", []):
+                continue
+            for p in lc.get("periodos") or []:
+                k = (d.isoformat(), lc["id"], p["id"])
+                q, org = escala_gen.origem_qtd(lc, d.isoformat(), p, ent["excecoes_qtd"])
+                pre = sum(1 for s in slots if (s["data"], s["local_id"], s["periodo_id"]) == k and s.get("corretor_id"))
+                desc = {}
+                for x in diag:
+                    if (x["data"], x["local_id"], x["periodo_id"]) == k:
+                        for y in x["descartados"]:
+                            desc.setdefault(y["nome"], y["motivo"])
+                linhas.append({"data": d.isoformat(), "local": lc["nome"], "periodo": p["nome"], "vagas_periodo": escala_gen.num(p.get("vagas"), 1) or 1,
+                               "configuradas": q, "origem": org, "preenchidas": pre, "motivo": vaga_mot.get(k), "regras_quebradas": quebras.get(k, []),
+                               "na_escala": {"vagas": reais[k][0], "preenchidas": reais[k][1]} if k in reais else None,
+                               "descartados": [{"nome": n, "motivo": m} for n, m in sorted(desc.items())]})
+    corretores = []
+    for c in sorted(todos.values(), key=lambda u: u["name"]):
+        if c["id"] not in part:
+            corretores.append({"nome": c["name"], "motivo": "não participa desta escala"})
+            continue
+        n = sum(1 for s in slots if s.get("corretor_id") == c["id"])
+        nao = [lc["nome"] for lc in locais if not escala_gen.atende(c, lc) and f"{c['id']}|{lc['id']}" not in body.excecoes]
+        cont = {}
+        for x in diag:
+            for y in x["descartados"]:
+                if y["nome"] == c["name"] and y["motivo"] != "já escalado neste horário":
+                    cont[y["motivo"]] = cont.get(y["motivo"], 0) + 1
+        corretores.append({"nome": c["name"], "plantoes": n, "nao_vende": nao, "motivos": [{"motivo": m, "vezes": v} for m, v in sorted(cont.items(), key=lambda x: -x[1])]})
+    fora = []
+    async for u in db.users.find({"role": "CORRETOR"}, {"_id": 0, "password_hash": 0}):
+        m = motivo_fora(u)
+        if m:
+            fora.append({"nome": u.get("name"), "motivo": m})
+    return {"gravado": False, "linhas": linhas, "corretores": corretores, "fora_da_forca": fora,
+            "avisos": [a for a in await qtd_menor_avisos(locais, body.inicio, body.fim)] + [a for a in avisos if a["tipo"] in ("vaga_aberta", "focado", "regra_quebrada")],
+            "resumo": {"dias_turno": len(linhas), "vagas": sum(x["configuradas"] for x in linhas if x["configuradas"] != "TODOS"),
+                       "preenchidas": sum(x["preenchidas"] for x in linhas if x["configuradas"] != "TODOS"),
+                       "abertas": sum(max(0, x["configuradas"] - x["preenchidas"]) for x in linhas if x["configuradas"] != "TODOS")}}
+
+
 @router.post("/escalas/gerar")
 async def gerar(body: GerarIn, request: Request, user=Depends(_montar())):
     from escala_erros import falhar, problema, _br as br5, LINK_LOCAL
@@ -434,18 +535,9 @@ async def gerar(body: GerarIn, request: Request, user=Depends(_montar())):
             alertas.append({"tipo": "dado_local", "local_id": lc["id"], "mensagem": f"Quantidade por dia do local {lc['nome']} com formato inválido – usada a quantidade padrão do turno. Confira em Locais de Plantão → {lc['nome']} → Quantidade por dia."})
         if part and not any(escala_gen.atende(todos[c], lc) or f"{c}|{lc['id']}" in body.excecoes for c in part):
             alertas.append({"tipo": "dado_local", "local_id": lc["id"], "mensagem": f"Não há corretores vinculados ao {lc['nome']} (verifique 'Produtos que vende' no cadastro dos corretores) – as vagas ficarão em aberto."})
-    from escala_regras import restricoes_de
-    from escala_turnos import prefs_map, excecoes_qtd
-    c_ = await cfg()
-    viz_ini, viz_fim = (ini - timedelta(days=1)).isoformat(), (fim + timedelta(days=1)).isoformat()
-    externos = [(x["corretor_id"], x["data"], x["local_id"]) async for x in db.plantoes.find({"data": {"$gte": viz_ini, "$lte": viz_fim}, "corretor_id": {"$ne": None}, "escala_id": {"$ne": body.escala_id or ""}}, {"_id": 0, "corretor_id": 1, "data": 1, "local_id": 1})]
-    from escala_ciclo import hoje as _hoje
-    vizinhos = await _vizinhos(locais, viz_ini, body, _hoje())
     slots, avisos = escala_gen.gerar(body.inicio, body.fim, locais, {c: todos[c] for c in part}, body.regras, body.modo,
-                                     body.pesos, body.quantidades, body.excecoes, externos=externos, restricoes=await restricoes_de(part),
-                                     regras_on={"dupla": c_.get("regra_dupla", True), "consecutivo": c_.get("regra_consecutivo", True)},
-                                     prefs=await prefs_map(part, body.inicio), excecoes_qtd=await excecoes_qtd(body.local_ids), vizinhos=vizinhos)
-    avisos = alertas + avisos
+                                     body.pesos, body.quantidades, body.excecoes, **await _entradas(body, locais, part, ini, fim))
+    avisos = alertas + await qtd_menor_avisos(locais, body.inicio, body.fim) + avisos
     nexc = sum(1 for a in avisos if a["tipo"] == "regra_quebrada")
     nvg = sum(1 for a in avisos if a["tipo"] == "vaga_aberta")
     avisos.insert(0, {"tipo": "resumo", "mensagem": f"Escala gerada com {nexc} regra(s) quebrada(s)" + (f" e {nvg} plantão(ões) vago(s) para preencher manualmente" if nvg else "")

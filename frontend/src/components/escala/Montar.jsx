@@ -15,6 +15,7 @@ import { PreencherVaga, ResumoGeracao } from "@/components/escala/Vagas";
 import { GradeManual, ValidacaoPainel } from "@/components/escala/GradeManual";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/Inputs";
+import { DiagnosticoGeracao } from "@/components/escala/Diagnostico";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -263,7 +264,9 @@ export default function Montar() {
           {editando ? <div className="flex flex-wrap gap-2">
             <Button onClick={salvarNome} data-testid="montar-salvar-parametros"><Save className="mr-1 h-4 w-4" />Salvar alterações (sem regerar)</Button>
             <Button variant="outline" onClick={() => setRegerar(true)} data-testid="montar-gerar-novamente"><Wand2 className="mr-1 h-4 w-4" />Gerar novamente</Button>
-          </div> : cfg.montagem === "manual" ? <Button onClick={criarManual} disabled={!cfg.local_ids.length} data-testid="montar-criar-manual"><Plus className="mr-1 h-4 w-4" />Criar escala para montar manualmente</Button> : <Button onClick={() => gerar()} data-testid="montar-gerar"><Wand2 className="mr-1 h-4 w-4" />Gerar escala</Button>}
+          </div> : null}
+          {cfg.montagem !== "manual" && can("escala.gerenciar") && <div className="flex flex-wrap gap-2"><DiagnosticoGeracao cfg={cfg} escalaId={editando ? esc?.id : null} /></div>}
+          {editando ? null : cfg.montagem === "manual" ? <Button onClick={criarManual} disabled={!cfg.local_ids.length} data-testid="montar-criar-manual"><Plus className="mr-1 h-4 w-4" />Criar escala para montar manualmente</Button> : <Button onClick={() => gerar()} data-testid="montar-gerar"><Wand2 className="mr-1 h-4 w-4" />Gerar escala</Button>}
         </Card>
       )}
       {esc && (

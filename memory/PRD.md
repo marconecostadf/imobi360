@@ -674,3 +674,5 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Testes: iteration_99 (19/19 backend + regressões 93/94); bug de push/biometria apagados corrigido
 - Pendente/decidir: inativar fileira sem migrar leads; recusa sem motivo; capitalização do nome de guerra de nomes em MAIÚSCULAS; troca de senha após "Não fui eu"
 - 2026-11-22 fixes: Configurar CRM column removal follows Fileiras rule (sistema protegido, 409 confirmar + migração); datas dd/mm/aaaa em Avaliações (web+app); confirmação em "Encerrar sessão"; recusa com motivo opcional; test_iter78 corrigido (11/11)
+- 2026-11-22 Bug Botânico 2 vagas: diagnóstico (grade/exceção de quantidade menor que as vagas é a causa reproduzida); Diagnóstico da geração (POST /api/escala/diagnostico, somente leitura, web+app); aviso qtd_menor na geração; grade mostra valor real + "Limpar grade / usar vagas do período"; motivos de vaga aberta incluem cota/limite/fixo. Regra do gerador inalterada. iteration_100 8/8.
+- Backlog: atualizar testes antigos de escala (test_escala_gen personalizado, test_escala_api, iter66/67).

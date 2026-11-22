@@ -3599,3 +3599,6 @@ Pedido completo e literal em /app/memory/product/round_unique_followup_crm_produ
 
 ## Rodada: Hierarquia, Avaliações, Menu web, Sessões, Fileiras do Kanban, Nome da empresa, Nome de guerra, Destaque do endereço
 Pedido completo e literal em /app/memory/product/round_avaliacoes_sessoes_kanban.md
+
+## Bug: Botânico com 1 corretor por dia (2 vagas configuradas)
+Pedido completo e literal em /app/memory/product/round_bug_botanico_2vagas.md

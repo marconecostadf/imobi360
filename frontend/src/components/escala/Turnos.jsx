@@ -77,14 +77,19 @@ export function QtdGrid({ f, setF }) {
   const v = (d, pid) => (f.qtd?.[d]?.[pid] ?? "");
   const set = (dias, pid, val) => setF((x) => { const q = { ...(x.qtd || {}) }; dias.filter((d) => x.dias.includes(d)).forEach((d) => { q[d] = { ...(q[d] || {}), [pid]: val }; }); return { ...x, qtd: q }; });
   const ids = f.periodos.map((p, i) => p.id || `novo${i}`);
+  const abaixo = f.periodos.flatMap((p) => f.dias.filter((d) => { const x = f.qtd?.[d]?.[p.id]; return x !== undefined && x !== "" && x !== "TODOS" && Number(x) < Number(p.vagas || 1); }).map((d) => `${DIAS[d]} ${p.nome}: ${f.qtd[d][p.id]} (período: ${p.vagas})`));
   return (
-    <div className="space-y-1" data-testid="qtd-grid"><p className="text-xs font-semibold uppercase text-muted-foreground">Quantidade de corretores por plantão (número ou TODOS; vazio = vagas do período)</p>
+    <div className="space-y-1" data-testid="qtd-grid"><p className="text-xs font-semibold uppercase text-muted-foreground">Quantidade de corretores por plantão (número ou TODOS). Célula vazia = usa as vagas do período</p>
+      {abaixo.length > 0 && <div className="rounded border border-red-300 bg-red-50 p-2 text-xs text-red-800" data-testid="qtd-grade-abaixo">
+        <b>Grade abaixo das vagas do período</b> – o gerador usa o valor da grade: {abaixo.join("; ")}.
+        <button type="button" className="ml-2 rounded border border-red-400 bg-white px-2 py-0.5 font-semibold" data-testid="qtd-limpar-grade"
+          onClick={() => { if (window.confirm("Limpar toda a grade deste local? Os dias passam a usar as vagas do período. Depois clique em Salvar.")) setF((x) => ({ ...x, qtd: {} })); }}>Limpar grade / usar vagas do período</button></div>}
       {!f.periodos.every((p) => p.id) && <p className="text-xs text-amber-700">Salve o local uma vez para definir a quantidade por dia dos períodos novos.</p>}
       <table className="text-xs"><thead><tr><th className="p-1 text-left">Dia</th>{f.periodos.map((p, i) => <th key={i} className="p-1">{p.nome}</th>)}</tr></thead>
         <tbody>{DIAS.map((dn, d) => (
           <tr key={d}><td className="p-1 font-semibold">{dn}</td>
             {f.periodos.map((p, i) => <td key={i} className="p-1">{f.dias.includes(d) && p.id
-              ? <input className="h-7 w-20 rounded border px-1 uppercase" value={v(d, ids[i])} placeholder={String(p.vagas)} onChange={(e) => set([d], ids[i], e.target.value.toUpperCase())} data-testid={`qtd-${d}-${i}`} />
+              ? <input className="h-7 w-20 rounded border px-1 uppercase placeholder:normal-case" value={v(d, ids[i])} placeholder="vazio" onChange={(e) => set([d], ids[i], e.target.value.toUpperCase())} data-testid={`qtd-${d}-${i}`} />
               : <span className="text-muted-foreground">{f.dias.includes(d) ? "—" : "Sem plantão"}</span>}</td>)}</tr>))}
         </tbody></table>
       {f.periodos.every((p) => p.id) && <div className="flex flex-wrap gap-1">{[["Aplicar a Seg a Sex", [1, 2, 3, 4, 5]], ["Aplicar ao fim de semana", [0, 6]], ["Aplicar a todos os dias", [0, 1, 2, 3, 4, 5, 6]]].map(([l, ds]) => (

@@ -67,14 +67,19 @@ export function Preferencias() {
 export function QtdGrid({ f, setF }: { f: any; setF: (fn: any) => void }) {
   const set = (dias: number[], pid: string, val: string) => setF((x: any) => { const q = { ...(x.qtd || {}) }; dias.filter((d) => x.dias.includes(d)).forEach((d) => { q[d] = { ...(q[d] || {}), [pid]: val }; }); return { ...x, qtd: q }; });
   if (!f.periodos.every((p: any) => p.id)) return <P muted>Salve o local uma vez para definir a quantidade por dia.</P>;
+  const abaixo = f.periodos.flatMap((p: any) => f.dias.filter((d: number) => { const x = f.qtd?.[d]?.[p.id]; return x !== undefined && x !== "" && x !== "TODOS" && Number(x) < Number(p.vagas || 1); }).map((d: number) => `${DIAS[d]} ${p.nome}: ${f.qtd[d][p.id]} (período: ${p.vagas})`));
   return (
     <View style={{ gap: 6 }} testID="qtd-grid">
-      <P muted>Quantidade de corretores por plantão (número ou TODOS; vazio = vagas do período)</P>
+      <P muted>Quantidade de corretores por plantão (número ou TODOS). Célula vazia = usa as vagas do período</P>
+      {abaixo.length > 0 && <View style={{ borderWidth: 1, borderColor: C.error, borderRadius: 8, padding: 8, gap: 6 }} testID="qtd-grade-abaixo">
+        <Text style={[s.p, { color: C.error }]}><Text style={s.bold}>Grade abaixo das vagas do período</Text> – o gerador usa o valor da grade: {abaixo.join("; ")}.</Text>
+        <Btn small variant="outline" label="Limpar grade / usar vagas do período" onPress={async () => { if (await confirm("Limpar grade", "Os dias passam a usar as vagas do período. Depois toque em Salvar.")) setF((x: any) => ({ ...x, qtd: {} })); }} testID="qtd-limpar-grade" />
+      </View>}
       {DIAS.map((dn, d) => (
         <View key={d} style={[s.row, { alignItems: "center" }]}>
           <Text style={[s.p, s.bold, { width: 44 }]}>{dn}</Text>
           {f.dias.includes(d) ? f.periodos.map((p: any, i: number) => (
-            <Input key={p.id} style={s.flex} label={p.nome} autoCapitalize="characters" value={String(f.qtd?.[d]?.[p.id] ?? "")} placeholder={String(p.vagas)} onChange={(v) => set([d], p.id, v.toUpperCase())} testID={`qtd-${d}-${i}`} />
+            <Input key={p.id} style={s.flex} label={p.nome} autoCapitalize="characters" value={String(f.qtd?.[d]?.[p.id] ?? "")} placeholder="vazio" onChange={(v) => set([d], p.id, v.toUpperCase())} testID={`qtd-${d}-${i}`} />
           )) : <P muted>Sem plantão</P>}
         </View>
       ))}

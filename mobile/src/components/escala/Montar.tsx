@@ -18,6 +18,7 @@ import { ExcluirEscala, podeExcluir } from "@/src/components/escala/Excluir";
 import { useAuth } from "@/src/auth";
 import { useLocalSearchParams } from "expo-router";
 import { erroEscala } from "@/src/components/escala/ErroEscala";
+import { DiagnosticoGeracao } from "@/src/components/escala/Diagnostico";
 
 const TIPOS: Record<string, string> = { fixo: "Plantão fixo", recorrente: "Plantão recorrente", adicional: "Adicional livre (por semana)", periodo: "Preferência de período", indisponivel: "Indisponibilidade (De/Até – antiga)", limite: "Limite máximo" };
 const SIT: Record<string, string> = { rascunho: "Rascunho", alteracao: "Publicada – alterações pendentes", publicada: "Publicada" };
@@ -238,6 +239,7 @@ export function Montar() {
             <Btn variant="outline" label="Gerar novamente" icon={<Wand2 size={16} color={C.onSurface} />} onPress={() => { setSoOn(false); setSoDias([]); setRegerar(true); }} testID="montar-gerar-novamente" />
           </> : cfg.montagem === "manual" ? <Btn label="Criar escala para montar manualmente" icon={<Plus size={16} color={C.onBrandPrimary} />} onPress={criarManual} disabled={!cfg.local_ids.length} testID="montar-criar-manual" />
             : <Btn label="Gerar escala" icon={<Wand2 size={16} color={C.onBrandPrimary} />} onPress={() => gerar()} testID="montar-gerar" />}
+          {cfg.montagem !== "manual" && can("escala.gerenciar") && <DiagnosticoGeracao cfg={cfg} escalaId={editando ? esc?.id : undefined} />}
         </Card>
       )}
       {esc && (

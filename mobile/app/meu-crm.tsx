@@ -1,3 +1,4 @@
+import { ImportarPlanilha, TermoFiltro, TermoSelo, termoDe } from "@/src/components/Termometro";
 import { useEffect, useRef, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
@@ -23,7 +24,7 @@ import { ColunaTodos, FollowupsPainel } from "@/src/components/RodadaCrm";
 const COR: any = { verde: "#10B981", amarelo: "#FBBF24", vermelho: "#EF4444" };
 const COR_TXT: any = { verde: "No prazo", amarelo: "Vence hoje", vermelho: "Atrasado" };
 
-function CardLead({ ld, onOpen, colorido }: { ld: any; onOpen: (x: any) => void; colorido?: boolean }) {
+function CardLead({ ld, onOpen, colorido, reload }: { ld: any; onOpen: (x: any) => void; colorido?: boolean; reload?: () => void }) {
   const cor = colorido && !cardReentrada(ld) ? { backgroundColor: CORES_KANBAN[momentoLead(ld)].rn[0], borderColor: CORES_KANBAN[momentoLead(ld)].rn[1] } : null;
   return (
     <Pressable onPress={() => onOpen(ld)} style={({ pressed }) => [st.card, cor, cardReentrada(ld), cardReentrada(ld) && { borderWidth: 3 }, pressed && { opacity: 0.85 }]} testID={`crm-card-${ld.id}`}>
@@ -33,6 +34,7 @@ function CardLead({ ld, onOpen, colorido }: { ld: any; onOpen: (x: any) => void;
         {!!ld.followup_cor && <View style={[st.dot, { backgroundColor: COR[ld.followup_cor] }]} accessibilityLabel={COR_TXT[ld.followup_cor]} testID={`crm-fu-cor-${ld.id}`} />}
       </View>
       <Text style={st.small}>{maskPhone(ld.telefone)}</Text>
+      <TermoSelo ld={ld} onChange={reload} testID={`crm-termo-${ld.id}`} />
       <Text style={st.txt}>{ld.produto?.nome}{ld.tipo_imovel ? ` · ${ld.tipo_imovel}` : ""}</Text>
       <Text style={st.small}>Último contato: {ld.ultimo_contato ? fmtDateTime(ld.ultimo_contato) : "—"}</Text>
       <Text style={st.small}>Próximo follow-up: {ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}</Text>
@@ -75,6 +77,7 @@ export default function MeuCRM() {
   const [enc, setEnc] = useState<any>({ leads: [], painel: [] });
   const [fEnc, setFEnc] = useState<any>({ motivo: "", corretor_id: "", de: "", ate: "" });
   const [colIdx, setColIdx] = useState(0);
+  const [termo, setTermo] = useState("");
   const sc = useRef<any>(null);
   const equipe = can("leads.gerenciar") && user?.role !== "SDR";
   const gestor = ["ADMIN", "GERENTE", "SUPERVISOR"].includes(user?.role) && can("leads.gerenciar");
@@ -99,6 +102,7 @@ export default function MeuCRM() {
         {gestor && <Btn small variant={aba === "gestor" ? "primary" : "outline"} label="Painel do gestor" icon={<Gauge size={16} color={aba === "gestor" ? C.onBrandPrimary : C.onSurface} />} onPress={() => setAba(aba === "gestor" ? "kanban" : "gestor")} testID="crm-aba-gestor" />}
         {can("leads.gerenciar") && <Btn small variant={aba === "encerrados" ? "primary" : "outline"} label="Encerrados" icon={<Archive size={16} color={aba === "encerrados" ? C.onBrandPrimary : C.onSurface} />} onPress={() => setAba(aba === "encerrados" ? "kanban" : "encerrados")} testID="crm-aba-encerrados" />}
         {can("followup.equipe") && <Btn small variant={aba === "followups" ? "primary" : "outline"} label="Follow-ups" onPress={() => setAba(aba === "followups" ? "kanban" : "followups")} testID="crm-aba-followups" />}
+        {can("leads.importar") && <ImportarPlanilha onDone={() => load()} />}
         {can("config.gerenciar") && <Btn small variant="outline" label="Configurar" icon={<Settings2 size={16} color={C.onSurface} />} onPress={() => setCfgOpen(true)} testID="crm-config-btn" />}
       </View>
       {equipe && aba === "kanban" && <Select label="Corretor" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testID="crm-filtro-corretor" />}
@@ -114,16 +118,17 @@ export default function MeuCRM() {
           </View>
           {colorido && <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>{Object.entries(CORES_KANBAN).map(([k, c]) => <Text key={k} style={{ fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1, backgroundColor: c.rn[0], borderColor: c.rn[1], color: C.onSurface }} testID={`crm-legenda-${k}`}>{c.rot}</Text>)}
             <Text style={{ fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 2, borderColor: C.error, color: C.error, fontWeight: "700" }}>Entrou novamente / Transferência pendente</Text></View>}
+          <TermoFiltro valor={termo} onChange={setTermo} />
           <Chips>{todos && <Chip label="TODOS" active={colIdx === 0} onPress={() => irCol(0)} testID="crm-chip-todos" />}{cfg.colunas.map((col: any, i: number) => <Chip key={col.id} label={`${col.nome} (${d.leads.filter((l: any) => l.crm_etapa === col.id).length})`} active={colIdx === i + (todos ? 1 : 0)} onPress={() => irCol(i + (todos ? 1 : 0))} testID={`crm-chip-${col.id}`} />)}</Chips>
           <ScrollView ref={sc} horizontal showsHorizontalScrollIndicator={false} snapToInterval={colW + 12} decelerationRate="fast" contentContainerStyle={{ gap: 12, paddingRight: 24 }}
             onMomentumScrollEnd={(e) => setColIdx(Math.round(e.nativeEvent.contentOffset.x / (colW + 12)))} testID="crm-kanban">
-            {todos && <ColunaTodos rev={d} cfg={cfg} corretores={corretores} width={colW} onOpen={setSel} reload={load} />}
+            {todos && <ColunaTodos rev={d} termo={termo} cfg={cfg} corretores={corretores} width={colW} onOpen={setSel} reload={load} />}
             {cfg.colunas.map((col: any) => {
-              const items = d.leads.filter((l: any) => l.crm_etapa === col.id);
+              const items = d.leads.filter((l: any) => l.crm_etapa === col.id && (!termo || termoDe(l) === termo));
               return (
                 <View key={col.id} style={[st.col, { width: colW }]} testID={`crm-coluna-${col.id}`}>
                   <Text style={st.colTit}>{col.nome} ({items.length})</Text>
-                  {items.length === 0 ? <Text style={st.small}>Nenhum lead nesta situação.</Text> : items.map((ld: any) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} />)}
+                  {items.length === 0 ? <Text style={st.small}>Nenhum lead nesta situação.</Text> : items.map((ld: any) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} reload={load} />)}
                 </View>
               );
             })}

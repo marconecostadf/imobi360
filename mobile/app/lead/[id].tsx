@@ -1,3 +1,5 @@
+import { TermoSelo } from "@/src/components/Termometro";
+import { NotaInput, TextoLongo } from "@/src/components/NotaInput";
 import { useEffect, useState } from "react";
 import { AppState, Linking, Platform, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -71,6 +73,7 @@ export default function LeadDetail() {
         <Text style={[st.pill, { backgroundColor: t.bg, borderColor: t.border, color: t.text }]} testID="lead-detail-status">{t.label}</Text>
         {ld.alerta_contato && <View style={st.alert}><AlertTriangle size={13} color={C.error} /><Text style={st.alertTxt}>Faça novo contato</Text></View>}
         <ReentradaBadge ld={ld} />
+        <TermoSelo ld={ld} onChange={load} testID="lead-termo" />
       </View>
       <TransferenciaPendenteBox ld={ld} onDone={load} />
       {(ld.interesses_anteriores || []).length > 0 && <Text style={[s.p, s.muted]} testID="lead-interesses-anteriores">Interesses anteriores: {ld.interesses_anteriores.map((x: any) => x.nome).join(", ")}</Text>}
@@ -128,10 +131,10 @@ export default function LeadDetail() {
         );
       })}
       <H>Observações</H>
-      <Input value={obs} onChange={setObs} placeholder="Nova anotação…" multiline testID="lead-obs-input" />
+      <NotaInput value={obs} onChange={setObs} placeholder="Nova anotação…" testID="lead-obs-input" />
       <Btn small label="Salvar anotação" onPress={addObs} disabled={!obs.trim()} testID="lead-obs-add" />
       {[...(ld.observacoes || [])].reverse().map((o: any) => (
-        <View key={o.id} style={st.obs}><Text style={s.p}>{o.texto}</Text><Text style={st.small}>{o.autor} · {fmtDateTime(o.data)}</Text></View>
+        <View key={o.id} style={st.obs}><TextoLongo texto={o.texto} testID={`lead-obs-texto-${o.id}`} /><Text style={st.small}>{o.autor} · {fmtDateTime(o.data)}</Text></View>
       ))}
       <H>Histórico</H>
       <View style={st.hist} testID="lead-historico">

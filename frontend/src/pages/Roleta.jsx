@@ -97,9 +97,10 @@ function Editor({ inicial, onSaved }) {
                   <div key={m.user_id} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", `rm:${m.user_id}`)} onDragOver={(e) => e.preventDefault()} onDrop={onDrop(m.user_id)}
                     data-testid={`roleta-membro-${m.user_id}`} className={`flex items-center gap-2 rounded-xl border bg-card p-2 ${m.ausente ? "opacity-50" : ""}`}>
                     <GripVertical className="h-4 w-4 cursor-grab text-muted-foreground" />
+                    <Checkbox checked={!m.ausente} onCheckedChange={(c) => setM(m.user_id, { ausente: !c })} title="Participando" data-testid={`roleta-participa-${m.user_id}`} />
                     <span className="w-6 text-center font-display text-lg font-bold text-primary">{i + 1}</span>
                     <Avatar u={m} />
-                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{m.nome}</p>{m.excecao && <p className="text-[10px] text-orange-700">exceção de produto</p>}</div>
+                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{m.nome}</p>{m.ausente ? <p className="text-[10px] text-muted-foreground" data-testid={`roleta-desmarcado-${m.user_id}`}>não participando · regras não verificadas{m.excecao || !(cors.find((c) => c.id === m.user_id)?.atende ?? true) ? " (ⓘ não atende este produto)" : ""}</p> : m.excecao && <p className="text-[10px] text-orange-700">exceção de produto</p>}</div>
                     <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${dif ? "bg-amber-400 text-white" : "bg-secondary"}`} data-testid={`roleta-qtd-badge-${m.user_id}`}>x{m.qtd || r.qtd_padrao}</span>
                     <Input type="number" min={1} placeholder="padrão" className="h-7 w-20 text-xs" value={m.qtd || ""} onChange={(e) => setM(m.user_id, { qtd: e.target.value })} data-testid={`roleta-qtd-${m.user_id}`} />
                     <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => rem(m.user_id)} data-testid={`roleta-remover-${m.user_id}`}><X className="h-4 w-4" /></Button>

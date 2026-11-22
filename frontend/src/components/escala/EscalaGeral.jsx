@@ -49,6 +49,8 @@ export function Grade({ plantoes, dias, onDrop, onCell, gerenciar, meu, exclusoe
                       <span title={p.corretor_nome || undefined} className={meu && p.corretor_id === meu ? "rounded bg-amber-200 px-1 font-bold text-amber-900" : ""} data-testid={meu && p.corretor_id === meu ? `grade-meu-${p.id}` : undefined}>{curto(p.corretor_nome) || (p.ausente_nome ? `VAGO (${curto(p.ausente_nome)})` : "VAGO")}</span>
                     </div>
                   ))}
+                  {(() => { const ps = plantoes.filter((p) => p.data === d && p.local_id === lid && p.periodo_id === pid); const nec = ps[0]?.necessario; const f = ps.length && nec !== "TODOS" && nec != null ? Number(nec) - ps.length : 0;
+                    return f > 0 && Array.from({ length: f }, (_, k) => <div key={k} className="mb-1 rounded-md border border-dashed border-red-500 bg-red-50 px-1.5 py-1 text-[10px] font-bold text-red-700" title="A quantidade do local mudou depois da geração" data-testid={`grade-falta-${lid}-${pid}-${d}-${k}`}>VAGA ABERTA – PREENCHER MANUALMENTE<span className="block font-normal">quantidade mudou depois da geração</span></div>); })()}
                 </td>
               ))}
             </tr>

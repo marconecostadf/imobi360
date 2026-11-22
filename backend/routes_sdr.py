@@ -229,16 +229,23 @@ async def _montar(body: RoletaIn, user, atual=None):
     if len(ids) != len(set(ids)):
         raise HTTPException(400, "Corretor repetido na roleta")
     us = {u["id"]: u for u in await db.users.find({**(await _corretores_scope(user)), "id": {"$in": ids}}, {"_id": 0}).to_list(500)}
-    if len(us) != len(ids):
+    # críticas só para quem está PARTICIPANDO (checkbox marcado); desmarcado é desconsiderado
+    ativos = [m.user_id for m in body.membros if not m.ausente]
+    if any(i not in us for i in ativos):
         raise HTTPException(400, "Corretor inválido ou inativo")
+    for i in set(ids) - set(us):
+        u = await db.users.find_one({"id": i}, {"_id": 0})
+        if not u:
+            raise HTTPException(400, "Corretor inválido")
+        us[i] = u
     antigos = {m["user_id"]: m for m in (atual or {}).get("membros", [])}
-    fora = [us[i]["name"] for i in ids if not _atende(us[i], body.produto_id) and not (antigos.get(i) or {}).get("excecao")]
+    fora = [us[i]["name"] for i in ativos if not _atende(us[i], body.produto_id) and not (antigos.get(i) or {}).get("excecao")]
     if fora and not body.confirmar_excecao:
         raise HTTPException(409, {"code": "produto_nao_atendido", "message": f"Não atende este produto: {', '.join(fora)}", "nomes": fora})
     membros = []
     for m in body.membros:
         u = us[m.user_id]
-        exc = (antigos.get(m.user_id) or {}).get("excecao") or ({"por_id": user["id"], "por_nome": user["name"], "em": iso()} if not _atende(u, body.produto_id) else None)
+        exc = (antigos.get(m.user_id) or {}).get("excecao") or ({"por_id": user["id"], "por_nome": user["name"], "em": iso()} if not _atende(u, body.produto_id) and not m.ausente else None)
         membros.append({"user_id": u["id"], "nome": u["name"], "photo_id": u.get("photo_id"), "qtd": m.qtd, "ausente": m.ausente, "excecao": exc})
     d = {k: v for k, v in body.model_dump().items() if k not in ("membros", "confirmar_excecao")}
     d.update(nome=body.nome.strip(), produto_nome=prods[body.produto_id], membros=membros)
@@ -563,12 +570,23 @@ class AusenteIn(BaseModel):
     ausente: bool
 
 
+async def checar_reinclusao(r, m):
+    """Membro desmarcado volta a participar: passa pelas mesmas críticas da tela de edição da roleta."""
+    u = await db.users.find_one({"id": m["user_id"], "active": True, "pending": {"$ne": True}, "role": {"$in": ["CORRETOR", "SUPERVISOR"]}}, {"_id": 0})
+    if not u:
+        raise HTTPException(400, f"{m['nome']} está inativo ou com cadastro pendente: não pode voltar a participar")
+    if r.get("tipo") != "plantao" and not _atende(u, r["produto_id"]) and not m.get("excecao"):
+        raise HTTPException(400, f"{m['nome']} não atende este produto: edite a roleta e marque a participação para registrar a exceção")
+
+
 @router.post("/roletas/{rid}/membros/{uid}/ausente")
 async def marcar_ausente(rid: str, uid: str, body: AusenteIn, user=Depends(require("roleta.gerenciar"))):
     r = await _get_roleta(rid, user)
     m = next((m for m in r["membros"] if m["user_id"] == uid), None)
     if not m:
         raise HTTPException(404, "Corretor não está na roleta")
+    if not body.ausente:
+        await checar_reinclusao(r, m)
     await db.roletas.update_one({"id": rid, "membros.user_id": uid}, {"$set": {"membros.$.ausente": body.ausente},
                                                                        "$push": {"historico": hist(user, f"{m['nome']} {'ausente' if body.ausente else 'disponível'}")}})
     return {"ok": True}

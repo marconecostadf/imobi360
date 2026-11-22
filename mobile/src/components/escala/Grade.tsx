@@ -22,6 +22,15 @@ export function Grade({ plantoes, dias, onCell, sel, exclusoes = [] }: { plantoe
                 <Text style={[st.nome, !p.corretor_id && st.vago]} numberOfLines={2}>{curto(p.corretor_nome) || (p.ausente_nome ? `VAGO (${curto(p.ausente_nome)})` : "VAGO")}</Text>
               </Pressable>
             ))}
+            {[...new Map(doDia.map((p) => [`${p.local_id}|${p.periodo_id}`, p])).values()].flatMap((p) => {
+              const n = doDia.filter((x) => x.local_id === p.local_id && x.periodo_id === p.periodo_id).length;
+              const f = p.necessario != null && p.necessario !== "TODOS" ? Number(p.necessario) - n : 0;
+              return Array.from({ length: Math.max(0, f) }, (_, k) => (
+                <View key={`falta-${p.local_id}-${p.periodo_id}-${k}`} style={st.row} testID={`grade-falta-${p.local_id}-${p.periodo_id}-${d}-${k}`}>
+                  <Text style={st.loc} numberOfLines={3}>{p.local_nome}{"\n"}<Text style={st.per}>{p.periodo_nome} {p.inicio}–{p.fim}</Text></Text>
+                  <Text style={[st.nome, st.vago]} numberOfLines={3}>VAGA ABERTA – PREENCHER MANUALMENTE (quantidade mudou depois da geração)</Text>
+                </View>));
+            })}
             {exclusoes.filter((c) => c.data === d).map((c) => (
               <View key={`x-${c.local_id}-${c.periodo_id}`} style={st.row} testID={`grade-x-${c.local_id}-${c.periodo_id}-${d}`}>
                 <Text style={st.loc} numberOfLines={3}>{c.local_nome}{"\n"}<Text style={st.per}>{c.periodo_nome} {c.inicio}–{c.fim}</Text></Text>

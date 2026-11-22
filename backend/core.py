@@ -131,6 +131,10 @@ PERMISSIONS = {
     "avaliacoes.equipe": "Avaliações da equipe/empresa: aceitar/recusar convocação e registrar parecer",
     "avaliacoes.config": "Configurar os lembretes de Avaliações",
     "crm.fileiras": "Configurar as Fileiras do Kanban",
+    "leads.importar": "Importar leads por planilha (para si)",
+    "leads.importar_equipe": "Importar leads por planilha escolhendo o corretor de destino",
+    "importacao.config": "Parâmetros da importação de planilha e do lembrete do termômetro",
+    "leads.termometro": "Alterar o termômetro do cliente (frio/morno/quente)",
 }
 FIN_PERMS = {"CORRETOR_LEADS": [], "GERENTE": ["usuarios.aprovar", "propostas.decidir", "boletos.solicitar", "boletos.aprovar", "comissoes.equipe", "vendas.minhas"],
              "DIRETOR": ["comissoes.equipe", "vendas.minhas"], "SUPERVISOR": ["vendas.minhas"], "CORRETOR": ["vendas.minhas"]}
@@ -156,6 +160,9 @@ DEFAULT_ROLE_PERMS["GERENTE_ADM"] = [p for p in ALL if p != "leads.excluir"]
 DEFAULT_ROLE_PERMS["SDR"].append("roleta.forma")
 DEFAULT_ROLE_PERMS["SDR"].append("crm.todos")
 DEFAULT_ROLE_PERMS["CORRETOR"].append("avaliacoes.ver")
+DEFAULT_ROLE_PERMS["CORRETOR"] += ["leads.importar", "leads.termometro"]
+DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["leads.importar", "leads.importar_equipe", "leads.termometro"]
+DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "importacao.config"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["avaliacoes.ver", "avaliacoes.equipe"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("avaliacoes.config", "crm.fileiras")]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["followup.equipe", "leads.transferir", "crm.todos"]

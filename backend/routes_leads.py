@@ -865,6 +865,8 @@ async def agenda_job():
                 await fu_padrao_tick()
                 from avaliacoes import avaliacoes_tick
                 await avaliacoes_tick()
+                from rodada_import import termometro_tick
+                await termometro_tick()
             except Exception as e:
                 logger.error(f"fu_padrao_tick: {e}")
             from routes_escala import escala_tick

@@ -76,11 +76,14 @@ export function PainelPlantao({ id }) {
             <td className="px-2 py-1.5"><Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => ajuste(x.user_id, "retirar")} data-testid={`plantao-retirar-${x.user_id}`}><UserMinus className="mr-1 h-3 w-3" />Retirar neste turno</Button></td>
           </tr>
         ))}
-        {!p.participantes.length && <tr><td colSpan={6} className="p-4 text-center text-muted-foreground">Ninguém participando agora.</td></tr>}</tbody>
+        {p.escalados.filter((e) => !e.presenca && !naRoleta.includes(e.user_id)).map((e) => (
+          <tr key={e.user_id} className="border-t bg-amber-50/60 text-muted-foreground" data-testid={`plantao-sem-presenca-${e.user_id}`}>
+            <td className="px-2 py-1.5">—</td><td className="px-2 py-1.5">{e.nome} <span className="ml-1 rounded-full bg-amber-100 px-2 text-[11px] font-semibold text-amber-900">aguardando confirmação</span></td>
+            <td className="px-2 py-1.5">Escala · sem "Estou no plantão"</td><td className="px-2 py-1.5">{e.local}</td><td className="px-2 py-1.5">—</td>
+            <td className="px-2 py-1.5"><Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => ajuste(e.user_id, "incluir")} data-testid={`plantao-incluir-sem-presenca-${e.user_id}`}><UserPlus className="mr-1 h-3 w-3" />Incluir mesmo assim</Button></td>
+          </tr>))}
+        {!p.participantes.length && !p.escalados.some((e) => !e.presenca && !naRoleta.includes(e.user_id)) && <tr><td colSpan={6} className="p-4 text-center text-muted-foreground">Ninguém participando agora.</td></tr>}</tbody>
       </table></div>}
-      {p.turno && p.escalados.filter((e) => !e.presenca && !naRoleta.includes(e.user_id)).length > 0 && <div data-testid="plantao-sem-presenca"><p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Escalados que ainda não confirmaram presença (fora da roleta)</p>
-        {p.escalados.filter((e) => !e.presenca && !naRoleta.includes(e.user_id)).map((e) => <div key={e.user_id} className="flex items-center gap-2 text-sm" data-testid={`plantao-sem-presenca-${e.user_id}`}>{e.nome} <span className="text-xs text-muted-foreground">{e.local}</span>
-          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => ajuste(e.user_id, "incluir")} data-testid={`plantao-incluir-sem-presenca-${e.user_id}`}><UserPlus className="mr-1 h-3 w-3" />Incluir mesmo assim</Button></div>)}</div>}
       {p.retirados.length > 0 && <div data-testid="plantao-retirados"><p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Retirados no turno</p>
         {p.retirados.map((x) => <div key={x.user_id} className="flex items-center gap-2 text-sm" data-testid={`plantao-retirado-${x.user_id}`}>{x.nome} <span className="text-xs text-muted-foreground">por {x.por} às {hora(x.em)}{x.motivo ? ` · ${x.motivo}` : ""}</span>
           <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => ajuste(x.user_id, "restaurar")} data-testid={`plantao-restaurar-${x.user_id}`}><Undo2 className="mr-1 h-3 w-3" />Voltar</Button></div>)}</div>}

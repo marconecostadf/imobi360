@@ -1,3 +1,4 @@
+import { NotaInput, TextoLongo } from "@/src/components/NotaInput";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -67,7 +68,7 @@ export function DetalheCRM({ ld, cfg, onClose, reload }: { ld: any; cfg: any; on
       <Card>
         <H>Follow-up</H>
         <Select label="Canal" value={canal} allowEmpty={false} onChange={setCanal} options={CANAIS} testID="crm-canal" />
-        <Input label="O que foi conversado" value={ctxt} onChange={setCtxt} testID="crm-contato-texto" />
+        <NotaInput label="O que foi conversado" value={ctxt} onChange={setCtxt} testID="crm-contato-texto" />
         <DataHora label="Próximo (opcional)" v={prox} set={setProx} tid="crm-proximo" />
         <Btn small label="Registrar contato" onPress={() => run(() => api.post(`/crm/leads/${ld.id}/contato`, { canal, texto: ctxt, proximo: iso(prox) }), "Contato registrado").then((ok) => ok && setCtxt(""))} testID="crm-registrar-contato" />
         <DataHora label="Ajustar próximo follow-up" v={fu} set={setFu} tid="crm-ajustar-fu" />
@@ -85,9 +86,9 @@ export function DetalheCRM({ ld, cfg, onClose, reload }: { ld: any; cfg: any; on
         <H>Anotações e perfil do cliente</H>
         {PERFIL.map(([k, l]) => <Input key={k} label={l} value={perfil[k] || ""} onChange={(v) => setPerfil({ ...perfil, [k]: v })} testID={`crm-perfil-${k}`} />)}
         <Select label="Tipo de imóvel de interesse" value={tipoIm} onChange={setTipoIm} options={cfg.tipos_imovel || []} testID="crm-tipo-imovel" />
-        <Input label="Nova anotação" value={nota} onChange={setNota} multiline testID="crm-nota" />
+        <NotaInput label="Nova anotação" value={nota} onChange={setNota} testID="crm-nota" />
         <Btn small label="Salvar anotação/perfil" onPress={() => run(() => api.post(`/crm/leads/${ld.id}/anotacao`, { texto: nota, perfil, tipo_imovel: tipoIm }), "Anotação salva").then((ok) => ok && setNota(""))} testID="crm-salvar-nota" />
-        {[...(full?.observacoes || [])].reverse().slice(0, 5).map((o: any) => <Text key={o.id} style={s.p}><Text style={s.bold}>{fmtDateTime(o.data)}</Text> {o.texto}</Text>)}
+        {[...(full?.observacoes || [])].reverse().slice(0, 5).map((o: any) => <View key={o.id} testID={`crm-obs-${o.id}`}><Text style={[s.p, s.bold]}>{fmtDateTime(o.data)}{o.autor ? ` · ${o.autor}` : ""}</Text><TextoLongo texto={o.texto} testID={`crm-obs-texto-${o.id}`} /></View>)}
       </Card>
       <Card>
         <H>Encerrar atendimento</H>

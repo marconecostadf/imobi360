@@ -1,3 +1,5 @@
+import { TermoSelo } from "@/components/Termometro";
+import { NotaField, TextoLongo } from "@/components/NotaField";
 import { DistribuirBtn } from "@/components/Distribuir";
 import { LinkCadastroBtn } from "@/components/LinkCadastro";
 import { EditarLeadBtn, PedidoTelGerente } from "@/components/LeadEdit";
@@ -59,7 +61,7 @@ export function AgStatusActions({ ag, onDone }) {
           <DialogHeader><DialogTitle>{st && AG_STATUS[st].label} · {ag.lead_nome}</DialogTitle></DialogHeader>
           {st === "remarcado" && <Field label="Nova data e horário"><DataHora d={d} t={t} setD={setD} setT={setT} testid="ag-remarcar" /></Field>}
           {st === "visitou" && <Field label="Data/hora real do comparecimento (opcional)"><Input type="datetime-local" value={real} onChange={(e) => setReal(e.target.value)} data-testid="ag-realizado-input" /></Field>}
-          <Field label={st === "remarcado" ? "Observação (opcional)" : "Observação do atendimento"}><Textarea value={obs} onChange={(e) => setObs(e.target.value)} data-testid="ag-obs-input" /></Field>
+          <NotaField label={st === "remarcado" ? "Observação (opcional)" : "Observação do atendimento"} value={obs} onChange={setObs} testid="ag-obs-input" />
           <DialogFooter><Button onClick={() => go()} disabled={(st === "remarcado" && !d) || (st !== "remarcado" && !obs.trim())} data-testid="ag-status-confirm">Salvar</Button></DialogFooter>
         </DialogContent>
       </Dialog>
@@ -111,6 +113,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
         {!ld ? <p className="text-sm text-muted-foreground">Carregando…</p> : (
           <div className="space-y-6">
             <SheetHeader><SheetTitle className="font-display text-2xl" data-testid="lead-detail-nome">{ld.nome}</SheetTitle></SheetHeader>
+            <TermoSelo ld={ld} onChange={() => load()} testid="lead-termo" />
             <div className="flex flex-wrap items-center gap-2">
               <span className={`rounded-full border px-3 py-1 text-xs font-bold ${LEAD_STATUS[ld.status].cls}`} data-testid="lead-detail-status">{LEAD_STATUS[ld.status].label}</span>
               {ld.alerta_contato && <span className="flex items-center gap-1 rounded-full bg-red-100 px-2 py-1 text-xs font-semibold text-red-800"><AlertTriangle className="h-3 w-3" />Faça novo contato</span>}
@@ -173,10 +176,10 @@ export default function LeadDetail({ id, onClose, onChange }) {
             </section>
             <section>
               <h4 className="mb-2 font-display font-semibold">Observações</h4>
-              <div className="flex gap-2"><Textarea value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Nova anotação…" data-testid="lead-obs-input" /><Button onClick={addObs} disabled={!obs.trim()} data-testid="lead-obs-add">Salvar</Button></div>
+              <NotaField value={obs} onChange={setObs} placeholder="Nova anotação…" testid="lead-obs-input" /><Button onClick={addObs} disabled={!obs.trim()} data-testid="lead-obs-add">Salvar</Button>
               <div className="mt-3 space-y-2">
                 {[...(ld.observacoes || [])].reverse().map((o) => (
-                  <div key={o.id} className="rounded-lg bg-secondary/50 p-3 text-sm"><p>{o.texto}</p><p className="mt-1 text-[11px] text-muted-foreground">{o.autor} · {fmtDateTime(o.data)}</p></div>
+                  <div key={o.id} className="rounded-lg bg-secondary/50 p-3 text-sm"><p><TextoLongo texto={o.texto} testid={`lead-obs-texto-${o.id}`} /></p><p className="mt-1 text-[11px] text-muted-foreground">{o.autor} · {fmtDateTime(o.data)}</p></div>
                 ))}
               </div>
             </section>

@@ -1,3 +1,4 @@
+import { ImportacaoCfg } from "@/src/components/Termometro";
 import { AvalCfg, FileirasCfg } from "@/src/components/RodadaAval";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -159,7 +160,8 @@ export default function Configuracoes() {
   const tabs1 = can("modelos_doc.editar") ? [...tabs0, ["modelos", "Modelos de documentos"]] : tabs0;
   const tabs2 = can("followup.config") || can("followup.equipe") ? [...tabs1, ["followup", "Follow-up padrão"]] : tabs1;
   const tabs3 = can("avaliacoes.config") ? [...tabs2, ["avaliacoes", "Avaliações"]] : tabs2;
-  const tabs = can("crm.fileiras") ? [...tabs3, ["fileiras", "Fileiras do Kanban"]] : tabs3;
+  const tabs4 = can("crm.fileiras") ? [...tabs3, ["fileiras", "Fileiras do Kanban"]] : tabs3;
+  const tabs = can("importacao.config") ? [...tabs4, ["importacao", "Importação e termômetro"]] : tabs4;
   return (
     <Screen back title="Configurações" sub="Dados da imobiliária, permissões por perfil, parâmetros gerais e IA." testID="config-page">
       <Chips>{tabs.map(([k, l]) => <Chip key={k} label={l} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k === "perm" ? "permissoes" : k === "leads" ? "leads-cfg" : k}`} />)}</Chips>
@@ -181,6 +183,7 @@ export default function Configuracoes() {
       {tab === "followup" && <FollowupPadraoCfg />}
       {tab === "avaliacoes" && <AvalCfg />}
       {tab === "fileiras" && <FileirasCfg />}
+      {tab === "importacao" && <ImportacaoCfg />}
     </Screen>
   );
 }

@@ -67,10 +67,11 @@ export function PainelPlantao({ id }: { id: string }) {
         </View>
       ))}
       {!!p.turno && !p.participantes.length && <P muted>Ninguém participando agora.</P>}
-      {!!p.turno && p.escalados.filter((e: any) => !e.presenca && !naRoleta.includes(e.user_id)).length > 0 && <View testID="plantao-sem-presenca"><Text style={st.sub}>ESCALADOS SEM PRESENÇA CONFIRMADA (FORA DA ROLETA)</Text>
+      {!!p.turno && p.escalados.filter((e: any) => !e.presenca && !naRoleta.includes(e.user_id)).length > 0 && <View testID="plantao-sem-presenca">
         {p.escalados.filter((e: any) => !e.presenca && !naRoleta.includes(e.user_id)).map((e: any) => (
           <View key={e.user_id} style={st.lin} testID={`plantao-sem-presenca-${e.user_id}`}>
-            <Text style={st.t}>{e.nome} <Text style={st.sub}>{e.local}</Text></Text>
+            <Text style={st.t}>— · {e.nome} <Text style={[st.sub, { color: "#92400E" }]}>aguardando confirmação</Text></Text>
+            <Text style={st.sub}>Escala · sem "Estou no plantão"{e.local ? ` · ${e.local}` : ""}</Text>
             <Btn small variant="ghost" label="Incluir mesmo assim" icon={<UserPlus size={14} color={C.onSurface} />} onPress={() => ajuste(e.user_id, "incluir")} testID={`plantao-incluir-sem-presenca-${e.user_id}`} />
           </View>))}</View>}
       {p.retirados.length > 0 && <View testID="plantao-retirados"><Text style={st.sub}>RETIRADOS NO TURNO</Text>

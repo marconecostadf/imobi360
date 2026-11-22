@@ -1,3 +1,5 @@
+import { ImportarPlanilha, TermoFiltro, TermoRelatorio, TermoSelo, termoDe } from "@/components/Termometro";
+import { NotaField, TextoLongo } from "@/components/NotaField";
 import { DateInput } from "@/components/Inputs";
 import { LimparFiltros } from "@/components/LimparFiltros";
 import { useEffect, useState } from "react";
@@ -20,7 +22,7 @@ const COR = { verde: "bg-emerald-500", amarelo: "bg-amber-400", vermelho: "bg-re
 const CANAIS = [["ligacao", "Ligação"], ["whatsapp", "WhatsApp"], ["email", "E-mail"], ["visita", "Visita"]];
 const local = (iso) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : "");
 
-function CardLead({ ld, onOpen, onDrag, colorido }) {
+function CardLead({ ld, onOpen, onDrag, colorido, reload }) {
   const alerta = cardReentrada(ld);
   const cor = alerta ? `${alerta} ring-2 ring-red-400` : colorido ? `${CORES_KANBAN[momentoLead(ld)].web}` : "bg-white";
   return (
@@ -31,6 +33,7 @@ function CardLead({ ld, onOpen, onDrag, colorido }) {
         {ld.followup_cor && <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${COR[ld.followup_cor]}`} title="Próximo follow-up" data-testid={`crm-fu-cor-${ld.id}`} />}
       </div>
       <p className="tabular text-xs text-muted-foreground">{maskPhone(ld.telefone)}</p>
+      <div className="mt-1"><TermoSelo ld={ld} onChange={reload} testid={`crm-termo-${ld.id}`} /></div>
       <p className="mt-1 text-xs">{ld.produto?.nome}{ld.tipo_imovel ? ` · ${ld.tipo_imovel}` : ""}</p>
       <p className="mt-1 text-[11px] text-muted-foreground">Último contato: {ld.ultimo_contato ? fmtDateTime(ld.ultimo_contato) : "—"}</p>
       <p className="text-[11px] text-muted-foreground">Próximo follow-up: {ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}{ld.fu_origem === "padrao" && ld.fu_padrao?.etapa_n ? ` · padrão etapa ${ld.fu_padrao.etapa_n}` : ""}</p>
@@ -82,7 +85,7 @@ function Detalhe({ ld, cfg, onClose, reload }) {
             <h4 className="font-semibold">Follow-up</h4>
             <div className="grid gap-2 sm:grid-cols-2"><NativeSelect label="Canal" value={canal} onChange={setCanal} options={CANAIS.map(([v, l]) => ({ value: v, label: l }))} testid="crm-canal" />
               <TextField label="Próximo (opcional)" type="datetime-local" value={prox} onChange={setProx} testid="crm-proximo" /></div>
-            <TextField label="O que foi conversado" value={ctxt} onChange={setCtxt} testid="crm-contato-texto" />
+            <NotaField label="O que foi conversado" value={ctxt} onChange={setCtxt} testid="crm-contato-texto" />
             <Button size="sm" onClick={() => run(() => api.post(`/crm/leads/${ld.id}/contato`, { canal, texto: ctxt, proximo: prox ? new Date(prox).toISOString() : null }), "Contato registrado")} data-testid="crm-registrar-contato">Registrar contato</Button>
             <div className="flex items-end gap-2"><TextField className="flex-1" label="Ajustar próximo follow-up" type="datetime-local" value={fu} onChange={setFu} testid="crm-ajustar-fu" />
               <Button size="sm" variant="outline" onClick={() => run(() => api.post(`/crm/leads/${ld.id}/followup`, { data: fu ? new Date(fu).toISOString() : null }), "Follow-up ajustado")} data-testid="crm-salvar-fu">Salvar</Button></div>
@@ -100,9 +103,9 @@ function Detalhe({ ld, cfg, onClose, reload }) {
               {[["renda", "Renda aprox."], ["entrada", "Entrada disponível"], ["regiao", "Região"], ["finalidade", "Finalidade"]].map(([k, l]) => <TextField key={k} label={l} value={perfil[k] || ""} onChange={(v) => setPerfil({ ...perfil, [k]: v })} testid={`crm-perfil-${k}`} />)}
               <NativeSelect label="Tipo de imóvel de interesse" value={tipoIm} onChange={setTipoIm} options={cfg.tipos_imovel} testid="crm-tipo-imovel" />
             </div>
-            <TextField label="Nova anotação" value={nota} onChange={setNota} testid="crm-nota" />
+            <NotaField label="Nova anotação" value={nota} onChange={setNota} testid="crm-nota" />
             <Button size="sm" onClick={() => run(() => api.post(`/crm/leads/${ld.id}/anotacao`, { texto: nota, perfil, tipo_imovel: tipoIm }), "Anotação salva").then((ok) => ok && setNota(""))} data-testid="crm-salvar-nota">Salvar anotação/perfil</Button>
-            <div className="max-h-32 space-y-1 overflow-auto">{[...(full?.observacoes || [])].reverse().map((o) => <p key={o.id} className="text-xs"><b>{fmtDateTime(o.data)}</b> {o.texto}</p>)}</div>
+            <div className="max-h-80 space-y-1 overflow-auto">{[...(full?.observacoes || [])].reverse().map((o) => <p key={o.id} className="text-xs" data-testid={`crm-obs-${o.id}`}><b>{fmtDateTime(o.data)}</b>{o.autor ? ` · ${o.autor}` : ""} <TextoLongo texto={o.texto} testid={`crm-obs-texto-${o.id}`} /></p>)}</div>
           </Card>
           <Card className="space-y-2 p-4">
             <h4 className="font-semibold">Encerrar atendimento</h4>
@@ -398,6 +401,7 @@ export default function MeuCRM() {
     if (can("leads.gerenciar")) api.get("/leads-corretores").then((r) => setCorretores(r.data)).catch(() => {});
   }, []); // eslint-disable-line
   const [revTodos, setRevTodos] = useState(0);
+  const [termo, setTermo] = useState("");
   const mover = async (lid, etapa) => {
     const ld = d.leads.find((x) => x.id === lid);
     if (!lid || ld?.crm_etapa === etapa) return;
@@ -414,9 +418,10 @@ export default function MeuCRM() {
         {gestor && <Button variant={aba === "gestor" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "gestor" ? "kanban" : "gestor")} data-testid="crm-aba-gestor">Painel do gestor</Button>}
         {can("followup.equipe") && <Button variant={aba === "followups" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "followups" ? "kanban" : "followups")} data-testid="crm-aba-followups">Follow-ups</Button>}
         {can("leads.gerenciar") && <Button variant={aba === "encerrados" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "encerrados" ? "kanban" : "encerrados")} data-testid="crm-aba-encerrados"><Archive className="mr-1 h-4 w-4" />Encerrados</Button>}
+        {can("leads.importar") && <ImportarPlanilha onDone={() => { load(); setRevTodos((r) => r + 1); }} />}
         {can("config.gerenciar") && <Button variant="outline" className="rounded-full" onClick={() => setCfgOpen(true)} data-testid="crm-config-btn"><Settings2 className="mr-1 h-4 w-4" />Configurar</Button>}
       </PageHead>
-      {aba === "followups" ? <FollowupsPainel abrir={(x) => api.get(`/leads/${x.id}`).then((r) => setSel(r.data)).catch(() => {})} /> : aba === "gestor" ? <PainelGestor abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /> : aba === "encerrados" ? <Encerrados cfg={cfg} corretores={corretores} /> : (
+      {aba === "followups" ? <FollowupsPainel abrir={(x) => api.get(`/leads/${x.id}`).then((r) => setSel(r.data)).catch(() => {})} /> : aba === "gestor" ? <><TermoRelatorio /><div className="h-3" /><PainelGestor abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /></> : aba === "encerrados" ? <Encerrados cfg={cfg} corretores={corretores} /> : (
         <>
         {(!equipe || corr) && <MetaDia corr={corr} versao={JSON.stringify(d.leads.map((l) => [l.id, l.proximo_followup]))} />}
         <ResumoDia corr={corr} versao={JSON.stringify(d.leads.map((l) => [l.id, l.proximo_followup, l.crm_etapa]))} abrir={(lid) => { const ld = d.leads.find((x) => x.id === lid); if (ld) setSel(ld); else toast.info("Lead fora do quadro atual"); }} />
@@ -427,15 +432,16 @@ export default function MeuCRM() {
           {colorido && <span className="rounded-full border-2 border-red-500 bg-red-50 px-2 py-0.5 font-semibold text-red-800">Entrou novamente / Transferência pendente</span>}
           {colorido && <button className="rounded-full border px-2 py-0.5 font-semibold underline" onClick={() => setColorido(false)} data-testid="crm-kanban-restaurar">Restaurar cores padrão</button>}
         </div>
+        <div className="mb-2"><TermoFiltro valor={termo} onChange={setTermo} /></div>
         <div className="flex gap-3 overflow-x-auto pb-4" data-testid="crm-kanban">
-          {can("crm.todos") && user.role !== "CORRETOR" && <ColunaTodos rev={revTodos} cfg={cfg} corretores={corretores} onOpen={setSel} reload={load} mover={mover} />}
+          {can("crm.todos") && user.role !== "CORRETOR" && <ColunaTodos rev={revTodos} termo={termo} cfg={cfg} corretores={corretores} onOpen={setSel} reload={load} mover={mover} />}
           {cfg.colunas.map((col) => {
-            const items = d.leads.filter((l) => l.crm_etapa === col.id);
+            const items = d.leads.filter((l) => l.crm_etapa === col.id && (!termo || termoDe(l) === termo));
             return (
               <div key={col.id} onDragOver={(e) => e.preventDefault()} onDrop={(e) => mover(e.dataTransfer.getData("lead"), col.id)}
                 className="w-60 shrink-0 rounded-2xl bg-secondary/50 p-2 xl:w-auto xl:min-w-[11rem] xl:flex-1" data-testid={`crm-coluna-${col.id}`}>
                 <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{col.nome} <span className="ml-1">({items.length})</span></p>
-                <div className="space-y-2">{items.map((ld) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} />)}</div>
+                <div className="space-y-2">{items.map((ld) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} reload={load} />)}</div>
               </div>
             );
           })}

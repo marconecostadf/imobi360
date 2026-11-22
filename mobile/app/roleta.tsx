@@ -63,8 +63,9 @@ function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => v
             const dif = m.qtd && Number(m.qtd) !== Number(r.qtd_padrao);
             return (
               <View key={m.user_id} style={[st.m, m.ausente && { opacity: 0.5 }]} testID={`roleta-membro-${m.user_id}`}>
+                <Pressable onPress={() => setM(m.user_id, { ausente: !m.ausente })} testID={`roleta-participa-${m.user_id}`} style={{ padding: 4 }}><Text style={{ fontSize: 18 }}>{m.ausente ? "☐" : "☑"}</Text></Pressable>
                 <Text style={st.pos}>{i + 1}</Text>
-                <View style={s.flex}><Text style={st.n} numberOfLines={1}>{m.nome}</Text>{m.excecao && <Text style={st.exc}>exceção de produto</Text>}</View>
+                <View style={s.flex}><Text style={st.n} numberOfLines={1}>{m.nome}</Text>{m.ausente ? <Text style={st.exc} testID={`roleta-desmarcado-${m.user_id}`}>não participando · regras não verificadas</Text> : m.excecao && <Text style={st.exc}>exceção de produto</Text>}</View>
                 <Text style={[st.badge, dif && st.badgeDif]} testID={`roleta-qtd-badge-${m.user_id}`}>x{m.qtd || r.qtd_padrao}</Text>
                 <Input style={{ width: 64 }} placeholder="pad." keyboardType="number-pad" value={m.qtd ? String(m.qtd) : ""} onChange={(v) => setM(m.user_id, { qtd: v.replace(/\D/g, "") })} testID={`roleta-qtd-${m.user_id}`} />
                 <View>

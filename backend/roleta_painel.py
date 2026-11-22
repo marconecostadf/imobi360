@@ -171,6 +171,9 @@ async def acao(rid: str, body: AcaoIn, user=Depends(require("roleta.ordem"))):
                     raise HTTPException(400, "Corretor não faz parte desta roleta")
                 if body.acao == "incluir" and m.get("sem_notificacao"):
                     raise HTTPException(400, f"{nome} está com as notificações desligadas: não pode receber leads agora")
+                if body.acao == "incluir":
+                    from routes_sdr import checar_reinclusao
+                    await checar_reinclusao(r, m)
                 await db.roletas.update_one({"id": rid, "membros.user_id": body.user_id}, {"$set": {"membros.$.ausente": body.acao == "retirar", "membros.$.ausente_motivo": body.motivo.strip()}})
                 ver = await _marca(rid, r, user, f"{nome} {'retirado(a) do turno' if body.acao == 'retirar' else 'incluído(a) no turno'}{mot}")
         else:

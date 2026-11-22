@@ -21,7 +21,7 @@ export const FILTROS = {
     ["comprou", "Comprou", [["sim", "Sim"], ["nao", "Não"]]], ["comprou_loteamento", "Comprou o loteamento", "loteamentos"], ["aceita_promocional", "Aceita promocionais", [["sim", "Sim"], ["nao", "Não"]]]],
   leads: [["status", "Status", [["novo", "Novo"], ["atribuido", "Atribuído"], ["em_atendimento", "Em atendimento"], ["agendado", "Agendado"], ["convertido", "Convertido"], ["perdido", "Perdido/Encerrado"]]],
     ["motivo", "Motivo de encerramento"], ["produto", "Produto", "loteamentos"], ["tipo_imovel", "Tipo de imóvel"], ["origem", "Origem"], ["corretor_id", "Corretor", "corretores"], ["sdr_id", "SDR", "corretores"],
-    ["roleta", "Roleta"], ["crm_etapa", "Situação no CRM"], ["de", "Entrada de", "date"], ["ate", "Entrada até", "date"], ["timer_vencido", "Timer vencido", [["sim", "Sim"], ["nao", "Não"]]]],
+    ["roleta", "Roleta"], ["crm_etapa", "Situação no CRM"], ["termometro", "Termômetro", [["frio", "Frio"], ["morno", "Morno"], ["quente", "Quente"], ["nao_avaliado", "Não avaliado"]]], ["de", "Entrada de", "date"], ["ate", "Entrada até", "date"], ["timer_vencido", "Timer vencido", [["sim", "Sim"], ["nao", "Não"]]]],
 };
 
 export default function Extracao({ base }) {

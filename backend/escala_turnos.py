@@ -143,6 +143,50 @@ async def recalc(local_id, inicio=None, fim=None):
         await db.plantoes.update_many({"local_id": local_id, "data": data, "periodo_id": pid},
                                       {"$set": {"necessario": nec, "excecao_motivo": mot}, **({"$unset": {"excecao_motivo": ""}} if not mot else {})} if mot else
                                       {"$set": {"necessario": nec}, "$unset": {"excecao_motivo": ""}})
+    await completar_vagas(local_id, q)
+
+
+async def completar_vagas(local_id, q):
+    """Quantidade aumentou depois da geração: cria as vagas que faltam (VAGO) de hoje em diante. Nunca remove corretores.
+    Rascunho/alterações pendentes: direto. Publicada: na cópia de alterações pendentes (o Gerente Adm aplica)."""
+    from escala_manual import em_sem_plantao
+    grupos = {}
+    async for p in db.plantoes.find(q, {"_id": 0}):
+        grupos.setdefault((p["escala_id"], p["data"], p["periodo_id"]), []).append(p)
+    escs = {e["id"]: e for e in await db.escalas.find({"id": {"$in": list({k[0] for k in grupos})}}, {"_id": 0}).to_list(500)}
+    faltas = {}
+    for (eid, data, pid), ps in grupos.items():
+        e = escs.get(eid)
+        nec = ps[0].get("necessario")
+        if not e or nec in (None, "TODOS") or len(ps) >= int(nec) or em_sem_plantao(e, ps[0]):
+            continue
+        if e["status"] == "publicada" and await db.escalas.find_one({"status": "alteracao", "origem_id": eid}, {"_id": 1}):
+            continue  # a cópia pendente já está no grupo e é completada nela
+        faltas.setdefault(eid, []).append((ps, int(nec) - len(ps)))
+    for eid, itens in faltas.items():
+        e = escs[eid]
+        alvo = eid
+        if e["status"] == "publicada":
+            alvo = new_id()
+            await db.escalas.insert_one({**e, "id": alvo, "status": "alteracao", "origem_id": eid, "pendente_desde": iso(), "pendente_por": "Sistema"})
+            pls = await db.plantoes.find({"escala_id": eid}, {"_id": 0}).to_list(20000)
+            if pls:
+                await db.plantoes.insert_many([{**p, "id": new_id(), "orig_id": p["id"], "escala_id": alvo} for p in pls])
+        novos = []
+        for ps, n in itens:
+            base = max(ps, key=lambda x: x.get("vaga") or 0)
+            for i in range(n):
+                novos.append({k: base.get(k) for k in ("data", "local_id", "local_nome", "periodo_id", "periodo_nome", "inicio", "fim", "turno", "necessario", "excecao_motivo") if k in base}
+                             | {"id": new_id(), "escala_id": alvo, "vaga": (base.get("vaga") or 0) + 1 + i, "corretor_id": None, "corretor_nome": None, "status": "vago",
+                                "historico": [], "lembrete": False, "vaga_completada": "quantidade mudou depois da geração"})
+        await db.plantoes.insert_many(novos)
+        from routes_escala import log
+        dias = sorted({x["data"] for x in novos})
+        txt = f"{len(novos)} vaga(s) aberta(s) criada(s): a quantidade do local mudou depois da geração ({', '.join(d[8:] + '/' + d[5:7] for d in dias[:8])}{'…' if len(dias) > 8 else ''})"
+        await log(e.get("origem_id") or eid, None, None, txt + (" – em alterações pendentes, aguardando o Gerente Administrativo aplicar" if alvo != eid else ""))
+        gest = [u["id"] async for u in db.users.find({"active": True, "role": {"$in": ["GERENTE_ADM", "GERENTE", "ADMIN"]}}, {"_id": 0, "id": 1})]
+        await notify("escala.vagas_pendentes", "Escala: vagas abertas a preencher", f"{e['nome']}: {txt}." + (" Aplique as alterações pendentes para valerem na escala publicada." if alvo != eid else ""),
+                     None, extra_users=gest, link="/escala", admins=False)
 
 
 async def necessario(lc, data, per):

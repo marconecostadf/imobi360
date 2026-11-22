@@ -1,3 +1,4 @@
+import { TermoSelo } from "@/components/Termometro";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ArrowRightLeft, Copy, MessageCircle, Phone, Plus, Trash2 } from "lucide-react";
@@ -58,7 +59,7 @@ export function TransferirBtn({ ids, leads = [], onDone, size = "default", testi
 }
 
 /* ---------- Meu CRM: coluna TODOS ---------- */
-export function ColunaTodos({ cfg, corretores, onOpen, reload, mover, rev }) {
+export function ColunaTodos({ cfg, corretores, onOpen, reload, mover, rev, termo = "" }) {
   const [itens, setItens] = useState(null);
   const [f, setF] = useState({ corr: [], st: [], q: "" });
   const [sel, setSel] = useState([]);
@@ -66,7 +67,7 @@ export function ColunaTodos({ cfg, corretores, onOpen, reload, mover, rev }) {
   useEffect(() => { load(); }, [rev]); // eslint-disable-line
   if (!itens) return null;
   const dg = (s) => s.replace(/\D/g, "");
-  const vis = itens.filter((l) => (!f.corr.length || f.corr.includes(l.corretor_id || "_sem")) && (!f.st.length || f.st.includes(l.crm_etapa)) &&
+  const vis = itens.filter((l) => (!termo || (l.termometro?.valor || "nao_avaliado") === termo) && (!f.corr.length || f.corr.includes(l.corretor_id || "_sem")) && (!f.st.length || f.st.includes(l.crm_etapa)) &&
     (!f.q || l.nome.toLowerCase().includes(f.q.toLowerCase()) || (dg(f.q) && dg(l.telefone || "").includes(dg(f.q)))));
   const tg = (k, v) => setF({ ...f, [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] });
   const fim = () => { setSel([]); load(); reload?.(); };
@@ -91,6 +92,7 @@ export function ColunaTodos({ cfg, corretores, onOpen, reload, mover, rev }) {
           <Checkbox checked={sel.includes(l.id)} onCheckedChange={() => setSel(sel.includes(l.id) ? sel.filter((x) => x !== l.id) : [...sel, l.id])} data-testid={`crm-todos-check-${l.id}`} />
           <button className="flex-1 text-left" onClick={() => (l.corretor_id ? onOpen(l) : toast.info("Lead aguardando distribuição"))}><b>{l.nome}</b>
             <span className="block text-muted-foreground">{l.corretor_nome || "Sem corretor"} · {cfg.colunas.find((c) => c.id === l.crm_etapa)?.nome}</span></button>
+          {l.corretor_id && <TermoSelo ld={l} onChange={load} testid={`crm-todos-termo-${l.id}`} />}
           {l.corretor_id && <select className="h-6 rounded border text-[10px]" value={l.crm_etapa} onChange={(e) => mover(l.id, e.target.value)} data-testid={`crm-todos-etapa-${l.id}`}>{cfg.colunas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>}
         </div>))}</div>
     </div>

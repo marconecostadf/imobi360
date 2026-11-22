@@ -42,7 +42,7 @@ def hist(user, descricao):
 
 # ---------- produtos & cadastro do corretor ----------
 async def produtos():
-    ls = await db.loteamentos.find({"$or": [{"parent_id": None}, {"parent_id": {"$exists": False}}, {"parent_id": ""}]}, {"_id": 0, "id": 1, "nome": 1}).collation({"locale": "pt", "strength": 1}).sort("nome", 1).to_list(200)
+    ls = await db.loteamentos.find({"$or": [{"parent_id": None}, {"parent_id": {"$exists": False}}, {"parent_id": ""}], "desativado": {"$in": [None, False]}}, {"_id": 0, "id": 1, "nome": 1}).collation({"locale": "pt", "strength": 1}).sort("nome", 1).to_list(200)
     return ls + [IMOVEIS]
 
 
@@ -349,7 +349,8 @@ async def lead_detail(lid: str, user=Depends(require_any("leads.gerenciar", "lea
         o["vencido"] = (o.get("validade") or "") < agora
         o["envio"] = st.get(o["id"])
         o["valores"] = [c.get("resultado", {}).get("valor_final") for c in o.pop("cenarios", [])]
-    return ld
+    from rodada_crm import mascarar
+    return mascarar(ld, user)
 
 
 @router.post("/leads")
@@ -730,6 +731,24 @@ async def ag_status(aid: str, body: AgStatusIn, user=Depends(require("agenda.ver
     upd = {"status": body.status, "observacao": body.observacao, "status_por": user["name"], "status_em": iso()}
     if body.status == "visitou":
         upd["realizado_em"] = to_utc(body.realizado_em) if body.realizado_em else iso()
+    if a.get("origem") == "fu_padrao" and body.status in ("visitou", "no_show", "cancelado", "remarcado") and (ld.get("fu_padrao") or {}).get("ativo"):
+        # item automático do follow-up padrão: Remarcar = Reagendar; Visitou = Concluído; Cancelado/Não compareceu = Não consegui contato
+        from rodada_crm import fu_acao, FuAcaoIn
+        acao = {"remarcado": "reagendar", "visitou": "concluido"}.get(body.status, "sem_contato")
+        if acao == "reagendar" and not body.nova_data:
+            raise HTTPException(400, "Informe a nova data e horário")
+        if acao == "reagendar" and to_utc(body.nova_data) < iso():
+            raise HTTPException(400, "A nova data já passou")
+        await db.agenda.update_one({"id": aid}, {"$set": upd, "$push": {"historico": hist(user, f"Status: {AG_LABEL[a['status']]} → {AG_LABEL[body.status]} (follow-up padrão)" + (f" — {body.observacao}" if body.observacao else ""))}})
+        try:
+            r = await fu_acao(ld, user, FuAcaoIn(acao=acao, data=body.nova_data, texto=body.observacao or ""))
+        except Exception:
+            await db.agenda.update_one({"id": aid}, {"$set": {"status": a["status"]}, "$unset": {"status_em": "", "status_por": "", "realizado_em": ""}})
+            raise
+        novo = await db.agenda.find_one({"lead_id": ld["id"], "origem": "fu_padrao", "status": "agendado"}, {"_id": 0})
+        if novo and acao == "reagendar":
+            await db.agenda.update_one({"id": aid}, {"$set": {"remarcado_para": novo["id"]}})
+        return {"ok": True, "novo": novo, "fu_padrao": acao, "proximo": r.get("proximo")}
     if body.status == "remarcado":
         if not body.nova_data:
             raise HTTPException(400, "Informe a nova data e horário")
@@ -841,6 +860,11 @@ async def agenda_job():
             await agenda_tick()
             from routes_meucrm import meucrm_tick
             await meucrm_tick()
+            from rodada_crm import fu_padrao_tick
+            try:
+                await fu_padrao_tick()
+            except Exception as e:
+                logger.error(f"fu_padrao_tick: {e}")
             from routes_escala import escala_tick
             await escala_tick()
         except Exception as e:

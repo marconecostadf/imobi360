@@ -9,6 +9,7 @@ import { fmtDate, maskCPF, maskPhone, validCPF } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, Card, DateInput, Input, Loading, P, Screen, Select, Sheet, Toggle, confirm, s, todayISO } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
+import { ConviteCorretores } from "@/src/components/ConviteCorretores";
 import { toast } from "@/src/toast";
 import { LevarAcessoSheet } from "@/src/components/ClonarAcesso";
 import { EnviarAcessoBtn } from "@/src/components/WhatsAcesso";
@@ -114,6 +115,8 @@ export default function Usuarios() {
   return (
     <Screen back title="Usuários e corretores" sub="Hierarquia: SDR → Corretor → Supervisor → Gerente." onRefresh={load} testID="usuarios-page">
       {levar && <LevarAcessoSheet key={levar.id} origem={levar} users={users} url={`/users/${levar.id}/clonar-acesso`} onClose={() => setLevar(null)} onDone={load} />}
+      <ConviteCorretores />
+      {!users.some((u: any) => u.pending && !u.recusado) && <P muted testID="aprovacoes-vazio">Nenhuma aprovação pendente.</P>}
       <Pendentes users={users} meta={meta} onDone={load} />
       <Input value={q} onChange={setQ} placeholder="Buscar…" testID="users-search" />
       <LimparFiltros testID="users-limpar-filtros" ativo={!!q} onPress={() => setQ("")} />

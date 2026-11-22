@@ -10,6 +10,7 @@ import { pickDocument, pickImages } from "@/src/pick";
 import { C, F } from "@/src/theme";
 import { Btn, Card, Chip, Chips, H, Input, Loading, P, Screen, Select, confirm, s } from "@/src/ui";
 import { MOTORES, RegrasHistorico, RuleEditor } from "@/src/components/RuleEditor";
+import { ProdutoAcoes } from "@/src/components/RodadaCrm";
 import { PromocaoCard } from "@/src/components/PromocaoCard";
 import { DocsExigidos } from "@/src/components/DocsExigidos";
 import { CardEnvio } from "@/src/components/CardEnvio";
@@ -106,6 +107,8 @@ export default function LoteamentoDetail() {
   return (
     <Screen back title={l.nome} sub={`Editar produto · ${l.cidade || ""}/${l.uf || ""} · ${l.organizacao} · ${l.loteadora || l.proprietaria || ""}`} onRefresh={load} testID="loteamento-detail-page">
       {leaf && <Btn variant="outline" label="Ver espelho" onPress={() => router.push(`/espelho?l=${l.id}`)} testID="lot-ver-espelho" />}
+      {!l.parent_id && <ProdutoAcoes l={l} onDone={(r: any) => (r?.produto_id ? router.replace("/loteamentos") : load())} />}
+      {!!l.desativado && <P testID="produto-desativado-aviso">Produto desativado por {l.desativado.por}{l.desativado.motivo ? ` – ${l.desativado.motivo}` : ""}</P>}
       {l.subdivisoes?.length > 0 && <Chips>{l.subdivisoes.map((x: any) => <Chip key={x.id} label={`${x.nome} — ${x.proprietaria || ""}`} onPress={() => router.push(`/loteamento/${x.id}`)} testID={`lot-sub-${x.id}`} />)}</Chips>}
       <Chips>{tabs.map(([k, lb]) => <Chip key={k} label={lb} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k}`} />)}</Chips>
       {tab === "dados" && (

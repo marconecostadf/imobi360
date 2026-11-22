@@ -1,7 +1,8 @@
 import RegrasComissao from "@/components/RegrasComissao";
 import { MarcaTxt } from "@/components/Marca";
 import { useEffect, useState, useRef } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
+import { ProdutoAcoes } from "@/components/RodadaCrm";
 import { toast } from "sonner";
 import { toPng } from "html-to-image";
 import { Upload, Trash2, Star, MessageCircle, Copy, ImageDown, FileText } from "lucide-react";
@@ -173,6 +174,7 @@ export function CardEnvio({ l, edit, onSaveMsg }) {
 
 export default function LoteamentoDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { can } = useAuth();
   const [l, setL] = useState(null);
   const [regras, setRegras] = useState(null);
@@ -187,7 +189,9 @@ export default function LoteamentoDetail() {
     <div data-testid="loteamento-detail-page">
       <PageHead title={l.nome} sub={`Editar produto · ${l.cidade}/${l.uf} · ${l.organizacao} · ${l.loteadora || l.proprietaria || ""}`}>
         {leaf && <Button asChild variant="outline" className="rounded-full"><Link to={`/espelho?l=${l.id}`}>Ver espelho</Link></Button>}
+        {!l.parent_id && <ProdutoAcoes l={l} onDone={(r) => (r?.produto_id ? navigate("/loteamentos") : window.location.reload())} />}
       </PageHead>
+      {l.desativado && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-sm font-semibold text-amber-900" data-testid="produto-desativado-aviso">Produto desativado por {l.desativado.por} em {new Date(l.desativado.em).toLocaleString("pt-BR")}{l.desativado.motivo ? ` – ${l.desativado.motivo}` : ""}</p>}
       {l.subdivisoes?.length > 0 && (
         <div className="mb-4 flex flex-wrap gap-2">{l.subdivisoes.map((s) => <Link key={s.id} to={`/loteamentos/${s.id}`} className="rounded-full border bg-card px-3 py-1 text-sm hover:bg-secondary">{s.nome} — {s.proprietaria}</Link>)}</div>
       )}

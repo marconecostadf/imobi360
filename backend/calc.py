@@ -444,7 +444,10 @@ def calc_unique(lot, regras, p):
     mem.append(f"5. COMISSÃO DA IMOBILIÁRIA = {brl(V)} × {pct(com_pct)} = {brl(com)}")
     n_e0 = int(p.get("entrada_parcelas") or 0)
     com_parc = []
-    ai_vis = u_pct < float(regras.get("entrada_urba_pct", 3)) - 1e-9 and com > 0
+    # Urba parcelada: "Parcelar também a entrada da imobiliária?" (SIM padrão) – NÃO = comissão integral no ato
+    parc_disp = bool(n_e0) and com > 0
+    parc_imob = parc_disp and p.get("parcelar_imob") not in (False, "false", 0, "0", "nao")
+    ai_vis = parc_imob or (not n_e0 and u_pct < float(regras.get("entrada_urba_pct", 3)) - 1e-9 and com > 0)
     ai, ai_trav, ai_aj = com, False, False
     if ai_vis:
         # Ato Urba abaixo de 3%: ATO IMOB (0 até a comissão) no ato; o restante da comissão vai parcelado junto com a entrada da Urba (mesma qtd e datas)
@@ -624,6 +627,7 @@ def calc_unique(lot, regras, p):
                    desconto_negociado_pct=0.0, desconto_faixa_pct=(d / T * 100 if T else 0), desconto_max_pct=lim, urba_avista=avista,
                    entrada={"total": r2(urba + com), "comissao_parcelada": bool(com_parc), "pct": u_pct + com_pct, "urba": urba, "urba_pct": u_pct, "comissao": com, "ato": ato, "diferenca_urba": dif_tot, "ato_imob_visivel": ai_vis, "ato_imob": ai if ai_vis else None, "ato_imob_pct": r2(ai / V * 100) if ai_vis and V else None,
                            "ato_imob_max": com, "ato_imob_base": V, "ato_imob_travado": ai_trav, "ato_imob_ajustado": ai_aj, "comissao_parcelas": com_parc,
+                           "parcelar_imob_disponivel": parc_disp, "parcelar_imob": parc_imob,
                            "abater_disponivel": ab_disp, "abater_limite": ab_lim, "abater_aplicado": abater,
                             "partes": partes, "itens_unique": itens},
                    saldo=r2(saldo - pf_tot) if pf else saldo, planos=planos, memoria=mem, alertas=alert, erros=err, indice=_indice(regras))

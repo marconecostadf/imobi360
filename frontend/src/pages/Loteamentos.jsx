@@ -7,6 +7,7 @@ import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { LeadsMantidos } from "@/components/RodadaCrm";
 
 const MOTORES = [{ value: "botanico", label: "Botânico (GRUPOCAP)" }, { value: "reserva_vale", label: "Reserva do Vale" }, { value: "unique", label: "Unique (URBA)" }, { value: "casas_vale", label: "Casas do Vale (casas)" }, { value: "padrao", label: "Sem regras (a definir)" }];
 
@@ -41,10 +42,13 @@ function LotCard({ l, subs }) {
 export default function Loteamentos() {
   const { can } = useAuth();
   const [items, setItems] = useState([]);
+  const [desat, setDesat] = useState(false);
+  const mantidos = new URLSearchParams(window.location.search).get("mantidos");
+  const [mant, setMant] = useState(mantidos);
   const [dlg, setDlg] = useState(false);
   const [f, setF] = useState({ nome: "", motor: "padrao", organizacao: "Quadra", parent_id: "" });
-  const load = () => api.get("/loteamentos").then((r) => setItems(r.data));
-  useEffect(() => { load(); }, []);
+  const load = () => api.get("/loteamentos", { params: desat ? { desativados: true } : {} }).then((r) => setItems(r.data));
+  useEffect(() => { load(); }, [desat]); // eslint-disable-line
   const roots = items.filter((l) => !l.parent_id);
   const create = async () => {
     try { await api.post("/loteamentos", { ...f, parent_id: f.parent_id || null }); toast.success("Produto salvo com sucesso"); setDlg(false); load(); } catch (e) { toast.error(errMsg(e)); }
@@ -54,6 +58,9 @@ export default function Loteamentos() {
       <PageHead title="Produtos" sub="Produtos (empreendimentos parceiros), subdivisões e regras comerciais.">
         {can("loteamentos.gerenciar") && <Button className="rounded-full" onClick={() => setDlg(true)} data-testid="loteamento-new-btn"><Plus className="mr-1 h-4 w-4" /> Novo produto</Button>}
       </PageHead>
+      <div className="mb-4 flex gap-2">{[[false, "Produtos ativos"], [true, "Produtos desativados"]].map(([v, t]) => <button key={t} onClick={() => setDesat(v)} className={`rounded-full border px-3 py-1 text-sm font-semibold ${desat === v ? "bg-primary text-white" : "bg-card"}`} data-testid={`produtos-aba-${v ? "desativados" : "ativos"}`}>{t}</button>)}</div>
+      {desat && !items.length && <p className="text-sm text-muted-foreground" data-testid="produtos-desativados-vazio">Nenhum produto desativado.</p>}
+      {mant && <LeadsMantidos eid={mant} onClose={() => setMant(null)} />}
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {roots.map((l) => <LotCard key={l.id} l={l} subs={items.filter((s) => s.parent_id === l.id)} />)}
       </div>

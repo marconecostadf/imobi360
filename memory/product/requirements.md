@@ -3593,3 +3593,6 @@ Testes (com orçamentos de TESTE):
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (todos os perfis que fazem, imprimem ou enviam orçamento) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (orçamentos, cenários e PDFs de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+
+## Rodada: Unique parcelar Imob, R$ travado, Follow-up padrão, Transferir lead, coluna TODOS, link de convite, excluir/desativar produto
+Pedido completo e literal em /app/memory/product/round_unique_followup_crm_produtos.md

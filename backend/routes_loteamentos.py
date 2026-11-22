@@ -54,8 +54,8 @@ async def minimos(l):
 
 
 @router.get("/loteamentos")
-async def list_loteamentos(user=Depends(require("loteamentos.ver"))):
-    items = await db.loteamentos.find({}, {"_id": 0}).collation(PT).sort("nome", 1).to_list(500)
+async def list_loteamentos(desativados: bool = False, user=Depends(require("loteamentos.ver"))):
+    items = await db.loteamentos.find({"desativado": {"$nin": [None, False]}} if desativados else {"desativado": {"$in": [None, False]}}, {"_id": 0}).collation(PT).sort("nome", 1).to_list(500)
     tab = {t["loteamento_id"]: t for t in await db.price_tables.find({"status": "publicada"}, {"_id": 0, "items": 0, "diff": 0}).to_list(500)}
     for l in items:
         l["stats"] = await stats_for(l["id"])

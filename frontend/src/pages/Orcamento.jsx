@@ -16,6 +16,7 @@ import { DateField } from "@/components/Inputs";
 import { nomeAuto, chaveCen } from "@/lib/nomeOrc";
 import { useLeaves, AVISO_TROCA, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 import { ContatoCampos, useContato } from "@/components/ContatoOrcamento";
+import { MoneyInput, converter } from "@/components/RodadaCrm";
 
 const atoUrba = (r) => (r?.entrada?.urba_pct != null ? `${brl(r.entrada.urba)} (${String(Math.round(r.entrada.urba_pct * 100) / 100).replace(".", ",")}%)` : "—");
 
@@ -42,8 +43,9 @@ function AtoImob({ p, set, res }) {
   return (
     <Field label="ATO IMOB" title="Parte da comissão da imobiliária paga no ato (0 até a comissão); o restante é parcelado junto com a entrada da Urba">
       <div className="flex gap-1">
-        <Input type="number" step="any" min="0" disabled={e.ato_imob_travado} value={p.ato_imob_valor ?? ""} placeholder={tipo === "pct" ? String(e.ato_imob_pct ?? "") : String(e.ato_imob ?? "")} onChange={(ev) => mudar(ev.target.value)} data-testid="param-ato-imob" />
-        <select className="rounded-md border px-2 text-sm" value={tipo} disabled={e.ato_imob_travado} onChange={(ev) => { setErro(""); set({ ...p, ato_imob_tipo: ev.target.value, ato_imob_valor: "" }); }} data-testid="param-ato-imob-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
+        {tipo === "valor" ? <MoneyInput disabled={e.ato_imob_travado} value={p.ato_imob_valor ?? ""} placeholder={brl(e.ato_imob ?? 0)} onChange={mudar} testid="param-ato-imob" />
+          : <Input type="number" step="any" min="0" disabled={e.ato_imob_travado} value={p.ato_imob_valor ?? ""} placeholder={String(e.ato_imob_pct ?? "")} onChange={(ev) => mudar(ev.target.value)} data-testid="param-ato-imob" />}
+        <select className="rounded-md border px-2 text-sm" value={tipo} disabled={e.ato_imob_travado} onChange={(ev) => { setErro(""); set({ ...p, ato_imob_tipo: ev.target.value, ato_imob_valor: converter(p.ato_imob_valor, tipo, base) }); }} data-testid="param-ato-imob-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
       </div>
       {erro ? <p className="mt-1 text-[11px] font-semibold text-red-700" data-testid="param-ato-imob-erro">{erro}</p>
         : <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-ato-imob-calc">{e.ato_imob_travado ? "Sem parcelamento da entrada da Urba: comissão da imobiliária paga integralmente no ato" : `${brl(e.ato_imob)} · ${String(e.ato_imob_pct ?? 0).replace(".", ",")}% · máx. ${brl(max)}${e.comissao_parcelas?.length ? ` · restante ${e.comissao_parcelas.length} × ${brl(e.comissao_parcelas[0])}` : ""}`}{e.ato_imob_ajustado ? " (ajustado para o máximo)" : ""}</p>}
@@ -67,14 +69,24 @@ function Params({ motor, regras, p, set, res }) {
   }, [atoPct]); // eslint-disable-line
   const dias = (regras?.dias_vencimento || []).map(Number);
   const s = (k) => (v) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
+  const baseEnt = motor === "unique" ? res?.valor_base : res ? res.valor_base - (res.desconto_negociado || 0) : null;
+  const trocaTipo = (k, kv, base) => (t) => set({ ...p, [k]: t, [kv]: t === p[k] ? p[kv] : converter(p[kv], p[k] || (k === "desconto_tipo" ? "valor" : "pct"), base) }, true);
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label={motor === "unique" ? "Ato Urba" : motor === "botanico" ? "Entrada" : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`}
         title={motor === "unique" ? `Mínimo ${regras?.ato_min_pct ?? 1}%, padrão ${uRef}% do valor do lote sem desconto` : `Padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%`}>
         <div className="flex gap-1">
-          <Input type="number" step="any" value={n(p.entrada_valor)} onChange={(e) => s("entrada_valor")(e.target.value)} placeholder="padrão da tabela" data-testid="param-entrada-valor" />
-          <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} onChange={(e) => s("entrada_tipo")(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
+          {p.entrada_tipo === "valor" ? <MoneyInput value={n(p.entrada_valor)} onChange={s("entrada_valor")} testid="param-entrada-valor" />
+            : <Input type="number" step="any" value={n(p.entrada_valor)} onChange={(e) => s("entrada_valor")(e.target.value)} placeholder="padrão da tabela" data-testid="param-entrada-valor" />}
+          <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} onChange={(e) => trocaTipo("entrada_tipo", "entrada_valor", baseEnt)(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
         </div>
+        {motor === "unique" && res?.entrada?.parcelar_imob_disponivel && (
+          <div className="mt-2 rounded-lg border p-2 text-xs" data-testid="param-parcelar-imob">
+            <p className="mb-1 font-semibold">Parcelar também a entrada da imobiliária?</p>
+            <div className="flex gap-1">{[[true, "SIM"], [false, "NÃO"]].map(([v, l]) => <button key={l} type="button" onClick={() => set({ ...p, parcelar_imob: v, ...(v ? {} : { ato_imob_valor: "" }) })} className={`rounded-full border px-3 py-0.5 font-semibold ${(p.parcelar_imob !== false) === v ? "bg-primary text-white" : ""}`} data-testid={`param-parcelar-imob-${v ? "sim" : "nao"}`}>{l}</button>)}</div>
+            {p.parcelar_imob === false && <p className="mt-1 text-muted-foreground" data-testid="param-parcelar-imob-nao-hint">Comissão da imobiliária paga integralmente no ato; as parcelas ficam só com a Urba.</p>}
+          </div>
+        )}
         {motor === "unique" && (
           <label className="mt-1 flex items-center gap-2 text-[11px]">
             <Switch checked={!!p.abater_comissao && abDisp} disabled={!abDisp} onCheckedChange={s("abater_comissao")} data-testid="param-abater-comissao" />
@@ -94,8 +106,9 @@ function Params({ motor, regras, p, set, res }) {
         </Field>) : <div className="hidden sm:block" />) : (
       <Field label="Desconto">
         <div className="flex gap-1">
-          <Input type="number" step="any" value={n(p.desconto_valor)} onChange={(e) => s("desconto_valor")(e.target.value)} placeholder="0" data-testid="param-desconto-valor" />
-          <select className="rounded-md border px-2 text-sm" value={p.desconto_tipo} onChange={(e) => s("desconto_tipo")(e.target.value)} data-testid="param-desconto-tipo"><option value="valor">R$</option><option value="pct">%</option></select>
+          {p.desconto_tipo === "pct" ? <Input type="number" step="any" value={n(p.desconto_valor)} onChange={(e) => s("desconto_valor")(e.target.value)} placeholder="0" data-testid="param-desconto-valor" />
+            : <MoneyInput value={n(p.desconto_valor)} onChange={s("desconto_valor")} testid="param-desconto-valor" />}
+          <select className="rounded-md border px-2 text-sm" value={p.desconto_tipo} onChange={(e) => trocaTipo("desconto_tipo", "desconto_valor", res?.valor_base)(e.target.value)} data-testid="param-desconto-tipo"><option value="valor">R$</option><option value="pct">%</option></select>
         </div>
         <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">{`Limite do corretor: ${regras?.limite_desconto_corretor_pct}%`}</p>
       </Field>)}

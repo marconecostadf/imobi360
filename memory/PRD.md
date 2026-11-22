@@ -655,3 +655,11 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - E-mails ao cliente com send_email(cliente=True): remetente = agência, logo com ?imob, "Enviado por [agência]". Os e-mails internos não mudaram.
 - Sem alteração: pré-contrato, contrato de intermediação, telas internas, roleta e cálculos.
 - Testes: tests/teste_marca_cliente.py (14/14), tests/test_iter92_marca_publica.py (28/28); iterations 91–92.
+
+## Rodada (nov/2026): Unique parcelar Imob, R$ travado, Follow-up padrão, Transferir lead, coluna TODOS, link de convite, excluir/desativar produto
+- Unique: entrada.parcelar_imob_disponivel / param parcelar_imob (SIM padrão; NÃO = comissão integral no ato). Saldo não muda.
+- Campo de moeda R$ (MoneyInput web/app) para entrada, desconto e Ato Imob; conversão % ↔ R$ pelo valor-base do cálculo.
+- backend/rodada_crm.py: follow-up padrão (settings followup_padrao, lead.fu_padrao, fu_eventos, tick a cada 10 min), /crm/leads/{id}/fu-padrao, /followups/relatorio|atrasados, /leads/transferir (mesma equipe = mesmo gerente não nulo), /crm/todos, /loteamentos/{id}/impacto|desativar|reativar|excluir, /produtos-excluidos/{id}/leads.
+- Permissões novas: followup.config, followup.equipe, leads.transferir, crm.todos, produtos.excluir, produtos.excluir_vinculados (migração seed migrar_permissoes_fu_crm).
+- Link de convite no topo de /usuarios (web e app).
+- Testes: tests/test_iter96_rodada_crm_produtos.py (iteration 96).

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import { LeadsMantidos } from "@/src/components/RodadaCrm";
 import { Image } from "expo-image";
 import { MapPin, Plus } from "lucide-react-native";
 import { api, errMsg, fileUrl } from "@/src/api";
@@ -8,7 +9,7 @@ import { useAuth } from "@/src/auth";
 import { useLoad } from "@/src/hooks";
 import { brl } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
-import { Btn, H, Input, Loading, Screen, Select, Sheet } from "@/src/ui";
+import { Btn, Chip, Chips, H, Input, Loading, Screen, Select, Sheet } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { MOTORES } from "@/src/components/RuleEditor";
 
@@ -40,7 +41,9 @@ function LotCard({ l, subs, onPress }: { l: any; subs: any[]; onPress: () => voi
 export default function Loteamentos() {
   const { can } = useAuth();
   const router = useRouter();
-  const [items, load] = useLoad(() => api.get("/loteamentos"), []);
+  const sp = useLocalSearchParams<{ mantidos?: string }>();
+  const [desat, setDesat] = useState(false);
+  const [items, load] = useLoad(() => api.get("/loteamentos", desat ? { desativados: true } : {}), [desat]);
   const [dlg, setDlg] = useState(false);
   const [f, setF] = useState({ nome: "", motor: "padrao", organizacao: "Quadra", parent_id: "" });
   const roots = (items || []).filter((l: any) => !l.parent_id);
@@ -49,6 +52,8 @@ export default function Loteamentos() {
   return (
     <Screen back title="Produtos" sub="Produtos (empreendimentos parceiros), subdivisões e regras comerciais." onRefresh={load} testID="loteamentos-page">
       {can("loteamentos.gerenciar") && <Btn label="Novo produto" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setDlg(true)} testID="loteamento-new-btn" />}
+      {!!sp.mantidos && <LeadsMantidos eid={sp.mantidos} />}
+      <Chips><Chip label="Produtos ativos" active={!desat} onPress={() => setDesat(false)} testID="produtos-aba-ativos" /><Chip label="Produtos desativados" active={desat} onPress={() => setDesat(true)} testID="produtos-aba-desativados" /></Chips>
       {!items ? <Loading /> : (
         <>
           {roots.map((l: any) => <LotCard key={l.id} l={l} subs={items.filter((x: any) => x.parent_id === l.id)} onPress={() => go(l.id)} />)}

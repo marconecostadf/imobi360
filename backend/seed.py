@@ -102,6 +102,7 @@ async def seed():
     await migrar_permissoes_msg()
     await migrar_permissoes_etapa2()
     await migrar_permissoes_7itens()
+    await migrar_permissoes_fu_crm()
     await migrar_permissoes_v3()
     await migrar_permissoes_leads()
 
@@ -223,6 +224,21 @@ async def migrar_permissoes_etapa2():
     roles.setdefault("DIRETOR", DEFAULT_ROLE_PERMS["DIRETOR"])
     roles["GERENTE_ADM"] = ALL
     await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "etapa2_v1": True}})
+
+
+async def migrar_permissoes_fu_crm():
+    """Rodada follow-up padrão / transferir lead / coluna TODOS / excluir produto: novas permissões nos perfis salvos."""
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if not doc or doc.get("fu_crm_v1"):
+        return
+    roles = doc.get("roles") or {}
+    sup = ["followup.equipe", "leads.transferir", "crm.todos"]
+    add = {"ADMIN": sup + ["followup.config", "produtos.excluir", "produtos.excluir_vinculados"], "GERENTE_ADM": sup + ["followup.config", "produtos.excluir", "produtos.excluir_vinculados"],
+           "GERENTE": sup + ["followup.config", "produtos.excluir"], "DIRETOR": sup, "SUPERVISOR": sup, "SDR": ["crm.todos"]}
+    for r, ps in add.items():
+        if r in roles:
+            roles[r] = list(dict.fromkeys(roles[r] + ps))
+    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "fu_crm_v1": True}})
 
 
 async def migrar_permissoes_7itens():

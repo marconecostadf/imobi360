@@ -7,6 +7,7 @@ import { api, errMsg, maskCPF, maskPhone, validCPF, fmtDate } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit";
 import { PendentesCadastro } from "@/components/PendentesCadastro";
+import { ConviteCorretores } from "@/components/ConviteCorretores";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -110,6 +111,8 @@ export default function Usuarios() {
         <LimparFiltros testid="users-limpar-filtros" ativo={!!q} onClick={() => setQ("")} />
         <Button className="rounded-full" onClick={() => setDlg({ open: true, initial: null })} data-testid="user-new-btn"><Plus className="mr-1 h-4 w-4" /> Novo usuário</Button>
       </PageHead>
+      <ConviteCorretores />
+      {!users.some((u) => u.pending && !u.recusado) && <Card className="mb-4 text-sm text-muted-foreground" data-testid="aprovacoes-vazio">Nenhuma aprovação pendente.</Card>}
       <PendentesCadastro users={users} meta={meta} onDone={load} />
       <LevarAcessoDialog key={levar?.id || "x"} origem={levar} users={users} url={levar ? `/users/${levar.id}/clonar-acesso` : ""} onClose={() => setLevar(null)} onDone={load} />
       <Card className="overflow-x-auto p-0">

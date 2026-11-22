@@ -109,9 +109,10 @@ async def meu_crm(corretor_id: Optional[str] = None, user=Depends(require_any("l
     elif corretor_id:
         f = {"$and": [f, {"corretor_id": corretor_id}]}
     leads = await db.leads.find(f, {"_id": 0, "historico": 0}).sort("created_at", -1).to_list(3000)
+    from rodada_crm import mascarar
     cfg = await crm_cfg()
     ids = [c["id"] for c in cfg["colunas"]]
-    return {"config": cfg, "leads": [_card(x, ids) for x in leads]}
+    return {"config": cfg, "leads": [mascarar(_card(x, ids), user) for x in leads]}
 
 
 async def _set(lid, user, sets, desc, extra_push=None):
@@ -136,7 +137,7 @@ async def mudar_etapa(lid: str, body: EtapaIn, user=Depends(require_any("leads.v
     if de == body.etapa:
         return {"ok": True, "proximo_followup": ld.get("proximo_followup")}
     fu = await _auto_fu(body.etapa)
-    sets = {"crm_etapa": body.etapa, "fu_avisos": [], **({"proximo_followup": fu} if fu else {})}
+    sets = {"crm_etapa": body.etapa, "fu_avisos": [], **({"proximo_followup": fu, "fu_origem": "auto"} if fu else {})}
     if body.etapa == "vendido":
         sets["proximo_followup"] = None
     await _set(lid, user, sets, f"CRM: {nomes.get(de, de)} → {nomes[body.etapa]}" + (f" (próximo follow-up {_fmt(fu)})" if fu else ""))
@@ -162,7 +163,7 @@ async def registrar_contato(lid: str, body: ContatoIn, user=Depends(require_any(
         raise HTTPException(400, "Canal inválido")
     from routes_leads import to_utc
     fu = to_utc(body.proximo) if body.proximo else await _auto_fu(ld.get("crm_etapa") or "novo")
-    await _set(lid, user, {"ultimo_contato": iso(), "proximo_followup": fu, "fu_avisos": [], "alerta_contato": False},
+    await _set(lid, user, {"ultimo_contato": iso(), "proximo_followup": fu, "fu_avisos": [], "alerta_contato": False, "fu_origem": "corretor" if body.proximo else "auto"},
                f"Follow-up: contato por {CANAIS[body.canal]}" + (f" — {body.texto.strip()}" if body.texto.strip() else "") + (f" · próximo {_fmt(fu)}" if fu else ""),
                {"contatos": {"id": new_id(), "canal": body.canal, "texto": body.texto.strip(), "em": iso(), "por": user["name"]}})
     from routes_crm import parar_timer
@@ -181,7 +182,7 @@ async def ajustar_fu(lid: str, body: FuIn, user=Depends(require_any("leads.ver",
     await get_lead(lid, user)
     from routes_leads import to_utc
     fu = to_utc(body.data) if body.data else None
-    await _set(lid, user, {"proximo_followup": fu, "fu_avisos": []}, f"Próximo follow-up ajustado para {_fmt(fu) or 'sem data'}")
+    await _set(lid, user, {"proximo_followup": fu, "fu_avisos": [], "fu_origem": "corretor" if fu else None}, f"Próximo follow-up ajustado para {_fmt(fu) or 'sem data'}")
     return {"ok": True}
 
 
@@ -274,12 +275,19 @@ async def followup_tick():
         return
     fim_hoje = _utc(datetime.combine(agora.date() + timedelta(days=1), datetime.min.time(), TZ))
     async for ld in db.leads.find({"encerrado": None, "corretor_id": {"$ne": None}, "proximo_followup": {"$ne": None, "$lt": fim_hoje},
-                                   "fu_avisos": {"$ne": hoje}, "status": {"$nin": ["perdido"]}}, {"_id": 0, "id": 1, "nome": 1, "corretor_id": 1, "corretor_nome": 1, "proximo_followup": 1}):
+                                   "fu_avisos": {"$ne": hoje}, "status": {"$nin": ["perdido"]}}, {"_id": 0, "id": 1, "nome": 1, "corretor_id": 1, "corretor_nome": 1, "proximo_followup": 1, "fu_origem": 1, "fu_padrao": 1}):
+        if ld.get("fu_origem") == "padrao" and ld["proximo_followup"] > iso():
+            continue  # follow-up padrão: avisa no dia/horário da etapa
         await db.leads.update_one({"id": ld["id"]}, {"$addToSet": {"fu_avisos": hoje}})
         dia = datetime.fromisoformat(ld["proximo_followup"]).astimezone(TZ).date()
         atraso = (agora.date() - dia).days
         msg = f"{ld['nome']}: follow-up " + ("de hoje" if atraso <= 0 else f"atrasado há {atraso} dia(s)")
-        await notify("crm.followup", "Follow-up para fazer" if atraso <= 0 else "Follow-up atrasado", msg, None, extra_users=[ld["corretor_id"]], link="/meu-crm", admins=False)
+        if ld.get("fu_origem") == "padrao":
+            n = (ld.get("fu_padrao") or {}).get("etapa_n")
+            await notify("crm.followup", f"Follow-up: {ld['nome']} – etapa {n}" if atraso <= 0 else "Follow-up atrasado", f"Follow-up: {ld['nome']} – etapa {n}" + ("" if atraso <= 0 else f" (atrasado há {atraso} dia(s))"),
+                         None, extra_users=[ld["corretor_id"]], link=f"/meu-crm?lead={ld['id']}", admins=False)
+        else:
+            await notify("crm.followup", "Follow-up para fazer" if atraso <= 0 else "Follow-up atrasado", msg, None, extra_users=[ld["corretor_id"]], link="/meu-crm", admins=False)
         if atraso > int(cfg["atraso_gerente_dias"]):
             g = await manager_of(ld["corretor_id"])
             if g:

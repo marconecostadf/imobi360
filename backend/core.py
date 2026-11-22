@@ -121,6 +121,12 @@ PERMISSIONS = {
     "vendas.minhas": "Minhas Vendas e extrato de comissões",
     "versoes.gerenciar": "Versões do App (.apk): cadastrar, testar, publicar, avisar e acompanhar",
     "usuarios.aprovar": "Aprovar, devolver ou recusar cadastros de usuários da equipe",
+    "followup.config": "Configurar o Follow-up padrão (sequências, prazos e textos)",
+    "followup.equipe": "Follow-ups atrasados da equipe e relatório de Follow-ups",
+    "leads.transferir": "Transferir lead (um ou vários) para outro corretor",
+    "crm.todos": "Meu CRM: coluna TODOS com filtros, seleção e atribuição",
+    "produtos.excluir": "Desativar/reativar e excluir produto (sem leads/orçamentos)",
+    "produtos.excluir_vinculados": "Excluir produto com leads/orçamentos vinculados",
 }
 FIN_PERMS = {"CORRETOR_LEADS": [], "GERENTE": ["usuarios.aprovar", "propostas.decidir", "boletos.solicitar", "boletos.aprovar", "comissoes.equipe", "vendas.minhas"],
              "DIRETOR": ["comissoes.equipe", "vendas.minhas"], "SUPERVISOR": ["vendas.minhas"], "CORRETOR": ["vendas.minhas"]}
@@ -144,6 +150,10 @@ DEFAULT_ROLE_PERMS["GERENTE"] = [p for p in DEFAULT_ROLE_PERMS["GERENTE"] if p !
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "leads.excluir"]
 DEFAULT_ROLE_PERMS["GERENTE_ADM"] = [p for p in ALL if p != "leads.excluir"]
 DEFAULT_ROLE_PERMS["SDR"].append("roleta.forma")
+DEFAULT_ROLE_PERMS["SDR"].append("crm.todos")
+DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["followup.equipe", "leads.transferir", "crm.todos"]
+DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("followup.config", "produtos.excluir", "produtos.excluir_vinculados")]
+DEFAULT_ROLE_PERMS["GERENTE"] = [p for p in DEFAULT_ROLE_PERMS["GERENTE"] if p != "produtos.excluir_vinculados"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] = [p for p in DEFAULT_ROLE_PERMS["SUPERVISOR"] if p != "leads.transferencia_decidir"]
 
 

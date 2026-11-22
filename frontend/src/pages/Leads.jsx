@@ -15,6 +15,7 @@ import { ExcluirLeadBtn } from "@/components/ExcluirLead";
 import LeadTimer from "@/components/LeadTimer";
 import LeadWhatsApp from "@/components/LeadWhatsApp";
 import { DistribuirBtn, EscolhaDistribuicao, distribuicaoOk } from "@/components/Distribuir";
+import { TransferirBtn } from "@/components/RodadaCrm";
 import { MinhaRoletaPlantao } from "@/components/RoletaPlantao";
 import { MinhaPosicao } from "@/components/RoletaOrdem";
 import { LeadsAguardando } from "@/components/LeadsAguardando";
@@ -260,6 +261,7 @@ function Consulta({ onOpen, tick, refresh }) {
         <div className="ml-auto flex flex-wrap items-end gap-2" data-testid="atribuir-bar">
           <span className="pb-2 text-sm text-muted-foreground" data-testid="leads-selecionados">{sel.length} selecionado(s)</span>
           {sel.length > 0 && ["GERENTE", "ADMIN"].includes(user?.role) && <LoteEdit ids={sel} onDone={refresh} />}
+          {sel.length > 0 && <TransferirBtn ids={sel} leads={items.filter((l) => sel.includes(l.id))} onDone={refresh} />}
           {sel.length > 0 && <ExcluirLeadBtn ids={sel} onDone={refresh} label="Excluir selecionados" testid="leads-excluir-selecionados" />}
           {can("leads.distribuir") && <>
             <input className="h-9 w-40 rounded-md border px-2 text-sm" placeholder="Motivo (opcional)" value={motivo} onChange={(e) => setMotivo(e.target.value)} data-testid="reatribuir-motivo" />

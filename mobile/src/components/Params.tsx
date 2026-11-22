@@ -5,6 +5,7 @@ import { Plus, X } from "lucide-react-native";
 import { brl } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, Chip, DateInput, Input, Select, Toggle, s, todayISO } from "@/src/ui";
+import { MoneyInput, converter } from "@/src/components/RodadaCrm";
 
 const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
 const n = (v: any) => (v === "" || v == null ? "" : String(v));
@@ -36,8 +37,9 @@ function AtoImob({ p, set, res }: { p: any; set: (x: any, reset?: boolean) => vo
   return (
     <View style={{ gap: 4 }} testID="param-ato-imob-box">
       <View style={s.row}>
-        <Input style={s.flex} label="ATO IMOB" keyboardType="numeric" editable={!e.ato_imob_travado} value={p.ato_imob_valor ?? ""} placeholder={String(tipo === "pct" ? e.ato_imob_pct ?? "" : e.ato_imob ?? "")} onChange={mudar} testID="param-ato-imob" />
-        <View style={{ paddingTop: 20 }}><Seg value={tipo} onChange={(t: string) => { setErro(""); set({ ...p, ato_imob_tipo: t, ato_imob_valor: "" }); }} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-ato-imob-tipo" /></View>
+        {tipo === "valor" ? <MoneyInput style={s.flex} label="ATO IMOB" editable={!e.ato_imob_travado} value={p.ato_imob_valor ?? ""} onChange={mudar} testID="param-ato-imob" />
+          : <Input style={s.flex} label="ATO IMOB" keyboardType="numeric" editable={!e.ato_imob_travado} value={p.ato_imob_valor ?? ""} placeholder={String(e.ato_imob_pct ?? "")} onChange={mudar} testID="param-ato-imob" />}
+        <View style={{ paddingTop: 20 }}><Seg value={tipo} onChange={(t: string) => { setErro(""); set({ ...p, ato_imob_tipo: t, ato_imob_valor: t === tipo ? p.ato_imob_valor : converter(p.ato_imob_valor, tipo, base) }); }} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-ato-imob-tipo" /></View>
       </View>
       {erro ? <Text style={[s.p, { color: C.error }]} testID="param-ato-imob-erro">{erro}</Text>
         : <Text style={[s.p, s.muted]} testID="param-ato-imob-calc">{e.ato_imob_travado ? "Sem parcelamento da entrada da Urba: comissão da imobiliária paga integralmente no ato" : `${brl(e.ato_imob)} · ${String(e.ato_imob_pct ?? 0).replace(".", ",")}% · máx. ${brl(max)}${e.comissao_parcelas?.length ? ` · restante ${e.comissao_parcelas.length} × ${brl(e.comissao_parcelas[0])}` : ""}${e.ato_imob_ajustado ? " (ajustado para o máximo)" : ""}`}</Text>}
@@ -72,15 +74,25 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   const dias: number[] = (regras?.dias_vencimento || []).map(Number);
   const sv = (k: string) => (v: any) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
   const nv = (k: string) => (v: string) => set({ ...p, [k]: v.replace(",", ".") }, FIN_KEYS.includes(k));
+  const baseEnt = uni ? res?.valor_base : res ? res.valor_base - (res.desconto_negociado || 0) : undefined;
+  const trocaTipo = (k: string, kv: string, base?: number) => (t: string) => set({ ...p, [k]: t, [kv]: t === p[k] ? p[kv] : converter(p[kv], p[k] || (k === "desconto_tipo" ? "valor" : "pct"), base) }, true);
   const I = (k: string, label: string, testID: string) => <Input style={s.half} label={label} keyboardType="numeric" value={n(p[k])} onChange={nv(k)} testID={testID} />;
   const inter = p.intermediarias || [];
   const setInter = (i: number, patch: any) => set({ ...p, intermediarias: inter.map((x: any, j: number) => (j === i ? { ...x, ...patch } : x)) });
   return (
     <View style={{ gap: 12 }}>
       <View style={s.row}>
-        <Input style={s.flex} label={rotEntrada} keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" onFocus={() => setFoco(true)} onBlur={() => setFoco(false)} />
-        <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={sv("entrada_tipo")} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-entrada-tipo" /></View>
+        {p.entrada_tipo === "valor" ? <MoneyInput style={s.flex} label={rotEntrada} value={n(p.entrada_valor)} onChange={sv("entrada_valor")} testID="param-entrada-valor" />
+          : <Input style={s.flex} label={rotEntrada} keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" onFocus={() => setFoco(true)} onBlur={() => setFoco(false)} />}
+        <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={trocaTipo("entrada_tipo", "entrada_valor", baseEnt)} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-entrada-tipo" /></View>
       </View>
+      {uni && res?.entrada?.parcelar_imob_disponivel && (
+        <View style={st.ro} testID="param-parcelar-imob">
+          <Text style={s.label}>Parcelar também a entrada da imobiliária?</Text>
+          <Seg value={p.parcelar_imob === false ? "nao" : "sim"} onChange={(v: string) => set({ ...p, parcelar_imob: v === "sim", ...(v === "sim" ? {} : { ato_imob_valor: "" }) })} opts={[["sim", "SIM"], ["nao", "NÃO"]]} testID="param-parcelar-imob" />
+          {p.parcelar_imob === false && <Text style={[s.p, s.muted]} testID="param-parcelar-imob-nao-hint">Comissão da imobiliária paga integralmente no ato; as parcelas ficam só com a Urba.</Text>}
+        </View>
+      )}
       {uni && <Toggle label="Abater a comissão da imobiliária deste valor" value={!!p.abater_comissao && abDisp} disabled={!abDisp} onChange={sv("abater_comissao")} testID="param-abater-comissao" />}
       {uni && !abDisp && res?.entrada?.abater_limite != null && <Text style={[s.p, s.muted]} testID="param-abater-comissao-indisponivel">Disponível quando o Ato Urba (entrada pretendida) for maior que {abMax}% do valor do lote ({brl(res.entrada.abater_limite)})</Text>}
       {uni && !!p.abater_comissao && abDisp && <Text style={[s.p, s.muted]} testID="param-abater-comissao-hint">Valor digitado = total do cliente; Ato Urba efetivo = valor − comissão{res?.entrada?.urba != null ? ` (${brl(res.entrada.urba)}${res.entrada.urba_pct != null ? ` · ${pctTxt(res.entrada.urba_pct)}%` : ""})` : ""}</Text>}
@@ -97,8 +109,9 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
       )) : (
         <>
           <View style={s.row}>
-            <Input style={s.flex} label="Desconto" keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />
-            <View style={{ paddingTop: 20 }}><Seg value={p.desconto_tipo} onChange={sv("desconto_tipo")} opts={[["valor", "R$"], ["pct", "%"]]} testID="param-desconto-tipo" /></View>
+            {p.desconto_tipo === "pct" ? <Input style={s.flex} label="Desconto" keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />
+              : <MoneyInput style={s.flex} label="Desconto" value={n(p.desconto_valor)} onChange={sv("desconto_valor")} testID="param-desconto-valor" />}
+            <View style={{ paddingTop: 20 }}><Seg value={p.desconto_tipo} onChange={trocaTipo("desconto_tipo", "desconto_valor", res?.valor_base)} opts={[["valor", "R$"], ["pct", "%"]]} testID="param-desconto-tipo" /></View>
           </View>
           <Text style={[s.p, s.muted]} testID="param-desconto-hint">{`Limite do corretor: ${regras?.limite_desconto_corretor_pct}%`}</Text>
         </>

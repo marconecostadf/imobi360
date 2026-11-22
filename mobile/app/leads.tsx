@@ -1,5 +1,6 @@
 import { useOrigens } from "@/src/components/EquipeCfg";
 import { DistribuirBox } from "@/src/components/Distribuir";
+import { TransferirBox } from "@/src/components/RodadaCrm";
 import { MinhaRoletaPlantao } from "@/src/components/RoletaPlantao";
 import { MinhaPosicao } from "@/src/components/RoletaOrdem";
 import { useCallback, useEffect, useState } from "react";
@@ -133,6 +134,7 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
         </View>
         {!transfereProprio && items?.some(travado) && <Text style={st.small} testID="leads-proprios-aviso">Leads próprios dos corretores (cadeado) só podem ser transferidos pelo gerente.</Text>}
         {sel.length > 0 && <DistribuirBox ids={sel} onDone={refresh} />}
+        {sel.length > 0 && <TransferirBox ids={sel} leads={(items || []).filter((l: any) => sel.includes(l.id))} onDone={refresh} />}
         {sel.length > 0 && <ExcluirLeadBtn ids={sel} onDone={refresh} label="Excluir selecionados" testID="leads-excluir-selecionados" />}
         {can("leads.distribuir") && <>
           <Input value={motivo} onChange={setMotivo} placeholder="Motivo da devolução (opcional)" testID="reatribuir-motivo" />

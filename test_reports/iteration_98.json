@@ -1,0 +1,26 @@
+{
+  "summary": "Backend-only test of POST /api/agenda/{aid}/status on follow-up padrão auto agenda items (origem fu_padrao). 9 new tests (test_iter98_agenda_fu_padrao_status.py): 8 passed, 1 failed (edge case). All requested behaviours verified: remarcado=reagendar (old item 'remarcado' + remarcado_para -> new fu_padrao item at nova_data, lead previsto=nova_data, fu_origem padrao, next tick not suspended, response fu_padrao 'reagendar'); visitou (obs required) = concluido (old item kept as visitou, etapa_n 2, new etapa-2 auto item, crm_followups origem padrao, lead status unchanged); cancelado & no_show = sem_contato (new etapa-1 item at next business day at the etapa hour); confirmado = plain confirm, nothing else changes, and confirmed item -> visitou still advances etapa; normal item remarcar unchanged (own new item, tick suspends). Regression iter96+iter97: 20/20 passed. Frontend not tested (backend only requested).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/agenda/{aid}/status (fu_padrao branch, routes_leads.py ~L740)", "issue": "Remarcar on an auto item with a PAST nova_data returns 400 'A nova data já passou' (raised in fu_acao) but the agenda item was ALREADY updated to status 'remarcado' (db.agenda.update_one runs before fu_acao). Result: no active auto item is left, lead.fu_padrao still active/not suspended with old previsto, so the next tick does NOT recreate it. The item disappears from the corretor's agenda while the user saw an error. Same risk for any exception raised inside fu_acao (e.g. 'Este lead não está no follow-up padrão' race)."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter98_agenda_fu_padrao_status.py", "/app/test_reports/pytest/iter98.xml"],
+  "action_items": [
+    "In ag_status fu_padrao branch: validate nova_data (to_utc(nova_data) >= iso()) before updating the agenda item, or call fu_acao first and only then update the old item status/historico (wrap so a failed fu_acao doesn't leave the item finalized)."
+  ],
+  "critical_code_review_comments": [
+    "routes_leads.ag_status fu_padrao branch: update-before-validate ordering (see minor issue).",
+    "fu_padrao branch skips manager notification and lead historico 'Agendamento ...' entry that normal path writes; fu_acao writes its own lead historico, so acceptable, but no_show on auto item no longer sends 'No show: faça novo contato' notification (likely intended since it's 'sem contato').",
+    "If lead.fu_padrao is not active (e.g. stopped) the auto item falls through to the normal path: remarcado would create a non-fu item (origem None) which then suspends a future sequence — edge case, acceptable."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter98_agenda_fu_padrao_status.py"],
+  "success_rate": {"backend": "89% (8/9 new) + 100% regression (20/20)", "frontend": "not tested"},
+  "seed_data_creation": "TEST_I98 corretor + TEST_*98 leads created and deleted by id (leads, agenda, fu_eventos, crm_followups, notifications, users). Verified 0 leftovers.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_iter98_agenda_fu_padrao_status.py tests/test_iter97_vinculos_agenda_fu.py tests/test_iter96_rodada_crm_produtos.py -p no:xdist -o addopts=''. test_remarcar_auto_data_passada should pass once the ordering fix is applied.",
+  "rca of the issue": "ag_status sets upd (status remarcado) on the agenda item at L740 then calls fu_acao, which raises HTTPException(400) for past dates at rodada_crm.py L273-274 — no rollback. Repro: create TEST lead, tick, POST /api/agenda/{auto_id}/status {status:'remarcado', nova_data:<yesterday>} -> 400, item status now 'remarcado', no agendado fu_padrao item, tick doesn't recreate."
+}

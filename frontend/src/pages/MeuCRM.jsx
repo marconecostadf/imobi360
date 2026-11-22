@@ -14,6 +14,7 @@ import { ReentradaBadge, TransferenciaPendenteBox, cardReentrada } from "@/compo
 import { CORES_KANBAN, momentoLead } from "@/lib/kanbanCores";
 import LeadTimer from "@/components/LeadTimer";
 import { OrcarBtn, OrcamentosLead } from "@/components/OrcamentosLead";
+import { ColunaTodos, FuPadraoBox, FollowupsPainel, TransferirBtn } from "@/components/RodadaCrm";
 
 const COR = { verde: "bg-emerald-500", amarelo: "bg-amber-400", vermelho: "bg-red-500" };
 const CANAIS = [["ligacao", "Ligação"], ["whatsapp", "WhatsApp"], ["email", "E-mail"], ["visita", "Visita"]];
@@ -32,7 +33,8 @@ function CardLead({ ld, onOpen, onDrag, colorido }) {
       <p className="tabular text-xs text-muted-foreground">{maskPhone(ld.telefone)}</p>
       <p className="mt-1 text-xs">{ld.produto?.nome}{ld.tipo_imovel ? ` · ${ld.tipo_imovel}` : ""}</p>
       <p className="mt-1 text-[11px] text-muted-foreground">Último contato: {ld.ultimo_contato ? fmtDateTime(ld.ultimo_contato) : "—"}</p>
-      <p className="text-[11px] text-muted-foreground">Próximo follow-up: {ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}</p>
+      <p className="text-[11px] text-muted-foreground">Próximo follow-up: {ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}{ld.fu_origem === "padrao" && ld.fu_padrao?.etapa_n ? ` · padrão etapa ${ld.fu_padrao.etapa_n}` : ""}</p>
+      {ld.followup_cor === "vermelho" && <p className="mt-1 inline-block rounded bg-red-600 px-1.5 text-[10px] font-bold text-white" data-testid={`crm-fu-atrasado-${ld.id}`}>Follow-up atrasado</p>}
       {ld.corretor_nome && <p className="text-[11px] text-muted-foreground">{ld.corretor_nome}</p>}
       {ld.timer_restante_s != null && <div className="mt-1"><LeadTimer l={ld} testid={`crm-timer-${ld.id}`} /></div>}
       <ReentradaBadge ld={ld} />
@@ -69,9 +71,11 @@ function Detalhe({ ld, cfg, onClose, reload }) {
           <OrcarBtn ld={full || ld} testid="crm-novo-orcamento" />
           <Button size="sm" variant="outline" onClick={() => nav(`/solicitacoes?lead=${ld.id}`)} data-testid="crm-solicitar-sdr">Solicitar orçamento ao SDR</Button>
           <ExcluirLeadBtn ids={[ld.id]} onDone={onClose} testid="crm-excluir-lead" />
+          <TransferirBtn ids={[ld.id]} leads={[full || ld]} onDone={onClose} size="sm" testid="crm-transferir-lead" />
           {!ld.cliente_id && <Button size="sm" variant="outline" onClick={() => nav(`/pessoas/novo?papel=cliente&lead=${ld.id}`)} data-testid="crm-converter">Transformar em cliente</Button>}
           <NativeSelect className="w-44" label="" value={ld.crm_etapa} onChange={(v) => run(() => api.post(`/crm/leads/${ld.id}/etapa`, { etapa: v }), "Situação alterada").then(onClose)} options={cfg.colunas.map((c) => ({ value: c.id, label: c.nome }))} testid="crm-etapa-select" />
         </div>
+        <FuPadraoBox ld={ld} reload={reload} />
         <Card className="p-4"><OrcamentosLead lista={full?.orcamentos} tel={ld.telefone} onSent={() => api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {})} /></Card>
         <div className="grid gap-4 md:grid-cols-2">
           <Card className="space-y-2 p-4">
@@ -392,11 +396,12 @@ export default function MeuCRM() {
     api.get("/crm/config").then((r) => setTipos(r.data.tipos_imovel));
     if (can("leads.gerenciar")) api.get("/leads-corretores").then((r) => setCorretores(r.data)).catch(() => {});
   }, []); // eslint-disable-line
+  const [revTodos, setRevTodos] = useState(0);
   const mover = async (lid, etapa) => {
     const ld = d.leads.find((x) => x.id === lid);
-    if (!ld || ld.crm_etapa === etapa) return;
-    setD((x) => ({ ...x, leads: x.leads.map((l) => (l.id === lid ? { ...l, crm_etapa: etapa } : l)) }));
-    try { await api.post(`/crm/leads/${lid}/etapa`, { etapa }); load(); } catch (e) { toast.error(errMsg(e)); load(); }
+    if (!lid || ld?.crm_etapa === etapa) return;
+    if (ld) setD((x) => ({ ...x, leads: x.leads.map((l) => (l.id === lid ? { ...l, crm_etapa: etapa } : l)) }));
+    try { await api.post(`/crm/leads/${lid}/etapa`, { etapa }); load(); setRevTodos((r) => r + 1); } catch (e) { toast.error(errMsg(e)); load(); }
   };
   if (!d) return null;
   const cfg = { ...d.config, tipos_imovel: tipos };
@@ -406,10 +411,11 @@ export default function MeuCRM() {
         {equipe && <NativeSelect className="w-56" label="" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testid="crm-filtro-corretor" />}
         {equipe && <LimparFiltros testid="crm-limpar-filtros" ativo={!!corr} onClick={() => setCorr("")} />}
         {gestor && <Button variant={aba === "gestor" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "gestor" ? "kanban" : "gestor")} data-testid="crm-aba-gestor">Painel do gestor</Button>}
+        {can("followup.equipe") && <Button variant={aba === "followups" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "followups" ? "kanban" : "followups")} data-testid="crm-aba-followups">Follow-ups</Button>}
         {can("leads.gerenciar") && <Button variant={aba === "encerrados" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "encerrados" ? "kanban" : "encerrados")} data-testid="crm-aba-encerrados"><Archive className="mr-1 h-4 w-4" />Encerrados</Button>}
         {can("config.gerenciar") && <Button variant="outline" className="rounded-full" onClick={() => setCfgOpen(true)} data-testid="crm-config-btn"><Settings2 className="mr-1 h-4 w-4" />Configurar</Button>}
       </PageHead>
-      {aba === "gestor" ? <PainelGestor abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /> : aba === "encerrados" ? <Encerrados cfg={cfg} corretores={corretores} /> : (
+      {aba === "followups" ? <FollowupsPainel abrir={(x) => api.get(`/leads/${x.id}`).then((r) => setSel(r.data)).catch(() => {})} /> : aba === "gestor" ? <PainelGestor abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /> : aba === "encerrados" ? <Encerrados cfg={cfg} corretores={corretores} /> : (
         <>
         {(!equipe || corr) && <MetaDia corr={corr} versao={JSON.stringify(d.leads.map((l) => [l.id, l.proximo_followup]))} />}
         <ResumoDia corr={corr} versao={JSON.stringify(d.leads.map((l) => [l.id, l.proximo_followup, l.crm_etapa]))} abrir={(lid) => { const ld = d.leads.find((x) => x.id === lid); if (ld) setSel(ld); else toast.info("Lead fora do quadro atual"); }} />
@@ -421,6 +427,7 @@ export default function MeuCRM() {
           {colorido && <button className="rounded-full border px-2 py-0.5 font-semibold underline" onClick={() => setColorido(false)} data-testid="crm-kanban-restaurar">Restaurar cores padrão</button>}
         </div>
         <div className="flex gap-3 overflow-x-auto pb-4" data-testid="crm-kanban">
+          {can("crm.todos") && user.role !== "CORRETOR" && <ColunaTodos rev={revTodos} cfg={cfg} corretores={corretores} onOpen={setSel} reload={load} mover={mover} />}
           {cfg.colunas.map((col) => {
             const items = d.leads.filter((l) => l.crm_etapa === col.id);
             return (

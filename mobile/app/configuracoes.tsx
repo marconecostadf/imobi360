@@ -14,6 +14,7 @@ import { ClonarPerfilSheet } from "@/src/components/ClonarAcesso";
 import { AniversariosCfg, OrigensCfg } from "@/src/components/EquipeCfg";
 import { AjudaImpressao } from "@/src/components/Impressao";
 import { ModelosDoc } from "@/src/components/ModelosDoc";
+import { FollowupPadraoCfg } from "@/src/components/RodadaCrm";
 import { LogErrosEscala } from "@/src/components/escala/ErroEscala";
 import { DivisaoCfg, EnderecoFields, RegionalCfg, SessaoUnicaCfg, enderecoTexto } from "@/src/components/Rodada11b";
 
@@ -154,7 +155,8 @@ export default function Configuracoes() {
   const sp = useLocalSearchParams<{ aba?: string }>();
   const [tab, setTab] = useState(sp.aba || (total ? "empresa" : "origens"));
   const tabs0 = (total ? [["empresa", "Imobiliária"], ["perm", "Permissões"], ["geral", "Geral"], ["ia", "IA"], ["estrutura", "Estrutura da equipe"], ["mensagens", "Mensagens WhatsApp"], ["leads", "Leads e timer"], ["comissao", "Divisão da comissão"], ["regional", "Regional"], ["sessoes", "Sessões"], ["erros_escala", "Log de erros – Escalas"]] : []).concat([["origens", "Origens do Lead"], ["aniversarios", "Aniversários da equipe"], ["impressao", "Impressão"]]);
-  const tabs = can("modelos_doc.editar") ? [...tabs0, ["modelos", "Modelos de documentos"]] : tabs0;
+  const tabs1 = can("modelos_doc.editar") ? [...tabs0, ["modelos", "Modelos de documentos"]] : tabs0;
+  const tabs = can("followup.config") || can("followup.equipe") ? [...tabs1, ["followup", "Follow-up padrão"]] : tabs1;
   return (
     <Screen back title="Configurações" sub="Dados da imobiliária, permissões por perfil, parâmetros gerais e IA." testID="config-page">
       <Chips>{tabs.map(([k, l]) => <Chip key={k} label={l} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k === "perm" ? "permissoes" : k === "leads" ? "leads-cfg" : k}`} />)}</Chips>
@@ -173,6 +175,7 @@ export default function Configuracoes() {
       {tab === "origens" && <OrigensCfg />}
       {tab === "aniversarios" && <AniversariosCfg />}
       {tab === "erros_escala" && <LogErrosEscala />}
+      {tab === "followup" && <FollowupPadraoCfg />}
     </Screen>
   );
 }

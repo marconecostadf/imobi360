@@ -1,3 +1,4 @@
+import { SessoesLista } from "@/components/RodadaAval";
 import { LimparFiltros } from "@/components/LimparFiltros";
 import { PhoneField } from "@/components/PhoneField";
 import { useEffect, useState } from "react";
@@ -57,6 +58,7 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
           <PhoneField label="Telefone / WhatsApp" value={f.phone} onChange={s("phone")} testid="user-phone-input" />
           <TextField label="E-mail (login)" type="email" value={f.email} onChange={s("email")} testid="user-email-input" />
           <DateField label="Data de nascimento" value={f.birth_date} onChange={s("birth_date")} max={new Date().toISOString().slice(0, 10)} testid="user-birth-input" />
+          <TextField label="Nome de guerra (nos orçamentos)" value={f.nome_guerra ?? ""} onChange={s("nome_guerra")} testid="user-nome-guerra" />
           <NativeSelect label="Gênero (cargo nas mensagens)" value={f.genero || ""} onChange={s("genero")} placeholder="Não informar" options={[{ value: "F", label: "Feminino (Corretora…)" }, { value: "M", label: "Masculino (Corretor…)" }, { value: "N", label: "Prefiro não informar" }]} testid="user-genero-select" />
           <NativeSelect label="Região de atuação" value={f.region} onChange={s("region")} options={meta?.regions || []} testid="user-region-select" />
           <NativeSelect label="Perfil" value={f.role} onChange={(v) => setF((p) => ({ ...p, role: v, superior_id: "" }))} options={(meta?.roles_ativos || meta?.roles || []).map((r) => ({ value: r, label: meta.role_label[r] }))} testid="user-role-select" />
@@ -71,6 +73,7 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
             try { const { data } = await api.post(`/users/${f.id}/encerrar-acessos`); toast.success(`Sessões encerradas · ${data.biometrias_removidas} biometria(s) removida(s)`); } catch (e) { toast.error(errMsg(e)); }
           }}>Remover biometrias e encerrar sessões</Button>}
           <Button onClick={save} disabled={busy} data-testid="user-save-btn">{busy ? "Salvando…" : "Salvar"}</Button></DialogFooter>
+      {f.id && <SessoesLista uid={f.id} />}
       </DialogContent>
     </Dialog>
   );
@@ -106,7 +109,7 @@ export default function Usuarios() {
   const list = users.filter((u) => !u.pending && (!q || u.name.toLowerCase().includes(q.toLowerCase()) || u.email.includes(q.toLowerCase())));
   return (
     <div data-testid="usuarios-page">
-      <PageHead title="Usuários e corretores" sub="Hierarquia: SDR → Corretor → Supervisor → Gerente.">
+      <PageHead title="Usuários e corretores" sub="Hierarquia: SDR → Corretor → Supervisor → Gerente → Diretor → Gerente Administrativo.">
         <input placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 rounded-full border px-4 text-sm" data-testid="users-search" />
         <LimparFiltros testid="users-limpar-filtros" ativo={!!q} onClick={() => setQ("")} />
         <Button className="rounded-full" onClick={() => setDlg({ open: true, initial: null })} data-testid="user-new-btn"><Plus className="mr-1 h-4 w-4" /> Novo usuário</Button>

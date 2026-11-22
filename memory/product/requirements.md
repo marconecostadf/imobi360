@@ -3596,3 +3596,6 @@ FINALIZAÇÃO
 
 ## Rodada: Unique parcelar Imob, R$ travado, Follow-up padrão, Transferir lead, coluna TODOS, link de convite, excluir/desativar produto
 Pedido completo e literal em /app/memory/product/round_unique_followup_crm_produtos.md
+
+## Rodada: Hierarquia, Avaliações, Menu web, Sessões, Fileiras do Kanban, Nome da empresa, Nome de guerra, Destaque do endereço
+Pedido completo e literal em /app/memory/product/round_avaliacoes_sessoes_kanban.md

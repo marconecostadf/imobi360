@@ -1,3 +1,4 @@
+import { comMarca } from "@/src/marca";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
@@ -128,9 +129,9 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
       </View>}
       {motor === "reserva_vale" && <View style={s.grid2}>
         {I("parc_ideal_qtd", `Parcelas ${regras.gestora_nome}`, "param-parc-ideal")}
-        {I("parc_luh_qtd", "Parcelas LUH IMÓVEIS", "param-parc-luh")}
+        {I("parc_luh_qtd", comMarca("Parcelas LUH IMÓVEIS"), "param-parc-luh")}
         <Select style={s.half} label={`Pgto. ${regras.gestora_nome}`} value={p.tipo_pagamento_ideal} onChange={sv("tipo_pagamento_ideal")} options={TIPOS} testID="param-tipo-ideal" />
-        <Select style={s.half} label="Pgto. LUH" value={p.tipo_pagamento_luh} onChange={sv("tipo_pagamento_luh")} options={TIPOS} testID="param-tipo-luh" />
+        <Select style={s.half} label={comMarca("Pgto. LUH")} value={p.tipo_pagamento_luh} onChange={sv("tipo_pagamento_luh")} options={TIPOS} testID="param-tipo-luh" />
       </View>}
       {motor === "casas_vale" && <View style={{ gap: 12 }}>
         <Select label="Modelo da casa" value={p.modelo || regras.modelos?.[0]?.nome} onChange={sv("modelo")} options={(regras.modelos || []).map((m: any) => ({ value: m.nome, label: `${m.nome} · ${m.area_construida} m²` }))} testID="param-modelo" />
@@ -141,7 +142,7 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
         {p.entrada_maior && <Input label="Valor da entrada maior" keyboardType="numeric" placeholder="valor do modelo" value={n(p.entrada_maior_valor)} onChange={nv("entrada_maior_valor")} testID="param-entrada-maior-valor" />}
         <View style={s.grid2}>
           <Select style={s.half} label={`Pgto. ${regras.gestora_nome}`} value={p.tipo_pagamento_ideal} onChange={sv("tipo_pagamento_ideal")} options={TIPOS} testID="param-tipo-ideal-casas" />
-          <Select style={s.half} label="Pgto. LUH" value={p.tipo_pagamento_luh} onChange={sv("tipo_pagamento_luh")} options={TIPOS} testID="param-tipo-luh-casas" />
+          <Select style={s.half} label={comMarca("Pgto. LUH")} value={p.tipo_pagamento_luh} onChange={sv("tipo_pagamento_luh")} options={TIPOS} testID="param-tipo-luh-casas" />
         </View>
       </View>}
       {["botanico", "reserva_vale", "padrao"].includes(motor) && <Input label={`Outro prazo do plano direto (até ${regras.prazo_max} meses)`} keyboardType="numeric" value={n(p.prazo_direto)} onChange={nv("prazo_direto")} testID="param-prazo-direto" />}

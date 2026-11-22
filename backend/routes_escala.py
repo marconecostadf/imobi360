@@ -53,8 +53,13 @@ async def cadeia(uid):
     while cur and cur.get("superior_id") and cur["superior_id"] not in seen:
         seen.add(cur["superior_id"])
         cur = await db.users.find_one({"id": cur["superior_id"], "active": True}, P)
-        if cur and cur["role"] in ("SUPERVISOR", "GERENTE"):
+        if cur and cur["role"] in ("SUPERVISOR", "GERENTE", "GERENTE_ADM", "ADMIN"):
             out.append(cur["id"])
+    if not any(True for _ in out) or (cur and cur.get("role") == "GERENTE" and not cur.get("superior_id")):
+        from core import admin_principal_id
+        adm = await admin_principal_id()
+        if adm and adm not in out and out:
+            out.append(adm)  # hierarquia: acima do Gerente fica o Gerente Administrativo/Administrador
     return out
 
 

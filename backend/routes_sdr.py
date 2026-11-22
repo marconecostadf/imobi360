@@ -34,7 +34,7 @@ def roles_ativos(e):
 @router.get("/config/estrutura")
 async def get_estrutura(user=Depends(get_current_user)):
     e = await estrutura()
-    return {**e, "roles_ativos": roles_ativos(e)}
+    return {**e, "roles_ativos": roles_ativos(e), "hierarquia": [r for r in ("ADMIN", "GERENTE_ADM", "DIRETOR", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR") if r in roles_ativos(e)]}
 
 
 class EstruturaIn(BaseModel):

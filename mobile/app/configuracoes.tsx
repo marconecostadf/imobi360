@@ -1,3 +1,4 @@
+import { AvalCfg, FileirasCfg } from "@/src/components/RodadaAval";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -156,7 +157,9 @@ export default function Configuracoes() {
   const [tab, setTab] = useState(sp.aba || (total ? "empresa" : "origens"));
   const tabs0 = (total ? [["empresa", "Imobiliária"], ["perm", "Permissões"], ["geral", "Geral"], ["ia", "IA"], ["estrutura", "Estrutura da equipe"], ["mensagens", "Mensagens WhatsApp"], ["leads", "Leads e timer"], ["comissao", "Divisão da comissão"], ["regional", "Regional"], ["sessoes", "Sessões"], ["erros_escala", "Log de erros – Escalas"]] : []).concat([["origens", "Origens do Lead"], ["aniversarios", "Aniversários da equipe"], ["impressao", "Impressão"]]);
   const tabs1 = can("modelos_doc.editar") ? [...tabs0, ["modelos", "Modelos de documentos"]] : tabs0;
-  const tabs = can("followup.config") || can("followup.equipe") ? [...tabs1, ["followup", "Follow-up padrão"]] : tabs1;
+  const tabs2 = can("followup.config") || can("followup.equipe") ? [...tabs1, ["followup", "Follow-up padrão"]] : tabs1;
+  const tabs3 = can("avaliacoes.config") ? [...tabs2, ["avaliacoes", "Avaliações"]] : tabs2;
+  const tabs = can("crm.fileiras") ? [...tabs3, ["fileiras", "Fileiras do Kanban"]] : tabs3;
   return (
     <Screen back title="Configurações" sub="Dados da imobiliária, permissões por perfil, parâmetros gerais e IA." testID="config-page">
       <Chips>{tabs.map(([k, l]) => <Chip key={k} label={l} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k === "perm" ? "permissoes" : k === "leads" ? "leads-cfg" : k}`} />)}</Chips>
@@ -176,6 +179,8 @@ export default function Configuracoes() {
       {tab === "aniversarios" && <AniversariosCfg />}
       {tab === "erros_escala" && <LogErrosEscala />}
       {tab === "followup" && <FollowupPadraoCfg />}
+      {tab === "avaliacoes" && <AvalCfg />}
+      {tab === "fileiras" && <FileirasCfg />}
     </Screen>
   );
 }

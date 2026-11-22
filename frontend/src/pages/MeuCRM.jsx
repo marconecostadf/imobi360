@@ -190,14 +190,15 @@ function Encerrados({ cfg, corretores }) {
 
 function ConfigCRM({ cfg, onClose }) {
   const [c, setC] = useState({ ...cfg, motivosTxt: cfg.motivos.join("\n") });
-  const save = async () => {
-    try { await api.put("/crm/config", { ...c, motivos: c.motivosTxt.split("\n"), motivos_descarte: (c.descTxt ?? (cfg.motivos_descarte || []).join("\n")).split("\n") }); toast.success("Configuração do CRM salva"); onClose(true); } catch (e) { toast.error(errMsg(e)); }
+  const save = async (confirmar = false) => {
+    try { await api.put("/crm/config", { ...c, confirmar, motivos: c.motivosTxt.split("\n"), motivos_descarte: (c.descTxt ?? (cfg.motivos_descarte || []).join("\n")).split("\n") }); toast.success("Configuração do CRM salva"); onClose(true); } catch (e) { const d = e.response?.data?.detail; if (d?.code === "confirmar_migracao") { if (window.confirm(d.message)) save(true); return; } toast.error(errMsg(e)); }
   };
   return (
     <Dialog open onOpenChange={() => onClose(false)}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" data-testid="crm-config-dialog">
         <DialogHeader><DialogTitle>Configurar CRM</DialogTitle></DialogHeader>
         <p className="text-xs font-semibold uppercase text-muted-foreground">Colunas e prazo de follow-up (dias)</p>
+        <p className="text-xs text-muted-foreground" data-testid="crm-cfg-fileiras-dica">Para remover, ordenar ou mudar a cor das colunas, use Configurações → Fileiras do Kanban (os leads são migrados automaticamente).</p>
         {c.colunas.map((col, i) => (
           <div key={col.id} className="flex gap-2">
             <TextField className="flex-1" label="" value={col.nome} onChange={(v) => setC({ ...c, colunas: c.colunas.map((x, j) => (j === i ? { ...x, nome: v } : x)) })} testid={`crm-cfg-coluna-${i}`} />
@@ -217,7 +218,7 @@ function ConfigCRM({ cfg, onClose }) {
           <TextField label="Horário do resumo do dia (push)" value={c.resumo_hora || "08:00"} onChange={(v) => setC({ ...c, resumo_hora: v })} testid="crm-cfg-resumo-hora" />
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.resumo_ativo !== false} onChange={(e) => setC({ ...c, resumo_ativo: e.target.checked })} data-testid="crm-cfg-resumo-ativo" />Enviar resumo do dia automaticamente</label>
         </div>
-        <DialogFooter><Button onClick={save} data-testid="crm-cfg-salvar">Salvar</Button></DialogFooter>
+        <DialogFooter><Button onClick={() => save()} data-testid="crm-cfg-salvar">Salvar</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

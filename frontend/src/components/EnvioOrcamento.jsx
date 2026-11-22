@@ -35,7 +35,7 @@ export const msgOrcamento = (modelo, o, url, user) => {
   const fone = user?.id === o.corretor_id && user?.phone ? maskPhone(user.phone) : "";
   let m = fone ? modelo : modelo.replace(/\s*pelo\s*\{TELEFONE_CORRETOR\}/g, "");
   if (o.simulacao) m = m.replace(/do lote \{QUADRA\}\/\{LOTE\}/g, "da simulação por valor (sem lote definido)");
-  return fillMsg(m, { NOME_CLIENTE: o.cliente_nome.split(" ")[0], NOME_CORRETOR: o.corretor_name, QUADRA: o.simulacao ? "-" : o.quadra, LOTE: o.simulacao ? "-" : o.lote, LOTEAMENTO: o.loteamento_nome, LINK_DO_ORCAMENTO: url, TELEFONE_CORRETOR: fone });
+  return fillMsg(m, { NOME_CLIENTE: o.cliente_nome.split(" ")[0], NOME_CORRETOR: o.corretor_guerra || o.corretor_name, QUADRA: o.simulacao ? "-" : o.quadra, LOTE: o.simulacao ? "-" : o.lote, LOTEAMENTO: o.loteamento_nome, LINK_DO_ORCAMENTO: url, TELEFONE_CORRETOR: fone });
 };
 
 export async function enviarWhats(o, tel, user) {

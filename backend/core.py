@@ -127,6 +127,10 @@ PERMISSIONS = {
     "crm.todos": "Meu CRM: coluna TODOS com filtros, seleção e atribuição",
     "produtos.excluir": "Desativar/reativar e excluir produto (sem leads/orçamentos)",
     "produtos.excluir_vinculados": "Excluir produto com leads/orçamentos vinculados",
+    "avaliacoes.ver": "Avaliações: agendar as próprias e convocar superior",
+    "avaliacoes.equipe": "Avaliações da equipe/empresa: aceitar/recusar convocação e registrar parecer",
+    "avaliacoes.config": "Configurar os lembretes de Avaliações",
+    "crm.fileiras": "Configurar as Fileiras do Kanban",
 }
 FIN_PERMS = {"CORRETOR_LEADS": [], "GERENTE": ["usuarios.aprovar", "propostas.decidir", "boletos.solicitar", "boletos.aprovar", "comissoes.equipe", "vendas.minhas"],
              "DIRETOR": ["comissoes.equipe", "vendas.minhas"], "SUPERVISOR": ["vendas.minhas"], "CORRETOR": ["vendas.minhas"]}
@@ -151,6 +155,9 @@ DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p !
 DEFAULT_ROLE_PERMS["GERENTE_ADM"] = [p for p in ALL if p != "leads.excluir"]
 DEFAULT_ROLE_PERMS["SDR"].append("roleta.forma")
 DEFAULT_ROLE_PERMS["SDR"].append("crm.todos")
+DEFAULT_ROLE_PERMS["CORRETOR"].append("avaliacoes.ver")
+DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["avaliacoes.ver", "avaliacoes.equipe"]
+DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("avaliacoes.config", "crm.fileiras")]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["followup.equipe", "leads.transferir", "crm.todos"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("followup.config", "produtos.excluir", "produtos.excluir_vinculados")]
 DEFAULT_ROLE_PERMS["GERENTE"] = [p for p in DEFAULT_ROLE_PERMS["GERENTE"] if p != "produtos.excluir_vinculados"]
@@ -260,22 +267,24 @@ async def sessao_unica_cfg():
     return {"ativo": d.get("ativo", True), "excecoes": d.get("excecoes") or []}
 
 
-async def _encerrar_outras(user, request):
-    """Sessão única: encerra as sessões anteriores, avisa o aparelho antigo (push) e o usuário (e-mail) e registra no histórico."""
+async def _encerrar_outras(user, request, tipo=None):
+    """Encerra as sessões anteriores (do mesmo tipo de aparelho, quando informado), avisa o aparelho antigo e registra no histórico."""
     flt = {"user_id": user["id"], "revoked": False, "expires_at": {"$gt": iso()}}
-    ativas = await db.sessions.find(flt, {"_id": 0, "refresh_hash": 0, "prev_hashes": 0}).sort("last_used", -1).to_list(20)
+    ativas = [s for s in await db.sessions.find(flt, {"_id": 0, "refresh_hash": 0, "prev_hashes": 0}).sort("last_used", -1).to_list(20) if not tipo or tipo_aparelho(s.get("user_agent")) == tipo]
     if not ativas:
         return
-    await db.sessions.update_many(flt, {"$set": {"revoked": True, "revoked_at": iso(), "motivo": "novo_acesso", "encerrada_por": user["name"]}})
+    await db.sessions.update_many({"id": {"$in": [a["id"] for a in ativas]}}, {"$set": {"revoked": True, "revoked_at": iso(), "motivo": "novo_acesso", "encerrada_por": user["name"],
+                                                                                  "msg": f"Sua sessão foi encerrada porque você entrou em outro {tipo or 'aparelho'}"}})
     novo = aparelho_label((request.headers.get("user-agent") or "") if request else "")
     try:
         await entregar_push(user["id"], "Sua conta foi acessada em outro aparelho", f"Novo acesso em {novo}. Se não foi você, troque sua senha.", "/login")
     except Exception as e:
         logger.warning(f"push sessao unica: {e}")
-    await db.push_subs.delete_many({"user_id": user["id"]})
-    await db.expo_push_tokens.delete_many({"user_id": user["id"]})
-    await db.push_relay_devices.delete_many({"user_id": user["id"]})
-    await db.webauthn_credentials.update_many({"user_id": user["id"]}, {"$set": {"bloqueada_ate_login": True}})
+    if not tipo:  # por tipo de aparelho (corretor), o outro aparelho mantém push e biometria
+        await db.push_subs.delete_many({"user_id": user["id"]})
+        await db.expo_push_tokens.delete_many({"user_id": user["id"]})
+        await db.push_relay_devices.delete_many({"user_id": user["id"]})
+        await db.webauthn_credentials.update_many({"user_id": user["id"]}, {"$set": {"bloqueada_ate_login": True}})
     for a in ativas:
         await db.sessoes_hist.insert_one({"id": new_id(), "user_id": user["id"], "evento": "encerrada_novo_acesso", "sessao_id": a["id"], "aparelho": aparelho_label(a.get("user_agent")),
                                           "encerrada_por": user["name"], "novo_aparelho": novo, "em": iso()})
@@ -286,17 +295,25 @@ async def _encerrar_outras(user, request):
                                                                                          "Se não foi você, troque sua senha imediatamente e avise o seu gerente."])))
 
 
+def tipo_aparelho(ua):
+    ua = ua or ""
+    return "celular" if any(k in ua for k in ("Android", "iPhone", "iPad", "Mobile", "okhttp", "Expo", "CentralVendas")) else "computador"
+
+
 async def checar_sessao_unica(user, request, forcar):
+    """Corretor: 1 sessão por tipo de aparelho (computador + celular). Demais perfis: várias sessões."""
     cfg = await sessao_unica_cfg()
-    if not cfg["ativo"] or user["role"] in cfg["excecoes"]:
+    if not cfg["ativo"] or user["role"] in cfg["excecoes"] or user["role"] != "CORRETOR":
         return
-    ult = await db.sessions.find_one({"user_id": user["id"], "revoked": False, "expires_at": {"$gt": iso()}}, {"_id": 0}, sort=[("last_used", -1)])
+    tipo = tipo_aparelho((request.headers.get("user-agent") or "") if request else "")
+    ult = next((s for s in await db.sessions.find({"user_id": user["id"], "revoked": False, "expires_at": {"$gt": iso()}}, {"_id": 0}).sort("last_used", -1).to_list(20)
+                if tipo_aparelho(s.get("user_agent")) == tipo), None)
     if not ult:
         return
     if not forcar:
         raise HTTPException(409, {"code": "sessao_ativa", "aparelho": aparelho_label(ult.get("user_agent")), "ultimo_acesso": ult.get("last_used"),
                                   "message": "Você já está conectado em outro aparelho. Deseja entrar aqui e desconectar o outro?"})
-    await _encerrar_outras(user, request)
+    await _encerrar_outras(user, request, tipo)
 
 
 async def issue_session(user, persistent, request, via="senha", forcar=True):
@@ -316,6 +333,13 @@ async def issue_session(user, persistent, request, via="senha", forcar=True):
                                   "user_agent": ua, "aparelho": aparelho_label(ua), "ip": _ip(request), "created_at": iso(), "last_used": iso(), "expires_at": iso(exp), "revoked": False})
     await db.sessoes_hist.insert_one({"id": new_id(), "user_id": user["id"], "evento": "login", "sessao_id": sid, "aparelho": aparelho_label(ua), "via": via, "ip": _ip(request), "em": iso()})
     asyncio.create_task(_cidade(sid, _ip(request)))
+    try:
+        from zoneinfo import ZoneInfo as _ZI
+        quando = now().astimezone(_ZI("America/Sao_Paulo")).strftime("%d/%m/%Y %H:%M")
+        await notify("sessao.novo_acesso", "Novo acesso à sua conta", f"Novo acesso à sua conta: {tipo_aparelho(ua)} – {aparelho_label(ua)} em {quando}", None,
+                     extra_users=[user["id"]], link=f"/perfil?novo_acesso={sid}", admins=False, extra={"sessao_id": sid})
+    except Exception as e:
+        logger.warning(f"aviso novo acesso: {e}")
     u = {k: v for k, v in user.items() if k not in ("password_hash", "temp_password_hash", "sessions_valid_after")}
     u["cadastro_status"] = await cadastro_status(u)
     if u["role"] == "GERENTE_ADM":
@@ -406,10 +430,25 @@ async def dono_imobi360(user):
     return bool(a) and user.get("id") == a["id"]
 
 
+def _tit(n):
+    return " ".join(w if len(w) <= 3 else w.capitalize() for w in n.split()) if n.isupper() else n
+
+
+async def empresa_nomes():
+    """Nome da empresa ligada (Dados da imobiliária): completo e primeiro nome (LUH IMÓVEIS LTDA → LUH)."""
+    c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    n = (c.get("nome_fantasia") or c.get("razao_social") or "").strip()
+    if not n:
+        return {"completo": "LUH Imóveis", "curto": "LUH"} if (imobiliaria_atual() or LUH) == LUH else {"completo": await nome_marca(), "curto": (await nome_marca()).split()[0]}
+    return {"completo": _tit(n), "curto": n.split()[0].upper() if n.split()[0].isupper() else n.split()[0]}
+
+
 async def nome_marca():
     t = imobiliaria_atual() or LUH
     if t == LUH:
-        return "LUH Imóveis"
+        c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+        n = (c.get("nome_fantasia") or c.get("razao_social") or "").strip()
+        return _tit(n) if n else "LUH Imóveis"
     c = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
     im = await db.bruto.imobiliarias.find_one({"id": t}, {"_id": 0, "nome": 1}) or {}
     return c.get("nome") or c.get("nome_fantasia") or c.get("razao_social") or im.get("nome") or "Imobi360"
@@ -429,10 +468,22 @@ async def nome_da(tid):
 
 
 async def marca_txt(s):
-    """Textos padrão escritos para a LUH: nas outras imobiliárias usam o nome delas."""
-    if not s or (imobiliaria_atual() or LUH) == LUH:
+    """Textos padrão escritos com "LUH": usam o nome da empresa ligada (igual ao de hoje enquanto for a LUH Imóveis)."""
+    if not s or "LUH" not in s.upper():
         return s
-    return re.sub(r"LUH Im[óo]veis", await nome_marca(), s, flags=re.I)
+    n = await empresa_nomes() if (imobiliaria_atual() or LUH) == LUH else {"completo": await nome_marca(), "curto": (await nome_marca()).split()[0]}
+    s = re.sub(r"LUH IM[ÓO]VEIS", n["completo"].upper(), s)
+    s = re.sub(r"LUH Im[óo]veis", n["completo"], s, flags=re.I)
+    return re.sub(r"\bLUH\b", n["curto"], s)
+
+
+async def nome_guerra(uid=None, nome=None):
+    """Nome profissional do corretor (orçamentos/cenários); vazio = primeiro e último nome."""
+    u = await db.users.find_one({"id": uid}, {"_id": 0, "nome_guerra": 1, "name": 1}) if uid else None
+    if u and (u.get("nome_guerra") or "").strip():
+        return u["nome_guerra"].strip()
+    p = ((u or {}).get("name") or nome or "").split()
+    return " ".join(x.capitalize() if x.isupper() else x for x in ([p[0], p[-1]] if len(p) > 1 else p))
 
 
 async def proximo_numero(col):
@@ -490,9 +541,9 @@ async def get_current_user(request: Request):
             raise HTTPException(403, {"code": "imobiliaria_" + ((im or {}).get("status") or "inexistente"), "message": "Imobiliária pendente de aprovação ou suspensa. Fale com o suporte do Imobi360."})
     definir_imobiliaria(tid)
     if payload.get("sid"):
-        ses = await db.sessions.find_one({"id": payload["sid"]}, {"_id": 0, "revoked": 1, "motivo": 1})
+        ses = await db.sessions.find_one({"id": payload["sid"]}, {"_id": 0, "revoked": 1, "motivo": 1, "msg": 1})
         if not ses or ses.get("revoked"):
-            raise HTTPException(401, MSG_OUTRO_APARELHO if (ses or {}).get("motivo") == "novo_acesso" else "Sessão encerrada")
+            raise HTTPException(401, ((ses or {}).get("msg") or MSG_OUTRO_APARELHO) if (ses or {}).get("motivo") == "novo_acesso" else "Sessão encerrada")
     elif user.get("sessions_valid_after") and datetime.fromtimestamp(payload["exp"], timezone.utc) - timedelta(hours=12) < datetime.fromisoformat(user["sessions_valid_after"]):
         raise HTTPException(401, "Sessão encerrada")
     user.pop("sessions_valid_after", None)
@@ -511,6 +562,7 @@ async def get_current_user(request: Request):
         from clonar_acesso import perms_efetivas
         user["permissions"] = await perms_efetivas(user)
     user["primeiro_nome"], user["cargo"] = primeiro_nome(user.get("name")), cargo_usuario(user)
+    user["sid"] = payload.get("sid")
     return user
 
 
@@ -578,6 +630,7 @@ def tipo_notif(event):
 
 
 async def notify(event, title, message, actor_id=None, extra_users=None, link=None, admins=True, telefone=None, chave=None, critico=None, extra=None):
+    title, message = await marca_txt(title), await marca_txt(message)
     targets = set(extra_users or [])
     if admins:
         adm = await db.users.find({"role": {"$in": ["ADMIN", "GERENTE_ADM"]}, "active": True, "imobiliaria_id": imobiliaria_atual() or LUH}, {"_id": 0, "id": 1}).to_list(100)
@@ -894,6 +947,7 @@ async def _rodape_email():
 async def send_email(*, to, subject, html, cliente=False):
     """Returns (ok, message). Never raises to callers. cliente=True: remetente e assinatura com o nome da imobiliária (sem Imobi360)."""
     try:
+        subject, html = await marca_txt(subject), await marca_txt(html)
         if "{{RODAPE_EMPRESA}}" in html:
             html = html.replace("{{RODAPE_EMPRESA}}", await _rodape_email())
         rem = await nome_marca() if cliente else os.environ["EMAIL_FROM_NAME"]

@@ -1,0 +1,52 @@
+{
+  "summary": "Tested the round (avaliações, sessions, Kanban fileiras, hierarchy, brand, nome de guerra) on backend and web. Backend: new file test_iter99_aval_sessoes_fileiras.py, 19/19 PASS. It covers: the hierarchy order; the full Avaliações flow (create, validations, convocation notification, accept/refuse, agenda sync, situações, reschedule, parecer, captação, config); the corretor 1 PC + 1 celular rule (a new PC login ends only the old PC session, celular stays, 409 without forcar); gerente sessions without limit; admin listing and ending a user's session; 'Não fui eu'; the old /me/sessoes shape; the session rule table; Fileiras create/rename/reorder/system protection/409 confirmar_migracao -> migrate to previous fileira, first -> next fileira, kanban colunas follow the order, corretor gets 403; nome_guerra backfill, /me/profile, orçamento PDF and public /public/orc corretor.nome; LUH brand. Regression: test_iter93_sem_correcao + test_iter94_ato_urba_comp PASS; teste_sem_correcao.py / teste_ato_urba_comp.py report 'limpo' / FALHAS: []. calc.py and the roleta files are unchanged in git. test_iter78_roleta 2 failures are an old test problem (its users stop at the cadastro_pendente gate), not a roleta change. Web (Playwright): sidebar collapse/hover overlay/saved after reload; sidebar item and /avaliacoes page; corretor creates avaliação and convokes the gerente; the gerente gets the notification and accepts in the UI; realizada -> converter em captação opens the imóvel; Configurações tabs Estrutura (hierarquia), Fileiras do Kanban, Avaliações, Segurança/Sessões; Meu perfil sessions + novo-acesso warning; Usuários dialog shows the user's sessions and 'Encerrar sessão' works; the 409 'Entrar aqui' dialog works; login/sidebar/footer show LUH IMÓVEIS. Found 1 high bug (push tokens wiped), 1 medium (two places edit the Kanban columns) and several minor ones.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/auth/login (core._encerrar_outras with tipo, corretor)", "issue": "When a corretor logs in on a second computer, only the old PC session is ended (correct). But _encerrar_outras still deletes ALL push_subs, expo_push_tokens and push_relay_devices of the user and blocks ALL webauthn credentials. So the celular session stays active but gets no more push notifications and its biometric login is blocked. Reproduced: expo token inserted for the corretor, then a second web login with forcar -> expo_push_tokens count = 0 while the celular session still answers /auth/me 200. Fix: remove only the tokens/credentials of the device type (or session) that was ended.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "PUT /api/crm/config vs PUT /api/crm/fileiras", "issue": "Two places save the Kanban columns. The old 'Configurar CRM' dialog (frontend MeuCRM.jsx ConfigCRM and mobile crm/Extras.tsx) still edits, adds and removes colunas through /crm/config. That call writes settings.colunas only; settings.fileiras keeps the old list, and GET /crm/fileiras prefers it, so the next Fileiras save overwrites the edit. /crm/config also removes columns (system ones too) without migrating leads. Send column edits through the fileiras logic, or remove the column editor from ConfigCRM."},
+      {"endpoint": "PUT /api/crm/fileiras (ativa=false)", "issue": "Making a fileira inactive does not migrate its leads. In the kanban, _card silently shows those leads in the first column. Consider the same confirm + migration flow as removal."},
+      {"endpoint": "POST /api/avaliacoes/{id}/resposta", "issue": "A refusal without motivo is accepted (200). Check if motivo should be required when aceitar=false."},
+      {"endpoint": "PUT /api/avaliacoes/{id}, POST /api/avaliacoes/{id}/situacao", "issue": "These only check scope. A convoked superior can edit, reschedule or cancel the corretor's avaliação. Changing the date of a cancelada/realizada avaliação sets it back to 'reagendada'."},
+      {"endpoint": "POST /api/me/sessoes/nao-fui-eu", "issue": "Ignores the sessao_id of the notification and ends all other sessions. Does not force or suggest a password change after 'Não fui eu'."},
+      {"endpoint": "core.nome_guerra (auto-fill/backfill)", "issue": "All-uppercase words are capitalized: 'Administrador LUH' -> 'Administrador Luh', and all real corretores (DIONELIA, IRENE…) now print as 'Dionelia' on orçamentos, where the full uppercase name printed before. Confirm this is wanted."},
+      {"endpoint": "PUT /api/me/profile", "issue": "phone is required (422 when only nome_guerra is sent). The UI sends phone, so it only matters for API clients."},
+      {"endpoint": "tests/test_iter78_roleta_regras_plantao.py", "issue": "Old test: 2 failures with 403 cadastro_pendente because its test users do not complete the first access. Update the test setup; roleta code is unchanged."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Layout sidebar (collapsed)", "issue": "In the collapsed 64px rail the brand text 'Imobi360 / LUH IMÓVEIS' is cut and overlaps the collapse chevron at the top-left.", "selector": "[data-testid='menu-lateral'][data-recolhido='1']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Usuários", "issues": ["The PageHead subtitle is hard-coded 'Hierarquia: SDR → Corretor → Supervisor → Gerente.' and leaves out Diretor / Gerente Administrativo / Administrador, which does not match the new hierarchy."]},
+      {"screen": "Avaliações", "issues": ["The filters De/Até and the form 'Data e hora' use the browser's native date/datetime-local pickers (mm/dd/yyyy), unlike the shadcn DatePicker used in Usuários.", "The list item shows a double separator ('casa · · Prop') when bairro/cidade are empty."]},
+      {"screen": "Sessões ativas (Perfil/Usuários)", "issues": ["'Encerrar sessão' acts at once with no confirmation."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter99_aval_sessoes_fileiras.py", "/app/backend/tests/manual/iter99_ui_setup.py", "/app/test_reports/pytest/iter99.xml"],
+  "action_items": [
+    "HIGH: in core._encerrar_outras, when tipo is given, do not delete push_subs/expo_push_tokens/push_relay_devices or block webauthn credentials of the other device type. Limit it to the sessions that were ended.",
+    "Keep the Kanban columns in one place: have PUT /crm/config (MeuCRM ConfigCRM dialog + mobile Extras.tsx) update fileiras too, or remove its column editor in favour of Fileiras do Kanban.",
+    "Decide whether an inactive fileira should migrate its leads; decide whether refusing a convocação needs a motivo.",
+    "Limit avaliação edit/cancel to the corretor/creator/gestor; block date changes on cancelada/realizada.",
+    "Update the hard-coded hierarchy subtitle in Usuarios.jsx; fix the collapsed sidebar brand overflow; use the shadcn DatePicker in Avaliações.",
+    "Confirm the nome_guerra capitalization of uppercase names (real corretores now print as 'Dionelia' instead of 'DIONELIA')."
+  ],
+  "critical_code_review_comments": [
+    "core._encerrar_outras: wipes push and biometric data for the whole account even in per-device-type mode.",
+    "avaliacoes.criar: `resp = ... or HTTPException` then `if resp is HTTPException` is an odd sentinel; use an explicit None check.",
+    "rodada_crm.get_fileiras counts leads only where encerrado=None, but put_fileiras migrates every lead with that crm_etapa. Fine, but the confirmation count can be lower than the number of leads actually moved.",
+    "PUT /crm/fileiras returns 409 (not 400) with detail.code 'confirmar_migracao'. The frontend must read 409.",
+    "/config/estrutura returns the key 'hierarquia' (not 'ordem_hierarquia'). With usa_diretor off, DIRETOR is not listed."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter99_aval_sessoes_fileiras.py", "/app/backend/tests/manual/iter99_ui_setup.py"],
+  "success_rate": {"backend": "100% of new tests (19/19); 1 HIGH bug found by the push-token check printed in the test output", "frontend": "~95% (all flows work; minor design issues)"},
+  "seed_data_creation": "Created and deleted by id: TEST_I99 / TEST_UI99 gerente/supervisor/corretor users, their sessions, notifications, avaliações, agenda items, the imóveis from captação, the TEST person/orçamento/orc_link, and one TEST lead. settings crm_cfg and avaliacoes were None before testing and were removed again (defaults restored). The admin's 16 test sessions created from 15:08 UTC were revoked and its 16 'Novo acesso' notifications from that window were deleted. Admin prefs.menu is back to recolhido=false. Roleta config was not touched. Brute-force check used a non-existent e-mail (test_i99_nouser@x.com).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: pytest tests/test_iter99_aval_sessoes_fileiras.py -n 0 (it prints the expo token count after a second PC login for the corretor; it should be >0 once fixed). Test users need a unique phone per user (limit of 2 users per CPF/phone) and must pass completar-cadastro + aprovar. Directly inserted leads need imobiliaria_id='luh' (tenant-scoped). For UI, use manual/iter99_ui_setup.py setup|cleanup (password Teste@1234). The mobile Expo app was not run.",
+  "rca of the issue": "Push tokens wiped: checar_sessao_unica (CORRETOR) calls _encerrar_outras(user, request, tipo). That filters the sessions to revoke by tipo, but then runs push_subs/expo_push_tokens/push_relay_devices delete_many and webauthn update_many with only user_id. Mitigation: store the session/device type on push and webauthn records and filter those deletes the same way."
+}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send, CalendarCheck, Info, Smartphone } from "lucide-react";
-import { Logo } from "@/components/Marca";
+import { ClipboardCheck, ChevronsLeft, ChevronsRight, LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send, CalendarCheck, Info, Smartphone } from "lucide-react";
+import { Logo, MarcaTxt } from "@/components/Marca";
 import AvisoVersao from "@/components/AvisoVersao";
 import NotifPrompt from "@/components/NotifPrompt";
 import OfertaInstalacao, { InstalarAppMenu } from "@/components/OfertaInstalacao";
@@ -34,6 +34,7 @@ const NAV = [
   { to: "/pessoas", label: "Clientes e Proprietários", icon: Users, perm: "pessoas.ver" },
   { to: "/autocadastros", label: "Autocadastros", icon: Users, perm: "pessoas.editar" },
   { to: "/meu-crm", label: "Meu CRM", icon: UserRound, perm: ["leads.ver", "leads.gerenciar"] },
+  { to: "/avaliacoes", label: "Avaliações", icon: ClipboardCheck, perm: "avaliacoes.ver" },
   { to: "/leads-descarte", label: "Leads para descarte", icon: UserRound, perm: ["leads.gerenciar"], roles: ["GERENTE", "ADMIN"] },
   { to: "/loteamentos", label: "Produtos", icon: MapPinned, perm: "loteamentos.ver" },
   { to: "/tabelas", label: "Tabelas de preços", icon: FileSpreadsheet, perm: "tabelas.gerenciar" },
@@ -110,15 +111,19 @@ function InstallBtn() {
 export default function Layout({ children }) {
   const { user, can, logout, meta } = useAuth();
   const [open, setOpen] = useState(false);
+  const [rec, setRec] = useState(!!user?.prefs?.menu?.recolhido);
+  const [hover, setHover] = useState(false);
+  const mini = rec && !hover;
+  const fixar = () => { const v = !rec; setRec(v); setHover(false); api.put("/me/prefs/menu", { recolhido: v }).catch(() => {}); };
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
   const items = NAV.filter((n) => ([].concat(n.perm).length === 0 || [].concat(n.perm).some(can)) && ![].concat(n.hideFor || []).includes(user?.role) && (!n.roles || n.roles.includes(user?.role)) && (!n.dono || user?.dono_imobi360));
   const side = (
     <nav className="flex flex-col gap-1">
       {items.map(({ to, label, icon: I }) => (
-        <NavLink key={to} to={to} end={to === "/"} data-testid={`nav-${to.replace("/", "") || "painel"}`}
+        <NavLink key={to} to={to} end={to === "/"} title={label} data-testid={`nav-${to.replace("/", "") || "painel"}`}
           className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${isActive ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200" : "text-emerald-50/80 hover:bg-white/10 hover:text-white"}`}>
-          <I className="h-4 w-4" /> {label}
+          <I className="h-4 w-4 shrink-0" /> <span className={mini ? "lg:hidden" : ""}>{label}</span>
         </NavLink>
       ))}
       <p className="mt-4 px-3 text-[10px] font-semibold uppercase tracking-widest text-emerald-50/50">Conta</p>
@@ -126,14 +131,16 @@ export default function Layout({ children }) {
     </nav>
   );
   return (
-    <div className="min-h-screen lg:pl-64">
-      <aside className={`grain fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto bg-[#0B3B27] p-4 text-white transition-transform lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>
-        <div className="mb-8 flex items-center justify-between">
+    <div className={`min-h-screen ${rec ? "lg:pl-16" : "lg:pl-64"}`}>
+      <aside onMouseEnter={() => rec && setHover(true)} onMouseLeave={() => setHover(false)} data-testid="menu-lateral" data-recolhido={rec ? "1" : "0"}
+        className={`grain fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto bg-[#0B3B27] p-4 text-white transition-[transform,width] lg:translate-x-0 ${mini ? "lg:w-16 lg:px-2" : ""} ${rec && hover ? "lg:shadow-2xl" : ""} ${open ? "translate-x-0" : "-translate-x-full"}`}>
+        <button onClick={fixar} className="absolute right-2 top-2 hidden rounded p-1 text-emerald-50/80 hover:bg-white/10 lg:block" title={rec ? "Expandir menu" : "Recolher menu"} data-testid="menu-recolher">{rec ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}</button>
+        <div className={`mb-8 flex items-center justify-between ${mini ? "lg:mt-6" : ""}`}>
           <div className="flex items-center gap-2">
             <Logo escuro className="h-9 max-w-[56px]" fallback={<img src="/icon-192.png" alt="Imobi360" className="h-9 w-9 rounded-lg" />} testid="menu-logo" />
-            <div>
+            <div className={mini ? "lg:hidden" : ""}>
               <p className="font-display text-lg font-bold leading-none">Imobi360</p>
-              <p className="text-[11px] tracking-[0.2em] text-amber-400" data-testid="menu-imobiliaria-nome">{user?.imobiliaria_nome || "LUH IMÓVEIS"}</p>
+              <p className="text-[11px] tracking-[0.2em] text-amber-400" data-testid="menu-imobiliaria-nome">{user?.imobiliaria_nome || <MarcaTxt />}</p>
             </div>
           </div>
           <button className="lg:hidden" onClick={() => setOpen(false)}><X className="h-5 w-5" /></button>
@@ -161,7 +168,7 @@ export default function Layout({ children }) {
       <NotifPrompt />
       <OfertaInstalacao />
       <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">{children}<OfertaBiometria /></main>
-      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Imobi360 – {user?.imobiliaria_nome || "LUH IMÓVEIS"} · versão <span data-testid="rodape-versao-numero">{APP_VERSION}</span></NavLink></footer>
+      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Imobi360 – {user?.imobiliaria_nome || <MarcaTxt />} · versão <span data-testid="rodape-versao-numero">{APP_VERSION}</span></NavLink></footer>
     </div>
   );
 }

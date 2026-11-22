@@ -36,10 +36,15 @@ export function useIdentidade() {
 
 export const nomeMarca = () => cache?.nome || "LUH Imóveis";
 // Texto da marca: mantém o texto original da LUH; nas outras imobiliárias usa o nome delas
+// Troca "LUH IMÓVEIS"/"LUH Imóveis"/"LUH" fixos pelo nome da empresa ligada (igual ao de hoje enquanto for a LUH Imóveis)
+export const comMarca = (txt, nome) => {
+  const n = nome || "LUH Imóveis";
+  return String(txt).replace(/LUH IM[ÓO]VEIS/g, n.toUpperCase()).replace(/LUH Im[óo]veis/g, n).replace(/\bLUH\b/g, n.split(" ")[0].toUpperCase());
+};
 export function MarcaTxt({ luh = "LUH IMÓVEIS", up = true }) {
   const d = useIdentidade();
-  const n = d.nome || "LUH Imóveis";
-  return n === "LUH Imóveis" ? luh : up ? n.toUpperCase() : n;
+  const t = comMarca(luh, d.nome);
+  return up || luh !== "LUH IMÓVEIS" ? t : t;
 }
 
 export function Logo({ escuro, className = "h-10", fallback = null, testid = "marca-logo" }) {

@@ -126,7 +126,7 @@ def _proposta_pdf(p, company, user, interno):
     rows = [["Produto e lote", ""], ["Produto", lt.get("nome") or "—"], [f"{lt.get('organizacao') or 'Quadra'} / Lote", f"{lo.get('quadra')} / {lo.get('lote')}"],
             ["Área", f"{str(lo.get('area') or '—').replace('.', ',')} m²"], ["Valor de tabela", brl(lo.get("valor_tabela"))],
             ["Desconto", brl(lo.get("desconto_tabela")) if lo.get("desconto_tabela") else "—"], ["Valor final", brl((p.get("resultado") or {}).get("valor_final") or lo.get("valor_final"))]]
-    t = Table(rows, colWidths=[160, 380]); t.setStyle(_tstyle()); el += [t, Spacer(1, 8)]
+    t = Table(rows, colWidths=[160, 380]); t.setStyle(_tstyle([("FONTNAME", (0, 1), (-1, 2), "Helvetica-Bold"), ("FONTSIZE", (0, 1), (-1, 2), 10)])); el += [t, Spacer(1, 8)]
     r = p.get("resultado") or {}
     pl = next((x for x in r.get("planos") or [] if x["id"] == p.get("plano_id")), (r.get("planos") or [None])[0])
     if pl:

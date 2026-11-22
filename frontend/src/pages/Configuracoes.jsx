@@ -1,3 +1,4 @@
+import { comMarca, nomeMarca } from "@/components/Marca";
 import { MensagensRodada2 } from "@/components/AcessosEquipe";
 import OrigensCfg from "@/components/OrigensCfg";
 import AniversariosCfg from "@/components/AniversariosCfg";
@@ -13,6 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FollowupPadraoCfg } from "@/components/RodadaCrm";
+import { AvalCfg, FileirasCfg, SessoesRegra, Hierarquia } from "@/components/RodadaAval";
 import { ModelosDoc } from "@/components/ModelosDoc";
 import { LogErrosEscala } from "@/components/escala/ErroEscala";
 import { PhoneField } from "@/components/PhoneField";
@@ -54,10 +56,10 @@ function Empresa() {
       <IdentidadeVisual />
       <SobreCfg />
       <div className="hidden" data-testid="company-logo-card">
-        <p className="font-semibold">Logotipo da LUH</p>
+        <p className="font-semibold">{comMarca("Logotipo da LUH", nomeMarca())}</p>
         <p className="mb-3 text-xs text-muted-foreground">Sai no topo dos orçamentos impressos (Imprimir/PDF e link do cliente) e dos documentos gerados da proposta (pré-contrato e registro de assinaturas). PNG, JPG ou WEBP, até 3 MB; fundo transparente fica melhor.</p>
         <div className="flex flex-wrap items-center gap-4">
-          {c.logo_id ? <img src={fileUrl(c.logo_id)} alt="Logotipo LUH" className="h-16 max-w-[220px] rounded border bg-white object-contain p-1" data-testid="company-logo-preview" /> : <span className="text-sm text-muted-foreground" data-testid="company-logo-vazio">Nenhum logotipo enviado</span>}
+          {c.logo_id ? <img src={fileUrl(c.logo_id)} alt={comMarca("Logotipo LUH", nomeMarca())} className="h-16 max-w-[220px] rounded border bg-white object-contain p-1" data-testid="company-logo-preview" /> : <span className="text-sm text-muted-foreground" data-testid="company-logo-vazio">Nenhum logotipo enviado</span>}
           <label className="cursor-pointer rounded-full border px-4 py-1.5 text-sm font-semibold text-primary hover:bg-primary/5" data-testid="company-logo-enviar">{c.logo_id ? "Trocar logotipo" : "Enviar logotipo"}<input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files[0] && logo(e.target.files[0])} data-testid="company-logo-input" /></label>
           {c.logo_id && <Button variant="ghost" size="sm" onClick={remover} data-testid="company-logo-remover">Remover</Button>}
         </div>
@@ -183,8 +185,10 @@ function Estrutura() {
   };
   return (
     <div className="space-y-6" data-testid="estrutura-config">
+      <Hierarquia roles={e.hierarquia} label={meta?.role_label} />
       <Card className="space-y-4">
         <h3 className="font-display font-semibold">Níveis usados pela imobiliária</h3>
+        <p className="text-sm font-semibold">Gerente Administrativo / Administrador — sempre ativo, acima do Gerente</p>
         {[["usa_diretor", "Diretor (acima do gerente)"], ["usa_gerente", "Gerente"], ["usa_supervisor", "Supervisor"], ["usa_sdr", "SDR"]].map(([k, l]) => (
           <div key={k} className="flex items-center gap-2"><Switch checked={!!e[k]} onCheckedChange={s(k)} data-testid={`estrutura-${k}`} /><span className="text-sm">{l} {e[k] ? "usa" : "não usa"}</span></div>
         ))}
@@ -307,6 +311,9 @@ export default function Configuracoes() {
           <TabsTrigger value="geral" data-testid="tab-geral">Geral</TabsTrigger>
           <TabsTrigger value="ia" data-testid="tab-ia">IA</TabsTrigger>
           <TabsTrigger value="estrutura" data-testid="tab-estrutura">Estrutura da equipe</TabsTrigger>
+          {can("avaliacoes.ver") && <TabsTrigger value="avaliacoes" data-testid="tab-avaliacoes">Avaliações</TabsTrigger>}
+          {can("crm.fileiras") && <TabsTrigger value="fileiras" data-testid="tab-fileiras">Fileiras do Kanban</TabsTrigger>}
+          <TabsTrigger value="seguranca" data-testid="tab-seguranca">Segurança/Sessões</TabsTrigger>
           <TabsTrigger value="mensagens" data-testid="tab-mensagens">Mensagens WhatsApp</TabsTrigger>
           <TabsTrigger value="leads" data-testid="tab-leads-cfg">Leads e timer</TabsTrigger>
           <TabsTrigger value="comissao" data-testid="tab-divisao">Divisão da comissão</TabsTrigger>
@@ -321,6 +328,9 @@ export default function Configuracoes() {
         </TabsList>
         <TabsContent value="origens"><OrigensCfg /></TabsContent>
         <TabsContent value="followup"><FollowupPadraoCfg /></TabsContent>
+        <TabsContent value="avaliacoes"><AvalCfg /></TabsContent>
+        <TabsContent value="fileiras"><FileirasCfg /></TabsContent>
+        <TabsContent value="seguranca"><SessoesRegra /></TabsContent>
         <TabsContent value="aniversarios"><AniversariosCfg /></TabsContent>
         <TabsContent value="leads"><LeadsCfg /><AlertasPlantaoCfg /></TabsContent>
         <TabsContent value="comissao"><DivisaoTab /></TabsContent>

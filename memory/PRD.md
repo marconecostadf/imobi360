@@ -663,3 +663,14 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Permissões novas: followup.config, followup.equipe, leads.transferir, crm.todos, produtos.excluir, produtos.excluir_vinculados (migração seed migrar_permissoes_fu_crm).
 - Link de convite no topo de /usuarios (web e app).
 - Testes: tests/test_iter96_rodada_crm_produtos.py (iteration 96).
+
+## 2026-11-22 – Rodada Hierarquia/Avaliações/Menu/Sessões/Fileiras/Marca/Nome de guerra/Endereço
+- Hierarquia: Gerente Adm > Diretor > Gerente (posição apenas; manager_of() intacto)
+- Avaliações (web+app): agendamento, convocação de superiores (aceitar/recusar), agenda, lembretes configuráveis, situações, parecer, converter em captação
+- Menu web recolhível + hover sobreposto (prefs do usuário)
+- Sessões: corretor 1 PC + 1 celular; demais sem limite; aviso de novo acesso / "Não fui eu"; listas de sessões; regra em Configurações
+- Fileiras do Kanban (criar/renomear/ordenar/remover com migração; fileiras do sistema)
+- "LUH" fixo trocado pelo nome da empresa (calc.py intacto); nome de guerra em orçamentos/cenários/envio/página pública; endereço do lote em destaque nos PDFs
+- Testes: iteration_99 (19/19 backend + regressões 93/94); bug de push/biometria apagados corrigido
+- Pendente/decidir: inativar fileira sem migrar leads; recusa sem motivo; capitalização do nome de guerra de nomes em MAIÚSCULAS; troca de senha após "Não fui eu"
+- 2026-11-22 fixes: Configurar CRM column removal follows Fileiras rule (sistema protegido, 409 confirmar + migração); datas dd/mm/aaaa em Avaliações (web+app); confirmação em "Encerrar sessão"; recusa com motivo opcional; test_iter78 corrigido (11/11)

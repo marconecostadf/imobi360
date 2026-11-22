@@ -1,3 +1,4 @@
+import { comMarca } from "@/src/marca";
 import { useState } from "react";
 import { Linking, Platform } from "react-native";
 import { MessageCircle } from "lucide-react-native";
@@ -10,7 +11,7 @@ import { toast } from "@/src/toast";
 export const REMETENTE: Record<string, string> = { PRIMEIRO_NOME_USUARIO: "", CARGO_USUARIO: "" };
 export const setRemetente = (u: any) => { REMETENTE.PRIMEIRO_NOME_USUARIO = u?.primeiro_nome || ""; REMETENTE.CARGO_USUARIO = u?.cargo || ""; };
 /** "Sou Dionelia, Corretora da LUH Imóveis." — identificação de quem envia mensagens a clientes */
-export const apresentacao = () => (REMETENTE.PRIMEIRO_NOME_USUARIO ? `Sou ${REMETENTE.PRIMEIRO_NOME_USUARIO}, ${REMETENTE.CARGO_USUARIO} da LUH Imóveis. ` : "");
+export const apresentacao = () => (REMETENTE.PRIMEIRO_NOME_USUARIO ? `Sou ${REMETENTE.PRIMEIRO_NOME_USUARIO}, ${REMETENTE.CARGO_USUARIO} da ${comMarca("LUH Imóveis")}. ` : "");
 export const fillMsg = (tpl: string, vars: Record<string, any>) => Object.entries({ ...REMETENTE, ...vars }).reduce((s, [k, v]) => s.split(`{${k}}`).join(v ?? ""), tpl || "");
 export const waUrl = (phone: string | undefined, text: string) => `https://wa.me/${phone ? waNum(phone) : ""}?text=${encodeURIComponent(text)}`;
 export const getMensagens = () => api.get("/config/mensagens");

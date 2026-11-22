@@ -1,3 +1,4 @@
+import { comMarca } from "@/src/marca";
 import { Platform } from "react-native";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
@@ -37,7 +38,7 @@ export async function permissao(): Promise<{ status: string; canAskAgain: boolea
 export async function registerPush(ask = true, onStep?: (s: string) => void): Promise<string> {
   if (Platform.OS === "web") throw new PushError("Notificações no celular funcionam só no app instalado, não no navegador.");
   if (!Device.isDevice) throw new PushError("Notificações precisam de um celular de verdade (não funcionam no simulador).");
-  if (Platform.OS === "android" && isExpoGo()) throw new PushError("No Android, o Expo Go não recebe notificações. Instale o app da LUH.");
+  if (Platform.OS === "android" && isExpoGo()) throw new PushError(comMarca("No Android, o Expo Go não recebe notificações. Instale o app da LUH Imóveis."));
   onStep?.("Pedindo permissão…");
   let perm = await Notifications.getPermissionsAsync();
   if (perm.status !== "granted" && ask && perm.canAskAgain !== false) perm = await timeout(Notifications.requestPermissionsAsync(), 60000, "O pedido de permissão não respondeu. Tente de novo.");

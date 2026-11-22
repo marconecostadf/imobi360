@@ -1,3 +1,4 @@
+import { comMarca } from "@/src/marca";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, Text, View } from "react-native";
 import { ArrowDown, ArrowUp, Cake, Trash2 } from "lucide-react-native";
@@ -76,7 +77,7 @@ export function AniversariosCfg() {
       {canal("push", "Push + sino")}{canal("email", "E-mail")}{canal("whatsapp", "Botão de WhatsApp")}
       <Input label="Modelo do aviso ([Nome], [cargo], [equipe])" value={c.modelo_aviso} onChange={(v) => setC({ ...c, modelo_aviso: v })} multiline testID="aniv-modelo-aviso" />
       <Input label="Mensagem de parabéns" value={c.modelo_parabens} onChange={(v) => setC({ ...c, modelo_parabens: v })} multiline testID="aniv-modelo-parabens" />
-      <Toggle label="Parabéns automático ao aniversariante em nome da LUH" value={!!c.parabens_automatico} onChange={(v: boolean) => setC({ ...c, parabens_automatico: v })} testID="aniv-auto" />
+      <Toggle label={comMarca("Parabéns automático ao aniversariante em nome da LUH Imóveis")} value={!!c.parabens_automatico} onChange={(v: boolean) => setC({ ...c, parabens_automatico: v })} testID="aniv-auto" />
       <Btn label="Salvar" onPress={save} testID="aniv-salvar" />
       <Text style={[s.p, s.muted]} testID="aniv-sem-data">Sem data de nascimento ({c.sem_data.length}): {c.sem_data.map((u: any) => u.nome).join(" · ") || "nenhum"}</Text>
     </Card>

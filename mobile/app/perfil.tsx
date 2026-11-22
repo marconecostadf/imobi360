@@ -18,15 +18,17 @@ import { BiometriaCard } from "@/src/components/Biometria";
 import { PixCard } from "@/src/components/PixCard";
 import { toast } from "@/src/toast";
 import { MinhasSessoes } from "@/src/components/Rodada11b";
+import { SessoesLista } from "@/src/components/RodadaAval";
 
 export default function Perfil() {
   const router = useRouter();
   const { user, refresh, meta, logout, can } = useAuth();
   const [phone, setPhone] = useState(maskPhone(user?.phone));
   const [genero, setGenero] = useState(user?.genero || "");
+  const [nomeGuerra, setNomeGuerra] = useState(user?.nome_guerra || "");
   const produtos = useProdutos();
   if (!user) return null;
-  const save = async () => { try { await api.put("/me/profile", { phone, genero }); toast.success("Dados atualizados"); refresh(); } catch (e) { toast.error(errMsg(e)); } };
+  const save = async () => { try { await api.put("/me/profile", { phone, genero, nome_guerra: nomeGuerra }); toast.success("Dados atualizados"); refresh(); } catch (e) { toast.error(errMsg(e)); } };
   const photo = async () => {
     try { const f = await pickFile({ pdf: false }); if (!f) return; await upload("/me/photo", f); toast.success("Foto atualizada"); refresh(); } catch (e) { toast.error(errMsg(e)); }
   };
@@ -41,6 +43,7 @@ export default function Perfil() {
         <KV k="CRECI" v={user.creci || "-"} /><KV k="Perfil" v={meta?.role_label?.[user.role]} testID="user-role-badge" /><KV k="Nascimento" v={fmtDate(user.birth_date)} />
         <KV k="Endereço" testID="perfil-endereco" v={user.endereco ? `${user.endereco.logradouro}, ${user.endereco.numero}${user.endereco.complemento ? " " + user.endereco.complemento : ""} · ${user.endereco.bairro} · ${user.endereco.cidade}/${user.endereco.uf} · CEP ${maskCEP(user.endereco.cep)}` : "-"} />
         <KV k="Produto" v={produtoResumo(user.produto, produtos)} testID="produto-resumo" />
+        <Input label="Nome de guerra (opcional)" value={nomeGuerra} onChange={setNomeGuerra} testID="perfil-nome-guerra-input" />
         <PhoneInput label="Telefone / WhatsApp" value={phone} onChange={setPhone} testID="perfil-phone-input" />
         <Select label={`Cargo nas mensagens aos clientes (${user.cargo || "-"})`} value={genero} onChange={setGenero} placeholder="Não informar"
           options={[{ value: "F", label: "Feminino (ex.: Corretora)" }, { value: "M", label: "Masculino (ex.: Corretor)" }, { value: "N", label: "Prefiro não informar" }]} testID="perfil-genero" />
@@ -54,6 +57,7 @@ export default function Perfil() {
       <NotifPrefs />
       <BiometriaCard />
       <MinhasSessoes />
+      <SessoesLista />
       <Btn variant="outline" label="Sobre o app" onPress={() => router.push("/sobre" as any)} testID="perfil-sobre-btn" />
       <Btn variant="outline" label="Sair" onPress={logout} testID="perfil-logout-btn" />
       <PixCard alvo={user} proprio />

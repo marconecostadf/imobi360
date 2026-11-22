@@ -46,7 +46,7 @@ export async function enviarWhats(o: any, tel: string, user: any) {
     const fone = user?.id === o.corretor_id && user?.phone ? maskPhone(user.phone) : "";
     let modelo = fone ? m.orcamento_whatsapp : m.orcamento_whatsapp.replace(/\s*pelo\s*\{TELEFONE_CORRETOR\}/g, "");
     if (o.simulacao) modelo = modelo.replace(/do lote \{QUADRA\}\/\{LOTE\}/g, "da simulação por valor (sem lote definido)");
-    openUrl(waUrl(tel, fillMsg(modelo, { NOME_CLIENTE: o.cliente_nome.split(" ")[0], NOME_CORRETOR: o.corretor_name, QUADRA: o.simulacao ? "-" : o.quadra, LOTE: o.simulacao ? "-" : o.lote, LOTEAMENTO: o.loteamento_nome, LINK_DO_ORCAMENTO: d.url, TELEFONE_CORRETOR: fone })));
+    openUrl(waUrl(tel, fillMsg(modelo, { NOME_CLIENTE: o.cliente_nome.split(" ")[0], NOME_CORRETOR: o.corretor_guerra || o.corretor_name, QUADRA: o.simulacao ? "-" : o.quadra, LOTE: o.simulacao ? "-" : o.lote, LOTEAMENTO: o.loteamento_nome, LINK_DO_ORCAMENTO: d.url, TELEFONE_CORRETOR: fone })));
     return true;
   } catch (e) { toast.error(errMsg(e)); return false; }
 }
@@ -85,7 +85,7 @@ export function EnvioOrcamento({ o }: { o: any }) {
         // O orçamento não traz o telefone do corretor: usa o do próprio usuário quando ele é o corretor; senão tira o trecho vazio.
         const fone = user?.id === o.corretor_id && user?.phone ? maskPhone(user.phone) : "";
         const modelo = fone ? m.orcamento_whatsapp : m.orcamento_whatsapp.replace(/\s*pelo\s*\{TELEFONE_CORRETOR\}/g, "");
-        openUrl(waUrl(tel, fillMsg(modelo, { NOME_CLIENTE: o.cliente_nome.split(" ")[0], NOME_CORRETOR: o.corretor_name, QUADRA: o.simulacao ? "-" : o.quadra, LOTE: o.simulacao ? "-" : o.lote, LOTEAMENTO: o.simulacao ? `${o.loteamento_nome} (SIMULAÇÃO POR VALOR – sem lote definido)` : o.loteamento_nome, LINK_DO_ORCAMENTO: d.url, TELEFONE_CORRETOR: fone })));
+        openUrl(waUrl(tel, fillMsg(modelo, { NOME_CLIENTE: o.cliente_nome.split(" ")[0], NOME_CORRETOR: o.corretor_guerra || o.corretor_name, QUADRA: o.simulacao ? "-" : o.quadra, LOTE: o.simulacao ? "-" : o.lote, LOTEAMENTO: o.simulacao ? `${o.loteamento_nome} (SIMULAÇÃO POR VALOR – sem lote definido)` : o.loteamento_nome, LINK_DO_ORCAMENTO: d.url, TELEFONE_CORRETOR: fone })));
       } else if (canal === "link") await copy(d.url, "Link copiado");
       else toast.success("Orçamento enviado por e-mail");
       load();

@@ -4,7 +4,7 @@ import { Linking, Text, View } from "react-native";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { C } from "@/src/theme";
-import { Btn, Card, DateInput, H, Input, Select, Sheet, TimeInput, Toggle, s } from "@/src/ui";
+import { Btn, Card, DateInput, H, Input, Select, Sheet, TimeInput, Toggle, confirm, s } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 
@@ -12,18 +12,19 @@ import { toast } from "@/src/toast";
 export function ConfigCRM({ cfg, onClose }: { cfg: any; onClose: (ok: boolean) => void }) {
   const [c, setC] = useState<any>({ ...cfg, motivosTxt: (cfg.motivos || []).join("\n"), descTxt: (cfg.motivos_descarte || []).join("\n") });
   const [busy, setBusy] = useState(false);
-  const save = async () => {
+  const save = async (confirmar = false): Promise<void> => {
     setBusy(true);
     try {
       const { motivosTxt, descTxt, tipos_imovel, ...rest } = c;
-      await api.put("/crm/config", { ...rest, motivos: motivosTxt.split("\n").map((x: string) => x.trim()).filter(Boolean), motivos_descarte: descTxt.split("\n").map((x: string) => x.trim()).filter(Boolean), visita_horas_antes: Number(c.visita_horas_antes) || 0, antecipar_plantao_dias: Number(c.antecipar_plantao_dias) || 0, atraso_gerente_dias: Number(c.atraso_gerente_dias) || 0 });
+      await api.put("/crm/config", { ...rest, confirmar, motivos: motivosTxt.split("\n").map((x: string) => x.trim()).filter(Boolean), motivos_descarte: descTxt.split("\n").map((x: string) => x.trim()).filter(Boolean), visita_horas_antes: Number(c.visita_horas_antes) || 0, antecipar_plantao_dias: Number(c.antecipar_plantao_dias) || 0, atraso_gerente_dias: Number(c.atraso_gerente_dias) || 0 });
       toast.success("Configuração do CRM salva"); onClose(true);
-    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+    } catch (e: any) { const d = e?.detail || e?.data?.detail; if (d?.code === "confirmar_migracao") { setBusy(false); if (await confirm("Migrar leads", d.message)) return save(true); return; } toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   const setCol = (i: number, nome: string) => setC({ ...c, colunas: c.colunas.map((x: any, j: number) => (j === i ? { ...x, nome } : x)) });
   return (
     <Sheet visible onClose={() => onClose(false)} title="Configurar CRM" testID="crm-config-dialog">
       <Text style={s.label}>Colunas e prazo de follow-up (dias)</Text>
+      <Text style={[s.p, s.muted]} testID="crm-cfg-fileiras-dica">Para remover, ordenar ou mudar a cor das colunas, use Configurações → Fileiras do Kanban (os leads são migrados automaticamente).</Text>
       {c.colunas.map((col: any, i: number) => (
         <View key={col.id || i} style={s.row}>
           <View style={{ flex: 2 }}><Input value={col.nome} onChange={(v) => setCol(i, v)} testID={`crm-cfg-coluna-${i}`} /></View>
@@ -39,7 +40,7 @@ export function ConfigCRM({ cfg, onClose }: { cfg: any; onClose: (ok: boolean) =
       <Input label="Avisar gerente após X dias de atraso" keyboardType="numeric" value={String(c.atraso_gerente_dias ?? "")} onChange={(v) => setC({ ...c, atraso_gerente_dias: v })} testID="crm-cfg-atraso" />
       <Toggle label="Enviar resumo do dia automaticamente" value={c.resumo_ativo !== false} onChange={(v) => setC({ ...c, resumo_ativo: v })} testID="crm-cfg-resumo-ativo" />
       <TimeInput label="Horário do resumo do dia (push)" value={c.resumo_hora || "08:00"} onChange={(v) => setC({ ...c, resumo_hora: v })} testID="crm-cfg-resumo-hora" />
-      <Btn label="Salvar" onPress={save} loading={busy} testID="crm-cfg-salvar" />
+      <Btn label="Salvar" onPress={() => save()} loading={busy} testID="crm-cfg-salvar" />
     </Sheet>
   );
 }

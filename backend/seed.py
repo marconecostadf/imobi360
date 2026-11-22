@@ -103,6 +103,7 @@ async def seed():
     await migrar_permissoes_etapa2()
     await migrar_permissoes_7itens()
     await migrar_permissoes_fu_crm()
+    await migrar_rodada_aval()
     await migrar_permissoes_v3()
     await migrar_permissoes_leads()
 
@@ -224,6 +225,25 @@ async def migrar_permissoes_etapa2():
     roles.setdefault("DIRETOR", DEFAULT_ROLE_PERMS["DIRETOR"])
     roles["GERENTE_ADM"] = ALL
     await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "etapa2_v1": True}})
+
+
+async def migrar_rodada_aval():
+    """Uma vez: nome de guerra (primeiro e último nome) dos usuários já cadastrados + permissões de Avaliações/Fileiras."""
+    from core import nome_guerra
+    if not await db.settings.find_one({"id": "nome_guerra_v1"}):
+        async for u in db.users.find({"nome_guerra": {"$exists": False}}, {"_id": 0, "id": 1, "name": 1}):
+            await db.users.update_one({"id": u["id"]}, {"$set": {"nome_guerra": await nome_guerra(None, u.get("name"))}})
+        await db.settings.update_one({"id": "nome_guerra_v1"}, {"$set": {"em": iso()}}, upsert=True)
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if doc and not doc.get("aval_v1"):
+        roles = doc.get("roles") or {}
+        add = {"CORRETOR": ["avaliacoes.ver"], "SUPERVISOR": ["avaliacoes.ver", "avaliacoes.equipe"], "GERENTE": ["avaliacoes.ver", "avaliacoes.equipe", "avaliacoes.config", "crm.fileiras"],
+               "GERENTE_ADM": ["avaliacoes.ver", "avaliacoes.equipe", "avaliacoes.config", "crm.fileiras"], "DIRETOR": ["avaliacoes.ver", "avaliacoes.equipe"],
+               "ADMIN": ["avaliacoes.ver", "avaliacoes.equipe", "avaliacoes.config", "crm.fileiras"]}
+        for r, ps in add.items():
+            if r in roles:
+                roles[r] = list(dict.fromkeys(roles[r] + ps))
+        await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "aval_v1": True}})
 
 
 async def migrar_permissoes_fu_crm():

@@ -1,3 +1,4 @@
+import { comMarca, nomeMarca } from "@/components/Marca";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Cake, MessageCircle } from "lucide-react";
@@ -45,7 +46,7 @@ export default function AniversariosCfg() {
       <div className="flex flex-wrap gap-4">{canal("push")}{canal("email")}{canal("whatsapp")}</div>
       <div><p className="text-xs font-semibold uppercase text-muted-foreground">Modelo do aviso ([Nome], [cargo], [equipe])</p><Textarea value={c.modelo_aviso} onChange={(e) => setC({ ...c, modelo_aviso: e.target.value })} data-testid="aniv-modelo-aviso" /></div>
       <div><p className="text-xs font-semibold uppercase text-muted-foreground">Mensagem de parabéns</p><Textarea value={c.modelo_parabens} onChange={(e) => setC({ ...c, modelo_parabens: e.target.value })} data-testid="aniv-modelo-parabens" /></div>
-      <label className="flex items-center gap-2 text-sm"><Switch checked={!!c.parabens_automatico} onCheckedChange={(v) => setC({ ...c, parabens_automatico: v })} data-testid="aniv-auto" />Parabéns automático ao aniversariante em nome da LUH</label>
+      <label className="flex items-center gap-2 text-sm"><Switch checked={!!c.parabens_automatico} onCheckedChange={(v) => setC({ ...c, parabens_automatico: v })} data-testid="aniv-auto" />Parabéns automático ao aniversariante em nome da {comMarca("LUH", nomeMarca())}</label>
       <Button onClick={save} data-testid="aniv-salvar">Salvar</Button>
       <div data-testid="aniv-sem-data"><p className="text-xs font-semibold uppercase text-muted-foreground">Usuários sem data de nascimento ({c.sem_data.length})</p>
         <p className="text-sm">{c.sem_data.map((u) => `${u.nome} (${u.cargo})`).join(" · ") || "Todos com data cadastrada."}</p></div>

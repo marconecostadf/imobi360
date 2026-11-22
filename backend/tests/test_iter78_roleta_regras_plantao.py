@@ -26,6 +26,8 @@ HOJE = datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat()
 PW = "Teste@123"
 REAL_RID = "ea6386a1-6b84-4c51-b87c-15656660d7c7"
 ST = {"users": [], "roletas": [], "leads": [], "escalas": [], "locais": [], "lotes": []}
+# primeiro acesso completo: aceita a versão vigente dos termos (gate cadastro_pendente)
+TERMOS = (mdb.settings.find_one({"id": "sobre", "imobiliaria_id": {"$in": ["luh", None]}}, {"_id": 0, "termos_versao": 1}) or {}).get("termos_versao")
 PROD = mdb.loteamentos.find_one({"nome": {"$regex": "Vale do Sol"}}, {"_id": 0, "id": 1, "nome": 1}) or mdb.loteamentos.find_one({}, {"_id": 0, "id": 1, "nome": 1})
 
 
@@ -41,7 +43,7 @@ def mk_user(key, role="CORRETOR", **kw):
     uid = str(uuid.uuid4())
     mdb.users.insert_one({"id": uid, "email": f"test_r78b_{key}_{SUF}@x.com", "name": f"TEST_R78B {key.upper()} {SUF}", "role": role, "imobiliaria_id": "luh",
                           "active": True, "pending": False, "cadastro_completo": True, "must_change_password": False, "password_hash": hash_password(PW),
-                          "superior_id": None, "produto": {"modo": "todos", "itens": []}, "permissions_override": None, "created_at": T0, **kw})
+                          "superior_id": None, "produto": {"modo": "todos", "itens": []}, "permissions_override": None, "termos_versao_aceita": TERMOS, "created_at": T0, **kw})
     ST["users"].append(uid)
     return uid
 

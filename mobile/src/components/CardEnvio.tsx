@@ -1,3 +1,4 @@
+import { comMarca } from "@/src/marca";
 import { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
@@ -37,7 +38,7 @@ export function CardEnvio({ l, edit, onSaveMsg }: { l: any; edit: boolean; onSav
         <View style={st.hero}>
           {l.foto_principal_id && <Image source={{ uri: fileUrl(l.foto_principal_id) }} style={StyleSheet.absoluteFill} contentFit="cover" />}
           <View style={st.shade} />
-          <Text style={st.brand}>LUH IMÓVEIS</Text>
+          <Text style={st.brand}>{comMarca("LUH IMÓVEIS")}</Text>
           <Text style={st.title}>{l.nome}</Text>
         </View>
         <View style={st.body}>

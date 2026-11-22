@@ -602,3 +602,63 @@ async def leads_mantidos(eid: str, user=Depends(require("produtos.excluir"))):
         ld["corretor_nao_vende"] = bool(c) and not _vende(c, (ld.get("produto") or {}).get("id"))
         out.append(ld)
     return {"produto": lg["nome"], "em": lg["em"], "leads": out}
+
+
+# ---------------- FILEIRAS DO KANBAN ----------------
+SISTEMA = ("novo", "proposta", "vendido")
+
+
+def _eh_sistema(c):
+    return c["id"] in SISTEMA or bool(re.search(r"descart|encerr|proposta|venda", c.get("nome") or "", re.I))
+
+
+@router.get("/crm/fileiras")
+async def get_fileiras(user=Depends(require("crm.fileiras"))):
+    from routes_meucrm import crm_cfg
+    c = await crm_cfg()
+    fs = c.get("fileiras") or [{**x, "ordem": i + 1, "ativa": True} for i, x in enumerate(c["colunas"])]
+    cont = {x["_id"]: x["n"] async for x in db.leads.aggregate([{"$match": {"encerrado": None}}, {"$group": {"_id": "$crm_etapa", "n": {"$sum": 1}}}])}
+    return [{**f, "cor": f.get("cor") or "#0D5C3A", "sistema": _eh_sistema(f), "leads": cont.get(f["id"], 0)} for f in sorted(fs, key=lambda f: f["ordem"])]
+
+
+class FileirasIn(BaseModel):
+    fileiras: list
+    confirmar: bool = False
+
+
+@router.put("/crm/fileiras")
+async def put_fileiras(body: FileirasIn, user=Depends(require("crm.fileiras"))):
+    antigas = {f["id"]: f for f in await get_fileiras(user)}
+    novas = []
+    for f in body.fileiras:
+        if not (f.get("nome") or "").strip():
+            raise HTTPException(400, "Informe o nome de cada fileira")
+        try:
+            ordem = float(f.get("ordem"))
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Ordem inválida")
+        novas.append({"id": f.get("id") or new_id()[:8], "nome": f["nome"].strip(), "cor": f.get("cor") or "#0D5C3A", "ordem": ordem, "ativa": f.get("ativa", True) is not False})
+    novas.sort(key=lambda f: f["ordem"])
+    ids = {f["id"] for f in novas}
+    removidas = [a for a in antigas.values() if a["id"] not in ids]
+    if any(a["sistema"] for a in removidas):
+        raise HTTPException(400, "Fileiras do sistema não podem ser removidas (renomeie ou reordene)")
+    if len([f for f in novas if f["ativa"]]) < 2:
+        raise HTTPException(400, "Mantenha ao menos 2 fileiras ativas")
+    seq = sorted(antigas.values(), key=lambda f: f["ordem"])
+    mig = []
+    for r in removidas:
+        i = seq.index(r)
+        dest = next((x for x in reversed(seq[:i]) if x["id"] in ids), None) or next((x for x in seq[i + 1:] if x["id"] in ids), None)
+        mig.append({"de": r, "para": next(f for f in novas if f["id"] == dest["id"]), "leads": r["leads"]})
+    if any(m["leads"] for m in mig) and not body.confirmar:
+        raise HTTPException(409, {"code": "confirmar_migracao", "message": "; ".join(f"{m['leads']} leads serão movidos para {m['para']['nome']}" for m in mig), "migracoes": [{"de": m["de"]["nome"], "para": m["para"]["nome"], "leads": m["leads"]} for m in mig]})
+    for m in mig:
+        await db.leads.update_many({"crm_etapa": m["de"]["id"]}, {"$set": {"crm_etapa": m["para"]["id"]},
+                                                                 "$push": {"historico": hist(user, f"Fileira {m['de']['nome']} removida: lead movido para {m['para']['nome']}")}})
+    for i, f in enumerate(novas):
+        f["ordem"] = i + 1
+    ativas = [{"id": f["id"], "nome": f["nome"], "cor": f["cor"]} for f in novas if f["ativa"]]
+    await db.settings.update_one({"id": "crm_cfg"}, {"$set": {"fileiras": novas, "colunas": ativas}}, upsert=True)
+    await audit(user, "config.fileiras_kanban", "settings", "crm_cfg", {"fileiras": [f["nome"] for f in novas], "migracoes": len(mig)})
+    return {"ok": True, "migrados": sum(m["leads"] for m in mig)}

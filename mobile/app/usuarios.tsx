@@ -10,6 +10,7 @@ import { C, F } from "@/src/theme";
 import { Btn, Card, DateInput, Input, Loading, P, Screen, Select, Sheet, Toggle, confirm, s, todayISO } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { ConviteCorretores } from "@/src/components/ConviteCorretores";
+import { SessoesLista } from "@/src/components/RodadaAval";
 import { toast } from "@/src/toast";
 import { LevarAcessoSheet } from "@/src/components/ClonarAcesso";
 import { EnviarAcessoBtn } from "@/src/components/WhatsAcesso";
@@ -46,6 +47,7 @@ function UserSheet({ open, initial, users, meta, onClose, onSaved }: any) {
   return (
     <Sheet visible={open} onClose={() => onClose(false)} title={f.id ? "Editar usuário" : "Novo usuário"} testID="user-dialog">
       <Input label="Nome completo" value={f.name} onChange={sv("name")} testID="user-name-input" />
+      <Input label="Nome de guerra (opcional)" value={f.nome_guerra || ""} onChange={sv("nome_guerra")} testID="user-nome-guerra-input" />
       <Input label="CPF" value={f.cpf} onChange={sv("cpf")} mask={maskCPF} keyboardType="number-pad" testID="user-cpf-input" />
       <Input label="CRECI" value={f.creci} onChange={sv("creci")} testID="user-creci-input" />
       <PhoneInput label="Telefone / WhatsApp" value={f.phone} onChange={sv("phone")} testID="user-phone-input" />
@@ -57,6 +59,7 @@ function UserSheet({ open, initial, users, meta, onClose, onSaved }: any) {
       <Toggle label={f.active ? "Ativo" : "Inativo"} value={f.active} onChange={sv("active")} testID="user-active-switch" />
       <VinculoAviso f={f} />
       {!!f.id && <ContaVinculada key={f.id} uid={f.id} onAbrir={abrir} />}
+      {!!f.id && <SessoesLista uid={f.id} />}
       <Btn label={busy ? "Salvando…" : "Salvar"} onPress={save} loading={busy} testID="user-save-btn" />
       {f.id && f.id !== me?.id && <Btn variant="outline" label="Remover biometrias e encerrar sessões" onPress={encerrar} testID="user-encerrar-btn" style={{ borderColor: C.error }} />}
     </Sheet>
@@ -113,7 +116,7 @@ export default function Usuarios() {
   const doTransfer = async () => { try { const d = await api.post(`/users/${transfer.from.id}/transfer`, { to_user_id: transfer.to }); toast.success(`${d.transferidos} cadastro(s) transferido(s)`); setTransfer(null); } catch (e) { toast.error(errMsg(e)); } };
   const list = users.filter((u: any) => !u.pending && (!q || u.name.toLowerCase().includes(q.toLowerCase()) || u.email.includes(q.toLowerCase())));
   return (
-    <Screen back title="Usuários e corretores" sub="Hierarquia: SDR → Corretor → Supervisor → Gerente." onRefresh={load} testID="usuarios-page">
+    <Screen back title="Usuários e corretores" sub="Hierarquia: SDR → Corretor → Supervisor → Gerente → Diretor → Gerente Administrativo." onRefresh={load} testID="usuarios-page">
       {levar && <LevarAcessoSheet key={levar.id} origem={levar} users={users} url={`/users/${levar.id}/clonar-acesso`} onClose={() => setLevar(null)} onDone={load} />}
       <ConviteCorretores />
       {!users.some((u: any) => u.pending && !u.recusado) && <P muted testID="aprovacoes-vazio">Nenhuma aprovação pendente.</P>}

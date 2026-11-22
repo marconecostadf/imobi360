@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
-from core import proximo_numero, db, now, iso, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of, logger
+from core import proximo_numero, db, now, iso, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of, logger, nome_guerra, _tit
 from calc import calcular, composicao, brl, pct, fmt_d, parse_date
 from routes_loteamentos import get_lot
 from texto_cliente import sem_correcao
@@ -314,6 +314,7 @@ async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
     lot = await db.lots.find_one({"id": o["lote_id"]}, {"_id": 0, "tabela_id": 1}) if o.get("lote_id") else None
     o["tabela_mudou"] = bool(o.get("lote_id")) and (lot or {}).get("tabela_id") != o.get("tabela_id")
     o["vencido"] = o["validade"] < iso()
+    o["corretor_guerra"] = await nome_guerra(o.get("corretor_id"), o.get("corretor_name"))
     for c in o["cenarios"]:
         sem_divisao(c.get("resultado"), user)
     o["pdf_nome"] = nome_pdf_comp(o)
@@ -411,7 +412,7 @@ def _orc_pdf(o, company):
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36, title=nome_pdf_orc(o)[:-4], author="LUH Imóveis")
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36, title=nome_pdf_orc(o)[:-4], author=_tit(company.get("nome_fantasia") or company.get("razao_social") or "LUH Imóveis"))
     ss = getSampleStyleSheet()
     green = colors.HexColor("#0D5C3A")
     h = ParagraphStyle("h", parent=ss["Title"], textColor=green, fontSize=16, alignment=0)
@@ -424,9 +425,9 @@ def _orc_pdf(o, company):
             el.append(Image(io.BytesIO(company["_logo"]), width=110, height=40, kind="proportional"))
         except Exception:
             pass
-    el += [Paragraph(f"{company.get('nome_fantasia') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)"), h),
-          Paragraph(f"{o['loteamento_nome']} · <b>{SIMULACAO_TXT}</b> · Valor informado {brl(o.get('valor_simulacao'))}" if o.get("simulacao") else f"{o['loteamento_nome']} · {o['organizacao']} {o['quadra']} · Lote {o['lote']} · Área {str(o.get('area') or '-').replace('.', ',')} m²", n),
-          Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {o['corretor_name']} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", n),
+    el += [Paragraph(f"{company.get('nome_fantasia') or company.get('razao_social') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)"), h),
+          Paragraph(f"{o['loteamento_nome']} · <b>{SIMULACAO_TXT}</b> · Valor informado {brl(o.get('valor_simulacao'))}" if o.get("simulacao") else f"<font size=\"{n.fontSize + 2}\"><b>{o['loteamento_nome']} · {o['organizacao']} {o['quadra']} · Lote {o['lote']}{(' · ' + o['endereco_lote']) if o.get('endereco_lote') else ''}</b></font> · Área {str(o.get('area') or '-').replace('.', ',')} m²", ParagraphStyle("lt", parent=n, leading=n.fontSize + 5)),
+          Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {o.get('corretor_guerra') or o['corretor_name']} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", n),
           Spacer(1, 10)]
     ts = TableStyle([("BACKGROUND", (0, 0), (-1, 0), green), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("FONTSIZE", (0, 0), (-1, -1), 8),
                      ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP")])
@@ -490,7 +491,7 @@ def _orc_pdf_comp(o, company):
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
     from calc import _sem_taxa
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=28, rightMargin=28, topMargin=28, bottomMargin=28, title=nome_pdf_comp(o)[:-4], author="LUH Imóveis")
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=28, rightMargin=28, topMargin=28, bottomMargin=28, title=nome_pdf_comp(o)[:-4], author=_tit(company.get("nome_fantasia") or company.get("razao_social") or "LUH Imóveis"))
     ss = getSampleStyleSheet()
     green = colors.HexColor("#0D5C3A")
     h = ParagraphStyle("h", parent=ss["Title"], textColor=green, fontSize=15, alignment=0)
@@ -502,8 +503,8 @@ def _orc_pdf_comp(o, company):
             el.append(Image(io.BytesIO(company["_logo"]), width=110, height=40, kind="proportional"))
         except Exception:
             pass
-    el += [Paragraph(f"{company.get('nome_fantasia') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)") + f" · {len(o['cenarios'])} cenários", h),
-           Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {o['corretor_name']} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", ss["Normal"]), Spacer(1, 8)]
+    el += [Paragraph(f"{company.get('nome_fantasia') or company.get('razao_social') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)") + f" · {len(o['cenarios'])} cenários", h),
+           Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {o.get('corretor_guerra') or o['corretor_name']} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", ss["Normal"]), Spacer(1, 8)]
     D = "—"
     cols = []
     for c in o["cenarios"]:
@@ -545,6 +546,9 @@ def _orc_pdf_comp(o, company):
     for k in linhas:
         vals = [str(x[k]) for x in cols]
         muda = len(set(vals)) > 1
+        if k in ("Produto", "Quadra/Conjunto e lote"):  # endereço do lote em destaque (negrito, 2 pontos maior)
+            rows.append([Paragraph(f"<font size=\"{cel.fontSize + 2}\"><b>{k}</b></font>", cel)] + [Paragraph(f"<font size=\"{cel.fontSize + 2}\"><b>{v}</b></font>", ParagraphStyle("ltc", parent=cel, leading=cel.fontSize + 5)) for v in vals])
+            continue
         rows.append([Paragraph(f"<b>{k}</b>", cel)] + [Paragraph(f"<b>{v}</b>" if muda and v != D else v, cel) for v in vals])
     w = (landscape(A4)[0] - 56 - 130) / len(cols)
     t = Table(rows, colWidths=[130] + [w] * len(cols), repeatRows=1)
@@ -579,6 +583,7 @@ async def orc_preview_pdf(body: OrcIn, user=Depends(require("orcamento.criar")))
     o = {"numero": None, "loteamento_nome": l["nome"], "organizacao": l["organizacao"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"),
          "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None,
          "cliente_nome": cli["nome"], "corretor_name": dono["name"], "created_at": iso(), "validade": iso(_validade(body, l)), "cenarios": cen}
+    o['corretor_guerra'] = await nome_guerra(o.get('corretor_id'), o.get('corretor_name'))
     pdf = await asyncio.to_thread(_orc_pdf, o, await _company())
     return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))
 
@@ -592,6 +597,7 @@ async def orc_pdf(oid: str, cenarios: Optional[str] = None, user=Depends(require
     for c in o["cenarios"]:
         sem_divisao(c.get("resultado"), {"permissions": []})
     company = await _company()
+    o['corretor_guerra'] = await nome_guerra(o.get('corretor_id'), o.get('corretor_name'))
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
     return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))
 
@@ -602,6 +608,7 @@ async def orc_pdf_publico(token: str):
     if not o:
         raise HTTPException(404, "Orçamento não encontrado")
     company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+    o['corretor_guerra'] = await nome_guerra(o.get('corretor_id'), o.get('corretor_name'))
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
     return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))
 

@@ -1,3 +1,4 @@
+import { comMarca, nomeMarca } from "@/components/Marca";
 import { useEffect, useRef, useState } from "react";
 import { ImprimirBtn } from "@/components/Impressao";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -123,9 +124,9 @@ function Params({ motor, regras, p, set, res }) {
       </>}
       {motor === "reserva_vale" && <>
         <TextField label={`Parcelas ${regras.gestora_nome}`} type="number" value={p.parc_ideal_qtd} onChange={s("parc_ideal_qtd")} testid="param-parc-ideal" />
-        <TextField label="Parcelas LUH IMÓVEIS" type="number" value={p.parc_luh_qtd} onChange={s("parc_luh_qtd")} testid="param-parc-luh" />
+        <TextField label={comMarca("Parcelas LUH IMÓVEIS", nomeMarca())} type="number" value={p.parc_luh_qtd} onChange={s("parc_luh_qtd")} testid="param-parc-luh" />
         <NativeSelect label={`Tipo pgto. ${regras.gestora_nome}`} value={p.tipo_pagamento_ideal} onChange={s("tipo_pagamento_ideal")} options={TIPOS} testid="param-tipo-ideal" />
-        <NativeSelect label="Tipo pgto. LUH" value={p.tipo_pagamento_luh} onChange={s("tipo_pagamento_luh")} options={TIPOS} testid="param-tipo-luh" />
+        <NativeSelect label={comMarca("Tipo pgto. LUH", nomeMarca())} value={p.tipo_pagamento_luh} onChange={s("tipo_pagamento_luh")} options={TIPOS} testid="param-tipo-luh" />
       </>}
       {motor === "casas_vale" && <>
         <NativeSelect label="Modelo da casa" value={p.modelo || regras.modelos?.[0]?.nome} onChange={s("modelo")} options={(regras.modelos || []).map((m) => ({ value: m.nome, label: `${m.nome} · ${m.area_construida} m²` }))} testid="param-modelo" />
@@ -136,7 +137,7 @@ function Params({ motor, regras, p, set, res }) {
         <Field label="Entrada maior"><div className="flex h-9 items-center gap-2"><Switch checked={!!p.entrada_maior} onCheckedChange={s("entrada_maior")} data-testid="param-entrada-maior" />
           {p.entrada_maior && <Input type="number" placeholder="valor do modelo" value={n(p.entrada_maior_valor)} onChange={(e) => s("entrada_maior_valor")(e.target.value)} data-testid="param-entrada-maior-valor" />}</div></Field>
         <NativeSelect label={`Tipo pgto. ${regras.gestora_nome}`} value={p.tipo_pagamento_ideal} onChange={s("tipo_pagamento_ideal")} options={TIPOS} testid="param-tipo-ideal-casas" />
-        <NativeSelect label="Tipo pgto. LUH" value={p.tipo_pagamento_luh} onChange={s("tipo_pagamento_luh")} options={TIPOS} testid="param-tipo-luh-casas" />
+        <NativeSelect label={comMarca("Tipo pgto. LUH", nomeMarca())} value={p.tipo_pagamento_luh} onChange={s("tipo_pagamento_luh")} options={TIPOS} testid="param-tipo-luh-casas" />
       </>}
       {["botanico", "reserva_vale", "padrao"].includes(motor) && <TextField label={`Outro prazo do plano direto (até ${regras.prazo_max} meses)`} type="number" value={n(p.prazo_direto)} onChange={s("prazo_direto")} testid="param-prazo-direto" />}
       {motor === "unique" && <>

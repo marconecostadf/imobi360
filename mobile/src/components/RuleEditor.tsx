@@ -1,3 +1,4 @@
+import { comMarca } from "@/src/marca";
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Plus, X } from "lucide-react-native";
@@ -16,7 +17,7 @@ const LABELS: Record<string, string> = {
   intermediacao_pct: "Intermediação (% do valor)", div_corretor_pct: "Corretor (% do valor)",
   div_imobiliaria_pct: "Imobiliária (% do valor)", div_gerente_pct: "Gerente (% do valor)", max_parc_loteadora: "Máx. parcelas entrada loteadora", max_parc_intermediacao: "Máx. parcelas intermediação",
   indice: "Índice de correção", periodicidade_correcao: "Periodicidade da correção", projecao_indice_pct: "Projeção do índice (% a.a.)", gestora_nome: "Empresa de gestão", desconto_prevenda_pct: "Desconto de pré-venda (%)",
-  desconto_campanha_pct: "Desconto de campanha (%)", entrada_pct: "Entrada (%)", div_ideal_pct: "Parte da gestora na intermediação (%)", luh_corretor_pct: "Corretor na parte da LUH (%)",
+  desconto_campanha_pct: "Desconto de campanha (%)", entrada_pct: "Entrada (%)", div_ideal_pct: "Parte da gestora na intermediação (%)", get luh_corretor_pct() { return comMarca("Corretor na parte da LUH (%)"); },
   planos_sem_juros: "Planos sem juros (parcelas)", planos_price: "Planos Price (parcelas)", baloes_qtd: "Qtd. balões anuais", baloes_mensais_qtd: "Qtd. mensais (plano balões)", baloes_pct_saldo: "Saldo pago em balões (%)",
   ato_min_pct: "Ato mínimo Urba (%)", comissao_pct: "Comissão imobiliária (%)", faixas_desconto: "Desconto Urba por faixa de Ato Urba mínimo (%) — À VISTA", taxas_prazo: "Taxas por prazo", taxa_plano_facil_pct: "Taxa do Plano Fácil (% a.m.)", pf_taxa_modo: "Taxa do Plano Fácil aplicada em",
   plano_facil_ativo: "Plano Fácil ativo", pf_qtd: "Plano Fácil — qtd. parcelas", pf_valor: "Plano Fácil — valor (R$)", prazo_max: "Prazo máximo (meses)", prazos_exibir: "Prazos exibidos",

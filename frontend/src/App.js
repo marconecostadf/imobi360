@@ -51,6 +51,7 @@ import Escala from "@/pages/Escala";
 import Solicitacoes from "@/pages/Solicitacoes";
 import LeadsDescarte from "@/pages/LeadsDescarte";
 import MeuCRM from "@/pages/MeuCRM";
+import Avaliacoes from "@/pages/Avaliacoes";
 import { AceiteTermos, CompletarCadastro, EmAnalise } from "@/pages/CompletarCadastro";
 import Sobre from "@/pages/Sobre";
 import VersoesApp from "@/pages/VersoesApp";
@@ -118,6 +119,7 @@ export default function App() {
           <Route path="/clientes/:id" element={P(<PessoaForm tipo="cliente" />, "pessoas.ver")} />
           <Route path="/proprietarios/:id" element={P(<PessoaForm tipo="proprietario" />, "pessoas.ver")} />
           <Route path="/meu-crm" element={P(<MeuCRM />)} />
+          <Route path="/avaliacoes" element={P(<Avaliacoes />)} />
           <Route path="/leads-descarte" element={P(<LeadsDescarte />, "leads.gerenciar")} />
           <Route path="/loteamentos" element={P(<Loteamentos />, "loteamentos.ver")} />
           <Route path="/loteamentos/:id" element={P(<LoteamentoDetail />, "loteamentos.ver")} />

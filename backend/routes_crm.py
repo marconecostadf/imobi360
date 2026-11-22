@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, R
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from core import (db, iso, now, new_id, get_current_user, require, audit, notify, manager_of, only_digits, store_file,
+from core import (nome_guerra, db, iso, now, new_id, get_current_user, require, audit, notify, manager_of, only_digits, store_file,
                   send_email, email_template, ai_extract_json, logger, JWT_ALG, wa_num)
 from routes_leads import require_any, hist, produtos, get_lead, lead_scope
 
@@ -492,7 +492,7 @@ async def pub_info(tok: str):
     ln, o = await _link(tok)
     c = await db.users.find_one({"id": o["corretor_id"]}, {"_id": 0, "name": 1, "phone": 1, "email": 1})
     vencido = o["validade"] < iso()
-    base = {"vencido": vencido, "corretor": {"nome": c["name"], "telefone": c.get("phone"), "email": c.get("email")} if c else None}
+    base = {"vencido": vencido, "corretor": {"nome": await nome_guerra(o["corretor_id"], c["name"]), "telefone": c.get("phone"), "email": c.get("email")} if c else None}
     if vencido:
         return base
     return {**base, "cliente": o["cliente_nome"].split()[0], "loteamento": o["loteamento_nome"], "quadra": o["quadra"], "lote": o["lote"], "organizacao": o.get("organizacao"),
@@ -510,6 +510,7 @@ async def pub_pdf(tok: str):
     for c in o["cenarios"]:
         sem_divisao(c.get("resultado"), {"permissions": []})
     company = await _company()
+    o['corretor_guerra'] = await nome_guerra(o.get('corretor_id'), o.get('corretor_name'))
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
     return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))
 

@@ -1,3 +1,4 @@
+import { comMarca } from "@/src/marca";
 import { ReactNode, RefObject } from "react";
 import { Logo } from "@/src/marca";
 import { ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -16,7 +17,7 @@ export function AuthShell({ title, sub, children, testID, scrollRef }: { title: 
           <Logo escuro size={44} testID="auth-logo" />
           <View>
             <Text style={st.brand}>Imobi360</Text>
-            <Text style={st.brandSub}>LUH IMÓVEIS</Text>
+            <Text style={st.brandSub}>{comMarca("LUH IMÓVEIS")}</Text>
           </View>
         </View>
         <Text style={st.tag}>Cada lote, cada cliente, num só lugar.</Text>

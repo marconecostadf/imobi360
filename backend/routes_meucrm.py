@@ -55,12 +55,13 @@ class CfgIn(BaseModel):
     atraso_gerente_dias: int = 3
     resumo_ativo: bool = True
     resumo_hora: str = "08:00"
+    confirmar: bool = False
 
 
 @router.put("/crm/config")
 async def put_cfg(body: CfgIn, user=Depends(require("config.gerenciar"))):
     d = body.model_dump()
-    d["colunas"] = [{"id": c.get("id") or new_id()[:8], "nome": c["nome"].strip()} for c in d["colunas"] if (c.get("nome") or "").strip()]
+    d["colunas"] = [{"id": c.get("id") or new_id()[:8], "nome": c["nome"].strip(), **({"cor": c["cor"]} if c.get("cor") else {})} for c in d["colunas"] if (c.get("nome") or "").strip()]
     d["motivos"] = [m.strip() for m in d["motivos"] if m.strip()]
     if len(d["colunas"]) < 2 or not d["motivos"]:
         raise HTTPException(400, "Informe ao menos 2 colunas e 1 motivo")
@@ -73,6 +74,15 @@ async def put_cfg(body: CfgIn, user=Depends(require("config.gerenciar"))):
     import re
     if not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", d["resumo_hora"] or ""):
         raise HTTPException(400, "Horário do resumo inválido (use HH:MM)")
+    # colunas seguem a mesma regra de "Fileiras do Kanban" (sistema protegido, leads migrados)
+    from rodada_crm import FileirasIn, get_fileiras, put_fileiras
+    atuais = {f["id"]: f for f in await get_fileiras(user)}
+    fs = [{**atuais.get(c["id"], {}), "id": c["id"] if c["id"] in atuais else "", "nome": c["nome"], "ordem": i + 1, "ativa": True,
+           **({"cor": c["cor"]} if c.get("cor") else {})} for i, c in enumerate(d["colunas"])]
+    vistos = {c["id"] for c in d["colunas"]}
+    fs += [{**f, "ordem": len(fs) + 1 + j} for j, f in enumerate(f for f in atuais.values() if not f.get("ativa", True) and f["id"] not in vistos)]
+    await put_fileiras(FileirasIn(fileiras=fs, confirmar=d.pop("confirmar")), user)
+    d.pop("colunas")
     await db.settings.update_one({"id": "crm_cfg"}, {"$set": d}, upsert=True)
     await audit(user, "config.crm", "settings", "crm_cfg", d)
     return {"ok": True}

@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from pydantic import BaseModel
 
-from core import (nome_marca, nome_da, db, now, iso, new_id, hash_password, verify_password, create_token, get_current_user, require,
+from core import (nome_guerra, nome_marca, nome_da, db, now, iso, new_id, hash_password, verify_password, create_token, get_current_user, require,
                   valid_cpf, only_digits, audit, notify, send_email, email_template, store_file, role_perms,
                   visible_owner_ids, ROLES, revoke_sessions, issue_session)
 
@@ -47,6 +47,7 @@ class UserIn(BaseModel):
     active: bool = True
     photo_id: Optional[str] = None
     genero: Optional[str] = None
+    nome_guerra: Optional[str] = None
 
 
 def _check_pw(pw):
@@ -190,6 +191,7 @@ async def user_options(role: Optional[str] = None, user=Depends(get_current_user
 async def create_user(body: UserIn, user=Depends(require("usuarios.gerenciar"))):
     d = await _validate_user(body)
     aviso = d.pop("_aviso")
+    d["nome_guerra"] = (body.nome_guerra or "").strip() or await nome_guerra(None, d["name"])
     d.update(id=new_id(), created_at=iso(), must_change_password=True, password_hash="", pending=True, cadastro_completo=False, criado_por=user["id"])
     await db.users.insert_one(dict(d))
     temp, sent = await _issue_access(d["id"], d["email"], d["name"])
@@ -203,6 +205,8 @@ async def update_user(uid: str, body: UserIn, user=Depends(require("usuarios.ger
         raise HTTPException(404, "Usuário não encontrado")
     d = await _validate_user(body, uid)
     aviso = d.pop("_aviso")
+    if body.nome_guerra is not None:
+        d["nome_guerra"] = body.nome_guerra.strip()
     await db.users.update_one({"id": uid}, {"$set": d})
     if not d["active"]:
         await revoke_sessions(uid, "usuario_desativado")
@@ -464,6 +468,7 @@ async def transfer(uid: str, body: TransferIn, user=Depends(require("usuarios.tr
 class ProfileIn(BaseModel):
     phone: str
     genero: Optional[str] = None
+    nome_guerra: Optional[str] = None
 
 
 @router.put("/me/profile")
@@ -473,6 +478,8 @@ async def my_profile(body: ProfileIn, user=Depends(get_current_user)):
         if body.genero not in ("", "M", "F", "N"):
             raise HTTPException(400, "Gênero inválido")
         s["genero"] = body.genero or None
+    if body.nome_guerra is not None:
+        s["nome_guerra"] = body.nome_guerra.strip()
     await db.users.update_one({"id": user["id"]}, {"$set": s})
     return {"ok": True}
 

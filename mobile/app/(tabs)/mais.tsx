@@ -1,8 +1,9 @@
+import { comMarca } from "@/src/marca";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { APP_VERSAO } from "@/src/versao";
-import { Activity, Building2, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users, Smartphone, RefreshCw } from "lucide-react-native";
+import { ClipboardCheck, Activity, Building2, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users, Smartphone, RefreshCw } from "lucide-react-native";
 import { useAuth } from "@/src/auth";
 import { PushItem } from "@/src/components/PushItem";
 import { C, F } from "@/src/theme";
@@ -20,6 +21,7 @@ const NAV = [
   { to: "/pessoas", label: "Clientes e Proprietários", icon: Users, perm: "pessoas.ver", id: "pessoas" },
   { to: "/autocadastros", label: "Autocadastros", icon: Send, perm: "pessoas.editar", id: "autocadastros" },
   { to: "/meu-crm", label: "Meu CRM", icon: Columns3, perm: ["leads.gerenciar", "leads.ver"], id: "meu-crm" },
+  { to: "/avaliacoes", label: "Avaliações", icon: ClipboardCheck, perm: ["leads.gerenciar", "leads.ver"], id: "avaliacoes" },
   { to: "/leads-descarte", label: "Leads para descarte", icon: Columns3, perm: ["leads.gerenciar"], roles: ["GERENTE", "ADMIN"], id: "leads-descarte" },
   { to: "/loteamentos", label: "Produtos", icon: MapPinned, perm: "loteamentos.ver" },
   { to: "/atividades", label: "Atividades", icon: Activity, perm: "notificacoes.ver" },
@@ -69,7 +71,7 @@ export default function Mais() {
         <Item label="Sair" Icon={LogOut} onPress={logout} testID="logout-btn" danger />
       </View>
       {atualizar && <AtualizarVersaoSheet onClose={() => setAtualizar(false)} />}
-      <Text style={[s.p, s.muted, { textAlign: "center", fontSize: 12 }]} testID="menu-versao">Imobi360 – LUH Imóveis · versão {APP_VERSAO}</Text>
+      <Text style={[s.p, s.muted, { textAlign: "center", fontSize: 12 }]} testID="menu-versao">Imobi360 – {comMarca("LUH Imóveis")} · versão {APP_VERSAO}</Text>
     </Screen>
   );
 }

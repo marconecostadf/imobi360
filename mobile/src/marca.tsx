@@ -13,6 +13,8 @@ const qImob = () => (imob ? `&imob=${imob}` : "");
 export const recarregarIdentidade = () => api.get(`/public/identidade?t=${Date.now()}${qImob()}`).then((d: any) => { cache = d; lidoEm = Date.now(); subs.forEach((f) => f(d)); return d; });
 // Renova a logo ao voltar para o app (o Android mantém o app em memória por dias)
 AppState.addEventListener("change", (s) => { if (s === "active" && Date.now() - lidoEm > 30000) recarregarIdentidade().catch(() => {}); });
+export const marcaNome = () => cache?.nome || "LUH Imóveis";
+export const comMarca = (txt: string, nome?: string) => { const n = nome || marcaNome(); return txt.replace(/LUH IM[ÓO]VEIS/g, n.toUpperCase()).replace(/LUH Im[óo]veis/g, n).replace(/\bLUH\b/g, n.split(" ")[0].toUpperCase()); };
 export const publicFile = (id?: string | null) => (id ? `${BASE}/api/public/files/${id}` : undefined);
 
 export function useIdentidade() {

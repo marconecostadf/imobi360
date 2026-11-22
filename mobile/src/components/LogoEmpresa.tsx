@@ -1,3 +1,4 @@
+import { comMarca } from "@/src/marca";
 import { useState } from "react";
 import { Alert, Platform, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
@@ -18,7 +19,7 @@ type Pick = { uri: string; name: string; mimeType?: string; size?: number };
 
 function origem(): Promise<"gallery" | "file" | null> {
   if (Platform.OS === "web") return Promise.resolve("file");
-  return new Promise((res) => Alert.alert("Logotipo da LUH", "Escolha de onde vem a imagem", [
+  return new Promise((res) => Alert.alert(comMarca("Logotipo da LUH Imóveis"), "Escolha de onde vem a imagem", [
     { text: "Galeria", onPress: () => res("gallery") },
     { text: "Arquivo", onPress: () => res("file") },
     { text: "Cancelar", style: "cancel", onPress: () => res(null) },
@@ -72,7 +73,7 @@ export function LogoEmpresa({ logoId, onChange }: { logoId?: string | null; onCh
   };
   return (
     <View style={st.card} testID="company-logo-card">
-      <Text style={s.bold}>Logotipo da LUH</Text>
+      <Text style={s.bold}>{comMarca("Logotipo da LUH Imóveis")}</Text>
       <P muted>Sai no topo dos orçamentos impressos (Imprimir/PDF e link do cliente) e dos documentos gerados da proposta (pré-contrato e registro de assinaturas). PNG, JPG ou WEBP, até 3 MB; fundo transparente fica melhor.</P>
       {logoId
         ? <Image key={logoId} source={{ uri: fileUrl(logoId) }} style={st.logo} contentFit="contain" testID="company-logo-preview" accessibilityLabel="Logotipo LUH" />

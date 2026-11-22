@@ -51,6 +51,8 @@ import Escala from "@/pages/Escala";
 import Solicitacoes from "@/pages/Solicitacoes";
 import LeadsDescarte from "@/pages/LeadsDescarte";
 import MeuCRM from "@/pages/MeuCRM";
+import Chaves from "@/pages/Chaves";
+import PublicChave from "@/pages/PublicChave";
 import Avaliacoes from "@/pages/Avaliacoes";
 import { AceiteTermos, CompletarCadastro, EmAnalise } from "@/pages/CompletarCadastro";
 import Sobre from "@/pages/Sobre";
@@ -98,6 +100,7 @@ export default function App() {
           <Route path="/p/i/:id" element={<PublicImovel />} />
           <Route path="/assinar/:token" element={<Assinar />} />
           <Route path="/o/:token" element={<PublicOrc />} />
+          <Route path="/chave/:tok" element={<PublicChave />} />
           <Route path="/cadastro/:token" element={<PublicAutocadastro />} />
           <Route path="/passo-a-passo" element={<PassoAPasso />} />
           <Route path="/autocadastros" element={P(<Autocadastros />, "pessoas.editar")} />
@@ -120,6 +123,7 @@ export default function App() {
           <Route path="/proprietarios/:id" element={P(<PessoaForm tipo="proprietario" />, "pessoas.ver")} />
           <Route path="/meu-crm" element={P(<MeuCRM />)} />
           <Route path="/avaliacoes" element={P(<Avaliacoes />)} />
+          <Route path="/chaves" element={P(<Chaves />)} />
           <Route path="/leads-descarte" element={P(<LeadsDescarte />, "leads.gerenciar")} />
           <Route path="/loteamentos" element={P(<Loteamentos />, "loteamentos.ver")} />
           <Route path="/loteamentos/:id" element={P(<LoteamentoDetail />, "loteamentos.ver")} />

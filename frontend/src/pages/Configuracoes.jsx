@@ -1,3 +1,4 @@
+import { ChavesCfg } from "@/components/ChavesCfg";
 import { ImportacaoCfg } from "@/components/Termometro";
 import { comMarca, nomeMarca } from "@/components/Marca";
 import { MensagensRodada2 } from "@/components/AcessosEquipe";
@@ -315,6 +316,7 @@ export default function Configuracoes() {
           {can("avaliacoes.ver") && <TabsTrigger value="avaliacoes" data-testid="tab-avaliacoes">Avaliações</TabsTrigger>}
           {can("crm.fileiras") && <TabsTrigger value="fileiras" data-testid="tab-fileiras">Fileiras do Kanban</TabsTrigger>}
           {can("importacao.config") && <TabsTrigger value="importacao" data-testid="tab-importacao">Importação e termômetro</TabsTrigger>}
+          {can("chaves.config") && <TabsTrigger value="chaves" data-testid="tab-chaves">Controle de chaves</TabsTrigger>}
           <TabsTrigger value="seguranca" data-testid="tab-seguranca">Segurança/Sessões</TabsTrigger>
           <TabsTrigger value="mensagens" data-testid="tab-mensagens">Mensagens WhatsApp</TabsTrigger>
           <TabsTrigger value="leads" data-testid="tab-leads-cfg">Leads e timer</TabsTrigger>
@@ -333,6 +335,7 @@ export default function Configuracoes() {
         <TabsContent value="avaliacoes"><AvalCfg /></TabsContent>
         <TabsContent value="fileiras"><FileirasCfg /></TabsContent>
         <TabsContent value="importacao"><ImportacaoCfg /></TabsContent>
+        <TabsContent value="chaves"><ChavesCfg /></TabsContent>
         <TabsContent value="seguranca"><SessoesRegra /></TabsContent>
         <TabsContent value="aniversarios"><AniversariosCfg /></TabsContent>
         <TabsContent value="leads"><LeadsCfg /><AlertasPlantaoCfg /></TabsContent>

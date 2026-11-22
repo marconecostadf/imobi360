@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DateField } from "@/components/Inputs";
+import { ChavesImovel } from "@/components/ChavesCfg";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ComissaoImovel, ProprietarioRapido, EnderecoFields, usePaises } from "@/components/Rodada11b";
 import { LinkCadastroBtn } from "@/components/LinkCadastro";
@@ -235,6 +236,7 @@ function Detalhe({ id }) {
         </>}
         {i.pode_editar && <Button className="rounded-full" onClick={save} data-testid="imovel-save-btn">{!isNew && ["ajuste", "recusado"].includes(i.publicacao) && i.captador_id === user.id ? "Salvar e reenviar" : "Salvar"}</Button>}
       </PageHead>
+      {!isNew && (can("chaves.retirar") || can("chaves.controle")) && <div className="mb-4"><ChavesImovel imovelId={id} /></div>}
       {!isNew && i.publicacao !== "aprovado" && (
         <div className={`mb-4 rounded-lg p-3 text-sm ${i.publicacao === "pendente" ? "bg-amber-50 text-amber-900" : "bg-red-50 text-red-800"}`} data-testid="imovel-publicacao-aviso">
           <b>{i.publicacao_label}</b>{i.publicacao_motivo && <> — motivo: {i.publicacao_motivo} ({i.publicacao_por})</>}

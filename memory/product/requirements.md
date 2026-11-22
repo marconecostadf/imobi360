@@ -3605,3 +3605,6 @@ Pedido completo e literal em /app/memory/product/round_bug_botanico_2vagas.md
 
 ## Rodada: Botânico com provas (prioridade) + Importação de planilha + Termômetro + Validação roleta + Campo maior CRM
 Pedido completo e literal em /app/memory/product/round_botanico_provas_importacao_termometro.md
+
+## Rodada: Controle de empréstimo de chaves
+Pedido completo e literal em /app/memory/product/round_controle_chaves.md

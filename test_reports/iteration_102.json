@@ -1,0 +1,48 @@
+{
+  "summary": "Tested Controle de chaves end to end: backend through pytest (15 tests, all passing after 2 fixes by the tester) and web UI through Playwright as SDR, CORRETOR, ADMIN and the public page. I found and fixed 2 phone-number bugs in chaves.py: (1) the wa.me link dropped the 55 country code; (2) _e164 turned '+55...' into '+61...', and the web UI always sends cliente phones as '+55...' (toE164). Everything else in the request works: config GET/PUT with validation; criar-cargo turns on CONTROLADOR_CHAVES (that user is responsável); kits with masked senhas, stored only as 'cifra'; revelar logs a visualização, corretor gets 403; retirada validations (camera only, 409 for a kit already out, prazo above max gives 400, tipo cliente uses the client's phone); the public page shows no senhas and senhas are queued only after confirmar; abrir marks enviada_em/enviada_por; tick (reenvio + notify, lembrete within allowed hours, atraso + notify to SDR/CTL, cobranças with interval, daily limit and horário, escalonamento to the gerente once); devolução full/pendência with alerta_senhas, atraso_min and cobranças continuing; permissions; painel; imovel endpoint. Roleta regression test_iter78: 11/11 passed.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "chaves.wa_link → POST /api/chaves/retiradas/{id}/mensagens/{mid}/abrir", "issue": "FIXED BY TESTER: used only_digits(), which strips the '+55' prefix, so the URL was https://wa.me/61995129821 (no country code, read by WhatsApp as Australia). It now uses all the digits of the E.164 number: wa.me/5561...", "priority": "CRITICAL"},
+      {"endpoint": "chaves._e164 (POST /api/chaves/retiradas tipo=cliente, and corretor phones saved as '+55...')", "issue": "FIXED BY TESTER: only_digits('+5561998887700') returns '61998887700', so it became '+61998887700'; '+1 415...' became '++1415...'. Reproduced in the UI: the cliente phone was saved as +61998887700. It now uses re.sub(r'\\D','',v). Regression assert added in test_07.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/chaves/painel", "issue": "For a non-responsável (CORRETOR), totais.disponiveis is computed from the abertas filtered to that user. A kit taken out by someone else is counted as disponível: the corretor saw 'Disponíveis 2' while only 1 kit was free. Compute 'ocup' from all open retiradas, not the user-filtered list."},
+      {"endpoint": "POST /api/chaves/retiradas/{id}/cobrar and tick cobrança for devolvida_pendencia", "issue": "_pend_extra replaces [itens] with what is still missing, but the default 'cobranca' template has no [itens] placeholder. The pending-item cobrança therefore never says which item (e.g. the tag) is missing. Add the pending items to the default text or use a separate template for pendência."},
+      {"endpoint": "chaves_tick", "issue": "Processes every open retirada with no scoping, which is expected in production. Testing note: running the tick with simulated times also changes any other open retiradas (my run marked the UI TEST retirada 'Atrasada'). Run tick tests only when no real open retiradas exist; there were 0 before testing."},
+      {"endpoint": "Storage", "issue": "Cleanup removes the db.files records, but the Tigris objects for selfies and kit photos stay in the bucket (no delete helper)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Chaves → Retirar (corretor select for responsáveis)", "issue": "For SDR and CONTROLADOR_CHAVES the 'Corretor' NativeSelect only offers '<self> (eu)'. It calls GET /api/users, which returns only the logged-in user for SDR (visible_owner_ids). A responsável therefore cannot register a retirada for another corretor, although the backend accepts corretor_id. It needs an endpoint such as GET /api/chaves/corretores (chaves.controle) listing active CORRETOR/SUPERVISOR/GERENTE users.", "selector": "[data-testid='chaves-corretor']", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Devolver result / Lista itens", "issues": ["Pendência text reads 'falta: 0 chave(s), 1 tag(s)'. Hide zero chave(s) in itensTxt when listing pendências."]},
+      {"screen": "Public /chave/:tok", "issues": ["No logo is shown when the identidade has no logo_id (Logo fallback=null), so there is empty space at the top. Consider a fallback brand name."]},
+      {"screen": "Chaves (mobile 390px)", "issues": ["The abertas table needs horizontal scrolling, so the Prazo/Situação/Ações columns are hidden off-screen on mobile. Consider a card layout."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter102_chaves.py", "/app/backend/tests/manual/chaves_tick_run.py", "/app/backend/tests/manual/ui_setup_iter102.py", "/app/test_reports/pytest/pytest_iter102.xml"],
+  "action_items": [
+    "Retirar tab: give responsáveis (SDR / CONTROLADOR_CHAVES) a real corretor list. GET /api/users returns only self for SDR; add GET /api/chaves/corretores.",
+    "Painel totals: compute disponíveis from all open retiradas, not the user-filtered list.",
+    "Default cobrança template for devolvida_pendencia: include the missing items ([itens]).",
+    "Review the 2 tester fixes in chaves.py (wa_link and _e164). Also check other places that build E.164 numbers from only_digits() on '+55' input."
+  ],
+  "critical_code_review_comments": [
+    "only_digits() in core strips '+55' by design. Do not use it to build E.164 numbers or wa.me links; use wa_num() or raw digits. This caused both critical bugs.",
+    "Mensagens.abrir calls window.open after an await, so mobile popup blockers may block it. Consider opening the window synchronously and setting its location afterwards.",
+    "Lista shows 'Enviar cobrança agora' for aguardando/confirmada before the prazo; the spec places cobrança after the vencimento.",
+    "The Cadastro tab has no delete-kit button although DELETE /api/chaves/kits/{id} exists.",
+    "KitForm loads every imóvel from GET /api/chaves/imoveis with no search or pagination; this could get slow with many imóveis."
+  ],
+  "updated_files": ["/app/backend/chaves.py (wa_link + _e164 phone fixes)", "/app/backend/tests/test_iter102_chaves.py", "/app/backend/tests/manual/chaves_tick_run.py", "/app/backend/tests/manual/ui_setup_iter102.py"],
+  "success_rate": {"backend": "100% (15/15) after the 2 tester fixes; roleta regression 11/11", "frontend": "~90%: all tabs, kit form, revelar, camera selfie (fake headless camera), retirada, detalhe/WhatsApp, devolução, histórico, Configurações tab-chaves, imovel-chaves card and public confirm work; the corretor select for responsáveis is broken"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar:true). TEST users are created in the DB by the test fixtures and ui_setup_iter102.py (password Teste@1234) and deleted afterwards.",
+  "seed_data_creation": "None left. All TEST users, imóveis, kits, retiradas, visualizações, files records, notifications, activities and audit entries were deleted by id. settings.chaves_cfg did not exist and was removed again; the estrutura key usa_controlador_chaves was unset (it did not exist before).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend; set -a; . ./.env; . ../frontend/.env; set +a; python -m pytest tests/test_iter102_chaves.py -n 0 (it must run serially; the fixture cleans up). The tick runs with simulated times through tests/manual/chaves_tick_run.py, which processes ALL open retiradas, so make sure no real ones exist. UI setup: python tests/manual/ui_setup_iter102.py create|delete (SDR and CORRETOR with password Teste@1234, a kit with senha 4321, one retirada aguardando). UI login without forcar shows the 'Entrar aqui' modal (single session). Headless Chromium has a fake camera, so the selfie flow works in Playwright.",
+  "rca of the issue": "Phone bug: core.only_digits('+55XXXXXXXXXXX') returns the national number without 55 (for leads). chaves._e164 and chaves.wa_link reused it. _e164 then prefixed '+' to the national number, giving +61... (Australia), and wa_link built wa.me/61... Reproduced: the web UI sends toE164(phone) = '+5561998887700', which was stored as '+61998887700'; the wa.me URL for a '+5561...' number was wa.me/61995129821. Fix: raw digits (re.sub). Verified by API and regression assert."
+}

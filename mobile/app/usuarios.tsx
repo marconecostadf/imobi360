@@ -17,7 +17,7 @@ import { EnviarAcessoBtn } from "@/src/components/WhatsAcesso";
 import { ContaVinculada, VinculoAviso } from "@/src/components/ContaVinculada";
 
 const EMPTY = { name: "", cpf: "", creci: "", phone: "", email: "", birth_date: "", region: "", role: "CORRETOR", superior_id: "", active: true };
-const SUPERIOR_ROLE: Record<string, string[]> = { SDR: ["CORRETOR", "SUPERVISOR", "GERENTE", "ADMIN"], CORRETOR: ["SUPERVISOR", "GERENTE", "ADMIN"], SUPERVISOR: ["GERENTE", "ADMIN"], GERENTE: ["ADMIN"], ADMIN: [] };
+const SUPERIOR_ROLE: Record<string, string[]> = { CONTROLADOR_CHAVES: ["GERENTE", "GERENTE_ADM", "ADMIN"], SDR: ["CORRETOR", "SUPERVISOR", "GERENTE", "ADMIN"], CORRETOR: ["SUPERVISOR", "GERENTE", "ADMIN"], SUPERVISOR: ["GERENTE", "ADMIN"], GERENTE: ["ADMIN"], ADMIN: [] };
 const ROLES_ALL = ["ADMIN", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"];
 const SUP_APROV: Record<string, string[]> = { CORRETOR: ["SUPERVISOR", "GERENTE"], SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: [] };
 

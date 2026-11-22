@@ -25,12 +25,13 @@ client = AsyncIOMotorClient(os.environ["MONGO_URL"])
 from tenant import TenantDB, definir as definir_imobiliaria, atual as imobiliaria_atual, LUH  # noqa: E402
 db = TenantDB(client[os.environ["DB_NAME"]])
 
-ROLES = ["ADMIN", "GERENTE_ADM", "DIRETOR", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"]
-ROLE_LABEL = {"ADMIN": "Administrador", "GERENTE_ADM": "Gerente Administrativo", "DIRETOR": "Diretor", "GERENTE": "Gerente", "SUPERVISOR": "Supervisor", "CORRETOR": "Corretor", "SDR": "SDR"}
+ROLES = ["ADMIN", "GERENTE_ADM", "DIRETOR", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR", "CONTROLADOR_CHAVES"]
+ROLE_LABEL = {"ADMIN": "Administrador", "GERENTE_ADM": "Gerente Administrativo", "DIRETOR": "Diretor", "GERENTE": "Gerente", "SUPERVISOR": "Supervisor", "CORRETOR": "Corretor", "SDR": "SDR", "CONTROLADOR_CHAVES": "Controlador de chaves"}
 # Cargo exibido aos CLIENTES (masculino, feminino, padrão sem gênero). GERENTE_ADM substituiu o antigo "Financeiro".
 CARGOS = {"ADMIN": ("Administrador", "Administradora", "Administrador(a)"), "GERENTE_ADM": ("Gerente Administrativo", "Gerente Administrativa", "Gerente Administrativo(a)"),
           "DIRETOR": ("Diretor", "Diretora", "Diretor(a)"), "GERENTE": ("Gerente", "Gerente", "Gerente"), "SUPERVISOR": ("Supervisor", "Supervisora", "Supervisor(a)"),
-          "CORRETOR": ("Corretor", "Corretora", "Corretor(a)"), "SDR": ("SDR", "SDR", "SDR")}
+          "CORRETOR": ("Corretor", "Corretora", "Corretor(a)"), "SDR": ("SDR", "SDR", "SDR"),
+          "CONTROLADOR_CHAVES": ("Controlador de chaves", "Controladora de chaves", "Controlador(a) de chaves")}
 
 
 def cargo_usuario(u):
@@ -135,6 +136,9 @@ PERMISSIONS = {
     "leads.importar_equipe": "Importar leads por planilha escolhendo o corretor de destino",
     "importacao.config": "Parâmetros da importação de planilha e do lembrete do termômetro",
     "leads.termometro": "Alterar o termômetro do cliente (frio/morno/quente)",
+    "chaves.retirar": "Chaves: retirar para si ou para cliente que atende e ver as próprias retiradas",
+    "chaves.controle": "Chaves: controle total (kits, senhas, devoluções, cobranças, histórico)",
+    "chaves.config": "Chaves: parâmetros do Controle de chaves",
 }
 FIN_PERMS = {"CORRETOR_LEADS": [], "GERENTE": ["usuarios.aprovar", "propostas.decidir", "boletos.solicitar", "boletos.aprovar", "comissoes.equipe", "vendas.minhas"],
              "DIRETOR": ["comissoes.equipe", "vendas.minhas"], "SUPERVISOR": ["vendas.minhas"], "CORRETOR": ["vendas.minhas"]}
@@ -161,6 +165,11 @@ DEFAULT_ROLE_PERMS["SDR"].append("roleta.forma")
 DEFAULT_ROLE_PERMS["SDR"].append("crm.todos")
 DEFAULT_ROLE_PERMS["CORRETOR"].append("avaliacoes.ver")
 DEFAULT_ROLE_PERMS["CORRETOR"] += ["leads.importar", "leads.termometro"]
+DEFAULT_ROLE_PERMS["CORRETOR"] += ["chaves.retirar"]
+DEFAULT_ROLE_PERMS["SDR"] = DEFAULT_ROLE_PERMS["SDR"] + ["chaves.retirar", "chaves.controle"]
+DEFAULT_ROLE_PERMS["CONTROLADOR_CHAVES"] = ["chaves.retirar", "chaves.controle", "imoveis.ver"] if "imoveis.ver" in PERMISSIONS else ["chaves.retirar", "chaves.controle"]
+for _r in ("SUPERVISOR", "DIRETOR"):
+    DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p not in ("chaves.controle", "chaves.config")]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["leads.importar", "leads.importar_equipe", "leads.termometro"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "importacao.config"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["avaliacoes.ver", "avaliacoes.equipe"]
@@ -858,6 +867,23 @@ async def store_file(data, filename, content_type, folder, owner_id, meta=None):
            "meta": meta or {}, "created_at": iso()}
     await db.files.insert_one(dict(rec))
     return rec
+
+
+def wipe_object(path):
+    # storage has no DELETE API: overwrite with 0 bytes so the content is physically erased
+    return _put(path, b"", "application/octet-stream")
+
+
+async def purge_file(file_id, motivo="excluido"):
+    if not file_id:
+        return False
+    rec = await db.files.find_one({"id": file_id}, {"_id": 0, "storage_path": 1, "conteudo_apagado_em": 1})
+    if not rec:
+        return False
+    if not rec.get("conteudo_apagado_em"):
+        await asyncio.to_thread(wipe_object, rec["storage_path"])
+    await db.files.update_one({"id": file_id}, {"$set": {"is_deleted": True, "size": 0, "conteudo_apagado_em": iso(), "motivo_exclusao": motivo}})
+    return True
 
 
 async def read_file(file_id):

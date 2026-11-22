@@ -19,7 +19,7 @@ import { EnviarAcessoWhats } from "@/components/WhatsAcesso";
 import { ContaVinculada, VinculoAviso } from "@/components/ContaVinculada";
 
 const EMPTY = { name: "", cpf: "", creci: "", phone: "", email: "", birth_date: "", region: "", role: "CORRETOR", superior_id: "", active: true };
-const SUPERIOR_ROLE = { SDR: ["CORRETOR", "SUPERVISOR", "GERENTE", "ADMIN"], CORRETOR: ["SUPERVISOR", "GERENTE", "ADMIN"], SUPERVISOR: ["GERENTE", "ADMIN"], GERENTE: ["ADMIN"], ADMIN: [] };
+const SUPERIOR_ROLE = { CONTROLADOR_CHAVES: ["GERENTE", "GERENTE_ADM", "ADMIN"], SDR: ["CORRETOR", "SUPERVISOR", "GERENTE", "ADMIN"], CORRETOR: ["SUPERVISOR", "GERENTE", "ADMIN"], SUPERVISOR: ["GERENTE", "ADMIN"], GERENTE: ["ADMIN"], ADMIN: [] };
 const ROLES_ALL = ["ADMIN", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"];
 
 function UserDialog({ open, onClose, initial, users, meta, onSaved }) {

@@ -27,7 +27,7 @@ async def estrutura():
 
 
 def roles_ativos(e):
-    return [r for r, k in (("ADMIN", None), ("GERENTE_ADM", None), ("DIRETOR", "usa_diretor"), ("GERENTE", "usa_gerente"), ("SUPERVISOR", "usa_supervisor"), ("CORRETOR", None), ("SDR", "usa_sdr")) if not k or e.get(k)]
+    return [r for r, k in (("ADMIN", None), ("GERENTE_ADM", None), ("DIRETOR", "usa_diretor"), ("GERENTE", "usa_gerente"), ("SUPERVISOR", "usa_supervisor"), ("CORRETOR", None), ("SDR", "usa_sdr"), ("CONTROLADOR_CHAVES", "usa_controlador_chaves")) if not k or e.get(k)]
 
 
 # ---------- configurações ----------
@@ -42,6 +42,7 @@ class EstruturaIn(BaseModel):
     usa_supervisor: bool
     usa_sdr: bool
     usa_diretor: bool = False
+    usa_controlador_chaves: Optional[bool] = None
     comissoes_nivel: dict = {}
     nivel_off_volta_imobiliaria: bool = True
     senha_provisoria_h: int = 48
@@ -50,6 +51,8 @@ class EstruturaIn(BaseModel):
 @router.put("/config/estrutura")
 async def put_estrutura(body: EstruturaIn, user=Depends(require("config.gerenciar"))):
     d = body.model_dump()
+    if d.get("usa_controlador_chaves") is None:
+        d["usa_controlador_chaves"] = bool((await estrutura()).get("usa_controlador_chaves"))
     ativos = roles_ativos(d)
     afetados = []
     async for u in db.users.find({"active": True, "pending": {"$ne": True}, "role": {"$ne": "ADMIN"}}, {"_id": 0, "id": 1, "name": 1, "role": 1, "superior_id": 1}):

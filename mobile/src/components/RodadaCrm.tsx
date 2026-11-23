@@ -8,6 +8,7 @@ import { C } from "@/src/theme";
 import { Btn, Card, Chip, Empty, H, Input, P, Select, Sheet, Toggle, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { DistribuirBox } from "@/src/components/Distribuir";
+import { CanalResultado } from "@/src/components/FuCanal";
 
 const SUP = ["SUPERVISOR", "GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"];
 const fmtBR = (v: any) => (v === "" || v == null || Number.isNaN(Number(v)) ? "" : Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -92,10 +93,16 @@ export function FuPadraoBox({ ld, reload }: { ld: any; reload?: () => void }) {
   const [d, setD] = useState<any>(null);
   const [txt, setTxt] = useState("");
   const [nova, setNova] = useState("");
+  const [canal, setCanal] = useState("");
+  const [res, setRes] = useState("");
   const load = () => api.get(`/crm/leads/${ld.id}/fu-padrao`).then((r: any) => { setD(r); setTxt(r.texto || ""); }).catch(() => {});
   useEffect(() => { load(); }, [ld.id]); // eslint-disable-line
   if (!d?.ativo) return null;
-  const acao = async (acao: string, extra: any = {}) => { try { const r = await api.post(`/crm/leads/${ld.id}/fu-padrao`, { acao, texto: txt, ...extra }); toast.success(r.proximo ? `Próximo: ${fmtDateTime(r.proximo)}` : "Registrado"); load(); reload?.(); } catch (e) { toast.error(errMsg(e)); } };
+  const acao = async (acao: string, extra: any = {}) => {
+    if (acao !== "reagendar" && !canal) return toast.error("Informe o CANAL UTILIZADO");
+    if (acao === "concluido" && !res) return toast.error("Informe o RESULTADO DO CONTATO");
+    try { const r = await api.post(`/crm/leads/${ld.id}/fu-padrao`, { acao, texto: txt, canal, resultado: res, ...extra }); toast.success(r.proximo ? `Próximo: ${fmtDateTime(r.proximo)}` : "Registrado"); setCanal(""); setRes(""); load(); reload?.(); } catch (e) { toast.error(errMsg(e)); }
+  };
   return (
     <Card style={d.atrasado ? { borderColor: C.error, borderWidth: 2 } : undefined} testID="fu-padrao-box">
       <Text style={s.bold}>Follow-up padrão – etapa {d.etapa_n} · {d.canal_nome}</Text>
@@ -103,9 +110,12 @@ export function FuPadraoBox({ ld, reload }: { ld: any; reload?: () => void }) {
       <P muted>Previsto para {fmtDateTime(d.previsto)}</P>
       <Input multiline value={txt} onChange={setTxt} testID="fu-padrao-texto" />
       <View style={[s.row, { flexWrap: "wrap" }]}>
-        <Btn small label="Enviar pelo WhatsApp" onPress={() => Linking.openURL(`https://wa.me/55${d.telefone.replace(/^55/, "")}?text=${encodeURIComponent(txt)}`)} testID="fu-padrao-whatsapp" />
-        <Btn small variant="outline" label="Ligar" onPress={() => Linking.openURL(`tel:${d.telefone}`)} testID="fu-padrao-ligar" />
+        <Btn small label="Enviar pelo WhatsApp" onPress={() => { setCanal("whatsapp"); Linking.openURL(`https://wa.me/55${d.telefone.replace(/^55/, "")}?text=${encodeURIComponent(txt)}`); }} testID="fu-padrao-whatsapp" />
+        <Btn small variant="outline" label="Ligar" onPress={() => { setCanal("ligacao"); Linking.openURL(`tel:${d.telefone}`); }} testID="fu-padrao-ligar" />
         <Btn small variant="outline" label="Copiar texto" onPress={async () => { await Clipboard.setStringAsync(txt); toast.success("Texto copiado"); }} testID="fu-padrao-copiar" />
+      </View>
+      <CanalResultado canal={canal} setCanal={setCanal} resultado={res} setResultado={setRes} prefix="fu-padrao" />
+      <View style={[s.row, { flexWrap: "wrap" }]}>
         <Btn small variant="outline" label="Concluído" onPress={() => acao("concluido")} testID="fu-padrao-concluido" />
         <Btn small variant="outline" label="Não consegui contato" onPress={() => acao("sem_contato")} testID="fu-padrao-sem-contato" />
       </View>

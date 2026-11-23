@@ -422,6 +422,8 @@ async def set_termo(lid: str, body: TermoIn, user=Depends(get_current_user)):
     await db.leads.update_one({"id": lid}, {"$set": {"termometro": t, "termometro_lembrete": None},
                                             "$push": {"termometro_hist": {**t, "de": de, "para": body.valor, "obs": body.obs.strip()[:500]},
                                                       "historico": hist(user, f"Termômetro: {TERMO[de]} → {TERMO[body.valor]}" + (f" – {body.obs.strip()[:500]}" if body.obs.strip() else ""))}})
+    from fu_efetividade import termometro_mudou
+    await termometro_mudou(lid, de, body.valor)
     return t
 
 

@@ -232,24 +232,39 @@ class FuAcaoIn(BaseModel):
     acao: str
     data: Optional[str] = None
     texto: str = ""
+    canal: str = ""
+    resultado: str = ""
 
 
 @router.post("/crm/leads/{lid}/fu-padrao")
 async def acao_fu(lid: str, body: FuAcaoIn, user=Depends(require_any("leads.ver", "leads.gerenciar"))):
-    return await fu_acao(await get_lead(lid, user), user, body)
+    """Pelos botões do follow-up: Concluído e Não consegui contato exigem canal + resultado (gravados em fu_contatos)."""
+    ld = await get_lead(lid, user)
+    if body.acao in ("concluido", "sem_contato"):
+        from fu_efetividade import validar, registrar
+        if body.acao == "sem_contato":
+            body.resultado = "nao_atendeu"
+        cn, rs = await validar(body.canal, body.resultado)
+        if body.resultado == "nao_atendeu":
+            body.acao = "sem_contato"
+        previsto = (ld.get("fu_padrao") or {}).get("previsto")
+        r = await fu_acao(ld, user, body, canal_rot=f"canal {cn['nome']} · resultado {rs['nome']}")
+        c = await registrar(ld, user, body.canal, body.resultado, body.texto, "padrao", previsto)
+        return {**r, "contato_id": c["id"]}
+    return await fu_acao(ld, user, body)
 
 
-async def fu_acao(ld, user, body: FuAcaoIn):
+async def fu_acao(ld, user, body: FuAcaoIn, canal_rot=None):
     lid = ld["id"]
     fp = ld.get("fu_padrao") or {}
     if not fp.get("ativo"):
         raise HTTPException(400, "Este lead não está no follow-up padrão")
     seq = next((s for s in (await fu_cfg())["sequencias"] if s["id"] == fp.get("seq_id")), None)
-    n, canal = fp.get("etapa_n"), fp.get("canal") or "whatsapp"
+    n, canal = fp.get("etapa_n"), body.canal or fp.get("canal") or "whatsapp"
     if body.acao == "concluido":
         await db.leads.update_one({"id": lid}, {"$set": {"ultimo_contato": iso(), "alerta_contato": False},
-                                                "$push": {"historico": hist(user, f"Follow-up padrão etapa {n} concluído ({CANAIS[canal]})" + (f" — {body.texto.strip()[:300]}" if body.texto.strip() else "")),
-                                                          "contatos": {"id": new_id(), "canal": canal, "texto": body.texto.strip(), "em": iso(), "por": user["name"]}}})
+                                                "$push": {"historico": hist(user, f"Follow-up padrão etapa {n} concluído ({canal_rot or CANAIS.get(canal, canal)})" + (f" — {body.texto.strip()[:300]}" if body.texto.strip() else "")),
+                                                          "contatos": {"id": new_id(), "canal": canal, "resultado": body.resultado or None, "texto": body.texto.strip(), "em": iso(), "por": user["name"]}}})
         await db.crm_followups.insert_one({"id": new_id(), "lead_id": lid, "lead_nome": ld["nome"], "corretor_id": ld.get("corretor_id"), "por_id": user["id"], "canal": canal,
                                            "previsto_para": fp.get("previsto"), "em": iso(), "origem": "padrao"})
         await _evento(ld, "realizado", "padrao", fp.get("previsto"), {"etapa_n": n})
@@ -261,7 +276,7 @@ async def fu_acao(ld, user, body: FuAcaoIn):
     if body.acao == "sem_contato":
         prev = _quando(_util_seguinte(datetime.now(TZ).date()), next((e["hora"] for e in (seq or {}).get("etapas", []) if e["id"] == fp.get("etapa_id")), "09:00"))
         await db.leads.update_one({"id": lid}, {"$set": {"fu_padrao.previsto": prev, "proximo_followup": prev, "fu_avisos": []},
-                                                "$push": {"historico": hist(user, f"Follow-up padrão etapa {n}: não consegui contato · nova tentativa {_fmt(prev)}")}})
+                                                "$push": {"historico": hist(user, f"Follow-up padrão etapa {n}: não consegui contato" + (f" ({canal_rot})" if canal_rot else "") + (f" — {body.texto.strip()[:300]}" if canal_rot and body.texto.strip() else "") + f" · nova tentativa {_fmt(prev)}")}})
         await _evento(ld, "sem_contato", "padrao", prev, {"etapa_n": n})
         await _ag_fu(ld, {**fp, "previsto": prev})
         return {"ok": True, "proximo": prev}

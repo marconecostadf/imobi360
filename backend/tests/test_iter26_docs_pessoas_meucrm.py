@@ -190,7 +190,7 @@ def test_crm_etapa_contato(adm, lead):
     fu = datetime.fromisoformat(r.json()["proximo_followup"])
     assert abs((fu - datetime.now(timezone.utc)) - timedelta(days=2)) < timedelta(minutes=5)
     assert adm.post(f"{BASE_URL}/api/crm/leads/{lead}/etapa", json={"etapa": "xx"}).status_code == 400
-    r = adm.post(f"{BASE_URL}/api/crm/leads/{lead}/contato", json={"canal": "whatsapp", "texto": "TEST contato"})
+    r = adm.post(f"{BASE_URL}/api/crm/leads/{lead}/contato", json={"canal": "whatsapp", "resultado": "conversou", "texto": "TEST contato"})
     assert r.status_code == 200 and r.json()["proximo_followup"]
     ld = adm.get(f"{BASE_URL}/api/leads/{lead}").json()
     assert any("CRM: Novo → Em contato" in h.get("descricao", h.get("texto", "")) for h in ld["historico"]) or "Em contato" in str(ld["historico"])

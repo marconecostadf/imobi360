@@ -160,6 +160,7 @@ async def mudar_etapa(lid: str, body: EtapaIn, user=Depends(require_any("leads.v
     sets = {"crm_etapa": body.etapa, "fu_avisos": [], **({"proximo_followup": fu, "fu_origem": "auto"} if fu else {})}
     if body.etapa == "vendido":
         sets["proximo_followup"] = None
+        sets["vendido_em"] = iso()
     await _set(lid, user, sets, f"CRM: {nomes.get(de, de)} → {nomes[body.etapa]}" + (f" (próximo follow-up {_fmt(fu)})" if fu else ""))
     from routes_crm import parar_timer
     await parar_timer(lid, user, "mudança de situação no CRM")
@@ -171,7 +172,8 @@ def _fmt(s):
 
 
 class ContatoIn(BaseModel):
-    canal: str
+    canal: str = ""
+    resultado: str = ""
     texto: str = ""
     proximo: Optional[str] = None
 
@@ -179,15 +181,23 @@ class ContatoIn(BaseModel):
 @router.post("/crm/leads/{lid}/contato")
 async def registrar_contato(lid: str, body: ContatoIn, user=Depends(require_any("leads.ver", "leads.gerenciar"))):
     ld = await get_lead(lid, user)
-    if body.canal not in CANAIS:
-        raise HTTPException(400, "Canal inválido")
+    from fu_efetividade import validar, registrar, rotulo
+    await validar(body.canal, body.resultado)
     from routes_leads import to_utc
-    fu = to_utc(body.proximo) if body.proximo else await _auto_fu(ld.get("crm_etapa") or "novo")
+    if body.proximo:
+        fu = to_utc(body.proximo)
+    elif body.resultado == "nao_atendeu":
+        from rodada_crm import _quando, _util_seguinte, TZ as TZ_
+        agora = datetime.now(TZ_)
+        fu = _quando(_util_seguinte(agora.date()), agora.strftime("%H:%M"))
+    else:
+        fu = await _auto_fu(ld.get("crm_etapa") or "novo")
+    c = await registrar(ld, user, body.canal, body.resultado, body.texto, "contato", ld.get("proximo_followup"))
     await _set(lid, user, {"ultimo_contato": iso(), "proximo_followup": fu, "fu_avisos": [], "alerta_contato": False, "fu_origem": "corretor" if body.proximo else "auto"},
-               f"Follow-up: contato por {CANAIS[body.canal]}" + (f" — {body.texto.strip()}" if body.texto.strip() else "") + (f" · próximo {_fmt(fu)}" if fu else ""),
-               {"contatos": {"id": new_id(), "canal": body.canal, "texto": body.texto.strip(), "em": iso(), "por": user["name"]}})
+               f"Follow-up: contato · {rotulo(c)}" + (f" — {body.texto.strip()}" if body.texto.strip() else "") + (f" · próximo {_fmt(fu)}" if fu else ""),
+               {"contatos": {"id": c["id"], "canal": body.canal, "resultado": body.resultado, "texto": body.texto.strip(), "em": iso(), "por": user["name"]}})
     from routes_crm import parar_timer
-    await parar_timer(lid, user, CANAIS[body.canal])
+    await parar_timer(lid, user, c["canal_nome"])
     await db.crm_followups.insert_one({"id": new_id(), "lead_id": lid, "lead_nome": ld["nome"], "corretor_id": ld.get("corretor_id"), "por_id": user["id"],
                                        "canal": body.canal, "previsto_para": ld.get("proximo_followup"), "em": iso()})
     return {"ok": True, "proximo_followup": fu}

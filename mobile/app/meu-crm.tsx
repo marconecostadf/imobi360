@@ -20,6 +20,7 @@ import { CORES_KANBAN, momentoLead } from "@/src/kanbanCores";
 import { toast } from "@/src/toast";
 import { OrcarOuVer } from "@/src/components/OrcamentosLead";
 import { ColunaTodos, FollowupsPainel } from "@/src/components/RodadaCrm";
+import { Efetividade } from "@/src/components/FuCanal";
 
 const COR: any = { verde: "#10B981", amarelo: "#FBBF24", vermelho: "#EF4444" };
 const COR_TXT: any = { verde: "No prazo", amarelo: "Vence hoje", vermelho: "Atrasado" };
@@ -62,7 +63,7 @@ export default function MeuCRM() {
     api.put("/me/prefs/kanban", { modo: v ? "colorido" : "normal" }).then(() => toast.success("Preferência de cores salva")).catch((e) => toast.error(errMsg(e)));
   };
   const params = useLocalSearchParams<{ aba?: string }>();
-  const [aba, setAba] = useState<"kanban" | "encerrados" | "gestor" | "followups">(params.aba === "gestor" || params.aba === "encerrados" ? params.aba : "kanban");
+  const [aba, setAba] = useState<"kanban" | "encerrados" | "gestor" | "followups" | "efetividade">(params.aba === "gestor" || params.aba === "encerrados" ? params.aba : "kanban");
   // Aviso "Resumo da equipe" abre /meu-crm?aba=gestor (também quando a tela já está aberta).
   const [abaParam, setAbaParam] = useState(params.aba);
   if (params.aba !== abaParam) {
@@ -101,13 +102,14 @@ export default function MeuCRM() {
       <View style={[s.row, { flexWrap: "wrap" }]}>
         {gestor && <Btn small variant={aba === "gestor" ? "primary" : "outline"} label="Painel do gestor" icon={<Gauge size={16} color={aba === "gestor" ? C.onBrandPrimary : C.onSurface} />} onPress={() => setAba(aba === "gestor" ? "kanban" : "gestor")} testID="crm-aba-gestor" />}
         {can("leads.gerenciar") && <Btn small variant={aba === "encerrados" ? "primary" : "outline"} label="Encerrados" icon={<Archive size={16} color={aba === "encerrados" ? C.onBrandPrimary : C.onSurface} />} onPress={() => setAba(aba === "encerrados" ? "kanban" : "encerrados")} testID="crm-aba-encerrados" />}
+        <Btn small variant={aba === "efetividade" ? "primary" : "outline"} label="Efetividade do follow-up" onPress={() => setAba(aba === "efetividade" ? "kanban" : "efetividade")} testID="crm-aba-efetividade" />
         {can("followup.equipe") && <Btn small variant={aba === "followups" ? "primary" : "outline"} label="Follow-ups" onPress={() => setAba(aba === "followups" ? "kanban" : "followups")} testID="crm-aba-followups" />}
         {can("leads.importar") && <ImportarPlanilha onDone={() => load()} />}
         {can("config.gerenciar") && <Btn small variant="outline" label="Configurar" icon={<Settings2 size={16} color={C.onSurface} />} onPress={() => setCfgOpen(true)} testID="crm-config-btn" />}
       </View>
       {equipe && aba === "kanban" && <Select label="Corretor" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testID="crm-filtro-corretor" />}
       {equipe && aba === "kanban" && <LimparFiltros testID="crm-limpar-filtros" ativo={!!corr} onPress={() => setCorr("")} />}
-      {aba === "followups" ? <FollowupsPainel abrir={(x) => api.get(`/leads/${x.id}`).then(setSel).catch(() => {})} /> : aba === "gestor" && gestor ? <PainelGestor ver={ver} abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /> : aba === "encerrados" ? <Encerrados d={enc} cfg={cfg} corretores={corretores} reload={loadEnc} filtro={fEnc} setFiltro={setFEnc} /> : (
+      {aba === "efetividade" ? <Efetividade /> : aba === "followups" ? <FollowupsPainel abrir={(x) => api.get(`/leads/${x.id}`).then(setSel).catch(() => {})} /> : aba === "gestor" && gestor ? <PainelGestor ver={ver} abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /> : aba === "encerrados" ? <Encerrados d={enc} cfg={cfg} corretores={corretores} reload={loadEnc} filtro={fEnc} setFiltro={setFEnc} /> : (
         <>
           {(!equipe || !!corr) && <MetaDia corr={corr} ver={ver} />}
           <ResumoDia corr={corr} ver={ver} abrir={abrirLead} />

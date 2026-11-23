@@ -16,6 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FollowupPadraoCfg } from "@/components/RodadaCrm";
+import { FuCanaisCfg } from "@/components/FuCanal";
 import { AvalCfg, FileirasCfg, SessoesRegra, Hierarquia } from "@/components/RodadaAval";
 import { ModelosDoc } from "@/components/ModelosDoc";
 import { LogErrosEscala } from "@/components/escala/ErroEscala";
@@ -326,12 +327,12 @@ export default function Configuracoes() {
           <TabsTrigger value="impressao" data-testid="tab-impressao">Impressão</TabsTrigger>
           <TabsTrigger value="erros_escala" data-testid="tab-erros-escala">Log de erros – Escalas</TabsTrigger>
           {can("modelos_doc.editar") && <TabsTrigger value="modelos" data-testid="tab-modelos-doc">Modelos de documentos</TabsTrigger>}
-          {(can("followup.config") || can("followup.equipe")) && <TabsTrigger value="followup" data-testid="tab-followup-padrao">Follow-up padrão</TabsTrigger>}
+          {(can("followup.config") || can("followup.equipe") || can("followup.canais_config")) && <TabsTrigger value="followup" data-testid="tab-followup-padrao">Follow-up padrão</TabsTrigger>}
           {equipe && <TabsTrigger value="origens" data-testid="tab-origens">Origens do Lead</TabsTrigger>}
           {equipe && <TabsTrigger value="aniversarios" data-testid="tab-aniversarios">Aniversários da equipe</TabsTrigger>}
         </TabsList>
         <TabsContent value="origens"><OrigensCfg /></TabsContent>
-        <TabsContent value="followup"><FollowupPadraoCfg /></TabsContent>
+        <TabsContent value="followup">{(can("followup.config") || can("followup.equipe")) && <FollowupPadraoCfg />}<FuCanaisCfg /></TabsContent>
         <TabsContent value="avaliacoes"><AvalCfg /></TabsContent>
         <TabsContent value="fileiras"><FileirasCfg /></TabsContent>
         <TabsContent value="importacao"><ImportacaoCfg /></TabsContent>

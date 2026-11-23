@@ -84,6 +84,7 @@ def cleanup():
     D.leads.delete_many({"id": {"$in": L}})
     D.fu_eventos.delete_many({"lead_id": {"$in": L}})
     D.crm_followups.delete_many({"lead_id": {"$in": L}})
+    D.fu_contatos.delete_many({"lead_id": {"$in": L}})
     D.agenda.delete_many({"lead_id": {"$in": L}})
     D.leads_excluidos.delete_many({"$or": [{"id": {"$in": L}}, {"lead_id": {"$in": L}}]}) if "leads_excluidos" in D.list_collection_names() else None
     D.notifications.delete_many({"user_id": {"$in": CREATED["users"]}})
@@ -163,13 +164,13 @@ def test_fu_padrao_fluxo(adm, team):
     assert v["ativo"] and v["etapa_n"] == 1 and v["canal"] == "whatsapp" and "Test_Fu" in v["texto"], v
     assert "[" not in v["texto"].replace("[link do orçamento]", "")
     # concluido → etapa 2 at inicio + 3 days
-    r = c.post(f"{BASE}/api/crm/leads/{lid}/fu-padrao", json={"acao": "concluido", "texto": "ok"})
+    r = c.post(f"{BASE}/api/crm/leads/{lid}/fu-padrao", json={"acao": "concluido", "texto": "ok", "canal": "whatsapp", "resultado": "conversou"})
     assert r.status_code == 200, r.text
     ld = D.leads.find_one({"id": lid}, {"_id": 0})
     assert ld["fu_padrao"]["etapa_n"] == 2
     assert datetime.fromisoformat(ld["proximo_followup"]) == esp + timedelta(days=2), ld["proximo_followup"]
     # sem_contato → next business day
-    r = c.post(f"{BASE}/api/crm/leads/{lid}/fu-padrao", json={"acao": "sem_contato"})
+    r = c.post(f"{BASE}/api/crm/leads/{lid}/fu-padrao", json={"acao": "sem_contato", "canal": "ligacao"})
     assert r.status_code == 200
     d = datetime.fromisoformat(r.json()["proximo"]).astimezone(TZ).date()
     assert d > hoje and d.weekday() < 5 and (d - hoje).days <= 3

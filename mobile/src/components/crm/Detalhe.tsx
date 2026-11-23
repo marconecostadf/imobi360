@@ -12,8 +12,8 @@ import { toast } from "@/src/toast";
 import { ligar, whats } from "./Extras";
 import { OrcarBtn, OrcamentosLead } from "@/src/components/OrcamentosLead";
 import { FuPadraoBox, TransferirBox } from "@/src/components/RodadaCrm";
+import { CanalResultado, ContatosLead } from "@/src/components/FuCanal";
 
-const CANAIS = [{ value: "ligacao", label: "Ligação" }, { value: "whatsapp", label: "WhatsApp" }, { value: "email", label: "E-mail" }, { value: "visita", label: "Visita" }];
 const PERFIL: [string, string][] = [["renda", "Renda aprox."], ["entrada", "Entrada disponível"], ["regiao", "Região"], ["finalidade", "Finalidade"]];
 const pad = (n: number) => String(n).padStart(2, "0");
 const partes = (iso?: string) => { if (!iso) return { d: "", t: "" }; const x = new Date(iso); return { d: `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`, t: `${pad(x.getHours())}:${pad(x.getMinutes())}` }; };
@@ -36,7 +36,9 @@ export function DetalheCRM({ ld, cfg, onClose, reload }: { ld: any; cfg: any; on
   const [nota, setNota] = useState("");
   const [perfil, setPerfil] = useState<any>(ld.perfil_cliente || {});
   const [tipoIm, setTipoIm] = useState(ld.tipo_imovel || "");
-  const [canal, setCanal] = useState("whatsapp");
+  const [canal, setCanal] = useState("");
+  const [res, setRes] = useState("");
+  const [rev, setRev] = useState(0);
   const [ctxt, setCtxt] = useState("");
   const [prox, setProx] = useState({ d: "", t: "" });
   const [fu, setFu] = useState(partes(ld.proximo_followup));
@@ -53,24 +55,25 @@ export function DetalheCRM({ ld, cfg, onClose, reload }: { ld: any; cfg: any; on
   return (
     <Sheet visible onClose={onClose} title={`${ld.nome} · ${cfg.colunas.find((c: any) => c.id === etapa)?.nome || ""}`} testID="crm-detalhe">
       <View style={[s.row, { flexWrap: "wrap" }]}>
-        <Btn small variant="outline" label="Ligar" icon={<Phone size={16} color={C.onSurface} />} onPress={() => ligar(tel)} testID="crm-ligar" />
-        <Btn small variant="outline" label="WhatsApp" icon={<MessageCircle size={16} color={C.onSurface} />} onPress={() => whats(tel)} testID="crm-whatsapp" />
+        <Btn small variant="outline" label="Ligar" icon={<Phone size={16} color={C.onSurface} />} onPress={() => { setCanal("ligacao"); ligar(tel); }} testID="crm-ligar" />
+        <Btn small variant="outline" label="WhatsApp" icon={<MessageCircle size={16} color={C.onSurface} />} onPress={() => { setCanal("whatsapp"); whats(tel); }} testID="crm-whatsapp" />
         <OrcarBtn ld={full || ld} onPress={onClose} testID="crm-novo-orcamento" />
         {!ld.cliente_id && <Btn small variant="outline" label="Transformar em cliente" onPress={() => { onClose(); router.push(`/pessoa/novo?tipo=cliente&lead=${ld.id}` as any); }} testID="crm-converter" />}
         {!ld.cliente_id && <AutoLinkBtn small leadId={ld.id} testID="crm-autocadastro-btn" />}
         {!!ld.cliente_id && <Btn small variant="ghost" label="Ver cliente" onPress={() => { onClose(); router.push(`/pessoa/${ld.cliente_id}?tipo=cliente` as any); }} testID="crm-ver-cliente" />}
         <TransferirBox ids={[ld.id]} leads={[full || ld]} onDone={onClose} testID="crm-transferir-lead" />
       </View>
-      <FuPadraoBox ld={ld} reload={reload} />
+      <FuPadraoBox ld={ld} reload={() => { reload(); setRev((x) => x + 1); }} />
+      <ContatosLead lid={ld.id} rev={rev} />
       <Select label="Situação" value={etapa} allowEmpty={false} onChange={(v) => v !== etapa && run(() => api.post(`/crm/leads/${ld.id}/etapa`, { etapa: v }), "Situação alterada")} options={cfg.colunas.map((c: any) => ({ value: c.id, label: c.nome }))} testID="crm-etapa-select" />
       <Text style={[s.p, s.muted]} testID="crm-proximo-atual">Próximo follow-up: {full?.proximo_followup ? fmtDateTime(full.proximo_followup) : ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}</Text>
       <Card><OrcamentosLead lista={full?.orcamentos} tel={ld.telefone} onSent={carregar} onOpen={onClose} /></Card>
       <Card>
         <H>Follow-up</H>
-        <Select label="Canal" value={canal} allowEmpty={false} onChange={setCanal} options={CANAIS} testID="crm-canal" />
+        <CanalResultado canal={canal} setCanal={setCanal} resultado={res} setResultado={setRes} prefix="crm" />
         <NotaInput label="O que foi conversado" value={ctxt} onChange={setCtxt} testID="crm-contato-texto" />
         <DataHora label="Próximo (opcional)" v={prox} set={setProx} tid="crm-proximo" />
-        <Btn small label="Registrar contato" onPress={() => run(() => api.post(`/crm/leads/${ld.id}/contato`, { canal, texto: ctxt, proximo: iso(prox) }), "Contato registrado").then((ok) => ok && setCtxt(""))} testID="crm-registrar-contato" />
+        <Btn small label="Registrar contato" onPress={() => { if (!canal) return toast.error("Informe o CANAL UTILIZADO"); if (!res) return toast.error("Informe o RESULTADO DO CONTATO"); run(() => api.post(`/crm/leads/${ld.id}/contato`, { canal, resultado: res, texto: ctxt, proximo: iso(prox) }), "Contato registrado").then((ok) => { if (ok) { setCtxt(""); setCanal(""); setRes(""); setRev((x) => x + 1); } }); }} testID="crm-registrar-contato" />
         <DataHora label="Ajustar próximo follow-up" v={fu} set={setFu} tid="crm-ajustar-fu" />
         <Btn small variant="outline" label="Salvar follow-up" onPress={() => run(() => api.post(`/crm/leads/${ld.id}/followup`, { data: iso(fu) }), "Follow-up ajustado")} testID="crm-salvar-fu" />
       </Card>

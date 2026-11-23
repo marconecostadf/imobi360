@@ -59,7 +59,7 @@ def cor():
 def cleanup():
     yield
     L = C["leads"]
-    for col, f in (("leads", {"id": {"$in": L}}), ("fu_eventos", {"lead_id": {"$in": L}}), ("crm_followups", {"lead_id": {"$in": L}}), ("agenda", {"lead_id": {"$in": L}}),
+    for col, f in (("leads", {"id": {"$in": L}}), ("fu_eventos", {"lead_id": {"$in": L}}), ("crm_followups", {"lead_id": {"$in": L}}), ("fu_contatos", {"lead_id": {"$in": L}}), ("agenda", {"lead_id": {"$in": L}}),
                    ("roletas", {"id": {"$in": C["roletas"]}}), ("escalas", {"id": {"$in": C["escalas"]}}), ("plantoes", {"id": {"$in": C["plantoes"]}}),
                    ("plantao_locais", {"id": {"$in": C["locais"]}}), ("loteamentos", {"id": {"$in": C["loteamentos"]}}),
                    ("produtos_excluidos", {"produto_id": {"$in": C["loteamentos"]}}), ("notifications", {"user_id": {"$in": C["users"]}}),
@@ -165,7 +165,7 @@ def test_fu_agenda_fluxo(adm, cor):
     lst = c.get(f"{BASE}/api/agenda")
     assert lst.status_code == 200 and any(x["id"] == a["id"] or (x["lead_id"] == lid and x.get("origem") == "fu_padrao") for x in lst.json())
     # sem_contato → moved
-    r = c.post(f"{BASE}/api/crm/leads/{lid}/fu-padrao", json={"acao": "sem_contato"})
+    r = c.post(f"{BASE}/api/crm/leads/{lid}/fu-padrao", json={"acao": "sem_contato", "canal": "ligacao"})
     assert r.status_code == 200, r.text
     ag = _auto(lid)
     assert len(ag) == 1 and ag[0]["inicio"] == r.json()["proximo"], (ag, r.json())
@@ -177,7 +177,7 @@ def test_fu_agenda_fluxo(adm, cor):
     assert len(ag) == 1 and datetime.fromisoformat(ag[0]["inicio"]) == fut, ag
     old = ag[0]["id"]
     # concluido → old removed, etapa 2 created
-    r = c.post(f"{BASE}/api/crm/leads/{lid}/fu-padrao", json={"acao": "concluido", "texto": "ok"})
+    r = c.post(f"{BASE}/api/crm/leads/{lid}/fu-padrao", json={"acao": "concluido", "texto": "ok", "canal": "whatsapp", "resultado": "conversou"})
     assert r.status_code == 200, r.text
     ag = _auto(lid)
     assert D.agenda.count_documents({"id": old}) == 0

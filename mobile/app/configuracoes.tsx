@@ -17,6 +17,7 @@ import { AniversariosCfg, OrigensCfg } from "@/src/components/EquipeCfg";
 import { AjudaImpressao } from "@/src/components/Impressao";
 import { ModelosDoc } from "@/src/components/ModelosDoc";
 import { FollowupPadraoCfg } from "@/src/components/RodadaCrm";
+import { FuCanaisCfg } from "@/src/components/FuCanal";
 import { LogErrosEscala } from "@/src/components/escala/ErroEscala";
 import { DivisaoCfg, EnderecoFields, RegionalCfg, SessaoUnicaCfg, enderecoTexto } from "@/src/components/Rodada11b";
 
@@ -158,7 +159,7 @@ export default function Configuracoes() {
   const [tab, setTab] = useState(sp.aba || (total ? "empresa" : "origens"));
   const tabs0 = (total ? [["empresa", "Imobiliária"], ["perm", "Permissões"], ["geral", "Geral"], ["ia", "IA"], ["estrutura", "Estrutura da equipe"], ["mensagens", "Mensagens WhatsApp"], ["leads", "Leads e timer"], ["comissao", "Divisão da comissão"], ["regional", "Regional"], ["sessoes", "Sessões"], ["erros_escala", "Log de erros – Escalas"]] : []).concat([["origens", "Origens do Lead"], ["aniversarios", "Aniversários da equipe"], ["impressao", "Impressão"]]);
   const tabs1 = can("modelos_doc.editar") ? [...tabs0, ["modelos", "Modelos de documentos"]] : tabs0;
-  const tabs2 = can("followup.config") || can("followup.equipe") ? [...tabs1, ["followup", "Follow-up padrão"]] : tabs1;
+  const tabs2 = can("followup.config") || can("followup.equipe") || can("followup.canais_config") ? [...tabs1, ["followup", "Follow-up padrão"]] : tabs1;
   const tabs3 = can("avaliacoes.config") ? [...tabs2, ["avaliacoes", "Avaliações"]] : tabs2;
   const tabs4 = can("crm.fileiras") ? [...tabs3, ["fileiras", "Fileiras do Kanban"]] : tabs3;
   const tabs = can("importacao.config") ? [...tabs4, ["importacao", "Importação e termômetro"]] : tabs4;
@@ -180,7 +181,7 @@ export default function Configuracoes() {
       {tab === "origens" && <OrigensCfg />}
       {tab === "aniversarios" && <AniversariosCfg />}
       {tab === "erros_escala" && <LogErrosEscala />}
-      {tab === "followup" && <FollowupPadraoCfg />}
+      {tab === "followup" && <>{(can("followup.config") || can("followup.equipe")) && <FollowupPadraoCfg />}<FuCanaisCfg /></>}
       {tab === "avaliacoes" && <AvalCfg />}
       {tab === "fileiras" && <FileirasCfg />}
       {tab === "importacao" && <ImportacaoCfg />}

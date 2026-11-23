@@ -3611,3 +3611,6 @@ Pedido completo e literal em /app/memory/product/round_controle_chaves.md
 
 ## Rodada: Botânico 2ª vaga + CRM barra superior + Importar Planilha + Orçar/Ver orçamento + Materiais
 Pedido completo e literal em /app/memory/product/round_botanico_2avaga_crm_materiais.md
+
+## Rodada: Follow-up com canal e resultado + Efetividade do follow-up
+Pedido completo e literal em /app/memory/product/round_followup_canal_resultado.md

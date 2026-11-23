@@ -1,0 +1,36 @@
+{
+  "summary": "Iter105 follow-up CANAL UTILIZADO + RESULTADO DO CONTATO and Efetividade do follow-up. Backend: 54/54 passed (6 new iter105 + 48 regression iter96/97/102/78, -n0). UI (admin, TEST leads owned by admin only, no real corretores/notifications): Meu CRM Registrar contato validation (canal/resultado toasts) OK, crm-ligar->ligacao, crm-whatsapp->whatsapp (wa.me new tab intercepted), save OK, fu-contatos-lead list shows canal+resultado, WhatsApp result update shows 'Atualizado em ... de → para (nota)'. Não atendeu rescheduled to next business day. FuPadraoBox: whatsapp/ligar auto-fill canal, Concluído without canal/resultado errors, Não consegui contato needs only canal and reschedules, Concluído with canal+resultado advances to etapa 2. Efetividade: all cards/charts/ranking/filters render, canal filter works, Excel/PDF downloads return 200 with correct content-type. Configurações > Follow-up padrão: FuCanaisCfg add/save/remove/save persisted; FOUND & FIXED focus-loss bug (inputs lost focus after each keystroke).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/crm/leads/{lid}/fu-padrao (acao_fu)", "issue": "fu_contatos record is inserted BEFORE fu_acao runs; if fu_acao raises (seen with a lead whose fu_padrao lacks 'inicio' -> KeyError in _agendar, 500) the contato is still saved and counted in Efetividade while the action failed. Real leads always have 'inicio' (0 active leads without it), so only robustness: register after success or use fp.get('inicio')."},
+      {"endpoint": "GET /api/followups/efetividade/exportar", "issue": "Auth via ?auth=<token> in URL (token can leak into logs/history). Consider short-lived download token."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "FuCanaisCfg (Configurações > Follow-up padrão)", "issue": "Lista was declared as inner component and rendered as <Lista/>, remounting on every keystroke so text inputs lost focus after 1 character (typing 'TEST Email' produced 'T'). FIXED by calling Lista({...}) as function (web + mobile). Verified typing now works.", "selector": "[data-testid^='fu-cfg-canais-'], [data-testid^='fu-cfg-resultados-']", "priority": "HIGH (fixed)"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Lead detail / FuPadraoBox", "issues": ["Próximo (opcional), Ajustar próximo follow-up, Reagendar (fu-padrao-nova-data) and Agendar visita use native datetime-local browser picker instead of the app DateField/shadcn calendar used elsewhere (e.g. efe-f-de)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter105_fu_canal.py", "/app/tests/ui_setup_iter105.py", "/app/test_reports/pytest/iter105.xml"],
+  "action_items": [
+    "In rodada_crm.acao_fu: insert fu_contatos only after fu_acao succeeds (or make _agendar tolerate missing fu_padrao.inicio) to avoid orphan contatos on failure.",
+    "Optional: replace native datetime-local inputs in lead detail / FuPadraoBox with the app's date-time picker for consistency."
+  ],
+  "critical_code_review_comments": [
+    "Regression tests iter96/iter97 now create fu_contatos (via contato endpoint) but their cleanup did not delete them -> orphan TEST contatos (TEST_I96/TEST_I97 corretores) appeared in Efetividade report. FIXED cleanup in both test files and removed the 4 orphans.",
+    "FuCanal.jsx module-level CACHE never invalidated except on save in same tab; other users see stale lists until full reload (minor).",
+    "Ranking rows keyed by corretor_nome (duplicate names -> React key warnings)."
+  ],
+  "updated_files": ["/app/frontend/src/components/FuCanal.jsx", "/app/mobile/src/components/FuCanal.tsx", "/app/backend/tests/test_iter96_rodada_crm_produtos.py", "/app/backend/tests/test_iter97_vinculos_agenda_fu.py", "/app/tests/ui_setup_iter105.py"],
+  "success_rate": {"backend": "100% (54/54)", "frontend": "95% (1 focus bug found and fixed)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar:true)",
+  "seed_data_creation": "2 TEST_FU105UI leads owned by admin (one with fu_padrao on real 'Sequência geral'); all cleaned (leads, fu_contatos, fu_eventos, crm_followups, agenda) and settings fu_canal_cfg deleted (defaults restored). Only audit entries 'config.fu_canais' by admin remain.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run backend tests with `set -a; . /app/backend/.env; set +a; export REACT_APP_BACKEND_URL=...` and -n0. UI login: fetch /api/auth/login with forcar then set localStorage cv_persist=1, cv_token. Open lead via /meu-crm?lead=<id>. Test fu_padrao docs need 'inicio' (YYYY-MM-DD) field or Concluído returns 500. Use /app/tests/ui_setup_iter105.py setup|cleanup."
+}

@@ -123,7 +123,8 @@ PERMISSIONS = {
     "versoes.gerenciar": "Versões do App (.apk): cadastrar, testar, publicar, avisar e acompanhar",
     "usuarios.aprovar": "Aprovar, devolver ou recusar cadastros de usuários da equipe",
     "followup.config": "Configurar o Follow-up padrão (sequências, prazos e textos)",
-    "followup.equipe": "Follow-ups atrasados da equipe e relatório de Follow-ups",
+    "followup.equipe": "Follow-ups atrasados da equipe e relatório de Follow-ups (Efetividade do follow-up da equipe/empresa)",
+    "followup.canais_config": "Configurações: listas de canais e resultados do follow-up",
     "leads.transferir": "Transferir lead (um ou vários) para outro corretor",
     "crm.todos": "Meu CRM: coluna TODOS com filtros, seleção e atribuição",
     "produtos.excluir": "Desativar/reativar e excluir produto (sem leads/orçamentos)",
@@ -171,6 +172,9 @@ DEFAULT_ROLE_PERMS["CORRETOR"] += ["chaves.retirar"]
 DEFAULT_ROLE_PERMS["SDR"] = DEFAULT_ROLE_PERMS["SDR"] + ["chaves.retirar", "chaves.controle"]
 DEFAULT_ROLE_PERMS["CONTROLADOR_CHAVES"] = ["chaves.retirar", "chaves.controle", "imoveis.ver"] if "imoveis.ver" in PERMISSIONS else ["chaves.retirar", "chaves.controle"]
 DEFAULT_ROLE_PERMS["CORRETOR"] += ["materiais.retirar"]
+for _r in ("GERENTE", "GERENTE_ADM"):
+    DEFAULT_ROLE_PERMS[_r] += ["followup.canais_config"]
+DEFAULT_ROLE_PERMS["DIRETOR"] = list(dict.fromkeys(DEFAULT_ROLE_PERMS["DIRETOR"] + ["followup.equipe"]))
 DEFAULT_ROLE_PERMS["SDR"] += ["materiais.retirar", "materiais.controle"]
 DEFAULT_ROLE_PERMS["CONTROLADOR_CHAVES"] += ["materiais.retirar", "materiais.controle"]
 for _r in ("SUPERVISOR", "DIRETOR"):

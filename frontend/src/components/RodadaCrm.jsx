@@ -1,5 +1,6 @@
 import { TermoSelo } from "@/components/Termometro";
 import { useEffect, useState } from "react";
+import { CanalResultado } from "@/components/FuCanal";
 import { toast } from "sonner";
 import { ArrowRightLeft, Copy, MessageCircle, Phone, Plus, Trash2 } from "lucide-react";
 import { api, errMsg, fmtDateTime, brl, waNum } from "@/lib/api";
@@ -104,19 +105,29 @@ export function FuPadraoBox({ ld, reload }) {
   const [d, setD] = useState(null);
   const [txt, setTxt] = useState("");
   const [nova, setNova] = useState("");
+  const [canal, setCanal] = useState("");
+  const [res, setRes] = useState("");
   const load = () => api.get(`/crm/leads/${ld.id}/fu-padrao`).then((r) => { setD(r.data); setTxt(r.data.texto || ""); }).catch(() => {});
   useEffect(() => { load(); }, [ld.id]); // eslint-disable-line
   if (!d?.ativo) return null;
-  const acao = async (acao, extra = {}) => { try { const { data } = await api.post(`/crm/leads/${ld.id}/fu-padrao`, { acao, texto: txt, ...extra }); toast.success(data.proximo ? `Próximo follow-up: ${fmtDateTime(data.proximo)}` : "Registrado"); load(); reload?.(); } catch (e) { toast.error(errMsg(e)); } };
+  const acao = async (acao, extra = {}) => {
+    if (acao !== "reagendar" && !canal) return toast.error("Informe o CANAL UTILIZADO");
+    if (acao === "concluido" && !res) return toast.error("Informe o RESULTADO DO CONTATO");
+    try { const { data } = await api.post(`/crm/leads/${ld.id}/fu-padrao`, { acao, texto: txt, canal, resultado: res, ...extra }); toast.success(data.proximo ? `Próximo follow-up: ${fmtDateTime(data.proximo)}` : "Registrado"); setCanal(""); setRes(""); load(); reload?.(); } catch (e) { toast.error(errMsg(e)); }
+    return undefined;
+  };
   return (
     <Card className={`space-y-2 p-4 ${d.atrasado ? "border-2 border-red-500" : "border-primary/40"}`} data-testid="fu-padrao-box">
       <h4 className="font-semibold">Follow-up padrão – etapa {d.etapa_n} · {d.canal_nome} {d.atrasado && <span className="ml-1 rounded bg-red-600 px-1.5 text-[11px] text-white" data-testid="fu-padrao-atrasado">Follow-up atrasado</span>}</h4>
       <p className="text-xs text-muted-foreground">Previsto para {fmtDateTime(d.previsto)} · {d.sequencia}</p>
       <textarea className="min-h-[90px] w-full rounded-md border p-2 text-sm" value={txt} onChange={(e) => setTxt(e.target.value)} data-testid="fu-padrao-texto" />
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" asChild><a href={`https://wa.me/${waNum(d.telefone)}?text=${encodeURIComponent(txt)}`} target="_blank" rel="noreferrer" data-testid="fu-padrao-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />Enviar pelo WhatsApp</a></Button>
-        <Button size="sm" variant="outline" asChild><a href={`tel:${d.telefone}`} data-testid="fu-padrao-ligar"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
+        <Button size="sm" asChild><a href={`https://wa.me/${waNum(d.telefone)}?text=${encodeURIComponent(txt)}`} target="_blank" rel="noreferrer" onClick={() => setCanal("whatsapp")} data-testid="fu-padrao-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />Enviar pelo WhatsApp</a></Button>
+        <Button size="sm" variant="outline" asChild><a href={`tel:${d.telefone}`} onClick={() => setCanal("ligacao")} data-testid="fu-padrao-ligar"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
         <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(txt).then(() => toast.success("Texto copiado"))} data-testid="fu-padrao-copiar"><Copy className="mr-1 h-4 w-4" />Copiar texto</Button>
+      </div>
+      <CanalResultado canal={canal} setCanal={setCanal} resultado={res} setResultado={setRes} prefix="fu-padrao" />
+      <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={() => acao("concluido")} data-testid="fu-padrao-concluido">Concluído</Button>
         <Button size="sm" variant="outline" onClick={() => acao("sem_contato")} data-testid="fu-padrao-sem-contato">Não consegui contato</Button>
       </div>

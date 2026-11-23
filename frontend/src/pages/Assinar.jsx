@@ -60,7 +60,7 @@ export default function Assinar() {
           <p className="mt-1 text-sm text-muted-foreground">{d.loteamento} · {d.organizacao} {d.lote.quadra} · Lote {d.lote.lote} · {d.cliente}</p>
           <p className="mt-3 text-sm">Valor: <b className="tabular">{brl(d.valor)}</b> · Entrada: <b className="tabular">{brl(d.entrada)}</b></p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {d.documentos.map((n, i) => <a key={n} href={`${url}/doc/${i}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm hover:bg-secondary" data-testid={`assinar-doc-${i}`}><FileDown className="h-4 w-4" />{n}</a>)}
+            {d.documentos.map((n, i) => <a key={n} href={`${BASE}/api${url}/doc/${i}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm hover:bg-secondary" data-testid={`assinar-doc-${i}`}><FileDown className="h-4 w-4" />{n}</a>)}
           </div>
         </div>
         <div className="rounded-2xl border bg-card p-6">

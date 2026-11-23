@@ -58,8 +58,10 @@ async def public_contato():
 
 
 @router.get("/public/link", response_class=HTMLResponse)
-async def og_link(to: str, t: str = "", d: str = "", imob: str = ""):
+async def og_link(request: Request, to: str, t: str = "", d: str = "", imob: str = ""):
     from marca_cliente import publica
+    q0 = request.query_params  # link colado com "&amp;" (escape HTML): aceita amp;t / amp;d / amp;imob
+    t, d, imob = t or q0.get("amp;t", ""), d or q0.get("amp;d", ""), imob or q0.get("amp;imob", "")
     if not publica(to, ("/login",)):
         raise HTTPException(400, "Destino inválido")
     t, d = t[:90], d[:160]

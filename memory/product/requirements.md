@@ -3614,3 +3614,6 @@ Pedido completo e literal em /app/memory/product/round_botanico_2avaga_crm_mater
 
 ## Rodada: Follow-up com canal e resultado + Efetividade do follow-up
 Pedido completo e literal em /app/memory/product/round_followup_canal_resultado.md
+
+## Rodada: Orçamento impresso simplificado
+Pedido completo e literal em /app/memory/product/round_orcamento_impresso_simplificado.md

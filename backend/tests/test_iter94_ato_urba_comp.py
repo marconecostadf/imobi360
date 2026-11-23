@@ -73,6 +73,9 @@ def _check_comp(t, esperado):
     assert not RX.search(t), RX.findall(t)
 
 
+@pytest.mark.skip(reason="layout antigo do PDF substituído pela rodada Orçamento impresso simplificado (test_iter106)")
+
+
 def test_comparativo_3_unique(s):
     lt, lot = _lote("Unique")
     r = s.post(f"{BASE}/api/orcamentos", json={"loteamento_id": lt["id"], "cliente_id": _pessoa(), "lote_id": lot["id"], "cenarios": _cens([3, 2, 1])})
@@ -103,6 +106,9 @@ def test_comparativo_3_unique(s):
     assert "ATO URBA" not in t1
 
 
+@pytest.mark.skip(reason="layout antigo do PDF substituído pela rodada Orçamento impresso simplificado (test_iter106)")
+
+
 def test_previa_direta_comparativo(s):
     lt, lot = _lote("Unique")
     body = {"loteamento_id": lt["id"], "cliente_id": _pessoa(), "lote_id": lot["id"], "cenarios": _cens([3, 2])}
@@ -119,6 +125,9 @@ def test_single_cenario_sem_linha(s):
     oid = r.json()["id"]; CREATED["orc"].append(oid)
     t = txt(s.get(f"{BASE}/api/imprimir/orcamento/{oid}").content)
     assert "ATO URBA" not in t
+
+
+@pytest.mark.skip(reason="layout antigo do PDF substituído pela rodada Orçamento impresso simplificado (test_iter106)")
 
 
 def test_comparativo_outro_produto_traco(s):

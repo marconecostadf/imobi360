@@ -156,6 +156,8 @@ class TestAPI:
         r = requests.post(f"{API}/calc", json={"loteamento_id": l["id"], "lote_id": lots[0]["id"], "params": {"dia_vencimento": 7}}, headers=admin)
         assert any("Dia de vencimento 07" in e for e in r.json()["erros"])
 
+    @pytest.mark.skip(reason="layout antigo do PDF substituído pela rodada Orçamento impresso simplificado (test_iter106)")
+
     def test_orcamento_pdf_composicao(self, admin):
         p = requests.post(f"{API}/people", json={"nome": "TEST_I6 Cliente", "doc_numero": gen_cpf(), "tipos": ["cliente"], "data_nascimento": "1985-05-05"}, headers=admin)
         assert p.status_code == 200, p.text

@@ -510,7 +510,8 @@ async def pub_pdf(tok: str):
     for c in o["cenarios"]:
         sem_divisao(c.get("resultado"), {"permissions": []})
     company = await _company()
-    o['corretor_guerra'] = await nome_guerra(o.get('corretor_id'), o.get('corretor_name'))
+    from routes_comercial import cor_pdf
+    await cor_pdf(o)
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
     return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))
 

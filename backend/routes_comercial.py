@@ -2,14 +2,14 @@ import json
 import io
 import re
 import asyncio
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from core import proximo_numero, db, now, iso, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of, logger, nome_guerra, _tit
-from calc import calcular, composicao, brl, pct, fmt_d, parse_date
+from calc import calcular, composicao, brl, pct, fmt_d, parse_date  # noqa: F401
 from routes_loteamentos import get_lot
 from texto_cliente import sem_correcao
 
@@ -404,6 +404,58 @@ def pdf_headers(o):
     return {"Content-Disposition": f"inline; filename=\"{ascii_nm}\"; filename*=UTF-8''{quote(nm)}", "Access-Control-Expose-Headers": "Content-Disposition"}
 
 
+D_ = "—"
+
+
+def _simples(o, c):
+    """Linhas do orçamento impresso/PDF/enviado (layout simplificado): só valores ao cliente; parcelas com o total pago (loteadora + imobiliária)."""
+    r = c["resultado"]
+    dt = r.get("desconto_total") or 0
+    q = r["entrada"].get("quadro") or {}
+    ps = q.get("parcelas") or {}
+    if ps.get("ato"):
+        ato = (ps["ato"]["total"], ps["ato"]["vencimento"])
+        lista = [(d["total"], d["vencimento"]) for d in ps.get("lista") or []]
+    else:
+        grupos = {}
+        for pt in r["entrada"].get("partes") or []:
+            for x in pt.get("parcelas") or []:
+                grupos[x["vencimento"]] = grupos.get(x["vencimento"], 0) + x["valor"]
+        ordem = sorted(grupos.items(), key=lambda kv: parse_date(kv[0]) or date.max)
+        ato = (ordem[0][1], ordem[0][0]) if ordem else None
+        lista = [(v, k) for k, v in ordem[1:]]
+    pl = next((x for x in r.get("planos") or [] if x["id"] == c.get("plano_id")), (r.get("planos") or [None])[0]) or {}
+    tipo = lambda d: "pf" if re.search(r"plano f", d, re.I) else "ent" if re.search(r"^entrada", d, re.I) else "anu" if re.search(r"anua|interm|semest|chaves|única", d, re.I) else "men"  # noqa: E731
+    ser = {"pf": [], "ent": [], "anu": [], "men": []}
+    for x in pl.get("series") or []:
+        ser[tipo(x.get("descricao") or "")].append(x)
+    for x in ser["ent"]:
+        lista += [(x["valor"], x.get("inicio") or "")] * int(x["qtd"])
+    fs = lambda xs, rot=False: "<br/>".join(f"{x['qtd']} × {brl(x['valor'])}" + (f" ({sem_correcao(x['descricao'])})" if rot else "") + (f" – 1º venc. {x['inicio']}" if x.get("inicio") else "") for x in xs) or D_  # noqa: E731
+    if lista:
+        vals = {round(v, 2) for v, _ in lista}
+        pe = (f"{len(lista)} × {brl(lista[0][0])}" if len(vals) == 1 else f"{len(lista)} parcelas: " + ", ".join(brl(v) for v, _ in lista)) + "<br/>Vencimentos: " + ", ".join(d for _, d in lista if d)
+    else:
+        pe = D_
+    ent_tot = ps.get("total_entrada") or ((ato[0] if ato else 0) + sum(v for v, _ in lista)) or r["entrada"].get("total")
+    return [("VALOR DO LOTE", brl(r.get("valor_base") or r.get("valor_tabela") or (r["valor_final"] + dt)), None),
+            ("VALOR DO DESCONTO", brl(dt) if dt else D_, None),
+            ("VALOR DO LOTE COM DESCONTO", brl(r["valor_final"]), None),
+            ("PLANO DE PARCELAMENTO (ENTRADA)", None, "sec"),
+            ("Ato/sinal", f"{brl(ato[0])} – {ato[1]}" if ato else D_, None),
+            ("Parcelas da entrada", pe, "opc"),
+            ("Total da entrada", brl(ent_tot), "tot"),
+            ("PLANO DE FINANCIAMENTO", None, "sec"),
+            ("Parcelas mensais", fs(ser["men"]), None),
+            ("Anuais / intermediárias", fs(ser["anu"], True), "opc"),
+            ("Plano Fácil", "<br/>".join(f"{x['qtd']} × {brl(x['valor'])}" for x in ser["pf"]) or D_, "opc"),
+            ("Índice de correção", r.get("indice") or (pl.get("projecao") or {}).get("indice") or D_, None)]
+
+
+def _cab_cor(o):
+    return (o.get("corretor_guerra") or o.get("corretor_name") or "") + (f" · {o['corretor_contato']}" if o.get("corretor_contato") else "")
+
+
 def _orc_pdf(o, company):
     if len(o.get("cenarios") or []) > 1:
         return _orc_pdf_comp(o, company)
@@ -418,6 +470,7 @@ def _orc_pdf(o, company):
     h = ParagraphStyle("h", parent=ss["Title"], textColor=green, fontSize=16, alignment=0)
     small = ParagraphStyle("s", parent=ss["Normal"], fontSize=8, textColor=colors.HexColor("#475569"))
     n = ss["Normal"]
+    cel = ParagraphStyle("c", parent=n, fontSize=9, leading=12)
     el = []
     if company.get("_logo"):
         from reportlab.platypus import Image
@@ -427,55 +480,24 @@ def _orc_pdf(o, company):
             pass
     el += [Paragraph(f"{company.get('nome_fantasia') or company.get('razao_social') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)"), h),
           Paragraph(f"{o['loteamento_nome']} · <b>{SIMULACAO_TXT}</b> · Valor informado {brl(o.get('valor_simulacao'))}" if o.get("simulacao") else f"<font size=\"{n.fontSize + 2}\"><b>{o['loteamento_nome']} · {o['organizacao']} {o['quadra']} · Lote {o['lote']}{(' · ' + o['endereco_lote']) if o.get('endereco_lote') else ''}</b></font> · Área {str(o.get('area') or '-').replace('.', ',')} m²", ParagraphStyle("lt", parent=n, leading=n.fontSize + 5)),
-          Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {o.get('corretor_guerra') or o['corretor_name']} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", n),
+          Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {_cab_cor(o)} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", n),
           Spacer(1, 10)]
-    ts = TableStyle([("BACKGROUND", (0, 0), (-1, 0), green), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("FONTSIZE", (0, 0), (-1, -1), 8),
-                     ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP")])
     from calc import _sem_taxa
     for c in o["cenarios"]:
-        r = c["resultado"]
-        _sem_taxa(r)
-        el.append(Paragraph(f"<b>{c['nome'] or 'Cenário'}</b> — Valor: {brl(r['valor_final'])} · Entrada: {brl(((r['entrada'].get('quadro') or {}).get('parcelas') or {}).get('total_entrada') or r['entrada']['total'])} · Saldo: {brl(r['saldo'])}", n))
-        q = r["entrada"].get("quadro")
-        if q:
-            rows = [["Quadro de entrada", "Valor", "Forma de pagamento"]]
-            for it in [d for d in (q.get("descontos") or []) if d.get("aplicado", True)] + (q.get("itens") or []):
-                rows.append([it["rotulo"], brl(it["valor"]) if it["valor"] is not None else "—", (it.get("detalhe") or "")[:200]])
-            for k in ("total",):
-                ln = q[k]
-                det = "; ".join(ln.get("forma") or [])
-                rows.append([ln["rotulo"].upper(), brl(ln["valor"]) if ln["valor"] is not None else "—", det[:200] or ("—" if ln["valor"] else "")])
-            ps = q.get("parcelas")
-            if ps:
-                if ps.get("ato"):
-                    rows.append(["Ato (sinal à vista)", brl(ps["ato"]["total"]), ps["ato"]["vencimento"]])
-                if ps.get("resumo"):
-                    rows.append(["Parcelas da entrada", ps["resumo"], "; ".join(d["vencimento"] for d in ps["lista"])[:200]])
-                else:
-                    rows += [[f"Parcela {d['n']} da entrada", brl(d["total"]), d["vencimento"]] for d in ps["lista"]]
-                rows.append(["TOTAL DA ENTRADA", brl(ps["total_entrada"]), ""])
-            if q.get("aviso"):
-                rows.append([q["aviso"], "", ""])
-            t = Table(rows, colWidths=[200, 80, 240]); t.setStyle(ts); el += [Spacer(1, 4), t]
-        if not (q or {}).get("parcelas"):
-            rows = [["Entrada — parte", "Valor", "Parcelas"]]
-            for p in r["entrada"]["partes"]:
-                rows.append([p["nome"], brl(p["valor"]), "; ".join(f"{x['n']}ª {brl(x['valor'])} {x['vencimento']} ({x['tipo']})" for x in p["parcelas"])[:180]])
-            t = Table(rows, colWidths=[140, 80, 300]); t.setStyle(ts); el += [Spacer(1, 4), t, Spacer(1, 6)]
-        else:
-            el.append(Spacer(1, 6))
-        rows = [["Plano", "Parcelas"]]
-        for p in r["planos"]:
-            mark = " ★" if p["id"] == c.get("plano_id") else ""
-            rows.append([sem_correcao(p["nome"]) + mark + (f"\n{p['subtitulo']}" if p.get("subtitulo") else ""), " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({sem_correcao(s['descricao'])})" for s in p["series"])])
-        t = Table(rows, colWidths=[150, 370]); t.setStyle(ts); el += [t, Spacer(1, 6)]
-        comp = (r.get("composicoes") or {}).get(c.get("plano_id")) or composicao(r, {}, c.get("plano_id"))
-        rows = [["Composição dos pagamentos", "Parcelas", "1º venc."]]
-        for lado in ("loteadora", "imobiliaria"):
-            b = comp[lado]
-            rows.append([b["nome"].upper(), "", ""])
-            rows += [[f"   {sem_correcao(x['descricao'])}", f"{x['qtd']} × {brl(x['valor'])}" + (f" (última {brl(x['ultima'])})" if x.get("ultima") is not None else ""), x["vencimento"]] for x in b["itens"]]
-        t = Table(rows, colWidths=[230, 190, 100]); t.setStyle(ts); el += [t, Spacer(1, 12)]
+        _sem_taxa(c["resultado"])
+        if c.get("nome"):
+            el.append(Paragraph(f"<b>{c['nome']}</b>", n))
+        rows, st = [], [("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP")]
+        for rot, val, k in _simples(o, c):
+            if k == "opc" and val == D_:
+                continue
+            if k == "sec":
+                st += [("SPAN", (0, len(rows)), (1, len(rows))), ("BACKGROUND", (0, len(rows)), (1, len(rows)), green)]
+                rows.append([Paragraph(f"<font color=\"white\"><b>{rot}</b></font>", cel), ""])
+                continue
+            b = rot.isupper() or k == "tot"
+            rows.append([Paragraph(f"<b>{rot}</b>" if b else rot, cel), Paragraph(f"<b>{val}</b>" if b else val, cel)])
+        t = Table(rows, colWidths=[190, 330]); t.setStyle(TableStyle(st)); el += [Spacer(1, 4), t, Spacer(1, 12)]
     if o.get("simulacao"):
         el.append(Paragraph("Simulação calculada sobre o valor informado, sem lote definido. Para proposta ou reserva é preciso escolher o lote no espelho (o cálculo é refeito com o valor da tabela).", small))
     el.append(Paragraph("Valores sujeitos à disponibilidade do lote e à tabela vigente.", small))
@@ -484,7 +506,7 @@ def _orc_pdf(o, company):
 
 
 def _orc_pdf_comp(o, company):
-    """Comparativo: paisagem, uma coluna por cenário (até 4), linhas alinhadas; o que muda em negrito; "—" quando não se aplica."""
+    """Comparativo: paisagem, uma coluna por cenário (até 4), mesmas linhas do orçamento simplificado; o que muda em negrito; "—" quando não se aplica."""
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib import colors
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -504,62 +526,46 @@ def _orc_pdf_comp(o, company):
         except Exception:
             pass
     el += [Paragraph(f"{company.get('nome_fantasia') or company.get('razao_social') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)") + f" · {len(o['cenarios'])} cenários", h),
-           Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {o.get('corretor_guerra') or o['corretor_name']} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", ss["Normal"]), Spacer(1, 8)]
-    D = "—"
-    cols = []
+           Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {_cab_cor(o)} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", ss["Normal"]), Spacer(1, 8)]
+    ident, cols = [], []
     for c in o["cenarios"]:
-        r = c["resultado"]
-        _sem_taxa(r)
-        p = c.get("params") or {}
-        q = r["entrada"].get("quadro") or {}
-        ps = q.get("parcelas") or {}
-        pl = next((x for x in r.get("planos") or [] if x["id"] == c.get("plano_id")), (r.get("planos") or [None])[0])
-        series = (pl or {}).get("series") or []
-        princ = [s for s in series if not re.search(r"anua|interm|semest|plano f", s.get("descricao") or "", re.I)]
-        extra = [s for s in series if re.search(r"anua|interm|semest", s.get("descricao") or "", re.I)]
-        pf = [s for s in series if re.search(r"plano f", s.get("descricao") or "", re.I)]
-        comp = (r.get("composicoes") or {}).get(c.get("plano_id")) or composicao(r, {}, c.get("plano_id"))
-        imob = comp.get("imobiliaria") or {}
+        _sem_taxa(c["resultado"])
         lo = c.get("_lote") or o
-        ent_tot = ps.get("total_entrada") or r["entrada"]["total"]
-        ent_parc = (ps.get("resumo") or "; ".join(f"{d['n']}ª {brl(d['total'])} {d['vencimento']}" for d in ps.get("lista") or [])) if ps.get("lista") else D
-        dt = r.get("desconto_total") or 0
-        cols.append({
-            "Produto": lo.get("loteamento_nome") or D,
-            "Quadra/Conjunto e lote": "Simulação por valor" if o.get("simulacao") else f"{lo.get('organizacao') or 'Quadra'} {lo.get('quadra')} · Lote {lo.get('lote')}",
-            "Área (m²)": str(lo.get("area") or D).replace(".", ","),
-            "Valor de tabela": brl(r.get("valor_tabela") or r.get("valor_lote") or (r["valor_final"] + dt)),
-            "Desconto": brl(dt) if dt else D,
-            "Valor final": brl(r["valor_final"]),
-            "Entrada": brl(ent_tot),
-            "ATO URBA": f"{brl(r['entrada'].get('urba'))} ({str(round(r['entrada']['urba_pct'], 2)).removesuffix('.0').replace('.', ',')}%)" if r["entrada"].get("urba_pct") is not None else D,
-            "Parcelas da entrada": ent_parc,
-            "Plano Fácil": " + ".join(f"{s['qtd']} × {brl(s['valor'])}" for s in pf) or ("Sim" if p.get("plano_facil") else D),
-            "Plano (qtd × valor)": " + ".join(f"{s['qtd']} × {brl(s['valor'])}" for s in princ) or D,
-            "Anuais / intermediárias": " + ".join(f"{s['qtd']} × {brl(s['valor'])} ({sem_correcao(s['descricao'])})" for s in extra) or D,
-            "Dia de vencimento": f"Dia {str(p.get('dia_vencimento')).zfill(2)}" if p.get("dia_vencimento") else (comp.get("loteadora", {}).get("itens") or [{}])[0].get("vencimento", D),
-            "Intermediação / imobiliária": "; ".join(f"{x['qtd']} × {brl(x['valor'])} ({sem_correcao(x['descricao'])})" for x in imob.get("itens") or []) or D,
-        })
-    linhas = list(cols[0].keys())
+        ident.append([lo.get("loteamento_nome") or D_, "Simulação por valor" if o.get("simulacao") else f"{lo.get('organizacao') or 'Quadra'} {lo.get('quadra')} · Lote {lo.get('lote')}" + (f" · {lo['endereco_lote']}" if lo.get("endereco_lote") else "")])
+        cols.append(_simples(o, c))
     head = [""] + [Paragraph(f"<b>Cenário {i + 1}</b><br/>{c.get('nome') or ''}", ParagraphStyle("hh", parent=cel, textColor=colors.white)) for i, c in enumerate(o["cenarios"])]
-    rows = [head]
-    for k in linhas:
-        vals = [str(x[k]) for x in cols]
-        muda = len(set(vals)) > 1
-        if k in ("Produto", "Quadra/Conjunto e lote"):  # endereço do lote em destaque (negrito, 2 pontos maior)
-            rows.append([Paragraph(f"<font size=\"{cel.fontSize + 2}\"><b>{k}</b></font>", cel)] + [Paragraph(f"<font size=\"{cel.fontSize + 2}\"><b>{v}</b></font>", ParagraphStyle("ltc", parent=cel, leading=cel.fontSize + 5)) for v in vals])
+    rows, st = [head], [("BACKGROUND", (0, 0), (-1, 0), green), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP")]
+    big = lambda v: Paragraph(f"<font size=\"{cel.fontSize + 2}\"><b>{v}</b></font>", ParagraphStyle("ltc", parent=cel, leading=cel.fontSize + 5))  # noqa: E731
+    for k, rot in enumerate(("Produto", "Quadra/Conjunto e lote")):  # endereço do lote em destaque (negrito, 2 pontos maior)
+        rows.append([big(rot)] + [big(x[k]) for x in ident])
+    for i, (rot, _, tipo) in enumerate(cols[0]):
+        vals = [col[i][1] for col in cols]
+        if tipo == "sec":
+            st += [("SPAN", (0, len(rows)), (-1, len(rows))), ("BACKGROUND", (0, len(rows)), (-1, len(rows)), colors.HexColor("#E2E8F0"))]
+            rows.append([Paragraph(f"<b>{rot}</b>", cel)] + [""] * len(cols))
             continue
-        rows.append([Paragraph(f"<b>{k}</b>", cel)] + [Paragraph(f"<b>{v}</b>" if muda and v != D else v, cel) for v in vals])
-    w = (landscape(A4)[0] - 56 - 130) / len(cols)
-    t = Table(rows, colWidths=[130] + [w] * len(cols), repeatRows=1)
-    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), green), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                           ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F1F5F9")])]))
+        if tipo == "opc" and all(v == D_ for v in vals):
+            continue
+        muda = len(set(vals)) > 1
+        rows.append([Paragraph(f"<b>{rot}</b>", cel)] + [Paragraph(f"<b>{v}</b>" if muda and v != D_ else v, cel) for v in vals])
+    w = (landscape(A4)[0] - 56 - 150) / len(cols)
+    t = Table(rows, colWidths=[150] + [w] * len(cols), repeatRows=1)
+    t.setStyle(TableStyle(st))
     el += [t, Spacer(1, 8), Paragraph("Em negrito: o que muda entre os cenários. \"—\" = não se aplica.", small)]
     if o.get("simulacao"):
         el.append(Paragraph("Simulação calculada sobre o valor informado, sem lote definido. Para proposta ou reserva é preciso escolher o lote no espelho.", small))
     el.append(Paragraph("Valores sujeitos à disponibilidade do lote e à tabela vigente.", small))
     doc.build(el)
     return buf.getvalue()
+
+
+async def cor_pdf(o):
+    """Cabeçalho: nome de guerra do corretor com contato."""
+    o["corretor_guerra"] = await nome_guerra(o.get("corretor_id"), o.get("corretor_name"))
+    u = await db.users.find_one({"id": o.get("corretor_id")}, {"_id": 0, "phone": 1, "email": 1}) if o.get("corretor_id") else None
+    d = re.sub(r"\D", "", (u or {}).get("phone") or "")
+    d = d[2:] if d.startswith("55") and len(d) in (12, 13) else d
+    o["corretor_contato"] = (f"({d[:2]}) {d[2:-4]}-{d[-4:]}" if len(d) in (10, 11) else (u or {}).get("email") or "")
 
 
 async def _company():
@@ -582,8 +588,8 @@ async def orc_preview_pdf(body: OrcIn, user=Depends(require("orcamento.criar")))
         sem_divisao(c["resultado"], {"permissions": []})
     o = {"numero": None, "loteamento_nome": l["nome"], "organizacao": l["organizacao"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"),
          "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None,
-         "cliente_nome": cli["nome"], "corretor_name": dono["name"], "created_at": iso(), "validade": iso(_validade(body, l)), "cenarios": cen}
-    o['corretor_guerra'] = await nome_guerra(o.get('corretor_id'), o.get('corretor_name'))
+         "cliente_nome": cli["nome"], "corretor_name": dono["name"], "corretor_id": dono["id"], "created_at": iso(), "validade": iso(_validade(body, l)), "cenarios": cen}
+    await cor_pdf(o)
     pdf = await asyncio.to_thread(_orc_pdf, o, await _company())
     return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))
 
@@ -597,7 +603,7 @@ async def orc_pdf(oid: str, cenarios: Optional[str] = None, user=Depends(require
     for c in o["cenarios"]:
         sem_divisao(c.get("resultado"), {"permissions": []})
     company = await _company()
-    o['corretor_guerra'] = await nome_guerra(o.get('corretor_id'), o.get('corretor_name'))
+    await cor_pdf(o)
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
     return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))
 
@@ -608,7 +614,7 @@ async def orc_pdf_publico(token: str):
     if not o:
         raise HTTPException(404, "Orçamento não encontrado")
     company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
-    o['corretor_guerra'] = await nome_guerra(o.get('corretor_id'), o.get('corretor_name'))
+    await cor_pdf(o)
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
     return Response(pdf, media_type="application/pdf", headers=pdf_headers(o))
 

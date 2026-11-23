@@ -1,0 +1,36 @@
+{
+  "summary": "Round 108 – import phone correction/completion + inline editing of invalid fields (WEB). Backend regression test_iter108_import_tel.py: 3/3 passed. I tested the whole flow end to end in the UI as admin with a CSV of TEST_UI108 rows: COMPLEMENTO DO TELEFONE block, validation table with original/corrected phone and ajustes badges, counter, inline editing of nome/data/telefone with revalidation, ignore checkbox, the 'só erros' filter, the confirm prompt with error rows left, the final report and edit history, fixing and importing the rejected rows without re-uploading, the Corrigir telefones anteriores preview/edit/apply, and the Configurações DDD padrão setting (saved, then restored to 61). Every feature in the request works. All test data was removed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/importacao/validar | confirmar (_resumo.tel_corrigidos)", "issue": "tel_corrigidos also counts phones whose only ajuste is 'código do país incluído'. Almost every Brazilian number is counted as 'corrigido automaticamente', e.g. 61988776655 counts even though nothing was really fixed. In the test, 5 of 5 imported rows were counted as corrected. The 'código do país incluído' badge also shows on every row, which is noise."},
+      {"endpoint": "corrigir() for '061 3333-4444'", "issue": "The leading 0 is removed, but no 'zero removido' ajuste is reported. The only badge is 'código do país incluído'."},
+      {"endpoint": "PUT /api/importacao/config", "issue": "Once ddd_padrao has been saved, sending an empty value does not unset it, so you cannot go back to the DDD taken from the company phone."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Importar planilha – confirm prompt", "issues": ["Plural is not agreed: '1 linhas ainda com erro não serão importadas'. Use singular/plural forms."]},
+      {"screen": "Corrigir telefones anteriores", "issues": ["After an invalid phone is edited to a valid one, the row keeps showing the raw input with no formatted corrected value (e.g. +55 (61) 96655-4433). The import table has the same behaviour for edited phones. This dialog opens stacked on top of the import dialog, which works but is visually busy."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter108_import_tel.py", "/app/test_reports/pytest/iter108.xml"],
+  "action_items": [
+    "Optional: do not count 'código do país incluído' by itself as a telephone correction in tel_corrigidos, or label it separately",
+    "Optional: report a 'zero removido' ajuste for numbers that start with 0",
+    "Optional: fix singular/plural in the window.confirm message",
+    "Optional: let an empty ddd_padrao unset the saved value"
+  ],
+  "critical_code_review_comments": [
+    "The pytest run needs REACT_APP_BACKEND_URL and MONGO_URL exported. Before running: set -a; . /app/backend/.env; export REACT_APP_BACKEND_URL=...",
+    "aplicar_anteriores updates every imported lead of the corretor with status 'corrigir' in one call. This is fine, but there is no per-run undo, so the confirm text is the only safeguard."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (3/3)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "Created 5 TEST_UI108 leads through 1 importacao (3b955a0f…), plus 5 agenda and 5 fu_eventos records and 2 import_tmp records. All deleted by id. For the corrigir-anteriores test, I changed the phones of 2 of my own TEST leads directly in the DB. imp-cfg-ddd was changed to 62 and restored to 61. Saving it created the settings doc id=importacao_cfg, which did not exist before; it holds the default values plus ddd_padrao 61, so behaviour is the same. No 'outro' duplicates were created and no lead.duplicado notification was sent.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin has session-unica: click sessao-ativa-entrar if it appears. Upload with set_input_files using a buffer. The admin product list has 6 products; the first was used. Row numbers in critica-{linha} start at 2 because the header is on line 1. In the test sheet, the phones '99998888' and '(61) 9999-8888' both become 61999998888, so the second row is rejected as 'Telefone repetido na planilha'."
+}

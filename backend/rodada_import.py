@@ -33,7 +33,8 @@ async def imp_cfg():
 
 @router.get("/importacao/config")
 async def get_cfg(user=Depends(get_current_user)):
-    return await imp_cfg()
+    from tel_import import ddd_padrao
+    return {**(await imp_cfg()), "ddd_padrao": await ddd_padrao()}
 
 
 @router.put("/importacao/config")
@@ -44,7 +45,11 @@ async def put_cfg(body: dict, user=Depends(require("importacao.config"))):
         raise HTTPException(400, "Valores inválidos")
     if not (1 <= d["max_linhas"] <= 5000 and 1 <= d["fu_por_dia"] <= 500 and 1 <= d["termometro_dias"] <= 60):
         raise HTTPException(400, "Limites: linhas 1–5000, follow-ups/dia 1–500, termômetro 1–60 dias")
-    await db.settings.update_one({"id": "importacao_cfg"}, {"$set": {**d, "atualizado_por": user["name"], "atualizado_em": iso()}}, upsert=True)
+    from tel_import import DDDS
+    ddd = only_digits(str(body.get("ddd_padrao") or ""))
+    if ddd and (len(ddd) != 2 or int(ddd) not in DDDS):
+        raise HTTPException(400, "DDD padrão inválido")
+    await db.settings.update_one({"id": "importacao_cfg"}, {"$set": {**d, "ddd_padrao": ddd or None, "atualizado_por": user["name"], "atualizado_em": iso()}}, upsert=True)
     await audit(user, "config.importacao", "settings", "importacao_cfg", d)
     return d
 
@@ -127,19 +132,6 @@ def _sugerir(cols):
 
 
 # ---------------- validação ----------------
-def _tel(v):
-    d = only_digits(_txt(v))
-    if d.startswith("00"):
-        d = d[2:]
-    if d.startswith("55") and len(d) in (12, 13):
-        d = d[2:]
-    if d.startswith("0") and len(d) in (11, 12):
-        d = d[1:]
-    if len(d) not in (10, 11) or d[:2] in ("00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10") or (len(d) == 11 and d[2] != "9"):
-        return None
-    return d
-
-
 def _data(v):
     if v in (None, ""):
         return None, False
@@ -168,6 +160,11 @@ class ImportIn(BaseModel):
     mapa: dict
     produto_id: str
     corretor_id: Optional[str] = None
+    pais: str = "55"
+    ddd: str = ""
+    nove: bool = True
+    edicoes: dict = {}
+    ignoradas: list = []
 
 
 async def _destino(body, user):
@@ -202,6 +199,71 @@ async def corretores(user=Depends(require("leads.importar_equipe"))):
     return await db.users.find(q, {"_id": 0, "id": 1, "name": 1}).sort("name", 1).to_list(1000)
 
 
+def _termo_ok(v):
+    t = _norm(v)
+    return not t or t.startswith(("frio", "morno", "quente", "nao")) or t in ("-", "n/a")
+
+
+async def _cfg_tel(body):
+    from tel_import import ddd_padrao
+    return {"pais": body.pais or "55", "ddd": body.ddd or await ddd_padrao(), "nove": body.nove}
+
+
+async def _processar(brutos, body, cfg, c):
+    """Aplica as edições da crítica, corrige o telefone e classifica cada linha (duplicidade pelo telefone CORRIGIDO)."""
+    from tel_import import corrigir, achar_tel
+    hoje = date.today()
+    out, vistos = [], set()
+    for b in brutos:
+        ed = {k: v for k, v in ((body.edicoes or {}).get(str(b["linha"])) or {}).items() if k in CAMPOS}
+        v = {**b, **ed}
+        nome = _txt(v.get("nome")).upper()
+        r = corrigir(v.get("telefone"), cfg)
+        d, inval = _data(v.get("data"))
+        x = {"linha": b["linha"], "nome": nome, "telefone": r["telefone"] or _txt(v.get("telefone")), "telefone_original": _txt(b.get("telefone")),
+             "telefone_e164": r["e164"], "telefone_exibir": r["exibir"], "ajustes": r["ajustes"], "data": (d or hoje).isoformat(), "data_original": _txt(v.get("data")),
+             "anotacao": _txt(v.get("anotacao"))[:5000], "termometro": _termo(v.get("termometro")), "avisos": [], "erros": [], "editados": sorted(ed), "bruto": b, "_ed": ed}
+        if not nome:
+            x["erros"].append({"campo": "nome", "msg": "Nome em branco"})
+        if not r["ok"]:
+            x["erros"].append({"campo": "telefone", "msg": r["erro"]})
+        if inval:
+            x["erros"].append({"campo": "data", "msg": "Data inválida"})
+        if not _termo_ok(v.get("termometro")):
+            x["erros"].append({"campo": "termometro", "msg": "Termômetro inválido (use Frio, Morno ou Quente)"})
+        if b["linha"] in (body.ignoradas or []):
+            x.update(status="ignorada", motivo="Ignorada na crítica")
+        elif x["erros"]:
+            x.update(status="rejeitada", motivo="; ".join(e["msg"] for e in x["erros"]))
+        elif r["e164"] in vistos:
+            x.update(status="rejeitada", motivo="linha repetida na planilha (importada uma só vez)", erros=[{"campo": "telefone", "msg": "Telefone repetido na planilha"}])
+        else:
+            vistos.add(r["e164"])
+            ex = await achar_tel(r)
+            if ex and ex.get("corretor_id") == c["id"]:
+                x.update(status="existente", motivo="Já existente", lead_id=ex["id"])
+            elif ex:
+                x.update(status="outro", motivo="Lead já cadastrado no sistema", _lead=ex["id"], _dono=ex.get("corretor_id"))
+            else:
+                x.update(status="novo", motivo="")
+        out.append(x)
+    return out
+
+
+def _resumo(out):
+    st = lambda *k: sum(1 for x in out if x["status"] in k)  # noqa: E731
+    return {"novos": st("novo"), "existentes": st("existente"), "erros": st("rejeitada", "outro"), "prontas": st("novo", "existente"), "com_erro": st("rejeitada"),
+            "outros": st("outro"), "ignoradas": st("ignorada"), "rejeitadas": st("rejeitada"),
+            "tel_corrigidos": sum(1 for x in out if x["status"] in ("novo", "existente", "outro") and set(x.get("ajustes") or []) - {"código do país incluído"}),
+            "editados": sum(len(x.get("editados") or []) for x in out)}
+
+
+def _log_edicoes(out, user):
+    """Histórico da crítica: valor original × valor corrigido e quem corrigiu."""
+    return [{"linha": x["linha"], "campo": k, "original": _txt(x["bruto"].get(k)), "corrigido": _txt(x["_ed"][k]) + (f" → {x['telefone_exibir']}" if k == "telefone" and x.get("telefone_exibir") else ""),
+             "por": user["name"], "por_id": user["id"], "em": iso()} for x in out for k in x.get("editados") or []]
+
+
 async def _analisar(body, user):
     t = await db.import_tmp.find_one({"id": body.tmp_id, "por_id": user["id"]}, {"_id": 0})
     if not t or body.aba not in t["abas"]:
@@ -216,38 +278,19 @@ async def _analisar(body, user):
     cfg = await imp_cfg()
     if len(aba["linhas"]) > cfg["max_linhas"]:
         raise HTTPException(400, f"A planilha tem {len(aba['linhas'])} linhas: o limite por importação é {cfg['max_linhas']}")
-    col = lambda r, k: r[int(body.mapa[k])] if body.mapa.get(k) not in (None, "") and int(body.mapa[k]) < len(r) else None
-    hoje = date.today()
-    out, vistos = [], set()
-    from lead_reentrada import achar
-    for i, r in enumerate(aba["linhas"]):
-        n = aba["cabecalho_linha"] + 1 + i
-        nome = _txt(col(r, "nome")).upper()
-        tel = _tel(col(r, "telefone"))
-        d, inval = _data(col(r, "data"))
-        x = {"linha": n, "nome": nome, "telefone": tel or _txt(col(r, "telefone")), "telefone_e164": f"+55{tel}" if tel else None,
-             "data": (d or hoje).isoformat(), "anotacao": _txt(col(r, "anotacao"))[:5000], "termometro": _termo(col(r, "termometro")), "avisos": []}
-        if inval:
-            x["avisos"].append("data inválida: usada a data da importação")
-        if not nome:
-            x.update(status="rejeitada", motivo="nome vazio")
-        elif not tel:
-            x.update(status="rejeitada", motivo="telefone inválido")
-        elif tel in vistos:
-            x.update(status="rejeitada", motivo="linha repetida na planilha (importada uma só vez)")
-        else:
-            vistos.add(tel)
-            ex = await achar(tel, "")
-            if ex and ex.get("corretor_id") == c["id"]:
-                x.update(status="existente", motivo="Já existente", lead_id=ex["id"])
-            elif ex:
-                x.update(status="outro", motivo="Lead já cadastrado no sistema", _lead=ex["id"], _dono=ex.get("corretor_id"))
-            else:
-                x.update(status="novo", motivo="")
-        out.append(x)
-    res = {"novos": sum(1 for x in out if x["status"] == "novo"), "existentes": sum(1 for x in out if x["status"] == "existente"),
-           "erros": sum(1 for x in out if x["status"] in ("rejeitada", "outro"))}
-    return t, c, prod, out, res
+    col = lambda r, k: r[int(body.mapa[k])] if body.mapa.get(k) not in (None, "") and int(body.mapa[k]) < len(r) else None  # noqa: E731
+    brutos = [{"linha": aba["cabecalho_linha"] + 1 + i, **{k: col(r, k) for k in CAMPOS}} for i, r in enumerate(aba["linhas"])]
+    for b in brutos:
+        for k in CAMPOS:
+            b[k] = b[k] if isinstance(b[k], (int, float)) and k == "data" else _txt(b[k])
+    ct = await _cfg_tel(body)
+    out = await _processar(brutos, body, ct, c)
+    return t, c, prod, out, _resumo(out), ct
+
+
+def _msg(res):
+    return (f"{res['prontas']} prontas, {res['com_erro']} com erro, {res['ignoradas']} ignoradas · {res['novos']} leads novos serão importados, "
+            f"{res['existentes']} já existentes" + (f", {res['outros']} já cadastrados com outro corretor" if res["outros"] else ""))
 
 
 def _publico(x):
@@ -256,9 +299,8 @@ def _publico(x):
 
 @router.post("/importacao/validar")
 async def validar(body: ImportIn, user=Depends(require("leads.importar"))):
-    t, c, prod, out, res = await _analisar(body, user)
-    return {"resumo": res, "mensagem": f"{res['novos']} leads novos serão importados, {res['existentes']} já existentes, {res['erros']} com erro",
-            "corretor": c["name"], "produto": prod["nome"], "linhas": [_publico(x) for x in out]}
+    t, c, prod, out, res, ct = await _analisar(body, user)
+    return {"resumo": res, "mensagem": _msg(res), "corretor": c["name"], "produto": prod["nome"], "telefone_cfg": ct, "linhas": [_publico(x) for x in out]}
 
 
 def _dia_util(d, n):
@@ -270,13 +312,11 @@ def _dia_util(d, n):
     return d
 
 
-@router.post("/importacao/confirmar")
-async def confirmar(body: ImportIn, user=Depends(require("leads.importar"))):
-    t, c, prod, out, res = await _analisar(body, user)
+async def _criar(out, arquivo, c, prod, user, iid):
+    """Cria os leads das linhas prontas e registra a nova entrada dos já existentes; avisa o gestor dos leads de outro corretor."""
     from routes_origens import garantir_origem
     from rodada_crm import _agendar, _seq_do_lead, fu_cfg
     origem = await garantir_origem(ORIGEM)
-    iid = new_id()
     primeira = "novo"
     try:
         from routes_meucrm import crm_cfg
@@ -292,12 +332,16 @@ async def confirmar(body: ImportIn, user=Depends(require("leads.importar"))):
             criado = f"{x['data']}T12:00:00+00:00"
             obs = [{"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": x["anotacao"]}] if x["anotacao"] else []
             termo = {"valor": x["termometro"], "em": iso(), "por": user["name"]}
+            h = [hist(user, f"Lead importado por planilha ({arquivo}) por {user['name']} para {c['name']} – produto {prod['nome']}")]
+            if x.get("ajustes") or x.get("editados"):
+                h.append(hist(user, f"Telefone da planilha: {x['telefone_original'] or '-'} → {x['telefone_exibir']}" + (f" ({', '.join(x['ajustes'])})" if x.get("ajustes") else "")
+                              + (f" · campos corrigidos na crítica: {', '.join(x['editados'])}" if x.get("editados") else "")))
             d = {"id": lid, "nome": x["nome"], "email": "", "telefone": x["telefone"], "telefone_e164": x["telefone_e164"],
                  "produto": {"id": prod["id"], "nome": prod["nome"], "imovel_id": None, "imovel_nome": None}, "origem": origem, "status": "atribuido",
                  "corretor_id": c["id"], "corretor_nome": c["name"], "proprio": True, "plantao": None, "crm_etapa": primeira, "encerrado": None,
                  "created_by": user["id"], "created_at": criado, "importado_em": iso(), "importacao_id": iid, "observacoes": obs,
                  "termometro": termo, "termometro_hist": [{**termo, "de": None, "para": x["termometro"], "obs": "Importação de planilha"}] if x["termometro"] != "nao_avaliado" else [],
-                 "fu_padrao": None, "historico": [hist(user, f"Lead importado por planilha ({t['arquivo']}) por {user['name']} para {c['name']} – produto {prod['nome']}")]}
+                 "fu_padrao": None, "historico": h}
             await db.leads.insert_one(dict(d))
             seq = _seq_do_lead(fcfg, d)
             if seq:  # início da sequência distribuído: no máximo N por dia útil
@@ -311,22 +355,63 @@ async def confirmar(body: ImportIn, user=Depends(require("leads.importar"))):
             x["lead_id"] = lid
             criados.append(lid)
         elif x["status"] == "existente":
-            await db.leads.update_one({"id": x["lead_id"]}, {"$push": {"historico": hist(user, f"Nova entrada – {ORIGEM} ({t['arquivo']}) – produto {prod['nome']}"),
+            await db.leads.update_one({"id": x["lead_id"]}, {"$push": {"historico": hist(user, f"Nova entrada – {ORIGEM} ({arquivo}) – produto {prod['nome']}"),
                                                                      "entradas": {"em": iso(), "origem": ORIGEM, "produto": prod["nome"]}}})
     outros = [x for x in out if x["status"] == "outro"]
     if outros:
         g = await manager_of(c["id"])
         nomes = {u["id"]: u["name"] async for u in db.users.find({"id": {"$in": [x["_dono"] for x in outros if x.get("_dono")]}}, {"_id": 0, "id": 1, "name": 1})}
-        lista = "; ".join(f"{x['nome']} ({x['telefone']}) – com {nomes.get(x.get('_dono'), 'sem corretor')}" for x in outros[:20])
+        lista = "; ".join(f"{x['nome']} ({x['telefone_exibir'] or x['telefone']}) – com {nomes.get(x.get('_dono'), 'sem corretor')}" for x in outros[:20])
         await notify("lead.duplicado", "Importação: leads já cadastrados com outro corretor",
                      f"{user['name']} importou para {c['name']} {len(outros)} lead(s) que já existem no sistema: {lista}{'…' if len(outros) > 20 else ''}",
                      None, extra_users=[g["id"]] if g else None, link="/leads", admins=not g)
+    return criados
+
+
+@router.post("/importacao/confirmar")
+async def confirmar(body: ImportIn, user=Depends(require("leads.importar"))):
+    t, c, prod, out, res, ct = await _analisar(body, user)
+    iid = new_id()
+    criados = await _criar(out, t["arquivo"], c, prod, user, iid)
     rel = {"id": iid, "arquivo": t["arquivo"], "aba": body.aba, "por_id": user["id"], "por": user["name"], "corretor_id": c["id"], "corretor_nome": c["name"],
-           "produto": prod["nome"], "em": iso(), "resumo": res, "leads": criados, "linhas": [_publico(x) for x in out], "desfeita": None}
+           "produto": prod["nome"], "produto_id": prod["id"], "telefone_cfg": ct, "em": iso(), "resumo": res, "leads": criados, "linhas": [_publico(x) for x in out],
+           "edicoes_log": _log_edicoes(out, user), "desfeita": None}
     await db.importacoes.insert_one(dict(rel))
     await db.import_tmp.delete_one({"id": body.tmp_id})
     await audit(user, "lead.importacao", "importacao", iid, {"arquivo": t["arquivo"], "corretor": c["name"], "produto": prod["nome"], **res})
     return {k: v for k, v in rel.items() if k != "_id"}
+
+
+class RejeitadasIn(BaseModel):
+    edicoes: dict = {}
+    ignoradas: list = []
+    confirmar: bool = False
+
+
+@router.post("/importacoes/{iid}/rejeitadas")
+async def rejeitadas(iid: str, body: RejeitadasIn, user=Depends(require("leads.importar"))):
+    """Corrigir e importar as rejeitadas: reprocessa as linhas rejeitadas guardadas, sem subir a planilha de novo."""
+    r = await _imp(iid, user)
+    if r.get("desfeita"):
+        raise HTTPException(400, "Importação desfeita")
+    alvo = [x for x in r["linhas"] if x["status"] == "rejeitada" and x.get("bruto")]
+    if not alvo:
+        raise HTTPException(400, "Não há linhas rejeitadas para corrigir")
+    c = await db.users.find_one({"id": r["corretor_id"]}, {"_id": 0})
+    prod = next((p for p in await produtos() if p["id"] == r.get("produto_id")), None) or {"id": r.get("produto_id"), "nome": r["produto"]}
+    b = ImportIn(tmp_id="", aba="", mapa={}, produto_id=prod["id"] or "", edicoes=body.edicoes, ignoradas=body.ignoradas, **{k: (r.get("telefone_cfg") or {}).get(k) for k in ("pais", "ddd", "nove") if (r.get("telefone_cfg") or {}).get(k) is not None})
+    out = await _processar([x["bruto"] for x in alvo], b, r.get("telefone_cfg") or await _cfg_tel(b), c)
+    res = _resumo(out)
+    if not body.confirmar:
+        return {"resumo": res, "mensagem": _msg(res), "linhas": [_publico(x) for x in out]}
+    criados = await _criar(out, r["arquivo"], c, prod, user, iid)
+    novas = {x["linha"]: _publico(x) for x in out}
+    linhas = [novas.get(x["linha"], x) if x["status"] == "rejeitada" else x for x in r["linhas"]]
+    tot = _resumo(linhas)
+    await db.importacoes.update_one({"id": iid}, {"$set": {"linhas": linhas, "resumo": tot}, "$push": {"leads": {"$each": criados}, "edicoes_log": {"$each": _log_edicoes(out, user)},
+                                                  "reimportacoes": {"em": iso(), "por": user["name"], "importados": res["novos"], "existentes": res["existentes"], "ainda_com_erro": res["com_erro"]}}})
+    await audit(user, "lead.importacao_rejeitadas", "importacao", iid, res)
+    return {**(await db.importacoes.find_one({"id": iid}, {"_id": 0})), "reimportadas": res}
 
 
 @router.get("/importacoes")
@@ -351,10 +436,20 @@ async def relatorio(iid: str, user=Depends(require("leads.importar"))):
     wb = Workbook()
     ws = wb.active
     ws.title = "Relatório"
-    ws.append(["Linha", "Nome", "Telefone", "Data", "Anotação", "Termômetro", "Situação", "Motivo / aviso"])
-    sit = {"novo": "Importada", "existente": "Já existente", "outro": "Não importada", "rejeitada": "Rejeitada"}
+    ws.append(["Linha", "Nome", "Telefone original", "Telefone corrigido", "Ajustes", "Data", "Anotação", "Termômetro", "Situação", "Motivo / aviso", "Campos editados"])
+    sit = {"novo": "Importada", "existente": "Já existente", "outro": "Não importada", "rejeitada": "Rejeitada", "ignorada": "Ignorada"}
     for x in sorted(r["linhas"], key=lambda x: x["status"] == "novo"):
-        ws.append([x["linha"], x["nome"], x["telefone"], x["data"], x["anotacao"], TERMO.get(x["termometro"]), sit[x["status"]], "; ".join([m for m in [x.get("motivo")] + x.get("avisos", []) if m])])
+        ws.append([x["linha"], x["nome"], x.get("telefone_original", x["telefone"]), x.get("telefone_exibir") or x["telefone"], ", ".join(x.get("ajustes") or []), x["data"], x["anotacao"],
+                   TERMO.get(x["termometro"]), sit.get(x["status"], x["status"]), "; ".join([m for m in [x.get("motivo")] + x.get("avisos", []) if m]), ", ".join(x.get("editados") or [])])
+    rs = r.get("resumo") or {}
+    w2 = wb.create_sheet("Resumo")
+    for k, l in (("novos", "Importados"), ("existentes", "Já existentes"), ("tel_corrigidos", "Telefones corrigidos automaticamente"), ("editados", "Campos editados na crítica"),
+                 ("ignoradas", "Linhas ignoradas"), ("rejeitadas", "Linhas rejeitadas"), ("outros", "Já cadastrados com outro corretor")):
+        w2.append([l, rs.get(k, 0)])
+    w3 = wb.create_sheet("Correções")
+    w3.append(["Linha", "Campo", "Valor original", "Valor corrigido", "Corrigido por", "Em"])
+    for e in r.get("edicoes_log") or []:
+        w3.append([e["linha"], e["campo"], e["original"], e["corrigido"], e["por"], e["em"]])
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)

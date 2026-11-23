@@ -3620,3 +3620,6 @@ Pedido completo e literal em /app/memory/product/round_orcamento_impresso_simpli
 
 ## Rodada: Proposta – datas do plano de pagamento
 Pedido completo e literal em /app/memory/product/round_proposta_datas.md
+
+## Rodada: Importação – correção do telefone e edição dos inválidos
+Pedido completo e literal em /app/memory/product/round_importacao_telefone.md

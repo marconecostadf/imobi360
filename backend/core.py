@@ -135,6 +135,7 @@ PERMISSIONS = {
     "crm.fileiras": "Configurar as Fileiras do Kanban",
     "leads.importar": "Importar leads por planilha (para si)",
     "leads.importar_equipe": "Importar leads por planilha escolhendo o corretor de destino",
+    "leads.corrigir_tel_equipe": "Corrigir telefones de importações anteriores de qualquer corretor",
     "importacao.config": "Parâmetros da importação de planilha e do lembrete do termômetro",
     "leads.termometro": "Alterar o termômetro do cliente (frio/morno/quente)",
     "chaves.retirar": "Chaves: retirar para si ou para cliente que atende e ver as próprias retiradas",
@@ -180,6 +181,8 @@ DEFAULT_ROLE_PERMS["CONTROLADOR_CHAVES"] += ["materiais.retirar", "materiais.con
 for _r in ("SUPERVISOR", "DIRETOR"):
     DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p not in ("chaves.controle", "chaves.config", "materiais.controle")]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["leads.importar", "leads.importar_equipe", "leads.termometro"]
+for _r in ("SUPERVISOR", "GERENTE", "DIRETOR", "ADMIN"):
+    DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + ["leads.corrigir_tel_equipe"]))
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "importacao.config"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["avaliacoes.ver", "avaliacoes.equipe"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("avaliacoes.config", "crm.fileiras")]

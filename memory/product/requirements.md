@@ -3617,3 +3617,6 @@ Pedido completo e literal em /app/memory/product/round_followup_canal_resultado.
 
 ## Rodada: Orçamento impresso simplificado
 Pedido completo e literal em /app/memory/product/round_orcamento_impresso_simplificado.md
+
+## Rodada: Proposta – datas do plano de pagamento
+Pedido completo e literal em /app/memory/product/round_proposta_datas.md

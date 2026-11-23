@@ -3,6 +3,7 @@ import { StyleSheet, Text, TextInput, View } from "react-native";
 import { brl } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, DateInput, Select, Toggle, s } from "@/src/ui";
+import { diasDe, erroData, hojeISO, noDia } from "@/src/datasPlano";
 
 /** Parcelas da parte da imobiliária editáveis (mesma regra do web ParcelasImob.jsx). */
 export const isImob = (nome: string, regras: any) => {
@@ -12,7 +13,7 @@ export const isImob = (nome: string, regras: any) => {
 };
 const r2 = (x: number) => Math.round((x + Number.EPSILON) * 100) / 100;
 const iso = (br: string) => (br && br.includes("/") ? br.split("/").reverse().join("-") : br);
-type Parc = { valor: number | string; vencimento: string; editada: boolean };
+type Parc = { valor: number | string; vencimento: string; editada: boolean; data_ajustada?: boolean };
 
 export const redistribuir = (total: number, lista: Parc[], desde = 0) => {
   const out = lista.map((x) => ({ ...x }));
@@ -56,7 +57,9 @@ export const parcelar = (total: number, lista: Parc[], n: number): Parc[] => {
   return redistribuir(total, out);
 };
 
-export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "imob" }: { res: any; regras: any; value?: Parc[] | null; onChange?: (v: Parc[]) => void; readOnly?: boolean; tipo?: Tipo }) {
+export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "imob", dia }: { res: any; regras: any; value?: Parc[] | null; onChange?: (v: Parc[]) => void; readOnly?: boolean; tipo?: Tipo; dia?: number }) {
+  const [errs, setErrs] = useState<Record<number, string>>({});
+  useEffect(() => setErrs({}), [JSON.stringify(value || [])]); // eslint-disable-line
   const parte = acharParte(res, regras, tipo);
   const T = tipo === "imob" ? "parcela-imob" : "parcela-lot";
   const G = T.replace("parcela", "parcelas");
@@ -67,18 +70,24 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
   const dif = r2(soma - parte.valor);
   const iguais = lista.every((x) => Math.abs(Number(x.valor) - Number(lista[0].valor)) < 0.005);
   const setValor = (i: number, v: string) => onChange?.(redistribuir(parte.valor, lista.map((x, k) => (k === i ? { ...x, valor: Number(v), editada: true } : x)), i + 1));
-  const setData = (i: number, v: string) => onChange?.(lista.map((x, k) => (k === i ? { ...x, vencimento: v } : x)));
+  const setData = (i: number, v: string) => {
+    const e = erroData(v, i, diasDe(regras), hojeISO(), lista[i - 1]?.vencimento);
+    setErrs({ ...errs, [i]: e });
+    if (!e) onChange?.(lista.map((x, k) => (k === i ? { ...x, vencimento: v, data_ajustada: true } : x)));
+  };
   return (
     <View style={st.box} testID={G}>
       <Text style={s.bold}>{/^parcelas/i.test(parte.nome) ? parte.nome : `Parcelas da ${parte.nome}`} — {brl(parte.valor)}</Text>
       {iguais && lista.length > 1 && <Text style={[s.p, s.muted]} testID={`${G}-resumo`}>{lista.length} × {brl(lista[0].valor)}</Text>}
-      {!readOnly && <Select label="Parcelar em" value={String(lista.length)} allowEmpty={false} options={Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}x` }))} onChange={(v) => onChange?.(parcelar(parte.valor, lista, Number(v)))} testID={`${G}-qtd`} />}
+      {!readOnly && <Select label="Parcelar em" value={String(lista.length)} allowEmpty={false} options={Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}x` }))} onChange={(v) => onChange?.(noDia(parcelar(parte.valor, lista, Number(v)), dia, diasDe(regras), hojeISO()))} testID={`${G}-qtd`} />}
       {!readOnly && <Btn small variant="outline" label="Redistribuir igualmente" onPress={() => onChange?.(redistribuir(parte.valor, lista.map((x) => ({ ...x, editada: false }))))} testID={`${G}-redistribuir`} style={{ alignSelf: "flex-start" }} />}
       {lista.map((x, i) => (
         <View key={i} style={[st.row, x.editada && st.editada]} testID={`${T}-${i}`}>
           <Text style={st.n}>{i + 1}ª</Text>
           <Valor v={x.valor} disabled={readOnly} onCommit={(v) => setValor(i, v)} testID={`${T}-valor-${i}`} />
           {parte.datas_urba ? <Text style={s.p} testID={`${T}-data-urba-${i}`}>{parte.parcelas[i]?.vencimento}</Text> : readOnly ? <Text style={s.p}>{(x.vencimento || "").split("-").reverse().join("/")}</Text> : <DateInput style={s.flex} value={x.vencimento} onChange={(v) => setData(i, v)} testID={`${T}-data-${i}`} />}
+          {(x as any).data_ajustada && <Text style={{ color: "#B45309", fontSize: 11 }} testID={`${T}-ajustada-${i}`}>✎ ajustada</Text>}
+          {!!errs[i] && <Text style={st.dif} testID={`${T}-data-erro-${i}`}>{errs[i]}</Text>}
         </View>
       ))}
       {(res?.erros_parcelas || []).filter((e: string) => e.startsWith(`Parcelas da ${rot}:`)).map((e: string) => <Text key={e} style={st.dif} testID={`${G}-erro`}>{e}</Text>)}

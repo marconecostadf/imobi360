@@ -61,7 +61,7 @@ async def _montar(body: PropostaIn, user, reenvio=False):
             raise HTTPException(400, {"code": "lead_sem_cliente", "lead_id": orc["lead_id"], "message": "Este orçamento é de um lead. Transforme o lead em cliente (os dados já cadastrados vêm preenchidos) para emitir a proposta."})
         cen = orc["cenarios"][min(body.cenario, len(orc["cenarios"]) - 1)]
         cliente_id, lid, lote_id, params, plano_id = orc["cliente_id"], orc["loteamento_id"], orc["lote_id"], cen["params"], cen.get("plano_id")
-        params = {**params, **{k: body.params[k] for k in ("parcelas_imob", "parcelas_lot") if (body.params or {}).get(k)}}
+        params = {**params, **{k: body.params[k] for k in ("parcelas_imob", "parcelas_lot", "dia_vencimento", "primeiro_vencimento") if (body.params or {}).get(k)}}
         if orc["status"] == "aguardando_desconto":
             erros.append("O desconto deste orçamento ainda aguarda aprovação do gerente.")
         if orc["status"] == "desconto_recusado":

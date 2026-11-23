@@ -1,0 +1,42 @@
+{
+  "summary": "Iter107: plan dates in /propostas/nova. Backend test_iter107_proposta_datas.py passed 2/2 (it needs backend/.env and REACT_APP_BACKEND_URL exported). UI tested as admin with TEST_P107 client on Botânico, Unique and Reserva do Vale (Vista do Vale). PASS: all dates prefilled in both boxes (ato = proposal date 23/11/2026, 1st after the ato = next allowed day 24/11); Botânico dia options 05/10/18/24; dia 18 → lot parcels 2-3 on 18 (lot and imob 3x), aviso shown, every R$ value identical before/after (125 values compared), financing moves to 18/01/2027; editing lot-data-2 to 24 changes only that parcel and shows the ajustada icon; dia 10 keeps the adjusted parcel at 24; Reaplicar → confirm 'Sobrescrever também as datas ajustadas manualmente?' accepted → all on 10, icon gone; day 20 in lot-data-1 shows 'Dia não permitido para este produto – dias permitidos: 05, 10, 18, 24' and the value is not applied; a date before the proposal is rejected; Unique options 06/09/15/25; 20/12 in datas-plano-primeira shows datas-plano-erro; Unique imob box (datas_urba) follows the Urba dates; Reserva do Vale is free (31 options); dia 31 → 31/12, 31/01, 28/02 (short month → last day). Mobile tsc --noEmit: no errors. Proposal NOT emitted (optional step skipped): the TEST client lacks required fields, and emitting would make a real lot 'vendido' and send notifications. Issues found: 1 high (Reserva do Vale ato moved), 1 medium ('Parcelar em' ignores the dia), and some minor ones.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/propostas/validar (calc_reserva_vale, and any motor whose entrada parts are not covered by parcelas_lot/parcelas_imob)", "issue": "Picking DIA DE VENCIMENTO in Reserva do Vale sends primeiro_vencimento = 1st parcel after the ato. calc_reserva_vale uses pv=primeiro_vencimento as the entrada/ato date, so the IDEAL part of the sinal (R$ 10.578,69) moves from the ato 23/11/2026 to 31/12/2026. Before: 'Ato (sinal à vista) R$ 21.157,39'. After: 'R$ 10.578,70 no ato + 1 × R$ 10.578,69 a partir de 31/12/2026', and Composição shows 'IDEAL Venc. 31/12/2026'. Totals do not change, but what is paid at the ato does, which breaks 'ato na data da proposta'. The IDEAL part is excluded from both boxes (acharParte drops 'ideal'), so no override protects it. Repro: validar Vista do Vale lote 4e411d1b… with params {} → IDEAL 23/11; with {dia_vencimento:31, primeiro_vencimento:'2026-12-31'} → IDEAL 31/12.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "/api/propostas/validar", "issue": "No backend check that entrada parcel dates use the product's allowed days. Botânico parcels on day 23 (after 'Parcelar em') pass validation with no error, so a proposal with disallowed days can be emitted."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ParcelasImob 'Parcelar em' (parcelar())", "issue": "Changing parcelas-lot-qtd / parcelas-imob-qtd rebuilds the dates month by month from the ato day (23/12, 23/01), not the DIA DE VENCIMENTO or the allowed days. Day 23 is not allowed for Botânico/Unique. datas-plano-dia then shows '05' (Botânico) or '06' (Unique): diaAtual=23 has no matching option, so the select shows its first option and misleads the user. The dates only become valid after the user changes the dia or clicks Reaplicar. Fix: call aplicarDia with f.dia_vencimento (or proxPermitido) after parcelar.", "selector": "[data-testid=parcelas-lot-qtd]", "priority": "MEDIUM"},
+      {"component": "ParcelasImob date error", "issue": "After a rejected date (disallowed day or a date before the proposal) the input reverts on blur, but parcela-*-data-erro-{i} stays visible under a valid date. Errors are also not cleared when DatasPlano reapplies the dia.", "selector": "[data-testid^=parcela-lot-data-erro-]", "priority": "LOW"},
+      {"component": "ParcelasImob date ordering", "issue": "A parcel earlier than the previous one (lot-data-2=05/12 while lot-data-1=18/12) is accepted inline with no field error. Only the backend banner 'informe as datas em ordem crescente' appears. The spec asks for this to be validated together with the other date rules.", "selector": "[data-testid=parcela-lot-data-2]", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Unique helper text vs financing", "issue": "The DatasPlano helper says 'financiamento a partir de 15/01/2027' (primeira + 1 month), but the Unique plans show financing '1ª 15/12/2026', the same date as primeiro_vencimento. Botânico and RV match the helper. The text is wrong for Unique (or its series should start +1 month).", "affected_selectors": ["[data-testid=datas-plano]"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter107_proposta_datas.py", "/app/backend/tests/ui_setup_iter107.py", "/app/test_reports/pytest/iter107.xml"],
+  "action_items": [
+    "HIGH: Reserva do Vale (and any motor using primeiro_vencimento as the entrada date): keep the ato/sinal parts (IDEAL) on the proposal date when dia_vencimento/primeiro_vencimento come from DatasPlano. Either use a separate param for parcels after the ato, or apply the override only to the parcels after the ato.",
+    "MEDIUM: after 'Parcelar em N x', put new parcels on the chosen dia (or the next allowed day), not the ato day. Make sure datas-plano-dia never shows a day that does not match the dates.",
+    "Add backend validation for allowed days on parcel dates after the ato (parcelas_lot/parcelas_imob).",
+    "LOW: clear the stale parcela-*-data-erro when the value reverts or the dia is reapplied. Add an inline 'cada vencimento posterior ao anterior' check.",
+    "LOW: fix the helper text 'financiamento a partir de' for Unique (it shows primeira+1 month, but the series starts at primeira)."
+  ],
+  "critical_code_review_comments": [
+    "DatasPlano.aplicar spreads the f captured at render time. Fine for single clicks; prefer setF(x => ...) to avoid stale-state races with the ParcelasImob onChange.",
+    "In DatasPlano, inicioDe is a function declaration used before its definition (hoisted, OK). It duplicates inicioParcelas from lib/datasPlano: reuse it.",
+    "Backend test test_iter107_proposta_datas.py reads os.environ['MONGO_URL'] and 'REACT_APP_BACKEND_URL' with no conftest loading .env, so it fails at collection unless both are exported."
+  ],
+  "updated_files": ["/app/backend/tests/ui_setup_iter107.py (new helper: setup/cleanup TEST_P107 client)"],
+  "success_rate": {"backend": "100% (2/2 pytest); 1 HIGH calc issue found via exploratory API", "frontend": "~85% (all requested flows pass; 1 medium + 2 low UI issues)"},
+  "seed_data_creation": "Created the TEST_P107 client (id 116c2928-…), removed at the end with its audit rows. No propostas/reservas/boletos were created. Lots 5dc9b6a0 (Botânico) and a72b7cb6 (Unique) are still 'disponivel'.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Today in env = 2026-11-23. URL params ?cli=<id>&l=<loteamento>&lote=<lote> preselect the form (the loteamento select navigates to the espelho). Ids: Botânico 99475aa1…/lote 5dc9b6a0…; Unique 8ccbd960…/lote a72b7cb6…; Vista do Vale (RV) 3456a73e…/lote 4e411d1b…. Run pytest with `set -a; . backend/.env; export REACT_APP_BACKEND_URL=...`. Emission was not tested end-to-end.",
+  "rca of the issue": "RV ato moved: DatasPlano sets f.primeiro_vencimento = 1st parcel after the ato and Propostas.jsx sends it in params. calc_reserva_vale (calc.py ~l.296) uses pv = primeiro_vencimento as the date of the entrada parts, so parts not overridden by parcelas_lot/parcelas_imob (IDEAL) move to that date. Botânico is not affected because both of its parts are always overridden by the box lists."
+}

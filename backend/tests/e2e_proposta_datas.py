@@ -98,21 +98,21 @@ async def main():
         pl, pi = parte_loteadora(partes, l["regras"]), next((x for x in partes if is_imob(x.get("nome"), l["regras"])), None)
         hoje = rf.hoje_br().isoformat()
 
-        prim = add_mes(hoje, 1, 18) if add_mes(hoje, 0, 18) <= hoje else add_mes(hoje, 0, 18)
+        prim = add_mes(hoje, 1, 10)
 
         def lista(p, n=3):
             a = round(p["valor"] / n, 2)
-            return [{"valor": a if i < n - 1 else round(p["valor"] - a * (n - 1), 2), "vencimento": hoje if i == 0 else add_mes(prim, i - 1, 18), "editada": False} for i in range(n)]
+            return [{"valor": a if i < n - 1 else round(p["valor"] - a * (n - 1), 2), "vencimento": add_mes(prim, i, 10), "editada": False} for i in range(n)]
         lot, imob = lista(pl), lista(pi)
-        aj = 2
+        aj = 1
         lot[aj] = {**lot[aj], "vencimento": lot[aj]["vencimento"][:8] + "24", "data_ajustada": True}
-        params = {"parcelas_lot": lot, "parcelas_imob": imob, "dia_vencimento": 18}
+        params = {"parcelas_lot": lot, "parcelas_imob": imob, "dia_vencimento": 10}
         r = await rp.emitir(rp.PropostaIn(cliente_id=cli["id"], loteamento_id=BOT[0], lote_id=BOT[1], params=params, plano_id="anual"), adm)
         IDS["propostas"].append(r["id"])
         rep["botanico"] = {"numero": r["numero"], "status": r["status"], "ajustada": f"parcela {aj + 1} de {pl['nome']}"}
 
         # ---- Unique a partir de orçamento ----
-        o = await rc.criar_orcamento(rc.OrcIn(cliente_id=cli["id"], loteamento_id=UNI[0], lote_id=UNI[1], cenarios=[rc.Cenario(nome="Teste datas", params={})]), adm)
+        o = await rc.criar_orcamento(rc.OrcIn(cliente_id=cli["id"], loteamento_id=UNI[0], lote_id=UNI[1], cenarios=[rc.Cenario(nome="Teste datas", params={"entrada_parcelas": 2, "plano_facil": True}, plano_id="156")]), adm)
         IDS["orcamentos"].append(o["id"])
         orc = await db.orcamentos.find_one({"id": o["id"]}, {"_id": 0})
         mo = await rp._montar(rp.PropostaIn(orcamento_id=o["id"]), adm)
@@ -131,6 +131,7 @@ async def main():
             out["valores_iguais"] = v_base == v_prop
             out["valor_final"] = p["resultado"]["valor_final"]
             out["datas_proposta"] = datas(p["resultado"], p["plano_id"])
+            out["data_financiamento"] = p["resultado"].get("data_financiamento")
             out["docs"] = {}
             for d in p["documentos"]:
                 _, data, _ = await core.read_file(d["file_id"])

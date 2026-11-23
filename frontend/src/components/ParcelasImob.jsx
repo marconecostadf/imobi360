@@ -29,6 +29,8 @@ export const acharParte = (res, regras, tipo = "imob") => {
   return c.reduce((a, x) => (!a || x.parcelas.length > a.parcelas.length ? x : a), null);
 };
 
+export const qtdMudou = (res, regras, prev, next, tipo = "imob") => (prev?.length || acharParte(res, regras, tipo)?.parcelas?.length || 0) !== (next?.length || 0);
+
 export const difImob = (res, value, regras, tipo = "imob") => {
   const parte = acharParte(res, regras, tipo);
   if (!parte || !value?.length) return 0;

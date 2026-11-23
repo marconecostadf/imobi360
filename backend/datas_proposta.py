@@ -1,0 +1,44 @@
+"""Emissão da proposta: datas orientadas pelo DIA DE VENCIMENTO e DATA DO 1º PAGAMENTO DO FINANCIAMENTO (só datas; valores intactos)."""
+from calc import parse_date, fmt_d, vm
+
+
+def _meses(a, b):
+    return (b.year - a.year) * 12 + b.month - a.month
+
+
+def ajustar_datas(res, params, regras, hoje):
+    partes = (res.get("entrada") or {}).get("partes") or []
+    datas = [parse_date(x["vencimento"]) for pa in partes for x in pa.get("parcelas") or [] if parse_date(x.get("vencimento"))]
+    ultima = max(datas + [hoje])
+    dias = sorted(int(x) for x in regras.get("dias_vencimento") or [])
+    pedida = parse_date(params.get("data_financiamento"))
+    out = None
+    for pl in res.get("planos") or []:
+        series = pl.get("series") or []
+        pf = next((s for s in series if s.get("descricao") == "Plano Fácil"), None)
+        outras = [s for s in series if s is not pf and parse_date(s.get("inicio"))]
+        if not outras:
+            continue
+        base = parse_date(outras[0]["inicio"])
+        dia = int(params.get("dia_vencimento") or 0) or base.day
+        fim_ent = ultima
+        if pf:
+            pf_ini = vm(ultima, 1, dia)
+            pf["inicio"] = fmt_d(pf_ini)
+            fim_ent = vm(pf_ini, int(pf["qtd"]) - 1, dia)
+        sugerida = max(vm(fim_ent, 1, dia), base)
+        fin = pedida or sugerida
+        offs = [_meses(base, parse_date(s["inicio"])) for s in outras]
+        for s, k in zip(outras, offs):
+            s["inicio"] = fmt_d(vm(fin, k, dia) if k else fin)
+        if out is None:
+            out = {"data_financiamento": fmt_d(fin), "data_financiamento_sugerida": fmt_d(sugerida), "ultima_entrada": fmt_d(fim_ent), "dia_vencimento": dia}
+    if not out:
+        return
+    res.update(out)
+    if pedida:
+        lim = parse_date(out["ultima_entrada"])
+        if pedida <= lim:
+            res["erros"].append(f"A data do 1º pagamento do financiamento ({fmt_d(pedida)}) deve ser posterior à última parcela da entrada/Plano Fácil ({out['ultima_entrada']}).")
+        elif dias and pedida.day not in dias:
+            res["erros"].append(f"Dia não permitido para este produto – dias permitidos: {', '.join(f'{d:02d}' for d in dias)}")

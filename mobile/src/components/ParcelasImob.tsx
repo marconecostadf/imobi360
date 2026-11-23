@@ -32,6 +32,8 @@ export const acharParte = (res: any, regras: any, tipo: Tipo = "imob") => {
   const c = partes.filter((x) => !isImob(x.nome, regras) && !(x.nome || "").toLowerCase().includes("ideal") && x.parcelas?.length);
   return c.reduce((a: any, x: any) => (!a || x.parcelas.length > a.parcelas.length ? x : a), null);
 };
+export const qtdMudou = (res: any, regras: any, prev: any[] | undefined, next: any[], tipo: any = "imob") => (prev?.length || acharParte(res, regras, tipo)?.parcelas?.length || 0) !== (next?.length || 0);
+
 export const difImob = (res: any, value: Parc[] | null | undefined, regras: any, tipo: Tipo = "imob") => {
   const parte = acharParte(res, regras, tipo);
   if (!parte || !value?.length) return 0;

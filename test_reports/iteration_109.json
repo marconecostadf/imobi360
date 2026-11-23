@@ -1,0 +1,21 @@
+{
+  "summary": "Round 109 – proposal emission dates driven by Dia de vencimento + Data do 1º pagamento do financiamento (WEB /propostas/nova, admin). Backend regression: test_iter109_datas_financiamento.py (7) + test_iter107_proposta_datas.py (2) = 9/9 passed. Live-validation UI used a TEST_UI109 client; nothing was emitted and no messages were sent. Botânico: the block's elements are in the requested order (dia, financiamento, primeira, then reaplicar with the correct label), and the only day options are 05/10/18/24. Setting dia to 10 shows the aviso 'Datas atualizadas com o dia 10'. With dia 10, financiamento is 10/02/2027 at loteadora qty 3 (last parcel 10/01/2027) and 10/04/2027 at qty 5 (last 10/03/2027); CalcResult mensais/anuais follow it. Manual financiamento 10/07/2027 is accepted and the plan shows 1º 10/07/2027. 10/02/2027 (before last) and 10/03/2027 (equal to last) show datas-plano-erro 'deve ser posterior à última parcela...' and are not accepted. 12/08/2027 shows the dia-não-permitido error. 'voltar à data calculada' restores 10/04/2027. Editing parcela-lot-data-2 shows parcela-lot-ajustada-2; changing dia to 24 keeps the adjusted date (18/01/2027) and moves the others. Reaplicar opens the confirm prompt: cancelling keeps the adjusted date, accepting overwrites it (24/01/2027) and clears the icon. Editing the last entrada parcel moves the automatic financiamento date (10/05 gives 10/06). A manual financiamento that ends up before an edited later parcel shows the backend error in prop-validacao-erros. Changing imob qty resets financiamento to the automatic date. Unique: only 06/09/15/25; dia 15 gives financiamento 15/01/2027.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Propostas nova – Composição dos pagamentos (CalcResult)", "issues": ["Botânico with 5 loteadora parcels (ato 23/11/2026 + 10/12, 10/01, 10/02 + 10/03/2027) shows 'GRUPOCAP 4 × R$ 1.592,90 · 1º venc. 23/11/2026', which groups the ato with the dia-10 monthly parcels. That implies monthly payments from 23/11 although the dates differ. Low priority."]},
+      {"screen": "DatasPlano", "issues": ["Suppose a manual financiamento date is set and a single parcel is later edited to fall after it. The error then appears only in the top prop-validacao-erros box, not inline in datas-plano-erro. Emission is still blocked by the backend. Optional improvement."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter109_datas_financiamento.py", "/app/backend/tests/test_iter107_proposta_datas.py", "/app/backend/tests/ui_setup_iter109.py", "/app/test_reports/pytest/pytest_iter109.xml"],
+  "action_items": ["None blocking. Optional: avoid grouping the ato with the monthly loteadora parcels in the CalcResult composição; show the backend 'financiamento <= última parcela' error inline in DatasPlano as well."],
+  "critical_code_review_comments": ["datas_proposta.ajustar_datas: validates only when data_financiamento is sent; the sugerida date is clamped with max(..., base), so it never comes before the engine's original start. OK.", "DatasPlano.aplicar always resets data_financiamento to null when dia/primeira changes. This is intended but silently drops a manual date; the aviso does not mention it."],
+  "updated_files": ["/app/backend/tests/ui_setup_iter109.py"],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "TEST_UI109 Cliente (people id 9b59b30e-...) created via API and deleted at the end, with its audit entries. No proposal or rascunho was created.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Pytest needs env: `set -a; . backend/.env; set +a; export REACT_APP_BACKEND_URL=...`. Use ui_setup_iter109.py setup/cleanup <id>. URL /propostas/nova?cli=<id>&l=<loteamento>&lote=<lote> preselects everything. Botânico 99475aa1-..., lote 5dc9b6a0-...; Unique 8ccbd960-..., lote a72b7cb6-.... To type in DateInput: fill 'dd/mm/aaaa', then blur. The emit button stays disabled for the bare TEST client (missing cadastro fields), which is safe."
+}

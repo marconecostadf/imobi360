@@ -61,7 +61,7 @@ async def _montar(body: PropostaIn, user, reenvio=False):
             raise HTTPException(400, {"code": "lead_sem_cliente", "lead_id": orc["lead_id"], "message": "Este orçamento é de um lead. Transforme o lead em cliente (os dados já cadastrados vêm preenchidos) para emitir a proposta."})
         cen = orc["cenarios"][min(body.cenario, len(orc["cenarios"]) - 1)]
         cliente_id, lid, lote_id, params, plano_id = orc["cliente_id"], orc["loteamento_id"], orc["lote_id"], cen["params"], cen.get("plano_id")
-        params = {**params, **{k: body.params[k] for k in ("parcelas_imob", "parcelas_lot", "dia_vencimento", "primeiro_vencimento") if (body.params or {}).get(k)}}
+        params = {**params, **{k: body.params[k] for k in ("parcelas_imob", "parcelas_lot", "dia_vencimento", "primeiro_vencimento", "data_financiamento") if (body.params or {}).get(k)}}
         if orc["status"] == "aguardando_desconto":
             erros.append("O desconto deste orçamento ainda aguarda aprovação do gerente.")
         if orc["status"] == "desconto_recusado":
@@ -90,6 +90,12 @@ async def _montar(body: PropostaIn, user, reenvio=False):
         erros.append("Lote não está disponível.")
     regras = (orc or {}).get("regras") or l["regras"]
     res = calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, regras, {**params, "cliente_nascimento": cli.get("data_nascimento")})
+    from datas_proposta import ajustar_datas
+    from datetime import date
+    ajustar_datas(res, params, regras, date.today())
+    if res.get("composicoes"):
+        from calc import composicao
+        res["composicoes"] = {pl["id"]: composicao(res, regras, pl["id"], l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None) for pl in res["planos"]}
     erros += res["erros"]
     if res.get("desconto_bloqueado") and user["role"] not in ("ADMIN", "GERENTE"):
         erros.append(f"Você extrapolou o limite de desconto. O máximo permitido neste loteamento é {res['desconto_max_txt']}. Reduza o desconto para continuar.")

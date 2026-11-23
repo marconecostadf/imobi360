@@ -3623,3 +3623,51 @@ Pedido completo e literal em /app/memory/product/round_proposta_datas.md
 
 ## Rodada: Importação – correção do telefone e edição dos inválidos
 Pedido completo e literal em /app/memory/product/round_importacao_telefone.md
+
+---
+# NOVA RODADA — Proposta: datas orientadas pelo "Dia de vencimento" + "Data do 1º pagamento do financiamento"
+(App já existe; a rodada anterior já criou o campo "Dia de vencimento", ajuste manual e reaplicar. Esta rodada amplia. Pedido do usuário, verbatim:)
+
+No sistema Imobi360, faça o seguinte ajuste (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente nos cálculos dos valores e na roleta):
+ESCOPO
+- Este ajuste vale SOMENTE para a TELA DE EMISSÃO DE PROPOSTA (preenchimento do plano de pagamento da proposta). A tela de orçamento, os cenários e os demais cálculos NÃO mudam; quando a proposta vier de um orçamento, apenas usar as datas dele como ponto de partida.
+CAMPOS NO TOPO DO PLANO DE PAGAMENTO DA PROPOSTA
+- Incluir, no topo do plano de pagamento, na ordem:
+  1) "DIA DE VENCIMENTO" – o dia do mês (com os dias permitidos do produto – ex.: Botânico 05, 10, 18, 24; Unique 06, 09, 15, 25; Reserva do Vale livre) que ORIENTA todas as datas de vencimento;
+  2) logo em seguida, "DATA DO 1º PAGAMENTO DO FINANCIAMENTO" – a data da primeira parcela do financiamento do lote, calculada automaticamente (regra abaixo) e editável.
+- Valores iniciais: se a proposta vier de um orçamento/cenário, usar o dia e as datas do orçamento; senão, sugerir o primeiro dia permitido do produto após a data da proposta.
+COMO AS DATAS SÃO GERADAS
+- ATO/SINAL: na data da proposta (data livre, editável).
+- PARCELAS DA ENTRADA (quando a entrada for parcelada): seguem o DIA DE VENCIMENTO, uma a cada mês, durante TODO o prazo de parcelamento da entrada.
+  - Ex.: dia de vencimento 10, entrada em 3 parcelas, proposta em 20/11 → entrada: 10/12, 10/01, 10/02.
+- PLANO FÁCIL (Unique, quando houver): continua logo após a última parcela da entrada, no mesmo dia de vencimento, mês a mês, pelo prazo do Plano Fácil.
+- 1º PAGAMENTO DO FINANCIAMENTO: no mês SEGUINTE à última parcela da entrada (ou do Plano Fácil, quando houver), no mesmo DIA DE VENCIMENTO.
+  - Ex. acima (sem Plano Fácil): 1º pagamento do financiamento em 10/03.
+  - Sem entrada parcelada: no mês seguinte ao ato, no dia de vencimento.
+- PARCELAS DO FINANCIAMENTO: mês a mês a partir da data do 1º pagamento, no mesmo dia.
+- ANUAIS/INTERMEDIÁRIAS (quando houver): ano a ano, no mesmo dia, conforme a regra do produto já existente.
+- As datas aparecem preenchidas nas DUAS caixas da proposta: CONSTRUTORA/LOTEADORA e IMOBILIÁRIA; as parcelas da IMOBILIÁRIA (comissão/intermediação parcelada) acompanham as MESMAS datas das parcelas da entrada da loteadora.
+- Em meses que não têm o dia escolhido (ex.: 31), usar o último dia do mês.
+RECÁLCULO AUTOMÁTICO
+- Ao mudar o "DIA DE VENCIMENTO", recalcular todas as datas (entrada, Plano Fácil, 1º pagamento do financiamento, financiamento e anuais) nas DUAS caixas, com o aviso "Datas atualizadas com o dia [DD]".
+- Ao mudar a quantidade de parcelas da entrada (ou do Plano Fácil), recalcular automaticamente a "Data do 1º pagamento do financiamento" e as datas seguintes.
+- Se o usuário EDITAR a "Data do 1º pagamento do financiamento", as parcelas do financiamento e as anuais passam a partir dessa data (mantendo o dia de vencimento nas seguintes); validar que ela seja posterior à última parcela da entrada/Plano Fácil.
+TODAS AS DATAS EDITÁVEIS (PARTICULARIDADES)
+- Todas as datas continuam EDITÁVEIS individualmente, direto no campo de cada parcela (digitando ou pelo calendário), para atender a alguma particularidade do cliente.
+- Editar a data de UMA parcela altera SOMENTE aquela parcela; ela fica marcada como "ajustada manualmente" (ícone) e não é sobrescrita se o "Dia de vencimento" for alterado depois – a não ser que o usuário clique em "Reaplicar o dia de vencimento em todas" (que pergunta se deve sobrescrever também as ajustadas manualmente).
+- Validações que continuam valendo: nenhuma data anterior à data da proposta; cada vencimento posterior ao anterior; somente os dias permitidos do produto nas parcelas que seguem a regra (o ato continua livre); dia não permitido → "Dia não permitido para este produto – dias permitidos: [lista]".
+PROPAGAÇÃO
+- As datas da proposta (inclusive as ajustadas manualmente) seguem para o PDF da proposta/pré-contrato, os boletos/cobranças gerados a partir da proposta e o contrato de intermediação.
+Testes (com propostas de TESTE):
+- Proposta em 20/11, dia de vencimento 10, entrada em 3 parcelas, sem Plano Fácil → entrada 10/12, 10/01, 10/02; "Data do 1º pagamento do financiamento" = 10/03; financiamento mês a mês a partir de 10/03; parcelas da imobiliária nas mesmas datas da entrada.
+- Unique com entrada em 2 parcelas e Plano Fácil de 24 → Plano Fácil logo após a entrada, e 1º pagamento do financiamento no mês seguinte à última parcela do Plano Fácil.
+- Sem entrada parcelada → 1º pagamento do financiamento no mês seguinte ao ato, no dia de vencimento.
+- Mudar o dia de vencimento para 18 → todas as datas recalculadas nas duas caixas; mudar a quantidade de parcelas da entrada para 5 → 1º pagamento do financiamento recalculado.
+- Editar a "Data do 1º pagamento do financiamento" → financiamento e anuais a partir da nova data; data antes da última parcela da entrada → não aceita.
+- Editar a data de uma parcela específica → só ela muda e fica "ajustada manualmente"; "Reaplicar o dia de vencimento em todas" → pergunta e sobrescreve, se confirmado.
+- Unique: tentar o dia 20 → aviso de dia não permitido. Dia 31 → meses curtos com o último dia do mês.
+- Conferir as datas no PDF da proposta/pré-contrato, no contrato de intermediação e nos boletos (sandbox); conferir que os valores, a tela de orçamento e os cenários não mudaram.
+FINALIZAÇÃO
+- Inclua o ajuste nos perfis de acesso (todos os perfis que emitem proposta) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (propostas, boletos de sandbox e PDFs de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+Nota: web e app Expo (/app/mobile) se a tela de proposta existir nos dois. Nenhum envio real (e-mail/push/WhatsApp) durante testes.

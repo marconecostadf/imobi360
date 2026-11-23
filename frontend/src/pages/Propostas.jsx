@@ -13,7 +13,7 @@ import CalcResult from "@/components/CalcResult";
 import { ImprimirBtn } from "@/components/Impressao";
 import { PreContrato } from "@/components/PreContrato";
 import { ClienteSelect } from "@/components/ClienteSelect";
-import ParcelasImob, { difImob } from "@/components/ParcelasImob";
+import ParcelasImob, { difImob, qtdMudou } from "@/components/ParcelasImob";
 import DatasPlano from "@/components/DatasPlano";
 import { DescTabela } from "@/pages/Orcamento";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
@@ -47,7 +47,7 @@ function Nova() {
     if (orc && (f.cliente_id !== orc.cliente_id || f.lote_id !== orc.lote_id)) setF((x) => ({ ...x, cliente_id: orc.cliente_id, loteamento_id: orc.loteamento_id, lote_id: orc.lote_id }));
   }, [orc]); // eslint-disable-line
   const extra = { ...(f.parcelas_imob?.length ? { parcelas_imob: f.parcelas_imob } : {}), ...(f.parcelas_lot?.length ? { parcelas_lot: f.parcelas_lot } : {}), ...(f.aplicar_desconto_tabela === false && !f.orcamento_id ? { aplicar_desconto_tabela: false } : {}),
-    ...(f.dia_vencimento ? { dia_vencimento: f.dia_vencimento } : {}) };
+    ...(f.dia_vencimento ? { dia_vencimento: f.dia_vencimento } : {}), ...(f.data_financiamento ? { data_financiamento: f.data_financiamento } : {}) };
   const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes });
   const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
   const [validando, setValidando] = useState(false);
@@ -63,7 +63,7 @@ function Nova() {
         .finally(() => seq === vSeq.current && setValidando(false));
     }, 300);
     return () => clearTimeout(t);
-  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || []), JSON.stringify(f.parcelas_lot || []), f.aplicar_desconto_tabela, f.dia_vencimento, f.primeiro_vencimento]); // eslint-disable-line
+  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || []), JSON.stringify(f.parcelas_lot || []), f.aplicar_desconto_tabela, f.dia_vencimento, f.primeiro_vencimento, f.data_financiamento]); // eslint-disable-line
   const emitir = async () => {
     setBusy(true);
     try {
@@ -80,13 +80,13 @@ function Nova() {
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
         <ClienteSelect value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "" })} clientes={clientes} testid="prop-cliente-select" />
-        <NativeSelect label="Orçamento salvo (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0, parcelas_imob: null, parcelas_lot: null, dia_vencimento: null, primeiro_vencimento: null })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem orçamento — usar tabela vigente)" testid="prop-orcamento-select" />
+        <NativeSelect label="Orçamento salvo (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0, parcelas_imob: null, parcelas_lot: null, dia_vencimento: null, primeiro_vencimento: null, data_financiamento: null })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem orçamento — usar tabela vigente)" testid="prop-orcamento-select" />
         {orc && !orc.cliente_id && orc.lead_id && <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="prop-lead-converter">
           <span>Este orçamento é do lead <b>{orc.cliente_nome}</b>. Para emitir a proposta, transforme-o em cliente — os dados já cadastrados vêm preenchidos; complete só o que faltar.</span>
           <Button size="sm" onClick={() => nav(`/clientes/novo?lead=${orc.lead_id}&retorno=${encodeURIComponent(`/propostas/nova?orc=${orc.id}`)}`)} data-testid="prop-lead-converter-btn">Transformar em cliente</Button>
         </div>}
         {orc ? <>
-          <NativeSelect label="Usar este cenário na proposta" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: v, parcelas_imob: null, parcelas_lot: null, dia_vencimento: null, primeiro_vencimento: null })} options={orc.cenarios.map((c, i) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testid="prop-cenario-select" placeholder="Cenário" />
+          <NativeSelect label="Usar este cenário na proposta" value={String(f.cenario)} onChange={(v) => setF({ ...f, cenario: v, parcelas_imob: null, parcelas_lot: null, dia_vencimento: null, primeiro_vencimento: null, data_financiamento: null })} options={orc.cenarios.map((c, i) => ({ value: String(i), label: c.nome || `Cenário ${i + 1}` }))} testid="prop-cenario-select" placeholder="Cenário" />
           <div className="md:col-span-3 rounded-lg bg-secondary/60 px-3 py-2 text-sm" data-testid="prop-orc-resumo">
             <b>{orc.loteamento_nome}</b> · {orc.organizacao} {orc.quadra} · Lote {orc.lote} · condições do {orc.cenarios[f.cenario]?.nome || `Cenário ${Number(f.cenario) + 1}`} do orçamento #{orc.numero}
           </div>
@@ -114,8 +114,8 @@ function Nova() {
           {!orc && val.resultado.descontos_tabela?.length > 0 && <DescTabela on={f.aplicar_desconto_tabela !== false} set={(v) => setF({ ...f, aplicar_desconto_tabela: v, parcelas_imob: null, parcelas_lot: null })} />}
           <CalcResult r={val.resultado} plano={orc ? orc.cenarios[f.cenario]?.plano_id : val.plano_id} onPlano={orc ? undefined : (id) => setVal({ ...val, plano_id: id })} compact />
           <DatasPlano res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} f={f} setF={setF} />
-          <ParcelasImob res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} value={f.parcelas_imob} dia={f.dia_vencimento} onChange={(v) => setF({ ...f, parcelas_imob: v })} />
-          <ParcelasImob tipo="lot" res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} value={f.parcelas_lot} dia={f.dia_vencimento} onChange={(v) => setF({ ...f, parcelas_lot: v })} />
+          <ParcelasImob res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} value={f.parcelas_imob} dia={f.dia_vencimento} onChange={(v) => setF({ ...f, parcelas_imob: v, ...(qtdMudou(val.resultado, leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras, f.parcelas_imob, v, "imob") ? { data_financiamento: null } : {}) })} />
+          <ParcelasImob tipo="lot" res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} value={f.parcelas_lot} dia={f.dia_vencimento} onChange={(v) => setF({ ...f, parcelas_lot: v, ...(qtdMudou(val.resultado, leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras, f.parcelas_lot, v, "lot") ? { data_financiamento: null } : {}) })} />
         </div>
       )}
     </div>

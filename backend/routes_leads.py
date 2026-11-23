@@ -348,7 +348,8 @@ async def lead_detail(lid: str, user=Depends(require_any("leads.gerenciar", "lea
     for o in ld["orcamentos"]:
         o["vencido"] = (o.get("validade") or "") < agora
         o["envio"] = st.get(o["id"])
-        o["valores"] = [c.get("resultado", {}).get("valor_final") for c in o.pop("cenarios", [])]
+        o["valores"] = [c.get("resultado", {}).get("valor_final") for c in o.get("cenarios", [])]
+        o["n_cenarios"] = len(o.pop("cenarios", []))
     from rodada_crm import mascarar
     return mascarar(ld, user)
 

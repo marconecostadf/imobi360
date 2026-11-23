@@ -20,6 +20,8 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { erroEscala } from "@/components/escala/ErroEscala";
+import { PendentesBanner, usePendentes } from "@/components/escala/Pendentes";
+import { Conformidade } from "@/components/escala/Conformidade";
 
 const TIPOS = { fixo: "Plantão fixo", recorrente: "Plantão recorrente", adicional: "Adicional livre (por semana)", periodo: "Preferência de período", indisponivel: "Indisponibilidade (De/Até – antiga)", limite: "Limite máximo" };
 
@@ -224,9 +226,11 @@ export default function Montar() {
   const mover = async (a, b) => { try { await api.post(`/plantoes/${a}/trocar-com/${b}`); recarregar(); } catch (e) { erroEscala(e); } };
   const incluir = async () => { try { await comConfirmacao((x) => api.post("/plantoes", { escala_id: esc.id, ...extra, ...x })); toast.success("Vaga incluída"); recarregar(); } catch (e) { erroEscala(e); } };
   const lx = locais.find((x) => x.id === extra.local_id);
+  const [pend, loadPend] = usePendentes(true);
   return (
     <div className={`grid items-start gap-5 ${esc && vista === "manual" ? "" : "xl:grid-cols-[minmax(0,1fr)_380px]"}`}>
     <div className="min-w-0 space-y-5" data-testid="montar-escala">
+      <PendentesBanner lista={pend} onAplicado={() => { loadPend(); if (esc?.status === "alteracao") { setEsc(null); setCfg(CFG0()); } loadAux(); }} />
       <Card className="flex flex-wrap items-end gap-3 p-4">
         <Button variant="outline" onClick={() => { setEsc(null); setCfg(CFG0()); setNome(""); }} data-testid="montar-nova"><Plus className="mr-1 h-4 w-4" />Nova escala</Button>
         <NativeSelect label="Aplicar modelo" value="" onChange={usarModelo} options={modelos.map((m) => ({ value: m.id, label: m.nome }))} testid="montar-modelo" className="w-56" />
@@ -289,6 +293,7 @@ export default function Montar() {
             </div>
           </div>
           {esc.avisos?.length > 0 && <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900" data-testid="montar-avisos">{esc.avisos.filter((a) => !["regra_quebrada", "vaga_aberta"].includes(a.tipo)).map((a, i) => <p key={i} className={a.tipo === "resumo" ? "font-semibold" : ""} data-testid={`montar-aviso-${a.tipo}`}>{a.tipo === "excecao_regra" || a.tipo === "preferencia" || a.tipo === "falta" ? "⚠ " : ""}{a.tipo === "todos" ? <span className="mr-1 rounded bg-primary px-1 text-[10px] font-bold text-primary-foreground">TODOS</span> : null}{a.tipo === "todos" ? a.mensagem.replace(/^TODOS — /, "") : a.mensagem}</p>)}</div>}
+          <Conformidade itens={esc.conformidade} />
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-full border p-0.5 text-xs" data-testid="montar-vista">
               {[["manual", "Grade manual (dias × turnos)"], ["lista", "Visualização por dia"]].map(([v, l]) => <button key={v} type="button" onClick={() => setVista(v)} className={`rounded-full px-3 py-1 transition-colors ${vista === v ? "bg-primary text-primary-foreground" : ""}`} data-testid={`montar-vista-${v}`}>{l}</button>)}

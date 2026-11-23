@@ -22,7 +22,7 @@ const NAV = [
   { to: "/autocadastros", label: "Autocadastros", icon: Send, perm: "pessoas.editar", id: "autocadastros" },
   { to: "/meu-crm", label: "Meu CRM", icon: Columns3, perm: ["leads.gerenciar", "leads.ver"], id: "meu-crm" },
   { to: "/avaliacoes", label: "Avaliações", icon: ClipboardCheck, perm: ["leads.gerenciar", "leads.ver"], id: "avaliacoes" },
-  { to: "/chaves", label: "Chaves", icon: KeyRound, perm: ["chaves.retirar", "chaves.controle"], id: "chaves" },
+  { to: "/chaves", label: "Chaves e Materiais", icon: KeyRound, perm: ["chaves.retirar", "chaves.controle", "materiais.retirar", "materiais.controle"], id: "chaves" },
   { to: "/leads-descarte", label: "Leads para descarte", icon: Columns3, perm: ["leads.gerenciar"], roles: ["GERENTE", "ADMIN"], id: "leads-descarte" },
   { to: "/loteamentos", label: "Produtos", icon: MapPinned, perm: "loteamentos.ver" },
   { to: "/atividades", label: "Atividades", icon: Activity, perm: "notificacoes.ver" },

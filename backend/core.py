@@ -139,6 +139,8 @@ PERMISSIONS = {
     "chaves.retirar": "Chaves: retirar para si ou para cliente que atende e ver as próprias retiradas",
     "chaves.controle": "Chaves: controle total (kits, senhas, devoluções, cobranças, histórico)",
     "chaves.config": "Chaves: parâmetros do Controle de chaves",
+    "materiais.retirar": "Materiais: retirar, transferir os que estão com você, confirmar/recusar recebimentos e ver o próprio histórico",
+    "materiais.controle": "Materiais: controle total (cadastro, devoluções, divergências, histórico geral)",
 }
 FIN_PERMS = {"CORRETOR_LEADS": [], "GERENTE": ["usuarios.aprovar", "propostas.decidir", "boletos.solicitar", "boletos.aprovar", "comissoes.equipe", "vendas.minhas"],
              "DIRETOR": ["comissoes.equipe", "vendas.minhas"], "SUPERVISOR": ["vendas.minhas"], "CORRETOR": ["vendas.minhas"]}
@@ -168,8 +170,11 @@ DEFAULT_ROLE_PERMS["CORRETOR"] += ["leads.importar", "leads.termometro"]
 DEFAULT_ROLE_PERMS["CORRETOR"] += ["chaves.retirar"]
 DEFAULT_ROLE_PERMS["SDR"] = DEFAULT_ROLE_PERMS["SDR"] + ["chaves.retirar", "chaves.controle"]
 DEFAULT_ROLE_PERMS["CONTROLADOR_CHAVES"] = ["chaves.retirar", "chaves.controle", "imoveis.ver"] if "imoveis.ver" in PERMISSIONS else ["chaves.retirar", "chaves.controle"]
+DEFAULT_ROLE_PERMS["CORRETOR"] += ["materiais.retirar"]
+DEFAULT_ROLE_PERMS["SDR"] += ["materiais.retirar", "materiais.controle"]
+DEFAULT_ROLE_PERMS["CONTROLADOR_CHAVES"] += ["materiais.retirar", "materiais.controle"]
 for _r in ("SUPERVISOR", "DIRETOR"):
-    DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p not in ("chaves.controle", "chaves.config")]
+    DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p not in ("chaves.controle", "chaves.config", "materiais.controle")]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["leads.importar", "leads.importar_equipe", "leads.termometro"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "importacao.config"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["avaliacoes.ver", "avaliacoes.equipe"]

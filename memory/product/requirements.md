@@ -3608,3 +3608,6 @@ Pedido completo e literal em /app/memory/product/round_botanico_provas_importaca
 
 ## Rodada: Controle de empréstimo de chaves
 Pedido completo e literal em /app/memory/product/round_controle_chaves.md
+
+## Rodada: Botânico 2ª vaga + CRM barra superior + Importar Planilha + Orçar/Ver orçamento + Materiais
+Pedido completo e literal em /app/memory/product/round_botanico_2avaga_crm_materiais.md

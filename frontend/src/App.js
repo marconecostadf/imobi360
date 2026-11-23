@@ -53,6 +53,7 @@ import LeadsDescarte from "@/pages/LeadsDescarte";
 import MeuCRM from "@/pages/MeuCRM";
 import Chaves from "@/pages/Chaves";
 import PublicChave from "@/pages/PublicChave";
+import PublicMaterial from "@/pages/PublicMaterial";
 import Avaliacoes from "@/pages/Avaliacoes";
 import { AceiteTermos, CompletarCadastro, EmAnalise } from "@/pages/CompletarCadastro";
 import Sobre from "@/pages/Sobre";
@@ -101,6 +102,7 @@ export default function App() {
           <Route path="/assinar/:token" element={<Assinar />} />
           <Route path="/o/:token" element={<PublicOrc />} />
           <Route path="/chave/:tok" element={<PublicChave />} />
+          <Route path="/material/:tok" element={<PublicMaterial />} />
           <Route path="/cadastro/:token" element={<PublicAutocadastro />} />
           <Route path="/passo-a-passo" element={<PassoAPasso />} />
           <Route path="/autocadastros" element={P(<Autocadastros />, "pessoas.editar")} />

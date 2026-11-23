@@ -18,7 +18,7 @@ import { ReentradaBadge, cardReentrada } from "@/src/components/Reentrada";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { CORES_KANBAN, momentoLead } from "@/src/kanbanCores";
 import { toast } from "@/src/toast";
-import { OrcarBtn } from "@/src/components/OrcamentosLead";
+import { OrcarOuVer } from "@/src/components/OrcamentosLead";
 import { ColunaTodos, FollowupsPainel } from "@/src/components/RodadaCrm";
 
 const COR: any = { verde: "#10B981", amarelo: "#FBBF24", vermelho: "#EF4444" };
@@ -41,7 +41,7 @@ function CardLead({ ld, onOpen, colorido, reload }: { ld: any; onOpen: (x: any) 
       {!!ld.corretor_nome && <Text style={st.small}>{ld.corretor_nome}</Text>}
       {ld.timer_restante_s != null && <LeadTimer l={ld} testID={`crm-timer-${ld.id}`} />}
       <ReentradaBadge ld={ld} />
-      <OrcarBtn ld={ld} testID={`crm-card-orcar-${ld.id}`} />
+      <OrcarOuVer ld={ld} testID={`crm-card-orcar-${ld.id}`} />
     </Pressable>
   );
 }

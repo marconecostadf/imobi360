@@ -7,6 +7,7 @@ import { Card, NativeSelect } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/Auth";
 import { XCel, xDe } from "@/components/escala/Exclusoes";
+import { PendentesBanner, celulasPend, usePendentes } from "@/components/escala/Pendentes";
 
 function Indicador({ ps, id }) {
   if (!ps.length || ps[0].necessario == null) return null;
@@ -23,7 +24,7 @@ function ListaGeral({ pls, meu, xs = [] }) {
   );
 }
 
-export function Grade({ plantoes, dias, onDrop, onCell, gerenciar, meu, exclusoes = [] }) {
+export function Grade({ plantoes, dias, onDrop, onCell, gerenciar, meu, exclusoes = [], pend = {} }) {
   const curto = nomesCurtos(plantoes.flatMap((p) => [p.corretor_nome, p.ausente_nome]));
   const todas = [...plantoes, ...exclusoes.filter((c) => dias.includes(c.data))];
   const locais = [...new Map(todas.map((p) => [p.local_id, p.local_nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt", { sensitivity: "base" }));
@@ -50,7 +51,7 @@ export function Grade({ plantoes, dias, onDrop, onCell, gerenciar, meu, exclusoe
                     </div>
                   ))}
                   {(() => { const ps = plantoes.filter((p) => p.data === d && p.local_id === lid && p.periodo_id === pid); const nec = ps[0]?.necessario; const f = ps.length && nec !== "TODOS" && nec != null ? Number(nec) - ps.length : 0;
-                    return f > 0 && Array.from({ length: f }, (_, k) => <div key={k} className="mb-1 rounded-md border border-dashed border-red-500 bg-red-50 px-1.5 py-1 text-[10px] font-bold text-red-700" title="A quantidade do local mudou depois da geração" data-testid={`grade-falta-${lid}-${pid}-${d}-${k}`}>VAGA ABERTA – PREENCHER MANUALMENTE<span className="block font-normal">quantidade mudou depois da geração</span></div>); })()}
+                    return f > 0 && Array.from({ length: f }, (_, k) => <div key={k} className="mb-1 rounded-md border border-dashed border-red-500 bg-red-50 px-1.5 py-1 text-[10px] font-bold text-red-700" title="A quantidade do local mudou depois da geração" data-testid={`grade-falta-${lid}-${pid}-${d}-${k}`}>{k < (pend[`${d}|${lid}|${pid}`] || 0) ? <>VAGA PREENCHIDA NAS ALTERAÇÕES PENDENTES<span className="block font-normal">aguardando o Gerente Administrativo aplicar</span></> : <>VAGA ABERTA – PREENCHER MANUALMENTE<span className="block font-normal">quantidade mudou depois da geração</span></>}</div>); })()}
                 </td>
               ))}
             </tr>
@@ -89,8 +90,10 @@ export default function EscalaGeral() {
   useEffect(() => { if (podeEditar) api.get("/escalas-salvas").then((r) => setSalvas(r.data)).catch(() => {}); }, [podeEditar]);
   const ids = [...new Set(pls.map((p) => p.escala_id))];
   const daqui = salvas.filter((e) => e.status === "publicada" && ids.includes(e.id));
+  const [pend, loadPend] = usePendentes(podeEditar);
   return (
     <div className="space-y-4" data-testid="escala-geral">
+      {podeEditar && <PendentesBanner lista={pend} onAplicado={() => { loadPend(); setF((x) => ({ ...x })); }} />}
       {podeEditar && daqui.length > 0 && <Card className="flex flex-wrap items-center gap-2 p-3" data-testid="geral-editar-lista">
         <span className="text-sm font-semibold">Escalas neste período:</span>
         {daqui.map((e) => <Button key={e.id} size="sm" variant="outline" onClick={() => { window.location.href = `/escala?aba=montar&editar=${e.id}&st=publicada`; }} data-testid={`geral-editar-${e.id}`}>Editar {e.nome}</Button>)}
@@ -109,7 +112,7 @@ export default function EscalaGeral() {
       </Card>
       <div ref={box} className="rounded-xl border bg-card p-3">
         <p className="mb-2 font-display text-lg font-bold">Escala de plantões — {br(ini)} a {br(fim)}</p>
-        {pls.length || xs.length ? (vis === "lista" ? <ListaGeral xs={xs} pls={vis === "lista" && meus ? pls.filter((p) => p.corretor_id === user.id) : pls} meu={user.id} /> : <Grade exclusoes={xs} plantoes={meus ? pls.filter((p) => p.corretor_id === user.id) : pls} dias={range(ini, fim)} meu={user.id} />) : <p className="p-6 text-center text-sm text-muted-foreground" data-testid="geral-vazia">Nenhum plantão publicado neste período.</p>}
+        {pls.length || xs.length ? (vis === "lista" ? <ListaGeral xs={xs} pls={vis === "lista" && meus ? pls.filter((p) => p.corretor_id === user.id) : pls} meu={user.id} /> : <Grade exclusoes={xs} plantoes={meus ? pls.filter((p) => p.corretor_id === user.id) : pls} dias={range(ini, fim)} meu={user.id} pend={celulasPend(pend)} />) : <p className="p-6 text-center text-sm text-muted-foreground" data-testid="geral-vazia">Nenhum plantão publicado neste período.</p>}
       </div>
     </div>
   );

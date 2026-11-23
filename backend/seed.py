@@ -263,6 +263,15 @@ async def migrar_rodada_aval():
             if r in roles:
                 roles[r] = list(dict.fromkeys(roles[r] + ps))
         await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "chaves_v1": True}})
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if doc and not doc.get("materiais_v1"):
+        roles = doc.get("roles") or {}
+        tudo = ["materiais.retirar", "materiais.controle"]
+        add = {"CORRETOR": ["materiais.retirar"], "SDR": tudo, "CONTROLADOR_CHAVES": tudo, "GERENTE": tudo, "GERENTE_ADM": tudo, "ADMIN": tudo}
+        for r, ps in add.items():
+            if r in roles:
+                roles[r] = list(dict.fromkeys(roles[r] + ps))
+        await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "materiais_v1": True}})
 
 
 async def migrar_permissoes_fu_crm():

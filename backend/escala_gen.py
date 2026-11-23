@@ -152,7 +152,7 @@ def _indisp(regras, d, slot):
 
 
 def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=None, quantidades=None, excecoes=None, externos=None, restricoes=None, regras_on=None,
-          prefs=None, excecoes_qtd=None, ocupados=None, faltando=None, vizinhos=None, diag=None):
+          prefs=None, excecoes_qtd=None, ocupados=None, faltando=None, vizinhos=None, diag=None, existentes=None):
     """corretores: {id: {name, produto}}; regras: lista com corretor_id e tipo
     (fixo, recorrente, adicional, periodo, indisponivel, limite). Retorna (slots, avisos)."""
     pesos, quantidades, excecoes = pesos or {}, quantidades or {}, set(excecoes or [])
@@ -182,10 +182,11 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
     rnd = random.Random()
     sorteio = {c: rnd.random() for c in corretores}  # desempate aleatório (cada "Gerar" pode variar, sempre dentro das regras)
     uso_par = {}
+    ctx = [dict(x) for x in existentes or [] if x.get("corretor_id")]  # plantões já gravados (Completar / regerar por exceção)
 
     def par_score(c, s):
         """Quantas vezes c já fez dupla com quem está no plantão ou no outro turno do mesmo dia/local (preferir colegas diferentes)."""
-        viz = {x["corretor_id"] for x in slots + extras if x["corretor_id"] and x["corretor_id"] != c and x["local_id"] == s["local_id"] and x["data"] == s["data"]}
+        viz = {x["corretor_id"] for x in slots + extras + ctx if x["corretor_id"] and x["corretor_id"] != c and x["local_id"] == s["local_id"] and x["data"] == s["data"]}
         return sum(uso_par.get(frozenset((c, x)), 0) for x in viz)
 
     def pscore(c, s):
@@ -216,7 +217,7 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
         return bool(loc.get(s["local_id"], {}).get("um_plantao_por_dia")) and s.get("npers", 1) > 1
 
     def dois(c, s):
-        return um_por_dia(s) and any(x["corretor_id"] == c and x["local_id"] == s["local_id"] and x["data"] == s["data"] and x["periodo_id"] != s["periodo_id"] for x in slots + extras)
+        return um_por_dia(s) and any(x["corretor_id"] == c and x["local_id"] == s["local_id"] and x["data"] == s["data"] and x["periodo_id"] != s["periodo_id"] for x in slots + extras + ctx)
 
     def mot_todos(c, s):
         if not pode_local(c, s["local_id"]):
@@ -248,7 +249,7 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
         """Regras de EVITAR: dupla repetida no plantão seguinte do local e dias consecutivos (inclui escalas já existentes)."""
         out = []
         d = date.fromisoformat(s["data"])
-        if s.get("npers", 1) > 1 and any(x["corretor_id"] == c and x["local_id"] == s["local_id"] and x["data"] == s["data"] and x["periodo_id"] != s["periodo_id"] for x in slots + extras):
+        if s.get("npers", 1) > 1 and any(x["corretor_id"] == c and x["local_id"] == s["local_id"] and x["data"] == s["data"] and x["periodo_id"] != s["periodo_id"] for x in slots + extras + ctx):
             out.append("Mesmo corretor nos dois turnos do dia")
         if regras_on["consecutivo"]:
             viz = {(d - timedelta(days=1)).isoformat(), (d + timedelta(days=1)).isoformat()}
@@ -311,7 +312,7 @@ def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=Non
 
     def por_(c, s, origem):
         d = date.fromisoformat(s["data"])
-        for x in slots + extras:
+        for x in slots + extras + ctx:
             if x["corretor_id"] and x["corretor_id"] != c and x["local_id"] == s["local_id"] and x["data"] == s["data"]:
                 k_ = frozenset((c, x["corretor_id"]))
                 uso_par[k_] = uso_par.get(k_, 0) + 1
@@ -626,3 +627,45 @@ def duplas(sl, corretores):
                 cnt[(g[i], g[j])] += 1
     nm = lambda c: corretores[c]["name"] if c in corretores else c
     return {"diferentes": len(cnt), "top": [{"par": f"{nm(a)} + {nm(b)}", "vezes": v} for (a, b), v in cnt.most_common(5)], "contagem": cnt}
+
+
+def conformidade(slots, avisos, locais, regras_on, regras, modo="igualitario"):
+    """Relatório de conformidade: para cada regra, CUMPRIDA / QUEBRADA (onde, quem, motivo) / NÃO SE APLICA."""
+    rq = [a for a in avisos if a.get("tipo") == "regra_quebrada"]
+    oc = lambda nomes: [{"onde": a.get("onde"), "quem": a.get("quem"), "motivo": a.get("motivo")} for a in rq if a.get("regra") in nomes]
+    loc = {lc["id"]: lc for lc in locais}
+    dois_t = any(len(lc.get("periodos") or []) > 1 for lc in locais)
+    out = []
+
+    def item(regra, aplica, ocs, tipo="preferência"):
+        out.append({"regra": regra, "tipo": tipo, "status": "NÃO SE APLICA" if not aplica else ("QUEBRADA" if ocs else "CUMPRIDA"), "ocorrencias": ocs if aplica else []})
+    va = [a for a in avisos if a.get("tipo") == "vaga_aberta"]
+    item("Quantidade de vagas configurada preenchida", True, [{"onde": f"{DIAS_N[date.fromisoformat(a['data']).weekday()]} {date.fromisoformat(a['data']).strftime('%d/%m')} – {a['periodo_nome']} – {a['local_nome']}",
+                                                               "quem": a["abertas"], "motivo": a["motivo"]} for a in va], "obrigatória")
+    um = [lc for lc in locais if lc.get("um_plantao_por_dia") and len(lc.get("periodos") or []) > 1]
+    viol, vistos = [], {}
+    for x in slots:
+        if x.get("corretor_id") and not x.get("todos") and loc.get(x["local_id"], {}).get("um_plantao_por_dia"):
+            k = (x["corretor_id"], x["local_id"], x["data"])
+            vistos.setdefault(k, set()).add(x["periodo_id"])
+    for (c, lid, d), ps in vistos.items():
+        if len(ps) > 1:
+            nm = next((x.get("corretor_nome") for x in slots if x.get("corretor_id") == c), c)
+            viol.append({"onde": f"{date.fromisoformat(d).strftime('%d/%m')} – {loc[lid]['nome']}", "quem": nm, "motivo": "mesmo corretor na manhã e na tarde"})
+    item("Não permitir o mesmo corretor nos dois plantões do mesmo dia", bool(um), viol, "obrigatória")
+    item("Evitar o mesmo corretor nos dois turnos do dia", dois_t and not um, oc({"Mesmo corretor nos dois turnos do dia"}))
+    item("Evitar dupla repetida", dois_t and regras_on.get("dupla", True), oc({"Dupla repetida"}))
+    item("Evitar dias consecutivos", regras_on.get("consecutivo", True), oc({"Dias consecutivos"}))
+    item("Inversão manhã/tarde", any(len(lc.get("periodos") or []) == 2 for lc in locais), oc({"Inversão manhã/tarde"}))
+    tem_pct = any(r.get("tipo") == "periodo" for r in regras or [])
+    item("Preferência / percentual de turno", tem_pct or any(a.get("tipo") == "preferencia" for a in avisos),
+         oc({"Percentual de período", "Distribuição uniforme do percentual"}) + [{"onde": "período da escala", "quem": a["mensagem"].split(": ", 1)[-1].split(" – ")[0], "motivo": a["mensagem"]} for a in avisos if a.get("tipo") == "preferencia"])
+    item("Variação de duplas", dois_t or any(num(p.get("vagas"), 1) > 1 for lc in locais for p in lc.get("periodos") or []), oc({"Dupla repetida no período"}))
+    cnt = {}
+    for x in slots:
+        if x.get("corretor_id") and x.get("origem") == "auto":
+            cnt[x["corretor_id"]] = cnt.get(x["corretor_id"], 0) + 1
+    dif = (max(cnt.values()) - min(cnt.values())) if len(cnt) > 1 else 0
+    item("Equilíbrio de plantões", modo != "personalizado" and len(cnt) > 1,
+         [{"onde": "período da escala", "quem": f"diferença de {dif} plantões entre corretores", "motivo": "indisponibilidades, regras obrigatórias ou poucos aptos em alguns dias"}] if dif > 1 else [])
+    return out

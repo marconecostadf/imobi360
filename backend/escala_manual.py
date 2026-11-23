@@ -234,11 +234,21 @@ async def desmarcar_sem(eid: str, body: SemIn, user=Depends(require_any(*MONTAR)
 @router.post("/escalas/{eid}/completar")
 async def completar(eid: str, user=Depends(require_any(*MONTAR))):
     """Completa só as vagas em aberto com a distribuição automática (o que o gestor colocou fica como está)."""
-    from routes_escala import corretores_ativos, log, escala_full
+    from routes_escala import log, escala_full
+    await _esc_editavel(eid)
+    n, conf = await preencher_vagos(eid)
+    await log((await db.escalas.find_one({"id": eid}, P)).get("origem_id") or eid, None, user, f"Completar vagas em aberto: {n} vaga(s) preenchida(s)")
+    return {"preenchidas": n, "conformidade": conf, "escala": await escala_full(eid)}
+
+
+async def preencher_vagos(eid, ini=None, fim=None):
+    """Mesmo motor e mesmas entradas do "Gerar" (plantões gravados, regras configuradas, dias vizinhos), só para os plantões VAGO."""
+    from types import SimpleNamespace
+    from routes_escala import corretores_ativos, cfg, _vizinhos
     from escala_regras import restricoes_de
     from escala_turnos import prefs_map, excecoes_qtd
-    e = await _esc_editavel(eid)
-    ini, fim = max(hoje(), e["inicio"]), e["fim"]
+    e = await db.escalas.find_one({"id": eid}, P)
+    ini, fim = max(hoje(), e["inicio"], ini or ""), min(e["fim"], fim or e["fim"])
     ativos = {c["id"]: c for c in await corretores_ativos()}
     part = {c: ativos[c] for c in (e.get("participantes") or list(ativos)) if c in ativos}
     locais = await db.plantao_locais.find({"id": {"$in": e["local_ids"]}}, P).to_list(100)
@@ -252,10 +262,13 @@ async def completar(eid: str, user=Depends(require_any(*MONTAR))):
         return len(vagos.get((data, lc["id"], per["id"]), []))
     outros = [(o["corretor_id"], o["data"], o["local_id"]) async for o in db.plantoes.find({"data": {"$gte": ini, "$lte": fim}, "corretor_id": {"$ne": None}, "escala_id": {"$ne": eid}}, P)]
     ocup = [(p["corretor_id"], p["data"], p["inicio"], p["fim"]) for p in exist if p.get("corretor_id")]
-    slots, _ = escala_gen.gerar(ini, fim, locais, part, e.get("regras") or [], e.get("modo") or "igualitario", e.get("pesos"), e.get("quantidades"), e.get("excecoes"),
-                                externos=outros + [(p["corretor_id"], p["data"], p["local_id"]) for p in exist if p.get("corretor_id")],
-                                restricoes=await restricoes_de(list(part)), prefs=await prefs_map(list(part), ini), excecoes_qtd=await excecoes_qtd(e["local_ids"]),
-                                ocupados=ocup, faltando=faltando)
+    c_ = await cfg()
+    regras_on = {"dupla": c_.get("regra_dupla", True), "consecutivo": c_.get("regra_consecutivo", True)}
+    viz = await _vizinhos(locais, (date.fromisoformat(ini) - timedelta(days=1)).isoformat(), SimpleNamespace(escala_id=eid, dias=[]), hoje()) if ini <= fim else []
+    slots, avisos = escala_gen.gerar(ini, fim, locais, part, e.get("regras") or [], e.get("modo") or "igualitario", e.get("pesos"), e.get("quantidades"), e.get("excecoes"),
+                                     externos=outros + [(p["corretor_id"], p["data"], p["local_id"]) for p in exist if p.get("corretor_id")],
+                                     restricoes=await restricoes_de(list(part)), prefs=await prefs_map(list(part), ini), excecoes_qtd=await excecoes_qtd(e["local_ids"]),
+                                     ocupados=ocup, faltando=faltando, regras_on=regras_on, vizinhos=viz, existentes=exist)
     n = 0
     for s in slots:
         fila = vagos.get((s["data"], s["local_id"], s["periodo_id"])) or []
@@ -263,10 +276,14 @@ async def completar(eid: str, user=Depends(require_any(*MONTAR))):
             continue
         p = fila.pop(0)
         await db.plantoes.update_one({"id": p["id"], "corretor_id": None}, {"$set": {"corretor_id": s["corretor_id"], "corretor_nome": s.get("corretor_nome") or ativos[s["corretor_id"]]["name"],
-                                                                                    "status": "escalado", "origem": "completar"}})
+                                                                                    "status": "escalado", "origem": "completar", "quebras": s.get("quebras") or [],
+                                                                                    **({"excecoes_regra": s["excecoes_regra"]} if s.get("excecoes_regra") else {})},
+                                                                           "$push": {"historico": {"data": iso(), "usuario": "Sistema", "descricao": "Vaga preenchida automaticamente (completar vagas)"}}})
         n += 1
-    await log(e.get("origem_id") or eid, None, user, f"Completar vagas em aberto: {n} vaga(s) preenchida(s)")
-    return {"preenchidas": n, "escala": await escala_full(eid)}
+    final = await db.plantoes.find({"escala_id": eid}, P).to_list(20000)
+    conf = escala_gen.conformidade(final, avisos, locais, regras_on, e.get("regras") or [], e.get("modo") or "igualitario")
+    await db.escalas.update_one({"id": eid}, {"$set": {"conformidade": conf}})
+    return n, conf
 
 
 # ---------- VALIDAR ----------

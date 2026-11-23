@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Calculator, MessageCircle } from "lucide-react-native";
+import { Calculator, FileText, MessageCircle } from "lucide-react-native";
+import { api, errMsg } from "@/src/api";
+import { toast } from "@/src/toast";
 import { useAuth } from "@/src/auth";
 import { brl, fmtDate } from "@/src/format";
 import { C } from "@/src/theme";
-import { Btn, H, s } from "@/src/ui";
+import { Btn, H, Sheet, s } from "@/src/ui";
 import { EnvioBadge, enviarWhats } from "@/src/components/EnvioOrcamento";
 
 const STATUS: any = { valido: "Válido", aguardando_desconto: "Aguardando desconto", desconto_recusado: "Desconto recusado" };
@@ -15,11 +17,30 @@ const valoresOrc = (o: any) => [...new Set((o.valores || []).filter((v: any) => 
 const podeEnviar = (o: any) => o.status === "valido" && !o.vencido;
 
 /** Espelha frontend/src/components/OrcamentosLead.jsx: botão "Orçar" com o lead já escolhido. */
-export function OrcarBtn({ ld, testID = "lead-orcar-btn", small = true, onPress }: { ld: any; testID?: string; small?: boolean; onPress?: () => void }) {
+export function OrcarBtn({ ld, testID = "lead-orcar-btn", small = true, onPress, label = "Orçar" }: { ld: any; testID?: string; small?: boolean; onPress?: () => void; label?: string }) {
   const { can } = useAuth();
   const router = useRouter();
   if (!can("orcamento.criar")) return null;
-  return <Btn small={small} variant="outline" label="Orçar" icon={<Calculator size={15} color={C.onSurface} />} onPress={() => { onPress?.(); router.push(urlOrcar(ld) as any); }} testID={testID} style={{ alignSelf: "flex-start" }} />;
+  return <Btn small={small} variant="outline" label={label} icon={<Calculator size={15} color={C.onSurface} />} onPress={() => { onPress?.(); router.push(urlOrcar(ld) as any); }} testID={testID} style={{ alignSelf: "flex-start" }} />;
+}
+
+/** Card do kanban: "Orçar" sem orçamento; "Ver orçamento" (1 → abre direto; 2+ → lista com "Novo orçamento"). */
+export function OrcarOuVer({ ld, testID }: { ld: any; testID: string }) {
+  const router = useRouter();
+  const [lista, setLista] = useState<any[] | null>(null);
+  if (!ld.orc_n) return <OrcarBtn ld={ld} testID={testID} />;
+  const ver = () => ld.orc_n === 1 ? router.push(`/orcamento/${ld.orc_id}` as any) : api.get(`/leads/${ld.id}`).then((r: any) => setLista(r.orcamentos || [])).catch((e) => toast.error(errMsg(e)));
+  return (<>
+    <Btn small variant="outline" label={`Ver orçamento${ld.orc_n > 1 ? ` (${ld.orc_n})` : ""}`} icon={<FileText size={15} color={C.onSurface} />} onPress={ver} testID={`${testID}-ver`} style={{ alignSelf: "flex-start" }} />
+    <Sheet visible={!!lista} onClose={() => setLista(null)} title={`Orçamentos de ${ld.nome}`} testID="crm-orc-lista">
+      {(lista || []).map((o) => (
+        <Pressable key={o.id} onPress={() => { setLista(null); router.push(`/orcamento/${o.id}` as any); }} style={{ borderWidth: 1, borderColor: C.border, borderRadius: 10, padding: 10, marginBottom: 6 }} testID={`crm-orc-lista-${o.id}`}>
+          <Text style={s.bold}>Orçamento #{o.numero} · {o.loteamento_nome}</Text>
+          <Text style={s.p}>{fmtDate(o.created_at)} · {o.n_cenarios || 0} cenário(s)</Text>
+        </Pressable>))}
+      <OrcarBtn ld={ld} testID="crm-orc-lista-novo" label="Novo orçamento" onPress={() => setLista(null)} />
+    </Sheet>
+  </>);
 }
 
 function ItemOrc({ o, tel, onSent, onOpen }: { o: any; tel?: string; onSent?: () => void; onOpen?: () => void }) {

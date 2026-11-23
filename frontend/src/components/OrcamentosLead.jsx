@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Calculator, MessageCircle } from "lucide-react";
-import { brl, fmtDate } from "@/lib/api";
+import { Calculator, FileText, MessageCircle } from "lucide-react";
+import { api, brl, errMsg, fmtDate } from "@/lib/api";
+import { toast } from "sonner";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/context/Auth";
 import { Button } from "@/components/ui/button";
 import { EnvioBadge, enviarWhats } from "@/components/EnvioOrcamento";
@@ -12,11 +14,39 @@ export const urlOrcar = (ld) => `/orcamento/novo?cli=${ld.cliente_id || `lead:${
 export const valoresOrc = (o) => [...new Set((o.valores || []).filter((v) => v != null))].map(brl).join(" / ") || "—";
 export const podeEnviar = (o) => o.status === "valido" && !o.vencido;
 
-export function OrcarBtn({ ld, testid = "lead-orcar-btn", className = "", onClick }) {
+export function OrcarBtn({ ld, testid = "lead-orcar-btn", className = "", onClick, label = "Orçar" }) {
   const { can } = useAuth();
   const nav = useNavigate();
   if (!can("orcamento.criar")) return null;
-  return <Button size="sm" variant="outline" className={className} onClick={(e) => { e.stopPropagation(); onClick?.(); nav(urlOrcar(ld)); }} data-testid={testid}><Calculator className="mr-1 h-4 w-4" />Orçar</Button>;
+  return <Button size="sm" variant="outline" className={className} onClick={(e) => { e.stopPropagation(); onClick?.(); nav(urlOrcar(ld)); }} data-testid={testid}><Calculator className="mr-1 h-4 w-4" />{label}</Button>;
+}
+
+// Card do kanban: "Orçar" sem orçamento vinculado; com orçamento, "Ver orçamento" (1 → abre direto; 2+ → lista com "Novo orçamento").
+export function OrcarOuVer({ ld, testid, className = "" }) {
+  const nav = useNavigate();
+  const [lista, setLista] = useState(null);
+  if (!ld.orc_n) return <OrcarBtn ld={ld} className={className} testid={testid} />;
+  const ver = (e) => {
+    e.stopPropagation();
+    if (ld.orc_n === 1) return nav(`/orcamentos/${ld.orc_id}`);
+    return api.get(`/leads/${ld.id}`).then((r) => setLista(r.data.orcamentos || [])).catch((x) => toast.error(errMsg(x)));
+  };
+  return (
+    <>
+      <Button size="sm" variant="outline" className={className} onClick={ver} data-testid={`${testid}-ver`}><FileText className="mr-1 h-4 w-4" />Ver orçamento{ld.orc_n > 1 ? ` (${ld.orc_n})` : ""}</Button>
+      {lista && <Dialog open onOpenChange={() => setLista(null)}>
+        <DialogContent onClick={(e) => e.stopPropagation()} data-testid="crm-orc-lista">
+          <DialogHeader><DialogTitle>Orçamentos de {ld.nome}</DialogTitle></DialogHeader>
+          <div className="space-y-1.5">{lista.map((o) => (
+            <button key={o.id} type="button" onClick={() => nav(`/orcamentos/${o.id}`)} className="block w-full rounded-lg border p-2 text-left text-sm hover:bg-secondary" data-testid={`crm-orc-lista-${o.id}`}>
+              <b>Orçamento #{o.numero}</b> · {o.loteamento_nome}
+              <span className="block text-xs text-muted-foreground">{fmtDate(o.created_at)} · {o.n_cenarios || 0} cenário(s)</span>
+            </button>))}</div>
+          <OrcarBtn ld={ld} testid="crm-orc-lista-novo" label="Novo orçamento" />
+        </DialogContent>
+      </Dialog>}
+    </>
+  );
 }
 
 function ItemOrc({ o, tel, onSent }) {

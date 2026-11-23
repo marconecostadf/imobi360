@@ -19,6 +19,8 @@ import { useAuth } from "@/src/auth";
 import { useLocalSearchParams } from "expo-router";
 import { erroEscala } from "@/src/components/escala/ErroEscala";
 import { DiagnosticoGeracao } from "@/src/components/escala/Diagnostico";
+import { PendentesBanner, usePendentes } from "@/src/components/escala/Pendentes";
+import { Conformidade } from "@/src/components/escala/Conformidade";
 
 const TIPOS: Record<string, string> = { fixo: "Plantão fixo", recorrente: "Plantão recorrente", adicional: "Adicional livre (por semana)", periodo: "Preferência de período", indisponivel: "Indisponibilidade (De/Até – antiga)", limite: "Limite máximo" };
 const SIT: Record<string, string> = { rascunho: "Rascunho", alteracao: "Publicada – alterações pendentes", publicada: "Publicada" };
@@ -204,8 +206,10 @@ export function Montar() {
   };
   const incluir = async () => { try { await comConfirmacao((x) => api.post("/plantoes", { escala_id: esc.id, ...extra, ...x })); toast.success("Vaga incluída"); recarregar(); } catch (e) { erroEscala(e); } };
   const lx = locais.find((x) => x.id === extra.local_id);
+  const [pend, loadPend] = usePendentes(true);
   return (
     <View style={{ gap: 12 }} testID="montar-escala">
+      <PendentesBanner lista={pend} onAplicado={() => { loadPend(); if (esc?.status === "alteracao") { setEsc(null); setCfg(CFG0()); } loadAux(); }} />
       <Card>
         <Btn variant="outline" label="Nova escala" icon={<Plus size={15} color={C.onSurface} />} onPress={() => abrir(null)} testID="montar-nova" />
         <Select label="Aplicar modelo" value="" onChange={usarModelo} options={opts(modelos)} testID="montar-modelo" />
@@ -259,6 +263,7 @@ export function Montar() {
               {can("escala.gerenciar") && <Btn style={s.flex} label="Publicar" icon={<Send size={15} color={C.onBrandPrimary} />} onPress={publicar} testID="montar-publicar" />}
             </View>}
           </Card>
+          <Conformidade itens={esc.conformidade} />
           {esc.avisos?.length > 0 && <Banner testID="montar-avisos">{esc.avisos.filter((a: any) => !["regra_quebrada", "vaga_aberta"].includes(a.tipo)).map((a: any, i: number) => <P key={i} testID={`montar-aviso-${a.tipo}`}>{["excecao_regra", "preferencia", "falta"].includes(a.tipo) ? "⚠ " : ""}{a.mensagem}</P>)}</Banner>}
           <Btn label="VALIDAR" onPress={validar} testID="montar-validar" />
           {!val && <P muted testID="montar-validar-dica">Ao publicar, a validação roda de novo: erros bloqueiam, alertas pedem confirmação.</P>}

@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHead, Card, TextField, NativeSelect, Empty } from "@/components/Kit";
 import { DateField } from "@/components/Inputs";
+import { MatCadastro, MatDevolver, MatHistorico, MatPainel, MatRetirar, MatRetiradaFeita, MatTransferir } from "@/components/Materiais";
 
 const SIT_CLS = { aguardando: "bg-amber-100 text-amber-900", confirmada: "bg-sky-100 text-sky-900", atrasada: "bg-red-600 text-white", devolvida: "bg-emerald-100 text-emerald-900", devolvida_pendencia: "bg-orange-100 text-orange-900" };
 const MOTIVOS = ["visita", "vistoria", "avaliação", "manutenção", "outro"];
@@ -21,7 +22,7 @@ const resta = (prazo) => { const m = Math.round((new Date(prazo) - Date.now()) /
 export function SitBadge({ s, rot, testid }) { return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${SIT_CLS[s]}`} data-testid={testid}>{rot}</span>; }
 
 // Câmera ao vivo (não aceita arquivo da galeria).
-function Selfie({ onFoto }) {
+export function Selfie({ onFoto, label = "6. SELFIE OBRIGATÓRIA (câmera)" }) {
   const v = useRef(null);
   const [on, setOn] = useState(false);
   const [prev, setPrev] = useState(null);
@@ -34,7 +35,7 @@ function Selfie({ onFoto }) {
   };
   return (
     <div className="space-y-2" data-testid="chaves-selfie">
-      <p className="text-xs font-semibold">6. SELFIE OBRIGATÓRIA (câmera)</p>
+      <p className="text-xs font-semibold">{label}</p>
       <video ref={v} className={`h-48 rounded bg-black ${on ? "" : "hidden"}`} playsInline muted />
       {prev && !on && <img src={prev} alt="selfie" className="h-32 rounded" data-testid="chaves-selfie-previa" />}
       <div className="flex gap-2">{!on ? <Button type="button" variant="outline" onClick={abrir} data-testid="chaves-selfie-abrir"><Camera className="mr-1 h-4 w-4" />{prev ? "Tirar outra" : "Abrir câmera"}</Button>
@@ -261,32 +262,56 @@ function Cadastro() {
   </div>);
 }
 
+const Tipo = ({ v, set, todos, testid }) => (
+  <div className="mb-3 inline-flex rounded-full border p-0.5 text-xs" data-testid={testid}>
+    {[...(todos ? [["todos", "Todos"]] : []), ["chaves", todos ? "Chaves" : "Chaves de imóvel"], ["materiais", "Materiais"]].map(([k, l]) => <button key={k} type="button" onClick={() => set(k)} className={`rounded-full px-3 py-1 font-semibold ${v === k ? "bg-primary text-white" : ""}`} data-testid={`${testid}-${k}`}>{l}</button>)}
+  </div>
+);
+
 export default function Chaves() {
+  const { can } = useAuth();
   const [cfg, setCfg] = useState(null);
-  const [tab, setTab] = useState("painel");
+  const [mcfg, setMcfg] = useState(null);
+  const [sp] = useSearchParams();
+  const [tab, setTab] = useState(sp.get("tab")?.startsWith("mat-") ? { "mat-painel": "painel", "mat-receber": "transferir", "mat-transferir": "transferir" }[sp.get("tab")] || "painel" : "painel");
   const [det, setDet] = useState(null);
   const [rev, setRev] = useState(0);
-  const [sp] = useSearchParams();
-  useEffect(() => { api.get("/chaves/config").then((r) => setCfg(r.data)); if (sp.get("retirada")) setDet(sp.get("retirada")); }, []); // eslint-disable-line
-  if (!cfg) return null;
+  const temCh = can("chaves.retirar") || can("chaves.controle");
+  const temMat = can("materiais.retirar") || can("materiais.controle");
+  const [tp, setTp] = useState({ painel: temCh && temMat ? "todos" : temCh ? "chaves" : "materiais", retirar: temCh ? "chaves" : "materiais", devolver: temCh ? "chaves" : "materiais", historico: temCh ? "chaves" : "materiais" });
+  const [feita, setFeita] = useState(null);
+  useEffect(() => {
+    api.get("/chaves/config").then((r) => setCfg(r.data)).catch(() => setCfg({ responsavel: false }));
+    api.get("/materiais/config").then((r) => setMcfg(r.data)).catch(() => setMcfg({ responsavel: false }));
+    if (sp.get("retirada")) setDet(sp.get("retirada"));
+  }, []); // eslint-disable-line
+  if (!cfg || !mcfg) return null;
+  const T = (k) => (temCh && temMat ? <Tipo v={tp[k]} set={(v) => setTp({ ...tp, [k]: v })} todos={k === "painel"} testid={`chaves-tipo-${k}`} /> : null);
+  const ch = (k) => temCh && tp[k] !== "materiais";
+  const mt = (k) => temMat && tp[k] !== "chaves";
   return (
     <div className="space-y-6" data-testid="chaves-page">
-      <PageHead title="Chaves" sub="Controle de empréstimo de chaves dos imóveis" />
+      <PageHead title="Chaves e Materiais" sub="Empréstimo de chaves dos imóveis e controle de materiais da imobiliária" />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap">
-          <TabsTrigger value="painel" data-testid="chaves-tab-painel">Painel de chaves</TabsTrigger>
-          <TabsTrigger value="retirar" data-testid="chaves-tab-retirar">Retirar chaves</TabsTrigger>
-          {cfg.responsavel && <TabsTrigger value="devolver" data-testid="chaves-tab-devolver">Devolver chaves</TabsTrigger>}
+          <TabsTrigger value="painel" data-testid="chaves-tab-painel">Painel</TabsTrigger>
+          <TabsTrigger value="retirar" data-testid="chaves-tab-retirar">Retirar</TabsTrigger>
+          {temMat && <TabsTrigger value="transferir" data-testid="chaves-tab-transferir">Transferir material</TabsTrigger>}
+          {(cfg.responsavel || mcfg.responsavel) && <TabsTrigger value="devolver" data-testid="chaves-tab-devolver">Devolver</TabsTrigger>}
           {cfg.responsavel && <TabsTrigger value="cadastro" data-testid="chaves-tab-cadastro">Cadastro de chaves dos imóveis</TabsTrigger>}
+          {mcfg.responsavel && <TabsTrigger value="cadastro-mat" data-testid="chaves-tab-cadastro-mat">Cadastro de materiais</TabsTrigger>}
           <TabsTrigger value="historico" data-testid="chaves-tab-historico">Histórico</TabsTrigger>
         </TabsList>
-        <TabsContent value="painel"><Painel cfg={cfg} abrir={setDet} rev={rev} /></TabsContent>
-        <TabsContent value="retirar"><Retirar cfg={cfg} onFeito={(r) => { setRev(rev + 1); setTab("painel"); setDet(r.id); }} /></TabsContent>
-        <TabsContent value="devolver"><Painel cfg={cfg} abrir={setDet} rev={rev} /></TabsContent>
+        <TabsContent value="painel">{T("painel")}<div className="space-y-6">{ch("painel") && <Painel cfg={cfg} abrir={setDet} rev={rev} />}{mt("painel") && <MatPainel rev={rev} />}</div></TabsContent>
+        <TabsContent value="retirar">{T("retirar")}{ch("retirar") ? <Retirar cfg={cfg} onFeito={(r) => { setRev(rev + 1); setTab("painel"); setDet(r.id); }} /> : <MatRetirar resp={mcfg.responsavel} onFeito={(r) => { setRev(rev + 1); setFeita(r); }} />}</TabsContent>
+        <TabsContent value="transferir"><MatTransferir resp={mcfg.responsavel} cfg={mcfg} /></TabsContent>
+        <TabsContent value="devolver">{cfg.responsavel && mcfg.responsavel && T("devolver")}{cfg.responsavel && (tp.devolver !== "materiais" || !mcfg.responsavel) ? <Painel cfg={cfg} abrir={setDet} rev={rev} /> : mcfg.responsavel && <MatDevolver />}</TabsContent>
         <TabsContent value="cadastro"><Cadastro /></TabsContent>
-        <TabsContent value="historico"><Historico cfg={cfg} abrir={setDet} /></TabsContent>
+        <TabsContent value="cadastro-mat"><MatCadastro cfg={mcfg} /></TabsContent>
+        <TabsContent value="historico">{T("historico")}{ch("historico") ? <Historico cfg={cfg} abrir={setDet} /> : <MatHistorico resp={mcfg.responsavel} />}</TabsContent>
       </Tabs>
       {det && <DetalheRetirada id={det} onClose={() => setDet(null)} onChange={() => setRev(rev + 1)} />}
+      {feita && <MatRetiradaFeita r={feita} onClose={() => setFeita(null)} />}
     </div>
   );
 }

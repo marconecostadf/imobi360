@@ -316,7 +316,7 @@ export default function Configuracoes() {
           {can("avaliacoes.ver") && <TabsTrigger value="avaliacoes" data-testid="tab-avaliacoes">Avaliações</TabsTrigger>}
           {can("crm.fileiras") && <TabsTrigger value="fileiras" data-testid="tab-fileiras">Fileiras do Kanban</TabsTrigger>}
           {can("importacao.config") && <TabsTrigger value="importacao" data-testid="tab-importacao">Importação e termômetro</TabsTrigger>}
-          {can("chaves.config") && <TabsTrigger value="chaves" data-testid="tab-chaves">Controle de chaves</TabsTrigger>}
+          {can("chaves.config") && <TabsTrigger value="chaves" data-testid="tab-chaves">Controle de chaves e materiais</TabsTrigger>}
           <TabsTrigger value="seguranca" data-testid="tab-seguranca">Segurança/Sessões</TabsTrigger>
           <TabsTrigger value="mensagens" data-testid="tab-mensagens">Mensagens WhatsApp</TabsTrigger>
           <TabsTrigger value="leads" data-testid="tab-leads-cfg">Leads e timer</TabsTrigger>

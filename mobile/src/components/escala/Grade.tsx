@@ -5,7 +5,7 @@ import { indicador } from "@/src/components/escala/Turnos";
 import { XCel } from "@/src/components/escala/Exclusoes";
 
 /** Grade da escala no celular: um bloco por dia, linhas por local/período. Toque num nome para ajustar (substitui o arrastar do web). */
-export function Grade({ plantoes, dias, onCell, sel, exclusoes = [] }: { plantoes: any[]; dias: string[]; onCell?: (p: any) => void; sel?: string | null; exclusoes?: any[] }) {
+export function Grade({ plantoes, dias, onCell, sel, exclusoes = [], pend = {} }: { plantoes: any[]; dias: string[]; onCell?: (p: any) => void; sel?: string | null; exclusoes?: any[]; pend?: Record<string, number> }) {
   const curto = nomesCurtos(plantoes.flatMap((p) => [p.corretor_nome, p.ausente_nome]));
   const comPl = dias.filter((d) => plantoes.some((p) => p.data === d) || exclusoes.some((c) => c.data === d));
   return (
@@ -28,7 +28,7 @@ export function Grade({ plantoes, dias, onCell, sel, exclusoes = [] }: { plantoe
               return Array.from({ length: Math.max(0, f) }, (_, k) => (
                 <View key={`falta-${p.local_id}-${p.periodo_id}-${k}`} style={st.row} testID={`grade-falta-${p.local_id}-${p.periodo_id}-${d}-${k}`}>
                   <Text style={st.loc} numberOfLines={3}>{p.local_nome}{"\n"}<Text style={st.per}>{p.periodo_nome} {p.inicio}–{p.fim}</Text></Text>
-                  <Text style={[st.nome, st.vago]} numberOfLines={3}>VAGA ABERTA – PREENCHER MANUALMENTE (quantidade mudou depois da geração)</Text>
+                  <Text style={[st.nome, st.vago]} numberOfLines={3}>{k < (pend[`${d}|${p.local_id}|${p.periodo_id}`] || 0) ? "VAGA PREENCHIDA NAS ALTERAÇÕES PENDENTES (aguardando o Gerente Administrativo aplicar)" : "VAGA ABERTA – PREENCHER MANUALMENTE (quantidade mudou depois da geração)"}</Text>
                 </View>));
             })}
             {exclusoes.filter((c) => c.data === d).map((c) => (

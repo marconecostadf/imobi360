@@ -6,6 +6,8 @@ import { takePhoto } from "@/src/pick";
 import { C } from "@/src/theme";
 import { Btn, Card, Chip, Empty, H, Input, P, Screen, Select, Sheet, Toggle, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { useAuth } from "@/src/auth";
+import { MatCadastro, MatDevolver, MatHistorico, MatMsgs, MatPainel, MatRetirar, MatTransferir } from "@/src/components/Materiais";
 
 const MOTIVOS = ["visita", "vistoria", "avaliação", "manutenção", "outro"];
 const SITS: any = { aguardando: "Aguardando confirmação", confirmada: "Retirada confirmada", atrasada: "Atrasada", devolvida: "Devolvida", devolvida_pendencia: "Devolvida com pendência" };
@@ -115,30 +117,49 @@ function Kits() {
 }
 
 export default function ChavesTela() {
+  const { can } = useAuth();
   const [cfg, setCfg] = useState<any>(null);
+  const [mcfg, setMcfg] = useState<any>(null);
   const [tab, setTab] = useState("painel");
   const [d, setD] = useState<any>(null);
   const [hist, setHist] = useState<any[]>([]);
   const [sit, setSit] = useState("");
   const [det, setDet] = useState<string | null>(null);
-  const load = () => { api.get("/chaves/painel").then(setD).catch(() => {}); api.get("/chaves/retiradas", sit ? { situacao: sit } : {}).then(setHist).catch(() => {}); };
-  useEffect(() => { api.get("/chaves/config").then(setCfg).catch(() => {}); }, []);
+  const [rev, setRev] = useState(0);
+  const [feita, setFeita] = useState<any>(null);
+  const temCh = can("chaves.retirar") || can("chaves.controle");
+  const temMat = can("materiais.retirar") || can("materiais.controle");
+  const [tp, setTp] = useState<any>({ painel: temCh && temMat ? "todos" : temCh ? "chaves" : "materiais", retirar: temCh ? "chaves" : "materiais", devolver: temCh ? "chaves" : "materiais", historico: temCh ? "chaves" : "materiais" });
+  const load = () => { if (!temCh) return; api.get("/chaves/painel").then(setD).catch(() => {}); api.get("/chaves/retiradas", sit ? { situacao: sit } : {}).then(setHist).catch(() => {}); setRev((x) => x + 1); };
+  useEffect(() => { api.get("/chaves/config").then(setCfg).catch(() => setCfg({ responsavel: false })); api.get("/materiais/config").then(setMcfg).catch(() => setMcfg({ responsavel: false })); }, []);
   useEffect(() => { load(); }, [sit, tab]); // eslint-disable-line
-  if (!cfg) return <Screen back title="Chaves" testID="chaves-page"><P muted>Carregando…</P></Screen>;
-  const TABS = [["painel", "Painel"], ["retirar", "Retirar"], ...(cfg.responsavel ? [["devolver", "Devolver"], ["cadastro", "Kits"]] : []), ["historico", "Histórico"]];
+  if (!cfg || !mcfg) return <Screen back title="Chaves e Materiais" testID="chaves-page"><P muted>Carregando…</P></Screen>;
+  const TABS = [["painel", "Painel"], ["retirar", "Retirar"], ...(temMat ? [["transferir", "Transferir material"]] : []), ...(cfg.responsavel || mcfg.responsavel ? [["devolver", "Devolver"]] : []),
+    ...(cfg.responsavel ? [["cadastro", "Kits"]] : []), ...(mcfg.responsavel ? [["cadastro-mat", "Cadastro de materiais"]] : []), ["historico", "Histórico"]];
   const TOT = [["disponiveis", "Disponíveis"], ["retirados", "Retirados"], ["aguardando", "Aguardando"], ["atrasados", "Atrasados"], ["pendencia", "Com pendência"]];
+  const Tipo = ({ k }: { k: string }) => temCh && temMat ? <View style={s.row}>{[...(k === "painel" ? [["todos", "Todos"]] : []), ["chaves", "Chaves"], ["materiais", "Materiais"]].map(([v, l]) => <Chip key={v} label={l} active={tp[k] === v} onPress={() => setTp({ ...tp, [k]: v })} testID={`chaves-tipo-${k}-${v}`} />)}</View> : null;
+  const ch = (k: string) => temCh && tp[k] !== "materiais";
+  const devCh = cfg.responsavel && (tp.devolver !== "materiais" || !mcfg.responsavel);
   return (
-    <Screen back title="Chaves" sub="Controle de empréstimo de chaves" onRefresh={load} testID="chaves-page">
+    <Screen back title="Chaves e Materiais" sub="Chaves dos imóveis e materiais da imobiliária" onRefresh={load} testID="chaves-page">
       <View style={[s.row, { flexWrap: "wrap" }]}>{TABS.map(([v, l]) => <Chip key={v} label={l} active={tab === v} onPress={() => setTab(v)} testID={`chaves-tab-${v}`} />)}</View>
-      {(tab === "painel" || tab === "devolver") && d && <>
+      {(tab === "painel" || tab === "retirar" || tab === "historico" || (tab === "devolver" && cfg.responsavel && mcfg.responsavel)) && <Tipo k={tab} />}
+      {((tab === "painel" && ch("painel")) || (tab === "devolver" && devCh)) && d && <>
         <View style={[s.row, { flexWrap: "wrap" }]}>{TOT.map(([k, l]) => <Card key={k} style={{ minWidth: 100 }} testID={`chaves-total-${k}`}><P muted>{l}</P><H>{String(d.totais[k])}</H></Card>)}</View>
         <Lista itens={d.abertas} abrir={setDet} /></>}
-      {tab === "retirar" && <Retirar cfg={cfg} onFeito={(id) => { setTab("painel"); setDet(id); }} />}
+      {tab === "painel" && temMat && tp.painel !== "chaves" && <MatPainel rev={rev} />}
+      {tab === "retirar" && (ch("retirar") ? <Retirar cfg={cfg} onFeito={(id) => { setTab("painel"); setDet(id); }} /> : <MatRetirar resp={mcfg.responsavel} onFeito={setFeita} />)}
+      {tab === "transferir" && <MatTransferir resp={mcfg.responsavel} cfg={mcfg} />}
+      {tab === "devolver" && !devCh && mcfg.responsavel && <MatDevolver />}
       {tab === "cadastro" && <Kits />}
-      {tab === "historico" && <>
+      {tab === "cadastro-mat" && <MatCadastro cfg={mcfg} />}
+      {tab === "historico" && (ch("historico") ? <>
         <View style={[s.row, { flexWrap: "wrap" }]}><Chip label="Todas" active={!sit} onPress={() => setSit("")} />{Object.entries(SITS).map(([k, l]: any) => <Chip key={k} label={l} active={sit === k} onPress={() => setSit(k)} testID={`chaves-hist-${k}`} />)}</View>
-        <Lista itens={hist} abrir={setDet} /></>}
+        <Lista itens={hist} abrir={setDet} /></> : <MatHistorico resp={mcfg.responsavel} />)}
       {det && <Detalhe id={det} resp={cfg.responsavel} onClose={() => { setDet(null); load(); }} />}
+      <Sheet visible={!!feita} onClose={() => setFeita(null)} title="Retirada de materiais registrada" testID="mat-retirada-feita">{feita && <>
+        <P>{feita.corretor_nome} · {feita.itens.map((i: any) => `${i.qtd} × ${i.nome}`).join(", ")} · {feita.situacao_rotulo}</P>
+        <MatMsgs col="retiradas" doc={feita} /></>}</Sheet>
     </Screen>
   );
 }

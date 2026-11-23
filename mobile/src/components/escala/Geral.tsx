@@ -11,6 +11,7 @@ import { Grade } from "@/src/components/escala/Grade";
 import { router } from "expo-router";
 import { useAuth } from "@/src/auth";
 import { erroEscala } from "@/src/components/escala/ErroEscala";
+import { PendentesBanner, celulasPend, usePendentes } from "@/src/components/escala/Pendentes";
 
 export function EscalaGeral() {
   const [vis, setVis] = useState("semana");
@@ -37,8 +38,10 @@ export function EscalaGeral() {
   useEffect(() => { if (podeEditar) api.get("/escalas-salvas").then(setSalvas).catch(() => {}); }, [podeEditar]);
   const ids = [...new Set(pls.map((p) => p.escala_id))];
   const daqui = salvas.filter((e) => e.status === "publicada" && ids.includes(e.id));
+  const [pend, loadPend] = usePendentes(podeEditar);
   return (
     <View style={{ gap: 12 }} testID="escala-geral">
+      {podeEditar && <PendentesBanner lista={pend} onAplicado={() => { loadPend(); setF((x) => ({ ...x })); }} />}
       {podeEditar && daqui.length > 0 && <Card testID="geral-editar-lista">
         <Text style={[s.p, s.bold]}>Escalas neste período</Text>
         {daqui.map((e) => <Btn key={e.id} small variant="outline" label={`Editar ${e.nome}`} onPress={() => router.setParams({ aba: "montar", editar: e.id })} testID={`geral-editar-${e.id}`} />)}
@@ -60,7 +63,7 @@ export function EscalaGeral() {
           <Btn iconOnly variant="outline" label="Compartilhar PDF" icon={<FileDown size={18} color={C.onSurface} />} onPress={pdf} testID="geral-pdf" />
         </View>
       </Card>
-      {pls.length || xv.length ? <Grade plantoes={pls} exclusoes={xv} dias={range(ini, fim)} /> : <Empty testID="geral-vazia">Nenhum plantão publicado neste período.</Empty>}
+      {pls.length || xv.length ? <Grade plantoes={pls} exclusoes={xv} dias={range(ini, fim)} pend={celulasPend(pend)} /> : <Empty testID="geral-vazia">Nenhum plantão publicado neste período.</Empty>}
     </View>
   );
 }

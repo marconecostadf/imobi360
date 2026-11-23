@@ -83,7 +83,7 @@ export function ImportarPlanilha({ onDone }) {
   const fechar = () => { setOpen(false); setLer(null); setVal(null); setFim(null); setMapa({}); setCorr(""); };
   const linhas = (fim || val)?.linhas || [];
   return (<>
-    <Button variant="outline" className="rounded-full" onClick={() => setOpen(true)} data-testid="crm-importar-btn"><FileSpreadsheet className="mr-1 h-4 w-4" />IMPORTAR PLANILHA</Button>
+    <Button variant="outline" className="rounded-full" onClick={() => setOpen(true)} data-testid="crm-importar-btn"><FileSpreadsheet className="mr-1 h-4 w-4" />Importar Planilha</Button>
     {open && <Dialog open onOpenChange={fechar}><DialogContent className="max-h-[92vh] max-w-5xl overflow-y-auto" data-testid="importar-dialog">
       <DialogHeader><DialogTitle>Importar leads por planilha</DialogTitle></DialogHeader>
       {!fim && <>

@@ -1,0 +1,40 @@
+{
+  "summary": "Iteration 103 round (Botânico 2ª vaga follow-ups, Meu CRM top scroll/Importar Planilha/Orçar-Ver orçamento, Chaves e Materiais). Backend: new tests/test_iter104_conformidade_pendentes_orc.py 4/4 (conformidade on /escalas/gerar for a TEST copy of the Botânico local, GET /escalas-pendentes shape + auth, /crm orc_n/orc_id 0→1→2→0). Regression: test_iter102_chaves 17/17, test_iter103_materiais 6/6, test_iter78_roleta 11/11, all run with -n0 (roleta had 3 failures in 1 of 3 runs, see flaky). Web: Montar escala shows conformidade (9 rules) and pendentes-banner (text 'Há alterações pendentes (1 vaga(s) preenchida(s))', 'Aplicar alterações' button for ADMIN). Escala Geral shows the banner too. Meu CRM at 1280px: crm-kanban-scroll-topo shows (scrollWidth 1604 > 960) and scrolling is synced both ways. 'Importar Planilha' is not uppercase and opens importar-dialog. Card shows Orçar → Ver orçamento (1 → /orcamentos/{id}) → 'Ver orçamento (2)' dialog crm-orc-lista with 2 items + Novo orçamento → back to Orçar (→ /orcamento/novo?cli=lead:{id}). Chaves e Materiais: title, the 7 tabs and the tipo toggles work. Done in the UI: material cadastro, painel (estoque, posse, trânsito, baixas, mínimo), histórico + Excel/PDF (200), public /material/{token} confirm, transfer COR→COR2 (2 transfers), receive and refuse as COR2, devolver bom + avariado. Keys tabs (Painel, Retirar chaves, Devolver, Cadastro, Histórico) render. Configurações > Controle de chaves e materiais shows chaves-cfg + mat-cfg. Selfie camera retirada in the UI was not run because headless has no camera; it is covered by backend tests and by an API retirada with a PNG selfie. 'Aplicar alterações' was NOT clicked, to avoid notifying real corretores.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Materiais.jsx MatCfg (Configurações > Controle de chaves e materiais)", "issue": "The Categorias input trims every item on each keystroke (onChange split(',').map(trim)), so you cannot type spaces inside a category. Typing ', kit de stand' gives 'kitdestand'. Fix: keep the raw text in state and split/trim only on save or blur.", "selector": "[data-testid=mat-cfg-categorias]", "priority": "MEDIUM"},
+      {"component": "Materiais.jsx MatTransferir / MatDevolver", "issue": "Two placeholders: NativeSelect adds 'Selecione…' and the options also include { value: '', label: 'Escolha…' }. The histórico filters show 'Selecione…' while the options define 'Todos'.", "selector": "[data-testid=mat-transf-destino], [data-testid=mat-dev-corretor], [data-testid^=mat-hist-]", "priority": "LOW"},
+      {"component": "Materiais.jsx MatReceber", "issue": "The receive card labels the sent quantity '(N disponível(is))'. It would be clearer as 'enviado(s)'.", "selector": "[data-testid^=mat-receber-]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Meu CRM 'Todos' column", "issues": ["The etapa select on the side list card is cut off ('Novo' overflows the card at 1280px)"]},
+      {"screen": "Escala Geral (Semanal)", "issues": ["Header shows '22/11/2026 a 22/11/2026' (a single day) in the Semanal view on a Sunday. Please check that the week range is intended (possibly pre-existing)."]},
+      {"screen": "Montar escala > Locais", "issues": ["Old test locais TEST_L76_HI / TEST_L76_LO (from iter76) are still active in the DB and show in the real Locais list. This is pre-existing leftover data; it was not created or removed by this run."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter104_conformidade_pendentes_orc.py", "/app/backend/tests/test_iter102_chaves.py", "/app/backend/tests/test_iter103_materiais.py", "/app/backend/tests/test_iter78_roleta_regras_plantao.py", "/app/test_reports/pytest/iter104.xml"],
+  "action_items": [
+    "Fix the mat-cfg-categorias input so categories with spaces can be typed (keep the raw string, parse on save)",
+    "Remove the duplicate 'Escolha…' option (or set placeholder='') in mat-transf-destino and mat-dev-corretor; use placeholder='' in the mat-hist filters so 'Todos' shows",
+    "Optional: change the wording on the receive card, fix the CRM side-list select overflow, check the Escala Geral Semanal range",
+    "Optional: remove leftover TEST_L76_* locais by id (pre-existing test data)"
+  ],
+  "critical_code_review_comments": [
+    "routes_meucrm /crm: orc_n merges orçamentos by lead_id and by cliente_id, but /leads/{id}.orcamentos (used by the crm-orc-lista dialog) builds its own condition. Keep both queries the same, or the count can differ from the list.",
+    "TopScroll.jsx: useEffect has no deps array, so a new ResizeObserver is created on every render. It works, but it would be cleaner with deps or a MutationObserver for new columns.",
+    "Direct DB inserts in tests need imobiliaria_id='luh' (TenantDB filters by tenant), and orcamentos need a unique 'numero' plus 'validade'/'cenarios' or GET /orcamentos/{id} returns 500 (KeyError). This is only a test-fixture concern; real orçamentos always have these fields. Hardening o.get('validade') / o.get('cenarios') in the orçamento GET would avoid 500s on partial legacy docs."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter104_conformidade_pendentes_orc.py"],
+  "success_rate": {"backend": "100% (38/38 across iter102/103/78/104 with -n0; roleta flaky 1 of 3 runs)", "frontend": "~95% (all requested flows pass; 1 medium + 2 low UI bugs)"},
+  "flaky_tests": ["tests/test_iter78_roleta_regras_plantao.py::TestPlantao test_02/03/04 failed once when run together with iter102+iter103 near 23:50 local time. They passed in 2 later runs (alone, and with iter102 or iter103). The cause is probably time-of-day or shared plantão state; failure rate is about 33% in that combination."],
+  "seed_data_creation": "All temporary and cleaned up by id: TEST_BOT_IT104 / TEST_BOT_IT104UI locais (copies of the Botânico params), TEST_IT104 / TEST_IT104UI rascunho escalas plus a fake 'alteracao' copy doc (to show the banner), lead 'TEST_IT103 Lead UI' (assigned to DIONELIA, DB only, no notification) plus 2 fake orçamentos, material 'TEST_IT104 Banner', TEST users test_it104_cor / test_it104_cor2 (CORRETOR), mat_* docs, selfie file (wiped), 3 activities. The Botânico real local was verified unchanged. No escala was published or applied.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar:true). Temp TEST users were created via DB with password Teste@1234 and deleted afterwards.",
+  "context_for_next_testing_agent": "Run backend tests with REACT_APP_BACKEND_URL exported and -n0. Direct Mongo inserts need imobiliaria_id='luh'. Materiais destinations (/materiais/pessoas) list only corretores, not admin, so use 2 TEST corretores for transfer tests. mat cfg selfie_recebimento=false, so receiving needs no camera. The admin has no phone, so admin retiradas fail with 'não tem WhatsApp válido' and you must use corretor_id of a TEST user with a phone. Pending banner can be shown with a fake escalas doc {status:'alteracao', origem_id} plus one plantão without orig_id."
+}

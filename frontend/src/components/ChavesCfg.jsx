@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, TextField } from "@/components/Kit";
 import { useAuth } from "@/context/Auth";
+import { MatCfg } from "@/components/Materiais";
 
 const MOD = [["confirmacao", "Confirmação de retirada (com o link)"], ["senhas", "Envio das senhas de acesso"], ["lembrete", "Lembrete antes do vencimento"], ["cobranca", "Cobrança de devolução"], ["devolucao", "Devolução registrada"]];
 const CARGOS = [["SDR", "SDR"], ["CONTROLADOR_CHAVES", "Controlador de chaves"], ["SUPERVISOR", "Supervisor"], ["GERENTE", "Gerente"], ["GERENTE_ADM", "Gerente Administrativo"]];
@@ -18,7 +19,8 @@ export function ChavesCfg() {
   const N = (k, l) => <TextField label={l} type="number" value={c[k]} onChange={(v) => setC({ ...c, [k]: v })} testid={`chaves-cfg-${k}`} />;
   const salvar = () => api.put("/chaves/config", c).then(() => toast.success("Controle de chaves salvo")).catch((e) => toast.error(errMsg(e)));
   return (
-    <Card className="space-y-4 p-4" data-testid="chaves-cfg"><p className="font-semibold">Controle de chaves</p>
+    <Card className="space-y-4 p-4" data-testid="chaves-cfg"><p className="font-semibold">Controle de chaves e materiais</p>
+      <p className="text-sm font-semibold">Chaves (prazos, lembretes, cobranças e escalonamento valem só para chaves)</p>
       <div className="grid gap-3 md:grid-cols-4">{N("prazo_padrao_h", "Prazo padrão (horas)")}{N("prazo_max_h", "Prazo máximo (horas)")}{N("confirmacao_min", "Reenviar link sem confirmação (min)")}{N("selfie_meses", "Guardar selfies (meses após devolução)")}
         {N("lembrete_antes_h", "Lembrete antes do vencimento (horas)")}{N("cobranca_intervalo_h", "Cobrança a cada (horas)")}{N("cobrancas_max_dia", "Limite de cobranças por dia")}{N("escalonar_apos", "Avisar o Gerente após X cobranças")}
         <TextField label="Envio permitido de" value={c.horario_ini} onChange={(v) => setC({ ...c, horario_ini: v })} testid="chaves-cfg-horario-ini" />
@@ -30,7 +32,8 @@ export function ChavesCfg() {
       <div className="space-y-2"><p className="text-xs font-semibold">Modelos das mensagens · campos: [nome de quem retirou] [imóvel/endereço] [itens] [prazo] [link de confirmação] [nome da imobiliária] {"(senhas: [senhas])"}</p>
         {MOD.map(([k, l]) => <div key={k}><label className="text-xs">{l}</label><textarea rows={3} className="w-full rounded border p-2 text-sm" value={c.modelos[k]} onChange={(e) => setC({ ...c, modelos: { ...c.modelos, [k]: e.target.value } })} data-testid={`chaves-cfg-modelo-${k}`} /></div>)}</div>
       <p className="text-xs text-muted-foreground">Envio das mensagens: sem integração automática de WhatsApp configurada, cada mensagem fica pronta com o botão "Enviar pelo WhatsApp" para o responsável disparar.</p>
-      {can("chaves.config") && <Button onClick={salvar} data-testid="chaves-cfg-salvar">Salvar</Button>}
+      {can("chaves.config") && <Button onClick={salvar} data-testid="chaves-cfg-salvar">Salvar chaves</Button>}
+      <MatCfg controladorCriado={c.controlador_criado} podeSalvar={can("chaves.config")} />
     </Card>
   );
 }

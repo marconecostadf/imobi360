@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from core import db, iso, new_id, audit, require
+from core import db, iso, new_id, audit
 
 router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
@@ -250,6 +250,28 @@ async def editar(eid: str, user=Depends(require_any(*MONTAR))):
             await db.plantoes.insert_many([{**p, "id": new_id(), "orig_id": p["id"], "escala_id": c["id"]} for p in pls])
     from routes_escala import escala_full
     return await escala_full(c["id"])
+
+
+
+@router.get("/escalas-pendentes")
+async def pendentes(user=Depends(require_any(*MONTAR))):
+    """Escalas publicadas com alterações pendentes: vagas preenchidas/abertas na cópia e por célula (para a grade da publicada)."""
+    out = []
+    async for c in db.escalas.find({"status": "alteracao"}, {"_id": 0, "id": 1, "origem_id": 1, "nome": 1, "pendente_desde": 1, "pendente_por": 1}):
+        velhos = {p["id"]: p async for p in db.plantoes.find({"escala_id": c["origem_id"]}, {"_id": 0, "id": 1, "corretor_id": 1})}
+        pre, ab, cel = 0, 0, {}
+        async for p in db.plantoes.find({"escala_id": c["id"], "data": {"$gte": hoje()}}, {"_id": 0}):
+            o = velhos.get(p.get("orig_id"))
+            if o and o.get("corretor_id"):
+                continue
+            if p.get("corretor_id"):
+                pre += 1
+                k = f"{p['data']}|{p['local_id']}|{p['periodo_id']}"
+                cel[k] = cel.get(k, 0) + 1
+            elif not o:
+                ab += 1
+        out.append({**c, "copia_id": c["id"], "vagas_preenchidas": pre, "vagas_abertas": ab, "celulas": cel, "pode_aplicar": user["role"] in PUB_ADM})
+    return out
 
 
 @router.post("/escalas/{cid}/descartar")

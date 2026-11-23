@@ -535,8 +535,10 @@ async def gerar(body: GerarIn, request: Request, user=Depends(_montar())):
             alertas.append({"tipo": "dado_local", "local_id": lc["id"], "mensagem": f"Quantidade por dia do local {lc['nome']} com formato inválido – usada a quantidade padrão do turno. Confira em Locais de Plantão → {lc['nome']} → Quantidade por dia."})
         if part and not any(escala_gen.atende(todos[c], lc) or f"{c}|{lc['id']}" in body.excecoes for c in part):
             alertas.append({"tipo": "dado_local", "local_id": lc["id"], "mensagem": f"Não há corretores vinculados ao {lc['nome']} (verifique 'Produtos que vende' no cadastro dos corretores) – as vagas ficarão em aberto."})
+    ent = await _entradas(body, locais, part, ini, fim)
     slots, avisos = escala_gen.gerar(body.inicio, body.fim, locais, {c: todos[c] for c in part}, body.regras, body.modo,
-                                     body.pesos, body.quantidades, body.excecoes, **await _entradas(body, locais, part, ini, fim))
+                                     body.pesos, body.quantidades, body.excecoes, **ent)
+    conf = escala_gen.conformidade(slots, avisos, locais, ent["regras_on"], body.regras, body.modo)
     avisos = alertas + await qtd_menor_avisos(locais, body.inicio, body.fim) + avisos
     nexc = sum(1 for a in avisos if a["tipo"] == "regra_quebrada")
     nvg = sum(1 for a in avisos if a["tipo"] == "vaga_aberta")
@@ -560,7 +562,7 @@ async def gerar(body: GerarIn, request: Request, user=Depends(_montar())):
         eid = new_id()
     nome = body.nome.strip() or await nome_auto(body.local_ids, body.inicio, body.fim)
     doc = {"id": eid, "nome": nome, "inicio": body.inicio, "fim": body.fim, "local_ids": body.local_ids, "participantes": part, "modo": body.modo,
-           "pesos": body.pesos, "quantidades": body.quantidades, "regras": body.regras, "excecoes": body.excecoes, "avisos": avisos,
+           "pesos": body.pesos, "quantidades": body.quantidades, "regras": body.regras, "excecoes": body.excecoes, "avisos": avisos, "conformidade": conf,
            "status": e["status"] if e else "rascunho", "parametros": await parametros_atuais(body.local_ids), "updated_at": iso(), "updated_by": user["name"]}
     await db.escalas.update_one({"id": eid}, {"$set": doc, "$setOnInsert": {"created_at": iso(), "created_by": user["name"]}}, upsert=True)
     await log((e or {}).get("origem_id") or eid, None, user, "Escala gerada" if not body.escala_id else ("Escala gerada novamente" + (f" (dias: {', '.join(sorted(body.dias))})" if body.dias else "")))

@@ -122,6 +122,16 @@ async def meu_crm(corretor_id: Optional[str] = None, user=Depends(require_any("l
     from rodada_crm import mascarar
     cfg = await crm_cfg()
     ids = [c["id"] for c in cfg["colunas"]]
+    from routes_comercial import _orc_scope
+    lids, cids = [x["id"] for x in leads], [x["cliente_id"] for x in leads if x.get("cliente_id")]
+    orcs = {}
+    async for o in db.orcamentos.find({"$and": [{"$or": [{"lead_id": {"$in": lids}}, {"cliente_id": {"$in": cids}}]}, await _orc_scope(user)]},
+                                      {"_id": 0, "id": 1, "lead_id": 1, "cliente_id": 1, "created_at": 1}).sort("created_at", -1):
+        for k in {o.get("lead_id"), o.get("cliente_id")} - {None}:
+            orcs.setdefault(k, []).append(o["id"])
+    for x in leads:
+        lst = list(dict.fromkeys(orcs.get(x["id"], []) + orcs.get(x.get("cliente_id") or "-", [])))
+        x["orc_n"], x["orc_id"] = len(lst), lst[0] if lst else None
     return {"config": cfg, "leads": [mascarar(_card(x, ids), user) for x in leads]}
 
 

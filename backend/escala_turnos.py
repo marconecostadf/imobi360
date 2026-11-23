@@ -181,12 +181,15 @@ async def completar_vagas(local_id, q):
                                 "historico": [], "lembrete": False, "vaga_completada": "quantidade mudou depois da geração"})
         await db.plantoes.insert_many(novos)
         from routes_escala import log
+        from escala_manual import preencher_vagos
         dias = sorted({x["data"] for x in novos})
-        txt = f"{len(novos)} vaga(s) aberta(s) criada(s): a quantidade do local mudou depois da geração ({', '.join(d[8:] + '/' + d[5:7] for d in dias[:8])}{'…' if len(dias) > 8 else ''})"
+        n_ok, _ = await preencher_vagos(alvo, dias[0], dias[-1])
+        txt = (f"{len(novos)} vaga(s) criada(s) porque a quantidade do local mudou depois da geração ({', '.join(d[8:] + '/' + d[5:7] for d in dias[:8])}{'…' if len(dias) > 8 else ''})"
+               f" – {n_ok} preenchida(s) automaticamente" + (f", {len(novos) - n_ok} sem corretor apto (ver motivo na escala)" if n_ok < len(novos) else ""))
         await log(e.get("origem_id") or eid, None, None, txt + (" – em alterações pendentes, aguardando o Gerente Administrativo aplicar" if alvo != eid else ""))
         gest = [u["id"] async for u in db.users.find({"active": True, "role": {"$in": ["GERENTE_ADM", "GERENTE", "ADMIN"]}}, {"_id": 0, "id": 1})]
-        await notify("escala.vagas_pendentes", "Escala: vagas abertas a preencher", f"{e['nome']}: {txt}." + (" Aplique as alterações pendentes para valerem na escala publicada." if alvo != eid else ""),
-                     None, extra_users=gest, link="/escala", admins=False)
+        await notify("escala.vagas_pendentes", "Escala: vagas preenchidas aguardando aplicação" if alvo != eid else "Escala: vagas preenchidas", f"{e['nome']}: {txt}." + (" Aplique as alterações pendentes para valerem na escala publicada." if alvo != eid else ""),
+                     None, extra_users=gest, link="/escala?aba=montar", admins=False)
 
 
 async def necessario(lc, data, per):
@@ -298,9 +301,12 @@ async def regerar(xid: str, user=Depends(require("escala.gerenciar"))):
             return max(0, int(q) - cont.get((data, per["id"]), 0) - sum(1 for p in exist if (p["data"], p["periodo_id"]) == (data, per["id"]) and not p.get("corretor_id")))
         outros = [(o["corretor_id"], o["data"], o["local_id"]) async for o in db.plantoes.find({"data": {"$gte": ini, "$lte": fim}, "corretor_id": {"$ne": None}, "local_id": {"$ne": lc["id"]}}, P)]
         ocup = [(p["corretor_id"], p["data"], p["inicio"], p["fim"]) for p in exist if p.get("corretor_id")]
+        from routes_escala import cfg
+        c_ = await cfg()
         slots, _ = escala_gen.gerar(ini, fim, [lc], part, e.get("regras") or [], e.get("modo") or "igualitario", e.get("pesos"), e.get("quantidades"),
                                     e.get("excecoes"), externos=outros, restricoes=await restricoes_de(list(part)), prefs=await prefs_map(list(part)),
-                                    excecoes_qtd=exc, ocupados=ocup, faltando=faltando)
+                                    excecoes_qtd=exc, ocupados=ocup, faltando=faltando, existentes=exist,
+                                    regras_on={"dupla": c_.get("regra_dupla", True), "consecutivo": c_.get("regra_consecutivo", True)})
         slots = [s for s in slots if s.get("corretor_id") or (s["data"], s["periodo_id"]) not in vagos]
         incluidos = set()
         for s in slots:

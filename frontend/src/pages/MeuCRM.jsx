@@ -15,7 +15,8 @@ import { ExcluirLeadBtn } from "@/components/ExcluirLead";
 import { ReentradaBadge, TransferenciaPendenteBox, cardReentrada } from "@/components/Reentrada";
 import { CORES_KANBAN, momentoLead } from "@/lib/kanbanCores";
 import LeadTimer from "@/components/LeadTimer";
-import { OrcarBtn, OrcamentosLead } from "@/components/OrcamentosLead";
+import { OrcarBtn, OrcarOuVer, OrcamentosLead } from "@/components/OrcamentosLead";
+import { TopScroll } from "@/components/TopScroll";
 import { ColunaTodos, FuPadraoBox, FollowupsPainel, TransferirBtn } from "@/components/RodadaCrm";
 
 const COR = { verde: "bg-emerald-500", amarelo: "bg-amber-400", vermelho: "bg-red-500" };
@@ -41,7 +42,7 @@ function CardLead({ ld, onOpen, onDrag, colorido, reload }) {
       {ld.corretor_nome && <p className="text-[11px] text-muted-foreground">{ld.corretor_nome}</p>}
       {ld.timer_restante_s != null && <div className="mt-1"><LeadTimer l={ld} testid={`crm-timer-${ld.id}`} /></div>}
       <ReentradaBadge ld={ld} />
-      <div className="mt-2"><OrcarBtn ld={ld} className="h-7 px-2 text-xs" testid={`crm-card-orcar-${ld.id}`} /></div>
+      <div className="mt-2"><OrcarOuVer ld={ld} className="h-7 px-2 text-xs" testid={`crm-card-orcar-${ld.id}`} /></div>
     </div>
   );
 }
@@ -433,7 +434,7 @@ export default function MeuCRM() {
           {colorido && <button className="rounded-full border px-2 py-0.5 font-semibold underline" onClick={() => setColorido(false)} data-testid="crm-kanban-restaurar">Restaurar cores padrão</button>}
         </div>
         <div className="mb-2"><TermoFiltro valor={termo} onChange={setTermo} /></div>
-        <div className="flex gap-3 overflow-x-auto pb-4" data-testid="crm-kanban">
+        <TopScroll className="flex gap-3 overflow-x-auto pb-4" testid="crm-kanban">
           {can("crm.todos") && user.role !== "CORRETOR" && <ColunaTodos rev={revTodos} termo={termo} cfg={cfg} corretores={corretores} onOpen={setSel} reload={load} mover={mover} />}
           {cfg.colunas.map((col) => {
             const items = d.leads.filter((l) => l.crm_etapa === col.id && (!termo || termoDe(l) === termo));
@@ -445,7 +446,7 @@ export default function MeuCRM() {
               </div>
             );
           })}
-        </div>
+        </TopScroll>
         </>
       )}
       {sel && <Detalhe ld={sel} cfg={cfg} onClose={() => { setSel(null); load(); }} reload={load} />}

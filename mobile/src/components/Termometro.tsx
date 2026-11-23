@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
+import { FileSpreadsheet } from "lucide-react-native";
 import { api, errMsg, uploadMany, openFile } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { C, F } from "@/src/theme";
@@ -78,7 +79,7 @@ export function ImportarPlanilha({ onDone }: { onDone?: () => void }) {
   const linhas = (fim || val)?.linhas || [];
   const opts = (a?.colunas || []).map((c: string, j: number) => ({ value: String(j), label: c }));
   return (<>
-    <Btn small variant="outline" label="IMPORTAR PLANILHA" onPress={() => setOpen(true)} testID="crm-importar-btn" />
+    <Btn small variant="outline" label="Importar Planilha" icon={<FileSpreadsheet size={16} color={C.onSurface} />} onPress={() => setOpen(true)} testID="crm-importar-btn" />
     <Sheet visible={open} onClose={fechar} title="Importar leads por planilha" testID="importar-dialog">
       {!fim && <>
         <Btn variant="outline" label={ler ? `Arquivo: ${ler.arquivo}` : "Escolher arquivo (.xlsx, .xls, .csv)"} onPress={escolher} loading={busy} testID="importar-arquivo" />

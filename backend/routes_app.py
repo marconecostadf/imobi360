@@ -130,6 +130,43 @@ async def testar_drive(link):
     return {"status": "erro", "label": f"Resposta inesperada do Drive ({r.status_code})"}
 
 
+# ---------- versão real do APK da pasta (versionName/versionCode lidos do próprio arquivo) ----------
+_lendo_apk = set()
+
+
+async def _ler_apk(fid):
+    import tempfile
+    from pyaxmlparser import APK
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".apk") as tmp:
+            async with httpx.AsyncClient(follow_redirects=True, timeout=300) as c:
+                async with c.stream("GET", drive_direto(fid)) as r:
+                    async for chunk in r.aiter_bytes():
+                        tmp.write(chunk)
+            tmp.flush()
+            a = await asyncio.to_thread(APK, tmp.name)
+            info = {"status": "ok", "versao": a.version_name, "codigo": str(a.version_code), "pacote": a.package}
+    except Exception as e:
+        info = {"status": "erro", "label": f"Não foi possível ler o APK: {type(e).__name__}"}
+    await db.settings.update_one({"id": "apk_info"}, {"$set": {**info, "file_id": fid, "lido_em": iso()}}, upsert=True)
+    _lendo_apk.discard(fid)
+
+
+async def apk_info():
+    """Versão do APK que está na pasta fixa (único .apk). Lida uma vez por arquivo, em segundo plano."""
+    pl = await pasta_link()
+    a = await arquivo_pasta(pl) if pl else {"status": "sem_pasta"}
+    if a.get("status") != "ativo":
+        return {"status": "sem_arquivo", "label": a.get("label") or "Sem pasta do APK"}
+    c = await db.settings.find_one({"id": "apk_info"}, {"_id": 0}) or {}
+    if c.get("file_id") == a["file_id"] and c.get("status") == "ok":
+        return {**c, "arquivo": a["arquivo"]}
+    if a["file_id"] not in _lendo_apk:
+        _lendo_apk.add(a["file_id"])
+        asyncio.create_task(_ler_apk(a["file_id"]))
+    return {"status": "lendo", "arquivo": a["arquivo"], "label": "Lendo a versão do APK…"}
+
+
 # ---------- Versões ----------
 def vkey(v):
     try:
@@ -262,9 +299,14 @@ async def publicar(vid: str, request: Request, user=Depends(require("versoes.ger
         raise HTTPException(400, "Teste o link antes de publicar: ele precisa estar \"Link ativo\"")
     if "android" in (v.get("plataformas") or []) and vkey(v.get("versao_apk") or "0") != vkey(v["numero"]):
         raise HTTPException(400, "Informe a versão (versionName) do APK do link: ela precisa ser igual à versão publicada no Android")
+    apk = await db.settings.find_one({"id": "apk_info", "status": "ok"}, {"_id": 0}) or {}
+    a = await arquivo_pasta(await pasta_link()) if "android" in (v.get("plataformas") or []) and not v.get("link") else {}
+    if a.get("file_id") and apk.get("file_id") == a["file_id"] and vkey(apk["versao"]) != vkey(v["numero"]):
+        raise HTTPException(400, f"O APK da pasta é a versão {apk['versao']} (código {apk['codigo']}): não é possível publicar {v['numero']} no Android")
     bw = await build_web_real(request)
     if set(v.get("plataformas") or []) & {"pwa", "web"} and bw and vkey(v["numero"]) > vkey(bw):
-        raise HTTPException(400, f"A versão do build web/PWA implantado é {bw}: não é possível publicar {v['numero']} para PWA/navegador antes do build")
+        raise HTTPException(400, f"A versão do build web/PWA implantado é {bw}: não é possível publicar {v['numero']} para PWA/navegador antes do build. "
+                                 f"Para publicar só no Android, edite a versão e desmarque \"PWA instalado\" e \"Navegador\".")
     await db.app_versoes.update_one({"id": vid}, {"$set": {"status": "publicada", "publicada_em": v.get("publicada_em") or iso(), "publicada_por": user["name"]}})
     await audit(user, "versao.publicada", "app_versao", vid, {"numero": v["numero"]})
     return {"ok": True}
@@ -343,8 +385,15 @@ async def painel(request: Request, perfil: str = "", user=Depends(require("verso
     em_uso = {}
     for u in us:
         em_uso.setdefault("Web – sempre atualizado" if u.get("app_plataforma") == "desktop" else (u.get("app_versao") or "não informado"), []).append({"nome": u["name"], "perfil": ROLE_LABEL.get(u["role"]), "plataforma": u.get("app_plataforma"), "visto_em": u.get("app_visto_em")})
+    bw, apk = await build_web_real(request), await apk_info()
+    vale = {p: (versao_para(pub, perfil or "CORRETOR", p) or {}).get("numero") for p in PLATS_VERSAO}
+    av = None
+    if apk.get("status") == "ok" and bw and vkey(apk["versao"]) != vkey(bw):
+        av = (f"O APK da pasta é a versão {apk['versao']} e o build web/PWA implantado é {bw}. "
+              + (f"Publique {apk['versao']} só para o Android, ou faça o deploy do build web {apk['versao']} para publicar nas duas plataformas." if vkey(apk["versao"]) > vkey(bw)
+                 else f"Gere um APK {bw} para alinhar o Android ao web."))
     return {"atual": pub[-1] if pub else None, "total_publicadas": len(pub), "por_versao": list(reversed(por)), "em_uso": em_uso,
-            "build_web": await build_web_real(request), "apk_link": (pub[-1] if pub else {}).get("versao_apk")}
+            "build_web": bw, "apk": apk, "apk_link": apk.get("versao") or (pub[-1] if pub else {}).get("versao_apk"), "vale": vale, "alerta_versoes": av}
 
 
 async def build_web_real(request):

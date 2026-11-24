@@ -14,11 +14,14 @@ const PERFIS = ["ADMIN", "GERENTE_ADM", "DIRETOR", "GERENTE", "SUPERVISOR", "COR
 const dBR = (s) => (s ? new Date(s).toLocaleString("pt-BR") : "—");
 const ST = { rascunho: "Rascunho", publicada: "Publicada", suspensa: "Suspensa" };
 const TESTE_TONE = { ativo: "text-emerald-700", nao_compartilhado: "text-red-600", nao_encontrado: "text-red-600" };
+const cmpV = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
 const VAZIO = { numero: "", notas: "", link: "", tipo: "opcional", versao_minima: "", perfis: PERFIS, plataformas: ["android", "pwa", "web"] };
 
-function Form({ v, pasta, onDone }) {
+function Form({ v, pasta, onDone, info }) {
   const { meta } = useAuth();
-  const [f, setF] = useState(v || VAZIO);
+  const [f, setF] = useState(v || { ...VAZIO, numero: info?.apk?.versao || "", versao_apk: info?.apk?.versao || "" });
+  const webAlvo = (f.plataformas || []).some((p) => p !== "android");
+  const acimaWeb = webAlvo && info?.build_web && f.numero && cmpV(f.numero, info.build_web) > 0;
   const salvar = async () => {
     try { await (v ? api.put(`/app-versoes/${v.id}`, f) : api.post("/app-versoes", f)); toast.success("Versão salva — agora teste o link"); onDone(); } catch (e) { toast.error(errMsg(e)); }
   };
@@ -38,6 +41,10 @@ function Form({ v, pasta, onDone }) {
       <Field label="Plataformas (versão embutida no build: Android = .apk; PWA/navegador = número em src/version.js)"><div className="flex flex-wrap gap-3">{[["android", "Android (.apk)"], ["pwa", "PWA instalado / iPhone"], ["web", "Navegador"]].map(([p, l]) => (
         <label key={p} className="flex items-center gap-1 text-sm"><Checkbox checked={(f.plataformas || []).includes(p)} onCheckedChange={(c) => setF({ ...f, plataformas: c ? [...(f.plataformas || []), p] : (f.plataformas || []).filter((x) => x !== p) })} data-testid={`versao-plataforma-${p}`} />{l}</label>
       ))}</div></Field>
+      {acimaWeb && <div className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900 sm:col-span-2" data-testid="versao-aviso-web">
+        O build web/PWA implantado é {info.build_web}: a versão {f.numero} não pode ser publicada para PWA/navegador antes do deploy.
+        <Button size="sm" variant="outline" className="ml-2" onClick={() => setF({ ...f, plataformas: ["android"] })} data-testid="versao-so-android">Publicar só para o Android</Button></div>}
+      {(f.plataformas || []).length === 1 && f.plataformas[0] === "android" && <p className="text-xs font-semibold text-emerald-700 sm:col-span-2" data-testid="versao-so-android-info">Só Android: PWA e navegador continuam na versão publicada para eles.</p>}
       <Field label="Notas da versão (o que mudou)" className="sm:col-span-2"><Textarea value={f.notas} onChange={(e) => setF({ ...f, notas: e.target.value })} data-testid="versao-notas" /></Field>
       <div className="flex gap-2 sm:col-span-2"><Button onClick={salvar} data-testid="versao-salvar">Salvar</Button><Button variant="ghost" onClick={onDone}>Cancelar</Button></div>
     </Card>
@@ -70,11 +77,11 @@ function Pasta({ pasta, onSaved }) {
   );
 }
 
-function Painel() {
+function Painel({ onInfo }) {
   const { meta } = useAuth();
   const [perfil, setPerfil] = useState("");
   const [p, setP] = useState(null);
-  useEffect(() => { api.get("/app-versoes/painel", { params: { perfil } }).then((r) => setP(r.data)); }, [perfil]);
+  useEffect(() => { api.get("/app-versoes/painel", { params: { perfil } }).then((r) => { setP(r.data); onInfo?.(r.data); }); }, [perfil]); // eslint-disable-line
   if (!p) return null;
   return (
     <Card className="mb-6 space-y-3" data-testid="versoes-painel">
@@ -82,8 +89,17 @@ function Painel() {
         <span>Versão atual: <b data-testid="versoes-atual">{p.atual ? `${p.atual.numero} (publicada em ${dBR(p.atual.publicada_em)})` : "nenhuma publicada"}</b></span>
         <span>Versões publicadas: <b data-testid="versoes-total">{p.total_publicadas}</b></span>
         <span>Build web/PWA implantado: <b data-testid="versoes-build-web">{p.build_web || "—"}</b></span>
-        <span>APK do link: <b data-testid="versoes-apk-link">{p.apk_link || "não informado"}</b></span>
+        <span>APK da pasta: <b data-testid="versoes-apk-link">{p.apk?.status === "ok" ? `${p.apk.versao} (código ${p.apk.codigo})` : p.apk?.label || p.apk_link || "não informado"}</b></span>
       </div>
+      <div className="grid gap-2 sm:grid-cols-3" data-testid="versoes-por-plataforma">
+        {[["android", "Android (.apk)", p.apk?.versao], ["pwa", "PWA instalado / iPhone", p.build_web], ["web", "Navegador", p.build_web]].map(([k, l, inst]) => (
+          <div key={k} className="rounded-lg border p-2 text-sm" data-testid={`versoes-plataforma-${k}`}>
+            <p className="text-xs font-semibold uppercase text-muted-foreground">{l}</p>
+            <p>Versão que vale (publicada): <b data-testid={`versoes-vale-${k}`}>{p.vale?.[k] || "nenhuma"}</b></p>
+            <p className="text-xs text-muted-foreground">{k === "android" ? "APK da pasta" : "Build web implantado"}: {inst || "—"}</p>
+          </div>))}
+      </div>
+      {p.alerta_versoes && <p className="rounded-lg bg-amber-50 p-2 text-sm font-semibold text-amber-900" data-testid="versoes-alerta">{p.alerta_versoes}</p>}
       <table className="w-full text-sm"><thead className="text-left text-xs uppercase text-muted-foreground"><tr><th>Versão</th><th>Liberados</th><th>Atualizados</th><th>Pendentes</th><th>%</th><th>Downloads</th><th>Web – sempre atualizado</th></tr></thead>
         <tbody>{p.por_versao.map((x) => <tr key={x.numero} className="border-t" data-testid={`versoes-stats-${x.numero}`}><td className="py-1">{x.numero}</td><td>{x.liberados}</td><td>{x.atualizados}</td><td>{x.pendentes}</td><td>{x.pct}%</td><td>{x.downloads}</td><td data-testid={`versoes-web-${x.numero}`}>{x.web_sempre_atualizado || 0}</td></tr>)}</tbody></table>
         <p className="mt-1 text-xs text-muted-foreground">Atualizados × pendentes contam somente os acessos mobile (app Android, app instalado e navegador do celular). Acessos pelo computador: "Web – sempre atualizado".</p>
@@ -101,6 +117,7 @@ export default function VersoesApp() {
   const [wa, setWa] = useState(null);
   const [k, setK] = useState(0);
   const [pasta, setPasta] = useState(null);
+  const [info, setInfo] = useState(null);
   const load = () => { api.get("/app-versoes").then((r) => setVs(r.data)); setK(k + 1); };
   useEffect(() => { load(); api.get("/app-versoes/pasta").then((r) => setPasta(r.data)); }, []); // eslint-disable-line
   const act = async (fn, msg) => { try { const { data } = await fn(); toast[msg(data).startsWith("!") ? "error" : "success"](msg(data).replace(/^!/, "")); load(); return data; } catch (e) { toast.error(errMsg(e)); } };
@@ -112,10 +129,10 @@ export default function VersoesApp() {
         <Button onClick={() => setEdit(null)} data-testid="versao-nova">Nova versão</Button>
       </PageHead>
       {pasta && <Pasta pasta={pasta} onSaved={setPasta} />}
-      <Painel key={k} />
+      <Painel key={k} onInfo={setInfo} />
       <InstRel />
       <RelatorioVersoes />
-      {edit !== undefined && <Form v={edit} pasta={pasta} onDone={() => { setEdit(undefined); load(); }} />}
+      {edit !== undefined && <Form v={edit} pasta={pasta} info={info} onDone={() => { setEdit(undefined); load(); }} />}
       {!vs.length ? <Empty>Nenhuma versão cadastrada.</Empty> : vs.map((v) => (
         <Card key={v.id} className="mb-3 space-y-2" data-testid={`versao-${v.numero}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">

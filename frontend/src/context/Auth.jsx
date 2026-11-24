@@ -1,3 +1,4 @@
+import { setWhatsUser } from "@/lib/whats";
 import { ehCelular } from "@/version";
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { setRemetente } from "@/components/WhatsAcesso";
@@ -24,12 +25,14 @@ export function AuthProvider({ children }) {
       const { data } = await api.get("/auth/me");
       await loadRegional();
       setUser(data);
+      setWhatsUser(data);
       setRemetente(data);
       setImob(data.imobiliaria_id || "luh", true);
       const m = await api.get("/meta");
       setMeta(m.data);
     } catch {
       setUser(false);
+    setWhatsUser(null);
     }
   }, []);
 
@@ -42,6 +45,7 @@ export function AuthProvider({ children }) {
     await loadRegional();
     if (via === "senha" && ehCelular()) sessionStorage.setItem("cv_offer_bio", "1");
     setUser(data.user);
+    setWhatsUser(data.user);
     setRemetente(data.user);
     setImob(data.user?.imobiliaria_id || "luh", true);
     const m = await api.get("/meta");
@@ -59,6 +63,7 @@ export function AuthProvider({ children }) {
     clearSession();
     resetImob();
     setUser(false);
+    setWhatsUser(null);
   };
   const can = (p) => !!user && user.permissions?.includes(p);
 

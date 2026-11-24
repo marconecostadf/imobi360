@@ -1,3 +1,4 @@
+import { setWhatsUser } from "@/src/whats";
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
 import { setRemetente } from "@/src/components/WhatsAcesso";
 import { setImobMarca } from "@/src/marca";
@@ -30,6 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await api.get("/auth/me");
       setMeta(await api.get("/meta"));
       setUser(me);
+      setWhatsUser(me);
       setRemetente(me);
       setImobMarca(me.imobiliaria_id || "luh");
     } catch {

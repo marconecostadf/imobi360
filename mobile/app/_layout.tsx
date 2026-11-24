@@ -18,6 +18,9 @@ import { ToastHost } from "@/src/toast";
 import { C } from "@/src/theme";
 import { mapLink } from "@/src/format";
 import { PushPrompt } from "@/src/components/PushPrompt";
+import { instalarWhats } from "@/src/whats";
+
+instalarWhats();
 
 LogBox.ignoreAllLogs(true);
 

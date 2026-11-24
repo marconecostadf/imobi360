@@ -1,3 +1,4 @@
+import { WhatsPrefCard } from "@/src/components/WhatsPref";
 import { useState } from "react";
 import { PhoneInput } from "@/src/components/PhoneInput";
 import { useRouter } from "expo-router";
@@ -61,6 +62,7 @@ export default function Perfil() {
       <Btn variant="outline" label="Sobre o app" onPress={() => router.push("/sobre" as any)} testID="perfil-sobre-btn" />
       <Btn variant="outline" label="Sair" onPress={logout} testID="perfil-logout-btn" />
       <PixCard alvo={user} proprio />
+      <WhatsPrefCard alvo={user} proprio />
     </Screen>
   );
 }

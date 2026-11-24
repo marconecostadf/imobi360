@@ -3725,3 +3725,45 @@ FINALIZAÇÃO
 - Inclua a nova opção nos perfis de acesso (configurar "Ligar à escala" para quem cria/edita roletas; comportamento fora do plantão e prazo do aviso de término em Configurações para Gerente e Gerente Administrativo) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (roletas, escalas, leads e distribuições de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as roletas e escalas reais (com "Ligar à escala" desligado nas roletas que já existem) e os demais dados reais já cadastrados.
 Nota: web e app Expo. Sem envios reais (push/e-mail/WhatsApp) a corretores reais durante testes — lembrar do incidente anterior em que avisos reais foram disparados.
+
+---
+# NOVA RODADA — Escolha do WhatsApp (WhatsApp / WhatsApp Business) com identificação automática no Android
+Restrições: não mexer na roleta nem em outras rotinas. Mensagens automáticas do servidor não mudam. Seguir o controle de versão único (frontend/src/version.js) criado na rodada anterior. Não alterar eas.json sem necessidade e não expor google-services.json.
+Pedido do usuário, verbatim:
+
+No sistema Imobi360, faça o seguinte ajuste (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta):
+1. ESCOLHA DO WHATSAPP QUE O USUÁRIO USA (WHATSAPP OU WHATSAPP BUSINESS) – COM IDENTIFICAÇÃO AUTOMÁTICA NO APP ANDROID
+PREFERÊNCIA EM "MEU PERFIL"
+- Em "Meu perfil", incluir a seção "WHATSAPP QUE USO", com:
+  - NO CELULAR: "WhatsApp", "WhatsApp Business" ou "Perguntar sempre" (padrão: identificar automaticamente no app Android; nos demais, "Perguntar sempre");
+  - NO COMPUTADOR: "WhatsApp Web (navegador)" ou "Aplicativo do WhatsApp instalado no computador" (padrão: WhatsApp Web).
+- A preferência fica gravada no cadastro do usuário (no servidor) e vale em todos os aparelhos dele, separada para celular e computador.
+- O Gerente/Administrador pode ver e ajustar a preferência no cadastro do usuário.
+IDENTIFICAÇÃO AUTOMÁTICA NO APP ANDROID (.apk)
+- No app Android, verificar quais aplicativos estão instalados no celular: WhatsApp (pacote com.whatsapp) e/ou WhatsApp Business (pacote com.whatsapp.w4b) – declarar no manifesto do Android as consultas de pacotes necessárias (queries) para isso funcionar nas versões novas do Android.
+  - só um instalado → usar esse automaticamente e gravar como preferência (sem perguntar);
+  - os dois instalados → perguntar UMA vez "Qual WhatsApp você usa para atender clientes?" (WhatsApp / WhatsApp Business) e gravar a escolha;
+  - nenhum instalado → abrir o WhatsApp Web e avisar "WhatsApp não encontrado neste celular".
+- Se a preferência gravada não estiver mais instalada (ex.: desinstalou o Business), identificar de novo e avisar.
+- Ao abrir a conversa no Android, chamar diretamente o aplicativo escolhido (abertura direcionada ao pacote escolhido), já com o número do cliente e o texto pronto.
+NAVEGADOR, PWA E IPHONE
+- No navegador e no PWA (Android e iPhone) não é possível identificar os aplicativos instalados: usar a preferência de "Meu perfil".
+  - Android (navegador/PWA): usar o link direcionado ao aplicativo escolhido (WhatsApp ou WhatsApp Business); se não abrir, cair no link padrão do WhatsApp (wa.me).
+  - iPhone: usar o link padrão (o próprio iPhone decide qual WhatsApp abre); mostrar em "Meu perfil" a observação "No iPhone, o aparelho escolhe qual WhatsApp abrir".
+- No computador: "WhatsApp Web" abre web.whatsapp.com com o número e o texto; "Aplicativo instalado" abre o aplicativo do WhatsApp do computador (se não abrir, cair no WhatsApp Web).
+ONDE APLICAR
+- Todos os botões/links do sistema que abrem o WhatsApp passam a usar essa escolha, entre eles: "Enviar pelo WhatsApp" do follow-up, envio de orçamento e cenários, link de autocadastro do cliente, mensagens ao lead no CRM, "Enviar parabéns pelo WhatsApp", convites, chaves e materiais (mensagens manuais), e qualquer outro botão de WhatsApp existente.
+- Mensagens enviadas AUTOMATICAMENTE pelo sistema (pela integração de WhatsApp do servidor) não são afetadas.
+- Manter o número do cliente no formato internacional (E.164) e o texto pronto já existente em cada botão.
+Testes (com usuários de TESTE):
+- App Android com só o WhatsApp Business instalado → abre o Business automaticamente e grava a preferência; com os dois instalados → pergunta uma vez, grava e passa a abrir o escolhido; sem nenhum → abre o WhatsApp Web com aviso.
+- Desinstalar o app escolhido → identifica de novo e avisa.
+- Navegador/PWA no Android com preferência "WhatsApp Business" → abre o Business; no iPhone → abre pelo link padrão e a observação aparece em "Meu perfil".
+- Computador com "WhatsApp Web" → abre o web.whatsapp.com com número e texto; com "Aplicativo instalado" → abre o aplicativo (ou cai no Web).
+- Conferir todos os botões de WhatsApp listados abrindo o WhatsApp escolhido com o número e o texto corretos.
+- Conferir que as mensagens automáticas, a roleta e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua a nova preferência nos perfis de acesso (todos os perfis em "Meu perfil"; Gerente e Administrador também no cadastro do usuário) e nos planos do sistema.
+- Gerar a nova versão do app Android (mesmo package e mesma assinatura, versionCode maior) e da web/PWA, com a mesma numeração de versão, seguindo o controle de versão já existente.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (usuários, preferências e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
+Nota do E1: testes que exigem aparelho físico (apps instalados/desinstalados) provavelmente não podem ser feitos no ambiente — reportar com clareza o que foi testado de verdade e o que só compilou. Se gerar o APK exigir algo do usuário (conta/credencial de build), avisar.

@@ -1,3 +1,4 @@
+import { WhatsPrefCard } from "@/src/components/WhatsPref";
 import { useEffect, useState } from "react";
 import { PhoneInput } from "@/src/components/PhoneInput";
 import { StyleSheet, Text, View } from "react-native";
@@ -22,7 +23,7 @@ const ROLES_ALL = ["ADMIN", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"];
 const SUP_APROV: Record<string, string[]> = { CORRETOR: ["SUPERVISOR", "GERENTE"], SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: [] };
 
 function UserSheet({ open, initial, users, meta, onClose, onSaved }: any) {
-  const { user: me } = useAuth();
+  const { user: me, can } = useAuth();
   const [f, setF] = useState<any>(EMPTY);
   const [busy, setBusy] = useState(false);
   const encerrar = async () => {
@@ -60,6 +61,7 @@ function UserSheet({ open, initial, users, meta, onClose, onSaved }: any) {
       <VinculoAviso f={f} />
       {!!f.id && <ContaVinculada key={f.id} uid={f.id} onAbrir={abrir} />}
       {!!f.id && <SessoesLista uid={f.id} />}
+      {!!f.id && can("usuarios.whatsapp_pref") && <WhatsPrefCard key={f.id} alvo={f} />}
       <Btn label={busy ? "Salvando…" : "Salvar"} onPress={save} loading={busy} testID="user-save-btn" />
       {f.id && f.id !== me?.id && <Btn variant="outline" label="Remover biometrias e encerrar sessões" onPress={encerrar} testID="user-encerrar-btn" style={{ borderColor: C.error }} />}
     </Sheet>

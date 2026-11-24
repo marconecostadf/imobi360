@@ -52,6 +52,7 @@ PERMISSIONS = {
     "painel.gestor": "Painel de gestão (equipe)",
     "usuarios.gerenciar": "Cadastrar/editar usuários",
     "usuarios.transferir": "Transferir clientes/leads",
+    "usuarios.whatsapp_pref": "Ver e ajustar no cadastro do usuário o \"WhatsApp que uso\" (celular e computador)",
     "usuarios.resetar_senha": "Resetar senha da equipe (senha provisória via WhatsApp)",
     "pessoas.ver": "Ver clientes/proprietários",
     "pessoas.editar": "Cadastrar/editar pessoas",
@@ -189,7 +190,7 @@ for _r, _ps in DEFAULT_ROLE_PERMS.items():
     if "roleta.gerenciar" in _ps and "roleta.escala" not in _ps:
         _ps.append("roleta.escala")
 for _r in ("GERENTE", "ADMIN"):
-    DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + ["roleta.escala_config"]))
+    DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + ["roleta.escala_config", "usuarios.whatsapp_pref"]))
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "importacao.config"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["avaliacoes.ver", "avaliacoes.equipe"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("avaliacoes.config", "crm.fileiras")]

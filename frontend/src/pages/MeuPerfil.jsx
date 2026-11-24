@@ -1,3 +1,4 @@
+import { WhatsPrefCard } from "@/components/WhatsPref";
 import { NovoAcessoAviso, SessoesLista } from "@/components/RodadaAval";
 import { ehCelular } from "@/version";
 import { useState } from "react";
@@ -47,6 +48,7 @@ function MeuPerfil0() {
       </PageHead>
       <div className="grid gap-6 lg:grid-cols-2">
         <PixCard alvo={user} proprio />
+        <WhatsPrefCard alvo={user} proprio />
         <Card className="space-y-4">
           <div className="flex items-center gap-4">
             {user.photo_id ? <img src={fileUrl(user.photo_id)} alt="" className="h-20 w-20 rounded-full object-cover" /> : <div className="grid h-20 w-20 place-items-center rounded-full bg-primary text-2xl font-bold text-white">{user.name[0]}</div>}

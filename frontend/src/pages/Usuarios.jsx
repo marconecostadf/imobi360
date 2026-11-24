@@ -1,3 +1,4 @@
+import { WhatsPrefCard } from "@/components/WhatsPref";
 import { SessoesLista } from "@/components/RodadaAval";
 import { LimparFiltros } from "@/components/LimparFiltros";
 import { PhoneField } from "@/components/PhoneField";
@@ -90,6 +91,7 @@ function PixDialog({ u, onClose, onSaved }) {
 export default function Usuarios() {
   const { meta, user: me, can } = useAuth();
   const [pixU, setPixU] = useState(null);
+  const [waU, setWaU] = useState(null);
   const [users, setUsers] = useState([]);
   const [dlg, setDlg] = useState({ open: false, initial: null });
   const [cred, setCred] = useState(null);
@@ -136,6 +138,7 @@ export default function Usuarios() {
                 <td className="whitespace-nowrap px-4 py-3 text-right">
                   <Button size="sm" variant="ghost" onClick={() => setDlg({ open: true, initial: u })} data-testid={`user-edit-${u.email}`}>Editar</Button>
                   {me.role === "ADMIN" && <Button size="sm" variant="ghost" onClick={() => setPixU(u)} data-testid={`user-pix-${u.email}`}>Pix</Button>}
+                  {can("usuarios.whatsapp_pref") && <Button size="sm" variant="ghost" onClick={() => setWaU(u)} data-testid={`user-whats-${u.email}`}>WhatsApp</Button>}
                   <Button size="sm" variant="ghost" title="Reenviar acesso" disabled={u.id === me?.id} onClick={() => reset(u)} data-testid={`user-reset-${u.email}`}><KeyRound className="h-4 w-4" /></Button>
                   <Button size="sm" variant="ghost" title="Transferir clientes/leads" onClick={() => setTransfer({ from: u, to: "" })} data-testid={`user-transfer-${u.email}`}><ArrowRightLeft className="h-4 w-4" /></Button>
                   {can("config.gerenciar") && !["ADMIN", "GERENTE_ADM"].includes(u.role) && <Button size="sm" variant="ghost" title="Clonar acesso deste usuário PARA outro" onClick={() => setLevar({ id: u.id, nome: u.name })} data-testid={`user-clonar-${u.email}`}><Copy className="h-4 w-4" /></Button>}
@@ -164,6 +167,7 @@ export default function Usuarios() {
           <DialogFooter><Button onClick={doTransfer} disabled={!transfer?.to} data-testid="transfer-confirm-btn">Transferir</Button></DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={!!waU} onOpenChange={() => setWaU(null)}><DialogContent className="max-w-2xl" data-testid="user-whats-dialog"><DialogHeader><DialogTitle>WhatsApp que usa — {waU?.name}</DialogTitle></DialogHeader>{waU && <WhatsPrefCard alvo={waU} />}</DialogContent></Dialog>
       <PixDialog u={pixU} onClose={() => setPixU(null)} onSaved={(pix) => { setPixU((x) => ({ ...x, pix })); load(); }} />
     </div>
   );

@@ -1,5 +1,5 @@
 // FONTE ÚNICA da versão: web/PWA, public/version.json e mobile/app.json saem deste número (scripts_version.js sincroniza no build).
-export const APP_VERSION = "1.0.25";
+export const APP_VERSION = "1.0.26";
 
 const standalone = () => window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true;
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

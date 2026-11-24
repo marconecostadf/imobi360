@@ -1,3 +1,4 @@
+import { LigarEscala, StatusEscala } from "@/src/components/LigarEscala";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ArrowDown, ArrowUp, Plus, UserCheck, UserMinus, X } from "lucide-react-native";
@@ -35,12 +36,19 @@ function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => v
   const move = (i: number, d: number) => setR((x: any) => { const ms = [...x.membros]; const j = i + d; if (j < 0 || j >= ms.length) return x; [ms[i], ms[j]] = [ms[j], ms[i]]; return { ...x, membros: ms }; });
   const rem = (uid: string) => setR((x: any) => ({ ...x, membros: x.membros.filter((m: any) => m.user_id !== uid) }));
   const setM = (uid: string, patch: any) => setR((x: any) => ({ ...x, membros: x.membros.map((m: any) => (m.user_id === uid ? { ...m, ...patch } : m)) }));
-  const save = async () => {
-    const body = { ...r, tipo: r.tipo || "normal", locais: r.locais || [], confirmacao_reenvio_min: Number(r.confirmacao_reenvio_min || 30), membros: (plantao ? [] : r.membros).map((m: any) => ({ user_id: m.user_id, qtd: m.qtd ? Number(m.qtd) : null, ausente: !!m.ausente })), qtd_padrao: Number(r.qtd_padrao), prazo_aceite_min: Number(r.prazo_aceite_min), confirmar_excecao: true };
+  const [errEsc, setErrEsc] = useState<any>(null);
+  const save = async (confEsc = false) => {
+    const body = { ...r, confirmar_escala: confEsc === true, tipo: r.tipo || "normal", locais: r.locais || [], confirmacao_reenvio_min: Number(r.confirmacao_reenvio_min || 30), membros: (plantao ? [] : r.membros).map((m: any) => ({ user_id: m.user_id, qtd: m.qtd ? Number(m.qtd) : null, ausente: !!m.ausente })), qtd_padrao: Number(r.qtd_padrao), prazo_aceite_min: Number(r.prazo_aceite_min), confirmar_excecao: true };
     try {
       if (r.id) { const d = await api.put(`/roletas/${r.id}`, body); toast.success(d.pendente ? "Salvo — nova regra vale a partir da próxima volta" : "Roleta salva"); onSaved(r.id); }
       else { const d = await api.post("/roletas", body); toast.success("Roleta criada"); onSaved(d.id); }
-    } catch (e) { toast.error(errMsg(e)); }
+      setErrEsc(null);
+    } catch (e: any) {
+      const d = e?.detail;
+      if (d?.code === "escala_outro_produto") { if (await confirm("Escala de outro produto", d.message)) save(true); return; }
+      if (d?.code === "escala_bloqueio") setErrEsc({ ok: false, mensagem: d.message });
+      toast.error(errMsg(e));
+    }
   };
   return (
     <View style={{ gap: 12 }} testID="roleta-editor">
@@ -110,7 +118,8 @@ function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => v
         </View>
         <Select label="Fora do horário" value={r.fora_horario} onChange={sv("fora_horario")} allowEmpty={false} options={[{ value: "fila", label: "Fica na fila até o próximo período" }, { value: "sdr", label: "Vai para o SDR distribuir" }]} testID="roleta-fora-horario" /></>}
       </Card>
-      <Btn label="Salvar roleta" onPress={save} disabled={!r.nome || !r.produto_id} testID="roleta-salvar-btn" />
+      {!plantao && <LigarEscala r={r} setR={setR} erro={errEsc} />}
+      <Btn label="Salvar roleta" onPress={() => save()} disabled={!r.nome || !r.produto_id} testID="roleta-salvar-btn" />
     </View>
   );
 }
@@ -128,7 +137,7 @@ function Painel({ id, tick, onChange }: { id: string; tick: number; onChange: ()
       <P muted>Leads aguardando: <Text style={s.bold} testID="roleta-fila">{p.fila}</Text>{p.pendente ? " · nova regra pendente (próxima volta)" : ""}</P>
       {p.linhas.map((l: any) => (
         <View key={l.user_id} style={[st.lin, p.da_vez === l.user_id && st.daVez]} testID={`roleta-painel-${l.user_id}`}>
-          <View style={s.between}><Text style={st.n}>{l.recebeu_rodada ? "✓ " : ""}{l.nome}{p.da_vez === l.user_id ? "  · da vez" : ""}{l.fora_notificacoes ? "  · Fora – notificações desligadas" : ""}</Text><Text style={st.badge}>x{l.qtd}</Text></View>
+          <View style={s.between}><Text style={st.n}>{l.recebeu_rodada ? "✓ " : ""}{l.nome}{p.da_vez === l.user_id ? "  · da vez" : ""}{l.fora_notificacoes ? "  · Fora – notificações desligadas" : ""}{l.fora_plantao ? "  · Fora – não está de plantão" : ""}</Text><Text style={st.badge}>x{l.qtd}</Text></View>
           <Text style={st.sub}>Na rodada {l.na_volta} · Hoje {l.hoje} · Período {l.periodo} · Aceitos {l.aceitos} · Recusados {l.recusados} · Expirados {l.expirados} · Tempo médio {l.tempo_medio_aceite_min == null ? "-" : `${l.tempo_medio_aceite_min} min`}</Text>
           {l.ausente
             ? <Btn small variant="outline" label="Ausente · marcar presente" icon={<UserCheck size={14} color={C.success} />} onPress={() => ausente(l.user_id, false)} testID={`roleta-presente-${l.user_id}`} />
@@ -164,7 +173,7 @@ export default function Roleta() {
       ))}
       {!lista.length && !sel && <Empty>Nenhuma roleta ainda. Crie uma por loteamento.</Empty>}
       {sel?.id && can("roleta.ordem") && <RoletaOrdem key={`o-${sel.id}-${tick}`} id={sel.id} onChange={() => { setPtick((t) => t + 1); if (gerencia) abrir(sel.id); }} />}
-      {sel?.id && (sel.tipo === "plantao" ? <PainelPlantao key={`${sel.id}-${tick}-${ptick}`} id={sel.id} /> : <Painel id={sel.id} tick={tick * 1000 + ptick} onChange={() => abrir(sel.id)} />)}
+      {sel?.id && (sel.tipo === "plantao" ? <PainelPlantao key={`${sel.id}-${tick}-${ptick}`} id={sel.id} /> : <>{sel.escala?.ativo && <StatusEscala id={sel.id} tick={tick * 1000 + ptick} />}<Painel id={sel.id} tick={tick * 1000 + ptick} onChange={() => abrir(sel.id)} /></>)}
       {sel && gerencia && <Editor inicial={sel} onSaved={(id) => { load(); abrir(id); setTick((t) => t + 1); }} />}
     </Screen>
   );

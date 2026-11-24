@@ -288,6 +288,16 @@ async def migrar_rodada_aval():
             if r in roles:
                 roles[r] = list(dict.fromkeys(roles[r] + ["leads.corrigir_tel_equipe"]))
         await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "tel_import_v1": True}})
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if doc and not doc.get("roleta_escala_v1"):
+        roles = doc.get("roles") or {}
+        for r, ps in roles.items():
+            if "roleta.gerenciar" in ps:
+                ps.append("roleta.escala")
+            if r in ("GERENTE", "GERENTE_ADM", "ADMIN"):
+                ps.append("roleta.escala_config")
+            roles[r] = list(dict.fromkeys(ps))
+        await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "roleta_escala_v1": True}})
 
 
 async def migrar_permissoes_fu_crm():

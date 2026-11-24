@@ -1,3 +1,4 @@
+import { EscalaRoletaCfg } from "@/components/LigarEscala";
 import { ChavesCfg } from "@/components/ChavesCfg";
 import { ImportacaoCfg } from "@/components/Termometro";
 import { comMarca, nomeMarca } from "@/components/Marca";
@@ -330,7 +331,9 @@ export default function Configuracoes() {
           {(can("followup.config") || can("followup.equipe") || can("followup.canais_config")) && <TabsTrigger value="followup" data-testid="tab-followup-padrao">Follow-up padrão</TabsTrigger>}
           {equipe && <TabsTrigger value="origens" data-testid="tab-origens">Origens do Lead</TabsTrigger>}
           {equipe && <TabsTrigger value="aniversarios" data-testid="tab-aniversarios">Aniversários da equipe</TabsTrigger>}
+          {can("roleta.escala_config") && <TabsTrigger value="roleta_escala" data-testid="tab-roleta-escala">Roleta ligada à escala</TabsTrigger>}
         </TabsList>
+        <TabsContent value="roleta_escala"><EscalaRoletaCfg /></TabsContent>
         <TabsContent value="origens"><OrigensCfg /></TabsContent>
         <TabsContent value="followup">{(can("followup.config") || can("followup.equipe")) && <FollowupPadraoCfg />}<FuCanaisCfg /></TabsContent>
         <TabsContent value="avaliacoes"><AvalCfg /></TabsContent>

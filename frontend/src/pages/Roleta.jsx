@@ -1,3 +1,4 @@
+import { LigarEscala, StatusEscala } from "@/components/LigarEscala";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, X, GripVertical, Shuffle, UserMinus, UserCheck } from "lucide-react";
@@ -58,12 +59,19 @@ function Editor({ inicial, onSaved }) {
   const rem = (uid) => setR((x) => ({ ...x, membros: x.membros.filter((m) => m.user_id !== uid) }));
   const setM = (uid, patch) => setR((x) => ({ ...x, membros: x.membros.map((m) => (m.user_id === uid ? { ...m, ...patch } : m)) }));
   const onDrop = (antes) => (e) => { e.preventDefault(); e.stopPropagation(); const [, uid] = e.dataTransfer.getData("text/plain").split(":"); add(uid, antes); };
-  const save = async () => {
-    const body = { ...r, tipo: r.tipo || "normal", locais: r.locais || [], confirmacao_reenvio_min: Number(r.confirmacao_reenvio_min || 30), membros: (plantao ? [] : r.membros).map((m) => ({ user_id: m.user_id, qtd: m.qtd ? Number(m.qtd) : null, ausente: !!m.ausente })), qtd_padrao: Number(r.qtd_padrao), prazo_aceite_min: Number(r.prazo_aceite_min), confirmar_excecao: true };
+  const [errEsc, setErrEsc] = useState(null);
+  const save = async (confEsc = false) => {
+    const body = { ...r, confirmar_escala: confEsc === true, tipo: r.tipo || "normal", locais: r.locais || [], confirmacao_reenvio_min: Number(r.confirmacao_reenvio_min || 30), membros: (plantao ? [] : r.membros).map((m) => ({ user_id: m.user_id, qtd: m.qtd ? Number(m.qtd) : null, ausente: !!m.ausente })), qtd_padrao: Number(r.qtd_padrao), prazo_aceite_min: Number(r.prazo_aceite_min), confirmar_excecao: true };
     try {
       if (r.id) { const { data } = await api.put(`/roletas/${r.id}`, body); toast.success(data.pendente ? "Salvo — nova regra vale a partir da próxima volta" : "Roleta salva"); onSaved(r.id); }
       else { const { data } = await api.post("/roletas", body); toast.success("Roleta criada"); onSaved(data.id); }
-    } catch (e) { toast.error(errMsg(e)); }
+      setErrEsc(null);
+    } catch (e) {
+      const d = e.response?.data?.detail;
+      if (d?.code === "escala_outro_produto") { if (window.confirm(d.message)) save(true); return; }
+      if (d?.code === "escala_bloqueio") setErrEsc({ ok: false, mensagem: d.message });
+      toast.error(errMsg(e));
+    }
   };
   return (
     <div className="space-y-5" data-testid="roleta-editor">
@@ -135,7 +143,8 @@ function Editor({ inicial, onSaved }) {
         <Field label="Horário"><div className="flex items-center gap-2"><Input type="time" value={r.hora_ini} onChange={(e) => s("hora_ini")(e.target.value)} data-testid="roleta-hora-ini" />às<Input type="time" value={r.hora_fim} onChange={(e) => s("hora_fim")(e.target.value)} data-testid="roleta-hora-fim" /></div></Field>
         <NativeSelect label="Fora do horário" value={r.fora_horario} onChange={s("fora_horario")} options={[{ value: "fila", label: "Fica na fila até o próximo período" }, { value: "sdr", label: "Vai para o SDR distribuir" }]} testid="roleta-fora-horario" /></>}
       </Card>
-      <Button className="rounded-full" onClick={save} disabled={!r.nome || !r.produto_id} data-testid="roleta-salvar-btn">Salvar roleta</Button>
+      {!plantao && <LigarEscala r={r} setR={setR} erro={errEsc} />}
+      <Button className="rounded-full" onClick={() => save()} disabled={!r.nome || !r.produto_id} data-testid="roleta-salvar-btn">Salvar roleta</Button>
     </div>
   );
 }
@@ -159,7 +168,7 @@ function Painel({ id, tick, onChange }) {
         <thead className="text-left text-xs uppercase text-muted-foreground"><tr>{["Corretor", "Por vez", "Na rodada", "Hoje", "Período", "Aceitos", "Recusados", "Expirados", "Tempo médio", ""].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}</tr></thead>
         <tbody>{p.linhas.map((l) => (
           <tr key={l.user_id} className={`border-t ${p.da_vez === l.user_id ? "bg-emerald-50 font-semibold" : ""}`} data-testid={`roleta-painel-${l.user_id}`}>
-            <td className="px-2 py-1.5">{l.recebeu_rodada && <span className="mr-1 text-emerald-700" data-testid={`roleta-recebeu-${l.user_id}`}>✓</span>}{l.nome}{p.da_vez === l.user_id && <span className="ml-2 rounded-full bg-emerald-600 px-2 text-[10px] text-white">da vez</span>}{l.fora_notificacoes && <span className="ml-2 rounded-full bg-red-100 px-2 text-[10px] font-semibold text-red-800" data-testid={`roleta-fora-notif-${l.user_id}`}>Fora – notificações desligadas</span>}</td>
+            <td className="px-2 py-1.5">{l.recebeu_rodada && <span className="mr-1 text-emerald-700" data-testid={`roleta-recebeu-${l.user_id}`}>✓</span>}{l.nome}{p.da_vez === l.user_id && <span className="ml-2 rounded-full bg-emerald-600 px-2 text-[10px] text-white">da vez</span>}{l.fora_notificacoes && <span className="ml-2 rounded-full bg-red-100 px-2 text-[10px] font-semibold text-red-800" data-testid={`roleta-fora-notif-${l.user_id}`}>Fora – notificações desligadas</span>}{l.fora_plantao && <span className="ml-2 rounded-full bg-stone-200 px-2 text-[10px] font-semibold" data-testid={`roleta-fora-plantao-${l.user_id}`}>Fora – não está de plantão</span>}</td>
             {["qtd", "na_volta", "hoje", "periodo", "aceitos", "recusados", "expirados"].map((k) => <td key={k} className="px-2 py-1.5 tabular">{k === "qtd" ? `x${l[k]}` : l[k]}</td>)}
             <td className="px-2 py-1.5 tabular">{l.tempo_medio_aceite_min == null ? "-" : `${l.tempo_medio_aceite_min} min`}</td>
             <td className="px-2 py-1.5">{l.ausente
@@ -201,7 +210,7 @@ export default function Roleta() {
       </div>
       {sel && <div className="space-y-6">
         {sel.id && can("roleta.ordem") && <RoletaOrdem key={`o-${sel.id}-${tick}`} id={sel.id} onChange={() => { setPtick((t) => t + 1); if (gerencia) abrir(sel.id); }} />}
-        {sel.id && (sel.tipo === "plantao" ? <PainelPlantao key={`${sel.id}-${tick}-${ptick}`} id={sel.id} /> : <Painel id={sel.id} tick={tick * 1000 + ptick} onChange={() => abrir(sel.id)} />)}
+        {sel.id && (sel.tipo === "plantao" ? <PainelPlantao key={`${sel.id}-${tick}-${ptick}`} id={sel.id} /> : <>{sel.escala?.ativo && <StatusEscala id={sel.id} tick={tick * 1000 + ptick} />}<Painel id={sel.id} tick={tick * 1000 + ptick} onChange={() => abrir(sel.id)} /></>)}
         {gerencia && <Editor inicial={sel} onSaved={(id) => { load(); abrir(id); setTick((t) => t + 1); }} />}
       </div>}
     </div>

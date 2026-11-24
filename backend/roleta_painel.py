@@ -20,6 +20,9 @@ async def _carregar(rid):
         raise HTTPException(404, "Roleta não encontrada")
     if eh_plantao(r):
         await sync(r)
+    from roleta_escala import ligada, sync_escala
+    if ligada(r):
+        await sync_escala(r)
     await marcar_notif(r)
     return r
 
@@ -86,7 +89,9 @@ async def kanban(rid: str, user=Depends(require("roleta.ordem"))):
     for m in r["membros"]:
         if m["user_id"] in pos:
             continue
-        if m.get("ausente"):
+        if m.get("fora_plantao"):
+            col["fora"].append(card(m["user_id"], m["nome"], m, "Fora – não está de plantão"))
+        elif m.get("ausente"):
             col["fora"].append(card(m["user_id"], m["nome"], m, "Retirado do turno" + (f" — {m.get('ausente_motivo')}" if m.get("ausente_motivo") else "")))
         elif m.get("sem_notificacao"):
             col["fora"].append(card(m["user_id"], m["nome"], m, "Notificações desligadas"))

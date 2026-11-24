@@ -3677,3 +3677,51 @@ Nota: web e app Expo (/app/mobile) se a tela de proposta existir nos dois. Nenhu
 Pedido do usuário, verbatim:
 No sistema Imobi360, a tela "Versões do App" mostra o erro: "A versão do build web/PWA implantado é 1.0.15: não é possível publicar 1.0.25 para PWA/navegador antes do build". Antes de alterar, diagnostique e me mostre: - a versão gravada no arquivo de versão do build web/PWA que está no ar, a versão do APK Android (versionName/versionCode) disponível no link e a versão cadastrada para publicação; - de onde veio o número 1.0.25 (incremento automático, digitação ou APK) e por que o build web continua 1.0.15 depois do último deploy. Corrigir: - Alinhar a numeração: web/PWA e APK devem sair do MESMO número de versão, gerado no build (fonte única), sem saltos. - Gerar e implantar o build web/PWA com a versão correta e publicar essa mesma versão para Android e PWA. - Se a 1.0.25 for só do APK, permitir publicar a versão apenas para o Android, sem bloquear, e mostrar na tela qual versão vale para cada plataforma. - Manter a trava: não publicar para PWA/navegador uma versão maior que a do build web implantado. Testes: - Após o deploy, a tela "Versões do App" mostra a mesma versão para web/PWA e Android; publicar funciona sem o erro; celulares recebem o aviso de atualização e, ao atualizar, ficam na versão publicada. FINALIZAÇÃO - Manter os perfis de acesso e planos como estão. - Apagar os dados criados para teste, mantendo o ADMINISTRADOR principal, os corretores reais e os dados reais.
 Notas: erro visto na PRODUÇÃO (sem acesso direto do builder). Etapa 1 = só diagnóstico (sem alterar código) e reportar; etapa 2 = correção após aprovação do usuário. Não mexer em cálculos nem roleta.
+
+---
+# NOVA RODADA — Roleta: campo "LIGAR À ESCALA"
+ATENÇÃO MÁXIMA: a roleta é muito sensível. O usuário autorizou SOMENTE acrescentar esta opção, sem alterar as regras de distribuição já existentes. Com "Ligar à escala" desligado (padrão, e em todas as roletas reais existentes), a roleta deve funcionar EXATAMENTE como hoje (checkpoint f348cce). Rodar os testes de regressão da roleta antes e depois.
+Pedido do usuário, verbatim:
+
+No sistema Imobi360, faça o seguinte ajuste (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina; nas roletas, só acrescentar a opção abaixo, sem alterar as regras de distribuição já existentes):
+1. ROLETA – CAMPO "LIGAR À ESCALA" (DISTRIBUIR SOMENTE PARA OS CORRETORES QUE ESTÃO DE PLANTÃO)
+CAMPO NA ROLETA
+- Na criação e na edição de qualquer roleta, incluir o campo "LIGAR À ESCALA" (Ligado/Desligado – padrão: Desligado), e, quando ligado, escolher:
+  - a(s) ESCALA(S)/LOCAL(IS) de plantão a que a roleta fica ligada (seleção múltipla; a lista mostra primeiro as escalas do(s) PRODUTO(S) da roleta, ex.: Botânico, Garden, Stand);
+  - "Corretores participantes": "Todos os escalados no plantão" (padrão) ou "Somente os escalados que também estão marcados nesta roleta" (cruza a lista de participantes da roleta com a escala).
+VERIFICAÇÃO AO LIGAR (TESTAR SE EXISTE ESCALA PARA O PRODUTO E A DATA)
+- Ao LIGAR o campo e ao SALVAR a roleta, o sistema testa se existe ESCALA PUBLICADA definida para o(s) PRODUTO(S) da roleta (escalas/locais ligados a esse produto) que COBRE A DATA DE HOJE:
+  - EXISTE e cobre hoje → permite ligar e mostra "Escala encontrada: [escala] – período de dd/mm a dd/mm";
+  - NÃO EXISTE escala publicada para o produto, ou nenhuma escala cobre a data de hoje → NÃO permite ligar e mostra: "Não existe escala publicada para o produto [produto] na data [dd/mm/aaaa]. Crie/publique a escala antes de ligar a roleta à escala.", com o botão "Ir para a escala";
+  - existe escala só em RASCUNHO → não permite ligar e avisa "A escala [nome] está em rascunho – publique para ligar a roleta".
+  - a escala escolhida não é do produto da roleta → aviso "A escala [nome] não é do produto [produto]" e pedir confirmação.
+- Mostrar também até quando a escala cobre (data final) e, se terminar em menos de 7 dias (parâmetro), o aviso "A escala termina em dd/mm – publique a próxima para a roleta continuar distribuindo".
+- Verificação diária automática (e na troca de cada turno): se uma roleta ligada à escala ficar sem escala publicada para a data (escala terminou, foi excluída ou o período acabou), avisar o Gerente/SDR (painel) – "Roleta [nome] sem escala para hoje" – e aplicar o comportamento de "fora do horário de plantão" (abaixo) até a escala ser publicada.
+COMO FUNCIONA (QUANDO LIGADO)
+- A roleta passa a mandar os leads SOMENTE para os corretores que estão DE PLANTÃO naquele momento na(s) escala(s) ligada(s), respeitando:
+  - o corretor ESCALADO no dia e turno (escala PUBLICADA, com as alterações já confirmadas e as trocas de plantão aprovadas);
+  - os HORÁRIOS DE TROCA DE PLANTÃO já definidos nos turnos da escala (ex.: manhã 08h–13h, tarde 13h–18h): na hora da troca, os corretores do turno que terminou saem da distribuição e os do novo turno entram automaticamente.
+- A roleta NÃO altera a escala: não inclui, não retira e não troca corretores na escala. Ela apenas LÊ quem está de plantão para decidir para quem mandar o lead.
+- Continuam valendo as regras atuais da roleta para os corretores de plantão: forma de distribuição (sequencial/aleatória), quantidade por vez (1 a 1, 2 a 2), rodadas, exigência de presença confirmada (quando ligada), notificações desligadas, produtos que o corretor vende e retirada manual do turno.
+- Corretor que entra no plantão no meio da rodada entra como "ainda não recebeu"; quem sai do plantão deixa de receber e mantém os leads já recebidos (mesma regra já usada na Roleta do Plantão).
+- FORA DO HORÁRIO DE PLANTÃO ou SEM ESCALA PARA A DATA (nenhum corretor escalado naquele momento): o lead fica "Aguardando distribuição" e o SDR/Gerente é avisado (painel), como já acontece na Roleta do Plantão; em Configurações, opção para escolher outro comportamento: "Distribuir para todos os participantes da roleta" ou "Distribuir pela roleta reserva [escolher]".
+- Dias/turnos sem plantão (datas de exclusão "-x-x-x-x-x-x-x-") são tratados como fora do horário de plantão.
+TELA DA ROLETA
+- Mostrar na roleta ligada à escala: o selo "Ligada à escala: [locais]", a escala e o período de cobertura, o turno atual (ex.: "Botânico – Tarde 13h–18h"), os corretores de plantão agora (vindos da escala) e o próximo horário de troca com os corretores que vão entrar.
+- No painel da roleta (fila e caixinhas), os corretores que não estão de plantão aparecem em "Fora – não está de plantão".
+HISTÓRICO
+- Registrar em cada lead distribuído: roleta, escala/local, turno e corretor de plantão que recebeu.
+Testes (com roletas, escalas e leads de TESTE):
+- Roleta do produto Botânico sem escala publicada → ao ligar, bloqueia com a mensagem e o botão "Ir para a escala"; escala só em rascunho → bloqueia com o aviso; publicar a escala cobrindo hoje → permite ligar e mostra o período.
+- Escala terminando em 5 dias → aviso de término; simular o fim do período sem nova escala → aviso "Roleta sem escala para hoje" e leads em "Aguardando distribuição".
+- Roleta ligada à escala do Botânico (manhã 08h–13h com A e B; tarde 13h–18h com C e D) → leads às 10h vão só para A e B; às 13h a distribuição passa automaticamente para C e D; a escala não é alterada.
+- Troca de plantão aprovada entre B e E → a roleta passa a mandar para E no turno trocado.
+- Opção "Somente os escalados que também estão marcados nesta roleta" → só recebe quem está nas duas listas.
+- Lead às 20h (fora do plantão) → "Aguardando distribuição" e aviso ao SDR; testar as outras opções de comportamento fora do plantão.
+- Data com exclusão de plantão → tratada como fora do plantão.
+- Roleta com "Ligar à escala" desligado → funciona exatamente como hoje.
+- Conferir que as regras de distribuição, rodadas, ordem, presença e notificações continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua a nova opção nos perfis de acesso (configurar "Ligar à escala" para quem cria/edita roletas; comportamento fora do plantão e prazo do aviso de término em Configurações para Gerente e Gerente Administrativo) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (roletas, escalas, leads e distribuições de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as roletas e escalas reais (com "Ligar à escala" desligado nas roletas que já existem) e os demais dados reais já cadastrados.
+Nota: web e app Expo. Sem envios reais (push/e-mail/WhatsApp) a corretores reais durante testes — lembrar do incidente anterior em que avisos reais foram disparados.

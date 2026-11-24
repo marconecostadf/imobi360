@@ -1,0 +1,237 @@
+"""Roleta comum "LIGAR À ESCALA": distribui só para quem está DE PLANTÃO agora nas escalas publicadas dos locais ligados.
+A roleta só LÊ a escala (nunca altera). Desligado (padrão) = nenhuma mudança no funcionamento da roleta."""
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from core import db, iso, now, require, notify, get_current_user, audit
+
+router = APIRouter()
+TZ = ZoneInfo("America/Sao_Paulo")
+PADRAO = {"fora": "aguardar", "reserva_id": None, "aviso_dias": 7}
+
+
+def ligada(r):
+    return bool((r or {}).get("tipo") != "plantao" and ((r or {}).get("escala") or {}).get("ativo"))
+
+
+def _br(d):
+    return datetime.fromisoformat(d).strftime("%d/%m/%Y") if d else ""
+
+
+async def esc_cfg():
+    d = await db.settings.find_one({"id": "roleta_escala_cfg"}, {"_id": 0}) or {}
+    return {k: d.get(k, v) for k, v in PADRAO.items()}
+
+
+async def _locais(produto_id, ids=None):
+    q = {"id": {"$in": ids}} if ids else ({} if produto_id in (None, "", "todos") else {"empreendimento_id": produto_id})
+    return await db.plantao_locais.find(q, {"_id": 0, "id": 1, "nome": 1, "empreendimento_id": 1, "periodos": 1}).to_list(200)
+
+
+async def verificar(produto_id, produto_nome, locais, hoje=None):
+    """Existe escala PUBLICADA dos locais (do produto) que cobre hoje?"""
+    hoje = (hoje or datetime.now(TZ).date()).isoformat()
+    ls = await _locais(produto_id, locais or None)
+    ids = [x["id"] for x in ls]
+    outros = [x["nome"] for x in ls if produto_id not in (None, "", "todos") and x.get("empreendimento_id") != produto_id]
+    out = {"ok": False, "hoje": hoje, "locais": [{"id": x["id"], "nome": x["nome"]} for x in ls], "nao_do_produto": outros, "escala": None, "aviso_fim": None}
+    msg_sem = f"Não existe escala publicada para o produto {produto_nome} na data {_br(hoje)}. Crie/publique a escala antes de ligar a roleta à escala."
+    if not ids:
+        return {**out, "mensagem": msg_sem}
+    es = await db.escalas.find({"local_ids": {"$in": ids}, "inicio": {"$lte": hoje}, "fim": {"$gte": hoje}}, {"_id": 0, "id": 1, "nome": 1, "status": 1, "inicio": 1, "fim": 1}).sort("fim", -1).to_list(50)
+    pub = [e for e in es if e["status"] == "publicada"]
+    if not pub:
+        rasc = next((e for e in es if e["status"] in ("rascunho", "alteracao")), None) or \
+            await db.escalas.find_one({"local_ids": {"$in": ids}, "status": "rascunho", "fim": {"$gte": hoje}}, {"_id": 0, "nome": 1})
+        return {**out, "mensagem": f"A escala {rasc['nome']} está em rascunho – publique para ligar a roleta" if rasc else msg_sem, "rascunho": bool(rasc)}
+    e = pub[0]
+    cfg = await esc_cfg()
+    fim = date.fromisoformat(e["fim"])
+    aviso = f"A escala termina em {fim.strftime('%d/%m')} – publique a próxima para a roleta continuar distribuindo" \
+        if (fim - date.fromisoformat(hoje)).days < int(cfg["aviso_dias"]) else None
+    return {**out, "ok": True, "escala": e, "aviso_fim": aviso,
+            "mensagem": f"Escala encontrada: {e['nome']} – período de {fim and date.fromisoformat(e['inicio']).strftime('%d/%m')} a {fim.strftime('%d/%m')}"}
+
+
+async def plantao_agora(r, t=None):
+    """Quem está de plantão AGORA nos locais ligados (escala publicada, trocas aprovadas, sem ausência e sem dia/turno excluído)."""
+    from roleta_plantao import turno_atual
+    from local_exclusoes import excluido
+    locais = (r.get("escala") or {}).get("locais") or [x["id"] for x in await _locais(r.get("produto_id"))]
+    tu = await turno_atual({"locais": locais}, t)
+    if not tu:
+        return None
+    pls = {p["id"]: p async for p in db.plantoes.find({"id": {"$in": [e["plantao_id"] for e in tu["escalados"]]}}, {"_id": 0})}
+    esc = []
+    for e in tu["escalados"]:
+        p = pls.get(e["plantao_id"]) or {}
+        if not await excluido(p.get("data"), p.get("local_id"), p.get("periodo_id")):
+            esc.append(e)
+    return {**tu, "escalados": esc} if esc else None
+
+
+async def proxima_troca(r, t=None):
+    t = (t or now()).astimezone(TZ)
+    hm, dia = t.strftime("%H:%M"), t.date().isoformat()
+    locais = (r.get("escala") or {}).get("locais") or [x["id"] for x in await _locais(r.get("produto_id"))]
+    pub = [e["id"] for e in await db.escalas.find({"status": "publicada"}, {"_id": 0, "id": 1}).to_list(500)]
+    ps = await db.plantoes.find({"data": dia, "escala_id": {"$in": pub}, "local_id": {"$in": locais}, "inicio": {"$gt": hm}, "corretor_id": {"$nin": [None, ""]},
+                                 "status": {"$nin": ["cancelado", "cancelada", "vago"]}}, {"_id": 0}).sort("inicio", 1).to_list(200)
+    if not ps:
+        return None
+    ini = ps[0]["inicio"]
+    return {"hora": ini, "entram": sorted({p.get("corretor_nome") or "" for p in ps if p["inicio"] == ini})}
+
+
+async def sync_escala(r, ignorar=False, t=None):
+    """Ajusta r['membros'] (in-place) ao plantão do momento; quem não está de plantão fica 'fora_plantao' (mantém posição e leads)."""
+    tu = await plantao_agora(r, t)
+    esc = {e["user_id"]: e for e in (tu or {}).get("escalados") or []}
+    todos = ((r.get("escala") or {}).get("participantes") or "todos") == "todos"
+    antigos, pos, novos = r.get("membros") or [], r.get("pos", 0), []
+    for i, m in enumerate(antigos):
+        if m.get("via_escala") and (m["user_id"] not in esc or not todos):
+            if i < pos:
+                pos -= 1
+            elif i == pos:
+                r["na_vez"] = 0
+            continue
+        novos.append({**m, "fora_plantao": (not ignorar) and m["user_id"] not in esc, **({"local": esc[m["user_id"]].get("local")} if m["user_id"] in esc else {})})
+    if todos and not ignorar:
+        na = {m["user_id"] for m in novos}
+        novos += [{"user_id": u, "nome": e["nome"], "photo_id": None, "qtd": None, "ausente": False, "excecao": None, "via_escala": True, "fora_plantao": False, "local": e.get("local")}
+                  for u, e in esc.items() if u not in na]
+    key = (tu or {}).get("key")
+    ant = (r.get("escala_turno") or {}).get("key")
+    if key != ant and not ignorar:
+        r.setdefault("historico", []).append({"data": iso(), "usuario": "Sistema", "descricao":
+                                              f"Troca de plantão (escala): {tu['inicio']}–{tu['fim']} – {', '.join(e['nome'] for e in tu['escalados'])}" if tu else "Fim do plantão (escala): ninguém de plantão agora"})
+    r["membros"], r["pos"] = novos, max(0, min(pos, len(novos)))
+    if not ignorar:
+        r["escala_turno"] = {"key": key, **({k: tu[k] for k in ("data", "inicio", "fim")} if tu else {}), "escalados": [{"user_id": e["user_id"], "nome": e["nome"], "local": e.get("local")} for e in esc.values()]}
+    await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "historico", "escala_turno")}})
+    return tu
+
+
+def dist_info(r, uid):
+    e = next((x for x in (r.get("escala_turno") or {}).get("escalados") or [] if x["user_id"] == uid), None)
+    t = r.get("escala_turno") or {}
+    return {"local": e.get("local"), "turno": f"{t.get('inicio')}–{t.get('fim')}", "corretor": e["nome"]} if e and t.get("key") else None
+
+
+async def gestores():
+    from roleta_plantao import gestores_ids
+    return await gestores_ids()
+
+
+async def fora_do_plantao(lead, r):
+    """Roleta ligada à escala sem ninguém de plantão: comportamento escolhido em Configurações."""
+    from routes_sdr import ofertar, enviar_para_roleta
+    from roleta_plantao import avisar_sem_plantao
+    cfg = await esc_cfg()
+    if cfg["fora"] == "todos":
+        return await ofertar({**lead, "_ignorar_escala": True}, r)
+    if cfg["fora"] == "reserva" and cfg.get("reserva_id") and cfg["reserva_id"] != r["id"]:
+        rr = await db.roletas.find_one({"id": cfg["reserva_id"], "status": "ativa"}, {"_id": 0})
+        if rr:
+            await db.leads.update_one({"id": lead["id"]}, {"$push": {"historico": {"data": iso(), "usuario": "Roleta", "descricao": f"Roleta {r['nome']} sem plantão agora: enviado à roleta reserva {rr['nome']}"}}})
+            return await enviar_para_roleta(lead, rr)
+    await db.leads.update_one({"id": lead["id"]}, {"$set": {"roleta_fila": True}})
+    await avisar_sem_plantao(r, lead)
+    return None
+
+
+async def escala_tick():
+    """Diário e a cada troca de turno: sincroniza e avisa Gerente/SDR quando a roleta ligada fica sem escala publicada para hoje."""
+    async for r in db.roletas.find({"status": "ativa", "tipo": {"$ne": "plantao"}, "escala.ativo": True}, {"_id": 0}):
+        await sync_escala(r)
+        v = await verificar(r.get("produto_id"), r.get("produto_nome") or r["nome"], (r.get("escala") or {}).get("locais"))
+        await db.roletas.update_one({"id": r["id"]}, {"$set": {"escala.verificacao": {k: v.get(k) for k in ("ok", "mensagem", "aviso_fim", "escala", "hoje")}}})
+        if not v["ok"]:
+            await notify("roleta.sem_escala", f"Roleta {r['nome']} sem escala para hoje", v["mensagem"], None, extra_users=await gestores(), link="/roleta", admins=False,
+                         chave=f"roleta_sem_escala|{r['id']}|{v['hoje']}")
+
+
+# ---------------- API ----------------
+class VerificarIn(BaseModel):
+    produto_id: str
+    locais: list[str] = []
+
+
+@router.get("/roletas/escala/locais")
+async def locais(produto_id: str = "", user=Depends(require("roleta.gerenciar"))):
+    ls = await db.plantao_locais.find({"ativo": {"$ne": False}}, {"_id": 0, "id": 1, "nome": 1, "empreendimento_id": 1}).to_list(300)
+    for x in ls:
+        x["do_produto"] = produto_id in ("", "todos") or x.get("empreendimento_id") == produto_id
+    return sorted(ls, key=lambda x: (not x["do_produto"], x["nome"]))
+
+
+@router.post("/roletas/escala/verificar")
+async def verificar_api(body: VerificarIn, user=Depends(require("roleta.gerenciar"))):
+    from routes_sdr import produtos
+    nome = {p["id"]: p["nome"] for p in await produtos()}.get(body.produto_id, "Todos os produtos")
+    return await verificar(body.produto_id, nome, body.locais)
+
+
+@router.get("/roletas/{rid}/escala")
+async def status(rid: str, user=Depends(get_current_user)):
+    r = await db.roletas.find_one({"id": rid}, {"_id": 0})
+    if not r or not ligada(r):
+        raise HTTPException(404, "Roleta não ligada à escala")
+    tu = await sync_escala(r)
+    v = await verificar(r.get("produto_id"), r.get("produto_nome") or r["nome"], r["escala"].get("locais"))
+    nomes = [x["nome"] for x in v["locais"]]
+    return {"locais": nomes, "participantes": r["escala"].get("participantes") or "todos", "verificacao": v,
+            "turno": {"inicio": tu["inicio"], "fim": tu["fim"], "locais": sorted({e.get("local") or "" for e in tu["escalados"]})} if tu else None,
+            "de_plantao": [{"nome": m["nome"], "local": m.get("local")} for m in r["membros"] if not m.get("fora_plantao") and not m.get("ausente")],
+            "fora": [m["nome"] for m in r["membros"] if m.get("fora_plantao")], "proxima_troca": await proxima_troca(r)}
+
+
+class CfgIn(BaseModel):
+    fora: str = "aguardar"
+    reserva_id: str | None = None
+    aviso_dias: int = 7
+
+
+@router.get("/roletas/escala/config")
+async def get_cfg(user=Depends(get_current_user)):
+    return await esc_cfg()
+
+
+@router.put("/roletas/escala/config")
+async def put_cfg(body: CfgIn, user=Depends(require("roleta.escala_config"))):
+    if body.fora not in ("aguardar", "todos", "reserva") or not 1 <= body.aviso_dias <= 60:
+        raise HTTPException(400, "Parâmetros inválidos")
+    if body.fora == "reserva" and not await db.roletas.find_one({"id": body.reserva_id}, {"_id": 0, "id": 1}):
+        raise HTTPException(400, "Escolha a roleta reserva")
+    d = body.model_dump()
+    await db.settings.update_one({"id": "roleta_escala_cfg"}, {"$set": {**d, "atualizado_por": user["name"], "atualizado_em": iso()}}, upsert=True)
+    await audit(user, "config.roleta_escala", "settings", "roleta_escala_cfg", d)
+    return d
+
+
+async def validar_montagem(body, user, atual):
+    """Chamado ao salvar a roleta: só permite ligar com escala publicada cobrindo hoje."""
+    e = dict(body.escala or {})
+    antes = (atual or {}).get("escala") or {}
+    if not e.get("ativo"):
+        return {**antes, "ativo": False} if antes else {}
+    if "roleta.escala" not in (user.get("permissions") or []) and user.get("role") != "ADMIN" and \
+            (not antes.get("ativo") or antes.get("locais") != e.get("locais") or antes.get("participantes") != e.get("participantes")):
+        raise HTTPException(403, "Sem permissão para configurar \"Ligar à escala\"")
+    if body.tipo == "plantao":
+        raise HTTPException(400, "A Roleta do Plantão já segue a escala")
+    if e.get("participantes", "todos") not in ("todos", "marcados"):
+        raise HTTPException(400, "Escolha os corretores participantes")
+    from routes_sdr import produtos
+    nome = {p["id"]: p["nome"] for p in await produtos()}.get(body.produto_id, "Todos os produtos")
+    v = await verificar(body.produto_id, nome, e.get("locais") or [])
+    if v["nao_do_produto"] and not body.confirmar_escala:
+        raise HTTPException(409, {"code": "escala_outro_produto", "message": "; ".join(f"A escala {n} não é do produto {nome}" for n in v["nao_do_produto"]) + ". Confirma?"})
+    if not v["ok"]:
+        raise HTTPException(400, {"code": "escala_bloqueio", "message": v["mensagem"], "link": "/escala"})
+    return {"ativo": True, "locais": e.get("locais") or [], "participantes": e.get("participantes") or "todos",
+            "verificacao": {k: v.get(k) for k in ("ok", "mensagem", "aviso_fim", "escala", "hoje")}}

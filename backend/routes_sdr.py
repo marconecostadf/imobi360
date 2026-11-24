@@ -13,6 +13,7 @@ from routes_leads import require_any, hist, produtos, CadastroIn, _cadastro, to_
 router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
 from roleta_plantao import eh_plantao, sync as sync_plantao, plantao_tick, avisar_sem_plantao, atribuir_unico  # noqa: E402
+from roleta_escala import ligada, sync_escala, dist_info  # noqa: E402
 
 MSG_PADRAO = {
     "acesso_whatsapp": "Olá, {NOME}! Seu acesso à Imobi360 da LUH Imóveis foi criado.\nAcesse: {LINK_DO_SISTEMA}\nLogin: {EMAIL}\nSenha provisória: {SENHA_PROVISORIA}\nNo primeiro acesso você deverá trocar a senha. Dica: instale o app na tela inicial do celular para receber as notificações.",
@@ -154,6 +155,8 @@ class RoletaIn(BaseModel):
     confirmacao_reenvio_min: int = 30
     forma: str = "sequencial"
     manter_ordem: bool = False
+    escala: dict = {}
+    confirmar_escala: bool = False
 
 
 def _atende(u, pid):
@@ -250,8 +253,12 @@ async def _montar(body: RoletaIn, user, atual=None):
         u = us[m.user_id]
         exc = (antigos.get(m.user_id) or {}).get("excecao") or ({"por_id": user["id"], "por_nome": user["name"], "em": iso()} if not _atende(u, body.produto_id) and not m.ausente else None)
         membros.append({"user_id": u["id"], "nome": u["name"], "photo_id": u.get("photo_id"), "qtd": m.qtd, "ausente": m.ausente, "excecao": exc})
-    d = {k: v for k, v in body.model_dump().items() if k not in ("membros", "confirmar_excecao")}
+    d = {k: v for k, v in body.model_dump().items() if k not in ("membros", "confirmar_excecao", "confirmar_escala", "escala")}
     d.update(nome=body.nome.strip(), produto_nome=prods[body.produto_id], membros=membros)
+    from roleta_escala import validar_montagem
+    esc = await validar_montagem(body, user, atual)
+    if esc or (atual or {}).get("escala"):
+        d["escala"] = esc
     return d
 
 
@@ -326,7 +333,7 @@ def _qtd(r, m):
 
 
 def _participantes(r):
-    return [m for m in r["membros"] if not m.get("ausente") and not m.get("sem_notificacao")]
+    return [m for m in r["membros"] if not m.get("ausente") and not m.get("sem_notificacao") and not m.get("fora_plantao")]
 
 
 def _nova_rodada(r):
@@ -430,6 +437,9 @@ async def aberta(r):
     if eh_plantao(r):
         await sync_plantao(r)
         return r["status"] == "ativa" and bool((r.get("turno") or {}).get("key"))
+    if ligada(r):  # "Ligar à escala": só funciona com alguém de plantão agora
+        await sync_escala(r)
+        return r["status"] == "ativa" and dentro_horario(r) and bool(_participantes(r))
     return r["status"] == "ativa" and dentro_horario(r)
 
 
@@ -456,6 +466,8 @@ async def _ofertar(lead, r):
         await sync_plantao(r)
         if len(r["membros"]) == 1:
             return await atribuir_unico(lead, r, r["membros"][0])
+    if ligada(r):
+        await sync_escala(r, ignorar=bool(lead.get("_ignorar_escala")))
     m = await _avancar(r, lead)
     await _salvar_ponteiros(r)
     if not m:
@@ -464,9 +476,12 @@ async def _ofertar(lead, r):
         return None
     exp = now() + timedelta(minutes=int(r.get("prazo_aceite_min") or 15))
     of = {"corretor_id": m["user_id"], "nome": m["nome"], "roleta_id": r["id"], "em": iso(), "expira_em": iso(exp)}
+    di = dist_info(r, m["user_id"]) if ligada(r) and r.get("_dist") and not lead.get("_ignorar_escala") else None
+    if di:
+        r["_dist"]["escala"] = di
     await db.leads.update_one({"id": lead["id"]}, {"$set": {"oferta": of, "roleta_fila": False, "distribuicao": r.pop("_dist", None)},
                                                    "$push": {"passagens": {"corretor_id": m["user_id"], "nome": m["nome"], "roleta_id": r["id"], "ofertado_em": iso(), "resultado": "pendente"},
-                                                             "historico": {"data": iso(), "usuario": "Roleta", "descricao": f"Roleta {r['nome']}: ofertado a {m['nome']}"}}})
+                                                             "historico": {"data": iso(), "usuario": "Roleta", "descricao": f"Roleta {r['nome']}: ofertado a {m['nome']}" + (f" (plantão {di['local']} · turno {di['turno']})" if di else " (fora do plantão: todos os participantes)" if lead.get("_ignorar_escala") else "")}}})
     await notify("roleta.oferta", "Lead da roleta para você", f"{lead['nome']} ({lead['produto']['nome']}). Aceite em até {r.get('prazo_aceite_min', 15)} min.",
                  None, extra_users=[m["user_id"]], link="/leads", admins=False)
     return m
@@ -482,6 +497,9 @@ async def enviar_para_roleta(lead, r, user=None):
         if r["status"] == "ativa":
             await avisar_sem_plantao(r, lead)
         return None
+    if ligada(r) and r["status"] == "ativa" and dentro_horario(r):
+        from roleta_escala import fora_do_plantao
+        return await fora_do_plantao(lead, r)
     if r.get("fora_horario") == "sdr" and r["status"] == "ativa":
         await notify("roleta.fora_horario", "Lead fora do horário da roleta", f"{lead['nome']} chegou fora do horário da roleta {r['nome']}. Distribua manualmente.",
                      None, extra_users=[r.get("created_by")], link="/leads", admins=False)
@@ -628,6 +646,7 @@ async def painel_roleta(rid: str, de: Optional[str] = None, ate: Optional[str] =
     for m in r["membros"]:
         rows[m["user_id"]]["recebeu_rodada"] = rows[m["user_id"]]["na_volta"] >= _qtd(r, m)
         rows[m["user_id"]]["fora_notificacoes"] = bool(m.get("sem_notificacao"))
+        rows[m["user_id"]]["fora_plantao"] = bool(m.get("fora_plantao"))
     return {"pos": r["pos"], "da_vez": vez and vez["user_id"], "na_vez": r.get("na_vez", 0), "em_funcionamento": aberta_agora, "tipo": r.get("tipo") or "normal", **rod,
             "fila": fila, "linhas": list(rows.values()), "historico": r.get("historico", [])[-50:], "pendente": r.get("pendente")}
 
@@ -645,6 +664,8 @@ async def processar_fila(rid=None):
 
 async def roleta_tick():
     await plantao_tick()
+    from roleta_escala import escala_tick
+    await escala_tick()
     async for ld in db.leads.find({"oferta.expira_em": {"$lt": iso()}}, {"_id": 0}):
         _, r = await _resolver_oferta(ld, "expirado")
         await db.leads.update_one({"id": ld["id"]}, {"$push": {"historico": {"data": iso(), "usuario": "Roleta", "descricao": f"Não atendido por {ld['oferta']['nome']} (prazo expirado)"}}})

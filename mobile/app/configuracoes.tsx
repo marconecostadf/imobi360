@@ -1,3 +1,4 @@
+import { EscalaRoletaCfg } from "@/src/components/LigarEscala";
 import { ImportacaoCfg } from "@/src/components/Termometro";
 import { AvalCfg, FileirasCfg } from "@/src/components/RodadaAval";
 import { useLocalSearchParams } from "expo-router";
@@ -162,7 +163,8 @@ export default function Configuracoes() {
   const tabs2 = can("followup.config") || can("followup.equipe") || can("followup.canais_config") ? [...tabs1, ["followup", "Follow-up padrão"]] : tabs1;
   const tabs3 = can("avaliacoes.config") ? [...tabs2, ["avaliacoes", "Avaliações"]] : tabs2;
   const tabs4 = can("crm.fileiras") ? [...tabs3, ["fileiras", "Fileiras do Kanban"]] : tabs3;
-  const tabs = can("importacao.config") ? [...tabs4, ["importacao", "Importação e termômetro"]] : tabs4;
+  const tabs5 = can("importacao.config") ? [...tabs4, ["importacao", "Importação e termômetro"]] : tabs4;
+  const tabs = can("roleta.escala_config") ? [...tabs5, ["roleta_escala", "Roleta ligada à escala"]] : tabs5;
   return (
     <Screen back title="Configurações" sub="Dados da imobiliária, permissões por perfil, parâmetros gerais e IA." testID="config-page">
       <Chips>{tabs.map(([k, l]) => <Chip key={k} label={l} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k === "perm" ? "permissoes" : k === "leads" ? "leads-cfg" : k}`} />)}</Chips>
@@ -185,6 +187,7 @@ export default function Configuracoes() {
       {tab === "avaliacoes" && <AvalCfg />}
       {tab === "fileiras" && <FileirasCfg />}
       {tab === "importacao" && <ImportacaoCfg />}
+      {tab === "roleta_escala" && <EscalaRoletaCfg />}
     </Screen>
   );
 }

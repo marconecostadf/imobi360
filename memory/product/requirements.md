@@ -3767,3 +3767,92 @@ FINALIZAÇÃO
 - Gerar a nova versão do app Android (mesmo package e mesma assinatura, versionCode maior) e da web/PWA, com a mesma numeração de versão, seguindo o controle de versão já existente.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (usuários, preferências e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e os demais dados reais já cadastrados.
 Nota do E1: testes que exigem aparelho físico (apps instalados/desinstalados) provavelmente não podem ser feitos no ambiente — reportar com clareza o que foi testado de verdade e o que só compilou. Se gerar o APK exigir algo do usuário (conta/credencial de build), avisar.
+
+---
+# NOVA RODADA — Escala: local pelo produto, diagnóstico só participantes, "Editar escala manualmente", prova da roleta ligada à escala, avisos de plantão
+ATENÇÃO: não alterar as regras de geração da escala nem de distribuição da roleta (checkpoint f348cce). Somente corrigir a roleta ligada à escala se a prova do item 4 mostrar lead indo para corretor fora do plantão — e reportar a causa com provas. NENHUM push/aviso real a corretores reais durante testes (incidente anterior: 8 corretores reais receberam aviso de escala TEST). Itens 4 e 5 exigem PROVAS com dados (tabelas) no relatório final. Item 5: o relatório dos últimos 7 dias é de dados REAIS do preview (somente leitura); lembrar que produção é outro banco.
+Pedido do usuário, verbatim:
+
+No sistema Imobi360, faça os seguintes ajustes (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente nas regras de geração da escala e de distribuição da roleta):
+1. MONTAGEM DE ESCALA – LOCAL JÁ SELECIONADO PELO PRODUTO
+- Na tela de MONTAGEM DE ESCALA, ao montar a escala de um determinado PRODUTO, o LOCAL de plantão já deve vir SELECIONADO automaticamente, conforme o local definido na REGRA DO PLANTÃO RECORRENTE desse produto (cadastro de Locais de Plantão).
+- Situações:
+  - ao escolher o PRODUTO na montagem → o campo LOCAL é preenchido na hora com o local do plantão recorrente desse produto, junto com os parâmetros já cadastrados para ele (turnos/horários, dias de funcionamento, quantidade de corretores por turno, exceções e datas de exclusão);
+  - ao abrir a montagem a partir do PRODUTO ou do LOCAL (ex.: botão "Montar escala" na tela do produto/local) → o PRODUTO e o LOCAL já vêm selecionados;
+  - se o produto tiver MAIS DE UM local de plantão recorrente → mostrar só os locais desse produto, já com o principal (ou o primeiro) selecionado, permitindo trocar;
+  - se o produto NÃO tiver local de plantão cadastrado → mostrar o aviso "Este produto não tem local de plantão cadastrado – cadastre em Locais de Plantão" com o botão de atalho.
+- O usuário pode trocar o local manualmente, se precisar; nesse caso, recarregar os parâmetros do local escolhido.
+- Valer para gerar nova escala, duplicar para outro período e montagem manual.
+2. DIAGNÓSTICO DA MONTAGEM DA ESCALA – MOSTRAR SOMENTE OS CORRETORES QUE PARTICIPAM DO PLANTÃO
+- Na tela de DIAGNÓSTICO da montagem da escala (rastreamento/relatório de conformidade), na parte dos CORRETORES, mostrar SOMENTE os corretores que PARTICIPAM do plantão daquela escala/local (participantes cadastrados no plantão/escala, com o checkbox de participação marcado).
+- Corretores que não participam do plantão (de outros produtos/locais ou desmarcados) NÃO aparecem na lista do diagnóstico, nem nas contagens.
+- Opção "Mostrar também os não participantes" (desmarcada por padrão), apenas para consulta, com esses corretores em cinza e o motivo ("não participa deste plantão").
+- Somente exibição: não alterar a regra de quem é escalado nem a geração.
+3. ESCALAS – BOTÃO "EDITAR ESCALA MANUALMENTE" (RETIRAR E SUBSTITUIR CORRETOR, COM CRÍTICA DE CONFLITO)
+ONDE FICA
+- No MENU DE ESCALAS, incluir o botão/opção "EDITAR ESCALA MANUALMENTE".
+- Ao abrir, escolher a escala (lista das escalas salvas – rascunho e publicadas –, com filtro por produto/local e período) e MOSTRAR a escala na grade (dias em colunas, turnos em linhas, corretores em cada célula), pronta para alteração manual.
+ALTERAÇÃO MANUAL – RETIRAR E SUBSTITUIR
+- Em cada célula (dia × turno), em cada corretor, os botões:
+  - "SUBSTITUIR": abre a lista de corretores para escolher quem entra no lugar; o corretor escolhido SUBSTITUI o atual naquele dia/turno;
+  - "RETIRAR": remove o corretor da célula (a vaga fica aberta, mostrando "VAGA ABERTA" com o botão "+ Preencher").
+- Também permitir arrastar um corretor do painel lateral para a célula (como na montagem manual).
+- A lista para substituir mostra primeiro os corretores que PARTICIPAM do plantão daquela escala, separados em:
+  - "DISPONÍVEIS" (sem nenhum impedimento);
+  - "COM ALERTA" (quebra alguma regra de preferência – ex.: dias consecutivos, dupla repetida, preferência de turno – mostrando qual);
+  - "IMPEDIDOS" (com o motivo – ver crítica abaixo).
+CRÍTICA – CONFLITO COM OUTRO PLANTÃO NO MESMO PERÍODO
+- Ao escolher o substituto (ou ao incluir um corretor), o sistema CRITICA se ele JÁ ESTÁ EM OUTRO PLANTÃO NO MESMO PERÍODO (mesmo dia e horário sobreposto, em qualquer outra escala/local publicada ou em rascunho), mostrando: "[Corretor] já está no plantão [local] em [data] das [hh:mm] às [hh:mm]".
+  - Escala de MAIOR prioridade → bloquear;
+  - Escala de MENOR ou MESMA prioridade → avisar e permitir somente com confirmação do Gerente/Administrador (com a opção de retirá-lo do outro plantão), registrando o motivo.
+- Continuar criticando também as demais regras OBRIGATÓRIAS já existentes (indisponibilidade, data de exclusão do local, não vende o produto, inativo/cadastro incompleto, mesmo corretor nos dois plantões do dia quando o parâmetro estiver ligado), com a mensagem do motivo; e mostrar como ALERTA as regras de preferência.
+SALVAR
+- Escala em RASCUNHO → as alterações são salvas no rascunho.
+- Escala PUBLICADA → as alterações ficam como "ALTERAÇÕES PENDENTES" até "SALVAR E ATUALIZAR A ESCALA PUBLICADA" (regra já existente), que roda a verificação; ao salvar, avisar (push + painel) somente os corretores AFETADOS (quem saiu e quem entrou), atualizar a Escala Geral e a Roleta do Plantão / roletas ligadas à escala.
+- Dias/turnos que já passaram continuam bloqueados (somente o Administrador corrige, com motivo).
+- Registrar no histórico da escala cada substituição/retirada: dia, turno, corretor que saiu, corretor que entrou, quem alterou, data/hora e motivo (opcional, obrigatório quando houver confirmação de conflito).
+4. ROLETA LIGADA À ESCALA – CONFERIR QUE SÓ OS CORRETORES DE PLANTÃO NO LOCAL RECEBEM OS LEADS
+VERIFICAÇÃO COM PROVAS (em roleta e escala de TESTE)
+- Conferir e me mostrar, com dados, que uma roleta com "LIGAR À ESCALA" ligado manda leads SOMENTE para os corretores que estão DE PLANTÃO NO LOCAL ligado, NAQUELE DIA E HORÁRIO:
+  a) criar uma escala de teste do local (ex.: Botânico) com turnos manhã e tarde e corretores diferentes em cada turno, e incluir na roleta de teste também corretores que NÃO estão de plantão nesse local (de outro local, de folga ou de outro turno);
+  b) simular a entrada de leads em vários horários (manhã, tarde, troca de turno, fora do plantão, dia com exclusão de plantão) e mostrar uma tabela: horário do lead × corretores de plantão no local naquele momento (pela escala) × corretor que recebeu;
+  c) confirmar que NENHUM lead foi para corretor fora do plantão do local (outro local, outro turno, folga, indisponível, retirado do turno, substituído na escala);
+  d) confirmar que, após uma SUBSTITUIÇÃO manual na escala (item 3) e após uma TROCA DE PLANTÃO aprovada, a roleta passa a mandar para o novo corretor imediatamente;
+  e) confirmar que corretor de plantão em OUTRO local, no mesmo horário, não recebe leads da roleta ligada a este local.
+- Se algum lead for para corretor que não está de plantão no local, corrigir a causa (ex.: leitura da escala errada, cache de participantes, roleta usando a lista de participantes em vez da escala, fuso horário/horário de troca de turno, escala em rascunho sendo lida) e repetir a prova.
+BOTÃO "QUEM RECEBE AGORA?"
+- Na tela da roleta ligada à escala, incluir o botão "QUEM RECEBE AGORA?", que mostra, sem distribuir nenhum lead:
+  - local(is) e turno atuais, com o horário da próxima troca;
+  - corretores de plantão agora (vindos da escala publicada) que vão receber, na ordem da roleta;
+  - corretores da roleta que NÃO vão receber agora e o motivo (não está de plantão neste local/turno, presença não confirmada, notificações desligadas, retirado do turno etc.);
+  - simulação para outro dia/horário (escolher data e hora) para conferir quem receberia.
+5. AVISO DE PLANTÃO AO CORRETOR – NA VÉSPERA ÀS 18H E 2 HORAS ANTES DO INÍCIO
+VERIFICAÇÃO COM PROVAS
+- Conferir e me mostrar se o corretor escalado está RECEBENDO a notificação do plantão:
+  a) no DIA ANTERIOR ao plantão, às 18h;
+  b) 2 HORAS ANTES do INÍCIO do turno do plantão.
+- Mostrar: se a rotina existe, em que horário roda, para quais corretores enviou nos últimos 7 dias (data/hora, corretor, plantão, canal) e se houve falhas (sem token de push, notificações desligadas, erro de envio), comparando com a escala publicada desses dias (quem deveria ter recebido × quem recebeu).
+COMPORTAMENTO CORRETO
+- AVISO NA VÉSPERA: no dia anterior ao plantão, às 18h (horário de Brasília – parâmetro), enviar ao corretor (push + painel): "Lembrete: amanhã, [dia da semana] [dd/mm], você está de plantão no [local], das [hh:mm] às [hh:mm]." (com o(s) colega(s) do mesmo turno, se houver).
+- AVISO 2 HORAS ANTES: 2 horas antes do horário de início do turno (parâmetro), enviar (push + painel): "Seu plantão no [local] começa às [hh:mm] (em 2 horas)."
+- Os dois avisos valem para TODOS os turnos (manhã, tarde, fim de semana) e somente para escalas PUBLICADAS; não enviar para dias/turnos com exclusão de plantão.
+- Se o plantão começar cedo (ex.: 08h) e o aviso de 2 horas antes cair fora da faixa de horário de notificações do corretor, ENVIAR mesmo assim (aviso de plantão tem prioridade sobre a faixa de horário).
+- Se a escala for ALTERADA depois do aviso da véspera (substituição, troca de plantão, retirada), avisar imediatamente quem entrou e quem saiu, e ajustar os próximos avisos (quem saiu não recebe o aviso de 2 horas antes; quem entrou recebe).
+- Não enviar avisos duplicados (controle por corretor/plantão/tipo de aviso).
+- Em Configurações → Escalas, parametrizar: horário do aviso da véspera (padrão 18h) e antecedência do aviso antes do início (padrão 2 horas), e ligar/desligar cada aviso.
+- Registrar cada envio (data/hora, corretor, plantão, tipo, status: enviado/entregue/falhou) num log consultável pelo Gerente/Administrador; quando o envio falhar (ex.: corretor sem push ativo), avisar o Gerente no painel: "[Corretor] não recebeu o aviso do plantão de [data] – verificar notificações".
+- Se a rotina não existir ou estiver com falha, implementar/corrigir conforme acima.
+Testes (com produtos, locais, escalas, roletas, leads e corretores de TESTE):
+- Na montagem, escolher o produto Botânico → local do plantão recorrente do Botânico já selecionado, com os parâmetros carregados; abrir "Montar escala" a partir do produto → produto e local já selecionados.
+- Produto com dois locais → lista só com os locais dele e o principal selecionado; trocar o local → parâmetros recarregados. Produto sem local cadastrado → aviso com atalho.
+- Diagnóstico de uma escala do Botânico → lista de corretores só com os participantes do plantão; marcar "Mostrar também os não participantes" → aparecem em cinza com o motivo.
+- Menu de Escalas → "Editar escala manualmente" → escolher a escala → grade aberta; substituir A por B num dia → B entra no lugar; retirar C → "Vaga aberta".
+- Tentar colocar um corretor que já está no Garden (prioridade maior) no mesmo dia/horário → bloqueado com a mensagem; em escala de prioridade menor → aviso e confirmação do Gerente com motivo.
+- Tentar colocar corretor indisponível naquele dia → impedido com o motivo.
+- Escala publicada → alterações pendentes até "Salvar e atualizar"; só os corretores afetados são avisados; Escala Geral e roleta atualizadas; histórico registrado.
+- Item 4: tabela de prova completa (horários × de plantão × quem recebeu), sem nenhum lead para corretor fora do plantão do local; "Quem recebe agora?" mostrando corretamente quem recebe, quem não recebe e o motivo, inclusive na simulação de outro dia/horário.
+- Item 5: relatório dos últimos 7 dias (deveria receber × recebeu); escala de TESTE com plantão amanhã às 08h e às 13h → aviso da véspera às 18h de hoje para os dois turnos; aviso às 06h e às 11h (2 horas antes), inclusive fora da faixa de notificações; substituir um corretor depois do aviso da véspera → quem entrou recebe o aviso de 2 horas antes e quem saiu não; sem duplicidade; falha simulada → Gerente avisado; log consultável.
+- Conferir que a geração da escala, as regras de distribuição da roleta e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (perfis que montam escala: Gerente, Gerente Administrativo, Administrador e Supervisor – Supervisor prepara alterações, Gerente/Administrador confirmam conflitos e salvam escala publicada; botão "Quem recebe agora?" para SDR, Supervisor, Gerente, Gerente Administrativo, Diretor e Administrador; avisos de plantão para o Corretor; parâmetros e log dos avisos para Gerente, Gerente Administrativo e Administrador) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (produtos, locais, escalas, roletas, leads, distribuições, notificações e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, os locais, escalas e roletas reais e os demais dados reais já cadastrados.

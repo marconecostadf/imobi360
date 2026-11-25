@@ -13,7 +13,7 @@ import escala_gen
 
 router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
-CFG_PADRAO = {"lembrete_hora": "18:00", "trocas_aprovacao": False, "oferecer_vaga": True, "aviso_antecipado_h": 24, "regra_dupla": True, "regra_consecutivo": True, "lixeira_dias": 30}
+CFG_PADRAO = {"lembrete_hora": "18:00", "trocas_aprovacao": False, "oferecer_vaga": True, "aviso_antecipado_h": 24, "regra_dupla": True, "regra_consecutivo": True, "lixeira_dias": 30, "aviso_vespera_ativo": True, "aviso_antes_ativo": True, "aviso_antes_h": 2}
 SOL_TIPOS = {"mudar_dia": "Mudar dia/período", "mudar_local": "Mudar local", "folga": "Folga/indisponibilidade", "extra": "Plantão extra",
              "regra": "Alterar regra fixa/recorrente", "outro": "Outro"}
 SOL_STATUS = ["pendente", "atendida", "parcial", "nao_atendida", "cancelada"]
@@ -242,11 +242,24 @@ async def put_cfg(body: dict, user=Depends(require("escala.gerenciar"))):
     h = str(d.get("lembrete_hora", "18:00"))
     if len(h) != 5 or not h[:2].isdigit() or not h[3:].isdigit() or int(h[:2]) > 23 or int(h[3:]) > 59:
         raise HTTPException(400, "Horário do lembrete inválido (HH:MM)")
+    if "aviso_antes_h" in d:
+        try:
+            d["aviso_antes_h"] = float(d["aviso_antes_h"])
+        except (TypeError, ValueError):
+            d["aviso_antes_h"] = 0
+        if not 0 < d["aviso_antes_h"] <= 12:
+            raise HTTPException(400, "Antecedência do aviso inválida (0,5 a 12 horas)")
     await db.settings.update_one({"id": "escala"}, {"$set": d}, upsert=True)
     if "lixeira_dias" in d:
         async for t in db.escalas_lixeira.find({}, {"_id": 0, "id": 1, "em": 1}):
             await db.escalas_lixeira.update_one({"id": t["id"]}, {"$set": {"expira_em": (datetime.fromisoformat(t["em"]) + timedelta(days=d["lixeira_dias"])).isoformat()}})
     return await cfg()
+
+
+@router.get("/escala/parametros")
+async def parametros(local_ids: str = "", user=Depends(require("escala.ver"))):
+    from escala_ciclo import parametros_atuais
+    return await parametros_atuais([x for x in local_ids.split(",") if x])
 
 
 @router.get("/escala/modelos")
@@ -447,10 +460,10 @@ async def diagnostico_geracao(body: GerarIn, user=Depends(require("escala.gerenc
                                "configuradas": q, "origem": org, "preenchidas": pre, "motivo": vaga_mot.get(k), "regras_quebradas": quebras.get(k, []),
                                "na_escala": {"vagas": reais[k][0], "preenchidas": reais[k][1]} if k in reais else None,
                                "descartados": [{"nome": n, "motivo": m} for n, m in sorted(desc.items())]})
-    corretores = []
+    corretores, nao_part = [], []
     for c in sorted(todos.values(), key=lambda u: u["name"]):
         if c["id"] not in part:
-            corretores.append({"nome": c["name"], "motivo": "não participa desta escala"})
+            nao_part.append({"nome": c["name"], "motivo": "não participa deste plantão"})
             continue
         n = sum(1 for s in slots if s.get("corretor_id") == c["id"])
         nao = [lc["nome"] for lc in locais if not escala_gen.atende(c, lc) and f"{c['id']}|{lc['id']}" not in body.excecoes]
@@ -465,7 +478,7 @@ async def diagnostico_geracao(body: GerarIn, user=Depends(require("escala.gerenc
         m = motivo_fora(u)
         if m:
             fora.append({"nome": u.get("name"), "motivo": m})
-    return {"gravado": False, "linhas": linhas, "corretores": corretores, "fora_da_forca": fora,
+    return {"gravado": False, "linhas": linhas, "corretores": corretores, "fora_da_forca": fora, "nao_participantes": nao_part + [{**x, "motivo": f"não participa deste plantão ({x['motivo']})"} for x in fora],
             "avisos": [a for a in await qtd_menor_avisos(locais, body.inicio, body.fim)] + [a for a in avisos if a["tipo"] in ("vaga_aberta", "focado", "regra_quebrada")],
             "resumo": {"dias_turno": len(linhas), "vagas": sum(x["configuradas"] for x in linhas if x["configuradas"] != "TODOS"),
                        "preenchidas": sum(x["preenchidas"] for x in linhas if x["configuradas"] != "TODOS"),
@@ -664,7 +677,7 @@ async def elegivel(uid, p, ignorar=None, gerente=False):
                 return False, f"Preferência de período: {u['name']} só faz plantão no período da {'manhã' if r['periodo'] == 'manha' else 'tarde'}"
     oc = await _ocupado(uid, p["data"], p["inicio"], p["fim"], exceto=ignorar, escala_id=p.get("escala_id"))
     if oc and not (gerente and oc["local_id"] != p["local_id"]):  # outro local no mesmo dia: o gerente decide pela prioridade (avaliar)
-        return False, f"{u['name']} já tem plantão neste dia e horário"
+        return False, f"{u['name']} já está no plantão {oc.get('local_nome') or ''} em {date.fromisoformat(oc['data']).strftime('%d/%m/%Y')} das {oc['inicio']} às {oc['fim']}"
     from escala_regras import avaliar
     bloq, _, _ = await avaliar(uid, p, ignorar)
     if gerente:
@@ -921,6 +934,36 @@ class TrocaIn(BaseModel):
     tipo: str  # troca | cessao | oferta
     colega_id: Optional[str] = None
     plantao_colega_id: Optional[str] = None
+
+
+@router.get("/plantoes/{pid}/substitutos")
+async def substitutos(pid: str, user=Depends(_montar())):
+    """Lista para SUBSTITUIR: participantes primeiro, separados em disponíveis, com alerta (preferências/conflito de menor prioridade) e impedidos (motivo)."""
+    from escala_regras import avaliar
+    from local_exclusoes import excluido, msg_bloqueio
+    p = await get_pl(pid)
+    e = await get_esc(p["escala_id"])
+    part = set(e.get("participantes") or [])
+    mx = await excluido(p["data"], p["local_id"], p["periodo_id"])
+    out = {"disponiveis": [], "com_alerta": [], "impedidos": []}
+    for c in await corretores_ativos():
+        if c["id"] == p.get("corretor_id"):
+            continue
+        it = {"id": c["id"], "name": c["name"], "participa": not part or c["id"] in part}
+        mesma = await db.plantoes.find_one({"escala_id": p["escala_id"], "data": p["data"], "local_id": p["local_id"], "periodo_id": p["periodo_id"], "corretor_id": c["id"]}, {"_id": 0, "id": 1})
+        ok, u = (False, msg_bloqueio(mx)) if mx else (False, f"{c['name']} já está neste turno") if mesma else await elegivel(c["id"], p, ignorar=p["id"], gerente=True)
+        if not ok:
+            out["impedidos"].append({**it, "motivo": u})
+            continue
+        bloq, avisos, _ = await avaliar(c["id"], p, p["id"])
+        oc = await _ocupado(c["id"], p["data"], p["inicio"], p["fim"], exceto=p["id"], escala_id=p["escala_id"])
+        al = [b[1] for b in bloq if b[0] in ("restricao", "preferencia", "dois_plantoes")] + avisos
+        if oc:
+            al.insert(0, f"{c['name']} já está no plantão {oc.get('local_nome') or ''} em {date.fromisoformat(oc['data']).strftime('%d/%m/%Y')} das {oc['inicio']} às {oc['fim']} – exige confirmação do Gerente/Administrador")
+        (out["com_alerta"] if al else out["disponiveis"]).append({**it, **({"alertas": list(dict.fromkeys(al))} if al else {})})
+    for k in out:
+        out[k].sort(key=lambda x: (not x["participa"], x["name"]))
+    return out
 
 
 @router.get("/plantoes/{pid}/elegiveis")
@@ -1312,21 +1355,10 @@ async def painel(inicio: str, fim: str, user=Depends(require("escala.ver"))):
             "solicitacoes_pendentes": await db.escala_solicitacoes.count_documents({"status": "pendente", **({} if ids is None else {"corretor_id": {"$in": list(ids)}})})}
 
 
-# ---------- lembrete do dia anterior ----------
+# ---------- avisos de plantão (véspera e antes do início) ----------
 async def escala_tick():
-    c = await cfg()
-    agora = datetime.now(TZ)
-    if agora.strftime("%H:%M") < c["lembrete_hora"]:
-        return
-    amanha = (agora.date() + timedelta(days=1)).isoformat()
-    for p in await _publicados({"data": amanha, "lembrete": False, "corretor_id": {"$ne": None}}):
-        r = await db.plantoes.update_one({"id": p["id"], "lembrete": False}, {"$set": {"lembrete": True}})
-        if r.modified_count:
-            try:
-                from routes_meucrm import followups_plantao, msg_followups, crm_cfg
-                ccfg = await crm_cfg()
-                fh, fp = await followups_plantao(p["corretor_id"], ccfg, agora.date() + timedelta(days=1))
-                await avisar([p["corretor_id"]], "Lembrete de plantão",
-                             f"Amanhã você está de plantão no {p['local_nome']}, período {p['periodo_nome']} ({p['inicio']}–{p['fim']})." + msg_followups(fh, fp, ccfg, "amanhã"), link="/meu-crm")
-            except Exception as e:
-                logger.warning(f"lembrete plantão: {e}")
+    from plantao_avisos import tick
+    try:
+        await tick()
+    except Exception as e:
+        logger.warning(f"aviso plantão: {e}")

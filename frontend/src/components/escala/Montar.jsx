@@ -22,6 +22,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { erroEscala } from "@/components/escala/ErroEscala";
 import { PendentesBanner, usePendentes } from "@/components/escala/Pendentes";
 import { Conformidade } from "@/components/escala/Conformidade";
+import { ProdutoLocal } from "@/components/escala/ProdutoLocal";
 
 const TIPOS = { fixo: "Plantão fixo", recorrente: "Plantão recorrente", adicional: "Adicional livre (por semana)", periodo: "Preferência de período", indisponivel: "Indisponibilidade (De/Até – antiga)", limite: "Limite máximo" };
 
@@ -117,8 +118,8 @@ function ParametrosUsados({ p }) {
   if (!p) return null;
   const qtd = (l) => Object.entries(l.qtd || {}).map(([d, v]) => `${DIAS[d] || d}: ${Object.values(v).join("/")}`).join(" · ");
   return (
-    <details className="rounded-lg border bg-secondary/40 p-3 text-xs" data-testid="montar-parametros">
-      <summary className="cursor-pointer font-semibold">Parâmetros e regras usados {p.atuais ? "(escala antiga: mostrando a configuração atual)" : `(gravados em ${new Date(p.em).toLocaleString("pt-BR")})`}</summary>
+    <details open={!!p.previa} className="rounded-lg border bg-secondary/40 p-3 text-xs" data-testid="montar-parametros">
+      <summary className="cursor-pointer font-semibold">Parâmetros e regras usados {p.previa ? "(parâmetros atuais do local)" : p.atuais ? "(escala antiga: mostrando a configuração atual)" : `(gravados em ${new Date(p.em).toLocaleString("pt-BR")})`}</summary>
       <p className="mt-2">Evitar duplas consecutivas: <b>{p.regra_dupla ? "ligado" : "desligado"}</b> · Evitar dias consecutivos: <b>{p.regra_consecutivo ? "ligado" : "desligado"}</b></p>
       {(p.locais || []).map((l) => <p key={l.id} data-testid={`montar-param-local-${l.id}`}><b>{l.nome}</b> (prioridade {l.prioridade || "—"}) · dias: {(l.dias || []).map((d) => DIAS[d]).join(", ")} · turnos: {(l.periodos || []).map((x) => `${x.nome} ${x.inicio}–${x.fim} (${x.vagas})`).join(", ")}{qtd(l) && ` · por dia: ${qtd(l)}`}</p>)}
       {(p.excecoes_qtd || []).length > 0 && <p>Exceções de quantidade: {p.excecoes_qtd.map((x) => `${x.inicio ? br(x.inicio) : ""}${x.fim ? `–${br(x.fim)}` : ""} ${x.qtd ?? ""} ${x.motivo || ""}`).join("; ")}</p>}
@@ -165,6 +166,18 @@ export default function Montar() {
   const [hl, setHl] = useState(null);
   const setEscV = (e) => { setEsc(e); setVal(null); };
   const [vagaPid, setVagaPid] = useState(null);
+  const [produto, setProduto] = useState(new URLSearchParams(window.location.search).get("produto") || "");
+  const [paramsNovo, setParamsNovo] = useState(null);
+  useEffect(() => { if (!cfg.local_ids.length) return setParamsNovo(null); api.get("/escala/parametros", { params: { local_ids: cfg.local_ids.join(",") } }).then((r) => setParamsNovo(r.data)).catch(() => setParamsNovo(null)); return undefined; }, [cfg.local_ids.join(",")]); // eslint-disable-line
+  useEffect(() => {  // aberto a partir do produto/local: produto e local já selecionados
+    const q = new URLSearchParams(window.location.search);
+    if (!locais.length || esc || (!q.get("produto") && !q.get("local"))) return;
+    const lc = locais.find((l) => l.id === q.get("local"));
+    const pid = q.get("produto") || lc?.empreendimento_id || "";
+    setProduto(pid);
+    const ls = locais.filter((l) => l.empreendimento_id === pid).sort((a, b) => (Number(a.prioridade) || 99) - (Number(b.prioridade) || 99));
+    setCfg((x) => ({ ...x, local_ids: lc ? [lc.id] : ls.length ? [ls[0].id] : [] }));
+  }, [locais.length]); // eslint-disable-line
   const vq = new URLSearchParams(window.location.search);
   useEffect(() => {  // link "Preencher vaga" do aviso: abre a vaga na escala aberta (cópia de trabalho, se publicada)
     if (!esc?.plantoes || !vq.get("vdata")) return;
@@ -175,7 +188,7 @@ export default function Montar() {
     if (x.tipo === "vaga_aberta" && x.plantao_id) return setVagaPid(x.plantao_id);
     if (x.acao?.tipo === "inverter") { try { setEscV((await api.post(`/escalas/${esc.id}/inverter`, { data: x.acao.data, local_id: x.acao.local_id })).data); toast.success("Manhã/tarde invertidos"); } catch (e) { erroEscala(e); } }
   };
-  useEffect(() => { if (esc?.id) setVista(esc.montagem === "manual" || new URLSearchParams(window.location.search).get("vdata") ? "manual" : "lista"); setVal(null); }, [esc?.id]); // eslint-disable-line
+  useEffect(() => { const q = new URLSearchParams(window.location.search); if (esc?.id) setVista(esc.montagem === "manual" || q.get("vdata") || q.get("vista") === "manual" ? "manual" : "lista"); setVal(null); }, [esc?.id]); // eslint-disable-line
   const validar = async () => { try { const { data } = await api.get(`/escalas/${esc.id}/validar`); setVal(data); if (!data.erros.length && !data.alertas.length) toast.success("Escala validada: nenhum erro ou alerta"); } catch (e) { erroEscala(e); } };
   const irPara = (x) => { if (!x.data) return; setVista("manual"); setHl(`${x.data}|${x.local_id}|${x.periodo_id}`); setTimeout(() => document.querySelector(`[data-testid="gm-cel-${x.data}|${x.local_id}|${x.periodo_id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }), 80); };
   const criarManual = async () => {
@@ -247,11 +260,8 @@ export default function Montar() {
             {!editando && <NativeSelect label="Montagem" value={cfg.montagem} onChange={s("montagem")} options={[{ value: "automatica", label: "Automática" }, { value: "manual", label: "Manual (arrastar corretores)" }]} testid="montar-montagem" placeholder="" />}
             <NativeSelect label="Distribuição" value={cfg.modo} onChange={s("modo")} options={[{ value: "igualitario", label: "Igualitário" }, { value: "personalizado", label: "Personalizado (peso/quantidade)" }]} testid="montar-modo" placeholder="" />
           </div>
-          <div><p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Locais</p>
-            <div className="flex flex-wrap gap-2">{locais.map((l) => (
-              <label key={l.id} className="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm" data-testid={`montar-local-${l.id}`}>
-                <Checkbox checked={cfg.local_ids.includes(l.id)} onCheckedChange={(v) => s("local_ids")(v ? [...cfg.local_ids, l.id] : cfg.local_ids.filter((x) => x !== l.id))} />{l.nome}</label>))}
-              {!locais.length && <p className="text-sm text-muted-foreground">Cadastre locais na aba "Locais e parâmetros".</p>}</div></div>
+          <ProdutoLocal locais={locais} produto={produto} setProduto={setProduto} localIds={cfg.local_ids} setLocalIds={(v) => { s("local_ids")(v); setSujo(!!esc); }} />
+          {!editando && cfg.local_ids.length > 0 && <ParametrosUsados p={paramsNovo && { ...paramsNovo, previa: true }} />}
           <div className="space-y-2">
             <div className="flex items-center justify-between"><p className="text-xs font-semibold uppercase text-muted-foreground">Participantes (nenhum marcado = todos)</p>
               <Button size="sm" variant="ghost" onClick={() => s("participantes")(cfg.participantes.length === cors.length ? [] : cors.map((c) => c.id))} data-testid="montar-todos">{cfg.participantes.length === cors.length ? "Desmarcar todos" : "Marcar todos"}</Button></div>
@@ -270,7 +280,7 @@ export default function Montar() {
             <Button variant="outline" onClick={() => setRegerar(true)} data-testid="montar-gerar-novamente"><Wand2 className="mr-1 h-4 w-4" />Gerar novamente</Button>
           </div> : null}
           {cfg.montagem !== "manual" && can("escala.gerenciar") && <div className="flex flex-wrap gap-2"><DiagnosticoGeracao cfg={cfg} escalaId={editando ? esc?.id : null} /></div>}
-          {editando ? null : cfg.montagem === "manual" ? <Button onClick={criarManual} disabled={!cfg.local_ids.length} data-testid="montar-criar-manual"><Plus className="mr-1 h-4 w-4" />Criar escala para montar manualmente</Button> : <Button onClick={() => gerar()} data-testid="montar-gerar"><Wand2 className="mr-1 h-4 w-4" />Gerar escala</Button>}
+          {editando ? null : cfg.montagem === "manual" ? <Button onClick={criarManual} disabled={!cfg.local_ids.length} data-testid="montar-criar-manual"><Plus className="mr-1 h-4 w-4" />Criar escala para montar manualmente</Button> : <Button onClick={() => gerar()} disabled={!cfg.local_ids.length} data-testid="montar-gerar"><Wand2 className="mr-1 h-4 w-4" />Gerar escala</Button>}
         </Card>
       )}
       {esc && (

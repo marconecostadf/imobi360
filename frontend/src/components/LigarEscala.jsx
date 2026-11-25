@@ -1,3 +1,4 @@
+import { QuemRecebe } from "@/components/QuemRecebe";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -47,6 +48,7 @@ export function LigarEscala({ r, setR, erro }) {
 
 // Selo + situação do plantão na tela da roleta ligada à escala
 export function StatusEscala({ id, tick }) {
+  const { can, user } = useAuth();
   const [s, setS] = useState(null);
   useEffect(() => { api.get(`/roletas/${id}/escala`).then((x) => setS(x.data)).catch(() => setS(null)); }, [id, tick]);
   if (!s) return null;
@@ -61,6 +63,7 @@ export function StatusEscala({ id, tick }) {
       <p data-testid="roleta-escala-de-plantao">De plantão agora: <b>{s.de_plantao.map((x) => x.nome).join(", ") || "ninguém"}</b></p>
       {s.fora.length > 0 && <p className="text-muted-foreground">Fora – não está de plantão: {s.fora.join(", ")}</p>}
       <p data-testid="roleta-escala-proxima">Próxima troca: {s.proxima_troca ? `${s.proxima_troca.hora} – entram ${s.proxima_troca.entram.join(", ")}` : "sem mais trocas hoje"}</p>
+      {(can("roleta.quem_recebe") || user?.role === "ADMIN") && <QuemRecebe id={id} />}
     </Card>
   );
 }

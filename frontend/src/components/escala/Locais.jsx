@@ -90,7 +90,10 @@ function Parametros({ locais, onSaved }) {
     <Card className="space-y-3" data-testid="escala-parametros">
       <h3 className="font-display text-lg font-semibold">Parâmetros da escala</h3>
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="Horário do lembrete (dia anterior)" type="time" value={c.lembrete_hora} onChange={(v) => setC({ ...c, lembrete_hora: v })} testid="param-lembrete" />
+        <TextField label="Horário do aviso da véspera (Brasília)" type="time" value={c.lembrete_hora} onChange={(v) => setC({ ...c, lembrete_hora: v })} testid="param-lembrete" />
+        <TextField label="Aviso antes do início do turno (horas)" type="number" value={c.aviso_antes_h ?? 2} onChange={(v) => setC({ ...c, aviso_antes_h: Number(v) })} testid="param-aviso-antes" />
+        <label className="flex items-center gap-2 text-sm"><Switch checked={c.aviso_vespera_ativo !== false} onCheckedChange={(v) => setC({ ...c, aviso_vespera_ativo: v })} data-testid="param-aviso-vespera-ativo" />Aviso de plantão na véspera</label>
+        <label className="flex items-center gap-2 text-sm"><Switch checked={c.aviso_antes_ativo !== false} onCheckedChange={(v) => setC({ ...c, aviso_antes_ativo: v })} data-testid="param-aviso-antes-ativo" />Aviso de plantão antes do início</label>
         <TextField label="Aviso antecipado de ausência (horas)" type="number" value={c.aviso_antecipado_h} onChange={(v) => setC({ ...c, aviso_antecipado_h: Number(v) })} testid="param-antecedencia" />
       </div>
       <label className="flex items-center gap-2 text-sm"><Switch checked={c.trocas_aprovacao} onCheckedChange={(v) => setC({ ...c, trocas_aprovacao: v })} data-testid="param-aprovacao" />Trocas e cessões exigem aprovação do gerente (padrão: só notificar a cadeia acima)</label>
@@ -122,7 +125,8 @@ export default function Locais() {
               <p className="text-xs text-muted-foreground">{l.tipo === "avulso" ? "Local avulso" : `Empreendimento: ${produtos.find((p) => p.id === l.empreendimento_id)?.nome || "-"}`} · {l.dias.map((d) => DIAS[d]).join(", ")}</p>
               <p className="text-xs">{l.periodos.map((p) => (p && typeof p === "object" ? `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})` : "turno inválido – corrigir")).join(" · ")}</p>
               {l.um_plantao_por_dia && <p className="text-xs font-semibold text-amber-700" data-testid={`local-um-plantao-${l.id}`}>Mesmo corretor nos dois plantões do dia: não permitido</p>}</div>
-            <div className="flex gap-1"><Button size="icon" variant="ghost" onClick={() => setEd(l)} data-testid={`local-editar-${l.id}`}><Pencil className="h-4 w-4" /></Button>
+            <div className="flex gap-1"><Button size="sm" variant="outline" onClick={() => { window.location.href = `/escala?aba=montar&local=${l.id}${l.empreendimento_id ? `&produto=${l.empreendimento_id}` : ""}`; }} data-testid={`local-montar-${l.id}`}>Montar escala</Button>
+              <Button size="icon" variant="ghost" onClick={() => setEd(l)} data-testid={`local-editar-${l.id}`}><Pencil className="h-4 w-4" /></Button>
               <Button size="icon" variant="ghost" onClick={() => rem(l)} data-testid={`local-remover-${l.id}`}><Trash2 className="h-4 w-4" /></Button></div>
           </Card>
         ))}

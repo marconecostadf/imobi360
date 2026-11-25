@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 export function DiagnosticoGeracao({ cfg, escalaId }) {
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [todos, setTodos] = useState(false);
   const abrir = async () => {
     setBusy(true);
     try { setD((await api.post("/escala/diagnostico", { ...cfg, escala_id: escalaId || null })).data); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
@@ -39,7 +40,8 @@ export function DiagnosticoGeracao({ cfg, escalaId }) {
       <ul className="space-y-1 text-xs" data-testid="diag-corretores">{d.corretores.map((c) => (
         <li key={c.nome}><b>{c.nome}</b>: {c.motivo || `${c.plantoes} plantão(ões)`}{c.nao_vende?.length ? ` · não vende: ${c.nao_vende.join(", ")}` : ""}
           {c.motivos?.length ? ` · descartado: ${c.motivos.map((m) => `${m.motivo} (${m.vezes}×)`).join("; ")}` : ""}</li>))}
-        {d.fora_da_forca.map((c) => <li key={c.nome} className="text-muted-foreground"><b>{c.nome}</b>: fora da força de trabalho – {c.motivo}</li>)}</ul>
+        {todos && (d.nao_participantes || []).map((c) => <li key={c.nome} className="text-gray-400" data-testid="diag-nao-participante"><b>{c.nome}</b>: {c.motivo}</li>)}</ul>
+      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} data-testid="diag-mostrar-nao-participantes" />Mostrar também os não participantes</label>
     </DialogContent></Dialog>}
   </>);
 }

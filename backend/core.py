@@ -90,6 +90,8 @@ PERMISSIONS = {
     "leads.excluir": "Excluir lead com exclusão em cascata, inclusive vendas (somente ADMINISTRADOR)",
     "leads.transferencia_decidir": "Decidir transferência pendente por agendamento (Gerente e Administrador)",
     "roleta.escala": "Roleta: configurar \"Ligar à escala\" (distribuir só para quem está de plantão)",
+    "roleta.quem_recebe": "Botão \"Quem recebe agora?\" na roleta ligada à escala (sem distribuir lead)",
+    "escala.avisos": "Parâmetros e log dos avisos de plantão (véspera e antes do início)",
     "roleta.escala_config": "Configurações da roleta ligada à escala: comportamento fora do plantão e prazo do aviso de término",
     "roleta.forma": "Configurar a forma de distribuição da roleta (sequencial/aleatória)",
     "roleta.plantao": "Roleta do Plantão: ver, ajustar participantes do turno e confirmar",
@@ -191,6 +193,10 @@ for _r, _ps in DEFAULT_ROLE_PERMS.items():
         _ps.append("roleta.escala")
 for _r in ("GERENTE", "ADMIN"):
     DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + ["roleta.escala_config", "usuarios.whatsapp_pref"]))
+for _r in ("SDR", "SUPERVISOR", "GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"):
+    if _r in DEFAULT_ROLE_PERMS:
+        DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + ["roleta.quem_recebe"] + (["escala.avisos"] if _r in ("GERENTE", "GERENTE_ADM", "ADMIN") else [])))
+DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "escala.avisos"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "importacao.config"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["avaliacoes.ver", "avaliacoes.equipe"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("avaliacoes.config", "crm.fileiras")]
@@ -824,7 +830,7 @@ async def processar_fila_push():
                 st = "desativado_pelo_usuario"
             elif not it["critico"] and _em_silencio(prefs):
                 st = "horario_silencio"
-            elif not await _faixa_ok(it["user_id"], u):
+            elif it["event"] != "escala.aviso_plantao" and not await _faixa_ok(it["user_id"], u):
                 st = "fora_horario"
             else:
                 try:

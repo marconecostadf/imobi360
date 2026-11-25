@@ -5,6 +5,8 @@ import { PageHead } from "@/components/Kit";
 import MinhaEscala from "@/components/escala/MinhaEscala";
 import EscalaGeral from "@/components/escala/EscalaGeral";
 import Montar from "@/components/escala/Montar";
+import EditarManual from "@/components/escala/EditarManual";
+import AvisosPlantao from "@/components/escala/AvisosPlantao";
 import Locais from "@/components/escala/Locais";
 import Solicitacoes from "@/components/escala/Solicitacoes";
 import Trocas from "@/components/escala/Trocas";
@@ -18,11 +20,11 @@ export default function Escala() {
   const [sp, setSp] = useSearchParams();
   const ger = can("escala.gerenciar") || can("escala.montar");
   const abas = [["minha", "Minha escala", true], ["geral", "Escala geral", true], ["trocas", "Trocas e cessões", true], ["solicitacoes", "Solicitações", true],
-    ["montar", "Montar escala", ger], ["locais", "Locais e parâmetros", ger], ["painel", "Painel", ger || can("escala.equipe")], ["conflitos", "Conflitos", ger], ["restricoes", "Indisponibilidades", true], ["preferencias", "Preferência de turno", true], ["quantidades", "Exceções de quantidade", ger]].filter((a) => a[2]);
+    ["montar", "Montar escala", ger], ["editar", "Editar escala manualmente", ger], ["avisos", "Avisos de plantão", can("escala.avisos")], ["locais", "Locais e parâmetros", ger], ["painel", "Painel", ger || can("escala.equipe")], ["conflitos", "Conflitos", ger], ["restricoes", "Indisponibilidades", true], ["preferencias", "Preferência de turno", true], ["quantidades", "Exceções de quantidade", ger]].filter((a) => a[2]);
   const [aba, setAba] = useState(sp.get("aba") || "minha");
   useEffect(() => { if (sp.get("aba")) setAba(sp.get("aba")); }, [sp]);
   const ir = (a) => { setAba(a); setSp({ aba: a }); };
-  const C = { minha: MinhaEscala, geral: EscalaGeral, montar: Montar, locais: Locais, solicitacoes: Solicitacoes, trocas: Trocas, painel: Painel, conflitos: Conflitos, restricoes: Restricoes, preferencias: Preferencias, quantidades: Excecoes }[abas.some((a) => a[0] === aba) ? aba : "minha"];
+  const C = { editar: EditarManual, avisos: AvisosPlantao, minha: MinhaEscala, geral: EscalaGeral, montar: Montar, locais: Locais, solicitacoes: Solicitacoes, trocas: Trocas, painel: Painel, conflitos: Conflitos, restricoes: Restricoes, preferencias: Preferencias, quantidades: Excecoes }[abas.some((a) => a[0] === aba) ? aba : "minha"];
   return (
     <div>
       <ErroEscalaDialog />

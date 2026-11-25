@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { XCel, xDe } from "@/components/escala/Exclusoes";
 import { toast } from "sonner";
-import { Ban, CalendarOff, CheckCircle2, Eraser, UserPlus, Wand2, X } from "lucide-react";
+import { Ban, CalendarOff, CheckCircle2, Eraser, Repeat, UserPlus, Wand2, X } from "lucide-react";
+import { Substituir } from "@/components/escala/Substituir";
 import { api } from "@/lib/api";
 import { pedirMotivo } from "@/components/escala/Vagas";
 import { descIndisp, indisponivel, bateData, turnoPer } from "@/lib/indisp";
@@ -25,18 +26,19 @@ function useCelulas(esc) {
 
 const semDe = (esc, d, l, p) => (esc.sem_plantao || []).find((s) => s.data === d && s.local_id === l && (!s.periodo_id || s.periodo_id === p));
 
-function Chip({ p, acima, onTirar, editavel }) {
+function Chip({ p, acima, onTirar, onSubst, editavel }) {
   return (
     <span draggable={editavel} onDragStart={(e) => e.dataTransfer.setData("text/plain", JSON.stringify({ uid: p.corretor_id, de: p.id }))}
       className={`group inline-flex max-w-full cursor-grab items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${acima ? "bg-sky-600 text-white" : "bg-emerald-100 text-emerald-900"}`}
       title={acima ? "Acima da quantidade configurada" : p.corretor_nome} data-testid={`gm-chip-${p.id}`}>
       <span className="truncate">{p.corretor_nome}</span>
-      {editavel && <button type="button" onClick={(e) => { e.stopPropagation(); onTirar(p.id); }} className="opacity-60 hover:opacity-100" aria-label="Retirar" data-testid={`gm-tirar-${p.id}`}><X className="h-3 w-3" /></button>}
+      {editavel && onSubst && <button type="button" onClick={(e) => { e.stopPropagation(); onSubst(p); }} className="opacity-60 hover:opacity-100" aria-label="Substituir" title="Substituir" data-testid={`gm-substituir-${p.id}`}><Repeat className="h-3 w-3" /></button>}
+      {editavel && <button type="button" onClick={(e) => { e.stopPropagation(); onTirar(p.id); }} className="opacity-60 hover:opacity-100" aria-label="Retirar" title="Retirar" data-testid={`gm-tirar-${p.id}`}><X className="h-3 w-3" /></button>}
     </span>
   );
 }
 
-function Celula({ esc, d, lc, per, ps, sel, hl, onToggle, onDrop, onTirar, editavel, avisos, onPreencher }) {
+function Celula({ esc, d, lc, per, ps, sel, hl, onToggle, onDrop, onTirar, onSubst, editavel, avisos, onPreencher }) {
   const x = xDe(esc.exclusoes, d, lc.id, per.id);
   if (x) return <td className="border bg-muted/50 p-1 align-middle" data-testid={`gm-cel-${k(d, lc.id, per.id)}`}><XCel c={x} testid={`gm-x-${k(d, lc.id, per.id)}`} /></td>;
   const sem = semDe(esc, d, lc.id, per.id);
@@ -58,7 +60,7 @@ function Celula({ esc, d, lc, per, ps, sel, hl, onToggle, onDrop, onTirar, edita
       className={`min-w-[120px] cursor-pointer border p-1 align-top transition-colors ${cls} ${sel ? "ring-2 ring-inset ring-primary" : ""} ${hl === key ? "outline outline-2 outline-amber-500" : ""}`} data-testid={`gm-cel-${key}`}>
       {sem ? <p className="text-[10px] font-semibold text-stone-700" data-testid={`gm-sem-${key}`}><Ban className="mr-0.5 inline h-3 w-3" />Sem plantão{sem.motivo ? ` – ${sem.motivo}` : ""}</p> : (
         <>
-          <div className="flex flex-wrap gap-0.5">{ps.filter((p) => p.corretor_id).map((p, i) => <Chip key={p.id} p={p} acima={nec !== "TODOS" && nec != null && i >= Number(nec)} onTirar={onTirar} editavel={editavel} />)}</div>
+          <div className="flex flex-wrap gap-0.5">{ps.filter((p) => p.corretor_id).map((p, i) => <Chip key={p.id} p={p} acima={nec !== "TODOS" && nec != null && i >= Number(nec)} onTirar={onTirar} onSubst={onSubst} editavel={editavel} />)}</div>
           {avisos?.length > 0 && <p className="mt-0.5 text-[10px] font-semibold text-amber-700" title={avisos.join("\n")} data-testid={`gm-aviso-${key}`}>⚠ {avisos[0]}{avisos.length > 1 ? ` (+${avisos.length - 1})` : ""}</p>}
           {qb.length > 0 && <p className="mt-0.5 cursor-help text-[10px] font-semibold text-orange-700" title={qb.join("\n")} onClick={(e) => { e.stopPropagation(); window.alert(qb.join("\n")); }} data-testid={`gm-quebra-${key}`}>⚠ {qb.length} regra(s) quebrada(s)</p>}
           {vagaAberta && <><span className="mt-0.5 inline-block rounded bg-red-700 px-1 text-[9px] font-bold text-white" data-testid={`gm-vaga-aberta-${key}`}>VAGA ABERTA</span>
@@ -121,9 +123,11 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel
   const selDia = (d) => setSel((x) => [...new Set([...x, ...ls.flatMap((l) => l.periodos.filter((p) => aberta(d, l, p)).map((p) => k(d, l.id, p.id)))])]);
   const selTurno = (l, p) => setSel((x) => [...new Set([...x, ...dias.filter((d) => aberta(d, l, p)).map((d) => k(d, l.id, p.id))])]);
   const [avisos, setAvisos] = useState({});
+  const [subst, setSubst] = useState(null);
   const lista = cors.filter((c) => !busca || c.name.toLowerCase().includes(busca.toLowerCase()));
   return (
     <div className="grid gap-3 lg:grid-cols-[200px_minmax(0,1fr)]" data-testid="grade-manual">
+      {subst && <Substituir p={subst} onClose={() => setSubst(null)} onOk={async () => { setSubst(null); setEsc((await api.get(`/escalas/${esc.id}`)).data); }} />}
       {editavel && (
         <div className="max-h-48 space-y-1 overflow-auto rounded-lg border p-2 lg:max-h-[70vh]" data-testid="gm-corretores">
           <p className="text-[11px] font-bold uppercase text-muted-foreground">Corretores — arraste para a célula</p>
@@ -168,7 +172,7 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel
                   <tr key={`${l.id}-${p.id}`}>
                     <td onClick={() => editavel && selTurno(l, p)} className="sticky left-0 z-10 cursor-pointer whitespace-nowrap border bg-background p-1 font-semibold hover:bg-secondary" title="Selecionar o turno em todos os dias" data-testid={`gm-turno-${l.id}-${p.id}`}>{p.nome}<br /><span className="font-normal text-muted-foreground">{p.inicio}–{p.fim}</span></td>
                     {dias.map((d) => <Celula key={d} esc={esc} d={d} lc={l} per={p} ps={cel[k(d, l.id, p.id)] || []} sel={sel.includes(k(d, l.id, p.id))} hl={hl} editavel={editavel}
-                      onToggle={toggle} onDrop={(x, c) => colocar(x.uid, [c], x.de)} onTirar={tirar} avisos={avisos[k(d, l.id, p.id)]} onPreencher={onPreencher} />)}
+                      onToggle={toggle} onDrop={(x, c) => colocar(x.uid, [c], x.de)} onTirar={tirar} onSubst={setSubst} avisos={avisos[k(d, l.id, p.id)]} onPreencher={onPreencher} />)}
                   </tr>
                 )),
               ])}

@@ -86,7 +86,7 @@ async def proxima_troca(r, t=None):
     return {"hora": ini, "entram": sorted({p.get("corretor_nome") or "" for p in ps if p["inicio"] == ini})}
 
 
-async def sync_escala(r, ignorar=False, t=None):
+async def sync_escala(r, ignorar=False, t=None, gravar=True):
     """Ajusta r['membros'] (in-place) ao plantão do momento; quem não está de plantão fica 'fora_plantao' (mantém posição e leads)."""
     tu = await plantao_agora(r, t)
     esc = {e["user_id"]: e for e in (tu or {}).get("escalados") or []}
@@ -112,7 +112,8 @@ async def sync_escala(r, ignorar=False, t=None):
     r["membros"], r["pos"] = novos, max(0, min(pos, len(novos)))
     if not ignorar:
         r["escala_turno"] = {"key": key, **({k: tu[k] for k in ("data", "inicio", "fim")} if tu else {}), "escalados": [{"user_id": e["user_id"], "nome": e["nome"], "local": e.get("local")} for e in esc.values()]}
-    await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "historico", "escala_turno")}})
+    if gravar:
+        await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "historico", "escala_turno")}})
     return tu
 
 
@@ -188,6 +189,50 @@ async def status(rid: str, user=Depends(get_current_user)):
             "turno": {"inicio": tu["inicio"], "fim": tu["fim"], "locais": sorted({e.get("local") or "" for e in tu["escalados"]})} if tu else None,
             "de_plantao": [{"nome": m["nome"], "local": m.get("local")} for m in r["membros"] if not m.get("fora_plantao") and not m.get("ausente")],
             "fora": [m["nome"] for m in r["membros"] if m.get("fora_plantao")], "proxima_troca": await proxima_troca(r)}
+
+
+@router.get("/roletas/{rid}/quem-recebe")
+async def quem_recebe(rid: str, data: str = "", hora: str = "", user=Depends(require("roleta.quem_recebe"))):
+    """Somente leitura: quem recebe agora (ou na data/hora simulada), na ordem da roleta, e quem não recebe com o motivo. Não distribui nem grava."""
+    import copy
+    from routes_sdr import marcar_notif
+    r = await db.roletas.find_one({"id": rid}, {"_id": 0})
+    if not r or not ligada(r):
+        raise HTTPException(404, "Roleta não ligada à escala")
+    simulado = bool(data or hora)
+    t = now().astimezone(TZ)
+    if simulado:
+        try:
+            t = datetime.fromisoformat(f"{data or t.date().isoformat()}T{hora or t.strftime('%H:%M')}").replace(tzinfo=TZ)
+        except ValueError:
+            raise HTTPException(400, "Data/hora inválida")
+    x = copy.deepcopy(r)
+    tu = await sync_escala(x, t=t, gravar=False)
+    if not simulado:
+        await marcar_notif(x)
+    ms, pos = x["membros"], x.get("pos", 0)
+    ordem = ms[pos:] + ms[:pos]
+    if (x.get("atual") or {}).get("user_id"):
+        ordem.sort(key=lambda m: m["user_id"] != x["atual"]["user_id"])
+    recebem, nao = [], []
+    esc_ids = {e["user_id"] for e in (tu or {}).get("escalados") or []}
+    for m in ordem:
+        mot = ("não está de plantão neste local/turno" if m.get("fora_plantao") else "presença não confirmada / ausente" if m.get("ausente")
+               else "notificações desligadas" if m.get("sem_notificacao") else None)
+        (nao if mot else recebem).append({"nome": m["nome"], "local": m.get("local"), **({"motivo": mot} if mot else {})})
+    for e in (tu or {}).get("escalados") or []:
+        if e["user_id"] not in {m["user_id"] for m in ms}:
+            nao.append({"nome": e["nome"], "local": e.get("local"), "motivo": "de plantão, mas não marcado na roleta"})
+    fora_esc = []
+    if tu:
+        async for p in db.plantoes.find({"data": t.date().isoformat(), "local_id": {"$in": (r.get("escala") or {}).get("locais") or []}, "inicio": {"$lte": t.strftime("%H:%M")},
+                                         "fim": {"$gt": t.strftime("%H:%M")}, "corretor_id": {"$nin": [None, ""]}}, {"_id": 0}):
+            if p["corretor_id"] not in esc_ids and p.get("ausente"):
+                fora_esc.append({"nome": p.get("corretor_nome"), "motivo": "ausência registrada no turno"})
+    return {"simulado": simulado, "momento": t.strftime("%d/%m/%Y %H:%M"), "distribuiu": False,
+            "turno": {"inicio": tu["inicio"], "fim": tu["fim"], "locais": sorted({e.get("local") or "" for e in tu["escalados"]})} if tu else None,
+            "proxima_troca": await proxima_troca(r, t), "recebem": recebem, "nao_recebem": nao + fora_esc,
+            "sem_plantao": None if tu else "Ninguém de plantão neste local/horário pela escala publicada – o lead segue a regra de fora do plantão (Configurações)"}
 
 
 class CfgIn(BaseModel):

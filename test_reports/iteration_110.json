@@ -1,0 +1,49 @@
+{
+  "summary": "Rodada 'NOVA RODADA — Escala' (items 1-5) tested via API pytest (12 tests) + Playwright UI as ADMIN on preview, using isolated TEST_RD_* data (5 TEST corretores, 2 TEST locais of product 'Vale do Sol', 1 published escala today only with TEST corretores + turnos already started so no aviso window, 1 rascunho generated via API, 1 TEST roleta PAUSADA ligada à escala). All TEST data deleted at the end. Found 1 CRITICAL bug: a route collision. GET /api/plantoes/{pid}/candidatos was handled by the older escala_vagas.py endpoint, so the new SUBSTITUIR dialog could never get the disponiveis/com_alerta/impedidos payload. I fixed it by renaming the new endpoint to /substitutos. After the fix, all requested UI flows work: Produto→Local auto-select, Montar escala from a local or a produto, product without local warning + shortcut, Diagnóstico with participants only + 'Mostrar também os não participantes' (gray), Editar escala manualmente list + filters + Abrir na grade (rascunho and published → alterações pendentes → Descartar), SUBSTITUIR dialog with 3 groups + Escolher, RETIRAR → VAGA ABERTA + '+ Preencher vaga', Roleta 'Quem recebe agora?' + simulation, Avisos de plantão tab (rotina, 7-day report, log), and saving the Parâmetros (véspera time / antecedência / switches, invalid 0h rejected).",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/plantoes/{pid}/candidatos", "issue": "ROUTE COLLISION. Both escala_vagas.py:11 and routes_escala.py:939 declare this path. escala_vagas is included first in server.py, so it wins and returns {plantao, disponiveis, com_quebra, indisponiveis}. The new Substituir.jsx reads d.com_alerta.length and d.impedidos.length, so the SUBSTITUIR dialog crashes or never renders, and the new endpoint was dead code. The in-process e2e called the function directly and missed this. FIXED by tester: the new endpoint was renamed to GET /api/plantoes/{pid}/substitutos (routes_escala.py) and Substituir.jsx now calls /substitutos. Main agent: confirm the name, or merge the two endpoints. PreencherVaga (Vagas.jsx) still uses the old /candidatos.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/plantoes/{pid}/substitutos", "issue": "Uses require('escala.gerenciar'), but SUPERVISOR has only escala.montar, so a Supervisor gets 403 in the SUBSTITUIR dialog. The spec says the Supervisor prepares alterations, and the old /candidatos uses require_any(*MONTAR). Use require_any(*MONTAR)."},
+      {"endpoint": "GET /api/plantoes/{pid}/substitutos", "issue": "The colleague already in the SAME cell (same escala/day/turno) is listed under Impedidos with the message 'X já está no plantão <same local> em <date> das..'. This reads as a conflict with another plantão. It should say e.g. 'já está neste turno'."},
+      {"endpoint": "GET /api/roletas/{rid}/quem-recebe?data=&hora=", "issue": "The simulation uses the CURRENT notif_bloqueio state (marcar_notif), not the state at the simulated time. Corretores who are blocked now show 'notificações desligadas' at any simulated time. Corretores who are only blocked while on plantão (no push device) show as 'vão receber' at other times, although they would be blocked then. Consider evaluating push availability instead of the current bloqueio flag in simulations."},
+      {"endpoint": "core DEFAULT_ROLE_PERMS", "issue": "DIRETOR has escala.avisos (parâmetros/log). The spec lists only Gerente, Gerente Adm and ADM for avisos parameters/log. Verify this is intended."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Substituir dialog (before tester fix)", "issue": "Crashed or showed nothing because of the backend route collision above. It works after the fix.", "selector": "[data-testid=subst-dialog]", "priority": "CRITICAL (fixed)"}
+    ],
+    "integration_issues": [
+      {"flow": "Montar – product without local", "issue": "After choosing a product with no local, 'Gerar escala' (montar-gerar) stays enabled with local_ids empty. Clicking it only gives a backend error. Disable it like montar-criar-manual / montar-diagnostico.", "affected_selectors": ["[data-testid=montar-gerar]"]}
+    ],
+    "design_issues": [
+      {"screen": "Quem recebe agora? dialog", "issues": ["qr-sim-data / qr-sim-hora use the browser's native date/time inputs (US 'mm/dd/yyyy' placeholder). The rest of the app uses DateField (dd/mm/aaaa + calendar). Use DateField."]},
+      {"screen": "Montar – Parâmetros usados (new escala)", "issues": ["The summary reads '(gravados em <now>)' for a config that has not been saved yet, which is misleading. The block is a collapsed <details>, so the parameters are not visibly 'shown' when the product is chosen. Consider opening it by default and using a label like 'parâmetros atuais do local'."]},
+      {"screen": "Grade manual chips", "issues": ["SUBSTITUIR/RETIRAR are tiny 12px icon-only buttons at opacity-60. RETIRAR (X) has no title tooltip. The spec names them 'SUBSTITUIR' and 'RETIRAR'. Consider a title on RETIRAR and better affordance."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter_rodada_escala.py", "/app/backend/tests/iter_rodada_escala_setup.py", "/app/test_reports/pytest/pytest_rodada_escala.xml"],
+  "action_items": [
+    "Confirm or adjust the route-collision fix: the new substitution endpoint is now GET /api/plantoes/{pid}/substitutos (routes_escala.py) and Substituir.jsx calls it. Alternatively merge it with escala_vagas /candidatos and keep one shape.",
+    "Change the /substitutos permission to require_any('escala.gerenciar','escala.montar') so Supervisors can use SUBSTITUIR.",
+    "In /substitutos, give the same-cell colleague a clearer motivo ('já está neste turno').",
+    "Disable 'Gerar escala' when no local is selected (product without local).",
+    "Replace the native date/time inputs in QuemRecebe.jsx with DateField / the app's time field.",
+    "Optional: in the quem-recebe simulation, do not reuse the current notif_bloqueio for other dates/hours. Optional: review DIRETOR having escala.avisos."
+  ],
+  "critical_code_review_comments": [
+    "Duplicate FastAPI route paths across routers (escala_vagas vs routes_escala) are silently shadowed by include order. Grep for other duplicated @router paths. In-process tests that call functions directly do not catch this, so add HTTP-level smoke tests.",
+    "EditarManual 'Abrir na grade' on a PUBLISHED escala immediately POSTs /escalas/{id}/editar (creates the alterações-pendentes copy) just by viewing. Users who only look will leave pending copies (the list then shows 'alterações pendentes').",
+    "Substituir.jsx shows non-participant real corretores under 'Disponíveis' with 'Escolher' enabled. This is acceptable per the spec (participants sorted first), but consider a confirmation when choosing a non-participant.",
+    "PUT /escala/config from the UI sends the whole merged cfg, so default keys (lixeira_dias, aviso_* ...) get persisted into settings. This is harmless but worth knowing."
+  ],
+  "updated_files": ["/app/backend/routes_escala.py (line 939: path /plantoes/{pid}/candidatos -> /plantoes/{pid}/substitutos)", "/app/frontend/src/components/escala/Substituir.jsx (calls /substitutos)", "/app/backend/tests/test_iter_rodada_escala.py (new)", "/app/backend/tests/iter_rodada_escala_setup.py (new setup/cleanup)"],
+  "success_rate": {"backend": "92% (11/12 checks pass; the 1 failure is the route collision, fixed)", "frontend": "100% of requested flows pass after the fix; 1 integration issue and 3 design issues remain"},
+  "seed_data_creation": "TEST_RD_* users A-E (CORRETOR, no login), locais TEST_RD_vs_stand1/2 (empreendimento Vale do Sol), escala TEST_RD_esc_pub (published, today, TEST corretores only), one rascunho (generated), roleta TEST_RD_rol (pausada, ligada à escala). Created via tests/iter_rodada_escala_setup.py setup. ALL deleted (cleanup + 2 admin 'plantao.notif_off' notifications about TEST_RD users + 9 push_fila entries + escala_log entries). The escala config was restored to 18:00 / 2h / both ON. Nothing was published through the API, and no lead was distributed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "To recreate the data: cd /app/backend/tests && python iter_rodada_escala_setup.py setup; then pytest test_iter_rodada_escala.py (test_gerar creates the rascunho; run twice for test_candidatos_groups); end with: python iter_rodada_escala_setup.py cleanup. Also delete notifications/push_fila for user_id ^TEST_RD and messages containing TEST_RD. The published TEST escala uses turnos 00:00-11:00 / 11:00-23:59 today only, so the avisos véspera/antes tick never fires for it. The notif_horario tick marks on-plantão TEST corretores as notif_bloqueio (no push device), so 'Quem recebe agora' shows 'notificações desligadas' for them. Login with forcar=true revokes other admin sessions.",
+  "rca of the issue": "Substituir dialog: server.py includes escala_vagas.router before routes_escala.router, and both register GET /plantoes/{pid}/candidatos. Starlette matches the first route, so the new grouped endpoint was unreachable over HTTP. Reproduced with GET on a rascunho plantão: the response keys were {plantao, disponiveis, com_quebra, indisponiveis} instead of {disponiveis, com_alerta, impedidos}. Fix: the new endpoint got a unique path (/substitutos) and the frontend call was updated. Verified both by API and in the UI (dialog groups render, Escolher replaces C with E)."
+}

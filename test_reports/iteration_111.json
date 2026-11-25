@@ -1,0 +1,49 @@
+{
+  "summary": "Frontend tests (Playwright, admin, desktop 1920x1080) for the round 'Controle de versão e publicação'. Most checks passed: footer/Sobre version, the new-version banner and Atualizar, the locked Nova versão form, Faltam/publicar-faltantes states, the 'Há alterações ainda não implantadas' info, the alerta text, API 400s, and the roleta/escala smoke. One HIGH issue came from code review: users with role/perfil GERENTE_ADM still get ALL permissions, versoes.gerenciar included. The role table is correct, but core.py overrides it.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "core.py lines ~395 (user_public) and ~605 (get_current_user)", "issue": "Users whose role or perfil is GERENTE_ADM get role=ADMIN and permissions=ALL. ALL contains versoes.gerenciar, so the removal from DEFAULT_ROLE_PERMS / settings.permissions.roles (GERENTE_ADM=false in the DB, flag versoes_so_admin_v1=True) has no effect for real GERENTE_ADM users. They still see the 'Versões do App' menu and can call the /app-versoes* endpoints. No GERENTE_ADM user exists today (count=0), so this is latent but violates the requirement. Fix: use [p for p in ALL if p != 'versoes.gerenciar'] for perfil GERENTE_ADM, or apply the role_perms filter.", "priority": "HIGH"}
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Publicar faltantes", "issue": "The button always sends ALL missing platforms (p.faltam). If android is missing and the APK in the folder is outdated, the whole call fails with 'APK desatualizado...', even when web/pwa could be published. The button stays enabled in that state. Suggest dropping android from the request when apk.versao != build_web, or giving each platform its own button.", "affected_selectors": ["[data-testid='versoes-publicar-faltantes']"]}
+    ],
+    "design_issues": [
+      {"screen": "Versões do App painel", "issues": ["'Versão atual: 1.0.30' sits next to 'Versão que vale (publicada): 1.0.14' on all 3 platforms. The 'vale' figures use the CORRETOR profile by default (perfil filter empty), and the TEST versions are released to ADMIN only. That is consistent, but confusing: label 'vale' as 'para Corretor' or follow the profile filter."]}
+    ]
+  },
+  "passed_tests": [
+    "Footer rodape-versao-numero = 1.0.30 and /sobre sobre-versao = 1.0.30, matching GET /api/version?build=mwwodr54-460d7a -> versao_do_build 1.0.30 (registry: mwwoc49n->1.0.29, mwwodr54->1.0.30)",
+    "No banner when build_id equals BUILD_ID",
+    "With /api/version (no build= param) intercepted to {versao:'9.9.9', build_id:'outro'}, nova-versao-banner shows 'Nova versão disponível 9.9.9'. Clicking Atualizar reloads to /?v=<ts> (window state lost) and caches are emptied. Without interception, no banner.",
+    "Nova versão form: versao-numero prefilled 1.0.30, disabled and readonly",
+    "After saving the TEST 1.0.30 draft, versao-nova is disabled with title 'A versão 1.0.30 do build implantado já está cadastrada'",
+    "versoes-build-publicacao goes from 'ainda não cadastrado' to 'cadastrado, ainda não publicado' to 'publicado em pwa, web' + button 'Publicar 1.0.30 para: android'. The click shows the error toast 'APK desatualizado: o APK da pasta é 1.0.29...'.",
+    "With the painel intercepted to the all-platforms state, the button reads 'Publicado em todas' (disabled) and versoes-todas-msg shows the exact required message",
+    "versoes-nao-implantadas appears after a comment was appended to backend/version_build.py (alteracoes_nao_implantadas=true). File restored byte-exact (md5 6746ed7ae1af9548de943da42391c9ad), API back to false.",
+    "versoes-alerta starts with 'APK desatualizado: o APK da pasta é 1.0.29 e o site/PWA implantado é 1.0.30...'",
+    "API: POST /api/app-versoes numero 9.9.1 -> 400 'A versão é definida pelo build implantado (1.0.30)...'; POST /publicar-faltantes on fully published 1.0.29 -> 400 with the all-platforms message",
+    "settings.permissions.roles: versoes.gerenciar only on ADMIN",
+    "Regression smoke: /roleta ('Roleta de leads') and /escala ('Escala de plantões') load with no page errors"
+  ],
+  "test_report_links": [],
+  "action_items": [
+    "HIGH: core.py, user_public (~395) and the auth dependency (~605): the GERENTE_ADM perfil gets ALL permissions, so it still has versoes.gerenciar. Exclude it.",
+    "Optional: publicar-faltantes should not block web/pwa when the APK is outdated (send only the platforms that are eligible)",
+    "Cleanup: the testing agent created app_versoes id 6462750d-cb24-4e48-82f5-199c49393a67 (1.0.30, notas 'TEST_ build 1.0.30 testing agent', perfis [ADMIN], plataformas [pwa, web]). It is PUBLISHED, so DELETE is refused (rascunho only). Remove it in your cleanup together with the TEST 1.0.29 (85152c4b-...)."
+  ],
+  "critical_code_review_comments": [
+    "core.py: perfil GERENTE_ADM -> permissions=ALL bypasses the 'versoes só ADMIN' rule (see backend critical)",
+    "NovaVersao: atualizarWeb() is called without alvo, so there is no retry check. If the CDN still serves the old bundle after the reload, the banner simply reappears. Acceptable.",
+    "index.js: the render waits for /api/version (up to a 2.5s abort). If that fails, the footer falls back to the base 1.0.29 from version.js."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend only; 2 API checks passed)", "frontend": "100% of requested UI checks passed; 1 HIGH permission issue found in code review"},
+  "seed_data_creation": "Created app_versoes 1.0.30 (id 6462750d-cb24-4e48-82f5-199c49393a67), published for ADMIN pwa/web only. Could not be deleted via API. Never clicked Avisar/Reavisar. No services restarted, scripts_version.js not run.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Preview registry db.builds_web: mwwoc49n-d4ba80=1.0.29, mwwodr54-460d7a=1.0.30 (current bundle BUILD_ID). APK in the Drive folder is 1.0.29. To force the banner, intercept /api/version without the build= param only (index.js uses ?build= to set the footer number). The 'todas' state can only be reached by intercepting /api/app-versoes/painel, because android needs APK 1.0.30."
+}

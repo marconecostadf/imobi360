@@ -1,16 +1,29 @@
-// Fonte única da versão = APP_VERSION em src/version.js: gera public/version.json e alinha mobile/app.json (expo.version) no build.
+// Versão gerada no BUILD: grava public/version.json (build_id + hashes do código) e src/build_info.js; o número é atribuído pelo servidor a cada build novo (GET /api/version).
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const src = fs.readFileSync(path.join(__dirname, "src/version.js"), "utf8");
-const versao = (/APP_VERSION = "([\d.]+)"/.exec(src) || [])[1] || "0.0.0";
-fs.writeFileSync(path.join(__dirname, "public/version.json"), JSON.stringify({ versao, build_em: new Date().toISOString(), build: process.env.BUILD_NUMBER || null }));
-const app = path.join(__dirname, "../mobile/app.json");
-if (fs.existsSync(app)) {
-  const j = JSON.parse(fs.readFileSync(app, "utf8"));
-  if (j.expo && j.expo.version !== versao) {
-    j.expo.version = versao;
-    fs.writeFileSync(app, JSON.stringify(j, null, 2) + "\n");
-    console.log("mobile/app.json →", versao);
+const base = (/APP_VERSION = "([\d.]+)"/.exec(src) || [])[1] || "0.0.1";
+
+function arquivos(dir, rel = "") {
+  if (!fs.existsSync(dir)) return null;
+  let out = [];
+  for (const n of fs.readdirSync(dir)) {
+    const p = path.join(dir, n), r = rel ? `${rel}/${n}` : n;
+    if (fs.statSync(p).isDirectory()) out = out.concat(arquivos(p, r)); else out.push([r, p]);
   }
+  return out;
 }
-console.log("version.json", versao);
+function hash(dir, filtro) {
+  const fs_ = arquivos(dir);
+  if (!fs_) return null;
+  const h = crypto.createHash("sha1");
+  fs_.filter(([r]) => filtro(r)).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).forEach(([r, p]) => { h.update(`${r}\n`); h.update(fs.readFileSync(p)); h.update("\n"); });
+  return h.digest("hex").slice(0, 16);
+}
+const hash_backend = hash(path.join(__dirname, "../backend"), (r) => r.endsWith(".py") && !r.includes("/"));
+const hash_frontend = hash(path.join(__dirname, "src"), (r) => r !== "build_info.js");
+const build_id = `${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
+fs.writeFileSync(path.join(__dirname, "public/version.json"), JSON.stringify({ versao: base, base, build_id, build_em: new Date().toISOString(), hash_backend, hash_frontend }));
+fs.writeFileSync(path.join(__dirname, "src/build_info.js"), `// gerado no build (scripts_version.js) — não editar\nexport const BUILD_ID = "${build_id}";\n`);
+console.log("version.json", base, build_id);

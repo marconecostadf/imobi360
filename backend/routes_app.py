@@ -252,8 +252,15 @@ async def listar(user=Depends(require("versoes.gerenciar"))):
     return vs
 
 
+async def _numero_do_build(body, request):
+    bw = await build_web_real(request)
+    if bw and body.numero.strip() != bw:
+        raise HTTPException(400, f"A versão é definida pelo build implantado ({bw}) e não pode ser digitada")
+
+
 @router.post("/app-versoes")
-async def criar(body: VersaoIn, user=Depends(require("versoes.gerenciar"))):
+async def criar(body: VersaoIn, request: Request, user=Depends(require("versoes.gerenciar"))):
+    await _numero_do_build(body, request)
     fid = _check_versao(body)
     await _sem_link(fid)
     if await db.app_versoes.find_one({"numero": body.numero.strip()}):
@@ -273,8 +280,10 @@ async def _v(vid):
 
 
 @router.put("/app-versoes/{vid}")
-async def editar(vid: str, body: VersaoIn, user=Depends(require("versoes.gerenciar"))):
+async def editar(vid: str, body: VersaoIn, request: Request, user=Depends(require("versoes.gerenciar"))):
     v = await _v(vid)
+    if body.numero.strip() != v["numero"]:
+        await _numero_do_build(body, request)
     fid = _check_versao(body)
     await _sem_link(fid)
     s = {**body.model_dump(), "numero": body.numero.strip(), "drive_id": fid, "link_download": drive_direto(fid) if fid else ""}
@@ -290,6 +299,32 @@ async def testar(vid: str, user=Depends(require("versoes.gerenciar"))):
     t = {**await testar_versao(v), "em": iso()}
     await db.app_versoes.update_one({"id": vid}, {"$set": {"teste": t}})
     return t
+
+
+class FaltamIn(BaseModel):
+    plataformas: list
+
+
+@router.post("/app-versoes/{vid}/publicar-faltantes")
+async def publicar_faltantes(vid: str, body: FaltamIn, request: Request, user=Depends(require("versoes.gerenciar"))):
+    """Versão já publicada em alguma plataforma: publica a MESMA versão nas plataformas que faltam."""
+    v = await _v(vid)
+    novas = [p for p in body.plataformas if p in PLATS_VERSAO and p not in (v.get("plataformas") or [])]
+    if v["status"] != "publicada" or not novas:
+        raise HTTPException(400, f"A versão {v['numero']} já foi publicada em todas as plataformas. Faça um novo Deploy para gerar uma nova versão." if v["status"] == "publicada" else "Publique a versão primeiro")
+    if set(novas) & {"pwa", "web"}:
+        bw = await build_web_real(request)
+        if bw and vkey(v["numero"]) > vkey(bw):
+            raise HTTPException(400, f"Site/PWA desatualizado: o build implantado é {bw}. Faça o Deploy no Emergent antes de publicar {v['numero']} para PWA/navegador.")
+    if "android" in novas:
+        apk = await db.settings.find_one({"id": "apk_info", "status": "ok"}, {"_id": 0}) or {}
+        if apk.get("versao") and vkey(apk["versao"]) != vkey(v["numero"]):
+            raise HTTPException(400, f"APK desatualizado: o APK da pasta é {apk['versao']}. Gere o APK {v['numero']} antes de publicar no Android.")
+        if vkey(v.get("versao_apk") or "0") != vkey(v["numero"]):
+            await db.app_versoes.update_one({"id": vid}, {"$set": {"versao_apk": v["numero"]}})
+    await db.app_versoes.update_one({"id": vid}, {"$set": {"plataformas": (v.get("plataformas") or []) + novas}})
+    await audit(user, "versao.publicada_plataformas", "app_versao", vid, {"numero": v["numero"], "plataformas": novas})
+    return {"ok": True, "plataformas": (v.get("plataformas") or []) + novas}
 
 
 @router.post("/app-versoes/{vid}/publicar")
@@ -392,22 +427,26 @@ async def painel(request: Request, perfil: str = "", user=Depends(require("verso
         av = (f"O APK da pasta é a versão {apk['versao']} e o build web/PWA implantado é {bw}. "
               + (f"Publique {apk['versao']} só para o Android, ou faça o deploy do build web {apk['versao']} para publicar nas duas plataformas." if vkey(apk["versao"]) > vkey(bw)
                  else f"Gere um APK {bw} para alinhar o Android ao web."))
+    from version_build import atual, pendente, version_code
+    b = await atual(request)
+    feitas = sorted({p for v in pub if v["numero"] == bw for p in (v.get("plataformas") or PLATS_VERSAO)})
+    if apk.get("status") == "ok" and bw and vkey(apk["versao"]) != vkey(bw):
+        av = (f"APK desatualizado: o APK da pasta é {apk['versao']} e o site/PWA implantado é {bw}. Gere o APK com versionName {bw} (versionCode {version_code(bw)} ou maior) e troque o arquivo da pasta."
+              if vkey(apk["versao"]) < vkey(bw) else
+              f"Site/PWA desatualizado: o APK da pasta é {apk['versao']} e o build web implantado é {bw}. Faça o Deploy no Emergent para o site chegar à {apk['versao']}, ou publique {bw} só para PWA/navegador.")
     return {"atual": pub[-1] if pub else None, "total_publicadas": len(pub), "por_versao": list(reversed(por)), "em_uso": em_uso,
-            "build_web": bw, "apk": apk, "apk_link": apk.get("versao") or (pub[-1] if pub else {}).get("versao_apk"), "vale": vale, "alerta_versoes": av}
+            "build_web": bw, "apk": apk, "version_code": version_code(bw) if bw else None, "alteracoes_nao_implantadas": pendente(b),
+            "publicada_em_plataformas": feitas, "faltam": [p for p in PLATS_VERSAO if p not in feitas],
+            "registro_build": next((v for v in vs if v["numero"] == bw), None), "apk_link": apk.get("versao") or (pub[-1] if pub else {}).get("versao_apk"), "vale": vale, "alerta_versoes": av}
 
 
 async def build_web_real(request):
-    """Versão do build web/PWA realmente implantado: lida do /version.json servido pelo próprio site (não confia no cliente)."""
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host")
-    try:
-        async with httpx.AsyncClient(timeout=6) as c:
-            r = await c.get(f"https://{host}/version.json", params={"t": int(now().timestamp())}, headers={"Cache-Control": "no-cache"})
-        v = r.json().get("versao")
-        if v:
-            await db.settings.update_one({"id": "build_web"}, {"$set": {"versao": v, "visto_em": iso()}}, upsert=True)
-            return v
-    except Exception:
-        pass
+    """Versão do build web/PWA implantado = número atribuído ao build do /version.json (fonte única /api/version)."""
+    from version_build import atual
+    b = await atual(request)
+    if b:
+        await db.settings.update_one({"id": "build_web"}, {"$set": {"versao": b["versao"], "visto_em": iso()}}, upsert=True)
+        return b["versao"]
     return (await db.settings.find_one({"id": "build_web"}, {"_id": 0}) or {}).get("versao")
 
 

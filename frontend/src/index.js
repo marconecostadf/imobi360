@@ -3,11 +3,15 @@ import ReactDOM from "react-dom/client";
 import "@/index.css";
 import App from "@/App";
 import { instalarWhats } from "@/lib/whats";
+import { BUILD_ID, definirVersao } from "@/version";
 
 instalarWhats();
 
-const root = ReactDOM.createRoot(document.getElementById("root"));
-root.render(<App />);
+// número desta versão = o atribuído ao build implantado (fonte única /api/version)
+const ctl = new AbortController();
+setTimeout(() => ctl.abort(), 2500);
+fetch(`${process.env.REACT_APP_BACKEND_URL}/api/version?build=${BUILD_ID}`, { cache: "no-store", signal: ctl.signal }).then((r) => r.json()).then((d) => definirVersao(d.versao_do_build)).catch(() => {})
+  .finally(() => ReactDOM.createRoot(document.getElementById("root")).render(<App />));
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));

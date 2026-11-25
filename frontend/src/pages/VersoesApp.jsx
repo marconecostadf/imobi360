@@ -19,7 +19,7 @@ const VAZIO = { numero: "", notas: "", link: "", tipo: "opcional", versao_minima
 
 function Form({ v, pasta, onDone, info }) {
   const { meta } = useAuth();
-  const [f, setF] = useState(v || { ...VAZIO, numero: info?.apk?.versao || "", versao_apk: info?.apk?.versao || "" });
+  const [f, setF] = useState(v || { ...VAZIO, numero: info?.build_web || "", versao_apk: info?.apk?.versao || "" });
   const webAlvo = (f.plataformas || []).some((p) => p !== "android");
   const acimaWeb = webAlvo && info?.build_web && f.numero && cmpV(f.numero, info.build_web) > 0;
   const salvar = async () => {
@@ -27,7 +27,7 @@ function Form({ v, pasta, onDone, info }) {
   };
   return (
     <Card className="mb-4 grid gap-3 sm:grid-cols-2" data-testid="versao-form">
-      <TextField label="Número da versão (ex.: 1.1.0)" value={f.numero} onChange={(x) => setF({ ...f, numero: x })} testid="versao-numero" />
+      <Field label="Versão (definida pelo build implantado – não editável)"><input className="h-10 w-full rounded-md border bg-secondary px-3 font-semibold" value={f.numero || "build não identificado"} readOnly disabled data-testid="versao-numero" /></Field>
       <NativeSelect label="Tipo" value={f.tipo} onChange={(x) => setF({ ...f, tipo: x })} options={[{ value: "opcional", label: "Opcional" }, { value: "obrigatoria", label: "Obrigatória" }]} testid="versao-tipo" />
       <div className="space-y-1 sm:col-span-2">
         <TextField label={pasta?.link ? "Link do arquivo .apk (opcional — vazio usa o APK da pasta fixa)" : "Link do ARQUIVO .apk desta versão no Google Drive (compartilhado como “Qualquer pessoa com o link – Leitor”)"} value={f.link} onChange={(x) => setF({ ...f, link: x })} testid="versao-link" />
@@ -38,7 +38,7 @@ function Form({ v, pasta, onDone, info }) {
       <Field label="Liberação por perfil"><div className="flex flex-wrap gap-3">{PERFIS.map((p) => (
         <label key={p} className="flex items-center gap-1 text-sm"><Checkbox checked={f.perfis.includes(p)} onCheckedChange={(c) => setF({ ...f, perfis: c ? [...f.perfis, p] : f.perfis.filter((x) => x !== p) })} data-testid={`versao-perfil-${p}`} />{p === "ADMIN" ? "Gerente Master" : meta?.role_label?.[p] || p}</label>
       ))}</div></Field>
-      <Field label="Plataformas (versão embutida no build: Android = .apk; PWA/navegador = número em src/version.js)"><div className="flex flex-wrap gap-3">{[["android", "Android (.apk)"], ["pwa", "PWA instalado / iPhone"], ["web", "Navegador"]].map(([p, l]) => (
+      <Field label="Plataformas (Android = APK da pasta; PWA/navegador = build web implantado)"><div className="flex flex-wrap gap-3">{[["android", "Android (.apk)"], ["pwa", "PWA instalado / iPhone"], ["web", "Navegador"]].map(([p, l]) => (
         <label key={p} className="flex items-center gap-1 text-sm"><Checkbox checked={(f.plataformas || []).includes(p)} onCheckedChange={(c) => setF({ ...f, plataformas: c ? [...(f.plataformas || []), p] : (f.plataformas || []).filter((x) => x !== p) })} data-testid={`versao-plataforma-${p}`} />{l}</label>
       ))}</div></Field>
       {acimaWeb && <div className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900 sm:col-span-2" data-testid="versao-aviso-web">
@@ -77,7 +77,25 @@ function Pasta({ pasta, onSaved }) {
   );
 }
 
-function Painel({ onInfo }) {
+function Faltam({ p, onDone }) {
+  const r = p.registro_build;
+  if (!p.build_web) return null;
+  const todas = r?.status === "publicada" && !p.faltam.length;
+  const apkOk = p.apk?.status !== "ok" || cmpV(p.apk.versao, p.build_web) === 0;
+  const enviar = p.faltam.filter((x) => x !== "android" || apkOk);
+  const publicar = async () => {
+    try { await api.post(`/app-versoes/${r.id}/publicar-faltantes`, { plataformas: enviar }); toast.success(`${p.build_web} publicada também em: ${enviar.join(", ")}`); onDone(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border p-2 text-sm" data-testid="versoes-build-publicacao">
+      <span>Build implantado <b>{p.build_web}</b> (versionCode Android {p.version_code}): {r?.status === "publicada" ? `publicado em ${p.publicada_em_plataformas.join(", ")}` : r ? "cadastrado, ainda não publicado" : "ainda não cadastrado – use \"Nova versão\""}</span>
+      {r?.status === "publicada" && <Button size="sm" disabled={todas || !enviar.length} onClick={publicar} data-testid="versoes-publicar-faltantes">{todas ? "Publicado em todas" : enviar.length ? `Publicar ${p.build_web} para: ${enviar.join(", ")}` : "Android aguarda o APK"}</Button>}
+      {!todas && p.faltam.includes("android") && !apkOk && <span className="text-xs text-amber-800" data-testid="versoes-android-aguarda">Android: o APK da pasta é {p.apk.versao}; gere o APK {p.build_web} para publicar no Android.</span>}
+      {todas && <span className="text-xs text-muted-foreground" data-testid="versoes-todas-msg">A versão {p.build_web} já foi publicada em todas as plataformas. Faça um novo Deploy para gerar uma nova versão.</span>}
+    </div>);
+}
+
+function Painel({ onInfo, onDone }) {
   const { meta } = useAuth();
   const [perfil, setPerfil] = useState("");
   const [p, setP] = useState(null);
@@ -99,6 +117,8 @@ function Painel({ onInfo }) {
             <p className="text-xs text-muted-foreground">{k === "android" ? "APK da pasta" : "Build web implantado"}: {inst || "—"}</p>
           </div>))}
       </div>
+      {p.alteracoes_nao_implantadas && <p className="rounded-lg bg-sky-50 p-2 text-sm text-sky-900" data-testid="versoes-nao-implantadas">Há alterações ainda não implantadas. Faça o Deploy no Emergent para publicá-las.</p>}
+      <Faltam p={p} onDone={onDone} />
       {p.alerta_versoes && <p className="rounded-lg bg-amber-50 p-2 text-sm font-semibold text-amber-900" data-testid="versoes-alerta">{p.alerta_versoes}</p>}
       <table className="w-full text-sm"><thead className="text-left text-xs uppercase text-muted-foreground"><tr><th>Versão</th><th>Liberados</th><th>Atualizados</th><th>Pendentes</th><th>%</th><th>Downloads</th><th>Web – sempre atualizado</th></tr></thead>
         <tbody>{p.por_versao.map((x) => <tr key={x.numero} className="border-t" data-testid={`versoes-stats-${x.numero}`}><td className="py-1">{x.numero}</td><td>{x.liberados}</td><td>{x.atualizados}</td><td>{x.pendentes}</td><td>{x.pct}%</td><td>{x.downloads}</td><td data-testid={`versoes-web-${x.numero}`}>{x.web_sempre_atualizado || 0}</td></tr>)}</tbody></table>
@@ -126,10 +146,10 @@ export default function VersoesApp() {
   return (
     <div data-testid="versoes-page">
       <PageHead title="Versões do App" sub="O .apk fica no Google Drive; o sistema distribui o link de download direto (sem a página de aviso de antivírus).">
-        <Button onClick={() => setEdit(null)} data-testid="versao-nova">Nova versão</Button>
+        <Button onClick={() => setEdit(null)} disabled={!info?.build_web || !!info?.registro_build} title={info?.registro_build ? `A versão ${info.build_web} do build implantado já está cadastrada` : ""} data-testid="versao-nova">Nova versão</Button>
       </PageHead>
       {pasta && <Pasta pasta={pasta} onSaved={setPasta} />}
-      <Painel key={k} onInfo={setInfo} />
+      <Painel key={k} onInfo={setInfo} onDone={load} />
       <InstRel />
       <RelatorioVersoes />
       {edit !== undefined && <Form v={edit} pasta={pasta} info={info} onDone={() => { setEdit(undefined); load(); }} />}

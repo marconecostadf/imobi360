@@ -14,7 +14,7 @@ const dBR = (s) => (s ? new Date(s).toLocaleDateString("pt-BR") : "");
 // PWA/navegador: ativa o novo service worker, limpa o cache antigo e recarrega já na versão nova.
 const vk = (s) => String(s || "0").split(".").map((x) => parseInt(x, 10) || 0);
 export const vmenor = (a, b) => { const x = vk(a), y = vk(b); for (let i = 0; i < Math.max(x.length, y.length); i += 1) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
-export const buildWeb = () => fetch(`/version.json?t=${Date.now()}`, { cache: "no-store" }).then((r) => r.json()).then((d) => d.versao).catch(() => null);
+export const buildWeb = () => api.get("/version", { params: { t: Date.now() } }).then((r) => r.data.versao).catch(() => null);
 const TENT = "upd_tentativa";
 
 async function limparTudo() {

@@ -197,6 +197,9 @@ for _r in ("SDR", "SUPERVISOR", "GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"):
     if _r in DEFAULT_ROLE_PERMS:
         DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + ["roleta.quem_recebe"] + (["escala.avisos"] if _r in ("GERENTE", "GERENTE_ADM", "ADMIN") else [])))
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "escala.avisos"]
+for _r in DEFAULT_ROLE_PERMS:  # publicação de versão: somente Administrador
+    if _r != "ADMIN":
+        DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p != "versoes.gerenciar"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "importacao.config"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["avaliacoes.ver", "avaliacoes.equipe"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("avaliacoes.config", "crm.fileiras")]
@@ -389,7 +392,7 @@ async def issue_session(user, persistent, request, via="senha", forcar=True):
     if u["cadastro_status"]:
         u["permissions"] = []
     elif u.get("perfil") == "GERENTE_ADM" or u["role"] == "ADMIN":
-        u["permissions"] = ALL if u.get("perfil") == "GERENTE_ADM" else await role_perms(u["role"])
+        u["permissions"] = [p for p in ALL if p != "versoes.gerenciar"] if u.get("perfil") == "GERENTE_ADM" else await role_perms(u["role"])
     else:
         from clonar_acesso import perms_efetivas
         u["permissions"] = await perms_efetivas(u)
@@ -599,7 +602,7 @@ async def get_current_user(request: Request):
     if user["cadastro_status"]:
         user["permissions"] = []
     elif user.get("perfil") == "GERENTE_ADM" or user["role"] == "ADMIN":
-        user["permissions"] = ALL if user.get("perfil") == "GERENTE_ADM" else await role_perms(user["role"])
+        user["permissions"] = [p for p in ALL if p != "versoes.gerenciar"] if user.get("perfil") == "GERENTE_ADM" else await role_perms(user["role"])
     else:
         from clonar_acesso import perms_efetivas
         user["permissions"] = await perms_efetivas(user)

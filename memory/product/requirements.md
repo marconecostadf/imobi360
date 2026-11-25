@@ -3856,3 +3856,42 @@ Testes (com produtos, locais, escalas, roletas, leads e corretores de TESTE):
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (perfis que montam escala: Gerente, Gerente Administrativo, Administrador e Supervisor – Supervisor prepara alterações, Gerente/Administrador confirmam conflitos e salvam escala publicada; botão "Quem recebe agora?" para SDR, Supervisor, Gerente, Gerente Administrativo, Diretor e Administrador; avisos de plantão para o Corretor; parâmetros e log dos avisos para Gerente, Gerente Administrativo e Administrador) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (produtos, locais, escalas, roletas, leads, distribuições, notificações e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, os locais, escalas e roletas reais e os demais dados reais já cadastrados.
+
+---
+# NOVA RODADA — Controle de versão e publicação (1.0.29 x 1.0.26)
+Contexto: erro visto na PRODUÇÃO (https://luh-imoveis.emergent.host), sem acesso direto do builder; ler o que for público (ex.: /version.json da produção, APK do link). Etapa 1 = SOMENTE diagnóstico, sem alterar código, e reportar a causa; etapa 2 = correção somente após aprovação do usuário. Não mexer em roleta nem escala. Fonte única de versão criada antes: frontend/src/version.js.
+Pedido do usuário, verbatim:
+
+No sistema Imobi360, faça o seguinte ajuste no CONTROLE DE VERSÃO E PUBLICAÇÃO (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta e na escala):
+PROBLEMA
+- A versão 1.0.29 JÁ ESTÁ PUBLICADA, mas ao publicar aparece o erro "A versão do build web/PWA implantado é 1.0.26: não é possível publicar 1.0.29 para PWA/navegador antes do build". O registro de publicação diz 1.0.29 e o build web/PWA diz 1.0.26. Quero entender a causa e que isso NUNCA mais aconteça.
+1. DIAGNÓSTICO PRIMEIRO (mostrar antes de corrigir)
+- Mostrar, com dados:
+  a) a versão gravada no código (frontend e backend), a versão retornada pelo build web/PWA que está no ar (endpoint/arquivo de versão), a versão do APK publicado (versionName/versionCode) e o histórico de publicações (versão, data, plataformas marcadas: Android, PWA instalado, Navegador);
+  b) se a 1.0.29 foi publicada somente para Android e agora está tentando publicar a mesma versão para PWA/Navegador;
+  c) se o deploy atual contém o código da 1.0.29 e apenas o número de versão do build web ficou em 1.0.26 (arquivo/constante de versão não atualizado no build, variável de ambiente fixa, endpoint lendo valor antigo);
+  d) se o service worker/cache do PWA está servindo o build antigo;
+  e) de onde a tela de publicação lê a "versão do build implantado" e por que leu 1.0.26.
+- Informar qual é a causa real antes de alterar qualquer coisa.
+2. SOLUÇÃO DEFINITIVA – A VERSÃO É DEFINIDA PELO BUILD IMPLANTADO
+- O número da versão passa a ser gerado AUTOMATICAMENTE no BUILD/DEPLOY e gravado no próprio build e em um endpoint /version (fonte única da verdade). NÃO aumentar mais a versão no código a cada implementação feita pelo agente.
+- A tela de PUBLICAR VERSÃO não permite digitar a versão: LÊ a versão do build implantado (/version) e mostra preenchida e bloqueada.
+- Se a versão do build já tiver sido publicada em alguma plataforma, permitir publicar a MESMA versão nas plataformas que faltam (ex.: 1.0.29 publicada no Android → publicar agora para PWA/Navegador), sem erro; se já estiver publicada em todas, botão desabilitado com a mensagem "A versão [x.x.x] já foi publicada em todas as plataformas. Faça um novo Deploy para gerar uma nova versão."
+- Se houver alterações no código ainda não implantadas, mostrar o aviso informativo: "Há alterações ainda não implantadas. Faça o Deploy no Emergent para publicá-las."
+- APK Android: versionName igual à versão do build web e versionCode calculado automaticamente a partir dela (sempre maior que o anterior), mantendo o mesmo pacote e a mesma assinatura. Se houver diferença, mostrar exatamente qual lado está desatualizado (web ou APK), em vez de um erro genérico.
+- Web, PWA e APK mostram a mesma versão em "Sobre o sistema" e no rodapé.
+- Após o deploy, PWAs instalados e navegadores detectam a nova versão sozinhos (pelo /version) e mostram "Nova versão disponível – Atualizar", limpando o cache do service worker antigo.
+3. CORRIGIR A SITUAÇÃO ATUAL
+- Conforme a causa encontrada no diagnóstico, alinhar tudo na 1.0.29 (código, build web/PWA, /version, APK e registro de publicação), sem criar uma nova versão desnecessária, e deixar a 1.0.29 publicada em todas as plataformas.
+Testes (com dados de TESTE):
+- Após a correção: /version, rodapé do web, PWA e APK mostram 1.0.29; tela de publicação sem erro.
+- Fazer deploy → versão nova preenchida e bloqueada → publicar sem erro.
+- Publicar uma versão só no Android e depois publicar a mesma para PWA/Navegador → funciona sem erro.
+- Publicar em todas as plataformas e tentar de novo → botão desabilitado com a mensagem.
+- Alteração sem deploy → aviso de alterações não implantadas.
+- APK com versionName igual ao web e versionCode maior → instala por cima do anterior.
+- PWA aberto recebe "Nova versão disponível" após o deploy e carrega o build novo.
+- Conferir que a roleta, a escala e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (publicação de versão somente para Administrador; aviso de nova versão para todos os perfis) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (versões, publicações, notificações e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.

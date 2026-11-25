@@ -1,5 +1,7 @@
-// FONTE ÚNICA da versão: web/PWA, public/version.json e mobile/app.json saem deste número (scripts_version.js sincroniza no build).
-export const APP_VERSION = "1.0.26";
+// Versão BASE (só muda em salto de versão). O número real é atribuído a cada build implantado (GET /api/version) e definido no início do app.
+export let APP_VERSION = "1.0.29";
+export { BUILD_ID } from "@/build_info";
+export const definirVersao = (v) => { if (v) APP_VERSION = v; };
 
 const standalone = () => window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true;
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

@@ -7,6 +7,7 @@ import NotifPrompt from "@/components/NotifPrompt";
 import OfertaInstalacao, { InstalarAppMenu } from "@/components/OfertaInstalacao";
 import { NotifItem, useAbrirNotif } from "@/components/NotifItem";
 import { APP_VERSION } from "@/version";
+import { NovaVersao } from "@/components/NovaVersao";
 import PushToggle from "@/components/PushToggle";
 import { useAuth } from "@/context/Auth";
 import { api, fmtDateTime, fileUrl } from "@/lib/api";
@@ -167,6 +168,7 @@ export default function Layout({ children }) {
       </header>
       <AvisoVersao />
       <NotifPrompt />
+      <NovaVersao />
       <OfertaInstalacao />
       <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">{children}<OfertaBiometria /></main>
       <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Imobi360 – {user?.imobiliaria_nome || <MarcaTxt />} · versão <span data-testid="rodape-versao-numero">{APP_VERSION}</span></NavLink></footer>

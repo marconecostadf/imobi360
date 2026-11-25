@@ -704,3 +704,10 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Avisos de plantão (plantao_avisos.py): véspera (hora param., padrão 18h) + X horas antes (padrão 2h), liga/desliga, log (plantao_avisos), sem duplicidade, fura faixa de horário, aviso ao Gerente em falha; aba "Avisos de plantão" (relatório 7 dias + log). Substitui o lembrete antigo da véspera.
 - Permissões novas: roleta.quem_recebe, escala.avisos. Prova: backend/tests/e2e_escala_rodada.py (75 OK).
 - Pendente: telas no app mobile (Expo) não incluídas nesta rodada.
+
+## 2026-11-25 — Controle de versão pelo build implantado (1.0.29)
+- Diagnóstico: código/site no ar em 1.0.26 (version.js nunca subiu) × APK 1.0.29 (versionName definido no gerador do APK); trava de publicação comparava com /version.json → erro.
+- Agora: scripts_version.js gera build_id + hashes no build; backend version_build.py (GET /api/version) atribui o número a cada build novo (base 1.0.29 em src/version.js, depois +1 por deploy; registro db.builds_web). Footer/Sobre usam o número do build carregado; banner "Nova versão disponível – Atualizar" (NovaVersao.jsx) quando o build_id muda.
+- Versões do App: número travado = build; publicar faltantes (POST /api/app-versoes/{vid}/publicar-faltantes); mensagem "já publicada em todas"; aviso "alterações ainda não implantadas"; alerta diz qual lado (APK/site) está desatualizado; versionCode = maj*1000+min*100+patch.
+- versoes.gerenciar só ADMIN (inclusive perfil GERENTE_ADM). mobile/app.json 1.0.29 / versionCode 1029.
+- Teste: backend/tests/e2e_versao_build.py (17 OK).

@@ -31,29 +31,46 @@ async def _locais(produto_id, ids=None):
     return await db.plantao_locais.find(q, {"_id": 0, "id": 1, "nome": 1, "empreendimento_id": 1, "periodos": 1}).to_list(200)
 
 
+def _dm(d):
+    return date.fromisoformat(d).strftime("%d/%m")
+
+
+async def _desc_escala(e, prods=None):
+    """produto, local, período e status da escala (para a crítica mostrar o que encontrou)."""
+    ls = await db.plantao_locais.find({"id": {"$in": e.get("local_ids") or []}}, {"_id": 0, "nome": 1, "empreendimento_id": 1}).to_list(20)
+    pr = sorted({(prods or {}).get(x.get("empreendimento_id"), "sem produto") for x in ls}) or ["sem produto"]
+    st = {"publicada": "publicada", "rascunho": "rascunho", "alteracao": "alterações pendentes"}.get(e["status"], e["status"])
+    return f"{', '.join(pr)} / {', '.join(x['nome'] for x in ls) or 'sem local'} – {_dm(e['inicio'])} a {_dm(e['fim'])} ({st})"
+
+
 async def verificar(produto_id, produto_nome, locais, hoje=None):
-    """Existe escala PUBLICADA dos locais (do produto) que cobre hoje?"""
+    """Existe escala PUBLICADA dos locais (do produto) que cubra HOJE ou uma data FUTURA? (datas de Brasília)"""
+    from routes_sdr import produtos
     hoje = (hoje or datetime.now(TZ).date()).isoformat()
     ls = await _locais(produto_id, locais or None)
     ids = [x["id"] for x in ls]
     outros = [x["nome"] for x in ls if produto_id not in (None, "", "todos") and x.get("empreendimento_id") != produto_id]
-    out = {"ok": False, "hoje": hoje, "locais": [{"id": x["id"], "nome": x["nome"]} for x in ls], "nao_do_produto": outros, "escala": None, "aviso_fim": None}
-    msg_sem = f"Não existe escala publicada para o produto {produto_nome} na data {_br(hoje)}. Crie/publique a escala antes de ligar a roleta à escala."
-    if not ids:
-        return {**out, "mensagem": msg_sem}
-    es = await db.escalas.find({"local_ids": {"$in": ids}, "inicio": {"$lte": hoje}, "fim": {"$gte": hoje}}, {"_id": 0, "id": 1, "nome": 1, "status": 1, "inicio": 1, "fim": 1}).sort("fim", -1).to_list(50)
-    pub = [e for e in es if e["status"] == "publicada"]
-    if not pub:
-        rasc = next((e for e in es if e["status"] in ("rascunho", "alteracao")), None) or \
-            await db.escalas.find_one({"local_ids": {"$in": ids}, "status": "rascunho", "fim": {"$gte": hoje}}, {"_id": 0, "nome": 1})
-        return {**out, "mensagem": f"A escala {rasc['nome']} está em rascunho – publique para ligar a roleta" if rasc else msg_sem, "rascunho": bool(rasc)}
-    e = pub[0]
+    out = {"ok": False, "hoje": hoje, "locais": [{"id": x["id"], "nome": x["nome"]} for x in ls], "nao_do_produto": outros, "escala": None, "aviso_fim": None, "aviso_inicio": None}
+    prods = {p["id"]: p["nome"] for p in await produtos()}
+    campos = {"_id": 0, "id": 1, "nome": 1, "status": 1, "inicio": 1, "fim": 1, "local_ids": 1}
+    es = await db.escalas.find({"local_ids": {"$in": ids}, "fim": {"$gte": hoje}, "status": "publicada"}, campos).sort("inicio", 1).to_list(50) if ids else []
+    if not es:
+        achadas = await db.escalas.find({"local_ids": {"$in": ids}}, campos).sort("fim", -1).to_list(5) if ids else []
+        if not achadas:
+            achadas = await db.escalas.find({"fim": {"$gte": hoje}, "status": {"$in": ["publicada", "rascunho", "alteracao"]}}, campos).sort("inicio", 1).to_list(5)
+        lista = "; ".join([await _desc_escala(e, prods) for e in achadas]) or "nenhuma"
+        loc = ", ".join(x["nome"] for x in ls) or "nenhum local cadastrado para o produto"
+        return {**out, "mensagem": f"Não encontrei escala publicada para {produto_nome} / {loc} em {_br(hoje)} ou depois. Escalas encontradas: {lista}",
+                "rascunho": any(e["status"] in ("rascunho", "alteracao") and set(e.get("local_ids") or []) & set(ids) for e in achadas)}
+    vig = [e for e in es if e["inicio"] <= hoje]
+    e = vig[0] if vig else es[0]
     cfg = await esc_cfg()
     fim = date.fromisoformat(e["fim"])
     aviso = f"A escala termina em {fim.strftime('%d/%m')} – publique a próxima para a roleta continuar distribuindo" \
-        if (fim - date.fromisoformat(hoje)).days < int(cfg["aviso_dias"]) else None
-    return {**out, "ok": True, "escala": e, "aviso_fim": aviso,
-            "mensagem": f"Escala encontrada: {e['nome']} – período de {fim and date.fromisoformat(e['inicio']).strftime('%d/%m')} a {fim.strftime('%d/%m')}"}
+        if vig and (fim - date.fromisoformat(hoje)).days < int(cfg["aviso_dias"]) and not any(x["inicio"] > hoje for x in es) else None
+    ini = None if vig else f"A escala começa em {_dm(e['inicio'])}; até lá a roleta não distribui pela escala"
+    return {**out, "ok": True, "escala": e, "aviso_fim": aviso, "aviso_inicio": ini, "futura": not vig,
+            "mensagem": f"Escala vinculada: {e['nome']} – {await _desc_escala(e, prods)}"}
 
 
 async def plantao_agora(r, t=None):
@@ -150,7 +167,7 @@ async def escala_tick():
     async for r in db.roletas.find({"status": "ativa", "tipo": {"$ne": "plantao"}, "escala.ativo": True}, {"_id": 0}):
         await sync_escala(r)
         v = await verificar(r.get("produto_id"), r.get("produto_nome") or r["nome"], (r.get("escala") or {}).get("locais"))
-        await db.roletas.update_one({"id": r["id"]}, {"$set": {"escala.verificacao": {k: v.get(k) for k in ("ok", "mensagem", "aviso_fim", "escala", "hoje")}}})
+        await db.roletas.update_one({"id": r["id"]}, {"$set": {"escala.verificacao": {k: v.get(k) for k in ("ok", "mensagem", "aviso_fim", "aviso_inicio", "escala", "hoje")}}})
         if not v["ok"]:
             await notify("roleta.sem_escala", f"Roleta {r['nome']} sem escala para hoje", v["mensagem"], None, extra_users=await gestores(), link="/roleta", admins=False,
                          chave=f"roleta_sem_escala|{r['id']}|{v['hoje']}")
@@ -279,4 +296,4 @@ async def validar_montagem(body, user, atual):
     if not v["ok"]:
         raise HTTPException(400, {"code": "escala_bloqueio", "message": v["mensagem"], "link": "/escala"})
     return {"ativo": True, "locais": e.get("locais") or [], "participantes": e.get("participantes") or "todos",
-            "verificacao": {k: v.get(k) for k in ("ok", "mensagem", "aviso_fim", "escala", "hoje")}}
+            "verificacao": {k: v.get(k) for k in ("ok", "mensagem", "aviso_fim", "aviso_inicio", "escala", "hoje")}}

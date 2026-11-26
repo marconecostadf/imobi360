@@ -30,6 +30,7 @@ export function LigarEscala({ r, setR, erro }: { r: any; setR: (f: (x: any) => a
         {!!v && <View style={{ backgroundColor: v.ok ? "#ECFDF5" : "#FEF2F2", borderRadius: 8, padding: 8, gap: 4 }} testID="roleta-escala-verificacao">
           <Text style={[s.p, s.bold]} testID="roleta-escala-msg">{v.mensagem}</Text>
           {!!v.aviso_fim && <Text style={[s.p, { color: "#92400E" }]} testID="roleta-escala-aviso-fim">{v.aviso_fim}</Text>}
+          {!!v.aviso_inicio && <Text style={[s.p, { color: "#92400E" }]} testID="roleta-escala-aviso-inicio">{v.aviso_inicio}</Text>}
           {!v.ok && <Btn small variant="outline" label="Ir para a escala" onPress={() => router.push("/escala" as any)} testID="roleta-escala-ir" />}
         </View>}
       </>}
@@ -47,6 +48,7 @@ export function StatusEscala({ id, tick }: { id: string; tick: number }) {
       <Text style={[s.p, s.bold]} testID="roleta-escala-selo">Ligada à escala: {x.locais.join(", ") || "locais do produto"}{x.participantes === "marcados" ? " · somente os marcados" : ""}</Text>
       <P testID="roleta-escala-periodo">{v.ok ? `${v.escala.nome} · ${v.escala.inicio.split("-").reverse().join("/")} a ${v.escala.fim.split("-").reverse().join("/")}` : v.mensagem}</P>
       {!!v.aviso_fim && <P>{v.aviso_fim}</P>}
+      {!!v.aviso_inicio && <P testID="roleta-escala-status-aviso-inicio">{v.aviso_inicio}</P>}
       <P testID="roleta-escala-turno">Turno atual: {x.turno ? `${x.turno.locais.join(", ")} – ${x.turno.inicio}–${x.turno.fim}` : "fora do horário de plantão"}</P>
       <P testID="roleta-escala-de-plantao">De plantão agora: {x.de_plantao.map((d: any) => d.nome).join(", ") || "ninguém"}</P>
       {x.fora.length > 0 && <P muted>Fora – não está de plantão: {x.fora.join(", ")}</P>}

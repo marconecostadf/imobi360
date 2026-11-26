@@ -3902,3 +3902,42 @@ Contexto: na PRODUÇÃO, o botão "Nova versão" da tela "Versões do App" está
 Pedido do usuário (verbatim): "tem como simplificar a tela de publicação e versão? o botão nova versão está desabilitado"
 Decisão do usuário sobre a simplificação: "Um passo a passo guiado: conferir, publicar e avisar usuários".
 Regras: botão desabilitado nunca sem motivo — sempre mostrar a mensagem do motivo. Manter as travas e regras da rodada anterior (versão travada vinda do build, publicar nas plataformas que faltam, só Administrador publica). Não mexer em roleta nem escala. Sem envios reais nos testes; apagar dados de teste.
+
+---
+# NOVA RODADA — Roleta "Ligar à escala": crítica diz que não existe escala publicada
+Contexto do usuário: aconteceu na PRODUÇÃO (builder não acessa a produção), roleta do UNIQUE, escala publicada de 01/12 a 31/12. Data de hoje no momento do relato: ~26/11/2026 — a escala só cobre o FUTURO, e a regra atual exige cobrir hoje (causa provável; confirmar). Etapa 1 = diagnóstico com dados (reproduzir no preview com cópias de TESTE com os mesmos dados: produto Unique, escala 01/12–31/12 publicada) e reportar; etapa 2 = correção após aprovação do usuário. Não mexer na distribuição da roleta nem na geração da escala. Nenhum lead real distribuído, nenhum aviso real enviado.
+Pedido do usuário, verbatim:
+
+No sistema Imobi360, corrija o seguinte problema (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente nas regras de distribuição da roleta e nas regras de geração da escala):
+PROBLEMA
+- A escala está GERADA e PUBLICADA, mas ao ligar a escala na roleta (campo "LIGAR À ESCALA"), a crítica diz que NÃO EXISTE ESCALA PUBLICADA para o produto/data.
+1. DIAGNÓSTICO PRIMEIRO (mostrar com dados antes de corrigir)
+- Para a roleta e a escala reais em questão, mostrar:
+  a) os dados que a crítica usa para procurar a escala: produto(s) da roleta (id e nome), local(is), data/período consultado, status procurado e a consulta/filtro exatos;
+  b) os dados da escala publicada: id, produto(s) (id e nome), local, período (data inicial e final), status gravado, data/hora de publicação e se tem "alterações pendentes";
+  c) a comparação lado a lado, campo por campo, mostrando onde não bate.
+- Verificar e informar qual destas é a causa (ou outra):
+  - a crítica procura pelo PRODUTO e a escala está gravada pelo LOCAL (ou o contrário), ou o produto da roleta tem id diferente do produto da escala (produto duplicado, renomeado ou recadastrado);
+  - roleta com mais de um produto/local e a crítica exige escala para todos, ou só olha o primeiro;
+  - a crítica procura escala que cubra a DATA DE HOJE e a escala começa em outra data (ou o contrário), ou exige que a escala cubra o período inteiro da roleta;
+  - fuso horário: data comparada em UTC em vez do horário de Brasília (vira o dia);
+  - status gravado com valor diferente do procurado (ex.: "publicada" × "published" × "PUBLICADA"), ou a escala publicada ficou com "alterações pendentes" e a crítica não a considera;
+  - a crítica lê outra tabela/coleção (ex.: rascunhos, versão antiga após as últimas atualizações) ou dados em cache.
+2. CORREÇÃO
+- Corrigir a causa encontrada para que a crítica considere a escala PUBLICADA do mesmo produto/local que cobre a data consultada, usando horário de Brasília.
+- Regra da crítica ao ligar: aceitar se existir escala publicada para o(s) produto(s)/local(is) da roleta que cubra HOJE ou uma data FUTURA; se cobrir apenas o futuro, ligar com o aviso "A escala começa em [dd/mm]; até lá a roleta não distribui pela escala". Bloquear somente quando não existir nenhuma escala publicada vigente ou futura.
+- Quando bloquear, a mensagem deve dizer exatamente o que foi procurado: "Não encontrei escala publicada para [produto] / [local] em [data]. Escalas encontradas: [lista com produto, local, período e status]", para ficar fácil de ver a diferença.
+- Ao ligar com sucesso, mostrar qual escala foi vinculada (produto, local, período).
+- Conferir que, depois de ligada, a roleta distribui somente para os corretores de plantão no local, como já especificado (botão "Quem recebe agora?").
+Testes (com produtos, locais, escalas e roletas de TESTE):
+- Escala publicada cobrindo hoje → ligar à roleta → aceita e mostra a escala vinculada.
+- Escala publicada só para a semana que vem → liga com o aviso da data de início.
+- Escala apenas em rascunho → bloqueia com a mensagem detalhada.
+- Escala publicada com alterações pendentes → aceita.
+- Roleta com dois produtos/locais, cada um com sua escala → aceita.
+- Ligar às 22h (horário de Brasília) → sem erro de virada de dia.
+- Repetir com a roleta e a escala REAIS do caso relatado (sem distribuir leads reais) → aceita.
+- Conferir que a distribuição da roleta e a geração da escala continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (produtos, locais, escalas, roletas, leads e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as escalas e roletas reais e todos os dados reais já cadastrados.

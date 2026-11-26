@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/context/Auth";
 import { PainelPlantao } from "@/components/RoletaPlantao";
 import { RoletaOrdem } from "@/components/RoletaOrdem";
+const vinculada = (d) => { const v = d?.escala?.verificacao; if (d?.escala?.ativo && v?.ok) toast.info(`${v.mensagem}${v.aviso_inicio ? `. ${v.aviso_inicio}` : ""}`, { duration: 8000 }); };
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", status: "ativa", fora_horario: "fila", perde_vez: true };
@@ -63,8 +64,8 @@ function Editor({ inicial, onSaved }) {
   const save = async (confEsc = false) => {
     const body = { ...r, confirmar_escala: confEsc === true, tipo: r.tipo || "normal", locais: r.locais || [], confirmacao_reenvio_min: Number(r.confirmacao_reenvio_min || 30), membros: (plantao ? [] : r.membros).map((m) => ({ user_id: m.user_id, qtd: m.qtd ? Number(m.qtd) : null, ausente: !!m.ausente })), qtd_padrao: Number(r.qtd_padrao), prazo_aceite_min: Number(r.prazo_aceite_min), confirmar_excecao: true };
     try {
-      if (r.id) { const { data } = await api.put(`/roletas/${r.id}`, body); toast.success(data.pendente ? "Salvo — nova regra vale a partir da próxima volta" : "Roleta salva"); onSaved(r.id); }
-      else { const { data } = await api.post("/roletas", body); toast.success("Roleta criada"); onSaved(data.id); }
+      if (r.id) { const { data } = await api.put(`/roletas/${r.id}`, body); toast.success(data.pendente ? "Salvo — nova regra vale a partir da próxima volta" : "Roleta salva"); vinculada(data); onSaved(r.id); }
+      else { const { data } = await api.post("/roletas", body); toast.success("Roleta criada"); vinculada(data); onSaved(data.id); }
       setErrEsc(null);
     } catch (e) {
       const d = e.response?.data?.detail;

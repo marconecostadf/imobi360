@@ -269,7 +269,7 @@ async def criar_roleta(body: RoletaIn, user=Depends(require("roleta.gerenciar"))
              historico=[hist(user, "Roleta criada")])
     await db.roletas.insert_one(dict(d))
     await audit(user, "roleta.criada", "roleta", d["id"], {"nome": d["nome"]})
-    return {"id": d["id"]}
+    return {"id": d["id"], "escala": d.get("escala")}
 
 
 @router.put("/roletas/{rid}")
@@ -312,7 +312,7 @@ async def editar_roleta(rid: str, body: RoletaIn, user=Depends(require("roleta.g
     await db.roletas.update_one({"id": rid}, upd)
     if d["status"] == "ativa":
         await processar_fila(rid)
-    return {"ok": True, "pendente": bool(d.get("pendente"))}
+    return {"ok": True, "pendente": bool(d.get("pendente")), "escala": d.get("escala")}
 
 
 @router.delete("/roletas/{rid}")

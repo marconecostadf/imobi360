@@ -715,3 +715,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-26 — Versões do App: bug "Nova versão" desabilitado sem motivo + passo a passo
 - Causa: botão desabilitado quando já existia registro da versão do build (ou build não lido), só com tooltip; produção: build 1.0.29 + APK 1.0.30 (code 153) + registro 1.0.29 → travado sem mensagem e sem caminho para publicar o APK.
 - Agora: motivo sempre visível (versao-nova-motivo); card "Passo a passo" (VersoesGuia.jsx: Conferir / Publicar / Avisar); APK à frente → "Publicar X só no Android" (backend aceita número = APK quando só Android). Teste: backend/tests/e2e_versoes_prod.py (11 OK) + 15 estados de tela.
+
+## 2026-11-26 — Roleta "Ligar à escala": aceita escala publicada vigente OU futura
+- Causa: verificar() exigia inicio <= hoje <= fim; escala Unique 01/12–31/12 consultada em 26/11 → bloqueio.
+- Agora: aceita publicada que cubra hoje ou futura (aviso "A escala começa em dd/mm; até lá a roleta não distribui pela escala"); bloqueio com "Não encontrei escala publicada para [produto] / [local] em [data]... Escalas encontradas: [...]"; ao salvar mostra a escala vinculada (toast + card). Distribuição/geração inalteradas.
+- Testes: backend/tests/e2e_ligar_escala.py (16 OK), e2e_escala_rodada.py (75 OK).

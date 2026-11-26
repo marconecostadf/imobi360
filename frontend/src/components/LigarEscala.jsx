@@ -38,6 +38,7 @@ export function LigarEscala({ r, setR, erro }) {
         {v && <div className={`rounded-lg p-2 text-sm ${v.ok ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-900"}`} data-testid="roleta-escala-verificacao">
           <p className="font-semibold" data-testid="roleta-escala-msg">{v.mensagem}</p>
           {v.aviso_fim && <p className="text-amber-800" data-testid="roleta-escala-aviso-fim">{v.aviso_fim}</p>}
+          {v.aviso_inicio && <p className="text-amber-800" data-testid="roleta-escala-aviso-inicio">{v.aviso_inicio}</p>}
           {(v.nao_do_produto || []).length > 0 && <p className="text-amber-800">Local de outro produto: {v.nao_do_produto.join(", ")} (será pedida confirmação)</p>}
           {!v.ok && <Link to="/escala"><Button size="sm" variant="outline" className="mt-1" data-testid="roleta-escala-ir">Ir para a escala</Button></Link>}
         </div>}
@@ -59,6 +60,7 @@ export function StatusEscala({ id, tick }) {
         {s.participantes === "marcados" && <span className="ml-2 text-xs">· somente os marcados nesta roleta</span>}</p>
       <p data-testid="roleta-escala-periodo">{v.ok ? `${v.escala.nome} · período ${v.escala.inicio.split("-").reverse().join("/")} a ${v.escala.fim.split("-").reverse().join("/")}` : v.mensagem}</p>
       {v.aviso_fim && <p className="font-semibold text-amber-800">{v.aviso_fim}</p>}
+      {v.aviso_inicio && <p className="font-semibold text-amber-800" data-testid="roleta-escala-status-aviso-inicio">{v.aviso_inicio}</p>}
       <p data-testid="roleta-escala-turno">Turno atual: <b>{s.turno ? `${s.turno.locais.join(", ")} – ${s.turno.inicio}–${s.turno.fim}` : "fora do horário de plantão"}</b></p>
       <p data-testid="roleta-escala-de-plantao">De plantão agora: <b>{s.de_plantao.map((x) => x.nome).join(", ") || "ninguém"}</b></p>
       {s.fora.length > 0 && <p className="text-muted-foreground">Fora – não está de plantão: {s.fora.join(", ")}</p>}

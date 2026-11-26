@@ -138,6 +138,7 @@ PERMISSIONS = {
     "avaliacoes.equipe": "Avaliações da equipe/empresa: aceitar/recusar convocação e registrar parecer",
     "avaliacoes.config": "Configurar os lembretes de Avaliações",
     "crm.fileiras": "Configurar as Fileiras do Kanban",
+    "crm.colunas_apagar": "Apagar coluna do Kanban (move os leads para a coluna de destino)",
     "leads.importar": "Importar leads por planilha (para si)",
     "leads.importar_equipe": "Importar leads por planilha escolhendo o corretor de destino",
     "leads.corrigir_tel_equipe": "Corrigir telefones de importações anteriores de qualquer corretor",
@@ -197,6 +198,12 @@ for _r in ("SDR", "SUPERVISOR", "GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"):
     if _r in DEFAULT_ROLE_PERMS:
         DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + ["roleta.quem_recebe"] + (["escala.avisos"] if _r in ("GERENTE", "GERENTE_ADM", "ADMIN") else [])))
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "escala.avisos"]
+for _r in ("GERENTE_ADM", "DIRETOR", "ADMIN"):
+    if _r in DEFAULT_ROLE_PERMS:
+        DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + ["crm.colunas_apagar"]))
+for _r in ("GERENTE", "SUPERVISOR", "CORRETOR", "SDR"):
+    if _r in DEFAULT_ROLE_PERMS:
+        DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p != "crm.colunas_apagar"]
 for _r in DEFAULT_ROLE_PERMS:  # publicação de versão: somente Administrador
     if _r != "ADMIN":
         DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p != "versoes.gerenciar"]

@@ -3968,3 +3968,45 @@ Testes (com leads e agendamentos de TESTE):
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (atualização do status do agendamento anterior para todos os perfis que fazem agendamento) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (leads, agendamentos e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, os agendamentos reais e todos os dados reais já cadastrados.
+
+---
+# NOVA RODADA — Busca no sistema, busca em Permissões, reordenar colunas do kanban, apagar coluna
+Restrições: não mexer na roleta, na escala, no funil/follow-up nem em outras rotinas. Web, PWA e app Expo. Sem envios reais nos testes. As colunas reais do kanban NÃO podem ser apagadas nos testes.
+Pedido do usuário, verbatim:
+
+No sistema Imobi360, faça os seguintes ajustes (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta e na escala):
+1. BUSCA DAS OPÇÕES DO SISTEMA E BUSCA NA TELA DE PERMISSÕES
+BUSCA DAS OPÇÕES DO SISTEMA
+- Incluir um campo "BUSCAR NO SISTEMA" (ícone de lupa) no topo do menu/cabeçalho, em todas as telas (web, PWA e app), com atalho Ctrl+K no computador.
+- Ao digitar (a partir de 2 letras), listar na hora as opções do sistema (menus, submenus, telas, relatórios, configurações e ações principais, ex.: "Nova proposta", "Importar planilha", "Editar escala manualmente") cujo nome ou palavras-chave contenham o texto digitado, mostrando o caminho (ex.: "Escalas › Editar escala manualmente").
+- A busca ignora acentos e maiúsculas/minúsculas e aceita parte da palavra (ex.: "escal", "permiss", "orcam").
+- Clicar (ou Enter) leva direto à tela/ação.
+- Mostrar SOMENTE as opções que o perfil do usuário tem permissão para acessar.
+- Mostrar as últimas opções acessadas quando o campo estiver vazio.
+BUSCA NA TELA DE PERMISSÕES
+- Na tela de PERMISSÕES / PERFIS DE ACESSO, incluir um campo de busca que filtra as funções/permissões pelo nome (mesma regra: sem acento, parte da palavra), mostrando o grupo/menu ao qual cada uma pertence.
+- O filtro mantém marcadas/desmarcadas as permissões como estão; permitir marcar/desmarcar direto no resultado da busca e salvar normalmente.
+- Opção "Mostrar somente as permitidas" / "somente as não permitidas" para o perfil selecionado.
+2. KANBAN – CORRETOR PODE MOVIMENTAR (REORDENAR) AS COLUNAS DO SEU KANBAN
+- No kanban do CRM (Meu CRM), permitir que o CORRETOR mude a ORDEM das colunas arrastando o cabeçalho da coluna para a posição desejada (no celular: segurar e arrastar, ou opção "Mover para a esquerda/direita" no menu da coluna).
+- A ordem é PESSOAL: vale somente para o kanban do próprio corretor, fica salva no usuário (web, PWA e app) e não altera o kanban dos outros nem as colunas cadastradas.
+- Botão "Restaurar ordem padrão".
+- Mover colunas não altera os leads, o status nem as regras do funil/follow-up.
+- Os demais perfis também podem reordenar o próprio kanban da mesma forma.
+3. KANBAN – APAGAR COLUNA (GERENTE ADMINISTRATIVO)
+- Incluir no menu da coluna do kanban (e na tela de configuração das colunas/fileiras do kanban) a opção "APAGAR COLUNA", disponível para o GERENTE ADMINISTRATIVO (e perfis acima: Diretor e Administrador).
+- Antes de apagar:
+  - se a coluna tiver leads (de qualquer corretor), mostrar a quantidade e exigir escolher a coluna de DESTINO para onde todos esses leads serão movidos; só apaga depois de mover;
+  - pedir confirmação: "Apagar a coluna [nome]? [N] leads serão movidos para [coluna destino]. Essa coluna deixa de aparecer para todos os usuários.";
+  - colunas do sistema que são usadas por regras (ex.: coluna inicial onde entram os leads da roleta/importação, Vendido/Convertido, Perdido/Descartado, coluna "Todos") NÃO podem ser apagadas – mostrar o motivo.
+- Ao apagar: a coluna sai do kanban de todos os usuários (incluindo a ordem personalizada do item 2), os leads ficam na coluna destino com registro no histórico de cada lead ("movido de [coluna] para [coluna] por exclusão da coluna"), e a exclusão fica registrada no log (quem apagou, data/hora, quantidade de leads movidos).
+- Relatórios e históricos antigos continuam mostrando o nome da coluna apagada.
+Testes (com usuários, leads e colunas de TESTE):
+- Busca: digitar "escala", "permissao" (sem acento), "orc" → opções certas com o caminho; abrir pela busca; corretor não vê opções de gerente; Ctrl+K abre a busca; funciona no app.
+- Permissões: buscar "roleta" → só as permissões relacionadas; marcar/desmarcar no resultado e salvar → gravado corretamente; filtros de permitidas/não permitidas.
+- Kanban: corretor arrasta colunas → ordem salva, mantém ao sair e entrar e no app; outro corretor não é afetado; "Restaurar ordem padrão" funciona; leads inalterados.
+- Apagar coluna: Gerente Administrativo apaga coluna com leads → exige destino, move os leads com histórico e remove a coluna para todos; coluna protegida → não permite e mostra o motivo; corretor, supervisor e gerente não veem a opção.
+- Conferir que a roleta, a escala, o funil/follow-up e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua as novas funções nos perfis de acesso (busca do sistema para todos os perfis, respeitando as permissões; busca na tela de permissões para quem acessa essa tela; reordenar o próprio kanban para todos os perfis; apagar coluna para Gerente Administrativo, Diretor e Administrador) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (usuários, leads, colunas e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as colunas reais do kanban e todos os dados reais já cadastrados.

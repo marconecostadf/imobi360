@@ -15,8 +15,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button } from "@/components/ui/button";
 import { AtualizarVersaoBtn } from "@/components/AtualizarVersao";
 import { OfertaBiometria } from "@/components/Biometria";
+import { BuscaSistema } from "@/components/BuscaSistema";
 
-const NAV = [
+export const NAV = [
   { to: "/", label: "Painel", icon: LayoutDashboard, perm: "painel.ver" },
   { to: "/espelho", label: "Espelho", icon: Grid3x3, perm: "espelho.ver" },
   { to: "/leads", label: "Leads", icon: Inbox, perm: ["leads.gerenciar", "leads.ver"] },
@@ -154,6 +155,7 @@ export default function Layout({ children }) {
         <button className="lg:hidden" data-testid="mobile-menu-btn" onClick={() => setOpen(true)}><Menu className="h-5 w-5" /></button>
         <div className="hidden text-sm text-muted-foreground lg:block">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })}</div>
         <div className="flex items-center gap-2">
+          <BuscaSistema nav={items} uid={user.id} pode={(o) => [].concat(o.perm).length === 0 || [].concat(o.perm).some(can)} />
           <InstallBtn />
           <InstalarAppMenu />
           <PushToggle />

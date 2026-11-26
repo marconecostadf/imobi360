@@ -1,0 +1,34 @@
+{
+  "summary": "Frontend E2E (Playwright, desktop 1920x1080) of the last requirements section: header Busca no sistema, Permissões search/filters, personal kanban column order and Apagar coluna. Found 2 bugs and fixed both (small fixes): (1) searching 'permissao' found nothing, (2) picking a Configurações result while already on /configuracoes changed the URL but not the tab. After the fixes everything requested passes. Admin search: Ctrl+K focuses the input. 'escala' lists 7 options, including 'Editar escala manualmente | Escalas › Editar escala manualmente'. Click goes to /escala?aba=editar. 'orc' gives Orçamentos and Novo orçamento. Enter navigates. An empty field shows 'Últimas acessadas'. A term with no match shows busca-sem-resultado. TEST corretor: searching for Permissões, Montar escala, Usuários, Fileiras or Configurações returns nothing; only Minha escala and Escala geral show up for 'escala'. Permissões: 'roleta' gives 8 rows with group badges. The perfil and modo (sim/nao) filters work. Toggling CORRETOR roleta.gerenciar and saving persisted (checked with GET /api/settings/permissions). It was then turned back off through the UI and the roles diff is empty. Kanban: headers are draggable. Menu esq/dir works, esq is disabled on the first column, drag-and-drop works, the order persists after reload, crm-ordem-restaurar restores the default order, and lead counts did not change. Apagar coluna: 'TEST Coluna UI' was created from Fileiras and given 2 TEST leads. The kanban menu delete showed the count, kept OK disabled until a destination was chosen, showed the exact confirmation text, then deleted. The leads moved to Em contato with a history entry and the column disappeared. An empty TEST column was deleted from Fileiras (fileira-N-apagar). Novo, Proposta and Vendido show the apagar-coluna-protegida message with no delete button. /roleta and /escala load.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "lib/buscaSistema.js catalog", "issue": "FIXED: 'permissao' (singular, no accent) returned 'Nenhuma opção encontrada' because 'permissao' is not a substring of 'permissoes'. Fix: added 'permissao' to the kw of 'Permissões / Perfis de acesso'. A general fix for singular vs plural (ão/ões, ação/ações) is still missing.", "selector": "busca-sistema-input", "priority": "MEDIUM"},
+      {"component": "pages/Configuracoes.jsx Tabs", "issue": "FIXED: Tabs used defaultValue from window.location.search, so choosing a Configurações result (for example Fileiras do Kanban) while already on /configuracoes changed the URL but left the old tab active. Fix: useLocation() plus key={loc.search} on Tabs. The same pattern may exist on other pages that read ?aba only on mount.", "selector": "tab-fileiras / tab-permissoes", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Apagar coluna dialog (empty column)", "issues": ["The confirmation reads '0 leads serão movidos para —.' This is awkward. Use a separate message for 0 leads, e.g. 'Apagar a coluna X? Essa coluna deixa de aparecer para todos os usuários.'"]},
+      {"screen": "Configurações → Permissões", "issues": ["With the filter set to 'Somente as não permitidas' (or 'permitidas'), a row disappears as soon as its checkbox is toggled, so a misclick cannot be undone in place.", "An empty filtered result shows only the table header with no 'Nenhuma função encontrada' message."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/ui_setup_iter_busca.py", "/app/backend/tests/ui_setup_iter_busca_leads.py"],
+  "action_items": [
+    "Review the 2 fixes I applied (buscaSistema.js kw; Configuracoes.jsx Tabs key={loc.search}) and consider making the search accent- and plural-tolerant (token or prefix match, or stemming ões→ao) instead of relying on keywords.",
+    "Use a separate confirmation text for deleting an empty column (no '0 leads serão movidos para —').",
+    "Optional: show an empty-state message in the Permissões matrix when filters return 0 rows."
+  ],
+  "critical_code_review_comments": [
+    "ApagarColuna's count is db.leads.count_documents({crm_etapa: cid}), which includes closed/encerrado leads. This is probably intended (they are moved too), but the dialog says 'de todos os corretores', not 'incluindo encerrados'.",
+    "FileirasCfg: ApagarColuna onDone calls load(), which drops any unsaved edits in other rows without warning.",
+    "BuscaSistema reads localStorage on every render. Fine, but recentes are keyed by to+label, so renamed labels quietly drop out of the recent list.",
+    "Column drag (MeuCRM): moverCol(cols, id, idx) puts a column dragged rightwards AFTER the target and one dragged leftwards BEFORE it. This is acceptable, just inconsistent."
+  ],
+  "updated_files": ["/app/frontend/src/lib/buscaSistema.js", "/app/frontend/src/pages/Configuracoes.jsx", "/app/backend/tests/ui_setup_iter_busca.py", "/app/backend/tests/ui_setup_iter_busca_leads.py"],
+  "success_rate": {"backend": "not tested (frontend only)", "frontend": "100% after 2 fixes (2 of ~30 checks failed before the fixes)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123. TEST corretor test_busca_cor@x.com / Teste@123 (id test-busca-cor-0001) was inserted directly into Mongo so no access email was sent, then deleted.",
+  "seed_data_creation": "Created TEST user test-busca-cor-0001, TEST leads test-busca-lead-1/2, and columns 'TEST Coluna UI' (8a0f9058) and 'TEST Coluna Vazia'. All were deleted: the user plus its notifications, sessoes_hist and push_fila; the leads plus their auto-created agenda and fu_eventos; both columns through the feature. Admin kanban_ordem is back to []. crm_cfg colunas and fileiras are identical to before. The permissions roles diff is empty. Audit entries and settings.crm_cfg.colunas_apagadas log entries for the 2 TEST columns remain as audit trail. No real columns were deleted.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "To log in as a TEST corretor, insert it into Mongo with tests/ui_setup_iter_busca.py (setup/cleanup); avoid POST /api/users because it sends an access email. A new user must click 'Li e aceito' (terms) on first login. Each login creates a 'Novo acesso à sua conta' in-app notification (existing behaviour). Inserting leads triggers automatic Follow-up padrão (agenda and fu_eventos), so delete those by lead_id too. Not tested: the mobile Expo app."
+}

@@ -21,6 +21,7 @@ import { toast } from "@/src/toast";
 import { OrcarOuVer } from "@/src/components/OrcamentosLead";
 import { ColunaTodos, FollowupsPainel } from "@/src/components/RodadaCrm";
 import { Efetividade } from "@/src/components/FuCanal";
+import { ApagarColuna, MenuColuna, mover as moverCol, ordenar, useOrdemPessoal } from "@/src/components/KanbanColunas";
 
 const COR: any = { verde: "#10B981", amarelo: "#FBBF24", vermelho: "#EF4444" };
 const COR_TXT: any = { verde: "No prazo", amarelo: "Vence hoje", vermelho: "Atrasado" };
@@ -94,8 +95,11 @@ export default function MeuCRM() {
     api.get("/crm/config").then((r: any) => setTipos(r.tipos_imovel || [])).catch(() => {});
     if (can("leads.gerenciar")) api.get("/leads-corretores").then(setCorretores).catch(() => {});
   }, [user?.id]); // eslint-disable-line
+  const [ordem, salvarOrdem] = useOrdemPessoal();
+  const [apagar, setApagar] = useState<string | null>(null);
   if (!d) return <Screen back title="Meu CRM"><Loading /></Screen>;
   const cfg = { ...d.config, tipos_imovel: tipos };
+  const cols = ordenar(cfg.colunas, ordem);
   const irCol = (i: number) => { setColIdx(i); sc.current?.scrollTo({ x: i * (colW + 12), animated: true }); };
   return (
     <Screen back title="Meu CRM" sub="Deslize entre as situações; toque no lead para mudar a situação. Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado. Use Kanban Colorido para pintar as caixinhas pelo momento do lead." onRefresh={aba === "encerrados" ? loadEnc : load} testID="meu-crm-page">
@@ -121,15 +125,17 @@ export default function MeuCRM() {
           {colorido && <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>{Object.entries(CORES_KANBAN).map(([k, c]) => <Text key={k} style={{ fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1, backgroundColor: c.rn[0], borderColor: c.rn[1], color: C.onSurface }} testID={`crm-legenda-${k}`}>{c.rot}</Text>)}
             <Text style={{ fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 2, borderColor: C.error, color: C.error, fontWeight: "700" }}>Entrou novamente / Transferência pendente</Text></View>}
           <TermoFiltro valor={termo} onChange={setTermo} />
-          <Chips>{todos && <Chip label="TODOS" active={colIdx === 0} onPress={() => irCol(0)} testID="crm-chip-todos" />}{cfg.colunas.map((col: any, i: number) => <Chip key={col.id} label={`${col.nome} (${d.leads.filter((l: any) => l.crm_etapa === col.id).length})`} active={colIdx === i + (todos ? 1 : 0)} onPress={() => irCol(i + (todos ? 1 : 0))} testID={`crm-chip-${col.id}`} />)}</Chips>
+          {ordem.length > 0 && <Btn small variant="outline" label="Restaurar ordem padrão" onPress={() => salvarOrdem([])} testID="crm-ordem-restaurar" />}
+          <Chips>{todos && <Chip label="TODOS" active={colIdx === 0} onPress={() => irCol(0)} testID="crm-chip-todos" />}{cols.map((col: any, i: number) => <Chip key={col.id} label={`${col.nome} (${d.leads.filter((l: any) => l.crm_etapa === col.id).length})`} active={colIdx === i + (todos ? 1 : 0)} onPress={() => irCol(i + (todos ? 1 : 0))} testID={`crm-chip-${col.id}`} />)}</Chips>
           <ScrollView ref={sc} horizontal showsHorizontalScrollIndicator={false} snapToInterval={colW + 12} decelerationRate="fast" contentContainerStyle={{ gap: 12, paddingRight: 24 }}
             onMomentumScrollEnd={(e) => setColIdx(Math.round(e.nativeEvent.contentOffset.x / (colW + 12)))} testID="crm-kanban">
             {todos && <ColunaTodos rev={d} termo={termo} cfg={cfg} corretores={corretores} width={colW} onOpen={setSel} reload={load} />}
-            {cfg.colunas.map((col: any) => {
+            {cols.map((col: any, idx: number) => {
               const items = d.leads.filter((l: any) => l.crm_etapa === col.id && (!termo || termoDe(l) === termo));
               return (
                 <View key={col.id} style={[st.col, { width: colW }]} testID={`crm-coluna-${col.id}`}>
                   <Text style={st.colTit}>{col.nome} ({items.length})</Text>
+                  <MenuColuna col={col} idx={idx} total={cols.length} onMover={(p: number) => salvarOrdem(moverCol(cols, col.id, p))} podeApagar={can("crm.colunas_apagar")} onApagar={() => setApagar(col.id)} />
                   {items.length === 0 ? <Text style={st.small}>Nenhum lead nesta situação.</Text> : items.map((ld: any) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} reload={load} />)}
                 </View>
               );
@@ -138,6 +144,7 @@ export default function MeuCRM() {
         </>
       )}
       {!!sel && <DetalheCRM ld={sel} cfg={cfg} onClose={() => { setSel(null); load(); }} reload={load} />}
+      {!!apagar && <ApagarColuna cid={apagar} onClose={() => setApagar(null)} onDone={() => { setApagar(null); load(); }} />}
       {cfgOpen && <ConfigCRM cfg={cfg} onClose={(ok) => { setCfgOpen(false); if (ok) load(); }} />}
     </Screen>
   );

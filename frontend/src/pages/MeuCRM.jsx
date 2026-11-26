@@ -19,6 +19,7 @@ import { OrcarBtn, OrcarOuVer, OrcamentosLead } from "@/components/OrcamentosLea
 import { TopScroll } from "@/components/TopScroll";
 import { CanalResultado, ContatosLead, Efetividade } from "@/components/FuCanal";
 import { ColunaTodos, FuPadraoBox, FollowupsPainel, TransferirBtn } from "@/components/RodadaCrm";
+import { ApagarColuna, MenuColuna, mover as moverCol, ordenar, useOrdemPessoal } from "@/components/KanbanColunas";
 
 const COR = { verde: "bg-emerald-500", amarelo: "bg-amber-400", vermelho: "bg-red-500" };
 const local = (iso) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : "");
@@ -405,6 +406,9 @@ export default function MeuCRM() {
     if (can("leads.gerenciar")) api.get("/leads-corretores").then((r) => setCorretores(r.data)).catch(() => {});
   }, []); // eslint-disable-line
   const [revTodos, setRevTodos] = useState(0);
+  const [ordem, salvarOrdem] = useOrdemPessoal();
+  const [apagar, setApagar] = useState(null);
+  const [arrastaCol, setArrastaCol] = useState(null);
   const [termo, setTermo] = useState("");
   const mover = async (lid, etapa) => {
     const ld = d.leads.find((x) => x.id === lid);
@@ -414,6 +418,7 @@ export default function MeuCRM() {
   };
   if (!d) return null;
   const cfg = { ...d.config, tipos_imovel: tipos };
+  const cols = ordenar(cfg.colunas, ordem);
   return (
     <div data-testid="meu-crm-page">
       <PageHead title="Meu CRM" sub="Arraste as caixinhas entre as situações (no celular, toque e escolha a situação). Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado. Use Kanban Colorido para pintar as caixinhas pelo momento do lead.">
@@ -436,16 +441,20 @@ export default function MeuCRM() {
           {colorido && Object.entries(CORES_KANBAN).map(([k, c]) => <span key={k} className={`rounded-full border px-2 py-0.5 ${c.web}`} data-testid={`crm-legenda-${k}`}>{c.rot}</span>)}
           {colorido && <span className="rounded-full border-2 border-red-500 bg-red-50 px-2 py-0.5 font-semibold text-red-800">Entrou novamente / Transferência pendente</span>}
           {colorido && <button className="rounded-full border px-2 py-0.5 font-semibold underline" onClick={() => setColorido(false)} data-testid="crm-kanban-restaurar">Restaurar cores padrão</button>}
+          {ordem.length > 0 && <button className="rounded-full border px-2 py-0.5 font-semibold underline" onClick={() => salvarOrdem([])} data-testid="crm-ordem-restaurar">Restaurar ordem padrão</button>}
         </div>
         <div className="mb-2"><TermoFiltro valor={termo} onChange={setTermo} /></div>
         <TopScroll className="flex gap-3 overflow-x-auto pb-4" testid="crm-kanban">
           {can("crm.todos") && user.role !== "CORRETOR" && <ColunaTodos rev={revTodos} termo={termo} cfg={cfg} corretores={corretores} onOpen={setSel} reload={load} mover={mover} />}
-          {cfg.colunas.map((col) => {
+          {cols.map((col, idx) => {
             const items = d.leads.filter((l) => l.crm_etapa === col.id && (!termo || termoDe(l) === termo));
             return (
-              <div key={col.id} onDragOver={(e) => e.preventDefault()} onDrop={(e) => mover(e.dataTransfer.getData("lead"), col.id)}
+              <div key={col.id} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { if (arrastaCol) { salvarOrdem(moverCol(cols, arrastaCol, idx)); setArrastaCol(null); return; } mover(e.dataTransfer.getData("lead"), col.id); }}
                 className="w-60 shrink-0 rounded-2xl bg-secondary/50 p-2 xl:w-auto xl:min-w-[11rem] xl:flex-1" data-testid={`crm-coluna-${col.id}`}>
-                <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{col.nome} <span className="ml-1">({items.length})</span></p>
+                <div className="mb-2 flex cursor-grab items-center justify-between gap-1 px-1" draggable onDragStart={(e) => { e.dataTransfer.setData("coluna", col.id); setArrastaCol(col.id); }} onDragEnd={() => setArrastaCol(null)} data-testid={`crm-coluna-cabecalho-${col.id}`} title="Arraste para mudar a ordem (só no seu kanban)">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{col.nome} <span className="ml-1">({items.length})</span></p>
+                  <MenuColuna col={col} idx={idx} total={cols.length} onMover={(p) => salvarOrdem(moverCol(cols, col.id, p))} podeApagar={can("crm.colunas_apagar")} onApagar={() => setApagar(col.id)} />
+                </div>
                 <div className="space-y-2">{items.map((ld) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} reload={load} />)}</div>
               </div>
             );
@@ -454,6 +463,7 @@ export default function MeuCRM() {
         </>
       )}
       {sel && <Detalhe ld={sel} cfg={cfg} onClose={() => { setSel(null); load(); }} reload={load} />}
+      {apagar && <ApagarColuna cid={apagar} onClose={() => setApagar(null)} onDone={() => { setApagar(null); load(); setRevTodos((r) => r + 1); }} />}
       {cfgOpen && <ConfigCRM cfg={cfg} onClose={(ok) => { setCfgOpen(false); if (ok) load(); }} />}
     </div>
   );

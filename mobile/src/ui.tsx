@@ -13,6 +13,7 @@ import { useAuth } from "@/src/auth";
 import { fileUrl } from "@/src/api";
 import { brToISO, isoToBR, maskDateBR, STATUS_LABEL } from "@/src/format";
 import { NotifBell } from "@/src/components/NotifBell";
+import { BuscaSistema } from "@/src/components/BuscaSistema";
 
 export function HeaderActions() {
   const { user, can } = useAuth();
@@ -20,6 +21,7 @@ export function HeaderActions() {
   if (!user) return null;
   return (
     <View style={s.row}>
+      <BuscaSistema btnStyle={s.iconBtn} />
       {can("notificacoes.ver") && (
         <NotifBell btnStyle={s.iconBtn} badgeStyle={s.badge} badgeTxtStyle={s.badgeTxt} />
       )}

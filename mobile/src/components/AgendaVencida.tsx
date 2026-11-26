@@ -34,7 +34,7 @@ export function AgendaVencidaHost() {
   if (!d) return null;
   const pronto = d.vencidos.every((a: any) => vals[a.id]?.status);
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={() => !busy && fechar(null)}>
+    <Modal visible transparent animationType="slide" onRequestClose={() => { if (!busy) fechar(null); }}>
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.4)" }}>
         <ScrollView style={{ maxHeight: "88%", backgroundColor: C.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16 }} contentContainerStyle={{ padding: 16, gap: 12 }} testID="agenda-vencida-dialog">
           <H>Atualize o agendamento anterior</H>

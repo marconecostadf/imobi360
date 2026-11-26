@@ -6,6 +6,7 @@ import { Card, TextField, NativeSelect } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ApagarColuna } from "@/components/KanbanColunas";
 
 export function SessoesLista({ uid }) {
   const [ss, setSs] = useState([]);
@@ -81,6 +82,8 @@ export function AvalCfg() {
 export function FileirasCfg() {
   const [fs, setFs] = useState(null);
   const [arr, setArr] = useState(null);
+  const [apagar, setApagar] = useState(null);
+  const { can } = useAuth();
   const load = () => api.get("/crm/fileiras").then((r) => setFs(r.data));
   useEffect(() => { load(); }, []);
   if (!fs) return null;
@@ -103,9 +106,11 @@ export function FileirasCfg() {
           <label className="flex items-center gap-1 text-sm"><Checkbox checked={f.ativa !== false} onCheckedChange={(v) => set(i, { ativa: !!v })} data-testid={`fileira-${i}-ativa`} />Ativa</label>
           <span className="text-xs text-muted-foreground">{f.leads || 0} leads{f.sistema ? " · do sistema" : ""}</span>
           {!f.sistema && <Button size="sm" variant="ghost" className="text-red-700" onClick={() => setFs(fs.filter((_, j) => j !== i))} data-testid={`fileira-${i}-remover`}>Remover</Button>}
+          {f.id && f.ativa !== false && can("crm.colunas_apagar") && <Button size="sm" variant="outline" className="border-red-300 text-red-700" onClick={() => setApagar(f.id)} data-testid={`fileira-${i}-apagar`}>Apagar coluna</Button>}
         </div>))}
       <div className="flex gap-2"><Button variant="outline" onClick={() => setFs([...fs, { nome: "Nova fileira", cor: "#0D5C3A", ordem: fs.length + 1, ativa: true }])} data-testid="fileira-add">Criar fileira</Button>
         <Button onClick={() => salvar()} data-testid="fileiras-salvar">Salvar</Button></div>
+      {apagar && <ApagarColuna cid={apagar} onClose={() => setApagar(null)} onDone={() => { setApagar(null); load(); }} />}
     </Card>
   );
 }

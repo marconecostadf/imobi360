@@ -725,3 +725,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - POST /api/agenda recusa (409 agendamento_vencido + lista) enquanto houver agendamento do lead no passado ainda "Agendado"; GET /api/leads/{lid}/agendamentos-vencidos; remarcar_de liga o antigo ao novo (remarcado_para/remarcado_de + histórico "remarcado para [data]").
 - Janela obrigatória web (AgendaVencida.jsx, montada no App) e app (mobile/src/components/AgendaVencida.tsx); usada por Agenda, ficha do lead (CRM/kanban), LeadWhatsApp (web e app). Status pelo endpoint existente /agenda/{aid}/status (relatórios/histórico/follow-up inalterados).
 - Testes: backend/tests/e2e_agenda_vencida.py (14 OK); UI web 4/4; regressão escala/roleta OK.
+
+## 2026-11-26 — Busca no sistema, busca em Permissões, ordem pessoal do kanban, apagar coluna
+- BUSCAR NO SISTEMA no cabeçalho (web/PWA: BuscaSistema.jsx + lib/buscaSistema.js, Ctrl+K, recentes, filtrado por permissão; app: lupa no HeaderActions, mobile/src/buscaSistema.ts). Sem acento/maiúsculas, parte da palavra, singular/plural.
+- Permissões: busca + grupo + filtro permitidas/não permitidas por perfil (Configuracoes.jsx, lib/grupoPerm.js).
+- Kanban: ordem pessoal (users.kanban_ordem; GET/PUT /api/crm/minha-ordem), arrastar cabeçalho / mover esq-dir, Restaurar ordem padrão (web e app).
+- Apagar coluna (perm crm.colunas_apagar: GERENTE_ADM, DIRETOR, ADMIN): GET/POST /api/crm/colunas/{cid}/apagar; destino obrigatório se tiver leads, confirmação, protegidas (Novo, Proposta, Vendido e nomes de descarte/perdido/convertido), histórico por lead, log (audit + crm_cfg.colunas_apagadas). Testes: backend/tests/e2e_kanban_colunas.py (23 OK); UI web 100%.

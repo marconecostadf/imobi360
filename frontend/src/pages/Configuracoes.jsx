@@ -8,6 +8,7 @@ import AniversariosCfg from "@/components/AniversariosCfg";
 import { AjudaImpressao } from "@/components/Impressao";
 import { IdentidadeVisual, SobreCfg } from "@/components/IdentidadeVisual";
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { api, errMsg, fileUrl } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
@@ -24,6 +25,8 @@ import { LogErrosEscala } from "@/components/escala/ErroEscala";
 import { PhoneField } from "@/components/PhoneField";
 import { ClonarPerfilBtn, LevarAcessoDialog } from "@/components/ClonarAcesso";
 import { DivisaoCfg, RegionalCfg, SessaoUnicaCfg, SessoesAtivas, EnderecoFields, enderecoTexto, usePaises } from "@/components/Rodada11b";
+import { norm as normBusca } from "@/lib/buscaSistema";
+import { grupoPerm } from "@/lib/grupoPerm";
 
 function useSetting(key) {
   const [v, setV] = useState(null);
@@ -78,6 +81,8 @@ function Permissoes() {
   const [p, setP, save, reload] = useSetting("permissions");
   const [users, setUsers] = useState([]);
   const [levar, setLevar] = useState(null);
+  const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState({ perfil: "", modo: "" });
   useEffect(() => { api.get("/users").then((r) => setUsers(r.data)).catch(() => {}); }, []);
   if (!p || !meta) return null;
   const perfis = p.perfis || [];
@@ -90,8 +95,20 @@ function Permissoes() {
   const recarregar = () => (reload ? reload() : window.location.reload());
   const excluir = async (x) => { if (!window.confirm(`Excluir o perfil ${x.nome}?`)) return; try { await api.delete(`/perfis-acesso/${x.id}`); toast.success("Perfil excluído"); recarregar(); } catch (e) { toast.error(errMsg(e)); } };
   const roles = meta.roles;
+  const t = normBusca(busca).trim();
+  const tem = (k) => (filtro.perfil ? ((p.roles[filtro.perfil] || perfis.find((x) => x.id === filtro.perfil)?.permissions || []).includes(k)) : true);
+  const linhas = Object.entries(meta.permissions).filter(([k, label]) => (!t || normBusca(`${label} ${k} ${grupoPerm(k)}`).includes(t))
+    && (!filtro.perfil || !filtro.modo || (filtro.modo === "sim" ? tem(k) : !tem(k))));
   return (
     <Card className="overflow-x-auto p-0">
+      <div className="flex flex-wrap items-end gap-2 p-4" data-testid="perm-busca-bar">
+        <input className="h-9 w-64 rounded-md border px-3 text-sm" placeholder="Buscar função/permissão (ex.: roleta)" value={busca} onChange={(e) => setBusca(e.target.value)} data-testid="perm-busca" />
+        <select className="h-9 rounded-md border px-2 text-sm" value={filtro.perfil} onChange={(e) => setFiltro({ ...filtro, perfil: e.target.value })} data-testid="perm-filtro-perfil">
+          <option value="">Perfil…</option>{roles.map((r) => <option key={r} value={r}>{meta.role_label[r]}</option>)}{perfis.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select>
+        <select className="h-9 rounded-md border px-2 text-sm" value={filtro.modo} disabled={!filtro.perfil} onChange={(e) => setFiltro({ ...filtro, modo: e.target.value })} data-testid="perm-filtro-modo">
+          <option value="">Todas</option><option value="sim">Mostrar somente as permitidas</option><option value="nao">Somente as não permitidas</option></select>
+        <span className="text-xs text-muted-foreground" data-testid="perm-busca-qtd">{linhas.length} de {Object.keys(meta.permissions).length} funções</span>
+      </div>
       <table className="w-full text-sm" data-testid="perm-matrix">
         <thead className="bg-secondary/60 text-xs uppercase text-muted-foreground">
           <tr><th className="px-4 py-3 text-left">Tela / ação</th>{roles.map((r) => <th key={r} className="px-3 py-3">{meta.role_label[r]}{!["ADMIN", "GERENTE_ADM"].includes(r) && <ClonarPerfilBtn origem={r} nome={meta.role_label[r]} onDone={recarregar} />}</th>)}
@@ -99,9 +116,10 @@ function Permissoes() {
               <div className="mt-1 flex justify-center gap-1 normal-case"><button className="text-[10px] text-primary underline" onClick={() => setLevar({ id: x.id, nome: x.nome })} data-testid={`perfil-levar-${x.id}`}>levar p/ usuário →</button><button className="text-[10px] text-red-600 underline" onClick={() => excluir(x)} data-testid={`perfil-excluir-${x.id}`}>excluir</button></div></th>)}</tr>
         </thead>
         <tbody>
-          {Object.entries(meta.permissions).map(([k, label]) => (
-            <tr key={k} className="border-t">
-              <td className="px-4 py-2.5">{label}<span className="ml-2 font-mono text-[10px] text-muted-foreground">{k}</span></td>
+          {!linhas.length && <tr><td className="px-4 py-3 text-sm text-muted-foreground" colSpan={99} data-testid="perm-busca-vazio">Nenhuma função encontrada</td></tr>}
+          {linhas.map(([k, label]) => (
+            <tr key={k} className="border-t" data-testid={`perm-linha-${k}`}>
+              <td className="px-4 py-2.5">{label}<span className="ml-2 rounded bg-secondary px-1.5 text-[10px] font-semibold uppercase text-muted-foreground">{grupoPerm(k)}</span><span className="ml-2 font-mono text-[10px] text-muted-foreground">{k}</span></td>
               {roles.map((r) => (
                 <td key={r} className="px-3 py-2.5 text-center">
                   <Checkbox checked={(p.roles[r] || []).includes(k)} disabled={r === "ADMIN"} onCheckedChange={() => toggle(r, k)} data-testid={`perm-${r}-${k}`} />
@@ -297,6 +315,7 @@ function DivisaoTab() {
 
 export default function Configuracoes() {
   const { can } = useAuth();
+  const loc = useLocation();
   const equipe = can("config.equipe") || can("config.gerenciar");
   if (!can("config.gerenciar")) return (
     <div data-testid="config-page">
@@ -308,7 +327,7 @@ export default function Configuracoes() {
   return (
     <div data-testid="config-page">
       <PageHead title="Configurações" sub="Dados da imobiliária, permissões por perfil, parâmetros gerais e IA." />
-      <Tabs defaultValue={new URLSearchParams(window.location.search).get("aba") || "empresa"}>
+      <Tabs key={loc.search} defaultValue={new URLSearchParams(loc.search).get("aba") || "empresa"}>
         <TabsList className="mb-4 h-auto flex-wrap">
           <TabsTrigger value="empresa" data-testid="tab-empresa">Imobiliária</TabsTrigger>
           <TabsTrigger value="perm" data-testid="tab-permissoes">Permissões</TabsTrigger>

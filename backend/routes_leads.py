@@ -623,6 +623,8 @@ class AgIn(BaseModel):
     inicio: str
     tipo: str
     descricao: str = ""
+    remarcar_de: list = []
+    remarcar_obs: dict = {}
 
 
 class AgEditIn(BaseModel):
@@ -698,10 +700,37 @@ async def list_agenda(de: Optional[str] = None, ate: Optional[str] = None, corre
     return await db.agenda.find(f, {"_id": 0}).sort("inicio", 1).to_list(5000)
 
 
+async def vencidos_agendados(lead_id):
+    """Agendamentos do lead com data/hora no passado que continuam como "Agendado"."""
+    return await db.agenda.find({"lead_id": lead_id, "status": "agendado", "inicio": {"$lt": iso()}}, {"_id": 0}).sort("inicio", 1).to_list(50)
+
+
+def _desc_venc(a):
+    d = _fmt(a["inicio"])
+    return f"{d[:10]} às {d[11:]} ({a.get('descricao') or a.get('produto_nome') or TIPO_LABEL.get(a['tipo'], a['tipo'])}, com {a.get('corretor_nome') or '—'})"
+
+
+@router.get("/leads/{lid}/agendamentos-vencidos")
+async def get_vencidos(lid: str, user=Depends(require("agenda.ver"))):
+    await get_lead(lid, user)
+    return [{**a, "resumo": _desc_venc(a)} for a in await vencidos_agendados(lid)]
+
+
 @router.post("/agenda")
 async def create_ag(body: AgIn, user=Depends(require("agenda.ver"))):
     ld = await get_lead(body.lead_id, user)
-    a = await _novo_ag(ld, body.inicio, body.tipo, body.descricao, user)
+    venc = await vencidos_agendados(ld["id"])
+    remarcar = [a for a in venc if a["id"] in body.remarcar_de]
+    pend = [a for a in venc if a["id"] not in body.remarcar_de]
+    if pend:
+        msg = (f"Este cliente tem um agendamento em {_desc_venc(pend[0])} que ainda está como AGENDADO." if len(pend) == 1 else
+               f"Este cliente tem {len(pend)} agendamentos no passado que ainda estão como AGENDADO.") + " Informe o que realmente aconteceu antes de fazer um novo agendamento."
+        raise HTTPException(409, {"code": "agendamento_vencido", "message": msg, "vencidos": [{**a, "resumo": _desc_venc(a)} for a in pend]})
+    a = await _novo_ag(ld, body.inicio, body.tipo, body.descricao, user, origem_id=remarcar[0]["id"] if remarcar else None)
+    for r in remarcar:
+        await db.agenda.update_one({"id": r["id"]}, {"$set": {"status": "remarcado", "remarcado_para": a["id"], "status_por": user["name"], "status_em": iso(), "observacao": (body.remarcar_obs.get(r["id"]) or "").strip()},
+                                                    "$push": {"historico": hist(user, f"Status: Agendado → Remarcou — remarcado para {_fmt(a['inicio'])}" + (f" — {body.remarcar_obs[r['id']]}" if body.remarcar_obs.get(r["id"]) else ""))}})
+        await db.leads.update_one({"id": ld["id"]}, {"$push": {"historico": hist(user, f"Agendamento Remarcou: {ld['nome']} ({TIPO_LABEL[r['tipo']]} de {_fmt(r['inicio'])}) → remarcado para {_fmt(a['inicio'])}")}})
     from lead_reentrada import limpar_reentrada
     await limpar_reentrada(ld["id"])
     from routes_crm import parar_timer

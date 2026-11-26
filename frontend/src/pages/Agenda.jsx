@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { agendar } from "@/lib/agendaVencida";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const HORAS = Array.from({ length: 15 }, (_, i) => i + 7);
@@ -44,7 +45,7 @@ function NovoAg({ open, onClose }) {
   const [f, setF] = useState({ lead_id: "", d: "", t: "09:00", tipo: "visita", descricao: "" });
   useEffect(() => { open && api.get("/leads").then((r) => setLeads(r.data.filter((l) => l.corretor_id && !["convertido", "perdido"].includes(l.status)))); }, [open]);
   const save = async () => {
-    try { await api.post("/agenda", { lead_id: f.lead_id, inicio: new Date(`${f.d}T${f.t}`).toISOString(), tipo: f.tipo, descricao: f.descricao }); toast.success("Agendamento criado"); onClose(true); } catch (e) { toast.error(errMsg(e)); }
+    try { await agendar({ lead_id: f.lead_id, inicio: new Date(`${f.d}T${f.t}`).toISOString(), tipo: f.tipo, descricao: f.descricao }); toast.success("Agendamento criado"); onClose(true); } catch (e) { toast.error(errMsg(e)); }
   };
   return (
     <Dialog open={open} onOpenChange={() => onClose(false)}>

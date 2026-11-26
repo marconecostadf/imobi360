@@ -12,6 +12,7 @@ import type { LocalFile } from "@/src/utils/upload";
 import { C, F } from "@/src/theme";
 import { Banner, Btn, Chip, Input, Label, P, Select, Sheet, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { agendar as agendarComVencidos } from "@/src/agendaVencida";
 
 // Espelha frontend/src/components/LeadWhatsApp.jsx: conversa (texto, .txt/.zip, prints) → IA → conferência → lead.
 const INFO = [["faixa_valor", "Faixa de valor"], ["entrada_disponivel", "Entrada disponível"], ["parcela_desejada", "Parcela desejada"], ["forma_pagamento", "Forma de pagamento"], ["prazo_compra", "Prazo de compra"], ["finalidade", "Finalidade"]];
@@ -111,7 +112,7 @@ export function LeadWhatsApp({ onClose }: { onClose: (ok: boolean) => void }) {
     try { await api.post(`/leads/${r.duplicado.id}/whatsapp-merge`, { resumo: joinResumo(c), info_comercial: info, anexos: r.anexos }); toast.success("Lead existente atualizado"); onClose(true); } catch (e) { toast.error(errMsg(e)); }
   };
   const agendar = async () => {
-    try { await api.post("/agenda", { lead_id: criado, inicio: toIso(c.pd, c.pt), tipo: c.proximo_passo_tipo || "visita", descricao: c.proximo_passo }); toast.success("Agendamento criado"); } catch (e) { toast.error(errMsg(e)); }
+    try { await agendarComVencidos({ lead_id: criado, inicio: toIso(c.pd, c.pt), tipo: c.proximo_passo_tipo || "visita", descricao: c.proximo_passo }); toast.success("Agendamento criado"); } catch (e) { toast.error(errMsg(e)); }
     onClose(true);
   };
   return (

@@ -19,6 +19,7 @@ import { C } from "@/src/theme";
 import { mapLink } from "@/src/format";
 import { PushPrompt } from "@/src/components/PushPrompt";
 import { instalarWhats } from "@/src/whats";
+import { AgendaVencidaHost } from "@/src/components/AgendaVencida";
 
 instalarWhats();
 
@@ -102,7 +103,7 @@ export default function RootLayout() {
           <QueryClientProvider client={queryClient}>
             <KeyboardProvider>
               <StatusBar style="dark" />
-              {loaded ? <AuthProvider><Gate /><ToastHost /></AuthProvider> : <View style={styles.splash}><ActivityIndicator color={C.accent} size="large" /></View>}
+              {loaded ? <AuthProvider><Gate /><AgendaVencidaHost /><ToastHost /></AuthProvider> : <View style={styles.splash}><ActivityIndicator color={C.accent} size="large" /></View>}
             </KeyboardProvider>
           </QueryClientProvider>
         </ErrorBoundary>

@@ -3941,3 +3941,30 @@ Testes (com produtos, locais, escalas e roletas de TESTE):
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (produtos, locais, escalas, roletas, leads e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as escalas e roletas reais e todos os dados reais já cadastrados.
+
+---
+# NOVA RODADA — Agendamento: atualizar o status do agendamento anterior antes de agendar de novo
+Restrições: não mexer na roleta nem na escala; não alterar nenhuma outra regra do agendamento. Lembrar a integração existente follow-up × agenda (remarcar/concluir/não compareceu já alimentam o follow-up) — manter como está. Web e app Expo. Sem envios reais nos testes.
+Pedido do usuário, verbatim:
+
+No sistema Imobi360, faça o seguinte ajuste (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta e na escala):
+AGENDAMENTO – ATUALIZAR O STATUS DO AGENDAMENTO ANTERIOR ANTES DE AGENDAR DE NOVO
+- Ao fazer um NOVO AGENDAMENTO para um cliente/lead, o sistema verifica se esse cliente já tem algum agendamento com data/hora NO PASSADO e que continua com o status "AGENDADO".
+- Se tiver, ANTES de permitir o novo agendamento, abrir a janela: "Este cliente tem um agendamento em [dd/mm/aaaa] às [hh:mm] ([local/produto], com [corretor]) que ainda está como AGENDADO. Informe o que realmente aconteceu antes de fazer um novo agendamento."
+- Na janela, escolher o STATUS REAL (usar os status já existentes no sistema, por exemplo: Realizado/Compareceu, Não compareceu, Cancelado pelo cliente, Remarcado), com campo de observação opcional.
+  - Se escolher "Remarcado", o agendamento antigo fica ligado ao novo agendamento (histórico "remarcado para [nova data]").
+  - Se houver MAIS DE UM agendamento vencido como "Agendado", listar todos na mesma janela para atualizar de uma vez.
+- Somente depois de salvar o status real, abrir/continuar o novo agendamento. Sem atualizar o status, não deixa agendar (botão "Cancelar" volta sem agendar).
+- Vale para qualquer tela onde se faz agendamento (CRM/kanban, ficha do lead, agenda, app/PWA) e para todos os perfis que agendam.
+- A atualização do status alimenta normalmente os relatórios/métricas de visitas (comparecimento, não comparecimento etc.) e fica no histórico do lead (quem alterou, data/hora).
+- Não alterar nenhuma outra regra do agendamento.
+Testes (com leads e agendamentos de TESTE):
+- Lead com agendamento de ontem ainda "Agendado" → tentar novo agendamento → janela obrigatória; marcar "Não compareceu" → novo agendamento liberado e histórico registrado.
+- Marcar "Remarcado" → agendamento antigo ligado ao novo.
+- Lead com dois agendamentos vencidos como "Agendado" → os dois listados na mesma janela.
+- Lead com agendamento futuro "Agendado" ou com o passado já atualizado → agenda direto, sem janela.
+- Testar no CRM/kanban, na ficha do lead, na agenda e no app.
+- Conferir que a roleta, a escala e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua os ajustes nos perfis de acesso (atualização do status do agendamento anterior para todos os perfis que fazem agendamento) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (leads, agendamentos e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, os agendamentos reais e todos os dados reais já cadastrados.

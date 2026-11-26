@@ -1,0 +1,25 @@
+{
+  "summary": "Frontend-only test of the mandatory 'Atualize o agendamento anterior' dialog (AgendaVencidaHost + lib/agendaVencida.agendar) in the real tenant 'luh', logged in as admin. Test data was inserted directly with pymongo: 1 TEST_AV_UI corretor (inactive/pending, so it stays out of roleta), 3 TEST_AV_UI leads, and appointments with tipo 'ligacao'. All 4 requested flows PASSED (100%). (1) /agenda Novo agendamento for a lead with 1 past 'agendado' appointment: agenda-vencida-dialog opened with the message 'Este cliente tem um agendamento em 25/11/2026 às 17:48 (Stand Unique, com TEST_AV_UI Corretor) que ainda está como AGENDADO. Informe o que realmente aconteceu...'. agenda-vencida-salvar was disabled until a status was chosen. Cancelar closed the dialog, kept agenda-novo-dialog open, showed a toast and created nothing (the GET showed only the old one). Retrying, choosing no_show and adding a note, then Salvar: the old appointment became no_show with the note and the new appointment was created ('Agendamento criado'). The calendar shows the old one in red (No show). (2) Lead detail (Leads → click lead name → novo-agendamento) with 2 past 'agendado' appointments: both were listed in the same dialog with the message '2 agendamentos no passado...'. Salvar stayed disabled with only one chosen. Choosing remarcado(+note) for A and visitou for B, then Salvar: the new appointment was created with remarcado_de=A. A got status remarcado, remarcado_para=new id and observacao=the note. B got visitou with realizado_em=its inicio and the default obs. The lead panel refreshed and shows Remarcou/Visitou. (3) A lead with only a future 'agendado' and a past 'visitou' scheduled directly with no dialog. (4) Smoke test: /roleta ('Roleta de leads') and /escala ('Escala de plantões') loaded with no page errors. No push was sent: the notifications were dashboard-only, push_status sem_aparelho.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "AgendaVencida dialog vs Lead detail list", "issues": ["The dialog resumo comes from the server and is formatted in BRT (17:48). The lead panel and calendar use the browser timezone, and showed 20:48 in the UTC test browser. Users in Brazil will see the same time in both places. A browser outside BRT sees different times for the same appointment (cosmetic)."]},
+      {"screen": "AgendaVencida Cancelar", "issues": ["Cancelling shows a red error toast 'Novo agendamento não feito: atualize o status do agendamento anterior'. It works, but an info/warning style may fit better for a choice the user made."]}
+    ]
+  },
+  "test_report_links": ["/app/test_reports/ui_setup_iter113.py"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "AgendaVencidaHost: the Dialog onOpenChange (X/Escape/overlay) calls fechar(null) even while busy=true. If the user closes during salvar, the promise resolves null (scheduling aborted) after some statuses have already been posted. Consider ignoring close while busy.",
+    "salvar() mutates v.feito directly as well as via setVals. It works for retry-after-partial-failure, but it is a state mutation.",
+    "LeadWhatsApp also uses agendar() (agendarComVencidos). It was not exercised in the UI (it needs the AI WhatsApp lead creation flow)."
+  ],
+  "updated_files": ["/app/test_reports/ui_setup_iter113.py (new helper; no app code changed)"],
+  "success_rate": {"backend": "not tested (frontend only requested)", "frontend": "100% (4/4 flows)"},
+  "seed_data_creation": "Created and then DELETED: user TEST_AV_UI_cor_b0567b, 3 leads TEST_AV_UI Cliente 1-3, 8 agenda entries, 2 notifications plus 2 push_fila rows for the test corretor (sem_aparelho), and 4 admin 'Novo acesso à sua conta' notifications caused by my logins (deleted by id). No audit/activities rows were produced. No real lead was touched (only real lead MARCONE COSTA untouched).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Login: fetch /api/auth/login with forcar:true, then set localStorage cv_persist=1, cv_token and cv_refresh. /leads is a table: click the lead name text to open LeadDetail. Use ui_setup_iter113.py setup|info|cleanup (state is in /tmp/ui113.json). It inserts an inactive test corretor so roleta is unaffected. Mobile was not tested."
+}

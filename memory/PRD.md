@@ -720,3 +720,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Causa: verificar() exigia inicio <= hoje <= fim; escala Unique 01/12–31/12 consultada em 26/11 → bloqueio.
 - Agora: aceita publicada que cubra hoje ou futura (aviso "A escala começa em dd/mm; até lá a roleta não distribui pela escala"); bloqueio com "Não encontrei escala publicada para [produto] / [local] em [data]... Escalas encontradas: [...]"; ao salvar mostra a escala vinculada (toast + card). Distribuição/geração inalteradas.
 - Testes: backend/tests/e2e_ligar_escala.py (16 OK), e2e_escala_rodada.py (75 OK).
+
+## 2026-11-26 — Agendamento: status do agendamento anterior antes de agendar de novo
+- POST /api/agenda recusa (409 agendamento_vencido + lista) enquanto houver agendamento do lead no passado ainda "Agendado"; GET /api/leads/{lid}/agendamentos-vencidos; remarcar_de liga o antigo ao novo (remarcado_para/remarcado_de + histórico "remarcado para [data]").
+- Janela obrigatória web (AgendaVencida.jsx, montada no App) e app (mobile/src/components/AgendaVencida.tsx); usada por Agenda, ficha do lead (CRM/kanban), LeadWhatsApp (web e app). Status pelo endpoint existente /agenda/{aid}/status (relatórios/histórico/follow-up inalterados).
+- Testes: backend/tests/e2e_agenda_vencida.py (14 OK); UI web 4/4; regressão escala/roleta OK.

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { agendar as agendarComVencidos } from "@/lib/agendaVencida";
 
 const INFO = [["faixa_valor", "Faixa de valor"], ["entrada_disponivel", "Entrada disponível"], ["parcela_desejada", "Parcela desejada"], ["forma_pagamento", "Forma de pagamento"], ["prazo_compra", "Prazo de compra"], ["finalidade", "Finalidade"]];
 
@@ -56,7 +57,7 @@ export default function LeadWhatsApp({ open, onClose }) {
     } catch (e) { toast.error(errMsg(e)); }
   };
   const agendar = async () => {
-    try { await api.post("/agenda", { lead_id: criado, inicio: new Date(c.proximo_passo_data).toISOString(), tipo: c.proximo_passo_tipo || "visita", descricao: c.proximo_passo }); toast.success("Agendamento criado"); } catch (e) { toast.error(errMsg(e)); }
+    try { await agendarComVencidos({ lead_id: criado, inicio: new Date(c.proximo_passo_data).toISOString(), tipo: c.proximo_passo_tipo || "visita", descricao: c.proximo_passo }); toast.success("Agendamento criado"); } catch (e) { toast.error(errMsg(e)); }
     fechar(true);
   };
   return (

@@ -72,7 +72,7 @@ export function AgStatusActions({ ag, onDone }) {
 function NovoAgendamento({ lead, onDone }) {
   const [f, setF] = useState({ d: "", t: "09:00", tipo: "visita", descricao: "" });
   const save = async () => {
-    try { await api.post("/agenda", { lead_id: lead.id, inicio: toIso(f.d, f.t), tipo: f.tipo, descricao: f.descricao }); toast.success("Agendamento criado"); setF({ ...f, d: "", descricao: "" }); onDone(); } catch (e) { toast.error(errMsg(e)); }
+    try { await agendar({ lead_id: lead.id, inicio: toIso(f.d, f.t), tipo: f.tipo, descricao: f.descricao }); toast.success("Agendamento criado"); setF({ ...f, d: "", descricao: "" }); onDone(); } catch (e) { toast.error(errMsg(e)); }
   };
   return (
     <div className="space-y-2 rounded-lg border bg-secondary/30 p-3" data-testid="novo-agendamento">
@@ -89,6 +89,7 @@ function NovoAgendamento({ lead, onDone }) {
 
 import { ReentradaBadge, TransferenciaPendenteBox } from "@/components/Reentrada";
 import { ExcluirLeadBtn } from "@/components/ExcluirLead";
+import { agendar } from "@/lib/agendaVencida";
 
 export default function LeadDetail({ id, onClose, onChange }) {
   const nav = useNavigate();

@@ -11,6 +11,7 @@ import { C, F } from "@/src/theme";
 import { Btn, Card, Chip, Chips, DateInput, Empty, H, Input, KV, Loading, P, Screen, Select, Sheet, s } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
+import { agendar } from "@/src/agendaVencida";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const HORAS = Array.from({ length: 15 }, (_, i) => i + 7);
@@ -32,7 +33,7 @@ function NovoAg({ open, onClose }: { open: boolean; onClose: (ok: boolean) => vo
   useEffect(() => { if (open) api.get("/leads").then((r: any[]) => setLeads(r.filter((l) => l.corretor_id && !["convertido", "perdido"].includes(l.status)))).catch(() => {}); }, [open]);
   const save = async () => {
     setBusy(true);
-    try { await api.post("/agenda", { lead_id: f.lead_id, inicio: toIso(f.d, f.t), tipo: f.tipo, descricao: f.descricao }); toast.success("Agendamento criado"); setF({ ...f, lead_id: "", d: "", descricao: "" }); onClose(true); }
+    try { await agendar({ lead_id: f.lead_id, inicio: toIso(f.d, f.t), tipo: f.tipo, descricao: f.descricao }); toast.success("Agendamento criado"); setF({ ...f, lead_id: "", d: "", descricao: "" }); onClose(true); }
     catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   return (

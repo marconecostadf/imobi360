@@ -21,6 +21,7 @@ import { toast } from "@/src/toast";
 import { ReentradaBadge, TransferenciaPendenteBox } from "@/src/components/Reentrada";
 import { DistribuirBox } from "@/src/components/Distribuir";
 import { OrcarBtn, OrcamentosLead } from "@/src/components/OrcamentosLead";
+import { agendar } from "@/src/agendaVencida";
 
 const TIPO_OPTS = Object.entries(AG_TIPOS).map(([value, label]) => ({ value, label }));
 
@@ -30,7 +31,7 @@ function NovoAgendamento({ lead, onDone }: { lead: any; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
-    try { await api.post("/agenda", { lead_id: lead.id, inicio: toIso(f.d, f.t), tipo: f.tipo, descricao: f.descricao }); toast.success("Agendamento criado"); setF({ ...f, d: "", descricao: "" }); onDone(); }
+    try { await agendar({ lead_id: lead.id, inicio: toIso(f.d, f.t), tipo: f.tipo, descricao: f.descricao }); toast.success("Agendamento criado"); setF({ ...f, d: "", descricao: "" }); onDone(); }
     catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   return (

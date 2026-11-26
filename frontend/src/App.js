@@ -60,6 +60,7 @@ import Sobre from "@/pages/Sobre";
 import VersoesApp from "@/pages/VersoesApp";
 import AprovacoesUsuarios from "@/pages/AprovacoesUsuarios";
 import Termos from "@/pages/Termos";
+import { AgendaVencidaHost } from "@/components/AgendaVencida";
 
 function Private({ children, perm }) {
   const { user, can } = useAuth();
@@ -155,6 +156,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      <AgendaVencidaHost />
       <Toaster richColors position="bottom-right" />
     </AuthProvider>
   );

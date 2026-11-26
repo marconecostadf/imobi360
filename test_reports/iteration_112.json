@@ -1,0 +1,30 @@
+{
+  "summary": "Frontend only test of /versoes-app (admin). I intercepted GET /api/app-versoes/painel with a Playwright route (route, request), took the real response and overrode some fields. That gave 15 states: real, (1) no record, (2) draft 1.0.29, (3) published on Android only, (4) published on all, (5a-e) PRODUCTION build 1.0.29 + APK 1.0.30 with the record published / draft with Android / draft without Android / 1.0.30 already published on Android / no record, (6a-c) APK out of date 1.0.28 with a published record / no record / draft with Android, (7) build_web null, (8) redeploy to 1.0.30 with no record. In all 15 states, 'versao-nova' is either enabled or disabled with a visible 'versao-nova-motivo'. Step 2 always shows guia-publicar-btn, guia-publicar-motivo or guia-publicar-android/guia-apk-publicado. Step 3 shows guia-avisar-btn only when published and guia-avisar-motivo otherwise. When the APK is ahead (5a-e), guia-apk-na-frente appears with 'Publicar 1.0.30 só no Android' (or '1.0.30 já publicada no Android.'). guia-build, guia-apk, guia-plataformas and guia-alerta are correct. In the Nova versão form, versao-numero is locked to the build (1.0.30, disabled). I made ONE real click on guia-publicar-btn against the real backend in the preview. It sent POST /app-versoes 200, then testar-link 200, then publicar 200. 1.0.30 was created and published on android/pwa/web. Afterwards the page showed: Nova versão disabled with its motivo, guia-avisar-btn shown, versao-status-1.0.30 = Publicada. I never clicked Avisar or Reavisar.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "VersoesGuia plano() state 5d (build 1.0.29, APK 1.0.30 already published on Android-only, 1.0.29 published on pwa/web, faltam=['android'])", "issue": "guia-publicar-motivo says 'Falta só o Android: o APK da pasta é 1.0.30. Gere o APK 1.0.29 e troque o arquivo da pasta.' This tells the admin to make an OLDER APK even though Android already has the newer 1.0.30. Step 2 also stays unchecked. When the APK is ahead and registro_apk is published, the message should say Android is covered by 1.0.30 (or tell them to deploy).", "selector": "[data-testid='guia-publicar-motivo']", "priority": "LOW"},
+      {"component": "VersoesGuia motivoNova() when registro_build is published on all platforms (state 4 / after the real publish)", "issue": "versao-nova-motivo says 'já está cadastrada. Use o passo a passo abaixo para publicá-la (não é preciso criar outra)', but the version is already published everywhere. The wording is misleading; it should say it is already published on all platforms and a new Deploy is needed.", "selector": "[data-testid='versao-nova-motivo']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Versões do App > Painel", "issues": ["The Faltam line shows 'Build implantado 1.0.30 (versionCode Android 1030)' while the APK card shows 'código 153'. The two versionCode numbers do not match and can confuse the admin.", "No sonner toast was seen 6s after the real guia-publicar-btn click (it may have closed already). Worth checking that the 'Versão 1.0.30 publicada' toast shows."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Fix the 5d message in plano() (APK ahead and already published on Android): do not tell the admin to 'Gere o APK <older build>'",
+    "Reword motivoNova when registro_build is already published on all platforms",
+    "Optional: make the versionCode label in the Painel Faltam line match the APK código"
+  ],
+  "critical_code_review_comments": [
+    "VersoesGuia defines cmp as an alias of cmpV (redundant)",
+    "VersoesApp computes motivoNova(info) twice per render; compute it once"
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "not tested (frontend only)", "frontend": "100% for the core invariant (15/15 states); 2 low-priority wording issues"},
+  "seed_data_creation": "REAL record created and published in the preview by the single guia-publicar-btn click: app_versoes id=91960ddc-7d18-4353-ab65-a5e2406165cd (numero 1.0.30, plataformas android/pwa/web, status publicada). No 'avisar' was sent. The main agent should delete or suspend it if the preview state needs restoring.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Log in via fetch /api/auth/login (forcar:true), then set localStorage cv_persist=1 and cv_token/cv_refresh. Intercept with page.route('**/api/app-versoes/painel*', handler(route, request)) and use route.fetch() plus body.update(overrides). Preview now has 1.0.30 published (id 91960ddc-...) unless it has been cleaned up."
+}

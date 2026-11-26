@@ -711,3 +711,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Versões do App: número travado = build; publicar faltantes (POST /api/app-versoes/{vid}/publicar-faltantes); mensagem "já publicada em todas"; aviso "alterações ainda não implantadas"; alerta diz qual lado (APK/site) está desatualizado; versionCode = maj*1000+min*100+patch.
 - versoes.gerenciar só ADMIN (inclusive perfil GERENTE_ADM). mobile/app.json 1.0.29 / versionCode 1029.
 - Teste: backend/tests/e2e_versao_build.py (17 OK).
+
+## 2026-11-26 — Versões do App: bug "Nova versão" desabilitado sem motivo + passo a passo
+- Causa: botão desabilitado quando já existia registro da versão do build (ou build não lido), só com tooltip; produção: build 1.0.29 + APK 1.0.30 (code 153) + registro 1.0.29 → travado sem mensagem e sem caminho para publicar o APK.
+- Agora: motivo sempre visível (versao-nova-motivo); card "Passo a passo" (VersoesGuia.jsx: Conferir / Publicar / Avisar); APK à frente → "Publicar X só no Android" (backend aceita número = APK quando só Android). Teste: backend/tests/e2e_versoes_prod.py (11 OK) + 15 estados de tela.

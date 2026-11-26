@@ -1,3 +1,4 @@
+import { VersoesGuia, motivoNova } from "@/components/VersoesGuia";
 import { RelatorioVersoes } from "@/components/Rodada11b";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -88,7 +89,7 @@ function Faltam({ p, onDone }) {
   };
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border p-2 text-sm" data-testid="versoes-build-publicacao">
-      <span>Build implantado <b>{p.build_web}</b> (versionCode Android {p.version_code}): {r?.status === "publicada" ? `publicado em ${p.publicada_em_plataformas.join(", ")}` : r ? "cadastrado, ainda não publicado" : "ainda não cadastrado – use \"Nova versão\""}</span>
+      <span>Build implantado <b>{p.build_web}</b> (versionCode mínimo do próximo APK: maior que o atual{p.apk?.codigo ? ` ${p.apk.codigo}` : ""}): {r?.status === "publicada" ? `publicado em ${p.publicada_em_plataformas.join(", ")}` : r ? "cadastrado, ainda não publicado" : "ainda não cadastrado – use \"Nova versão\""}</span>
       {r?.status === "publicada" && <Button size="sm" disabled={todas || !enviar.length} onClick={publicar} data-testid="versoes-publicar-faltantes">{todas ? "Publicado em todas" : enviar.length ? `Publicar ${p.build_web} para: ${enviar.join(", ")}` : "Android aguarda o APK"}</Button>}
       {!todas && p.faltam.includes("android") && !apkOk && <span className="text-xs text-amber-800" data-testid="versoes-android-aguarda">Android: o APK da pasta é {p.apk.versao}; gere o APK {p.build_web} para publicar no Android.</span>}
       {todas && <span className="text-xs text-muted-foreground" data-testid="versoes-todas-msg">A versão {p.build_web} já foi publicada em todas as plataformas. Faça um novo Deploy para gerar uma nova versão.</span>}
@@ -143,11 +144,16 @@ export default function VersoesApp() {
   const act = async (fn, msg) => { try { const { data } = await fn(); toast[msg(data).startsWith("!") ? "error" : "success"](msg(data).replace(/^!/, "")); load(); return data; } catch (e) { toast.error(errMsg(e)); } };
   const avisar = async (v, pendentes) => { const d = await act(() => api.post(`/app-versoes/${v.id}/avisar`, { pendentes, email: window.confirm("Enviar também por e-mail?") }), (d) => `${d.avisados} usuário(s) avisados`); if (d) setWa(d.whatsapp); };
   if (!vs) return null;
+  const motivo = motivoNova(info);
   return (
     <div data-testid="versoes-page">
       <PageHead title="Versões do App" sub="O .apk fica no Google Drive; o sistema distribui o link de download direto (sem a página de aviso de antivírus).">
-        <Button onClick={() => setEdit(null)} disabled={!info?.build_web || !!info?.registro_build} title={info?.registro_build ? `A versão ${info.build_web} do build implantado já está cadastrada` : ""} data-testid="versao-nova">Nova versão</Button>
+        <div className="flex max-w-md flex-col items-end gap-1">
+          <Button onClick={() => setEdit(null)} disabled={!!motivo} data-testid="versao-nova">Nova versão</Button>
+          {motivo && <p className="text-right text-xs text-muted-foreground" data-testid="versao-nova-motivo">{motivo}</p>}
+        </div>
       </PageHead>
+      <VersoesGuia info={info} onAvisar={(v) => avisar(v, false)} onDone={load} />
       {pasta && <Pasta pasta={pasta} onSaved={setPasta} />}
       <Painel key={k} onInfo={setInfo} onDone={load} />
       <InstRel />

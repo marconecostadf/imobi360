@@ -3895,3 +3895,10 @@ Testes (com dados de TESTE):
 FINALIZAÇÃO
 - Inclua os ajustes nos perfis de acesso (publicação de versão somente para Administrador; aviso de nova versão para todos os perfis) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (versões, publicações, notificações e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.
+
+---
+# NOVA RODADA — Tela "Versões do App": bug do botão "Nova versão" + simplificação
+Contexto: na PRODUÇÃO, o botão "Nova versão" da tela "Versões do App" está DESABILITADO e NENHUMA mensagem explica o porquê (relato do usuário). Builder não acessa a produção; produção já tem o deploy da rodada anterior (versão automática pelo build / /api/version).
+Pedido do usuário (verbatim): "tem como simplificar a tela de publicação e versão? o botão nova versão está desabilitado"
+Decisão do usuário sobre a simplificação: "Um passo a passo guiado: conferir, publicar e avisar usuários".
+Regras: botão desabilitado nunca sem motivo — sempre mostrar a mensagem do motivo. Manter as travas e regras da rodada anterior (versão travada vinda do build, publicar nas plataformas que faltam, só Administrador publica). Não mexer em roleta nem escala. Sem envios reais nos testes; apagar dados de teste.

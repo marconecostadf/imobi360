@@ -254,7 +254,9 @@ async def listar(user=Depends(require("versoes.gerenciar"))):
 
 async def _numero_do_build(body, request):
     bw = await build_web_real(request)
-    if bw and body.numero.strip() != bw:
+    apk = await db.settings.find_one({"id": "apk_info", "status": "ok"}, {"_id": 0}) or {}
+    so_android = body.plataformas == ["android"] and apk.get("versao") == body.numero.strip()
+    if bw and body.numero.strip() != bw and not so_android:
         raise HTTPException(400, f"A versão é definida pelo build implantado ({bw}) e não pode ser digitada")
 
 
@@ -437,7 +439,8 @@ async def painel(request: Request, perfil: str = "", user=Depends(require("verso
     return {"atual": pub[-1] if pub else None, "total_publicadas": len(pub), "por_versao": list(reversed(por)), "em_uso": em_uso,
             "build_web": bw, "apk": apk, "version_code": version_code(bw) if bw else None, "alteracoes_nao_implantadas": pendente(b),
             "publicada_em_plataformas": feitas, "faltam": [p for p in PLATS_VERSAO if p not in feitas],
-            "registro_build": next((v for v in vs if v["numero"] == bw), None), "apk_link": apk.get("versao") or (pub[-1] if pub else {}).get("versao_apk"), "vale": vale, "alerta_versoes": av}
+            "registro_build": next((v for v in vs if v["numero"] == bw), None),
+            "registro_apk": next((v for v in vs if apk.get("status") == "ok" and v["numero"] == apk.get("versao")), None), "apk_link": apk.get("versao") or (pub[-1] if pub else {}).get("versao_apk"), "vale": vale, "alerta_versoes": av}
 
 
 async def build_web_real(request):

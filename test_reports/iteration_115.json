@@ -1,0 +1,25 @@
+{
+  "summary": "Frontend testing (desktop 1920x1080, admin) of Meu CRM kanban search by client name/phone and kanban-area zoom. Everything requested passed. Search: 'jose silva', 'silv', '(62) 99999-8888', '99998888' and '8888' each showed '1 cliente encontrado' with <mark> highlights (José+Silva / Silv / 8888). 'xyzqwe' showed \"Nenhum cliente encontrado para 'xyzqwe'\". With another corretor selected the search found nothing, and that filter was still selected after clearing. Clearing restored the board with the same column order (7 columns, same order). Clicking a filtered card opened crm-detalhe, and the search stayed active after the dialog closed. Dragging the filtered card novo→em_contato kept it there while filtered, after clearing and after a reload (checked in the DB). Zoom: the default is 100% with + and RESTAURAR disabled. Each – step lowers it by 10% down to 50%, where – is disabled. style.zoom matched every step (1→0.5). The search input and h1 kept their size. localStorage kanban_zoom_<uid>=50 survived a reload. At 50%, search, opening a card and dragging (filtered card →visitou, unfiltered card →em_contato) all worked. + climbed back to 100% and stopped there. RESTAURAR set 100% from 80%. /roleta and /escala load without page errors.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Meu CRM kanban zoom (xl screens)", "issues": ["At 1920px the zoomed area keeps min-w-full and the columns are flex-1, so at 50% the columns get wider and only the text shrinks. On wide desktops zoom shows no extra content (it helps only when the columns overflow). Expected behaviour, but worth knowing."]},
+      {"screen": "Meu CRM search highlight", "issues": ["For phone searches only the last 4 digits are highlighted, even for a full number such as '(62) 99999-8888'. Minor."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/kb_ui_seed.py"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "useBuscaCliente: an in-flight /crm/buscar request is not cancelled or ignored when q changes. A slow older response can overwrite newer results (no AbortController or q-match check before setRes). Minor race; consider checking r.config.params.q === current q.",
+    "The 'Todos' column is hidden while a search is active. This looks intentional, but it is not documented to the user.",
+    "Unrelated note: in the TODOS column, leads whose corretor is the ADMIN show 'Sem corretor' because the admin is not in /leads-corretores."
+  ],
+  "updated_files": ["/app/backend/tests/kb_ui_seed.py (new helper: seed/show/clean TEST_KB_UI_ leads in tenant luh)"],
+  "success_rate": {"backend": "skipped (frontend only)", "frontend": "100%"},
+  "seed_data_creation": "Created TEST_KB_UI_1 ('José da Silva Teste', +5562999998888) and TEST_KB_UI_2 ('TEST_KB_UI Maria Zoomtest') in tenant luh, corretor = admin. Both were deleted by id at the end, along with any lead_id records in all collections. A full scan for TEST_KB_UI / 'Silva Teste' / 'Zoomtest' found nothing left. Zoom was reset to 100%.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Use backend/tests/kb_ui_seed.py seed|show|clean to reproduce. Login may show sessao-ativa-dialog; click sessao-ativa-entrar. Corretor filter select: [data-testid=crm-filtro-corretor]. The admin is not in the corretor options. Mobile/tablet and the Expo app were not tested."
+}

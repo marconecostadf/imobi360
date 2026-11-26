@@ -4010,3 +4010,38 @@ Testes (com usuários, leads e colunas de TESTE):
 FINALIZAÇÃO
 - Inclua as novas funções nos perfis de acesso (busca do sistema para todos os perfis, respeitando as permissões; busca na tela de permissões para quem acessa essa tela; reordenar o próprio kanban para todos os perfis; apagar coluna para Gerente Administrativo, Diretor e Administrador) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (usuários, leads, colunas e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, as colunas reais do kanban e todos os dados reais já cadastrados.
+
+---
+# NOVA RODADA — Kanban: busca de cliente por nome/telefone + zoom da área do kanban
+Restrições: não mexer na roleta, na escala nem em outras rotinas. Web, PWA e app Expo. Manter a ordem pessoal das colunas (rodada anterior) e a normalização de telefone existente (DDD+número + E.164). Sem envios reais nos testes.
+Pedido do usuário, verbatim:
+
+No sistema Imobi360, faça os seguintes ajustes (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta e na escala):
+1. KANBAN – CAMPO DE BUSCA DE CLIENTE POR NOME OU TELEFONE
+- No topo do kanban do CRM (Meu CRM e demais visões do kanban), incluir o campo "BUSCAR CLIENTE (nome ou telefone)", com ícone de lupa e botão "X" para limpar.
+- Ao digitar (a partir de 2 caracteres), o kanban FILTRA na hora os cards de TODAS as colunas, mostrando somente os clientes encontrados, com a quantidade encontrada em cada coluna e o total ("[N] clientes encontrados").
+- BUSCA POR NOME: ignora acentos e maiúsculas/minúsculas, aceita parte do nome e palavras fora de ordem (ex.: "jose silva", "silv", "José da Silva"); procura também no nome de guerra/apelido do cliente, se existir.
+- BUSCA POR TELEFONE: considera somente os números digitados (ignora espaços, parênteses, traços e +55) e encontra o cliente com ou sem código do país, com ou sem DDD e com ou sem o 9 inicial (ex.: "62999998888", "(62) 99999-8888", "99998888", "8888" → final do número); procura em todos os telefones cadastrados do cliente.
+- Destacar no card o trecho encontrado (nome ou telefone).
+- Clicar no card abre o cliente normalmente; arrastar o card entre colunas continua funcionando com o filtro ativo.
+- Se não encontrar nada: "Nenhum cliente encontrado para '[texto]'".
+- A busca respeita as permissões já existentes: o corretor encontra somente os SEUS clientes; Supervisor/Gerente/Gerente Administrativo/Diretor/Administrador encontram os clientes que já podem ver (equipe, coluna "Todos", filtros atuais de corretor/produto).
+- A busca é feita no servidor (encontra clientes mesmo que não estejam carregados na tela, em colunas com muitos cards) e é rápida (resposta em até 1 segundo).
+- Funciona no web, PWA e app (no celular, campo fixo no topo do kanban).
+- Ao limpar o campo, o kanban volta a mostrar todos os cards como antes, mantendo a ordem das colunas e os filtros que já estavam aplicados.
+2. KANBAN – ZOOM (– / + / RESTAURAR) SOMENTE NA ÁREA DO KANBAN
+- No topo do kanban, ao lado da busca, incluir os botões de zoom: "–" (diminuir), "+" (aumentar), "RESTAURAR" (volta ao tamanho padrão) e a indicação do zoom atual (ex.: "80%").
+- O zoom altera SOMENTE a área do kanban (colunas e cards); menu, cabeçalho, campo de busca e demais partes da tela continuam do tamanho normal.
+- Objetivo: diminuir o zoom para ver mais colunas e mais cards ao mesmo tempo na tela.
+- O tamanho PADRÃO (100%) é o MÁXIMO: se estiver no padrão, o "+" não aumenta (botão desabilitado). O "+" só funciona depois de ter diminuído, até voltar a 100%.
+- Passos de 10% em 10%, mínimo de 50%.
+- Com o zoom reduzido, continuam funcionando normalmente: arrastar cards e colunas, abrir o card, rolagem horizontal (inclusive a barra de rolagem superior) e vertical, e a busca.
+- O zoom escolhido fica salvo para o usuário (ao sair e voltar, o kanban abre no último zoom usado), em cada dispositivo (computador e celular podem ter zooms diferentes).
+- No app/PWA, além dos botões, aceitar o gesto de pinça (aumentar/diminuir) somente dentro do kanban, respeitando o mesmo limite máximo de 100%.
+Testes (com clientes e leads de TESTE):
+- Item 1: buscar por parte do nome, sem acento e em minúsculas → encontra; o mesmo telefone em formatos diferentes (com +55, com DDD, sem o 9, só os 4 últimos dígitos) → encontra o mesmo cliente; cliente com dois telefones → encontra pelos dois; corretor não encontra cliente de outro corretor; Gerente encontra os da equipe; coluna com muitos cards → encontra cliente que não estava carregado; arrastar card filtrado → funciona; limpar a busca → kanban volta ao normal; testar no web, PWA e app.
+- Item 2: no padrão (100%) o "+" fica desabilitado; diminuir até 50% → mais colunas/cards visíveis e menu/cabeçalho inalterados; "+" volta até 100% e para; "Restaurar" volta a 100%; arrastar cards, abrir card, rolagens e busca funcionando com zoom reduzido; zoom salvo ao sair e voltar; pinça no app limitada a 100%.
+- Conferir que a roleta, a escala e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua as novas funções nos perfis de acesso (busca e zoom no kanban para todos os perfis que acessam o kanban, respeitando a visibilidade de cada um) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (clientes, leads e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.

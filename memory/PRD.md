@@ -731,3 +731,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Permissões: busca + grupo + filtro permitidas/não permitidas por perfil (Configuracoes.jsx, lib/grupoPerm.js).
 - Kanban: ordem pessoal (users.kanban_ordem; GET/PUT /api/crm/minha-ordem), arrastar cabeçalho / mover esq-dir, Restaurar ordem padrão (web e app).
 - Apagar coluna (perm crm.colunas_apagar: GERENTE_ADM, DIRETOR, ADMIN): GET/POST /api/crm/colunas/{cid}/apagar; destino obrigatório se tiver leads, confirmação, protegidas (Novo, Proposta, Vendido e nomes de descarte/perdido/convertido), histórico por lead, log (audit + crm_cfg.colunas_apagadas). Testes: backend/tests/e2e_kanban_colunas.py (23 OK); UI web 100%.
+
+## 2026-11-26 — Kanban: busca de cliente (nome/telefone) + zoom da área do kanban
+- GET /api/crm/buscar (kanban_colunas.py): mesma visibilidade do /crm, varre todos os leads do escopo; nome sem acento/ordem/parte + apelido; telefone com/sem +55, DDD e 9, final do número, todos os telefones. Destaque no card.
+- Web: KanbanBusca.jsx (busca + zoom 50–100% via CSS zoom só no kanban, salvo por usuário/dispositivo). App: KanbanBusca.tsx (busca fixa no topo; zoom estreita as colunas + pinça, limite 100%).
+- Testes: backend/tests/e2e_kanban_busca.py (20 OK), UI web 100%.

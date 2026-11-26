@@ -1,11 +1,12 @@
 """Kanban do CRM: ordem PESSOAL das colunas (cada usuário) e APAGAR COLUNA (Gerente Adm., Diretor, Administrador)."""
 import re
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from core import audit, db, get_current_user, iso, require
-from routes_leads import hist
+from routes_leads import hist, require_any
 
 router = APIRouter()
 PROTEGIDAS = {"novo": "é a coluna inicial onde entram os leads da roleta e da importação", "vendido": "é usada pelas regras de venda/convertido",
@@ -78,3 +79,66 @@ async def apagar(cid: str, body: ApagarIn, user=Depends(require("crm.colunas_apa
     await db.users.update_many({"kanban_ordem": cid}, {"$pull": {"kanban_ordem": cid}})
     await audit(user, "crm.coluna_apagada", "settings", cid, {"coluna": col["nome"], "leads_movidos": n, "destino": dest and dest["nome"]})
     return {"ok": True, "movidos": n, "destino": dest and dest["nome"]}
+
+
+# ---------- busca de cliente no kanban (nome ou telefone), feita no servidor ----------
+def _norm(s):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", str(s or "")) if unicodedata.category(c) != "Mn").lower()
+
+
+def _variantes(tel):
+    """Formas do telefone: E.164, nacional (DDD+número), sem DDD e sem o 9 inicial."""
+    d = re.sub(r"\D", "", str(tel or ""))
+    if not d:
+        return []
+    nac = d[2:] if d.startswith("55") and len(d) >= 12 else d
+    vs = {d, nac, nac[2:] if len(nac) >= 10 else nac}
+    if len(nac) == 11 and nac[2] == "9":
+        vs |= {nac[:2] + nac[3:], nac[3:]}
+    return [v for v in vs if v]
+
+
+def _telefones(ld):
+    out = [ld.get("telefone"), ld.get("telefone2"), ld.get("telefone_e164")] + list(ld.get("telefones") or []) + list(ld.get("outros_telefones") or [])
+    return [t if isinstance(t, str) else (t or {}).get("numero") for t in out if t]
+
+
+def casar(ld, q):
+    """None se não casa; senão {'campo': 'nome'|'telefone', 'trecho': ...}."""
+    dig = re.sub(r"\D", "", q)
+    letras = re.sub(r"[\d\s()+\-.]", "", q)
+    if dig and not letras:
+        qd = dig[2:] if dig.startswith("55") and len(dig) >= 12 else dig
+        qs = {qd} | ({qd[:2] + qd[3:]} if len(qd) == 11 and qd[2] == "9" else set())
+        for t in _telefones(ld):
+            if any(x in v for v in _variantes(t) for x in qs):
+                x = next(x for x in sorted(qs, key=len, reverse=True) if any(x in v for v in _variantes(t)))
+                return {"campo": "telefone", "trecho": x if x in re.sub(r"\D", "", t) else x[-4:]}
+        return None
+    toks = [t for t in _norm(q).split() if t not in ("da", "de", "do", "dos", "das", "e")]
+    base = _norm(f"{ld.get('nome') or ''} {ld.get('apelido') or ''} {ld.get('nome_guerra') or ''}")
+    return {"campo": "nome", "trecho": toks} if toks and all(t in base for t in toks) else None
+
+
+@router.get("/crm/buscar")
+async def buscar_cliente(q: str = "", corretor_id: Optional[str] = None, user=Depends(require_any("leads.ver", "leads.gerenciar"))):
+    """Mesma visibilidade do kanban (/crm); procura em TODOS os leads do escopo, não só nos carregados."""
+    from routes_meucrm import _card, crm_cfg
+    from routes_leads import lead_scope
+    from rodada_crm import mascarar
+    q = (q or "").strip()
+    if len(q) < 2:
+        return {"leads": [], "total": 0}
+    f = {**(await lead_scope(user)), "corretor_id": {"$ne": None}, "encerrado": None, "status": {"$nin": ["perdido"]}}
+    if user["role"] in ("CORRETOR", "SDR"):
+        f["corretor_id"] = user["id"]
+    elif corretor_id:
+        f = {"$and": [f, {"corretor_id": corretor_id}]}
+    ids = [c["id"] for c in (await crm_cfg())["colunas"]]
+    out = []
+    async for ld in db.leads.find(f, {"_id": 0, "historico": 0}):
+        m = casar(ld, q)
+        if m:
+            out.append({**mascarar(_card(ld, ids), user), "busca": m})
+    return {"leads": out, "total": len(out)}

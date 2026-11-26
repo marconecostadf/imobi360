@@ -20,6 +20,7 @@ import { TopScroll } from "@/components/TopScroll";
 import { CanalResultado, ContatosLead, Efetividade } from "@/components/FuCanal";
 import { ColunaTodos, FuPadraoBox, FollowupsPainel, TransferirBtn } from "@/components/RodadaCrm";
 import { ApagarColuna, MenuColuna, mover as moverCol, ordenar, useOrdemPessoal } from "@/components/KanbanColunas";
+import { BuscaCliente, Realce, ZoomKanban, useBuscaCliente, useZoomKanban } from "@/components/KanbanBusca";
 
 const COR = { verde: "bg-emerald-500", amarelo: "bg-amber-400", vermelho: "bg-red-500" };
 const local = (iso) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : "");
@@ -31,10 +32,10 @@ function CardLead({ ld, onOpen, onDrag, colorido, reload }) {
     <div draggable onDragStart={(e) => { e.dataTransfer.setData("lead", ld.id); onDrag?.(ld.id); }} onClick={() => onOpen(ld)}
       className={`cursor-pointer rounded-xl border p-3 text-sm shadow-sm transition-shadow hover:shadow-md ${cor}`} data-testid={`crm-card-${ld.id}`} data-momento={colorido ? momentoLead(ld) : undefined}>
       <div className="flex items-start justify-between gap-2">
-        <p className="font-semibold leading-tight">{ld.nome}{ld.cliente_id && <span className="ml-1 rounded bg-emerald-100 px-1.5 text-[10px] text-emerald-800" data-testid={`crm-card-cliente-${ld.id}`}>cliente</span>}</p>
+        <p className="font-semibold leading-tight"><Realce texto={ld.nome} busca={ld.busca} campo="nome" />{ld.cliente_id && <span className="ml-1 rounded bg-emerald-100 px-1.5 text-[10px] text-emerald-800" data-testid={`crm-card-cliente-${ld.id}`}>cliente</span>}</p>
         {ld.followup_cor && <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${COR[ld.followup_cor]}`} title="Próximo follow-up" data-testid={`crm-fu-cor-${ld.id}`} />}
       </div>
-      <p className="tabular text-xs text-muted-foreground">{maskPhone(ld.telefone)}</p>
+      <p className="tabular text-xs text-muted-foreground"><Realce texto={maskPhone(ld.telefone)} busca={ld.busca} campo="telefone" /></p>
       <div className="mt-1"><TermoSelo ld={ld} onChange={reload} testid={`crm-termo-${ld.id}`} /></div>
       <p className="mt-1 text-xs">{ld.produto?.nome}{ld.tipo_imovel ? ` · ${ld.tipo_imovel}` : ""}</p>
       <p className="mt-1 text-[11px] text-muted-foreground">Último contato: {ld.ultimo_contato ? fmtDateTime(ld.ultimo_contato) : "—"}</p>
@@ -406,15 +407,18 @@ export default function MeuCRM() {
     if (can("leads.gerenciar")) api.get("/leads-corretores").then((r) => setCorretores(r.data)).catch(() => {});
   }, []); // eslint-disable-line
   const [revTodos, setRevTodos] = useState(0);
+  const busca = useBuscaCliente(corr);
+  const [zoom, setZoom] = useZoomKanban(user.id);
   const [ordem, salvarOrdem] = useOrdemPessoal();
   const [apagar, setApagar] = useState(null);
   const [arrastaCol, setArrastaCol] = useState(null);
   const [termo, setTermo] = useState("");
   const mover = async (lid, etapa) => {
-    const ld = d.leads.find((x) => x.id === lid);
+    const ld = d.leads.find((x) => x.id === lid) || busca.res?.leads.find((x) => x.id === lid);
     if (!lid || ld?.crm_etapa === etapa) return;
     if (ld) setD((x) => ({ ...x, leads: x.leads.map((l) => (l.id === lid ? { ...l, crm_etapa: etapa } : l)) }));
-    try { await api.post(`/crm/leads/${lid}/etapa`, { etapa }); load(); setRevTodos((r) => r + 1); } catch (e) { toast.error(errMsg(e)); load(); }
+    busca.mover(lid, etapa);
+    try { await api.post(`/crm/leads/${lid}/etapa`, { etapa }); load(); setRevTodos((r) => r + 1); if (busca.ativa) busca.refresh(); } catch (e) { toast.error(errMsg(e)); load(); if (busca.ativa) busca.refresh(); }
   };
   if (!d) return null;
   const cfg = { ...d.config, tipos_imovel: tipos };
@@ -444,13 +448,15 @@ export default function MeuCRM() {
           {ordem.length > 0 && <button className="rounded-full border px-2 py-0.5 font-semibold underline" onClick={() => salvarOrdem([])} data-testid="crm-ordem-restaurar">Restaurar ordem padrão</button>}
         </div>
         <div className="mb-2"><TermoFiltro valor={termo} onChange={setTermo} /></div>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2" data-testid="crm-kanban-topo"><BuscaCliente b={busca} /><ZoomKanban z={zoom} setZ={setZoom} /></div>
         <TopScroll className="flex gap-3 overflow-x-auto pb-4" testid="crm-kanban">
-          {can("crm.todos") && user.role !== "CORRETOR" && <ColunaTodos rev={revTodos} termo={termo} cfg={cfg} corretores={corretores} onOpen={setSel} reload={load} mover={mover} />}
+          <div className="flex min-w-full gap-3" style={{ zoom: zoom / 100 }} data-testid="crm-kanban-zoom">
+          {can("crm.todos") && user.role !== "CORRETOR" && !busca.ativa && <ColunaTodos rev={revTodos} termo={termo} cfg={cfg} corretores={corretores} onOpen={setSel} reload={load} mover={mover} />}
           {cols.map((col, idx) => {
-            const items = d.leads.filter((l) => l.crm_etapa === col.id && (!termo || termoDe(l) === termo));
+            const items = (busca.ativa ? (busca.res?.leads || []) : d.leads).filter((l) => l.crm_etapa === col.id && (!termo || termoDe(l) === termo));
             return (
               <div key={col.id} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { if (arrastaCol) { salvarOrdem(moverCol(cols, arrastaCol, idx)); setArrastaCol(null); return; } mover(e.dataTransfer.getData("lead"), col.id); }}
-                className="w-60 shrink-0 rounded-2xl bg-secondary/50 p-2 xl:w-auto xl:min-w-[11rem] xl:flex-1" data-testid={`crm-coluna-${col.id}`}>
+                className={`w-60 shrink-0 rounded-2xl bg-secondary/50 p-2 ${zoom === 100 ? "xl:w-auto xl:min-w-[11rem] xl:flex-1" : ""}`} data-testid={`crm-coluna-${col.id}`}>
                 <div className="mb-2 flex cursor-grab items-center justify-between gap-1 px-1" draggable onDragStart={(e) => { e.dataTransfer.setData("coluna", col.id); setArrastaCol(col.id); }} onDragEnd={() => setArrastaCol(null)} data-testid={`crm-coluna-cabecalho-${col.id}`} title="Arraste para mudar a ordem (só no seu kanban)">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{col.nome} <span className="ml-1">({items.length})</span></p>
                   <MenuColuna col={col} idx={idx} total={cols.length} onMover={(p) => salvarOrdem(moverCol(cols, col.id, p))} podeApagar={can("crm.colunas_apagar")} onApagar={() => setApagar(col.id)} />
@@ -459,6 +465,7 @@ export default function MeuCRM() {
               </div>
             );
           })}
+          </div>
         </TopScroll>
         </>
       )}

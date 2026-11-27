@@ -1,2 +1,2 @@
 // gerado no build (scripts_version.js) — não editar
-export const BUILD_ID = "mwy27sud-deb13c";
+export const BUILD_ID = "mwyc5a8l-8068ca";

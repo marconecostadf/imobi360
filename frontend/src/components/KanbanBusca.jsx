@@ -18,7 +18,8 @@ export function useBuscaCliente(corr) {
   return { q, setQ, res, ativa: q.trim().length >= 2, mover, refresh: () => setRev((x) => x + 1) };
 }
 
-export function BuscaCliente({ b }) {
+export function BuscaCliente({ b, filtro = () => true }) {
+  const n = b.res ? b.res.leads.filter(filtro).length : 0;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex h-9 w-72 items-center gap-2 rounded-full border bg-card px-3" data-testid="crm-busca-cliente">
@@ -26,7 +27,7 @@ export function BuscaCliente({ b }) {
         <input value={b.q} onChange={(e) => b.setQ(e.target.value)} placeholder="BUSCAR CLIENTE (nome ou telefone)" className="flex-1 bg-transparent text-sm outline-none" data-testid="crm-busca-cliente-input" />
         {b.q && <button type="button" onClick={() => b.setQ("")} data-testid="crm-busca-cliente-limpar" aria-label="Limpar"><X className="h-4 w-4" /></button>}
       </div>
-      {b.ativa && b.res && <span className="text-sm font-semibold" data-testid="crm-busca-total">{b.res.total ? `${b.res.total} cliente${b.res.total > 1 ? "s" : ""} encontrado${b.res.total > 1 ? "s" : ""}` : `Nenhum cliente encontrado para '${b.res.q}'`}</span>}
+      {b.ativa && b.res && <span className="text-sm font-semibold" data-testid="crm-busca-total">{n ? `${n} cliente${n > 1 ? "s" : ""} encontrado${n > 1 ? "s" : ""}` : b.res.total ? "Nenhum cliente encontrado com os filtros aplicados" : `Nenhum cliente encontrado para '${b.res.q}'`}</span>}
     </div>);
 }
 

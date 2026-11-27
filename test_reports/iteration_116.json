@@ -1,0 +1,30 @@
+{
+  "summary": "Frontend test of Meu CRM: NORMAL/REDUZIDO card mode and the product filter in the thermometer row (admin, desktop 1920). Seeded 3 TEST_KNR_ leads (Botânico x2, Unique; quente/frio; statuses agendado, novo and proposta_emitida with an overdue follow-up) and a TEST product. Everything requested works. crm-modo-normal/reduzido toggle aria-pressed and highlight. In REDUZIDO all cards have data-reduzido=1 and show only name, phone + WhatsApp button, thermometer, product and status. Status appears only when present: 'Agendado' and 'Proposta emitida · Follow-up vencido'. Reduced cards have no Orçar button and are 106px tall versus 263px. The ▼ arrow expands only its own card (Orçar back, ▲) without opening the detail, and collapses again. NORMAL restores all cards. The mode persists after reload (kanban_modo_<uid>). In reduced mode, opening a lead, the WhatsApp button (opens WhatsApp without opening the detail), search highlight (mark), zoom (90%, cards stay reduced) and dragging all work. Product filter: crm-filtro-produto sits inside crm-linha-termo. Todos highlights every product; picking one selects only it; a second adds it; clicking a selected one removes it; none left returns to Todos; selecting all returns to Todos (stored as []). Counts follow the thermometer and the search. The NOVO column count follows the filter. The filter persists after reload. The TEST product appeared with count 1, filtered correctly and disappeared after desativado:true. /roleta and /escala load with no page errors.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Product filter vs the TODOS column (admin/gestor)", "issue": "ColunaTodos receives termo but not the product filter. The 'TODOS (4)' column keeps showing every lead, including other products, while the stage columns are filtered. The labels also clash: the filter chip says 'TODOS (3)' and the column says 'TODOS (4)'. Confirm whether the product filter should also apply to ColunaTodos.", "affected_selectors": ["crm-produto-todos", "ColunaTodos"]}
+    ],
+    "design_issues": [
+      {"screen": "Meu CRM search + product filter", "issues": ["With a product selected, the search label still says '3 clientes encontrados' while only 2 cards are shown (the label ignores the product filter). Minor."]},
+      {"screen": "Meu CRM reduced cards", "issues": ["Long names and products are truncated to one line at 100% on 1920px columns (e.g. 'TEST_KNR Ana Bot…'). This is acceptable for a compact mode, but a title tooltip would help."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/knr_seed.py"],
+  "action_items": [
+    "Decide whether the product filter should also filter the ColunaTodos (TODOS) column; today only the stage columns are filtered.",
+    "Optional: make the search result count ('N clientes encontrados') respect the product filter."
+  ],
+  "critical_code_review_comments": [
+    "FiltroProduto works out the visible list ('lista', which honours the CORRETOR 'focado' rule), but passaProduto checks the selection against all of f.prods. For a focado corretor, a stale selection of a product that is hidden from the list still filters the kanban, with no visible chip to undo it. Use the same visible list in both places.",
+    "useFiltroProduto: JSON.parse(localStorage...) has no try/catch, so a corrupted value crashes the page.",
+    "/produtos includes the 'Imóveis de terceiros' pseudo-product, so it always shows as a chip. Fine if intended."
+  ],
+  "updated_files": ["/app/backend/tests/knr_seed.py (new helper: seed|prod_add|prod_off|show|clean)"],
+  "success_rate": {"backend": "skipped (frontend only)", "frontend": "100% of requested checks"},
+  "seed_data_creation": "Created TEST_KNR_1/2/3 leads (tenant luh, corretor = admin) and the loteamento TEST_KNR_PROD. All were deleted by id at the end, along with the agenda (3) and fu_eventos (3) records the system created automatically for those lead_ids. A scan for TEST_KNR found nothing left. No real product was changed. Every browser run used a fresh context, so no modo/produtos localStorage remains, and zoom and mode were set back to 100% and NORMAL.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Use backend/tests/knr_seed.py. Playwright drag_to on kanban columns is flaky: KNR_1→visitou failed in both modes. With CSS zoom ≠100% the coordinates shift and the wrong card was dragged; this is a test-tool artifact. A programmatic DragEvent dispatch and drag_to at 100% both moved cards correctly in reduced mode. Mobile/tablet and the Expo app were not tested."
+}

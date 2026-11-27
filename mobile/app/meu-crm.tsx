@@ -24,18 +24,33 @@ import { Efetividade } from "@/src/components/FuCanal";
 import { ApagarColuna, MenuColuna, mover as moverCol, ordenar, useOrdemPessoal } from "@/src/components/KanbanColunas";
 import { BuscaCliente, ZoomKanban, realce, useBuscaCliente, useZoomKanban } from "@/src/components/KanbanBusca";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { FiltroProduto, ModoCard, passaProduto, statusCard, useFiltroProduto, useModoCard, whatsDoLead } from "@/src/components/KanbanModo";
 
 const COR: any = { verde: "#10B981", amarelo: "#FBBF24", vermelho: "#EF4444" };
 const COR_TXT: any = { verde: "No prazo", amarelo: "Vence hoje", vermelho: "Atrasado" };
 
-function CardLead({ ld, onOpen, colorido, reload }: { ld: any; onOpen: (x: any) => void; colorido?: boolean; reload?: () => void }) {
+function CardLead({ ld, onOpen, colorido, reload, reduzido }: { ld: any; onOpen: (x: any) => void; colorido?: boolean; reload?: () => void; reduzido?: boolean }) {
   const cor = colorido && !cardReentrada(ld) ? { backgroundColor: CORES_KANBAN[momentoLead(ld)].rn[0], borderColor: CORES_KANBAN[momentoLead(ld)].rn[1] } : null;
+  const [aberto, setAberto] = useState(false);
+  const seta = reduzido ? <Pressable onPress={() => setAberto(!aberto)} hitSlop={8} testID={`crm-card-seta-${ld.id}`}><Text style={{ color: C.muted }}>{aberto ? "▲" : "▼"}</Text></Pressable> : null;
+  if (reduzido && !aberto) {
+    const stt = statusCard(ld);
+    return (
+      <Pressable onPress={() => onOpen(ld)} style={[st.card, { paddingVertical: 6, gap: 2 }, cor, cardReentrada(ld)]} testID={`crm-card-${ld.id}`}>
+        <View style={st.top}><Text style={st.nome} numberOfLines={1}>{realce(ld.nome, ld.busca, "nome")}</Text>{seta}</View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Text style={st.small}>{realce(maskPhone(ld.telefone), ld.busca, "telefone")}</Text>
+          <Pressable onPress={() => whatsDoLead(ld)} hitSlop={8} testID={`crm-card-whats-${ld.id}`}><Text style={{ color: "#047857", fontWeight: "700", fontSize: 12 }}>WhatsApp</Text></Pressable></View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}><TermoSelo ld={ld} onChange={reload} testID={`crm-termo-${ld.id}`} /><Text style={st.small} numberOfLines={1}>{ld.produto?.nome}</Text></View>
+        {!!stt && <Text style={[st.small, { color: C.accent, fontWeight: "700" }]} testID={`crm-card-status-${ld.id}`}>{stt}</Text>}
+      </Pressable>);
+  }
   return (
     <Pressable onPress={() => onOpen(ld)} style={({ pressed }) => [st.card, cor, cardReentrada(ld), cardReentrada(ld) && { borderWidth: 3 }, pressed && { opacity: 0.85 }]} testID={`crm-card-${ld.id}`}>
       <View style={st.top}>
         <Text style={st.nome} numberOfLines={2}>{realce(ld.nome, ld.busca, "nome")}</Text>
         {!!ld.cliente_id && <Text style={st.cli} testID={`crm-card-cliente-${ld.id}`}>CLIENTE</Text>}
         {!!ld.followup_cor && <View style={[st.dot, { backgroundColor: COR[ld.followup_cor] }]} accessibilityLabel={COR_TXT[ld.followup_cor]} testID={`crm-fu-cor-${ld.id}`} />}
+        {seta}
       </View>
       <Text style={st.small}>{realce(maskPhone(ld.telefone), ld.busca, "telefone")}</Text>
       <TermoSelo ld={ld} onChange={reload} testID={`crm-termo-${ld.id}`} />
@@ -101,6 +116,8 @@ export default function MeuCRM() {
   }, [user?.id]); // eslint-disable-line
   const [ordem, salvarOrdem] = useOrdemPessoal();
   const busca = useBuscaCliente(corr);
+  const [modo, setModo] = useModoCard(user?.id);
+  const fProd = useFiltroProduto(user?.id);
   const [apagar, setApagar] = useState<string | null>(null);
   if (!d) return <Screen back title="Meu CRM"><Loading /></Screen>;
   const cfg = { ...d.config, tipos_imovel: tipos };
@@ -130,21 +147,22 @@ export default function MeuCRM() {
           {colorido && <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>{Object.entries(CORES_KANBAN).map(([k, c]) => <Text key={k} style={{ fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1, backgroundColor: c.rn[0], borderColor: c.rn[1], color: C.onSurface }} testID={`crm-legenda-${k}`}>{c.rot}</Text>)}
             <Text style={{ fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 2, borderColor: C.error, color: C.error, fontWeight: "700" }}>Entrou novamente / Transferência pendente</Text></View>}
           <TermoFiltro valor={termo} onChange={setTermo} />
+          <FiltroProduto f={fProd} user={user} leads={(busca.ativa ? (busca.res?.leads || []) : d.leads).filter((l: any) => !termo || termoDe(l) === termo)} />
           <BuscaCliente b={busca} />
-          <ZoomKanban z={zoom} setZ={setZoom} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><ModoCard modo={modo} setModo={setModo} /><ZoomKanban z={zoom} setZ={setZoom} /></View>
           {ordem.length > 0 && <Btn small variant="outline" label="Restaurar ordem padrão" onPress={() => salvarOrdem([])} testID="crm-ordem-restaurar" />}
           <Chips>{todos && <Chip label="TODOS" active={colIdx === 0} onPress={() => irCol(0)} testID="crm-chip-todos" />}{cols.map((col: any, i: number) => <Chip key={col.id} label={`${col.nome} (${d.leads.filter((l: any) => l.crm_etapa === col.id).length})`} active={colIdx === i + (todos ? 1 : 0)} onPress={() => irCol(i + (todos ? 1 : 0))} testID={`crm-chip-${col.id}`} />)}</Chips>
           <GestureDetector gesture={pinca}>
           <ScrollView ref={sc} horizontal showsHorizontalScrollIndicator={false} snapToInterval={colW + 12} decelerationRate="fast" contentContainerStyle={{ gap: 12, paddingRight: 24 }}
             onMomentumScrollEnd={(e) => setColIdx(Math.round(e.nativeEvent.contentOffset.x / (colW + 12)))} testID="crm-kanban">
-            {todos && !busca.ativa && <ColunaTodos rev={d} termo={termo} cfg={cfg} corretores={corretores} width={colW} onOpen={setSel} reload={load} />}
+            {todos && !busca.ativa && <ColunaTodos rev={d} termo={termo} passa={(l: any) => passaProduto(fProd, l)} cfg={cfg} corretores={corretores} width={colW} onOpen={setSel} reload={load} />}
             {cols.map((col: any, idx: number) => {
-              const items = (busca.ativa ? (busca.res?.leads || []) : d.leads).filter((l: any) => l.crm_etapa === col.id && (!termo || termoDe(l) === termo));
+              const items = (busca.ativa ? (busca.res?.leads || []) : d.leads).filter((l: any) => l.crm_etapa === col.id && (!termo || termoDe(l) === termo) && passaProduto(fProd, l));
               return (
                 <View key={col.id} style={[st.col, { width: colW }]} testID={`crm-coluna-${col.id}`}>
                   <Text style={st.colTit}>{col.nome} ({items.length})</Text>
                   <MenuColuna col={col} idx={idx} total={cols.length} onMover={(p: number) => salvarOrdem(moverCol(cols, col.id, p))} podeApagar={can("crm.colunas_apagar")} onApagar={() => setApagar(col.id)} />
-                  {items.length === 0 ? <Text style={st.small}>Nenhum lead nesta situação.</Text> : items.map((ld: any) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} reload={load} />)}
+                  {items.length === 0 ? <Text style={st.small}>Nenhum lead nesta situação.</Text> : items.map((ld: any) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} reload={load} reduzido={modo === "reduzido"} />)}
                 </View>
               );
             })}

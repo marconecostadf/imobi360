@@ -53,7 +53,7 @@ export function TransferirBox({ ids, leads = [], onDone, testID = "transferir-le
   </>);
 }
 
-export function ColunaTodos({ cfg, corretores, width, onOpen, reload, rev, termo = "" }: { cfg: any; corretores: any[]; width: number; onOpen: (l: any) => void; reload: () => void; rev?: any; termo?: string }) {
+export function ColunaTodos({ cfg, corretores, width, onOpen, reload, rev, termo = "", passa = () => true }: { cfg: any; corretores: any[]; width: number; onOpen: (l: any) => void; reload: () => void; rev?: any; termo?: string; passa?: (l: any) => boolean }) {
   const [itens, setItens] = useState<any[] | null>(null);
   const [f, setF] = useState<any>({ corr: [], st: [], q: "" });
   const [sel, setSel] = useState<string[]>([]);
@@ -61,7 +61,7 @@ export function ColunaTodos({ cfg, corretores, width, onOpen, reload, rev, termo
   useEffect(() => { load(); }, [rev]); // eslint-disable-line
   if (!itens) return null;
   const dg = (x: string) => x.replace(/\D/g, "");
-  const vis = itens.filter((l) => (!termo || (l.termometro?.valor || "nao_avaliado") === termo) && (!f.corr.length || f.corr.includes(l.corretor_id || "_sem")) && (!f.st.length || f.st.includes(l.crm_etapa)) && (!f.q || l.nome.toLowerCase().includes(f.q.toLowerCase()) || (!!dg(f.q) && dg(l.telefone || "").includes(dg(f.q)))));
+  const vis = itens.filter((l) => passa(l) && (!termo || (l.termometro?.valor || "nao_avaliado") === termo) && (!f.corr.length || f.corr.includes(l.corretor_id || "_sem")) && (!f.st.length || f.st.includes(l.crm_etapa)) && (!f.q || l.nome.toLowerCase().includes(f.q.toLowerCase()) || (!!dg(f.q) && dg(l.telefone || "").includes(dg(f.q)))));
   const tg = (k: string, v: string) => setF({ ...f, [k]: f[k].includes(v) ? f[k].filter((x: string) => x !== v) : [...f[k], v] });
   const fim = () => { setSel([]); load(); reload(); };
   return (

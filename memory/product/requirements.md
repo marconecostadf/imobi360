@@ -4045,3 +4045,45 @@ Testes (com clientes e leads de TESTE):
 FINALIZAÇÃO
 - Inclua as novas funções nos perfis de acesso (busca e zoom no kanban para todos os perfis que acessam o kanban, respeitando a visibilidade de cada um) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (clientes, leads e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.
+
+---
+# NOVA RODADA — Kanban: botão Normal/Reduzido nos cards + filtro por produto na linha do termômetro
+Restrições: não mexer na roleta, na escala nem em outras rotinas. Web, PWA e app Expo. Manter busca, zoom e ordem pessoal das colunas das rodadas anteriores funcionando. Os produtos reais não podem ser desativados nos testes. Sem envios reais.
+Pedido do usuário, verbatim:
+
+No sistema Imobi360, faça os seguintes ajustes (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta e na escala):
+1. KANBAN – BOTÃO NORMAL / REDUZIDO NOS CARDS
+- No topo do kanban, junto da busca e do zoom, incluir um BOTÃO DUPLO (seletor de duas opções lado a lado): "▦ NORMAL | ☰ REDUZIDO", com a opção ativa destacada (cor de fundo); um clique alterna a visualização de TODOS os cards do kanban. No celular, mostrar somente os ícones ▦ e ☰ (com o nome ao tocar e segurar), mantendo a mesma altura dos botões de zoom.
+- REDUZIDO (card enxuto), mostrar SOMENTE:
+  - NOME do cliente;
+  - TELEFONE (com o ícone de WhatsApp/ligação funcionando normalmente);
+  - TEMPERATURA (termômetro: quente/morno/frio, com a cor);
+  - PRODUTO;
+  - STATUS, se tiver (ex.: Agendado, Proposta emitida, Orçamento feito, Follow-up vencido) – se não tiver status, não mostrar a linha.
+  - NÃO mostrar o link "ORÇAR" (nem "Ver orçamento") no card reduzido.
+  - Card reduzido em formato compacto (menos altura), para caber mais cards na coluna.
+- NORMAL: card exatamente como é hoje, com todas as informações (inclusive o link "Orçar"/"Ver orçamento").
+- SETINHA NO CARD REDUZIDO: em cada card reduzido, mostrar uma SETINHA PARA BAIXO (▼); ao clicar, AQUELE card se expande e fica no modo normal, e a setinha passa a apontar PARA CIMA (▲) para reduzir de novo. Os demais cards não mudam.
+- A escolha (normal/reduzido) fica salva para o usuário, em cada dispositivo (ao sair e voltar, o kanban abre como estava).
+- Com os cards reduzidos, continuam funcionando normalmente: arrastar cards e colunas, abrir o cliente ao clicar, busca (com destaque do nome/telefone encontrado), zoom, rolagens e contadores das colunas.
+- Funciona no web, PWA e app.
+2. KANBAN – FILTRO POR PRODUTO NA LINHA DO TERMÔMETRO
+- Na MESMA LINHA do filtro do termômetro (quente/morno/frio), incluir os botões de filtro por PRODUTO: "TODOS", "BOTÂNICO", "GARDEN", "UNIQUE" e os DEMAIS produtos ativos cadastrados (lista montada automaticamente a partir do cadastro de produtos; produto novo aparece sozinho, produto desativado/excluído some).
+- Regras:
+  - "TODOS" → todos os produtos ficam SELECIONADOS (destacados) e o kanban mostra os leads de todos os produtos;
+  - clicar em um PRODUTO (estando em "Todos") → seleciona SOMENTE esse produto e o kanban FILTRA, mostrando só os leads dele;
+  - clicar em outros produtos → somam ao filtro (ex.: Botânico + Unique); clicar de novo em um produto selecionado → retira do filtro;
+  - se todos os produtos ficarem selecionados → "Todos" fica marcado; se nenhum ficar selecionado → volta para "Todos".
+- Cada botão mostra a quantidade de leads do produto (ex.: "Botânico (32)"), respeitando os demais filtros aplicados.
+- O filtro por produto COMBINA com o filtro do termômetro, com a busca por nome/telefone e com os demais filtros já existentes (ex.: Botânico + Quente → só os leads quentes do Botânico); os contadores das colunas acompanham o filtro.
+- Cada usuário vê somente os produtos dos leads que já pode ver (corretor: os produtos dos seus leads/que vende; cadeia superior: os da equipe/visão atual).
+- O filtro escolhido fica salvo para o usuário, em cada dispositivo.
+- No celular, a linha de botões rola na horizontal, sem quebrar o layout.
+- Somente filtro de visualização: não altera leads, produtos, colunas nem regras.
+Testes (com produtos, clientes e leads de TESTE):
+- Item 1: clicar em "Reduzido" no botão duplo → opção destacada; todos os cards mostram só nome, telefone, temperatura, produto e status (quando houver), sem o link "Orçar"; cards mais baixos e mais cards por coluna; lead sem status → sem a linha de status; setinha ▼ expande só aquele card (com "Orçar" de volta) e vira ▲; ▲ reduz de novo; "Normal" → todos voltam como antes; no celular só os ícones ▦ e ☰; escolha salva ao sair e voltar; arrastar, abrir cliente, WhatsApp, busca e zoom funcionando.
+- Item 2: "Todos" → todos os produtos destacados e todos os leads visíveis; clicar em "Botânico" → só Botânico selecionado e só os leads dele; somar "Unique" → Botânico + Unique; desmarcar todos → volta a "Todos"; selecionar todos um a um → "Todos" marcado; cadastrar produto de teste → aparece na linha; desativar → some; combinar com termômetro e busca → resultado correto e contadores certos; corretor só vê os produtos dele; filtro salvo ao sair e voltar; celular com rolagem horizontal.
+- Conferir que a roleta, a escala e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua as novas funções nos perfis de acesso (modo normal/reduzido e filtro por produto para todos os perfis que acessam o kanban, respeitando a visibilidade de cada um) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (produtos, clientes, leads e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, os produtos reais e todos os dados reais já cadastrados.

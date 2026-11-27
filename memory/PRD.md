@@ -736,3 +736,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - GET /api/crm/buscar (kanban_colunas.py): mesma visibilidade do /crm, varre todos os leads do escopo; nome sem acento/ordem/parte + apelido; telefone com/sem +55, DDD e 9, final do número, todos os telefones. Destaque no card.
 - Web: KanbanBusca.jsx (busca + zoom 50–100% via CSS zoom só no kanban, salvo por usuário/dispositivo). App: KanbanBusca.tsx (busca fixa no topo; zoom estreita as colunas + pinça, limite 100%).
 - Testes: backend/tests/e2e_kanban_busca.py (20 OK), UI web 100%.
+
+## 2026-11-27 — Kanban: NORMAL/REDUZIDO + filtro por produto
+- KanbanModo.jsx / mobile KanbanModo.tsx: botão duplo (salvo por usuário/dispositivo), card reduzido (nome, telefone+WhatsApp, termômetro, produto, status quando houver, sem Orçar), seta ▼/▲ por card.
+- Filtro por produto na linha do termômetro (lista de /produtos ativos; corretor "focado": os que vende ou com lead), regras Todos/soma/retira, contadores com termômetro e busca, aplicado também na coluna TODOS e no total da busca; salvo por usuário/dispositivo.
+- Teste de UI web: 100%.

@@ -1,3 +1,4 @@
+import { TesteTag } from "@/pages/DadosTeste";
 import { NotaField } from "@/components/NotaField";
 import { LimparFiltros } from "@/components/LimparFiltros";
 import { PhoneField } from "@/components/PhoneField";
@@ -166,7 +167,7 @@ export function LeadCard({ l, onOpen }) {
       {novo && <span className="absolute -top-2 right-3 flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold uppercase text-white"><Sparkles className="h-3 w-3" />novo</span>}
       <p className="font-display text-lg font-bold leading-tight">{l.nome}</p>
       <p className="tabular text-sm">{maskPhone(l.telefone)}</p>
-      <p className="mt-2 text-xs font-semibold">{l.produto.imovel_nome || l.produto.nome}</p>
+      <p className="mt-2 text-xs font-semibold">{l.produto?.imovel_nome || l.produto?.nome}</p>
       <div className="mt-2 flex items-center justify-between text-[11px]"><span className="font-bold uppercase">{LEAD_STATUS[l.status].label}</span><LeadTimer l={l} testid={`lead-timer-${l.id}`} /><span>{fmtDate(l.created_at)}</span></div>
       {l.ultimo_orc && <p className="mt-1 text-[11px] font-semibold" data-testid={`lead-orc-status-${l.id}`}>Orçamento #{l.ultimo_orc.numero}: {l.ultimo_orc.status === "aberto" ? `aberto ${l.ultimo_orc.qtd}×` : "enviado, não aberto"}</p>}
       {l.alerta_contato && <p className="mt-1 text-[11px] font-bold text-red-700">Novo contato necessário</p>}
@@ -282,9 +283,9 @@ function Consulta({ onOpen, tick, refresh }) {
               {items.map((l) => (
                 <tr key={l.id} className="border-t hover:bg-secondary/30" data-testid={`lead-row-${l.id}`}>
                   <td className="px-3 py-2"><Checkbox checked={sel.includes(l.id)} onCheckedChange={() => setSel(sel.includes(l.id) ? sel.filter((x) => x !== l.id) : [...sel, l.id])} data-testid={`lead-check-${l.id}`} /></td>
-                  <td className="px-3 py-2"><button className="text-left font-medium text-primary hover:underline" onClick={() => onOpen(l.id)} data-testid={`lead-open-${l.id}`}>{l.nome}</button></td>
+                  <td className="px-3 py-2"><button className="text-left font-medium text-primary hover:underline" onClick={() => onOpen(l.id)} data-testid={`lead-open-${l.id}`}>{l.nome}</button><TesteTag r={l} /></td>
                   <td className="whitespace-nowrap px-3 py-2 tabular">{maskPhone(l.telefone)}</td>
-                  <td className="px-3 py-2">{l.produto.imovel_nome || l.produto.nome}</td>
+                  <td className="px-3 py-2">{l.produto?.imovel_nome || l.produto?.nome}</td>
                   <td className="px-3 py-2">{l.origem || "-"}</td>
                   <td className="px-3 py-2 tabular">{fmtDate(l.created_at)}</td>
                   <td className="px-3 py-2"><span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${LEAD_STATUS[l.status].cls}`}>{LEAD_STATUS[l.status].label}</span></td>

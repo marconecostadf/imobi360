@@ -1,3 +1,4 @@
+import { TesteTag } from "@/pages/DadosTeste";
 import { WhatsPrefCard } from "@/components/WhatsPref";
 import { SessoesLista } from "@/components/RodadaAval";
 import { LimparFiltros } from "@/components/LimparFiltros";
@@ -63,7 +64,7 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
           <NativeSelect label="Gênero (cargo nas mensagens)" value={f.genero || ""} onChange={s("genero")} placeholder="Não informar" options={[{ value: "F", label: "Feminino (Corretora…)" }, { value: "M", label: "Masculino (Corretor…)" }, { value: "N", label: "Prefiro não informar" }]} testid="user-genero-select" />
           <NativeSelect label="Região de atuação" value={f.region} onChange={s("region")} options={meta?.regions || []} testid="user-region-select" />
           <NativeSelect label="Perfil" value={f.role} onChange={(v) => setF((p) => ({ ...p, role: v, superior_id: "" }))} options={(meta?.roles_ativos || meta?.roles || []).map((r) => ({ value: r, label: meta.role_label[r] }))} testid="user-role-select" />
-          <NativeSelect label="Superior imediato" value={f.superior_id} onChange={s("superior_id")} options={sups.map((u) => ({ value: u.id, label: `${u.name} (${meta.role_label[u.role]})` }))} testid="user-superior-select" placeholder="Nenhum" />
+          <NativeSelect label="Superior imediato" value={f.superior_id} onChange={s("superior_id")} options={sups.map((u) => ({ value: u.id, label: `${u.name} (${meta?.role_label?.[u.role]})` }))} testid="user-superior-select" placeholder="Nenhum" />
           <Field label="Status"><div className="flex h-9 items-center gap-2"><Switch checked={f.active} onCheckedChange={s("active")} data-testid="user-active-switch" /><span className="text-sm">{f.active ? "Ativo" : "Inativo"}</span></div></Field>
           <VinculoAviso f={f} />
           {f.id && <ContaVinculada key={f.id} uid={f.id} onAbrir={abrir} />}
@@ -128,7 +129,7 @@ export default function Usuarios() {
           <tbody>
             {list.map((u) => (
               <tr key={u.id} className="border-t hover:bg-secondary/30" data-testid={`user-row-${u.email}`}>
-                <td className="px-4 py-3"><p className="font-medium">{u.name}</p><p className="text-xs text-muted-foreground">{u.email}</p></td>
+                <td className="px-4 py-3"><p className="font-medium">{u.name}<TesteTag r={u} /></p><p className="text-xs text-muted-foreground">{u.email}</p></td>
                 <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">{meta?.role_label?.[u.role]}</span>{(u.perfil_acesso_id || u.permissoes_proprias) && <span className="ml-1 inline-block whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800" title={u.acesso_clonado_de ? `Clonado de ${u.acesso_clonado_de.nome}` : "Perfil personalizado"} data-testid={`user-acesso-personalizado-${u.email}`}>acesso personalizado</span>}</td>
                 <td className="px-4 py-3">{name(u.superior_id)}</td>
                 <td className="px-4 py-3 tabular">{u.creci || "-"}</td>

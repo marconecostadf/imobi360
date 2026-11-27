@@ -748,3 +748,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-27 – Plano em etapas: ETAPA 1
 - Testes de regressão roleta/escala (backend/regressao/, banco isolado <DB>_regressao), página /regressao (Admin), bloqueio na publicação de versão, histórico regressao_execucoes.
+
+## 2026-11-27 – ETAPA 2
+- Marca TESTE (teste=true): tenant.py filtra listas/contagens/agregações; sessão de teste (usuário teste ou X-Modo-Teste) grava marcado e não notifica/envia e-mail a reais; tela /dados-teste (Admin) com levantamento, marcar/desmarcar, apagar só marcados + log.

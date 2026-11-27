@@ -21,6 +21,8 @@ const MARCA = ["/public/identidade", "/public/contato", "/public/logo", "/public
 api.interceptors.request.use((cfg) => {
   const t = getToken();
   if (t) cfg.headers.Authorization = `Bearer ${t}`;
+  if (localStorage.getItem("modo_teste") === "1") cfg.headers["X-Modo-Teste"] = "1";
+  else if (localStorage.getItem("ver_teste") === "1") cfg.headers["X-Ver-Teste"] = "1";
   if (imob && MARCA.some((p) => cfg.url?.startsWith(p))) cfg.params = { ...cfg.params, imob };
   return cfg;
 });

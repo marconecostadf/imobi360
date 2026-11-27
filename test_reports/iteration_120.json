@@ -1,0 +1,41 @@
+{
+  "summary": "ETAPA 2 (TEST data marking) tested via API and UI. Backend: 13/13 pytest checks passed. Admin with X-Modo-Teste:1 creates a plantao-local and it is stored with teste=true. The normal GET /api/plantao-locais hides it, and with X-Ver-Teste:1 it is returned with teste=true. GET /api/users behaves the same way for a TEST corretor. GET /api/dados-teste lists the marked records by type and includes the history. Marcar returns 400 without confirmar, 400 on the admin's own user, and 400 for an invalid collection (unknown, settings, sessions). Unmarking and re-marking our own TEST record works and the lists follow. GET /api/dados-teste/levantamento returned 0 candidates and changed nothing. A TEST corretor (teste:true, inserted in mongo) has no dados_teste.gerenciar and gets 403 on all 4 endpoints. The apagar preview contains only the 3 teste=true records. Per-type apagar removed only that type and added a history entry, and full apagar removed the rest, leaving total 0. POST /api/regressao/rodar returned 136/0. Real data is untouched: users 13, leads 1, roletas 2, plantao_locais 3, loteamentos 11, pessoas 0 before and after. The only new notifications and activities were the normal sessao.novo_acesso from our logins. UI: nav-dados-teste is visible to the admin and the /dados-teste page loads. The levantamento shows 'Nenhum registro'. Apagar todos opens the preview dialog, Cancel deletes nothing and the 3 items remain after a reload. The per-item Desmarcar dialog shows confirmation text. The ver/modo toggles set localStorage. With ver_teste on, the TESTE tag shows on Usuários (tag-teste-TEST_I120_COR) and on the Meu CRM kanban card (tag-teste-TEST_I120_LEAD). With it off, the TEST records are gone from those screens. Deleting per type through the UI (plantao_locais) with Confirmar worked and the history updated. Regression: Painel, Meu CRM, Leads, Usuários, Roleta and Escala load normally without headers.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "core.send_email (and other direct e-mail/WhatsApp senders)", "issue": "Not gated by tenant.modo_teste. Only notify() filters recipients to TEST users, so a test session that triggers an e-mail to a real address (client or user) would still send it. This goes against 'a test session never notifies real users'."},
+      {"endpoint": "tenant.TenantCollection.find_one / find_one_and_update", "issue": "These use _f, not _ft, so TEST records are not excluded. That is fine for lookups by id. Real flows that use find_one with non-id criteria (e.g. pick the active roleta/local/next corretor, or the first matching config) can pick a TEST record in a real session."},
+      {"endpoint": "tenant.aggregate", "issue": "Only the first $match gets teste!=true. $lookup/$unionWith joins into other collections still bring in TEST docs, so reports that join can leak TEST data."},
+      {"endpoint": "POST /api/auth/login (teste user)", "issue": "Login runs before get_current_user, so modo_teste is not set. The sessao.novo_acesso activity created for a TEST user's login is not marked teste=true (it counts as real), and its sessions/sessoes_hist/notifications (GLOBAIS) are not removed by dados-teste/apagar. The testing agent cleaned up its own orphans by id."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Leads.jsx Consulta", "issue": "l.produto.imovel_nome has no guard. A lead without produto crashes the whole Consulta component (seen with a lead seeded without produto; real leads have it). Use l.produto?.imovel_nome.", "selector": "/leads", "priority": "LOW"},
+      {"component": "Usuarios.jsx UserDialog line 67", "issue": "meta.role_label[u.role] is read without optional chaining. One pageerror 'Cannot read properties of null (reading role_label)' was seen (race: users loaded before meta). It did not happen again on retry.", "selector": "/usuarios", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "TESTE tag coverage", "issues": ["/leads Consulta table shows the TEST lead with ver_teste on, but without the TESTE tag", "Meu CRM left 'TODOS' list does not show the TESTE tag (the kanban card does)", "/pessoas could not be checked because the preview has 0 pessoas"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter120_dados_teste.py", "/app/backend/tests/test_iter120_dados_teste_apagar.py", "/app/backend/tests/iter120_setup.py", "/app/test_reports/pytest/iter120.xml", "/app/test_reports/pytest/iter120_apagar.xml"],
+  "action_items": [
+    "Gate send_email/WhatsApp sends in a test session (modo_teste) so they only go to TEST users or are skipped",
+    "Review find_one calls with non-id criteria in real flows (roleta/escala/distribution) so they skip teste=true, or add a find_one variant that uses _ft",
+    "Optional: filter teste in $lookup sub-pipelines for reports",
+    "Add TesteTag to the Leads Consulta table and the Meu CRM left list",
+    "Guard l.produto?.imovel_nome in Leads.jsx and meta?.role_label in the UserDialog superior select"
+  ],
+  "critical_code_review_comments": [
+    "The tenant.py _ft docstring says '(salvo sessão de teste)', but the check only looks at ver_teste. It works because core sets ver_teste together with modo_teste. Keep that coupling or document it.",
+    "dados_teste.apagar deletes only teste=true, which is correct. Related records in GLOBAIS (sessions, sessoes_hist, notifications) of deleted TEST users are left as orphans.",
+    "update_many/delete_many in real sessions skip TEST records, so a cascade delete of a real parent leaves its TEST children orphaned (minor)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter120_dados_teste.py", "/app/backend/tests/test_iter120_dados_teste_apagar.py", "/app/backend/tests/iter120_setup.py"],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "~90% (core flows pass; TESTE tag missing on Leads Consulta)"},
+  "seed_data_creation": "TEST_I120_COR (CORRETOR, teste:true, password Teste@1234) and TEST_I120_LEAD (teste:true) inserted in mongo by iter120_setup.py. 'TEST ETAPA2 Local' was created via API in modo teste. All were deleted via /api/dados-teste/apagar. The TEST user's orphan session, sessoes_hist, notification and activity were removed by id. dados_teste_log/audit entries remain by design.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: python tests/iter120_setup.py, then pytest -c /dev/null --rootdir=/app/backend tests/test_iter120_dados_teste.py, then tests/test_iter120_dados_teste_apagar.py (deletes ALL teste=true in tenant luh). pytest.ini adds xdist args, so use -c /dev/null. The plantao-locais endpoint is /api/plantao-locais (hyphen); a tipo=avulso body works. Baseline counts: users 13, leads 1, roletas 2, plantao_locais 3, loteamentos 11, pessoas 0. Regressao 136/0."
+}

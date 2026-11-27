@@ -127,6 +127,7 @@ PERMISSIONS = {
     "vendas.minhas": "Minhas Vendas e extrato de comissões",
     "versoes.gerenciar": "Versões do App (.apk): cadastrar, testar, publicar, avisar e acompanhar",
     "regressao.rodar": "Testes de regressão da roleta e da escala: rodar e ver o histórico (somente Administrador)",
+    "dados_teste.gerenciar": "Dados de teste: ver, marcar/desmarcar e apagar registros marcados como TESTE (somente Administrador)",
     "usuarios.aprovar": "Aprovar, devolver ou recusar cadastros de usuários da equipe",
     "followup.config": "Configurar o Follow-up padrão (sequências, prazos e textos)",
     "followup.equipe": "Follow-ups atrasados da equipe e relatório de Follow-ups (Efetividade do follow-up da equipe/empresa)",
@@ -207,7 +208,7 @@ for _r in ("GERENTE", "SUPERVISOR", "CORRETOR", "SDR"):
         DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p != "crm.colunas_apagar"]
 for _r in DEFAULT_ROLE_PERMS:  # publicação de versão: somente Administrador
     if _r != "ADMIN":
-        DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p not in ("versoes.gerenciar", "regressao.rodar")]
+        DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p not in ("versoes.gerenciar", "regressao.rodar", "dados_teste.gerenciar")]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "importacao.config"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["avaliacoes.ver", "avaliacoes.equipe"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("avaliacoes.config", "crm.fileiras")]
@@ -400,7 +401,7 @@ async def issue_session(user, persistent, request, via="senha", forcar=True):
     if u["cadastro_status"]:
         u["permissions"] = []
     elif u.get("perfil") == "GERENTE_ADM" or u["role"] == "ADMIN":
-        u["permissions"] = [p for p in ALL if p not in ("versoes.gerenciar", "regressao.rodar")] if u.get("perfil") == "GERENTE_ADM" else await role_perms(u["role"])
+        u["permissions"] = [p for p in ALL if p not in ("versoes.gerenciar", "regressao.rodar", "dados_teste.gerenciar")] if u.get("perfil") == "GERENTE_ADM" else await role_perms(u["role"])
     else:
         from clonar_acesso import perms_efetivas
         u["permissions"] = await perms_efetivas(u)
@@ -593,6 +594,12 @@ async def get_current_user(request: Request):
         if (im or {}).get("status") != "ativa":
             raise HTTPException(403, {"code": "imobiliaria_" + ((im or {}).get("status") or "inexistente"), "message": "Imobiliária pendente de aprovação ou suspensa. Fale com o suporte do Imobi360."})
     definir_imobiliaria(tid)
+    import tenant as _tn
+    if user.get("teste") or (user.get("role") == "ADMIN" and request.headers.get("X-Modo-Teste") == "1"):
+        _tn.modo_teste.set(True)  # sessão de TESTE: tudo o que gravar nasce marcado como TESTE
+        _tn.ver_teste.set(True)
+    elif user.get("role") == "ADMIN" and request.headers.get("X-Ver-Teste") == "1":
+        _tn.ver_teste.set(True)
     if payload.get("sid"):
         ses = await db.sessions.find_one({"id": payload["sid"]}, {"_id": 0, "revoked": 1, "motivo": 1, "msg": 1})
         if not ses or ses.get("revoked"):
@@ -610,7 +617,7 @@ async def get_current_user(request: Request):
     if user["cadastro_status"]:
         user["permissions"] = []
     elif user.get("perfil") == "GERENTE_ADM" or user["role"] == "ADMIN":
-        user["permissions"] = [p for p in ALL if p not in ("versoes.gerenciar", "regressao.rodar")] if user.get("perfil") == "GERENTE_ADM" else await role_perms(user["role"])
+        user["permissions"] = [p for p in ALL if p not in ("versoes.gerenciar", "regressao.rodar", "dados_teste.gerenciar")] if user.get("perfil") == "GERENTE_ADM" else await role_perms(user["role"])
     else:
         from clonar_acesso import perms_efetivas
         user["permissions"] = await perms_efetivas(user)
@@ -692,6 +699,9 @@ async def notify(event, title, message, actor_id=None, extra_users=None, link=No
         g = await manager_of(actor_id)
         if g:
             targets.add(g["id"])
+    import tenant as _tn
+    if _tn.modo_teste.get() and targets:  # sessão de TESTE: nunca avisa usuários reais
+        targets = {u["id"] for u in await db.bruto.users.find({"id": {"$in": list(targets)}, "teste": True}, {"_id": 0, "id": 1}).to_list(500)}
     created = iso()
     tipo = tipo_notif(event)
     crit = event in NOTIF_CRITICOS if critico is None else critico
@@ -1016,6 +1026,10 @@ async def _rodape_email():
 
 async def send_email(*, to, subject, html, cliente=False):
     """Returns (ok, message). Never raises to callers. cliente=True: remetente e assinatura com o nome da imobiliária (sem Imobi360)."""
+    import tenant as _tn
+    if _tn.modo_teste.get():  # sessão de TESTE: nenhum e-mail real sai
+        logger.info("e-mail bloqueado (sessão de TESTE): %s", subject)
+        return False, "Sessão de TESTE: e-mail não enviado"
     try:
         subject, html = await marca_txt(subject), await marca_txt(html)
         if "{{RODAPE_EMPRESA}}" in html:

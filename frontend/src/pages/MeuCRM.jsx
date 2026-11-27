@@ -22,6 +22,7 @@ import { ColunaTodos, FuPadraoBox, FollowupsPainel, TransferirBtn } from "@/comp
 import { ApagarColuna, MenuColuna, mover as moverCol, ordenar, useOrdemPessoal } from "@/components/KanbanColunas";
 import { BuscaCliente, Realce, ZoomKanban, useBuscaCliente, useZoomKanban } from "@/components/KanbanBusca";
 import { FiltroProduto, ModoCard, WhatsBtn, passaProduto, statusCard, useFiltroProduto, useModoCard } from "@/components/KanbanModo";
+import { TesteTag } from "@/pages/DadosTeste";
 import { FixarBtns, useFixoKanban, useTituloTela } from "@/components/KanbanFixo";
 
 const COR = { verde: "bg-emerald-500", amarelo: "bg-amber-400", vermelho: "bg-red-500" };
@@ -37,7 +38,7 @@ function CardLead({ ld, onOpen, onDrag, colorido, reload, reduzido }) {
     return (
       <div draggable onDragStart={(e) => { e.dataTransfer.setData("lead", ld.id); onDrag?.(ld.id); }} onClick={() => onOpen(ld)}
         className={`cursor-pointer rounded-lg border px-2 py-1.5 text-xs shadow-sm hover:shadow-md ${cor}`} data-testid={`crm-card-${ld.id}`} data-reduzido="1">
-        <div className="flex items-center justify-between gap-1"><p className="truncate font-semibold"><Realce texto={ld.nome} busca={ld.busca} campo="nome" /></p>{seta}</div>
+        <div className="flex items-center justify-between gap-1"><p className="truncate font-semibold"><Realce texto={ld.nome} busca={ld.busca} campo="nome" /><TesteTag r={ld} /></p>{seta}</div>
         <div className="flex items-center gap-1 tabular text-muted-foreground"><Realce texto={maskPhone(ld.telefone)} busca={ld.busca} campo="telefone" /><WhatsBtn ld={ld} /></div>
         <div className="flex flex-wrap items-center gap-1"><TermoSelo ld={ld} onChange={reload} testid={`crm-termo-${ld.id}`} /><span className="truncate">{ld.produto?.nome}</span></div>
         {st && <p className="text-[11px] font-semibold text-primary" data-testid={`crm-card-status-${ld.id}`}>{st}</p>}
@@ -47,7 +48,7 @@ function CardLead({ ld, onOpen, onDrag, colorido, reload, reduzido }) {
     <div draggable onDragStart={(e) => { e.dataTransfer.setData("lead", ld.id); onDrag?.(ld.id); }} onClick={() => onOpen(ld)}
       className={`cursor-pointer rounded-xl border p-3 text-sm shadow-sm transition-shadow hover:shadow-md ${cor}`} data-testid={`crm-card-${ld.id}`} data-momento={colorido ? momentoLead(ld) : undefined}>
       <div className="flex items-start justify-between gap-2">
-        <p className="font-semibold leading-tight"><Realce texto={ld.nome} busca={ld.busca} campo="nome" />{ld.cliente_id && <span className="ml-1 rounded bg-emerald-100 px-1.5 text-[10px] text-emerald-800" data-testid={`crm-card-cliente-${ld.id}`}>cliente</span>}</p>
+        <p className="font-semibold leading-tight"><Realce texto={ld.nome} busca={ld.busca} campo="nome" /><TesteTag r={ld} />{ld.cliente_id && <span className="ml-1 rounded bg-emerald-100 px-1.5 text-[10px] text-emerald-800" data-testid={`crm-card-cliente-${ld.id}`}>cliente</span>}</p>
         {ld.followup_cor && <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${COR[ld.followup_cor]}`} title="Próximo follow-up" data-testid={`crm-fu-cor-${ld.id}`} />}
         {seta}
       </div>

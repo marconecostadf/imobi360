@@ -1,3 +1,4 @@
+import { TesteTag } from "@/pages/DadosTeste";
 import { TermoSelo } from "@/components/Termometro";
 import { useEffect, useState } from "react";
 import { CanalResultado } from "@/components/FuCanal";
@@ -91,7 +92,7 @@ export function ColunaTodos({ cfg, corretores, onOpen, reload, mover, rev, termo
       <div className="max-h-[70vh] space-y-2 overflow-y-auto">{vis.map((l) => (
         <div key={l.id} draggable={!!l.corretor_id} onDragStart={(e) => e.dataTransfer.setData("lead", l.id)} className={`flex gap-2 rounded-xl border p-2 text-xs ${l.corretor_id ? "cursor-grab" : ""}`} data-testid={`crm-todos-card-${l.id}`}>
           <Checkbox checked={sel.includes(l.id)} onCheckedChange={() => setSel(sel.includes(l.id) ? sel.filter((x) => x !== l.id) : [...sel, l.id])} data-testid={`crm-todos-check-${l.id}`} />
-          <button className="flex-1 text-left" onClick={() => (l.corretor_id ? onOpen(l) : toast.info("Lead aguardando distribuição"))}><b>{l.nome}</b>
+          <button className="flex-1 text-left" onClick={() => (l.corretor_id ? onOpen(l) : toast.info("Lead aguardando distribuição"))}><b>{l.nome}</b><TesteTag r={l} />
             <span className="block text-muted-foreground">{l.corretor_nome || "Sem corretor"} · {cfg.colunas.find((c) => c.id === l.crm_etapa)?.nome}</span></button>
           {l.corretor_id && <TermoSelo ld={l} onChange={load} testid={`crm-todos-termo-${l.id}`} />}
           {l.corretor_id && <select className="h-6 rounded border text-[10px]" value={l.crm_etapa} onChange={(e) => mover(l.id, e.target.value)} data-testid={`crm-todos-etapa-${l.id}`}>{cfg.colunas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>}

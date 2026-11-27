@@ -327,6 +327,10 @@ async def migrar_rodada_aval():
     if doc and not doc.get("regressao_v1"):  # testes de regressão: somente Administrador
         roles = {r: (list(dict.fromkeys(ps + ["regressao.rodar"])) if r == "ADMIN" else [p for p in ps if p != "regressao.rodar"]) for r, ps in (doc.get("roles") or {}).items()}
         await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "regressao_v1": True}})
+        doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if doc and not doc.get("dados_teste_v1"):  # dados de teste: somente Administrador
+        roles = {r: (list(dict.fromkeys(ps + ["dados_teste.gerenciar"])) if r == "ADMIN" else [p for p in ps if p != "dados_teste.gerenciar"]) for r, ps in (doc.get("roles") or {}).items()}
+        await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "dados_teste_v1": True}})
 
 
 async def migrar_permissoes_fu_crm():

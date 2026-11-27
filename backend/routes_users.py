@@ -66,6 +66,10 @@ async def login(body: LoginIn, request: Request):
         await db.login_attempts.delete_one({"identifier": ident})
         att = None
     user = await db.users.find_one({"email": email}, {"_id": 0})
+    if user and user.get("teste"):
+        import tenant as _tn
+        _tn.modo_teste.set(True)  # login de usuário TESTE: o que for gravado nasce TESTE e não avisa usuários reais
+        _tn.ver_teste.set(True)
     tmp_ok = bool(user and user.get("temp_password_hash") and user.get("temp_expires", "") > iso()
                   and verify_password(body.password, user["temp_password_hash"]))
     if tmp_ok:

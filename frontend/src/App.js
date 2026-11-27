@@ -59,6 +59,7 @@ import { AceiteTermos, CompletarCadastro, EmAnalise } from "@/pages/CompletarCad
 import Sobre from "@/pages/Sobre";
 import VersoesApp from "@/pages/VersoesApp";
 import Regressao from "@/pages/Regressao";
+import DadosTeste from "@/pages/DadosTeste";
 import AprovacoesUsuarios from "@/pages/AprovacoesUsuarios";
 import Termos from "@/pages/Termos";
 import { AgendaVencidaHost } from "@/components/AgendaVencida";
@@ -94,6 +95,7 @@ export default function App() {
           <Route path="/sobre" element={P(<Sobre />)} />
           <Route path="/versoes-app" element={P(<VersoesApp />, "versoes.gerenciar")} />
           <Route path="/regressao" element={P(<Regressao />, "regressao.rodar")} />
+          <Route path="/dados-teste" element={P(<DadosTeste />, "dados_teste.gerenciar")} />
           <Route path="/imobiliarias" element={P(<Imobiliarias />)} />
           <Route path="/aprovacoes-usuarios" element={P(<AprovacoesUsuarios />, "usuarios.aprovar")} />
           <Route path="/esqueci-senha" element={<EsqueciSenha />} />

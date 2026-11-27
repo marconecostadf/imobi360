@@ -1,3 +1,4 @@
+import { TesteTag } from "@/pages/DadosTeste";
 import { LimparFiltros } from "@/components/LimparFiltros";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -41,7 +42,7 @@ export default function Pessoas({ tipo }) {
             <tbody>
               {items.map((p) => (
                 <tr key={p.id} className="border-t hover:bg-secondary/30">
-                  <td className="px-4 py-3"><Link to={`${base}/${p.id}`} className="font-medium text-primary hover:underline" data-testid={`pessoa-link-${p.doc_numero}`}>{p.nome}</Link></td>
+                  <td className="px-4 py-3"><Link to={`${base}/${p.id}`} className="font-medium text-primary hover:underline" data-testid={`pessoa-link-${p.doc_numero}`}>{p.nome}</Link><TesteTag r={p} /></td>
                   <td className="px-4 py-3 tabular">{maskDoc(p.doc_numero)}</td>
                   <td className="px-4 py-3 tabular">{maskPhone(p.whatsapp)}</td>
                   <td className="px-4 py-3">{p.endereco?.cidade || "-"}</td>

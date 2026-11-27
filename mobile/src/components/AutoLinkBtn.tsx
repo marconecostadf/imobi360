@@ -62,7 +62,7 @@ export function EnviarLinkAutocadastro({ onDone }: { onDone?: () => void }) {
   const gerar = async (canal: string) => {
     setBusy(true);
     try {
-      const d = await api.post("/autocadastros", { nome, telefone: telOk ? tel : "", canal });
+      const d = await api.post("/autocadastros", { nome, telefone: telOk ? tel : "", canal, origem: "tela_autocadastro" });
       setRes(d);
       if (canal === "whatsapp") { toast.success(`Link gerado — válido até ${fmtDateTime(d.expires_at)}`); abrirWhats(d.whatsapp_url); } else await copiar(d.link);
       onDone?.();

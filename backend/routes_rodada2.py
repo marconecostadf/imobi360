@@ -316,8 +316,10 @@ class AutoLinkIn(BaseModel):
     telefone: str = ""
     tipo: str = "cliente"
     canal: str = "whatsapp"
+    origem: str = ""
 
 
+MSG_TELA_AUTO = "Olá! Segue o link para você fazer o seu cadastro: {LINK}"  # botão da tela Autocadastros (texto pedido na Etapa 3)
 MSG_PROPRIETARIO = "Olá, {PRIMEIRO_NOME}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Para concluirmos a captação do seu imóvel, preencha o seu cadastro neste link: {LINK}"
 
 
@@ -361,7 +363,8 @@ async def gerar_link(body: AutoLinkIn, user=Depends(require("pessoas.editar"))):
         from routes_leads import hist
         await db.leads.update_one({"id": body.lead_id}, {"$push": {"historico": hist(user, "Link de autocadastro enviado pelo WhatsApp")}})
     tel = only_digits(pre["whatsapp"])
-    msg = await marca_txt(_msg(MSG_PROPRIETARIO if body.tipo == "proprietario" else cfg["mensagem"], pre["nome"], user, link))
+    tpl = MSG_PROPRIETARIO if body.tipo == "proprietario" else MSG_TELA_AUTO if body.origem == "tela_autocadastro" else cfg["mensagem"]
+    msg = await marca_txt(_msg(tpl, pre["nome"], user, link))
     return {"id": d["id"], "link": link, "mensagem": msg, "whatsapp_url": f"https://wa.me/{wa_num(tel)}?text={quote(msg)}" if tel else None, "expires_at": d["expires_at"]}
 
 

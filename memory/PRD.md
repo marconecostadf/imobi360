@@ -751,3 +751,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-27 – ETAPA 2
 - Marca TESTE (teste=true): tenant.py filtra listas/contagens/agregações; sessão de teste (usuário teste ou X-Modo-Teste) grava marcado e não notifica/envia e-mail a reais; tela /dados-teste (Admin) com levantamento, marcar/desmarcar, apagar só marcados + log.
+
+## 2026-11-27 – ETAPA 3
+- Autocadastros: botão usa mensagem pronta "Olá! Segue o link para você fazer o seu cadastro: [link]" (origem=tela_autocadastro); outras telas mantêm a de Configurações. Teste tests/e2e_etapa3_autocadastro.py 13/13.

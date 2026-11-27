@@ -41,7 +41,7 @@ export function EnviarLinkAutocadastro({ onDone }) {
   const gerar = async (canal) => {
     setBusy(true);
     try {
-      const { data } = await api.post("/autocadastros", { nome, telefone: telOk ? tel : "", canal });
+      const { data } = await api.post("/autocadastros", { nome, telefone: telOk ? tel : "", canal, origem: "tela_autocadastro" });
       setRes(data);
       if (canal === "whatsapp") { abrirWhats(data.whatsapp_url); toast.success("Link de cadastro gerado — conversa do WhatsApp aberta"); }
       else { await navigator.clipboard.writeText(data.link).catch(() => {}); toast.success("Link copiado"); }

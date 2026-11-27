@@ -1,0 +1,43 @@
+{
+  "summary": "ETAPA 5 (ticket 'Preço a estudar', descarte, aprovação como captação) tested end-to-end with TEST data only (X-Modo-Teste). Backend in-process e2e_etapa5_tickets.py re-run: 31/31 OK, no real notifications (10 captured). New API pytest test_iter123_etapa5_api.py: 8/9 pass (1 real bug). Regression POST /api/regressao/rodar: 136 total / 0 failures. UI: tabs aval-aba-lista/pendencias/descartadas/aprovadas present; Pendências (1) count and nav badge 1 (amber) correct; ticket-T00014 row data-cor=verde; status/corretor filters work in UI, de/ate filters verified via API; ticket-dialog shows client/corretor/tipo/preço pretendido/ficha link/history; comment added and shown in history. Overdue (aberto_em -7 days): row vermelho with red bg, ticket-atrasado-T00014 badge, sorted first, nav badge red, dialog title '· ATRASADO'. DESCARTAR: confirm disabled without motivo and with 'Outro' w/o text; after confirm the ticket leaves Pendências and shows in Descartadas with 'será apagada em 60 dias'; RETORNAR brings it back to Avaliações list. Ficha page of 2nd TEST avaliação shows DESCARTAR/APROVAR for admin; APROVAR 470.000 -> toast with diferença, Aprovadas lists it with link, /imoveis/<id> status 'Aguardando autorização'. Agendar avaliação dialog still opens. Cleanup via /api/dados-teste/apagar removed 24 docs; verified 0 TEST docs left in aval_tickets/avaliacoes/aval_fichas/imoveis/agenda/aval_excluidas.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/avaliacoes/{aid}/descartar", "issue": "Allowed (200) on an avaliação already APROVADA COMO CAPTAÇÃO (imóvel created). It then goes to Descartadas and would be permanently deleted at day 60 while the imóvel still references it. Symmetric: aprovar-captacao does not check a.descarte. Add guards: descartar -> 400 if captacao_aprovada; aprovar -> 400 if descarte."},
+      {"endpoint": "POST /api/avaliacoes/{aid}/aprovar-captacao", "issue": "Imóvel created with tipo=(ficha tipo).lower() e.g. 'casa', which does not match any imóvel tipo option ('Casa em condomínio', 'Casa de rua', ...). On /imoveis/<id> the TIPO select shows 'Selecione…'. Map ficha tipo to a valid imóvel tipo (or leave empty explicitly)."},
+      {"endpoint": "abrir_ticket (settings.aval_ticket_seq)", "issue": "TEST-mode tickets consume the real ticket sequence (now n=16), so the first real ticket will be T00017 instead of T00001. Consider a separate counter for teste=True or resetting the seq after test cleanup."},
+      {"endpoint": "GET /api/avaliacoes/tickets?de=&ate=", "issue": "Date filter compares local date strings against UTC ISO aberto_em; tickets opened 21:00-23:59 (São Paulo) fall on the next UTC day and can be filtered out/in incorrectly. Minor edge."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Layout nav badge (useTicketsResumo)", "issue": "Badge is fetched only on Layout mount; after DESCARTAR/APROVAR it stays stale (e.g. still '2' red after discarding the overdue ticket; '1' after approving the last one) until full reload. Same stale value drives the red border of the Pendências tab (rs.atrasados) in Avaliacoes.jsx. Refresh resumo after decisions (event/context) and on route change.", "selector": "[data-testid='nav-avaliacoes-badge'], [data-testid='aval-aba-pendencias']", "priority": "MEDIUM"},
+      {"component": "FichaAvaliacao DecisaoBtns onDone", "issue": "After APROVAR COMO CAPTAÇÃO from the ficha page, it navigates to /avaliacoes?aba=descartadas (always), showing 'Nenhuma avaliação descartada'. Should go to aba=aprovadas (or the imóvel) when approved.", "selector": "[data-testid^='aval-aprovar-']", "priority": "MEDIUM"},
+      {"component": "Ticket dialog", "issue": "Posting a comment closes the dialog; user must reopen to see it in history. Also 'PDF (na ficha)' link points to the ficha, not to pdf_link.", "selector": "[data-testid='ticket-comentar']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Mobile 390px header", "issues": ["Role badge 'ADMINISTRADOR' cut off at the right edge of the header (pre-existing)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/e2e_etapa5_tickets.py", "/app/backend/tests/test_iter123_etapa5_api.py", "/app/backend/tests/ui_setup_iter123.py", "/app/test_reports/pytest/pytest_iter123.xml"],
+  "action_items": [
+    "Backend: block descartar when captacao_aprovada and aprovar-captacao when descarte exists",
+    "Frontend: refresh tickets resumo (nav badge + Pendências tab red border) after descartar/aprovar/retornar",
+    "FichaAvaliacao: onDone of APROVAR should navigate to ?aba=aprovadas (or the imóvel), not descartadas",
+    "aprovar-captacao: map ficha tipo to valid imóvel tipo option",
+    "Optional: separate ticket counter for test mode; keep ticket dialog open after comment; PDF link to pdf_link"
+  ],
+  "critical_code_review_comments": [
+    "aval_tickets.py _aval() does not check descarte/captacao_aprovada state (cross-state transitions allowed)",
+    "useTicketsResumo has no refresh mechanism (single fetch on mount)",
+    "comentar allowed on RESOLVIDO tickets (probably fine, just noting)"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter123_etapa5_api.py", "/app/backend/tests/ui_setup_iter123.py"],
+  "success_rate": {"backend": "97% (31/31 e2e, 8/9 API edge, 136/136 regression)", "frontend": "~85% (all flows work; stale badge + wrong redirect after approval)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar=true)",
+  "seed_data_creation": "3 TEST avaliações (TEST UI E5, TEST UI E5 B, TEST API E5 + TEST API E5 R) in modo teste; all removed by /api/dados-teste/apagar and verified",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use backend/tests/ui_setup_iter123.py '<name>' <days_ahead> to create a TEST avaliação+ficha with preço a estudar (prints aid). Overdue: set aval_tickets.aberto_em 7 days back via mongo for teste=True ticket. test_iter123_etapa5_api.py::test_descartar_after_aprovada_should_be_blocked fails until guard added. Run pytest with -n 0. Never run aval_tickets_tick without so_avaliacoes."
+}

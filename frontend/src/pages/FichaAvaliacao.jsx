@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { DecisaoBtns } from "@/components/AvalTickets";
 import { comFids, comprimir, guardarFoto, lerFoto, lerLocal, novoUid, salvarLocal, sincronizar } from "@/lib/fichaOffline";
 
 export const TIPOS = ["Casa", "Apartamento", "Sobrado", "Lote/Terreno", "Chácara", "Comercial", "Outro"];
@@ -215,6 +216,7 @@ export default function FichaAvaliacao() {
         {(!concluida || reabrindo) && <Button variant="outline" onClick={async () => { const ok = await enviar(); if (ok) toast.success("Rascunho salvo"); else if (!navigator.onLine) toast.info("Avaliação salva no aparelho – será enviada quando houver internet"); }} data-testid="ficha-rascunho">SALVAR RASCUNHO</Button>}
         {(!concluida || reabrindo) && <Button onClick={concluir} data-testid="ficha-concluir">CONCLUIR AVALIAÇÃO</Button>}
         {concluida && !reabrindo && <Button variant="outline" onClick={() => setReabrindo(true)} data-testid="ficha-reabrir">REABRIR PARA EDITAR</Button>}
+        {concluida && !reabrindo && !a.descarte && !a.captacao_aprovada && <DecisaoBtns aid={id} onDone={(m) => nav(`/avaliacoes?aba=${m === "descartar" ? "descartadas" : "aprovadas"}`)} />}
         <Button variant="outline" disabled={gerando} onClick={() => pdf("ver")} data-testid="ficha-pdf"><FileDown className="mr-1 h-4 w-4" />{gerando ? "GERANDO PDF…" : "GERAR PDF DA AVALIAÇÃO"}</Button>
         <Button variant="outline" size="icon" onClick={() => pdf("baixar")} aria-label="Baixar PDF" data-testid="ficha-pdf-baixar"><FileDown className="h-4 w-4" /></Button>
         <Button variant="outline" size="icon" onClick={() => pdf("imprimir")} aria-label="Imprimir PDF" data-testid="ficha-pdf-imprimir"><Printer className="h-4 w-4" /></Button>

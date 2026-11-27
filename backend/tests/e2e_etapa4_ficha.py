@@ -46,6 +46,7 @@ async def main():
     U = {"id": "TEST_E4_COR", "name": "TEST E4 Corretor", "email": "test_e4@example.invalid", "role": "CORRETOR", "active": True, "teste": True}
     await db.users.insert_one(dict(U)); U["permissions"] = await core.role_perms("CORRETOR")
     fids = []
+    aid = None
     try:
         a = await av.criar(av.AvalIn(proprietario={"nome": "TEST Proprietário E4", "telefone": "61999990004"}, imovel={"tipo": "casa"}, inicio=core.iso(core.now() + core.timedelta(days=1))), U)
         aid = a["id"]
@@ -104,8 +105,12 @@ async def main():
         chk("pré-contrato continua sem logo (não alterado)", "Image(" not in open(docs_precontrato.__file__).read() and "logo_id" not in open(docs_precontrato.__file__).read())
     finally:
         tenant.modo_teste.reset(tk)
-        for c in ("avaliacoes", "aval_fichas", "users", "agenda", "activities", "audit"):
-            await db.bruto[c].delete_many({"teste": True, "imobiliaria_id": LUH})
+        # apaga SOMENTE o que este teste criou (por id), nunca outros registros TESTE
+        if aid:
+            await db.bruto.avaliacoes.delete_many({"id": aid, "teste": True})
+            for c in ("aval_fichas", "agenda", "aval_tickets"):
+                await db.bruto[c].delete_many({"avaliacao_id": aid, "teste": True})
+        await db.bruto.users.delete_many({"id": U["id"], "teste": True})
         await db.bruto.files.delete_many({"folder": "avaliacoes", "owner_id": U["id"]})
         await db.bruto.audit.delete_many({"user_id": U["id"]})
     print("OK", len(OK), OK); print("FALHAS", FAIL); print("envios bloqueados:", len(ENV))

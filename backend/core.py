@@ -139,6 +139,7 @@ PERMISSIONS = {
     "avaliacoes.ver": "Avaliações: agendar as próprias e convocar superior",
     "avaliacoes.equipe": "Avaliações da equipe/empresa: aceitar/recusar convocação e registrar parecer",
     "avaliacoes.config": "Configurar os lembretes de Avaliações",
+    "avaliacoes.tickets": "Avaliações: ver todos os tickets \"Preço a estudar\" e decidir (descartar, retornar, aprovar como captação)",
     "crm.fileiras": "Configurar as Fileiras do Kanban",
     "crm.colunas_apagar": "Apagar coluna do Kanban (move os leads para a coluna de destino)",
     "leads.importar": "Importar leads por planilha (para si)",
@@ -211,6 +212,8 @@ for _r in DEFAULT_ROLE_PERMS:  # publicação de versão: somente Administrador
         DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p not in ("versoes.gerenciar", "regressao.rodar", "dados_teste.gerenciar")]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "importacao.config"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["avaliacoes.ver", "avaliacoes.equipe"]
+for _r in ("GERENTE", "GERENTE_ADM", "DIRETOR"):  # Diretor e Gerente Adm.: perfis correlatos
+    DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + ["avaliacoes.tickets"]))
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("avaliacoes.config", "crm.fileiras")]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["followup.equipe", "leads.transferir", "crm.todos"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("followup.config", "produtos.excluir", "produtos.excluir_vinculados")]

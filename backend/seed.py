@@ -328,6 +328,10 @@ async def migrar_rodada_aval():
         roles = {r: (list(dict.fromkeys(ps + ["regressao.rodar"])) if r == "ADMIN" else [p for p in ps if p != "regressao.rodar"]) for r, ps in (doc.get("roles") or {}).items()}
         await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "regressao_v1": True}})
         doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if doc and not doc.get("aval_tickets_v1"):  # tickets de avaliação: Gerente, Gerente Adm., Diretor e Administrador
+        roles = {r: (list(dict.fromkeys(ps + ["avaliacoes.tickets"])) if r in ("ADMIN", "GERENTE", "GERENTE_ADM", "DIRETOR") else ps) for r, ps in (doc.get("roles") or {}).items()}
+        await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "aval_tickets_v1": True}})
+        doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
     if doc and not doc.get("dados_teste_v1"):  # dados de teste: somente Administrador
         roles = {r: (list(dict.fromkeys(ps + ["dados_teste.gerenciar"])) if r == "ADMIN" else [p for p in ps if p != "dados_teste.gerenciar"]) for r, ps in (doc.get("roles") or {}).items()}
         await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "dados_teste_v1": True}})

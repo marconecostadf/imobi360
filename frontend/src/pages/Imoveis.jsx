@@ -15,8 +15,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { ComissaoImovel, ProprietarioRapido, EnderecoFields, usePaises } from "@/components/Rodada11b";
 import { LinkCadastroBtn } from "@/components/LinkCadastro";
 
-const ST = { disponivel: "Disponível", reservado: "Reservado", vendido: "Vendido", suspenso: "Suspenso" };
-const stCls = { disponivel: "st-disponivel", reservado: "st-reservado", vendido: "st-vendido", suspenso: "st-indisponivel" };
+const ST = { disponivel: "Disponível", reservado: "Reservado", vendido: "Vendido", suspenso: "Suspenso", aguardando_autorizacao: "Aguardando autorização" };
+const stCls = { disponivel: "st-disponivel", reservado: "st-reservado", vendido: "st-vendido", suspenso: "st-indisponivel", aguardando_autorizacao: "st-reservado" };
 const DOCS = ["Certidão de matrícula", "Certidão de ônus", "Contrato de exclusividade", "Boleto do financiamento"];
 const COND = [["cond_nome", "Condomínio"], ["cond_valor", "Valor do condomínio", "number"], ["cond_portaria", "Portaria"], ["cond_lazer", "Lazer"]];
 const CASA = [["quartos", "Quartos", "number"], ["suites", "Suítes", "number"], ["banheiros", "Banheiros", "number"], ["vagas", "Vagas", "number"], ["area_construida", "Área construída (m²)", "number"]];

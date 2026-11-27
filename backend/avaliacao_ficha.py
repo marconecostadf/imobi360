@@ -129,6 +129,9 @@ async def concluir(aid: str, body: FichaIn, user=Depends(require("avaliacoes.ver
     if lead:
         await db.leads.update_one({"id": lead["id"]}, {"$push": {"historico": hist(user, f"Ficha de avaliação do imóvel concluída (avaliação {aid[:8]})")}})
     await audit(user, "avaliacao.ficha_concluida", "avaliacao", aid, {})
+    if f["dados"].get("preco_estudar") and not num(f["dados"].get("preco_avaliacao")):
+        from aval_tickets import abrir_ticket
+        await abrir_ticket(a, await _ficha(aid), user)
     return await ver(aid, user)
 
 

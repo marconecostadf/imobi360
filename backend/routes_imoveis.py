@@ -58,7 +58,7 @@ def _comissao(i, cfg):
 async def _validate(body: ImovelIn):
     if not body.titulo.strip() or not body.tipo.strip():
         raise HTTPException(400, "Informe o título e o tipo do imóvel")
-    if body.status not in ("disponivel", "reservado", "vendido", "suspenso"):
+    if body.status not in ("disponivel", "reservado", "vendido", "suspenso", "aguardando_autorizacao"):
         raise HTTPException(400, "Status inválido")
     tot = 0
     props = []

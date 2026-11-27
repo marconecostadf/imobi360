@@ -122,6 +122,7 @@ async def _scope(user):
 async def listar(situacao: Optional[str] = None, de: Optional[str] = None, ate: Optional[str] = None, corretor_id: Optional[str] = None, com_superior: bool = False,
                  user=Depends(require("avaliacoes.ver"))):
     f = await _scope(user)
+    f["descarte"] = {"$exists": False}  # descartadas ficam na aba "Descartadas"
     if situacao:
         f["situacao"] = situacao
     if corretor_id:
@@ -137,7 +138,9 @@ async def listar(situacao: Optional[str] = None, de: Optional[str] = None, ate: 
 
 
 async def _get(aid, user):
-    a = await db.avaliacoes.find_one({"id": aid, **(await _scope(user))}, {"_id": 0})
+    # quem decide tickets (Gerente Adm./Diretor, perfis correlatos) abre qualquer avaliação para decidir
+    livre = user["role"] in ("GERENTE_ADM", "DIRETOR") and "avaliacoes.tickets" in user["permissions"]
+    a = await db.avaliacoes.find_one({"id": aid, **({} if livre else await _scope(user))}, {"_id": 0})
     if not a:
         raise HTTPException(404, "Avaliação não encontrada")
     return a

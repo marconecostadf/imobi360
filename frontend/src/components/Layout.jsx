@@ -18,6 +18,7 @@ import { OfertaBiometria } from "@/components/Biometria";
 import { BuscaSistema } from "@/components/BuscaSistema";
 import { useOrdemMenu, ordenarMenu, useArrasteLista, moverItem, chaveMenu } from "@/components/MenuOrdem";
 import { RotateCcw, FlaskConical } from "lucide-react";
+import { useTicketsResumo } from "@/components/AvalTickets";
 
 export const NAV = [
   { to: "/", label: "Painel", icon: LayoutDashboard, perm: "painel.ver" },
@@ -129,6 +130,7 @@ export default function Layout({ children }) {
   const vis = ordenarMenu(items, ordemMenu);
   const dnd = useArrasteLista((de, para) => salvarMenu(moverItem(vis, de, para).map(chaveMenu)));
   const [titulo, setTitulo] = useState("");
+  const tk = useTicketsResumo();
   useEffect(() => {
     setTitulo(window.__tituloTela || "");
     const h = (e) => setTitulo(e.detail || "");
@@ -143,6 +145,7 @@ export default function Layout({ children }) {
           <NavLink key={to} to={to} end={to === "/"} title={`${label} (clique e segure para mudar a ordem)`} data-testid={`nav-${to.replace("/", "") || "painel"}`} {...ip}
             className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${isActive ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200" : "text-emerald-50/80 hover:bg-white/10 hover:text-white"}${extra}`}>
             <I className="h-4 w-4 shrink-0" /> <span className={mini ? "lg:hidden" : ""}>{label}</span>
+            {to === "/avaliacoes" && tk.abertos > 0 && <span className={`ml-auto rounded-full px-1.5 text-[10px] font-bold text-white ${tk.atrasados ? "bg-red-600" : "bg-amber-500"}`} data-testid="nav-avaliacoes-badge">{tk.abertos}</span>}
           </NavLink>
         );
       })}

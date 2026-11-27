@@ -895,6 +895,8 @@ async def agenda_job():
                 await fu_padrao_tick()
                 from avaliacoes import avaliacoes_tick
                 await avaliacoes_tick()
+                from aval_tickets import aval_tickets_tick
+                await aval_tickets_tick()
                 from rodada_import import termometro_tick
                 await termometro_tick()
                 from chaves import chaves_tick

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ClipboardList } from "lucide-react";
+import { Pendencias, Descartadas, Aprovadas, useTicketsResumo } from "@/components/AvalTickets";
 import { toast } from "sonner";
 import { api, errMsg, fmtDateTime, brl } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
@@ -91,6 +92,9 @@ export default function Avaliacoes() {
   const [cal, setCal] = useState(false);
   const [escolher, setEscolher] = useState(false);
   const nav = useNavigate();
+  const [aba, setAba] = useState(new URLSearchParams(window.location.search).get("aba") || "lista");
+  const rs = useTicketsResumo();
+  const [nPend, setNPend] = useState(null);
   const load = () => api.get("/avaliacoes", { params: Object.fromEntries(Object.entries(fl).filter(([, v]) => v)) }).then((r) => {
     setItens(r.data); const id = new URLSearchParams(window.location.search).get("id"); if (id && !det) { const x = r.data.find((a) => a.id === id); if (x) setDet(x); } }).catch((e) => toast.error(errMsg(e)));
   useEffect(() => { load(); }, [fl]); // eslint-disable-line
@@ -109,6 +113,14 @@ export default function Avaliacoes() {
         <Button className="rounded-full" onClick={() => setForm("novo")} data-testid="aval-novo">Agendar avaliação</Button>
         <Button className="rounded-full bg-amber-600 hover:bg-amber-700" onClick={() => setEscolher(true)} data-testid="aval-avaliar-btn"><ClipboardList className="mr-1 h-4 w-4" />AVALIAR</Button>
       </PageHead>
+      <div className="mb-4 flex flex-wrap gap-2" data-testid="aval-abas">
+        {[["lista", "Avaliações"], ["pendencias", `Pendências – preço a estudar (${nPend ?? rs.abertos})`], ["descartadas", "Descartadas"], ["aprovadas", "Aprovadas como captação"]].map(([k, l]) => (
+          <button key={k} onClick={() => setAba(k)} className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${aba === k ? "bg-primary text-primary-foreground" : "bg-card"} ${k === "pendencias" && rs.atrasados ? "border-red-500" : ""}`} data-testid={`aval-aba-${k}`}>{l}</button>))}
+      </div>
+      {aba === "pendencias" && <Pendencias onCount={setNPend} />}
+      {aba === "descartadas" && <Descartadas />}
+      {aba === "aprovadas" && <Aprovadas />}
+      {aba === "lista" && <>
       <Card className="mb-4 flex flex-wrap items-end gap-2">
         <NativeSelect label="Situação" value={fl.situacao} onChange={(v) => setFl({ ...fl, situacao: v })} options={Object.entries(SIT).map(([v, l]) => ({ value: v, label: l }))} placeholder="Todas" testid="aval-f-situacao" />
         <DateField label="De" value={fl.de} onChange={(v) => setFl({ ...fl, de: v })} testid="aval-f-de" /><DateField label="Até" value={fl.ate} onChange={(v) => setFl({ ...fl, ate: v })} testid="aval-f-ate" />
@@ -116,6 +128,7 @@ export default function Avaliacoes() {
       </Card>
       {!itens.length ? <Empty>Nenhuma avaliação.</Empty> : cal ? dias.map((d) => <Card key={d} className="mb-2" data-testid={`aval-dia-${d}`}><p className="mb-1 font-semibold">{d}</p><div className="space-y-1">{itens.filter((a) => new Date(a.inicio).toLocaleDateString("pt-BR") === d).map(linha)}</div></Card>)
         : <div className="space-y-2">{[...itens].sort((a, b) => b.convocado_por_mim - a.convocado_por_mim).map(linha)}</div>}
+      </>}
       <Dialog open={escolher} onOpenChange={setEscolher}><DialogContent className="max-w-lg" data-testid="aval-escolher"><DialogHeader><DialogTitle>Qual avaliação você vai fazer?</DialogTitle></DialogHeader>
         <div className="max-h-[60vh] space-y-1 overflow-auto">{itens.filter((a) => a.situacao !== "cancelada").map((a) => <button key={a.id} onClick={() => nav(`/avaliacoes/${a.id}/ficha`)} className="block w-full rounded-lg border p-2 text-left text-sm hover:bg-secondary" data-testid={`aval-escolher-${a.id}`}><b>{a.proprietario.nome}</b> · {fmtDateTime(a.inicio)} · {SIT[a.situacao]}{a.ficha_status === "concluida" ? " · ficha concluída" : ""}</button>)}
           {!itens.some((a) => a.situacao !== "cancelada") && <p className="text-sm text-muted-foreground">Nenhuma avaliação agendada. Use "Agendar avaliação" primeiro.</p>}</div></DialogContent></Dialog>

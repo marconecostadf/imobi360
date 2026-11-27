@@ -757,3 +757,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-27 – ETAPA 4
 - Ficha de avaliação (web /avaliacoes/:id/ficha + app /avaliacao-ficha/[id]): dados, documentação, 16 cômodos com fotos por linha, endereço/CEP/GPS, preços com diferença colorida, rascunho/concluir/reabrir, offline (IndexedDB/AsyncStorage+arquivos) com envio sem duplicar, PDF com logo (só este PDF) + link público 7 dias. backend/avaliacao_ficha.py; teste tests/e2e_etapa4_ficha.py 17/17.
+
+## 2026-11-27 – ETAPA 5
+- Tickets "Preço a estudar" (backend/aval_tickets.py): abre ao concluir ficha com preço a estudar, aviso diário 9h, >5 dias URGENTE crítico, Gerente+Gerente Adm.+Diretor; descarte 60 dias (aviso dia 53, exclusão dia 60, registro mínimo), retornar, aprovar como captação (imóvel aguardando_autorizacao). Abas em /avaliacoes + badge no menu. Teste tests/e2e_etapa5_tickets.py 31/31.

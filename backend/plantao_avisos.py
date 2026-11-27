@@ -28,6 +28,29 @@ async def _candidatos(q):
     async for p in db.plantoes.find({**q, "escala_id": {"$in": pub}, "corretor_id": {"$nin": [None, ""]}, "status": {"$nin": ["cancelado", "cancelada", "vago"]}}, P):
         if not p.get("ausente") and not await excluido(p["data"], p["local_id"], p["periodo_id"]):
             out.append(p)
+    return await _dia_inteiro(out)
+
+
+async def _dia_inteiro(ps):
+    """Etapa 11: local com 1 corretor no dia → um único aviso (manhã início → tarde fim) em vez de dois."""
+    import escala_gen
+    ids = {p["local_id"] for p in ps}
+    di = {lc["id"]: lc["periodos"] async for lc in db.plantao_locais.find({"id": {"$in": list(ids)}}, {"_id": 0, "id": 1, "periodos": 1, "qtd_corretores_dia": 1}) if escala_gen.dia_inteiro(lc)}
+    if not di:
+        return ps
+    out = []
+    for p in ps:
+        if p["local_id"] not in di:
+            out.append(p)
+            continue
+        p0, p1 = di[p["local_id"]]
+        if p["periodo_id"] == p1["id"] and any(x["periodo_id"] == p0["id"] and x["data"] == p["data"] and x["local_id"] == p["local_id"] and x.get("corretor_id") == p.get("corretor_id") for x in ps):
+            continue  # a tarde já vai no aviso da manhã
+        if p["periodo_id"] == p0["id"]:
+            t = await db.plantoes.find_one({"escala_id": p["escala_id"], "data": p["data"], "local_id": p["local_id"], "periodo_id": p1["id"], "corretor_id": p["corretor_id"]}, {"_id": 0, "fim": 1})
+            if t:
+                p = {**p, "fim": t["fim"], "dia_inteiro": True}
+        out.append(p)
     return out
 
 

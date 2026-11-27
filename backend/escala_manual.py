@@ -165,6 +165,10 @@ async def retirar(pid, user, descricao="Gestor retirou o corretor (montagem manu
         await db.plantoes.update_one({"id": pid}, {"$set": {"corretor_id": None, "corretor_nome": None, "status": "vago", "excecao_confirmada": False, "excecao_dois": False},
                                                   "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": descricao}}})
     await log(p["escala_id"], pid, user, f"Retirou {p.get('corretor_nome') or ''} — {desc_pl(p)}")
+    from routes_escala import par_dia_inteiro
+    par = await par_dia_inteiro(p) if p.get("corretor_id") and not descricao.endswith("(dia inteiro)") else None
+    if par:  # dia inteiro: retira também do outro período
+        await retirar(par["id"], user, descricao + " (dia inteiro)")
 
 
 @router.post("/plantoes/{pid}/retirar")

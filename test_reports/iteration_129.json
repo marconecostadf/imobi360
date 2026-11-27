@@ -1,0 +1,44 @@
+{
+  "summary": "Etapa 11 (local with 2 periods + 'Quantidade de corretores no dia'). What passed: e2e_etapa11_local_dia.py OK 15 / FALHAS []. Regression suite on <DB>_regressao: 141 tests, 0 failures (5 new Etapa 11 cases). e2e_etapa3..10 plus etapa10_api_smoke: all FALHAS []. The real local UNIQUE has qtd_corretores_dia=2 with vagas 1/1, um_plantao_por_dia=False and qtd {}. GARDEN and BOTANICO have 1 period and qtd null. The UI works as an admin: the UNIQUE editor shows the box with value 2 and help text; setting 1 disables vagas 0/1 (value 1) and changes the help text; the change was cancelled and not saved. 1-period GARDEN hides the box. I created a TEST local in the UI: qtd 0 is rejected with a clear toast, qtd 1 saves with vagas [1,1] and um_plantao_por_dia False, removing a period hides the box and re-adding brings it back. Mobile 390 layout is OK. The TEST local was deleted. What failed: my extra test found that drag-swap and colleague swaps break the whole-day rule. The 'troca de plantão' part of the requirement is not met.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/plantoes/{pid}/trocar-com/{outro} (routes_escala.trocar_posicao)", "issue": "On a dia-inteiro local (qtd_corretores_dia=1), drag-swapping the manhã of day X with the manhã of day Y moves only the manhã. Afterwards manhã and tarde have different corretores (reproduced: 09/12 manhã=Corretor 2, tarde=Corretor 3). Cause: it calls _set_corretor({**b,'corretor_id':None},...), so par_dia_inteiro searches for a partner with corretor_id=None and the real tarde partner (old corretor) is never found.", "priority": "HIGH"},
+      {"endpoint": "routes_escala._concluir (troca with plantao_contra_id = colleague swap accept/approve)", "issue": "Same root cause: it clears both slots and calls _set_corretor({**p,'corretor_id':None},...), so only one period of each day is swapped. Reproduced: 11/12 manhã=C2, tarde=C0. Cessão and oferta (else branch) work. The requirement says 'troca de plantão ... vale para o DIA INTEIRO'.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "escala_gen._virtual + qtd_padrao (generation)", "issue": "The virtual 'Dia inteiro' period has turno 'outro', so a turno='manha' or turno='tarde' exclusion on a dia-inteiro local is ignored by the generator. qtd_padrao(virtual) returns (1, None) where the normal local returns (0, 'Sem plantão'), so a plantão is created in the excluded period. A 'ambos' quantity exception (e.g. 3) also gives 3 whole-day slots, against the rule 'vaga fixa em 1'."},
+      {"endpoint": "plantao_avisos._dia_inteiro", "issue": "The tarde notice is skipped whenever a manhã plantão with the same corretor exists in the DB, even when the manhã was filtered out of the candidates (exclusion or ausente only in the manhã). In that case the corretor gets no notice for the tarde."},
+      {"endpoint": "PUT /api/plantao-locais/{id} via the 'Não permitir o mesmo corretor nos dois plantões' switch", "issue": "For a local with qtd=1 the backend silently forces um_plantao_por_dia=False, but the UI toast says 'Ligado'. The switch should be disabled or hidden for qtd=1 locais."},
+      {"endpoint": "server.py startup migration", "issue": "int(p.get('vagas') or 1) and p.get() would crash startup if a stored period is not a dict or has non-numeric vagas; the UI already handles 'turno inválido'. It is guarded by $exists and has already run (0 local(is)), so the risk is low."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Locais Editor QtdGrid", "issue": "With qtd_corretores_dia=1 the per-day quantity grid stays editable, but the backend overwrites every value with 1. It should be disabled or hidden.", "selector": "QtdGrid inputs", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Escala → Locais e parâmetros → Editor", "issues": ["The spec asks for the field ON THE SAME LINE as the periods; it is implemented as a separate green box under the period rows. That is acceptable, but it differs from the spec.", "The help text differs from the spec wording 'Com 1 corretor no dia, o mesmo corretor faz manhã e tarde' (current text: '1 = o MESMO corretor faz manhã e tarde (plantão de dia inteiro, conta como 1 plantão).')."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/e2e_etapa11_local_dia.py", "/app/backend/tests/e2e_etapa11_extra_t1.py"],
+  "action_items": [
+    "Fix trocar_posicao and _concluir (colleague troca) for dia-inteiro locais. Find the partner BEFORE clearing corretor_id (e.g. pass the original p, or call par_dia_inteiro on the original docs and clear/assign both periods). Then re-run tests/e2e_etapa11_extra_t1.py (expect FALHAS []) and add a regression case for drag-swap and troca.",
+    "In _virtual/gerar, map manhã- or tarde-only exclusions (and quantity exceptions) of dia-inteiro locais onto the virtual period: an exclusion of either turno means no plantão that day, and the quantity is capped at 1.",
+    "In plantao_avisos._dia_inteiro, only skip the tarde when the manhã is actually in the candidate list.",
+    "Disable or hide the 'um plantão por dia' switch and QtdGrid when qtd_corretores_dia=1.",
+    "Optional: align the help text with the spec wording."
+  ],
+  "critical_code_review_comments": [
+    "The gerar/conformidade wrappers are clean. _restr correctly turns a manhã/tarde unavailability into a whole-day block. _juntar in conformidade hides any manhã/tarde split, so a split caused by the swap bug is not flagged anywhere.",
+    "_set_corretor propagation and retirar propagation work for atribuir and retirar. elegivel, _ocupado and avaliar accept list ignorar.",
+    "par_dia_inteiro matches the partner by corretor_id; any flow that clears corretor_id first breaks it (see the critical issues)."
+  ],
+  "updated_files": ["/app/backend/tests/e2e_etapa11_extra_t1.py (new, T1 extra checks)"],
+  "success_rate": {"backend": "~90% (main e2e 15/15, regressao 141/141, etapas 3-10 all pass; extra test 2/6 pass)", "frontend": "100% of requested UI checks"},
+  "seed_data_creation": "Only TEST data (TEST_T1E11_* users, local, escala, trocas created and deleted by id in the script; UI TEST local 'TEST E11 UI Stand' created and deleted by id). Verified no leftovers. Real locais untouched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run python3 tests/e2e_etapa11_extra_t1.py: drag-swap and colleague troca currently fail; cessão passes. Regression: DB_NAME=<DB>_regressao python3 -m regressao.run → 141/0. The real UNIQUE local id is de426a07-..., qtd=2; do not save edits on it.",
+  "rca of the issue": "trocar_posicao and _concluir first update_many corretor_id=None on both slots, then call _set_corretor with {**slot,'corretor_id':None}. par_dia_inteiro looks for the other period with the same corretor_id (None), so it misses the tarde, which still has the old corretor. Repro: create a qtd=1 local, generate an escala, then call trocar_posicao(manhã dia X, manhã dia Y) and compare manhã vs tarde corretores. Mitigation: work out the par for each slot from the original documents before clearing, and move both periods together."
+}

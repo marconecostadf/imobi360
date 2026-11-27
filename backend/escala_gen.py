@@ -151,7 +151,7 @@ def _indisp(regras, d, slot):
     return False
 
 
-def gerar(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=None, quantidades=None, excecoes=None, externos=None, restricoes=None, regras_on=None,
+def _gerar_base(inicio, fim, locais, corretores, regras, modo="igualitario", pesos=None, quantidades=None, excecoes=None, externos=None, restricoes=None, regras_on=None,
           prefs=None, excecoes_qtd=None, ocupados=None, faltando=None, vizinhos=None, diag=None, existentes=None):
     """corretores: {id: {name, produto}}; regras: lista com corretor_id e tipo
     (fixo, recorrente, adicional, periodo, indisponivel, limite). Retorna (slots, avisos)."""
@@ -629,7 +629,7 @@ def duplas(sl, corretores):
     return {"diferentes": len(cnt), "top": [{"par": f"{nm(a)} + {nm(b)}", "vezes": v} for (a, b), v in cnt.most_common(5)], "contagem": cnt}
 
 
-def conformidade(slots, avisos, locais, regras_on, regras, modo="igualitario"):
+def _conformidade_base(slots, avisos, locais, regras_on, regras, modo="igualitario"):
     """Relatório de conformidade: para cada regra, CUMPRIDA / QUEBRADA (onde, quem, motivo) / NÃO SE APLICA."""
     rq = [a for a in avisos if a.get("tipo") == "regra_quebrada"]
     oc = lambda nomes: [{"onde": a.get("onde"), "quem": a.get("quem"), "motivo": a.get("motivo")} for a in rq if a.get("regra") in nomes]
@@ -669,3 +669,99 @@ def conformidade(slots, avisos, locais, regras_on, regras, modo="igualitario"):
     item("Equilíbrio de plantões", modo != "personalizado" and len(cnt) > 1,
          [{"onde": "período da escala", "quem": f"diferença de {dif} plantões entre corretores", "motivo": "indisponibilidades, regras obrigatórias ou poucos aptos em alguns dias"}] if dif > 1 else [])
     return out
+
+
+# ---------- Etapa 11: local com 2 períodos e 1 corretor no dia (o mesmo faz manhã e tarde) ----------
+def dia_inteiro(lc):
+    return len((lc or {}).get("periodos") or []) == 2 and num((lc or {}).get("qtd_corretores_dia"), 0) == 1
+
+
+def _virtual(lc):
+    """O local vira 1 período "dia inteiro" (manhã.início → tarde.fim), 1 vaga, para o gerador tratar o dia como 1 plantão."""
+    p0, p1 = lc["periodos"]
+    qtd = {}
+    for d, cols in (lc.get("qtd") or {}).items():
+        vs = [v for v in (cols or {}).values() if v not in (None, "")]
+        if vs:  # sem plantão em qualquer período → sem plantão no dia; senão 1
+            qtd[d] = {p0["id"]: 0 if any(num(v, 1) == 0 and v != "TODOS" for v in vs) else 1}
+    return {**lc, "periodos": [{**p0, "nome": "Dia inteiro", "inicio": p0["inicio"], "fim": p1["fim"], "vagas": 1, "turno": "outro"}], "qtd": qtd, "um_plantao_por_dia": False}
+
+
+def _mapear(lista, alvo):
+    """periodo_id da tarde → manhã nos locais de dia inteiro (sem duplicar o mesmo corretor/dia)."""
+    out, vistos = [], set()
+    tarde = {ps[1]["id"]: ps[0]["id"] for ps in alvo.values()}
+    for x in lista or []:
+        if not isinstance(x, dict):
+            out.append(x)
+            continue
+        lid = x.get("local_id")
+        if x.get("periodo_id") in tarde and (not lid or lid in alvo):
+            x = {**x, "periodo_id": tarde[x["periodo_id"]]}
+        k = (lid, x.get("periodo_id"), x.get("data"), x.get("corretor_id"), x.get("tipo"))
+        if lid in alvo and k in vistos:
+            continue
+        vistos.add(k)
+        out.append(x)
+    return out
+
+
+def _restr(restricoes, alvo):
+    """Indisponível em QUALQUER período (manhã ou tarde) impede o dia inteiro nesses locais."""
+    out = {}
+    for c, rs in (restricoes or {}).items():
+        extra = []
+        for r in rs or []:
+            if (r.get("turno") or "dia") in ("manha", "tarde"):
+                ls = [lid for lid in alvo if not r.get("locais") or lid in r["locais"]]
+                if ls:
+                    extra.append({**r, "turno": "dia", "locais": ls})
+        out[c] = list(rs or []) + extra
+    return out
+
+
+def _dividir(slots, alvo):
+    out = []
+    for s in slots:
+        if s.get("local_id") not in alvo:
+            out.append(s)
+            continue
+        for i, p in enumerate(alvo[s["local_id"]]):
+            out.append({**s, "periodo_id": p["id"], "periodo_nome": p["nome"], "periodo_idx": i, "inicio": p["inicio"], "fim": p["fim"], "turno": turno_de(p), "dia_inteiro": True})
+    return out
+
+
+def _juntar(slots, alvo):
+    out = []
+    for s in slots:
+        if s.get("local_id") in alvo:
+            p0, p1 = alvo[s["local_id"]]
+            if s.get("periodo_id") == p1["id"]:
+                continue
+            s = {**s, "periodo_id": p0["id"], "periodo_nome": "Dia inteiro", "periodo_idx": 0, "inicio": p0["inicio"], "fim": p1["fim"], "turno": "outro"}
+        out.append(s)
+    return out
+
+
+def gerar(inicio, fim, locais, corretores, regras, *a, **k):
+    alvo = {lc["id"]: lc["periodos"] for lc in locais if dia_inteiro(lc)}
+    if not alvo:
+        return _gerar_base(inicio, fim, locais, corretores, regras, *a, **k)
+    ls = [_virtual(lc) if lc["id"] in alvo else lc for lc in locais]
+    nomes = ["modo", "pesos", "quantidades", "excecoes", "externos", "restricoes", "regras_on", "prefs", "excecoes_qtd", "ocupados", "faltando", "vizinhos", "diag", "existentes"]
+    k = {**dict(zip(nomes, a)), **k}
+    k["restricoes"] = _restr(k.get("restricoes"), alvo)
+    if isinstance(k.get("excecoes_qtd"), list):  # exclusão de um turno vale para o dia inteiro; quantidade fixa em 1
+        k["excecoes_qtd"] = [({**x, "turno": "dia"} if x.get("exclusao") else {**x, "turnos": "ambos", "qtd": 1}) if x.get("local_id") in alvo else x for x in k["excecoes_qtd"]]
+    for n in ("externos", "ocupados", "vizinhos", "existentes"):
+        if isinstance(k.get(n), list):
+            k[n] = _mapear(k[n], alvo)
+    slots, avisos = _gerar_base(inicio, fim, ls, corretores, _mapear(regras, alvo), **k)
+    return _dividir(slots, alvo), avisos
+
+
+def conformidade(slots, avisos, locais, *a, **k):
+    alvo = {lc["id"]: lc["periodos"] for lc in locais if dia_inteiro(lc)}
+    if not alvo:
+        return _conformidade_base(slots, avisos, locais, *a, **k)
+    return _conformidade_base(_juntar(slots, alvo), avisos, [_virtual(lc) if lc["id"] in alvo else lc for lc in locais], *a, **k)

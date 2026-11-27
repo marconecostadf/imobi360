@@ -143,6 +143,16 @@ async def startup():
     await tenant.migrar(db)
     _r = await db.bruto.plantao_locais.update_many({"um_plantao_por_dia": {"$exists": False}}, {"$set": {"um_plantao_por_dia": False}})
     logging.getLogger("central").info(f"locais: parâmetro um_plantao_por_dia desligado em {_r.modified_count} local(is)")
+    n11 = 0  # Etapa 11: locais com 2 períodos recebem a quantidade que reproduz a regra atual (cada turno com as suas vagas)
+    async for lc in db.bruto.plantao_locais.find({"qtd_corretores_dia": {"$exists": False}}, {"_id": 0, "id": 1, "periodos": 1}):
+        pers = lc.get("periodos") or []
+        try:
+            v = max(2, sum(int((p or {}).get("vagas") or 1) for p in pers)) if len(pers) == 2 else None
+        except (TypeError, ValueError, AttributeError):
+            v = 2 if len(pers) == 2 else None
+        await db.bruto.plantao_locais.update_one({"id": lc["id"], "qtd_corretores_dia": {"$exists": False}}, {"$set": {"qtd_corretores_dia": v}})
+        n11 += 1
+    logging.getLogger("central").info(f"locais: quantidade de corretores no dia preenchida em {n11} local(is)")
     _tok = tenant.definir(tenant.LUH)  # rotinas de seed/migração antigas: só nos dados da LUH (nunca gravam em outra imobiliária)
     await seed()
     with suppress(Exception):

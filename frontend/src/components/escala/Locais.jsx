@@ -14,11 +14,12 @@ import { Exclusoes } from "@/components/escala/Exclusoes";
 import { erroEscala } from "@/components/escala/ErroEscala";
 
 const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1, 2, 3, 4, 5, 6], ativo: true,
-  periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }] };
+  periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }], qtd_corretores_dia: 2 };
 
 function Editor({ inicial, onSaved, onCancel }) {
   const produtos = useProdutos().filter((p) => p.id !== "imoveis");
-  const [f, setF] = useState(inicial);
+  const [f, setF] = useState({ ...inicial, qtd_corretores_dia: inicial.qtd_corretores_dia ?? ((inicial.periodos || []).length === 2 ? 2 : null) });
+  const um = f.periodos.length === 2 && Number(f.qtd_corretores_dia) === 1;
   const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const per = (i, k, v) => setF((x) => ({ ...x, periodos: x.periodos.map((p, j) => (j === i ? { ...p, [k]: k === "vagas" ? Number(v) : v } : p)) }));
   const salvar = async () => {
@@ -44,13 +45,20 @@ function Editor({ inicial, onSaved, onCancel }) {
             <Input className="w-28" type="time" value={p.inicio} onChange={(e) => per(i, "inicio", e.target.value)} data-testid={`local-per-ini-${i}`} />
             <Input className="w-28" type="time" value={p.fim} onChange={(e) => per(i, "fim", e.target.value)} data-testid={`local-per-fim-${i}`} />
             <select className="h-9 rounded-md border bg-background px-1 text-xs" value={p.turno || turnoDe(p)} onChange={(e) => per(i, "turno", e.target.value)} data-testid={`local-per-turno-${i}`} aria-label="Turno"><option value="manha">Manhã</option><option value="tarde">Tarde</option><option value="outro">Integral/noite</option></select>
-            <span className="text-xs">vagas</span><Input className="w-16" type="number" min={1} value={p.vagas} onChange={(e) => per(i, "vagas", e.target.value)} data-testid={`local-per-vagas-${i}`} />
+            <span className="text-xs">vagas</span><Input className="w-16" type="number" min={1} value={um ? 1 : p.vagas} disabled={um} onChange={(e) => per(i, "vagas", e.target.value)} data-testid={`local-per-vagas-${i}`} />
             {f.periodos.length > 1 && <Button size="icon" variant="ghost" onClick={() => s("periodos")(f.periodos.filter((_, j) => j !== i))} data-testid={`local-per-rem-${i}`}><Trash2 className="h-4 w-4" /></Button>}
           </div>
         ))}
+        {f.periodos.length === 2 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-sm" data-testid="local-qtd-dia-box">
+            <b>Quantidade de corretores no dia</b>
+            <Input className="w-20" type="number" min={1} value={f.qtd_corretores_dia ?? ""} onChange={(e) => s("qtd_corretores_dia")(e.target.value === "" ? null : Number(e.target.value))} data-testid="local-qtd-corretores-dia" />
+            <span className="text-xs text-muted-foreground" data-testid="local-qtd-dia-ajuda">{um ? "Com 1 corretor no dia, o mesmo corretor faz manhã e tarde (conta como 1 plantão de dia inteiro)." : "2 ou mais = como hoje: cada período com as suas vagas."}</span>
+          </div>
+        )}
         {f.periodos.length < 2 && <Button size="sm" variant="outline" onClick={() => s("periodos")([...f.periodos, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }])} data-testid="local-per-add">+ período</Button>}
       </div>
-      <QtdGrid f={f} setF={setF} />
+      {um ? <p className="text-xs text-muted-foreground" data-testid="local-qtd-grid-fixa">Quantidade por dia fixa em 1 (o mesmo corretor faz manhã e tarde).</p> : <QtdGrid f={f} setF={setF} />}
       <div className="flex items-center gap-2"><Switch checked={f.ativo} onCheckedChange={s("ativo")} data-testid="local-ativo" /><span className="text-sm">Ativo</span></div>
       <div className="flex gap-2"><Button onClick={salvar} data-testid="local-salvar">Salvar local</Button><Button variant="ghost" onClick={onCancel}>Cancelar</Button></div>
     </Card>
@@ -74,8 +82,8 @@ function UmPlantaoPorDia({ locais, onSaved }) {
       <p className="text-sm">Não permitir o mesmo corretor nos dois plantões do mesmo dia</p>
       <p className="text-xs text-muted-foreground">Vale somente nos dias com mais de um plantão no local.</p>
       {locais.map((l) => (
-        <label key={l.id} className="flex items-center gap-2 text-sm"><Switch checked={!!l.um_plantao_por_dia} disabled={!can("escala.local_um_plantao")} onCheckedChange={(v) => alternar(l, v)} data-testid={`param-um-plantao-${l.id}`} />
-          {l.nome} <b className="text-xs" data-testid={`param-um-plantao-estado-${l.id}`}>({l.um_plantao_por_dia ? "Ligado" : "Desligado"})</b></label>))}
+        <label key={l.id} className="flex items-center gap-2 text-sm"><Switch checked={!!l.um_plantao_por_dia} disabled={!can("escala.local_um_plantao") || l.qtd_corretores_dia === 1} onCheckedChange={(v) => alternar(l, v)} data-testid={`param-um-plantao-${l.id}`} />
+          {l.nome} <b className="text-xs" data-testid={`param-um-plantao-estado-${l.id}`}>({l.qtd_corretores_dia === 1 ? "não se aplica: 1 corretor no dia" : l.um_plantao_por_dia ? "Ligado" : "Desligado"})</b></label>))}
       {!locais.length && <p className="text-xs text-muted-foreground">Cadastre um local primeiro.</p>}
     </div>
   );
@@ -124,6 +132,7 @@ export default function Locais() {
             <div><p className="font-semibold"><span className="mr-1 rounded bg-secondary px-1.5 text-xs" data-testid={`local-prio-${l.id}`}>Prioridade {l.prioridade ?? "—"}</span>{l.nome} {!l.ativo && <span className="text-xs">(inativo)</span>}</p>
               <p className="text-xs text-muted-foreground">{l.tipo === "avulso" ? "Local avulso" : `Empreendimento: ${produtos.find((p) => p.id === l.empreendimento_id)?.nome || "-"}`} · {l.dias.map((d) => DIAS[d]).join(", ")}</p>
               <p className="text-xs">{l.periodos.map((p) => (p && typeof p === "object" ? `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})` : "turno inválido – corrigir")).join(" · ")}</p>
+              {l.periodos.length === 2 && <p className="text-xs" data-testid={`local-qtd-dia-${l.id}`}>Corretores no dia: <b>{l.qtd_corretores_dia ?? "—"}</b>{l.qtd_corretores_dia === 1 ? " (mesmo corretor manhã e tarde)" : ""}</p>}
               {l.um_plantao_por_dia && <p className="text-xs font-semibold text-amber-700" data-testid={`local-um-plantao-${l.id}`}>Mesmo corretor nos dois plantões do dia: não permitido</p>}</div>
             <div className="flex gap-1"><Button size="sm" variant="outline" onClick={() => { window.location.href = `/escala?aba=montar&local=${l.id}${l.empreendimento_id ? `&produto=${l.empreendimento_id}` : ""}`; }} data-testid={`local-montar-${l.id}`}>Montar escala</Button>
               <Button size="icon" variant="ghost" onClick={() => setEd(l)} data-testid={`local-editar-${l.id}`}><Pencil className="h-4 w-4" /></Button>

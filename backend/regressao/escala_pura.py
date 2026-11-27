@@ -88,3 +88,30 @@ async def main():
     chk("vagas abertas para preenchimento manual quando faltam corretores", bool(va) and conf(sl, av, [b2])["Quantidade de vagas configurada preenchida"]["status"] == "QUEBRADA", va[:1])
     sl, _ = g.gerar(*SEM, [BOT, GAR], C, [{"corretor_id": "a", "tipo": "fixo", "dia_semana": 2, "local_id": "L1", "periodo_id": "m"}])
     chk("plantão fixo respeitado", any(s["corretor_id"] == "a" and s["data"] == "2026-12-08" and s["periodo_id"] == "m" and s["origem"] == "fixo" for s in sl))
+    # Etapa 11 – local com 2 períodos e 1 corretor no dia: o mesmo faz manhã e tarde
+    um = {**BOT, "id": "L11", "qtd_corretores_dia": 1}
+    sl, av = g.gerar(*SEM, [um], C, [{"corretor_id": "b", "tipo": "indisponivel", "data_inicio": "2026-12-09", "periodo_id": "t"}])
+    dias_ = {}
+    for x in sl:
+        dias_.setdefault(x["data"], {})[x["periodo_id"]] = x["corretor_id"]
+    chk("1 corretor no dia: manhã e tarde com o MESMO corretor em todos os dias", len(dias_) == 7 and all(v.get("m") and v.get("m") == v.get("t") for v in dias_.values()), dias_)
+    chk("1 corretor no dia: indisponível só à tarde não faz o dia inteiro", dias_.get("2026-12-09", {}).get("m") != "b", dias_.get("2026-12-09"))
+    cont = {}
+    for v in dias_.values():
+        cont[v["m"]] = cont.get(v["m"], 0) + 1
+    chk("1 corretor no dia: equilíbrio contando o dia inteiro como 1 plantão", max(cont.values()) - min(cont.values()) <= 1 and sum(cont.values()) == 7, cont)
+    cu = conf(sl, av, [um])
+    chk("1 corretor no dia: conformidade sem quebra de vagas nem de dois plantões", cu["Quantidade de vagas configurada preenchida"]["status"] != "QUEBRADA", cu["Quantidade de vagas configurada preenchida"])
+    sl, _ = g.gerar(*SEM, [{**um, "qtd": {"2": {"t": 0}}}], C, [])
+    from datetime import date as _d, timedelta as _td
+    alvo_d = next((_d(2026, 12, 7) + _td(days=i)).isoformat() for i in range(7) if g.wd(_d(2026, 12, 7) + _td(days=i)) == 2)
+    chk("1 corretor no dia: 'sem plantão' na tarde → sem plantão no dia inteiro", not [x for x in sl if x["data"] == alvo_d] and len({x["data"] for x in sl}) == 6, (alvo_d, sorted({x["data"] for x in sl})))
+    import random as _rd
+    rnd0 = _rd.Random
+    _rd.Random = lambda *x: rnd0(11)  # mesmo sorteio nas duas montagens
+    try:
+        s2a, _ = g.gerar(*SEM, [{**BOT, "qtd_corretores_dia": 2}], C, [])
+        s2b, _ = g.gerar(*SEM, [BOT], C, [])
+    finally:
+        _rd.Random = rnd0
+    chk("2 ou mais corretores no dia: comportamento atual sem mudança", [(x["data"], x["periodo_id"], x["corretor_id"]) for x in s2a] == [(x["data"], x["periodo_id"], x["corretor_id"]) for x in s2b])

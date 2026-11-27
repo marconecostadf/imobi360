@@ -131,6 +131,7 @@ class LocalIn(BaseModel):
     prioridade: Optional[int] = 99
     qtd: dict = {}
     um_plantao_por_dia: bool = False
+    qtd_corretores_dia: Optional[int] = None
 
 
 def _perm_um(user, antes, depois):
@@ -171,9 +172,17 @@ async def _local_doc(body: LocalIn):
             if v != "TODOS" and not (v.isdigit() and int(v) >= 1):
                 raise HTTPException(400, "Quantidade por dia inválida (número ≥ 1 ou TODOS)")
             qtd.setdefault(str(dia), {})[pid] = "TODOS" if v == "TODOS" else int(v)
+    qcd = None
+    if len(pers) == 2:  # Etapa 11: quantidade de corretores no dia (1 = o mesmo faz manhã e tarde)
+        if body.qtd_corretores_dia is None or int(body.qtd_corretores_dia) < 1:
+            raise HTTPException(400, "Informe a quantidade de corretores no dia (1 = o mesmo corretor faz manhã e tarde)")
+        qcd = int(body.qtd_corretores_dia)
+        if qcd == 1:
+            pers = [{**p, "vagas": 1} for p in pers]
+            qtd = {d: {pid: 1 for pid in cols} for d, cols in qtd.items()}
     return {"nome": nome, "tipo": body.tipo, "empreendimento_id": body.empreendimento_id if body.tipo == "empreendimento" else None,
             "dias": sorted(set(body.dias)), "periodos": pers, "ativo": body.ativo, "prioridade": max(1, int(body.prioridade or 99)), "qtd": qtd,
-            "um_plantao_por_dia": bool(body.um_plantao_por_dia)}
+            "um_plantao_por_dia": bool(body.um_plantao_por_dia) and qcd != 1, "qtd_corretores_dia": qcd}
 
 
 @router.get("/plantao-locais")
@@ -687,7 +696,35 @@ async def elegivel(uid, p, ignorar=None, gerente=False):
     return True, u
 
 
-async def _set_corretor(p, uid, user, motivo, notificar=True, confirmar=None, motivo_quebra=""):
+async def par_dia_inteiro(p):
+    """Etapa 11: no local com 1 corretor no dia, o plantão da manhã e o da tarde andam juntos."""
+    lc = await db.plantao_locais.find_one({"id": p["local_id"]}, {"_id": 0, "periodos": 1, "qtd_corretores_dia": 1}) or {}
+    if not escala_gen.dia_inteiro(lc):
+        return None
+    return await db.plantoes.find_one({"escala_id": p["escala_id"], "data": p["data"], "local_id": p["local_id"], "periodo_id": {"$ne": p["periodo_id"]}}, P)
+
+
+async def _set_corretor(p, uid, user, motivo, notificar=True, confirmar=None, motivo_quebra="", _par=True):
+    par = await par_dia_inteiro(p) if _par else None
+    if par and uid:
+        ok, u = await elegivel(uid, par, ignorar=[p["id"], par["id"]], gerente=confirmar is not None)
+        if not ok:
+            raise HTTPException(400, f"{u} (o plantão é de dia inteiro: manhã e tarde)")
+    r = await _set_corretor_um(p, uid, user, motivo, notificar=notificar and not par, confirmar=confirmar, motivo_quebra=motivo_quebra)
+    if par:
+        await _set_corretor_um(par, uid, user, motivo + " (dia inteiro: manhã e tarde)", notificar=False, confirmar=None)
+        e = await get_esc(p["escala_id"])
+        if notificar and e["status"] == "publicada":
+            antigo = p.get("corretor_id")
+            dia = f"{p.get('local_nome')} em {br(p['data'])}, dia inteiro ({min(p['inicio'], par['inicio'])}–{max(p['fim'], par['fim'])})"
+            if antigo and antigo != uid:
+                await avisar([antigo], "Alteração na sua escala", f"Você foi retirado do plantão {dia}. {motivo}")
+            if uid and uid != antigo:
+                await avisar([uid], "Alteração na sua escala", f"Você foi escalado no plantão {dia}. {motivo}")
+    return r
+
+
+async def _set_corretor_um(p, uid, user, motivo, notificar=True, confirmar=None, motivo_quebra=""):
     """Atribui/remove o corretor do plantão; retorna ids afetados. confirmar=None: sem checagem das regras de evitar (movimentos internos)."""
     e = await get_esc(p["escala_id"])
     antigo = p.get("corretor_id")

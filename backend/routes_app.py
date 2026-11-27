@@ -168,6 +168,11 @@ async def apk_info():
 
 
 # ---------- Versões ----------
+def q_publicadas(user):
+    """Versão de TESTE (Etapa 9) só para usuários TESTE."""
+    return {"status": "publicada", **({} if (user or {}).get("teste") else {"versao_teste": {"$ne": True}})}
+
+
 def vkey(v):
     try:
         return tuple(int(x) for x in str(v).strip().split("."))
@@ -351,6 +356,8 @@ async def publicar(vid: str, request: Request, user=Depends(require("versoes.ger
     reg = await exigir_antes_de_publicar(user, request, v["numero"])
     await db.app_versoes.update_one({"id": vid}, {"$set": {"status": "publicada", "publicada_em": v.get("publicada_em") or iso(), "publicada_por": user["name"], "regressao_id": reg["id"]}})
     await audit(user, "versao.publicada", "app_versao", vid, {"numero": v["numero"]})
+    from novidades import anexar_ao_publicar
+    await anexar_ao_publicar(vid)
     return {"ok": True}
 
 
@@ -475,7 +482,7 @@ async def minha_versao(response: Response, versao: str = "", plataforma: str = "
     """Recebe a versão EMBUTIDA no build (app/web) + plataforma, registra e devolve o aviso para o perfil e a plataforma do usuário."""
     response.headers["Cache-Control"] = "no-store"
     role = user.get("perfil") or user["role"]
-    vs = await db.app_versoes.find({"status": "publicada"}, {"_id": 0}).to_list(500)
+    vs = await db.app_versoes.find(q_publicadas(user), {"_id": 0}).to_list(500)
     if build and re.fullmatch(r"\d+\.\d+\.\d+", build):
         if plat_versao(plataforma) != "android":  # PWA/navegador: só cobra o que já está implantado no build web
             vs = [v for v in vs if vkey(v["numero"]) <= vkey(build)]
@@ -493,7 +500,7 @@ async def minha_versao(response: Response, versao: str = "", plataforma: str = "
         return {**out, "sempre_atualizado": True}
     if ult and versao and vkey(versao) < vkey(ult["numero"]):
         out["nova"] = ult
-        obrig = any(v["tipo"] == "obrigatoria" and vkey(v["numero"]) > vkey(versao) for v in vs
+        obrig = any(v.get("tipo") == "obrigatoria" and vkey(v["numero"]) > vkey(versao) for v in vs
                     if role in v["perfis"] and plat_versao(plataforma) in (v.get("plataformas") or PLATS_VERSAO))
         out["bloqueado"] = obrig or (bool(ult.get("versao_minima")) and vkey(versao) < vkey(ult["versao_minima"]))
         av = user.get("versao_aviso") or {}
@@ -544,7 +551,7 @@ async def versoes_job():
             if flag.get("dia") == date.today().isoformat():
                 continue
             await db.settings.update_one({"id": "versoes_job"}, {"$set": {"dia": date.today().isoformat()}}, upsert=True)
-            for v in await db.app_versoes.find({"status": "publicada"}, {"_id": 0}).to_list(100):
+            for v in await db.app_versoes.find({"status": "publicada", "versao_teste": {"$ne": True}}, {"_id": 0}).to_list(100):
                 t = {**await testar_versao(v), "em": iso()}
                 await db.app_versoes.update_one({"id": v["id"]}, {"$set": {"teste": t}})
                 if t["status"] != "ativo":
@@ -783,7 +790,7 @@ async def opcoes(user=Depends(get_current_user)):
 
 @router.get("/app/apk-atual")
 async def apk_atual(user=Depends(get_current_user)):
-    vs = await db.app_versoes.find({"status": "publicada"}, {"_id": 0}).to_list(500)
+    vs = await db.app_versoes.find(q_publicadas(user), {"_id": 0}).to_list(500)
     v = versao_para(vs, user.get("perfil") or user["role"], "android")
     link = await link_efetivo(v) if v else ""
     return {"numero": v["numero"], "link_download": link} if link else {}

@@ -6,6 +6,7 @@ import { PageHead, Card } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Marca";
 import { atualizarWeb } from "@/components/AvisoVersao";
+import { NovidadesHistorico } from "@/components/Novidades";
 import { APP_VERSION, plataforma } from "@/version";
 
 const dBR = (s) => (s ? new Date(s).toLocaleDateString("pt-BR") : "");
@@ -13,8 +14,9 @@ export const baixar = async (v) => { const { data } = await api.post(`/app/versa
 
 export default function Sobre() {
   const [d, setD] = useState(null);
-  useEffect(() => { api.get("/sobre", { params: { plataforma: plataforma(), versao: APP_VERSION } }).then((r) => setD(r.data)); }, []);
+  useEffect(() => { api.get("/sobre", { params: { plataforma: plataforma(), versao: APP_VERSION } }).then((r) => setD(r.data)).catch(() => setD({ erro: true })); }, []);
   if (!d) return null;
+  if (d.erro) return <div data-testid="sobre-page"><PageHead title="Sobre" sub="Não foi possível carregar as informações agora." /><NovidadesHistorico /></div>;
   const v = d.versao;
   const e = d.empresa;
   const wa = digits(d.suporte_whatsapp);
@@ -52,6 +54,7 @@ export default function Sobre() {
           </div>
         </Card>
       </div>
+      <NovidadesHistorico />
     </div>
   );
 }

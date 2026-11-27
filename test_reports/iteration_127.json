@@ -1,0 +1,43 @@
+{
+  "summary": "ETAPA 9 (Novidades da versão) tested on backend and UI, using a TEST version 9.9.9 and TEST users only. Nothing was published and no real version was edited. Passing: e2e_etapa9 OK 20 / FALHAS []; etapas 3-8 have 0 failures (13/17/31/45/32/33); regression on test_database_regressao 136/0. API as admin: GET /novidades/pendente returns {}, /historico returns 1.0.14 and 1.0.5 without 9.9.9, /proxima has 11 items with origem 'Etapas 1 a 9' and no usada_em. A GERENTE gets 403 on PUT /app-versoes/{vid}/novidades and on PUT/GET /novidades/proxima. Bad acao returns 400, unknown version 404, no auth 401. UI with a TEST CORRETOR: the window shows 9.9.9 with only the 2 CORRETOR items. 'Ver depois' closes it and it stays closed on reload in the same session. With fresh storage it appears again. 'Entendi' stops it for good. /sobre shows historico-versao-9.9.9 with only that profile's items. Admin /versoes-app shows the novidades-proxima card (11 items, roles correctly highlighted) and the 'Novidades (n)' buttons, checked read-only. Problems found: (1) the test version leaks to REAL users as 'Nova versão 9.9.9' through /app/versao, /sobre and notification alerts; (2) 'Ver depois' does not come back after logout and login in the same tab.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/app/versao, GET /api/sobre, notification alerts (routes_notif.py:330)", "issue": "Version queries ignore versao_teste. routes_app.minha_versao/versao_para use find({status:'publicada'}) with no filter. Verified: when TEST 9.9.9 includes the ADMIN profile, the REAL admin gets nova=9.9.9 from /app/versao and /sobre. This means any real user whose profile is in a TEST version gets the 'Nova versão 9.9.9 disponível' banner or alert while e2e_etapa9 runs, which is against the 'never show test data to real users' rule. Only novidades.py (_visiveis) filters versao_teste.", "priority": "HIGH"},
+      {"endpoint": "GET /api/app/versao, GET /api/sobre (routes_app.py:498), routes_notif.py:330", "issue": "KeyError 'tipo' returns 500 when a published version has no 'tipo' field. e2e_etapa9_novidades.py inserts TEST_E9_V/9.9.9 without 'tipo', so during the test window /app/versao, /sobre and alerts return 500 for every user whose profile matches (CORRETOR). Reproduced: /sobre gave 500 for the TEST corretor, the Sobre page was blank and an unhandled rejection overlay appeared. Fix: use v.get('tipo') in routes_app.py:498 and routes_notif.py:330, and add tipo:'opcional' to the test inserts.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/novidades/pendente", "issue": "Only the newest visible version is checked. A user who skips versions never sees the novidades of the older ones (they are still in the history). Acceptable per spec, noted for awareness."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "NovidadesJanela (Novidades.jsx)", "issue": "'Ver depois' saves sessionStorage 'novidades_ver_depois'. session.js clear() removes only the cv_* keys and does not remove this one. After logout and a new login in the SAME tab, the window does not reappear, against the spec 'comes back next access'. It only comes back in a new tab or browser. Fix: remove the key on logout/clear(), or key it by token/session.", "selector": "[data-testid='novidades-ver-depois']", "priority": "MEDIUM"},
+      {"component": "Sobre.jsx", "issue": "api.get('/sobre') has no catch. On error the whole page stays blank (return null) and the novidades history is hidden too.", "selector": "[data-testid='sobre-page']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/versoes-app (admin)", "issues": ["TEST versions (versao_teste) are listed next to real versions with no 'TESTE' badge, so the admin cannot tell them apart and could act on them."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/e2e_etapa9_novidades.py", "/tmp/api9.py", "/tmp/api9b.py", "/tmp/api9c.py", "/tmp/setup9.py"],
+  "action_items": [
+    "Filter versao_teste:{$ne:True} for non-test users in every app_versoes query used for update notices: routes_app.minha_versao, sobre, routes_notif alerts and any push/notification on publish.",
+    "Use v.get('tipo') in routes_app.py:498 and routes_notif.py:330, and add tipo:'opcional' to the TEST version inserts in e2e_etapa9_novidades.py.",
+    "Clear sessionStorage 'novidades_ver_depois' on logout (session.js clear) so 'Ver depois' comes back on the next login in the same tab.",
+    "Add a .catch to the Sobre page /sobre call so the novidades history still renders.",
+    "Optional: show a TESTE badge on versao_teste rows in /versoes-app."
+  ],
+  "critical_code_review_comments": [
+    "novidades.py looks good: the ADMIN check on edit, profile validation, the 'Entendi' upsert that stays final, and 'ver_depois' never overwriting 'entendi'.",
+    "anexar_ao_publicar is idempotent: it only attaches when the version has no novidades and usada_em is not set.",
+    "PUT /novidades/proxima unsets usada_em. If the admin edits after the items were attached, they get attached to the NEXT published version again. This may be intended, but it should be said in the UI."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "95% (all stage and regression tests pass; versao_teste leak / KeyError found outside novidades.py)", "frontend": "90% (window, profile filter, Entendi, Ver depois in a new session, Sobre history, admin read-only all work; Ver depois fails after logout and login in the same tab)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar=true). Temporary TEST users test_t127_cor@example.invalid / test_t127_ger@example.invalid (Teste@1234), deleted afterwards.",
+  "seed_data_creation": "Created TEST_T127_COR, TEST_T127_GER (teste=True, luh) and app_versoes TEST_T127_V 9.9.9 (versao_teste=True, publicada). Its perfis were temporarily set to CORRETOR+ADMIN to prove the leak, then reverted. All were deleted with their novidades_vistas (2) and audit rows. Checked after cleanup: 0 versao_teste versions, 0 @example.invalid users, settings.novidades_proxima intact (11 items, no usada_em). The admin's own app_versao was re-set to 1.0.36 by the /app/versao call.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "To test the novidades UI: insert a TEST user (teste=True, imobiliaria_id 'luh', copy termos_versao_aceita from the admin) and a TEST version with tipo set, otherwise /sobre returns 500. Real versions are 1.0.14 and 1.0.5 and have no novidades. Never call Publicar. After the fixes, check: with a TEST version present, the real admin's /api/app/versao and /api/sobre do not show nova=9.9.9; Ver depois followed by logout and login in the same tab shows the window again.",
+  "rca of the issue": "The versao_teste flag was added only in novidades._visiveis. The older version-notice code (routes_app.minha_versao/versao_para, sobre, routes_notif alerts) loads every published version and expects the 'tipo' key, which the e2e TEST versions do not have. The 'Ver depois' state lives in tab sessionStorage, which outlives logout because session.js clears only the cv_* keys."
+}

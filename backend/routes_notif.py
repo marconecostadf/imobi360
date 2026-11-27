@@ -323,11 +323,11 @@ async def avisos(versao: str = "", plataforma: str = "web", user=Depends(get_cur
     for r in await db.reservas.find({"corretor_id": uid, "status": "ativa", "expires_at": {"$gte": iso(), "$lte": iso(now() + timedelta(hours=24))}}, {"_id": 0, "id": 1, "expires_at": 1}).to_list(10):
         out.append(_a(f"reserva_{r['id']}", "Reserva vencendo", "Vence em menos de 24h.", "/reservas"))
     if versao:
-        from routes_app import versao_para, vkey, plat_versao
-        vs = await db.app_versoes.find({"status": "publicada"}, {"_id": 0}).to_list(200)
+        from routes_app import versao_para, vkey, plat_versao, q_publicadas
+        vs = await db.app_versoes.find(q_publicadas(user), {"_id": 0}).to_list(200)
         ult = versao_para(vs, user.get("perfil") or user["role"], plat_versao(plataforma))
         if ult and vkey(versao) < vkey(ult["numero"]):
-            out.append(_a("versao", f"Nova versão {ult['numero']} do app", "Atualize para continuar recebendo as novidades.", "/sobre", "critico" if ult["tipo"] == "obrigatoria" else "info"))
+            out.append(_a("versao", f"Nova versão {ult['numero']} do app", "Atualize para continuar recebendo as novidades.", "/sobre", "critico" if ult.get("tipo") == "obrigatoria" else "info"))
     for a in await db.autocadastros.find({"corretor_id": uid, "status": "recebido"}, {"_id": 0, "id": 1, "dados.nome": 1, "reenvio": 1}).to_list(20):
         acao = "reenviou" if a.get("reenvio") else "finalizou"
         out.append(_a(f"autocadastro_{a['id']}", f"{(a.get('dados') or {}).get('nome', 'Cliente')} {acao} o cadastro – confira e valide", "Validar e cadastrar ou devolver ao cliente.", f"/autocadastro/{a['id']}", "critico"))

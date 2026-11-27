@@ -767,3 +767,4 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Pendente: alinhar permissões do DIRETOR = GERENTE_ADM na config salva (Configurações → Permissões)
 - Etapa 8 (LGPD: aceite com data/hora/IP, acessos sensíveis, CPF mascarado, exportar/excluir titular; Backup diário no Object Storage do Emergent em área separada, retenção 30 dias, restauração de teste em banco separado) – backend/lgpd_backup.py, components/Lgpd.jsx, tests/e2e_etapa8_lgpd_backup.py (33 OK)
 - Permissões do DIRETOR copiadas do GERENTE_ADM no preview (antes salvo em /app/memory/permissoes_antes_etapa8.json)
+- Etapa 9 (Novidades da versão: janela uma vez por usuário/perfil, Ver depois, histórico em Sobre, edição pelo Admin, novidades das Etapas 1–9 guardadas para a próxima versão publicada) – backend/novidades.py, components/Novidades.jsx, tests/e2e_etapa9_novidades.py (22 OK)

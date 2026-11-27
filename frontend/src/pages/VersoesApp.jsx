@@ -7,6 +7,7 @@ import { api, errMsg, digits, waNum } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Field, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
+import { NovidadesEditor, NovidadesProxima } from "@/components/Novidades";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -139,6 +140,7 @@ export default function VersoesApp() {
   const [k, setK] = useState(0);
   const [pasta, setPasta] = useState(null);
   const [info, setInfo] = useState(null);
+  const [nov, setNov] = useState(null);
   const load = () => { api.get("/app-versoes").then((r) => setVs(r.data)); setK(k + 1); };
   useEffect(() => { load(); api.get("/app-versoes/pasta").then((r) => setPasta(r.data)); }, []); // eslint-disable-line
   const act = async (fn, msg) => { try { const { data } = await fn(); toast[msg(data).startsWith("!") ? "error" : "success"](msg(data).replace(/^!/, "")); load(); return data; } catch (e) { toast.error(errMsg(e)); } };
@@ -154,6 +156,7 @@ export default function VersoesApp() {
         </div>
       </PageHead>
       <VersoesGuia info={info} onAvisar={(v) => avisar(v, false)} onDone={load} />
+      <NovidadesProxima />
       {pasta && <Pasta pasta={pasta} onSaved={setPasta} />}
       <Painel key={k} onInfo={setInfo} onDone={load} />
       <InstRel />
@@ -162,7 +165,7 @@ export default function VersoesApp() {
       {!vs.length ? <Empty>Nenhuma versão cadastrada.</Empty> : vs.map((v) => (
         <Card key={v.id} className="mb-3 space-y-2" data-testid={`versao-${v.numero}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-semibold">Versão {v.numero} <span className="rounded-full bg-secondary px-2 text-xs" data-testid={`versao-status-${v.numero}`}>{ST[v.status]}</span> <span className="text-xs font-normal text-muted-foreground">{v.tipo === "obrigatoria" ? "Obrigatória" : "Opcional"}{v.versao_minima ? ` · mínima ${v.versao_minima}` : ""} · publicada em {dBR(v.publicada_em)} · {v.downloads} download(s)</span></p>
+            <p className="font-semibold">Versão {v.numero} <span className="rounded-full bg-secondary px-2 text-xs" data-testid={`versao-status-${v.numero}`}>{ST[v.status]}</span>{v.versao_teste && <span className="ml-1 rounded-full bg-amber-500 px-2 text-xs font-bold text-white" data-testid={`versao-teste-${v.numero}`}>TESTE</span>} <span className="text-xs font-normal text-muted-foreground">{v.tipo === "obrigatoria" ? "Obrigatória" : "Opcional"}{v.versao_minima ? ` · mínima ${v.versao_minima}` : ""} · publicada em {dBR(v.publicada_em)} · {v.downloads} download(s)</span></p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => act(() => api.post(`/app-versoes/${v.id}/testar-link`), (d) => (d.status === "ativo" ? "Link ativo" : `!${d.label}`))} data-testid={`versao-testar-${v.numero}`}>Testar link</Button>
               {v.status !== "publicada" && <Button size="sm" disabled={v.teste?.status !== "ativo"} onClick={() => act(() => api.post(`/app-versoes/${v.id}/publicar`), () => "Versão publicada")} data-testid={`versao-publicar-${v.numero}`}>Publicar</Button>}
@@ -170,6 +173,7 @@ export default function VersoesApp() {
                 <Button size="sm" variant="outline" onClick={() => avisar(v, true)} data-testid={`versao-reavisar-${v.numero}`}>Reavisar pendentes</Button>
                 <Button size="sm" variant="ghost" onClick={() => act(() => api.post(`/app-versoes/${v.id}/suspender`), () => "Suspensa")} data-testid={`versao-suspender-${v.numero}`}>Suspender</Button></>}
               <Button size="sm" variant="ghost" onClick={() => setEdit(v)} data-testid={`versao-editar-${v.numero}`}>Editar</Button>
+              <Button size="sm" variant="ghost" onClick={() => setNov(nov === v.id ? null : v.id)} data-testid={`versao-novidades-${v.numero}`}>Novidades ({(v.novidades || []).length})</Button>
               {v.status === "rascunho" && <Button size="sm" variant="ghost" className="text-red-600" onClick={() => window.confirm(`Excluir o rascunho ${v.numero}?`) && act(() => api.delete(`/app-versoes/${v.id}`), () => "Excluída")} data-testid={`versao-excluir-${v.numero}`}>Excluir</Button>}
             </div>
           </div>
@@ -177,6 +181,7 @@ export default function VersoesApp() {
           <p className="break-all text-xs text-muted-foreground" data-testid={`versao-download-${v.numero}`}>Download: {pasta?.arquivo?.status === "ativo" ? `único APK da pasta fixa (${pasta.arquivo.arquivo})` : v.link_download || "pasta fixa (verifique o compartilhamento)"} {!!v.link_download && <button onClick={() => { navigator.clipboard.writeText(v.link_download); toast.success("Copiado"); }} title="Copiar" aria-label="Copiar"><Copy className="inline h-3 w-3" /></button>}</p>
           <p className="text-xs">Liberada para: {v.perfis.join(", ")} · plataformas: {(v.plataformas || ["android", "pwa", "web"]).join(", ")} · avisos: {(v.avisos || []).map((a) => `${dBR(a.em)} (${a.qtd}${a.pendentes ? ", pendentes" : ""})`).join(" · ") || "nenhum"}</p>
           {v.notas && <p className="whitespace-pre-line text-sm text-muted-foreground">{v.notas}</p>}
+          {nov === v.id && <NovidadesEditor url={`/app-versoes/${v.id}/novidades`} inicial={v.novidades} onSaved={load} testid={`nov-${v.numero}`} />}
         </Card>
       ))}
       <Dialog open={!!wa} onOpenChange={() => setWa(null)}>

@@ -3,6 +3,7 @@ import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { ClipboardCheck, ChevronsLeft, ChevronsRight, LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send, CalendarCheck, Info, Smartphone } from "lucide-react";
 import { Logo, MarcaTxt } from "@/components/Marca";
 import AvisoVersao from "@/components/AvisoVersao";
+import { NovidadesJanela } from "@/components/Novidades";
 import NotifPrompt from "@/components/NotifPrompt";
 import OfertaInstalacao, { InstalarAppMenu } from "@/components/OfertaInstalacao";
 import { NotifItem, useAbrirNotif } from "@/components/NotifItem";
@@ -195,6 +196,7 @@ export default function Layout({ children }) {
         </div>
       </header>
       <AvisoVersao />
+      <NovidadesJanela />
       <NotifPrompt />
       <NovaVersao />
       <OfertaInstalacao />

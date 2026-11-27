@@ -1,0 +1,41 @@
+{
+  "summary": "ETAPA 10 (Painel do Diretor) tested on backend and UI. e2e_etapa10_painel.py: OK 36, FALHAS []. Every row of the expected-vs-shown table is OK: funnel 8/7/6/4/3/2/1 with rates 87.5/85.7/66.7/75/66.7/50, plus indicators sem_contato 1, fu vencidos 1, roleta 2, plantao 1, compareceu 4 x 1 (80%), avaliacoes 2→1→1, WhatsApp 75%, Ligacao 100%. Stage tests 3-9 have 0 failures (13/17/31/45/32/33/22). Regression on test_database_regressao: 136/0. API as real admin: funnel [1,0,0,0,0,0,0], sem_contato 1, escopo empresa, ranking 'Sem corretor'. /filtros, /leads?etapa=recebido (MARCONE COSTA), the other etapas and corretor:- all work. Bad etapa returns 400. xlsx (PK) and pdf (%PDF) export with attachment headers; csv returns 400. so_teste works for admin; no auth returns 401. A TEST CORRETOR gets 403 on all 4 endpoints. A TEST GERENTE gets escopo=equipe, 403 'Corretor fora da sua equipe' for an outside corretor, the gerente param is ignored, and PDF works. UI as admin: menu → /painel-diretor and all testids are present. funil-n-recebido and ind-n-sem_contato open painel-lista-leads with the 1 real lead. The lead link goes to /leads?lead=<id>. Origem and corretor filters update the numbers. Excel and PDF downloads work. No console errors. A TEST lead inserted with teste=True (origem TEST_Origem, roleta) did not change the UI: still 1, roleta 0, no TEST_Origem in filters. CORRETOR: no menu item. GERENTE: has the menu, sees the 'sua equipe' subtitle and has no gerente filter.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/painel-diretor, /leads, /exportar", "issue": "An invalid 'ate' date (e.g. ate=abc) causes a 500 because datetime.fromisoformat(ate) at painel_diretor.py:57 is not validated. It should return 400."},
+      {"endpoint": "GET /api/painel-diretor (period filter)", "issue": "The de/ate dates are compared as strings with UTC created_at. A lead created 21:00-23:59 BRT counts on the next day."},
+      {"endpoint": "GET /api/painel-diretor (followups_vencidos)", "issue": "proximo_followup is compared as a string with now(TZ São Paulo) (-03:00). If stored values are UTC (+00:00), there is a 3h error."},
+      {"endpoint": "GET /api/painel-diretor/filtros", "issue": "For GERENTE, 'origens' is not limited to the team (distinct over all company leads). Small information leak."},
+      {"endpoint": "so_teste", "issue": "In core.get_current_user, GERENTE_ADM is rewritten to role ADMIN, so a real GERENTE_ADM can also use so_teste=true. The spec says ADMIN or TEST users only (it may be acceptable, since they have the same access as admin)."},
+      {"endpoint": "GET /api/painel-diretor?gerente=<id>", "issue": "No check that the id is actually a GERENTE. Any id returns an empty or subordinate scope."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PainelDiretor route", "issue": "A CORRETOR who opens /painel-diretor directly gets a blank page and two error toasts (403). There is no route guard, redirect or friendly empty state. `if (!d) return null` also leaves the page blank while loading or on any error.", "selector": "[data-testid='painel-diretor-page']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Painel do Diretor", "issues": ["The leads button in the ranking table has no data-testid (should be e.g. ranking-leads-<id>)", "Funnel numbers in the lead list use the browser timezone through fmtDateTime. This is fine for BRT users."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/e2e_etapa10_painel.py", "/app/backend/tests/e2e_etapa10_api_smoke.py"],
+  "action_items": [
+    "Validate de/ate (400 on invalid format) in painel_diretor.calcular",
+    "Optional: guard the /painel-diretor route (redirect or 'sem acesso' message) and show a loading/error state instead of a blank page",
+    "Optional: apply the São Paulo timezone to the period filter and to the followups_vencidos comparison",
+    "Optional: limit filtros.origens to the gerente's team; add data-testid to the ranking leads button"
+  ],
+  "critical_code_review_comments": [
+    "painel_diretor.py:57 unvalidated fromisoformat(ate) leads to a 500",
+    "A proposta matched by cliente_id is attributed to every lead with that cliente_id (the cli dict keeps only the last lead per client). If a client has several leads, the proposta goes to one arbitrary lead.",
+    "calcular loads up to 50k leads and 200k followups/agenda in memory. This is fine for now and should be watched as data grows."
+  ],
+  "updated_files": ["/app/backend/tests/e2e_etapa10_api_smoke.py"],
+  "success_rate": {"backend": "98% (only the invalid-date 500)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "Temporary: TEST_T1_GER and TEST_T1_COR users (teste=True, password Teste@123) and the TEST_T1_LEAD lead (teste=True). All were deleted by id, along with their sessions. The e2e script cleans its own TEST_E10_* records (verified: 0 left). Real leads still 1.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "To log in a TEST user through the API/UI, insert it with teste=True, imobiliaria_id 'luh', cadastro_completo True, pending False, and termos_versao_aceita copied from the admin. The login dialog button for an active session is 'Entrar aqui'. Real DB has 1 real lead (MARCONE COSTA, no corretor, origem Indicação)."
+}

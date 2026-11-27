@@ -18,7 +18,7 @@ import { AtualizarVersaoBtn } from "@/components/AtualizarVersao";
 import { OfertaBiometria } from "@/components/Biometria";
 import { BuscaSistema } from "@/components/BuscaSistema";
 import { useOrdemMenu, ordenarMenu, useArrasteLista, moverItem, chaveMenu } from "@/components/MenuOrdem";
-import { RotateCcw, FlaskConical, DatabaseBackup, ShieldCheck } from "lucide-react";
+import { RotateCcw, FlaskConical, DatabaseBackup, ShieldCheck, TrendingUp } from "lucide-react";
 import { useTicketsResumo } from "@/components/AvalTickets";
 
 export const NAV = [
@@ -58,6 +58,7 @@ export const NAV = [
   { to: "/versoes-app", label: "Versões do App", icon: Download, perm: "versoes.gerenciar" },
   { to: "/regressao", label: "Testes de regressão", icon: ClipboardCheck, perm: "regressao.rodar" },
   { to: "/dados-teste", label: "Dados de teste", icon: FlaskConical, perm: "dados_teste.gerenciar" },
+  { to: "/painel-diretor", label: "Painel do Diretor", icon: TrendingUp, perm: [], roles: ["ADMIN", "GERENTE_ADM", "DIRETOR", "GERENTE"] },
   { to: "/backup", label: "Backup", icon: DatabaseBackup, perm: [], roles: ["ADMIN"] },
   { to: "/lgpd", label: "LGPD – acessos a dados", icon: ShieldCheck, perm: [], roles: ["ADMIN"] },
   { to: "/imobiliarias", label: "Imobiliárias", icon: Building2, perm: [], dono: true },

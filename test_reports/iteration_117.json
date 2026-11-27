@@ -1,0 +1,32 @@
+{
+  "summary": "Iter117: tested personal menu order (web) and the Meu CRM FIXAR KANBAN/RESUMO feature. Backend: 6/6 pytest pass (GET/PUT /api/me/prefs/menu_ordem, /auth/me returns prefs, per-user isolation with a TEST_ corretor, restore {}, 400 when larger than 4KB, 404 for an unknown key, 401 without a token). Frontend (Playwright, 1920x1080 + 390x844): (1) Desktop menu: press and hold on nav-agenda for 600ms, then drag above nav-espelho. The amber hint shows, the item gets data-arrastando, the order becomes painel, agenda, espelho, leads. Toast 'Ordem do menu salva' appears, the URL does not change (no navigation), and the order persists after reload and after logout/login. menu-ordem-restaurar restores the default, shows the toast 'Ordem padrão do menu restaurada' and disappears. A quick click on nav-leads navigates normally. (2) Ctrl+K focuses busca-sistema-input, 'roleta' + Enter goes to /roleta. Roleta and Escala pages open. menu-recolher collapses to 64px and expands again. (3) Meu CRM: crm-fixar-btn gives data-fixo=1 and header-titulo-tela 'MEU CRM'. PageHead, aba buttons and crm-resumo-dia are hidden; the Kanban modo, termômetro, produto, busca, Resumo/Desafixar, Normal/Reduzido and zoom rows stay visible. Kanban top goes from 621 to 230px. Stays pinned after reload; a new browser context starts unpinned (expected). (4) crm-resumo-btn shows crm-resumo-painel with the head, tabs and Resumo do dia. It closes on a real mouse click on Resumo again (it lands on the crm-resumo-fundo backdrop), a click outside, Esc, a crm-kanban scroll, a window wheel/scroll. Clicking inside the panel (Ocultar) keeps it open. Choosing the Efetividade tab inside the panel leaves pinned mode, and coming back to kanban re-pins it. (5) Regressions in pinned mode all passed: card moved between columns and back (DragEvent dispatch), column header drag reorders and crm-ordem-restaurar restores it, lead detail opens, search '1 cliente encontrado', termômetro Quente filter, Botânico product filter, zoom 90% (+ crm-kanban-scroll-topo appears and syncs scrollLeft), reduzido mode, Desafixar returns to normal (no header title, Resumo button gone), title cleared after navigating to /leads. (6) Mobile 390x844: mobile-menu-btn opens the menu, mouse press-and-hold reorder works, the menu stays open, restore works. Meu CRM fixar/resumo/outside tap/desafixar work. Expo mobile code reviewed only.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Header at mobile 390px (Meu CRM pinned)", "issues": ["The 'MEU CRM' pill (header-titulo-tela) wraps onto 2 lines ('MEU / CRM') and squeezes the system search input. Add whitespace-nowrap and shrink-0, or use a smaller font on mobile."]},
+      {"screen": "Meu CRM pinned (desktop and mobile)", "issues": ["The document is still slightly taller than the viewport (scrollHeight 1128 vs 1080 on desktop, 876 vs 844 on mobile) because of main padding and the footer. The window gets a small extra scrollbar on top of the kanban scroll, so the kanban does not exactly 'fill the screen'. Consider reducing the calc offset or hiding the footer when pinned."]},
+      {"screen": "Meu CRM Resumo panel", "issues": ["While the panel is open, the toolbar (including the amber RESUMO button) sits under the transparent fixed backdrop. Clicking Resumo really clicks the backdrop. It works, but the toolbar buttons are not clickable until the panel closes. Acceptable, but you may want to raise the toolbar above the backdrop."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter117_menu_ordem.py", "/app/test_reports/pytest/pytest_iter117.xml", "/app/backend/tests/knr_seed.py"],
+  "action_items": [
+    "Optional: stop header-titulo-tela from wrapping on mobile (whitespace-nowrap/shrink-0)",
+    "Optional: make the pinned kanban fit exactly in the viewport (no window scroll from the footer/padding)",
+    "Expo: on the Mais screen, turn off parent Screen/ScrollView scrolling while a menu drag is active (scrollEnabled={!arr}), so the ScrollView cannot steal the gesture on iOS/Android. Not verifiable here."
+  ],
+  "critical_code_review_comments": [
+    "Web MenuOrdem: logic is sound. ordenarMenu keeps new items in their default slots and filters routes the user has no permission for. The click after a long-press is blocked via onClickCapture. A move > 8px before 350ms cancels, so the menu still scrolls on touch.",
+    "Web restore sets {web: []} and keeps the app/app_grupos keys, which is per platform by design.",
+    "Mobile useArrasteRN takes the row height from the first item only. Items whose label wraps onto 2 lines make the drop target imprecise for long lists.",
+    "Mobile Meu CRM: the Resumo panel closes only on Screen scroll, a kanban touch, or Resumo/Desafixar. Tapping other areas (for example the toolbar) does not close it. The web closes on any outside click. A small parity gap.",
+    "BuscaSistema receives the unordered items, which is fine since search is not affected by the order."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter117_menu_ordem.py"],
+  "success_rate": {"backend": "100%", "frontend": "100% functional (3 minor design notes)"},
+  "seed_data_creation": "TEST_KNR_1..3 leads via knr_seed.py seed, then cleaned (3 deleted). TEST_MO_<suf> corretor created by the pytest fixture and deleted by id. Admin menu_ordem reset to {} via PUT, menu recolhido is back to false, kanban column order restored, kanban_fixo left unpinned in the test browsers.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "To run pytest, export REACT_APP_BACKEND_URL first (test_central_vendas reads it at import time). New TEST users need cadastro_completo=True, pending=False and termos_versao_aceita = settings.sobre.termos_versao set in Mongo, otherwise they get 403 cadastro_pendente. Column header drag: dispatch dragstart, wait about 300ms (so React sets arrastaCol), then dragover/drop. Doing it all in the same tick turns it into a lead move. When the Resumo panel is open, use page.mouse.click at the button coordinates rather than locator.click, because the backdrop covers the button. Touch (hasTouch) press-and-hold and the Expo app were not tested."
+}

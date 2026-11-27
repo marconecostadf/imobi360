@@ -16,6 +16,8 @@ import { Button } from "@/components/ui/button";
 import { AtualizarVersaoBtn } from "@/components/AtualizarVersao";
 import { OfertaBiometria } from "@/components/Biometria";
 import { BuscaSistema } from "@/components/BuscaSistema";
+import { useOrdemMenu, ordenarMenu, useArrasteLista, moverItem, chaveMenu } from "@/components/MenuOrdem";
+import { RotateCcw } from "lucide-react";
 
 export const NAV = [
   { to: "/", label: "Painel", icon: LayoutDashboard, perm: "painel.ver" },
@@ -121,15 +123,31 @@ export default function Layout({ children }) {
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
   const items = NAV.filter((n) => ([].concat(n.perm).length === 0 || [].concat(n.perm).some(can)) && ![].concat(n.hideFor || []).includes(user?.role) && (!n.roles || n.roles.includes(user?.role)) && (!n.dono || user?.dono_imobi360));
+  const [ordemMenu, salvarMenu] = useOrdemMenu(user, "web");
+  const vis = ordenarMenu(items, ordemMenu);
+  const dnd = useArrasteLista((de, para) => salvarMenu(moverItem(vis, de, para).map(chaveMenu)));
+  const [titulo, setTitulo] = useState("");
+  useEffect(() => {
+    setTitulo(window.__tituloTela || "");
+    const h = (e) => setTitulo(e.detail || "");
+    window.addEventListener("titulo-tela", h);
+    return () => window.removeEventListener("titulo-tela", h);
+  }, []);
   const side = (
-    <nav className="flex flex-col gap-1">
-      {items.map(({ to, label, icon: I }) => (
-        <NavLink key={to} to={to} end={to === "/"} title={label} data-testid={`nav-${to.replace("/", "") || "painel"}`}
-          className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${isActive ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200" : "text-emerald-50/80 hover:bg-white/10 hover:text-white"}`}>
-          <I className="h-4 w-4 shrink-0" /> <span className={mini ? "lg:hidden" : ""}>{label}</span>
-        </NavLink>
-      ))}
+    <nav className="flex flex-col gap-1" {...dnd.cont} data-testid="menu-itens">
+      {vis.map(({ to, label, icon: I }, i) => {
+        const { extra, ...ip } = dnd.item(i);
+        return (
+          <NavLink key={to} to={to} end={to === "/"} title={`${label} (clique e segure para mudar a ordem)`} data-testid={`nav-${to.replace("/", "") || "painel"}`} {...ip}
+            className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${isActive ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200" : "text-emerald-50/80 hover:bg-white/10 hover:text-white"}${extra}`}>
+            <I className="h-4 w-4 shrink-0" /> <span className={mini ? "lg:hidden" : ""}>{label}</span>
+          </NavLink>
+        );
+      })}
+      {dnd.fimLinha(vis.length) && <div className="h-0.5 rounded bg-amber-400" data-testid="menu-ordem-fim" />}
+      {dnd.arr && <p className="px-3 text-[11px] text-amber-300" data-testid="menu-ordem-dica">Arraste e solte na posição desejada</p>}
       <p className="mt-4 px-3 text-[10px] font-semibold uppercase tracking-widest text-emerald-50/50">Conta</p>
+      {ordemMenu.length > 0 && <button type="button" onClick={() => salvarMenu(null)} title="Restaurar ordem padrão do menu" className="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-xs font-semibold uppercase text-amber-300 hover:bg-white/10" data-testid="menu-ordem-restaurar"><RotateCcw className="h-4 w-4 shrink-0" /><span className={mini ? "lg:hidden" : ""}>Restaurar ordem padrão do menu</span></button>}
       <AtualizarVersaoBtn className="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-emerald-50/80 transition-colors hover:bg-white/10 hover:text-white" />
     </nav>
   );
@@ -153,7 +171,8 @@ export default function Layout({ children }) {
       {open && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setOpen(false)} />}
       <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b bg-background/80 px-4 backdrop-blur-xl sm:px-8">
         <button className="lg:hidden" data-testid="mobile-menu-btn" onClick={() => setOpen(true)}><Menu className="h-5 w-5" /></button>
-        <div className="hidden text-sm text-muted-foreground lg:block">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })}</div>
+        <div className="flex items-center gap-3 text-sm text-muted-foreground"><span className="hidden lg:inline">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })}</span>
+          {titulo && <span className="shrink-0 whitespace-nowrap rounded-full bg-primary px-3 py-0.5 font-display text-xs font-bold sm:text-sm uppercase tracking-wide text-primary-foreground" data-testid="header-titulo-tela">{titulo}</span>}</div>
         <div className="flex items-center gap-2">
           <BuscaSistema nav={items} uid={user.id} pode={(o) => [].concat(o.perm).length === 0 || [].concat(o.perm).some(can)} />
           <InstallBtn />

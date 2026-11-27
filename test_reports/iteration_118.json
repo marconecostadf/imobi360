@@ -1,0 +1,25 @@
+{
+  "summary": "Tested ENVIAR LINK DO AUTOCADASTRO (web + API; mobile by code review only). Backend: 12/12 pytest passed: validation (empty nome → 400, whatsapp without phone → 400, invalid canal → 400, copiar with an invalid partial phone → 400, no auth → 401/403), canal defaults to whatsapp, canal and enviado_para are saved, whatsapp_url = wa.me/5561999998888?text=<configured message containing the link>, international +351 → wa.me/351..., the public GET sets aberto_em, anti-bot rejects a submit <5s after opening and a filled honeypot, a valid submit → status recebido, the link is then consumed (410), and an expired record → 410 'Link expirado – fale com seu corretor' with the list showing status 'expirado'. Web UI (1920 + 390px): the button opens the dialog. Copiar and WhatsApp are disabled while empty, and the hint shows. Copiar with a name only → toast 'Link copiado', the link is copied to the clipboard and shown with its expiry (validade 7 days), and the row appears under 'Link enviado' as 'Link enviado … por Administrador LUH (link copiado)'. WhatsApp with a phone → window.open (intercepted, nothing sent) went to web.whatsapp.com/send?phone=5561999997777 via abrirWhats (desktop pref = web), and the row shows '(WhatsApp)'. The public preview link redirects to /cadastro/<token> and the form loads without login with the name prefilled. After the link was opened, the list showed 'Link aberto · aberto <time>'. Submitting the form after 6s (CPF 529.982.247-25; the docs-pending modal → ENVIAR ASSIM MESMO) showed 'Cadastro enviado!', and the record showed 'Preenchido – aguardando validação' under 'Aguardando validação'. An invalid token shows the expired card. Roleta and Escala pages open.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "EnviarLinkAutocadastro (web LinkCadastro.jsx + mobile AutoLinkBtn.tsx)", "issue": "After a link is generated, `res` is not reset when the name or phone is edited. Clicking 'Copiar link' then copies the PREVIOUS client's link (no new record is created). Clicking WhatsApp after Copiar creates a second record, so the first one stays as an orphan 'Link enviado'. Suggest: reset res on nome/tel change, and reuse the res token for WhatsApp (or clear it).", "selector": "[data-testid=autocadastro-link-copiar]", "priority": "LOW"},
+      {"component": "PhoneInput in the dialog", "issue": "If the user changes the country select but leaves the number empty, tel becomes '+351' (truthy and not telOk). 'Copiar link' then becomes disabled with no explanation.", "selector": "[data-testid=autocadastro-link-telefone-pais]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [{"screen": "Autocadastros → Ver on a 'Link enviado/aberto' record", "issues": ["The 'Conferir cadastro' dialog shows all fields empty, including Nome, even though prefill.nome/whatsapp exist (behaviour from before this change, cosmetic)."]}]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter118_enviar_link_autocadastro.py", "/app/test_reports/pytest/iter118.xml"],
+  "action_items": ["(Optional, LOW) Reset the generated link state when name/phone change in EnviarLinkAutocadastro (web + mobile). Avoid creating a duplicate record when clicking WhatsApp after Copiar."],
+  "critical_code_review_comments": [
+    "gerar_link: the canal check runs after the lead/pessoa lookups. That is fine, but it could be validated first.",
+    "_publico GET overwrites aberto_em on every open, so each reload restarts the 5s anti-bot window. This is acceptable, but the list shows the last opening, not the first.",
+    "Mobile code (AutoLinkBtn/autocadastros.tsx) mirrors the web: the same testIDs and the same stLink/canal labels. It was not run."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter118_enviar_link_autocadastro.py"],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "100% of the requested flows"},
+  "seed_data_creation": "Created TEST_118* / TEST_118UI* autocadastros. All were deleted by id, along with the notifications they generated (3). No people or leads were created. Real data was not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_iter118_enviar_link_autocadastro.py -n 0. It creates TEST_ autocadastros, expires one via mongo, submits a public form (sleep 6s), and cleans up by id (also the notifications linked to /autocadastro/<id>). In the UI, intercept window.open with add_init_script BEFORE the app loads (abrirWhats binds ORIG_OPEN at module load)."
+}

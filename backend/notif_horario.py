@@ -133,7 +133,7 @@ async def meu_horario(body: HorarioIn, user=Depends(get_current_user)):
 
 
 # Preferências individuais do usuário gravadas no servidor (ex.: cores do Kanban) — valem em qualquer aparelho.
-PREFS_OK = {"kanban", "roleta", "menu"}
+PREFS_OK = {"kanban", "roleta", "menu", "menu_ordem"}
 
 
 @router.get("/me/prefs/{chave}")

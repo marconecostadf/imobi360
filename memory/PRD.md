@@ -741,3 +741,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - KanbanModo.jsx / mobile KanbanModo.tsx: botão duplo (salvo por usuário/dispositivo), card reduzido (nome, telefone+WhatsApp, termômetro, produto, status quando houver, sem Orçar), seta ▼/▲ por card.
 - Filtro por produto na linha do termômetro (lista de /produtos ativos; corretor "focado": os que vende ou com lead), regras Todos/soma/retira, contadores com termômetro e busca, aplicado também na coluna TODOS e no total da busca; salvo por usuário/dispositivo.
 - Teste de UI web: 100%.
+
+## 2026-11-27
+- Menu com ordem pessoal (web/app, prefs.menu_ordem) + Kanban Fixar/Resumo (localStorage por aparelho).
+- Autocadastros: botão ENVIAR LINK DO AUTOCADASTRO (Copiar link / WhatsApp), registro canal/enviado_para, status enviado→aberto→preenchido.

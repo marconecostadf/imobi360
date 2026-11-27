@@ -4,9 +4,13 @@ import { toast } from "sonner";
 import { api, errMsg, fmtDateTime, fileUrl, maskCPF, maskPhone } from "@/lib/api";
 import { PageHead, Card, Empty, TextField } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
+import { EnviarLinkAutocadastro } from "@/components/LinkCadastro";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
 const ST = { enviado: "Link enviado", recebido: "Recebido – aguardando validação", devolvido: "Devolvido ao cliente", validado: "Validado", expirado: "Link expirado" };
+const CANAL = { whatsapp: "WhatsApp", copiar: "link copiado" };
+// Status do link: enviado → aberto → preenchido
+const stLink = (a) => (a.status === "enviado" && a.aberto_em ? "Link aberto" : a.status === "recebido" ? "Preenchido – aguardando validação" : ST[a.status] || a.status);
 const CAMPOS = [["nome", "Nome"], ["doc_numero", "CPF"], ["rg", "RG/CNH"], ["data_nascimento", "Nascimento"], ["estado_civil", "Estado civil"], ["regime_casamento", "Regime"], ["profissao", "Profissão"],
   ["renda", "Renda"], ["email", "E-mail"], ["whatsapp", "WhatsApp"], ["nacionalidade", "Nacionalidade"], ["naturalidade_cidade", "Naturalidade"]];
 
@@ -55,7 +59,7 @@ export default function Autocadastros() {
   useEffect(() => { load(); }, [st]); // eslint-disable-line
   return (
     <div data-testid="autocadastros-page">
-      <PageHead title="Autocadastros" sub="Cadastros preenchidos pelos clientes no link enviado pelo WhatsApp." />
+      <PageHead title="Autocadastros" sub="Cadastros preenchidos pelos clientes no link enviado pelo WhatsApp."><EnviarLinkAutocadastro onDone={load} /></PageHead>
       <div className="mb-4 flex flex-wrap gap-2">
         {[["recebido", "Aguardando validação"], ["enviado", "Link enviado"], ["devolvido", "Devolvidos"], ["validado", "Validados"], ["", "Todos"]].map(([k, l]) => (
           <button key={k} onClick={() => setSt(k)} data-testid={`autocadastros-filtro-${k || "todos"}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${st === k ? "bg-primary text-white" : "bg-card"}`}>{l}</button>
@@ -64,7 +68,7 @@ export default function Autocadastros() {
       {!items ? null : !items.length ? <Empty>Nenhum cadastro aqui.</Empty> : (
         <div className="grid gap-3 md:grid-cols-2">{items.map((a) => (
           <Card key={a.id} className="flex items-center justify-between gap-3 p-4" data-testid={`autocadastro-${a.id}`}>
-            <div><p className="font-semibold">{a.dados?.nome || a.prefill?.nome}</p><p className="text-xs text-muted-foreground">{maskPhone(a.prefill?.whatsapp)} · {ST[a.status] || a.status} · enviado {fmtDateTime(a.created_at)}{a.recebido_em ? ` · preenchido ${fmtDateTime(a.recebido_em)}` : ""}{a.validado_por ? ` · validado por ${a.validado_por}` : ""}</p></div>
+            <div><p className="font-semibold">{a.dados?.nome || a.prefill?.nome}</p><p className="text-xs text-muted-foreground">{a.prefill?.whatsapp ? `${maskPhone(a.prefill.whatsapp)} · ` : ""}<b data-testid={`autocadastro-status-${a.id}`}>{stLink(a)}</b> · enviado {fmtDateTime(a.created_at)} por {a.corretor_nome}{a.canal ? ` (${CANAL[a.canal] || a.canal})` : ""}{a.aberto_em ? ` · aberto ${fmtDateTime(a.aberto_em)}` : ""}{a.recebido_em ? ` · preenchido ${fmtDateTime(a.recebido_em)}` : ""}{a.validado_por ? ` · validado por ${a.validado_por}` : ""}</p></div>
             <Button size="sm" variant={a.status === "recebido" ? "default" : "outline"} onClick={() => setOpen(a.id)} data-testid={`autocadastro-abrir-${a.id}`}>{a.status === "recebido" ? "Conferir" : "Ver"}</Button>
           </Card>
         ))}</div>

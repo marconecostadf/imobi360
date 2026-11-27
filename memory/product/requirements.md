@@ -4087,3 +4087,63 @@ Testes (com produtos, clientes e leads de TESTE):
 FINALIZAÇÃO
 - Inclua as novas funções nos perfis de acesso (modo normal/reduzido e filtro por produto para todos os perfis que acessam o kanban, respeitando a visibilidade de cada um) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (produtos, clientes, leads e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe, os produtos reais e todos os dados reais já cadastrados.
+
+---
+# NOVA RODADA — Menu com ordem pessoal + Kanban "Fixar kanban" e "Resumo"
+Restrições: não mexer na roleta, na escala nem em outras rotinas. Web, PWA e app Expo. Manter a busca do sistema (Ctrl+K), as permissões, o menu recolhível e as funções do kanban das rodadas anteriores (busca, zoom, normal/reduzido, filtro por produto, ordem pessoal das colunas) funcionando. Sem envios reais.
+Pedido do usuário, verbatim:
+
+No sistema Imobi360, faça os seguintes ajustes (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta e na escala):
+1. MENU – CADA USUÁRIO PODE ALTERAR A ORDEM DO SEU MENU
+- Permitir que o usuário mude a ORDEM dos itens do SEU menu: ao CLICAR E SEGURAR qualquer item (no celular: tocar e segurar), o item "solta" e pode ser ARRASTADO para a posição que a pessoa achar melhor, em qualquer ordem.
+- Vale para os itens principais do menu e para os itens dentro de cada grupo/submenu (o item continua dentro do seu grupo; os grupos também podem ser reordenados entre si).
+- Durante o arraste, mostrar a posição onde o item vai ficar; ao soltar, a nova ordem é salva na hora.
+- A ordem é PESSOAL: vale somente para o próprio usuário, fica salva no usuário (web, PWA e app) e não altera o menu dos outros.
+- Botão "RESTAURAR ORDEM PADRÃO DO MENU" (no próprio menu ou em Minhas configurações).
+- Um clique rápido no item continua abrindo a tela normalmente (só o clicar e segurar ativa o arraste).
+- Itens novos criados no sistema aparecem na posição padrão, sem bagunçar a ordem já escolhida; itens sem permissão continuam não aparecendo.
+- A busca de opções do sistema e as permissões continuam funcionando normalmente.
+2. KANBAN – BOTÃO "FIXAR KANBAN" E BOTÃO "RESUMO"
+- Na tela MEU CRM, incluir o botão "FIXAR KANBAN" (ícone de alfinete 📌).
+- Ao FIXAR: o kanban sobe e fica FIXO no topo da tela, ocupando a área de cima; a parte superior da tela (resumo/indicadores e demais blocos acima do kanban) fica OCULTA, para sobrar mais espaço para as colunas e cards. A barra do kanban (busca, filtros de termômetro e produto, zoom e normal/reduzido) continua visível.
+- Com o kanban fixado, mostrar o botão "RESUMO": ao clicar, a parte de cima aparece TEMPORARIAMENTE (abre por cima ou empurrando o kanban); clicar de novo em "Resumo", clicar fora ou rolar o kanban → a parte de cima se esconde novamente e o kanban continua fixado.
+- TÍTULO DA TELA: quando o kanban estiver fixado, mostrar o título "MEU CRM" AO LADO DA DATA (no cabeçalho), para o usuário não perder a informação de em qual tela está.
+- Clicar de novo no alfinete ("DESAFIXAR") → a tela volta ao normal, com a parte de cima visível e o título no lugar de sempre.
+- A escolha (fixado ou não) fica salva para o usuário, em cada dispositivo.
+- Com o kanban fixado, continuam funcionando normalmente: arrastar cards e colunas, abrir o cliente, busca, filtros, zoom, normal/reduzido e rolagens (inclusive a barra de rolagem superior).
+- Funciona no web, PWA e app.
+Testes (com usuários, clientes e leads de TESTE):
+- Item 1: clicar e segurar um item do menu e arrastar para outra posição → nova ordem salva; reordenar itens dentro de um grupo e os grupos entre si; clique rápido continua abrindo a tela; outro usuário não é afetado; sair e entrar (e no app) → ordem mantida; "Restaurar ordem padrão" funciona; testar no celular com tocar e segurar.
+- Item 2: clicar em "Fixar kanban" → kanban no topo, parte de cima oculta, barra do kanban visível e "Meu CRM" ao lado da data; clicar em "Resumo" → parte de cima aparece temporariamente e some ao clicar de novo/clicar fora/rolar; "Desafixar" → tela normal; escolha salva ao sair e voltar; cards, busca, filtros, zoom e rolagens funcionando com o kanban fixado; testar no celular.
+- Conferir que a roleta, a escala e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua as novas funções nos perfis de acesso (ordem personalizada do menu para todos os perfis; fixar kanban e resumo para todos os perfis que acessam o kanban) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (usuários, clientes, leads e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.
+
+---
+# PRÓXIMA RODADA (enviar depois que a rodada do Menu/Fixar kanban terminar) — Tela de Autocadastro: botão "Enviar link do autocadastro"
+Contexto: hoje o link de autocadastro é gerado por cliente pelo botão "Enviar link de cadastro pelo WhatsApp" (lead no CRM, Clientes > Novo/editar, proprietário do imóvel; no app: lead e cliente). A tela "Autocadastros" (web; no app: Mais → Autocadastros) só recebe/valida os cadastros. Restrições: não mexer na roleta, na escala, no formulário de autocadastro nem nas regras de aprovação. Sem envios reais nos testes. Usar a preferência "WhatsApp que uso" existente.
+Pedido do usuário, verbatim:
+
+No sistema Imobi360, faça o seguinte ajuste (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta e na escala):
+TELA DE AUTOCADASTRO – LINK PARA ENVIAR O FORMULÁRIO
+- Na tela de AUTOCADASTRO, incluir o botão "ENVIAR LINK DO AUTOCADASTRO", funcionando DA MESMA FORMA que o envio de link que JÁ EXISTE em outras telas do sistema (usar o mesmo componente/padrão: mesmo visual, mesmas opções de envio e mesmo comportamento).
+- Antes de implementar, identificar quais telas já têm esse envio de link e reaproveitar o mesmo padrão; informar qual foi usado como base.
+- Opções de envio (as mesmas que já existem nas outras telas), por exemplo:
+  - COPIAR LINK (com o aviso "Link copiado");
+  - enviar por WHATSAPP (abrindo o WhatsApp/WhatsApp Business definido para o usuário, com mensagem pronta: "Olá! Segue o link para você fazer o seu cadastro: [link]"), permitindo informar o telefone (com o mesmo tratamento de telefone do sistema: país, DDD e 9 inicial);
+  - E-MAIL e QR CODE, se já existirem nas outras telas.
+- O link abre o FORMULÁRIO DE AUTOCADASTRO já existente (página pública, sem login, funcionando no celular), e o que a pessoa preencher entra no sistema exatamente como o autocadastro já funciona hoje (mesmos campos, validações e fluxo de aprovação).
+- Mesmas regras de segurança/validade do link usadas nas outras telas (token, validade, uso único ou não, conforme o padrão já existente).
+- Registrar o envio (quem enviou, para quem/telefone, data/hora, canal) e mostrar na tela de autocadastro o status do link: enviado, aberto, preenchido.
+- Não alterar o formulário de autocadastro nem as regras de aprovação.
+Testes (com dados de TESTE):
+- Na tela de autocadastro → "Enviar link do autocadastro" → mesmas opções e visual das outras telas que enviam link.
+- Copiar link → abrir em aba anônima e no celular → formulário abre sem login.
+- Enviar por WhatsApp → mensagem pronta com o link e telefone corrigido.
+- Preencher o formulário pelo link → cadastro entra no sistema como no autocadastro atual; status muda para "preenchido".
+- Link vencido/já usado (se o padrão tiver essas regras) → mensagem correta.
+- Conferir que a roleta, a escala e as demais rotinas continuam funcionando exatamente como antes.
+FINALIZAÇÃO
+- Inclua a nova função nos perfis de acesso (envio do link do autocadastro para os mesmos perfis que já acessam a tela de autocadastro) e nos planos do sistema.
+- Ao terminar, apague todos os dados criados para teste durante a implementação (links, cadastros, envios e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.

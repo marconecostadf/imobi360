@@ -1,5 +1,5 @@
 import { comMarca } from "@/src/marca";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { APP_VERSAO } from "@/src/versao";
@@ -9,6 +9,7 @@ import { PushItem } from "@/src/components/PushItem";
 import { C, F } from "@/src/theme";
 import { AtualizarVersaoSheet } from "@/src/components/AtualizarVersao";
 import { Screen, s } from "@/src/ui";
+import { moverItem, ordenarMenu, useArrasteRN, useOrdemMenu } from "@/src/components/MenuOrdem";
 
 const NAV = [
   { to: "/leads", label: "Leads", icon: Inbox, perm: ["leads.gerenciar", "leads.ver"] },
@@ -43,8 +44,8 @@ const NAV = [
   { to: "/imobiliarias", label: "Imobiliárias", icon: Building2, perm: [], admin: true, dono: true },
 ];
 
-const Item = ({ label, Icon, onPress, testID, danger }: any) => (
-  <Pressable onPress={onPress} testID={testID} style={({ pressed }) => [st.item, pressed && st.pressed]}>
+const Item = ({ label, Icon, onPress, testID, danger, onLongPress, onPressOut, onLayout, est }: any) => (
+  <Pressable onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut} onLayout={onLayout} delayLongPress={350} testID={testID} style={({ pressed }) => [st.item, pressed && st.pressed, est]}>
     <View style={[st.ic, danger && { backgroundColor: C.errorSoft }]}><Icon size={19} color={danger ? C.error : C.brandPrimary} /></View>
     <Text style={[st.lbl, danger && { color: C.error }]}>{label}</Text>
     <ChevronRight size={18} color={C.muted} />
@@ -58,22 +59,47 @@ export default function Mais() {
   const group = (admin: boolean) => items.filter((n) => !!n.admin === admin);
   const id = (n: any) => n.id || n.to.replace("/", "");
   const [atualizar, setAtualizar] = useState(false);
+  const [pm, salvarM] = useOrdemMenu(user?.id);
+  const gOrd = ordenarMenu(["principal", "admin"], pm.app_grupos, (x) => x).filter((g) => group(g === "admin").length > 0);
+  const gD = useArrasteRN(gOrd.length, (de, para) => salvarM("app_grupos", moverItem(gOrd, de, para)), 120);
+  const [arrastando, setArrastando] = useState(false);
+  const personalizado = (pm.app || []).length > 0 || (pm.app_grupos || []).length > 0;
   return (
-    <Screen title="Menu" sub={`${user?.name} · ${meta?.role_label?.[user?.role] || user?.role}`} testID="mais-page">
-      <View style={st.group}>{group(false).map((n) => <Item key={n.to} label={n.label} Icon={n.icon} onPress={() => router.push(n.to as any)} testID={`nav-${id(n)}`} />)}</View>
-      {group(true).length > 0 && <Text style={s.label}>Administração</Text>}
-      {group(true).length > 0 && <View style={st.group}>{group(true).map((n) => <Item key={n.to} label={n.label} Icon={n.icon} onPress={() => router.push(n.to as any)} testID={`nav-${id(n)}`} />)}</View>}
+    <Screen title="Menu" sub={`${user?.name} · ${meta?.role_label?.[user?.role] || user?.role}`} testID="mais-page" scrollEnabled={!arrastando && !gD.arr}>
+      <Text style={[s.p, s.muted, { fontSize: 12 }]} testID="menu-ordem-dica">Toque e segure um item (ou o nome do grupo) e arraste para mudar a ordem do seu menu.</Text>
+      <View {...gD.pan} testID="menu-grupos">
+        {gOrd.map((g, gi) => (
+          <View key={g} style={[gD.arr?.de === gi && { opacity: 0.6 }, gD.arr && gD.arr.para === gi && gD.arr.de !== gi && { borderTopWidth: 3, borderTopColor: C.accent }]} testID={`menu-grupo-${g}`}>
+            <Pressable onLongPress={() => gD.iniciar(gi)} onPressOut={gD.soltouSemArrastar} delayLongPress={350} testID={`menu-grupo-titulo-${g}`}>
+              <Text style={s.label}>{g === "admin" ? "Administração" : "Menu principal"} ⇅</Text>
+            </Pressable>
+            <Grupo itens={ordenarMenu(group(g === "admin"), pm.app, (n: any) => n.to)} onSoltar={(l: string[]) => salvarM("app", ordenarMenu(items, [...l, ...(pm.app || []).filter((k: string) => !l.includes(k))], (n: any) => n.to).map((n: any) => n.to))} ir={(to: string) => router.push(to as any)} id={id} onArraste={setArrastando} />
+          </View>
+        ))}
+      </View>
       <Text style={s.label}>Conta</Text>
       <View style={st.group}>
         <Item label="Meu perfil" Icon={UserRound} onPress={() => router.push("/perfil")} testID="nav-meu-perfil" />
         <Item label="Sobre" Icon={Info} onPress={() => router.push("/sobre" as any)} testID="nav-sobre" />
         <Item label="Atualizar versão" Icon={RefreshCw} onPress={() => setAtualizar(true)} testID="nav-atualizar-versao" />
         <PushItem />
+        {personalizado && <Item label="Restaurar ordem padrão do menu" Icon={RefreshCw} onPress={() => salvarM("app", null)} testID="menu-ordem-restaurar" />}
         <Item label="Sair" Icon={LogOut} onPress={logout} testID="logout-btn" danger />
       </View>
       {atualizar && <AtualizarVersaoSheet onClose={() => setAtualizar(false)} />}
       <Text style={[s.p, s.muted, { textAlign: "center", fontSize: 12 }]} testID="menu-versao">Imobi360 – {comMarca("LUH Imóveis")} · versão {APP_VERSAO}</Text>
     </Screen>
+  );
+}
+
+function Grupo({ itens, onSoltar, ir, id, onArraste }: any) {
+  const d = useArrasteRN(itens.length, (de, para) => onSoltar(moverItem(itens, de, para).map((n: any) => n.to)));
+  useEffect(() => { onArraste(!!d.arr); }, [!!d.arr]); // eslint-disable-line
+  return (
+    <View style={st.group} {...d.pan}>
+      {itens.map((n: any, i: number) => <Item key={n.to} label={n.label} Icon={n.icon} onPress={() => ir(n.to)} onLongPress={() => d.iniciar(i)} onPressOut={d.soltouSemArrastar} onLayout={i === 0 ? d.medir : undefined} testID={`nav-${id(n)}`}
+        est={[d.arr?.de === i && { backgroundColor: C.brandTertiary, opacity: 0.7 }, d.arr && d.arr.para === i && d.arr.de !== i && (d.arr.para > d.arr.de ? { borderBottomWidth: 3, borderBottomColor: C.accent } : { borderTopWidth: 3, borderTopColor: C.accent })]} />)}
+    </View>
   );
 }
 

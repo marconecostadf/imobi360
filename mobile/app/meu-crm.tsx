@@ -15,6 +15,7 @@ import { ResumoDia } from "@/src/components/crm/ResumoDia";
 import { MetaDia, PainelGestor } from "@/src/components/crm/Meta";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { ReentradaBadge, cardReentrada } from "@/src/components/Reentrada";
+import { FixarBtns, tituloFixo, useFixoKanban } from "@/src/components/KanbanFixo";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { CORES_KANBAN, momentoLead } from "@/src/kanbanCores";
 import { toast } from "@/src/toast";
@@ -119,26 +120,31 @@ export default function MeuCRM() {
   const [modo, setModo] = useModoCard(user?.id);
   const fProd = useFiltroProduto(user?.id);
   const [apagar, setApagar] = useState<string | null>(null);
+  const [fixo, setFixo] = useFixoKanban(user?.id);
+  const [resumo, setResumo] = useState(false);
+  const fx = fixo && aba === "kanban";
+  const topo = !fx || resumo;
+  const fecharResumo = () => resumo && setResumo(false);
   if (!d) return <Screen back title="Meu CRM"><Loading /></Screen>;
   const cfg = { ...d.config, tipos_imovel: tipos };
   const cols = ordenar(cfg.colunas, ordem);
   const irCol = (i: number) => { setColIdx(i); sc.current?.scrollTo({ x: i * (colW + 12), animated: true }); };
   return (
-    <Screen back title="Meu CRM" sub="Deslize entre as situações; toque no lead para mudar a situação. Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado. Use Kanban Colorido para pintar as caixinhas pelo momento do lead." onRefresh={aba === "encerrados" ? loadEnc : load} testID="meu-crm-page">
-      <View style={[s.row, { flexWrap: "wrap" }]}>
+    <Screen back title={fx ? tituloFixo() : "Meu CRM"} onScroll={fecharResumo} sub={fx ? undefined : "Deslize entre as situações; toque no lead para mudar a situação. Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado. Use Kanban Colorido para pintar as caixinhas pelo momento do lead."} onRefresh={aba === "encerrados" ? loadEnc : load} testID="meu-crm-page">
+      {topo && <View style={[s.row, { flexWrap: "wrap" }, fx && st.resumo]} testID={fx ? "crm-resumo-painel" : undefined}>
         {gestor && <Btn small variant={aba === "gestor" ? "primary" : "outline"} label="Painel do gestor" icon={<Gauge size={16} color={aba === "gestor" ? C.onBrandPrimary : C.onSurface} />} onPress={() => setAba(aba === "gestor" ? "kanban" : "gestor")} testID="crm-aba-gestor" />}
         {can("leads.gerenciar") && <Btn small variant={aba === "encerrados" ? "primary" : "outline"} label="Encerrados" icon={<Archive size={16} color={aba === "encerrados" ? C.onBrandPrimary : C.onSurface} />} onPress={() => setAba(aba === "encerrados" ? "kanban" : "encerrados")} testID="crm-aba-encerrados" />}
         <Btn small variant={aba === "efetividade" ? "primary" : "outline"} label="Efetividade do follow-up" onPress={() => setAba(aba === "efetividade" ? "kanban" : "efetividade")} testID="crm-aba-efetividade" />
         {can("followup.equipe") && <Btn small variant={aba === "followups" ? "primary" : "outline"} label="Follow-ups" onPress={() => setAba(aba === "followups" ? "kanban" : "followups")} testID="crm-aba-followups" />}
         {can("leads.importar") && <ImportarPlanilha onDone={() => load()} />}
         {can("config.gerenciar") && <Btn small variant="outline" label="Configurar" icon={<Settings2 size={16} color={C.onSurface} />} onPress={() => setCfgOpen(true)} testID="crm-config-btn" />}
-      </View>
-      {equipe && aba === "kanban" && <Select label="Corretor" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testID="crm-filtro-corretor" />}
-      {equipe && aba === "kanban" && <LimparFiltros testID="crm-limpar-filtros" ativo={!!corr} onPress={() => setCorr("")} />}
+      </View>}
+      {topo && equipe && aba === "kanban" && <Select label="Corretor" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testID="crm-filtro-corretor" />}
+      {topo && equipe && aba === "kanban" && <LimparFiltros testID="crm-limpar-filtros" ativo={!!corr} onPress={() => setCorr("")} />}
       {aba === "efetividade" ? <Efetividade /> : aba === "followups" ? <FollowupsPainel abrir={(x) => api.get(`/leads/${x.id}`).then(setSel).catch(() => {})} /> : aba === "gestor" && gestor ? <PainelGestor ver={ver} abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /> : aba === "encerrados" ? <Encerrados d={enc} cfg={cfg} corretores={corretores} reload={loadEnc} filtro={fEnc} setFiltro={setFEnc} /> : (
         <>
-          {(!equipe || !!corr) && <MetaDia corr={corr} ver={ver} />}
-          <ResumoDia corr={corr} ver={ver} abrir={abrirLead} />
+          {topo && (!equipe || !!corr) && <MetaDia corr={corr} ver={ver} />}
+          {topo && <ResumoDia corr={corr} ver={ver} abrir={(lid: string) => { setResumo(false); abrirLead(lid); }} />}
           <View style={[s.row, { flexWrap: "wrap" }]} testID="crm-kanban-modo">
             <Text style={[s.p, s.bold]}>Kanban:</Text>
             <Chip label="Normal" active={!colorido} onPress={() => setColorido(false)} testID="crm-kanban-normal" />
@@ -149,11 +155,11 @@ export default function MeuCRM() {
           <TermoFiltro valor={termo} onChange={setTermo} />
           <FiltroProduto f={fProd} user={user} leads={(busca.ativa ? (busca.res?.leads || []) : d.leads).filter((l: any) => !termo || termoDe(l) === termo)} />
           <BuscaCliente b={busca} />
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><ModoCard modo={modo} setModo={setModo} /><ZoomKanban z={zoom} setZ={setZoom} /></View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}><FixarBtns fixo={fx} setFixo={setFixo} resumo={resumo} setResumo={setResumo} /><ModoCard modo={modo} setModo={setModo} /><ZoomKanban z={zoom} setZ={setZoom} /></View>
           {ordem.length > 0 && <Btn small variant="outline" label="Restaurar ordem padrão" onPress={() => salvarOrdem([])} testID="crm-ordem-restaurar" />}
           <Chips>{todos && <Chip label="TODOS" active={colIdx === 0} onPress={() => irCol(0)} testID="crm-chip-todos" />}{cols.map((col: any, i: number) => <Chip key={col.id} label={`${col.nome} (${d.leads.filter((l: any) => l.crm_etapa === col.id).length})`} active={colIdx === i + (todos ? 1 : 0)} onPress={() => irCol(i + (todos ? 1 : 0))} testID={`crm-chip-${col.id}`} />)}</Chips>
           <GestureDetector gesture={pinca}>
-          <ScrollView ref={sc} horizontal showsHorizontalScrollIndicator={false} snapToInterval={colW + 12} decelerationRate="fast" contentContainerStyle={{ gap: 12, paddingRight: 24 }}
+          <ScrollView ref={sc} horizontal showsHorizontalScrollIndicator={false} snapToInterval={colW + 12} decelerationRate="fast" onTouchStart={fecharResumo} contentContainerStyle={{ gap: 12, paddingRight: 24 }}
             onMomentumScrollEnd={(e) => setColIdx(Math.round(e.nativeEvent.contentOffset.x / (colW + 12)))} testID="crm-kanban">
             {todos && !busca.ativa && <ColunaTodos rev={d} termo={termo} passa={(l: any) => passaProduto(fProd, l)} cfg={cfg} corretores={corretores} width={colW} onOpen={setSel} reload={load} />}
             {cols.map((col: any, idx: number) => {
@@ -178,6 +184,7 @@ export default function MeuCRM() {
 }
 
 const st = StyleSheet.create({
+  resumo: { backgroundColor: C.surfaceSecondary, borderRadius: 14, borderWidth: 1, borderColor: C.accent, padding: 8 },
   cli: { fontFamily: F.bodyBold, fontSize: 9.5, color: "#065F46", backgroundColor: "#D1FAE5", borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, overflow: "hidden", alignSelf: "flex-start" },
   col: { backgroundColor: C.surfaceTertiary, borderRadius: 18, padding: 10, gap: 8, alignSelf: "flex-start" },
   colTit: { fontFamily: F.bodyBold, fontSize: 12, letterSpacing: 0.5, textTransform: "uppercase", color: C.muted, paddingHorizontal: 4 },

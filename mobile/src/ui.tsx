@@ -32,8 +32,8 @@ export function HeaderActions() {
   );
 }
 
-type ScreenP = { title: string; sub?: string; back?: boolean; right?: ReactNode; children: ReactNode; scroll?: boolean; onRefresh?: () => Promise<any> | void; testID?: string; footer?: ReactNode; banner?: (topInset: number) => ReactNode };
-export function Screen({ title, sub, back, right, children, scroll = true, onRefresh, testID, footer, banner }: ScreenP) {
+type ScreenP = { title: string; sub?: string; back?: boolean; right?: ReactNode; children: ReactNode; scroll?: boolean; onRefresh?: () => Promise<any> | void; testID?: string; footer?: ReactNode; banner?: (topInset: number) => ReactNode; onScroll?: () => void; scrollEnabled?: boolean };
+export function Screen({ title, sub, back, right, children, scroll = true, onRefresh, testID, footer, banner, onScroll, scrollEnabled = true }: ScreenP) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [ref, setRef] = useState(false);
@@ -50,7 +50,7 @@ export function Screen({ title, sub, back, right, children, scroll = true, onRef
       </View>}
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         {scroll ? (
-          <ScrollView contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled"
+          <ScrollView contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled" onScrollBeginDrag={onScroll} scrollEnabled={scrollEnabled}
             refreshControl={onRefresh ? <RefreshControl refreshing={ref} onRefresh={doRefresh} tintColor={C.brandPrimary} /> : undefined}>
             {children}
           </ScrollView>

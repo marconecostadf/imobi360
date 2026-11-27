@@ -22,6 +22,7 @@ import { ColunaTodos, FuPadraoBox, FollowupsPainel, TransferirBtn } from "@/comp
 import { ApagarColuna, MenuColuna, mover as moverCol, ordenar, useOrdemPessoal } from "@/components/KanbanColunas";
 import { BuscaCliente, Realce, ZoomKanban, useBuscaCliente, useZoomKanban } from "@/components/KanbanBusca";
 import { FiltroProduto, ModoCard, WhatsBtn, passaProduto, statusCard, useFiltroProduto, useModoCard } from "@/components/KanbanModo";
+import { FixarBtns, useFixoKanban, useTituloTela } from "@/components/KanbanFixo";
 
 const COR = { verde: "bg-emerald-500", amarelo: "bg-amber-400", vermelho: "bg-red-500" };
 const local = (iso) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : "");
@@ -430,6 +431,17 @@ export default function MeuCRM() {
   const [apagar, setApagar] = useState(null);
   const [arrastaCol, setArrastaCol] = useState(null);
   const [termo, setTermo] = useState("");
+  const [fixo, setFixo] = useFixoKanban(user.id);
+  const [resumo, setResumo] = useState(false);
+  const fx = fixo && aba === "kanban";
+  useTituloTela(fx ? "Meu CRM" : "");
+  useEffect(() => {
+    if (!resumo) return undefined;
+    const f = () => setResumo(false);
+    const k = (e) => e.key === "Escape" && f();
+    window.addEventListener("scroll", f, { passive: true }); window.addEventListener("keydown", k);
+    return () => { window.removeEventListener("scroll", f); window.removeEventListener("keydown", k); };
+  }, [resumo]);
   const mover = async (lid, etapa) => {
     const ld = d.leads.find((x) => x.id === lid) || busca.res?.leads.find((x) => x.id === lid);
     if (!lid || ld?.crm_etapa === etapa) return;
@@ -440,8 +452,7 @@ export default function MeuCRM() {
   if (!d) return null;
   const cfg = { ...d.config, tipos_imovel: tipos };
   const cols = ordenar(cfg.colunas, ordem);
-  return (
-    <div data-testid="meu-crm-page">
+  const cabecalho = (
       <PageHead title="Meu CRM" sub="Arraste as caixinhas entre as situações (no celular, toque e escolha a situação). Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado. Use Kanban Colorido para pintar as caixinhas pelo momento do lead.">
         {equipe && <NativeSelect className="w-56" label="" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testid="crm-filtro-corretor" />}
         {equipe && <LimparFiltros testid="crm-limpar-filtros" ativo={!!corr} onClick={() => setCorr("")} />}
@@ -452,10 +463,19 @@ export default function MeuCRM() {
         {can("leads.importar") && <ImportarPlanilha onDone={() => { load(); setRevTodos((r) => r + 1); }} />}
         {can("config.gerenciar") && <Button variant="outline" className="rounded-full" onClick={() => setCfgOpen(true)} data-testid="crm-config-btn"><Settings2 className="mr-1 h-4 w-4" />Configurar</Button>}
       </PageHead>
-      {aba === "efetividade" ? <Efetividade /> : aba === "followups" ? <FollowupsPainel abrir={(x) => api.get(`/leads/${x.id}`).then((r) => setSel(r.data)).catch(() => {})} /> : aba === "gestor" ? <><TermoRelatorio /><div className="h-3" /><PainelGestor abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /></> : aba === "encerrados" ? <Encerrados cfg={cfg} corretores={corretores} /> : (
-        <>
+  );
+  const indicadores = <>
         {(!equipe || corr) && <MetaDia corr={corr} versao={JSON.stringify(d.leads.map((l) => [l.id, l.proximo_followup]))} />}
-        <ResumoDia corr={corr} versao={JSON.stringify(d.leads.map((l) => [l.id, l.proximo_followup, l.crm_etapa]))} abrir={(lid) => { const ld = d.leads.find((x) => x.id === lid); if (ld) setSel(ld); else toast.info("Lead fora do quadro atual"); }} />
+        <ResumoDia corr={corr} versao={JSON.stringify(d.leads.map((l) => [l.id, l.proximo_followup, l.crm_etapa]))} abrir={(lid) => { const ld = d.leads.find((x) => x.id === lid); if (ld) { setResumo(false); setSel(ld); } else toast.info("Lead fora do quadro atual"); }} />
+  </>;
+  return (
+    <div data-testid="meu-crm-page" data-fixo={fx ? "1" : "0"}>
+      {!fx && cabecalho}
+      {aba === "efetividade" ? <Efetividade /> : aba === "followups" ? <FollowupsPainel abrir={(x) => api.get(`/leads/${x.id}`).then((r) => setSel(r.data)).catch(() => {})} /> : aba === "gestor" ? <><TermoRelatorio /><div className="h-3" /><PainelGestor abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /></> : aba === "encerrados" ? <Encerrados cfg={cfg} corretores={corretores} /> : (
+        <div className={fx ? "relative flex h-[calc(100vh-9.5rem)] flex-col sm:h-[calc(100vh-10.5rem)]" : ""} data-testid="crm-kanban-area">
+        {!fx && indicadores}
+        {fx && resumo && <><div className="fixed inset-0 z-30" onClick={() => setResumo(false)} data-testid="crm-resumo-fundo" />
+          <div className="relative z-40 mb-3 max-h-[60vh] shrink-0 overflow-auto rounded-2xl border bg-background p-4 shadow-2xl" data-testid="crm-resumo-painel">{cabecalho}{indicadores}</div></>}
         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs" data-testid="crm-kanban-modo">
           <span className="font-semibold">Kanban:</span>
           {[[false, "Normal"], [true, "Colorido"]].map(([v, l]) => <button key={l} onClick={() => setColorido(v)} data-testid={`crm-kanban-${v ? "colorido" : "normal"}`} className={`rounded-full border px-3 py-1 font-semibold ${colorido === v ? "bg-primary text-white" : "bg-card"}`}>{l}</button>)}
@@ -466,8 +486,8 @@ export default function MeuCRM() {
         </div>
         <div className="mb-2 flex items-center gap-3" data-testid="crm-linha-termo"><div className="shrink-0"><TermoFiltro valor={termo} onChange={setTermo} /></div>
           <FiltroProduto f={fProd} user={user} leads={(busca.ativa ? (busca.res?.leads || []) : d.leads).filter((l) => !termo || termoDe(l) === termo)} /></div>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2" data-testid="crm-kanban-topo"><BuscaCliente b={busca} filtro={(l) => passaProduto(fProd, l) && (!termo || termoDe(l) === termo)} /><div className="flex items-center gap-2"><ModoCard modo={modo} setModo={setModo} /><ZoomKanban z={zoom} setZ={setZoom} /></div></div>
-        <TopScroll className="flex gap-3 overflow-x-auto pb-4" testid="crm-kanban">
+        <div className={`mb-2 flex flex-wrap items-center justify-between gap-2 ${fx && resumo ? "relative z-40" : ""}`} data-testid="crm-kanban-topo"><BuscaCliente b={busca} filtro={(l) => passaProduto(fProd, l) && (!termo || termoDe(l) === termo)} /><div className="flex flex-wrap items-center gap-2"><FixarBtns fixo={fx} setFixo={setFixo} resumo={resumo} setResumo={setResumo} /><ModoCard modo={modo} setModo={setModo} /><ZoomKanban z={zoom} setZ={setZoom} /></div></div>
+        <TopScroll className={fx ? "flex min-h-0 flex-1 gap-3 overflow-auto pb-4" : "flex gap-3 overflow-x-auto pb-4"} onScroll={() => resumo && setResumo(false)} testid="crm-kanban">
           <div className="flex min-w-full gap-3" style={{ zoom: zoom / 100 }} data-testid="crm-kanban-zoom">
           {can("crm.todos") && user.role !== "CORRETOR" && !busca.ativa && <ColunaTodos rev={revTodos} termo={termo} passa={(l) => passaProduto(fProd, l)} cfg={cfg} corretores={corretores} onOpen={setSel} reload={load} mover={mover} />}
           {cols.map((col, idx) => {
@@ -485,7 +505,7 @@ export default function MeuCRM() {
           })}
           </div>
         </TopScroll>
-        </>
+        </div>
       )}
       {sel && <Detalhe ld={sel} cfg={cfg} onClose={() => { setSel(null); load(); }} reload={load} />}
       {apagar && <ApagarColuna cid={apagar} onClose={() => setApagar(null)} onDone={() => { setApagar(null); load(); setRevTodos((r) => r + 1); }} />}

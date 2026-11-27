@@ -315,6 +315,7 @@ class AutoLinkIn(BaseModel):
     nome: str = ""
     telefone: str = ""
     tipo: str = "cliente"
+    canal: str = "whatsapp"
 
 
 MSG_PROPRIETARIO = "Olá, {PRIMEIRO_NOME}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Para concluirmos a captação do seu imóvel, preencha o seu cadastro neste link: {LINK}"
@@ -337,7 +338,11 @@ async def gerar_link(body: AutoLinkIn, user=Depends(require("pessoas.editar"))):
     if body.pessoa_id:
         p = await _get_visible(body.pessoa_id, user)
         pre = {k: p.get(k) for k in ("nome", "whatsapp", "email", "doc_numero", "data_nascimento", "estado_civil") if p.get(k)}
-    if not pre.get("nome") or len(only_digits(pre.get("whatsapp") or "")) < 10:
+    if body.canal not in ("whatsapp", "copiar"):
+        raise HTTPException(400, "Canal inválido")
+    if not pre.get("nome"):
+        raise HTTPException(400, "Informe o nome do cliente")
+    if (body.canal == "whatsapp" or pre.get("whatsapp")) and len(only_digits(pre.get("whatsapp") or "")) < 10:
         raise HTTPException(400, "Informe o nome e o WhatsApp do cliente")
     cfg = await auto_cfg()
     ors = [{k: v} for k, v in (("lead_id", body.lead_id), ("pessoa_id", body.pessoa_id)) if v]
@@ -346,7 +351,8 @@ async def gerar_link(body: AutoLinkIn, user=Depends(require("pessoas.editar"))):
     tok = secrets.token_urlsafe(24)
     d = {"id": new_id(), "token": tok, "corretor_id": user["id"], "corretor_nome": user["name"], "lead_id": body.lead_id, "pessoa_id": body.pessoa_id, "prefill": pre, "tipo": body.tipo,
          "status": "enviado", "expires_at": iso(now() + timedelta(days=int(cfg["validade_dias"]))), "created_at": iso(), "dados": None, "documentos": [],
-         "historico": [{"data": iso(), "descricao": "Link enviado pelo WhatsApp", "usuario": user["name"]}]}
+         "canal": body.canal, "enviado_para": only_digits(pre.get("whatsapp") or ""),
+         "historico": [{"data": iso(), "descricao": "Link enviado pelo WhatsApp" if body.canal == "whatsapp" else "Link copiado para envio", "usuario": user["name"]}]}
     await db.autocadastros.insert_one(dict(d))
     rem = remetente(user)
     marca = await nome_marca()
@@ -356,7 +362,7 @@ async def gerar_link(body: AutoLinkIn, user=Depends(require("pessoas.editar"))):
         await db.leads.update_one({"id": body.lead_id}, {"$push": {"historico": hist(user, "Link de autocadastro enviado pelo WhatsApp")}})
     tel = only_digits(pre["whatsapp"])
     msg = await marca_txt(_msg(MSG_PROPRIETARIO if body.tipo == "proprietario" else cfg["mensagem"], pre["nome"], user, link))
-    return {"id": d["id"], "link": link, "mensagem": msg, "whatsapp_url": f"https://wa.me/{wa_num(tel)}?text={quote(msg)}", "expires_at": d["expires_at"]}
+    return {"id": d["id"], "link": link, "mensagem": msg, "whatsapp_url": f"https://wa.me/{wa_num(tel)}?text={quote(msg)}" if tel else None, "expires_at": d["expires_at"]}
 
 
 async def _auto_scope(user):

@@ -56,6 +56,7 @@ export function errMsg(e) {
   if (d == null) return e?.message || "Algo deu errado. Tente novamente.";
   if (typeof d === "string") return d;
   if (Array.isArray(d)) return d.map((x) => x?.msg || JSON.stringify(x)).join(" ");
+  if (d.falhas?.length) return `${d.message} Falharam: ${d.falhas.join(" · ")} (detalhes em Testes de regressão)`;
   return d.message || d.msg || String(d);
 }
 

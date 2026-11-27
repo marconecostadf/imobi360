@@ -4147,3 +4147,192 @@ Testes (com dados de TESTE):
 FINALIZAÇÃO
 - Inclua a nova função nos perfis de acesso (envio do link do autocadastro para os mesmos perfis que já acessam a tela de autocadastro) e nos planos do sistema.
 - Ao terminar, apague todos os dados criados para teste durante a implementação (links, cadastros, envios e registros de teste), mantendo apenas o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.
+
+---
+# PLANO EM ETAPAS (10 etapas) — executar UMA ETAPA POR VEZ, parar com relatório e aguardar "CONTINUAR" do usuário
+Notas do E1:
+- A Etapa 3 (botão "Enviar link do autocadastro") JÁ FOI FEITA na rodada anterior (base: botão do lead/Clientes; copiar + WhatsApp; e-mail/QR não existiam nas outras telas). Na Etapa 3, apenas reconferir contra o texto abaixo e completar o que faltar (ex.: mensagem pronta do texto do usuário), sem refazer.
+- Etapa 1 (b) "rodar antes de cada deploy": o deploy é feito pelo usuário na plataforma Emergent; se não for possível interceptá-lo, dizer isso no relatório e propor a alternativa (ex.: bloquear a PUBLICAÇÃO DE VERSÃO na tela "Versões do App" quando os testes falharem).
+- Todos os testes antigos de roleta/escala que falhavam por fixtures antigas (test_escala_gen, test_iter76 etc.) devem ser substituídos/organizados no conjunto fixo novo.
+Pedido do usuário, verbatim:
+
+REGRAS DE EXECUÇÃO POR ETAPAS (OBRIGATÓRIO)
+- PERFIS CORRELATOS: DIRETOR e GERENTE ADMINISTRATIVO são perfis CORRELATOS (mesmo nível): têm as mesmas permissões, recebem as mesmas notificações e veem as mesmas telas e painéis. Em todo este prompt, onde estiver citado um deles, vale também para o outro.
+- Executar UMA ETAPA POR VEZ, na ordem abaixo. Não misturar etapas.
+- Ao terminar cada etapa: 1) rodar os testes da própria etapa; 2) rodar os TESTES AUTOMÁTICOS DE REGRESSÃO da Etapa 1 (roleta e escala) – a partir da Etapa 2; 3) incluir as funções novas da etapa nos perfis de acesso e nos planos do sistema; 4) apagar SOMENTE os dados marcados como TESTE criados na etapa (regra da Etapa 2), mostrando antes a lista do que será apagado; 5) PARAR e me apresentar um RELATÓRIO DA ETAPA: o que foi feito, resultado dos testes (com provas), problemas encontrados e como foram resolvidos, e o que ficou pendente; 6) AGUARDAR eu responder "CONTINUAR" para iniciar a próxima etapa.
+- Se algum teste falhar, corrigir dentro da mesma etapa antes de apresentar o relatório. Nunca avançar com teste falhando.
+- Se alguma coisa pedida não for possível no Emergent, informar no relatório da etapa e propor a alternativa, sem improvisar.
+
+ETAPA 1 – TESTES AUTOMÁTICOS DE REGRESSÃO (ROLETA E ESCALA)
+- Criar um conjunto FIXO de TESTES AUTOMÁTICOS da ROLETA e da ESCALA, que rodam com dados próprios de teste (isolados, marcados como TESTE), sem usar nem alterar dados reais e sem enviar notificações a usuários reais.
+- ROLETA – cobrir no mínimo: distribuição sequencial e aleatória por rodadas; corretores desmarcados não recebem (sem crítica a eles); presença obrigatória; roleta "Ligar à escala" (só recebe quem está de plantão no local, no dia e no turno; troca de turno; dia com exclusão; corretor de outro local não recebe; substituição manual e troca de plantão refletem na hora); crítica de escala publicada ao ligar; "Quem recebe agora?" coerente com a distribuição.
+- ESCALA – cobrir no mínimo: regras obrigatórias (indisponibilidades, prioridade entre escalas, dias de funcionamento e datas de exclusão, produtos que vende, mesmo corretor nos dois plantões do dia quando o parâmetro estiver ligado); local com 2 VAGAS POR TURNO preenche as 2 vagas (caso Botânico), inclusive ao REGERAR; regras de preferência (duplas e dias consecutivos, inversão manhã/tarde, percentual de turno arredondado para baixo, variação de duplas, equilíbrio) com quebra justificada no relatório de conformidade; vagas abertas para preenchimento manual; edição manual com crítica de conflito; avisos de plantão (véspera às 18h e 2 horas antes).
+- Os testes rodam: (a) por botão "RODAR TESTES DE REGRESSÃO" (somente Administrador), mostrando o resultado de cada teste (passou/falhou, com o motivo); (b) AUTOMATICAMENTE ANTES DE CADA DEPLOY/PUBLICAÇÃO DE VERSÃO – se algum falhar, BLOQUEAR a publicação, mostrando quais falharam.
+- Guardar o histórico das execuções (data/hora, versão, resultado).
+- Rodar agora e me mostrar o resultado completo. Se algum teste falhar com o sistema atual, mostrar a causa e corrigir SOMENTE o erro apontado, sem alterar o restante.
+
+ETAPA 2 – MARCAÇÃO E EXCLUSÃO SEGURA DOS DADOS DE TESTE
+- Todo registro criado para teste (por mim, pelo agente ou pelos testes automáticos) deve nascer com a marca "TESTE" (campo próprio em todas as tabelas: usuários, corretores, clientes, leads, produtos, locais, escalas, roletas, agendamentos, avaliações, imóveis, tickets, notificações, arquivos/fotos e demais).
+- Registros de teste aparecem com a etiqueta "TESTE" nas telas e ficam FORA de relatórios, métricas, painéis e notificações reais.
+- A exclusão de dados de teste apaga SOMENTE registros com a marca TESTE – nunca registros sem a marca, mesmo que pareçam de teste.
+- Antes de apagar, mostrar a LISTA do que será apagado (quantidade por tipo e exemplos) e registrar a exclusão em log (quem, quando, o quê).
+- Tela "DADOS DE TESTE" (somente Administrador): ver os registros marcados, apagar tudo marcado ou por tipo, e marcar/desmarcar manualmente um registro como TESTE (com confirmação).
+- Para os dados que JÁ existem: levantar os prováveis registros de teste existentes e me MOSTRAR a lista para eu confirmar antes de marcar – não marcar nem apagar nada sem minha confirmação. O ADMINISTRADOR principal, os corretores reais e os dados reais nunca podem ser marcados automaticamente.
+- Testes: criar registros de teste → etiqueta visível e fora dos relatórios; excluir → somente os marcados são apagados, com lista prévia e log; registro real nunca é apagado.
+
+ETAPA 3 – AUTOCADASTRO: LINK PARA ENVIAR O FORMULÁRIO
+- Na tela de AUTOCADASTRO, incluir o botão "ENVIAR LINK DO AUTOCADASTRO", funcionando DA MESMA FORMA que o envio de link que JÁ EXISTE em outras telas do sistema (mesmo componente/padrão: mesmo visual, mesmas opções de envio e mesmo comportamento). Identificar quais telas já têm esse envio e informar qual foi usado como base.
+- Opções de envio (as mesmas das outras telas): COPIAR LINK ("Link copiado"); WHATSAPP (WhatsApp/WhatsApp Business definido para o usuário, mensagem pronta: "Olá! Segue o link para você fazer o seu cadastro: [link]", com o tratamento de telefone do sistema: país, DDD e 9 inicial); E-MAIL e QR CODE, se já existirem nas outras telas.
+- O link abre o FORMULÁRIO DE AUTOCADASTRO já existente (página pública, sem login, funcionando no celular); o que for preenchido entra exatamente como o autocadastro já funciona hoje (mesmos campos, validações e fluxo de aprovação).
+- Mesmas regras de segurança/validade do link das outras telas (token, validade, uso único ou não).
+- Registrar o envio (quem enviou, para quem/telefone, data/hora, canal) e mostrar o status do link: enviado, aberto, preenchido.
+- Não alterar o formulário nem as regras de aprovação.
+- Testes: mesmas opções e visual das outras telas; link abre sem login em aba anônima e no celular; WhatsApp com mensagem e telefone corrigido; preenchimento entra como no autocadastro atual e status "preenchido"; link vencido/usado (se o padrão tiver) → mensagem correta.
+
+ETAPA 4 – AVALIAÇÃO: FICHA DO IMÓVEL, FOTOS, SEM INTERNET E PDF
+ONDE FICA
+- No item AVALIAÇÃO, ao lado do botão "AGENDAR", incluir o botão "AVALIAR", que abre a FICHA DE AVALIAÇÃO do imóvel, ligada ao cliente/lead e à avaliação.
+DADOS GERAIS (topo da ficha)
+- TIPO DO IMÓVEL: Casa, Apartamento, Sobrado, Lote/Terreno, Chácara, Comercial, Outro.
+- ESTADO DE CONSERVAÇÃO: Novo, Bom, Regular, Precisa de reforma.
+- IDADE APROXIMADA (anos).
+- DOCUMENTAÇÃO (checks): Quitado, Financiado (com saldo devedor aproximado), Escriturado, Registrado em matrícula, Construção averbada, Com pendências (campo para descrever).
+- FOTO DA FACHADA: OBRIGATÓRIA para concluir (câmera ou galeria).
+CÔMODOS E ITENS (CHECK + QUANTIDADE + FOTOS + DESCRIÇÃO)
+- Itens com botão CHECK ao lado: Sala de TV, Sala de estar, Sala de jantar, Hall, Cozinha, Quartos, Suíte, Banheiro social, Lavabo, Lavanderia, Varanda/Área gourmet, Escritório, Quintal, Área de lazer, Garagem e Segunda casa.
+- Ao marcar o CHECK, abrir ao lado o campo QUANTIDADE, preenchido com 1 (editável, com – e +).
+- Ao lado da quantidade, os botões de FOTO (câmera) e GALERIA, somente ícones (sem texto), REPETIDOS conforme a quantidade: ex.: Quartos = 3 → 3 linhas, cada uma com câmera, galeria e um campo de DESCRIÇÃO (ex.: "Suíte master").
+  - Aumentar → acrescenta linhas; diminuir → retira a última (confirmação se tiver foto/descrição).
+  - Cada linha aceita uma ou mais fotos, com miniatura, ampliar e excluir; fotos comprimidas automaticamente.
+  - Desmarcar o check → confirmação se houver fotos/descrições e limpa o item.
+- GARAGEM: quantidade = QUANTIDADE DE CARROS (vagas). SEGUNDA CASA: mesmo funcionamento.
+- No celular, abrir direto a câmera traseira; no computador, a câmera abre a seleção de arquivo.
+CAMPOS DO IMÓVEL
+- ÁREA CONSTRUÍDA (m²) e ÁREA TOTAL (m²).
+- ENDEREÇO (CEP com preenchimento automático, rua, número, complemento, bairro, cidade, UF).
+- LOCALIZAÇÃO: "Usar minha localização" (GPS) e/ou marcar no mapa, gravando coordenadas e link do Google Maps.
+- PREÇO PRETENDIDO e PREÇO DE AVALIAÇÃO (R$).
+- DIFERENÇA automática em R$ e % (ex.: "Pretendido 18% acima da avaliação"), em destaque: verde até 10%, amarelo de 10% a 20%, vermelho acima de 20%.
+- Check "PREÇO A ESTUDAR" (o ticket será feito na Etapa 5); quando marcado, o Preço de avaliação deixa de ser obrigatório.
+- OBSERVAÇÕES (texto livre grande).
+- Salvar como RASCUNHO a qualquer momento e "CONCLUIR AVALIAÇÃO" (exige a foto da fachada); registrar quem avaliou e data/hora; ficha visível no cliente/lead e na avaliação.
+SEM INTERNET (APP/PWA)
+- A ficha funciona SEM INTERNET: dados e fotos salvos no celular e enviados automaticamente quando a conexão voltar, com o aviso "Avaliação salva no aparelho – será enviada quando houver internet" e indicador de sincronização (pendente/enviado). Não perder nada se o app for fechado; sem duplicidade no envio.
+PDF DA AVALIAÇÃO
+- "GERAR PDF DA AVALIAÇÃO": dados gerais, documentação, cômodos com descrições e fotos por item, áreas, endereço com link do mapa, preços e diferença, observações, corretor e data.
+- Baixar, imprimir e enviar por WhatsApp (mesmo padrão de envio do sistema).
+- COM O LOGO DA IMOBILIÁRIA no cabeçalho (logo do cadastro da empresa; sem logo cadastrado → só o nome). Vale somente para este PDF – pré-contrato e contrato de intermediação continuam sem logotipos.
+Testes: botão Avaliar ao lado de Agendar; dados gerais e documentação; concluir sem fachada → bloqueia; Quartos 1 → 3 linhas com câmera, galeria e descrição; diminuir com foto → confirmação; Cozinha, Garagem = 2 e Segunda casa; CEP, GPS, preços (R$ 500.000 × R$ 420.000 → diferença e cor certas); rascunho e continuar depois; modo avião → preencher com fotos, fechar e reabrir → nada perdido; voltar a internet → sincroniza sem duplicar; PDF completo com logo; app e computador.
+
+ETAPA 5 – TICKET "PREÇO A ESTUDAR", PENDÊNCIAS E DECISÃO (DESCARTAR OU CAPTAÇÃO)
+TICKET
+- Ao concluir a avaliação com "PREÇO A ESTUDAR", gerar um TICKET: número, cliente, corretor, tipo e estado do imóvel, endereço, áreas, links para a ficha e o PDF, preço pretendido, observações, data de abertura e status "ABERTO".
+- NOTIFICAÇÃO na abertura e DIÁRIA enquanto não resolvido (push + painel; horário parametrizável, padrão 9h) para GERENTE, GERENTE ADMINISTRATIVO e DIRETOR: "Avaliação de [cliente] com preço a estudar há [N] dias – ticket [número]".
+- ESCALONAMENTO: passou de 5 DIAS (parâmetro) → a notificação diária passa a ser URGENTE (não pode ser desligada), com destaque "ATRASADO" e o ticket em vermelho no topo da lista de pendências e no resumo diário.
+- Histórico do ticket: abertura, notificações, comentários, quem resolveu e quando.
+DECISÃO – DUAS SITUAÇÕES (na resolução do ticket e também na avaliação concluída sem ticket)
+A) DESCARTAR A AVALIAÇÃO
+- "DESCARTAR AVALIAÇÃO" com MOTIVO obrigatório (preço fora da realidade, cliente desistiu, documentação irregular, imóvel fora do perfil, outro).
+- Vai para "AVALIAÇÕES DESCARTADAS" com a contagem "será apagada em [N] dias".
+- Durante 60 DIAS (parâmetro) pode ser RECUPERADA ("RETORNAR AVALIAÇÃO"), voltando completa; registrar quem recuperou.
+- Após 60 dias, APAGAR DEFINITIVAMENTE (dados, fotos, PDF, ticket), mantendo só um registro mínimo no histórico do cliente/lead ("avaliação descartada em [data] por [motivo], apagada em [data]").
+- Avisar o corretor do descarte (com motivo) e o Gerente 7 dias antes da exclusão definitiva. Ticket fechado e notificações encerradas.
+B) APROVAR COMO CAPTAÇÃO
+- "APROVAR COMO CAPTAÇÃO": informar o PREÇO DE AVALIAÇÃO/VENDA (e observação) → preço na ficha (diferença recalculada), ticket fechado, notificações encerradas, corretor avisado: "A avaliação de [cliente] foi aprovada como captação: R$ [valor]".
+- O imóvel é enviado para "IMÓVEIS DE TERCEIROS" (estrutura completa na Etapa 6), com status "AGUARDANDO AUTORIZAÇÃO".
+LISTA DE PENDÊNCIAS NA TELA DE AVALIAÇÃO
+- Aba "PENDÊNCIAS – PREÇO A ESTUDAR": número, cliente, corretor, abertura, dias em aberto, status, botão abrir/resolver.
+- COR DO PRAZO: verde até 2 dias, amarelo de 3 a 5, vermelho acima de 5 (parametrizável).
+- Filtros (abertos/resolvidos, corretor, período); contador na aba e badge no menu.
+- Abas "DESCARTADAS" (dias para exclusão e Retornar) e "APROVADAS COMO CAPTAÇÃO" (link para o imóvel).
+- Corretor vê os tickets das suas avaliações (consulta); Gerente, Gerente Administrativo/Diretor e Administrador veem todos e resolvem.
+Testes: ticket aberto e notificado (Gerente, Gerente Administrativo e Diretor) na abertura e no dia seguinte no horário; simular 6 dias → notificação vira urgente com "ATRASADO" e ticket em vermelho no topo da lista; descartar → contagem; retornar antes de 60 dias → completa; simular 53 dias → Gerente avisado; 60 dias → apagada com registro mínimo; aprovar como captação → preço, ticket fechado, corretor avisado, imóvel "Aguardando autorização".
+
+ETAPA 6 – IMÓVEIS DE TERCEIROS: CÓDIGO, AUTORIZAÇÃO, EXCLUSIVIDADE, PARCEIRO, SITE E AVISOS
+MENU E PERFIL DO IMÓVEL
+- Menu "IMÓVEIS DE TERCEIROS" (criar se não existir) com o PERFIL DO IMÓVEL: dados e fotos da avaliação, proprietário, corretor captador, preço e status.
+- CÓDIGO único e sequencial (ex.: "IMV-0023") no perfil, lista, PDFs e autorização; a busca do menu e a busca do sistema encontram pelo código.
+- FOTO PRINCIPAL escolhida entre as fotos da avaliação (padrão: fachada) e DESCRIÇÃO curta (sugerida da ficha, ex.: "Casa 3 quartos, 1 suíte, 2 vagas – [bairro/cidade]", editável).
+APÓS A APROVAÇÃO
+1) LINK DE CADASTRAMENTO DO PROPRIETÁRIO: para completar nome, CPF, RG, estado civil, cônjuge, endereço, telefone, e-mail e documentos (fotos/arquivos), com o MESMO padrão de envio de link (copiar, WhatsApp, e-mail, QR code) e status (enviado, aberto, preenchido); alimenta o cadastro do cliente e a autorização.
+2) AUTORIZAÇÃO DE VENDA: dados do proprietário e do imóvel (código, endereço, matrícula, áreas, descrição), PREÇO DE VENDA, % de COMISSÃO (parametrizável e editável), condições, início e prazo, assinaturas; PDF com o logo da imobiliária; baixar, imprimir, enviar por WhatsApp; anexar a via ASSINADA e marcar "AUTORIZAÇÃO ASSINADA".
+- EXCLUSIVIDADE: check "COM EXCLUSIVIDADE" na emissão; prazo PARAMETRIZADO em 180 DIAS, mas ALTERÁVEL/PERSONALIZÁVEL na emissão (dias ou data final), saindo no documento.
+- No perfil: selos "AUTORIZAÇÃO DE VENDA" (emitida/assinada) e "EXCLUSIVIDADE"; CRONÔMETRO DECRESCENTE "Exclusividade: faltam [N] dias (até dd/mm/aaaa)" com cor (verde > 30, amarelo 30–15, vermelho < 15); avisos ao captador e ao Gerente com 30, 15 e 7 dias e no vencimento; vencida → "EXCLUSIVIDADE VENCIDA" com "RENOVAR" (nova autorização/aditivo).
+ATRIBUTO "IMÓVEL DE PARCEIRO"
+- Check "IMÓVEL DE PARCEIRO": campos PARCEIRO (imobiliária/corretor, cadastro reaproveitável), CRECI, telefone (tratamento do sistema), e-mail e DIVISÃO DE COMISSÃO (% imobiliária / % parceiro, opcional).
+- Selo "PARCEIRO" no perfil, na lista e no resumo do aviso.
+- O ACORDO DE PARCERIA anexado e marcado "PARCERIA CONFIRMADA" vale como autorização assinada (libera aviso e site).
+ATRIBUTO "PUBLICAR NO SITE"
+- Chave "PUBLICAR NO SITE". A ROTINA DE PUBLICAÇÃO SERÁ DESENVOLVIDA DEPOIS: por enquanto só gravar o atributo, registrar quem ligou/desligou e quando, e mostrar "AGUARDANDO INTEGRAÇÃO COM O SITE".
+- Deixar preparados: código, foto principal, fotos marcadas "usar no site", descrição, tipo, áreas, cômodos, bairro/cidade (sem número e sem dados do proprietário) e preço.
+- Só liga com autorização ASSINADA (ou parceria confirmada); desligar → marcado para sair do site. Selo "NO SITE".
+LISTA
+- Código, foto principal, descrição, preço, status, selos (Autorização, Exclusividade, Parceiro, No site) e dias restantes; filtros por status, captador, com/sem exclusividade, exclusividade a vencer, parceiros/próprios e marcados para o site.
+AVISO A TODOS OS CORRETORES – NOVO IMÓVEL
+- QUANDO: SOMENTE depois da AUTORIZAÇÃO ASSINADA (ou PARCERIA CONFIRMADA). Antes disso, status "AGUARDANDO AUTORIZAÇÃO", visível só ao captador e perfis acima.
+- PARA QUEM: todos os corretores ativos, Supervisores, Gerentes, Gerente Administrativo e Diretor – PUSH + PAINEL: "Novo imóvel [código]: [descrição] – R$ [valor]" (+ "– COM EXCLUSIVIDADE até dd/mm/aaaa" e/ou "– PARCEIRO", quando for o caso).
+- O QUE MOSTRA: ao tocar, SOMENTE um resumo com FOTO PRINCIPAL, CÓDIGO, DESCRIÇÃO, VALOR e selos – nada mais (sem outras fotos, endereço completo, ficha, documentos, dados do proprietário/parceiro), com o texto "Para ver mais detalhes, acesse o menu Imóveis de terceiros e busque pelo código [código]." (sem link para o perfil completo). Push com miniatura da foto principal.
+- BOTÃO "TENHO CLIENTE" (no resumo e no perfil): escolher o lead (opcional) e observação → captador e Gerente avisados: "[Corretor] tem cliente para o imóvel [código] – [descrição]"; lista de interessados no perfil, sem liberar mais dados ao corretor.
+- HORÁRIO: respeita a faixa de notificações de cada usuário; fora do horário, o push sai no início da faixa do dia seguinte (o painel registra na hora).
+- Uma única vez por imóvel; reativado → "Imóvel disponível novamente"; exclusividade incluída depois → aviso no mesmo formato. Registrar quem recebeu e quem abriu.
+Testes: aprovado → código e "Aguardando autorização", sem aviso; foto principal e descrição; busca pelo código; link do proprietário preenchido → dados na autorização; autorização com exclusividade 180 → alterar para 90; marcar assinada → todos os corretores de teste recebem push + painel; resumo só com foto, código, descrição, valor e selos, sem link e sem dados do proprietário; sem duplicidade; assinada às 23h → push no dia seguinte; "Tenho cliente" → captador e Gerente avisados; cronômetro e avisos 30/15/7 e vencimento/renovar; sem exclusividade → só selo de autorização; parceiro com acordo confirmado → aviso com "Parceiro"; publicar no site sem autorização → bloqueado; com autorização → "Aguardando integração", selo e registro; filtros.
+
+ETAPA 7 – CENTRAL DE NOTIFICAÇÕES E RESUMO DIÁRIO DOS GERENTES
+- Criar a CENTRAL DE NOTIFICAÇÕES (ícone de sino com contador), reunindo TODAS as notificações do sistema, com filtros por tipo e por lida/não lida, "marcar como lida" e "marcar todas como lidas".
+- Classificar cada tipo de notificação existente por PRIORIDADE:
+  - URGENTE (não pode ser desligada): lead novo recebido da roleta, aviso de plantão (véspera e 2 horas antes), alteração na própria escala, ticket de preço a estudar ATRASADO, aviso de nova sessão/acesso, falha de backup;
+  - NORMAL: follow-up do dia/vencido, agendamentos, "Tenho cliente", transferência de lead, avaliação aprovada/descartada, ticket de preço a estudar (até 5 dias), exclusividade a vencer, chaves/materiais;
+  - INFORMATIVA: novo imóvel de terceiros, exclusividade nova, novidades da versão e demais avisos gerais.
+- Cor/ícone por prioridade na central e no push.
+- PREFERÊNCIAS DO USUÁRIO (Minhas configurações → Notificações): ligar/desligar o PUSH das notificações NORMAIS e INFORMATIVAS por tipo (continuam aparecendo na central); URGENTES sempre ligadas. Manter a faixa de horário já existente (urgentes de plantão continuam com prioridade sobre a faixa).
+- RESUMO DIÁRIO DOS GERENTES: para Gerente, Gerente Administrativo e Diretor, um ÚNICO push + item na central, todo dia (horário parametrizável, padrão 8h), com o resumo da sua equipe/visão: leads recebidos ontem e sem contato; follow-ups vencidos por corretor; agendamentos do dia; plantões do dia e confirmações; tickets de preço a estudar abertos/atrasados; exclusividades a vencer em 30 dias; avaliações descartadas a apagar em 7 dias; interesses "Tenho cliente" do dia anterior. Tocar → abre a tela do resumo com links para cada item.
+- Opção do gerente: "Receber notificações NORMAIS/INFORMATIVAS da equipe só no resumo diário" (padrão ligado), para reduzir o volume.
+- Não alterar QUANDO nem PARA QUEM as notificações já existentes são geradas – apenas organizar, classificar e permitir preferências.
+- Testes: todas as notificações existentes aparecem na central com a prioridade correta; desligar push de uma informativa → some do push e continua na central; tentar desligar urgente → não permite; resumo diário às 8h com os números corretos da equipe de teste; opção "só no resumo" reduz os pushes do gerente; aviso de plantão continua chegando às 18h da véspera e 2 horas antes.
+
+ETAPA 8 – PROTEÇÃO DE DADOS (LGPD) E BACKUP
+LGPD
+- Nos LINKS PÚBLICOS (autocadastro e cadastro do proprietário) e no cadastro de clientes: check obrigatório de ACEITE: "Autorizo o uso dos meus dados para fins de cadastro, negociação e contrato com a [nome da imobiliária], conforme a LGPD." (texto editável pelo Administrador), gravando data/hora e IP do aceite.
+- REGISTRO DE ACESSO A DADOS SENSÍVEIS: registrar quem visualizou, baixou ou alterou CPF, RG, documentos anexados, dados do proprietário, selfies e senhas de chaves (usuário, data/hora, registro, ação). Tela de consulta somente para o Administrador, com filtros e exportação.
+- Nas listagens, mostrar CPF mascarado (ex.: ***.456.789-**); completo somente ao abrir o registro, para quem tem permissão (o acesso é registrado).
+- Opção do Administrador para EXPORTAR ou EXCLUIR os dados de um titular a pedido dele (exclusão respeitando contratos/obrigações legais, com registro).
+BACKUP
+- BACKUP AUTOMÁTICO DIÁRIO do banco de dados e dos arquivos (fotos, documentos, PDFs), em local separado do sistema, guardando os últimos 30 dias (parâmetro).
+- Tela "BACKUP" (somente Administrador): data/hora e tamanho de cada backup, status (sucesso/falha), botão "Fazer backup agora".
+- TESTE DE RESTAURAÇÃO: restaurar o último backup num ambiente separado (sem afetar o sistema em uso) e me mostrar que os dados e fotos foram recuperados. Repetir o teste de restauração automaticamente 1 vez por mês, com relatório.
+- Se o backup falhar, avisar o Administrador (notificação URGENTE).
+- Informar no relatório da etapa o que o Emergent permite nativamente e o que foi implementado (onde ficam os backups e como restaurar).
+- Testes: aceite obrigatório nos links e no cadastro, gravado com data/hora/IP; abrir CPF/documento → acesso registrado; CPF mascarado nas listas; exportar dados de um titular de teste; backup manual e automático com sucesso; restauração comprovada em ambiente separado; falha simulada → Administrador avisado.
+
+ETAPA 9 – NOVIDADES DA VERSÃO
+- A cada nova versão publicada, registrar as NOVIDADES DA VERSÃO em linguagem simples (o que mudou e como usar, em poucas linhas), indicando para quais perfis cada novidade vale.
+- Após a atualização, mostrar UMA VEZ para cada usuário a janela "O QUE MUDOU NESTA VERSÃO [x.x.x]", somente com as novidades do seu perfil, com botões "Entendi" e "Ver depois" (volta no próximo acesso). Não mostrar se não houver novidade para o perfil.
+- Histórico de todas as versões e novidades em "Sobre o sistema".
+- O Administrador pode editar o texto das novidades antes/depois de publicar.
+- Ao final desta etapa, cadastrar as novidades de TODAS as etapas deste prompt na versão publicada.
+- Testes: publicar versão de teste → janela aparece uma vez por usuário, só com as novidades do perfil; "Ver depois" reaparece no próximo acesso; histórico em "Sobre o sistema".
+
+ETAPA 10 – PAINEL DO DIRETOR (FUNIL DE VENDAS)
+- Criar o "PAINEL DO DIRETOR" com o FUNIL: Lead recebido → Primeiro contato → Agendamento → Visita realizada (status real do agendamento) → Orçamento → Proposta → Venda, mostrando quantidades e TAXA DE CONVERSÃO entre cada etapa.
+- Filtros: período, produto, corretor, equipe/gerente, origem do lead (roleta, plantão, importação, indicação, Meta etc.).
+- Indicadores: tempo médio entre etapas; leads sem contato; follow-ups vencidos; efetividade do follow-up por canal (ligação × WhatsApp); leads por plantão e por roleta; comparecimento × não comparecimento nas visitas; avaliações → captações → imóveis vendidos; ranking de corretores por conversão (não só por volume).
+- Gráficos simples e tabela detalhada; clicar em um número abre a lista dos leads correspondentes (respeitando permissões).
+- Exportar em Excel e PDF.
+- Excluir sempre os registros marcados como TESTE.
+- Acesso: Diretor/Gerente Administrativo e Administrador (visão geral); Gerente vê somente a sua equipe.
+- Testes: com leads de teste em todas as etapas, conferir os números e as taxas do funil manualmente; filtros; clique abre a lista certa; Gerente só vê a equipe; exportações; dados de teste fora dos números reais (desmarcar o filtro de teste apenas para esta conferência).
+
+FINALIZAÇÃO (ao final de CADA etapa e ao final de todas)
+- Incluir as novas funções nos perfis de acesso e nos planos do sistema (lembrando que Diretor e Gerente Administrativo são correlatos e têm sempre as mesmas permissões):
+  - Etapa 1 e 2: testes de regressão e tela Dados de teste – somente Administrador;
+  - Etapa 3: envio do link do autocadastro – mesmos perfis que já acessam a tela de autocadastro;
+  - Etapa 4: Avaliar, ficha e PDF – Corretor e perfis acima;
+  - Etapa 5: pendências – consulta para o Corretor das suas avaliações; resolver, descartar, retornar e aprovar como captação – Gerente, Gerente Administrativo/Diretor e Administrador;
+  - Etapa 6: Imóveis de terceiros – Corretor vê todos e edita os que captou (dados do proprietário/parceiro só para o captador e perfis acima); perfis acima veem e editam todos; aviso, resumo e "Tenho cliente" – todos os corretores e perfis acima; autorização, exclusividade e parceiro – captador e perfis acima; Publicar no site – Gerente, Gerente Administrativo/Diretor e Administrador;
+  - Etapa 7: central e preferências – todos; resumo diário – Gerente e Gerente Administrativo/Diretor;
+  - Etapa 8: aceite – público/clientes; registro de acessos, exportação/exclusão de titular e backup – somente Administrador;
+  - Etapa 9: janela de novidades – todos; edição das novidades – Administrador;
+  - Etapa 10: Painel do Diretor – Gerente Administrativo/Diretor e Administrador; Gerente somente a sua equipe;
+  - parâmetros (horários de notificação e resumo, dias de escalonamento, cores de prazo, dias para exclusão das descartadas, prazo padrão da exclusividade, comissão padrão, retenção de backup, texto do aceite) – Gerente Administrativo/Diretor e Administrador.
+- Apagar SOMENTE os registros marcados como TESTE (regra da Etapa 2), mostrando a lista antes, e manter o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.
+- Conferir, em todas as etapas, que a roleta, a escala, o agendamento e as demais rotinas continuam funcionando exatamente como antes (testes automáticos de regressão passando).

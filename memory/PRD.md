@@ -745,3 +745,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-27
 - Menu com ordem pessoal (web/app, prefs.menu_ordem) + Kanban Fixar/Resumo (localStorage por aparelho).
 - Autocadastros: botão ENVIAR LINK DO AUTOCADASTRO (Copiar link / WhatsApp), registro canal/enviado_para, status enviado→aberto→preenchido.
+
+## 2026-11-27 – Plano em etapas: ETAPA 1
+- Testes de regressão roleta/escala (backend/regressao/, banco isolado <DB>_regressao), página /regressao (Admin), bloqueio na publicação de versão, histórico regressao_execucoes.

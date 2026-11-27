@@ -1,0 +1,30 @@
+{
+  "summary": "ETAPA 1 regression suite (ROLETA/ESCALA) tested via API + UI. Admin POST /api/regressao/rodar returns total 136 and 5 groups, each test {nome, ok, motivo}, in about 2s. History is newest-first, the detail endpoint works, and an unknown id returns 404. TEST CORRETOR, GERENTE, GERENTE_ADM (perfil) and DIRETOR all get 403 on all 3 endpoints, and none of them has regressao.rodar in /auth/me. Main DB counts (users, leads, roletas, escalas, plantoes, plantao_locais) were identical before and after a run, and no *_regressao DB is left afterwards. Publication block re-proven: TEST_REG_VER2 plus /tmp/regressao_forcar_falha -> 400 regressao_falhou with the falhas list. The doc stayed rascunho, a history entry was added with origem=publicacao, and then the file and doc were removed. UI /regressao: button runs and shows 'TODOS OS TESTES PASSARAM'; groups 0..4 show 19/6/20/16/75 lines, all PASSOU. History grows by 1 and clicking an item opens it. nav-regressao shows for admin (menu and route need perm regressao.rodar). /roleta and /escala open. FOUND AND FIXED A FLAKY TEST: 'regerar completa a 2ª vaga do turno com outro corretor' failed in 2 of 10 runs (plus 1 in pytest), which would randomly block real publications. After the fix it passed 25 of 25 runs.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "regressao/escala_pura.py (used by /api/regressao/rodar and publicar)", "issue": "FIXED by testing agent. Flaky check 'regerar completa a 2ª vaga do turno com outro corretor' (~20-30% failure). The test called g.gerar(..., existentes=fica) without ocupados. livre() only checks `ocupado`, so the random tiebreak sometimes put the same corretor (already in vaga 0) into the regenerated slot. The real routes (escala_manual.py:271, escala_turnos.py:308) do pass ocupados, so this was a fixture bug, not a product bug. Fix: also pass ocupados built from fica.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/app-versoes/{id}/publicar-faltantes", "issue": "Side effect before the block: versao_apk is updated (routes_app.py:326) BEFORE the regression gate runs, so a blocked publication still changes the doc. Run exigir_antes_de_publicar before any write."},
+      {"endpoint": "escala_gen.gerar", "issue": "Hardening: existentes are not treated as occupied unless callers also pass ocupados. Consider deriving ocupado from existentes inside gerar so future callers can't hit this."},
+      {"endpoint": "regressao_api.rodar", "issue": "While a run is in progress, a publication gets 409 'já estão rodando' (acceptable). A process-local asyncio.Lock does not protect against multiple workers or replicas sharing the same <DB>_regressao DB."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter119_regressao.py", "/app/test_reports/pytest/pytest_iter119.xml"],
+  "action_items": [
+    "Review and keep the escala_pura.py fix (ocupados passed in the regerar check)",
+    "Optional: in publicar_faltantes, run the regression gate before updating versao_apk",
+    "Optional: make escala_gen.gerar treat existentes as ocupados internally"
+  ],
+  "critical_code_review_comments": [
+    "The regression subprocess relies on load_dotenv not overriding DB_NAME (it doesn't by default) and on run.py's guard requiring the _regressao suffix. Good.",
+    "Send blocking works by monkeypatching notify/send_email/send_push/entregar_push/enfileirar_push in loaded modules. Any new send function (e.g. WhatsApp HTTP) added later will not be blocked automatically, although the isolated DB has no real phones or subscriptions."
+  ],
+  "updated_files": ["/app/backend/regressao/escala_pura.py", "/app/backend/tests/test_iter119_regressao.py"],
+  "success_rate": {"backend": "100% (3/3 pytest after fix; 25/25 suite runs)", "frontend": "100%"},
+  "seed_data_creation": "Created 4 TEST users (TEST_REG119_CORRETOR/GERENTE/GERENTE_ADM/DIRETOR) and the TEST_REG_VER2 app_versoes doc. All deleted. /tmp/regressao_forcar_falha removed. Added regressao_execucoes history entries (manual and publicacao, some FALHOU from the forced failure or flaky run, one with versao null from the first run). Left as audit history.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run tests with -n 0 (they share the global regression lock). test_iter119_regressao.py inserts TEST users directly via core.db (password Teste@123) to avoid emails from POST /users. GET /api/version key is 'versao'."
+}

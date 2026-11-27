@@ -322,6 +322,9 @@ async def publicar_faltantes(vid: str, body: FaltamIn, request: Request, user=De
         apk = await db.settings.find_one({"id": "apk_info", "status": "ok"}, {"_id": 0}) or {}
         if apk.get("versao") and vkey(apk["versao"]) != vkey(v["numero"]):
             raise HTTPException(400, f"APK desatualizado: o APK da pasta é {apk['versao']}. Gere o APK {v['numero']} antes de publicar no Android.")
+    from regressao_api import exigir_antes_de_publicar
+    await exigir_antes_de_publicar(user, request, v["numero"])
+    if "android" in novas:
         if vkey(v.get("versao_apk") or "0") != vkey(v["numero"]):
             await db.app_versoes.update_one({"id": vid}, {"$set": {"versao_apk": v["numero"]}})
     await db.app_versoes.update_one({"id": vid}, {"$set": {"plataformas": (v.get("plataformas") or []) + novas}})
@@ -344,7 +347,9 @@ async def publicar(vid: str, request: Request, user=Depends(require("versoes.ger
     if set(v.get("plataformas") or []) & {"pwa", "web"} and bw and vkey(v["numero"]) > vkey(bw):
         raise HTTPException(400, f"A versão do build web/PWA implantado é {bw}: não é possível publicar {v['numero']} para PWA/navegador antes do build. "
                                  f"Para publicar só no Android, edite a versão e desmarque \"PWA instalado\" e \"Navegador\".")
-    await db.app_versoes.update_one({"id": vid}, {"$set": {"status": "publicada", "publicada_em": v.get("publicada_em") or iso(), "publicada_por": user["name"]}})
+    from regressao_api import exigir_antes_de_publicar
+    reg = await exigir_antes_de_publicar(user, request, v["numero"])
+    await db.app_versoes.update_one({"id": vid}, {"$set": {"status": "publicada", "publicada_em": v.get("publicada_em") or iso(), "publicada_por": user["name"], "regressao_id": reg["id"]}})
     await audit(user, "versao.publicada", "app_versao", vid, {"numero": v["numero"]})
     return {"ok": True}
 

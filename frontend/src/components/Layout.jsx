@@ -54,6 +54,7 @@ export const NAV = [
   { to: "/configuracoes", label: "Configurações", icon: Settings, perm: ["config.gerenciar", "config.equipe"] },
   { to: "/aprovacoes-usuarios", label: "Aprovações de usuários", icon: UserCog, perm: "usuarios.aprovar" },
   { to: "/versoes-app", label: "Versões do App", icon: Download, perm: "versoes.gerenciar" },
+  { to: "/regressao", label: "Testes de regressão", icon: ClipboardCheck, perm: "regressao.rodar" },
   { to: "/imobiliarias", label: "Imobiliárias", icon: Building2, perm: [], dono: true },
   { to: "/sobre", label: "Sobre", icon: Info, perm: [] },
   { to: "/integracoes", label: "Integrações", icon: Settings, perm: "integracoes.gerenciar" },

@@ -126,6 +126,7 @@ PERMISSIONS = {
     "integracoes.gerenciar": "Integrações (Asaas, Push) – somente Gerente Master",
     "vendas.minhas": "Minhas Vendas e extrato de comissões",
     "versoes.gerenciar": "Versões do App (.apk): cadastrar, testar, publicar, avisar e acompanhar",
+    "regressao.rodar": "Testes de regressão da roleta e da escala: rodar e ver o histórico (somente Administrador)",
     "usuarios.aprovar": "Aprovar, devolver ou recusar cadastros de usuários da equipe",
     "followup.config": "Configurar o Follow-up padrão (sequências, prazos e textos)",
     "followup.equipe": "Follow-ups atrasados da equipe e relatório de Follow-ups (Efetividade do follow-up da equipe/empresa)",
@@ -206,7 +207,7 @@ for _r in ("GERENTE", "SUPERVISOR", "CORRETOR", "SDR"):
         DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p != "crm.colunas_apagar"]
 for _r in DEFAULT_ROLE_PERMS:  # publicação de versão: somente Administrador
     if _r != "ADMIN":
-        DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p != "versoes.gerenciar"]
+        DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p not in ("versoes.gerenciar", "regressao.rodar")]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "importacao.config"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["avaliacoes.ver", "avaliacoes.equipe"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("avaliacoes.config", "crm.fileiras")]
@@ -399,7 +400,7 @@ async def issue_session(user, persistent, request, via="senha", forcar=True):
     if u["cadastro_status"]:
         u["permissions"] = []
     elif u.get("perfil") == "GERENTE_ADM" or u["role"] == "ADMIN":
-        u["permissions"] = [p for p in ALL if p != "versoes.gerenciar"] if u.get("perfil") == "GERENTE_ADM" else await role_perms(u["role"])
+        u["permissions"] = [p for p in ALL if p not in ("versoes.gerenciar", "regressao.rodar")] if u.get("perfil") == "GERENTE_ADM" else await role_perms(u["role"])
     else:
         from clonar_acesso import perms_efetivas
         u["permissions"] = await perms_efetivas(u)
@@ -609,7 +610,7 @@ async def get_current_user(request: Request):
     if user["cadastro_status"]:
         user["permissions"] = []
     elif user.get("perfil") == "GERENTE_ADM" or user["role"] == "ADMIN":
-        user["permissions"] = [p for p in ALL if p != "versoes.gerenciar"] if user.get("perfil") == "GERENTE_ADM" else await role_perms(user["role"])
+        user["permissions"] = [p for p in ALL if p not in ("versoes.gerenciar", "regressao.rodar")] if user.get("perfil") == "GERENTE_ADM" else await role_perms(user["role"])
     else:
         from clonar_acesso import perms_efetivas
         user["permissions"] = await perms_efetivas(user)

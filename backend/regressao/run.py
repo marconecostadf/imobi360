@@ -1,0 +1,55 @@
+"""Conjunto FIXO de testes de regressão (roleta e escala).
+
+Roda num BANCO ISOLADO (<DB_NAME>_regressao), apagado antes e depois: nunca lê nem altera dados reais e os envios
+(push, e-mail, WhatsApp, notificações) ficam bloqueados. Uso: DB_NAME=<base>_regressao python -m regressao.run
+Imprime uma linha final 'RESULTADO_JSON <json>'.
+"""
+import asyncio, contextlib, importlib, io, json, os, sys, time, traceback
+sys.path.insert(0, "/app/backend")
+from dotenv import dotenv_values
+for k, v in dotenv_values("/app/backend/.env").items():
+    os.environ.setdefault(k, v)
+if not os.environ["DB_NAME"].endswith("_regressao"):
+    sys.exit("DB_NAME precisa terminar em _regressao (banco isolado)")
+
+GRUPOS = [("Escala – montagem automática e regras", "regressao.escala_pura"),
+          ("Roleta – sequencial, aleatória, desmarcados e presença", "regressao.roleta_basico"),
+          ("Roleta – ligar à escala (turnos, troca, exclusão, fora do plantão)", "regressao.roleta_escala"),
+          ("Roleta – crítica de escala publicada ao ligar", "regressao.ligar_escala"),
+          ("Escala – diagnóstico, edição manual, quem recebe e avisos de plantão", "regressao.escala_rodada")]
+
+
+async def preparar(db):
+    await db.client.drop_database(db.name)
+    await db.users.insert_one({"id": "TEST_REG_ADMIN", "name": "TEST Administrador regressão", "email": os.environ["ADMIN_EMAIL"], "role": "ADMIN", "active": True, "imobiliaria_id": "luh"})
+    await db.loteamentos.insert_one({"id": "99475aa1-0ad1-428f-8839-e565634a9fc1", "nome": "TEST Residencial Horizontal Botânico", "parent_id": None, "imobiliaria_id": "luh"})
+
+
+async def main():
+    from motor.motor_asyncio import AsyncIOMotorClient
+    raw = AsyncIOMotorClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
+    await preparar(raw)
+    out, t0 = [], time.time()
+    try:
+        for nome, mod in GRUPOS:
+            log = io.StringIO()
+            ti = time.time()
+            try:
+                with contextlib.redirect_stdout(log):
+                    m = importlib.import_module(mod)
+                    await m.main()
+                testes = [{"nome": x, "ok": True} for x in m.OK] + [{"nome": x.split(" → ")[0], "ok": False, "motivo": x.split(" → ", 1)[1] if " → " in x else "falhou"} for x in m.FAIL]
+            except Exception as e:  # noqa: BLE001
+                testes = [{"nome": "execução do grupo", "ok": False, "motivo": f"{type(e).__name__}: {e}"}]
+                log.write(traceback.format_exc())
+            out.append({"grupo": nome, "testes": testes, "segundos": round(time.time() - ti, 1), "log": log.getvalue()[-6000:]})
+    finally:
+        await raw.client.drop_database(raw.name)
+    if os.path.exists("/tmp/regressao_forcar_falha"):  # só para provar o bloqueio da publicação
+        out.append({"grupo": "Falha simulada (prova do bloqueio)", "testes": [{"nome": "teste simulado", "ok": False, "motivo": "falha forçada de propósito"}], "segundos": 0, "log": ""})
+    tot = sum(len(g["testes"]) for g in out)
+    falhas = sum(1 for g in out for t in g["testes"] if not t["ok"])
+    print("RESULTADO_JSON " + json.dumps({"grupos": out, "total": tot, "falhas": falhas, "ok": falhas == 0 and tot > 0, "segundos": round(time.time() - t0, 1)}, ensure_ascii=False))
+
+if __name__ == "__main__":
+    asyncio.run(main())

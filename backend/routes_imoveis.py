@@ -96,7 +96,7 @@ def _can_edit(i, user):
 
 
 @router.get("/imoveis")
-async def listar(tipo: Optional[str] = None, status: Optional[str] = None, publicacao: Optional[str] = None, escopo: Optional[str] = None,
+async def listar(codigo: Optional[str] = None, tipo: Optional[str] = None, status: Optional[str] = None, publicacao: Optional[str] = None, escopo: Optional[str] = None,
                  user=Depends(require("imoveis.ver"))):
     q = await _visible(user)
     if escopo == "meus":
@@ -107,6 +107,9 @@ async def listar(tipo: Optional[str] = None, status: Optional[str] = None, publi
         q = {**q, "publicacao": "pendente"}
     elif escopo == "carteira":
         q = {**q, "$and": [{"$or": [{"publicacao": "aprovado", "status": {"$in": ["disponivel", "reservado", "vendido"]}}, {"publicacao": {"$ne": "aprovado"}}]}]}
+    if codigo:
+        import re as _re
+        q = {**q, "codigo": {"$regex": _re.escape(codigo.strip()), "$options": "i"}}
     if tipo:
         q["tipo"] = tipo
     if status:
@@ -116,7 +119,10 @@ async def listar(tipo: Optional[str] = None, status: Optional[str] = None, publi
     from routes_rodada11b import divisao_cfg
     g = await divisao_cfg()
     items = await db.imoveis.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    from imoveis_terceiros import garantir_codigo, enriquecer
     for i in items:
+        await garantir_codigo(i)
+        enriquecer(i)
         i["valor_negocio"] = _valores(i)
         i["comissao_calc"] = _comissao(i, g)
         i["publicacao_label"] = PUB_LABEL.get(i.get("publicacao"), i.get("publicacao"))
@@ -137,6 +143,12 @@ async def detalhe(iid: str, user=Depends(require("imoveis.ver"))):
         x["pct"] = num(x.get("pct"))
         x["cadastro_incompleto"] = x["pessoa_id"] in incomp
     i["publicacao_label"] = PUB_LABEL.get(i.get("publicacao"), i.get("publicacao"))
+    from imoveis_terceiros import garantir_codigo, enriquecer, descricao_sugerida
+    await garantir_codigo(i)
+    enriquecer(i)
+    if not i.get("descricao_curta"):
+        f = await db.aval_fichas.find_one({"avaliacao_id": i.get("avaliacao_id")}, {"_id": 0, "dados": 1}) if i.get("avaliacao_id") else None
+        i["descricao_sugerida"] = descricao_sugerida(i, f)
     return i
 
 

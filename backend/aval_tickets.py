@@ -211,7 +211,14 @@ async def aprovar(aid: str, body: CapIn, user=Depends(require("avaliacoes.ver"))
           "descricao": "\n".join(x for x in [d.get("obs"), body.obs] if x), "captador_id": a["corretor_id"], "captador_name": a["corretor_nome"], "vendedor_id": None,
           "fotos": [x["fid"] for x in d.get("fachada") or [] if x.get("fid")], "documentos": [], "foto_principal_id": None, "publicacao": "pendente",
           "gerente_id": ger["id"] if ger else None, "gerente_nome": ger["name"] if ger else None, "avaliacao_id": aid, "created_at": iso()}
+    from imoveis_terceiros import descricao_sugerida, garantir_codigo
+    fid = lambda x: x.get("fid") if isinstance(x, dict) else x  # noqa: E731
+    fotos_f = [fid(x) for x in d.get("fachada") or []] + [fid(p) for it in (d.get("comodos") or {}).values() if isinstance(it, dict) for ln in it.get("linhas") or [] for p in ln.get("fotos") or []]
+    im["fotos"] = [x for x in fotos_f if x]
+    im["foto_principal_id"] = (im["fotos"] or [None])[0]
+    im["descricao_curta"] = descricao_sugerida(im, f)
     await db.imoveis.insert_one(dict(im))
+    await garantir_codigo(im)
     await db.avaliacoes.update_one({"id": aid}, {"$set": {"imovel_id": im["id"], "captacao_aprovada": {"em": iso(), "por": user["name"], "preco": v, "obs": body.obs}},
                                                  "$push": {"historico": _h(user, f"Aprovada como captação: {body.preco}")}})
     await _fechar(aid, user, "aprovada como captação")

@@ -907,4 +907,9 @@ async def agenda_job():
             await escala_tick()
         except Exception as e:
             logger.error(f"agenda job: {e}")
+        try:
+            from imoveis_terceiros import exclusividade_tick
+            await exclusividade_tick()
+        except Exception as e:
+            logger.error(f"exclusividade_tick: {e}")
         await asyncio.sleep(60)

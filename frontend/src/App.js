@@ -31,6 +31,7 @@ import PublicLoteamento from "@/pages/PublicLoteamento";
 import Propostas from "@/pages/Propostas";
 import Assinar from "@/pages/Assinar";
 import Imoveis from "@/pages/Imoveis";
+import { ImovelResumo } from "@/components/ImovelTerceiros";
 import PublicImovel from "@/pages/PublicImovel";
 import EsqueciSenha from "@/pages/EsqueciSenha";
 import CriarConta from "@/pages/CriarConta";
@@ -116,6 +117,7 @@ export default function App() {
           <Route path="/propostas" element={P(<Propostas />, "propostas.emitir")} />
           <Route path="/propostas/:id" element={P(<Propostas />, "propostas.emitir")} />
           <Route path="/imoveis" element={P(<Imoveis />, "imoveis.ver")} />
+          <Route path="/imoveis/resumo/:id" element={P(<ImovelResumo />, "imoveis.ver")} />
           <Route path="/imoveis/:id" element={P(<Imoveis />, "imoveis.ver")} />
           <Route path="/" element={P(<Dashboard />)} />
           <Route path="/espelho" element={P(<Espelho />, "espelho.ver")} />

@@ -14,6 +14,7 @@ import { ChavesImovel } from "@/components/ChavesCfg";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ComissaoImovel, ProprietarioRapido, EnderecoFields, usePaises } from "@/components/Rodada11b";
 import { LinkCadastroBtn } from "@/components/LinkCadastro";
+import { TerceirosBox, Selos, Cronometro } from "@/components/ImovelTerceiros";
 
 const ST = { disponivel: "Disponível", reservado: "Reservado", vendido: "Vendido", suspenso: "Suspenso", aguardando_autorizacao: "Aguardando autorização" };
 const stCls = { disponivel: "st-disponivel", reservado: "st-reservado", vendido: "st-vendido", suspenso: "st-indisponivel", aguardando_autorizacao: "st-reservado" };
@@ -251,6 +252,7 @@ function Detalhe({ id }) {
           <DialogFooter><Button disabled={!motivo.trim()} onClick={() => decidir(dec)} data-testid="imovel-decisao-confirmar">Confirmar</Button></DialogFooter>
         </DialogContent>
       </Dialog>
+      {!isNew && <div className="mb-4"><TerceirosBox i={i} reload={load} /></div>}
       {isNew ? <Form i={i} setI={setI} tipos={tipos} pessoas={pessoas} setPessoas={setPessoas} users={users} gestor={gestor} reload={load} /> : (
         <Tabs defaultValue="dados">
           <TabsList className="mb-4"><TabsTrigger value="dados">Dados</TabsTrigger><TabsTrigger value="docs" data-testid="tab-imovel-docs">Documentos</TabsTrigger><TabsTrigger value="fotos" data-testid="tab-imovel-fotos">Fotos</TabsTrigger><TabsTrigger value="envio" data-testid="tab-imovel-envio">Card de envio</TabsTrigger></TabsList>
@@ -271,10 +273,11 @@ export default function Imoveis() {
   const { can } = useAuth();
   const [items, setItems] = useState([]);
   const [st, setSt] = useState("");
+  const [cod, setCod] = useState(() => new URLSearchParams(window.location.search).get("codigo") || "");
   const [aba, setAba] = useState(() => new URLSearchParams(window.location.search).get("aba") || "carteira");
   const [nAprovar, setNAprovar] = useState(0);
   const aprova = can("imoveis.aprovar");
-  useEffect(() => { !id && api.get("/imoveis", { params: { status: st || undefined, escopo: aba } }).then((r) => setItems(r.data)).catch((e) => { toast.error(errMsg(e)); setItems([]); }); }, [id, st, aba]);
+  useEffect(() => { !id && api.get("/imoveis", { params: { status: st || undefined, escopo: aba, codigo: cod || undefined } }).then((r) => setItems(r.data)).catch((e) => { toast.error(errMsg(e)); setItems([]); }); }, [id, st, aba, cod]);
   useEffect(() => { !id && aprova && api.get("/imoveis", { params: { escopo: "aprovar" } }).then((r) => setNAprovar(r.data.length)).catch(() => {}); }, [id, aprova, items]);
   if (id) return <Detalhe id={id} />;
   const abas = [["carteira", "Carteira"], ["meus", "Meus imóveis"], ...(aprova ? [["aprovar", `Imóveis a aprovar${nAprovar ? ` (${nAprovar})` : ""}`]] : [])];
@@ -287,9 +290,10 @@ export default function Imoveis() {
         {abas.map(([k, l]) => <button key={k} onClick={() => { setAba(k); setSt(""); }} data-testid={`imoveis-aba-${k}`} className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold ${aba === k ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{l}</button>)}
       </div>
       {aba !== "aprovar" && <div className="mb-4 flex flex-wrap gap-2">
+        <input value={cod} onChange={(e) => setCod(e.target.value)} placeholder="Buscar pelo código" className="h-8 rounded-full border px-3 text-xs" data-testid="imoveis-busca-codigo" />
         {[["", "Todos"], ...Object.entries(ST)].map(([k, l]) => <button key={k} onClick={() => setSt(k)} data-testid={`imoveis-filter-${k || "todos"}`} className={`${k ? stCls[k] : ""} rounded-full border px-3 py-1 text-xs font-semibold ${st === k ? "ring-2 ring-offset-1" : ""}`}>{l}</button>)}
       </div>}
-      {items.length === 0 ? <Empty>{aba === "aprovar" ? "Nenhum imóvel aguardando aprovação." : aba === "meus" ? "Você ainda não captou imóveis." : "Nenhum imóvel na carteira."}</Empty> : (
+      {items.length === 0 ? <Empty>{cod ? `Nenhum imóvel com o código "${cod}".` : aba === "aprovar" ? "Nenhum imóvel aguardando aprovação." : aba === "meus" ? "Você ainda não captou imóveis." : "Nenhum imóvel na carteira."}</Empty> : (
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((i) => (
             <Link key={i.id} to={`/imoveis/${i.id}`} className="tile rise overflow-hidden rounded-xl border bg-card" data-testid={`imovel-card-${i.id}`}>
@@ -299,7 +303,8 @@ export default function Imoveis() {
                 {i.publicacao !== "aprovado" && <span className={`absolute right-3 top-3 rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${i.publicacao === "pendente" ? "bg-amber-500" : "bg-red-600"}`} data-testid={`imovel-pub-${i.id}`}>{PUB[i.publicacao] || i.publicacao}</span>}
               </div>
               <div className="p-4">
-                <p className="text-xs uppercase text-muted-foreground">{i.tipo}</p>
+                <p className="flex flex-wrap items-center gap-2 text-xs uppercase text-muted-foreground"><span className="font-mono font-bold text-foreground" data-testid={`imovel-codigo-${i.id}`}>{i.codigo}</span>{i.tipo}<Cronometro x={i.exclusividade} /></p>
+                <Selos i={i} />
                 <h3 className="font-display text-lg font-semibold">{i.titulo}</h3>
                 <p className="text-xs text-muted-foreground">{i.endereco?.bairro} {i.endereco?.cidade && `· ${i.endereco.cidade}${i.endereco.uf ? `/${i.endereco.uf}` : ""}`}</p>
                 <p className="mt-2 tabular font-semibold">{brl(i.valor_negocio)}{i.situacao?.tipo === "agio" && <span className="ml-1 text-xs font-normal text-muted-foreground">(ágio + saldo)</span>}</p>

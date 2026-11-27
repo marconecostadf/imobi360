@@ -25,6 +25,15 @@ def dentro(f, t=None):
     return (ini <= h or h < fim) if ini > fim else (ini <= h < fim)
 
 
+def inicio_proxima_faixa(u, t=None):
+    """Início da faixa (hoje se ainda não começou, senão amanhã)."""
+    f = faixa(u)
+    t = (t or now()).astimezone(TZ)
+    hh, mm = map(int, f["inicio"].split(":"))
+    alvo = t.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    return alvo if alvo > t else alvo + timedelta(days=1)
+
+
 def valida(f):
     f = f or {}
     if not (HH.match(f.get("inicio") or "") and HH.match(f.get("fim") or "")) or f["inicio"] == f["fim"]:

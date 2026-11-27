@@ -856,6 +856,10 @@ async def processar_fila_push():
                 st = "horario_silencio"
             elif it["event"] != "escala.aviso_plantao" and not await _faixa_ok(it["user_id"], u):
                 st = "fora_horario"
+                if it["event"].startswith("imovel."):  # aviso de imóvel: push sai no início da faixa (o painel já registrou na hora)
+                    from notif_horario import inicio_proxima_faixa
+                    await db.push_fila.update_one({"id": it["id"]}, {"$set": {"status": "pendente", "proxima": iso(inicio_proxima_faixa(u))}})
+                    continue
             else:
                 try:
                     r = await entregar_push(it["user_id"], it["title"], it["message"], it["link"])

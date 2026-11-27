@@ -1,0 +1,33 @@
+{
+  "summary": "ETAPA 6 (Imóveis de terceiros) verified. e2e_etapa6_imoveis.py: OK 42, FALHAS []. Previous stages: etapa3 OK 13, etapa4 OK 17, etapa5 OK 31, all FALHAS []. Regression (DB_NAME=test_database_regressao python3 -m regressao.run): total 136, falhas 0, ok true. I took snapshots before and after on the real DB. Real-user notifications: +0 from the tests, no imovel.* notices to real users, no push_fila growth from the tests. The only +2 notices/push were 'sessao.novo_acesso' sent to the admin's own account, caused by my 2 admin logins for the frontend check (normal login behavior). Real imóveis stayed 0, and no TEST users or imóveis were left behind. Read-only frontend check as admin: /imoveis renders, the 'Buscar pelo código' input (data-testid imoveis-busca-codigo) is there and works, the list is empty ('Nenhum imóvel na carteira.'), and the tabs and status chips render. Code review confirmed two points. (1) avisar_todos adds q['teste']=True when the imóvel is TEST, so real users are never targeted; the test checks para∩reais = ∅. (2) processar_fila_push, for imovel.* events outside the user's faixa, resets the item to pendente with proxima=inicio_proxima_faixa(u) and does not drop it; the inicio_proxima_faixa unit checks pass.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/imoveis/{iid}/autorizacao", "issue": "Re-emitting an authorization (e.g. a price change) on an already released imóvel resets autorizacao.assinada=False. Only a renewal WITH exclusivity that replaces a non-active exclusivity keeps it signed. Otherwise liberado() turns False: the resumo returns 404, Tenho cliente returns 404 and site publishing is blocked, while status stays 'disponivel'. Confirm this is intended, or keep the imóvel liberado until the new PDF is signed."},
+      {"endpoint": "imoveis_terceiros.ao_liberar", "issue": "The 'notify only once' check reads i['avisos'] in memory. Two signed/partnership uploads arriving at the same time could both send the 'novo' notice (race). An atomic flag such as update_one({'id', 'aviso_novo': {'$exists': False}}) would prevent it."},
+      {"endpoint": "PUT /api/imoveis/{iid}/parceiro", "issue": "db.parceiros upsert matches on nome only. A TEST imóvel using the same partner name as a real partner would overwrite the real partner's creci/telefone/email."},
+      {"endpoint": "POST /api/imoveis/{iid}/tenho-cliente", "issue": "lead_id is not checked for ownership or visibility. Any user with imoveis.ver can attach any lead and see its name stored on the imóvel."},
+      {"endpoint": "exclusividade_tick", "issue": "Exclusivity warnings also fire for authorizations that were issued but never signed. It also shares a try block with the other ticks in routes_leads, so an exception in an earlier tick skips it."},
+      {"endpoint": "avisar_todos (real imóvel)", "issue": "For a real imóvel the query does not exclude teste users, so TEST users would get the real notice too (harmless, noted for consistency)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [{"screen": "/imoveis", "issues": ["When a code search returns nothing, the empty state still says 'Nenhum imóvel na carteira.' A search-specific message would be clearer."]}]
+  },
+  "test_report_links": ["/app/backend/tests/e2e_etapa6_imoveis.py", "/app/backend/tests/e2e_etapa3_autocadastro.py", "/app/backend/tests/e2e_etapa4_ficha.py", "/app/backend/tests/e2e_etapa5_tickets.py", "/app/backend/tests/snap_notif.py"],
+  "action_items": [
+    "Decide the re-emission behavior for already signed authorizations (minor #1)",
+    "Optional hardening: atomic single-notice flag in ao_liberar, partner upsert key, lead_id validation in tenho-cliente",
+    "Known and reported to the user: the tenant's saved permission config gives DIRETOR none of imoveis.ver/editar/aprovar (the defaults do). The test printed this warning; nothing was changed."
+  ],
+  "critical_code_review_comments": ["The TEST isolation in avisar_todos and the imovel.* push deferral are implemented correctly", "imoveis_terceiros.py has 356 lines, which is fine"],
+  "updated_files": ["/app/backend/tests/snap_notif.py (new read-only helper that counts real-user notifications, push_fila and imóveis)"],
+  "success_rate": {"backend": "100%", "frontend": "100% (read-only check)"},
+  "seed_data_creation": "None kept. The stage tests created and deleted their own TEST_E6_* users and TESTE imóveis.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run tests/snap_notif.py before and after the stage tests to prove no real notifications were sent. Admin logins create 'sessao.novo_acesso' notices for the admin itself, which is expected. The regression suite runs in about 2s against DB test_database_regressao.",
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar=true)"
+}

@@ -43,6 +43,7 @@ import Leads from "@/pages/Leads";
 import Agenda from "@/pages/Agenda";
 import PublicOrc from "@/pages/PublicOrc";
 import Notificacoes from "@/pages/Notificacoes";
+import ResumoDiario from "@/pages/ResumoDiario";
 import PublicAutocadastro from "@/pages/PublicAutocadastro";
 import PassoAPasso from "@/pages/PassoAPasso";
 import Autocadastros from "@/pages/Autocadastros";
@@ -62,6 +63,7 @@ import VersoesApp from "@/pages/VersoesApp";
 import Regressao from "@/pages/Regressao";
 import FichaAvaliacao from "@/pages/FichaAvaliacao";
 import DadosTeste from "@/pages/DadosTeste";
+import { BackupPage, LgpdAcessosPage } from "@/components/Lgpd";
 import AprovacoesUsuarios from "@/pages/AprovacoesUsuarios";
 import Termos from "@/pages/Termos";
 import { AgendaVencidaHost } from "@/components/AgendaVencida";
@@ -97,6 +99,8 @@ export default function App() {
           <Route path="/sobre" element={P(<Sobre />)} />
           <Route path="/versoes-app" element={P(<VersoesApp />, "versoes.gerenciar")} />
           <Route path="/regressao" element={P(<Regressao />, "regressao.rodar")} />
+          <Route path="/backup" element={P(<BackupPage />)} />
+          <Route path="/lgpd" element={P(<LgpdAcessosPage />)} />
           <Route path="/dados-teste" element={P(<DadosTeste />, "dados_teste.gerenciar")} />
           <Route path="/imobiliarias" element={P(<Imobiliarias />)} />
           <Route path="/aprovacoes-usuarios" element={P(<AprovacoesUsuarios />, "usuarios.aprovar")} />
@@ -148,6 +152,8 @@ export default function App() {
           <Route path="/solicitacoes" element={P(<Solicitacoes />)} />
           <Route path="/perfil" element={P(<MeuPerfil />)} />
           <Route path="/notificacoes" element={P(<Notificacoes />)} />
+          <Route path="/resumo-diario" element={P(<ResumoDiario />)} />
+          <Route path="/resumo-diario/:id" element={P(<ResumoDiario />)} />
           <Route path="/mensagens-equipe" element={P(<Mensagens publico="equipe" key="equipe" />, "mensagens.equipe")} />
           <Route path="/mensagens-clientes" element={P(<Mensagens publico="clientes" key="clientes" />, "mensagens.clientes")} />
           <Route path="/extracao/clientes" element={<ExtracaoClientesRoute />} />

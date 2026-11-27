@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Bell, Users, CalendarClock, CalendarDays, FileSignature, Wallet, UserCog, MessageSquare, Info } from "lucide-react";
+import { Bell, AlertOctagon, Users, CalendarClock, CalendarDays, FileSignature, Wallet, UserCog, MessageSquare, Info } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, errMsg, fmtDateTime } from "@/lib/api";
@@ -27,13 +27,16 @@ export function useAbrirNotif(onDone) {
   };
 }
 
+export const PRIO = { urgente: ["Urgente", "bg-red-100 text-red-700", "bg-red-600"], normal: ["Normal", "bg-secondary text-primary", "bg-emerald-700"], informativa: ["Info", "bg-sky-100 text-sky-700", "bg-sky-600"] };
+
 export function NotifItem({ n, onOpen, testid }) {
-  const Ic = TIPO_ICONE[n.tipo] || Bell;
+  const Ic = n.prioridade === "urgente" ? AlertOctagon : TIPO_ICONE[n.tipo] || Bell;
+  const pr = PRIO[n.prioridade] || PRIO.normal;
   return (
     <div role="button" onClick={() => onOpen(n)} className={`flex w-full cursor-pointer gap-3 border-b px-4 py-3 text-left hover:bg-secondary/60 ${n.read ? "" : "bg-emerald-50/70"}`} data-testid={testid || `notif-item-${n.id}`}>
-      <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full ${n.critico ? "bg-amber-100 text-amber-700" : "bg-secondary text-primary"}`}><Ic className="h-4 w-4" /></span>
+      <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full ${pr[1]}`} data-testid={`notif-prio-${n.id}`} data-prioridade={n.prioridade}><Ic className="h-4 w-4" /></span>
       <div className="min-w-0 flex-1">
-        <p className={`text-sm ${n.read ? "" : "font-semibold"}`}>{n.title}</p>
+        <p className={`text-sm ${n.read ? "" : "font-semibold"}`}><span className={`mr-1.5 rounded px-1.5 py-0.5 align-middle text-[9px] font-bold uppercase text-white ${pr[2]}`}>{pr[0]}</span>{n.title}</p>
         <p className="text-xs text-muted-foreground">{n.message}</p>
         {n.acao === "presenca" && n.plantao_id && <PresencaBtn n={n} />}
         {n.telefone && <div className="mt-1.5 flex gap-2" onClick={(e) => e.stopPropagation()}>

@@ -4336,3 +4336,35 @@ FINALIZAÇÃO (ao final de CADA etapa e ao final de todas)
   - parâmetros (horários de notificação e resumo, dias de escalonamento, cores de prazo, dias para exclusão das descartadas, prazo padrão da exclusividade, comissão padrão, retenção de backup, texto do aceite) – Gerente Administrativo/Diretor e Administrador.
 - Apagar SOMENTE os registros marcados como TESTE (regra da Etapa 2), mostrando a lista antes, e manter o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.
 - Conferir, em todas as etapas, que a roleta, a escala, o agendamento e as demais rotinas continuam funcionando exatamente como antes (testes automáticos de regressão passando).
+
+---
+# ETAPA 11 (acrescentada pelo usuário ao final do PLANO EM ETAPAS; executar só depois da Etapa 10, com as mesmas regras de execução por etapas)
+Pedido do usuário, verbatim:
+
+ETAPA 11 – CADASTRO DE LOCAL DA ESCALA: QUANTIDADE DE CORRETORES QUANDO HOUVER DOIS PERÍODOS
+(acrescentar ao final das etapas já em andamento, seguindo as mesmas REGRAS DE EXECUÇÃO POR ETAPAS; alterar SOMENTE o que está descrito; não mexer na roleta nem nas demais regras da escala)
+- No CADASTRO DE LOCAL DE PLANTÃO, quando os DOIS PERÍODOS (manhã e tarde) estiverem selecionados, mostrar o atributo "QUANTIDADE DE CORRETORES NO DIA" NA MESMA LINHA dos períodos, ALINHADO AO LADO deles (ex.: [✓] Manhã  [✓] Tarde  |  Quantidade de corretores no dia: [ 1 ]), aparecendo ao marcar o segundo período e sumindo ao desmarcar um deles. No celular, se não couber na mesma linha, ficar logo abaixo dos períodos, alinhado à esquerda com eles.
+  - Se for 1 → o MESMO CORRETOR faz o plantão da MANHÃ e da TARDE (dia inteiro). Na geração da escala, o corretor é escalado nos dois períodos do mesmo dia;
+  - Se for 2 ou mais → os períodos são preenchidos como já funciona hoje (vagas por turno e todas as regras atuais).
+- Quando a quantidade for 1:
+  - a vaga por turno fica fixa em 1 nesse local;
+  - a regra "não permitir mesmo corretor nos dois plantões do dia" NÃO se aplica a esse local (mostrar a explicação no cadastro: "Com 1 corretor no dia, o mesmo corretor faz manhã e tarde");
+  - indisponibilidade do corretor em qualquer um dos períodos impede o dia inteiro;
+  - substituição manual, troca de plantão e retirada valem para o DIA INTEIRO (os dois períodos juntos);
+  - a contagem de plantões, o equilíbrio e o relatório de conformidade consideram o dia inteiro como 1 plantão de dia inteiro (manhã + tarde), sem marcar quebra de regra;
+  - os avisos de plantão saem uma vez para o dia (véspera às 18h com o horário de início da manhã até o fim da tarde; 2 horas antes do início da manhã);
+  - a roleta ligada à escala continua seguindo a escala (o corretor recebe nos dois períodos).
+- Locais já cadastrados não mudam de comportamento: o campo vem preenchido com a quantidade que reproduz a regra atual de cada local.
+- Se só um período estiver selecionado, o atributo não aparece.
+- Acrescentar este caso aos TESTES AUTOMÁTICOS DE REGRESSÃO da Etapa 1.
+Testes (com locais, escalas e corretores de TESTE):
+- Marcar manhã e tarde → campo aparece na mesma linha, ao lado dos períodos; desmarcar um período → campo some; no celular → logo abaixo, alinhado com os períodos.
+- Local com manhã e tarde e quantidade 1 → gerar escala → o mesmo corretor nos dois períodos de cada dia, sem quebra de regra na conformidade.
+- Mesmo local com quantidade 2 → períodos preenchidos como hoje.
+- Local com só um período → atributo não aparece.
+- Corretor indisponível só à tarde → não é escalado no dia inteiro (local com quantidade 1).
+- Substituir o corretor do dia → troca manhã e tarde juntas; avisos de plantão uma vez para o dia.
+- Locais reais existentes → comportamento igual ao de antes; testes de regressão passando.
+FINALIZAÇÃO
+- Incluir o novo atributo nos perfis de acesso (quem já cadastra locais de plantão) e nos planos do sistema.
+- Apagar SOMENTE os registros marcados como TESTE, mostrando a lista antes, mantendo o ADMINISTRADOR principal, os corretores reais e todos os dados reais.

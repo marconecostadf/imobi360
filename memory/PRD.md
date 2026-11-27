@@ -760,3 +760,10 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-27 – ETAPA 5
 - Tickets "Preço a estudar" (backend/aval_tickets.py): abre ao concluir ficha com preço a estudar, aviso diário 9h, >5 dias URGENTE crítico, Gerente+Gerente Adm.+Diretor; descarte 60 dias (aviso dia 53, exclusão dia 60, registro mínimo), retornar, aprovar como captação (imóvel aguardando_autorizacao). Abas em /avaliacoes + badge no menu. Teste tests/e2e_etapa5_tickets.py 31/31.
+
+## 2026-11-27 – Plano em etapas
+- Etapa 6 (Imóveis de terceiros: código, autorização/exclusividade, parceiro, site, aviso a todos, Tenho cliente) – backend/imoveis_terceiros.py, tests/e2e_etapa6_imoveis.py (45 OK)
+- Etapa 7 (Central de notificações: prioridade urgente/normal/informativa, preferências de push, só no resumo, resumo diário dos gerentes 08:00) – backend/notif_central.py, pages/ResumoDiario.jsx, tests/e2e_etapa7_notif.py (32 OK); regressão 136/0
+- Pendente: alinhar permissões do DIRETOR = GERENTE_ADM na config salva (Configurações → Permissões)
+- Etapa 8 (LGPD: aceite com data/hora/IP, acessos sensíveis, CPF mascarado, exportar/excluir titular; Backup diário no Object Storage do Emergent em área separada, retenção 30 dias, restauração de teste em banco separado) – backend/lgpd_backup.py, components/Lgpd.jsx, tests/e2e_etapa8_lgpd_backup.py (33 OK)
+- Permissões do DIRETOR copiadas do GERENTE_ADM no preview (antes salvo em /app/memory/permissoes_antes_etapa8.json)

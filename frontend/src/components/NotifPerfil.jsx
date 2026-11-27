@@ -47,6 +47,39 @@ function Aparelho({ est, onChange }) {
   );
 }
 
+const PR = { urgente: "URGENTES – sempre ligadas", normal: "NORMAIS", informativa: "INFORMATIVAS" };
+
+function Central() {
+  const [c, setC] = useState(null);
+  const [hora, setHora] = useState("");
+  const { user } = useAuth();
+  const adm = ["ADMIN", "GERENTE_ADM", "DIRETOR"].includes(user?.role);
+  useEffect(() => { api.get("/me/notif-prefs-central").then((r) => setC(r.data)).catch(() => {}); adm && api.get("/settings/resumo-gerentes").then((r) => setHora(r.data.hora)).catch(() => {}); }, []); // eslint-disable-line
+  if (!c) return null;
+  const tog = (k, on) => setC({ ...c, push_off: on ? c.push_off.filter((x) => x !== k) : [...c.push_off, k] });
+  const salvar = async () => { try { await api.put("/me/notif-prefs-central", { push_off: c.push_off, so_resumo: c.so_resumo }); toast.success("Preferências salvas"); } catch (e) { toast.error(errMsg(e)); } };
+  const salvarHora = async () => { try { await api.put("/settings/resumo-gerentes", { hora }); toast.success("Horário do resumo salvo"); } catch (e) { toast.error(errMsg(e)); } };
+  return (
+    <div className="space-y-4" data-testid="notif-central-prefs">
+      <p className="text-xs text-muted-foreground">Push por tipo. Tudo continua aparecendo na Central de notificações (sino). As URGENTES não podem ser desligadas.</p>
+      {Object.entries(PR).map(([pr, l]) => (
+        <div key={pr}>
+          <p className={`mb-1 text-xs font-bold uppercase ${pr === "urgente" ? "text-red-700" : pr === "informativa" ? "text-sky-700" : "text-emerald-800"}`}>{l}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {c.itens.filter((x) => x.prioridade === pr).map((x) => (
+              <label key={x.chave} className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">{x.label}
+                <Switch checked={pr === "urgente" || !c.push_off.includes(x.chave)} disabled={pr === "urgente"} onCheckedChange={(v) => tog(x.chave, v)} data-testid={`notif-cat-${x.chave}`} /></label>
+            ))}
+          </div>
+        </div>
+      ))}
+      {c.gestor && <label className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"><Switch checked={c.so_resumo} onCheckedChange={(v) => setC({ ...c, so_resumo: v })} data-testid="notif-so-resumo" />Receber notificações NORMAIS/INFORMATIVAS da equipe só no resumo diário</label>}
+      <Button size="sm" onClick={salvar} data-testid="notif-central-salvar">Salvar preferências de push</Button>
+      {adm && <div className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm"><b>Horário do resumo diário dos gerentes</b><Input type="time" className="w-28" value={hora} onChange={(e) => setHora(e.target.value)} data-testid="resumo-hora" /><Button size="sm" variant="outline" onClick={salvarHora} data-testid="resumo-hora-salvar">Salvar</Button></div>}
+    </div>
+  );
+}
+
 function Preferencias() {
   const [p, setP] = useState(null);
   useEffect(() => { api.get("/me/notif-prefs").then((r) => setP(r.data)).catch(() => {}); }, []);
@@ -55,24 +88,17 @@ function Preferencias() {
   useEffect(() => { if (p && !h) setH(p.horario); }, [p]); // eslint-disable-line
   const salvarH = async () => { try { await api.put("/me/notif-horario", h); toast.success("Horário salvo"); } catch (e) { toast.error(errMsg(e)); } };
   if (!p || !h) return null;
-  const tog = (t, on) => setP({ ...p, push_off: on ? p.push_off.filter((x) => x !== t) : [...p.push_off, t] });
   const s = p.silencio;
-  const salvar = async () => { try { await api.put("/me/notif-prefs", { push_off: p.push_off, silencio: s }); toast.success("Preferências salvas"); } catch (e) { toast.error(errMsg(e)); } };
+  const salvar = async () => { try { await api.put("/me/notif-prefs", { push_off: p.push_off.filter((x) => p.tipos[x]), silencio: s }); toast.success("Horário de silêncio salvo"); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">Ligue ou desligue o PUSH por tipo. O sino da dashboard sempre recebe tudo. Avisos críticos (lead atribuído, aprovação pendente, visita em 2 horas, versão obrigatória) sempre chegam.</p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {Object.entries(p.tipos).map(([t, l]) => (
-          <label key={t} className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">{l}<Switch checked={!p.push_off.includes(t)} onCheckedChange={(v) => tog(t, v)} data-testid={`notif-pref-${t}`} /></label>
-        ))}
-      </div>
       <div className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-sm">
         <label className="flex items-center gap-2"><Switch checked={s.ativo} onCheckedChange={(v) => setP({ ...p, silencio: { ...s, ativo: v } })} data-testid="notif-silencio-ativo" />Horário de silêncio</label>
         das <Input type="time" className="w-28" value={s.inicio} onChange={(e) => setP({ ...p, silencio: { ...s, inicio: e.target.value } })} data-testid="notif-silencio-inicio" />
         às <Input type="time" className="w-28" value={s.fim} onChange={(e) => setP({ ...p, silencio: { ...s, fim: e.target.value } })} data-testid="notif-silencio-fim" />
         <span className="text-xs text-muted-foreground">(push não crítico fica só na dashboard)</span>
       </div>
-      <Button size="sm" onClick={salvar} data-testid="notif-prefs-salvar">Salvar preferências</Button>
+      <Button size="sm" onClick={salvar} data-testid="notif-prefs-salvar">Salvar horário de silêncio</Button>
       {user?.role === "CORRETOR" && <div className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-sm" data-testid="notif-horario">
         <b>Horário de recebimento de notificações</b>
         das <Input type="time" className="w-28" value={h.inicio} onChange={(e) => setH({ ...h, inicio: e.target.value })} data-testid="notif-horario-inicio" />
@@ -90,6 +116,7 @@ export function NotifPerfil() {
     <Card id="notificacoes" data-testid="perfil-notificacoes">
       <h3 className="mb-4 font-display text-lg font-semibold">Notificações</h3>
       <Aparelho est={est} onChange={() => setEst(estadoPush())} />
+      <div className="mt-6"><Central /></div>
       <div className="mt-6"><Preferencias /></div>
     </Card>
   );

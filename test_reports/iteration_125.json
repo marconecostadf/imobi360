@@ -1,0 +1,42 @@
+{
+  "summary": "ETAPA 7 (notification center + daily summary for managers) tested on the backend plus a read-only frontend check as admin. e2e_etapa7_notif.py: OK 30, FALHAS []. The stage 3/4/5/6 tests all pass (13/17/31/45, FALHAS []). Regression (DB_NAME=test_database_regressao): 136 tests, 0 failures. snap_notif.py before and after my test runs is identical (notif_reais 210, push_fila_reais 1665, users_teste 0), so my tests sent nothing to real users. Live API as admin: GET /notifications?prioridade= works, and an invalid value is ignored; /notif-central/catalogo, /me/notif-prefs-central, /settings/resumo-gerentes (08:00) return 200; /resumo-diario returns 403 for ADMIN and /resumo-diario/<bad id> returns 404. Frontend: the Prioridade filter (Todas/Urgente/Normal/Informativa) filters correctly; notif-prio-<id> badges render with data-prioridade; /perfil#notificacoes shows notif-central-prefs with all 7 urgent switches checked and disabled, normal/informativa switches enabled, notif-so-resumo hidden for admin, and resumo-hora = 08:00; /resumo-diario shows 'Resumo diário é para Gerente, Gerente Administrativo e Diretor' for admin. Nothing was saved and the hour was not changed. Code review found that some notifications that used to be critical can now be switched off (details below).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "notif_central.classificar / bloqueio_push (push queue)", "issue": "Some previously critical notifications can now be blocked. Before: critico=True skipped push_off. Now: classificar matches the catalog prefix before the critico check. As a result, avaliacao.convocacao (critico=True), agenda.lembrete_2h and app.versao_obrigatoria (both in NOTIF_CRITICOS) are classified normal/informativa. bloqueio_push then blocks them via push_off or 'so_resumo' (checked: corretor with push_off=[avaliacao] -> desativado_pelo_usuario; gerente by default -> so_no_resumo). This changes the delivery of notifications that already existed. Fix: in bloqueio_push return None when it.get('critico') is true, or in classificar check NOTIF_CRITICOS/critico before the prefix match (except categories meant to be informational)."},
+      {"endpoint": "bloqueio_push 'so_resumo'", "issue": "'Só no resumo' (on by default) cuts the push of every NORMAL/INFORMATIVA notification for GERENTE/GERENTE_ADM/DIRETOR, including the manager's own items, not only the team's. Examples: escala.aviso_falhou (corretor did not receive the shift notice; the manager must act), lead.transferencia_pendente (waiting for approval), roleta.alerta, roleta.sem_escala, solicitacao.nova, lead.vencido. Most of these are not in the daily summary either, so the manager only sees them in the bell. The requirement says 'notificações NORMAIS/INFORMATIVAS da equipe'. Consider excluding action-required items or escala.aviso_falhou."},
+      {"endpoint": "GET /notifications?prioridade=", "issue": "Notifications inserted directly into the database (routes_financeiro comissao.paga, routes_mensagens mensagem.*, routes_app app.versao*, routes_notif push_teste) have no prioridade/categoria field until fila_job runs its backfill on the next backend restart. Until then the Prioridade filter leaves them out (the list itself shows them, because marcar() runs on the fly). Fix: call marcar() at those insert points, or run the backfill periodically."},
+      {"endpoint": "resumo_tick (live loop)", "issue": "Info only, not caused by testing: the live agenda_job loop already ran resumo_tick in the preview database at 14:25 UTC on 27/11. It created a REAL resumo_diarios record and a bell notification for the real GERENTE 'LUCIANA ALENCAR VENANCIO' ('Nada pendente na sua equipe hoje.'). push_status was sem_aparelho, so no push was delivered. This is the expected live behavior, but the briefing said no real notices. The record id is 5636491d-fba2-4924-8b9c-61d6cb3266cb (I did not delete it). Main agent: decide whether to keep it."},
+      {"endpoint": "processar_fila_push", "issue": "Code quality only: bloqueio_push() is called twice per item, and the imports sit inside the while loop."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/perfil#notificacoes", "issues": ["The resumo-hora and silence inputs use the browser's native time picker (input type=time). It is functional, but it is not consistent with the shadcn components.", "Disabled urgent switches look checked and greyed: clear enough."]},
+      {"screen": "/resumo-diario (ADMIN)", "issues": ["ADMIN gets a 403 message instead of 'Nenhum resumo diário ainda'. This is acceptable, but the link/menu entry should be hidden for non-managers if one exists. A 403 console error is logged."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/e2e_etapa7_notif.py", "/app/backend/tests/snap_notif.py", "/tmp/regr7.log"],
+  "action_items": [
+    "Keep critico=True notifications that match a catalog prefix (avaliacao.convocacao, agenda.lembrete_2h, app.versao_obrigatoria) from being blocked by push_off/so_resumo. Simplest fix: in bloqueio_push, treat it['critico'] like urgent.",
+    "Consider keeping action-required manager notifications (escala.aviso_falhou, lead.transferencia_pendente, solicitacao.nova…) out of the default 'só no resumo' cut, or include them in the summary.",
+    "Classify the notifications inserted directly into the database (marcar) so the Prioridade filter includes them without a restart.",
+    "e2e_etapa7_notif.py reads /tmp/eventos_e7.txt (temporary file, lost when the container restarts). Generate the list inside the test or store it in backend/tests.",
+    "Decide on the real resumo_diarios record created by the live loop for the real GERENTE (id 5636491d-…)."
+  ],
+  "critical_code_review_comments": [
+    "classificar(): the prefix match comes before the NOTIF_CRITICOS/critico check, so critical items lose their critical status in push gating (the silence rule still respects critico).",
+    "Faixa (time window) logic is unchanged: urgent items other than escala.aviso_plantao are still subject to fora_horario, as the briefing intended.",
+    "PUT /me/notif-prefs keeps the catalog keys (CAT, non-urgent) from the existing push_off: correct. PUT /me/notif-prefs-central rejects urgent keys with 400 and drops unknown keys: correct.",
+    "avisar_falha fix: cadeia() returns a list of ids, so list(await cadeia()) is correct (the old code indexed u['id'] on strings).",
+    "montar_resumo counts plantões of the day without checking that the escala is published (drafts could be counted). Minor."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% of the requested test suites pass (30/30 e2e, 136/136 regression, stages 3-6 all pass); 3 review issues", "frontend": "100% (read-only checks)"},
+  "seed_data_creation": "None. The stage test creates and deletes its own TEST_E7_* records.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python3 tests/e2e_etapa7_notif.py (needs /tmp/eventos_e7.txt); regression: DB_NAME=test_database_regressao python3 -m regressao.run; snapshot: python3 tests/snap_notif.py (baseline notif_reais 210, push_fila_reais 1665). Admin UI login may show the sessao-ativa dialog (click sessao-ativa-entrar). Only one real gestor exists (GERENTE LUCIANA), and she already got a live resumo on 27/11."
+}

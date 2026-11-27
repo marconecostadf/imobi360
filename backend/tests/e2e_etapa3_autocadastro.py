@@ -1,4 +1,5 @@
 """ETAPA 3 (dados TESTE marcados; envios bloqueados): botão "Enviar link do autocadastro" – mensagem pronta, telefone, link público, status enviado→aberto→preenchido, link usado/vencido."""
+from starlette.requests import Request
 import asyncio, sys
 from urllib.parse import unquote
 sys.path.insert(0, "/app/backend")
@@ -58,7 +59,7 @@ async def main():
         chk("status: aberto (aberto_em gravado)", a["status"] == "enviado" and a.get("aberto_em"))
         await db.bruto.autocadastros.update_one({"id": r["id"]}, {"$set": {"aberto_em": core.iso(core.now() - core.timedelta(seconds=30))}})
         dados = {"nome": "TEST Cliente Etapa3", "doc_numero": "529.982.247-25", "data_nascimento": "1990-01-01", "whatsapp": "+5561999990001", "estado_civil": "Solteiro(a)"}
-        await r2.enviar_auto(tok, r2.PubAutoIn(dados=dados, aceite_lgpd=True))
+        await r2.enviar_auto(tok, r2.PubAutoIn(dados=dados, aceite_lgpd=True), Request({"type": "http", "headers": [(b"x-forwarded-for", b"203.0.113.9")], "client": ("203.0.113.9", 1)}))
         a = await db.bruto.autocadastros.find_one({"id": r["id"]}, {"_id": 0})
         chk("preenchimento entra como hoje: status recebido (preenchido – aguardando validação)", a["status"] == "recebido" and a["dados"]["nome"] == "TEST CLIENTE ETAPA3", a["status"])
         try:
@@ -76,8 +77,11 @@ async def main():
     finally:
         tenant.publico.set(False)
         tenant.definir(LUH)
-        for c in ("autocadastros", "users", "activities", "leads"):
-            await db.bruto[c].delete_many({"teste": True, "imobiliaria_id": LUH})
+        # apaga SOMENTE o que este teste criou (registros do corretor TEST_E3_COR)
+        await db.bruto.autocadastros.delete_many({"corretor_id": U["id"], "teste": True})
+        await db.bruto.leads.delete_many({"$or": [{"corretor_id": U["id"]}, {"created_by": U["id"]}], "teste": True})
+        await db.bruto.activities.delete_many({"actor_id": U["id"], "teste": True})
+        await db.bruto.users.delete_many({"id": U["id"], "teste": True})
         await db.bruto.notifications.delete_many({"user_id": U["id"]})
         await db.bruto.audit.delete_many({"user_id": U["id"]})
     print("OK", len(OK)); print("FALHAS", FAIL); print("envios bloqueados:", len(ENV))

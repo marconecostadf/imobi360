@@ -412,7 +412,8 @@ async def _publico(tok):
 async def pub_auto(tok: str):
     a = await _publico(tok)
     await db.autocadastros.update_one({"token": tok}, {"$set": {"aberto_em": iso()}})
-    return {"prefill": {**a["prefill"], **(a.get("dados") or {})}, "corretor": a["corretor_nome"], "motivo_devolucao": a.get("motivo_devolucao"),
+    from lgpd_backup import texto_aceite
+    return {"lgpd_texto": (await texto_aceite())[0], "prefill": {**a["prefill"], **(a.get("dados") or {})}, "corretor": a["corretor_nome"], "motivo_devolucao": a.get("motivo_devolucao"),
             "documentos": [{"id": d["id"], "filename": d["filename"]} for d in a.get("documentos", [])], "aberto_em": iso()}
 
 
@@ -435,8 +436,11 @@ def _doc_ok(x, quem=""):
             x["orgao_expedidor"] = f"{org}/{x['rg_uf'].strip().upper()}"
 
 
+from lgpd_backup import texto_aceite, aceite as aceite_lgpd  # noqa: E402
+
+
 @router.post("/public/autocadastro/{tok}")
-async def enviar_auto(tok: str, body: PubAutoIn):
+async def enviar_auto(tok: str, body: PubAutoIn, request: Request):
     a = await _publico(tok)
     if body.site or not a.get("aberto_em") or a["aberto_em"] > iso(now() - timedelta(seconds=5)):
         raise HTTPException(400, "Não foi possível enviar. Tente novamente.")
@@ -470,7 +474,7 @@ async def enviar_auto(tok: str, body: PubAutoIn):
     acao = "reenviou o cadastro" if reenvio else "finalizou o cadastro"
     agora = iso()
     pend = [str(x)[:80] for x in body.docs_pendentes][:20]
-    await db.autocadastros.update_one({"token": tok}, {"$set": {"dados": d, "status": "recebido", "docs_pendentes": pend, "recebido_em": agora, "aceite_lgpd_em": agora, "corretor_avisado_em": agora, "reenvio": reenvio},
+    await db.autocadastros.update_one({"token": tok}, {"$set": {"dados": d, "status": "recebido", "docs_pendentes": pend, "recebido_em": agora, "aceite_lgpd_em": agora, "lgpd_aceite": aceite_lgpd(request, (await texto_aceite())[0]), "corretor_avisado_em": agora, "reenvio": reenvio},
                                                        "$unset": {"lembrete_em": ""},
                                                        "$push": {"historico": {"$each": [{"data": agora, "descricao": f"Cliente {acao} pelo link", "usuario": "Cliente"},
                                                                                          {"data": agora, "descricao": f"{a['corretor_nome']} avisado (dashboard e push)", "usuario": "Sistema"}]}}})
@@ -579,7 +583,7 @@ async def validar_auto(aid: str, body: ValidarIn, user=Depends(require("pessoas.
         pid = ex["id"]
     else:
         pid = new_id()
-        await db.people.insert_one({**d, "id": pid, "doc_numero": cpf, "tipos": ["cliente"], "owner_id": a["corretor_id"], "created_by": user["id"], "created_at": iso(),
+        await db.people.insert_one({**d, "lgpd_aceite": a.get("lgpd_aceite") or {"em": a.get("aceite_lgpd_em"), "origem": "autocadastro"}, "id": pid, "doc_numero": cpf, "tipos": ["cliente"], "owner_id": a["corretor_id"], "created_by": user["id"], "created_at": iso(),
                                     "documentos": docs, "historico": [hist], "funil": "Em atendimento", "lead_id": a.get("lead_id"), "origem_cadastro": "autocadastro"} | ({"tipos": [papel]}))
     if a.get("lead_id"):
         from routes_leads import converter_lead

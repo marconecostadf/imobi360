@@ -16,10 +16,13 @@ router = APIRouter()
 
 # ---------- feed ----------
 @router.get("/notifications")
-async def listar(tipo: str = "", de: str = "", ate: str = "", q: str = "", lidas: str = "", page: int = 1, limit: int = 20, user=Depends(get_current_user)):
+async def listar(tipo: str = "", de: str = "", ate: str = "", q: str = "", lidas: str = "", prioridade: str = "", page: int = 1, limit: int = 20, user=Depends(get_current_user)):
+    from notif_central import marcar, PRIO_LABEL
     f = {"user_id": user["id"]}
     if tipo:
         f["tipo"] = tipo
+    if prioridade in PRIO_LABEL:
+        f["prioridade"] = prioridade
     if de or ate:
         from datetime import datetime
         from zoneinfo import ZoneInfo
@@ -42,8 +45,11 @@ async def listar(tipo: str = "", de: str = "", ate: str = "", q: str = "", lidas
         for n in items:
             if n.get("plantao_id") in feitos:
                 n["presenca_ok"] = True
+    for n in items:
+        if not n.get("prioridade"):
+            marcar(n)
     return {"items": items, "total": await db.notifications.count_documents(f), "unread": await db.notifications.count_documents({"user_id": user["id"], "read": False}),
-            "tipos": NOTIF_TIPOS}
+            "tipos": NOTIF_TIPOS, "prioridades": PRIO_LABEL}
 
 
 @router.post("/notifications/{nid}/read")
@@ -83,7 +89,10 @@ async def put_prefs(body: PrefsIn, user=Depends(get_current_user)):
     hh = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
     if s.get("ativo") and not (hh.match(s.get("inicio") or "") and hh.match(s.get("fim") or "")):
         raise HTTPException(400, "Horário de silêncio inválido (use HH:MM)")
-    await db.users.update_one({"id": user["id"]}, {"$set": {"notif_prefs": {"push_off": off, "silencio": {"ativo": bool(s.get("ativo")), "inicio": s.get("inicio") or "22:00", "fim": s.get("fim") or "07:00"}}}})
+    from notif_central import CAT
+    u0 = await db.users.find_one({"id": user["id"]}, {"_id": 0, "notif_prefs": 1}) or {}
+    off += [k for k in ((u0.get("notif_prefs") or {}).get("push_off") or []) if k in CAT and k not in NOTIF_TIPOS and CAT[k]["prioridade"] != "urgente"]
+    await db.users.update_one({"id": user["id"]}, {"$set": {"notif_prefs.push_off": off, "notif_prefs.silencio": {"ativo": bool(s.get("ativo")), "inicio": s.get("inicio") or "22:00", "fim": s.get("fim") or "07:00"}}})
     return {"ok": True}
 
 
@@ -333,11 +342,19 @@ async def fila_job():
     try:
         async for n in db.notifications.find({"tipo": {"$exists": False}}, {"_id": 0, "id": 1, "event": 1}):
             await db.notifications.update_one({"id": n["id"]}, {"$set": {"tipo": tipo_notif(n.get("event")), "critico": n.get("event") in NOTIF_CRITICOS}})
+        from notif_central import classificar
+        async for n in db.notifications.find({"prioridade": {"$exists": False}}, {"_id": 0, "id": 1, "event": 1, "critico": 1, "urgente": 1}):
+            c = classificar(n.get("event"), n.get("critico"), n)
+            await db.notifications.update_one({"id": n["id"]}, {"$set": {"prioridade": c["prioridade"], "categoria": c["chave"]}})
     except Exception as e:
         logger.warning(f"backfill tipo: {e}")
+    from notif_central import marcar
     while True:
         await asyncio.sleep(30)
         try:
+            async for n in db.notifications.find({"prioridade": {"$exists": False}}, {"_id": 0, "id": 1, "event": 1, "critico": 1, "urgente": 1}).limit(500):
+                m = marcar(n)
+                await db.notifications.update_one({"id": n["id"]}, {"$set": {"prioridade": m["prioridade"], "categoria": m["categoria"]}})
             await processar_fila_push()
             await db.push_fila.delete_many({"status": {"$nin": ["pendente", "enviando"]}, "created_at": {"$lt": iso(now() - timedelta(days=30))}})
             await db.push_fila.update_many({"status": "enviando", "proxima": {"$lt": iso(now() - timedelta(minutes=10))}}, {"$set": {"status": "pendente"}})

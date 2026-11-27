@@ -314,6 +314,8 @@ async def selfie_ret(rid: str, user=Depends(require_any("materiais.retirar", "ma
     r = await db.mat_retiradas.find_one({"id": rid}, P)
     if not r or not r.get("selfie_id") or not (await responsavel(user) or user["id"] in (r["corretor_id"], r["registrado_por_id"])):
         raise HTTPException(404, "Selfie não encontrada")
+    from lgpd_backup import registrar_acesso
+    await registrar_acesso(user, "visualizou", "selfie", rid, "selfie de retirada de materiais")
     _, data, ct = await read_file(r["selfie_id"])
     return Response(content=data, media_type=ct, headers={"Cache-Control": "no-store"})
 

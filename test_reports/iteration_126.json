@@ -1,0 +1,43 @@
+{
+  "summary": "Tested ETAPA 8 (LGPD + backup) on the backend and a read-only frontend check as admin. e2e_etapa8_lgpd_backup.py: OK 30, FALHAS []. Stage tests 3/4/5/6/7: 13/17/31/45/32 passed, FALHAS []. Regression (DB_NAME=test_database_regressao): 136 tests, 0 failures. snap_notif before and after the e2e/stage runs was the same (215/1670). Later increases (222/1677) come only from my own admin forcar logins ('Novo acesso à sua conta' sent to admin). Diretor perms equal GERENTE_ADM perms (100 each, identical list). New pytest: 29 passed, 2 skipped. It checks /backup, /lgpd/acessos(.csv), /lgpd/texto, masked CPF list (***.xxx.xxx-**, no rg), full CPF on GET /people/{id} plus an acessos_sensiveis record, POST /people without aceite -> 400, and 403 for CORRETOR and DIRETOR. GERENTE_ADM is mapped to role ADMIN, so it gets access, which is by design ('pode tudo'). Frontend as admin: menu shows Backup and 'LGPD – acessos a dados'. /backup shows all testids. 'Fazer backup agora' pressed once: a new row appeared, manual (Administrador LUH), sucesso, 1.08 MB. /lgpd shows the texto, filters, a table and CSV download. /clientes/novo shows the pessoa-lgpd-aceite box with the company name filled in. The client list shows a masked CPF. The gaps found are listed below.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "backup_tick (lgpd_backup.py:296)", "issue": "Backups stuck in 'executando' are marked falha ('interrompido (servidor reiniciado...)') without calling _avisar_falha. A real one exists today (27/11 14:42 automatico, falha) and no URGENT notice went to the Administrador. The spec says any backup failure must notify the Administrador."},
+      {"endpoint": "backup_tick (lgpd_backup.py:298)", "issue": "The 'already ran today' check counts any automatico record, including failed ones. After a failed or interrupted daily backup, no retry happens until the next day (today the real 14:42 auto backup failed)."},
+      {"endpoint": "PUT /api/lgpd/texto, PUT /api/backup/config", "issue": "admin() allows only role ADMIN (which includes GERENTE_ADM). Requirements line 4336 say the parameters 'retenção de backup, texto do aceite' belong to Gerente Administrativo/Diretor and Administrador. DIRETOR gets 403 even though its perms now equal GERENTE_ADM."},
+      {"endpoint": "LGPD excluir titular + backup files/ area", "issue": "Copies in files/ are incremental and never expire. Retention only empties DB dumps. Documents purged by 'Excluir dados do titular' stay in '<prefix>-backups/files/' forever. Consider emptying the backup copy when purge_file runs for 'lgpd'."},
+      {"endpoint": "PUT /api/people/{pid}", "issue": "PersonIn has extra='allow' and update does not pop 'lgpd_aceite', 'lgpd_excluido_em' or 'aceite_lgpd'. A client can overwrite or forge the stored LGPD acceptance record (date/IP) through PUT. Pop them like 'documentos' and 'historico'."},
+      {"endpoint": "routes_extracao / routes_mensagens people exports", "issue": "Bulk extraction returns full people docs (CPF and others) without an acessos_sensiveis record. Only single-record view/download/change is logged."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/lgpd (LgpdAcessosPage)", "issues": ["The De/Até filters use the native browser date input (shows mm/dd/yyyy in a pt-BR app). Use the shadcn calendar/date picker already used elsewhere (dd/mm/aaaa).", "The 'Ação' filter is free text. It should be a select (visualizou/baixou/alterou/exportou/excluiu).", "There is no 'Usuário' filter in the UI, although the backend supports ?usuario=."]},
+      {"screen": "/backup", "issues": ["No UI to change backup hora/retenção. PUT /backup/config exists, but retention is meant to be a parameter.", "A failed row shows '0.00 MB · - registros', '- s'. Showing just '—' would read better."]},
+      {"screen": "Pessoas list", "issues": ["data-testid pessoa-link-${doc_numero} and pessoa-etiqueta-*-${doc_numero} now use the MASKED CPF. These are no longer unique and break older selectors. Use p.id."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter126_etapa8_lgpd_backup_api.py", "/app/backend/tests/e2e_etapa8_lgpd_backup.py", "/app/test_reports/pytest/iter126.xml"],
+  "action_items": [
+    "Call _avisar_falha (URGENT to Administrador) when backup_tick marks interrupted backups as falha. Allow a same-day retry of the automatic backup after a failure.",
+    "Let DIRETOR (and GERENTE_ADM) edit the aceite text and the backup retention/hour per requirements line 4336. Keep viewing logs and exporting/deleting titular as Administrador-only, as decided.",
+    "Pop lgpd_aceite/lgpd_excluido_em/aceite_lgpd in update_person to stop forging.",
+    "LGPD filters: shadcn date picker, Ação select, Usuário filter. Add a backup config form (hora/retenção).",
+    "Consider removing backup file copies when a titular is LGPD-deleted.",
+    "Pessoas list testids: use p.id instead of the masked doc_numero."
+  ],
+  "critical_code_review_comments": [
+    "_copiar_arquivos uses {'$nin': list(all copied paths)}. The query grows without bound; use a flag on files or an aggregation lookup instead.",
+    "_dump builds the whole DB gzip in memory (1.08 MB now; fine for preview but watch it as the DB grows).",
+    "GERENTE_ADM is converted to role ADMIN in get_current_user, so every admin() check (backup, LGPD logs, titular delete) includes GERENTE_ADM. That matches 'pode tudo', but the requirement text says 'somente Administrador'. Confirm with the user."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter126_etapa8_lgpd_backup_api.py (new)"],
+  "success_rate": {"backend": "100% of requested checks (e2e 30/30, stages all pass, regression 136/0, pytest 29/29 + 2 skipped); 6 minor gaps found", "frontend": "100% of requested read-only checks; design gaps noted"},
+  "seed_data_creation": "Temporary TEST_E8API_* users (CORRETOR/DIRETOR/GERENTE_ADM, teste=True) were inserted for the 403 checks. They and their notifications and push_fila entries were deleted by id. INCIDENT, fixed: during my first run, a TEST GERENTE_ADM user's PUT /lgpd/texto saved 'x'*30 as the aceite text, because GERENTE_ADM passes admin(). I restored it right away (texto_aceite unset = default, as the e2e also leaves it) and deleted that audit entry. The test now sends a short text, so nothing can be saved. That same user also ran 2 real manual backups and 1 restore test (records with por='TEST_E8 GERENTE_ADM', status sucesso). They were left in the backup history. 5 acessos_sensiveis rows by Administrador LUH (viewing TEST_PROP109 CLIENTE) came from my GET /people/{id} checks and were left as a genuine audit trail. One manual backup was made from the UI (Administrador LUH).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python3 tests/e2e_etapa8_lgpd_backup.py (OK 30). Run python3 -m pytest -n 0 tests/test_iter126_etapa8_lgpd_backup_api.py (it inserts TEST users and needs termos_versao_aceita = versao_atual(), otherwise you get 403 cadastro_pendente). Regression: DB_NAME=test_database_regressao python3 -m regressao.run (136/0). snap_notif now 222/1677; each admin forcar login adds +1 to both. Preview has only 1 person (TEST_PROP109 CLIENTE). GERENTE_ADM = ADMIN in get_current_user. Never PUT /lgpd/texto with a valid text using an admin-like user."
+}

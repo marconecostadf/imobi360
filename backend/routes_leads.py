@@ -912,4 +912,14 @@ async def agenda_job():
             await exclusividade_tick()
         except Exception as e:
             logger.error(f"exclusividade_tick: {e}")
+        try:
+            from lgpd_backup import backup_tick
+            await backup_tick()
+        except Exception as e:
+            logger.error(f"backup_tick: {e}")
+        try:
+            from notif_central import resumo_tick
+            await resumo_tick()
+        except Exception as e:
+            logger.error(f"resumo_tick: {e}")
         await asyncio.sleep(60)

@@ -172,6 +172,7 @@ export default function PessoaForm() {
     try { if (lead) await api.post(`/leads/${lead}/vincular-cliente`, { cliente_id: cid }); toast.success(lead ? "Lead vinculado ao cadastro existente" : "Abrindo cadastro existente"); setDup(null); router.replace(`/pessoa/${cid}?tipo=${aba}`); } catch (x) { toast.error(errMsg(x)); }
   };
   const save = async (forcar?: boolean) => {
+    if (isNew && !p.aceite_lgpd) return toast.error("Marque o aceite LGPD do titular");
     if (b.pix && pixBloqueia({ tipo: b.pix_tipo, chave: b.pix, titular: b.pix_titular, titular_doc: b.pix_titular_doc }, p.doc_numero, p.nome, String(digits(p.doc_numero || "")).length === 14 || !!p.pix_liberado)) return toast.error("O titular do Pix deve ser o próprio cadastrado");
     if (isNew && forcar !== true) {
       const ds = await api.get("/people-duplicados", { cpf: digits(p.doc_numero), telefone: digits(p.whatsapp), email: p.email || "" }).catch(() => []);
@@ -204,6 +205,7 @@ export default function PessoaForm() {
   return (
     <Screen back title={isNew ? "Novo cadastro" : p.nome} sub={p.documentacao_pendente?.length ? `⚠ Documentação pendente: ${p.documentacao_pendente.join(", ")}` : "Proponente, cônjuge/2º proponente, endereço e documentos."} testID="pessoa-form-page"
       footer={edit ? <Btn label="Salvar cadastro" onPress={() => save()} loading={busy} testID="pessoa-save-btn" /> : undefined}>
+      {isNew && edit && <Toggle label="Aceite LGPD (obrigatório): o titular autoriza o uso dos dados para cadastro, negociação e contrato com a imobiliária, conforme a LGPD." value={!!p.aceite_lgpd} onChange={(v) => setP({ ...p, aceite_lgpd: v })} testID="pessoa-lgpd-aceite" />}
       {can("pessoas.ia") && <AIReader onApply={applyAI} />}
       {isNew && edit && !lead && <BuscarLead onPick={(lid) => router.setParams({ lead: lid })} />}
       {isNew && !!lead && <Banner tone="success" testID="pessoa-lead-origem">{`Dados trazidos do lead. Ao salvar, o cliente fica vinculado ao lead e ele passa para "Convertido em cliente".`}</Banner>}

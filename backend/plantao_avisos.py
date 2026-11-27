@@ -69,7 +69,7 @@ async def avisar_falha(log):
     from routes_escala import cadeia
     if log.get("gerente_avisado"):
         return
-    ids = [u["id"] for u in await cadeia(log["corretor_id"])] or [u["id"] async for u in db.users.find({"role": {"$in": ["GERENTE", "GERENTE_ADM", "ADMIN"]}, "active": True}, {"_id": 0, "id": 1})]
+    ids = list(await cadeia(log["corretor_id"])) or [u["id"] async for u in db.users.find({"role": {"$in": ["GERENTE", "GERENTE_ADM", "ADMIN"]}, "active": True}, {"_id": 0, "id": 1})]
     d = date.fromisoformat(log["data"]).strftime("%d/%m")
     await notify("escala.aviso_falhou", "Aviso de plantão não recebido", f"{log['corretor_nome']} não recebeu o aviso do plantão de {d} – verificar notificações.",
                  None, extra_users=ids, link="/escala?aba=avisos", admins=False, chave=f"aviso_falhou|{log['id']}")

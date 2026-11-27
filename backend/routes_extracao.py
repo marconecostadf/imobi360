@@ -220,6 +220,8 @@ async def exportar(base: str, body: ExtIn, user=Depends(require("extracao.usar")
     rows = _refinar(await _linhas(base, body.filtros, user, masc), body)
     cs, labels = _cols(base, body.colunas)
     data = [[("" if r.get(c) is None else str(r.get(c))) for c in cs] for r in rows]
+    from lgpd_backup import registrar_acesso
+    await registrar_acesso(user, "exportou", f"extracao_{base}", "-", f"extração de {len(rows)} registro(s) em {body.formato}{' (mascarado)' if masc else ' (sem máscara)'}")
     nome = f"extracao_{base}_{datetime.now().strftime('%Y%m%d_%H%M')}"
     if body.formato == "csv":
         buf = io.StringIO()

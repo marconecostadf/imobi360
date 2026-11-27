@@ -10,6 +10,7 @@ import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit
 import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { LgpdAceite, LgpdTitular } from "@/components/Lgpd";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DateField } from "@/components/Inputs";
 import { MultiDocs, BuscarLead, HistoricoLead } from "@/components/DocsMulti";
@@ -214,6 +215,7 @@ export default function PessoaForm({ tipo: tipoProp }) {
     toast.success("Dados aplicados. Revise e salve o cadastro.");
   };
   const save = async () => {
+    if (isNew && !p.aceite_lgpd) return toast.error("Marque o aceite LGPD do titular");
     if (b.pix && pixBloqueia({ tipo: b.pix_tipo, chave: b.pix, titular: b.pix_titular, titular_doc: b.pix_titular_doc }, p.doc_numero, p.nome, digits(p.doc_numero).length === 14 || !!p.pix_liberado)) return toast.error("O titular do Pix deve ser o próprio cadastrado");
     const body = { ...p, aceita_promocional: p.aceita_promocional_txt ? p.aceita_promocional_txt === "Sim" : p.aceita_promocional, doc_numero: digits(p.doc_numero), whatsapp: digits(p.whatsapp), ...Object.fromEntries(["telefone_fixo", "recado1_numero", "recado2_numero"].filter((k) => p[k]).map((k) => [k, digits(p[k])])), conjuge: { ...c, cpf: digits(c.cpf), ...(c.whatsapp ? { whatsapp: digits(c.whatsapp) } : {}) }, endereco: { ...e, cep: digits(e.cep) }, bancario: b };
     try {
@@ -258,6 +260,8 @@ export default function PessoaForm({ tipo: tipoProp }) {
       </PageHead>
       {can("pessoas.editar") && <div className="mb-4"><LinkCadastroBtn pessoaId={isNew ? null : id} leadId={isNew ? p.lead_id : null} nome={p.nome} telefone={digits(p.whatsapp)} testid="pessoa-link-cadastro-btn" /></div>}
       {isNew && !leadId && can("pessoas.editar") && <div className="mb-6"><BuscarLead onEscolher={(lid) => { window.location.search = `?lead=${lid}`; }} /></div>}
+      {isNew && <LgpdAceite v={!!p.aceite_lgpd} on={(v) => setP({ ...p, aceite_lgpd: v })} />}
+      {!isNew && <LgpdTitular pid={id} />}
       {isNew && p.lead_id && <p className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="pessoa-lead-origem">Dados trazidos do lead. Complete CPF, endereço e estado civil — ao salvar, o lead passa para "Convertido em cliente".</p>}
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <div className="space-y-6">

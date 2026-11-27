@@ -717,6 +717,9 @@ async def notify(event, title, message, actor_id=None, extra_users=None, link=No
         docs.append({"id": new_id(), "user_id": t, "event": event, "tipo": tipo, "critico": crit, "chave": chave, "title": title, "message": message,
                      "link": link, "read": False, "created_at": created, "canais": ["dashboard"], "push_status": "pendente",
                      **({"telefone": telefone} if telefone else {}), **(extra or {})})
+    from notif_central import marcar
+    for d in docs:
+        marcar(d)
     if docs or not targets:
         await db.activities.insert_one({"id": new_id(), "event": event, "title": title, "message": message, "actor_id": actor_id, "link": link, "created_at": created})
     if docs:
@@ -727,7 +730,7 @@ async def notify(event, title, message, actor_id=None, extra_users=None, link=No
 async def enfileirar_push(docs):
     """Fila de push (com nova tentativa) a partir das notificações já gravadas na dashboard."""
     await db.push_fila.insert_many([{"id": new_id(), "notif_id": d["id"], "user_id": d["user_id"], "event": d["event"], "tipo": d.get("tipo") or tipo_notif(d["event"]),
-                                     "critico": bool(d.get("critico")), "title": d["title"], "message": d["message"], "link": d.get("link") or "/",
+                                     "critico": bool(d.get("critico")), "prioridade": d.get("prioridade"), "categoria": d.get("categoria"), "title": d["title"], "message": d["message"], "link": d.get("link") or "/",
                                      "status": "pendente", "tentativas": 0, "proxima": iso(), "created_at": iso()} for d in docs])
     asyncio.create_task(processar_fila_push())
 
@@ -839,6 +842,7 @@ async def _faixa_ok(uid, u):
 async def processar_fila_push():
     if _fila_lock.locked():
         return
+    from notif_central import bloqueio_push, classificar as classificar_notif
     async with _fila_lock:
         integ = await db.settings.find_one({"id": "integracoes"}, {"_id": 0}) or {}
         while True:
@@ -848,11 +852,13 @@ async def processar_fila_push():
             u = await db.users.find_one({"id": it["user_id"]}, {"_id": 0, "notif_prefs": 1, "role": 1, "notif_horario": 1}) or {}
             prefs = u.get("notif_prefs") or {}
             st, extra = None, {}
+            urgente = it.get("prioridade") == "urgente" or (not it.get("prioridade") and classificar_notif(it.get("event"), it.get("critico"))["prioridade"] == "urgente")
+            bloq = bloqueio_push(it, u, prefs)
             if integ.get("push_ativo") is False:
                 st = "push_desligado"
-            elif not it["critico"] and it["tipo"] in (prefs.get("push_off") or []):
-                st = "desativado_pelo_usuario"
-            elif not it["critico"] and _em_silencio(prefs):
+            elif bloq:
+                st = bloq
+            elif not (it["critico"] or urgente) and _em_silencio(prefs):
                 st = "horario_silencio"
             elif it["event"] != "escala.aviso_plantao" and not await _faixa_ok(it["user_id"], u):
                 st = "fora_horario"
@@ -862,7 +868,7 @@ async def processar_fila_push():
                     continue
             else:
                 try:
-                    r = await entregar_push(it["user_id"], it["title"], it["message"], it["link"])
+                    r = await entregar_push(it["user_id"], ("URGENTE · " if urgente else "Info · " if it.get("prioridade") == "informativa" else "") + it["title"], it["message"], it["link"])
                 except Exception as e:
                     r = {"ok": 0, "aparelhos": 1, "erros": [str(e)[:120]]}
                 if r["ok"]:

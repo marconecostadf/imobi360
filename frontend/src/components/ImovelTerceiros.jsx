@@ -2,12 +2,16 @@ import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { toast } from "sonner";
 import { api, errMsg, brl, fileUrl } from "@/lib/api";
-import { Card, TextField } from "@/components/Kit";
+import { Card as Box, TextField } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 
 const COR = { verde: "bg-emerald-600", amarelo: "bg-amber-500", vermelho: "bg-red-600" };
 const hoje = () => new Date().toISOString().slice(0, 10);
+
+const Card = ({ title, testid, children }) => (
+  <Box data-testid={testid}><h3 className="mb-3 font-display text-base font-semibold">{title}</h3>{children}</Box>
+);
 
 export function Selos({ i }) {
   return (

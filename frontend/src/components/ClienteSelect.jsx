@@ -21,7 +21,7 @@ export function ClienteSelect({ value, onChange, clientes, leads, label = "Clien
   const todos = useMemo(() => (leads ? [...clientes.map((c) => ({ ...c, etiqueta: "Cliente" })), ...leads.map((l) => ({ ...l, id: `lead:${l.id}`, whatsapp: l.telefone, etiqueta: "Lead" }))] : clientes), [clientes, leads]);
   const filtrados = useMemo(() => {
     const t = norm(q), d = q.replace(/\D/g, "");
-    return todos.filter((c) => !q || norm(c.nome).includes(t) || (d && ((c.doc_numero || "").includes(d) || (c.whatsapp || c.telefone || "").replace(/\D/g, "").includes(d))) || c.id === value);
+    return todos.filter((c) => !q || norm(c.nome).includes(t) || (d && ((c.doc_numero || "").includes(d) || (d.length >= 6 && (c.doc_numero || "").replace(/\D/g, "").length >= 6 && d.includes((c.doc_numero || "").replace(/\D/g, ""))) || (c.whatsapp || c.telefone || "").replace(/\D/g, "").includes(d))) || c.id === value);
   }, [q, todos, value]);
   const novoCliente = () => {
     const u = new URL(window.location.href);

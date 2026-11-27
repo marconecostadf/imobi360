@@ -42,11 +42,11 @@ export default function Pessoas({ tipo }) {
             <tbody>
               {items.map((p) => (
                 <tr key={p.id} className="border-t hover:bg-secondary/30">
-                  <td className="px-4 py-3"><Link to={`${base}/${p.id}`} className="font-medium text-primary hover:underline" data-testid={`pessoa-link-${p.doc_numero}`}>{p.nome}</Link><TesteTag r={p} /></td>
-                  <td className="px-4 py-3 tabular">{maskDoc(p.doc_numero)}</td>
+                  <td className="px-4 py-3"><Link to={`${base}/${p.id}`} className="font-medium text-primary hover:underline" data-testid={`pessoa-link-${p.id}`}>{p.nome}</Link><TesteTag r={p} /></td>
+                  <td className="px-4 py-3 tabular" data-testid={`pessoa-cpf-${p.id}`}>{(p.doc_numero || "").includes("*") ? p.doc_numero : maskDoc(p.doc_numero)}</td>
                   <td className="px-4 py-3 tabular">{maskPhone(p.whatsapp)}</td>
                   <td className="px-4 py-3">{p.endereco?.cidade || "-"}</td>
-                  <td className="px-4 py-3">{p.tipos.map((t) => <span key={t} className={`mr-1 rounded-full px-2 py-0.5 text-xs ${t === "cliente" ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"}`} data-testid={`pessoa-etiqueta-${t}-${p.doc_numero}`}>{t === "cliente" ? "Cliente" : "Proprietário"}</span>)}</td>
+                  <td className="px-4 py-3">{p.tipos.map((t) => <span key={t} className={`mr-1 rounded-full px-2 py-0.5 text-xs ${t === "cliente" ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"}`} data-testid={`pessoa-etiqueta-${t}-${p.id}`}>{t === "cliente" ? "Cliente" : "Proprietário"}</span>)}</td>
                   <td className="px-4 py-3">{p.funil || "Novo"}</td>
                   <td className="px-4 py-3 tabular">{p.documentos?.length || 0}</td>
                 </tr>

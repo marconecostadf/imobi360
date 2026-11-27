@@ -134,7 +134,7 @@ export default function PublicAutocadastro() {
         {docs.map((d) => <p key={d.id} className="text-xs" data-testid={`auto-doc-${d.id}`}>✓ {d.filename}</p>)}
       </section>
       <input className="hidden" tabIndex={-1} autoComplete="off" value={site} onChange={(ev) => setSite(ev.target.value)} aria-hidden="true" />
-      <label className="flex items-start gap-2 text-sm"><Checkbox checked={lgpd} onCheckedChange={(v) => setLgpd(!!v)} data-testid="auto-lgpd" />Li e aceito a <a href="/privacidade" target="_blank" className="text-primary underline">Política de Privacidade</a> (LGPD).</label>
+      <label className="flex items-start gap-2 text-sm"><Checkbox checked={lgpd} onCheckedChange={(v) => setLgpd(!!v)} data-testid="auto-lgpd" /><span>{info.lgpd_texto || "Autorizo o uso dos meus dados conforme a LGPD."} <a href="/privacidade" target="_blank" className="text-primary underline">Política de Privacidade</a></span></label>
       <label className="flex items-start gap-2 text-sm"><Checkbox checked={msgs} onCheckedChange={(v) => setMsgs(!!v)} data-testid="auto-mensagens" />Aceito receber mensagens da <MarcaTxt luh="LUH Imóveis" up={false} />.</label>
       <Button className="h-12 w-full rounded-full" disabled={!lgpd || busy} onClick={tentar} data-testid="auto-enviar-btn">Enviar cadastro</Button>
       {pend && <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" data-testid="auto-pendentes-modal"><div className="w-full max-w-md space-y-3 rounded-2xl bg-white p-5">

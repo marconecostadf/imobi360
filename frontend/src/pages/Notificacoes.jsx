@@ -9,11 +9,11 @@ import { NotifItem, useAbrirNotif } from "@/components/NotifItem";
 import { DateField } from "@/components/Inputs";
 
 export default function Notificacoes() {
-  const [f, setF] = useState({ tipo: "", de: "", ate: "", q: "", lidas: "" });
+  const [f, setF] = useState({ tipo: "", de: "", ate: "", q: "", lidas: "", prioridade: "" });
   const [page, setPage] = useState(1);
   const [d, setD] = useState({ items: [], total: 0, tipos: {} });
   const load = () => api.get("/notifications", { params: { ...f, page, limit: 20 } }).then((r) => setD(r.data)).catch(() => {});
-  useEffect(() => { load(); }, [f.tipo, f.de, f.ate, f.lidas, page]); // eslint-disable-line
+  useEffect(() => { load(); }, [f.tipo, f.de, f.ate, f.lidas, f.prioridade, page]); // eslint-disable-line
   const abrir = useAbrirNotif(load);
   const set = (k) => (v) => { setPage(1); setF({ ...f, [k]: v }); };
   const pags = Math.max(1, Math.ceil(d.total / 20));
@@ -24,6 +24,7 @@ export default function Notificacoes() {
       </PageHead>
       <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
         <NativeSelect className="w-52" label="Tipo" value={f.tipo} onChange={set("tipo")} placeholder="Todos os tipos" options={Object.entries(d.tipos).map(([value, label]) => ({ value, label }))} testid="notificacoes-tipo" />
+        <NativeSelect className="w-40" label="Prioridade" value={f.prioridade} onChange={set("prioridade")} placeholder="Todas" options={Object.entries(d.prioridades || {}).map(([value, label]) => ({ value, label }))} testid="notificacoes-prioridade" />
         <NativeSelect className="w-36" label="Situação" value={f.lidas} onChange={set("lidas")} placeholder="Todas" options={[{ value: "nao", label: "Não lidas" }, { value: "sim", label: "Lidas" }]} testid="notificacoes-lidas" />
         <DateField className="w-40" label="De" value={f.de} onChange={set("de")} testid="notificacoes-de" />
         <DateField className="w-40" label="Até" value={f.ate} onChange={set("ate")} testid="notificacoes-ate" />

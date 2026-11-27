@@ -2,7 +2,7 @@ import base64
 import io
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Response
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Response, Request
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from core import (db, iso, new_id, get_current_user, require, valid_cpf, valid_cnpj, only_digits, audit, notify,
@@ -118,6 +118,10 @@ async def list_people(tipo: Optional[str] = None, q: Optional[str] = None, user=
     for p in items:
         p["nome"] = (p.get("nome") or "").strip() or p.get("nome_completo") or p.get("razao_social") or "(nome não informado)"
         p["rotulo"] = rotulo_cliente(p)
+        p["doc_numero"] = _mask_doc(p.get("doc_numero"))  # LGPD: lista só mascarado; completo ao abrir o registro (acesso registrado)
+        if isinstance(p.get("conjuge"), dict) and p["conjuge"].get("cpf"):
+            p["conjuge"]["cpf"] = _mask_doc(p["conjuge"]["cpf"])
+        p.pop("rg", None)
     return items
 
 
@@ -197,8 +201,10 @@ async def checklist_docs(estado_civil: str = "", pessoa_id: str = "", loteamento
 
 
 @router.get("/people/{pid}")
-async def get_person(pid: str, user=Depends(require("pessoas.ver"))):
+async def get_person(pid: str, request: Request, user=Depends(require("pessoas.ver"))):
     p = await _get_visible(pid, user)
+    from lgpd_backup import registrar_acesso
+    await registrar_acesso(user, "visualizou", "pessoa", pid, f"CPF/RG e dados de {p.get('nome')}", request)
     p["checklist_documentos"] = montar_checklist(p.get("estado_civil"), p.get("documentos"), await _loteamentos(p))
     return p
 
@@ -265,7 +271,9 @@ async def _pix_mudou(pid, nome, antes, depois, user):
 
 
 @router.post("/people")
-async def create_person(body: PersonIn, user=Depends(require("pessoas.editar"))):
+async def create_person(body: PersonIn, request: Request, user=Depends(require("pessoas.editar"))):
+    if not getattr(body, "aceite_lgpd", None):
+        raise HTTPException(400, "Marque o aceite LGPD: o titular autorizou o uso dos dados para cadastro, negociação e contrato")
     doc = _validate(body)
     _pix_pessoa(body, doc)
     ex = await db.people.find_one({"doc_numero": doc}, {"_id": 0, "id": 1, "tipos": 1, "owner_id": 1, "nome": 1})
@@ -275,6 +283,9 @@ async def create_person(body: PersonIn, user=Depends(require("pessoas.editar")))
     d = body.model_dump()
     d.pop("checklist_documentos", None)
     d.pop("pix_liberado", None)
+    from lgpd_backup import texto_aceite, aceite
+    d.pop("aceite_lgpd", None)
+    d["lgpd_aceite"] = aceite(request, (await texto_aceite())[0], user["name"])
     d.update(id=new_id(), doc_numero=doc, owner_id=body.owner_id if (body.owner_id and user["role"] in ("ADMIN", "GERENTE", "SUPERVISOR")) else user["id"],
              created_by=user["id"], created_at=iso(), documentos=[], historico=[{"data": iso(), "tipo": "cadastro", "descricao": "Cadastro criado", "usuario": user["name"]}],
              funil=d.get("funil") or "Novo")
@@ -289,15 +300,17 @@ async def create_person(body: PersonIn, user=Depends(require("pessoas.editar")))
 
 
 @router.put("/people/{pid}")
-async def update_person(pid: str, body: PersonIn, user=Depends(require("pessoas.editar"))):
+async def update_person(pid: str, body: PersonIn, request: Request, user=Depends(require("pessoas.editar"))):
     cur = await _get_visible(pid, user)
+    from lgpd_backup import registrar_acesso
+    await registrar_acesso(user, "alterou", "pessoa", pid, f"dados de {cur.get('nome')}", request)
     doc = _validate(body)
     full = await db.people.find_one({"id": pid}, {"_id": 0, "pix_liberado": 1, "bancario": 1})
     novo_pix = _pix_pessoa(body, doc, full)
     if await db.people.find_one({"doc_numero": doc, "id": {"$ne": pid}}):
         raise HTTPException(400, "CPF/CNPJ já cadastrado em outro registro")
     d = body.model_dump()
-    for k in ("id", "documentos", "historico", "created_at", "created_by", "checklist_documentos"):
+    for k in ("id", "documentos", "historico", "created_at", "created_by", "checklist_documentos", "lgpd_aceite", "lgpd_excluido_em", "aceite_lgpd"):
         d.pop(k, None)
     d["doc_numero"] = doc
     d["owner_id"] = body.owner_id if (body.owner_id and user["role"] in ("ADMIN", "GERENTE", "SUPERVISOR")) else cur["owner_id"]
@@ -387,7 +400,7 @@ async def attach_doc(pid: str, body: AttachIn, user=Depends(require("pessoas.edi
 
 
 @router.get("/files/{fid}")
-async def get_file(fid: str, user=Depends(get_current_user)):
+async def get_file(fid: str, request: Request, user=Depends(get_current_user)):
     rec = await db.files.find_one({"id": fid, "is_deleted": False}, {"_id": 0})
     if not rec:
         raise HTTPException(404, "Arquivo não encontrado")
@@ -411,6 +424,9 @@ async def get_file(fid: str, user=Depends(get_current_user)):
         elif folder.startswith("tabelas/") and "loteamentos.ver" not in user["permissions"]:
             raise HTTPException(404, "Arquivo não encontrado")
     rec, data, ct = await read_file(fid)
+    if folder.startswith(("pessoas/", "leads/", "imoveis-docs/", "imoveis_docs", "autocadastro", "propostas/", "ia-leituras")):
+        from lgpd_backup import registrar_acesso
+        await registrar_acesso(user, "baixou", "arquivo", fid, f"documento {rec['filename']} ({folder.split('/')[0]})", request)
     return Response(content=data, media_type=ct, headers={"Content-Disposition": f'inline; filename="{rec["filename"]}"'})
 
 

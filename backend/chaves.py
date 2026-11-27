@@ -303,6 +303,8 @@ async def revelar(kid: str, sid: str, user=Depends(require("chaves.controle"))):
     v = {"id": new_id(), "kit_id": kid, "senha_id": sid, "descricao": s["descricao"], "por_id": user["id"], "por": user["name"], "em": iso()}
     await db.chaves_visualizacoes.insert_one(dict(v))
     await audit(user, "chaves.senha_visualizada", "chaves_kit", kid, {"senha": s["descricao"]})
+    from lgpd_backup import registrar_acesso
+    await registrar_acesso(user, "visualizou", "senha_chaves", kid, f"senha de chaves: {s['descricao']}")
     return {"senha": decifrar(s["cifra"]), "registro": {k2: v[k2] for k2 in ("por", "em")}}
 
 
@@ -453,6 +455,8 @@ async def selfie(rid: str, user=Depends(require_any("chaves.retirar", "chaves.co
     if not r or not r.get("selfie_id") or not await _pode_ver(r, user):
         raise HTTPException(404, "Selfie não encontrada")
     await audit(user, "chaves.selfie_visualizada", "chaves_retirada", rid, {})
+    from lgpd_backup import registrar_acesso
+    await registrar_acesso(user, "visualizou", "selfie", rid, "selfie de retirada de chaves")
     _, data, ct = await read_file(r["selfie_id"])
     return Response(content=data, media_type=ct, headers={"Cache-Control": "no-store"})
 

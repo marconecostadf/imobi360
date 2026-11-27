@@ -59,6 +59,12 @@
           "icon": "./assets/images/notification-icon.png",
           "color": "#C9A227"
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Usamos a sua localização para gravar o endereço do imóvel na ficha de avaliação."
+        }
       ]
     ],
     "experiments": {

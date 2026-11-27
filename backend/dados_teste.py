@@ -108,6 +108,18 @@ async def apagar(body: ApagarIn, user=Depends(require("dados_teste.gerenciar")))
         return {"previa": previa, "total": sum(x["total"] for x in previa)}
     feitos = {}
     for p in previa:
+        if p["colecao"] == "files":  # apaga também o arquivo guardado (não só o registro)
+            from core import wipe_object
+            import asyncio
+            for fr in await _raw("files").find({"teste": True, "imobiliaria_id": _t()}, {"_id": 0, "storage_path": 1}).to_list(5000):
+                for tent in (1, 2):
+                    try:
+                        await asyncio.to_thread(wipe_object, fr["storage_path"])
+                        break
+                    except Exception as e:  # noqa: BLE001
+                        if tent == 2:
+                            import logging
+                            logging.getLogger("central").warning("dados de teste: arquivo %s não apagado no armazenamento: %s", fr["storage_path"], e)
         r = await _raw(p["colecao"]).delete_many({"teste": True, "imobiliaria_id": _t()})
         feitos[p["colecao"]] = r.deleted_count
     log = {"id": new_id(), "data": iso(), "acao": "apagar", "por": user["name"], "colecoes": feitos, "ids": [i["id"] for p in previa for i in p["itens"]][:2000]}

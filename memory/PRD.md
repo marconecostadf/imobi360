@@ -754,3 +754,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-27 – ETAPA 3
 - Autocadastros: botão usa mensagem pronta "Olá! Segue o link para você fazer o seu cadastro: [link]" (origem=tela_autocadastro); outras telas mantêm a de Configurações. Teste tests/e2e_etapa3_autocadastro.py 13/13.
+
+## 2026-11-27 – ETAPA 4
+- Ficha de avaliação (web /avaliacoes/:id/ficha + app /avaliacao-ficha/[id]): dados, documentação, 16 cômodos com fotos por linha, endereço/CEP/GPS, preços com diferença colorida, rascunho/concluir/reabrir, offline (IndexedDB/AsyncStorage+arquivos) com envio sem duplicar, PDF com logo (só este PDF) + link público 7 dias. backend/avaliacao_ficha.py; teste tests/e2e_etapa4_ficha.py 17/17.

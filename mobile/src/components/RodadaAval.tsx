@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { router } from "expo-router";
 import { Linking, Pressable, Text, View } from "react-native";
 import { api, errMsg } from "@/src/api";
 import { useAuth } from "@/src/auth";
@@ -81,6 +82,7 @@ export function AvaliacoesTela() {
   const [novo, setNovo] = useState<any>(null);
   const [det, setDet] = useState<any>(null);
   const [sup, setSup] = useState<any[]>([]);
+  const [escolher, setEscolher] = useState(false);
   const [r, setR] = useState<any>({ valor: "", parecer: "", motivo: "" });
   const load = () => api.get("/avaliacoes", sit ? { situacao: sit } : {}).then(setItens).catch(() => {});
   useEffect(() => { load(); api.get("/avaliacoes/superiores").then(setSup).catch(() => {}); }, [sit]); // eslint-disable-line
@@ -93,6 +95,11 @@ export function AvaliacoesTela() {
   const I_ = (k: string) => (v: string) => setNovo({ ...novo, imovel: { ...novo.imovel, [k]: v } });
   const eu = det?.convocados?.find((c: any) => c.user_id === user?.id);
   return (<>
+    <Btn label="AVALIAR" variant="outline" onPress={() => setEscolher(true)} testID="aval-avaliar-btn" />
+    <Sheet visible={escolher} onClose={() => setEscolher(false)} title="Qual avaliação você vai fazer?" testID="aval-escolher">
+      {itens.filter((a) => a.situacao !== "cancelada").map((a) => <Btn key={a.id} variant="outline" label={`${a.proprietario.nome} · ${fmtDateTime(a.inicio)}${a.ficha_status === "concluida" ? " · ficha concluída" : ""}`} onPress={() => { setEscolher(false); router.push(`/avaliacao-ficha/${a.id}` as any); }} testID={`aval-escolher-${a.id}`} />)}
+      {!itens.some((a) => a.situacao !== "cancelada") && <P muted>Nenhuma avaliação agendada. Use "Agendar avaliação" primeiro.</P>}
+    </Sheet>
     <Btn label="Agendar avaliação" onPress={() => setNovo({ proprietario: { nome: "", telefone: "" }, imovel: { tipo: "casa", situacao: "quitado" }, quando: "", duracao_min: 60, convocar: false, convocados: [], mensagem: "" })} testID="aval-novo" />
     <View style={[s.row, { flexWrap: "wrap" }]}><Chip label="Todas" active={!sit} onPress={() => setSit("")} />{Object.entries(SIT).map(([k, l]: any) => <Chip key={k} label={l} active={sit === k} onPress={() => setSit(k)} testID={`aval-f-${k}`} />)}</View>
     {!itens.length ? <Empty>Nenhuma avaliação.</Empty> : itens.map((a) => <Pressable key={a.id} onPress={() => setDet(a)} testID={`aval-item-${a.id}`}>
@@ -112,6 +119,7 @@ export function AvaliacoesTela() {
       {novo.convocar && <Input label="Mensagem (opcional)" value={novo.mensagem} onChange={(v) => setNovo({ ...novo, mensagem: v })} testID="aval-mensagem" />}
       <Btn label="Salvar" onPress={salvar} testID="aval-salvar" /></>}</Sheet>
     <Sheet visible={!!det} onClose={() => setDet(null)} title={det ? `Avaliação · ${SIT[det.situacao]}` : ""} testID="aval-detalhe">{det && <>
+      <Btn label={det.ficha_status === "concluida" ? "VER FICHA DE AVALIAÇÃO" : "AVALIAR"} onPress={() => { const i = det.id; setDet(null); router.push(`/avaliacao-ficha/${i}` as any); }} testID="aval-detalhe-avaliar" />
       <P>{fmtDateTime(det.inicio)} · {det.proprietario.nome} · {det.proprietario.telefone}</P>
       <Pressable onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([det.imovel.logradouro, det.imovel.bairro, det.imovel.cidade].filter(Boolean).join(", "))}`)}><Text style={{ color: C.accent }} testID="aval-mapa">Abrir no mapa</Text></Pressable>
       {det.valor_avaliado ? <P>Valor avaliado {brl(det.valor_avaliado)}</P> : null}

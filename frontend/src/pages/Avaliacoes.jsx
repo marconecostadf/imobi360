@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ClipboardList } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg, fmtDateTime, brl } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
@@ -58,6 +60,7 @@ function Detalhe({ a, onClose, user }) {
   return (
     <Dialog open onOpenChange={() => onClose(false)}><DialogContent className="max-w-2xl" data-testid="aval-detalhe">
       <DialogHeader><DialogTitle>Avaliação · {SIT[a.situacao]} · {fmtDateTime(a.inicio)}</DialogTitle></DialogHeader>
+      <Button className="w-fit rounded-full" onClick={() => { window.location.href = `/avaliacoes/${a.id}/ficha`; }} data-testid="aval-detalhe-avaliar"><ClipboardList className="mr-1 h-4 w-4" />{a.ficha_status === "concluida" ? "VER FICHA DE AVALIAÇÃO" : "AVALIAR"}</Button>
       <p className="text-sm">{a.proprietario.nome} · {a.proprietario.telefone} · {a.imovel.tipo} · <a className="text-primary underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}`} data-testid="aval-mapa">{end || "sem endereço"}</a></p>
       <p className="text-sm">Corretor: {a.corretor_nome}{a.valor_avaliado ? ` · Valor avaliado ${brl(a.valor_avaliado)}` : ""}{a.parecer ? ` · Parecer: ${a.parecer}` : ""}</p>
       {a.convocados.map((c) => <p key={c.user_id} className="text-sm" data-testid={`aval-cv-${c.user_id}`}>{c.nome}: <b>{ST_CV[c.status]}</b>{c.motivo ? ` (${c.motivo})` : ""}{c.parecer ? ` · Parecer: ${c.parecer}` : ""}</p>)}
@@ -86,19 +89,25 @@ export default function Avaliacoes() {
   const [form, setForm] = useState(null);
   const [det, setDet] = useState(null);
   const [cal, setCal] = useState(false);
+  const [escolher, setEscolher] = useState(false);
+  const nav = useNavigate();
   const load = () => api.get("/avaliacoes", { params: Object.fromEntries(Object.entries(fl).filter(([, v]) => v)) }).then((r) => {
-    setItens(r.data); const id = new URLSearchParams(window.location.search).get("id"); if (id && !det) { const x = r.data.find((a) => a.id === id); if (x) setDet(x); } });
+    setItens(r.data); const id = new URLSearchParams(window.location.search).get("id"); if (id && !det) { const x = r.data.find((a) => a.id === id); if (x) setDet(x); } }).catch((e) => toast.error(errMsg(e)));
   useEffect(() => { load(); }, [fl]); // eslint-disable-line
   const dias = [...new Set(itens.map((a) => new Date(a.inicio).toLocaleDateString("pt-BR")))];
   const linha = (a) => (
-    <button key={a.id} onClick={() => setDet(a)} className={`block w-full rounded-lg border p-3 text-left text-sm ${a.convocado_por_mim ? "border-2 border-amber-500 bg-amber-50" : ""}`} data-testid={`aval-item-${a.id}`}>
-      <b>{fmtDateTime(a.inicio)}</b> · {SIT[a.situacao]} · {[a.imovel.tipo, [a.imovel.bairro, a.imovel.cidade].filter(Boolean).join(" "), a.proprietario.nome].filter(Boolean).join(" · ")} · {a.corretor_nome}{a.convocados.length ? ` · ${a.convocados.length} superior(es)` : ""}{a.convocado_por_mim ? " · você foi convocado" : ""}
-    </button>);
+    <div key={a.id} className="flex items-stretch gap-2">
+    <button onClick={() => setDet(a)} className={`block w-full rounded-lg border p-3 text-left text-sm ${a.convocado_por_mim ? "border-2 border-amber-500 bg-amber-50" : ""}`} data-testid={`aval-item-${a.id}`}>
+      <b>{fmtDateTime(a.inicio)}</b> · {SIT[a.situacao]} · {[a.imovel.tipo, [a.imovel.bairro, a.imovel.cidade].filter(Boolean).join(" "), a.proprietario.nome].filter(Boolean).join(" · ")} · {a.corretor_nome}{a.convocados.length ? ` · ${a.convocados.length} superior(es)` : ""}{a.convocado_por_mim ? " · você foi convocado" : ""}{a.ficha_status === "concluida" ? " · ficha concluída" : ""}
+    </button>
+    {a.situacao !== "cancelada" && <Button variant="outline" className="h-auto shrink-0" onClick={() => nav(`/avaliacoes/${a.id}/ficha`)} data-testid={`aval-avaliar-${a.id}`}><ClipboardList className="mr-1 h-4 w-4" />AVALIAR</Button>}
+    </div>);
   return (
     <div data-testid="avaliacoes-page">
       <PageHead title="Avaliações" sub="Agendamentos de avaliação de imóvel, com acompanhamento de superior.">
         <Button variant="outline" className="rounded-full" onClick={() => setCal(!cal)} data-testid="aval-toggle-cal">{cal ? "Lista" : "Calendário"}</Button>
         <Button className="rounded-full" onClick={() => setForm("novo")} data-testid="aval-novo">Agendar avaliação</Button>
+        <Button className="rounded-full bg-amber-600 hover:bg-amber-700" onClick={() => setEscolher(true)} data-testid="aval-avaliar-btn"><ClipboardList className="mr-1 h-4 w-4" />AVALIAR</Button>
       </PageHead>
       <Card className="mb-4 flex flex-wrap items-end gap-2">
         <NativeSelect label="Situação" value={fl.situacao} onChange={(v) => setFl({ ...fl, situacao: v })} options={Object.entries(SIT).map(([v, l]) => ({ value: v, label: l }))} placeholder="Todas" testid="aval-f-situacao" />
@@ -107,6 +116,9 @@ export default function Avaliacoes() {
       </Card>
       {!itens.length ? <Empty>Nenhuma avaliação.</Empty> : cal ? dias.map((d) => <Card key={d} className="mb-2" data-testid={`aval-dia-${d}`}><p className="mb-1 font-semibold">{d}</p><div className="space-y-1">{itens.filter((a) => new Date(a.inicio).toLocaleDateString("pt-BR") === d).map(linha)}</div></Card>)
         : <div className="space-y-2">{[...itens].sort((a, b) => b.convocado_por_mim - a.convocado_por_mim).map(linha)}</div>}
+      <Dialog open={escolher} onOpenChange={setEscolher}><DialogContent className="max-w-lg" data-testid="aval-escolher"><DialogHeader><DialogTitle>Qual avaliação você vai fazer?</DialogTitle></DialogHeader>
+        <div className="max-h-[60vh] space-y-1 overflow-auto">{itens.filter((a) => a.situacao !== "cancelada").map((a) => <button key={a.id} onClick={() => nav(`/avaliacoes/${a.id}/ficha`)} className="block w-full rounded-lg border p-2 text-left text-sm hover:bg-secondary" data-testid={`aval-escolher-${a.id}`}><b>{a.proprietario.nome}</b> · {fmtDateTime(a.inicio)} · {SIT[a.situacao]}{a.ficha_status === "concluida" ? " · ficha concluída" : ""}</button>)}
+          {!itens.some((a) => a.situacao !== "cancelada") && <p className="text-sm text-muted-foreground">Nenhuma avaliação agendada. Use "Agendar avaliação" primeiro.</p>}</div></DialogContent></Dialog>
       {form && <Form a={form === "novo" ? null : form} onClose={(ok) => { setForm(null); if (ok) load(); }} />}
       {det && <Detalhe a={det} user={user} onClose={(ok, novo) => { setDet(ok && novo ? novo : null); if (ok) load(); }} />}
     </div>

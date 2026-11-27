@@ -59,6 +59,7 @@ import { AceiteTermos, CompletarCadastro, EmAnalise } from "@/pages/CompletarCad
 import Sobre from "@/pages/Sobre";
 import VersoesApp from "@/pages/VersoesApp";
 import Regressao from "@/pages/Regressao";
+import FichaAvaliacao from "@/pages/FichaAvaliacao";
 import DadosTeste from "@/pages/DadosTeste";
 import AprovacoesUsuarios from "@/pages/AprovacoesUsuarios";
 import Termos from "@/pages/Termos";
@@ -130,6 +131,7 @@ export default function App() {
           <Route path="/proprietarios/:id" element={P(<PessoaForm tipo="proprietario" />, "pessoas.ver")} />
           <Route path="/meu-crm" element={P(<MeuCRM />)} />
           <Route path="/avaliacoes" element={P(<Avaliacoes />)} />
+          <Route path="/avaliacoes/:id/ficha" element={P(<FichaAvaliacao />)} />
           <Route path="/chaves" element={P(<Chaves />)} />
           <Route path="/leads-descarte" element={P(<LeadsDescarte />, "leads.gerenciar")} />
           <Route path="/loteamentos" element={P(<Loteamentos />, "loteamentos.ver")} />

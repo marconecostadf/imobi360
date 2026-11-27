@@ -1,0 +1,35 @@
+{
+  "summary": "RETEST of the iteration_121 fixes for the ETAPA 4 Ficha de Avaliação, using TEST data only (an avaliação created via API with X-Modo-Teste, and the browser with ver_teste=1 and modo_teste=1). PASSED: (1) CRITICAL photo fid loss is FIXED. Test: online, photo on quartos line 0 → SALVAR RASCUNHO (POST fotos + PUT) → edit obs → SALVAR RASCUNHO (PUT only) → edit obs again with auto-send. The DB keeps quartos[0].fotos=[{uid,fid}]. A fresh browser shows the thumbnail from /api/files (naturalWidth 300) with no 'no aparelho' badge. The PDF has 2 images for 2 photos. (2) Offline flow: fachada photo + obs edit offline gives ficha-sinc pendente; back online gives Enviado (1 POST fotos + 1 PUT). Exactly 1 file per uid. Later edits (idade, and area_total after a reload) auto-send and keep both fids. (3) Auto-send while online: pendente at 1.5s, Enviado with 1 PUT by 5.5s, no click needed. (4) After CONCLUIR: SALVAR RASCUNHO and CONCLUIR are hidden, ficha-reabrir is shown, and the sub shows 'concluída por'. An edit attempt shows the info toast, the value is unchanged and no request is sent. REABRIR → edit → auto-send PUT 200 → sub shows '· rascunho' and CONCLUIR is visible again. A second CONCLUIR returns 200. No error or contradictory toasts appeared. (5) The PDF button shows 'GERANDO PDF…' and is disabled while generating, then returns to normal. The PDF text (pypdf) has '+19,0%' and no '+19.0%'. (6) The public PDF link works without auth, and an invalid token returns 410. (7) API: a plain PUT on a concluded ficha returns 400; a PUT with _reabrir returns 200, status rascunho, and _reabrir is not stored. (8) regressao/rodar: 136/0. (9) dados-teste/apagar deleted aval_fichas 1, agenda 1, avaliacoes 1, files 2. Both storage objects were wiped (read back as 0 bytes) and the backend log has no errors. Concluir on the TEST ficha set lead_id=None, so no real lead was touched. NEW BUG (HIGH): after REABRIR the `_reabrir:true` flag stays in React state and in IndexedDB. After the second CONCLUIR, SALVAR RASCUNHO and CONCLUIR are still shown, REABRIR is hidden, and the form stays editable. Any edit silently reopens the concluded ficha as rascunho through auto-send. This also survives a reload (IDB dados._reabrir=true), so the sub says 'concluída por …' while the edit buttons show.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/dados-teste/apagar", "issue": "wipe_object exceptions are swallowed with `pass` (no log), so a storage 5xx would silently leave the blob. It worked in this run (both blobs are 0 bytes). Add logger.warning and one retry."},
+      {"endpoint": "PUT /api/avaliacoes/{id}/ficha (reopen)", "issue": "Reopening sets status=rascunho but leaves avaliado_por and avaliado_em from the first conclusion. This is harmless for the UI because the sub uses status, but the PDF footer of a reopened draft says 'Avaliado por X em … · Status: Rascunho'."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "FichaAvaliacao reabrir → concluir again", "issue": "d._reabrir is never cleared after a successful concluir (and it is persisted to IndexedDB by mudar). After the 2nd CONCLUIR: SALVAR RASCUNHO and CONCLUIR are visible, REABRIR is hidden, and edits are allowed. The next edit auto-sends with _reabrir, so the backend silently reverts the concluded ficha to rascunho (seen in the test: 'concluída por' changed to '· rascunho' after a plain edit). This persists after a reload (IDB dados._reabrir=true). Fix: in concluir() on success, clear the flag, e.g. setD(({_reabrir, ...x}) => x) and salvarLocal without _reabrir. Also consider dropping _reabrir from the dados loaded on init when the server status is concluida.", "selector": "[data-testid=ficha-reabrir], [data-testid=ficha-rascunho], [data-testid=ficha-concluir]", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter122_ficha_retest.py", "/app/backend/tests/iter121_setup.py", "/app/backend/tests/iter121_db.py", "/app/test_reports/pytest/iter122.xml"],
+  "action_items": [
+    "HIGH: clear the _reabrir flag (state + IndexedDB) after a successful CONCLUIR, and ignore a stale _reabrir on load when the server status is concluida. Re-test: concluir → reabrir → edit → concluir → REABRIR must show and editing must be blocked, including after a reload.",
+    "Minor: log and retry wipe_object failures in dados-teste/apagar.",
+    "Minor: on reopen, clear or ignore avaliado_por/avaliado_em in the PDF footer while the status is rascunho."
+  ],
+  "critical_code_review_comments": [
+    "FichaAvaliacao.jsx: _reabrir is a UI flag kept inside the persisted `d` dados. Store it in separate component state (e.g. useState reabrindo) and send `_reabrir: true` only in the PUT payload, so it never leaks into IDB or across conclusions.",
+    "fichaOffline.js comFids + guardarFoto(uid,{fid}): the fix is correct and covers both the rev===loc.rev and the edited-during-sync branches.",
+    "The 'Rascunho salvo' and 'Avaliação concluída' success toasts were not captured by the checks (each looked 5–6s after the action, past sonner's 4s default). No error toasts appeared in the post-conclusion flows."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter122_ficha_retest.py"],
+  "success_rate": {"backend": "100% (6/6 pytest + regressao 136/0)", "frontend": "~90% (all requested retest items pass; 1 HIGH bug found in the second-conclusion state)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar=true)",
+  "seed_data_creation": "1 TEST avaliação (+1 agenda, 1 ficha, 2 TEST files). All of it was deleted via /api/dados-teste/apagar (the preview contained only these ids), and the storage blobs were wiped. Real data unchanged (users 13, leads 1).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Setup: python backend/tests/iter121_setup.py (writes /tmp/iter121.json), then create /tmp/t1.jpg and /tmp/t2.jpg with PIL. test_iter122_ficha_retest.py needs a ficha with tipo Casa, prices 500.000/420.000 and photos (made via the UI). test_reabrir_api only runs when the status is concluida. Use pypdf to extract the PDF text (streams are compressed). Repro for the new bug: concluir → ficha-reabrir → edit obs → concluir → ficha-reabrir is absent and ficha-rascunho is present."
+}

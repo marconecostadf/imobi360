@@ -23,6 +23,7 @@ CATALOGO = [
     ("backup", "Falha de backup", "urgente", ("backup.",)),
     ("criticos_sistema", "Aprovações e pendências críticas", "urgente", ()),
     ("resumo_diario", "Resumo diário da equipe", "normal", ("resumo.gerente",)),
+    ("oferta_plantao", "Nova oferta de plantão (gerentes)", "normal", ("escala.oferta",)),
     ("followup", "Follow-up do dia/vencido", "normal", ("crm.followup", "crm.resumo", "agenda.atrasado")),
     ("agenda", "Agendamentos", "normal", ("agenda.", "visita.")),
     ("tenho_cliente", "\"Tenho cliente\"", "normal", ("imovel.tenho_cliente",)),

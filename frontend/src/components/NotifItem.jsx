@@ -2,7 +2,9 @@ import { useNavigate } from "react-router-dom";
 import { Bell, AlertOctagon, Users, CalendarClock, CalendarDays, FileSignature, Wallet, UserCog, MessageSquare, Info } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { api, errMsg, fmtDateTime } from "@/lib/api";
+import { ExcluirOfertaBtn } from "@/components/escala/ExcluirOferta";
 
 /** Botão "Estou no plantão" direto no aviso/lembrete do plantão. */
 function PresencaBtn({ n }) {
@@ -39,6 +41,8 @@ export function NotifItem({ n, onOpen, testid }) {
         <p className={`text-sm ${n.read ? "" : "font-semibold"}`}><span className={`mr-1.5 rounded px-1.5 py-0.5 align-middle text-[9px] font-bold uppercase text-white ${pr[2]}`}>{pr[0]}</span>{n.title}</p>
         <p className="text-xs text-muted-foreground">{n.message}</p>
         {n.acao === "presenca" && n.plantao_id && <PresencaBtn n={n} />}
+        {n.troca_id && n.acoes?.includes("excluir_oferta") && (n.oferta_excluida ? <span className="mt-1.5 inline-block rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold" data-testid={`notif-oferta-excluida-${n.id}`}>Oferta excluída</span>
+          : <div className="mt-1.5 flex gap-2" onClick={(e) => e.stopPropagation()}><Button size="sm" className="h-7 px-3 text-[11px]" onClick={() => onOpen(n)} data-testid={`notif-ver-${n.id}`}>VER</Button><ExcluirOfertaBtn tid={n.troca_id} testid={`notif-excluir-oferta-${n.id}`} onDone={() => window.dispatchEvent(new Event("notif-changed"))} /></div>)}
         {n.telefone && <div className="mt-1.5 flex gap-2" onClick={(e) => e.stopPropagation()}>
           <a href={`tel:+${n.telefone}`} className="rounded-full border px-2 py-0.5 text-[11px] font-semibold" data-testid={`notif-ligar-${n.id}`}>Ligar</a>
           <a href={`https://wa.me/${n.telefone}`} target="_blank" rel="noreferrer" className="rounded-full bg-[#1fa855] px-2 py-0.5 text-[11px] font-semibold text-white" data-testid={`notif-whats-${n.id}`}>WhatsApp</a>

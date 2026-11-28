@@ -6,6 +6,7 @@ import { addDays, br, diaSemana, fimMes, hoje, inicioMes, inicioSemana, nomesCur
 import { Card, NativeSelect } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/Auth";
+import { ExcluirOfertaBtn, podeExcluirOferta } from "@/components/escala/ExcluirOferta";
 import { XCel, xDe } from "@/components/escala/Exclusoes";
 import { PendentesBanner, celulasPend, usePendentes } from "@/components/escala/Pendentes";
 
@@ -24,7 +25,17 @@ function ListaGeral({ pls, meu, xs = [] }) {
   );
 }
 
+function useOfertas() {
+  const { user } = useAuth();
+  const [m, setM] = useState({});
+  const ok = podeExcluirOferta(user);
+  const load = () => ok && api.get("/escala/trocas").then((r) => setM(Object.fromEntries(r.data.filter((t) => ["pendente", "aguardando_gerente"].includes(t.status) && t.tipo !== "vaga").map((t) => [t.plantao_id, t])))).catch(() => {});
+  useEffect(() => { load(); }, [ok]); // eslint-disable-line
+  return [m, load];
+}
+
 export function Grade({ plantoes, dias, onDrop, onCell, gerenciar, meu, exclusoes = [], pend = {} }) {
+  const [ofertas, recarregar] = useOfertas();
   const curto = nomesCurtos(plantoes.flatMap((p) => [p.corretor_nome, p.ausente_nome]));
   const todas = [...plantoes, ...exclusoes.filter((c) => dias.includes(c.data))];
   const locais = [...new Map(todas.map((p) => [p.local_id, p.local_nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt", { sensitivity: "base" }));
@@ -48,6 +59,7 @@ export function Grade({ plantoes, dias, onDrop, onCell, gerenciar, meu, exclusoe
                       onClick={() => onCell?.(p)}
                       className={`mb-1 rounded-md px-1.5 py-1 font-semibold ${p.corretor_id ? "bg-primary/10 text-foreground" : "border border-dashed border-red-400 bg-red-50 text-red-700"} ${gerenciar ? "cursor-pointer" : ""}`}>
                       <span title={p.corretor_nome || undefined} className={meu && p.corretor_id === meu ? "rounded bg-amber-200 px-1 font-bold text-amber-900" : ""} data-testid={meu && p.corretor_id === meu ? `grade-meu-${p.id}` : undefined}>{curto(p.corretor_nome) || (p.ausente_nome ? `VAGO (${curto(p.ausente_nome)})` : "VAGO")}</span>
+                      {ofertas[p.id] && <div className="mt-1 space-y-1" data-testid={`grade-ofertado-${p.id}`}><span className="block rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-900">OFERTADO</span><ExcluirOfertaBtn tid={ofertas[p.id].id} onDone={recarregar} testid={`grade-excluir-oferta-${p.id}`} /></div>}
                     </div>
                   ))}
                   {(() => { const ps = plantoes.filter((p) => p.data === d && p.local_id === lid && p.periodo_id === pid); const nec = ps[0]?.necessario; const f = ps.length && nec !== "TODOS" && nec != null ? Number(nec) - ps.length : 0;

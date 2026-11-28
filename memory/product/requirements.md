@@ -4465,3 +4465,28 @@ PROBLEMA
 - Não alterar as regras de cálculo – apenas garantir que o cálculo use os valores atuais dos campos.
 Testes (com leads e orçamentos de TESTE): digitar valor → sair → resultados corretos; apagar → sair → todos limpos com "—" e a mensagem; digitar outro valor → recalculado; apagar e digitar rapidamente várias vezes → sempre igual ao campo; mesmo teste com entrada, desconto e parcelas; salvar/imprimir com valor vazio → bloqueado com mensagem; Botânico e Unique com valores conhecidos → mesmos resultados de antes; computador, PWA e app; regressão passando.
 FINALIZAÇÃO: sem mudança de permissões; apagar SOMENTE registros TESTE, mostrando a lista antes.
+
+---
+# NOVA RODADA — Escala: excluir ofertas de plantão do corretor removido + exclusão de oferta pelos gerentes
+Restrições: não mexer na roleta nem nas regras de geração da escala; 142 testes de regressão passando (acrescentar estes casos ao conjunto fixo); só dados TESTE; nenhum aviso real a corretores reais. Diretor = Gerente Administrativo. Produção é outro banco: para as ofertas órfãs que já existem, criar uma forma de o Administrador ver a lista e confirmar a exclusão na produção (no preview, mostrar a lista encontrada).
+Pedido do usuário, verbatim:
+1. ESCALA – EXCLUIR AS OFERTAS DE PLANTÃO DO CORRETOR REMOVIDO DA ESCALA
+- Quando um corretor for REMOVIDO da escala e tiver colocado OFERTAS dos seus plantões (oferta/troca/repasse de plantão), EXCLUIR TODAS as ofertas dele ligadas aos plantões dos quais saiu.
+- Vale para todas as formas de remoção: retirado ou substituído de um plantão (edição manual da escala) → excluir as ofertas daquele plantão; removido da escala inteira / desmarcado como participante do plantão → excluir todas as ofertas dele nessa escala; corretor inativado/desligado → excluir todas as ofertas dele em todas as escalas; regeração da escala em que ele não ficou mais nos plantões ofertados → excluir as ofertas desses plantões.
+- Ofertas EM ANDAMENTO (algum corretor já pediu para assumir, aguardando aprovação) também são excluídas: avisar os corretores interessados (push + painel): "A oferta do plantão de [dd/mm] [turno] no [local] foi cancelada porque [corretor] não está mais nesse plantão."
+- As ofertas excluídas somem da lista de ofertas/trocas de todos os usuários; manter apenas o registro no histórico da escala (oferta, quem ofertou, data e motivo "corretor removido da escala"), sem aparecer como oferta ativa.
+- Ofertas de outros corretores e trocas JÁ APROVADAS antes da remoção não são alteradas.
+- Aplicar também ao que JÁ EXISTE: localizar as ofertas ativas de corretores que não estão mais nos plantões ofertados, me mostrar a lista e excluir.
+2. OFERTA DE TROCA DE PLANTÃO – EXCLUSÃO PELOS GERENTES
+- Quando entrar uma OFERTA DE TROCA DE PLANTÃO, os GERENTES (Gerente, Gerente Administrativo/Diretor e Administrador) podem EXCLUIR a oferta.
+- AVISO AOS GERENTES: ao entrar uma nova oferta, avisar os gerentes (central de notificações, prioridade NORMAL): "[Corretor] ofertou o plantão de [dd/mm] [turno] no [local]", com os botões "VER" e "EXCLUIR OFERTA".
+- Onde excluir: na própria notificação, na lista de ofertas/trocas de plantão e na grade da escala (no plantão ofertado), com o botão "EXCLUIR OFERTA" visível somente para os gerentes.
+- Ao excluir: pedir confirmação e MOTIVO (obrigatório, ex.: "plantão estratégico", "oferta fora do prazo", "corretor deve cumprir o plantão", outro).
+- Depois de excluída: a oferta some da lista de todos; o plantão continua com o corretor que ofertou; avisar o corretor que ofertou (push + painel): "Sua oferta do plantão de [dd/mm] [turno] no [local] foi excluída por [gerente]. Motivo: [motivo]"; se algum corretor já tinha pedido para assumir, avisar também: "A oferta do plantão de [dd/mm] [turno] no [local] foi cancelada pela gerência."; registrar no histórico da escala (oferta, quem ofertou, quem excluiu, data/hora e motivo).
+- Trocas JÁ APROVADAS não podem ser excluídas por essa rotina (mostrar a mensagem "Troca já aprovada – para desfazer, use a edição manual da escala").
+- O corretor continua podendo cancelar a própria oferta enquanto ela não for aceita (regra atual).
+Testes (com escalas, corretores e ofertas de TESTE):
+- Item 1: corretor oferta 2 plantões → é retirado de 1 deles na edição manual → só a oferta desse plantão é excluída; removido da escala inteira → todas as ofertas dele na escala excluídas; inativado → ofertas em todas as escalas excluídas; oferta com outro corretor aguardando aprovação → excluída e o interessado avisado; ofertas de outros corretores e trocas já aprovadas → inalteradas; ofertas órfãs existentes → listadas e excluídas.
+- Item 2: corretor cria oferta → gerentes avisados com "Ver" e "Excluir oferta"; gerente exclui com motivo → oferta some, plantão continua com o corretor, corretor avisado com o motivo, interessado avisado, histórico registrado; tentar excluir sem motivo → não permite; corretor e supervisor não veem o botão; troca já aprovada → não exclui, com a mensagem.
+- Testes automáticos de regressão passando; roleta, escala e demais rotinas funcionando exatamente como antes.
+FINALIZAÇÃO: perfis de acesso (excluir oferta: Gerente, Gerente Administrativo/Diretor e Administrador; avisos de oferta cancelada/excluída para os corretores envolvidos; aviso de nova oferta para os gerentes); apagar SOMENTE registros TESTE, mostrando a lista antes.

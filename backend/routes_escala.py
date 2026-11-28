@@ -33,6 +33,8 @@ def nomes_curtos(nomes):
 def br(d):
     return date.fromisoformat(d).strftime("%d/%m/%Y")
 
+import escala_ofertas
+
 
 def desc_pl(p):
     return f"{p['local_nome']} · {br(p['data'])} · {p['periodo_nome']} ({p['inicio']}–{p['fim']})"
@@ -721,6 +723,7 @@ async def _set_corretor(p, uid, user, motivo, notificar=True, confirmar=None, mo
                 await avisar([antigo], "Alteração na sua escala", f"Você foi retirado do plantão {dia}. {motivo}")
             if uid and uid != antigo:
                 await avisar([uid], "Alteração na sua escala", f"Você foi escalado no plantão {dia}. {motivo}")
+    await escala_ofertas.limpar(user)
     return r
 
 
@@ -894,6 +897,7 @@ async def excluir_plantao(pid: str, confirmar: bool = False, user=Depends(_monta
         await avisar([p["corretor_id"]], "Alteração na sua escala", f"O plantão {desc_pl(p)} foi excluído da escala.")
     await db.plantoes.delete_one({"id": pid})
     await log(p["escala_id"], pid, user, f"Plantão excluído — {desc_pl(p)}")
+    await escala_ofertas.limpar(user)
     return {"ok": True}
 
 
@@ -1048,8 +1052,9 @@ async def pedir_troca(pid: str, body: TrocaIn, user=Depends(require("escala.ver"
                 raise HTTPException(400, f"Você não pode assumir o plantão do colega: {m2}")
     t = {"id": new_id(), "tipo": body.tipo, "plantao_id": pid, "plantao_desc": desc_pl(p), "de_id": user["id"], "de_nome": user["name"],
          "para_id": body.colega_id if body.tipo != "oferta" else None, "plantao_contra_id": contra["id"] if contra else None,
-         "plantao_contra_desc": desc_pl(contra) if contra else None, "status": "pendente", "created_at": iso(), "historico": []}
+         "plantao_contra_desc": desc_pl(contra) if contra else None, "status": "pendente", "created_at": iso(), "historico": [], **escala_ofertas.info_pl(p)}
     await db.escala_trocas.insert_one(dict(t))
+    await escala_ofertas.avisar_gerentes(t, p, user)
     if body.tipo == "oferta":
         alvos = [x["id"] for x in await elegiveis(pid, user)]
         await avisar(alvos, "Plantão disponível", f"{user['name']} está oferecendo o plantão {desc_pl(p)}. O primeiro que aceitar fica com ele.")
@@ -1090,16 +1095,18 @@ async def _concluir(t, user):
 
 
 @router.get("/escala/trocas")
-async def list_trocas(user=Depends(require("escala.ver"))):
+async def list_trocas(historico: bool = False, user=Depends(require("escala.ver"))):
+    if historico and gestor(user):
+        return await db.escala_trocas.find({"status": "excluida"}, P).sort("excluida_em", -1).to_list(300)
     if gestor(user):
-        q = {}
+        q = {"status": {"$ne": "excluida"}}
     else:
         abertas = []
         for t in await db.escala_trocas.find({"tipo": {"$in": ["oferta", "vaga"]}, "status": "pendente"}, P).to_list(200):
             p = await db.plantoes.find_one({"id": t["plantao_id"]}, P)
             if p and t["de_id"] != user["id"] and (await elegivel(user["id"], p, ignorar=p["id"]))[0]:
                 abertas.append(t["id"])
-        q = {"$or": [{"de_id": user["id"]}, {"para_id": user["id"]}, {"id": {"$in": abertas}}]}
+        q = {"status": {"$ne": "excluida"}, "$or": [{"de_id": user["id"]}, {"para_id": user["id"]}, {"id": {"$in": abertas}}]}
     return await db.escala_trocas.find(q, P).sort("created_at", -1).to_list(300)
 
 
@@ -1185,6 +1192,7 @@ async def ausencia(pid: str, body: dict, user=Depends(require("escala.ver"))):
                                                         "ausente_nome": user["name"], "ausencia_motivo": motivo},
                                                "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Não poderá comparecer: {motivo}"}}})
     await log(p["escala_id"], pid, user, f"Ausência avisada ({'antecipada' if antecipado else 'em cima da hora'}) — {desc_pl(p)}")
+    await escala_ofertas.limpar(user)
     await avisar(await cadeia(user["id"]), "Plantão vago: ausência avisada",
                  f"{user['name']} não poderá comparecer ao plantão {desc_pl(p)}. Motivo: {motivo}" + ("" if antecipado else f" (aviso com {horas}h de antecedência)"), link="/escala?aba=geral")
     if c["oferecer_vaga"]:

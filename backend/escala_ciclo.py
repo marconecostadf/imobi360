@@ -121,6 +121,8 @@ async def salvar_config(eid: str, body: ConfigIn, user=Depends(require_any(*MONT
     await tocar(eid, user)
     from routes_escala import log, escala_full
     await log(e.get("origem_id") or eid, None, user, f"Parâmetros da escala salvos ({nome})" + (f" — {n} vaga(s) fora do novo período/locais removidas" if n else ""))
+    import escala_ofertas
+    await escala_ofertas.limpar(user)
     return {**await escala_full(eid), "removidas": n}
 
 
@@ -365,6 +367,8 @@ async def aplicar(cid: str, body: AplicarIn, user=Depends(require_any(*MONTAR)))
     await snapshot(oid, user, "Alterações aplicadas")
     from escala_regras import verificar_e_avisar
     await verificar_e_avisar(user)
+    import escala_ofertas
+    await escala_ofertas.limpar(user)
     return {"ok": True, "alteracoes": len(linhas), "avisados": len(msgs)}
 
 

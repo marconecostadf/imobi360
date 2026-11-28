@@ -214,6 +214,8 @@ async def update_user(uid: str, body: UserIn, user=Depends(require("usuarios.ger
     await db.users.update_one({"id": uid}, {"$set": d})
     if not d["active"]:
         await revoke_sessions(uid, "usuario_desativado")
+        import escala_ofertas
+        await escala_ofertas.limpar(user)
     await audit(user, "usuario.atualizado", "user", uid, {"active": d["active"], "role": d["role"]})
     return {"ok": True, "aviso_vinculo": aviso}
 

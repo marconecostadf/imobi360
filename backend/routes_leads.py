@@ -32,7 +32,7 @@ def to_utc(s):
     try:
         d = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
     except ValueError:
-        raise HTTPException(400, "Data/hora inválida")
+        raise HTTPException(400, "Informe uma data válida (dd/mm/aaaa) e a hora no formato hh:mm")
     return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).isoformat()
 
 
@@ -253,6 +253,7 @@ class LeadIn(BaseModel):
     plantao: Optional[dict] = None
     roleta_id: Optional[str] = None
     corretor_id: Optional[str] = None
+    interesse_id: Optional[str] = None
 
 
 ORIGEM_PROPRIA = "Captação própria do corretor"
@@ -409,7 +410,12 @@ async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", 
     origem = (f"Plantão – {plantao['local_nome']}" if plantao else ORIGEM_PROPRIA) if proprio else body.origem
     from routes_origens import garantir_origem, validar_origem
     origem = await garantir_origem(origem) if (proprio or body.origem_ia) else await validar_origem(origem)
-    d = {"id": new_id(), "nome": body.nome.strip().upper(), "email": body.email.strip().lower(), "telefone": tel,
+    from interesses import interesse_do_produto, selo, sincronizar
+    await sincronizar()
+    it = await db.interesses.find_one({"id": body.interesse_id, "ativo": True}, {"_id": 0}) if body.interesse_id else await interesse_do_produto(body.produto_id)
+    if not it:
+        raise HTTPException(400, "Interesse inválido")
+    d = {"id": new_id(), "nome": body.nome.strip().upper(), "email": body.email.strip().lower(), "telefone": tel, "interesse": selo(it),
          "produto": await _produto(body), "origem": origem, "status": "atribuido" if proprio else "novo",
          "corretor_id": user["id"] if proprio else None, "corretor_nome": user["name"] if proprio else None, "proprio": proprio, "plantao": plantao,
          "tipo_imovel": body.tipo_imovel, "crm_etapa": "novo", "encerrado": None,
@@ -860,7 +866,10 @@ async def agenda_tick():
     janela = max(cfg["antecedencias_min"] + [0])
     q = {"status": {"$in": ["agendado", "confirmado"]}, "inicio": {"$lte": (t + timedelta(minutes=janela)).isoformat(), "$gte": (t - timedelta(days=2)).isoformat()}}
     async for a in db.agenda.find(q, {"_id": 0}):
-        ini = datetime.fromisoformat(a["inicio"])
+        try:
+            ini = datetime.fromisoformat(a["inicio"])
+        except (ValueError, TypeError):
+            continue
         enviados = set(a.get("alertas") or [])
         due = [] if a.get("lembretes") else [m for m in cfg["antecedencias_min"] + [0] if f"pre_{m}" not in enviados and ini - timedelta(minutes=m) <= t < ini + timedelta(minutes=15)]
         if due:

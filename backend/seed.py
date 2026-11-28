@@ -106,6 +106,7 @@ async def seed():
     await migrar_rodada_aval()
     await migrar_permissoes_v3()
     await migrar_permissoes_leads()
+    await migrar_permissoes_interesse_flyer()
 
 
 RESTAURO_ADMIN = "admin_restore_2026_11"
@@ -184,6 +185,20 @@ async def migrar_regras_v2():
         if hist:
             await db.regras_historico.insert_many(hist)
         logger.info("Regras v2 aplicadas em %s", l["nome"])
+
+
+async def migrar_permissoes_interesse_flyer():
+    """Só ACRESCENTA as 3 permissões novas nos perfis salvos (não remove nada)."""
+    from core import NOVAS_INTERESSE_FLYER
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if not doc or doc.get("interesse_flyer_v1"):
+        return
+    roles = doc.get("roles") or {}
+    for p, rs in NOVAS_INTERESSE_FLYER.items():
+        for r in rs:
+            if r in roles:
+                roles[r] = list(dict.fromkeys(roles[r] + [p]))
+    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "interesse_flyer_v1": True}})
 
 
 async def migrar_permissoes_leads():

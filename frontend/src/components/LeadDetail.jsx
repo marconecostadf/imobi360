@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Phone, MessageCircle, UserCheck, CalendarPlus, AlertTriangle } from "lucide-react";
-import { api, errMsg, maskPhone, fmtDateTime, fileUrl, waNum } from "@/lib/api";
+import { api, errMsg, maskPhone, fmtDateTime, fmtAgenda, fileUrl, waNum, montarDataHora, localParaIso } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { LEAD_STATUS, AG_STATUS, AG_TIPOS } from "@/lib/leads";
 import { NativeSelect, TextField, Field } from "@/components/Kit";
@@ -19,9 +19,10 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
 import { OrcarBtn, OrcamentosLead } from "@/components/OrcamentosLead";
+import { InteresseCampo } from "@/components/FlyersMsgs";
 
 const today = () => new Date().toISOString().slice(0, 10);
-const toIso = (d, t) => new Date(`${d}T${t || "09:00"}`).toISOString();
+const toIso = (d, t) => montarDataHora(d, t);
 
 export function DataHora({ d, t, setD, setT, testid }) {
   return (
@@ -42,7 +43,7 @@ export function AgStatusActions({ ag, onDone }) {
   const open = (s) => { setSt(s); setObs(""); setD(""); setReal(""); };
   const go = async (s = st) => {
     try {
-      await api.post(`/agenda/${ag.id}/status`, { status: s, observacao: obs, nova_data: s === "remarcado" ? toIso(d, t) : null, realizado_em: real ? new Date(real).toISOString() : null });
+      await api.post(`/agenda/${ag.id}/status`, { status: s, observacao: obs, nova_data: s === "remarcado" ? toIso(d, t) : null, realizado_em: real ? localParaIso(real) : null });
       toast.success(`Status: ${AG_STATUS[s].label}`);
       setSt(null);
       onDone?.();
@@ -121,6 +122,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
               <ReentradaBadge ld={ld} />
             </div>
             <TransferenciaPendenteBox ld={ld} onDone={reload} />
+            <InteresseCampo ld={ld} onChange={reload} />
             {(ld.interesses_anteriores || []).length > 0 && <p className="text-xs text-muted-foreground" data-testid="lead-interesses-anteriores">Interesses anteriores: {ld.interesses_anteriores.map((x) => x.nome).join(", ")}</p>}
             <dl className="grid grid-cols-2 gap-3 text-sm">
               {[["Telefone", maskPhone(ld.telefone)], ["E-mail", ld.email || "-"], ["Produto", ld.produto.imovel_nome ? `${ld.produto.nome}: ${ld.produto.imovel_nome}` : ld.produto.nome], ["Origem", ld.origem || "-"], ["Entrada", fmtDateTime(ld.created_at)], ["Corretor", ld.corretor_nome || "Não atribuído"]].map(([k, v]) => (
@@ -167,7 +169,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
               <div className="mt-3 space-y-2">
                 {ld.agendamentos.map((a) => (
                   <div key={a.id} className={`rounded-lg border-l-4 p-3 text-sm ${AG_STATUS[a.status].cls}`} data-testid={`lead-ag-${a.id}`}>
-                    <div className="flex justify-between gap-2"><p className="font-semibold">{AG_TIPOS[a.tipo]} · {fmtDateTime(a.inicio)}</p><span className="text-xs font-bold">{AG_STATUS[a.status].label}</span></div>
+                    <div className="flex justify-between gap-2"><p className="font-semibold">{AG_TIPOS[a.tipo]} · {fmtAgenda(a.inicio)}</p><span className="text-xs font-bold">{AG_STATUS[a.status].label}</span></div>
                     {a.descricao && <p className="text-xs">{a.descricao}</p>}
                     {a.observacao && <p className="mt-1 text-xs italic">“{a.observacao}”</p>}
                     <div className="mt-2"><AgStatusActions ag={a} onDone={reload} /></div>

@@ -27,6 +27,8 @@ import { ClonarPerfilBtn, LevarAcessoDialog } from "@/components/ClonarAcesso";
 import { DivisaoCfg, RegionalCfg, SessaoUnicaCfg, SessoesAtivas, EnderecoFields, enderecoTexto, usePaises } from "@/components/Rodada11b";
 import { norm as normBusca } from "@/lib/buscaSistema";
 import { grupoPerm } from "@/lib/grupoPerm";
+import { DiagnosticoDatas } from "@/components/DiagnosticoDatas";
+import { InteressesCfg } from "@/components/FlyersMsgs";
 
 function useSetting(key) {
   const [v, setV] = useState(null);
@@ -314,7 +316,7 @@ function DivisaoTab() {
 }
 
 export default function Configuracoes() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const loc = useLocation();
   const equipe = can("config.equipe") || can("config.gerenciar");
   if (!can("config.gerenciar")) return (
@@ -350,6 +352,8 @@ export default function Configuracoes() {
           {(can("followup.config") || can("followup.equipe") || can("followup.canais_config")) && <TabsTrigger value="followup" data-testid="tab-followup-padrao">Follow-up padrão</TabsTrigger>}
           {equipe && <TabsTrigger value="origens" data-testid="tab-origens">Origens do Lead</TabsTrigger>}
           {equipe && <TabsTrigger value="aniversarios" data-testid="tab-aniversarios">Aniversários da equipe</TabsTrigger>}
+          {can("interesses.gerenciar") && <TabsTrigger value="interesses" data-testid="tab-interesses">Interesses (filtros do kanban)</TabsTrigger>}
+          {user?.role === "ADMIN" && <TabsTrigger value="diag_datas" data-testid="tab-diag-datas">Diagnóstico de datas</TabsTrigger>}
           {can("roleta.escala_config") && <TabsTrigger value="roleta_escala" data-testid="tab-roleta-escala">Roleta ligada à escala</TabsTrigger>}
         </TabsList>
         <TabsContent value="roleta_escala"><EscalaRoletaCfg /></TabsContent>
@@ -374,6 +378,8 @@ export default function Configuracoes() {
         <TabsContent value="impressao"><Card className="max-w-2xl"><AjudaImpressao /></Card></TabsContent>
         <TabsContent value="modelos"><ModelosDoc /></TabsContent>
         <TabsContent value="erros_escala"><LogErrosEscala /></TabsContent>
+        <TabsContent value="diag_datas"><DiagnosticoDatas /></TabsContent>
+        <TabsContent value="interesses"><InteressesCfg /></TabsContent>
       </Tabs>
     </div>
   );

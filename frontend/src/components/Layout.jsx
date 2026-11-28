@@ -41,6 +41,8 @@ export const NAV = [
   { to: "/autocadastros", label: "Autocadastros", icon: Users, perm: "pessoas.editar" },
   { to: "/meu-crm", label: "Meu CRM", icon: UserRound, perm: ["leads.ver", "leads.gerenciar"] },
   { to: "/avaliacoes", label: "Avaliações", icon: ClipboardCheck, perm: "avaliacoes.ver" },
+  { to: "/flyers", label: "Flyers", icon: Inbox, perm: ["leads.ver", "leads.gerenciar"] },
+  { to: "/mensagens-padrao", label: "Mensagens padrão", icon: Send, perm: ["leads.ver", "leads.gerenciar"] },
   { to: "/chaves", label: "Chaves e Materiais", icon: KeyRound, perm: ["chaves.retirar", "chaves.controle", "materiais.retirar", "materiais.controle"] },
   { to: "/leads-descarte", label: "Leads para descarte", icon: UserRound, perm: ["leads.gerenciar"], roles: ["GERENTE", "ADMIN"] },
   { to: "/loteamentos", label: "Produtos", icon: MapPinned, perm: "loteamentos.ver" },

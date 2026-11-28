@@ -2,7 +2,7 @@ import { LimparFiltros } from "@/components/LimparFiltros";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Plus, Settings2 } from "lucide-react";
-import { api, errMsg, fmtDateTime } from "@/lib/api";
+import { api, errMsg, fmtDateTime, fmtAgenda, montarDataHora } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { AG_STATUS, AG_TIPOS, corDe, hhmm, pad } from "@/lib/leads";
 import { PageHead, Card, Empty, NativeSelect, Field } from "@/components/Kit";
@@ -45,7 +45,7 @@ function NovoAg({ open, onClose }) {
   const [f, setF] = useState({ lead_id: "", d: "", t: "09:00", tipo: "visita", descricao: "" });
   useEffect(() => { open && api.get("/leads").then((r) => setLeads(r.data.filter((l) => l.corretor_id && !["convertido", "perdido"].includes(l.status)))); }, [open]);
   const save = async () => {
-    try { await agendar({ lead_id: f.lead_id, inicio: new Date(`${f.d}T${f.t}`).toISOString(), tipo: f.tipo, descricao: f.descricao }); toast.success("Agendamento criado"); onClose(true); } catch (e) { toast.error(errMsg(e)); }
+    try { await agendar({ lead_id: f.lead_id, inicio: montarDataHora(f.d, f.t), tipo: f.tipo, descricao: f.descricao }); toast.success("Agendamento criado"); onClose(true); } catch (e) { toast.error(errMsg(e)); }
   };
   return (
     <Dialog open={open} onOpenChange={() => onClose(false)}>
@@ -68,7 +68,7 @@ function EventoDialog({ a, onClose, onLead, reload }) {
         {a && <>
           <DialogHeader><DialogTitle>{a.lead_nome}</DialogTitle></DialogHeader>
           <div className="space-y-1 text-sm">
-            <p><b>{AG_TIPOS[a.tipo]}</b> · {fmtDateTime(a.inicio)}</p>
+            <p><b>{AG_TIPOS[a.tipo]}</b> · {fmtAgenda(a.inicio)}</p>
             <p className="text-muted-foreground">{a.produto_nome} · Corretor: {a.corretor_nome}</p>
             {a.descricao && <p>{a.descricao}</p>}
             <p><span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${AG_STATUS[a.status].cls}`} data-testid="agenda-evento-status">{AG_STATUS[a.status].label}</span></p>
@@ -166,7 +166,7 @@ function Calendario({ equipe }) {
           <Card className="divide-y p-0" data-testid="agenda-lista">
             {items.map((a) => (
               <div key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-3" style={equipe ? { borderLeft: `4px solid ${corDe(a.corretor_id)}` } : undefined}>
-                <div className="w-36 text-sm tabular">{fmtDateTime(a.inicio)}</div>
+                <div className="w-36 text-sm tabular">{fmtAgenda(a.inicio)}</div>
                 <button className="flex-1 text-left" onClick={() => setEv(a)} data-testid={`agenda-lista-${a.id}`}>
                   <p className="font-medium">{a.lead_nome} <span className="text-xs text-muted-foreground">· {AG_TIPOS[a.tipo]} · {a.produto_nome}</span></p>
                   <p className="text-xs text-muted-foreground">{a.corretor_nome}{a.descricao ? ` · ${a.descricao}` : ""}</p>

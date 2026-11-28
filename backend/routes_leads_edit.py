@@ -10,7 +10,7 @@ from routes_leads import hist, get_lead, produtos
 
 router = APIRouter()
 CAMPOS = {"nome": "Nome", "telefone": "Telefone", "email": "E-mail", "produto": "Produto", "tipo_imovel": "Tipo de imóvel", "origem": "Origem",
-          "interesse_detalhe": "Detalhe do interesse", "status": "Status"}
+          "interesse_detalhe": "Detalhe do interesse", "status": "Status", "interesse": "Interesse"}
 STATUS = ["novo", "atribuido", "em_atendimento", "agendado", "convertido", "perdido", "vencido"]
 
 
@@ -104,6 +104,10 @@ async def _novos(body, user, ld):
         if not p:
             raise HTTPException(400, "Produto de interesse inválido")
         s["produto"] = {"id": p["id"], "nome": p["nome"], "imovel_id": None, "imovel_nome": None}
+        from interesses import ao_mudar_produto
+        ni = await ao_mudar_produto(ld, p["id"])
+        if ni:
+            s["interesse"] = ni
     if body.origem is not None and body.origem.strip() != (ld.get("origem") or ""):
         from routes_origens import validar_origem, GESTORES
         if user["role"] not in GESTORES:

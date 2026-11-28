@@ -88,7 +88,7 @@ const CORES = ["#0f766e", "#16a34a", "#f59e0b", "#6366f1", "#e11d48"];
 const TERMOS = [["frio", "Frio"], ["morno", "Morno"], ["quente", "Quente"], ["nao_avaliado", "Não avaliado"]];
 
 export function Efetividade() {
-  const [f, setF] = useState({ de: "", ate: "", corretor_id: "", canal: "", produto_id: "", equipe: "", origem: "", termometro: "" });
+  const [f, setF] = useState({ de: "", ate: "", corretor_id: "", canal: "", produto_id: "", interesse_id: "", equipe: "", origem: "", termometro: "" });
   const [d, setD] = useState(null);
   useEffect(() => { api.get("/followups/efetividade", { params: Object.fromEntries(Object.entries(f).filter(([, v]) => v)) }).then((r) => setD(r.data)).catch((e) => toast.error(errMsg(e))); }, [f]);
   if (!d) return null;
@@ -109,6 +109,7 @@ export function Efetividade() {
         {d.escopo === "equipe" && S("corretor_id", "Corretor", d.opcoes.corretores.map(([value, label]) => ({ value, label })))}
         {d.escopo === "equipe" && S("equipe", "Equipe (gestor)", d.opcoes.equipes.map(([value, label]) => ({ value, label })))}
         {S("produto_id", "Produto", d.opcoes.produtos.map(([value, label]) => ({ value, label })))}
+        {S("interesse_id", "Interesse", (d.opcoes.interesses || []).map(([value, label]) => ({ value, label })))}
         {S("origem", "Origem do lead", d.opcoes.origens.map((o) => ({ value: o, label: o })))}
         {S("termometro", "Termômetro (no contato)", TERMOS.map(([value, label]) => ({ value, label })))}
       </Card>

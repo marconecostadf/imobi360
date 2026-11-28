@@ -27,22 +27,24 @@ export function ModoCard({ modo, setModo }) {
   return <div className="flex overflow-hidden rounded-full border" data-testid="crm-modo">{b("normal", LayoutGrid, "NORMAL")}{b("reduzido", List, "REDUZIDO")}</div>;
 }
 
-// Filtro por PRODUTO na linha do termômetro: [] = Todos
+// Filtro por INTERESSE na linha do termômetro (cadastro de Interesses): [] = Todos
+export const interesseDe = (l, ints) => l.interesse?.id || ints.find((i) => i.produto_id && i.produto_id === l.produto?.id)?.id || ints.find((i) => i.nome === "OUTROS")?.id;
+
 export function useFiltroProduto(user) {
-  const k = `kanban_produtos_${user.id}`;
+  const k = `kanban_interesses_${user.id}`;
   const [sel, setSel] = useState(() => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch { return []; } });
-  const [prods, setProds] = useState([]);
-  useEffect(() => { api.get("/produtos").then((r) => setProds(r.data)).catch(() => {}); }, []);
+  const [todosInts, setInts] = useState([]);
+  useEffect(() => { api.get("/interesses").then((r) => setInts(r.data)).catch(() => {}); }, []);
   const salvar = (v) => { setSel(v); localStorage.setItem(k, JSON.stringify(v)); };
   const focado = user.role === "CORRETOR" && user.produto?.modo === "focado" ? new Set(user.produto.itens || []) : null;
-  return { sel, salvar, prods, focado };
+  return { sel, salvar, prods: todosInts.filter((i) => i.ativo), todosInts, focado };
 }
 
-export function FiltroProduto({ f, leads, user }) {
+export function FiltroProduto({ f, leads }) {
   const cont = {};
-  leads.forEach((l) => { const id = l.produto?.id; if (id) cont[id] = (cont[id] || 0) + 1; });
+  leads.forEach((l) => { const id = interesseDe(l, f.todosInts); if (id) cont[id] = (cont[id] || 0) + 1; });
   const { focado } = f;
-  const lista = f.prods.filter((p) => !focado || focado.has(p.id) || cont[p.id]);
+  const lista = f.prods.filter((p) => !focado || !p.produto_id || focado.has(p.produto_id) || cont[p.id]);
   const ativos = new Set(lista.map((p) => p.id));
   const sel = f.sel.filter((x) => ativos.has(x));
   const todos = !sel.length;
@@ -50,13 +52,19 @@ export function FiltroProduto({ f, leads, user }) {
     const nv = todos ? [id] : sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
     f.salvar(nv.length === lista.length ? [] : nv);
   };
-  const cls = (on) => `shrink-0 rounded-full border px-3 py-1 text-xs font-semibold ${on ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`;
+  const cls = (on) => `shrink-0 rounded-full border px-3 py-1 text-xs font-semibold ${on ? "text-white" : "bg-card"}`;
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-1" data-testid="crm-filtro-produto">
-      <button type="button" className={cls(todos)} onClick={() => f.salvar([])} data-testid="crm-produto-todos">TODOS ({leads.length})</button>
-      {lista.map((p) => <button key={p.id} type="button" className={cls(todos || sel.includes(p.id))} onClick={() => clicar(p.id)} data-testid={`crm-produto-${p.id}`} aria-pressed={!todos && sel.includes(p.id)}>{p.nome} ({cont[p.id] || 0})</button>)}
+      <button type="button" className={`${cls(todos)} ${todos ? "border-primary bg-primary" : ""}`} onClick={() => f.salvar([])} data-testid="crm-produto-todos">TODOS ({leads.length})</button>
+      {lista.map((p) => { const on = todos || sel.includes(p.id); return <button key={p.id} type="button" className={cls(on)} style={on ? { background: p.cor, borderColor: p.cor } : { borderColor: p.cor, color: p.cor }} onClick={() => clicar(p.id)} data-testid={`crm-interesse-${p.id}`} aria-pressed={!todos && sel.includes(p.id)}>{p.nome} ({cont[p.id] || 0})</button>; })}
     </div>);
 }
 
-// mesma lista visível da linha de botões (produto ativo; corretor "focado": os que vende ou que têm lead)
-export const passaProduto = (f, l) => { const ef = f.sel.filter((x) => f.prods.some((p) => p.id === x) && (!f.focado || f.focado.has(x) || x === l.produto?.id)); return !ef.length || ef.includes(l.produto?.id); };
+export const passaProduto = (f, l) => { const ef = f.sel.filter((x) => f.prods.some((p) => p.id === x)); return !ef.length || ef.includes(interesseDe(l, f.todosInts)); };
+
+export function SeloInteresse({ ld, testid }) {
+  const i = ld.interesse;
+  if (!i) return null;
+  const dif = ld.produto?.nome && ld.produto?.id !== i.produto_id;
+  return <span className="inline-flex flex-wrap items-center gap-1"><span className="rounded-full px-1.5 text-[10px] font-bold text-white" style={{ background: i.cor || "#64748b" }} data-testid={testid}>{i.nome}</span>{dif && <span className="text-[11px] text-muted-foreground">{ld.produto.nome}</span>}</span>;
+}

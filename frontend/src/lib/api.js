@@ -55,6 +55,7 @@ api.interceptors.response.use(
 
 export function errMsg(e) {
   const d = e?.response?.data?.detail;
+  if (e instanceof RangeError) return "Informe uma data e hora válidas";
   if (d == null) return e?.message || "Algo deu errado. Tente novamente.";
   if (typeof d === "string") return d;
   if (Array.isArray(d)) return d.map((x) => x?.msg || JSON.stringify(x)).join(" ");
@@ -74,7 +75,22 @@ export const fmtDate = (s) => {
   const d = new Date(s.length === 10 ? s + "T12:00:00" : s);
   return isNaN(d) ? s : d.toLocaleDateString("pt-BR");
 };
-export const fmtDateTime = (s) => (s ? new Date(s).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "-");
+export const DATA_INVALIDA = "Data inválida – corrigir";
+export const dataOk = (s) => !!s && !isNaN(new Date(s).getTime());
+export const fmtDateTime = (s) => (!s ? "-" : dataOk(s) ? new Date(s).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }) : DATA_INVALIDA);
+export const fmtAgenda = (s) => (dataOk(s) ? fmtDateTime(s) : DATA_INVALIDA);
+export const diaAgenda = (s) => (dataOk(s) ? new Date(s).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : DATA_INVALIDA);
+// ISO (UTC) → "aaaa-mm-ddThh:mm" no horário local; vazio se inválido
+export const isoParaLocal = (s) => (dataOk(s) ? new Date(s).toLocaleString("sv", { timeZone: "America/Sao_Paulo" }).slice(0, 16).replace(" ", "T") : "");
+// data "aaaa-mm-dd" + hora "hh:mm" (Brasília) → ISO; erro com mensagem clara
+export const montarDataHora = (d, t) => {
+  const dt = new Date(`${d}T12:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d || "") || isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== d) throw new Error("Informe uma data válida");
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t || "")) throw new Error("Informe a hora no formato hh:mm");
+  return new Date(`${d}T${t}:00-03:00`).toISOString();
+};
+// valor de <input type="datetime-local"> → ISO; erro claro
+export const localParaIso = (v) => montarDataHora((v || "").slice(0, 10), (v || "").slice(11, 16));
 
 // Telefones estrangeiros ficam como "+CC número"; "+55" vira o número nacional (como sempre foi gravado).
 export const digits = (s) => {

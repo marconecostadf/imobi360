@@ -52,7 +52,7 @@ def _dias(a, b):
     return (b - a).total_seconds() / 86400 if a and b and b >= a else None
 
 
-async def calcular(user, de=None, ate=None, produto=None, corretor=None, gerente=None, origem=None, so_teste=False):
+async def calcular(user, de=None, ate=None, produto=None, corretor=None, gerente=None, origem=None, so_teste=False, interesse=None):
     if so_teste and user["role"] != "ADMIN" and not user.get("teste"):
         raise HTTPException(403, "Conferência com dados TESTE: somente Administrador (ou usuário TESTE)")
     tst = {"teste": True} if so_teste else {"teste": {"$ne": True}}
@@ -72,6 +72,8 @@ async def calcular(user, de=None, ate=None, produto=None, corretor=None, gerente
         q["$or"] = [{"produto.id": produto}, {"produto.nome": produto}, {"produto": produto}]
     if origem:
         q["origem"] = origem
+    if interesse:
+        q["interesse.id"] = interesse
     leads = await db.leads.find(q, {"_id": 0, "id": 1, "nome": 1, "corretor_id": 1, "corretor_nome": 1, "origem": 1, "created_at": 1, "cliente_id": 1, "status": 1,
                                     "timer": 1, "contatos": 1, "roleta": 1, "plantao_id": 1, "produto": 1, "proximo_followup": 1, "encerrado": 1}).to_list(50000)
     ids = [x["id"] for x in leads]
@@ -169,8 +171,8 @@ def _limpo(r):
 
 
 @router.get("/painel-diretor")
-async def painel(de: str = "", ate: str = "", produto: str = "", corretor: str = "", gerente: str = "", origem: str = "", so_teste: bool = False, user=Depends(get_current_user)):
-    return _limpo(await calcular(user, de or None, ate or None, produto or None, corretor or None, gerente or None, origem or None, so_teste))
+async def painel(de: str = "", ate: str = "", produto: str = "", corretor: str = "", gerente: str = "", origem: str = "", interesse: str = "", so_teste: bool = False, user=Depends(get_current_user)):
+    return _limpo(await calcular(user, de or None, ate or None, produto or None, corretor or None, gerente or None, origem or None, so_teste, interesse or None))
 
 
 @router.get("/painel-diretor/filtros")
@@ -180,12 +182,13 @@ async def filtros(user=Depends(get_current_user)):
     us = await db.users.find(uq, {"_id": 0, "id": 1, "name": 1, "role": 1}).sort("name", 1).to_list(1000)
     return {"corretores": [u for u in us if u["role"] in ("CORRETOR", "SUPERVISOR", "GERENTE")], "gerentes": [u for u in us if u["role"] == "GERENTE"] if esc is None else [],
             "origens": sorted(x for x in await db.leads.distinct("origem", {"teste": {"$ne": True}, **({"corretor_id": {"$in": esc}} if esc is not None else {})}) if x),
-            "produtos": [{"id": p["id"], "nome": p["nome"]} for p in await db.loteamentos.find({"teste": {"$ne": True}}, {"_id": 0, "id": 1, "nome": 1}).to_list(500)]}
+            "produtos": [{"id": p["id"], "nome": p["nome"]} for p in await db.loteamentos.find({"teste": {"$ne": True}}, {"_id": 0, "id": 1, "nome": 1}).to_list(500)],
+            "interesses": [{"id": i["id"], "nome": i["nome"]} for i in await db.interesses.find({"teste": {"$ne": True}}, {"_id": 0, "id": 1, "nome": 1, "ordem": 1}).sort("ordem", 1).to_list(500)]}
 
 
 @router.get("/painel-diretor/leads")
-async def lista(etapa: str, de: str = "", ate: str = "", produto: str = "", corretor: str = "", gerente: str = "", origem: str = "", so_teste: bool = False, user=Depends(get_current_user)):
-    r = await calcular(user, de or None, ate or None, produto or None, corretor or None, gerente or None, origem or None, so_teste)
+async def lista(etapa: str, de: str = "", ate: str = "", produto: str = "", corretor: str = "", gerente: str = "", origem: str = "", interesse: str = "", so_teste: bool = False, user=Depends(get_current_user)):
+    r = await calcular(user, de or None, ate or None, produto or None, corretor or None, gerente or None, origem or None, so_teste, interesse or None)
     if etapa in LBL:
         ids = [lid for lid, d in r["_m"].items() if etapa in d]
     elif etapa in r["_listas"]:
@@ -199,8 +202,8 @@ async def lista(etapa: str, de: str = "", ate: str = "", produto: str = "", corr
 
 
 @router.get("/painel-diretor/exportar")
-async def exportar(formato: str = "xlsx", de: str = "", ate: str = "", produto: str = "", corretor: str = "", gerente: str = "", origem: str = "", user=Depends(get_current_user)):
-    r = await calcular(user, de or None, ate or None, produto or None, corretor or None, gerente or None, origem or None, False)
+async def exportar(formato: str = "xlsx", de: str = "", ate: str = "", produto: str = "", corretor: str = "", gerente: str = "", origem: str = "", interesse: str = "", user=Depends(get_current_user)):
+    r = await calcular(user, de or None, ate or None, produto or None, corretor or None, gerente or None, origem or None, False, interesse or None)
     per = f"{de or 'início'} a {ate or 'hoje'}"
     linhas = [["FUNIL", "Quantidade", "Conversão da etapa anterior (%)"]] + [[f["label"], f["n"], "" if f["taxa"] is None else f["taxa"]] for f in r["funil"]]
     linhas += [[], ["TEMPO MÉDIO", "Dias", "Leads"]] + [[f"{t['de']} → {t['para']}", "" if t["dias"] is None else t["dias"], t["n"]] for t in r["tempos"]]

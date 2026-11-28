@@ -64,6 +64,7 @@ import Regressao from "@/pages/Regressao";
 import FichaAvaliacao from "@/pages/FichaAvaliacao";
 import DadosTeste from "@/pages/DadosTeste";
 import PainelDiretor from "@/pages/PainelDiretor";
+import { FlyersPage, MensagensPadraoPage } from "@/components/FlyersMsgs";
 import { BackupPage, LgpdAcessosPage } from "@/components/Lgpd";
 import AprovacoesUsuarios from "@/pages/AprovacoesUsuarios";
 import Termos from "@/pages/Termos";
@@ -101,6 +102,8 @@ export default function App() {
           <Route path="/versoes-app" element={P(<VersoesApp />, "versoes.gerenciar")} />
           <Route path="/regressao" element={P(<Regressao />, "regressao.rodar")} />
           <Route path="/painel-diretor" element={P(<PainelDiretor />)} />
+          <Route path="/flyers" element={P(<FlyersPage />)} />
+          <Route path="/mensagens-padrao" element={P(<MensagensPadraoPage />)} />
           <Route path="/backup" element={P(<BackupPage />)} />
           <Route path="/lgpd" element={P(<LgpdAcessosPage />)} />
           <Route path="/dados-teste" element={P(<DadosTeste />, "dados_teste.gerenciar")} />

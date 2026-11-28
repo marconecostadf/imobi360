@@ -4368,3 +4368,80 @@ Testes (com locais, escalas e corretores de TESTE):
 FINALIZAÇÃO
 - Incluir o novo atributo nos perfis de acesso (quem já cadastra locais de plantão) e nos planos do sistema.
 - Apagar SOMENTE os registros marcados como TESTE, mostrando a lista antes, mantendo o ADMINISTRADOR principal, os corretores reais e todos os dados reais.
+
+---
+# NOVA RODADA — (1) Agendamento de avaliação "Invalid time value" (2) Cadastro de Interesses + atributo Interesse no lead (3) Follow-up com Flyer + Mensagens padrão
+Ordem: ITEM 1 = DIAGNÓSTICO PRIMEIRO (reproduzir, mostrar com dados, listar agendamentos reais inválidos SEM alterar nada) → relatório e aguardar aprovação do usuário; depois corrigir o item 1 e fazer os itens 2 e 3. Regras permanentes: não mexer na roleta (continua usando o PRODUTO) nem na escala; 142 testes de regressão passando; só dados marcados TESTE; nenhum envio real. Diretor = Gerente Administrativo (perfis correlatos). Não contratar nada para WhatsApp; só informar o que exige a WhatsApp Business API.
+Pedido do usuário, verbatim:
+
+No sistema Imobi360, faça os seguintes ajustes (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta e na escala):
+1. AGENDAMENTO DE AVALIAÇÃO – ERRO "INVALID TIME VALUE"
+PROBLEMA
+- Na tela de AGENDAMENTO DE AVALIAÇÃO aparece o erro "Invalid time value".
+DIAGNÓSTICO PRIMEIRO (mostrar com dados antes de corrigir)
+- Reproduzir o erro e mostrar: em que momento acontece (ao abrir a tela, ao escolher a data/hora, ao salvar, ao listar agendamentos existentes), a mensagem completa com o rastreamento (arquivo/função/linha) e os VALORES exatos de data e hora que causaram o erro (como chegam do formulário e como estão gravados no banco).
+- Verificar e informar qual destas é a causa (ou outra): data no formato brasileiro (dd/mm/aaaa) sendo lida como data americana ou texto; data e hora juntadas de forma errada (ex.: hora vazia, "undefined", "08:00h", hora sem minutos); campo de data/hora vazio ou nulo em algum agendamento já gravado (ex.: criado pela janela de status real do agendamento anterior, pelo botão Avaliar ou por importação); fuso horário/conversão UTC gerando data inválida; formatação de data (ex.: format/toISOString) chamada sobre valor inválido; diferença entre web, PWA e app (ex.: navegador do celular/iPhone não aceitando o formato da data).
+- Listar quantos agendamentos REAIS estão com data/hora inválida ou vazia no banco (sem alterar nada ainda).
+CORREÇÃO
+- Corrigir a causa encontrada, usando sempre um formato padrão de data/hora (gravação em ISO com o fuso de Brasília; exibição em dd/mm/aaaa hh:mm).
+- Validar a data e a hora antes de salvar: campos obrigatórios, hora no formato hh:mm, data válida; mostrar mensagem clara ao usuário ("Informe uma data válida" / "Informe a hora no formato hh:mm") em vez de erro técnico.
+- A tela NUNCA deve quebrar por causa de um registro com data inválida: mostrar esse registro com "Data inválida – corrigir" e permitir editar.
+- Corrigir os agendamentos reais com data/hora inválida: mostrar a lista antes e corrigir somente os que puderem ser recuperados com segurança; os demais, marcar como "Data inválida – corrigir" para o corretor ajustar. Não apagar nenhum agendamento real.
+- Conferir as outras telas que usam a mesma rotina de data/hora (agenda, agendamento de visita, janela do status real do agendamento anterior, avaliação, plantões) e corrigir se tiverem o mesmo problema, informando quais foram ajustadas.
+2. CADASTRO DE "INTERESSES" (FILTROS DO KANBAN) E ATRIBUTO "INTERESSE" NO LEAD
+CADASTRO
+- Criar o cadastro "INTERESSES (FILTROS DO KANBAN)", em Configurações/Cadastros, com: nome, cor (para o selo/botão), ordem de exibição e ativo/inativo.
+- O cadastro começa com os PRODUTOS atuais (Botânico, Garden, Unique e os demais), cada um LIGADO ao seu produto; produto novo cadastrado cria o interesse correspondente automaticamente, e produto desativado/excluído desativa o interesse ligado.
+- Permitir cadastrar interesses que NÃO são produtos, por exemplo: "MCMV" (Minha Casa Minha Vida) e "OUTROS" – já criar esses dois.
+- Não permitir excluir interesse que tenha leads; nesse caso, só desativar (com a quantidade de leads mostrada).
+ATRIBUTO NO LEAD
+- O campo "INTERESSE" fica DENTRO DO LEAD: na ficha/cadastro do lead (web, PWA e app), em destaque junto dos dados principais, e também na criação manual do lead (obrigatório na criação).
+- PODE SER MUDADO A QUALQUER MOMENTO, direto na ficha do lead (lista do cadastro de Interesses), pelo corretor responsável e pelos perfis acima, sem precisar mudar de coluna nem de status.
+- Ao mudar: o kanban atualiza na hora (o lead passa a aparecer no filtro do novo interesse) e a alteração fica registrada no histórico do lead (interesse anterior → novo, quem mudou, data/hora).
+- Exemplo: cadastrar um lead com interesse "MCMV" → ele aparece no kanban no filtro MCMV, mesmo sem existir produto MCMV; depois o cliente decide pelo Botânico → mudar o interesse para "Botânico" na ficha → o lead passa para o filtro Botânico.
+- Mudar o INTERESSE NÃO altera o produto do lead nem a roleta. Se o novo interesse for ligado a um produto e o lead ainda não tiver produto, o sistema SUGERE preencher o produto (o usuário confirma ou não).
+- Se o PRODUTO do lead for alterado, o interesse muda junto SOMENTE se ele estava ligado ao produto anterior; interesses que não são produtos (MCMV, Outros) não são mexidos.
+- Leads que JÁ existem: preencher o interesse automaticamente com o produto atual do lead; leads sem produto ficam com "OUTROS".
+- Lead com interesse que não é produto (MCMV, Outros): segue normalmente no kanban, follow-up e agendamentos; para ORÇAR/PROPOSTA, o sistema pede para escolher um produto (o interesse continua registrado).
+- IMPORTAÇÃO DE LEADS POR EXCEL: aceitar a coluna "Interesse" (pelo nome do cadastro, ignorando acentos e maiúsculas); se não reconhecer, marcar o campo para correção como já é feito com os demais campos inválidos.
+KANBAN
+- A linha de filtros ao lado do termômetro passa a usar o cadastro de INTERESSES (em vez da lista de produtos): "TODOS" + cada interesse ativo, na ordem e cor do cadastro, com as mesmas regras já existentes (Todos seleciona todos; clicar em um filtra; somar/retirar; contadores; combina com termômetro e busca; filtro salvo por usuário e dispositivo).
+- No card (normal e reduzido), mostrar o INTERESSE (e o produto, quando for diferente).
+ROLETA E DEMAIS ROTINAS
+- NÃO alterar a regra de distribuição da roleta nem a escala: continuam usando o PRODUTO como hoje. O interesse é usado apenas para organizar/filtrar os leads.
+- Relatórios e o Painel do Diretor ganham o filtro "Interesse" (além do produto).
+3. FOLLOW-UP – FLYER (IMAGEM) + MENSAGEM PADRÃO COM TÍTULO DE IMPACTO
+TELA "FLYERS" (BIBLIOTECA DE IMAGENS)
+- Criar a tela/menu "FLYERS", com a galeria dos flyers em miniaturas, e o botão "SUBIR FLYER" (imagem JPG/PNG, do computador ou da galeria/câmera do celular; imagem otimizada automaticamente para WhatsApp sem perder qualidade visível).
+- Cada flyer tem: título, interesse/produto vinculado (do cadastro de Interesses do item 2, opcional), validade (opcional – depois de vencido, sai da lista de escolha automaticamente) e ativo/inativo.
+- FLYERS DA EMPRESA: cadastrados por Gerente, Gerente Administrativo/Diretor e Administrador – disponíveis para todos os corretores.
+- MEUS FLYERS: o corretor pode subir os seus próprios flyers (visíveis só para ele).
+- Filtros por interesse/produto, por empresa/meus e por ativos/vencidos; ampliar ao clicar.
+MENU "MENSAGENS PADRÃO" (TÍTULO DE IMPACTO + TEXTO)
+- Criar o menu "MENSAGENS PADRÃO", com mensagens prontas compostas de: TÍTULO DE IMPACTO (ex.: "🔥 ÚLTIMAS UNIDADES NO BOTÂNICO!", "💰 CONDIÇÃO ESPECIAL ESTA SEMANA!") + TEXTO da mensagem, interesse/produto vinculado (opcional) e ativo/inativo.
+- Aceitar variáveis preenchidas automaticamente no envio: {nome_cliente} (primeiro nome), {nome_corretor} (nome de guerra), {produto}, {interesse}.
+- MENSAGENS DA EMPRESA: cadastradas por Gerente, Gerente Administrativo/Diretor e Administrador – para todos.
+- MINHAS FRASES: o corretor pode criar, editar e excluir as suas próprias mensagens (título + texto), visíveis só para ele.
+- Já criar algumas mensagens padrão de exemplo (marcadas como TESTE para eu revisar/substituir).
+NO ENVIO DO FOLLOW-UP
+- Na tela de envio do follow-up (canal WhatsApp), incluir:
+  1) "ESCOLHER FLYER" (opcional): abre a galeria de Flyers (empresa + meus), já filtrada pelo interesse do lead, com opção de ver todos; ou "SUBIR AGORA" (o flyer enviado fica salvo em Meus flyers);
+  2) "ESCOLHER MENSAGEM": lista das Mensagens padrão (empresa + minhas frases), filtrada pelo interesse do lead, mostrando o título de impacto; ou "ESCREVER MINHA MENSAGEM" (com opção "Salvar em Minhas frases");
+  3) PRÉVIA do envio como vai chegar ao cliente: primeiro o FLYER, depois o TEXTO com o TÍTULO DE IMPACTO na primeira linha em negrito (formatação do WhatsApp *título*) e as variáveis já preenchidas; o texto pode ser ajustado antes de enviar.
+- ORDEM DO ENVIO: SEMPRE PRIMEIRO A IMAGEM (flyer) e EM SEGUIDA O TEXTO.
+- Como o link padrão do WhatsApp (wa.me) não envia imagem, implementar o envio da melhor forma possível em cada plataforma, com o WhatsApp/WhatsApp Business escolhido pelo corretor:
+  - APP ANDROID: compartilhar o flyer direto para a conversa do cliente (abrindo o WhatsApp na conversa do número do lead) e, ao voltar para o app, botão "ENVIAR TEXTO" que abre a mesma conversa com o texto já preenchido;
+  - PWA/NAVEGADOR NO CELULAR: usar o compartilhamento nativo do celular para enviar o flyer e, em seguida, o botão "ENVIAR TEXTO";
+  - COMPUTADOR: baixar/copiar o flyer para colar na conversa e abrir o WhatsApp Web na conversa do cliente com o texto preenchido, com instrução curta na tela ("1 – cole a imagem; 2 – envie o texto");
+  - mostrar um guia de 2 passos (1 Flyer → 2 Texto) com o passo atual destacado, para o corretor não inverter a ordem.
+- Informar no relatório o que é possível automatizar em cada plataforma e o que exige o WhatsApp Business API (envio 100% automático) – sem contratar nada, apenas informar.
+- Registrar no histórico do lead e do follow-up: flyer usado, mensagem usada (título), canal, data/hora e corretor.
+- MÉTRICAS: nas métricas de efetividade do follow-up já existentes, incluir a efetividade por FLYER e por MENSAGEM (quantos envios, quantos clientes responderam/avançaram de coluna em até 7 dias), para saber quais flyers e títulos funcionam melhor.
+Testes (com leads, agendamentos, produtos, interesses, flyers e mensagens de TESTE):
+- Item 1: agendar avaliação com data e hora válidas → salva e exibe dd/mm/aaaa hh:mm, sem erro; hora vazia/inválida → mensagem clara; registro de teste com data inválida → tela abre normalmente com "Data inválida – corrigir"; agendar às 23h30 → sem virar o dia; testar no computador, PWA, Android e navegador do iPhone.
+- Item 2: cadastro com os produtos atuais + MCMV e Outros; criar produto de teste → interesse criado; desativar → interesse desativado; cadastrar lead com interesse MCMV → aparece no filtro MCMV do kanban; abrir a ficha de um lead MCMV e mudar o interesse para Botânico → kanban atualiza na hora para o filtro Botânico, histórico registrado, produto e roleta inalterados (com a sugestão de preencher o produto); corretor de outro lead não consegue mudar; leads existentes com o interesse do seu produto; leads sem produto com "Outros"; lead MCMV tenta orçar → pede produto; importar Excel com coluna Interesse (inclusive "mcmv" minúsculo) → reconhecido; valor desconhecido → campo para correção; filtros do kanban com as regras de sempre; card mostra o interesse; tentar excluir interesse com leads → só desativa; filtro Interesse nos relatórios e no Painel do Diretor; roleta distribuindo exatamente como antes.
+- Item 3: Gerente sobe flyer da empresa ligado ao Botânico → aparece para todos; corretor sobe flyer próprio → só ele vê; flyer vencido some da escolha; Gerente cria mensagem padrão; corretor cria "minha frase" → só ele vê; variáveis {nome_cliente} e {nome_corretor} preenchidas na prévia; follow-up de lead do Botânico → galeria e mensagens já filtradas pelo interesse; prévia com flyer primeiro e título em negrito; envio no app Android → flyer na conversa do cliente e depois o texto; no PWA e no computador → guia de 2 passos funcionando, sempre imagem antes do texto; escrever mensagem própria e "Salvar em Minhas frases" → salva; histórico do lead com flyer e mensagem; métricas por flyer e por mensagem; relatório informando o que cada plataforma permite.
+- Testes automáticos de regressão passando; roleta, escala e demais rotinas funcionando exatamente como antes.
+FINALIZAÇÃO
+- Incluir os ajustes nos perfis de acesso (correção de agendamento com data inválida para quem já pode editar o agendamento; cadastro de Interesses para Gerente, Gerente Administrativo/Diretor e Administrador; campo Interesse no lead – ver e mudar – para o corretor responsável e perfis acima; filtro no kanban para todos os perfis que acessam o kanban; Flyers e Mensagens da empresa – cadastrar: Gerente, Gerente Administrativo/Diretor e Administrador; usar: todos; Meus flyers e Minhas frases para todos os perfis que fazem follow-up; métricas por flyer/mensagem para Supervisor e perfis acima) e nos planos do sistema.
+- Apagar SOMENTE os registros marcados como TESTE, mostrando a lista antes, mantendo o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.

@@ -48,7 +48,7 @@ async def registrar(ld, user, canal, resultado, texto="", origem="contato", prev
            "por_id": user["id"], "por": user["name"], "canal": cn["id"], "canal_nome": cn["nome"], "resultado": rs["id"], "resultado_nome": rs["nome"],
            "efetivo": bool(rs.get("efetivo")), "texto": (texto or "").strip()[:2000], "em": em, "origem": origem, "previsto_para": previsto,
            "atrasado": bool(previsto and previsto < em), "termometro_antes": (ld.get("termometro") or {}).get("valor") or "nao_avaliado", "termometro_depois": None,
-           "produto_id": (ld.get("produto") or {}).get("id"), "produto_nome": (ld.get("produto") or {}).get("nome"), "origem_lead": ld.get("origem"), "atualizacoes": []}
+           "produto_id": (ld.get("produto") or {}).get("id"), "produto_nome": (ld.get("produto") or {}).get("nome"), "origem_lead": ld.get("origem"), "interesse_id": (ld.get("interesse") or {}).get("id"), "interesse_nome": (ld.get("interesse") or {}).get("nome"), "atualizacoes": []}
     await db.fu_contatos.insert_one(dict(doc))
     return doc
 
@@ -142,7 +142,7 @@ async def atualizar(cid: str, b: AtualizarIn, user=Depends(require_any("leads.ve
 
 
 # ---------- relatório ----------
-async def _dados(user, de, ate, corretor_id, canal, produto_id, equipe, origem, termometro):
+async def _dados(user, de, ate, corretor_id, canal, produto_id, equipe, origem, termometro, interesse_id=None):
     equipe_ver = "followup.equipe" in user["permissions"]
     if not equipe_ver:
         ids = [user["id"]]
@@ -160,12 +160,13 @@ async def _dados(user, de, ate, corretor_id, canal, produto_id, equipe, origem, 
     ate = ate or date.today().isoformat()
     f = {"em": {"$gte": de, "$lt": (date.fromisoformat(ate) + timedelta(days=1)).isoformat()}, **({"corretor_id": {"$in": ids}} if ids is not None else {})}
     f0 = dict(f)
-    for k, v in (("canal", canal), ("produto_id", produto_id), ("origem_lead", origem), ("termometro_antes", termometro)):
+    for k, v in (("canal", canal), ("produto_id", produto_id), ("origem_lead", origem), ("termometro_antes", termometro), ("interesse_id", interesse_id)):
         if v:
             f[k] = v
     cts = await db.fu_contatos.find(f, P).sort("em", 1).to_list(50000)
-    base = await db.fu_contatos.find(f0, {"_id": 0, "produto_id": 1, "produto_nome": 1, "origem_lead": 1, "corretor_id": 1, "corretor_nome": 1}).to_list(50000)
+    base = await db.fu_contatos.find(f0, {"_id": 0, "interesse_id": 1, "interesse_nome": 1, "produto_id": 1, "produto_nome": 1, "origem_lead": 1, "corretor_id": 1, "corretor_nome": 1}).to_list(50000)
     opcoes = {"produtos": sorted({(x["produto_id"], x.get("produto_nome") or "—") for x in base if x.get("produto_id")}, key=lambda z: z[1]),
+              "interesses": sorted({(x["interesse_id"], x.get("interesse_nome") or "—") for x in base if x.get("interesse_id")}, key=lambda z: z[1]),
               "origens": sorted({x["origem_lead"] for x in base if x.get("origem_lead")}),
               "corretores": sorted({(x["corretor_id"], x.get("corretor_nome") or "—") for x in base if x.get("corretor_id")}, key=lambda z: z[1]),
               "equipes": [(u["id"], u["name"]) async for u in db.users.find({"active": True, "role": {"$in": ["SUPERVISOR", "GERENTE", "DIRETOR"]}}, {"_id": 0, "id": 1, "name": 1}).sort("name", 1)] if equipe_ver else []}
@@ -222,15 +223,15 @@ async def _dados(user, de, ate, corretor_id, canal, produto_id, equipe, origem, 
 
 @router.get("/followups/efetividade")
 async def efetividade(de: Optional[str] = None, ate: Optional[str] = None, corretor_id: Optional[str] = None, canal: Optional[str] = None, produto_id: Optional[str] = None,
-                      equipe: Optional[str] = None, origem: Optional[str] = None, termometro: Optional[str] = None, user=Depends(require_any("leads.ver", "leads.gerenciar"))):
-    return await _dados(user, de, ate, corretor_id, canal, produto_id, equipe, origem, termometro)
+                      equipe: Optional[str] = None, origem: Optional[str] = None, termometro: Optional[str] = None, interesse_id: Optional[str] = None, user=Depends(require_any("leads.ver", "leads.gerenciar"))):
+    return await _dados(user, de, ate, corretor_id, canal, produto_id, equipe, origem, termometro, interesse_id)
 
 
 @router.get("/followups/efetividade/exportar")
 async def exportar(formato: str = "xlsx", de: Optional[str] = None, ate: Optional[str] = None, corretor_id: Optional[str] = None, canal: Optional[str] = None,
-                   produto_id: Optional[str] = None, equipe: Optional[str] = None, origem: Optional[str] = None, termometro: Optional[str] = None,
+                   produto_id: Optional[str] = None, equipe: Optional[str] = None, origem: Optional[str] = None, termometro: Optional[str] = None, interesse_id: Optional[str] = None,
                    user=Depends(require_any("leads.ver", "leads.gerenciar"))):
-    d = await _dados(user, de, ate, corretor_id, canal, produto_id, equipe, origem, termometro)
+    d = await _dados(user, de, ate, corretor_id, canal, produto_id, equipe, origem, termometro, interesse_id)
     cab = ["Corretor", "Canal", "Contatos", "% uso", "Efetivos", "Taxa efetivo %", "Visitas", "Orçamentos", "Vendas", "Conversão %", "No prazo", "Atrasados", "Termômetro subiu", "Termômetro desceu"]
     row = lambda nome, k, v: [nome, d["canais"].get(k, k), v["total"], v["pct_uso"], v["efetivos"], v["taxa_efetivo"], v["visitas"], v["orcamentos"], v["vendas"], v["taxa_conversao"],
                               v["no_prazo"], v["atrasados"], v["termo_subiu"], v["termo_desceu"]]

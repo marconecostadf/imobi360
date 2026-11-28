@@ -43,7 +43,7 @@ const baixar = async (formato, f) => {
 };
 
 export default function PainelDiretor() {
-  const [f, setF] = useState({ de: "", ate: "", produto: "", corretor: "", gerente: "", origem: "" });
+  const [f, setF] = useState({ de: "", ate: "", produto: "", corretor: "", gerente: "", origem: "", interesse: "" });
   const [op, setOp] = useState(null);
   const [d, setD] = useState(null);
   const [alvo, setAlvo] = useState(null);
@@ -65,6 +65,7 @@ export default function PainelDiretor() {
         <DateField className="w-40" label="De" value={f.de} onChange={s("de")} testid="painel-filtro-de" />
         <DateField className="w-40" label="Até" value={f.ate} onChange={s("ate")} testid="painel-filtro-ate" />
         <NativeSelect className="w-48" label="Produto" value={f.produto} onChange={s("produto")} placeholder="Todos" options={op.produtos.map((p) => ({ value: p.id, label: p.nome }))} testid="painel-filtro-produto" />
+        <NativeSelect className="w-48" label="Interesse" value={f.interesse} onChange={s("interesse")} placeholder="Todos" options={(op.interesses || []).map((p) => ({ value: p.id, label: p.nome }))} testid="painel-filtro-interesse" />
         <NativeSelect className="w-48" label="Corretor" value={f.corretor} onChange={s("corretor")} placeholder="Todos" options={op.corretores.map((u) => ({ value: u.id, label: u.name }))} testid="painel-filtro-corretor" />
         {!!op.gerentes.length && <NativeSelect className="w-48" label="Equipe/gerente" value={f.gerente} onChange={s("gerente")} placeholder="Todas" options={op.gerentes.map((u) => ({ value: u.id, label: u.name }))} testid="painel-filtro-gerente" />}
         <NativeSelect className="w-44" label="Origem" value={f.origem} onChange={s("origem")} placeholder="Todas" options={op.origens.map((o) => ({ value: o, label: o }))} testid="painel-filtro-origem" />

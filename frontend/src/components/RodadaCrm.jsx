@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CanalResultado } from "@/components/FuCanal";
 import { toast } from "sonner";
 import { ArrowRightLeft, Copy, MessageCircle, Phone, Plus, Trash2 } from "lucide-react";
-import { api, errMsg, fmtDateTime, brl, waNum } from "@/lib/api";
+import { api, errMsg, fmtDateTime, brl, waNum, localParaIso } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { Card, TextField, NativeSelect, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -133,7 +133,7 @@ export function FuPadraoBox({ ld, reload }) {
         <Button size="sm" variant="outline" onClick={() => acao("sem_contato")} data-testid="fu-padrao-sem-contato">Não consegui contato</Button>
       </div>
       <div className="flex items-end gap-2"><TextField className="flex-1" label="Reagendar" type="datetime-local" value={nova} onChange={setNova} testid="fu-padrao-nova-data" />
-        <Button size="sm" variant="outline" disabled={!nova} onClick={() => acao("reagendar", { data: new Date(nova).toISOString() })} data-testid="fu-padrao-reagendar">Reagendar</Button></div>
+        <Button size="sm" variant="outline" disabled={!nova} onClick={() => acao("reagendar", { data: localParaIso(nova) })} data-testid="fu-padrao-reagendar">Reagendar</Button></div>
     </Card>
   );
 }

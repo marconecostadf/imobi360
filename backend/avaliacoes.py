@@ -22,12 +22,18 @@ async def cfg():
     return {**CFG0, **(await db.settings.find_one({"id": "avaliacoes"}, {"_id": 0}) or {})}
 
 
-def _fmt(s):
-    return datetime.fromisoformat(s).astimezone(TZ).strftime("%d/%m/%Y às %H:%M") if s else ""
+def _fmt(s, f="%d/%m/%Y às %H:%M"):
+    try:
+        return datetime.fromisoformat(s).astimezone(TZ).strftime(f) if s else ""
+    except (ValueError, TypeError):
+        return "data inválida"
 
 
 def _utc(s):
-    d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    try:
+        d = datetime.fromisoformat((s or "").replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Informe uma data válida (dd/mm/aaaa) e a hora no formato hh:mm")
     return (d if d.tzinfo else d.replace(tzinfo=TZ)).astimezone(timezone.utc).isoformat()
 
 
@@ -256,7 +262,7 @@ async def responder(aid: str, body: RespIn, user=Depends(require("avaliacoes.equ
         raise HTTPException(403, "Você não foi convocado para esta avaliação")
     cv.update(status="confirmado" if body.aceitar else "recusado", motivo=body.motivo.strip(), respondido_em=iso())
     await db.avaliacoes.update_one({"id": aid}, {"$set": {"convocados": a["convocados"]}})
-    d = datetime.fromisoformat(a["inicio"]).astimezone(TZ).strftime("%d/%m/%Y")
+    d = _fmt(a["inicio"], "%d/%m/%Y")
     await notify("avaliacao.resposta", "Resposta da convocação", f"{user['name']} {'confirmou' if body.aceitar else 'recusou'} o acompanhamento da avaliação de {d}" + (f" — {body.motivo.strip()}" if body.motivo.strip() else ""),
                  None, extra_users=[a["corretor_id"]], link=f"/avaliacoes?id={aid}", admins=False)
     await _ag_sync(a)

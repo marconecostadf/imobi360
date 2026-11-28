@@ -157,7 +157,7 @@ async def mudar_etapa(lid: str, body: EtapaIn, user=Depends(require_any("leads.v
     if de == body.etapa:
         return {"ok": True, "proximo_followup": ld.get("proximo_followup")}
     fu = await _auto_fu(body.etapa)
-    sets = {"crm_etapa": body.etapa, "fu_avisos": [], **({"proximo_followup": fu, "fu_origem": "auto"} if fu else {})}
+    sets = {"crm_etapa": body.etapa, "crm_etapa_em": iso(), "fu_avisos": [], **({"proximo_followup": fu, "fu_origem": "auto"} if fu else {})}
     if body.etapa == "vendido":
         sets["proximo_followup"] = None
         sets["vendido_em"] = iso()
@@ -275,7 +275,10 @@ async def imobiliaria_ids(corretor_id):
 
 async def aviso_visita(a, evento, user=None):
     """Notifica a imobiliária (gerente/supervisor + ADMIN) sobre visita agendada/remarcada/cancelada."""
-    d = datetime.fromisoformat(a["inicio"]).astimezone(TZ)
+    try:
+        d = datetime.fromisoformat(a["inicio"]).astimezone(TZ)
+    except (ValueError, TypeError):
+        return
     base = f"{a['corretor_nome']} {{v}} visita de {a['lead_nome']} no {a['produto_nome']} em {d.strftime('%d/%m/%Y')} às {d.strftime('%H:%M')}"
     txt = base.format(v={"agendada": "agendou", "remarcada": "remarcou a", "cancelada": "cancelou a"}[evento])
     await notify(f"visita.{evento}", f"Visita {evento}", txt, user["id"] if user else None, extra_users=await imobiliaria_ids(a["corretor_id"]), link="/agenda", admins=True)
@@ -291,7 +294,10 @@ async def visita_tick():
             r = await db.agenda.update_one({"id": a["id"], "lembretes": {"$elemMatch": {"id": lb["id"], "enviado": {"$ne": True}}}}, {"$set": {"lembretes.$.enviado": True}})
             if not r.modified_count or a["inicio"] < t:
                 continue
-            d = datetime.fromisoformat(a["inicio"]).astimezone(TZ)
+            try:
+                d = datetime.fromisoformat(a["inicio"]).astimezone(TZ)
+            except (ValueError, TypeError):
+                continue
             quando = "amanhã" if lb["id"] == "vespera" else f"em {cfg.get('visita_horas_antes', 2)}h"
             await notify("visita.lembrete", f"Lembrete: visita {quando}", f"{a['corretor_nome']} · visita de {a['lead_nome']} no {a['produto_nome']} em {d.strftime('%d/%m/%Y')} às {d.strftime('%H:%M')}",
                          None, extra_users=[a["corretor_id"]] + await imobiliaria_ids(a["corretor_id"]), link="/agenda", admins=True)

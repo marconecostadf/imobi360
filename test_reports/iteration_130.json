@@ -1,0 +1,28 @@
+{
+  "summary": "I tested the frontend only, as the admin user, without writing anything to the database. All 8 requested flows passed with 0 console errors. (1) The Avaliações form shows the toast 'Informe uma data válida' when the date is empty. With date 10/12/2026 and hora '8' it shows 'Informe a hora no formato hh:mm'. Nothing was saved. (2) The 'Diagnóstico de datas' tab opens from the deep link ?aba=diag_datas and shows read-only counts (Avaliações 0/0, Agenda 0/0). (3) The Interesses tab lists 6 products, MCMV and OUTROS (8 rows) with cor/ordem/ativo/leads columns; Botânico has 1 lead. (4) In Meu CRM the filter shows TODOS plus 8 interesse buttons in their colors. Clicking one sets aria-pressed to true, the choice survives a reload, and TODOS resets it. (5) The Flyers page shows the upload form, the 3 filters with correct options and the empty state. (6) Mensagens padrão shows the 3 '[TESTE]' messages and 'Nova mensagem' opens msg-form. (7) Lead detail and the 'Flyer + mensagem' dialog: the only real lead has no corretor, so it does not appear on the Meu CRM kanban. I added a fake lead (TEST_fake_lead_1) inside the browser only, by intercepting GET /api/crm and GET /api/leads/TEST_fake_lead_1; nothing was written. With it, crm-detalhe opens and shows the Interesse box (select plus product line). The envio-flyer dialog shows steps '1 – Flyer' and '2 – Texto' and 3 message chips. Clicking a chip fills the preview with a bold title and the variables filled in (nome_cliente, interesse, nome_corretor). I did not click envio-enviar-texto. The only write requests were login and push/estado. (8) The Novo lead dialog has 'Interesse *' (lead-interesse-select) listing the 8 interesses.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "lib/api.js montarDataHora + Inputs.jsx DateInput", "issue": "Code-review finding; nothing was saved to confirm it. An impossible date such as 31/02/2026 passes validation in Chrome. Chrome's Date accepts '2026-02-31T12:00:00' and silently rolls it to 03/03/2026, so the record would be saved with a different date and no message. The field also keeps showing 31/02/2026. Fix: rebuild the date and check that year, month and day match the input (or reject it in DateInput fromBR).", "selector": "[data-testid='aval-inicio']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/flyers upload form", "issues": ["The validity date field (flyer-validade) uses the browser's own date picker, which shows the US format 'mm/dd/yyyy'. The rest of the app uses the DateInput dd/mm/aaaa field with the shadcn calendar. Use DateInput here."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Make montarDataHora (and/or DateInput fromBR) reject dates that don't exist on the calendar, such as 31/02 or 30/02, instead of letting Chrome roll them into the next month",
+    "Replace the native date input in the Flyers upload form (flyer-validade) with DateInput (dd/mm/aaaa)"
+  ],
+  "critical_code_review_comments": [
+    "The Interesses config table saves ordem, cor and ativo inline. I only viewed it and changed nothing.",
+    "Meu CRM's left 'TODOS' list shows MARCONE COSTA (no corretor), but the kanban columns show 0. That may be intended for unassigned leads, but check that it is consistent."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "not tested (per request)", "frontend": "100% of requested flows (8/8); the lead-detail flow was checked with a fake lead added in the browser only"},
+  "seed_data_creation": "None. TEST_fake_lead_1 existed only in the browser (Playwright route interception) and was never saved.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Preview has 1 real lead (MARCONE COSTA) with no corretor, so it does not appear on the Meu CRM kanban. To test crm-detalhe and envio-flyer without writing data, intercept GET /api/crm (append a fake lead to 'leads') and GET /api/leads/<fakeid>. The card selector is crm-card-<id>; click its p.font-semibold. Logging in through the API with forcar=true ends the browser session, and vice versa."
+}

@@ -16,9 +16,9 @@ router = APIRouter()
 ORIGEM = "Importação de planilha"
 CFG_PADRAO = {"max_linhas": 1000, "fu_por_dia": 20, "termometro_dias": 3}
 TERMO = {"frio": "Frio", "morno": "Morno", "quente": "Quente", "nao_avaliado": "Não avaliado"}
-CAMPOS = ["nome", "telefone", "data", "anotacao", "termometro"]
+CAMPOS = ["nome", "telefone", "data", "anotacao", "termometro", "interesse"]
 SUGESTAO = {"nome": ["nome", "cliente", "lead", "contato"], "telefone": ["telefone", "celular", "whatsapp", "whats", "fone", "tel", "cel"],
-            "data": ["data", "cadastro", "dt"], "anotacao": ["obs", "observa", "anota", "nota", "coment"], "termometro": ["termometro", "temperatura", "temp", "calor"]}
+            "data": ["data", "cadastro", "dt"], "anotacao": ["obs", "observa", "anota", "nota", "coment"], "termometro": ["termometro", "temperatura", "temp", "calor"], "interesse": ["interesse"]}
 
 
 def _norm(s):
@@ -231,6 +231,13 @@ async def _processar(brutos, body, cfg, c):
             x["erros"].append({"campo": "data", "msg": "Data inválida"})
         if not _termo_ok(v.get("termometro")):
             x["erros"].append({"campo": "termometro", "msg": "Termômetro inválido (use Frio, Morno ou Quente)"})
+        from interesses import achar_por_nome, selo
+        x["interesse_txt"] = _txt(v.get("interesse"))
+        if x["interesse_txt"]:
+            it = await achar_por_nome(x["interesse_txt"])
+            x["interesse"] = selo(it)
+            if not it:
+                x["erros"].append({"campo": "interesse", "msg": f"Interesse não reconhecido: {x['interesse_txt']}"})
         if b["linha"] in (body.ignoradas or []):
             x.update(status="ignorada", motivo="Ignorada na crítica")
         elif x["erros"]:
@@ -326,8 +333,13 @@ async def _criar(out, arquivo, c, prod, user, iid):
     cfg = await imp_cfg()
     fcfg = await fu_cfg()
     criados, n_fu = [], 0
+    selo_prod = None
     for x in out:
         if x["status"] == "novo":
+            if selo_prod is None:
+                from interesses import interesse_do_produto, selo, sincronizar
+                await sincronizar()
+                selo_prod = selo(await interesse_do_produto(prod["id"]))
             lid = new_id()
             criado = f"{x['data']}T12:00:00+00:00"
             obs = [{"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": x["anotacao"]}] if x["anotacao"] else []
@@ -341,7 +353,7 @@ async def _criar(out, arquivo, c, prod, user, iid):
                  "corretor_id": c["id"], "corretor_nome": c["name"], "proprio": True, "plantao": None, "crm_etapa": primeira, "encerrado": None,
                  "created_by": user["id"], "created_at": criado, "importado_em": iso(), "importacao_id": iid, "observacoes": obs,
                  "termometro": termo, "termometro_hist": [{**termo, "de": None, "para": x["termometro"], "obs": "Importação de planilha"}] if x["termometro"] != "nao_avaliado" else [],
-                 "fu_padrao": None, "historico": h}
+                 "fu_padrao": None, "historico": h, "interesse": x.get("interesse") or selo_prod}
             await db.leads.insert_one(dict(d))
             seq = _seq_do_lead(fcfg, d)
             if seq:  # início da sequência distribuído: no máximo N por dia útil

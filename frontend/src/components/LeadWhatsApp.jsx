@@ -2,7 +2,7 @@ import { useState } from "react";
 import { PhoneInput } from "@/components/PhoneField";
 import { toast } from "sonner";
 import { Sparkles, Upload, CalendarPlus } from "lucide-react";
-import { api, errMsg, maskPhone } from "@/lib/api";
+import { api, errMsg, maskPhone, fmtAgenda, isoParaLocal, localParaIso } from "@/lib/api";
 import { useOrigens } from "@/components/OrigensCfg";
 import { useProdutos } from "@/components/CadastroCorretor";
 import { Field } from "@/components/Kit";
@@ -57,7 +57,7 @@ export default function LeadWhatsApp({ open, onClose }) {
     } catch (e) { toast.error(errMsg(e)); }
   };
   const agendar = async () => {
-    try { await agendarComVencidos({ lead_id: criado, inicio: new Date(c.proximo_passo_data).toISOString(), tipo: c.proximo_passo_tipo || "visita", descricao: c.proximo_passo }); toast.success("Agendamento criado"); } catch (e) { toast.error(errMsg(e)); }
+    try { await agendarComVencidos({ lead_id: criado, inicio: localParaIso(isoParaLocal(c.proximo_passo_data)), tipo: c.proximo_passo_tipo || "visita", descricao: c.proximo_passo }); toast.success("Agendamento criado"); } catch (e) { toast.error(errMsg(e)); }
     fechar(true);
   };
   return (
@@ -66,7 +66,7 @@ export default function LeadWhatsApp({ open, onClose }) {
         <DialogHeader><DialogTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-amber-500" />Criar lead a partir do WhatsApp</DialogTitle></DialogHeader>
         {criado ? (
           <div className="space-y-3" data-testid="lead-whatsapp-agendar">
-            <p className="text-sm">Próximo passo sugerido: <b>{c.proximo_passo}</b> ({new Date(c.proximo_passo_data).toLocaleString("pt-BR")}).</p>
+            <p className="text-sm">Próximo passo sugerido: <b>{c.proximo_passo}</b> ({fmtAgenda(c.proximo_passo_data)}).</p>
             <div className="flex gap-2"><Button onClick={agendar} data-testid="lead-whatsapp-agendar-btn"><CalendarPlus className="mr-1 h-4 w-4" />Criar agendamento</Button><Button variant="ghost" onClick={() => fechar(true)}>Agora não</Button></div>
           </div>
         ) : !r ? (

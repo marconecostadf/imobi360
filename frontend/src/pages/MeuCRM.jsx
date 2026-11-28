@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Phone, MessageCircle, Settings2, Archive } from "lucide-react";
-import { api, errMsg, maskPhone, fmtDateTime, digits, waNum } from "@/lib/api";
+import { api, errMsg, maskPhone, fmtDateTime, digits, waNum, localParaIso } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Empty, Field } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,8 @@ import { CanalResultado, ContatosLead, Efetividade } from "@/components/FuCanal"
 import { ColunaTodos, FuPadraoBox, FollowupsPainel, TransferirBtn } from "@/components/RodadaCrm";
 import { ApagarColuna, MenuColuna, mover as moverCol, ordenar, useOrdemPessoal } from "@/components/KanbanColunas";
 import { BuscaCliente, Realce, ZoomKanban, useBuscaCliente, useZoomKanban } from "@/components/KanbanBusca";
-import { FiltroProduto, ModoCard, WhatsBtn, passaProduto, statusCard, useFiltroProduto, useModoCard } from "@/components/KanbanModo";
+import { InteresseCampo, EnvioFlyer, MetricasFlyer } from "@/components/FlyersMsgs";
+import { FiltroProduto, ModoCard, WhatsBtn, passaProduto, statusCard, useFiltroProduto, useModoCard, SeloInteresse } from "@/components/KanbanModo";
 import { TesteTag } from "@/pages/DadosTeste";
 import { FixarBtns, useFixoKanban, useTituloTela } from "@/components/KanbanFixo";
 
@@ -40,7 +41,7 @@ function CardLead({ ld, onOpen, onDrag, colorido, reload, reduzido }) {
         className={`cursor-pointer rounded-lg border px-2 py-1.5 text-xs shadow-sm hover:shadow-md ${cor}`} data-testid={`crm-card-${ld.id}`} data-reduzido="1">
         <div className="flex items-center justify-between gap-1"><p className="truncate font-semibold"><Realce texto={ld.nome} busca={ld.busca} campo="nome" /><TesteTag r={ld} /></p>{seta}</div>
         <div className="flex items-center gap-1 tabular text-muted-foreground"><Realce texto={maskPhone(ld.telefone)} busca={ld.busca} campo="telefone" /><WhatsBtn ld={ld} /></div>
-        <div className="flex flex-wrap items-center gap-1"><TermoSelo ld={ld} onChange={reload} testid={`crm-termo-${ld.id}`} /><span className="truncate">{ld.produto?.nome}</span></div>
+        <div className="flex flex-wrap items-center gap-1"><TermoSelo ld={ld} onChange={reload} testid={`crm-termo-${ld.id}`} />{ld.interesse ? <SeloInteresse ld={ld} testid={`crm-card-interesse-${ld.id}`} /> : <span className="truncate">{ld.produto?.nome}</span>}</div>
         {st && <p className="text-[11px] font-semibold text-primary" data-testid={`crm-card-status-${ld.id}`}>{st}</p>}
       </div>);
   }
@@ -54,7 +55,7 @@ function CardLead({ ld, onOpen, onDrag, colorido, reload, reduzido }) {
       </div>
       <p className="tabular text-xs text-muted-foreground"><Realce texto={maskPhone(ld.telefone)} busca={ld.busca} campo="telefone" /></p>
       <div className="mt-1"><TermoSelo ld={ld} onChange={reload} testid={`crm-termo-${ld.id}`} /></div>
-      <p className="mt-1 text-xs">{ld.produto?.nome}{ld.tipo_imovel ? ` · ${ld.tipo_imovel}` : ""}</p>
+      <p className="mt-1 text-xs">{ld.interesse ? <SeloInteresse ld={ld} testid={`crm-card-interesse-${ld.id}`} /> : ld.produto?.nome}{ld.tipo_imovel ? ` · ${ld.tipo_imovel}` : ""}</p>
       <p className="mt-1 text-[11px] text-muted-foreground">Último contato: {ld.ultimo_contato ? fmtDateTime(ld.ultimo_contato) : "—"}</p>
       <p className="text-[11px] text-muted-foreground">Próximo follow-up: {ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}{ld.fu_origem === "padrao" && ld.fu_padrao?.etapa_n ? ` · padrão etapa ${ld.fu_padrao.etapa_n}` : ""}</p>
       {ld.followup_cor === "vermelho" && <p className="mt-1 inline-block rounded bg-red-600 px-1.5 text-[10px] font-bold text-white" data-testid={`crm-fu-atrasado-${ld.id}`}>Follow-up atrasado</p>}
@@ -81,6 +82,7 @@ function Detalhe({ ld, cfg, onClose, reload }) {
   const [enc, setEnc] = useState({ motivo: "", texto: "", recontatar_em: "" });
   const [dsc, setDsc] = useState({ motivo: "", texto: "" });
   const [full, setFull] = useState(null);
+  const [envio, setEnvio] = useState(false);
   useEffect(() => { api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {}); }, [ld.id]);
   const run = async (fn, ok) => { try { await fn(); toast.success(ok); reload(); api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {}); return true; } catch (e) { toast.error(errMsg(e)); return false; } };
   const tel = digits(ld.telefone);
@@ -90,6 +92,7 @@ function Detalhe({ ld, cfg, onClose, reload }) {
         <DialogHeader><DialogTitle>{ld.nome} · {cfg.colunas.find((c) => c.id === (full?.crm_etapa || ld.crm_etapa))?.nome}</DialogTitle></DialogHeader>
         <ReentradaBadge ld={full || ld} />
         <TransferenciaPendenteBox ld={full || ld} onDone={reload} />
+        <InteresseCampo ld={full || ld} onChange={reload} />
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" asChild><a href={`tel:${tel}`} onClick={() => setCanal("ligacao")} data-testid="crm-ligar"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
           <Button size="sm" variant="outline" asChild><a href={`https://wa.me/${waNum(tel)}`} target="_blank" rel="noreferrer" onClick={() => setCanal("whatsapp")} data-testid="crm-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
@@ -105,19 +108,20 @@ function Detalhe({ ld, cfg, onClose, reload }) {
         <Card className="p-4"><OrcamentosLead lista={full?.orcamentos} tel={ld.telefone} onSent={() => api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {})} /></Card>
         <div className="grid gap-4 md:grid-cols-2">
           <Card className="space-y-2 p-4">
-            <h4 className="font-semibold">Follow-up</h4>
+            <div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Follow-up</h4><Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => setEnvio(true)} data-testid="crm-envio-flyer"><MessageCircle className="mr-1 h-4 w-4" />Flyer + mensagem</Button></div>
+            {envio && <EnvioFlyer ld={full || ld} onClose={() => setEnvio(false)} onSent={() => api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {})} />}
             <CanalResultado canal={canal} setCanal={setCanal} resultado={res} setResultado={setRes} prefix="crm" />
             <TextField label="Próximo (opcional)" type="datetime-local" value={prox} onChange={setProx} testid="crm-proximo" />
             <NotaField label="O que foi conversado" value={ctxt} onChange={setCtxt} testid="crm-contato-texto" />
-            <Button size="sm" onClick={() => { if (!canal) return toast.error("Informe o CANAL UTILIZADO"); if (!res) return toast.error("Informe o RESULTADO DO CONTATO"); return run(() => api.post(`/crm/leads/${ld.id}/contato`, { canal, resultado: res, texto: ctxt, proximo: prox ? new Date(prox).toISOString() : null }), "Contato registrado").then((ok) => { if (ok) { setCanal(""); setRes(""); setCtxt(""); setRev((x) => x + 1); } }); }} data-testid="crm-registrar-contato">Registrar contato</Button>
+            <Button size="sm" onClick={() => { if (!canal) return toast.error("Informe o CANAL UTILIZADO"); if (!res) return toast.error("Informe o RESULTADO DO CONTATO"); return run(() => api.post(`/crm/leads/${ld.id}/contato`, { canal, resultado: res, texto: ctxt, proximo: prox ? localParaIso(prox) : null }), "Contato registrado").then((ok) => { if (ok) { setCanal(""); setRes(""); setCtxt(""); setRev((x) => x + 1); } }); }} data-testid="crm-registrar-contato">Registrar contato</Button>
             <div className="flex items-end gap-2"><TextField className="flex-1" label="Ajustar próximo follow-up" type="datetime-local" value={fu} onChange={setFu} testid="crm-ajustar-fu" />
-              <Button size="sm" variant="outline" onClick={() => run(() => api.post(`/crm/leads/${ld.id}/followup`, { data: fu ? new Date(fu).toISOString() : null }), "Follow-up ajustado")} data-testid="crm-salvar-fu">Salvar</Button></div>
+              <Button size="sm" variant="outline" onClick={() => run(() => api.post(`/crm/leads/${ld.id}/followup`, { data: fu ? localParaIso(fu) : null }), "Follow-up ajustado")} data-testid="crm-salvar-fu">Salvar</Button></div>
           </Card>
           <Card className="space-y-2 p-4">
             <h4 className="font-semibold">Agendar visita</h4>
             <TextField label="Data e horário" type="datetime-local" value={vis.inicio} onChange={(v) => setVis({ ...vis, inicio: v })} testid="crm-visita-inicio" />
             <TextField label="Local/produto" value={vis.local} onChange={(v) => setVis({ ...vis, local: v })} testid="crm-visita-local" />
-            <Button size="sm" disabled={!vis.inicio} onClick={() => run(() => api.post(`/crm/leads/${ld.id}/visita`, { inicio: new Date(vis.inicio).toISOString(), local: vis.local }), "Visita agendada — imobiliária notificada")} data-testid="crm-agendar-visita">Agendar visita</Button>
+            <Button size="sm" disabled={!vis.inicio} onClick={() => run(() => api.post(`/crm/leads/${ld.id}/visita`, { inicio: localParaIso(vis.inicio), local: vis.local }), "Visita agendada — imobiliária notificada")} data-testid="crm-agendar-visita">Agendar visita</Button>
             {(full?.agendamentos || []).filter((a) => a.tipo === "visita").slice(0, 3).map((a) => <p key={a.id} className="text-xs text-muted-foreground">{fmtDateTime(a.inicio)} · {a.status}</p>)}
           </Card>
           <Card className="space-y-2 p-4">
@@ -472,7 +476,7 @@ export default function MeuCRM() {
   return (
     <div data-testid="meu-crm-page" data-fixo={fx ? "1" : "0"}>
       {!fx && cabecalho}
-      {aba === "efetividade" ? <Efetividade /> : aba === "followups" ? <FollowupsPainel abrir={(x) => api.get(`/leads/${x.id}`).then((r) => setSel(r.data)).catch(() => {})} /> : aba === "gestor" ? <><TermoRelatorio /><div className="h-3" /><PainelGestor abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /></> : aba === "encerrados" ? <Encerrados cfg={cfg} corretores={corretores} /> : (
+      {aba === "efetividade" ? <><Efetividade />{can("followup.metricas_flyer") && <div className="mt-4"><MetricasFlyer /></div>}</> : aba === "followups" ? <FollowupsPainel abrir={(x) => api.get(`/leads/${x.id}`).then((r) => setSel(r.data)).catch(() => {})} /> : aba === "gestor" ? <><TermoRelatorio /><div className="h-3" /><PainelGestor abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /></> : aba === "encerrados" ? <Encerrados cfg={cfg} corretores={corretores} /> : (
         <div className={fx ? "relative flex h-[calc(100vh-9.5rem)] flex-col sm:h-[calc(100vh-10.5rem)]" : ""} data-testid="crm-kanban-area">
         {!fx && indicadores}
         {fx && resumo && <><div className="fixed inset-0 z-30" onClick={() => setResumo(false)} data-testid="crm-resumo-fundo" />

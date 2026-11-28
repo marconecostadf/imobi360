@@ -8,7 +8,7 @@ import { NativeSelect } from "@/components/Kit";
 import { useAuth } from "@/context/Auth";
 
 const TERMO_ROT = { nao_avaliado: "Não avaliado", frio: "Frio", morno: "Morno", quente: "Quente" };
-const CAMPOS = [["nome", "NOME *"], ["telefone", "TELEFONE *"], ["data", "DATA DE CADASTRO"], ["anotacao", "ANOTAÇÃO"], ["termometro", "TERMÔMETRO"]];
+const CAMPOS = [["nome", "NOME *"], ["telefone", "TELEFONE *"], ["data", "DATA DE CADASTRO"], ["anotacao", "ANOTAÇÃO"], ["termometro", "TERMÔMETRO"], ["interesse", "INTERESSE"]];
 const SIT = { novo: ["Pronta para importar (nova)", "text-emerald-700"], existente: ["Pronta (já existente)", "text-sky-700"], outro: ["Não importada", "text-red-700"],
   rejeitada: ["Com erro", "text-red-700"], ignorada: ["Ignorada", "text-stone-500"] };
 const SIT_FIM = { ...SIT, novo: ["Importada", "text-emerald-700"], existente: ["Já existente", "text-sky-700"], rejeitada: ["Rejeitada", "text-red-700"] };

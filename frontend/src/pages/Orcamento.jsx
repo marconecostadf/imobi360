@@ -23,6 +23,7 @@ const atoUrba = (r) => (r?.entrada?.urba_pct != null ? `${brl(r.entrada.urba)} (
 
 const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
 const n = (v) => (v === "" || v == null ? "" : v);
+const vazio = (v) => v === "" || v == null;
 const today = () => new Date().toISOString().slice(0, 10);
 const FIN_KEYS = ["entrada_valor", "entrada_tipo", "desconto_valor", "desconto_tipo"];
 const DEFAULTS = { parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, entrada_parcelas: 0, intermediarias: [], plano_facil: false, sinal_parcelas: "", parc_entrada_qtd: "", entrada_maior: false, entrada_maior_valor: "" };
@@ -81,6 +82,7 @@ function Params({ motor, regras, p, set, res }) {
             : <Input type="number" step="any" value={n(p.entrada_valor)} onChange={(e) => s("entrada_valor")(e.target.value)} placeholder="padrão da tabela" data-testid="param-entrada-valor" />}
           <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} onChange={(e) => trocaTipo("entrada_tipo", "entrada_valor", baseEnt)(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
         </div>
+        {vazio(p.entrada_valor) && <p className="mt-1 text-[11px] font-semibold text-amber-800" data-testid="param-entrada-padrao">Entrada vazia: usando o padrão da tabela ({motor === "unique" ? uRef : res?.entrada_pct_tabela ?? regras?.entrada_padrao_pct ?? "-"}%)</p>}
         {motor === "unique" && res?.entrada?.parcelar_imob_disponivel && (
           <div className="mt-2 rounded-lg border p-2 text-xs" data-testid="param-parcelar-imob">
             <p className="mb-1 font-semibold">Parcelar também a entrada da imobiliária?</p>
@@ -118,13 +120,16 @@ function Params({ motor, regras, p, set, res }) {
         options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testid="param-dia-venc" />
       {motor === "botanico" && <>
         <TextField label={`Parcelas ${regras.loteadora_sigla} (até ${regras.max_parc_loteadora})`} type="number" value={p.parc_loteadora_qtd} onChange={s("parc_loteadora_qtd")} testid="param-parc-loteadora" />
+        {vazio(p.parc_loteadora_qtd) && <p className="-mt-2 text-[11px] font-semibold text-amber-800 sm:col-span-2" data-testid="param-parc-loteadora-vazio">Parcelas vazias: o cálculo usa 1 parcela</p>}
         <NativeSelect label="Qtd. de parcelas da intermediação" value={String(p.parc_inter_qtd || 1)} onChange={(v) => s("parc_inter_qtd")(Number(v))} options={Array.from({ length: Math.min(8, Number(regras.max_parc_intermediacao) || 8) }, (_, i) => ({ value: String(i + 1), label: `${i + 1}x` }))} testid="param-parc-inter" />
         <NativeSelect label="Tipo pgto. loteadora" value={p.tipo_pagamento_loteadora} onChange={s("tipo_pagamento_loteadora")} options={TIPOS} testid="param-tipo-loteadora" />
         <NativeSelect label="Tipo pgto. intermediação" value={p.tipo_pagamento_inter} onChange={s("tipo_pagamento_inter")} options={TIPOS} testid="param-tipo-inter" />
       </>}
       {motor === "reserva_vale" && <>
         <TextField label={`Parcelas ${regras.gestora_nome}`} type="number" value={p.parc_ideal_qtd} onChange={s("parc_ideal_qtd")} testid="param-parc-ideal" />
+        {vazio(p.parc_ideal_qtd) && <p className="-mt-2 text-[11px] font-semibold text-amber-800 sm:col-span-2" data-testid="param-parc-ideal-vazio">Parcelas vazias: o cálculo usa 1 parcela</p>}
         <TextField label={comMarca("Parcelas LUH IMÓVEIS", nomeMarca())} type="number" value={p.parc_luh_qtd} onChange={s("parc_luh_qtd")} testid="param-parc-luh" />
+        {vazio(p.parc_luh_qtd) && <p className="-mt-2 text-[11px] font-semibold text-amber-800 sm:col-span-2" data-testid="param-parc-luh-vazio">Parcelas vazias: o cálculo usa 1 parcela</p>}
         <NativeSelect label={`Tipo pgto. ${regras.gestora_nome}`} value={p.tipo_pagamento_ideal} onChange={s("tipo_pagamento_ideal")} options={TIPOS} testid="param-tipo-ideal" />
         <NativeSelect label={comMarca("Tipo pgto. LUH", nomeMarca())} value={p.tipo_pagamento_luh} onChange={s("tipo_pagamento_luh")} options={TIPOS} testid="param-tipo-luh" />
       </>}
@@ -270,7 +275,9 @@ export default function Orcamento() {
   }, [lid, user.id, sol]);
   const uniq = lot?.motor === "unique";
   const paramsKey = JSON.stringify(cens.map((c) => (uniq ? { ...c.params, plano_id: c.plano_id } : c.params)));
+  const rodarRef = useRef(null);
   const rodar = async (seq) => {
+    if (!lid || !pronto || !lot) return;
     if (running.current) { pending.current = true; return; }
     running.current = true; pending.current = false;
     setCalculando(true);
@@ -281,7 +288,7 @@ export default function Orcamento() {
       setCalcErro("");
     } catch (e) { setCalcErro(`Não foi possível recalcular: ${errMsg(e)}. Valores anteriores mantidos.`); }
     running.current = false;
-    if (pending.current) { rodar(calcSeq.current); return; }
+    if (pending.current) { setCalculando(false); rodarRef.current(calcSeq.current); return; }
     setCalculando(false);
     if (!out || seq !== calcSeq.current) return;
     setCens((cs) => cs.map((c, i) => {
@@ -295,6 +302,7 @@ export default function Orcamento() {
         return { ...c, prefill: true, res: out[i], want, plano_id: keep || pl.find((x) => x.id === want)?.id || pl.find((x) => x.id === String(c.params.prazo))?.id || pl[0]?.id };
       }));
   };
+  rodarRef.current = rodar;
   useEffect(() => {
     if (!lid || !pronto || !lot) return;
     const seq = ++calcSeq.current;
@@ -370,6 +378,12 @@ export default function Orcamento() {
         </div>
       </Card>
       {vSim > 0 && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">POR VALOR INFORMADO – sem lote · {lot?.nome || options.find((o) => o.value === lid)?.label || ""} · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote no espelho.</div>}
+      {lot && !pronto && !sol && !semLotes && (modo === "valor" || !loteId) && (
+        <Card className="mb-4 space-y-3" data-testid="orc-sem-valor">
+          <p className="text-sm font-semibold text-amber-900" data-testid="orc-informe-valor">{modo === "valor" ? "Informe o valor para calcular" : "Escolha o lote ou informe o valor para calcular"}</p>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{["Valor base", "Valor final", "Entrada / ato", "Saldo / financiamento"].map((k) => <div key={k} className="rounded-lg bg-secondary p-3"><p className="text-[10px] uppercase text-muted-foreground">{k}</p><p className="font-mono text-lg" data-testid={`orc-vazio-${k.split(" ")[0].toLowerCase()}`}>—</p></div>)}</div>
+          <p className="text-xs text-muted-foreground" data-testid="orc-bloqueio-msg">Salvar, imprimir e gerar proposta ficam bloqueados até informar o valor.</p>
+        </Card>)}
       {lot && pronto && (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-2">

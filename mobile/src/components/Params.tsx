@@ -77,7 +77,7 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   const nv = (k: string) => (v: string) => set({ ...p, [k]: v.replace(",", ".") }, FIN_KEYS.includes(k));
   const baseEnt = uni ? res?.valor_base : res ? res.valor_base - (res.desconto_negociado || 0) : undefined;
   const trocaTipo = (k: string, kv: string, base?: number) => (t: string) => set({ ...p, [k]: t, [kv]: t === p[k] ? p[kv] : converter(p[kv], p[k] || (k === "desconto_tipo" ? "valor" : "pct"), base) }, true);
-  const I = (k: string, label: string, testID: string) => <Input style={s.half} label={label} keyboardType="numeric" value={n(p[k])} onChange={nv(k)} testID={testID} />;
+  const I = (k: string, label: string, testID: string) => <View style={s.half}><Input label={label} keyboardType="numeric" value={n(p[k])} onChange={nv(k)} testID={testID} />{["parc_loteadora_qtd", "parc_ideal_qtd", "parc_luh_qtd"].includes(k) && (p[k] === "" || p[k] == null) && <Text style={[s.p, { color: C.warning }]} testID={`${testID}-vazio`}>Parcelas vazias: o cálculo usa 1 parcela</Text>}</View>;
   const inter = p.intermediarias || [];
   const setInter = (i: number, patch: any) => set({ ...p, intermediarias: inter.map((x: any, j: number) => (j === i ? { ...x, ...patch } : x)) });
   return (
@@ -87,6 +87,7 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
           : <Input style={s.flex} label={rotEntrada} keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" onFocus={() => setFoco(true)} onBlur={() => setFoco(false)} />}
         <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={trocaTipo("entrada_tipo", "entrada_valor", baseEnt)} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-entrada-tipo" /></View>
       </View>
+      {(p.entrada_valor === "" || p.entrada_valor == null) && <Text style={[s.p, { color: C.warning }]} testID="param-entrada-padrao">Entrada vazia: usando o padrão da tabela ({uni ? pctTxt(uRef) : res?.entrada_pct_tabela ?? regras?.entrada_padrao_pct ?? "-"}%)</Text>}
       {uni && res?.entrada?.parcelar_imob_disponivel && (
         <View style={st.ro} testID="param-parcelar-imob">
           <Text style={s.label}>Parcelar também a entrada da imobiliária?</Text>

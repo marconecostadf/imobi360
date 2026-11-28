@@ -128,7 +128,9 @@ export default function NovoOrcamento() {
   const pending = useRef(false);
   const [calculando, setCalculando] = useState(false);
   const [calcErro, setCalcErro] = useState("");
+  const rodarRef = useRef<any>(null);
   const rodar = async (seq: number) => {
+    if (!lid || !pronto || !lot) return;
     if (running.current) { pending.current = true; return; }
     running.current = true; pending.current = false;
     setCalculando(true);
@@ -139,7 +141,7 @@ export default function NovoOrcamento() {
       setCalcErro("");
     } catch (e) { setCalcErro(`Não foi possível recalcular: ${errMsg(e)}. Valores anteriores mantidos.`); }
     running.current = false;
-    if (pending.current) { rodar(calcSeq.current); return; }
+    if (pending.current) { setCalculando(false); rodarRef.current(calcSeq.current); return; }
     setCalculando(false);
     if (!out || seq !== calcSeq.current) return; // resposta de um produto/lote anterior: descarta
     const res = out;
@@ -156,6 +158,7 @@ export default function NovoOrcamento() {
       return { ...c, prefill: true, res: res[i], want, plano_id: keep || pl.find((x: any) => x.id === want)?.id || (uniq ? pl.find((x: any) => x.id === String(c.params.prazo))?.id : c.plano_id) || pl[0]?.id };
     }));
   };
+  rodarRef.current = rodar;
   useEffect(() => {
     if (!lid || !pronto || !lot) return;
     const seq = ++calcSeq.current;
@@ -227,7 +230,7 @@ export default function NovoOrcamento() {
         {!!(lot && pronto) && <DateInput label={`Validade do orçamento (até ${diasVal} dias)`} value={validade} onChange={(v) => setValidade(v && v > maxVal ? maxVal : v)} min={todayISO()} max={maxVal} testID="orc-validade" />}
       </Card>
       {vSim > 0 && <View style={st.sim} testID="orc-simulacao-banner"><Text style={[s.p, s.bold, { color: C.warning }]}>POR VALOR INFORMADO – sem lote · {lot?.nome || options.find((o: any) => o.value === lid)?.label || ""} · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote no espelho.</Text></View>}
-      {!(lot && pronto) ? <Empty>Escolha o loteamento e o lote (ou informe o valor para cálculo).</Empty> : (
+      {!(lot && pronto) ? <Empty testID="orc-informe-valor">{lot && modo === "valor" ? "Informe o valor para calcular — salvar e imprimir ficam bloqueados até informar o valor." : "Escolha o loteamento e o lote (ou informe o valor para cálculo)."}</Empty> : (
         <>
           <View style={st.tabs}>
             {cens.map((x, i) => <Pressable key={i} onPress={() => setTab(i)} testID={`cenario-tab-${i}`} style={[st.tab, tab === i && st.tabOn, repetido(i) && { borderColor: C.error }]}><Text style={[st.tabTxt, tab === i && st.tabTxtOn]}>Cenário {i + 1} – {nomeC(x) || "…"}</Text></Pressable>)}

@@ -4445,3 +4445,23 @@ Testes (com leads, agendamentos, produtos, interesses, flyers e mensagens de TES
 FINALIZAÇÃO
 - Incluir os ajustes nos perfis de acesso (correção de agendamento com data inválida para quem já pode editar o agendamento; cadastro de Interesses para Gerente, Gerente Administrativo/Diretor e Administrador; campo Interesse no lead – ver e mudar – para o corretor responsável e perfis acima; filtro no kanban para todos os perfis que acessam o kanban; Flyers e Mensagens da empresa – cadastrar: Gerente, Gerente Administrativo/Diretor e Administrador; usar: todos; Meus flyers e Minhas frases para todos os perfis que fazem follow-up; métricas por flyer/mensagem para Supervisor e perfis acima) e nos planos do sistema.
 - Apagar SOMENTE os registros marcados como TESTE, mostrando a lista antes, mantendo o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.
+
+---
+# BUG — Novo orçamento: campo VALOR apagado continua calculando com o valor antigo
+Etapa 1 = DIAGNÓSTICO com dados (sem alterar código) → relatório → aguardar aprovação; Etapa 2 = correção. Não alterar REGRAS de cálculo (desconto promocional do Botânico substituído e nunca somado, Ato Urba/Ato Imob, parcelamento da entrada, dia de vencimento), roleta nem escala. Os valores do Botânico e do Unique com dados conhecidos devem ficar idênticos antes/depois. Web, PWA e app (o campo de moeda brasileiro já foi corrigido numa rodada antiga — ver se foi essa máscara).
+Pedido do usuário, verbatim:
+PROBLEMA
+- Na tela de NOVO ORÇAMENTO, depois de informar um valor no campo VALOR e sair do campo, a tela fica "suja": os cálculos continuam aparecendo com o valor antigo mesmo depois que o valor foi APAGADO do campo. O campo está vazio, mas a simulação segue calculando como se o valor ainda existisse.
+1. DIAGNÓSTICO PRIMEIRO (mostrar com dados antes de corrigir)
+- Reproduzir o erro e mostrar, passo a passo: valor digitado → o que fica guardado internamente (estado/variável usada no cálculo) → valor apagado → o que fica guardado internamente → o que o cálculo usou e o que a tela mostrou.
+- Verificar e informar qual destas é a causa (ou outra): a máscara de moeda mostra o campo vazio, mas o valor numérico interno continua com o valor anterior; campo vazio ("" ou "R$ ") convertido para o valor anterior, para NaN ou ignorado, em vez de zero/nulo; o recálculo só roda quando há um número válido e, com o campo vazio, a tela não é atualizada (fica o último resultado); recálculo ao sair do campo (onBlur) usando o valor antigo (atraso/debounce ou estado ainda não atualizado); resultados guardados em cache/memória que não são limpos; diferença entre computador, PWA e app.
+- Verificar se os OUTROS campos numéricos do orçamento (entrada, desconto, parcelas, taxas, datas que influenciam o cálculo) têm o mesmo problema ao serem apagados, e informar.
+2. CORREÇÃO
+- O cálculo deve usar SEMPRE o valor que está no campo NAQUELE MOMENTO: ao alterar, apagar ou sair do campo, recalcular na hora.
+- Campo VALOR vazio → LIMPAR todos os resultados que dependem dele (entrada, parcelas, saldo, totais, financiamento etc.), mostrando "—" e a mensagem "Informe o valor para calcular", sem nenhum resultado antigo na tela.
+- Campo vazio nunca pode virar o valor anterior nem "NaN"/"R$ NaN" na tela.
+- Aplicar a mesma correção aos demais campos numéricos do orçamento que tiverem o mesmo problema.
+- Não permitir SALVAR/IMPRIMIR/GERAR PROPOSTA com o valor vazio (mensagem clara).
+- Não alterar as regras de cálculo – apenas garantir que o cálculo use os valores atuais dos campos.
+Testes (com leads e orçamentos de TESTE): digitar valor → sair → resultados corretos; apagar → sair → todos limpos com "—" e a mensagem; digitar outro valor → recalculado; apagar e digitar rapidamente várias vezes → sempre igual ao campo; mesmo teste com entrada, desconto e parcelas; salvar/imprimir com valor vazio → bloqueado com mensagem; Botânico e Unique com valores conhecidos → mesmos resultados de antes; computador, PWA e app; regressão passando.
+FINALIZAÇÃO: sem mudança de permissões; apagar SOMENTE registros TESTE, mostrando a lista antes.

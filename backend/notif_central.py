@@ -22,6 +22,8 @@ CATALOGO = [
     ("sessao", "Nova sessão/acesso", "urgente", ("sessao.",)),
     ("backup", "Falha de backup", "urgente", ("backup.",)),
     ("criticos_sistema", "Aprovações e pendências críticas", "urgente", ()),
+    ("triagem", "Triagem SDR – lead sem produto/origem", "urgente", ("triagem.",)),
+    ("lead_voltou", "Cliente voltou a fazer contato", "normal", ("lead.voltou",)),
     ("resumo_diario", "Resumo diário da equipe", "normal", ("resumo.gerente",)),
     ("oferta_plantao", "Nova oferta de plantão (gerentes)", "normal", ("escala.oferta",)),
     ("followup", "Follow-up do dia/vencido", "normal", ("crm.followup", "crm.resumo", "agenda.atrasado")),

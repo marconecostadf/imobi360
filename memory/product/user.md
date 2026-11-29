@@ -52,3 +52,4 @@
 - LUH ainda não tem SDR; vai contratar ou definir alguém (nov/2026).
 - Quer presença com GPS e represamento em todas as roletas ligadas à escala.
 - LUH tem 3 a 5 locais de plantão.
+- Instagram da LUH já é conta profissional e está ligado à página do Facebook (pronto para o guia da Meta).

@@ -1,0 +1,48 @@
+{
+  "summary": "Tested ETAPA 1 (Captação) on the backend and frontend, using only TEST data. Backend: 16 of 16 pytest tests passed (/app/backend/tests/test_iter137_captacao_triagem.py). They cover: status of the 4 channels; verify_token visible only to the ADMIN; config save, clamp and restore; testar with and without simular; a simulated lead with teste=true going to Triagem when there is no mapping; no notifications to real users; dedupe by phone; mapping CRUD with duplicate (409) and invalid (400) checks; a mapped formulário going to the roleta (Vale do Sol, a product with no roleta); the triagem lock (409 'Em triagem por TEST_ SDR Um'; a gestor can still open); the atender, descartar, roleta and corretor actions; the 403 when an SDR tries criar_mapeamento; a mapping created from the triagem and the next lead from that formulário skipping the triagem; relatorios/triagem; Meta webhook verify (returns the challenge; wrong token gives 403); POST webhook 401 without a valid signature; exclusão-dados 503. Regression: DB_NAME=test_database_regressao python3 -m regressao.run gave total 213, falhas 0 (Captação group 36/36). Frontend (Playwright): the /integracoes-captacao page works end to end: 4 cards marked desconectado, URLs, token, Testar/Simular toasts, mapping create/delete, config save and restore, guide. /triagem as a TEST SDR works: dashboard TriagemCard with count, list, counter, dialog with messages, descartar with a required motivo ('Outro' needs text), roleta (the criar-mapeamento checkbox is hidden for SDR), encaminhar to a TEST corretor, and the card hides when the queue is empty. The second SDR gets the 'Em triagem por' label and a toast and cannot open the lead. The admin's real triagem view shows 0 leads and the sem-SDR banner. Painel do Diretor shows lp-triagem. Real data is unchanged: real lead count 1, BOTANICO roleta pointers unchanged, captacao config restored to triagem_min=15 and an empty numero_central, no new notifications to real users except the admin's own 'novo acesso' login notices.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/captacao/testar/{canal} (simular) → entrada → _roleta", "issue": "Found by code review, not executed so real data would not change. If a TEST simulated lead hits a mapping to a product that has a REAL roleta (e.g. Botânico → roleta BOTANICO), roleta_do_produto returns the real roleta. ofertar/_avancar then advances the real roleta's pos, na_vez and rodada, and offers the TEST lead to a real corretor (only the notification is suppressed). So 'Simular lead de TESTE' can change real distribution fairness. In modo teste it should use only TEST roletas, or skip distribution.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "captacao.entrada / achar_existente (simular with telefone)", "issue": "Code review. Dedupe search (find_one by telefone or instagram.id, not by id) can match a REAL lead even in modo teste. The simulation then pushes a contato and a historico entry into the real lead and runs lead.voltou. Not reachable from the UI, which sends no phone, but reachable through the API. In modo teste the dedupe should match only teste leads."},
+      {"endpoint": "GET /api/triagem/corretores", "issue": "In a TEST session (TEST SDR) the list includes the 11 REAL corretores, so a TEST lead can be forwarded to a real corretor (corretor_id is set to a real user; the notification is filtered). It should list only TEST users when modo_teste is on."},
+      {"endpoint": "POST /api/captacao/testar (simular) without the X-Modo-Teste header", "issue": "modo_teste is set but ver_teste is not. sdrs() and gerentes() therefore return only real users, which are then filtered out, so NO ONE is notified, TEST users included. Simulating from a normal admin session cannot be used to check notifications."},
+      {"endpoint": "triagem_tick", "issue": "The background tick has no ver_teste, so db.leads.find drops teste leads. TEST leads never trigger the '15 min sem ação → gerentes' warning, and TEST gerentes are excluded from gerentes() anyway. The escalation cannot be checked with TEST data in preview or prod."},
+      {"endpoint": "POST /api/triagem/{id}/abrir", "issue": "The lock never expires and cannot be released. If an SDR opens a lead and closes the dialog without acting, other SDRs get 409 forever; only gestores can bypass it. Consider a timeout or a 'liberar' action."},
+      {"endpoint": "DELETE /api/captacao/mapeamentos/{id}", "issue": "Returns {ok:true} for an id that does not exist (no 404) and writes no audit entry; create does write one."},
+      {"endpoint": "POST /api/meta/exclusao-dados and POST /api/meta/webhook", "issue": "Once META_APP_SECRET is set: a signed_request without a '.' raises ValueError, and invalid JSON after a valid signature also errors. Both give a 500 instead of a 400."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Triagem AcoesDialog", "issue": "The text 'DEFINIR PRODUTO E ENVIAR PARA A ROLETA' overflows its button: the Button is whitespace-nowrap inside a 2-column grid in a max-w-lg dialog, so the text runs past both button edges and overlaps the border.", "selector": "[data-testid='triagem-modo-roleta']", "priority": "MEDIUM"},
+      {"component": "Triagem roleta toast", "issue": "When the product has no roleta, the toast reads 'Enviado para a roleta ' with a blank name. It should say that the lead is waiting for distribution.", "selector": "[data-testid='triagem-enviar-roleta']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Integrações – Captação / Mapeamentos", "issues": ["NativeSelect gets allowEmpty={false}, but Kit.NativeSelect does not support that prop, so canal/tipo still show an empty 'Selecione…' option. Picking it gives a 400 'Tipo ou canal inválido'."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter137_captacao_triagem.py", "/app/backend/scripts/ui_setup_iter137_captacao.py", "/app/test_reports/pytest/pytest_iter137.xml"],
+  "action_items": [
+    "HIGH: In modo teste, do not let simulated or TEST leads use REAL roletas: no offers and no pointer changes on real roletas (roleta_do_produto/_ofertar).",
+    "In modo teste, achar_existente should match only teste leads, and /triagem/corretores should list only TEST users.",
+    "Set ver_teste together with modo_teste in testar(simular), so TEST SDRs and gerentes get the notices even without the X-Modo-Teste header. Consider handling teste leads in triagem_tick inside a test context.",
+    "Add a lock timeout or a 'liberar' action to the triagem lock.",
+    "Fix the overflowing 'DEFINIR PRODUTO E ENVIAR PARA A ROLETA' button (allow wrapping or use a single column) and the empty roleta name in the toast.",
+    "Return 404 from DELETE mapeamento for an unknown id and add an audit entry. Return 400 (not 500) for a malformed signed_request or webhook body."
+  ],
+  "critical_code_review_comments": [
+    "captacao.py is 494 lines; fine for now.",
+    "The fields recorded for test users in modo teste depend on the tenant wrapper. Lead docs get teste=True through TenantCollection._doc; this works and was verified.",
+    "The status card's 'última mensagem' comes from captacao_log; TEST simulation logs are hidden outside modo teste, which is consistent."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter137_captacao_triagem.py", "/app/backend/scripts/ui_setup_iter137_captacao.py"],
+  "success_rate": {"backend": "100% (16/16 pytest; regression 213/213)", "frontend": "~95% (all flows work; 1 overflow bug, 1 toast text)"},
+  "test_credentials": "admin@luhimoveis.com.br / Admin@123 (forcar=true). TEST users: created with python3 scripts/ui_setup_iter137_captacao.py setup (teste=True, password Teste@123, test_cap137_{sdr1,sdr2,ger,cor}@x.com) and removed with 'cleanup'. They are already removed.",
+  "seed_data_creation": "TEST users and TEST leads were created for the run and all deleted by id at the end (3 UI leads plus the pytest leads; 4 users with their sessions and notifications). No mapping remains. captacao_cfg is restored (triagem_min=15, numero_central=''). captacao_log entries from the tests remain: the ones written in modo teste are teste=True; a few non-teste entries such as 'Teste por Administrador' and 'Webhook recusado/verificado' log lines are also left.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run 'python3 scripts/ui_setup_iter137_captacao.py setup' before the pytest file (it needs the TEST SDR, gerente and corretor) and 'cleanup' after; use pytest -n 0 (admin has a single session). Use product Vale do Sol (8b1ca920-...) for mapping and roleta tests: it has no roleta, so no real roleta is touched. Do NOT map to Botânico in the preview DB (real roleta BOTANICO)."
+}

@@ -4928,3 +4928,5 @@ FINALIZAÇÃO (ao final de cada etapa)
 - A configuração atual "fora do plantão" (Aguardar / Todos os participantes / Roleta reserva) é SUBSTITUÍDA pela regra nova: fora do horário segue a ordem da roleta, com contador próprio.
 - O botão "Estou no plantão" com GPS e o represamento valem para TODAS as roletas ligadas à escala (Roleta do Plantão, Botânico, Unique etc.), como no pedido original. A "presença obrigatória" atual da Roleta do Plantão é unificada nesse botão do Dashboard, mantendo o histórico.
 - A LUH ainda NÃO tem SDR (vai contratar/definir). Na Triagem (Etapa 1), sem SDR ativo os avisos vão para os gerentes, como já previsto.
+
+## ETAPA 1 (Captação): usuário respondeu "CONTINUAR". Executar a ETAPA 1 – Estrutura comum, Triagem do SDR, tela Integrações e passo a passo da Meta – conforme a seção acima. Lembrar: LUH ainda não tem SDR (avisos da triagem vão para os gerentes). Ao final, relatório (incl. o que o usuário precisa fazer na Meta) e aguardar CONTINUAR.

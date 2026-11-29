@@ -24,6 +24,8 @@ import ContasPagar from "@/pages/ContasPagar";
 import MinhasVendas from "@/pages/MinhasVendas";
 import MeuExtrato from "@/pages/MeuExtrato";
 import Integracoes from "@/pages/Integracoes";
+import CaptacaoIntegracoes from "@/pages/CaptacaoIntegracoes";
+import Triagem from "@/pages/Triagem";
 import MeuPerfil from "@/pages/MeuPerfil";
 import Configuracoes from "@/pages/Configuracoes";
 import Atividades from "@/pages/Atividades";
@@ -169,6 +171,8 @@ export default function App() {
           <Route path="/minhas-vendas" element={P(<MinhasVendas />, "vendas.minhas")} />
           <Route path="/meu-extrato" element={P(<MeuExtrato />)} />
           <Route path="/integracoes" element={P(<Integracoes />, "integracoes.gerenciar")} />
+          <Route path="/integracoes-captacao" element={P(<CaptacaoIntegracoes />, "captacao.integracoes")} />
+          <Route path="/triagem" element={P(<Triagem />, "triagem.atuar")} />
           <Route path="/configuracoes" element={P(<Configuracoes />, ["config.gerenciar", "config.equipe"])} />
           <Route path="/escala" element={P(<Escala />, "escala.ver")} />
           <Route path="/atividades" element={P(<Atividades />, "notificacoes.ver")} />

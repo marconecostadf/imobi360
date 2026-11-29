@@ -70,6 +70,8 @@ export const NAV = [
   { to: "/imobiliarias", label: "Imobiliárias", icon: Building2, perm: [], dono: true },
   { to: "/sobre", label: "Sobre", icon: Info, perm: [] },
   { to: "/integracoes", label: "Integrações", icon: Settings, perm: "integracoes.gerenciar" },
+  { to: "/integracoes-captacao", label: "Integrações – Captação", icon: Settings, perm: "captacao.integracoes" },
+  { to: "/triagem", label: "Triagem SDR", icon: Activity, perm: "triagem.atuar" },
 ];
 
 function Bellbox() {

@@ -48,6 +48,7 @@ import routes_leads
 import routes_sdr
 import roleta_escala
 import represados  # noqa: E402
+import captacao  # noqa: E402
 import whats_pref
 import plantao_avisos
 import version_build
@@ -120,7 +121,7 @@ async def root():
 
 import pwa  # noqa: E402
 import regressao_api, dados_teste, avaliacao_ficha, aval_tickets, imoveis_terceiros, notif_central, lgpd_backup, novidades, painel_diretor, diag_datas, interesses, flyers, escala_ofertas, proposta_alteracao, cadastro_link, aval_opcoes  # noqa: E402
-for m in (represados, pwa, aval_opcoes, cadastro_link, proposta_alteracao, escala_ofertas, interesses, flyers, diag_datas, painel_diretor, novidades, lgpd_backup, notif_central, imoveis_terceiros, aval_tickets, avaliacao_ficha, regressao_api, dados_teste, roleta_escala, whats_pref, plantao_avisos, version_build, kanban_colunas, marca_cliente, escala_erros, local_exclusoes, contas_vinculadas, escala_vagas, escala_manual, escala_lixeira, routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias, rodada_crm, avaliacoes, sessoes_multi, rodada_import, tel_import, chaves, materiais, fu_efetividade):
+for m in (captacao, represados, pwa, aval_opcoes, cadastro_link, proposta_alteracao, escala_ofertas, interesses, flyers, diag_datas, painel_diretor, novidades, lgpd_backup, notif_central, imoveis_terceiros, aval_tickets, avaliacao_ficha, regressao_api, dados_teste, roleta_escala, whats_pref, plantao_avisos, version_build, kanban_colunas, marca_cliente, escala_erros, local_exclusoes, contas_vinculadas, escala_vagas, escala_manual, escala_lixeira, routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias, rodada_crm, avaliacoes, sessoes_multi, rodada_import, tel_import, chaves, materiais, fu_efetividade):
     api.include_router(m.router)
 app.include_router(api)
 
@@ -173,6 +174,7 @@ async def startup():
     await seed()
     with suppress(Exception):
         await routes_origens.seed_origens()
+        await captacao.garantir_origens()
     from routes_app import pasta_seed
     await pasta_seed()
     with suppress(Exception):

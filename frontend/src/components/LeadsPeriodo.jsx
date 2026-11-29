@@ -8,7 +8,8 @@ const DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 export function LeadsPeriodo() {
   const [dias, setDias] = useState("30");
   const [d, setD] = useState(null);
-  useEffect(() => { api.get("/relatorios/leads-periodo", { params: { dias } }).then((r) => setD(r.data)).catch(() => setD(null)); }, [dias]);
+  const [tr, setTr] = useState(null);
+  useEffect(() => { api.get("/relatorios/leads-periodo", { params: { dias } }).then((r) => setD(r.data)).catch(() => setD(null)); api.get("/relatorios/triagem", { params: { dias } }).then((r) => setTr(r.data)).catch(() => setTr(null)); }, [dias]);
   if (!d) return null;
   const max = Math.max(1, ...d.mapa.flat());
   const tot = d.total.escala + d.total.fora;
@@ -24,6 +25,7 @@ export function LeadsPeriodo() {
         <span>Represados: <b data-testid="lp-represados">{d.represados.quantidade}</b>{d.represados.tempo_medio_min != null ? ` · tempo médio ${d.represados.tempo_medio_min} min` : ""}</span>
         <span>Decisões: {d.represados.liberados} liberado(s) · {d.represados.mantidos} mantido(s)</span>
       </div>
+      {tr && <p className="text-xs" data-testid="lp-triagem">Triagem SDR: <b>{tr.quantidade}</b> lead(s) · aguardando {tr.aguardando} · tempo médio até a ação {tr.tempo_medio_min != null ? `${tr.tempo_medio_min} min` : "—"} · destinos: {Object.entries(tr.destinos).map(([k, v]) => `${k} ${v}`).join(" · ") || "—"}</p>}
       {!!d.fora_destaque.length && <p className="text-xs" data-testid="lp-fora-destaque">Horários fora da escala com mais leads: {d.fora_destaque.map((x) => `${x.hora}h (${x.leads})`).join(" · ")}</p>}
       <div className="overflow-x-auto">
         <table className="text-[10px]" data-testid="lp-mapa">

@@ -124,6 +124,10 @@ PERMISSIONS = {
     "comissoes.equipe": "Ver vendas e comissões da equipe/estrutura",
     "lotes.aprovar": "Aprovar e pagar lotes de comissão",
     "integracoes.gerenciar": "Integrações (Asaas, Push) – somente Gerente Master",
+    "captacao.integracoes": "Integrações da captação (Meta/WhatsApp): status, teste e passo a passo",
+    "captacao.mapeamento": "Mapeamento de origem (formulário/campanha/anúncio/link → produto)",
+    "triagem.atuar": "Triagem SDR: atender, definir produto e enviar para a roleta, encaminhar e descartar",
+    "triagem.mapear": "Triagem SDR: criar mapeamento de origem pela triagem",
     "vendas.minhas": "Minhas Vendas e extrato de comissões",
     "versoes.gerenciar": "Versões do App (web/PWA): cadastrar, publicar, avisar e acompanhar (somente Administrador)",
     "app.instalar": "Instalar o aplicativo Imobi360 (PWA) no celular e no computador",
@@ -198,6 +202,10 @@ for _r in ("GERENTE", "GERENTE_ADM"):
     DEFAULT_ROLE_PERMS[_r] += ["followup.canais_config"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = list(dict.fromkeys(DEFAULT_ROLE_PERMS["DIRETOR"] + ["followup.equipe"]))
 DEFAULT_ROLE_PERMS["SDR"] += ["materiais.retirar", "materiais.controle"]
+CAPT_PERMS = {"SDR": ["triagem.atuar"], "GERENTE": ["triagem.atuar", "triagem.mapear"], "GERENTE_ADM": ["triagem.atuar", "triagem.mapear", "captacao.integracoes", "captacao.mapeamento"],
+              "DIRETOR": ["triagem.atuar", "triagem.mapear", "captacao.integracoes", "captacao.mapeamento"], "ADMIN": ["triagem.atuar", "triagem.mapear", "captacao.integracoes", "captacao.mapeamento"]}
+for _r in DEFAULT_ROLE_PERMS:
+    DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if not p.startswith(("captacao.", "triagem."))] + CAPT_PERMS.get(_r, [])
 DEFAULT_ROLE_PERMS["CONTROLADOR_CHAVES"] += ["materiais.retirar", "materiais.controle"]
 for _r in ("SUPERVISOR", "DIRETOR"):
     DEFAULT_ROLE_PERMS[_r] = [p for p in DEFAULT_ROLE_PERMS[_r] if p not in ("chaves.controle", "chaves.config", "materiais.controle")]

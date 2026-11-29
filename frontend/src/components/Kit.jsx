@@ -24,11 +24,11 @@ export const TextField = ({ label, value, onChange, testid, className, ...rest }
   </Field>
 );
 
-export const NativeSelect = ({ label, value, onChange, options, testid, className, placeholder = "Selecione…", disabled }) => (
+export const NativeSelect = ({ label, value, onChange, options, testid, className, placeholder = "Selecione…", disabled, allowEmpty = true }) => (
   <Field label={label} className={className}>
     <select data-testid={testid} value={value ?? ""} onChange={(e) => onChange(e.target.value)} disabled={disabled}
       className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
-      <option value="">{placeholder}</option>
+      {allowEmpty && <option value="">{placeholder}</option>}
       {options.map((o) => (typeof o === "string" ? <option key={o} value={o}>{o}</option> : <option key={o.value} value={o.value}>{o.label}</option>))}
     </select>
   </Field>

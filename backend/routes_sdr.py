@@ -503,7 +503,7 @@ async def _ofertar(lead, r):
     await db.leads.update_one({"id": lead["id"]}, {"$set": {"oferta": of, "roleta_fila": False, "distribuicao": dist, **extra}, **({"$unset": {"represado": ""}} if rep else {}),
                                                    "$push": {"passagens": {"corretor_id": m["user_id"], "nome": m["nome"], "roleta_id": r["id"], "ofertado_em": iso(), "resultado": "pendente"},
                                                              "historico": {"data": iso(), "usuario": "Roleta", "descricao": f"Roleta {r['nome']}: ofertado a {m['nome']}" + (f" (plantão {di['local']} · turno {di['turno']})" if di else " (liberação de represados: ordem da roleta, sem os faltosos)" if modo == "liberacao" else " (fora do horário da escala: ordem da roleta)" if modo == "roleta" else "")}}})
-    await notify("roleta.oferta", "Lead da roleta para você", f"{lead['nome']} ({lead['produto']['nome']}). Aceite em até {r.get('prazo_aceite_min', 15)} min.",
+    await notify("roleta.oferta", "Lead da roleta para você", (f"[{lead['origem']}] " if lead.get("captacao") else "") + f"{lead['nome']} ({lead['produto']['nome']}). Aceite em até {r.get('prazo_aceite_min', 15)} min.",
                  None, extra_users=[m["user_id"]], link="/leads", admins=False)
     return m
 
@@ -691,6 +691,8 @@ async def roleta_tick():
     await plantao_tick()
     from represados import tick as represados_tick
     await represados_tick()
+    from captacao import triagem_tick
+    await triagem_tick()
     from roleta_escala import escala_tick
     await escala_tick()
     async for ld in db.leads.find({"oferta.expira_em": {"$lt": iso()}}, {"_id": 0}):

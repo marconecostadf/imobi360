@@ -1,4 +1,5 @@
 # PARTE 2: lead→cliente, autocadastro pelo WhatsApp, vários documentos, logo/og e envio de acesso aos corretores
+import re
 import asyncio
 import io
 import os
@@ -276,7 +277,7 @@ async def doc_ler(pid: str, fid: str, user=Depends(require("pessoas.ia"))):
 # ---------- 2. autocadastro ----------
 AUTO_ANTIGO = "Olá, {PRIMEIRO_NOME}! Sou {NOME_CORRETOR}, da LUH Imóveis. Para agilizar o seu atendimento, preencha o seu cadastro neste link: {LINK}. É rápido e seguro."
 AUTO_PADRAO = {"mensagem": "Olá, {PRIMEIRO_NOME}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Para agilizar o seu atendimento, preencha o seu cadastro neste link: {LINK}. É rápido e seguro.",
-               "validade_dias": 7, "lembrete_horas": 24}
+               "validade_dias": 7, "lembrete_horas": 24, "validade_horas": 48, "prazo_base_dias": 30}
 
 
 async def auto_cfg():
@@ -291,6 +292,8 @@ class AutoCfgIn(BaseModel):
     mensagem: str
     validade_dias: int = 7
     lembrete_horas: int = 24
+    validade_horas: int = 48
+    prazo_base_dias: int = 30
 
 
 @router.get("/config/autocadastro")
@@ -302,6 +305,11 @@ async def get_auto_cfg(user=Depends(get_current_user)):
 async def put_auto_cfg(body: AutoCfgIn, user=Depends(require("config.gerenciar"))):
     if "{LINK}" not in body.mensagem or not 1 <= body.validade_dias <= 60:
         raise HTTPException(400, "A mensagem precisa conter {LINK} e a validade deve ser de 1 a 60 dias")
+    atual = await auto_cfg()
+    if user["role"] not in ("GERENTE_ADM", "DIRETOR", "ADMIN") and (atual.get("validade_horas"), atual.get("prazo_base_dias")) != (body.validade_horas, body.prazo_base_dias):
+        raise HTTPException(403, "Validade do link e prazo da base temporária: somente Gerente Administrativo/Diretor e Administrador")
+    if not 1 <= body.validade_horas <= 720 or not 8 <= body.prazo_base_dias <= 365:
+        raise HTTPException(400, "Validade do link de 1 a 720 horas e prazo da base temporária de 8 a 365 dias")
     if not 1 <= body.lembrete_horas <= 240:
         raise HTTPException(400, "O prazo do lembrete deve ser de 1 a 240 horas")
     await db.settings.update_one({"id": "autocadastro"}, {"$set": body.model_dump()}, upsert=True)
@@ -317,6 +325,8 @@ class AutoLinkIn(BaseModel):
     tipo: str = "cliente"
     canal: str = "whatsapp"
     origem: str = ""
+    campos: dict = {}
+    modelo_id: Optional[str] = None
 
 
 MSG_TELA_AUTO = "Olá! Segue o link para você fazer o seu cadastro: {LINK}"  # botão da tela Autocadastros (texto pedido na Etapa 3)
@@ -347,12 +357,16 @@ async def gerar_link(body: AutoLinkIn, user=Depends(require("pessoas.editar"))):
     if (body.canal == "whatsapp" or pre.get("whatsapp")) and len(only_digits(pre.get("whatsapp") or "")) < 10:
         raise HTTPException(400, "Informe o nome e o WhatsApp do cliente")
     cfg = await auto_cfg()
+    from cadastro_link import campos_do_envio
+    prod = (ld.get("produto") or {}).get("id") if body.lead_id else None
+    campos, modelo_id = await campos_do_envio(body.campos, body.modelo_id, body.tipo, prod)
     ors = [{k: v} for k, v in (("lead_id", body.lead_id), ("pessoa_id", body.pessoa_id)) if v]
     if ors:
         await db.autocadastros.update_many({"$or": ors, "status": {"$in": ["enviado", "devolvido"]}}, {"$set": {"status": "substituido"}})
     tok = secrets.token_urlsafe(24)
     d = {"id": new_id(), "token": tok, "corretor_id": user["id"], "corretor_nome": user["name"], "lead_id": body.lead_id, "pessoa_id": body.pessoa_id, "prefill": pre, "tipo": body.tipo,
-         "status": "enviado", "expires_at": iso(now() + timedelta(days=int(cfg["validade_dias"]))), "created_at": iso(), "dados": None, "documentos": [],
+         "status": "enviado", "expires_at": iso(now() + timedelta(hours=int(cfg.get("validade_horas") or 48))), "created_at": iso(), "dados": None, "documentos": [],
+         "campos": campos, "modelo_id": modelo_id,
          "canal": body.canal, "enviado_para": only_digits(pre.get("whatsapp") or ""),
          "historico": [{"data": iso(), "descricao": "Link enviado pelo WhatsApp" if body.canal == "whatsapp" else "Link copiado para envio", "usuario": user["name"]}]}
     await db.autocadastros.insert_one(dict(d))
@@ -377,7 +391,8 @@ async def _auto_scope(user):
 
 @router.get("/autocadastros")
 async def listar_auto(status: Optional[str] = None, user=Depends(require("pessoas.editar"))):
-    f = {**(await _auto_scope(user)), **({"status": status} if status else {"status": {"$ne": "substituido"}})}
+    st = {"$in": ["descartado", "apagado_prazo"]} if status == "descartado" else status
+    f = {**(await _auto_scope(user)), **({"status": st} if status else {"status": {"$ne": "substituido"}})}
     items = await db.autocadastros.find(f, {"_id": 0, "token": 0}).sort("created_at", -1).to_list(500)
     for a in items:
         if a["status"] in ("enviado", "devolvido") and a["expires_at"] < iso():
@@ -396,7 +411,13 @@ async def _auto(aid, user):
 async def ver_auto(aid: str, user=Depends(require("pessoas.editar"))):
     a = await _auto(aid, user)
     cpf = only_digits((a.get("dados") or {}).get("doc_numero"))
-    a["existente"] = await db.people.find_one({"doc_numero": cpf}, {"_id": 0, "id": 1, "nome": 1, "owner_id": 1}) if cpf else None
+    ex, por = await _achar_existente(cpf, (a.get("dados") or {}).get("whatsapp"))
+    a["existente"] = {"id": ex["id"], "nome": ex["nome"], "owner_id": ex.get("owner_id"), "por": por} if ex else None
+    a["conflito_cpf"] = {"atual": ex["doc_numero"], "recebido": cpf} if ex and por == "telefone" and ex.get("doc_numero") and cpf and ex["doc_numero"] != cpf else None
+    if ex:
+        so = lambda x: re.sub(r"\D", "", str(x or ""))[-11:]  # noqa: E731
+        a["diferencas"] = [{"campo": k, "atual": ex.get(k), "recebido": v} for k, v in (a.get("dados") or {}).items() if isinstance(v, (str, int, float)) and v and str(ex.get(k) or "") != str(v)
+                           and not (k == "whatsapp" and so(v) == so(ex.get(k))) and not (k == "doc_numero" and a["conflito_cpf"])]
     a.pop("token", None)
     return a
 
@@ -404,7 +425,11 @@ async def ver_auto(aid: str, user=Depends(require("pessoas.editar"))):
 async def _publico(tok):
     a = await db.autocadastros.find_one({"token": tok}, {"_id": 0})
     if not a or a["status"] not in ("enviado", "devolvido") or a["expires_at"] < iso():
-        raise HTTPException(410, "Link expirado – fale com seu corretor")
+        from cadastro_link import MSG_EXPIRADO
+        raise HTTPException(410, MSG_EXPIRADO)
+    if a.get("teste"):
+        import tenant as _tn
+        _tn.modo_teste.set(True)  # cadastro de TESTE: avisos só para TESTE
     return a
 
 
@@ -414,7 +439,8 @@ async def pub_auto(tok: str):
     await db.autocadastros.update_one({"token": tok}, {"$set": {"aberto_em": iso()}})
     from lgpd_backup import texto_aceite
     return {"lgpd_texto": (await texto_aceite())[0], "prefill": {**a["prefill"], **(a.get("dados") or {})}, "corretor": a["corretor_nome"], "motivo_devolucao": a.get("motivo_devolucao"),
-            "documentos": [{"id": d["id"], "filename": d["filename"]} for d in a.get("documentos", [])], "aberto_em": iso()}
+            "documentos": [{"id": d["id"], "filename": d["filename"]} for d in a.get("documentos", [])], "aberto_em": iso(),
+            "campos": a.get("campos") or __import__("cadastro_link").PADRAO, "expires_at": a["expires_at"]}
 
 
 class PubAutoIn(BaseModel):
@@ -446,23 +472,25 @@ async def enviar_auto(tok: str, body: PubAutoIn, request: Request):
         raise HTTPException(400, "Não foi possível enviar. Tente novamente.")
     if not body.aceite_lgpd:
         raise HTTPException(400, "É preciso aceitar a Política de Privacidade")
-    d = {k: (v.strip() if isinstance(v, str) else v) for k, v in body.dados.items() if k in CAMPOS_AUTO}
-    falt = [l for k, l in (("nome", "nome"), ("doc_numero", "CPF"), ("data_nascimento", "data de nascimento"), ("whatsapp", "WhatsApp"), ("estado_civil", "estado civil")) if not d.get(k)]
+    from cadastro_link import faltando, PADRAO, permitido
+    campos = a.get("campos") or PADRAO
+    d = {k: (v.strip() if isinstance(v, str) else v) for k, v in body.dados.items() if k in CAMPOS_AUTO and permitido(k, campos)}
+    falt = faltando(d, campos)
     if falt:
         raise HTTPException(400, "Preencha: " + ", ".join(falt))
-    if not valid_cpf(d["doc_numero"]):
+    if d.get("doc_numero") and not valid_cpf(d["doc_numero"]):
         raise HTTPException(400, "CPF inválido")
     _doc_ok(d)
     if d.get("conjuge"):
         _doc_ok(d["conjuge"], " do cônjuge/2º proponente")
-    if d["estado_civil"] in ("Casado(a)", "União estável"):
+    if d.get("estado_civil") in ("Casado(a)", "União estável") and campos.get("conjuge") == "obrigatorio":
         cj = d.get("conjuge") or {}
         if not (cj.get("nome") and valid_cpf(cj.get("cpf") or "")):
             raise HTTPException(400, "Informe nome e CPF válido do cônjuge/2º proponente")
         if not (cj.get("regime_casamento") or d.get("regime_casamento")):
             raise HTTPException(400, "Informe o regime de casamento")
         d["conjuge"] = _conjuge(d)
-    d.update(nome=d["nome"].upper(), doc_numero=only_digits(d["doc_numero"]), whatsapp=e164(d["whatsapp"]), aceita_promocional=body.aceite_mensagens)
+    d.update(nome=d["nome"].upper(), doc_numero=only_digits(d.get("doc_numero")), whatsapp=e164(d["whatsapp"]), aceita_promocional=body.aceite_mensagens)
     for k in ("telefone_fixo", "recado1_numero", "recado2_numero"):
         if d.get(k):
             d[k] = e164(d[k])
@@ -539,6 +567,17 @@ async def docs_auto(tok: str, files: list[UploadFile] = File(...)):
 class ValidarIn(BaseModel):
     dados: dict
     vincular_existente: bool = True
+    acao: Optional[str] = None  # telefone igual e CPF diferente: "atualizar" (este cliente) ou "novo"
+
+
+async def _achar_existente(cpf, tel):
+    """Mesmo critério na conferência e na conversão: CPF ou os últimos 11 dígitos do telefone."""
+    ex = await db.people.find_one({"doc_numero": cpf}, {"_id": 0}) if cpf else None
+    if ex:
+        return ex, "cpf"
+    t = re.sub(r"\D", "", tel or "")[-11:]
+    ex = await db.people.find_one({"whatsapp": {"$regex": f"{t}$"}}, {"_id": 0}) if len(t) >= 10 else None
+    return ex, ("telefone" if ex else None)
 
 
 def e164(v):
@@ -566,17 +605,24 @@ async def validar_auto(aid: str, body: ValidarIn, user=Depends(require("pessoas.
         raise HTTPException(400, "CPF inválido")
     if d.get("estado_civil") in ("Casado(a)", "União estável"):
         d["conjuge"] = _conjuge(d)
-    ex = await db.people.find_one({"doc_numero": cpf}, {"_id": 0, "id": 1, "tipos": 1})
+    ex, por = await _achar_existente(cpf, body.dados.get("whatsapp"))
+    troca_cpf = bool(ex and por == "telefone" and ex.get("doc_numero") and ex["doc_numero"] != cpf)
+    if troca_cpf and body.acao not in ("atualizar", "novo"):
+        raise HTTPException(409, f"Telefone já cadastrado para {ex['nome']} com outro CPF. Escolha: atualizar este cliente ou criar um novo.")
+    if troca_cpf and body.acao == "novo":
+        ex = None
     if ex:
         from routes_people import _scope
         if not body.vincular_existente or not await db.people.find_one({"id": ex["id"], **(await _scope(user))}, {"_id": 0, "id": 1}):
-            raise HTTPException(400, "Este CPF já está cadastrado na carteira de outro corretor. Fale com o gerente/ADMINISTRADOR.")
-    hist = {"data": iso(), "tipo": "autocadastro", "descricao": f"Cadastro enviado pelo link e validado por {user['name']}", "usuario": user["name"]}
+            raise HTTPException(400, f"Este {'CPF' if por == 'cpf' else 'telefone'} já está cadastrado na carteira de outro corretor. Fale com o gerente/ADMINISTRADOR.")
+    hist = {"data": iso(), "tipo": "autocadastro", "descricao": f"Link enviado em {a['created_at'][:10]} (campos: {len(a.get('campos') or {})}{', modelo ' + a['modelo_id'][:8] if a.get('modelo_id') else ''}), recebido em {(a.get('recebido_em') or '')[:16].replace('T', ' ')}, convertido em cliente por {user['name']} em {iso()[:10]}", "usuario": user["name"]}
     docs = [{**x, "tipo": tipo_checklist(x["sugestao"]["rotulo"], x["sugestao"]["titular"]) if x.get("sugestao") and x["sugestao"].get("rotulo") else NAO_INFORMADO,
              "rotulo": (x.get("sugestao") or {}).get("rotulo"), "titular": (x.get("sugestao") or {}).get("titular") or "titular"} for x in a.get("documentos", [])]
     papel = "proprietario" if a.get("tipo") == "proprietario" else "cliente"
-    if not ex and a.get("pessoa_id"):
+    if not ex and a.get("pessoa_id") and body.acao != "novo":
         ex = await db.people.find_one({"id": a["pessoa_id"]}, {"_id": 0, "id": 1})
+    if troca_cpf and ex:
+        hist["descricao"] += f" · CPF alterado de {ex['doc_numero']} para {cpf} por escolha do usuário"
     if ex:
         await db.people.update_one({"id": ex["id"]}, {"$set": {**{k: v for k, v in d.items() if v not in (None, "", {})}, "doc_numero": cpf, "cadastro_incompleto": False}, "$addToSet": {"tipos": papel},
                                                       "$push": {"documentos": {"$each": docs}, "historico": hist}})
@@ -590,7 +636,7 @@ async def validar_auto(aid: str, body: ValidarIn, user=Depends(require("pessoas.
         await converter_lead(a["lead_id"], pid, user)
     if a.get("docs_pendentes"):
         await db.people.update_one({"id": pid}, {"$set": {"documentacao_pendente": a["docs_pendentes"]}})
-    await db.autocadastros.update_one({"id": aid}, {"$set": {"status": "validado", "pessoa_id": pid, "validado_por": user["name"], "validado_em": iso(), "dados": d},
+    await db.autocadastros.update_one({"id": aid}, {"$set": {"status": "validado", "pessoa_id": pid, "validado_por": user["name"], "validado_em": iso(), "dados": None, "documentos": [], "prefill": {"nome": d.get("nome")}},
                                                     "$push": {"historico": {"data": iso(), "descricao": "Validado e cadastrado" + (" (vinculado ao cadastro existente)" if ex else ""), "usuario": user["name"]}}})
     await audit(user, "autocadastro.validado", "person", pid, {"autocadastro": aid})
     return {"ok": True, "pessoa_id": pid, "existente": bool(ex)}
@@ -606,7 +652,7 @@ async def devolver_auto(aid: str, body: DevolverIn, user=Depends(require("pessoa
     if a["status"] != "recebido" or not body.motivo.strip():
         raise HTTPException(400, "Informe o motivo (só cadastros recebidos podem ser devolvidos)")
     cfg = await auto_cfg()
-    await db.autocadastros.update_one({"id": aid}, {"$set": {"status": "devolvido", "motivo_devolucao": body.motivo.strip(), "expires_at": iso(now() + timedelta(days=int(cfg["validade_dias"])))},
+    await db.autocadastros.update_one({"id": aid}, {"$set": {"status": "devolvido", "motivo_devolucao": body.motivo.strip(), "expires_at": iso(now() + timedelta(hours=int(cfg.get("validade_horas") or 48)))},
                                                     "$push": {"historico": {"data": iso(), "descricao": f"Devolvido ao cliente: {body.motivo.strip()}", "usuario": user["name"]}}})
     pre = {**a["prefill"], **(a.get("dados") or {})}
     marca = await nome_marca()

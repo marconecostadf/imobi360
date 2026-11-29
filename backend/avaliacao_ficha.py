@@ -11,6 +11,7 @@ from core import db, iso, new_id, require, audit, store_file, read_file
 from avaliacoes import _get, _pode_alterar, _fmt
 from calc import brl
 
+from aval_opcoes import resumo, GERAIS, PROBLEMAS  # noqa: E402
 router = APIRouter()
 TIPOS = ["Casa", "Apartamento", "Sobrado", "Lote/Terreno", "Chácara", "Comercial", "Outro"]
 CONSERV = ["Novo", "Bom", "Regular", "Precisa de reforma"]
@@ -244,9 +245,23 @@ async def _gerar_pdf(a, f):
         for i, ln in enumerate(linhas, 1):
             if ln.get("desc"):
                 el.append(P(f"&nbsp;&nbsp;{i}. {escape(ln['desc'])}"))
+            rs = resumo(k, ln.get("det"))
+            if rs:
+                el.append(P(f"&nbsp;&nbsp;&nbsp;&nbsp;<font size=8>{escape(rs)}</font>"))
             t = await fotos(ln.get("fotos"))
             if t:
                 el.append(t)
+    g = d.get("gerais") or {}
+    gl = [f"{l}: {g[c]}" if t != "c" else l for c, l, t, _ in GERAIS if g.get(c) not in (None, "", False)]
+    if gl:
+        el += [P("<b>Itens gerais do imóvel</b>", "Heading4"), P(escape(" · ".join(gl)))]
+    pr = d.get("problemas") or {}
+    pl = [l for c, l in PROBLEMAS if pr.get(c)]
+    if pl:
+        el += [P("<font color='#B91C1C'><b>PROBLEMAS ENCONTRADOS</b></font>", "Heading4"), P(f"<font color='#B91C1C'><b>{escape(', '.join(pl))}</b></font>" + (f" – {escape(pr.get('obs') or '')}" if pr.get("obs") else ""))]
+        t = await fotos(pr.get("fotos"))
+        if t:
+            el.append(t)
     if d.get("obs"):
         el += [P("<b>Observações</b>", "Heading4"), P(escape(d["obs"]).replace("\n", "<br/>"))]
     el += [Spacer(1, 10), P(f"Corretor: {escape(a['corretor_nome'])} · " + (f"Avaliado por: {escape(f.get('avaliado_por') or '-')} em {_fmt(f.get('avaliado_em')) or '-'} · Status: Concluída" if f["status"] == "concluida" else "Status: Rascunho"))]

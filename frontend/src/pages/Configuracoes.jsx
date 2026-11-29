@@ -29,6 +29,7 @@ import { norm as normBusca } from "@/lib/buscaSistema";
 import { grupoPerm } from "@/lib/grupoPerm";
 import { DiagnosticoDatas } from "@/components/DiagnosticoDatas";
 import { InteressesCfg } from "@/components/FlyersMsgs";
+import { OpcoesAvaliacaoCfg } from "@/components/AvalDetalhes";
 
 function useSetting(key) {
   const [v, setV] = useState(null);
@@ -352,6 +353,7 @@ export default function Configuracoes() {
           {(can("followup.config") || can("followup.equipe") || can("followup.canais_config")) && <TabsTrigger value="followup" data-testid="tab-followup-padrao">Follow-up padrão</TabsTrigger>}
           {equipe && <TabsTrigger value="origens" data-testid="tab-origens">Origens do Lead</TabsTrigger>}
           {equipe && <TabsTrigger value="aniversarios" data-testid="tab-aniversarios">Aniversários da equipe</TabsTrigger>}
+          {["GERENTE_ADM", "DIRETOR", "ADMIN"].includes(user?.role) && <TabsTrigger value="aval_opcoes" data-testid="tab-aval-opcoes">Avaliação – Opções</TabsTrigger>}
           {can("interesses.gerenciar") && <TabsTrigger value="interesses" data-testid="tab-interesses">Interesses (filtros do kanban)</TabsTrigger>}
           {user?.role === "ADMIN" && <TabsTrigger value="diag_datas" data-testid="tab-diag-datas">Diagnóstico de datas</TabsTrigger>}
           {can("roleta.escala_config") && <TabsTrigger value="roleta_escala" data-testid="tab-roleta-escala">Roleta ligada à escala</TabsTrigger>}
@@ -380,6 +382,7 @@ export default function Configuracoes() {
         <TabsContent value="erros_escala"><LogErrosEscala /></TabsContent>
         <TabsContent value="diag_datas"><DiagnosticoDatas /></TabsContent>
         <TabsContent value="interesses"><InteressesCfg /></TabsContent>
+        <TabsContent value="aval_opcoes"><OpcoesAvaliacaoCfg /></TabsContent>
       </Tabs>
     </div>
   );

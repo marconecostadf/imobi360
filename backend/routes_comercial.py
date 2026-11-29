@@ -140,19 +140,11 @@ async def _contato(body, user, cli_desc=""):
     return {"cliente_whatsapp": wa, "cliente_email": em}
 
 def _validade(body, l):
-    dias = int(l["regras"].get("validade_orcamento_dias", 7) or 7)
-    mx = now() + timedelta(days=dias)
-    if not body.validade:
-        return mx
-    v = parse_date(body.validade)
-    if not v:
-        raise HTTPException(400, "Validade do orçamento inválida")
-    if v > mx.date():
-        raise HTTPException(400, f"A validade não pode ultrapassar {dias} dias (até {fmt_d(mx.date())}).")
-    if v < now().date():
-        raise HTTPException(400, "A validade não pode ser anterior a hoje.")
+    """Validade = ÚLTIMO DIA DO MÊS da emissão (horário de Brasília)."""
     from datetime import datetime, time, timezone
-    return datetime.combine(v, time(23, 59, 59), tzinfo=timezone.utc)
+    from zoneinfo import ZoneInfo
+    sp = ZoneInfo("America/Sao_Paulo")
+    return datetime.combine(fim_do_mes(now().astimezone(sp).date()), time(23, 59, 59), tzinfo=sp).astimezone(timezone.utc)
 
 
 def _lote_ok_for(lot, user):
@@ -407,7 +399,7 @@ def pdf_headers(o):
 D_ = "—"
 
 
-def _simples(o, c):
+def _simples(o, c, comp=False):
     """Linhas do orçamento impresso/PDF/enviado (layout simplificado): só valores ao cliente; parcelas com o total pago (loteadora + imobiliária)."""
     r = c["resultado"]
     dt = r.get("desconto_total") or 0
@@ -445,11 +437,41 @@ def _simples(o, c):
             ("Ato/sinal", f"{brl(ato[0])} – {ato[1]}" if ato else D_, None),
             ("Parcelas da entrada", pe, "opc"),
             ("Total da entrada", brl(ent_tot), "tot"),
-            ("PLANO DE FINANCIAMENTO", None, "sec"),
-            ("Parcelas mensais", fs(ser["men"]), None),
-            ("Anuais / intermediárias", fs(ser["anu"], True), "opc"),
-            ("Plano Fácil", "<br/>".join(f"{x['qtd']} × {brl(x['valor'])}" for x in ser["pf"]) or D_, "opc"),
+            *_plano_ordem(ser, pl, fs, comp),
             ("Índice de correção", r.get("indice") or (pl.get("projecao") or {}).get("indice") or D_, None)]
+
+
+def periodos_plano(ser, pl):
+    """(N meses do Plano Fácil, total de meses do plano) – a partir do plano do orçamento."""
+    n = sum(int(x.get("qtd") or 0) for x in ser["pf"])
+    tot = int(pl.get("prazo") or pl.get("meses") or 0) or (n + max([int(x.get("qtd") or 0) for x in ser["men"]] or [0]))
+    return n, max(tot, n)
+
+
+def _plano_ordem(ser, pl, fs, comp=False):
+    """Exibição: PLANO FÁCIL antes do FINANCIAMENTO (valores/datas iguais). comp=True: linhas fixas para o comparativo."""
+    n, tot = periodos_plano(ser, pl)
+    if comp:
+        return [("PLANO FÁCIL – Parcelas fixas", None, "sec"), ("Plano Fácil", ("<br/>".join(f"{x['qtd']} × {brl(x['valor'])}" for x in ser["pf"]) + f"<br/>(1 a {n} meses)") if n else D_, "opc"),
+                ("FINANCIAMENTO", None, "sec"), ("Parcelas mensais", fs(ser["men"]) + (f"<br/>({n + 1} a {tot} meses)" if n else ""), None), ("Anuais / intermediárias", fs(ser["anu"], True), "opc")]
+    pf = [(f"PLANO FÁCIL (1 a {n} meses) – Parcelas fixas", None, "sec"), ("Plano Fácil", "<br/>".join(f"{x['qtd']} × {brl(x['valor'])}" for x in ser["pf"]), "opc")] if n else []
+    fin = [(f"FINANCIAMENTO ({n + 1} a {tot} meses)" if n else "PLANO DE FINANCIAMENTO", None, "sec"), ("Parcelas mensais", fs(ser["men"]), None), ("Anuais / intermediárias", fs(ser["anu"], True), "opc")]
+    return pf + fin
+
+
+def _data_br(s):
+    """Data no horário de Brasília (validade gravada em UTC)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    try:
+        return datetime.fromisoformat(s).astimezone(ZoneInfo("America/Sao_Paulo")).date()
+    except (TypeError, ValueError):
+        return parse_date(s)
+
+
+def fim_do_mes(d):
+    import calendar
+    return d.replace(day=calendar.monthrange(d.year, d.month)[1])
 
 
 def _cab_cor(o):
@@ -480,7 +502,7 @@ def _orc_pdf(o, company):
             pass
     el += [Paragraph(f"{company.get('nome_fantasia') or company.get('razao_social') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)"), h),
           Paragraph(f"{o['loteamento_nome']} · <b>{SIMULACAO_TXT}</b> · Valor informado {brl(o.get('valor_simulacao'))}" if o.get("simulacao") else f"<font size=\"{n.fontSize + 2}\"><b>{o['loteamento_nome']} · {o['organizacao']} {o['quadra']} · Lote {o['lote']}{(' · ' + o['endereco_lote']) if o.get('endereco_lote') else ''}</b></font> · Área {str(o.get('area') or '-').replace('.', ',')} m²", ParagraphStyle("lt", parent=n, leading=n.fontSize + 5)),
-          Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {_cab_cor(o)} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", n),
+          Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {_cab_cor(o)} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(_data_br(o['validade']))}", n),
           Spacer(1, 10)]
     from calc import _sem_taxa
     for c in o["cenarios"]:
@@ -526,13 +548,13 @@ def _orc_pdf_comp(o, company):
         except Exception:
             pass
     el += [Paragraph(f"{company.get('nome_fantasia') or company.get('razao_social') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)") + f" · {len(o['cenarios'])} cenários", h),
-           Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {_cab_cor(o)} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(parse_date(o['validade']))}", ss["Normal"]), Spacer(1, 8)]
+           Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {_cab_cor(o)} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(_data_br(o['validade']))}", ss["Normal"]), Spacer(1, 8)]
     ident, cols = [], []
     for c in o["cenarios"]:
         _sem_taxa(c["resultado"])
         lo = c.get("_lote") or o
         ident.append([lo.get("loteamento_nome") or D_, "Simulação por valor" if o.get("simulacao") else f"{lo.get('organizacao') or 'Quadra'} {lo.get('quadra')} · Lote {lo.get('lote')}" + (f" · {lo['endereco_lote']}" if lo.get("endereco_lote") else "")])
-        cols.append(_simples(o, c))
+        cols.append(_simples(o, c, True))
     head = [""] + [Paragraph(f"<b>Cenário {i + 1}</b><br/>{c.get('nome') or ''}", ParagraphStyle("hh", parent=cel, textColor=colors.white)) for i, c in enumerate(o["cenarios"])]
     rows, st = [head], [("BACKGROUND", (0, 0), (-1, 0), green), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP")]
     big = lambda v: Paragraph(f"<font size=\"{cel.fontSize + 2}\"><b>{v}</b></font>", ParagraphStyle("ltc", parent=cel, leading=cel.fontSize + 5))  # noqa: E731
@@ -541,6 +563,8 @@ def _orc_pdf_comp(o, company):
     for i, (rot, _, tipo) in enumerate(cols[0]):
         vals = [col[i][1] for col in cols]
         if tipo == "sec":
+            if i + 1 < len(cols[0]) and cols[0][i + 1][2] == "opc" and all(col[i + 1][1] == D_ for col in cols):
+                continue
             st += [("SPAN", (0, len(rows)), (-1, len(rows))), ("BACKGROUND", (0, len(rows)), (-1, len(rows)), colors.HexColor("#E2E8F0"))]
             rows.append([Paragraph(f"<b>{rot}</b>", cel)] + [""] * len(cols))
             continue

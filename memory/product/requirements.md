@@ -4555,3 +4555,148 @@ DECISÕES DO USUÁRIO (após diagnóstico):
 - Proposta alterada depois de emitida, assinada ou aprovada → volta para "Aguardando aprovação".
 - "Contrato assinado" (só Administrador altera, com motivo) = somente "Aprovada pela loteadora" e "Cancelada".
 - Cancelamento de boletos não pagos passa a exigir confirmação do usuário (não automático).
+
+---
+# NOVA RODADA — LINK DE CADASTRO (CAMPOS, 48H, BASE TEMPORÁRIA), DETALHAMENTO DOS AMBIENTES NA AVALIAÇÃO, IMPRESSÃO DO ORÇAMENTO
+(Rodada anterior de Proposta – alterar/excluir/cancelar – já concluída.)
+Pedido do usuário (verbatim):
+
+No sistema Imobi360, faça os seguintes ajustes (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta e na escala):
+1. LINK DE CADASTRO ENVIADO AO CLIENTE – CAMPOS PERSONALIZÁVEIS, VALIDADE DE 48 HORAS E BASE TEMPORÁRIA
+Vale para TODOS os links de cadastro enviados a clientes (autocadastro, cadastramento do proprietário de imóveis de terceiros e qualquer outro link público de cadastro).
+ESCOLHA DOS CAMPOS AO ENVIAR (MARCAR/DESMARCAR)
+- Ao clicar no link/botão de ENVIO AO CLIENTE, abrir antes a tela "CAMPOS DO FORMULÁRIO", mostrando TODOS os campos hoje usados no cadastro (ex.: nome completo, CPF, RG, data de nascimento, estado civil, dados do cônjuge, profissão, renda, endereço, telefone, e-mail, documentos/fotos – RG, CPF, comprovante de residência, comprovante de renda, certidão de casamento etc.), cada um com um CHECK para MARCAR ou DESMARCAR.
+- Somente os campos MARCADOS aparecem no formulário que o cliente vai preencher.
+- Para cada campo marcado, permitir também definir se é OBRIGATÓRIO ou OPCIONAL para o cliente.
+- Campos mínimos fixos (não podem ser desmarcados): nome completo e telefone.
+- MODELOS: como cada empresa/construtora pede um modelo diferente de informações, permitir SALVAR a seleção como MODELO (ex.: "Modelo Construtora X", "Modelo Unique", "Modelo Proprietário") e escolher o modelo na hora do envio (os campos vêm marcados conforme o modelo e ainda podem ser ajustados só para aquele envio).
+  - Modelos da empresa: criados por Gerente, Gerente Administrativo/Diretor e Administrador, disponíveis para todos; um modelo pode ser definido como PADRÃO por tipo de link e/ou por produto.
+  - O corretor pode ajustar os campos no envio, mas não altera os modelos da empresa.
+- Depois da escolha, seguir para o envio normal já existente (copiar, WhatsApp, e-mail, QR code).
+VALIDADE DE 48 HORAS E ENCERRAMENTO NO RETORNO
+- O link enviado ao cliente vale por 48 HORAS (parâmetro em Configurações, padrão 48h), contadas do envio.
+- Mostrar na tela de envio/status o tempo restante ("expira em 31h") e, no formulário do cliente, a data/hora de validade.
+- Se o cliente ENVIAR (retornar) o formulário ANTES do prazo → o link é ENCERRADO NA HORA (deixa de funcionar), sem esperar a inclusão do cliente na base.
+- Se passar das 48 horas sem retorno → o link EXPIRA; ao abrir, mostrar: "Este link expirou. Solicite um novo link ao seu corretor." – sem mostrar nenhum dado.
+- Link encerrado ou expirado nunca mostra dados do cliente; o corretor pode gerar um NOVO link a qualquer momento (o anterior continua sem funcionar).
+- Avisar o corretor (push + painel): quando o cliente enviar o formulário ("[cliente] enviou o cadastro") e quando faltar 6 horas para expirar sem retorno.
+BASE TEMPORÁRIA ("CADASTROS RECEBIDOS") E TRATAMENTO
+- Assim que o cliente enviar, as informações (dados e arquivos) são gravadas numa BASE TEMPORÁRIA, separada da base de clientes: tela "CADASTROS RECEBIDOS – AGUARDANDO TRATAMENTO", com data/hora de recebimento, corretor, tipo de link, modelo usado e status.
+- TRATAMENTO (corretor responsável e perfis acima):
+  - conferir os dados e documentos, corrigir o que for preciso;
+  - o sistema verifica se já existe cliente com o mesmo CPF/telefone e mostra as diferenças, permitindo ATUALIZAR o cliente existente ou criar um novo;
+  - "CONVERTER EM CLIENTE" → os dados e arquivos vão para a base de clientes (cliente/lead/proprietário ligado ao processo de origem) e são APAGADOS DA BASE TEMPORÁRIA (deixam de existir lá);
+  - "DESCARTAR" (motivo obrigatório) → os dados e arquivos são APAGADOS da base temporária.
+- No histórico do cliente fica registrado apenas: link enviado, campos/modelo usados, recebido em, tratado por, convertido/descartado em – sem cópia dos dados na base temporária.
+- Cadastros sem tratamento: lembrete ao corretor após 2 dias e ao Gerente após 5 dias; após 30 dias (parâmetro) sem tratamento, apagar automaticamente da base temporária, com aviso prévio de 7 dias ao corretor e ao Gerente (proteção de dados).
+- Ajustar a regra atual "o link deixa de existir após a inclusão do cliente na base": agora o link é encerrado no RETORNO do cliente (ou na expiração de 48h), e a inclusão na base acontece somente no tratamento.
+- O ACEITE DA LGPD já existente continua obrigatório no formulário e é levado junto para o cliente na conversão.
+2. AVALIAÇÃO – DETALHAMENTO DOS AMBIENTES (ACABAMENTOS E ITENS POR CÔMODO)
+COMO FUNCIONA
+- Na FICHA DE AVALIAÇÃO, em cada linha de ambiente (ex.: Quarto 1, Quarto 2, Suíte master, Cozinha), incluir o botão "DETALHAR" (ícone ▼) que abre o painel de DETALHES daquele ambiente, podendo ser preenchido ANTES ou DEPOIS do cadastro das fotos.
+- Todas as respostas por LISTA DE ESCOLHA ou CHECK (rápido no celular), com campo de observação em cada ambiente.
+- As listas de opções ficam num cadastro editável (Configurações → Avaliação → Opções), para o Administrador/Gerente Administrativo/Diretor incluir ou retirar opções.
+- Nada obrigatório (exceto o já existente), para não travar a visita; mostrar o percentual preenchido de cada ambiente ("Detalhes 70%").
+- Funciona sem internet como o restante da ficha.
+CAMPOS COMUNS A TODOS OS AMBIENTES
+- PISO (lista): Porcelanato, Cerâmica, Laminado, Vinílico, Madeira/Taco, Ardósia, Granito, Mármore, Cimento queimado, Carpete, Outro.
+- PAREDE (lista): Pintura, Textura, Cerâmica, Porcelanato, Papel de parede, Ripado/Madeira, Outro.
+- TETO/FORRO (lista): Laje, Gesso/rebaixado, Gesso com sanca, PVC, Madeira, Sem forro.
+- AR-CONDICIONADO: Não / Instalado / Só infraestrutura.
+- ILUMINAÇÃO: Comum / LED – spots/embutida.
+- ESQUADRIAS/JANELAS (lista): Alumínio, Vidro temperado, Madeira, PVC, Ferro.
+- ESTADO DO AMBIENTE: Novo, Bom, Regular, Precisa de reforma.
+- ÁREA APROXIMADA (m², opcional).
+QUARTO
+- ARMÁRIO: Planejado / Embutido simples / Sem armário.
+- Check "É SUÍTE" → abre: BANHEIRO DA SUÍTE (mesmos detalhes do Banheiro, abaixo) e CLOSET (Não / Aberto / Fechado).
+- VARANDA/SACADA: Sim/Não.
+BANHEIRO (SOCIAL, DA SUÍTE E LAVABO – mesmo tratamento)
+- ARMÁRIO/GABINETE: Planejado / Simples / Sem armário.
+- BOX: Vidro temperado / Acrílico / Ausente.
+- BANHEIRA: Não tem / Uma pessoa / Duas pessoas / Jacuzzi-hidromassagem.
+- BANCADA (lista): Granito, Mármore, Porcelanato, Quartzo/Silestone, Ardósia, Louça, Outro.
+- REVESTIMENTO DO PISO (lista de pisos) e REVESTIMENTO DA PAREDE (lista) + ALTURA: Até o teto / Meia parede / Só área do box.
+- AQUECIMENTO DO CHUVEIRO: Elétrico / Gás / Solar / Aquecedor central.
+- Checks: ducha higiênica, nichos, espelho, ventilação natural (janela).
+COZINHA
+- ARMÁRIOS: Planejados / Simples / Sem armários.
+- Checks: PANELEIRO/torre quente, FORNO EMBUTIDO, COIFA/depurador, ILHA ou PENÍNSULA, eletrodomésticos inclusos (descrever).
+- PIA/CUBA: Inox / Granito / Louça / Esculpida na bancada; Simples / Dupla.
+- COOKTOP: Não / Gás / Indução / Elétrico.
+- BANCADA (lista): Granito, Ardósia, Cerâmica, Porcelanato, Mármore, Quartzo/Silestone, Inox, Outro.
+- REVESTIMENTO DO PISO e REVESTIMENTO DA PAREDE (lista) + ALTURA: Até o teto / Meia parede / Só faixa da bancada.
+- Ponto de gás: Encanado / Botijão / Não tem.
+SALAS (TV, ESTAR, JANTAR) E HALL
+- PAINEL PARA TV planejado: Sim/Não; RACK planejado: Sim/Não.
+- Checks: rebaixamento/sanca, lareira, home theater/infra de som, porta de vidro para varanda.
+LAVANDERIA
+- ARMÁRIOS planejados: Sim/Não; TANQUE: Louça / Inox / Granito / Sintético; Coberta/Descoberta; check área de serviço com banheiro de serviço.
+VARANDA / ÁREA GOURMET
+- CHURRASQUEIRA: Não / Alvenaria / Pré-moldada / Elétrica / A gás; checks: pia, bancada (lista), forno de pizza, fechamento em vidro.
+ÁREA DE LAZER
+- PISCINA: Não / Alvenaria / Fibra / Vinil + checks aquecida, com hidro/cascata; checks: sauna, espaço gourmet, playground, quadra, jardim.
+GARAGEM
+- Coberta / Descoberta / Parcialmente coberta; PORTÃO: Automático / Manual; piso (lista).
+QUINTAL
+- Checks: gramado, pavimentado, jardim, árvores frutíferas, horta, canil.
+ESCRITÓRIO
+- Estante/armário planejado: Sim/Não; bancada/mesa planejada: Sim/Não.
+SEGUNDA CASA
+- Quantidade de quartos, banheiros e cozinha (sim/não), estado e observação.
+ITENS GERAIS DO IMÓVEL (bloco novo, abaixo dos campos do imóvel)
+- ÁGUA QUENTE: Elétrica / Gás / Solar / Não tem.
+- ENERGIA SOLAR fotovoltaica: Sim (kWp, se souber) / Não.
+- ÁGUA: Caixa d'água (capacidade), cisterna, poço artesiano.
+- SEGURANÇA (checks): muro, cerca elétrica, concertina, câmeras, alarme, interfone/videoporteiro, portão eletrônico.
+- TELHADO: Cerâmica / Fibrocimento / Metálico-sanduíche / Laje impermeabilizada; estado (Bom / Precisa revisão).
+- POSIÇÃO SOLAR: Nascente / Poente / Norte / Sul.
+- PROBLEMAS ENCONTRADOS (checks): infiltração/umidade, rachaduras/trincas, mofo, problema elétrico, problema hidráulico, cupim (com observação e fotos) – exibidos em destaque no PDF.
+- MOBILIADO: Não / Semimobiliado / Mobiliado (descrever o que fica).
+- APARTAMENTO/CONDOMÍNIO (quando o tipo for Apartamento ou em condomínio): andar, elevador (sim/não), valor do condomínio, portaria 24h, áreas comuns.
+- IPTU anual (R$, opcional).
+- ACESSIBILIDADE: imóvel térreo/sem escadas, rampas, banheiro adaptado.
+USO DAS INFORMAÇÕES
+- PDF DA AVALIAÇÃO: mostrar os detalhes de cada ambiente junto das fotos dele (em formato resumido, só o que foi preenchido) e o bloco de Itens gerais e Problemas encontrados.
+- A DESCRIÇÃO sugerida do imóvel (Imóveis de terceiros) passa a usar os destaques (ex.: "Casa 3 quartos (1 suíte com hidro), cozinha planejada com cooktop, porcelanato, energia solar").
+- Perfil do imóvel e dados preparados para o site incluem os detalhes (sem dados do proprietário).
+3. IMPRESSÃO DO ORÇAMENTO – VALIDADE E ORDEM DO PLANO DE PAGAMENTO
+(somente a impressão/PDF e a exibição do orçamento; NÃO alterar nenhuma regra de cálculo)
+VALIDADE
+- Na impressão do orçamento, o PRAZO DE VALIDADE passa a ser o ÚLTIMO DIA DO MÊS da emissão (ex.: emitido em 10/12/2026 → "Válido até 31/12/2026"; emitido em 05/02/2027 → "Válido até 28/02/2027", considerando ano bissexto).
+- Mostrar a mesma validade na tela do orçamento e no histórico.
+ORDEM E DESCRIÇÃO DO PLANO DE PAGAMENTO
+- No PLANO DE PAGAMENTO, INVERTER a ordem: o PLANO FÁCIL aparece ANTES do FINANCIAMENTO.
+- PLANO FÁCIL: ao lado do título, mostrar o período e a descrição: "PLANO FÁCIL (1 a 24 meses) – Parcelas fixas".
+- FINANCIAMENTO: logo depois, mostrando o período que respeita o plano do orçamento, do mês 25 até a ÚLTIMA parcela: ex.: "FINANCIAMENTO (25 a 156 meses)" quando o plano for em 156x.
+- Os períodos são calculados a partir do plano do orçamento (não fixos no texto): se o Plano Fácil do produto tiver outra quantidade de meses, mostrar "(1 a [N] meses)" e o financiamento "([N+1] a [total] meses)".
+- Valores, quantidade e datas das parcelas continuam exatamente como hoje – só muda a ordem de exibição e as descrições.
+- Aplicar no orçamento impresso simplificado e no completo, no PDF e na tela.
+Testes (com clientes, links, modelos, cadastros, avaliações, opções e orçamentos de TESTE):
+- Item 1:
+  - clicar em enviar → tela com todos os campos marcáveis; desmarcar RG e renda → formulário do cliente sem esses campos; nome e telefone não podem ser desmarcados; marcar campo como opcional → cliente consegue enviar sem ele;
+  - Gerente cria "Modelo Construtora X" e define como padrão do Unique → no envio de um lead do Unique os campos vêm conforme o modelo; corretor ajusta só para aquele envio sem alterar o modelo;
+  - cliente envia em 2 horas → link encerrado na hora; abrir de novo → mensagem sem dados; corretor avisado;
+  - link sem retorno → aviso ao corretor faltando 6h; após 48h → mensagem de expirado; gerar novo link → funciona;
+  - cadastro recebido aparece em "Cadastros recebidos"; converter em cliente → vai para a base de clientes e some da base temporária; cliente já existente pelo CPF → mostra diferenças e permite atualizar; descartar com motivo → apagado;
+  - simular 2, 5 e 23/30 dias sem tratamento → lembretes, aviso prévio e exclusão automática;
+  - testar no computador, PWA, app e no celular do cliente.
+- Item 2:
+  - Quarto → Detalhar → armário planejado, piso porcelanato; marcar "É suíte" → abre banheiro da suíte (box vidro, banheira jacuzzi, bancada granito, revestimento até o teto) e closet;
+  - banheiro social com o mesmo tratamento; lavabo idem;
+  - cozinha → armários planejados, paneleiro, cooktop a gás, bancada em ardósia, pia inox dupla, revestimento meia parede;
+  - sala → painel e rack planejados; área gourmet com churrasqueira; piscina aquecida;
+  - itens gerais e problemas encontrados (infiltração com foto) preenchidos;
+  - preencher detalhes antes e depois das fotos → ambos funcionam; percentual de preenchimento por ambiente;
+  - modo avião → detalhes salvos e sincronizados depois;
+  - PDF com detalhes por ambiente, itens gerais e problemas em destaque; descrição sugerida com os destaques;
+  - Administrador inclui nova opção de piso → aparece na lista.
+- Item 3:
+  - orçamento emitido no dia 10 → "Válido até" o último dia do mesmo mês; emitido em fevereiro → 28 ou 29 conforme o ano;
+  - orçamento em 156x → "Plano Fácil (1 a 24 meses) – Parcelas fixas" aparece primeiro; depois "Financiamento (25 a 156 meses)";
+  - plano com outro total (ex.: 120x) → "Financiamento (25 a 120 meses)";
+  - valores e datas das parcelas idênticos aos de antes; simplificado e completo, PDF e tela.
+- Testes automáticos de regressão passando; roleta, escala e demais rotinas funcionando exatamente como antes.
+FINALIZAÇÃO
+- Incluir as novas funções nos perfis de acesso (escolha de campos no envio para quem já envia links; modelos da empresa – criar/editar para Gerente, Gerente Administrativo/Diretor e Administrador, usar para todos; Cadastros recebidos e tratamento para o corretor responsável – só os seus – e perfis acima; parâmetros de validade do link e prazo da base temporária para Gerente Administrativo/Diretor e Administrador; detalhamento dos ambientes para Corretor e perfis acima; cadastro das opções da avaliação para Gerente Administrativo/Diretor e Administrador; impressão do orçamento sem mudança de permissões) e nos planos do sistema.
+- Apagar SOMENTE os registros marcados como TESTE, mostrando a lista antes, mantendo o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.

@@ -44,6 +44,8 @@ def descricao_sugerida(i, ficha=None):
         partes.append(f"{n('garagem')} vaga(s)")
     e = i.get("endereco") or {}
     lugar = "/".join(x for x in [e.get("bairro"), e.get("cidade")] if x)
+    from aval_opcoes import destaques
+    partes += destaques(d)
     return ", ".join(partes) + (f" – {lugar}" if lugar else "")
 
 

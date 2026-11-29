@@ -103,6 +103,18 @@ export const QuadroEntrada = ({ q, enxuto }) => (!q ? null : (
 export const semCorrecao = (s) => (typeof s !== "string" ? s : s.replace(/\s*\(\s*(?:Price|IPCA|INCC|IGP-?M|IGP|INPC)\s*\)/gi, "").replace(/\s*\+\s*(?:IPCA|INCC|IGP-?M|IGP|INPC)\b/gi, "").replace(/\s*[-–]?\s*\bPrice\b/g, "").trim());
 const limpa = (v, k) => (Array.isArray(v) ? v.map((x) => limpa(x)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([kk]) => kk !== "projecao").map(([kk, x]) => [kk, limpa(x, kk)])) : ["descricao", "nome"].includes(k) ? semCorrecao(v) : v);
 
+const ehPf = (s) => /plano f/i.test(s.descricao || "");
+const ehMen = (s) => !ehPf(s) && !/^entrada/i.test(s.descricao || "") && !/anua|interm|semest|chaves|única/i.test(s.descricao || "");
+// Exibição: PLANO FÁCIL antes do FINANCIAMENTO (períodos a partir do plano; valores iguais)
+export function ordemPlano(p) {
+  const pf = p.series.filter(ehPf);
+  const n = pf.reduce((a, s) => a + Number(s.qtd || 0), 0);
+  if (!n) return { series: p.series };
+  const outras = p.series.filter((s) => !ehPf(s));
+  const tot = Math.max(Number(p.prazo || p.meses || 0) || n + Math.max(0, ...outras.filter(ehMen).map((s) => Number(s.qtd || 0))), n);
+  return { series: [...pf, ...outras], rotPf: `PLANO FÁCIL (1 a ${n} meses) – Parcelas fixas`, rotFin: `FINANCIAMENTO (${n + 1} a ${tot} meses)`, iFin: pf.length };
+}
+
 export default function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cliente }) {
   const { can } = useAuth();
   const r = cliente && r0 ? limpa(r0) : r0;
@@ -140,7 +152,7 @@ export default function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cli
               <tr key={p.id} className={`cursor-pointer border-t ${plano === p.id ? "bg-emerald-50" : "hover:bg-secondary/40"}`} onClick={() => onPlano?.(p.id)} data-testid={`plano-row-${p.id}`}>
                 <td className="px-3 py-2"><input type="radio" readOnly checked={plano === p.id} /></td>
                 <td className="px-3 py-2 font-medium" data-testid={`plano-${p.id}-titulo`}>{p.nome}{p.subtitulo && <span className="block text-xs font-semibold text-emerald-700" data-testid={`plano-${p.id}-subtitulo`}>{p.subtitulo}</span>}</td>
-                <td className="tabular px-3 py-2">{p.series.map((s, i) => <Fragment key={i}>{i > 0 && " + "}<span data-testid={`plano-${p.id}-serie-${i}`}>{s.qtd} × {brl(s.valor)}</span> <span className="text-xs text-muted-foreground">({s.descricao}{s.inicio && `, 1ª ${s.inicio}`})</span></Fragment>)}
+                <td className="tabular px-3 py-2">{(() => { const o = ordemPlano(p); return <>{o.rotPf && <span className="block text-[11px] font-bold text-emerald-800" data-testid={`plano-${p.id}-rot-pf`}>{o.rotPf}</span>}{o.series.map((s, i) => <Fragment key={i}>{i > 0 && " + "}{o.rotFin && i === o.iFin && <span className="block text-[11px] font-bold text-emerald-800" data-testid={`plano-${p.id}-rot-fin`}>{o.rotFin}</span>}<span data-testid={`plano-${p.id}-serie-${i}`}>{s.qtd} × {brl(s.valor)}</span> <span className="text-xs text-muted-foreground">({s.descricao}{s.inicio && `, 1ª ${s.inicio}`})</span></Fragment>)}</>; })()}
                   {p.projecao && <p className="text-[11px] text-muted-foreground">Projeção {p.projecao.indice} {p.projecao.taxa_estimada_am != null ? `${String(p.projecao.taxa_estimada_am.toFixed(4)).replace(".", ",")}% a.m.` : `${p.projecao.taxa_estimada_aa}% a.a.`}: última ≈ {brl(p.projecao.ultima_parcela_estimada)} (informativo)</p>}
                 </td>
                 <td className="tabular px-3 py-2 text-right">{brl(p.total)}</td>

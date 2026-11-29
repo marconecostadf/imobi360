@@ -83,7 +83,11 @@ export default function PublicAutocadastro() {
     setE((x) => ({ ...x, [k]: v }));
     if (k === "cep" && digits(v).length === 8) { const r = await viaCep(v).catch(() => null); if (r) setE((x) => ({ ...x, logradouro: r.logradouro, bairro: r.bairro, cidade: r.localidade, uf: r.uf })); }
   };
-  const casado = ["Casado(a)", "União estável"].includes(p.estado_civil);
+  const cp = info?.campos || {};
+  const tem = (k) => !!cp[k];
+  const casado = ["Casado(a)", "União estável"].includes(p.estado_civil) && tem("conjuge");
+  const MAPA = { naturalidade_cidade: "naturalidade", naturalidade_uf: "naturalidade" };
+  const rot = (d) => [d[0], `${d[1]}${cp[MAPA[d[0]] || d[0]] === "obrigatorio" ? " *" : ""}`, d[2], d[3]];
   const subir = async (files) => {
     if (!files.length) return;
     const fd = new FormData(); [...files].forEach((f) => fd.append("files", f));
@@ -91,12 +95,15 @@ export default function PublicAutocadastro() {
     try { const { data } = await api.post(`/public/autocadastro/${token}/documentos`, fd); setDocs((x) => [...x, ...data.map((d) => ({ ...d, tipo_check: tipoDoc }))]); } catch (x) { setErro(""); alert(errMsg(x)); } finally { setBusy(false); }
   };
   const cpfErro = p.doc_numero && digits(p.doc_numero).length === 11 && !validCPF(p.doc_numero) ? "CPF inválido" : "";
-  const CHECK = ["Documento de identificação (RG/CNH)", "CPF", "Comprovante de endereço", ...(casado ? ["Documento do cônjuge/2º proponente", "Certidão de casamento"] : [])];
-  const faltando = CHECK.filter((k) => !docs.some((d) => d.tipo_check === k));
+  const DOCS = [["doc_rg", "Documento de identificação (RG/CNH)"], ["doc_cpf", "CPF"], ["doc_endereco", "Comprovante de endereço"], ["doc_renda", "Comprovante de renda"], ["doc_casamento", "Certidão de casamento"]];
+  const CHECK = [...DOCS.filter(([k]) => tem(k) && (k !== "doc_casamento" || casado)).map(([, l]) => l), ...(casado ? ["Documento do cônjuge/2º proponente"] : [])];
+  const faltando = CHECK.filter((k) => !docs.some((d) => d.tipo_check === k) && (DOCS.find(([, l]) => l === k) ? cp[DOCS.find(([, l]) => l === k)[0]] === "obrigatorio" : true));
+  const faltaCampo = Object.entries(cp).filter(([k, v]) => v === "obrigatorio" && !k.startsWith("doc_") && k !== "conjuge" && !(k === "naturalidade" ? p.naturalidade_cidade : k === "endereco" ? e.logradouro : p[k])).map(([k]) => k);
   const tentar = () => {
     if (cpfErro || (casado && c.cpf && !validCPF(c.cpf))) return alert("CPF inválido");
     if (!docOk(p) || (casado && !docOk(c))) return alert("Informe o órgão emissor e a UF");
     if (!telOk(p.whatsapp) || !telOk(p.recado1_numero) || (casado && !telOk(c.whatsapp))) return alert("Telefone inválido");
+    if (faltaCampo.length) return alert("Preencha os campos obrigatórios (*)");
     if (faltando.length) return setPend(faltando);
     enviar([]);
   };
@@ -108,31 +115,31 @@ export default function PublicAutocadastro() {
     } catch (x) { alert(errMsg(x)); } finally { setBusy(false); }
   };
   const shell = (children) => <div className="flex min-h-screen flex-col bg-[#f6f5f0]" data-testid="autocadastro-page"><PublicHeader /><main className="mx-auto w-full max-w-xl flex-1 px-4 py-6">{children}</main><PublicFooter /></div>;
-  if (erro) return shell(<div className="rounded-2xl border bg-white p-6 text-center" data-testid="autocadastro-expirado"><p className="font-display text-xl font-bold">Link expirado – fale com seu corretor</p></div>);
+  if (erro) return shell(<div className="rounded-2xl border bg-white p-6 text-center" data-testid="autocadastro-expirado"><p className="font-display text-xl font-bold">Este link expirou. Solicite um novo link ao seu corretor.</p></div>);
   if (ok) return shell(<div className="rounded-2xl border bg-white p-6 text-center" data-testid="autocadastro-enviado"><CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" /><p className="mt-3 font-display text-xl font-bold">Cadastro enviado!</p><p className="text-sm text-muted-foreground">Seu corretor vai conferir e entrar em contato.</p></div>);
   if (!info) return shell(<p className="text-center text-sm">Carregando…</p>);
   return shell(
     <div className="space-y-5">
-      <div><h1 className="font-display text-2xl font-bold">Seu cadastro</h1><p className="text-sm text-muted-foreground">Corretor: {info.corretor}</p></div>
+      <div><h1 className="font-display text-2xl font-bold">Seu cadastro</h1><p className="text-sm text-muted-foreground">Corretor: {info.corretor}</p>{info.expires_at && <p className="text-xs text-muted-foreground" data-testid="autocadastro-validade">Link válido até {new Date(info.expires_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p>}</div>
       {info.motivo_devolucao && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="autocadastro-motivo">Ajuste solicitado: {info.motivo_devolucao}</p>}
       <section className="space-y-3 rounded-2xl border bg-white p-4"><h2 className="font-semibold">Dados pessoais</h2>
-        {PESSOAIS.map((d) => <Campo key={d[0]} def={d} obj={p} set={sp} prefix="p" />)}
+        {PESSOAIS.filter((d) => tem(MAPA[d[0]] || d[0])).map((d) => <Campo key={d[0]} def={rot(d)} obj={p} set={sp} prefix="p" />)}
         {cpfErro && <p className="text-xs font-semibold text-red-700" data-testid="auto-cpf-erro">{cpfErro}</p>}
-        <DocId obj={p} set={sp} prefix="p" />
-        <label className="block text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">Estado civil</span>
-          <select className="h-11 w-full rounded-lg border bg-white px-3" value={p.estado_civil || ""} onChange={(ev) => sp("estado_civil", ev.target.value)} data-testid="auto-p-estado_civil"><option value="">Selecione…</option>{EC.map((x) => <option key={x}>{x}</option>)}</select></label>
+        {tem("rg") && <DocId obj={p} set={sp} prefix="p" />}
+        {tem("estado_civil") && <label className="block text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">Estado civil{cp.estado_civil === "obrigatorio" ? " *" : ""}</span>
+          <select className="h-11 w-full rounded-lg border bg-white px-3" value={p.estado_civil || ""} onChange={(ev) => sp("estado_civil", ev.target.value)} data-testid="auto-p-estado_civil"><option value="">Selecione…</option>{EC.map((x) => <option key={x}>{x}</option>)}</select></label>}
         {casado && <Campo def={["regime_casamento", "Regime de casamento"]} obj={p} set={sp} prefix="p" />}
       </section>
       {casado && <section className="space-y-3 rounded-2xl border bg-white p-4" data-testid="auto-conjuge"><h2 className="font-semibold">Cônjuge / 2º proponente (obrigatório)</h2>{CONJ.map((d) => <Campo key={d[0]} def={d} obj={c} set={(k, v) => setC((x) => ({ ...x, [k]: v }))} prefix="c" />)}<DocId obj={c} set={(k, v) => setC((x) => ({ ...x, [k]: v }))} prefix="c" /></section>}
-      <section className="space-y-3 rounded-2xl border bg-white p-4"><h2 className="font-semibold">Endereço</h2>{END.map((d) => <Campo key={d[0]} def={d} obj={e} set={setEnd} prefix="e" />)}</section>
-      <section className="space-y-2 rounded-2xl border bg-white p-4" id="auto-docs"><h2 className="font-semibold">Documentos</h2>
+      {tem("endereco") && <section className="space-y-3 rounded-2xl border bg-white p-4"><h2 className="font-semibold">Endereço</h2>{END.map((d) => <Campo key={d[0]} def={d} obj={e} set={setEnd} prefix="e" />)}</section>}
+      {CHECK.length > 0 && <section className="space-y-2 rounded-2xl border bg-white p-4" id="auto-docs"><h2 className="font-semibold">Documentos</h2>
         <select className="h-11 w-full rounded-lg border bg-white px-3" value={tipoDoc} onChange={(ev) => setTipoDoc(ev.target.value)} data-testid="auto-doc-tipo"><option value="">Qual documento vai anexar?</option>{CHECK.map((k) => <option key={k}>{k}</option>)}</select>
         <ul className="text-xs" data-testid="auto-checklist">{CHECK.map((k) => <li key={k}>{docs.some((d) => d.tipo_check === k) ? "✓" : "○"} {k}</li>)}</ul>
         <p className="text-xs text-muted-foreground">Envie fotos ou PDFs (CNH/RG, CPF, comprovante de endereço, certidão). Até 10MB cada.</p>
         <label className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white ${busy ? "opacity-60" : ""}`}><Upload className="h-4 w-4" />Enviar arquivos
           <input type="file" multiple accept="image/*,application/pdf" className="hidden" onChange={(ev) => { subir(ev.target.files); ev.target.value = ""; }} data-testid="auto-docs-input" /></label>
         {docs.map((d) => <p key={d.id} className="text-xs" data-testid={`auto-doc-${d.id}`}>✓ {d.filename}</p>)}
-      </section>
+      </section>}
       <input className="hidden" tabIndex={-1} autoComplete="off" value={site} onChange={(ev) => setSite(ev.target.value)} aria-hidden="true" />
       <label className="flex items-start gap-2 text-sm"><Checkbox checked={lgpd} onCheckedChange={(v) => setLgpd(!!v)} data-testid="auto-lgpd" /><span>{info.lgpd_texto || "Autorizo o uso dos meus dados conforme a LGPD."} <a href="/privacidade" target="_blank" className="text-primary underline">Política de Privacidade</a></span></label>
       <label className="flex items-start gap-2 text-sm"><Checkbox checked={msgs} onCheckedChange={(v) => setMsgs(!!v)} data-testid="auto-mensagens" />Aceito receber mensagens da <MarcaTxt luh="LUH Imóveis" up={false} />.</label>

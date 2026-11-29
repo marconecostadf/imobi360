@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DecisaoBtns } from "@/components/AvalTickets";
+import { DetalharAmbiente, ItensGerais } from "@/components/AvalDetalhes";
 import { comFids, comprimir, guardarFoto, lerFoto, lerLocal, novoUid, salvarLocal, sincronizar } from "@/lib/fichaOffline";
 
 export const TIPOS = ["Casa", "Apartamento", "Sobrado", "Lote/Terreno", "Chácara", "Comercial", "Outro"];
@@ -83,6 +84,7 @@ function Comodo({ k, label, it = {}, set, zoom }) {
           <span className="w-5 text-xs text-muted-foreground">{i + 1}.</span>
           <Fotos lista={l.fotos} set={(fotos) => L(i, { fotos })} zoom={zoom} testid={`ficha-comodo-${k}-${i}`} />
           <input value={l.desc || ""} onChange={(e) => L(i, { desc: e.target.value })} placeholder={k === "quartos" ? 'Descrição (ex.: "Suíte master")' : "Descrição"} className="h-9 min-w-[12rem] flex-1 rounded-md border px-2 text-sm" data-testid={`ficha-comodo-${k}-${i}-desc`} />
+          <DetalharAmbiente k={k} det={l.det} set={(det) => L(i, { det })} testid={`ficha-comodo-${k}-${i}`} />
         </div>))}
     </div>
   );
@@ -192,6 +194,7 @@ export default function FichaAvaliacao() {
       </Card>
       <Card className="mb-4 p-4"><p className="mb-1 font-display font-semibold">Cômodos e itens</p>
         {COMODOS.map(([k, l]) => <Comodo key={k} k={k} label={l} it={(d.comodos || {})[k]} zoom={setZoom} set={(v) => mudar({ comodos: { ...(d.comodos || {}), [k]: v } })} />)}</Card>
+      <Card className="mb-4 p-4"><p className="mb-2 font-display font-semibold">Itens gerais do imóvel</p><ItensGerais d={d} mudar={mudar} Fotos={Fotos} zoom={setZoom} /></Card>
       <Card className="mb-4 space-y-3 p-4">
         <p className="font-display font-semibold">Imóvel</p>
         <div className="grid gap-2 sm:grid-cols-2"><TextField label="Área construída (m²)" value={d.area_construida || ""} onChange={(v) => mudar({ area_construida: v })} testid="ficha-area-construida" /><TextField label="Área total (m²)" value={d.area_total || ""} onChange={(v) => mudar({ area_total: v })} testid="ficha-area-total" /></div>

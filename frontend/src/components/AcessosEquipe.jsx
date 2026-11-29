@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/Kit";
 import { api, errMsg, BASE } from "@/lib/api";
+import { useAuth } from "@/context/Auth";
 
 const STATUS = ["Não enviado", "Enviado", "Enviado – senha vencida", "Primeiro acesso feito", "Cadastro completo", "Aprovado"];
 
@@ -82,16 +83,22 @@ export function AcessosEquipe() {
 }
 
 function MsgCard({ titulo, url, campos, extra, testid }) {
+  const { user } = useAuth();
+  const prazos = ["GERENTE_ADM", "DIRETOR", "ADMIN"].includes(user?.role);
   const [d, setD] = useState(null);
   useEffect(() => { api.get(url).then(({ data }) => setD(data)).catch(() => {}); }, [url]);
   if (!d) return null;
-  const salvar = async () => { try { await api.put(url, { mensagem: d.mensagem, ...(extra ? { validade_dias: Number(d.validade_dias), lembrete_horas: Number(d.lembrete_horas) } : {}) }); toast.success("Mensagem salva"); } catch (e) { toast.error(errMsg(e)); } };
+  const salvar = async () => { try { await api.put(url, { mensagem: d.mensagem, ...(extra ? { validade_dias: Number(d.validade_dias), lembrete_horas: Number(d.lembrete_horas), validade_horas: Number(d.validade_horas), prazo_base_dias: Number(d.prazo_base_dias) } : {}) }); toast.success("Mensagem salva"); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <Card className="mt-4 p-4" data-testid={testid}>
       <p className="font-semibold">{titulo}</p>
       <p className="mb-2 text-xs text-muted-foreground">Variáveis: {campos}</p>
       <textarea className="min-h-[120px] w-full rounded-md border p-2 text-sm" value={d.mensagem} onChange={(e) => setD({ ...d, mensagem: e.target.value })} data-testid={`${testid}-texto`} />
-      {extra && <label className="mt-2 flex items-center gap-2 text-sm">Validade do link (dias)<input type="number" min={1} max={60} className="w-20 rounded-md border p-1" value={d.validade_dias} onChange={(e) => setD({ ...d, validade_dias: e.target.value })} data-testid={`${testid}-validade`} /></label>}
+      {extra && <div className="mt-2 rounded-md border p-2" data-testid={`${testid}-prazos`}>
+        <p className="text-xs font-semibold">Prazos do link de cadastro {prazos ? "" : "(somente Gerente Administrativo, Diretor e Administrador alteram)"}</p>
+        <label className="mt-1 flex items-center gap-2 text-sm">Validade do link (horas)<input type="number" min={1} max={720} disabled={!prazos} className="w-20 rounded-md border p-1" value={d.validade_horas} onChange={(e) => setD({ ...d, validade_horas: e.target.value })} data-testid={`${testid}-validade-horas`} /></label>
+        <label className="mt-1 flex items-center gap-2 text-sm">Base temporária: apagar cadastros recebidos sem tratamento após (dias)<input type="number" min={8} max={365} disabled={!prazos} className="w-20 rounded-md border p-1" value={d.prazo_base_dias} onChange={(e) => setD({ ...d, prazo_base_dias: e.target.value })} data-testid={`${testid}-prazo-base`} /></label>
+        <p className="text-[11px] text-muted-foreground">Avisos: 6h antes de o link expirar; 2 dias sem tratamento (corretor); 5 dias (gerente); 7 dias antes de apagar.</p></div>}
       {extra && <label className="mt-2 flex items-center gap-2 text-sm">Lembrete ao corretor (e aviso ao gerente) se não validar em (horas)<input type="number" min={1} max={240} className="w-20 rounded-md border p-1" value={d.lembrete_horas} onChange={(e) => setD({ ...d, lembrete_horas: e.target.value })} data-testid={`${testid}-lembrete`} /></label>}
       <Button size="sm" className="mt-2" onClick={salvar} data-testid={`${testid}-salvar`}>Salvar</Button>
     </Card>

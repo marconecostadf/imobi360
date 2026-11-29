@@ -1,0 +1,35 @@
+{
+  "summary": "Tested the cadastro-pelo-link round. Backend: the new pytest passes 9/9 (/app/backend/tests/test_iter132_tel_cpf_conversao.py). The main agent's e2e passes 7/7 and the iter131 suite passes 9/9. Results: a phone sent as '55 (61) 98888-7701' links to the client saved as '61988887701' and no duplicate is created. When the phone matches but the CPF differs, the API returns 409 and changes nothing. acao='novo' creates a new client and keeps the old CPF. acao='atualizar' updates the same client and the history says 'CPF alterado de X para Y por escolha do usuário'. GET /api/autocadastros/{id} returns conflito_cpf {atual, recebido} and existente.por. Descartar needs a motivo (blank gives 400) and the record then shows under the Descartados filter. The prazos settings: admin can change them, out-of-range values give 400, a GERENTE gets 403 and a TEST DIRETOR can save (200). UI: every requested testid was found and works. The conflict box shows masked CPFs, the Criar novo and Atualizar este buttons replace Validar, and Atualizar goes to /clientes/{id} with the CPF changed. The Descartar dialog keeps Confirmar disabled when the motivo is empty or only spaces; confirming closes the dialog and the card shows 'Descartado (dados apagados)'. List cards show 'Link de cliente'/'Link de proprietário', 'Modelo: padrão do sistema' and 'expira em 30h' (enviado only). The cfg-autocadastro card loads 48/30, saves 60/40, the values survive a reload, and 48/30 was restored. One UI layout bug in the conflict case.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/autocadastros/{id} (diferencas)", "issue": "The whatsapp field is listed as a difference when it is the same number in another format ('61977776601' → '+5561977776601'). doc_numero is also repeated in diferencas when the red CPF box already shows it. Compare phones by their last 11 digits."},
+      {"endpoint": "PUT /api/config/autocadastro", "issue": "For a GERENTE with the default permissions, the 403 comes from require('config.gerenciar') ('Sem permissão para esta ação'), not from the prazos check. So the prazos check only runs when someone has a custom config.gerenciar grant. The status code is correct; this is just a note. auto_cfg() is also called twice in that condition."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Autocadastros.jsx Conferir dialog (CPF conflict case)", "issue": "With 4 footer buttons (Devolver, Descartar, Criar novo cliente, Atualizar este cliente (troca o CPF)) the dialog content overflows sideways: scrollWidth 769 vs clientWidth 670 at 1920px. The 'Atualizar este cliente' button ends about 70px past the dialog's right edge and its label is cut off. The right-hand column of fields (CPF, WhatsApp, etc.) is also clipped. Fix: add flex-wrap to the DialogFooter (or shorten the labels / use sm:max-w-3xl).", "selector": "[data-testid='autocadastro-conferir'] footer, [data-testid='autocadastro-atualizar-este-btn']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Conferir (conflict)", "issues": ["Horizontal clipping described above", "Diferenças box shows the phone format change as a difference (noise)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter132_tel_cpf_conversao.py", "/app/backend/tests/ui_setup_iter132.py", "/app/test_reports/pytest/iter132.xml"],
+  "action_items": [
+    "Add flex-wrap (or a wider max-w) to the Conferir DialogFooter so the conflict buttons and fields are not clipped",
+    "Optional: in ver_auto diferencas, compare phones by their last 11 digits and leave out doc_numero when conflito_cpf is set"
+  ],
+  "critical_code_review_comments": [
+    "_achar_existente uses an unindexed regex on people.whatsapp ('\\d{11}$'). That means a full collection scan, and it won't match phones stored with formatting. All current people store digits only, so it works today. Consider a normalized whatsapp_ult11 field with an index.",
+    "put_auto_cfg calls auto_cfg() twice inside a single condition; read it once.",
+    "Autocadastros.jsx shows no error toast when the GET /autocadastros list request fails (only the Conferir actions handle errors)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter132_tel_cpf_conversao.py", "/app/backend/tests/ui_setup_iter132.py"],
+  "success_rate": {"backend": "100%", "frontend": "95% (1 layout bug)"},
+  "seed_data_creation": "TEST-only records were inserted into Mongo (people/autocadastros with teste:true, plus TEST GERENTE and DIRETOR users) and deleted by id afterwards. Checked: 0 left over. Autocadastro config restored to 48/30. No real notices were sent; admin sessions used forcar=true.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use test_iter132_tel_cpf_conversao.py (run with -n 0). Users created directly need termos_versao_aceita = settings{id:'sobre', imobiliaria_id:'luh'}.termos_versao, cadastro_completo:true and creci, otherwise they get 403 cadastro_pendente. For the UI, run tests/ui_setup_iter132.py seed|clean (ids in /tmp/iter132_ids.json) and set localStorage modo_teste=1 before logging in."
+}

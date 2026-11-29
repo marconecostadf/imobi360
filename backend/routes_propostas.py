@@ -48,7 +48,7 @@ async def _scope(user, field="corretor_id"):
     return {} if ids is None else {field: {"$in": ids}}
 
 
-async def _montar(body: PropostaIn, user, reenvio=False):
+async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
     erros = []
     orc = None
     if body.orcamento_id:
@@ -78,7 +78,9 @@ async def _montar(body: PropostaIn, user, reenvio=False):
     if not await db.price_tables.find_one({"loteamento_id": lid, "status": "publicada"}):
         erros.append("Loteamento sem tabela vigente.")
     reserva = None
-    if lot["status"] == "reservado":
+    if propria and lot["id"] == (propria.get("lote") or {}).get("id"):
+        pass  # alteração da própria proposta: o lote já está reservado/vendido para ela
+    elif lot["status"] == "reservado":
         reserva = await db.reservas.find_one({"id": lot.get("reserva_id")}, {"_id": 0})
         if not reserva or reserva["corretor_id"] != user["id"] or reserva["status"] != "ativa":
             erros.append("Lote reservado por outro corretor ou aguardando autorização.")
@@ -324,14 +326,14 @@ async def reenviar_aprovacao(pid: str, body: PropostaIn, user=Depends(require("p
     return {"ok": True}
 
 
-async def _cancelar(p, motivo, user, acao="cancelada"):
+async def _cancelar(p, motivo, user, acao="cancelada", cancelar_boletos=True):
     from routes_financeiro import cancelar_venda
     await db.propostas.update_one({"id": p["id"]}, {"$set": {"status": "cancelada", "motivo_cancelamento": motivo, "cancelada_por": user["name"]},
                                                     "$push": {"historico": {"data": iso(), "acao": acao, "usuario": user["name"], "obs": motivo}}})
     await db.reservas.update_one({"id": p["reserva_id"]}, {"$set": {"status": "cancelada", "motivo_cancelamento": motivo},
                                                          "$push": {"historico": {"data": iso(), "acao": f"{acao} (proposta)", "usuario": user["name"], "obs": motivo}}})
     await db.lots.update_one({"id": p["lote"]["id"], "reserva_id": p["reserva_id"]}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None}})
-    await cancelar_venda(p["id"], motivo, user)
+    await cancelar_venda(p["id"], motivo, user, cancelar_boletos)
 
 
 def _link(token):
@@ -374,7 +376,10 @@ async def _enviar(p):
 
 @router.get("/propostas")
 async def listar(user=Depends(require("propostas.emitir"))):
-    items = await db.propostas.find(await _scope(user), {"_id": 0, "resultado.memoria": 0, "empresa": 0}).sort("created_at", -1).to_list(1000)
+    items = await db.propostas.find({**(await _scope(user)), "excluida": {"$ne": True}}, {"_id": 0, "resultado.memoria": 0, "empresa": 0}).sort("created_at", -1).to_list(1000)
+    pagos = set(await db.fin_parcelas.distinct("venda_id", {"venda_id": {"$in": [p["id"] for p in items]}, "status": "pago", "versao_substituida": {"$ne": True}}))
+    for p in items:
+        p["tem_pago"] = p["id"] in pagos
     for p in items:
         for a in p["assinaturas"]:
             a.pop("token", None)
@@ -468,13 +473,24 @@ async def aprovar(pid: str, user=Depends(require("propostas.aprovar"))):
     return {"ok": True}
 
 
+class CancelarIn(BaseModel):
+    motivo: str = ""
+    confirmar_boletos: bool = False
+
+
 @router.post("/propostas/{pid}/cancelar")
-async def cancelar(pid: str, body: MotivoIn, user=Depends(require("propostas.aprovar"))):
+async def cancelar(pid: str, body: CancelarIn, user=Depends(get_current_user)):
+    from proposta_alteracao import pode_cancelar, boletos_abertos
+    if not pode_cancelar(user):
+        raise HTTPException(403, "Cancelar proposta: somente Gerente, Gerente Administrativo/Diretor e Administrador")
     p = await _get(pid, user)
     if not body.motivo.strip():
         raise HTTPException(400, "Informe o motivo do cancelamento")
-    if p["status"] in ("aprovada", "cancelada"):
-        raise HTTPException(400, "Proposta já finalizada")
+    if p["status"] == "cancelada" or p.get("excluida"):
+        raise HTTPException(400, "Proposta já cancelada")
+    abertos = await boletos_abertos(pid)
+    if abertos and not body.confirmar_boletos:
+        raise HTTPException(409, {"code": "boletos", "message": "Há boletos não pagos: confirme o cancelamento deles", "boletos": abertos})
     await _cancelar(p, body.motivo, user)
     await audit(user, "proposta.cancelada", "proposta", pid, {"motivo": body.motivo})
     await notify("contrato.cancelado", "Proposta cancelada", f"Proposta #{p['numero']} cancelada: {body.motivo}", extra_users=[p["corretor_id"]], link=f"/propostas/{pid}")

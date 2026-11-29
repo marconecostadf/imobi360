@@ -184,7 +184,7 @@ def _base(regra, res, soma_imob):
 
 async def gerar_venda(p, user):
     """Na aprovação da proposta: grava as parcelas e as comissões 'Previstas' (sem boletos)."""
-    if await db.fin_parcelas.find_one({"venda_id": p["id"]}):
+    if await db.fin_parcelas.find_one({"venda_id": p["id"], "versao_substituida": {"$ne": True}}):
         return
     l = await db.loteamentos.find_one({"id": p["loteamento"]["id"]}, {"_id": 0}) or {}
     regras = l.get("regras") or {}
@@ -202,6 +202,16 @@ async def gerar_venda(p, user):
     for s in (plano or {}).get("series") or []:
         docs.append({"id": new_id(), **base, "grupo": "plano", "parte": s["descricao"], "n": 1, "qtd": s["qtd"], "valor": s["valor"], "vencimento": _iso_br(s.get("inicio")),
                      "periodicidade": s.get("periodicidade"), "status": "consulta", "historico": [], "created_at": iso()})
+    falta = r2(p.get("valor_pago_anterior") or 0)
+    for d in docs:  # alteração de proposta: o valor já pago na versão anterior é abatido das parcelas da imobiliária
+        if falta <= 0 or d["grupo"] != "imobiliaria":
+            continue
+        ab = min(falta, d["valor"])
+        d["valor_original"], d["valor"], d["abatido"] = d["valor"], r2(d["valor"] - ab), ab
+        d["historico"].append(_hist(f"abatido {brl(ab)} pago na versão anterior", user))
+        if d["valor"] <= 0:
+            d["status"] = "pago"
+        falta = r2(falta - ab)
     if docs:
         await db.fin_parcelas.insert_many([dict(d) for d in docs])
     imob = [d for d in docs if d["grupo"] == "imobiliaria"]
@@ -234,8 +244,10 @@ async def gerar_venda(p, user):
     await db.propostas.update_one({"id": p["id"]}, {"$set": {"regras_comissao": rc, "comissao_totais": totais}})
 
 
-async def cancelar_venda(pid, motivo, user):
+async def cancelar_venda(pid, motivo, user, cancelar_boletos=True):
     for pc in await db.fin_parcelas.find({"venda_id": pid, "grupo": "imobiliaria"}, {"_id": 0}).to_list(500):
+        if pc.get("asaas_id") and pc["status"] in ("boleto_gerado", "vencido") and not cancelar_boletos:
+            continue
         if pc.get("asaas_id") and pc["status"] in ("boleto_gerado", "vencido"):
             try:
                 await asaas("DELETE", f"/payments/{pc['asaas_id']}")

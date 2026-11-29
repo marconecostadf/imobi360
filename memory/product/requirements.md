@@ -4490,3 +4490,68 @@ Testes (com escalas, corretores e ofertas de TESTE):
 - Item 2: corretor cria oferta → gerentes avisados com "Ver" e "Excluir oferta"; gerente exclui com motivo → oferta some, plantão continua com o corretor, corretor avisado com o motivo, interessado avisado, histórico registrado; tentar excluir sem motivo → não permite; corretor e supervisor não veem o botão; troca já aprovada → não exclui, com a mensagem.
 - Testes automáticos de regressão passando; roleta, escala e demais rotinas funcionando exatamente como antes.
 FINALIZAÇÃO: perfis de acesso (excluir oferta: Gerente, Gerente Administrativo/Diretor e Administrador; avisos de oferta cancelada/excluída para os corretores envolvidos; aviso de nova oferta para os gerentes); apagar SOMENTE registros TESTE, mostrando a lista antes.
+
+---
+# NOVA RODADA — PROPOSTA: ALTERAÇÃO, EDITAR/EXCLUIR NA LINHA E CANCELAMENTO
+IMPORTANTE: PRIMEIRO apenas DIAGNÓSTICO. Mostrar o fluxo de status atual da proposta e qual é o status imediatamente ANTERIOR a "Aprovada pela construtora". NÃO implementar até o usuário aprovar.
+
+Pedido do usuário (verbatim):
+"No sistema Imobi360, faça o seguinte ajuste (alterar SOMENTE o que está descrito abaixo; não mexer em nenhuma outra rotina, principalmente na roleta, na escala e nas regras de cálculo da proposta):
+PROPOSTA – ALTERAÇÃO (VOLTA AO STATUS ANTERIOR À APROVAÇÃO DA CONSTRUTORA), LINKS EDITAR/EXCLUIR NA LINHA E CANCELAMENTO
+ANTES DE IMPLEMENTAR
+- Me mostrar o FLUXO DE STATUS atual da proposta (ex.: Rascunho → Emitida → Enviada à construtora/Aguardando aprovação → Aprovada pela construtora → Contrato → Vendida/Cancelada), indicando qual é o status imediatamente ANTERIOR a "Aprovada pela construtora", que será usado nesta rotina.
+ALTERAR PROPOSTA
+- Incluir a rotina "ALTERAR PROPOSTA" (acessada pelo link EDITAR na linha da proposta e também na tela da proposta).
+- Ao alterar, abrir a proposta para edição com todos os campos atuais preenchidos (cliente, produto/lote, valores, descontos, entrada, parcelamento, datas, condições), recalculando com as MESMAS regras de cálculo já existentes.
+- MOTIVO DA ALTERAÇÃO obrigatório (ex.: mudança de lote, condição de pagamento, valor de entrada, datas, correção de dados, outro).
+- Ao SALVAR a alteração:
+  - se a proposta já estava APROVADA PELA CONSTRUTORA (ou em qualquer status depois do envio), ela VOLTA para o STATUS ANTERIOR À APROVAÇÃO DA CONSTRUTORA (ex.: "Aguardando aprovação da construtora"), perdendo a aprovação anterior, e precisa ser aprovada de novo;
+  - se ainda não tinha sido aprovada, continua no status em que estava;
+  - avisar (push + painel) o Gerente, o Gerente Administrativo/Diretor e o responsável pela aprovação junto à construtora: "Proposta [número] de [cliente] foi ALTERADA por [usuário] e voltou para aprovação. Motivo: [motivo]";
+  - avisar o corretor responsável, se a alteração foi feita por outra pessoa.
+- VERSÕES: cada alteração gera uma nova VERSÃO da proposta (v1, v2, v3…), mantendo as anteriores para consulta, com a comparação "ANTES × DEPOIS" destacando os campos alterados, quem alterou, data/hora e motivo.
+- DOCUMENTOS: os PDFs da proposta/pré-contrato da versão anterior ficam marcados como "SUBSTITUÍDO – versão [n]"; a nova versão gera os documentos novos (mesmo layout atual, sem logotipos no pré-contrato).
+- COBRANÇAS (Asaas – boletos/Pix): se a proposta já tiver cobranças geradas:
+  - cobranças NÃO PAGAS afetadas pela alteração → avisar e oferecer "Cancelar e gerar novamente" após a nova aprovação;
+  - cobranças JÁ PAGAS → não podem ser alteradas; mostrar o aviso e manter o valor pago abatido na nova versão;
+  - nunca cancelar cobrança automaticamente sem a confirmação do usuário.
+- BLOQUEIOS:
+  - proposta com CONTRATO ASSINADO / VENDIDA ou CANCELADA → não pode ser alterada por essa rotina (mensagem: "Proposta com contrato assinado – alteração somente pelo Administrador, com motivo");
+  - enquanto estiver em alteração (não salva), outra pessoa não consegue editar a mesma proposta ao mesmo tempo.
+LINKS DE AÇÃO NA LINHA DA PROPOSTA
+- Na LISTA DE PROPOSTAS (e na lista de propostas da ficha do lead), incluir na própria LINHA de cada proposta os links/ícones de ação: "EDITAR" e "EXCLUIR" (junto com os que já existem, ex.: ver/imprimir).
+- EDITAR: abre a rotina de ALTERAR PROPOSTA descrita acima.
+- EXCLUIR:
+  - permitido somente para propostas que ainda NÃO foram aprovadas pela construtora (ex.: Rascunho, Emitida, Aguardando aprovação) e SEM nenhuma cobrança PAGA;
+  - pedir confirmação e MOTIVO obrigatório;
+  - se houver cobranças (boletos/Pix) NÃO PAGAS, mostrar a lista e cancelá-las somente com a confirmação do usuário;
+  - exclusão LÓGICA: a proposta some das listas, mas fica registrada no histórico do lead (número, valores, quem excluiu, data/hora e motivo); o lote/unidade reservado pela proposta (se houver) volta a ficar disponível;
+  - proposta APROVADA, com cobrança paga, com contrato assinado ou vendida → o link EXCLUIR aparece desabilitado, com a dica: "Não é possível excluir – use Cancelar proposta (Gerente) ou Editar".
+- CANCELAR PROPOSTA (somente Gerente, Gerente Administrativo/Diretor e Administrador): para propostas aprovadas que não podem ser excluídas → status "CANCELADA" com motivo obrigatório, mantendo tudo no histórico; cobranças não pagas canceladas somente com confirmação; lote reservado volta a ficar disponível; avisar o corretor responsável.
+- Os links aparecem conforme o perfil: Corretor vê Editar/Excluir apenas nas SUAS propostas; perfis acima, nas propostas que já podem ver.
+- No celular, as ações ficam num menu "⋮" na linha da proposta.
+HISTÓRICO
+- Histórico da proposta e do lead com todas as alterações, versões, exclusões, cancelamentos e mudanças de status (quem, quando e motivo).
+Testes (com leads, propostas e cobranças de TESTE):
+- Lista de propostas → linha com Editar e Excluir (no celular, no menu "⋮").
+- Proposta aprovada pela construtora → Editar → alterar a entrada com motivo → volta ao status anterior à aprovação, nova versão v2, comparação antes × depois, avisos enviados, PDF anterior marcado como substituído.
+- Aprovar a v2 → status aprovado novamente; editar de novo → v3 e volta para aprovação.
+- Proposta ainda não aprovada → editar → continua no mesmo status, com nova versão.
+- Editar ou excluir sem motivo → não permite.
+- Proposta com boleto não pago → na edição oferece cancelar e gerar novamente (só com confirmação); com parcela paga → valor pago mantido e abatido.
+- Excluir proposta emitida sem cobrança, com motivo → some da lista, fica no histórico do lead e o lote reservado volta a ficar disponível.
+- Excluir proposta com boleto não pago → lista os boletos e cancela só com confirmação.
+- Proposta aprovada ou com cobrança paga → Excluir desabilitado com a dica; Gerente usa "Cancelar proposta" com motivo → status Cancelada, lote liberado e corretor avisado.
+- Proposta com contrato assinado → edição bloqueada para corretor e gerente; Administrador altera com motivo.
+- Duas pessoas tentando alterar ao mesmo tempo → a segunda é bloqueada.
+- Corretor não vê ações nas propostas de outros corretores.
+- Conferir que os cálculos da nova versão seguem exatamente as regras atuais (Botânico, Unique: Ato Urba/Ato Imob, entrada parcelada, dia de vencimento).
+- Testes automáticos de regressão passando; roleta, escala e demais rotinas funcionando exatamente como antes.
+FINALIZAÇÃO
+- Incluir as novas funções nos perfis de acesso (Editar/Excluir na linha da proposta para o Corretor responsável – só as suas – e perfis acima; Cancelar proposta para Gerente, Gerente Administrativo/Diretor e Administrador; alteração de proposta com contrato assinado somente para o Administrador; avisos para Gerente, Gerente Administrativo/Diretor e responsável pela aprovação) e nos planos do sistema.
+- Apagar SOMENTE os registros marcados como TESTE, mostrando a lista antes, mantendo o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados."
+
+DECISÕES DO USUÁRIO (após diagnóstico):
+- Proposta alterada depois de emitida, assinada ou aprovada → volta para "Aguardando aprovação".
+- "Contrato assinado" (só Administrador altera, com motivo) = somente "Aprovada pela loteadora" e "Cancelada".
+- Cancelamento de boletos não pagos passa a exigir confirmação do usuário (não automático).

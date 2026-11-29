@@ -191,14 +191,14 @@ async def migrar_permissoes_interesse_flyer():
     """Só ACRESCENTA as 3 permissões novas nos perfis salvos (não remove nada)."""
     from core import NOVAS_INTERESSE_FLYER
     doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
-    if not doc or doc.get("interesse_flyer_v1"):
+    if not doc or doc.get("interesse_flyer_v2"):
         return
     roles = doc.get("roles") or {}
     for p, rs in NOVAS_INTERESSE_FLYER.items():
         for r in rs:
             if r in roles:
                 roles[r] = list(dict.fromkeys(roles[r] + [p]))
-    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "interesse_flyer_v1": True}})
+    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "interesse_flyer_v1": True, "interesse_flyer_v2": True}})
 
 
 async def migrar_permissoes_leads():

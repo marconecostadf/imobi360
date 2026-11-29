@@ -18,6 +18,7 @@ import DatasPlano from "@/components/DatasPlano";
 import { DescTabela } from "@/pages/Orcamento";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
 import { useLeaves, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
+import { AcoesLinha, AlterarProposta, Versoes, MotivoDialog, editavel, DICA_EXCLUIR } from "@/components/PropostaAcoes";
 
 const docsTxt = (p) => (p.documentos || []).map((d) => d.nome.replace(/\.pdf$/i, "").replace(/_/g, " ")).join(", ") || "documentos";
 
@@ -178,7 +179,12 @@ function Detalhe({ id }) {
   const { can, user } = useAuth();
   const [p, setP] = useState(null);
   const [cancel, setCancel] = useState(false);
-  const [motivo, setMotivo] = useState("");
+  const [sp, setSp] = useSearchParams();
+  const [alt, setAlt] = useState(sp.get("editar") === "1");
+  const [excl, setExcl] = useState(false);
+  const [acoes, setAcoes] = useState(null);
+  const nav = useNavigate();
+  useEffect(() => { api.get(`/propostas/${id}/acoes`).then((r) => setAcoes(r.data)).catch(() => {}); }, [id, p?.versao, p?.status]); // eslint-disable-line
   const [via, setVia] = useState(true);
   const load = () => api.get(`/propostas/${id}`).then((r) => setP(r.data));
   useEffect(() => { load(); }, [id]); // eslint-disable-line
@@ -198,11 +204,11 @@ function Detalhe({ id }) {
         <ImprimirBtn path={() => (p.loteamento?.motor === "botanico" ? `/propostas/${id}/precontrato?tipo=ambos&forcar=true` : `/imprimir/proposta/${id}?via_cliente=${!interno || via}`)} testid="prop-imprimir-btn" nomePdf={`Proposta ${p.numero}.pdf`} onDone={load} />
         {p.status === "aguardando_aprovacao" && can("propostas.decidir") && <Decisao p={p} act={act} />}
         {p.status === "aguardando_aprovacao" && p.corretor_id === user.id && !can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} data-testid="prop-retirar-btn">Cancelar envio para corrigir</Button>}
-        {["aguardando_aprovacao", "em_ajuste"].includes(p.status) && can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => setCancel(true)} data-testid="prop-cancelar-btn">Cancelar</Button>}
-        {["emitida", "assinada"].includes(p.status) && can("propostas.aprovar") && <>
-          <Button className="rounded-full bg-red-600 hover:bg-red-700" onClick={() => act(() => api.post(`/propostas/${id}/aprovar`), "Aprovada — lote vendido")} data-testid="prop-aprovar-btn">Aprovada pela loteadora</Button>
-          <Button variant="outline" className="rounded-full" onClick={() => setCancel(true)} data-testid="prop-cancelar-btn">Cancelar</Button>
-        </>}
+        {["emitida", "assinada"].includes(p.status) && can("propostas.aprovar") && <Button className="rounded-full bg-red-600 hover:bg-red-700" onClick={() => act(() => api.post(`/propostas/${id}/aprovar`), "Aprovada — lote vendido")} data-testid="prop-aprovar-btn">Aprovada pela loteadora</Button>}
+        {acoes?.editar && editavel(p, user) && <Button variant="outline" className="rounded-full" onClick={() => setAlt(true)} data-testid="prop-editar-btn">Alterar proposta</Button>}
+        {acoes && p.status !== "cancelada" && (acoes.excluir ? <Button variant="outline" className="rounded-full text-red-600" onClick={() => setExcl(true)} data-testid="prop-excluir-btn">Excluir</Button>
+          : <span title={DICA_EXCLUIR}><Button variant="outline" className="rounded-full" disabled data-testid="prop-excluir-btn">Excluir</Button></span>)}
+        {acoes?.cancelar && <Button variant="outline" className="rounded-full" onClick={() => setCancel(true)} data-testid="prop-cancelar-btn">Cancelar proposta</Button>}
       </PageHead>
       <span className={`${stTone[p.status]} mb-6 inline-block rounded-full border px-3 py-1 text-xs font-bold`} data-testid="prop-status">{ST[p.status]}</span>
       {p.motivo_cancelamento && <p className="mb-4 text-sm text-muted-foreground">Motivo: {p.motivo_cancelamento}</p>}
@@ -247,13 +253,14 @@ function Detalhe({ id }) {
         </Card>
       </div>
       <div className="mt-8"><CalcResult r={p.resultado} plano={p.plano_id} cliente /></div>
-      <Dialog open={cancel} onOpenChange={setCancel}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Cancelar proposta</DialogTitle></DialogHeader>
-          <TextField label="Motivo" value={motivo} onChange={setMotivo} testid="prop-motivo-input" />
-          <DialogFooter><Button onClick={() => act(() => api.post(`/propostas/${id}/cancelar`, { motivo }), "Proposta cancelada — lote disponível")} data-testid="prop-cancelar-confirm">Confirmar</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Versoes p={p} />
+      {acoes?.afetados > 0 && <p className="mt-4 rounded-md bg-amber-50 p-2 text-sm text-amber-900" data-testid="prop-boletos-afetados">{acoes.afetados} boleto(s) não pago(s) da versão anterior continuam ativos no Asaas. Use "Cancelar e gerar novamente" na lista de cobranças ao lado após a nova aprovação.
+        <Button size="sm" variant="outline" className="ml-2" onClick={() => window.confirm("Cancelar esses boletos no Asaas?") && act(() => api.post(`/propostas/${id}/cobrancas/cancelar`, { ids: acoes.cobrancas.abertos.map((b) => b.id), confirmar: true }), "Boletos cancelados — gere novamente em Boletos")} data-testid="prop-cancelar-gerar">Cancelar e gerar novamente</Button></p>}
+      {alt && <AlterarProposta p={p} onClose={() => { setAlt(false); setSp({}); }} onDone={() => { setAlt(false); setSp({}); load(); }} />}
+      <MotivoDialog open={cancel} onClose={(ok) => { setCancel(false); if (ok) load(); }} titulo={`Cancelar a proposta nº ${p.numero}`} texto="Status CANCELADA, tudo fica no histórico, o lote reservado volta a ficar disponível e o corretor é avisado." rotulo="Cancelar proposta" testid="prop-cancelar-dialog"
+        onConfirm={async (motivo, confirmar_boletos) => { await api.post(`/propostas/${id}/cancelar`, { motivo, confirmar_boletos }); toast.success("Proposta cancelada — lote disponível"); }} />
+      <MotivoDialog open={excl} onClose={(ok) => { setExcl(false); if (ok) nav("/propostas"); }} titulo={`Excluir a proposta nº ${p.numero}?`} texto="A proposta some das listas, fica registrada no histórico e o lote reservado volta a ficar disponível." rotulo="Excluir proposta" testid="prop-excluir-dialog"
+        onConfirm={async (motivo, confirmar_boletos) => { await api.post(`/propostas/${id}/excluir`, { motivo, confirmar_boletos }); toast.success("Proposta excluída — lote disponível"); }} />
     </div>
   );
 }
@@ -264,7 +271,8 @@ export default function Propostas() {
   const [f, setF0] = useState(() => { try { return { ...VAZIO, ...JSON.parse(sessionStorage.getItem("luh_prop_filtros") || "{}") }; } catch { return VAZIO; } });
   const setF = (v) => { setF0(v); sessionStorage.setItem("luh_prop_filtros", JSON.stringify(v)); };
   const nav = useNavigate();
-  useEffect(() => { !id && api.get("/propostas").then((r) => { setItems(r.data); setTimeout(() => window.scrollTo(0, Number(sessionStorage.getItem("luh_prop_scroll") || 0)), 50); }); }, [id]);
+  const [rev, setRev] = useState(0);
+  useEffect(() => { !id && api.get("/propostas").then((r) => { setItems(r.data); setTimeout(() => window.scrollTo(0, Number(sessionStorage.getItem("luh_prop_scroll") || 0)), 50); }); }, [id, rev]);
   const abrir = (pid) => { sessionStorage.setItem("luh_prop_scroll", String(window.scrollY)); nav(`/propostas/${pid}`); };
   if (id === "nova") return <Nova />;
   if (id) return <Detalhe id={id} />;
@@ -276,7 +284,7 @@ export default function Propostas() {
       {items.length === 0 ? <Empty>{all.length ? "Nenhuma proposta com estes filtros." : "Nenhuma proposta emitida."}</Empty> : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["Nº", "Cliente", "Lote", "Corretor", "Assinaturas", "Status", "Emitida"].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>
+            <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["Nº", "Cliente", "Lote", "Corretor", "Assinaturas", "Status", "Emitida", "Ações"].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>
             <tbody>
               {items.map((p) => (
                 <tr key={p.id} className="cursor-pointer border-t hover:bg-secondary/30" onClick={() => abrir(p.id)} data-testid={`prop-row-${p.numero}`}>
@@ -287,6 +295,7 @@ export default function Propostas() {
                   <td className="px-4 py-3 tabular">{p.assinaturas.filter((a) => a.signed_at).length}/{p.assinaturas.length}</td>
                   <td className="px-4 py-3"><span className={`${stTone[p.status]} rounded-full border px-2 py-0.5 text-xs font-semibold`}>{ST[p.status]}</span></td>
                   <td className="px-4 py-3 tabular">{fmtDateTime(p.created_at)}</td>
+                  <td className="px-2 py-2"><AcoesLinha p={p} onDone={() => setRev((x) => x + 1)} /></td>
                 </tr>
               ))}
             </tbody>

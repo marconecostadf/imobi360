@@ -153,6 +153,7 @@ PERMISSIONS = {
     "materiais.retirar": "Materiais: retirar, transferir os que estão com você, confirmar/recusar recebimentos e ver o próprio histórico",
     "materiais.controle": "Materiais: controle total (cadastro, devoluções, divergências, histórico geral)",
     "interesses.gerenciar": "Cadastro de Interesses (filtros do kanban)",
+    "propostas.cancelar": "Cancelar proposta aprovada (motivo obrigatório)",
     "flyers.empresa": "Flyers e Mensagens padrão da empresa: cadastrar (para todos os corretores)",
     "followup.metricas_flyer": "Métricas de follow-up por flyer e por mensagem",
 }
@@ -204,7 +205,7 @@ for _r in ("SDR", "SUPERVISOR", "GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"):
     if _r in DEFAULT_ROLE_PERMS:
         DEFAULT_ROLE_PERMS[_r] = list(dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + ["roleta.quem_recebe"] + (["escala.avisos"] if _r in ("GERENTE", "GERENTE_ADM", "ADMIN") else [])))
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "escala.avisos"]
-NOVAS_INTERESSE_FLYER = {"interesses.gerenciar": ("GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"), "flyers.empresa": ("GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"),
+NOVAS_INTERESSE_FLYER = {"propostas.cancelar": ("GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"), "interesses.gerenciar": ("GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"), "flyers.empresa": ("GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"),
                          "followup.metricas_flyer": ("SUPERVISOR", "GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN")}
 for _p, _rs in NOVAS_INTERESSE_FLYER.items():
     for _r in DEFAULT_ROLE_PERMS:

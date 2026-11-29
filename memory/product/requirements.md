@@ -4700,3 +4700,50 @@ Testes (com clientes, links, modelos, cadastros, avaliações, opções e orçam
 FINALIZAÇÃO
 - Incluir as novas funções nos perfis de acesso (escolha de campos no envio para quem já envia links; modelos da empresa – criar/editar para Gerente, Gerente Administrativo/Diretor e Administrador, usar para todos; Cadastros recebidos e tratamento para o corretor responsável – só os seus – e perfis acima; parâmetros de validade do link e prazo da base temporária para Gerente Administrativo/Diretor e Administrador; detalhamento dos ambientes para Corretor e perfis acima; cadastro das opções da avaliação para Gerente Administrativo/Diretor e Administrador; impressão do orçamento sem mudança de permissões) e nos planos do sistema.
 - Apagar SOMENTE os registros marcados como TESTE, mostrando a lista antes, mantendo o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.
+
+---
+# NOVA RODADA — MIGRAÇÃO DO APLICATIVO PARA PWA (SEM APK), EM ETAPAS
+(Rodada anterior — link de cadastro / detalhamento dos ambientes / impressão do orçamento — concluída.)
+EXECUTAR UMA ETAPA POR VEZ. Ao fim de cada etapa: testes da etapa + regressão (142), relatório da etapa, e AGUARDAR o usuário responder "CONTINUAR". Começar pela ETAPA 1 (somente diagnóstico).
+
+Pedido do usuário (verbatim):
+No sistema Imobi360, faça a MIGRAÇÃO DO APLICATIVO PARA PWA (sem APK), EM ETAPAS (alterar SOMENTE o que está descrito; não mexer em nenhuma outra rotina, principalmente na roleta e na escala).
+REGRAS DE EXECUÇÃO
+- Executar uma etapa por vez; ao final de cada etapa: rodar os testes da etapa e os TESTES AUTOMÁTICOS DE REGRESSÃO, apresentar o RELATÓRIO DA ETAPA (o que foi feito, provas dos testes, problemas e pendências) e AGUARDAR eu responder "CONTINUAR".
+- Como o APK ainda não está em uso pela equipe, NÃO haverá período de transição: o aplicativo passa a ser somente o PWA (celular e computador).
+ETAPA 1 – DIAGNÓSTICO DO PWA ATUAL
+- Me mostrar o que o PWA já tem e o que falta, item por item: instalação no celular e no computador (manifest, ícone, nome, tela de abertura), funcionamento sem internet (service worker), notificações push (Android, iPhone, Windows e Mac), câmera/galeria, GPS, link do WhatsApp, compartilhamento de imagem (flyer), escolha WhatsApp × WhatsApp Business, controle de sessão (1 web + 1 celular do corretor), atualização automática de versão e IMPRESSÃO de documentos.
+- Listar as funções que hoje dependem do APK e como ficarão no PWA.
+ETAPA 2 – PWA COMPLETO
+- INSTALAÇÃO NO CELULAR: manifest completo (nome "Imobi360", ícones, cor, tela de abertura, abre em tela cheia sem barra do navegador); botão "INSTALAR APLICATIVO" dentro do sistema (Android: instalação direta; iPhone: tela com o passo a passo ilustrado "Compartilhar → Adicionar à Tela de Início").
+- INSTALAÇÃO NO COMPUTADOR: botão "INSTALAR APLICATIVO" também no computador (Chrome e Edge no Windows; Chrome e Safari no Mac), criando o atalho na área de trabalho/barra de tarefas e abrindo em janela própria; notificações push do Windows/Mac funcionando; no Firefox, mostrar a dica "Para instalar como aplicativo, use Chrome ou Edge" (o uso pelo navegador continua normal).
+- NOTIFICAÇÕES PUSH: funcionando no PWA instalado no Android, no iPhone (iOS 16.4 ou superior) e no computador, com pedido de permissão em momento adequado e explicação; na central de notificações, mostrar o status "Notificações ativas neste aparelho" e o botão "Enviar notificação de teste". Avisar o Gerente quando um corretor estiver sem notificações ativas em nenhum aparelho (para não perder aviso de plantão e lead da roleta).
+- SEM INTERNET: a ficha de avaliação e as fotos continuam salvas no aparelho e sincronizadas depois; pedir armazenamento PERSISTENTE ao navegador; se houver avaliação NÃO SINCRONIZADA, mostrar alerta fixo "Você tem [N] avaliação(ões) não enviada(s) – conecte-se à internet" e avisar o corretor por push enquanto houver pendência (proteção contra o iPhone apagar dados de apps pouco usados).
+- IMPRESSÃO: todos os documentos que hoje são impressos (orçamento simplificado e completo, proposta, pré-contrato, contrato de intermediação, PDF da avaliação, autorização de venda e demais) devem imprimir normalmente pelo PWA instalado e pelo navegador, abrindo a janela de impressão do sistema com as impressoras instaladas no computador (USB, rede, Wi-Fi), com o layout idêntico ao atual (tamanho A4, margens, quebras de página, sem cortar conteúdo) e opção de salvar em PDF.
+- ATUALIZAÇÃO: ao publicar nova versão, o PWA atualiza sozinho ("Nova versão disponível – Atualizar") e mostra as Novidades da versão.
+- Ícone com contador (badge) de notificações não lidas, onde o aparelho permitir.
+ETAPA 3 – AJUSTES DE FUNÇÕES QUE DEPENDIAM DO APK
+- WHATSAPP × WHATSAPP BUSINESS: no PWA não é possível detectar qual está instalado; no primeiro acesso pelo PWA, pedir ao corretor que escolha qual usa (usar a opção que já existe nas configurações).
+- FLYER NO FOLLOW-UP: no PWA, usar o compartilhamento nativo do celular para enviar a imagem (o corretor escolhe a conversa do cliente) e, em seguida, o botão "ENVIAR TEXTO" abrindo a conversa do cliente com o texto pronto – mantendo o guia de 2 passos (1 Flyer → 2 Texto).
+- CONTROLE DE SESSÃO: o PWA instalado no CELULAR conta como acesso de CELULAR; o PWA instalado no COMPUTADOR e o navegador do computador contam como acesso WEB, na regra do corretor "1 acesso web + 1 celular". Testar para o corretor não ser derrubado ao usar o PWA.
+- CÂMERA, GALERIA E GPS: funcionando no PWA no Android e no iPhone (permissões com explicação).
+ETAPA 4 – ENCERRAR O APK
+- Deixar de gerar e publicar APK: retirar o APK da tela de versões/publicação (a publicação passa a ser só web/PWA), mantendo o controle de versão único já existente.
+- Se alguém abrir um APK antigo, mostrar apenas a tela "Este aplicativo foi substituído. Toque para instalar o Imobi360" (abrindo o PWA), sem permitir uso.
+- Me informar o link do APK no Google Drive para eu retirar (se o agente não tiver acesso).
+- Na tela de login e no menu "Sobre o sistema", incluir "Como instalar o Imobi360" (celular e computador) com o passo a passo.
+Testes (com usuários e dados de TESTE):
+- Instalar o PWA no Android e no iPhone pelo botão do sistema → abre em tela cheia com ícone e nome corretos.
+- Instalar pelo Chrome/Edge no Windows → atalho na área de trabalho e barra de tarefas, abre em janela própria, notificação de teste aparece no Windows.
+- Notificação de teste chegando no PWA instalado (Android, iPhone e computador); aviso de plantão e lead da roleta de teste chegando no PWA; corretor sem notificações ativas → Gerente avisado.
+- Imprimir orçamento, proposta, pré-contrato, contrato e PDF da avaliação pelo PWA no computador → janela de impressão com as impressoras instaladas, layout idêntico ao atual, sem cortes; salvar em PDF funcionando; imprimir/compartilhar pelo celular funcionando.
+- Avaliação em modo avião no PWA → salva; alerta de não sincronizada; voltar internet → sincroniza; push de pendência enquanto não sincroniza.
+- Corretor com PWA no celular + PWA ou navegador no computador → não é derrubado; segundo celular → regra atual aplicada.
+- Follow-up com flyer no PWA → compartilhamento da imagem e depois o texto, na ordem certa.
+- Primeira entrada no PWA → pede escolha WhatsApp/Business.
+- Publicar versão de teste → PWA mostra "Nova versão disponível" e atualiza; tela de publicação sem opção de APK.
+- APK antigo aberto → tela de substituição com o link para instalar o PWA.
+- Testes automáticos de regressão passando; roleta, escala e demais rotinas funcionando exatamente como antes.
+FINALIZAÇÃO
+- Incluir as novas funções nos perfis de acesso (instalar PWA, notificação de teste e alerta de avaliação não sincronizada para todos; aviso de corretor sem notificações para Gerente, Gerente Administrativo/Diretor e Administrador; publicação de versão somente Administrador) e nos planos do sistema.
+- Apagar SOMENTE os registros marcados como TESTE, mostrando a lista antes, mantendo o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.

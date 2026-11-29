@@ -86,6 +86,8 @@ async def link_efetivo(v):
 
 
 async def testar_versao(v):
+    if "android" not in (v.get("plataformas") or ["android"]) and not v.get("link"):
+        return {"status": "ativo", "label": "Versão web/PWA (sem arquivo para testar)", "origem": "web"}
     pl = await pasta_link()
     if pl:
         a = await arquivo_pasta(pl, fresco=True)
@@ -188,7 +190,7 @@ class VersaoIn(BaseModel):
     versao_minima: str = ""
     versao_apk: str = ""  # versionName do APK do link (Android)
     perfis: list = PERFIS_VERSAO
-    plataformas: list = ["android", "pwa", "web"]
+    plataformas: list = ["pwa", "web"]
 
 
 def _check_versao(b):
@@ -204,8 +206,10 @@ def _check_versao(b):
         raise HTTPException(400, "Tipo inválido")
     if not b.perfis or any(p not in PERFIS_VERSAO for p in b.perfis):
         raise HTTPException(400, "Escolha os perfis liberados")
-    if not b.plataformas or any(p not in ("android", "pwa", "web") for p in b.plataformas):
-        raise HTTPException(400, "Escolha as plataformas (Android, PWA, navegador)")
+    if "android" in b.plataformas:
+        raise HTTPException(400, "O APK foi encerrado: a publicação é só web/PWA (app instalado e navegador)")
+    if not b.plataformas or any(p not in ("pwa", "web") for p in b.plataformas):
+        raise HTTPException(400, "Escolha as plataformas (PWA instalado, navegador)")
     if pasta_id(b.link):
         raise HTTPException(400, "Esse é o link da PASTA (ela já fica salva acima). Deixe este campo vazio para usar o APK da pasta, ou cole o link do ARQUIVO .apk")
     if not b.link.strip():
@@ -316,7 +320,7 @@ class FaltamIn(BaseModel):
 async def publicar_faltantes(vid: str, body: FaltamIn, request: Request, user=Depends(require("versoes.gerenciar"))):
     """Versão já publicada em alguma plataforma: publica a MESMA versão nas plataformas que faltam."""
     v = await _v(vid)
-    novas = [p for p in body.plataformas if p in PLATS_VERSAO and p not in (v.get("plataformas") or [])]
+    novas = [p for p in body.plataformas if p in PLATS_VERSAO and p != "android" and p not in (v.get("plataformas") or [])]
     if v["status"] != "publicada" or not novas:
         raise HTTPException(400, f"A versão {v['numero']} já foi publicada em todas as plataformas. Faça um novo Deploy para gerar uma nova versão." if v["status"] == "publicada" else "Publique a versão primeiro")
     if set(novas) & {"pwa", "web"}:
@@ -340,7 +344,7 @@ async def publicar_faltantes(vid: str, body: FaltamIn, request: Request, user=De
 @router.post("/app-versoes/{vid}/publicar")
 async def publicar(vid: str, request: Request, user=Depends(require("versoes.gerenciar"))):
     v = await _v(vid)
-    if (v.get("teste") or {}).get("status") != "ativo":
+    if ("android" in (v.get("plataformas") or []) or v.get("link")) and (v.get("teste") or {}).get("status") != "ativo":  # só versões antigas com APK
         raise HTTPException(400, "Teste o link antes de publicar: ele precisa estar \"Link ativo\"")
     if "android" in (v.get("plataformas") or []) and vkey(v.get("versao_apk") or "0") != vkey(v["numero"]):
         raise HTTPException(400, "Informe a versão (versionName) do APK do link: ela precisa ser igual à versão publicada no Android")
@@ -434,17 +438,17 @@ async def painel(request: Request, perfil: str = "", user=Depends(require("verso
     em_uso = {}
     for u in us:
         em_uso.setdefault("Web – sempre atualizado" if u.get("app_plataforma") == "desktop" else (u.get("app_versao") or "não informado"), []).append({"nome": u["name"], "perfil": ROLE_LABEL.get(u["role"]), "plataforma": u.get("app_plataforma"), "visto_em": u.get("app_visto_em")})
-    bw, apk = await build_web_real(request), await apk_info()
+    bw, apk = await build_web_real(request), {}  # APK encerrado: não lê mais a pasta do Drive
     vale = {p: (versao_para(pub, perfil or "CORRETOR", p) or {}).get("numero") for p in PLATS_VERSAO}
     av = None
-    if apk.get("status") == "ok" and bw and vkey(apk["versao"]) != vkey(bw):
+    if False:
         av = (f"O APK da pasta é a versão {apk['versao']} e o build web/PWA implantado é {bw}. "
               + (f"Publique {apk['versao']} só para o Android, ou faça o deploy do build web {apk['versao']} para publicar nas duas plataformas." if vkey(apk["versao"]) > vkey(bw)
                  else f"Gere um APK {bw} para alinhar o Android ao web."))
     from version_build import atual, pendente, version_code
     b = await atual(request)
     feitas = sorted({p for v in pub if v["numero"] == bw for p in (v.get("plataformas") or PLATS_VERSAO)})
-    if apk.get("status") == "ok" and bw and vkey(apk["versao"]) != vkey(bw):
+    if False:
         av = (f"APK desatualizado: o APK da pasta é {apk['versao']} e o site/PWA implantado é {bw}. Gere o APK com versionName {bw} (versionCode {version_code(bw)} ou maior) e troque o arquivo da pasta."
               if vkey(apk["versao"]) < vkey(bw) else
               f"Site/PWA desatualizado: o APK da pasta é {apk['versao']} e o build web implantado é {bw}. Faça o Deploy no Emergent para o site chegar à {apk['versao']}, ou publique {bw} só para PWA/navegador.")
@@ -469,7 +473,8 @@ def plat_versao(p):
     return "android" if p == "android" else ("pwa" if p in ("pwa", "ios_pwa") else "web")
 
 
-PLATS_VERSAO = ["android", "pwa", "web"]
+PLATS_VERSAO = ["pwa", "web"]  # APK encerrado (Etapa 4 da migração para PWA)
+SUBSTITUIDO = "Este aplicativo foi substituído. Toque para instalar o Imobi360"
 
 
 def versao_para(vs, role, plat=None):
@@ -481,6 +486,10 @@ def versao_para(vs, role, plat=None):
 async def minha_versao(response: Response, versao: str = "", plataforma: str = "web", build: str = "", versao_code: str = "", user=Depends(get_current_user)):
     """Recebe a versão EMBUTIDA no build (app/web) + plataforma, registra e devolve o aviso para o perfil e a plataforma do usuário."""
     response.headers["Cache-Control"] = "no-store"
+    if plataforma in ("android", "ios"):  # APK antigo: só a tela de substituição (o botão abre o PWA)
+        await db.users.update_one({"id": user["id"]}, {"$set": {"apk_aberto_em": iso()}})
+        return {"versao": versao, "plataforma": plataforma, "atual": None, "bloqueado": True, "substituido": True, "motivo_bloqueio": SUBSTITUIDO, "intervalo_min": 30,
+                "nova": {"id": "pwa", "numero": "Imobi360", "publicada_em": iso(), "notas": f"{SUBSTITUIDO}. Ele abre no navegador: toque em INSTALAR APLICATIVO (ou no menu ⋮ → Instalar app) e depois desinstale este app antigo."}}
     role = user.get("perfil") or user["role"]
     vs = await db.app_versoes.find(q_publicadas(user), {"_id": 0}).to_list(500)
     if build and re.fullmatch(r"\d+\.\d+\.\d+", build):
@@ -534,6 +543,8 @@ async def versoes_cfg(body: VersaoCfgIn, user=Depends(require("versoes.gerenciar
 
 @router.post("/app/versao/{vid}/download")
 async def download(vid: str, user=Depends(get_current_user)):
+    if vid == "pwa":  # APK antigo → abre o PWA (endereço público deste ambiente)
+        return {"link": os.environ["APP_PUBLIC_URL"].rstrip("/") + "/?origem=apk"}
     v = await _v(vid)
     await db.app_versoes.update_one({"id": vid}, {"$inc": {"downloads": 1}})
     await db.app_downloads.insert_one({"id": new_id(), "versao_id": vid, "numero": v["numero"], "user_id": user["id"], "em": iso()})
@@ -552,6 +563,8 @@ async def versoes_job():
                 continue
             await db.settings.update_one({"id": "versoes_job"}, {"$set": {"dia": date.today().isoformat()}}, upsert=True)
             for v in await db.app_versoes.find({"status": "publicada", "versao_teste": {"$ne": True}}, {"_id": 0}).to_list(100):
+                if "android" not in (v.get("plataformas") or []) and not v.get("link"):
+                    continue  # versão web/PWA: não há link de APK para testar
                 t = {**await testar_versao(v), "em": iso()}
                 await db.app_versoes.update_one({"id": v["id"]}, {"$set": {"teste": t}})
                 if t["status"] != "ativo":
@@ -790,10 +803,7 @@ async def opcoes(user=Depends(get_current_user)):
 
 @router.get("/app/apk-atual")
 async def apk_atual(user=Depends(get_current_user)):
-    vs = await db.app_versoes.find(q_publicadas(user), {"_id": 0}).to_list(500)
-    v = versao_para(vs, user.get("perfil") or user["role"], "android")
-    link = await link_efetivo(v) if v else ""
-    return {"numero": v["numero"], "link_download": link} if link else {}
+    return {}  # APK encerrado: o sistema não oferece mais download de APK
 
 
 class InstEvIn(BaseModel):

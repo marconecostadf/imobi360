@@ -13,6 +13,7 @@ import { Fingerprint } from "lucide-react";
 import { bioInfo, setBioInfo } from "@/lib/session";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { errMsg, fmtDateTime } from "@/lib/api";
+import { ComoInstalarLink } from "@/components/ComoInstalarLink";
 
 const BG = "https://static.prod-images.emergentagent.com/jobs/c0ed8e16-edb0-4c57-bc3e-069d385d79f3/images/3861a63aa9bc93630376edf50a599794cc5e6f4b647e926122e6e29cb66bf40e.jpeg";
 
@@ -126,6 +127,7 @@ export default function Login() {
         <Link to="/esqueci-senha" className="block text-center text-sm text-primary hover:underline" data-testid="login-forgot-link">Esqueci a senha</Link>
         <p className="text-center text-sm text-muted-foreground">Novo por aqui? <Link to="/criar-conta" className="font-semibold text-primary hover:underline" data-testid="login-signup-link">Criar sua conta</Link> · <Link to="/cadastro-imobiliaria" className="font-semibold text-primary hover:underline" data-testid="login-cad-imob-link">Cadastrar minha imobiliária</Link></p>
         <Link to="/imobi360" className="block text-center text-xs text-muted-foreground hover:text-primary hover:underline" data-testid="login-conheca-link">Conheça o Imobi360</Link>
+        <div className="text-center"><ComoInstalarLink testid="login-como-instalar" /></div>
       </form>
     </AuthShell>
   );

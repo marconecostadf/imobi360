@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { MessageCircle, Mail, CheckCircle2, Download, RefreshCw } from "lucide-react";
+import { MessageCircle, Mail, CheckCircle2, RefreshCw } from "lucide-react";
 import { api, digits, waNum } from "@/lib/api";
 import { PageHead, Card } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Marca";
 import { atualizarWeb } from "@/components/AvisoVersao";
 import { NovidadesHistorico } from "@/components/Novidades";
+import { ComoInstalarLink } from "@/components/ComoInstalarLink";
 import { APP_VERSION, plataforma } from "@/version";
 
 const dBR = (s) => (s ? new Date(s).toLocaleDateString("pt-BR") : "");
@@ -31,13 +32,13 @@ export default function Sobre() {
             <div className="rounded-lg bg-amber-50 p-3 text-sm" data-testid="sobre-nova">
               <p className="font-semibold">Nova versão {v.nova.numero} disponível – publicada em {dBR(v.nova.publicada_em)}</p>
               <p className="my-1 whitespace-pre-line text-muted-foreground">{v.nova.notas}</p>
-              <div className="flex flex-wrap gap-2"><Button size="sm" onClick={atualizarWeb} data-testid="sobre-atualizar"><RefreshCw className="mr-1 h-4 w-4" />Atualizar agora</Button>
-                <Button size="sm" variant="outline" onClick={() => baixar(v.nova)} data-testid="sobre-baixar"><Download className="mr-1 h-4 w-4" />Baixar app Android</Button></div>
+              <div className="flex flex-wrap gap-2"><Button size="sm" onClick={atualizarWeb} data-testid="sobre-atualizar"><RefreshCw className="mr-1 h-4 w-4" />Atualizar agora</Button></div>
             </div>
           ) : <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700" data-testid="sobre-atualizado"><CheckCircle2 className="h-4 w-4" />App atualizado</p>}
           {v.atual?.notas && <div><p className="text-xs font-semibold uppercase text-muted-foreground">Notas desta versão</p><p className="whitespace-pre-line text-sm" data-testid="sobre-notas">{v.atual.notas}</p></div>}
           <p className="text-sm">Plataforma: <b data-testid="sobre-plataforma">Web/PWA</b></p>
           <p className="text-sm">Usuário: <b>{d.usuario.nome}</b> · {d.usuario.perfil}</p>
+          <ComoInstalarLink botao testid="sobre-como-instalar" />
         </Card>
         <Card className="space-y-2 text-sm" data-testid="sobre-empresa">
           <p className="font-semibold">{e.razao_social || e.nome}</p>

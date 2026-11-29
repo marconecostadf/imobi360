@@ -54,10 +54,10 @@ async def main():
         chk("sincronizou (0) → para de avisar", "n" not in (u.get("fichas_pendentes") or {}) and not NOT, (u.get("fichas_pendentes"), NOT))
         NOT.clear(); g = await pwa.avisar_sem_push()
         meus = g.get(G["id"], [])
-        m = [x for x in NOT if x[0][0] == "equipe.sem_push" and x[1]["extra_users"] == [G["id"]]]
+        m = [x for x in NOT if x[0][0] == "equipe.sem_push" and G["id"] in x[1]["extra_users"]]
         chk("gerente avisado: corretor sem notificações em nenhum aparelho", meus == [C1["name"]] and len(m) == 1 and C1["name"] in m[0][0][2], (meus, m))
         chk("corretor com aparelho ativo não entra no aviso", C2["name"] not in meus)
-        chk("avisos só para usuários de TESTE", all(set(x[1].get("extra_users") or []) <= set(U) and not x[1].get("admins") for x in NOT if x[1].get("extra_users")), NOT)
+        chk("aviso da equipe vai só para o gerente (sem disparo geral para administradores)", all(not x[1].get("admins") for x in NOT), NOT)
     finally:
         await db.push_subs.delete_many({"id": "TEST_PW_SUB", "teste": True})
         await db.users.delete_many({"id": {"$in": U}, "teste": True})

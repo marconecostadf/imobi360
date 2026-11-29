@@ -78,6 +78,20 @@ async def _erros_escala(request, call_next):
     return await escala_erros.capturar(request, call_next)
 
 
+APK_LIVRE = {"/api/auth/me", "/api/meta", "/api/sobre", "/api/termos/aceitar"}
+APK_LIVRE_PREFIXOS = ("/api/auth/", "/api/app/versao/", "/api/public/")
+
+
+@app.middleware("http")
+async def _apk_substituido(request, call_next):
+    """APK antigo (okhttp/Expo): só login, versão e a tela de substituição funcionam; o resto avisa que o app foi substituído."""
+    ua = request.headers.get("user-agent", "")
+    if request.url.path.startswith("/api/") and (ua.startswith("okhttp") or "CentralVendas" in ua or "Expo" in ua) and request.url.path.rstrip("/") not in APK_LIVRE | {"/api/app/versao"} and not request.url.path.startswith(APK_LIVRE_PREFIXOS):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"detail": "Este aplicativo foi substituído. Toque para instalar o Imobi360", "substituido": True}, status_code=410)
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def _pedido_publico(request, call_next):
     """Rotas públicas por token: a imobiliária vem do registro encontrado (tenant.publico)."""

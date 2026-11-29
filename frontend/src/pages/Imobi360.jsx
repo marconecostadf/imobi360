@@ -72,7 +72,7 @@ export default function Imobi360() {
             <p className="mt-6 font-display text-3xl font-semibold leading-tight">Cada imobiliária trabalha separada: leads, corretores, clientes e plantões nunca se misturam.</p>
           </div>
           <div className="grid gap-8 sm:grid-cols-2">
-            {[[ShieldCheck, "Separação no servidor", "O acesso é bloqueado na origem, não só escondido na tela."], [Smartphone, "Web e app Android", "A equipe usa no computador e no celular, com notificações."],
+            {[[ShieldCheck, "Separação no servidor", "O acesso é bloqueado na origem, não só escondido na tela."], [Smartphone, "Web e app instalado", "A equipe usa no computador e no celular, com notificações."],
               [FileSignature, "Sua marca nos links", "Orçamentos, assinaturas e cadastros mostram o nome e a logo da sua imobiliária."], [Users, "Convite próprio", "Novos corretores entram direto na sua equipe pelo seu link."]].map(([I, t, d]) => (
               <div key={t} className="rounded-2xl border border-amber-50/15 bg-emerald-950/40 p-6 backdrop-blur-md" data-testid={`imobi360-pilar-${t.split(" ")[0].toLowerCase()}`}>
                 <I className="mb-3 h-5 w-5 text-amber-300" /><h3 className="font-semibold">{t}</h3><p className="mt-1 text-sm text-amber-50/70">{d}</p>

@@ -28,7 +28,7 @@ export function FirebaseCard() {
   return (
     <Card className="mt-4 space-y-3 text-sm" data-testid="integ-firebase">
       <h3 className="font-display font-semibold">Push no celular (Firebase)</h3>
-      <p className="text-xs text-muted-foreground">As notificações do app Android são enviadas direto pelo Firebase com o arquivo <b>service-account.json</b> (Firebase › Configurações do projeto › Contas de serviço › Gerar nova chave privada). O arquivo fica guardado criptografado e nunca é exibido.</p>
+      <p className="text-xs text-muted-foreground">As notificações do app Android antigo (APK) são enviadas direto pelo Firebase com o arquivo <b>service-account.json</b> (Firebase › Configurações do projeto › Contas de serviço › Gerar nova chave privada). O arquivo fica guardado criptografado e nunca é exibido.</p>
       {d.configurado ? (
         <div className="space-y-1" data-testid="firebase-status">
           <p className="flex items-center gap-1"><CheckCircle2 className="h-4 w-4 text-emerald-600" />Configurado · projeto <b data-testid="firebase-projeto">{d.project_id}</b></p>

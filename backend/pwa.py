@@ -49,16 +49,35 @@ async def corretores_sem_push():
     return [u async for u in db.users.find({"role": "CORRETOR", "active": True}, {"_id": 0, "id": 1, "name": 1}) if not await notif_ligada(u["id"])]
 
 
+def _txt(nomes):
+    return ", ".join(sorted(nomes)[:15]) + (f" e mais {len(nomes) - 15}" if len(nomes) > 15 else "")
+
+
+async def _com_perm(ids):
+    """Só quem tem a permissão "equipe.aviso_sem_push" no perfil."""
+    from core import role_perms
+    out = []
+    async for u in db.users.find({"id": {"$in": list(ids)}, "active": True}, {"_id": 0, "id": 1, "role": 1}):
+        if "equipe.aviso_sem_push" in await role_perms(u["role"]):
+            out.append(u["id"])
+    return out
+
+
 async def avisar_sem_push():
-    """Uma vez por dia: cada gerente recebe a lista dos corretores da equipe sem notificações ativas em nenhum aparelho (sem gerente → administração)."""
-    grupos = {}
+    """Uma vez por dia: o Gerente recebe os corretores da equipe sem notificações em nenhum aparelho; Ger. Adm./Diretor/Administrador recebem a lista completa."""
+    grupos, todos = {}, []
     for u in await corretores_sem_push():
         g = await manager_of(u["id"])
         grupos.setdefault(g["id"] if g else None, []).append(u["name"])
+        todos.append(u["name"])
+    msg = "Sem notificações em nenhum aparelho (podem perder aviso de plantão e lead da roleta): "
     for gid, nomes in grupos.items():
-        txt = ", ".join(sorted(nomes)[:15]) + (f" e mais {len(nomes) - 15}" if len(nomes) > 15 else "")
-        await notify("equipe.sem_push", f"{len(nomes)} corretor(es) sem notificações ativas", f"Sem notificações em nenhum aparelho (podem perder aviso de plantão e lead da roleta): {txt}.",
-                     None, extra_users=[gid] if gid else [], admins=not gid, link="/equipe")
+        if gid and (dest := await _com_perm([gid])):
+            await notify("equipe.sem_push", f"{len(nomes)} corretor(es) da sua equipe sem notificações ativas", msg + _txt(nomes) + ".", None, extra_users=dest, admins=False, link="/equipe")
+    if todos:
+        gest = [u["id"] async for u in db.users.find({"role": {"$in": ["GERENTE_ADM", "DIRETOR", "ADMIN"]}, "active": True}, {"_id": 0, "id": 1})]
+        if dest := await _com_perm(gest):
+            await notify("equipe.sem_push", f"{len(todos)} corretor(es) sem notificações ativas", msg + _txt(todos) + ".", None, extra_users=dest, admins=False, link="/equipe")
     return grupos
 
 

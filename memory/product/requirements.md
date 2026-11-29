@@ -4762,3 +4762,5 @@ Decisões do usuário (impressão/endereço, Etapa 2):
 - Endereço de produção: fica luh-imoveis.emergent.host (sem domínio próprio).
 
 ## PWA — ETAPA 3: usuário respondeu "continuar". Executar a ETAPA 3 (Ajustes de funções que dependiam do APK) conforme descrito acima; ao final, relatório e aguardar CONTINUAR. Não retirar nada do APK (Etapa 4).
+
+## PWA — ETAPA 4: usuário respondeu "continuar". Executar a ETAPA 4 (Encerrar o APK) conforme descrito na seção PWA, mais a FINALIZAÇÃO (perfis de acesso/planos e limpeza só de TESTE). Link do APK no Drive já informado: https://drive.google.com/drive/folders/1ZZSgz0uU4NrYQKv3s3WOpmv3iVraxUTC. Ao final, relatório.

@@ -125,7 +125,11 @@ PERMISSIONS = {
     "lotes.aprovar": "Aprovar e pagar lotes de comissão",
     "integracoes.gerenciar": "Integrações (Asaas, Push) – somente Gerente Master",
     "vendas.minhas": "Minhas Vendas e extrato de comissões",
-    "versoes.gerenciar": "Versões do App (.apk): cadastrar, testar, publicar, avisar e acompanhar",
+    "versoes.gerenciar": "Versões do App (web/PWA): cadastrar, publicar, avisar e acompanhar (somente Administrador)",
+    "app.instalar": "Instalar o aplicativo Imobi360 (PWA) no celular e no computador",
+    "notif.teste": "Ver se as notificações estão ativas no aparelho e enviar notificação de teste",
+    "avaliacao.alerta_offline": "Alerta e aviso por push de avaliação guardada no aparelho e não enviada",
+    "equipe.aviso_sem_push": "Receber o aviso diário de corretor sem notificações ativas em nenhum aparelho",
     "regressao.rodar": "Testes de regressão da roleta e da escala: rodar e ver o histórico (somente Administrador)",
     "dados_teste.gerenciar": "Dados de teste: ver, marcar/desmarcar e apagar registros marcados como TESTE (somente Administrador)",
     "usuarios.aprovar": "Aprovar, devolver ou recusar cadastros de usuários da equipe",
@@ -180,6 +184,10 @@ DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p !
 DEFAULT_ROLE_PERMS["GERENTE_ADM"] = [p for p in ALL if p != "leads.excluir"]
 DEFAULT_ROLE_PERMS["SDR"].append("roleta.forma")
 DEFAULT_ROLE_PERMS["SDR"].append("crm.todos")
+PWA_TODOS, PWA_GESTAO = ["app.instalar", "notif.teste", "avaliacao.alerta_offline"], ("GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN")
+for _r in DEFAULT_ROLE_PERMS:
+    DEFAULT_ROLE_PERMS[_r] = [p for p in dict.fromkeys(DEFAULT_ROLE_PERMS[_r] + PWA_TODOS + (["equipe.aviso_sem_push"] if _r in PWA_GESTAO else []))
+                              if p != "equipe.aviso_sem_push" or _r in PWA_GESTAO]
 DEFAULT_ROLE_PERMS["CORRETOR"].append("avaliacoes.ver")
 DEFAULT_ROLE_PERMS["CORRETOR"] += ["leads.importar", "leads.termometro"]
 DEFAULT_ROLE_PERMS["CORRETOR"] += ["chaves.retirar"]

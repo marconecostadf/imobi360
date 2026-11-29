@@ -102,6 +102,7 @@ async def seed():
     await migrar_permissoes_msg()
     await migrar_permissoes_etapa2()
     await migrar_permissoes_7itens()
+    await migrar_permissoes_pwa()
     await migrar_permissoes_fu_crm()
     await migrar_rodada_aval()
     await migrar_permissoes_v3()
@@ -379,3 +380,15 @@ async def migrar_permissoes_7itens():
         if r in roles:
             roles[r] = list(dict.fromkeys(roles[r] + ps))
     await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "sete_itens_v1": True}})
+
+
+async def migrar_permissoes_pwa():
+    """Migração para PWA: instalar, notificação de teste e alerta de avaliação não enviada para TODOS; aviso de corretor sem notificações para gestão; versões só Administrador."""
+    from core import PWA_TODOS, PWA_GESTAO
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if not doc or doc.get("pwa_v1"):
+        return
+    roles = doc.get("roles") or {}
+    for r, ps in roles.items():
+        roles[r] = [p for p in dict.fromkeys(ps + PWA_TODOS + (["equipe.aviso_sem_push"] if r in PWA_GESTAO else [])) if p != "versoes.gerenciar" or r == "ADMIN"]
+    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "pwa_v1": True}})

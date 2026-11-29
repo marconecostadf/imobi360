@@ -23,7 +23,7 @@ export default function Celulares() {
   const lista = d.usuarios.filter((u) => !f || u.status === f);
   return (
     <div data-testid="celulares-page">
-      <PageHead title="Celulares registrados" sub="Quem da equipe já aceitou as notificações no celular (app Android) e quem ainda falta." />
+      <PageHead title="Celulares registrados" sub="Quem da equipe já aceitou as notificações no celular (app Android antigo – o app instalado (PWA) usa as notificações do navegador) e quem ainda falta." />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <button onClick={() => setF("")} className={`rounded-full border px-3 py-1 text-sm font-semibold ${!f ? "bg-primary text-white" : ""}`} data-testid="celulares-filtro-todos">Todos: {d.usuarios.length}</button>
         {Object.entries(ST_CEL).map(([k, [l, c]]) => (

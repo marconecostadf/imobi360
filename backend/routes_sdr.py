@@ -466,22 +466,43 @@ async def _ofertar(lead, r):
         await sync_plantao(r)
         if len(r["membros"]) == 1:
             return await atribuir_unico(lead, r, r["membros"][0])
+    fora = False
     if ligada(r):
-        await sync_escala(r, ignorar=bool(lead.get("_ignorar_escala")))
+        await sync_escala(r)
+        fora = r.get("_modo") in ("roleta", "liberacao")
+    PT = ("pos", "na_vez", "rodada", "volta")
+    if fora:  # fora do horário / liberação: contador PRÓPRIO, separado do contador do plantão
+        princ = {k: r.get(k) for k in PT}
+        r.update({"pos": 0, "na_vez": 0, "rodada": 1, "volta": {}, **(r.get("fora_ptr") or {})})
     m = await _avancar(r, lead)
+    if fora:
+        r["fora_ptr"] = {k: r.get(k) for k in PT}
+        r.update(princ)
+        await db.roletas.update_one({"id": r["id"]}, {"$set": {"fora_ptr": r["fora_ptr"]}})
     await _salvar_ponteiros(r)
+    if not m and eh_plantao(r) and (r.get("turno") or {}).get("key") and not lead.get("_liberado"):
+        from represados import represar
+        return await represar(lead, r)
+    if not m and lead.get("_de_represado"):
+        return None
     if not m:
         await db.leads.update_one({"id": lead["id"]}, {"$set": {"roleta_fila": True, "oferta": None}})
         await _avisar_gestores(r, "Roleta sem corretores disponíveis", f"Roleta {r['nome']}: o lead {lead['nome']} ficou na fila.")
         return None
     exp = now() + timedelta(minutes=int(r.get("prazo_aceite_min") or 15))
     of = {"corretor_id": m["user_id"], "nome": m["nome"], "roleta_id": r["id"], "em": iso(), "expira_em": iso(exp)}
-    di = dist_info(r, m["user_id"]) if ligada(r) and r.get("_dist") and not lead.get("_ignorar_escala") else None
+    di = dist_info(r, m["user_id"]) if ligada(r) and r.get("_dist") and not fora else None
     if di:
         r["_dist"]["escala"] = di
-    await db.leads.update_one({"id": lead["id"]}, {"$set": {"oferta": of, "roleta_fila": False, "distribuicao": r.pop("_dist", None)},
+    modo = r.get("_modo") if ligada(r) else ("escala" if eh_plantao(r) else None)
+    dist = r.pop("_dist", None)
+    if dist is not None and modo:
+        dist["modo"] = modo
+    rep = (lead.get("represado") or {}).get("desde")
+    extra = {"represado_min": int((now() - datetime.fromisoformat(rep)).total_seconds() // 60)} if rep else {}
+    await db.leads.update_one({"id": lead["id"]}, {"$set": {"oferta": of, "roleta_fila": False, "distribuicao": dist, **extra}, **({"$unset": {"represado": ""}} if rep else {}),
                                                    "$push": {"passagens": {"corretor_id": m["user_id"], "nome": m["nome"], "roleta_id": r["id"], "ofertado_em": iso(), "resultado": "pendente"},
-                                                             "historico": {"data": iso(), "usuario": "Roleta", "descricao": f"Roleta {r['nome']}: ofertado a {m['nome']}" + (f" (plantão {di['local']} · turno {di['turno']})" if di else " (fora do plantão: todos os participantes)" if lead.get("_ignorar_escala") else "")}}})
+                                                             "historico": {"data": iso(), "usuario": "Roleta", "descricao": f"Roleta {r['nome']}: ofertado a {m['nome']}" + (f" (plantão {di['local']} · turno {di['turno']})" if di else " (liberação de represados: ordem da roleta, sem os faltosos)" if modo == "liberacao" else " (fora do horário da escala: ordem da roleta)" if modo == "roleta" else "")}}})
     await notify("roleta.oferta", "Lead da roleta para você", f"{lead['nome']} ({lead['produto']['nome']}). Aceite em até {r.get('prazo_aceite_min', 15)} min.",
                  None, extra_users=[m["user_id"]], link="/leads", admins=False)
     return m
@@ -490,7 +511,11 @@ async def _ofertar(lead, r):
 async def enviar_para_roleta(lead, r, user=None):
     await db.leads.update_one({"id": lead["id"]}, {"$set": {"roleta": {"id": r["id"], "nome": r["nome"], "sdr_id": r.get("created_by")}},
                                                    "$push": {"historico": hist(user, f"Enviado para a roleta {r['nome']}")}})
-    if await aberta(r):
+    ab = await aberta(r)
+    from represados import registrar_periodo
+    em_turno = (r.get("_modo") in ("escala", "represar", "liberacao")) if ligada(r) else bool((r.get("turno") or {}).get("key")) if eh_plantao(r) else None
+    await registrar_periodo(lead, r, "escala" if em_turno else "fora" if em_turno is not None else "sem_escala")
+    if ab:
         return await ofertar(lead, r)
     if eh_plantao(r):
         await db.leads.update_one({"id": lead["id"]}, {"$set": {"roleta_fila": True}})
@@ -656,7 +681,7 @@ async def processar_fila(rid=None):
     async for r in db.roletas.find(q, {"_id": 0}):
         if not await aberta(r):
             continue
-        async for ld in db.leads.find({"roleta.id": r["id"], "roleta_fila": True, "corretor_id": None, "oferta": None}, {"_id": 0}).sort("created_at", 1):
+        async for ld in db.leads.find({"roleta.id": r["id"], "roleta_fila": True, "corretor_id": None, "oferta": None, "represado": {"$exists": False}}, {"_id": 0}).sort("created_at", 1):
             r = await db.roletas.find_one({"id": r["id"]}, {"_id": 0})
             if not await ofertar(ld, r):
                 break
@@ -664,6 +689,8 @@ async def processar_fila(rid=None):
 
 async def roleta_tick():
     await plantao_tick()
+    from represados import tick as represados_tick
+    await represados_tick()
     from roleta_escala import escala_tick
     await escala_tick()
     async for ld in db.leads.find({"oferta.expira_em": {"$lt": iso()}}, {"_id": 0}):

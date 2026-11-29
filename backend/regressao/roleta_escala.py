@@ -7,7 +7,7 @@ from dotenv import dotenv_values
 for k, v in dotenv_values("/app/backend/.env").items():
     os.environ.setdefault(k, v)
 import server  # noqa: F401
-import core, tenant, routes_sdr as sdr, roleta_plantao as rpl, roleta_escala as res
+import core, tenant, routes_sdr as sdr, roleta_plantao as rpl, roleta_escala as res, represados as rep
 from fastapi import HTTPException
 
 TZ = ZoneInfo("America/Sao_Paulo")
@@ -18,14 +18,14 @@ async def bloq(*a, **k):
     ENV.append(a[1] if len(a) > 1 else str(k)[:60])
 
 for m in list(sys.modules.values()):
-    if getattr(m, "__name__", "").startswith(("core", "routes", "roleta", "server", "escala", "notif", "fcm", "lead")):
+    if getattr(m, "__name__", "").startswith(("core", "routes", "roleta", "server", "escala", "notif", "fcm", "lead", "represados")):
         for n in ("notify", "send_email", "send_push", "entregar_push", "enfileirar_push"):
             if hasattr(m, n):
                 setattr(m, n, bloq)
 
 RELOGIO = {"t": None}
 _now = core.now
-for m in (core, rpl, res, sdr):
+for m in (core, rpl, res, sdr, rep):
     m.now = lambda: RELOGIO["t"] or _now()
 
 db = core.db
@@ -76,11 +76,13 @@ async def setup():
                                  "pos": 0, "na_vez": 0, "volta": {}, "rodada": 1, "historico": []})
 
 
-async def plantoes(dia, escala_id=ESC):
+async def plantoes(dia, escala_id=ESC, presenca=True):
+    """Plantões do dia (por padrão todos com presença CONFIRMADA – regra nova: só recebe quem marcou "Estou no plantão")."""
     for per, ini, fim, quem in (("pm", "08:00", "13:00", "AB"), ("pt", "13:00", "18:00", "CD")):
         for i, k in enumerate(quem):
             await db.plantoes.insert_one({"id": f"{P}pl{dia}{per}{k}", "escala_id": escala_id, "data": dia, "local_id": LOCAL, "local_nome": f"{P}Botânico Stand", "periodo_id": per,
-                                          "inicio": ini, "fim": fim, "vaga": i + 1, "corretor_id": U[k], "corretor_nome": f"{P}{k}", "status": "ok"})
+                                          "inicio": ini, "fim": fim, "vaga": i + 1, "corretor_id": U[k], "corretor_nome": f"{P}{k}", "status": "ok",
+                                          "presenca": {"em": core.iso(), "hora": ini, "atraso_min": 0, "via": "gps"} if presenca else None})
 
 
 async def main():
@@ -131,7 +133,10 @@ async def main():
         st = await res.status.__wrapped__(ROL, adm) if hasattr(res.status, "__wrapped__") else await res.status(ROL, adm)
         chk("tela: turno/plantão/fora", st["turno"]["inicio"] == "13:00" and {d["nome"] for d in st["de_plantao"]} == {f"{P}C", f"{P}D"} and f"{P}A" in st["fora"], st)
         k = await __import__("roleta_painel").kanban(ROL, adm)
-        chk("painel 'Fora – não está de plantão'", any(c["motivo"] == "Fora – não está de plantão" for c in k["colunas"]["fora"]), k["colunas"]["fora"])
+        chk("painel 'Fora – não está de plantão'", any(c["motivo"] == "Fora – não está de plantão neste local/turno" for c in k["colunas"]["fora"]), k["colunas"]["fora"])
+        import routes_escala as RE
+        ld = await RE._local_doc(RE.LocalIn(nome=f"{P}gps", tipo="avulso", dias=[0], periodos=[RE.Periodo(nome="Manhã", inicio="08:00", fim="13:00", vagas=1)], lat=-15.78, lng=-47.92, raio_m=5))
+        chk("local de plantão grava latitude/longitude/raio (raio mínimo 20 m)", (ld.get("lat"), ld.get("lng"), ld.get("raio_m")) == (-15.78, -47.92, 20), ld)
         depois = await db.plantoes.count_documents({"escala_id": ESC}), [p["corretor_id"] async for p in db.plantoes.find({"escala_id": ESC}, {"_id": 0}).sort("id", 1)]
         chk("escala não alterada", antes == depois)
         # 5) troca aprovada (D → E no turno da tarde) → passa a mandar para E
@@ -143,25 +148,63 @@ async def main():
         r13c = [(await enviar(i))[0] for i in range(14, 17)]
         chk("somente marcados → só C", set(r13c) == {U["C"]}, r13c)
         await db.roletas.update_one({"id": ROL}, {"$set": {"escala.participantes": "todos"}})
-        # 7) 20h fora do plantão → Aguardando distribuição + aviso; outras opções
+        # 7) FORA do horário da escala (20h) → ordem normal da roleta entre os participantes, com contador PRÓPRIO
         RELOGIO["t"] = em(20)
-        n0 = len(ENV)
-        m, x = await enviar(20)
-        chk("20h aguardando + aviso", m is None and x.get("roleta_fila") and len(ENV) > n0, (m, x.get("roleta_fila"), ENV[n0:]))
-        await db.settings.update_one({"id": "roleta_escala_cfg"}, {"$set": {"fora": "todos"}}, upsert=True)
-        m, x = await enviar(21)
-        chk("fora=todos → participantes da roleta", m in (U["A"], U["B"], U["C"]), m)
-        await db.settings.update_one({"id": "roleta_escala_cfg"}, {"$set": {"fora": "reserva", "reserva_id": RES}})
-        m, x = await enviar(22)
-        chk("fora=reserva → roleta reserva", m == U["F"], m)
-        await db.settings.update_one({"id": "roleta_escala_cfg"}, {"$set": {"fora": "aguardar", "reserva_id": None}})
-        # 8) dia com exclusão de plantão → fora do plantão
+        fora = [await enviar(i) for i in (20, 21, 22)]
+        chk("20h fora do horário → ordem da roleta A, B, C", [m for m, _ in fora] == [U["A"], U["B"], U["C"]], [m for m, _ in fora])
+        chk("fora do horário: modo 'roleta' no log", all((x.get("distribuicao") or {}).get("modo") == "roleta" and "ordem da roleta" in x["historico"][-1]["descricao"] for _, x in fora), [x.get("distribuicao") for _, x in fora])
+        chk("contador do lead: período 'fora' (dia da semana e hora)", all((x.get("periodo") or {}).get("modo") == "fora" and x["periodo"]["hora"] == 20 for _, x in fora), fora[0][1].get("periodo"))
+        RELOGIO["t"] = em(13, 30)
+        m, x = await enviar(19)
+        chk("volta à escala: contador do plantão não foi afetado pelo de fora", m in (U["C"], U["E"]) and (x.get("distribuicao") or {}).get("modo") == "escala" and x["periodo"]["modo"] == "escala", (m, x.get("distribuicao")))
+        # 8) REPRESAMENTO: turno em andamento e ninguém do plantão marcou presença
         RELOGIO["t"] = em(10)
+        await db.plantoes.update_many({"escala_id": ESC, "periodo_id": "pm"}, {"$set": {"presenca": None}})
+        n0 = len(ENV)
+        m, x = await enviar(23)
+        chk("10h sem presença → lead REPRESADO (ninguém recebe)", m is None and x.get("represado") and x.get("roleta_fila"), (m, x.get("represado")))
+        chk("aviso imediato aos gerentes (represados)", any("represado" in str(e) for e in ENV[n0:]), ENV[n0:])
+        q = await res.quem_recebe(ROL, "", "", adm)
+        chk("quem recebe: modo REPRESADOS + presenças + nº represados", "REPRESADOS" in q["modo"] and q["represados"] == 1 and {p["nome"] for p in q["presencas"]} == {f"{P}A", f"{P}B"}, (q["modo"], q["represados"], q["presencas"]))
+        await rep.processar_fila() if hasattr(rep, "processar_fila") else await sdr.processar_fila()
+        chk("represado NÃO sai pela fila comum", (await db.leads.find_one({"id": f"{P}lead23"}, {"_id": 0}))["corretor_id"] in (None, "") and not (await db.leads.find_one({"id": f"{P}lead23"}, {"_id": 0})).get("oferta"))
+        d = await rep.decidir(ROL, rep.DecisaoIn(acao="continuar"), adm)
+        x = await db.leads.find_one({"id": f"{P}lead23"}, {"_id": 0})
+        chk("CONTINUAR REPRESANDO: segue parado e a decisão fica registrada", x.get("represado") and d["distribuidos"] == 0 and await db.represados_decisoes.count_documents({"roleta_id": ROL, "acao": "continuar"}) == 1, d)
+        d = await rep.decidir(ROL, rep.DecisaoIn(acao="liberar"), adm)
+        x = await db.leads.find_one({"id": f"{P}lead23"}, {"_id": 0})
+        chk("LIBERAR: distribui pela ordem da roleta sem os faltosos (A e B) → C", d["distribuidos"] == 1 and (x.get("oferta") or {}).get("corretor_id") == U["C"] and not x.get("represado") and (x.get("distribuicao") or {}).get("modo") == "liberacao", (d, x.get("oferta"), x.get("distribuicao")))
+        chk("tempo represado gravado", isinstance(x.get("represado_min"), int))
+        m, x = await enviar(24)
+        chk("liberação vale para os próximos do turno (sem os faltosos)", m == U["C"], m)
+        # 9) presença com GPS libera os represados na hora (distância conferida no raio do local)
+        await db.roletas.update_one({"id": ROL}, {"$set": {"liberacao": None}})
+        m, x = await enviar(25)
+        chk("sem liberação de novo → represado", m is None and x.get("represado"), m)
+        await db.plantao_locais.update_one({"id": LOCAL}, {"$set": {"lat": -15.7801, "lng": -47.9292, "raio_m": 300}})
+        ua = {"id": U["A"], "name": f"{P}A", "role": "CORRETOR"}
+        try:
+            await rpl.marcar_presenca(f"{P}pl{HOJE.isoformat()}pmA", rpl.PresencaIn(lat=-15.7901, lng=-47.9292), ua)
+            chk("GPS fora do raio bloqueia", False, "marcou")
+        except HTTPException as e:
+            chk("GPS fora do raio bloqueia com a distância", e.status_code == 400 and e.detail.startswith("Você está a ") and "metros do" in e.detail, e.detail)
+        r = await rpl.marcar_presenca(f"{P}pl{HOJE.isoformat()}pmB", rpl.PresencaIn(falhou=True, motivo="sem sinal"), {"id": U["B"], "name": f"{P}B", "role": "CORRETOR"})
+        pb = await db.plantoes.find_one({"id": f"{P}pl{HOJE.isoformat()}pmB"}, {"_id": 0})
+        chk("localização falhou → PENDENTE (não conta para a roleta)", r.get("pendente") and pb.get("presenca") is None and pb["presenca_pendente"]["motivo"] == "sem sinal", pb)
+        r = await rpl.marcar_presenca(f"{P}pl{HOJE.isoformat()}pmA", rpl.PresencaIn(lat=-15.7805, lng=-47.9290, precisao=12), ua)
+        x = await db.leads.find_one({"id": f"{P}lead25"}, {"_id": 0})
+        chk("GPS no raio confirma e o represado vai na hora para A", r["presenca"]["via"] == "gps" and r["presenca"]["distancia_m"] < 300 and (x.get("oferta") or {}).get("corretor_id") == U["A"] and not x.get("represado"), (r, x.get("oferta")))
+        await rpl.decidir_presenca(f"{P}pl{HOJE.isoformat()}pmB", rpl.DecPresIn(aprovar=True), adm)
+        pb = await db.plantoes.find_one({"id": f"{P}pl{HOJE.isoformat()}pmB"}, {"_id": 0})
+        chk("gerente aprova a presença pendente → confirmada", (pb.get("presenca") or {}).get("via") == "aprovada_gerente" and not pb.get("presenca_pendente"), pb.get("presenca"))
+        r10b = [(await enviar(i))[0] for i in (26, 27)]
+        chk("com presença: só os presentes A e B recebem", set(r10b) == {U["A"], U["B"]}, r10b)
+        # 10) dia com exclusão de plantão → sem turno: segue a ordem da roleta
         await db.local_exclusoes.insert_one({"id": f"{P}exc", "local_id": LOCAL, "modo": "data", "inicio": HOJE.isoformat(), "fim": HOJE.isoformat(), "turno": "dia", "motivo": "TEST feriado", "imobiliaria_id": "luh"})
         import local_exclusoes as lx
         exc = await lx.excluido(HOJE.isoformat(), LOCAL, "pm")
         m, x = await enviar(30)
-        chk("exclusão → fora do plantão", bool(exc) and m is None and x.get("roleta_fila"), (exc, m))
+        chk("exclusão → sem plantão: ordem da roleta", bool(exc) and m in (U["A"], U["B"], U["C"]) and (x.get("distribuicao") or {}).get("modo") == "roleta", (exc, m))
         await db.local_exclusoes.delete_one({"id": f"{P}exc"})
         # 9) fim do período sem nova escala → aviso "sem escala para hoje" + aguardando
         await db.escalas.update_one({"id": ESC}, {"$set": {"fim": (HOJE - timedelta(days=1)).isoformat()}})
@@ -170,7 +213,7 @@ async def main():
         await res.escala_tick()
         chk("tick: sem escala para hoje", any("sem escala para hoje" in str(e) for e in ENV[n0:]), ENV[n0:])
         m, x = await enviar(40)
-        chk("sem escala → aguardando", m is None and x.get("roleta_fila"), m)
+        chk("sem escala → ordem da roleta", m in (U["A"], U["B"], U["C"]), m)
         # 10) desligado → igual a hoje (sequencial A,B,C,A,B,C)
         RELOGIO["t"] = None
         await db.roletas.update_one({"id": ROL}, {"$set": {"escala": {}, "membros": membros, "pos": 0, "na_vez": 0, "volta": {}, "rodada": 1, "atual": None, "ultimo": None}})
@@ -182,7 +225,7 @@ async def main():
         print("limpeza:", {c: (await db[c].delete_many(q)).deleted_count for c, q in (
             ("leads", {"id": {"$in": ids}}), ("roletas", {"id": {"$in": [ROL, RES]}}), ("plantoes", {"id": {"$regex": f"^{P}"}}), ("escalas", {"id": ESC}),
             ("plantao_locais", {"id": {"$regex": f"^{P}"}}), ("users", {"id": {"$regex": f"^{P}"}}), ("local_exclusoes", {"id": {"$regex": f"^{P}"}}),
-            ("notifications", {"user_id": {"$regex": f"^{P}"}}), ("audit", {"entity_id": {"$in": ids + [ROL, RES]}}))})
+            ("notifications", {"user_id": {"$regex": f"^{P}"}}), ("audit", {"entity_id": {"$in": ids + [ROL, RES]}}), ("represados_decisoes", {"roleta_id": ROL}))})
         if cfg0:
             await db.settings.replace_one({"id": "roleta_escala_cfg"}, cfg0)
         else:

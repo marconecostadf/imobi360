@@ -56,6 +56,14 @@ function Editor({ inicial, onSaved, onCancel }) {
             <span className="text-xs text-muted-foreground" data-testid="local-qtd-dia-ajuda">{um ? "Com 1 corretor no dia, o mesmo corretor faz manhã e tarde (conta como 1 plantão de dia inteiro)." : "2 ou mais = como hoje: cada período com as suas vagas."}</span>
           </div>
         )}
+        <div className="flex flex-wrap items-end gap-2 rounded-lg border border-sky-200 bg-sky-50 p-2 text-sm" data-testid="local-gps-box">
+          <b className="w-full">Localização do plantão (presença com GPS)</b>
+          <label className="text-xs">Latitude<Input className="w-32" type="number" step="any" value={f.lat ?? ""} onChange={(e) => s("lat")(e.target.value === "" ? null : Number(e.target.value))} data-testid="local-lat" /></label>
+          <label className="text-xs">Longitude<Input className="w-32" type="number" step="any" value={f.lng ?? ""} onChange={(e) => s("lng")(e.target.value === "" ? null : Number(e.target.value))} data-testid="local-lng" /></label>
+          <label className="text-xs">Raio (metros)<Input className="w-24" type="number" min={20} value={f.raio_m ?? 300} onChange={(e) => s("raio_m")(Number(e.target.value) || 300)} data-testid="local-raio" /></label>
+          <Button size="sm" variant="outline" onClick={() => navigator.geolocation?.getCurrentPosition((p) => setF((x) => ({ ...x, lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) })), () => window.alert("Não foi possível obter a localização deste aparelho."))} data-testid="local-usar-gps">Usar minha localização</Button>
+          <span className="w-full text-xs text-muted-foreground">Sem latitude/longitude a presença é marcada sem conferência e a administração é avisada para cadastrar.</span>
+        </div>
         {f.periodos.length < 2 && <Button size="sm" variant="outline" onClick={() => s("periodos")([...f.periodos, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }])} data-testid="local-per-add">+ período</Button>}
       </div>
       {um ? <p className="text-xs text-muted-foreground" data-testid="local-qtd-grid-fixa">Quantidade por dia fixa em 1 (o mesmo corretor faz manhã e tarde).</p> : <QtdGrid f={f} setF={setF} />}

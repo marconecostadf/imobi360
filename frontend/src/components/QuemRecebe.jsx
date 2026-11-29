@@ -17,6 +17,9 @@ export function QuemRecebe({ id }) {
     {d && <Dialog open onOpenChange={() => setD(null)}><DialogContent className="max-w-lg" data-testid="quem-recebe-dialog">
       <DialogHeader><DialogTitle>{d.simulado ? `Simulação – ${d.momento}` : `Quem recebe agora? (${d.momento})`}</DialogTitle></DialogHeader>
       <p className="text-xs text-muted-foreground">Somente consulta: nenhum lead foi distribuído.</p>
+      {d.modo && <p className="rounded-md bg-primary/10 p-2 text-sm font-semibold" data-testid="qr-modo">Modo agora: {d.modo}</p>}
+      {!!d.presencas?.length && <p className="text-xs" data-testid="qr-presencas">Presença: {d.presencas.map((p) => `${p.nome} ${p.presenca ? `✓ ${p.presenca.hora || p.presenca}` : "– não marcou"}`).join(" · ")}</p>}
+      {!!d.represados && <p className="text-sm font-bold text-red-700" data-testid="qr-represados">{d.represados} lead(s) represado(s)</p>}
       <p className="text-sm" data-testid="qr-turno">{d.turno ? <>Local/turno: <b>{d.turno.locais.join(", ")} – {d.turno.inicio}–{d.turno.fim}</b></> : d.sem_plantao}</p>
       <p className="text-sm" data-testid="qr-proxima">Próxima troca: {d.proxima_troca ? `${d.proxima_troca.hora} – entram ${d.proxima_troca.entram.join(", ")}` : "sem mais trocas no dia"}</p>
       <p className="text-xs font-bold uppercase text-emerald-800">Vão receber (ordem da roleta)</p>

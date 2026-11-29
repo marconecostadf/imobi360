@@ -4764,3 +4764,167 @@ Decisões do usuário (impressão/endereço, Etapa 2):
 ## PWA — ETAPA 3: usuário respondeu "continuar". Executar a ETAPA 3 (Ajustes de funções que dependiam do APK) conforme descrito acima; ao final, relatório e aguardar CONTINUAR. Não retirar nada do APK (Etapa 4).
 
 ## PWA — ETAPA 4: usuário respondeu "continuar". Executar a ETAPA 4 (Encerrar o APK) conforme descrito na seção PWA, mais a FINALIZAÇÃO (perfis de acesso/planos e limpeza só de TESTE). Link do APK no Drive já informado: https://drive.google.com/drive/folders/1ZZSgz0uU4NrYQKv3s3WOpmv3iVraxUTC. Ao final, relatório.
+
+---
+# NOVA RODADA — CAPTAÇÃO DE LEADS INSTAGRAM/WHATSAPP + ROLETA LIGADA À ESCALA, EM ETAPAS
+(Migração PWA concluída e publicada. Produção: https://luh-imoveis.emergent.host)
+EXECUTAR UMA ETAPA POR VEZ. Começar pela ETAPA 0 — e dentro dela, PRIMEIRO o DIAGNÓSTICO (relatar e aguardar OK antes de alterar a roleta). Ao fim de cada etapa: testes + regressão + relatório (incl. o que o usuário precisa fazer na Meta) e AGUARDAR "CONTINUAR".
+
+Pedido do usuário (verbatim):
+No sistema Imobi360, implemente a CAPTAÇÃO DE LEADS PELO INSTAGRAM E PELO WHATSAPP e os ajustes da ROLETA LIGADA À ESCALA, EM ETAPAS (alterar SOMENTE o que está descrito; não mexer em nenhuma outra rotina; as ÚNICAS alterações permitidas nas regras da roleta são as da ETAPA 0 – nas demais etapas os leads novos apenas ENTRAM na roleta pelo mesmo caminho dos leads de outras origens ou vão para a TRIAGEM DO SDR).
+REGRAS DE EXECUÇÃO
+- Executar uma etapa por vez; ao final de cada etapa: rodar os testes da etapa e os TESTES AUTOMÁTICOS DE REGRESSÃO, apresentar o RELATÓRIO DA ETAPA (o que foi feito, provas, problemas, pendências e o que EU preciso fazer na Meta) e AGUARDAR eu responder "CONTINUAR".
+- Usar SOMENTE as APIs OFICIAIS da Meta. NÃO usar soluções não oficiais de WhatsApp (conexão por QR code/WhatsApp Web, Evolution API, Z-API, WPPConnect ou similares).
+- NÃO contratar nenhum serviço pago nem intermediário; se alguma parte exigir contratação ou custo, PARAR e me informar as opções e custos antes.
+- Tokens, chaves e segredos da Meta NUNCA no código: guardar em configuração segura (variáveis de ambiente/segredos), visíveis só ao Administrador.
+======================================================================
+ETAPA 0 – ROLETA LIGADA À ESCALA: HORÁRIO DA ESCALA × FORA DO HORÁRIO, CONTADORES, BOTÃO "ESTOU NO PLANTÃO" (COM LOCALIZAÇÃO) E LEADS REPRESADOS
+======================================================================
+DIAGNÓSTICO PRIMEIRO
+- Me mostrar como a roleta com "LIGAR À ESCALA" trata HOJE um lead que chega FORA do horário da escala (fica parado? vai para alguém? para quem?) e como funciona hoje a "presença obrigatória", com exemplos reais do log de distribuição.
+DEFINIÇÃO DE HORÁRIO
+- HORÁRIO DA ESCALA: o horário dos turnos CADASTRADOS na escala/local de cada produto. Exemplo: roleta do Botânico com escala das 09:00 às 18:00 → de 09:00 a 18:00 é HORÁRIO DA ESCALA; de 18:01 até 08:59 do dia seguinte é FORA DO HORÁRIO.
+- Também é FORA DO HORÁRIO: dias sem plantão, datas de exclusão do local, dias sem escala publicada e intervalos entre turnos (se houver).
+- A troca entre os dois modos é automática pelo horário de Brasília.
+DISTRIBUIÇÃO
+- DENTRO DO HORÁRIO DA ESCALA: o lead vai SOMENTE para os corretores DE PLANTÃO naquele turno QUE MARCARAM "ESTOU NO PLANTÃO" (ver abaixo), conforme a escala.
+  - Se NENHUM corretor de plantão tiver marcado presença: o lead fica REPRESADO (parado, sem distribuir) na fila "LEADS REPRESADOS – [produto/local]" e os GERENTES (Gerente, Gerente Administrativo/Diretor – URGENTE) são avisados na hora: "[N] lead(s) do [produto] represado(s): ninguém do plantão marcou presença", com dois botões:
+    • "LIBERAR PARA A ROLETA" → distribui os leads represados (e os próximos que chegarem enquanto ninguém do plantão marcar presença) pela ORDEM DA ROLETA, usando o contador de fora do horário, ENTRE OS DEMAIS CORRETORES DA ROLETA, EXCLUINDO o(s) corretor(es) escalado(s) naquele turno que NÃO marcaram presença (faltosos). O faltoso não recebe nenhum lead desse turno enquanto não marcar "Estou no plantão"; se marcar depois, a distribuição volta a seguir a escala normalmente a partir desse momento (os leads já liberados não voltam para ele);
+    • "CONTINUAR REPRESANDO" → os leads continuam parados aguardando a presença do plantão.
+  - Enquanto houver lead represado, repetir o aviso aos gerentes a cada 15 minutos (parâmetro), mostrando a quantidade e há quanto tempo o mais antigo está parado.
+  - Assim que um corretor do plantão marcar "ESTOU NO PLANTÃO", os leads represados são distribuídos automaticamente para os corretores de plantão com presença marcada, na ordem da escala (sem precisar do gerente), e os gerentes são avisados.
+  - No FIM DO TURNO, se ainda houver leads represados: continuam parados e os gerentes recebem o aviso para decidir ("Liberar para a roleta" ou "Continuar represando").
+  - A fila de represados aparece também no Dashboard dos gerentes e na tela "Quem recebe agora?", com botão para liberar.
+  - Registrar quem liberou ou manteve represado, data/hora e quantos leads.
+- FORA DO HORÁRIO: o lead segue a ORDEM NORMAL DA ROLETA (sequencial ou aleatória, por rodadas, conforme configurado), entre os corretores participantes da roleta (marcados), respeitando as demais regras já existentes (indisponibilidade, inativos etc.).
+- Vale para leads de TODAS as origens com produto definido (inclusive Instagram, formulários de anúncio, link de contato e número central das próximas etapas).
+CONTADORES SEPARADOS
+- A ordem da roleta FORA do horário tem CONTADOR PRÓPRIO (continua de onde parou no último período fora do horário), separado da distribuição do plantão, para que um não desequilibre o outro.
+- CONTADOR DE LEADS POR PERÍODO, para sabermos em que momento recebemos mais leads: registrar cada lead com o modo (HORÁRIO DA ESCALA ou FORA DO HORÁRIO), dia da semana e hora de chegada, e mostrar no Painel do Diretor e nos relatórios:
+  - total de leads no horário da escala × fora do horário, por produto/roleta e período (dia, semana, mês);
+  - gráfico de leads por HORA do dia e por DIA DA SEMANA (mapa de calor), com filtro por produto e origem;
+  - destaque dos horários fora da escala com mais leads (para avaliar mudar o horário dos plantões);
+  - quantidade de leads represados, tempo médio represado e decisões dos gerentes.
+BOTÃO "ESTOU NO PLANTÃO"
+- Incluir o botão "ESTOU NO PLANTÃO" no DASHBOARD (tela inicial após o login), em destaque no topo, visível sem precisar rolar a tela (web, PWA e celular). Depois de marcado, o botão vira o selo "NO PLANTÃO até hh:mm" no mesmo lugar do Dashboard. Não colocar o botão em outros menus.
+- O botão fica ATIVO SOMENTE para o corretor que está na ESCALA naquele período (dia e turno definidos na escala publicada), a partir de 30 minutos antes do início do turno até o fim do turno; para os demais, não aparece.
+- CONFERÊNCIA DE LOCALIZAÇÃO:
+  - No cadastro do LOCAL DE PLANTÃO, incluir a LOCALIZAÇÃO do local (marcar no mapa ou "usar minha localização atual", gravando as coordenadas) e o RAIO permitido (padrão 300 metros, parâmetro por local).
+  - Ao tocar em "Estou no plantão", o sistema pede a localização do aparelho e só confirma a presença se o corretor estiver DENTRO DO RAIO do local do plantão; registrar as coordenadas e a distância na marcação.
+  - Fora do raio: não marca a presença e mostra "Você está a [N] metros do [local]. A presença só pode ser marcada no local do plantão."
+  - Localização desligada, sem sinal de GPS ou marcação pelo computador: mostrar a opção "ESTOU NO LOCAL, MAS A LOCALIZAÇÃO FALHOU", com motivo; a presença fica "PENDENTE DE APROVAÇÃO" e os gerentes (Gerente e Gerente Administrativo/Diretor) recebem o aviso com os botões "APROVAR PRESENÇA" e "RECUSAR"; enquanto pendente, o corretor não recebe leads do plantão (seguem as regras de represamento).
+  - Local sem localização cadastrada: marcar presença sem conferência e avisar o Administrador para cadastrar a localização do local.
+- Ao marcar (com localização confirmada ou presença aprovada): registrar data/hora, mostrar "Você está no plantão do [local] até hh:mm – recebendo leads" e LIBERAR o recebimento de leads do plantão para ele.
+- No fim do turno, a presença é encerrada automaticamente.
+- Substituição ou troca de plantão aprovada → o botão passa a valer para o novo corretor na hora.
+- Usar esta marcação no lugar da "presença obrigatória" atual (unificar, sem duplicar telas), mantendo o histórico.
+AVISOS
+- 30 MINUTOS ANTES do início do turno: avisar o corretor escalado (push + painel, prioridade URGENTE): "Não esqueça: seu plantão no [local] começa às hh:mm. Ao chegar, toque em 'Estou no plantão' no Dashboard para receber os leads." (além dos avisos já existentes da véspera às 18h e de 2 horas antes).
+- 10 MINUTOS APÓS o início do turno sem marcar "Estou no plantão": avisar os GERENTES (Gerente, Gerente Administrativo/Diretor – URGENTE): "[Corretor] não marcou presença no plantão do [local] iniciado às hh:mm", e avisar o corretor novamente.
+- Registrar no relatório de plantões: horário em que cada corretor marcou presença, distância do local na marcação, presenças aprovadas manualmente, atrasos, plantões sem marcação e faltosos (pontualidade por corretor).
+TELA "QUEM RECEBE AGORA?"
+- Mostrar o modo atual: "Plantão – segue a escala ([local], até hh:mm)" ou "Fora do horário – segue a ordem da roleta (próximo plantão às hh:mm)"; listar quem está escalado, quem MARCOU presença, quem está pendente de aprovação, quem não marcou e a fila de represados; na simulação de outro dia/horário, mostrar o modo correspondente.
+- Registrar em cada distribuição o modo usado (escala, roleta ou liberação de represados).
+======================================================================
+ETAPA 1 – ESTRUTURA COMUM, TRIAGEM DO SDR, TELA DE INTEGRAÇÕES E PASSO A PASSO DA META
+======================================================================
+- Criar a tela "INTEGRAÇÕES" (somente Administrador e Gerente Administrativo/Diretor) com o status de cada canal: Link de contato WhatsApp, Formulários de anúncio (Lead Ads), Instagram Direct, WhatsApp oficial (coexistência) – conectado/desconectado, última mensagem/lead recebido, erros recentes e botão "Testar".
+- ORIGEM DO LEAD: incluir as origens "Instagram – Direct", "Anúncio Meta – Formulário", "WhatsApp – Link de contato", "WhatsApp – Número central"; gravar também campanha/anúncio/formulário quando vier da Meta.
+- DUPLICIDADE: antes de criar o lead, procurar cliente/lead existente pelo telefone (com o tratamento de telefone do sistema) ou pelo identificador do Instagram; se existir, NÃO criar outro: registrar a nova mensagem/contato no lead existente e avisar o corretor responsável ("[cliente] voltou a fazer contato pelo [canal]").
+- PRODUTO/INTERESSE DE CADA ENTRADA: cadastro "MAPEAMENTO DE ORIGEM" em que o Administrador liga cada formulário de anúncio, campanha ou link de contato a um PRODUTO/INTERESSE (ex.: formulário "Black Friday Botânico" → Botânico).
+- ENTRADA NA ROLETA: todo lead novo com produto/interesse definido entra na roleta desse produto, usando a rotina de entrada já existente (com as regras da Etapa 0), e o corretor sorteado recebe o aviso de lead novo (prioridade URGENTE), com a origem em destaque.
+- TRIAGEM DO SDR – LEADS SEM PRODUTO OU SEM ORIGEM DEFINIDA:
+  - Vão para a TRIAGEM DO SDR (e NÃO para a roleta): lead cujo produto/interesse não está cadastrado ou não foi identificado; formulário, anúncio, campanha ou link SEM mapeamento; conversa no Direct que não veio de anúncio mapeado; mensagem no número central do WhatsApp sem origem definida.
+  - Nesses casos, o lead entra na fila "TRIAGEM SDR – AGUARDANDO DISTRIBUIÇÃO" e TODOS os SDRs ativos são avisados na hora (push + painel, URGENTE): "Novo lead sem produto/origem definida: [nome/usuário] – [canal]. Fazer triagem."
+  - O SDR abre o lead (com a mensagem/conversa recebida) e escolhe uma ação:
+    • "ATENDER" → o SDR assume o atendimento (lead fica com ele, com a conversa do Direct liberada para responder);
+    • "DEFINIR PRODUTO E ENVIAR PARA A ROLETA" → escolhe o produto/interesse e o lead entra na roleta desse produto (regras da Etapa 0);
+    • "ENCAMINHAR PARA CORRETOR" → escolhe um corretor específico (mesma regra de transferência de lead já existente, com aviso ao corretor);
+    • "DESCARTAR" (motivo obrigatório: spam, engano, fornecedor, não é cliente etc.).
+  - O primeiro SDR que abrir o lead fica com a triagem (os demais veem "em triagem por [SDR]"), evitando duplicidade.
+  - Se nenhum SDR agir em 15 minutos (parâmetro), ou se não houver SDR ativo/no horário, avisar os GERENTES (Gerente e Gerente Administrativo/Diretor), que podem fazer as mesmas ações.
+  - Fila da triagem no Dashboard do SDR e dos gerentes, com contador e tempo de espera; métricas de triagem (quantidade, tempo até a ação, destino dado) no Painel do Diretor.
+  - O SDR pode, na própria triagem, CRIAR O MAPEAMENTO para aquela origem (se tiver permissão) para os próximos leads irem direto para a roleta.
+- LGPD: registrar a origem e a data do primeiro contato; quando a Meta enviar pedido de exclusão de dados/mensagens, apagar o que for exigido e registrar.
+- PASSO A PASSO PARA MIM: gerar, dentro da tela Integrações, um guia simples com tudo o que EU preciso fazer na Meta (conta profissional do Instagram ligada à página do Facebook, criação do app no painel de desenvolvedores, permissões, endereço do webhook a cadastrar, tokens, deixar o app "Live", e o que exige revisão/verificação da empresa), na ordem, para cada canal.
+======================================================================
+ETAPA 2 – WHATSAPP: LINK DE CONTATO QUE CRIA O LEAD ANTES DA CONVERSA (CUSTO ZERO)
+======================================================================
+- Criar páginas de contato do Imobi360 (uma por produto/campanha), geradas pelo Administrador/Gerente na tela "LINKS DE CONTATO": nome da campanha, produto/interesse, mensagem que vai pronta no WhatsApp (ex.: "Olá! Quero saber mais sobre o Botânico.") e imagem/título opcionais.
+- Cada link gera também um QR CODE (para placas, panfletos, stand) e pode ser usado na bio do Instagram, em anúncios e no site.
+- Ao abrir o link, o cliente vê uma página simples, rápida no celular, pedindo somente NOME e WHATSAPP (com o aceite da LGPD) e o botão "FALAR NO WHATSAPP".
+- Ao tocar no botão: o lead é criado (origem "WhatsApp – Link de contato" + campanha), entra na roleta do produto (regras da Etapa 0) – ou na Triagem do SDR, se o link não tiver produto definido – e o WhatsApp abre na conversa do CORRETOR SORTEADO com a mensagem pronta.
+- Se o lead ficar REPRESADO, for para a Triagem do SDR ou não houver corretor disponível, abrir o WhatsApp do NÚMERO CENTRAL da imobiliária (cadastrado nas Integrações), e o lead segue as regras da Etapa 0/Triagem.
+- Se o telefone já existir, não duplicar: abrir o WhatsApp do corretor responsável e avisá-lo.
+- Contador de acessos e de leads por link/campanha.
+======================================================================
+ETAPA 3 – FORMULÁRIOS DE ANÚNCIO DA META (LEAD ADS – FACEBOOK E INSTAGRAM)
+======================================================================
+- Receber automaticamente (webhook oficial) os leads dos FORMULÁRIOS DE ANÚNCIO da Meta: nome, telefone, e-mail e as respostas do formulário, com campanha, anúncio e formulário.
+- Criar o lead (origem "Anúncio Meta – Formulário"), com o produto pelo Mapeamento de origem, e enviar para a roleta na hora (regras da Etapa 0); formulário sem mapeamento → TRIAGEM DO SDR.
+- Guardar as respostas do formulário no lead (ex.: "Qual o melhor horário para contato?").
+- Se a integração cair, mostrar erro na tela Integrações, avisar o Administrador (URGENTE) e, ao voltar, buscar os leads que chegaram no período (sem duplicar).
+======================================================================
+ETAPA 4 – INSTAGRAM DIRECT: LEAD AUTOMÁTICO E CONVERSA DENTRO DO LEAD
+======================================================================
+ENTRADA
+- Receber (webhook oficial) as mensagens enviadas ao DIRECT do Instagram profissional da imobiliária.
+- Primeira mensagem de uma pessoa → criar o lead (origem "Instagram – Direct", com o nome de usuário e nome do perfil), sem telefone ("Instagram – sem telefone"), com o produto pelo mapeamento ou pelo anúncio "Clique para Direct" mapeado e envio para a roleta; sem produto/origem definida → TRIAGEM DO SDR.
+- Mensagens seguintes da mesma pessoa → entram na conversa do mesmo lead.
+CONVERSA DENTRO DO LEAD
+- Na ficha do lead, aba "CONVERSA – DIRECT", mostrando as mensagens (texto, imagens, áudios quando disponíveis) e um campo para RESPONDER (corretor responsável ou SDR que assumiu o atendimento): a resposta é enviada pela API e chega no Direct do cliente como mensagem do perfil da imobiliária.
+- O corretor/SDR só vê e responde as conversas dos SEUS leads; perfis acima veem as da sua equipe/visão. Ninguém precisa da senha do Instagram.
+- Toda a conversa fica no histórico do lead.
+PRAZO PARA RESPONDER (REGRAS DA META)
+- Mostrar no card e na conversa o CONTADOR do prazo: "Direct: responder em até [hh]h" (24 horas a partir da última mensagem do cliente; até 7 dias quando a conversa começou por anúncio "Clique para Direct").
+- Avisar o responsável quando faltarem 4 horas e o Gerente quando o prazo vencer sem resposta.
+- Depois do prazo, bloquear o envio com a mensagem "Prazo do Direct encerrado – aguarde o cliente escrever de novo ou use o WhatsApp".
+- MARCAÇÃO DE ATENDENTE HUMANO (até 7 dias): preparar o uso, mas só ativar depois que a Meta aprovar o app para esse recurso; informar no relatório o que eu preciso pedir na revisão da Meta.
+LEVAR PARA O WHATSAPP
+- Botão de resposta pronta "PEDIR WHATSAPP": "Olá, [nome]! Para te enviar fotos e valores do [produto], me passa seu WhatsApp com DDD?" (texto editável em Mensagens padrão).
+- Quando o cliente mandar um número de telefone na conversa, o sistema RECONHECE, normaliza e PREENCHE o telefone do lead automaticamente (pedindo confirmação) e mostra o botão "Continuar no WhatsApp".
+- Comentários em posts NÃO fazem parte desta fase.
+======================================================================
+ETAPA 5 – WHATSAPP OFICIAL NO NÚMERO CENTRAL (COEXISTÊNCIA) – SOMENTE RECEBIMENTO
+======================================================================
+- Objetivo: quem mandar mensagem DIRETO para o NÚMERO CENTRAL da imobiliária vira lead automaticamente, mantendo o número funcionando normalmente no aplicativo WhatsApp Business (COEXISTÊNCIA: app + API no mesmo número).
+- ANTES DE IMPLEMENTAR: verificar e me informar se a coexistência pode ser ativada diretamente pela imobiliária no painel da Meta ou se exige um provedor/parceiro, com custos; e confirmar a tabela de cobrança atual da Meta. Não contratar nada sem minha autorização.
+- Funcionamento:
+  - mensagem recebida no número central → criar o lead (origem "WhatsApp – Número central", com o telefone do cliente), sem duplicar, e enviar para a TRIAGEM DO SDR (mensagem no número central não tem origem definida), salvo se a mensagem tiver código de campanha mapeada, quando vai direto para a roleta (regras da Etapa 0);
+  - quem receber o lead (corretor ou SDR) entra em contato pelo SEU WhatsApp (botão abrindo a conversa com a mensagem pronta "Olá, [nome]! Sou [nome de guerra], da [imobiliária]. Recebi seu contato sobre…");
+  - o sistema NÃO ENVIA mensagens pela API nesta fase (para não gerar custo); quem responder pelo número central responde pelo aplicativo, como hoje;
+  - guardar no lead somente a primeira mensagem do cliente e a data/hora.
+- Se a coexistência não for possível sem contratação, deixar esta etapa preparada e me apresentar as alternativas.
+======================================================================
+ETAPA 6 – MÉTRICAS E PAINEL
+======================================================================
+- No Painel do Diretor e nos relatórios: leads por canal/origem, campanha, anúncio, formulário e link; tempo até a primeira resposta (Direct e WhatsApp); % de leads do Direct que passaram a ter WhatsApp; conversão por origem até agendamento, proposta e venda; métricas da Triagem do SDR; junto com os contadores da Etapa 0 (horário da escala × fora do horário, mapa de calor por hora/dia, represados, pontualidade).
+- Excluir sempre os registros marcados como TESTE.
+TESTES (com contas, escalas, roletas, locais, leads e mensagens de TESTE – usar os recursos de teste da Meta sempre que possível)
+- Etapa 0:
+  - Botânico com escala 09:00–18:00: lead às 10:00 → só para o corretor de plantão que marcou presença; lead às 18:01, às 23:00 e às 08:59 → ordem da roleta; lead às 17:59 → escala.
+  - Dia sem plantão, data de exclusão e dia sem escala publicada → ordem da roleta.
+  - Vários leads fora do horário → contador próprio; leads do plantão não alteram essa ordem.
+  - Botão "Estou no plantão" no topo do Dashboard: ativo para o escalado a partir de 08:30; não aparece para quem não está na escala; marcar → vira o selo "No plantão até 18:00" e passa a receber; fim do turno → encerra; substituição → vale para o novo corretor.
+  - Localização: marcar dentro do raio do local → presença confirmada com a distância registrada; a 2 km → bloqueado com a mensagem; localização desligada/computador → "Estou no local, mas a localização falhou" → pendente → gerente aprova → passa a receber; gerente recusa → não recebe; local sem localização cadastrada → marca e Administrador avisado.
+  - Aviso 30 min antes às 08:30; sem marcação até 09:10 → gerentes avisados e corretor avisado de novo.
+  - Plantão sem ninguém com presença marcada → lead fica represado, gerentes avisados com "Liberar para a roleta" e "Continuar represando"; aviso repetido a cada 15 min; "Continuar represando" → lead parado; corretor marca presença → represados vão para ele automaticamente; fim do turno com represados → continuam parados e gerente avisado; decisões registradas.
+  - Gerente libera para a roleta sem presença marcada → leads vão para os demais corretores da roleta e o corretor escalado faltoso não recebe nenhum; faltoso marca presença depois → passa a receber pela escala dali em diante, sem receber os leads já liberados; registro do faltoso no relatório de pontualidade.
+  - Painel com leads no horário da escala × fora do horário, gráfico por hora e dia da semana e represados corretos.
+  - "Quem recebe agora?" mostrando modo, escalados, presença (inclusive pendentes) e represados.
+  - Atualizar os TESTES AUTOMÁTICOS DE REGRESSÃO da roleta com estas regras novas (os demais testes continuam passando).
+- Etapa 1: tela Integrações com status; lead duplicado pelo telefone → não cria outro e avisa o corretor; mapeamento de origem funcionando; formulário sem mapeamento, Direct orgânico e mensagem no número central → lead na Triagem SDR, todos os SDRs avisados; primeiro SDR que abre fica com a triagem; testar Atender, Definir produto e enviar para a roleta, Encaminhar para corretor e Descartar com motivo; 15 min sem ação → gerentes avisados; sem SDR ativo → gerentes avisados; SDR cria o mapeamento → próximo lead da mesma origem vai direto para a roleta.
+- Etapa 2: abrir link de contato no celular → informar nome e WhatsApp → lead criado na roleta do produto e WhatsApp do corretor sorteado aberto com a mensagem; link sem produto → Triagem SDR e número central; lead represado/sem corretor → abre o número central; QR code funcionando; telefone existente → não duplica.
+- Etapa 3: lead de teste do formulário de anúncio → lead criado com respostas e produto mapeado, na roleta; sem mapeamento → Triagem SDR; integração derrubada → aviso e recuperação sem duplicar.
+- Etapa 4: mensagem de teste no Direct vinda de anúncio mapeado → lead na roleta; Direct orgânico → Triagem SDR; corretor/SDR responde pela conversa → chega no Direct; contador do prazo e avisos; prazo vencido → envio bloqueado; "Pedir WhatsApp" → cliente manda número → telefone reconhecido e preenchido.
+- Etapa 5: relatório sobre a coexistência; se ativada, mensagem de teste para o número central → lead na Triagem SDR e SDR avisado; com código de campanha mapeada → roleta; nenhuma mensagem enviada pela API.
+- Etapa 6: números do painel conferidos com os leads de teste.
+- Em todas as etapas: testes automáticos de regressão passando; escala e demais rotinas funcionando exatamente como antes.
+FINALIZAÇÃO (ao final de cada etapa)
+- Incluir as novas funções nos perfis de acesso (botão "Estou no plantão" no Dashboard para o Corretor escalado; localização e raio do local de plantão para quem já cadastra locais; aprovação de presença pendente, fila de represados, liberar/continuar represando e avisos de presença para Gerente e Gerente Administrativo/Diretor; relatório de pontualidade e contadores para Supervisor e perfis acima; Triagem SDR – atender, definir produto, encaminhar e descartar para SDR, Gerente, Gerente Administrativo/Diretor e Administrador; criar mapeamento pela triagem para SDR (se autorizado) e perfis acima; tela Integrações e mapeamento de origem para Gerente Administrativo/Diretor e Administrador; links de contato para Gerente, Gerente Administrativo/Diretor e Administrador; conversa do Direct para o corretor responsável, o SDR que assumiu e perfis acima; métricas para Supervisor e perfis acima) e nos planos do sistema.
+- Apagar SOMENTE os registros marcados como TESTE, mostrando a lista antes, mantendo o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.
+
+## ETAPA 0 — DECISÕES DO USUÁRIO APÓS O DIAGNÓSTICO
+- A configuração atual "fora do plantão" (Aguardar / Todos os participantes / Roleta reserva) é SUBSTITUÍDA pela regra nova: fora do horário segue a ordem da roleta, com contador próprio.
+- O botão "Estou no plantão" com GPS e o represamento valem para TODAS as roletas ligadas à escala (Roleta do Plantão, Botânico, Unique etc.), como no pedido original. A "presença obrigatória" atual da Roleta do Plantão é unificada nesse botão do Dashboard, mantendo o histórico.
+- A LUH ainda NÃO tem SDR (vai contratar/definir). Na Triagem (Etapa 1), sem SDR ativo os avisos vão para os gerentes, como já previsto.

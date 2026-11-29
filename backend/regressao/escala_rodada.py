@@ -61,7 +61,8 @@ async def setup():
         for per, ini, fim, quem in (("pm", "08:00", "13:00", "AB"), ("pt", "13:00", "18:00", "CD")):
             for i, k in enumerate(quem):
                 await db.plantoes.insert_one({"id": f"{P}pl{d}{per}{k}", "escala_id": E1, "data": d.isoformat(), "local_id": L1, "local_nome": "TEST Botânico Stand", "periodo_id": per, "periodo_nome": "manhã" if per == "pm" else "tarde",
-                                              "inicio": ini, "fim": fim, "vaga": i + 1, "corretor_id": U[k], "corretor_nome": f"{P}{k}", "status": "escalado", "historico": [], "lembrete": False})
+                                              "inicio": ini, "fim": fim, "vaga": i + 1, "corretor_id": U[k], "corretor_nome": f"{P}{k}", "status": "escalado", "historico": [], "lembrete": False,
+                                              "presenca": {"em": core.iso(), "hora": ini, "atraso_min": 0, "via": "gps"}})
         await db.plantoes.insert_one({"id": f"{P}pl{d}gE", "escala_id": E2, "data": d.isoformat(), "local_id": L2, "local_nome": "TEST Garden Stand", "periodo_id": "pm", "periodo_nome": "manhã", "inicio": "08:00", "fim": "13:00",
                                       "vaga": 1, "corretor_id": U["E"], "corretor_nome": f"{P}E", "status": "escalado", "historico": [], "lembrete": False})
     await db.roletas.insert_one({"id": ROL, "nome": "TEST Roleta Botânico", "produto_id": BOT, "produto_nome": "Botânico", "tipo": "normal", "status": "ativa", "dias": list(range(7)),
@@ -89,8 +90,9 @@ async def lead_em(t, rot, n):
     m = await sdr.enviar_para_roleta(ld, r)
     rec = (m or {}).get("user_id")
     TAB4.append({"momento": t.strftime("%d/%m %H:%M"), "situacao": rot, "de_plantao": [NOME(u) for u in esc], "recebeu": NOME(rec) or "ninguém (Aguardando distribuição)"})
-    chk(f"lead {t:%d/%m %H:%M} só p/ quem está de plantão", (rec in esc) if rec else not esc, (rec, esc))
-    chk(f"lead {t:%d/%m %H:%M} nunca p/ E/F (outro local/folga)", rec not in (U["E"], U["F"]) or rec in esc, rec)
+    # regra nova: no turno só quem está de plantão (com presença); fora do turno, ordem normal da roleta entre os participantes
+    chk(f"lead {t:%d/%m %H:%M} só p/ quem está de plantão" if esc else f"lead {t:%d/%m %H:%M} fora do turno → ordem da roleta", (rec in esc) if esc else rec in U.values(), (rec, esc))
+    chk(f"lead {t:%d/%m %H:%M} nunca p/ E/F (outro local/folga)", not esc or rec not in (U["E"], U["F"]) or rec in esc, rec)
     return rec
 
 
@@ -160,7 +162,7 @@ async def main():
         await db.local_exclusoes.insert_one({"id": f"{P}exc", "local_id": L1, "modo": "data", "inicio": D2.isoformat(), "fim": D2.isoformat(), "turno": "dia", "motivo": "TEST feriado"})
         n += 1
         await lead_em(em(D2, 10), "dia com EXCLUSÃO de plantão", n)
-        chk("exclusão: quem recebe vazio", not (await res.quem_recebe(ROL, D2.isoformat(), "10:00", adm))["recebem"])
+        chk("exclusão: sem turno → quem recebe segue a ordem da roleta", "Fora do horário" in (await res.quem_recebe(ROL, D2.isoformat(), "10:00", adm))["modo"])
         # ---------- ITEM 5: avisos de plantão
         RELOGIO["t"] = None
         await db.plantoes.update_many({"escala_id": E1, "data": D1.isoformat()}, {"$unset": {"lembrete_em": ""}})

@@ -134,6 +134,9 @@ class LocalIn(BaseModel):
     qtd: dict = {}
     um_plantao_por_dia: bool = False
     qtd_corretores_dia: Optional[int] = None
+    lat: Optional[float] = None  # localização do plantão (presença com GPS)
+    lng: Optional[float] = None
+    raio_m: Optional[int] = 300
 
 
 def _perm_um(user, antes, depois):
@@ -184,7 +187,8 @@ async def _local_doc(body: LocalIn):
             qtd = {d: {pid: 1 for pid in cols} for d, cols in qtd.items()}
     return {"nome": nome, "tipo": body.tipo, "empreendimento_id": body.empreendimento_id if body.tipo == "empreendimento" else None,
             "dias": sorted(set(body.dias)), "periodos": pers, "ativo": body.ativo, "prioridade": max(1, int(body.prioridade or 99)), "qtd": qtd,
-            "um_plantao_por_dia": bool(body.um_plantao_por_dia) and qcd != 1, "qtd_corretores_dia": qcd}
+            "um_plantao_por_dia": bool(body.um_plantao_por_dia) and qcd != 1, "qtd_corretores_dia": qcd,
+            "lat": body.lat, "lng": body.lng, "raio_m": max(20, int(body.raio_m or 300))}  # presença com GPS (Etapa 0)
 
 
 @router.get("/plantao-locais")

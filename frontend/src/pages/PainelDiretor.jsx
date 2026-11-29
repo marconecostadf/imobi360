@@ -7,6 +7,7 @@ import { api, errMsg, fmtDateTime } from "@/lib/api";
 import { PageHead, Card, Empty, NativeSelect } from "@/components/Kit";
 import { DateField } from "@/components/Inputs";
 import { Button } from "@/components/ui/button";
+import { LeadsPeriodo } from "@/components/LeadsPeriodo";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const pct = (v) => (v == null ? "—" : `${String(v).replace(".", ",")}%`);
@@ -107,6 +108,7 @@ export default function PainelDiretor() {
                 <td className="p-2"><button className="underline" data-testid={`ranking-leads-${r.corretor_id || "sem"}`} onClick={() => abrir(`corretor:${r.corretor_id || "-"}`, `Leads de ${r.corretor}`)}>{r.leads}</button></td><td className="p-2">{r.visitas}</td><td className="p-2">{r.vendas}</td><td className="p-2 font-bold">{pct(r.conversao)}</td></tr>))}</tbody></table>)}
       </Card>
       {alvo && <ListaLeads alvo={alvo} f={f} onClose={() => setAlvo(null)} />}
+      <LeadsPeriodo />
     </div>
   );
 }

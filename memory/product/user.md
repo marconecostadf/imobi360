@@ -49,3 +49,6 @@
 - LUH trabalha com MAIS DE 5 construtoras/loteadoras que pedem documentos diferentes (resposta sobre modelos de campos do link de cadastro).
 - O próprio CORRETOR junta e envia a documentação do cliente para as construtoras (usuário principal da tela Cadastros recebidos).
 - Equipe usa MAIORIA ANDROID (resposta durante migração PWA). Priorizar testes de instalação/push no Android; iPhone em segundo plano.
+- LUH ainda não tem SDR; vai contratar ou definir alguém (nov/2026).
+- Quer presença com GPS e represamento em todas as roletas ligadas à escala.
+- LUH tem 3 a 5 locais de plantão.

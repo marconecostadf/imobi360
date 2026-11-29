@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 // Explica o motivo ANTES do pedido de permissão do aparelho (câmera e localização). Uma vez por aparelho; se bloqueado, ensina a liberar.
 const TXT = {
   camera: { t: "Permitir a câmera", d: "O Imobi360 usa a câmera só quando você pede uma foto: documentos do cliente e fotos do imóvel na avaliação. Na próxima tela, toque em PERMITIR.", I: Camera },
+  plantao: { t: "Permitir a localização", d: "A localização é usada só quando você toca em \"Estou no plantão\", para conferir que você está no local do plantão. Na próxima tela, toque em PERMITIR.", I: MapPin },
   local: { t: "Permitir a localização", d: "A localização é usada só quando você toca em \"Usar minha localização\", para gravar o endereço exato do imóvel na avaliação. Na próxima tela, toque em PERMITIR.", I: MapPin },
 };
 const BLOQ = "Está bloqueada neste aparelho. Para liberar: toque no cadeado ao lado do endereço (ou Configurações do aparelho → Apps → Imobi360/Chrome → Permissões) e permita.";
@@ -14,7 +15,7 @@ const chave = (t) => `perm_explicada_${t}`;
 let abrir = null;
 
 async function estado(tipo) {
-  try { return (await navigator.permissions.query({ name: tipo === "local" ? "geolocation" : "camera" })).state; } catch { return "prompt"; }
+  try { return (await navigator.permissions.query({ name: tipo === "local" || tipo === "plantao" ? "geolocation" : "camera" })).state; } catch { return "prompt"; }
 }
 export async function explicar(tipo) {
   const st = await estado(tipo);

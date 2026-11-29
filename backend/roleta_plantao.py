@@ -163,7 +163,7 @@ async def lembrete_tick():
         r = await db.plantoes.update_one({"id": p["id"], "lembrete_em": {"$exists": False}}, {"$set": {"lembrete_em": iso()}})
         if not r.modified_count or p.get("ausente"):
             continue
-        await notify("roleta.plantao_lembrete", f"Plantão às {p['inicio']}", f"Lembrete: seu plantão em {p.get('local_nome') or 'plantão'} começa às {p['inicio']} (até {p['fim']}). Ao chegar, toque em \"Estou no plantão\".",
+        await notify("roleta.plantao_lembrete", f"Plantão às {p['inicio']}", f"Seu plantão em {p.get('local_nome') or 'plantão'} começa às {p['inicio']} (até {p['fim']}). Ao chegar, toque em \"Estou no plantão\" na tela inicial (precisa estar no local).",
                      None, extra_users=[p["corretor_id"]], link=f"/?presenca={p['id']}", admins=False, chave=f"plantao_lembrete|{p['id']}", critico=True, extra={"acao": "presenca", "plantao_id": p["id"]})
 
 
@@ -213,6 +213,7 @@ async def avisar_aguardando(lead):
 
 async def plantao_tick():
     await lembrete_tick()
+    await sem_presenca_tick()
     await espera_tick()
     async for r in db.roletas.find({"tipo": "plantao", "status": "ativa"}, {"_id": 0}):
         if await sync(r):
@@ -384,7 +385,7 @@ async def meu_hoje(user=Depends(get_current_user)):
     t, pls = await _plantoes_hoje({"corretor_id": user["id"]})
     hm = t.strftime("%H:%M")
     marcaveis = _marcaveis(pls, hm, await _abre(t))
-    return [{"id": p["id"], "local_nome": p.get("local_nome"), "inicio": p["inicio"], "fim": p["fim"], "presenca": p.get("presenca"), "situacao": _situacao(p, hm),
+    return [{"id": p["id"], "local_nome": p.get("local_nome"), "inicio": p["inicio"], "fim": p["fim"], "presenca": p.get("presenca"), "presenca_pendente": p.get("presenca_pendente"), "situacao": _situacao(p, hm),
              "pode_marcar": p["id"] in marcaveis} for p in pls if hm < p["fim"] or p.get("presenca")]
 
 
@@ -400,8 +401,38 @@ def _marcaveis(pls, hm, abre):
     return set(atuais + ([prox] if prox else []))
 
 
+class PresencaIn(BaseModel):
+    lat: float | None = None
+    lng: float | None = None
+    precisao: float | None = None
+    falhou: bool = False  # "ESTOU NO LOCAL, MAS A LOCALIZAÇÃO FALHOU"
+    motivo: str = ""
+
+
+async def _confirmar(p, pres, user_nome):
+    """Grava a presença CONFIRMADA (GPS dentro do raio ou aprovada pelo gerente) e libera a roleta do plantão."""
+    r = await db.plantoes.update_one({"id": p["id"], "presenca": {"$in": [None]}}, {"$set": {"presenca": pres}, "$unset": {"presenca_pendente": ""}})
+    if not r.modified_count:
+        return False
+    await _entrar_roleta(p["corretor_id"])
+    from core import manager_of
+    from represados import tick
+    g = await manager_of(p["corretor_id"])
+    alvo = list({*(await gestores_ids()), *([g["id"]] if g else [])} - {p["corretor_id"]})
+    atraso = f" ({pres['atraso_min']} min após o início)" if pres["atraso_min"] else ""
+    await notify("roleta.plantao_presenca", f"{user_nome} chegou ao plantão", f"{user_nome} está no plantão em {p.get('local_nome') or 'plantão'} desde {pres['hora']}{atraso} · turno {p['inicio']}–{p['fim']}.",
+                 None, extra_users=alvo, link="/?presenca=equipe", admins=False, chave=f"presenca|{p['id']}")
+    await tick()  # distribui na hora os leads represados deste plantão
+    return True
+
+
+def _atraso(hm, ini):
+    return max(0, (int(hm[:2]) * 60 + int(hm[3:])) - (int(ini[:2]) * 60 + int(ini[3:])))
+
+
 @router.post("/plantoes/{pid}/presenca")
-async def marcar_presenca(pid: str, user=Depends(get_current_user)):
+async def marcar_presenca(pid: str, body: PresencaIn | None = None, user=Depends(get_current_user)):
+    body = body or PresencaIn()
     t, pls = await _plantoes_hoje({"id": pid})
     p = pls[0] if pls else None
     if not p or p["corretor_id"] != user["id"]:
@@ -414,17 +445,66 @@ async def marcar_presenca(pid: str, user=Depends(get_current_user)):
     _, meus = await _plantoes_hoje({"corretor_id": user["id"]})
     if pid not in _marcaveis(meus, hm, await _abre(t)):
         raise HTTPException(400, "Só dá para confirmar o plantão em andamento ou o próximo, perto do horário de início")
-    pres = {"em": iso(), "hora": hm, "atraso_min": max(0, (int(hm[:2]) * 60 + int(hm[3:])) - (int(p["inicio"][:2]) * 60 + int(p["inicio"][3:])))}
-    r = await db.plantoes.update_one({"id": pid, "presenca": {"$in": [None]}}, {"$set": {"presenca": pres}})
-    if r.modified_count:
-        await _entrar_roleta(user["id"])
-        from core import manager_of
-        g = await manager_of(user["id"])
-        alvo = list({*(await gestores_ids()), *([g["id"]] if g else [])} - {user["id"]})
-        atraso = f" ({pres['atraso_min']} min após o início)" if pres["atraso_min"] else ""
-        await notify("roleta.plantao_presenca", f"{user['name']} chegou ao plantão", f"{user['name']} está no plantão em {p.get('local_nome') or 'plantão'} desde {hm}{atraso} · turno {p['inicio']}–{p['fim']}.",
-                     None, extra_users=alvo, link="/?presenca=equipe", admins=False, chave=f"presenca|{pid}")
+    loc = await db.plantao_locais.find_one({"id": p.get("local_id")}, {"_id": 0}) or {}
+    pres = {"em": iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"])}
+    from represados import distancia_m, gerentes
+    if body.falhou:  # GPS falhou: fica PENDENTE até um gerente aprovar (não conta para a roleta)
+        pend = {**pres, "motivo": (body.motivo or "").strip()[:300] or "localização indisponível", "lat": body.lat, "lng": body.lng}
+        await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_pendente": pend}})
+        await notify("roleta.presenca_pendente", f"Aprovar presença de {user['name']}", f"{user['name']} diz estar no plantão em {p.get('local_nome') or 'plantão'} ({hm}), mas a localização falhou: {pend['motivo']}. Aprove ou recuse.",
+                     None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, critico=True, chave=f"presenca_pendente|{pid}", extra={"acao": "aprovar_presenca", "plantao_id": pid})
+        return {"ok": True, "pendente": True, "presenca_pendente": pend}
+    if loc.get("lat") is not None and loc.get("lng") is not None:
+        if body.lat is None or body.lng is None:
+            raise HTTPException(400, "Ative a localização do aparelho para marcar a presença (ou use \"Estou no local, mas a localização falhou\").")
+        dist, raio = distancia_m(body.lat, body.lng, loc["lat"], loc["lng"]), int(loc.get("raio_m") or 300)
+        if dist > raio:
+            raise HTTPException(400, f"Você está a {dist} metros do {loc.get('nome') or 'local do plantão'}. A presença só pode ser marcada no local do plantão.")
+        pres.update({"via": "gps", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao})
+    else:  # local sem coordenadas cadastradas: marca sem conferir e avisa a administração
+        pres["via"] = "sem_localizacao_cadastrada"
+        await notify("roleta.local_sem_gps", f"Cadastre a localização do local {loc.get('nome') or ''}", f"A presença no plantão {loc.get('nome') or ''} foi marcada SEM conferência de localização: cadastre latitude, longitude e raio em Escala → Locais.",
+                     None, extra_users=await gerentes(), link="/escala", admins=False, chave=f"local_sem_gps|{loc.get('id')}|{t.date().isoformat()}")
+    await _confirmar(p, pres, user["name"])
     return {"ok": True, "presenca": pres}
+
+
+class DecPresIn(BaseModel):
+    aprovar: bool
+
+
+@router.post("/plantoes/{pid}/presenca/decidir")
+async def decidir_presenca(pid: str, body: DecPresIn, user=Depends(require_any("escala.equipe", "leads.distribuir", "roleta.plantao"))):
+    p = await db.plantoes.find_one({"id": pid}, {"_id": 0})
+    if not p or not p.get("presenca_pendente"):
+        raise HTTPException(404, "Não há presença pendente neste plantão")
+    pend = p["presenca_pendente"]
+    if not body.aprovar:
+        await db.plantoes.update_one({"id": pid}, {"$unset": {"presenca_pendente": ""}, "$push": {"presenca_recusas": {**pend, "recusada_por": user["name"], "recusada_em": iso()}}})
+        await notify("roleta.presenca_recusada", "Presença no plantão recusada", f"{user['name']} recusou sua presença em {p.get('local_nome') or 'plantão'}. Marque de novo no local.",
+                     None, extra_users=[p["corretor_id"]], link="/", admins=False)
+        return {"ok": True, "aprovada": False}
+    await _confirmar(p, {**pend, "via": "aprovada_gerente", "aprovada_por": user["name"], "aprovada_em": iso()}, p.get("corretor_nome") or "Corretor")
+    return {"ok": True, "aprovada": True}
+
+
+async def sem_presenca_tick():
+    """10 min após o início do turno sem presença: avisa os gerentes e o corretor (uma vez por plantão)."""
+    from represados import gerentes
+    t = now().astimezone(TZ)
+    hm, lim = t.strftime("%H:%M"), (t - timedelta(minutes=10)).strftime("%H:%M")
+    _, pls = await _plantoes_hoje({"inicio": {"$lte": lim}, "fim": {"$gt": hm}, "presenca": {"$in": [None]}, "aviso_sem_presenca_em": {"$exists": False}})
+    for p in pls:
+        if p.get("ausente") or t.strftime("%H:%M") < p["inicio"]:
+            continue
+        r = await db.plantoes.update_one({"id": p["id"], "aviso_sem_presenca_em": {"$exists": False}}, {"$set": {"aviso_sem_presenca_em": iso()}})
+        if not r.modified_count:
+            continue
+        nome = p.get("corretor_nome") or "Corretor"
+        await notify("roleta.sem_presenca", f"{nome} não marcou presença", f"{nome} não marcou presença no plantão {p.get('local_nome') or ''} ({p['inicio']}–{p['fim']}).",
+                     None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, critico=True, chave=f"sem_presenca|{p['id']}")
+        await notify("roleta.sem_presenca", "Você ainda não marcou presença", f"Seu plantão em {p.get('local_nome') or 'plantão'} começou às {p['inicio']}. Ao chegar, toque em \"Estou no plantão\" – sem presença você não recebe leads do plantão.",
+                     None, extra_users=[p["corretor_id"]], link=f"/?presenca={p['id']}", admins=False, critico=True, chave=f"sem_presenca_cor|{p['id']}", extra={"acao": "presenca", "plantao_id": p["id"]})
 
 
 @router.get("/plantao/presenca-hoje")
@@ -432,7 +512,7 @@ async def presenca_hoje(user=Depends(require_any("escala.equipe", "leads.distrib
     t, pls = await _plantoes_hoje()
     hm = t.strftime("%H:%M")
     rows = [{"id": p["id"], "corretor_id": p["corretor_id"], "corretor_nome": p.get("corretor_nome"), "local_nome": p.get("local_nome"), "inicio": p["inicio"], "fim": p["fim"],
-             "presenca": p.get("presenca"), "situacao": _situacao(p, hm)} for p in pls]
+             "presenca": p.get("presenca"), "presenca_pendente": p.get("presenca_pendente"), "situacao": _situacao(p, hm)} for p in pls]
     cont = {k: sum(1 for r in rows if r["situacao"] == k) for k in ("chegou", "atrasado", "aguardando", "nao_marcou")}
     return {"data": t.date().isoformat(), "contagem": cont, "plantoes": rows}
 

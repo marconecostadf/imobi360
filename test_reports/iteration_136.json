@@ -1,0 +1,42 @@
+{
+  "summary": "ETAPA 0 (roleta ligada à escala: represados, presença com GPS, contador de leads por período) tested end-to-end on the preview using only isolated TEST data (users/local/escala/roletas/leads with teste=true and the TEST_E0_ prefix, so notices went only to TEST users). Regression suite: 176 tests, 0 failures, run twice (before and after my fix). Backend pytest: 22 of 22 pass after fixing one bug. That bug: the lat/lng/raio_m of a local de plantão were never saved. The UI flows all work: Represados card with LIBERAR/CONTINUAR, Quem recebe with modo/presenças/represados, the Configurações → Roleta ligada à escala rule text with the minutes input and no 'fora' select, the Escala → Locais GPS box including 'Usar minha localização', the Painel do Diretor 'Leads por horário da escala' card, and the corretor 'ESTOU NO PLANTÃO' flow (GPS blocked → localização falhou → pendente → gerente approves). Two frontend bugs remain, listed below.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST/PUT /api/plantao-locais", "issue": "FIXED BY TESTER: routes_escala._local_doc() did not include lat/lng/raio_m in the returned doc, so the GPS coordinates entered in Escala → Locais were silently dropped. Every presence was then marked 'sem_localizacao_cadastrada' and a notice went to gerentes. Added the 3 fields (raio_m min 20, default 300).", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/roletas/{rid}/quem-recebe", "issue": "presencas[].presenca returns the time as a string ('19:16'), but the frontend expects an object with .hora. This causes the 'undefined' display bug below. Return the object or fix the frontend."},
+      {"endpoint": "represados.tick / _confirmar", "issue": "When escalados have marked presence but are excluded for 'notificações desligadas', the leads stay REPRESADOS. Quem recebe then says 'Plantão – segue a escala' with recebem=ninguém, and the represados card still says 'Ninguém do plantão marcou presença', which is not true. The message should cover this case."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PresencaPlantao.jsx MeuPlantaoHoje", "issue": "After the presence is confirmed, the whole card disappears. The 'NO PLANTÃO até HH:MM · desde HH:MM' badge never shows, because `vis = rows.filter(p => p.pode_marcar)` and the backend _marcaveis() leaves out plantões that already have a presence. Fix: filter by `p.pode_marcar || p.presenca || p.presenca_pendente`.", "selector": "[data-testid=meu-plantao-presenca-<id>]", "priority": "HIGH"},
+      {"component": "QuemRecebe.jsx qr-presencas", "issue": "Shows 'TEST_E0 Corretor A ✓ undefined' for corretores who marked presence, because the backend sends the time as a string. Fix: `p.presenca.hora || p.presenca`.", "selector": "[data-testid=qr-presencas]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Roleta painel (ligada à escala)", "issues": ["Escalados without presence are labelled 'Fora – não está de plantão', while Quem recebe says 'escalado, sem presença marcada'. The wording is inconsistent."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter136_etapa0_represados.py", "/app/backend/tests/iter136_etapa0_setup.py", "/app/test_reports/pytest/iter136.xml"],
+  "action_items": [
+    "Fix MeuPlantaoHoje so the confirmed state ('NO PLANTÃO até HH:MM') stays visible (PresencaPlantao.jsx, line with `rows.filter((p) => p.pode_marcar)`)",
+    "Fix QuemRecebe 'undefined' in qr-presencas (frontend `p.presenca.hora || p.presenca`, or return the presence object from roleta_escala.quem_recebe)",
+    "Review my fix in routes_escala._local_doc (lat/lng/raio_m now saved) and add a regression check that the locais API saves GPS fields",
+    "Optional: change the represados card text when escalados are present but excluded (notificações desligadas)"
+  ],
+  "critical_code_review_comments": [
+    "represados.py imports `datetime` twice and defines parse_dt as just datetime.fromisoformat. Cosmetic.",
+    "represados.gerentes() includes ADMIN and the real GERENTE. Any presença falhou, local sem GPS or represado event in production notifies them, which is expected. Tests must use teste=true users (modo_teste filters notify targets), and that works.",
+    "leads_periodo: reps/durs filter `created_at >= ini` with a date-only string compared to an ISO datetime. This works lexically, but represados are counted by lead creation date rather than represado date.",
+    "Ligar à escala: the GERENTE TEST user sees no roletas in /roleta (roleta_scope), so a gerente can't open Quem recebe for roletas they did not create. Confirm this is intended."
+  ],
+  "updated_files": ["/app/backend/routes_escala.py", "/app/backend/tests/test_iter136_etapa0_represados.py", "/app/backend/tests/iter136_etapa0_setup.py"],
+  "success_rate": {"backend": "100% (22/22 after the fix; regression 176/176)", "frontend": "~85% (all requested elements present and working; 2 display bugs)"},
+  "seed_data_creation": "tests/iter136_etapa0_setup.py setup|cleanup creates and removes, all teste=true: TEST_E0_ users GER/A/B/C (password Teste@123, emails test_e0_<k>@example.com), local TEST_E0_LOCAL (-15.7801,-47.9292, radius 300), published escala TEST_E0_ESC for today with 3 plantões 18:00–23:30, roletas TEST_E0_ROL_API/UI/ESC, and represado leads. Cleanup has run and everything is removed. The roleta_escala_cfg settings doc my config test created (it held the default values 7/15 and did not exist before) was also removed, so the original state is restored.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use teste=true users (iter136_etapa0_setup.py) so notify() only targets TEST users, since a real GERENTE luhimoveis@gmail.com exists. Admin UI with localStorage modo_teste=1 sees TEST records. Run pytest serially (-n 0) because of single-session logins. The Configurações tab is tab-roleta-escala. TEST users get a 'Reative as notificações' modal after login (press Escape) and the explicar('plantao') dialog (click Continuar) before GPS. Headless browsers have no push, so corretores are excluded for 'notificações desligadas' after a UI login, and represados are not auto-distributed in UI tests.",
+  "rca of the issue": "Locais GPS: LocalIn accepted lat/lng/raio_m, but _local_doc() builds the stored doc field by field and left them out, so the API returned 200 and the frontend showed 'Local salvo' while nothing was saved. MeuPlantaoHoje: the component shows only rows with pode_marcar, and the backend's _marcaveis() leaves out rows that already have a presence, so the confirmed branch in the JSX can never render."
+}

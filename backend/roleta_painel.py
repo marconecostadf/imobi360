@@ -90,7 +90,7 @@ async def kanban(rid: str, user=Depends(require("roleta.ordem"))):
         if m["user_id"] in pos:
             continue
         if m.get("fora_plantao"):
-            col["fora"].append(card(m["user_id"], m["nome"], m, "Fora – não está de plantão"))
+            col["fora"].append(card(m["user_id"], m["nome"], m, "Fora – " + (m.get("motivo_fora") or "não está de plantão")))
         elif m.get("ausente"):
             col["fora"].append(card(m["user_id"], m["nome"], m, "Retirado do turno" + (f" — {m.get('ausente_motivo')}" if m.get("ausente_motivo") else "")))
         elif m.get("sem_notificacao"):

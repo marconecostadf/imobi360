@@ -15,6 +15,7 @@ import { MinhaPosicao } from "@/components/RoletaOrdem";
 import { AvisoAguardando } from "@/components/LeadsAguardando";
 import { PlantaoNotifBanner } from "@/components/PlantaoNotifBanner";
 import { MeuPlantaoHoje, PresencaHoje } from "@/components/PresencaPlantao";
+import { RepresadosCard } from "@/components/RepresadosCard";
 
 const ResRow = ({ r }) => {
   return (
@@ -53,6 +54,7 @@ export default function Dashboard() {
       {can("leads.ver") && !can("leads.distribuir") && <><MinhaRoletaPlantao /><MinhaPosicao /></>}
       {can("escala.ver") && <MeuPlantaoHoje />}
       {can("leads.distribuir") && <AvisoAguardando />}
+      {(can("escala.equipe") || can("leads.distribuir") || can("roleta.gerenciar")) && <RepresadosCard />}
       {(can("escala.equipe") || can("leads.distribuir")) && <PresencaHoje />}
       {can("agenda.ver") && <div className="mb-6"><AgendaHoje /></div>}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">

@@ -74,17 +74,19 @@ export function StatusEscala({ id, tick }) {
 export function EscalaRoletaCfg() {
   const { can, user } = useAuth();
   const [c, setC] = useState(null);
-  const [rs, setRs] = useState([]);
-  useEffect(() => { api.get("/roletas/escala/config").then((x) => setC(x.data)); api.get("/roletas").then((x) => setRs(x.data)).catch(() => {}); }, []);
+  useEffect(() => { api.get("/roletas/escala/config").then((x) => setC(x.data)); }, []);
   if (!c) return null;
   const pode = can("roleta.escala_config") || user?.role === "ADMIN";
-  const salvar = () => api.put("/roletas/escala/config", { ...c, aviso_dias: Number(c.aviso_dias) }).then(() => toast.success("Configuração salva")).catch((e) => toast.error(errMsg(e)));
+  const salvar = () => api.put("/roletas/escala/config", { aviso_dias: Number(c.aviso_dias), represado_aviso_min: Number(c.represado_aviso_min || 15) }).then(() => toast.success("Configuração salva")).catch((e) => toast.error(errMsg(e)));
   return (
     <Card className="space-y-3 p-4" data-testid="roleta-escala-cfg">
       <p className="font-semibold">Roleta ligada à escala</p>
-      <NativeSelect className="w-96" label="Fora do horário de plantão / sem escala para a data" value={c.fora} onChange={(v) => setC({ ...c, fora: v })} disabled={!pode}
-        options={[{ value: "aguardar", label: "Lead fica \"Aguardando distribuição\" e o SDR/Gerente é avisado" }, { value: "todos", label: "Distribuir para todos os participantes da roleta" }, { value: "reserva", label: "Distribuir pela roleta reserva" }]} testid="roleta-escala-cfg-fora" />
-      {c.fora === "reserva" && <NativeSelect className="w-96" label="Roleta reserva" value={c.reserva_id || ""} onChange={(v) => setC({ ...c, reserva_id: v })} disabled={!pode} options={rs.map((r) => ({ value: r.id, label: r.nome }))} testid="roleta-escala-cfg-reserva" />}
+      <div className="rounded-lg bg-secondary p-3 text-sm" data-testid="roleta-escala-cfg-regra">
+        <p><b>No horário da escala:</b> recebem só os escalados do turno que marcaram "Estou no plantão" (no local, com GPS). Ninguém marcou → os leads ficam REPRESADOS e os gerentes decidem: liberar para a roleta ou continuar represando.</p>
+        <p className="mt-1"><b>Fora do horário da escala:</b> o lead segue a ordem normal da roleta entre os participantes, com contador próprio.</p>
+      </div>
+      <label className="block text-xs font-semibold">Repetir o aviso de leads represados a cada (minutos)
+        <input type="number" min={5} max={240} className="mt-1 block h-9 w-24 rounded border px-2 text-sm" value={c.represado_aviso_min ?? 15} disabled={!pode} onChange={(e) => setC({ ...c, represado_aviso_min: e.target.value })} data-testid="roleta-escala-cfg-represado-min" /></label>
       <label className="block text-xs font-semibold">Avisar quando a escala terminar em menos de (dias)
         <input type="number" min={1} max={60} className="mt-1 block h-9 w-24 rounded border px-2 text-sm" value={c.aviso_dias} disabled={!pode} onChange={(e) => setC({ ...c, aviso_dias: e.target.value })} data-testid="roleta-escala-cfg-dias" /></label>
       {pode && <Button onClick={salvar} data-testid="roleta-escala-cfg-salvar">Salvar</Button>}

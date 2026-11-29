@@ -211,14 +211,14 @@ export function EnvioFlyer({ ld, onClose, onSent }) {
       const file = new File([b], `${fl.titulo || "flyer"}.jpg`, { type: "image/jpeg" });
       if (ehCelular() && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] });
-      } else if (window.ClipboardItem && navigator.clipboard?.write) {
+      } else if (!ehCelular() && window.ClipboardItem && navigator.clipboard?.write) {
         const png = await new Promise((ok) => { const img = new Image(); img.onload = () => { const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; c.getContext("2d").drawImage(img, 0, 0); c.toBlob(ok, "image/png"); }; img.src = URL.createObjectURL(b); });
         await navigator.clipboard.write([new window.ClipboardItem({ "image/png": png })]);
         toast.success("Flyer copiado: cole (Ctrl+V) na conversa do cliente");
         window.open(urlWeb(num, ""), "_blank", "noopener");
       } else {
         const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = file.name; a.click(); toast.success("Flyer baixado: anexe na conversa do cliente");
-        window.open(urlWeb(num, ""), "_blank", "noopener");
+        if (ehCelular()) abrirWhats(`https://wa.me/${num}`); else window.open(urlWeb(num, ""), "_blank", "noopener");
       }
       setPasso(2);
     } catch (e) { if (e?.name !== "AbortError") toast.error(errMsg(e)); }

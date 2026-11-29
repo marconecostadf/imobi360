@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, NativeSelect } from "@/components/Kit";
 import { useAuth } from "@/context/Auth";
 
-const CEL = [["auto", "Identificar automaticamente (app Android)"], ["whatsapp", "WhatsApp"], ["business", "WhatsApp Business"], ["perguntar", "Perguntar sempre"]];
+const CEL = [["auto", "Identificar automaticamente (só no app Android antigo)"], ["whatsapp", "WhatsApp"], ["business", "WhatsApp Business"], ["perguntar", "Perguntar sempre"]];
 const PC = [["web", "WhatsApp Web (navegador)"], ["app", "Aplicativo do WhatsApp instalado no computador"]];
 
 // Seção "WHATSAPP QUE USO" – Meu perfil (próprio) e cadastro do usuário (Gerente/Administrador)
@@ -31,7 +31,7 @@ export function WhatsPrefCard({ alvo, proprio }) {
         <NativeSelect label="NO CELULAR" value={p.celular || "auto"} onChange={(v) => setP({ ...p, celular: v })} options={CEL.map(([value, label]) => ({ value, label }))} testid="whats-pref-celular" />
         <NativeSelect label="NO COMPUTADOR" value={p.computador || "web"} onChange={(v) => setP({ ...p, computador: v })} options={PC.map(([value, label]) => ({ value, label }))} testid="whats-pref-computador" />
       </div>
-      <p className="text-xs text-muted-foreground" data-testid="whats-pref-obs">No app Android o sistema identifica os aplicativos instalados. No navegador/PWA do Android vale a escolha acima ("Identificar automaticamente" pergunta a cada envio). No iPhone, o aparelho escolhe qual WhatsApp abrir.</p>
+      <p className="text-xs text-muted-foreground" data-testid="whats-pref-obs">No aplicativo instalado (PWA) no Android vale a escolha acima: no 1º acesso o sistema pergunta uma vez e grava aqui. No iPhone, o próprio aparelho escolhe qual WhatsApp abrir.</p>
       {p.atualizado_em && <p className="text-xs text-muted-foreground" data-testid="whats-pref-info">Gravado {p.origem === "deteccao" ? "pela identificação automática do app" : `por ${p.atualizado_por}`} em {new Date(p.atualizado_em).toLocaleString("pt-BR")}</p>}
       <Button onClick={salvar} data-testid="whats-pref-salvar">Salvar</Button>
     </Card>

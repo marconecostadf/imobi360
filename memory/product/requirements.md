@@ -4760,3 +4760,5 @@ Decisões do usuário (impressão/endereço, Etapa 2):
 - Botão "PDF" no detalhe e em Solicitações: usar o mesmo arquivo do IMPRIMIR, com rodapé.
 - PDF da avaliação e autorização de venda: usuário pulou; aplicar o padrão recomendado (mesmo caminho de impressão do orçamento, mantendo o logo).
 - Endereço de produção: fica luh-imoveis.emergent.host (sem domínio próprio).
+
+## PWA — ETAPA 3: usuário respondeu "continuar". Executar a ETAPA 3 (Ajustes de funções que dependiam do APK) conforme descrito acima; ao final, relatório e aguardar CONTINUAR. Não retirar nada do APK (Etapa 4).

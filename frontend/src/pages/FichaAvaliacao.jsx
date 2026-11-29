@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Camera, Image as ImageIcon, X, Minus, Plus, MapPin, FileDown, Printer, MessageCircle, CloudOff, CloudUpload, CheckCircle2 } from "lucide-react";
 import { imprimirBlob, janelaCelular, msgErro } from "@/components/Impressao";
+import { explicar } from "@/components/PermissaoExplica";
 import { api, errMsg, fileUrl, fmtDateTime, brl } from "@/lib/api";
 import { abrirWhats } from "@/lib/whats";
 import { PageHead, Card, TextField, NativeSelect } from "@/components/Kit";
@@ -147,7 +148,7 @@ export default function FichaAvaliacao() {
   const doc = d.doc || {}; const e = d.endereco || {}; const geo = d.geo || {};
   const E = (k) => (v) => mudar({ endereco: { ...e, [k]: v } });
   const cep = async (v) => { E("cep")(v); const n = v.replace(/\D/g, ""); if (n.length === 8) { try { const r = await fetch(`https://viacep.com.br/ws/${n}/json/`).then((x) => x.json()); if (!r.erro) mudar({ endereco: { ...e, cep: v, rua: r.logradouro, bairro: r.bairro, cidade: r.localidade, uf: r.uf } }); } catch { toast.info("Sem internet: preencha o endereço manualmente"); } } };
-  const gps = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition((p) => { const lat = p.coords.latitude.toFixed(6); const lng = p.coords.longitude.toFixed(6); mudar({ geo: { lat, lng, maps: `https://www.google.com/maps?q=${lat},${lng}` } }); toast.success("Localização gravada"); }, () => toast.error("Não foi possível obter a localização (permita o GPS)"), { enableHighAccuracy: true, timeout: 15000 }) : toast.error("GPS indisponível");
+  const gps = async () => !(await explicar("local")) ? null : navigator.geolocation ? navigator.geolocation.getCurrentPosition((p) => { const lat = p.coords.latitude.toFixed(6); const lng = p.coords.longitude.toFixed(6); mudar({ geo: { lat, lng, maps: `https://www.google.com/maps?q=${lat},${lng}` } }); toast.success("Localização gravada"); }, (er) => toast.error(er?.code === 1 ? "Localização bloqueada: toque no cadeado ao lado do endereço (ou Configurações do aparelho → Permissões) e permita a localização." : "Não foi possível obter a localização: ligue o GPS do aparelho e tente de novo."), { enableHighAccuracy: true, timeout: 15000 }) : toast.error("GPS indisponível");
   const coord = (v) => { const m = String(v).match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/); mudar({ geo: m ? { lat: m[1], lng: m[2], maps: `https://www.google.com/maps?q=${m[1]},${m[2]}`, texto: v } : { ...geo, texto: v } }); };
   const dif = diferenca(d.preco_pretendido, d.preco_avaliacao);
   const concluida = srv?.status === "concluida";

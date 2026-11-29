@@ -46,7 +46,7 @@ function MeuPerfil0() {
       <PageHead title="Meu perfil" sub="Você pode alterar seu telefone e sua foto. Demais dados são mantidos pelo administrador.">
         <Button asChild variant="outline" className="rounded-full" data-testid="perfil-sobre"><Link to="/sobre">Sobre o app</Link></Button>
       </PageHead>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
         <PixCard alvo={user} proprio />
         <WhatsPrefCard alvo={user} proprio />
         <Card className="space-y-4">
@@ -64,7 +64,7 @@ function MeuPerfil0() {
               <div key={k} className={k === "Endereço" ? "col-span-2" : ""}><dt className="text-xs uppercase text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
             ))}
           </dl>
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2 [&>*]:min-w-0 max-sm:[&>*]:basis-full">
             <PhoneField className="flex-1" label="Telefone / WhatsApp" value={phone} onChange={setPhone} testid="perfil-phone-input" />
             <NativeSelect className="w-56" label={`Cargo: ${user.cargo || "-"}`} value={genero} onChange={setGenero} placeholder="Não informar" options={[{ value: "F", label: "Feminino (ex.: Corretora)" }, { value: "M", label: "Masculino (ex.: Corretor)" }, { value: "N", label: "Prefiro não informar" }]} testid="perfil-genero-select" />
             <TextField label="Nome de guerra (nos orçamentos)" value={guerra} onChange={setGuerra} testid="perfil-nome-guerra" />

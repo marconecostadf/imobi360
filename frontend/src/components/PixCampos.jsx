@@ -39,7 +39,7 @@ export function PixCampos({ v, set, doc, nome, isento, prefix = "pix", docLabel 
   const usarCpf = () => set({ tipo: digits(doc).length === 14 ? "cnpj" : "cpf", chave: digits(doc), titular_doc: digits(doc) });
   return (
     <div className="space-y-3" data-testid={`${prefix}-campos`}>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0 [&_select]:w-full [&_select]:min-w-0">
         <NativeSelect className="self-end" label="Tipo da chave" value={v.tipo || "cpf"} onChange={(x) => set({ tipo: x || "cpf" })} placeholder="Tipo da chave" options={PIX_TIPOS.map(([value, label]) => ({ value, label }))} testid={`${prefix}-tipo`} />
         <div className="flex items-end gap-2">
           <div className="flex-1">

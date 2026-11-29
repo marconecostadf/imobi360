@@ -8,6 +8,8 @@ import NotifPrompt from "@/components/NotifPrompt";
 import OfertaInstalacao from "@/components/OfertaInstalacao";
 import { InstalarAppBtn } from "@/components/InstalarApp";
 import { PendenciasOffline } from "@/components/PendenciasOffline";
+import { EscolhaWhats } from "@/components/EscolhaWhats";
+import { PermissaoExplica } from "@/components/PermissaoExplica";
 import { NotifItem, useAbrirNotif } from "@/components/NotifItem";
 import { APP_VERSION } from "@/version";
 import { NovaVersao } from "@/components/NovaVersao";
@@ -186,6 +188,8 @@ export default function Layout({ children }) {
         </div>
       </header>
       <PendenciasOffline />
+      <EscolhaWhats />
+      <PermissaoExplica />
       <AvisoVersao />
       <NovidadesJanela />
       <NotifPrompt />

@@ -1,0 +1,36 @@
+{
+  "summary": "PWA ETAPA 3 testing (backend + frontend) with a TEST corretor I created in Mongo (teste:true), a TEST avaliação, a TEST person, a TEST lead and a TEST flyer. Android UA plus emulated display-mode standalone, iPhone UA plus navigator.standalone, and Windows UA. Everything requested works after 2 small frontend fixes I made: (1) 'Escolher depois' in EscolhaWhats was invisible and could not be clicked; (2) on a phone without file share but with the Clipboard API, the flyer was copied and web.whatsapp.com opened. EscolhaWhats: shows only on Android in the installed app when the preference is empty or auto. It does not show on desktop, iPhone, the Android browser, or when the preference is business or perguntar. Choosing sends PUT /me/whatsapp-pref {celular, computador:'web'}, closes the dialog, and it does not come back after reload. destino: business → intent package com.whatsapp.w4b, whatsapp → com.whatsapp, perguntar → asks, iPhone → wa.me. The Meu perfil note whats-pref-obs is shown. Camera explanation works in the ficha (button that clicks the input) and in MultiDocs (label): 'Agora não' cancels with no file chooser and no flag saved; Continuar opens the file chooser (capture=environment) and saves perm_explicada_camera=1; the next click opens the chooser directly. GPS: the location text shows when the state is prompt. With 'denied' the blocked text and 'Fechar' show, with no Continuar. Error code 1 shows 'Localização bloqueada…', code 2 shows 'ligue o GPS…', and success shows 'Localização gravada' with a maps link. Session rule: Windows plus Android log in together; a second Android gets 409 sessao_ativa; forcar=true drops only the old phone; regressao/sessao_aparelho.py gives OK 19, FALHAS [].",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "EscolhaWhats", "issue": "FIXED: the 'Escolher depois' button was a direct child of DialogContent, so the class '[&>button]:hidden' (meant to hide the X) also hid it (display:none, could not be clicked). I wrapped it in a <div>.", "selector": "[data-testid='escolha-whats-depois']", "priority": "MEDIUM"},
+      {"component": "PermissaoExplica", "issue": "The camera explanation also appears on desktop (Windows UA). On desktop the capture attribute is ignored, a normal file picker opens and no camera permission is asked, yet the dialog says 'toque em PERMITIR'. Suggest showing it only when ehCelular() is true.", "selector": "[data-testid='permissao-explica']", "priority": "LOW"},
+      {"component": "PermissaoExplica (camera, blocked)", "issue": "The click listener returns early when localStorage perm_explicada_camera is set, before calling explicar(). So if the camera is later denied, the user never sees the 'how to unblock' text for the camera. GPS is fine because explicar() checks 'denied' first.", "selector": "input[type=file][capture]", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Flyer follow-up (EnvioFlyer.enviarFlyer) on a phone without file share", "issue": "FIXED: the Clipboard API branch ran before the phone check. On phones where canShare(files) is false but ClipboardItem exists (iOS Safari 13.4+, Firefox Android, Chromium), the flyer was copied, the toast said 'Ctrl+V' and web.whatsapp.com opened. I changed it to 'else if (!ehCelular() && window.ClipboardItem …)'. Retested: iPhone → flyer downloaded plus wa.me popup; Android with business → flyer downloaded plus intent://send (w4b); desktop → flyer copied plus web.whatsapp.com.", "affected_selectors": ["[data-testid='envio-enviar-flyer']"]}
+    ],
+    "design_issues": [
+      {"screen": "Meu perfil (/perfil) at 390px", "issues": ["The page scrolls sideways: document scrollWidth is 626 at a 390 viewport, starting at pix-card (its select and flex rows are 605px wide), so the WHATSAPP QUE USO card and others are cut off on the right."]},
+      {"screen": "EscolhaWhats", "issues": ["'Escolher depois' only closes the dialog in memory, so it shows again on every reload or app open until the user chooses. This may be intended; consider remembering 'depois' for the session or the day."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter134_pwa_etapa3.py", "/app/test_reports/pytest/pytest_iter134.xml"],
+  "action_items": [
+    "Review my 2 frontend fixes: the EscolhaWhats 'depois' wrapper and the !ehCelular() guard in FlyersMsgs enviarFlyer",
+    "Show the camera explanation only on phones (ehCelular), or change the desktop text",
+    "In the PermissaoExplica click listener, still check for 'denied' when perm_explicada_camera is already set, so the unblock help shows",
+    "Fix the sideways scroll on /perfil at mobile width (pix-card)"
+  ],
+  "critical_code_review_comments": [
+    "PermissaoExplica: the dialog only opens if the PermissaoExplica component is mounted (inside Layout); on other pages explicar() returns true. This is fine for the current pages.",
+    "The PermissaoExplica camera text says 'só quando você toca em Câmera', but the 'Enviar documento' label in PessoaForm (AI document upload, has the capture attribute) also triggers it. Small wording mismatch.",
+    "whats.js destino: Android with pref 'auto' falls into 'perguntar' (window.confirm). Acceptable because EscolhaWhats asks first in the installed app."
+  ],
+  "updated_files": ["/app/frontend/src/components/EscolhaWhats.jsx", "/app/frontend/src/components/FlyersMsgs.jsx", "/app/backend/tests/test_iter134_pwa_etapa3.py"],
+  "success_rate": {"backend": "100% (pytest 1/1 combined flow + regressao sessao_aparelho 19/0)", "frontend": "100% of the requested flows after 2 fixes; 2 low-priority UX notes and 1 design issue open"},
+  "seed_data_creation": "All data was TEST and was deleted by id: user TEST_ITER134_COR, avaliação ac9eca92 with its aval_fichas and agenda entry, person 32746241, lead 9ba37edf, flyer a5b06c0d with file 102b0aa4, plus the 30 notifications, 30 push_fila entries, sessions, sessoes_hist, 1 acessos_sensiveis entry and 1 activity of that user. The pytest creates and deletes TEST_ITER134_PYCOR. Audit entries were kept. I did not use the admin, so no real user's whatsapp_pref changed and no real notices were sent.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Emulate the installed app with page.add_init_script overriding window.matchMedia for 'display-mode: standalone' (iOS: Object.defineProperty(navigator,'standalone',{get:()=>true})). Set the UA with CDP Emulation.setUserAgentOverride on the main page. Without the installed-app emulation, the 'oferta-instalacao' dialog blocks clicks on mobile UAs. A TEST corretor in Mongo needs imobiliaria_id 'luh', cadastro_completo:true and termos_versao_aceita = settings.sobre.termos_versao, otherwise you get 403 cadastro_pendente. In the EnvioFlyer gallery, clear the flyers-f-interesse filter (select_option('')) to see a flyer without an interesse. window.__whatsDestino(url) shows the WhatsApp destination. Do not remove sonner toast DOM nodes by hand: it breaks the React tree."
+}

@@ -14,5 +14,5 @@ fetch(`${process.env.REACT_APP_BACKEND_URL}/api/version?build=${BUILD_ID}`, { ca
   .finally(() => ReactDOM.createRoot(document.getElementById("root")).render(<App />));
 
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+  window.addEventListener("load", () => navigator.serviceWorker.register(`/sw.js?v=${BUILD_ID}`).catch(() => {}));
 }

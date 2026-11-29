@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Camera, Image as ImageIcon, X, Minus, Plus, MapPin, FileDown, Printer, MessageCircle, CloudOff, CloudUpload, CheckCircle2 } from "lucide-react";
+import { imprimirBlob, janelaCelular, msgErro } from "@/components/Impressao";
 import { api, errMsg, fileUrl, fmtDateTime, brl } from "@/lib/api";
 import { abrirWhats } from "@/lib/whats";
 import { PageHead, Card, TextField, NativeSelect } from "@/components/Kit";
@@ -160,14 +161,15 @@ export default function FichaAvaliacao() {
   const pdf = async (modo) => {
     if (gerando) return;
     setGerando(true);
-    const w = modo !== "baixar" ? window.open("", "_blank") : null;
+    const w = modo === "ver" ? window.open("", "_blank") : modo === "imprimir" ? janelaCelular() : null;
     try {
       await enviar();
       const r = await api.get(`/avaliacoes/${id}/ficha/pdf`, { responseType: "blob" });
       const u = URL.createObjectURL(r.data);
       if (modo === "baixar") { const l = document.createElement("a"); l.href = u; l.download = `avaliacao-${id.slice(0, 8)}.pdf`; l.click(); }
-      else if (w) { w.location.href = u; if (modo === "imprimir") setTimeout(() => { try { w.print(); } catch { /* visualizador */ } }, 1500); }
-    } catch (er) { w?.close(); toast.error(errMsg(er)); } finally { setGerando(false); }
+      else if (modo === "imprimir") imprimirBlob(r.data, w); // mesmo caminho de impressão do orçamento
+      else if (w) w.location.href = u;
+    } catch (er) { w?.close(); toast.error(await msgErro(er)); } finally { setGerando(false); }
   };
   const whats = async () => {
     try { await enviar(); const { data } = await api.post(`/avaliacoes/${id}/ficha/pdf-link`); abrirWhats(`https://wa.me/?text=${encodeURIComponent(`Ficha de avaliação do imóvel – ${a.proprietario?.nome || ""}: ${data.url}`)}`); } catch (er) { toast.error(errMsg(er)); }

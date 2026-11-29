@@ -12,9 +12,11 @@ async function baixar(path, body) {
   return body ? api.post(path, body, { responseType: "blob" }) : api.get(path, { responseType: "blob" });
 }
 
-function imprimirBlob(blob) {
+// janela: no celular, abrir ANTES de gerar o PDF (senão o navegador bloqueia como pop-up)
+export const janelaCelular = () => (MOBILE ? window.open("", "_blank") : null);
+export function imprimirBlob(blob, janela) {
   const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
-  if (MOBILE) { window.open(url, "_blank"); return; } // celular: o visualizador de PDF do sistema tem "Imprimir"
+  if (MOBILE) { if (janela) janela.location.href = url; else window.open(url, "_blank"); return; } // celular: o visualizador de PDF do sistema tem "Imprimir"
   const ifr = document.createElement("iframe");
   ifr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   ifr.src = url;
@@ -39,7 +41,7 @@ export function AjudaImpressao() {
   );
 }
 
-const msgErro = async (e) => (e.response?.data instanceof Blob ? (JSON.parse(await e.response.data.text()).detail || "Não foi possível gerar o PDF") : errMsg(e));
+export const msgErro = async (e) => (e.response?.data instanceof Blob ? (JSON.parse(await e.response.data.text()).detail || "Não foi possível gerar o PDF") : errMsg(e));
 
 export function ImprimirBtn({ path, body, testid, label = "IMPRIMIR", disabled, size, variant = "outline", nomePdf = "documento.pdf", onDone }) {
   const [busy, setBusy] = useState(false);
@@ -47,9 +49,10 @@ export function ImprimirBtn({ path, body, testid, label = "IMPRIMIR", disabled, 
   const [ajuda, setAjuda] = useState(false);
   const go = async () => {
     setBusy(true);
+    const w = janelaCelular();
     let r;
-    try { r = await baixar(typeof path === "function" ? path() : path, typeof body === "function" ? body() : body); } catch (e) { toast.error(await msgErro(e)); setBusy(false); return; }
-    try { imprimirBlob(r.data); onDone?.(); } catch { setErro(true); } finally { setBusy(false); }
+    try { r = await baixar(typeof path === "function" ? path() : path, typeof body === "function" ? body() : body); } catch (e) { w?.close(); toast.error(await msgErro(e)); setBusy(false); return; }
+    try { imprimirBlob(r.data, w); onDone?.(); } catch { setErro(true); } finally { setBusy(false); }
   };
   const pdf = async () => {
     try {

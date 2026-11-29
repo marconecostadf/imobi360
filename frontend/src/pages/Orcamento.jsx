@@ -323,10 +323,8 @@ export default function Orcamento() {
   };
   const imprimir = async () => {
     try {
-      const r = await api.post("/orcamentos/preview/pdf", corpo(true), { responseType: "blob" });
-      const url = URL.createObjectURL(r.data);
-      const a = document.createElement("a"); a.href = url; a.download = nomeArquivo(r, "Orcamento.pdf"); a.click();
-      window.open(url, "_blank");
+      const r = await api.post("/imprimir/orcamento", corpo(true), { responseType: "blob" }); // mesmo arquivo do IMPRIMIR (com rodapé); só baixa
+      const a = document.createElement("a"); a.href = URL.createObjectURL(r.data); a.download = nomeArquivo(r, "Orcamento.pdf"); a.click();
     } catch (e) { toast.error(e.response?.data instanceof Blob ? JSON.parse(await e.response.data.text()).detail : errMsg(e)); }
   };
   const upd = (i, patch) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));

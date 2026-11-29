@@ -28,7 +28,7 @@ export function BuscaSistema({ nav, pode, uid }) {
     <div className="relative" data-testid="busca-sistema">
       <div className="flex h-9 items-center gap-2 rounded-full border bg-card px-3">
         <Search className="h-4 w-4 text-muted-foreground" />
-        <input ref={ref} value={q} placeholder="Buscar no sistema (Ctrl+K)" className="w-28 bg-transparent text-sm outline-none sm:w-56" data-testid="busca-sistema-input"
+        <input ref={ref} value={q} placeholder="Buscar no sistema (Ctrl+K)" className="w-16 bg-transparent text-sm outline-none sm:w-56" data-testid="busca-sistema-input"
           onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onChange={(e) => { setQ(e.target.value); setI(0); setOpen(true); }}
           onKeyDown={(e) => { if (e.key === "ArrowDown") setI((x) => Math.min(x + 1, res.length - 1)); if (e.key === "ArrowUp") setI((x) => Math.max(x - 1, 0)); if (e.key === "Enter" && res[i]) abrir(res[i]); if (e.key === "Escape") ref.current?.blur(); }} />
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ImprimirBtn } from "@/components/Impressao";
 import { useParams, Link } from "react-router-dom";
 import { toast } from "sonner";
 import { api, errMsg, brl, fileUrl } from "@/lib/api";
@@ -60,6 +61,7 @@ function Autorizacao({ i, reload }) {
       <div className="mt-4 flex flex-wrap gap-2">
         <Button className="rounded-full" onClick={emitir} data-testid="aut-emitir-btn">{a.numero ? "Emitir nova autorização / renovar" : "Emitir autorização"}</Button>
         {a.numero && <Button variant="outline" className="rounded-full" onClick={pdf} data-testid="aut-pdf-btn">PDF da autorização nº {a.numero}</Button>}
+        {a.numero && <ImprimirBtn path={`/imoveis/${i.id}/autorizacao/pdf`} testid="aut-imprimir-btn" nomePdf={`Autorizacao-${a.numero}.pdf`} />}
         {a.numero && !a.assinada && <label className="cursor-pointer rounded-full border px-4 py-2 text-sm font-semibold" data-testid="aut-anexar-label">Anexar autorização ASSINADA<input type="file" hidden data-testid="aut-anexar-input" onChange={(e) => e.target.files[0] && anexar(`/imoveis/${i.id}/autorizacao/assinada`, e.target.files[0], reload, "Autorização assinada — imóvel liberado")} /></label>}
         {a.assinada && <span className="rounded-full bg-emerald-600 px-3 py-2 text-xs font-bold text-white" data-testid="aut-assinada-selo">AUTORIZAÇÃO ASSINADA</span>}
       </div>

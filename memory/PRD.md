@@ -784,4 +784,11 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
   - Orçamento: validade = último dia do mês às 23:59 de Brasília; PLANO FÁCIL (1 a 24) antes de FINANCIAMENTO (25 a N) na tela e no PDF; PDF comparativo com linhas fixas ("—" quando não se aplica)
   - Testes: tests/e2e_link_avaliacao_orc.py (31 OK), tests/e2e_tel_cpf_conversao.py (7 OK), iterations 131/132, regressão 142/0
 - Backlog: índice/campo normalizado para busca por telefone (hoje regex), aviso de erro ao carregar a lista de autocadastros
+- Migração para PWA (2026-11-29):
+  - Etapa 1: diagnóstico entregue (o que o PWA tem/falta; funções do APK → PWA; link da pasta do APK no Drive)
+  - Etapa 2 (PWA completo): manifest completo (Imobi360, #0D5C3A, ícones maskable, atalhos), botão INSTALAR APLICATIVO no cabeçalho com passo a passo por aparelho (Android, iPhone, Chrome/Edge, Safari Mac, dica Firefox) e endereço de produção luh-imoveis.emergent.host (REACT_APP_PROD_URL); oferta do celular instala o PWA (não oferece mais o APK); central de notificações com "Notificações ativas neste aparelho" + "Enviar notificação de teste"; gerente avisado 1x/dia de corretor sem notificações em nenhum aparelho; alerta fixo de avaliação não enviada + push a cada 3h enquanto houver pendência; armazenamento persistente; contador no ícone; service worker versionado por build; app instalado abre sem internet com o último usuário; cabeçalho cabe em 390px – backend/pwa.py, components/InstalarApp.jsx, EsteAparelho.jsx, PendenciasOffline.jsx
+  - Sessão do corretor: iPad/tablet = COMPUTADOR (regra no código e na regressão: grupo "Sessão do corretor", suíte 142 → 161)
+  - Impressão padronizada (aprovada): "Baixar PDF" do novo orçamento só baixa e usa o arquivo do IMPRIMIR (com rodapé); botões PDF do detalhe e de Solicitações usam o arquivo do IMPRIMIR; PDF da avaliação e autorização de venda imprimem pelo mesmo caminho do orçamento (conteúdo e logos sem mudança)
+  - Testes: tests/e2e_pwa_etapa2.py (8 OK), iteration_133, regressão 161/0
+  - Pendente Etapa 3: WhatsApp × Business no 1º acesso, flyer, sessão em aparelho real, câmera/galeria/GPS com explicação; Etapa 4: encerrar APK
 

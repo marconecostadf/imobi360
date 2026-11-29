@@ -1,3 +1,4 @@
+import { EsteAparelho } from "@/components/EsteAparelho";
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { api } from "@/lib/api";
@@ -22,6 +23,7 @@ export default function Notificacoes() {
       <PageHead title="Notificações" sub="Histórico completo dos seus avisos.">
         <Button variant="outline" className="rounded-full" onClick={() => api.post("/notifications/read-all").then(() => { load(); window.dispatchEvent(new Event("notif-changed")); })} data-testid="notificacoes-ler-todas">Marcar todas como lidas</Button>
       </PageHead>
+      <EsteAparelho />
       <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
         <NativeSelect className="w-52" label="Tipo" value={f.tipo} onChange={set("tipo")} placeholder="Todos os tipos" options={Object.entries(d.tipos).map(([value, label]) => ({ value, label }))} testid="notificacoes-tipo" />
         <NativeSelect className="w-40" label="Prioridade" value={f.prioridade} onChange={set("prioridade")} placeholder="Todas" options={Object.entries(d.prioridades || {}).map(([value, label]) => ({ value, label }))} testid="notificacoes-prioridade" />

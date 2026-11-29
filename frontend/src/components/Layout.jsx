@@ -5,7 +5,9 @@ import { Logo, MarcaTxt } from "@/components/Marca";
 import AvisoVersao from "@/components/AvisoVersao";
 import { NovidadesJanela } from "@/components/Novidades";
 import NotifPrompt from "@/components/NotifPrompt";
-import OfertaInstalacao, { InstalarAppMenu } from "@/components/OfertaInstalacao";
+import OfertaInstalacao from "@/components/OfertaInstalacao";
+import { InstalarAppBtn } from "@/components/InstalarApp";
+import { PendenciasOffline } from "@/components/PendenciasOffline";
 import { NotifItem, useAbrirNotif } from "@/components/NotifItem";
 import { APP_VERSION } from "@/version";
 import { NovaVersao } from "@/components/NovaVersao";
@@ -78,6 +80,7 @@ function Bellbox() {
     window.addEventListener("notif-changed", load);
     return () => { clearInterval(t); window.removeEventListener("notif-changed", load); };
   }, []);
+  useEffect(() => { if (navigator.setAppBadge) (data.unread ? navigator.setAppBadge(data.unread) : navigator.clearAppBadge()).catch(() => {}); }, [data.unread]); // contador no ícone do app
   const abrir = useAbrirNotif(() => setOpen(false));
   const readAll = async () => { await api.post("/notifications/read-all"); load(); };
   return (
@@ -104,21 +107,6 @@ function Bellbox() {
         <NavLink to="/notificacoes" onClick={() => setOpen(false)} className="block border-t px-4 py-2 text-center text-sm font-semibold text-primary hover:bg-secondary" data-testid="notif-ver-todas">Ver todas</NavLink>
       </PopoverContent>
     </Popover>
-  );
-}
-
-function InstallBtn() {
-  const [ev, setEv] = useState(null);
-  useEffect(() => {
-    const h = (e) => { e.preventDefault(); setEv(e); };
-    window.addEventListener("beforeinstallprompt", h);
-    return () => window.removeEventListener("beforeinstallprompt", h);
-  }, []);
-  if (!ev) return null;
-  return (
-    <Button size="sm" variant="outline" data-testid="pwa-install-btn" onClick={() => ev.prompt()} className="hidden sm:inline-flex">
-      <Download className="mr-1 h-4 w-4" /> Instalar app
-    </Button>
   );
 }
 
@@ -184,20 +172,20 @@ export default function Layout({ children }) {
         <button className="lg:hidden" data-testid="mobile-menu-btn" onClick={() => setOpen(true)}><Menu className="h-5 w-5" /></button>
         <div className="flex items-center gap-3 text-sm text-muted-foreground"><span className="hidden lg:inline">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })}</span>
           {titulo && <span className="shrink-0 whitespace-nowrap rounded-full bg-primary px-3 py-0.5 font-display text-xs font-bold sm:text-sm uppercase tracking-wide text-primary-foreground" data-testid="header-titulo-tela">{titulo}</span>}</div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
           <BuscaSistema nav={items} uid={user.id} pode={(o) => [].concat(o.perm).length === 0 || [].concat(o.perm).some(can)} />
-          <InstallBtn />
-          <InstalarAppMenu />
+          <InstalarAppBtn />
           <PushToggle />
           <Bellbox />
-          <NavLink to="/perfil" data-testid="nav-perfil" className="flex items-center gap-2 rounded-full border bg-card py-1 pl-1 pr-3 hover:bg-secondary">
+          <NavLink to="/perfil" data-testid="nav-perfil" className="flex items-center gap-2 rounded-full border bg-card p-1 hover:bg-secondary sm:pr-3">
             {user.photo_id ? <img src={fileUrl(user.photo_id)} alt="" className="h-7 w-7 rounded-full object-cover" /> : <span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-xs font-bold text-white">{user.name[0]}</span>}
             <span className="hidden text-sm font-medium sm:block">{user.name.split(" ")[0]}</span>
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800" data-testid="user-role-badge">{meta?.role_label?.[user.perfil || user.role] || user.role}</span>
+            <span className="hidden rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800 sm:inline" data-testid="user-role-badge">{meta?.role_label?.[user.perfil || user.role] || user.role}</span>
           </NavLink>
           <button onClick={logout} data-testid="logout-btn" className="rounded-full p-2 hover:bg-secondary" title="Sair"><LogOut className="h-4 w-4" /></button>
         </div>
       </header>
+      <PendenciasOffline />
       <AvisoVersao />
       <NovidadesJanela />
       <NotifPrompt />

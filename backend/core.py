@@ -362,8 +362,14 @@ async def _encerrar_outras(user, request, tipo=None):
 
 
 def tipo_aparelho(ua):
+    """Regra da sessão do corretor (1 web + 1 celular). CELULAR: iPhone, Android com "Mobile" e o app antigo (APK).
+    iPad/tablet conta como COMPUTADOR (acesso web) – decisão do usuário na migração para PWA (Etapa 2)."""
     ua = ua or ""
-    return "celular" if any(k in ua for k in ("Android", "iPhone", "iPad", "Mobile", "okhttp", "Expo", "CentralVendas")) else "computador"
+    if any(k in ua for k in ("okhttp", "Expo", "CentralVendas", "iPhone", "iPod")):
+        return "celular"
+    if "iPad" in ua or "Tablet" in ua:
+        return "computador"
+    return "celular" if "Mobile" in ua else "computador"
 
 
 async def checar_sessao_unica(user, request, forcar):

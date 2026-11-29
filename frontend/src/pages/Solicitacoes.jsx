@@ -43,7 +43,7 @@ function Envio({ s, o, reload }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold">Orçamento #{o.numero} · {o.quadra}/{o.lote} {o.status !== "valido" && <span className="text-xs text-amber-700">(aguardando aprovação de desconto)</span>}</p>
         <div className="flex gap-1">
-          <Button size="sm" variant="ghost" onClick={() => openBlob(`/orcamentos/${o.id}/pdf`, true)} title="PDF" aria-label="PDF" data-testid={`sol-orc-pdf-${o.numero}`}><FileDown className="h-4 w-4" /></Button>
+          <Button size="sm" variant="ghost" onClick={() => openBlob(`/imprimir/orcamento/${o.id}`, true)} title="PDF" aria-label="PDF" data-testid={`sol-orc-pdf-${o.numero}`}><FileDown className="h-4 w-4" /></Button>
           <Button size="sm" className="bg-[#1fa855] hover:bg-[#168a45]" disabled={o.status !== "valido" || !s.cliente_telefone} onClick={() => abrir("cliente")} data-testid={`sol-whats-cliente-${o.numero}`}><MessageCircle className="mr-1 h-4 w-4" />Enviar por WhatsApp</Button>
           <Button size="sm" variant="outline" disabled={o.status !== "valido" || !s.corretor_phone} onClick={() => abrir("corretor")} data-testid={`sol-whats-corretor-${o.numero}`}>Ao corretor</Button>
         </div>

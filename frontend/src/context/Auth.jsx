@@ -23,6 +23,7 @@ export function AuthProvider({ children }) {
     if (!getToken()) return setUser(false);
     try {
       const { data } = await api.get("/auth/me");
+      try { localStorage.setItem("cv_user_cache", JSON.stringify(data)); } catch { /* sem espaço */ }
       await loadRegional();
       setUser(data);
       setWhatsUser(data);
@@ -30,9 +31,12 @@ export function AuthProvider({ children }) {
       setImob(data.imobiliaria_id || "luh", true);
       const m = await api.get("/meta");
       setMeta(m.data);
-    } catch {
+    } catch (e) {
+      // sem internet (sem resposta do servidor): o app instalado abre com o último usuário conhecido (fichas offline continuam acessíveis)
+      const cache = !e?.response && JSON.parse(localStorage.getItem("cv_user_cache") || "null");
+      if (cache) { setUser(cache); setWhatsUser(cache); return; }
       setUser(false);
-    setWhatsUser(null);
+      setWhatsUser(null);
     }
   }, []);
 

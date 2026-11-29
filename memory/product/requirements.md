@@ -4747,3 +4747,16 @@ Testes (com usuários e dados de TESTE):
 FINALIZAÇÃO
 - Incluir as novas funções nos perfis de acesso (instalar PWA, notificação de teste e alerta de avaliação não sincronizada para todos; aviso de corretor sem notificações para Gerente, Gerente Administrativo/Diretor e Administrador; publicação de versão somente Administrador) e nos planos do sistema.
 - Apagar SOMENTE os registros marcados como TESTE, mostrando a lista antes, mantendo o usuário ADMINISTRADOR principal, os corretores reais da equipe e todos os dados reais já cadastrados.
+
+## PWA — ETAPA 2: usuário respondeu CONTINUAR, com estas definições (verbatim):
+1. iPad/tablet: manter contando como COMPUTADOR (acesso web) na regra de sessão do corretor; registrar isso como regra no código e nos testes.
+2. Impressão: antes de padronizar, me diga QUAL orçamento está fora do padrão. Na padronização, manter exatamente o conteúdo e os cálculos atuais e estas regras de logotipo: PDF da avaliação e autorização de venda COM o logo da imobiliária; pré-contrato e contrato de intermediação SEM logotipos; orçamento conforme está hoje. Mostrar o antes × depois de cada documento alterado.
+3. Endereço: confirme qual é o endereço de PRODUÇÃO onde a equipe vai instalar o PWA (não o de preview). O manifest, o botão "Instalar aplicativo" e o passo a passo devem usar o endereço de produção. Se o domínio for mudar no futuro, me avise agora.
+4. Na Etapa 2, troque a oferta de instalação no Android que hoje manda baixar o APK pela instalação do PWA.
+5. Não retirar nada relacionado ao APK nesta etapa; isso fica para a Etapa 4.
+Contexto: endereço de produção conhecido = https://luh-imoveis.emergent.host (confirmar no relatório). Equipe é maioria Android: priorizar Android nos testes.
+Decisões do usuário (impressão/endereço, Etapa 2):
+- "Baixar PDF" no Novo orçamento: só baixar (sem aba extra), com o mesmo rodapé do IMPRIMIR.
+- Botão "PDF" no detalhe e em Solicitações: usar o mesmo arquivo do IMPRIMIR, com rodapé.
+- PDF da avaliação e autorização de venda: usuário pulou; aplicar o padrão recomendado (mesmo caminho de impressão do orçamento, mantendo o logo).
+- Endereço de produção: fica luh-imoveis.emergent.host (sem domínio próprio).

@@ -8,7 +8,9 @@ const abrir = () => new Promise((ok, err) => {
 });
 const op = async (loja, modo, fn) => { const db = await abrir(); return new Promise((ok, err) => { const t = db.transaction(loja, modo); const q = fn(t.objectStore(loja)); t.oncomplete = () => ok(q?.result); t.onerror = () => err(t.error); }); };
 export const lerLocal = (aid) => op("fichas", "readonly", (s) => s.get(aid));
-export const salvarLocal = (aid, v) => op("fichas", "readwrite", (s) => s.put(v, aid));
+export const salvarLocal = (aid, v) => op("fichas", "readwrite", (s) => s.put(v, aid)).then((r) => { window.dispatchEvent(new Event("ficha-salva")); return r; });
+// ids das fichas guardadas no aparelho e ainda não enviadas
+export const pendentes = async () => { const db = await abrir(); return new Promise((ok, err) => { const out = []; const t = db.transaction("fichas", "readonly"); const c = t.objectStore("fichas").openCursor(); c.onsuccess = () => { const x = c.result; if (x) { if (x.value?.pendente) out.push(x.key); x.continue(); } }; t.oncomplete = () => ok(out); t.onerror = () => err(t.error); }); };
 export const lerFoto = (uid) => op("fotos", "readonly", (s) => s.get(uid));
 export const guardarFoto = (uid, v) => op("fotos", "readwrite", (s) => s.put(v, uid));
 

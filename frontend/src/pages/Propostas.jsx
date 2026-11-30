@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { apresentacao } from "@/components/WhatsAcesso";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { FileDown, Send, MessageCircle, CheckCircle2, Circle, XCircle, AlertTriangle, Copy } from "lucide-react";
+import { FileDown, Send, MessageCircle, CheckCircle2, Circle, XCircle, AlertTriangle, Copy, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { api, errMsg, brl, fmtDateTime, openBlob, digits, waNum } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Empty, NativeSelect, TextField, Field } from "@/components/Kit";
@@ -272,15 +273,21 @@ export default function Propostas() {
   const setF = (v) => { setF0(v); sessionStorage.setItem("luh_prop_filtros", JSON.stringify(v)); };
   const nav = useNavigate();
   const [rev, setRev] = useState(0);
+  const [busca, setBusca] = useState(() => sessionStorage.getItem("luh_prop_busca") || "");
   useEffect(() => { !id && api.get("/propostas").then((r) => { setItems(r.data); setTimeout(() => window.scrollTo(0, Number(sessionStorage.getItem("luh_prop_scroll") || 0)), 50); }); }, [id, rev]);
   const abrir = (pid) => { sessionStorage.setItem("luh_prop_scroll", String(window.scrollY)); nav(`/propostas/${pid}`); };
   if (id === "nova") return <Nova />;
   if (id) return <Detalhe id={id} />;
-  const items = filtrar(all, f, (p) => p.status, (p) => p.created_at);
+  const semAc = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const items = filtrar(all, f, (p) => p.status, (p) => p.created_at).filter((p) => !busca.trim() || semAc(p.cliente?.nome).includes(semAc(busca.trim())));
   return (
     <div data-testid="propostas-page">
       <PageHead title="Propostas e contratos"><Button asChild className="rounded-full" data-testid="proposta-new-btn"><Link to="/propostas/nova">Emitir proposta</Link></Button></PageHead>
       <FiltrosLista f={f} setF={setF} prefix="propostas" opcoes={Object.entries(ST).map(([value, label]) => ({ value, label }))} />
+      <div className="relative mb-4 max-w-sm">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input className="pl-9" placeholder="Buscar pelo nome do cliente" value={busca} onChange={(e) => { setBusca(e.target.value); sessionStorage.setItem("luh_prop_busca", e.target.value); }} data-testid="propostas-busca-cliente" />
+      </div>
       {items.length === 0 ? <Empty>{all.length ? "Nenhuma proposta com estes filtros." : "Nenhuma proposta emitida."}</Empty> : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full text-sm">

@@ -47,7 +47,7 @@ export const TabelaCom = ({ items }) => (
     <thead className="bg-secondary/60 text-left text-xs uppercase"><tr>{["Pessoa", "Função", "Venda", "Produto", "Cliente", "Parcela", "Status", "Valor", "Pagamento previsto"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
     <tbody>{items.map((c) => <tr key={c.id} className="border-t" data-testid={`cp-row-${c.id}`}><td className="px-3 py-2">{c.pessoa_nome}</td><td className="px-3 py-2">{FUNC[c.funcao]}{c.tipo === "debito" ? " (débito)" : ""}</td>
       <td className="px-3 py-2">#{c.venda_numero}</td><td className="px-3 py-2">{c.produto}</td><td className="px-3 py-2">{c.cliente_nome}</td><td className="px-3 py-2">{c.parcela_n}/{c.parcela_qtd || ""}</td>
-      <td className="px-3 py-2">{ST_COM[c.status]}{c.lote_numero ? ` (lote #${c.lote_numero})` : ""}</td><td className="px-3 py-2 tabular">{brl(c.valor)}</td><td className="px-3 py-2">{dBR(c.data_prevista)}</td></tr>)}</tbody>
+      <td className="px-3 py-2">{ST_COM[c.status]}{c.lote_numero ? ` (lote #${c.lote_numero})` : ""}{c.revisar && <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-800" title={c.revisar_motivo || ""} data-testid={`cp-revisar-${c.id}`}>{c.revisar}</span>}</td><td className="px-3 py-2 tabular">{brl(c.valor)}</td><td className="px-3 py-2">{dBR(c.data_prevista)}</td></tr>)}</tbody>
   </table></Card>
 );
 

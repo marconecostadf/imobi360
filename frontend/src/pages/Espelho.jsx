@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Timer, FileSignature, Hourglass, Calculator, Lock, FileText } from "lucide-react";
-import { api, brl, num, errMsg, natCmp, tempoRestante, useTick } from "@/lib/api";
+import { api, brl, num, errMsg, natCmp, tempoRestante, useTick, fmtDateTime } from "@/lib/api";
+import { MotivoDialog } from "@/components/PropostaAcoes";
 import { useAuth } from "@/context/Auth";
 import { PageHead, NativeSelect, Field, STATUS_LABEL, Empty, Card } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -112,10 +113,11 @@ export default function Espelho() {
   const [cliNome, setCliNome] = useState("");
   useEffect(() => { cliId && api.get(`/people/${cliId}`).then((r) => setCliNome(r.data.nome)).catch(() => {}); }, [cliId]);
   const [lots, setLots] = useState([]);
-  const F0 = { quadra: "", status: "disponivel", min: "", max: "", amin: "", amax: "" };
+  const F0 = { quadra: "", status: para ? "disponivel" : "", min: "", max: "", amin: "", amax: "" };  // espelho mostra todos (inclusive vendidos); escolhendo lote p/ proposta/orçamento, só disponíveis
   const [f, setF] = useState(F0);
   const [sel, setSel] = useState(null);
   const [resv, setResv] = useState(false);
+  const [cancLote, setCancLote] = useState(false);
   const [vinc, setVinc] = useState(false);
   useTick();
   const lot = leaves.find((l) => l.id === lid);
@@ -186,6 +188,7 @@ export default function Espelho() {
                   <p className="tabular mt-1 text-xs font-semibold">{brl(l.valor_final)}</p>
                   <PrecoBadge l={l} />
                   {l.status === "reservado" && <div className="mt-1"><ResBadge r={l.reserva} /></div>}
+                  {l.status === "vendido" && <p className="mt-1 truncate text-[10px] font-bold uppercase" data-testid={`espelho-vendido-${l.quadra}-${l.lote}`}>Vendido{l.reserva?.cliente_nome ? ` · ${l.reserva.cliente_nome}` : ""}</p>}
                 </button>
               ))}
             </div>
@@ -198,7 +201,13 @@ export default function Espelho() {
             <>
               <SheetHeader><SheetTitle className="font-display text-2xl">{org} {sel.quadra} · Lote {sel.lote}</SheetTitle></SheetHeader>
               <div className={`st-${sel.status} mt-4 inline-block rounded-full border px-3 py-1 text-xs font-bold`} data-testid="lot-detail-status">{STATUS_LABEL[sel.status]}</div>
-              {sel.reserva && <div className="mt-2 text-sm text-amber-800"><ResBadge r={sel.reserva} /><p className="mt-1" data-testid="lot-detail-reserva-info">Corretor: {sel.reserva.corretor_name} · Cliente: {sel.reserva.cliente_nome || "sem cliente"}</p></div>}
+              {sel.reserva && sel.status !== "vendido" && <div className="mt-2 text-sm text-amber-800"><ResBadge r={sel.reserva} /><p className="mt-1" data-testid="lot-detail-reserva-info">Corretor: {sel.reserva.corretor_name} · Cliente: {sel.reserva.cliente_nome || "sem cliente"}</p></div>}
+              {sel.status === "vendido" && <div className="mt-2 space-y-0.5 text-sm text-red-900" data-testid="lot-detail-venda">
+                <p>Cliente: <b>{sel.reserva?.cliente_nome || "—"}</b></p>
+                <p>Corretor: {sel.reserva?.corretor_name || "—"}</p>
+                {sel.reserva?.sold_at && <p>Vendido em {fmtDateTime(sel.reserva.sold_at)}{sel.reserva.sold_by ? ` por ${sel.reserva.sold_by}` : ""}</p>}
+                {sel.reserva?.proposta_id && can("propostas.emitir") && <Button size="sm" variant="outline" className="mt-1" onClick={() => nav(`/propostas/${sel.reserva.proposta_id}`)} data-testid="lot-detail-ver-proposta"><FileText className="mr-1 h-4 w-4" />Ver proposta</Button>}
+              </div>}
               <dl className="mt-6 space-y-3 text-sm">
                 {[["Área", `${num(sel.area)} m²`], ["Valor de tabela", brl(sel.valor_tabela)], ["Desconto da tabela", brl(sel.desconto_tabela)], ["Valor final", brl(sel.valor_final)]].map(([k, v]) => (
                   <div key={k} className="flex justify-between border-b pb-2"><dt className="text-muted-foreground">{k}</dt><dd className="tabular font-semibold">{v}</dd></div>
@@ -210,6 +219,8 @@ export default function Espelho() {
                 {can("reserva.criar") && podeVincular(sel.reserva, user, can) && <Button variant="outline" className="border-amber-400" onClick={() => setVinc(true)} data-testid="lot-action-vincular-cliente">Vincular cliente</Button>}
                 {!para && (sel.status === "disponivel" || mine) && <SolicitarOrcamentoBtn loteamentoId={lid} loteId={sel.id} />}
                 {!para && can("propostas.emitir") && (sel.status === "disponivel" || (mine && sel.reserva.status === "ativa" && sel.reserva.tipo !== "contrato")) && <Button variant="outline" onClick={() => nav(`/propostas/nova?l=${lid}&lote=${sel.id}`)} data-testid="lot-action-proposta"><FileText className="mr-1 h-4 w-4" /> Emitir proposta</Button>}
+                {!para && ["reservado", "vendido"].includes(sel.status) && (["GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"].includes(user.role) || can("propostas.cancelar")) && (
+                  <Button variant="outline" className="border-red-400 text-red-700" onClick={() => setCancLote(true)} data-testid="lot-action-cancelar">{sel.status === "vendido" ? "Cancelar venda" : "Cancelar reserva"}</Button>)}
                 {can("tabelas.gerenciar") && ["disponivel", "bloqueado"].includes(sel.status) && (
                   <Button variant="ghost" onClick={() => bloquear(sel.status === "bloqueado" ? "disponivel" : "bloqueado")} data-testid="lot-action-bloquear">{sel.status === "bloqueado" ? "Desbloquear" : "Bloquear lote"}</Button>
                 )}
@@ -219,6 +230,10 @@ export default function Espelho() {
         </SheetContent>
       </Sheet>
       <ReservarDialog lot={sel} open={resv} onClose={(ok) => { setResv(false); if (ok) { setSel(null); load(); } }} />
+      {sel && <MotivoDialog open={cancLote} onClose={(ok) => { setCancLote(false); if (ok) { setSel(null); load(); } }} testid="lot-cancelar-dialog" rotulo={sel.status === "vendido" ? "Cancelar venda" : "Cancelar reserva"}
+        titulo={`${sel.status === "vendido" ? "Cancelar a venda" : "Cancelar a reserva"} – ${sel.quadra ? `Q${sel.quadra} ` : ""}L${sel.lote}`}
+        texto={'A proposta da reserva (se houver) fica CANCELADA, boletos não pagos só são cancelados se você confirmar, as comissões ficam "venda cancelada – revisar" para o financeiro e o lote volta para Disponível. Proposta Aprovada pela loteadora: somente o Administrador.'}
+        onConfirm={async (motivo, confirmar_boletos) => { await api.post(`/lots/${sel.id}/cancelar`, { motivo, confirmar_boletos }); toast.success("Cancelado — lote disponível"); }} />}
       {sel?.reserva && <VincularClienteDialog reserva={sel.reserva} open={vinc} onClose={(ok) => { setVinc(false); if (ok) { setSel(null); load(); } }} />}
     </div>
   );

@@ -244,7 +244,7 @@ async def gerar_venda(p, user):
     await db.propostas.update_one({"id": p["id"]}, {"$set": {"regras_comissao": rc, "comissao_totais": totais}})
 
 
-async def cancelar_venda(pid, motivo, user, cancelar_boletos=True):
+async def cancelar_venda(pid, motivo, user, cancelar_boletos=True, revisar_comissoes=False):
     for pc in await db.fin_parcelas.find({"venda_id": pid, "grupo": "imobiliaria"}, {"_id": 0}).to_list(500):
         if pc.get("asaas_id") and pc["status"] in ("boleto_gerado", "vencido") and not cancelar_boletos:
             continue
@@ -255,6 +255,9 @@ async def cancelar_venda(pid, motivo, user, cancelar_boletos=True):
                 logger.warning(f"cancelar boleto {pc['asaas_id']}: {e.detail}")
         if pc["status"] != "pago":
             await db.fin_parcelas.update_one({"id": pc["id"]}, {"$set": {"status": "cancelado"}, "$push": {"historico": _hist("cancelada (venda cancelada/distrato)", user, motivo)}})
+    if revisar_comissoes:  # cancelamento pelo espelho: nada é apagado/cancelado; o financeiro revisa
+        await db.comissoes.update_many({"venda_id": pid}, {"$set": {"revisar": "venda cancelada – revisar", "revisar_motivo": motivo, "revisar_em": iso()}, "$push": {"historico": _hist("venda cancelada – revisar", user, motivo)}})
+        return
     await db.comissoes.update_many({"venda_id": pid, "status": "prevista"}, {"$set": {"status": "cancelada", "motivo": motivo}, "$push": {"historico": _hist("cancelada", user, motivo)}})
 
 

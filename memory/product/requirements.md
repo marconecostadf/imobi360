@@ -4952,3 +4952,20 @@ Pedido do usuário (verbatim): "no formulário a data de nascimento está invert
   - Campo RG/CNH: texto de exemplo (placeholder) "123456 SSP/DF".
   - Foto enviada aparece como MINIATURA; ao tocar/clicar abre a foto grande com ícone X para fechar; no computador a tecla ESC também fecha.
 - Só apresentação; não mudar regras de validação, gravação, LGPD, roleta ou escala.
+
+## AJUSTE — RESERVA, PROPOSTAS E ESPELHO
+Pedido do usuário (verbatim): "na reserva só marcar como vendido, se tiver proposta emitida, no card de reserva colocar botão de emitir proposta; na lista de proposta fazer busca por nome do cliente; na tela de espelho mostrar os lotes vendidos, no lote vendido e reservados no espelho aceitar cancelar"
+Itens:
+1. Reserva: "marcar como vendido" só permitido se a reserva tiver proposta emitida.
+2. Card da reserva: botão "Emitir proposta".
+3. Lista de propostas: busca por nome do cliente.
+4. Espelho: mostrar os lotes vendidos.
+5. Espelho: nos lotes vendidos e reservados, permitir cancelar.
+- Item 5 é sensível (lote vendido com proposta/contrato/cobranças). ANTES de implementar o item 5, mostrar ao usuário como funcionaria hoje e propor as regras (quem pode, motivo, o que acontece com proposta/cobranças, lote volta a disponível), usando as regras de cancelamento de proposta já existentes; aguardar OK. Itens 1–4 podem ser feitos direto.
+- Não mexer em roleta, escala nem regras de cálculo.
+- Decisão do usuário (item 5): cancelar lote vendido/reservado pelo espelho = SOMENTE Gerente, Gerente Administrativo/Diretor e Administrador (corretor não cancela).
+- Item 5 — decisões do usuário sobre as regras propostas pelo construtor (aprovadas):
+  - Quem cancela: Gerente, Gerente Administrativo/Diretor e Administrador; motivo obrigatório; boletos Asaas só cancelados com confirmação; reserva sem proposta → cancela e avisa corretor; com proposta → mesmo caminho do "Cancelar proposta".
+  - Proposta "Aprovada pela loteadora": cancelar SOMENTE o Administrador.
+  - Comissões e contas a pagar: NÃO apagar; marcar "venda cancelada – revisar" para o financeiro.
+  - Lote cancelado volta direto para Disponível.

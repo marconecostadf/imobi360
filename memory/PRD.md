@@ -828,3 +828,12 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - RG/CNH: placeholder "123456 SSP/DF" na conferência; no formulário do cliente, exemplo "123456 SSP/DF" + placeholder "123456" no número (órgão e UF seguem nos campos próprios).
 - Fotos: miniaturas no formulário do cliente (após enviar) e na conferência. Ao tocar, a foto abre em tela cheia, com X para fechar; tocar fora ou ESC também fecha (só a foto, a conferência fica aberta). Componente FotoAmpliada.jsx.
 - Regressão 230/0; dados TESTE apagados.
+
+## 2026-11-30 – Ajuste: reserva, propostas e espelho (itens 1–4)
+- 1: "Marcar vendido" só com proposta EMITIDA (emitida/assinada/aprovada) ligada à reserva. Backend retorna 400 com mensagem; no card o botão fica desabilitado, com aviso.
+- 2: card da reserva tem "Emitir proposta" (abre a proposta já com o lote e o cliente) ou "Proposta nº X" se já existir. GET /reservas traz a proposta.
+- 3: Propostas: busca pelo nome do cliente (ignora acentos e maiúsculas).
+- 4: Espelho abre em "Todos" (vendidos visíveis, com "Vendido · cliente" no card). O detalhe do lote vendido mostra cliente, corretor, data da venda e "Ver proposta". Ao escolher lote para proposta/orçamento continua só "Disponível".
+- Item 5 (cancelar vendido/reservado pelo espelho): regras enviadas para aprovação, NÃO implementado.
+- Regressão 234/0 (grupo novo "Reserva – marcar vendido só com proposta emitida").
+- 2026-11-30 – Item 5 implementado: POST /api/lots/{id}/cancelar. Pode: Gerente, Gerente Adm/Diretor e Admin (corretor não); motivo obrigatório; proposta "Aprovada pela loteadora" só o Admin. Com proposta, usa o mesmo fluxo do Cancelar proposta (boletos só com confirmação). Comissões não são apagadas: ficam "venda cancelada – revisar" (selo em Contas a Pagar). Lote volta direto a Disponível. Histórico no lote, na reserva e na proposta + auditoria + aviso ao corretor e aos gerentes. Botão "Cancelar reserva/venda" no detalhe do lote do espelho. Regressão 245/0.

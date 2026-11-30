@@ -745,7 +745,16 @@ async def list_reservas(status: Optional[str] = None, user=Depends(get_current_u
     q = await _res_scope(user)
     if status:
         q["status"] = {"$in": status.split(",")}
-    return await db.reservas.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    rs = await db.reservas.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    props = {}
+    async for p in db.propostas.find({"reserva_id": {"$in": [r["id"] for r in rs]}, "excluida": {"$ne": True}, "status": {"$ne": "cancelada"}}, {"_id": 0, "id": 1, "numero": 1, "status": 1, "reserva_id": 1}):
+        props[p["reserva_id"]] = {k: p[k] for k in ("id", "numero", "status")}
+    for r in rs:
+        r["proposta"] = props.get(r["id"])
+    return rs
+
+
+PROPOSTA_EMITIDA = ("emitida", "assinada", "aprovada")
 
 
 async def _get_res(rid, user, statuses):
@@ -877,6 +886,8 @@ async def por_contrato(rid: str, user=Depends(get_current_user)):
 @router.post("/reservas/{rid}/vender")
 async def vender(rid: str, user=Depends(require("lote.status"))):
     r = await _get_res(rid, user, ["ativa"])
+    if not await db.propostas.find_one({"reserva_id": rid, "excluida": {"$ne": True}, "status": {"$in": list(PROPOSTA_EMITIDA)}}, {"_id": 1}):
+        raise HTTPException(400, "Só é possível marcar como vendido depois de emitir a proposta desta reserva")
     await db.reservas.update_one({"id": rid}, {"$set": {"status": "vendida", "sold_at": iso(), "sold_by": user["name"]}, "$push": {"historico": _hist("vendido", user)}})
     await db.lots.update_one({"id": r["lote_id"]}, {"$set": {"status": "vendido"}})
     await audit(user, "lote.vendido", "reserva", rid, {"lote": f"{r['quadra']}/{r['lote']}"})
@@ -910,3 +921,45 @@ async def reservas_job():
         except Exception as e:
             logger.error(f"reservas_job: {e}")
         await asyncio.sleep(60)
+
+
+# ---------- cancelar lote reservado/vendido pelo espelho (item 5) ----------
+class CancelarLoteIn(BaseModel):
+    motivo: str = ""
+    confirmar_boletos: bool = False
+
+
+@router.post("/lots/{lot_id}/cancelar")
+async def cancelar_lote(lot_id: str, body: CancelarLoteIn, user=Depends(get_current_user)):
+    """Mesmas regras do "Cancelar proposta": Gerente, Gerente Adm/Diretor e Administrador, motivo obrigatório, boletos só com confirmação.
+    Proposta "Aprovada pela loteadora": só o Administrador. Comissões não são apagadas (ficam "venda cancelada – revisar"). Lote volta a Disponível."""
+    from proposta_alteracao import pode_cancelar, boletos_abertos
+    from routes_propostas import _cancelar
+    if not pode_cancelar(user):
+        raise HTTPException(403, "Cancelar reserva/venda: somente Gerente, Gerente Administrativo/Diretor e Administrador")
+    lot = await db.lots.find_one({"id": lot_id}, {"_id": 0})
+    if not lot or lot["status"] not in ("reservado", "vendido"):
+        raise HTTPException(400, "Só é possível cancelar lote reservado ou vendido")
+    motivo = body.motivo.strip()
+    if not motivo:
+        raise HTTPException(400, "Informe o motivo do cancelamento")
+    res = await db.reservas.find_one({"id": lot.get("reserva_id")}, {"_id": 0}) if lot.get("reserva_id") else None
+    p = await db.propostas.find_one({"reserva_id": res["id"], "excluida": {"$ne": True}, "status": {"$ne": "cancelada"}}, {"_id": 0}, sort=[("created_at", -1)]) if res else None
+    if p and p["status"] == "aprovada" and user["role"] != "ADMIN":
+        raise HTTPException(403, "Proposta Aprovada pela loteadora: somente o Administrador pode cancelar")
+    if p:
+        abertos = await boletos_abertos(p["id"])
+        if abertos and not body.confirmar_boletos:
+            raise HTTPException(409, {"code": "boletos", "message": "Há boletos não pagos: confirme o cancelamento deles", "boletos": abertos})
+        await _cancelar(p, motivo, user, acao="cancelada pelo espelho", cancelar_boletos=body.confirmar_boletos, revisar_comissoes=True)
+    elif res:
+        await db.reservas.update_one({"id": res["id"]}, {"$set": {"status": "cancelada", "motivo_cancelamento": motivo, "cancelada_por": user["name"]},
+                                                       "$push": {"historico": _hist("cancelada pelo espelho", user, motivo)}})
+    await db.lots.update_one({"id": lot_id}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None},
+                                             "$push": {"historico": {"data": iso(), "acao": f"{'venda' if lot['status'] == 'vendido' else 'reserva'} cancelada pelo espelho", "usuario": user["name"], "obs": motivo}}})
+    await audit(user, "lote.cancelado_espelho", "lot", lot_id, {"de": lot["status"], "motivo": motivo, "reserva": (res or {}).get("id"), "proposta": (p or {}).get("numero")})
+    gest = [u["id"] async for u in db.users.find({"active": True, "role": {"$in": ["GERENTE", "GERENTE_ADM", "DIRETOR"]}}, {"_id": 0, "id": 1})]
+    alvo = [x for x in {(res or {}).get("corretor_id"), *gest} if x and x != user["id"]]
+    txt = f"Q{lot.get('quadra')} L{lot.get('lote')} – {'venda' if lot['status'] == 'vendido' else 'reserva'} cancelada por {user['name']}" + (f" (proposta #{p['numero']} cancelada)" if p else "") + f": {motivo}"
+    await notify("lote.cancelado", "Reserva/venda cancelada", txt, user["id"], extra_users=alvo, link="/espelho")
+    return {"ok": True, "proposta": (p or {}).get("numero"), "lote": "disponivel"}

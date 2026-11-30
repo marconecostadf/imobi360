@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useNavigate } from "react-router-dom";
+import { FileText } from "lucide-react";
 import { api, errMsg, fmtDateTime, brl, tempoRestante, useTick } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Empty, TextField } from "@/components/Kit";
@@ -37,6 +39,7 @@ function PainelGestor({ items }) {
 
 export default function Reservas() {
   const { user, can } = useAuth();
+  const nav = useNavigate();
   const [st, setSt] = useState("ativa,pendente");
   const [all, setItems] = useState([]);
   const [f, setF] = useState(VAZIO);
@@ -84,6 +87,7 @@ export default function Reservas() {
                   <p>Valor: <span className="tabular">{brl(r.valor)}</span></p>
                   {r.justificativa && <p data-testid={`reserva-justificativa-${r.quadra}-${r.lote}`}>Justificativa da renovação: <i>{r.justificativa}</i></p>}
                   {r.approved_by && <p>Autorizada por: {r.approved_by}</p>}
+                  {r.status === "ativa" && can("lote.status") && !["emitida", "assinada", "aprovada"].includes(r.proposta?.status) && <p className="text-xs text-amber-800" data-testid={`reserva-vender-aviso-${r.quadra}-${r.lote}`}>{r.proposta ? "Proposta ainda não emitida (em aprovação/ajuste): " : ""}"Marcar vendido" libera depois que a proposta for emitida.</p>}
                   {r.status === "ativa" && r.expires_at && <p className="tabular text-xs" data-testid={`reserva-vence-${r.quadra}-${r.lote}`}>Vence: {fmtDateTime(r.expires_at)} (em {tempoRestante(r.expires_at)})</p>}
                 </div>
                 <details className="mt-2 text-xs"><summary className="cursor-pointer">Histórico</summary>{r.historico?.map((x, i) => <p key={i}>{fmtDateTime(x.data)} · {x.acao} · {x.usuario} {x.obs && `— ${x.obs}`}</p>)}</details>
@@ -94,7 +98,11 @@ export default function Reservas() {
                   </>}
                   {can("reserva.criar") && podeVincular(r, user, can) && <Button size="sm" variant="outline" onClick={() => setVinc(r)} data-testid={`reserva-vincular-${r.quadra}-${r.lote}`}>Vincular cliente</Button>}
                   {r.status === "ativa" && r.tipo !== "contrato" && can("reserva.prorrogar") && <Button size="sm" variant="outline" onClick={() => { setVal("24"); setAct({ kind: "prorrogar", r }); }} data-testid={`reserva-prorrogar-${r.quadra}-${r.lote}`}>Prorrogar</Button>}
-                  {r.status === "ativa" && can("lote.status") && <Button size="sm" className="bg-red-600 hover:bg-red-700" onClick={() => run(() => api.post(`/reservas/${r.id}/vender`), "Lote marcado como vendido")} data-testid={`reserva-vender-${r.quadra}-${r.lote}`}>Marcar vendido</Button>}
+                  {r.proposta ? <Button size="sm" variant="outline" onClick={() => nav(`/propostas/${r.proposta.id}`)} data-testid={`reserva-ver-proposta-${r.quadra}-${r.lote}`}><FileText className="mr-1 h-4 w-4" />Proposta nº {r.proposta.numero}</Button>
+                    : r.status === "ativa" && can("propostas.emitir") && (r.corretor_id === user.id || can("lote.status")) && <Button size="sm" variant="outline" onClick={() => nav(`/propostas/nova?l=${r.loteamento_id}&lote=${r.lote_id}${r.cliente_id ? `&cli=${r.cliente_id}` : ""}`)} data-testid={`reserva-emitir-proposta-${r.quadra}-${r.lote}`}><FileText className="mr-1 h-4 w-4" />Emitir proposta</Button>}
+                  {r.status === "ativa" && can("lote.status") && (["emitida", "assinada", "aprovada"].includes(r.proposta?.status)
+                    ? <Button size="sm" className="bg-red-600 hover:bg-red-700" onClick={() => run(() => api.post(`/reservas/${r.id}/vender`), "Lote marcado como vendido")} data-testid={`reserva-vender-${r.quadra}-${r.lote}`}>Marcar vendido</Button>
+                    : <Button size="sm" disabled title="Emita a proposta antes de marcar como vendido" className="bg-red-600" data-testid={`reserva-vender-${r.quadra}-${r.lote}`}>Marcar vendido</Button>)}
                   {["ativa", "pendente"].includes(r.status) && (r.corretor_id === user.id || can("lote.status")) && <Button size="sm" variant="ghost" onClick={() => setAct({ kind: "cancelar", r })} data-testid={`reserva-cancelar-${r.quadra}-${r.lote}`}>Cancelar</Button>}
                 </div>
               </Card>

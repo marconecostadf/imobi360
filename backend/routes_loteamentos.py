@@ -614,7 +614,7 @@ async def list_lots(loteamento_id: str, user=Depends(require("espelho.ver"))):
     for x in lots:
         r = reservas.get(x.get("reserva_id"))
         if r:
-            x["reserva"] = {k: r.get(k) for k in ("id", "tipo", "status", "expires_at", "response_deadline", "corretor_id", "corretor_name", "cliente_id", "cliente_nome", "com_cliente", "vinculado_em")}
+            x["reserva"] = {k: r.get(k) for k in ("id", "tipo", "status", "expires_at", "response_deadline", "corretor_id", "corretor_name", "cliente_id", "cliente_nome", "com_cliente", "vinculado_em", "sold_at", "sold_by", "proposta_id")}
     lots.sort(key=lambda x: (natkey(x["quadra"]), natkey(x["lote"])))
     return lots
 

@@ -326,14 +326,14 @@ async def reenviar_aprovacao(pid: str, body: PropostaIn, user=Depends(require("p
     return {"ok": True}
 
 
-async def _cancelar(p, motivo, user, acao="cancelada", cancelar_boletos=True):
+async def _cancelar(p, motivo, user, acao="cancelada", cancelar_boletos=True, revisar_comissoes=False):
     from routes_financeiro import cancelar_venda
     await db.propostas.update_one({"id": p["id"]}, {"$set": {"status": "cancelada", "motivo_cancelamento": motivo, "cancelada_por": user["name"]},
                                                     "$push": {"historico": {"data": iso(), "acao": acao, "usuario": user["name"], "obs": motivo}}})
     await db.reservas.update_one({"id": p["reserva_id"]}, {"$set": {"status": "cancelada", "motivo_cancelamento": motivo},
                                                          "$push": {"historico": {"data": iso(), "acao": f"{acao} (proposta)", "usuario": user["name"], "obs": motivo}}})
     await db.lots.update_one({"id": p["lote"]["id"], "reserva_id": p["reserva_id"]}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None}})
-    await cancelar_venda(p["id"], motivo, user, cancelar_boletos)
+    await cancelar_venda(p["id"], motivo, user, cancelar_boletos, revisar_comissoes)
 
 
 def _link(token):

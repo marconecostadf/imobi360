@@ -4939,3 +4939,8 @@ Pedido do usuário (verbatim): "na escala ao clicar no botão manter vago, em ve
 Pedido do usuário (verbatim): "na apresentação da escala aonde estiver vago substituir por --x--"
 - Contexto: no ajuste anterior só os plantões "mantidos vagos" (confirmados) passaram a mostrar --X--; os vagos ainda não confirmados continuaram "VAGO". Agora TODO vago na apresentação da escala (grade de montagem, escala geral grade/lista, PDF) mostra --X--, com o mesmo formato já usado (--X--).
 - Só o texto exibido; a vaga continua reconhecida por dentro (roleta ligada, trocas, relatórios). Não mexer na roleta nem nas regras de geração da escala.
+
+## BUG — NÚMERO DE VERSÃO DESENCONTRADO (PRODUÇÃO)
+Usuário (verbatim): "a versão vigente é a 1.0.36,, está pedindo para atulizar na mensagem para 1.0.37 e a versao que consta no botao do app 1.0.38, esta uma confusão a proxima versão será 1.0.37"
+- Visto em PRODUÇÃO após deploy. Esperado: vigente 1.0.36; a mensagem "Nova versão disponível" e o botão/tela mostram o MESMO número; a próxima versão publicada é 1.0.37.
+- Diagnosticar primeiro (por que mensagem diz 1.0.37 e botão 1.0.38 — ex.: contagem automática por deploy, versão 1.0.44 apagada no teste da Etapa 4, rascunho pendente), mostrar a causa e corrigir para fonte única. Não alterar outras rotinas.

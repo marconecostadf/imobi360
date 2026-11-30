@@ -61,11 +61,31 @@ function Faltam({ p, onDone }) {
     </div>);
 }
 
+// Administrador: corrige números pulados (o build implantado ainda não publicado recebe o número certo)
+function AjustarNumero({ p, onDone }) {
+  const { user } = useAuth();
+  const [v, setV] = useState(null);
+  if (user?.role !== "ADMIN" || !p.build_web || p.registro_build?.status === "publicada") return null;
+  const sug = p.atual?.numero ? p.atual.numero.replace(/(\d+)$/, (n) => String(Number(n) + 1)) : p.build_web;
+  const salvar = async () => {
+    try { const { data } = await api.post("/app-versoes/ajustar-numero", { versao: v }); toast.success(`Build implantado: ${data.antes} → ${data.versao}`); setV(null); onDone(); }
+    catch (e) { toast.error(errMsg(e)); }
+  };
+  if (v == null) return <button className="text-xs text-primary underline" onClick={() => setV(sug)} data-testid="versoes-ajustar-numero">Ajustar número</button>;
+  return (
+    <span className="flex items-center gap-1 text-xs" data-testid="versoes-ajustar-box">
+      <input className="h-7 w-20 rounded border px-1" value={v} onChange={(e) => setV(e.target.value)} data-testid="versoes-ajustar-input" />
+      <Button size="sm" className="h-7" onClick={salvar} data-testid="versoes-ajustar-salvar">Salvar</Button>
+      <Button size="sm" variant="ghost" className="h-7" onClick={() => setV(null)}>Cancelar</Button>
+    </span>);
+}
+
 function Painel({ onInfo, onDone }) {
   const { meta } = useAuth();
   const [perfil, setPerfil] = useState("");
   const [p, setP] = useState(null);
-  useEffect(() => { api.get("/app-versoes/painel", { params: { perfil } }).then((r) => { setP(r.data); onInfo?.(r.data); }); }, [perfil]); // eslint-disable-line
+  const [rec, setRec] = useState(0);
+  useEffect(() => { api.get("/app-versoes/painel", { params: { perfil } }).then((r) => { setP(r.data); onInfo?.(r.data); }); }, [perfil, rec]); // eslint-disable-line
   if (!p) return null;
   return (
     <Card className="mb-6 space-y-3" data-testid="versoes-painel">
@@ -73,6 +93,7 @@ function Painel({ onInfo, onDone }) {
         <span>Versão atual: <b data-testid="versoes-atual">{p.atual ? `${p.atual.numero} (publicada em ${dBR(p.atual.publicada_em)})` : "nenhuma publicada"}</b></span>
         <span>Versões publicadas: <b data-testid="versoes-total">{p.total_publicadas}</b></span>
         <span>Build web/PWA implantado: <b data-testid="versoes-build-web">{p.build_web || "—"}</b></span>
+        <AjustarNumero p={p} onDone={() => setRec((x) => x + 1)} />
       </div>
       <div className="grid gap-2 sm:grid-cols-2" data-testid="versoes-por-plataforma">
         {[["pwa", "App instalado (PWA)", p.build_web], ["web", "Navegador", p.build_web]].map(([k, l, inst]) => (

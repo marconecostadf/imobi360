@@ -18,7 +18,8 @@ GRUPOS = [("Escala – montagem automática e regras", "regressao.escala_pura"),
           ("Roleta – crítica de escala publicada ao ligar", "regressao.ligar_escala"),
           ("Escala – diagnóstico, edição manual, quem recebe e avisos de plantão", "regressao.escala_rodada"),
           ("Sessão do corretor – 1 web + 1 celular com o PWA (iPad/tablet = computador)", "regressao.sessao_aparelho"),
-          ("Captação – entrada comum, duplicidade, mapeamento e Triagem SDR", "regressao.captacao")]
+          ("Captação – entrada comum, duplicidade, mapeamento e Triagem SDR", "regressao.captacao"),
+          ("Versão – um número só (mensagem, botão e Versões do App)", "regressao.versao_unica")]
 
 
 async def preparar(db):

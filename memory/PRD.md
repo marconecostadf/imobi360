@@ -817,3 +817,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-29 – Ajuste pontual 2: todo "VAGO" da escala → "--X--"
 - Grade de montagem (o selo vermelho "VAGA ABERTA" agora mostra "--X--", com o botão "+ Preencher vaga" mantido), escala geral (grade e lista: "--X--", vermelho se aberto, cinza se mantido vago; ausência avisada fica "--X-- (nome)"), PDF ("--X--" em vermelho) e app antigo. Só o texto exibido mudou; históricos e resumos de alterações continuam como antes.
 - Regressão: 219/0.
+
+## 2026-11-30 – Bug: número de versão desencontrado (produção)
+- Causa: o build_id era sorteado (data + aleatório) a cada execução de scripts_version.js (prebuild E prestart). O mesmo código montado mais de uma vez (build + start, ou réplicas) gerava 2 build_ids, e cada um ganhava um número (1.0.37 e 1.0.38). O banner "Nova versão" usava o número do version.json lido pelo servidor; o botão/tela usava o número do bundle do aparelho. Reproduzido no preview (antes: mensagem 1.0.37 × botão 1.0.38, banner falso).
+- Correção: build_id = hash do conteúdo do código do app (mesmo código → mesmo id → mesmo número em todo lugar). Mudança só de backend atualiza o hash do build existente. Builds substituídos não contam na numeração. Novo POST /api/app-versoes/ajustar-numero (Administrador, em Versões do App → "Ajustar número"): o build implantado recebe o número informado (maior que a última publicada) e os builds pulados ficam substituídos (aparelho ainda neles mostra a vigente e recebe "Nova versão" certa).
+- Regressão: 230/0 (grupo novo "Versão – um número só", 11 verificações).

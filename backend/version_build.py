@@ -4,9 +4,10 @@ import hashlib
 from pathlib import Path
 
 import httpx
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel
 
-from core import db, iso, now
+from core import db, iso, now, require, audit
 
 router = APIRouter()
 RAIZ = Path(__file__).resolve().parent
@@ -71,10 +72,13 @@ async def registrar(j):
     async with _lock:
         b = await db.builds_web.find_one({"build_id": j["build_id"]}, {"_id": 0})
         if b:
+            if j.get("hash_backend") and j["hash_backend"] != b.get("hash_backend"):  # mesmo app, backend novo
+                await db.builds_web.update_one({"build_id": b["build_id"]}, {"$set": {"hash_backend": j["hash_backend"], "build_em": j.get("build_em")}})
+                b = {**b, "hash_backend": j["hash_backend"]}
             return b
         ult = None
-        async for x in db.builds_web.find({}, {"_id": 0, "versao": 1}):
-            if not ult or vkey(x["versao"]) > vkey(ult):
+        async for x in db.builds_web.find({"substituido": {"$ne": True}}, {"_id": 0, "versao": 1}):
+            if x.get("versao") and (not ult or vkey(x["versao"]) > vkey(ult)):
                 ult = x["versao"]
         base = j.get("base") or j.get("versao") or "0.0.1"
         v = base if not ult or vkey(base) > vkey(ult) else proxima(ult)
@@ -103,8 +107,47 @@ def pendente(b):
 async def version(request: Request, response: Response, build: str = ""):
     response.headers["Cache-Control"] = "no-store"
     b = await atual(request)
-    meu = (await db.builds_web.find_one({"build_id": build}, {"_id": 0, "versao": 1}) or {}).get("versao") if build else None
+    mb = await db.builds_web.find_one({"build_id": build}, {"_id": 0}) if build else None
+    meu = (await vigente() if mb.get("substituido") else mb.get("versao")) if mb else None
     if not b:
         return {"versao": None, "build_id": None, "versao_do_build": meu}
     return {"versao": b["versao"], "build_id": b["build_id"], "build_em": b.get("build_em"), "version_code": version_code(b["versao"]),
             "versao_do_build": meu or (b["versao"] if build == b["build_id"] else None), "alteracoes_nao_implantadas": pendente(b)}
+
+
+async def vigente():
+    """Maior versão publicada em Versões do App (fora TESTE)."""
+    out = None
+    async for v in db.app_versoes.find({"status": "publicada", "versao_teste": {"$ne": True}}, {"_id": 0, "numero": 1}):
+        if not out or vkey(v["numero"]) > vkey(out):
+            out = v["numero"]
+    return out
+
+
+class AjusteIn(BaseModel):
+    versao: str
+
+
+@router.post("/app-versoes/ajustar-numero")
+async def ajustar(body: AjusteIn, request: Request, user=Depends(require("versoes.gerenciar"))):
+    """Corrige números pulados: o build implantado passa a ter o número informado (maior que a última publicada); builds não publicados com esse número ou acima ficam substituídos."""
+    import re
+    v = body.versao.strip()
+    if not re.fullmatch(r"\d+\.\d+\.\d+", v):
+        raise HTTPException(400, "Informe a versão no formato 1.0.37")
+    pub = await vigente()
+    if pub and vkey(v) <= vkey(pub):
+        raise HTTPException(400, f"A versão precisa ser maior que a última publicada ({pub})")
+    if await db.app_versoes.find_one({"numero": v, "status": "publicada"}):
+        raise HTTPException(400, f"A versão {v} já foi publicada")
+    b = await atual(request, fresco=True)
+    if not b:
+        raise HTTPException(400, "Não foi possível ler o build implantado (/version.json). Faça o Deploy e tente de novo.")
+    async with _lock:
+        async for x in db.builds_web.find({"build_id": {"$ne": b["build_id"]}, "substituido": {"$ne": True}}, {"_id": 0, "build_id": 1, "versao": 1}):
+            if x.get("versao") and vkey(x["versao"]) >= vkey(v):
+                await db.builds_web.update_one({"build_id": x["build_id"]}, {"$set": {"substituido": True, "versao_original": x["versao"], "versao": None, "substituido_em": iso()}})
+        await db.builds_web.update_one({"build_id": b["build_id"]}, {"$set": {"versao": v, "versao_anterior": b["versao"], "ajustado_em": iso(), "ajustado_por": user["name"]}})
+    await db.settings.update_one({"id": "build_web"}, {"$set": {"versao": v, "visto_em": iso()}}, upsert=True)
+    await audit(user, "versao.numero_ajustado", "build_web", b["build_id"], {"de": b["versao"], "para": v})
+    return {"versao": v, "antes": b["versao"], "build_id": b["build_id"]}

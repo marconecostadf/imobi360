@@ -23,7 +23,8 @@ function hash(dir, filtro) {
 }
 const hash_backend = hash(path.join(__dirname, "../backend"), (r) => r.endsWith(".py") && !r.includes("/"));
 const hash_frontend = hash(path.join(__dirname, "src"), (r) => r !== "build_info.js");
-const build_id = `${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
+// build_id = conteúdo do código do app: montar o MESMO código várias vezes (build, start, réplicas) dá o MESMO número
+const build_id = `c-${hash_frontend || crypto.randomBytes(6).toString("hex")}`;
 fs.writeFileSync(path.join(__dirname, "public/version.json"), JSON.stringify({ versao: base, base, build_id, build_em: new Date().toISOString(), hash_backend, hash_frontend }));
 fs.writeFileSync(path.join(__dirname, "src/build_info.js"), `// gerado no build (scripts_version.js) — não editar\nexport const BUILD_ID = "${build_id}";\n`);
 console.log("version.json", base, build_id);

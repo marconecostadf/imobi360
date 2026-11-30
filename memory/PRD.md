@@ -822,3 +822,9 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Causa: o build_id era sorteado (data + aleatório) a cada execução de scripts_version.js (prebuild E prestart). O mesmo código montado mais de uma vez (build + start, ou réplicas) gerava 2 build_ids, e cada um ganhava um número (1.0.37 e 1.0.38). O banner "Nova versão" usava o número do version.json lido pelo servidor; o botão/tela usava o número do bundle do aparelho. Reproduzido no preview (antes: mensagem 1.0.37 × botão 1.0.38, banner falso).
 - Correção: build_id = hash do conteúdo do código do app (mesmo código → mesmo id → mesmo número em todo lugar). Mudança só de backend atualiza o hash do build existente. Builds substituídos não contam na numeração. Novo POST /api/app-versoes/ajustar-numero (Administrador, em Versões do App → "Ajustar número"): o build implantado recebe o número informado (maior que a última publicada) e os builds pulados ficam substituídos (aparelho ainda neles mostra a vigente e recebe "Nova versão" certa).
 - Regressão: 230/0 (grupo novo "Versão – um número só", 11 verificações).
+
+## 2026-11-30 – Ajuste: formulário de cadastro do cliente (data, RG/CNH, fotos)
+- Data invertida reproduzida: na tela Conferir cadastro (Autocadastros) a data de nascimento aparecia "1990-03-15" (campo de texto mostrando a data gravada). Agora usa o campo de data dd/mm/aaaa com calendário. O formulário do cliente já estava em dd/mm/aaaa. Gravação continua igual.
+- RG/CNH: placeholder "123456 SSP/DF" na conferência; no formulário do cliente, exemplo "123456 SSP/DF" + placeholder "123456" no número (órgão e UF seguem nos campos próprios).
+- Fotos: miniaturas no formulário do cliente (após enviar) e na conferência. Ao tocar, a foto abre em tela cheia, com X para fechar; tocar fora ou ESC também fecha (só a foto, a conferência fica aberta). Componente FotoAmpliada.jsx.
+- Regressão 230/0; dados TESTE apagados.

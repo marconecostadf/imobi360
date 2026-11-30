@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api, errMsg, fmtDateTime, fileUrl, maskCPF, maskPhone } from "@/lib/api";
+import { DateField } from "@/components/Inputs";
+import { FotoAmpliada, Miniatura } from "@/components/FotoAmpliada";
 import { PageHead, Card, Empty, TextField } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { EnviarLinkAutocadastro, restante } from "@/components/LinkCadastro";
@@ -19,6 +21,7 @@ function Conferir({ id, onClose }) {
   const [a, setA] = useState(null);
   const [d, setD] = useState({});
   const [motivo, setMotivo] = useState("");
+  const [foto, setFoto] = useState(null);
   const [dev, setDev] = useState(false);
   const [desc, setDesc] = useState(null);
   useEffect(() => { id && api.get(`/autocadastros/${id}`).then((r) => { setA(r.data); setD(r.data.dados || {}); }); }, [id]);
@@ -34,7 +37,7 @@ function Conferir({ id, onClose }) {
   };
   return (
     <Dialog open onOpenChange={() => onClose(false)}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto overflow-x-hidden" data-testid="autocadastro-conferir">
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto overflow-x-hidden" onEscapeKeyDown={(e) => foto && e.preventDefault()} onInteractOutside={(e) => foto && e.preventDefault()} data-testid="autocadastro-conferir">
         <DialogHeader><DialogTitle>Conferir cadastro — {a.dados?.nome || a.prefill?.nome}</DialogTitle></DialogHeader>
         {a.diferencas?.length > 0 && <div className="rounded-lg border p-2 text-xs" data-testid="autocadastro-diferencas"><p className="font-semibold">Diferenças com o cadastro existente</p>{a.diferencas.map((x) => <p key={x.campo}>{x.campo}: <span className="line-through">{String(x.atual || "—")}</span> → <b>{String(x.recebido)}</b></p>)}</div>}
         {a.existente && !a.conflito_cpf && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900" data-testid="autocadastro-existente">{a.existente.por === "telefone" ? "Telefone" : "CPF"} já cadastrado ({a.existente.nome}). Ao validar, os dados serão vinculados a esse cadastro.</p>}
@@ -42,10 +45,15 @@ function Conferir({ id, onClose }) {
           <p className="font-semibold">Telefone já cadastrado para {a.existente.nome}, mas com outro CPF.</p>
           <p>CPF atual: <b data-testid="conflito-cpf-atual">{maskCPF(a.conflito_cpf.atual)}</b> · CPF recebido: <b data-testid="conflito-cpf-recebido">{maskCPF(a.conflito_cpf.recebido)}</b></p>
           <p className="text-xs">O CPF nunca é trocado automaticamente. Escolha abaixo.</p></div>}
-        <div className="grid gap-3 sm:grid-cols-2">{CAMPOS.map(([k, l]) => <TextField key={k} label={l} value={d[k] ?? ""} onChange={(v) => setD({ ...d, [k]: v })} testid={`conf-${k}`} />)}</div>
+        <div className="grid gap-3 sm:grid-cols-2">{CAMPOS.map(([k, l]) => (k === "data_nascimento"
+          ? <DateField key={k} label={l} value={d[k] || ""} onChange={(v) => setD({ ...d, [k]: v })} max={new Date().toISOString().slice(0, 10)} testid={`conf-${k}`} />
+          : <TextField key={k} label={l} value={d[k] ?? ""} onChange={(v) => setD({ ...d, [k]: v })} placeholder={k === "rg" ? "123456 SSP/DF" : undefined} testid={`conf-${k}`} />))}</div>
         {d.conjuge?.nome && <p className="text-sm">Cônjuge: <b>{d.conjuge.nome}</b> · CPF {maskCPF(d.conjuge.cpf)}</p>}
         {d.endereco && <p className="text-sm">Endereço: {[d.endereco.logradouro, d.endereco.numero, d.endereco.bairro, d.endereco.cidade, d.endereco.uf].filter(Boolean).join(", ")}</p>}
-        <div className="space-y-1">{(a.documentos || []).map((x) => <a key={x.id} href={fileUrl(x.id)} target="_blank" rel="noreferrer" className="block text-sm text-primary underline">{x.filename}{x.sugestao?.rotulo ? ` — IA: ${x.sugestao.rotulo}` : ""}</a>)}</div>
+        <div className="flex flex-wrap gap-3" data-testid="conf-documentos">{(a.documentos || []).map((x) => (
+          <div key={x.id} className="w-20 text-[10px]"><Miniatura src={fileUrl(x.id)} nome={x.filename} imagem={/^image\//.test(x.content_type || "") || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(x.filename || "")} onAbrir={() => setFoto(x)} testid={`conf-doc-${x.id}`} />
+            <p className="truncate" title={x.filename}>{x.sugestao?.rotulo ? `IA: ${x.sugestao.rotulo}` : x.filename}</p></div>))}</div>
+        {foto && <FotoAmpliada src={fileUrl(foto.id)} alt={foto.filename} onClose={() => setFoto(null)} />}
         <div className="text-xs text-muted-foreground">{(a.historico || []).map((h, i) => <p key={i}>{fmtDateTime(h.data)} · {h.descricao} · {h.usuario}</p>)}</div>
         {dev && <TextField label="Motivo da devolução" value={motivo} onChange={setMotivo} testid="autocadastro-motivo-input" />}
         {a.status === "recebido" && <DialogFooter className="flex-wrap gap-2 sm:justify-end">

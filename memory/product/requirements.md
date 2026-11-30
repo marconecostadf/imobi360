@@ -4944,3 +4944,11 @@ Pedido do usuário (verbatim): "na apresentação da escala aonde estiver vago s
 Usuário (verbatim): "a versão vigente é a 1.0.36,, está pedindo para atulizar na mensagem para 1.0.37 e a versao que consta no botao do app 1.0.38, esta uma confusão a proxima versão será 1.0.37"
 - Visto em PRODUÇÃO após deploy. Esperado: vigente 1.0.36; a mensagem "Nova versão disponível" e o botão/tela mostram o MESMO número; a próxima versão publicada é 1.0.37.
 - Diagnosticar primeiro (por que mensagem diz 1.0.37 e botão 1.0.38 — ex.: contagem automática por deploy, versão 1.0.44 apagada no teste da Etapa 4, rascunho pendente), mostrar a causa e corrigir para fonte única. Não alterar outras rotinas.
+
+## AJUSTE — FORMULÁRIO DE CADASTRO DO CLIENTE (data, RG/CNH, fotos)
+Pedido do usuário (verbatim): "no formulário a data de nascimento está invertida, deve ser no formato dd/mm/aaaa, no campo rg/cnh colocar informação de cola 123456 SSP/DF; ao subir a foto considere miniatura, ao abrir a foto coloque um icone de para fechar e no pc considerar o esc para sair"
+- Interpretação: formulário de cadastro do cliente (link de cadastro/autocadastro enviado ao cliente e o mesmo formulário de cadastro no sistema, onde houver os mesmos campos).
+  - Data de nascimento exibida e digitada como dd/mm/aaaa (hoje aparece invertida).
+  - Campo RG/CNH: texto de exemplo (placeholder) "123456 SSP/DF".
+  - Foto enviada aparece como MINIATURA; ao tocar/clicar abre a foto grande com ícone X para fechar; no computador a tecla ESC também fecha.
+- Só apresentação; não mudar regras de validação, gravação, LGPD, roleta ou escala.

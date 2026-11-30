@@ -8,6 +8,7 @@ import { api, errMsg, maskCPF, maskPhone, maskCEP, viaCep, digits, validCPF, toE
 import { PublicHeader, PublicFooter, usePublicMarca } from "@/components/PublicMarca";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { FotoAmpliada, Miniatura } from "@/components/FotoAmpliada";
 
 const EC = ["Solteiro(a)", "Casado(a)", "Divorciado(a)", "Viúvo(a)", "União estável"];
 const ORGAOS = ["SSP", "PC", "DETRAN", "IFP", "IIRGD", "SDS", "SESP", "PM", "CBM", "MD", "Outro"];
@@ -19,7 +20,8 @@ function DocId({ obj, set, prefix }) {
   return (
     <div className="grid grid-cols-2 gap-2" data-testid={`auto-${prefix}-docid`}>
       <label className="text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">Documento</span><select className={sel} value={tipo} onChange={(e) => set("doc_tipo", e.target.value) || (e.target.value === "CNH" && !obj.orgao_expedidor && set("orgao_expedidor", "DETRAN"))} data-testid={`auto-${prefix}-doc_tipo`}><option>RG</option><option>CNH</option></select></label>
-      <label className="text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">{tipo === "CNH" ? "Nº de registro da CNH" : "Número do RG"}</span><input className={sel} value={obj.rg || ""} onChange={(e) => set("rg", e.target.value.toUpperCase())} data-testid={`auto-${prefix}-rg`} /></label>
+      <p className="col-span-2 text-xs text-slate-500" data-testid={`auto-${prefix}-rg-exemplo`}>Exemplo: 123456 SSP/DF (número, órgão emissor e UF)</p>
+      <label className="text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">{tipo === "CNH" ? "Nº de registro da CNH" : "Número do RG"}</span><input className={sel} placeholder="123456" value={obj.rg || ""} onChange={(e) => set("rg", e.target.value.toUpperCase())} data-testid={`auto-${prefix}-rg`} /></label>
       <label className="text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">Órgão emissor *</span><select className={sel} value={outro ? "Outro" : obj.orgao_expedidor || ""} onChange={(e) => set("orgao_expedidor", e.target.value === "Outro" ? " " : e.target.value)} data-testid={`auto-${prefix}-orgao`}><option value="">Selecione…</option>{ORGAOS.map((o) => <option key={o}>{o}</option>)}</select>
         {outro && <input className={`${sel} mt-1`} placeholder="Qual órgão?" value={obj.orgao_expedidor.trim()} onChange={(e) => set("orgao_expedidor", e.target.value.toUpperCase() || " ")} data-testid={`auto-${prefix}-orgao-outro`} />}</label>
       <label className="text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">UF *</span><select className={sel} value={obj.rg_uf || ""} onChange={(e) => set("rg_uf", e.target.value)} data-testid={`auto-${prefix}-rg_uf`}><option value="">UF</option>{UFS.map((u) => <option key={u}>{u}</option>)}</select></label>
@@ -72,6 +74,7 @@ export default function PublicAutocadastro() {
   const [ok, setOk] = useState(false);
   const [pend, setPend] = useState(null);
   const [tipoDoc, setTipoDoc] = useState("");
+  const [foto, setFoto] = useState(null);
   useEffect(() => {
     api.get(`/public/autocadastro/${token}`).then(({ data }) => {
       const { conjuge, endereco, ...rest } = data.prefill;
@@ -89,10 +92,11 @@ export default function PublicAutocadastro() {
   const MAPA = { naturalidade_cidade: "naturalidade", naturalidade_uf: "naturalidade" };
   const rot = (d) => [d[0], `${d[1]}${cp[MAPA[d[0]] || d[0]] === "obrigatorio" ? " *" : ""}`, d[2], d[3]];
   const subir = async (files) => {
-    if (!files.length) return;
-    const fd = new FormData(); [...files].forEach((f) => fd.append("files", f));
+    const arr = [...files];  // o input é limpo logo depois: guarda os arquivos para as miniaturas
+    if (!arr.length) return;
+    const fd = new FormData(); arr.forEach((f) => fd.append("files", f));
     setBusy(true);
-    try { const { data } = await api.post(`/public/autocadastro/${token}/documentos`, fd); setDocs((x) => [...x, ...data.map((d) => ({ ...d, tipo_check: tipoDoc }))]); } catch (x) { setErro(""); alert(errMsg(x)); } finally { setBusy(false); }
+    try { const { data } = await api.post(`/public/autocadastro/${token}/documentos`, fd); setDocs((x) => [...x, ...data.map((d, i) => { const f = arr[i]; return { ...d, tipo_check: tipoDoc, imagem: f?.type?.startsWith("image/"), url: f ? URL.createObjectURL(f) : null }; })]); } catch (x) { setErro(""); alert(errMsg(x)); } finally { setBusy(false); }
   };
   const cpfErro = p.doc_numero && digits(p.doc_numero).length === 11 && !validCPF(p.doc_numero) ? "CPF inválido" : "";
   const DOCS = [["doc_rg", "Documento de identificação (RG/CNH)"], ["doc_cpf", "CPF"], ["doc_endereco", "Comprovante de endereço"], ["doc_renda", "Comprovante de renda"], ["doc_casamento", "Certidão de casamento"]];
@@ -138,7 +142,9 @@ export default function PublicAutocadastro() {
         <p className="text-xs text-muted-foreground">Envie fotos ou PDFs (CNH/RG, CPF, comprovante de endereço, certidão). Até 10MB cada.</p>
         <label className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white ${busy ? "opacity-60" : ""}`}><Upload className="h-4 w-4" />Enviar arquivos
           <input type="file" multiple accept="image/*,application/pdf" className="hidden" onChange={(ev) => { subir(ev.target.files); ev.target.value = ""; }} data-testid="auto-docs-input" /></label>
-        {docs.map((d) => <p key={d.id} className="text-xs" data-testid={`auto-doc-${d.id}`}>✓ {d.filename}</p>)}
+        <div className="flex flex-wrap gap-2">{docs.map((d) => (d.url ? <Miniatura key={d.id} src={d.url} nome={d.filename} imagem={d.imagem} onAbrir={() => setFoto(d)} testid={`auto-doc-${d.id}`} />
+          : <p key={d.id} className="text-xs" data-testid={`auto-doc-${d.id}`}>✓ {d.filename}</p>))}</div>
+        {foto && <FotoAmpliada src={foto.url} alt={foto.filename} onClose={() => setFoto(null)} />}
       </section>}
       <input className="hidden" tabIndex={-1} autoComplete="off" value={site} onChange={(ev) => setSite(ev.target.value)} aria-hidden="true" />
       <label className="flex items-start gap-2 text-sm"><Checkbox checked={lgpd} onCheckedChange={(v) => setLgpd(!!v)} data-testid="auto-lgpd" /><span>{info.lgpd_texto || "Autorizo o uso dos meus dados conforme a LGPD."} <a href="/privacidade" target="_blank" className="text-primary underline">Política de Privacidade</a></span></label>

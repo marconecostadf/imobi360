@@ -19,7 +19,7 @@ export function Grade({ plantoes, dias, onCell, sel, exclusoes = [], pend = {} }
               <Pressable key={p.id} disabled={!onCell} onPress={() => onCell?.(p)} testID={`grade-pl-${p.id}`}
                 style={({ pressed }) => [st.row, pressed && { opacity: 0.7 }, sel === p.id && st.sel]}>
                 <Text style={st.loc} numberOfLines={3}>{p.local_nome}{"\n"}<Text style={st.per}>{p.periodo_nome} {p.inicio}–{p.fim}</Text>{(() => { const ind = p.vaga === Math.min(...doDia.filter((x) => x.local_id === p.local_id && x.periodo_id === p.periodo_id).map((x) => x.vaga)) && indicador(doDia.filter((x) => x.local_id === p.local_id && x.periodo_id === p.periodo_id)); return ind ? <Text style={[st.per, { color: ind.cor, fontFamily: F.bodyBold }]} testID={`grade-ind-${p.id}`}>{"\n"}{ind.txt}{ind.motivo ? ` ⓘ ${ind.motivo}` : ""}</Text> : null; })()}</Text>
-                <Text style={[st.nome, !p.corretor_id && st.vago]} numberOfLines={2}>{curto(p.corretor_nome) || (p.vago_confirmado ? "--X--" : p.ausente_nome ? `VAGO (${curto(p.ausente_nome)})` : "VAGO")}</Text>
+                <Text style={[st.nome, !p.corretor_id && st.vago]} numberOfLines={2}>{curto(p.corretor_nome) || (p.ausente_nome && !p.vago_confirmado ? `--X-- (${curto(p.ausente_nome)})` : "--X--")}</Text>
               </Pressable>
             ))}
             {[...new Map(doDia.map((p) => [`${p.local_id}|${p.periodo_id}`, p])).values()].flatMap((p) => {

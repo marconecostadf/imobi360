@@ -112,8 +112,8 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, onPreenc
                             </Pressable>))}
                           <Text style={[st.sub, falta && { color: "#B91C1C", fontFamily: F.bodyBold }]} testID={`gm-qtd-${key}`}>{nec === "TODOS" ? "TODOS" : `${n}/${nec ?? 0}`}</Text>
                           {qb.length > 0 && <Pressable onPress={() => Alert.alert("Regras quebradas", qb.join("\n"))} testID={`gm-quebra-${key}`}><Text style={[st.sub, { color: "#C2410C", fontFamily: F.bodyBold }]}>⚠ {qb.length} regra(s) quebrada(s)</Text></Pressable>}
-                          {aberta && <Pressable onPress={() => onPreencher?.(vz[0].id)} testID={`gm-preencher-${key}`}><Text style={[st.sub, { color: "#B91C1C", fontFamily: F.bodyBold }]}>VAGA ABERTA · + Preencher vaga</Text></Pressable>}
-                          {confirmado && <Text style={st.sub} testID={`gm-vago-confirmado-${key}`}>Vago (confirmado)</Text>}
+                          {aberta && <Pressable onPress={() => onPreencher?.(vz[0].id)} testID={`gm-preencher-${key}`}><Text style={[st.sub, { color: "#B91C1C", fontFamily: F.bodyBold }]}>--X-- · + Preencher vaga</Text></Pressable>}
+                          {confirmado && <Text style={st.sub} testID={`gm-vago-confirmado-${key}`}>--X--</Text>}
                         </>}
                       </Pressable>
                     );

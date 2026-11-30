@@ -954,7 +954,7 @@ async def geral_pdf(inicio: str, fim: str, local_id: Optional[str] = None, corre
     curto = nomes_curtos([p.get("corretor_nome") for p in pls])
     for p in pls:
         k = (p["data"], p["local_nome"], f"{p['periodo_nome']} {p['inicio']}–{p['fim']}")
-        linhas.setdefault(k, []).append(curto(p["corretor_nome"]) or ("--X--" if p.get("vago_confirmado") else "VAGO"))
+        linhas.setdefault(k, []).append(curto(p["corretor_nome"]) or "--X--")
     if not corretor_id:  # dias/turnos excluídos do local: -x-x-x-x-x-x-x-
         from local_exclusoes import celulas
         e_ = await db.escalas.find_one({"id": escala_id}, {"_id": 0, "inicio": 1, "fim": 1, "local_ids": 1}) if escala_id else None
@@ -966,7 +966,7 @@ async def geral_pdf(inicio: str, fim: str, local_id: Optional[str] = None, corre
     t = Table(rows, repeatRows=1, colWidths=[70, 170, 120, 420])
     sty = [("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f3d2b")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
            ("GRID", (0, 0), (-1, -1), 0.3, colors.grey), ("FONTSIZE", (0, 0), (-1, -1), 8)]
-    sty += [("TEXTCOLOR", (3, i), (3, i), colors.red) for i, r in enumerate(rows) if i and "VAGO" in r[3]]
+    sty += [("TEXTCOLOR", (3, i), (3, i), colors.red) for i, r in enumerate(rows) if i and "--X--" in r[3]]
     t.setStyle(TableStyle(sty))
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=landscape(A4), topMargin=24, bottomMargin=24).build(

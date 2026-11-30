@@ -813,3 +813,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-11-29 – Ajuste pontual: escala "MANTER VAGO" → "--X--"
 - Plantão mantido vago aparece como "--X--" (antes "VAGO" / "Vago (confirmado)") na grade de montagem, na escala geral (grade e lista), no PDF e no app antigo. Só o texto exibido mudou: o plantão continua status "vago", sem corretor, com vago_confirmado e motivo (relatórios, roleta ligada e trocas reconhecem a vaga como antes).
 - Regressão: 219 verificações, 0 falhas (+2 casos de "manter vago").
+
+## 2026-11-29 – Ajuste pontual 2: todo "VAGO" da escala → "--X--"
+- Grade de montagem (o selo vermelho "VAGA ABERTA" agora mostra "--X--", com o botão "+ Preencher vaga" mantido), escala geral (grade e lista: "--X--", vermelho se aberto, cinza se mantido vago; ausência avisada fica "--X-- (nome)"), PDF ("--X--" em vermelho) e app antigo. Só o texto exibido mudou; históricos e resumos de alterações continuam como antes.
+- Regressão: 219/0.

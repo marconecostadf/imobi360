@@ -4934,3 +4934,8 @@ FINALIZAÇÃO (ao final de cada etapa)
 ## AJUSTE PONTUAL — ESCALA "MANTER VAGO"
 Pedido do usuário (verbatim): "na escala ao clicar no botão manter vago, em vez de preencher VAGO coloque --X--"
 - Alterar SOMENTE o texto exibido/gravado na célula; não mexer na roleta, nas regras de geração da escala nem em outras rotinas. Garantir que a regra que reconhece a vaga continue funcionando (relatórios, roleta ligada, trocas).
+
+## AJUSTE PONTUAL 2 — ESCALA: TODO "VAGO" VIRA --X--
+Pedido do usuário (verbatim): "na apresentação da escala aonde estiver vago substituir por --x--"
+- Contexto: no ajuste anterior só os plantões "mantidos vagos" (confirmados) passaram a mostrar --X--; os vagos ainda não confirmados continuaram "VAGO". Agora TODO vago na apresentação da escala (grade de montagem, escala geral grade/lista, PDF) mostra --X--, com o mesmo formato já usado (--X--).
+- Só o texto exibido; a vaga continua reconhecida por dentro (roleta ligada, trocas, relatórios). Não mexer na roleta nem nas regras de geração da escala.

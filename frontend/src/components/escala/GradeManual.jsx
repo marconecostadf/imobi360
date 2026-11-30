@@ -65,7 +65,7 @@ function Celula({ esc, d, lc, per, ps, sel, hl, onToggle, onDrop, onTirar, onSub
           {qb.length > 0 && <p className="mt-0.5 cursor-help text-[10px] font-semibold text-orange-700" title={qb.join("\n")} onClick={(e) => { e.stopPropagation(); window.alert(qb.join("\n")); }} data-testid={`gm-quebra-${key}`}>⚠ {qb.length} regra(s) quebrada(s)</p>}
           {vagaAberta && <><span className="mt-0.5 inline-block rounded bg-red-700 px-1 text-[9px] font-bold text-white" data-testid={`gm-vaga-aberta-${key}`}>VAGA ABERTA</span>
             {editavel && onPreencher && <button type="button" className="ml-1 text-[10px] font-semibold text-red-800 underline" onClick={(e) => { e.stopPropagation(); onPreencher(vz[0].id); }} data-testid={`gm-preencher-${key}`}>+ Preencher vaga</button>}</>}
-          {confirmado && <p className="mt-0.5 text-[10px] font-semibold text-stone-600" title={vz.map((p) => p.motivo_vago).join("; ")} data-testid={`gm-vago-confirmado-${key}`}>Vago (confirmado)</p>}
+          {confirmado && <p className="mt-0.5 text-[10px] font-semibold text-stone-600" title={vz.map((p) => p.motivo_vago).join("; ")} data-testid={`gm-vago-confirmado-${key}`}>--X--</p>}
           <p className={`mt-0.5 text-[10px] ${falta ? "font-bold text-red-700" : "text-muted-foreground"}`} data-testid={`gm-qtd-${key}`}>{nec === "TODOS" ? "TODOS" : `${n}/${nec ?? 0}`}</p>
         </>
       )}

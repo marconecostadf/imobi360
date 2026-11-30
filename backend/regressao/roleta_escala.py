@@ -206,6 +206,19 @@ async def main():
         m, x = await enviar(30)
         chk("exclusão → sem plantão: ordem da roleta", bool(exc) and m in (U["A"], U["B"], U["C"]) and (x.get("distribuicao") or {}).get("modo") == "roleta", (exc, m))
         await db.local_exclusoes.delete_one({"id": f"{P}exc"})
+        # 8b) "MANTER VAGO" → célula "--X--": o plantão continua vago (sem corretor) para relatórios, roleta e trocas
+        import escala_vagas as EV
+        await db.escalas.insert_one({"id": f"{P}esc_rasc", "nome": f"{P}rasc", "status": "rascunho", "inicio": HOJE.isoformat(), "fim": HOJE.isoformat(), "local_ids": [LOCAL]})
+        await db.plantoes.insert_one({"id": f"{P}plvago", "escala_id": f"{P}esc_rasc", "data": HOJE.isoformat(), "local_id": LOCAL, "local_nome": f"{P}Botânico Stand", "periodo_id": "am",
+                                      "periodo_nome": "Manhã", "inicio": "08:00", "fim": "13:00", "vaga": 9, "corretor_id": None, "corretor_nome": None, "status": "vago", "historico": []})
+        pv = await EV.manter_vago(f"{P}plvago", EV.VagoIn(motivo="sem corretor disponível"), adm)
+        chk("manter vago: plantão continua VAGO (sem corretor) e confirmado", pv["status"] == "vago" and not pv["corretor_id"] and pv["vago_confirmado"] and pv["motivo_vago"] == "sem corretor disponível", pv)
+        await db.plantoes.insert_one({**pv, "id": f"{P}plvago2", "escala_id": ESC})
+        RELOGIO["t"] = em(10)
+        q = await res.quem_recebe(ROL, None, None, adm)
+        chk("manter vago (--X--): roleta ligada não trata a vaga como corretor", all(x.get("nome") and x["nome"] != "--X--" for x in q["recebem"] + q["nao_recebem"]), q["recebem"])
+        await db.plantoes.delete_many({"id": {"$in": [f"{P}plvago", f"{P}plvago2"]}})
+        await db.escalas.delete_one({"id": f"{P}esc_rasc"})
         # 9) fim do período sem nova escala → aviso "sem escala para hoje" + aguardando
         await db.escalas.update_one({"id": ESC}, {"$set": {"fim": (HOJE - timedelta(days=1)).isoformat()}})
         await db.plantoes.delete_many({"escala_id": ESC})

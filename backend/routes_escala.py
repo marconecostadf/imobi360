@@ -954,7 +954,7 @@ async def geral_pdf(inicio: str, fim: str, local_id: Optional[str] = None, corre
     curto = nomes_curtos([p.get("corretor_nome") for p in pls])
     for p in pls:
         k = (p["data"], p["local_nome"], f"{p['periodo_nome']} {p['inicio']}–{p['fim']}")
-        linhas.setdefault(k, []).append(curto(p["corretor_nome"]) or "VAGO")
+        linhas.setdefault(k, []).append(curto(p["corretor_nome"]) or ("--X--" if p.get("vago_confirmado") else "VAGO"))
     if not corretor_id:  # dias/turnos excluídos do local: -x-x-x-x-x-x-x-
         from local_exclusoes import celulas
         e_ = await db.escalas.find_one({"id": escala_id}, {"_id": 0, "inicio": 1, "fim": 1, "local_ids": 1}) if escala_id else None

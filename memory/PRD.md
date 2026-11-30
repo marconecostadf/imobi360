@@ -809,3 +809,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Tela /integracoes-captacao: status dos canais, Testar e Simular lead de TESTE (nunca mexe em roleta ou lead real), webhook, token de verificação, URL de exclusão de dados, configuração, mapeamentos e passo a passo da Meta. Webhook oficial: verificação e assinatura (o processamento dos eventos fica para as Etapas 3 e 4). Callback de exclusão de dados da Meta (LGPD).
 - Perfis: triagem.atuar (SDR e gestão); triagem.mapear (Gerente e acima); captacao.integracoes e captacao.mapeamento (Gerente Adm/Diretor/Admin). Migração captacao_v1.
 - Regressão: 217 verificações, 0 falhas (grupo novo "Captação", 40 verificações). Testing agent iter137: tudo passando, com os ajustes aplicados.
+
+## 2026-11-29 – Ajuste pontual: escala "MANTER VAGO" → "--X--"
+- Plantão mantido vago aparece como "--X--" (antes "VAGO" / "Vago (confirmado)") na grade de montagem, na escala geral (grade e lista), no PDF e no app antigo. Só o texto exibido mudou: o plantão continua status "vago", sem corretor, com vago_confirmado e motivo (relatórios, roleta ligada e trocas reconhecem a vaga como antes).
+- Regressão: 219 verificações, 0 falhas (+2 casos de "manter vago").

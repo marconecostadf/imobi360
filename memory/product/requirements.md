@@ -4930,3 +4930,7 @@ FINALIZAÇÃO (ao final de cada etapa)
 - A LUH ainda NÃO tem SDR (vai contratar/definir). Na Triagem (Etapa 1), sem SDR ativo os avisos vão para os gerentes, como já previsto.
 
 ## ETAPA 1 (Captação): usuário respondeu "CONTINUAR". Executar a ETAPA 1 – Estrutura comum, Triagem do SDR, tela Integrações e passo a passo da Meta – conforme a seção acima. Lembrar: LUH ainda não tem SDR (avisos da triagem vão para os gerentes). Ao final, relatório (incl. o que o usuário precisa fazer na Meta) e aguardar CONTINUAR.
+
+## AJUSTE PONTUAL — ESCALA "MANTER VAGO"
+Pedido do usuário (verbatim): "na escala ao clicar no botão manter vago, em vez de preencher VAGO coloque --X--"
+- Alterar SOMENTE o texto exibido/gravado na célula; não mexer na roleta, nas regras de geração da escala nem em outras rotinas. Garantir que a regra que reconhece a vaga continue funcionando (relatórios, roleta ligada, trocas).

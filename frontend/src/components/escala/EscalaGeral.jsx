@@ -21,7 +21,7 @@ function ListaGeral({ pls, meu, xs = [] }) {
   const linhas = [...pls, ...xs.map((c) => ({ ...c, id: `x-${c.local_id}-${c.periodo_id}-${c.data}`, x: true }))].sort((a, b) => a.data.localeCompare(b.data) || a.inicio.localeCompare(b.inicio) || a.local_nome.localeCompare(b.local_nome));
   return (
     <table className="w-full text-sm" data-testid="geral-lista"><thead><tr className="text-left text-xs uppercase text-muted-foreground"><th className="p-1">Data</th><th className="p-1">Local</th><th className="p-1">Turno</th><th className="p-1">Corretor</th></tr></thead>
-      <tbody>{linhas.map((p) => <tr key={p.id} className={`border-t ${p.corretor_id && p.corretor_id === meu ? "bg-amber-50 font-semibold" : ""}`}><td className="p-1">{diaSemana(p.data)} {br(p.data)}</td><td className="p-1">{p.local_nome}</td><td className="p-1">{p.periodo_nome} {p.inicio}–{p.fim}</td><td className="p-1">{p.x ? <XCel c={p} testid={`lista-x-${p.id}`} /> : p.corretor_nome || <span className="font-semibold text-red-700">VAGO</span>}</td></tr>)}</tbody></table>
+      <tbody>{linhas.map((p) => <tr key={p.id} className={`border-t ${p.corretor_id && p.corretor_id === meu ? "bg-amber-50 font-semibold" : ""}`}><td className="p-1">{diaSemana(p.data)} {br(p.data)}</td><td className="p-1">{p.local_nome}</td><td className="p-1">{p.periodo_nome} {p.inicio}–{p.fim}</td><td className="p-1">{p.x ? <XCel c={p} testid={`lista-x-${p.id}`} /> : p.corretor_nome || (p.vago_confirmado ? <span className="font-semibold text-stone-600" title={p.motivo_vago || undefined} data-testid={`lista-vago-x-${p.id}`}>--X--</span> : <span className="font-semibold text-red-700">VAGO</span>)}</td></tr>)}</tbody></table>
   );
 }
 
@@ -58,7 +58,7 @@ export function Grade({ plantoes, dias, onDrop, onCell, gerenciar, meu, exclusoe
                       onDrop={(e) => { e.preventDefault(); const a = e.dataTransfer.getData("text/plain"); if (a && a !== p.id) onDrop?.(a, p.id); }}
                       onClick={() => onCell?.(p)}
                       className={`mb-1 rounded-md px-1.5 py-1 font-semibold ${p.corretor_id ? "bg-primary/10 text-foreground" : "border border-dashed border-red-400 bg-red-50 text-red-700"} ${gerenciar ? "cursor-pointer" : ""}`}>
-                      <span title={p.corretor_nome || undefined} className={meu && p.corretor_id === meu ? "rounded bg-amber-200 px-1 font-bold text-amber-900" : ""} data-testid={meu && p.corretor_id === meu ? `grade-meu-${p.id}` : undefined}>{curto(p.corretor_nome) || (p.ausente_nome ? `VAGO (${curto(p.ausente_nome)})` : "VAGO")}</span>
+                      <span title={p.corretor_nome || undefined} className={meu && p.corretor_id === meu ? "rounded bg-amber-200 px-1 font-bold text-amber-900" : ""} data-testid={meu && p.corretor_id === meu ? `grade-meu-${p.id}` : undefined}>{curto(p.corretor_nome) || (p.vago_confirmado ? "--X--" : p.ausente_nome ? `VAGO (${curto(p.ausente_nome)})` : "VAGO")}</span>
                       {ofertas[p.id] && <div className="mt-1 space-y-1" data-testid={`grade-ofertado-${p.id}`}><span className="block rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-900">OFERTADO</span><ExcluirOfertaBtn tid={ofertas[p.id].id} onDone={recarregar} testid={`grade-excluir-oferta-${p.id}`} /></div>}
                     </div>
                   ))}

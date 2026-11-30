@@ -23,7 +23,7 @@ export function PreencherVaga({ pid, onClose, onDone }) {
     if (quebra) { motivo = pedirMotivo(`${u.name}: ${u.motivo}`); if (!motivo) return; }
     try { await api.put(`/plantoes/${pid}`, { corretor_id: u.id, confirmar: !!quebra, motivo }); toast.success(`${u.name} colocado na vaga`); onDone(); onClose(); } catch (e) { erroEscala(e); }
   };
-  const manter = async () => { const m = pedirMotivo("Manter o plantão vago"); if (!m) return; try { await api.post(`/plantoes/${pid}/manter-vago`, { motivo: m }); toast.success("Vago (confirmado)"); onDone(); onClose(); } catch (e) { erroEscala(e); } };
+  const manter = async () => { const m = pedirMotivo("Manter o plantão vago"); if (!m) return; try { await api.post(`/plantoes/${pid}/manter-vago`, { motivo: m }); toast.success("Plantão mantido vago (--X--)"); onDone(); onClose(); } catch (e) { erroEscala(e); } };
   const Grupo = ({ t, l, quebra, bloq, id }) => (
     <div data-testid={`vaga-grupo-${id}`}>
       <p className="mb-1 text-xs font-bold uppercase text-muted-foreground">{t} ({l.length})</p>

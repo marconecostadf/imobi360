@@ -9,7 +9,7 @@ import { DataHora } from "@/src/components/AgendaKit";
 import { C } from "@/src/theme";
 import { Btn, Input, Label, P, Select, Sheet, s } from "@/src/ui";
 import { toast } from "@/src/toast";
-import { clienteOpts } from "@/src/components/ClienteSelect";
+import { BuscaCliente, clienteOpts } from "@/src/components/ClienteSelect";
 
 type P_ = { leadId?: string; clienteId?: string; loteamentoId?: string; loteId?: string };
 
@@ -51,7 +51,7 @@ function Form({ leadId, clienteId, loteamentoId, loteId, onClose }: P_ & { onClo
   };
   return (
     <Sheet visible onClose={onClose} title="Solicitar orçamento ao SDR" testID="solicitar-orcamento-dialog">
-      <Select label="Cliente / lead" value={f.alvo} onChange={sv("alvo")} testID="sol-alvo-select" searchable searchPlaceholder="Buscar por nome, CPF ou telefone"
+      <BuscaCliente label="Cliente / lead" value={f.alvo} onChange={sv("alvo")} testID="sol-alvo-select"
         options={[...ops.leads.filter((l: any) => l.status !== "perdido").map((l: any) => ({ value: `lead:${l.id}`, label: `Lead · ${l.nome}`, search: (l.telefone || "").replace(/\D/g, "") })), ...clienteOpts(ops.clientes, "Cliente · ", (c) => `cli:${c.id}`)]} />
       <Select label="Loteamento" value={f.loteamento_id} onChange={(v) => setF((x: any) => ({ ...x, loteamento_id: v, lote_ids: [] }))} options={ops.loteamentos.map((l: any) => ({ value: l.id, label: l.nome }))} testID="sol-loteamento-select" />
       {!!f.loteamento_id && <>

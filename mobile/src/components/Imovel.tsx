@@ -11,7 +11,7 @@ import { pickFile, pickImages } from "@/src/pick";
 import { C, F } from "@/src/theme";
 import { Banner, Btn, Card, Chip, DateInput, H, Input, P, Select, s } from "@/src/ui";
 import { toast } from "@/src/toast";
-import { clienteOpts } from "@/src/components/ClienteSelect";
+import { BuscaCliente, clienteOpts } from "@/src/components/ClienteSelect";
 import { ComissaoImovel, EnderecoFields, ProprietarioRapido } from "@/src/components/Rodada11b";
 
 import { useRouter } from "expo-router";
@@ -77,7 +77,7 @@ export function ImovelForm({ i, setI, tipos, pessoas, setPessoas, users, gestor,
         <H>Proprietário(s)</H>
         {props.map((p: any, k: number) => (
           <View key={k} style={[s.row, { alignItems: "flex-end" }]}>
-            <Select style={s.flex} label="Pessoa" value={p.pessoa_id} onChange={(v) => setProp(k, { pessoa_id: v })} options={clienteOpts(pessoas)} searchable searchPlaceholder="Buscar por nome, CPF ou telefone" testID={`prop-pessoa-${k}`} />
+            <BuscaCliente style={s.flex} label="Pessoa" value={p.pessoa_id} onChange={(v) => setProp(k, { pessoa_id: v })} options={clienteOpts(pessoas)} testID={`prop-pessoa-${k}`} />
             <Input style={{ width: 72 }} label="%" keyboardType="numeric" value={String(p.pct ?? "")} onChange={(v) => setProp(k, { pct: v })} testID={`prop-pct-${k}`} />
             <Pressable style={st.x} onPress={() => sv("proprietarios")(props.filter((_: any, j: number) => j !== k))} testID={`prop-remove-${k}`}><X size={18} color={C.muted} /></Pressable>
           </View>
@@ -199,7 +199,7 @@ export function ImovelEnvio({ i }: any) {
   return (
     <Card>
       {i.publicacao !== "aprovado" && <Banner>A página pública fica disponível após a aprovação da publicação.</Banner>}
-      <Select label="Cliente" value={cid} onChange={setCid} options={clienteOpts(pessoas)} searchable searchPlaceholder="Buscar por nome, CPF ou telefone" placeholder="(sem cliente)" testID="imovel-card-cliente" />
+      <BuscaCliente label="Cliente" value={cid} onChange={setCid} options={clienteOpts(pessoas)} vazio="(sem cliente)" testID="imovel-card-cliente" />
       <Input label="Mensagem" multiline editable={false} value={msg} testID="imovel-card-msg" />
       <Btn variant="whatsapp" label="WhatsApp" icon={<MessageCircle size={18} color="#FFFFFF" />} onPress={() => { openWhatsApp(cli?.whatsapp, msg); reg("WhatsApp"); }} testID="imovel-card-whatsapp" />
       <Btn variant="outline" label="Copiar" icon={<Copy size={16} color={C.onSurface} />} onPress={() => { copy(msg); reg("cópia"); }} testID="imovel-card-copy" />

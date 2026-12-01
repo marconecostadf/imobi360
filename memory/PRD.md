@@ -837,3 +837,20 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Item 5 (cancelar vendido/reservado pelo espelho): regras enviadas para aprovação, NÃO implementado.
 - Regressão 234/0 (grupo novo "Reserva – marcar vendido só com proposta emitida").
 - 2026-11-30 – Item 5 implementado: POST /api/lots/{id}/cancelar. Pode: Gerente, Gerente Adm/Diretor e Admin (corretor não); motivo obrigatório; proposta "Aprovada pela loteadora" só o Admin. Com proposta, usa o mesmo fluxo do Cancelar proposta (boletos só com confirmação). Comissões não são apagadas: ficam "venda cancelada – revisar" (selo em Contas a Pagar). Lote volta direto a Disponível. Histórico no lote, na reserva e na proposta + auditoria + aviso ao corretor e aos gerentes. Botão "Cancelar reserva/venda" no detalhe do lote do espelho. Regressão 245/0.
+
+## 2026-12-01 – Captação ETAPA 2: Links de contato do WhatsApp
+- backend/captacao_links.py: CRUD /api/captacao/links (perm captacao.links: Gerente, Gerente Adm, Diretor, Admin), imagem opcional, QR code PNG (/api/public/contato/{slug}/qr.png). Página pública /contato/{slug} pede nome + WhatsApp + aceite LGPD. "FALAR NO WHATSAPP" cria o lead pela entrada comum (origem "WhatsApp – Link de contato" + campanha), manda para a roleta do produto ou para a Triagem (link sem produto) e abre wa.me do corretor sorteado com a mensagem pronta. Represado, triagem ou sem corretor → número central. Telefone existente → não duplica, abre o responsável e o avisa. Contadores de acessos e leads por link (duplicado não conta). Link de TESTE: lead nasce TESTE e só usuários TESTE são avisados.
+- Tela "Links de contato" (menu). Integrações mostra o canal link como conectado quando há link ativo + número central.
+- Regressão 255/0 (+10 no grupo Captação). E2E no preview com link TESTE ok; dados TESTE apagados.
+
+## 2026-12-01 – Correções da entrada do Botânico (arquivo do usuário, diff aplicado)
+- Reproduzido antes: 6% → R$ dava R$ 15.753,45 com campanha ativa (base = valor de tabela − desconto negociado), mas o cálculo usava R$ 13.653,45 (diferença R$ 2.100,00). 7 parcelas GRUPOCAP eram cortadas em 6 sem aviso; a intermediação aceitava 8; −1 era aceito.
+- Aplicado (patch sem conflito): parcelas de 1 a 6 com erro "informe de 1 a 6" (calc_botanico, _parcelas_edit, DEFAULT_RULES), listas 1–6 sem "x" (web e app). Ao trocar entrada/desconto, o parcelamento manual é limpo. No Botânico, % ↔ R$ usa o valor final / res.entrada.total. O atalho 6%/8% em uso fica destacado.
+- Antes × depois (84 casos, 3 lotes reais Botânico + Unique): só os 9 casos de parcelas inválidas mudaram; Unique 0 diferenças. Script tests/manual/cmp_entrada_botanico.py.
+- Regressão 262/0 (+7, grupo "Botânico – entrada: parcelas de 1 a 6"). App (tsc) sem erros nos arquivos alterados.
+
+## 2026-12-01 – Ajuste do GitHub: parcelamento manual em R$ com 2 casas
+- Patch patch-parcelas-2casas.diff aplicado sem conflito (commit 97d5b2a da branch claude/project-thread-n542qy). Web: valor da parcela no MoneyInput (R$ 3.938,36). App: milhar e 2 casas. "Parcelar em" sem "x". Só apresentação. Regressão 262/0; build web ok; tsc do app sem erro no arquivo.
+
+## 2026-12-01 – Ajuste do GitHub 2: novo orçamento com valor liberado
+- patch-valor-liberado.diff (commit 649ea5a) aplicado sem conflito, web + app. "Valor para cálculo" sempre liberado; sem empreendimento mostra "Escolha o empreendimento para calcular". Com valor digitado, escolher o empreendimento fica na tela e calcula. Salvar, imprimir e PDF exigem cliente + empreendimento. Cálculo inalterado. Conferido na tela; regressão 262/0.

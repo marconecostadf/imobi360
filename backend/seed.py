@@ -399,10 +399,10 @@ async def migrar_permissoes_captacao():
     """Captação Etapa 1: Triagem SDR, mapeamento de origem e Integrações da captação nos perfis salvos."""
     from core import CAPT_PERMS
     doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
-    if not doc or doc.get("captacao_v1"):
+    if not doc or doc.get("captacao_v2"):
         return
     roles = doc.get("roles") or {}
     for r, ps in CAPT_PERMS.items():
-        if r in roles:
-            roles[r] = list(dict.fromkeys(roles[r] + ps))
-    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "captacao_v1": True}})
+        if r in roles:  # já migrado na v1: só acrescenta o que é novo (links de contato)
+            roles[r] = list(dict.fromkeys(roles[r] + ([p for p in ps if p == "captacao.links"] if doc.get("captacao_v1") else ps)))
+    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "captacao_v1": True, "captacao_v2": True}})

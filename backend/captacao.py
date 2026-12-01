@@ -364,7 +364,7 @@ def _meta_cred():
 def _conexao(canal):
     c = _meta_cred()
     if canal == "link":
-        return False, "Será ativado na Etapa 2 (não depende da Meta)"
+        return None, "Links de contato (não depende da Meta) – veja a tela Links de contato"
     if canal == "lead_ads":
         return (c["app_secret"] and c["page_token"]), ("Credenciais configuradas" if c["app_secret"] and c["page_token"] else "Falta configurar META_APP_SECRET e META_PAGE_ACCESS_TOKEN (Etapa 3)")
     if canal == "direct":
@@ -379,6 +379,10 @@ async def status(user=Depends(require("captacao.integracoes"))):
     out = []
     for k, nome in CANAIS.items():
         ok, det = _conexao(k)
+        if k == "link":
+            n = await db.links_contato.count_documents({"ativo": True})
+            ok = bool(n and c["numero_central"])
+            det = f"{n} link(s) ativo(s)" + ("" if c["numero_central"] else " · falta cadastrar o número central (abaixo)")
         ult = await db.leads.find_one({"origem": nome, "teste": {"$ne": True}}, {"_id": 0, "created_at": 1}, sort=[("created_at", -1)])
         out.append({"canal": k, "nome": nome, "conectado": ok, "detalhe": det, "ultimo_lead_em": (ult or {}).get("created_at"),
                     "ultima_mensagem_em": ((await db.captacao_log.find_one({"canal": k, "tipo": {"$in": ["webhook", "lead", "duplicado"]}}, {"_id": 0, "em": 1}, sort=[("em", -1)])) or {}).get("em"),

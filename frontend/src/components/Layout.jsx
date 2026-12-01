@@ -72,6 +72,7 @@ export const NAV = [
   { to: "/integracoes", label: "Integrações", icon: Settings, perm: "integracoes.gerenciar" },
   { to: "/integracoes-captacao", label: "Integrações – Captação", icon: Settings, perm: "captacao.integracoes" },
   { to: "/triagem", label: "Triagem SDR", icon: Activity, perm: "triagem.atuar" },
+  { to: "/links-contato", label: "Links de contato", icon: Activity, perm: "captacao.links" },
 ];
 
 function Bellbox() {

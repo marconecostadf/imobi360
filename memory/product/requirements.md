@@ -4969,3 +4969,28 @@ Itens:
   - Proposta "Aprovada pela loteadora": cancelar SOMENTE o Administrador.
   - Comissões e contas a pagar: NÃO apagar; marcar "venda cancelada – revisar" para o financeiro.
   - Lote cancelado volta direto para Disponível.
+
+## ETAPA 2 (Captação): usuário respondeu "continua". Executar a ETAPA 2 – WhatsApp: link de contato que cria o lead antes da conversa (custo zero) – conforme a seção de captação acima. Lembrar: sem SDR ativo (triagem → gerentes); número central cadastrado em Integrações. Ao final, testes + regressão + relatório e aguardar CONTINUAR.
+
+## CORREÇÕES DA ENTRADA DO BOTÂNICO (arquivo enviado pelo usuário — "implemente")
+Arquivo completo (instruções + patch git diff): /app/memory/product/correcoes-entrada-botanico.md
+Mesmas mudanças no PR #1 do GitHub (marconecostadf/imobi360, branch claude/project-thread-n542qy).
+Resumo do arquivo:
+1. Ao trocar entrada/desconto, limpar parcelas_imob e parcelas_lot (parcelamento manual refeito; GRUPOCAP 1,5% para entrada 6% e 3,5% para 8%).
+2. Botânico: parcelas GRUPOCAP e intermediação de 1 a 6 (erro "Parcelas da X: informe de 1 a 6."; vazio/0 = 1); max_parc_intermediacao = 6; parcelamento manual >6 dá erro; listas 1–6 (outros loteamentos seguem até 12).
+3. Opções "1".."6" sem o "x".
+4. Entrada % → R$ usa res.entrada.total; base da conversão = res.valor_final (hoje sai R$ 2.100 a mais = 6% dos R$ 35.000 da Black Friday).
+5. Destacar o atalho 6%/8% em uso.
+Autorização do usuário para mudar as regras de cálculo do Botânico SOMENTE nestes pontos. Não mexer em Unique, outros produtos, roleta e escala. App mobile/ antigo: aplicar só se ainda existir e compilar; PWA é o principal.
+Testes: comparar cálculos Botânico antes × depois (só mudam os casos citados), Unique idêntico, regressão completa.
+
+## AJUSTE DO GITHUB — PARCELAMENTO MANUAL EM R$ COM 2 CASAS
+Usuário pediu "busque a main". A main do GitHub está ATRÁS deste projeto (último commit 08cc2b4). A única mudança nova está na branch claude/project-thread-n542qy, commit 97d5b2a: "Parcelamento manual: valores das parcelas em R$ com 2 casas decimais" — Web: campo da parcela usa MoneyInput (R$ 1.234,56) em vez de número cru (1000 / 2333.33); App: separador de milhar e 2 casas; "Parcelar em" sem o "x".
+Diff: /app/memory/product/patch-parcelas-2casas.diff. Aplicar adaptando ao código atual (as outras correções do Botânico desse PR já estão aplicadas). Só apresentação; não mudar cálculo.
+
+## AJUSTE DO GITHUB 2 — NOVO ORÇAMENTO: VALOR LIBERADO ANTES DE ESCOLHER EMPREENDIMENTO/LOTE
+Branch claude/project-thread-n542qy, commit 649ea5a (main do GitHub continua atrás deste projeto):
+- Campo "Valor para cálculo" sempre liberado (web e app); sem empreendimento mostra "Escolha o empreendimento para calcular".
+- Com valor já digitado, escolher o empreendimento fica na tela e calcula (não vai ao espelho perdendo o valor).
+- Salvar, imprimir e PDF exigem cliente e empreendimento escolhidos.
+Diff: /app/memory/product/patch-valor-liberado.diff. Aplicar adaptando ao código atual; não mudar regras de cálculo.

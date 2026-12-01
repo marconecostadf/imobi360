@@ -21,7 +21,8 @@ GRUPOS = [("Escala – montagem automática e regras", "regressao.escala_pura"),
           ("Captação – entrada comum, duplicidade, mapeamento e Triagem SDR", "regressao.captacao"),
           ("Versão – um número só (mensagem, botão e Versões do App)", "regressao.versao_unica"),
           ("Reserva – vender só com proposta emitida; cancelar pelo espelho", "regressao.reserva_venda"),
-          ("Botânico – entrada: parcelas de 1 a 6", "regressao.entrada_botanico")]
+          ("Botânico – entrada: parcelas de 1 a 6", "regressao.entrada_botanico"),
+          ("Reserva vencida/cancelada volta ao preço do mês, sem \"antes R$\" no espelho", "regressao.preco_mes")]
 
 
 async def preparar(db):

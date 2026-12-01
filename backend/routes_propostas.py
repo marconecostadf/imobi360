@@ -341,6 +341,8 @@ async def _cancelar(p, motivo, user, acao="cancelada", cancelar_boletos=True, re
     await db.reservas.update_one({"id": p["reserva_id"]}, {"$set": {"status": "cancelada", "motivo_cancelamento": motivo},
                                                          "$push": {"historico": {"data": iso(), "acao": f"{acao} (proposta)", "usuario": user["name"], "obs": motivo}}})
     await db.lots.update_one({"id": p["lote"]["id"], "reserva_id": p["reserva_id"]}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None}})
+    from lote_preco import preco_do_mes
+    await preco_do_mes(p["lote"]["id"])
     await cancelar_venda(p["id"], motivo, user, cancelar_boletos, revisar_comissoes)
 
 

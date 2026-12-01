@@ -4,7 +4,7 @@ import csv
 import asyncio
 import re
 import logging
-from typing import Optional
+from typing import List, Optional
 from html import escape
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Response
@@ -377,15 +377,11 @@ async def _diff(l, items):
             "resumo": {"total": len(items), "mudou": len(mudou), "novos": len(novos), "voltou": len(voltou), "saiu": len(saiu)}}
 
 
-async def _mesclar_anual(lid, anuais):
-    """Tabela 'com anual' cobre só parte dos lotes: soma os planos anuais à última tabela (publicada ou rascunho) sem anual."""
-    base = await db.price_tables.find_one({"loteamento_id": lid, "status": {"$in": ["publicada", "rascunho"]}}, {"_id": 0, "items": 1},
-                                          sort=[("versao", -1)])
-    if not base:
-        raise HTTPException(400, "Importe primeiro a tabela sem parcela anual desta etapa; a tabela com anual complementa os planos dos lotes já cadastrados.")
+def _somar_anual(base_items, anuais):
+    """Soma os planos anuais (tabela 'com anual') aos lotes da tabela sem anual da mesma etapa."""
     por = {f'{x["quadra"]}|{x["lote"]}': x for x in anuais}
     items = []
-    for it in base["items"]:
+    for it in base_items:
         a = por.pop(f'{it["quadra"]}|{it["lote"]}', None)
         pi = {k: v for k, v in (it.get("planos_impressos") or {}).items() if not k.startswith("anual_")}
         if a:
@@ -394,6 +390,15 @@ async def _mesclar_anual(lid, anuais):
     if por:
         raise HTTPException(400, f"Lotes da tabela com anual que não estão na tabela da etapa: {', '.join(k.replace('|', ' / ') for k in por)}")
     return items
+
+
+async def _mesclar_anual(lid, anuais):
+    """Tabela 'com anual' cobre só parte dos lotes: soma os planos anuais à última tabela (publicada ou rascunho) sem anual."""
+    base = await db.price_tables.find_one({"loteamento_id": lid, "status": {"$in": ["publicada", "rascunho"]}}, {"_id": 0, "items": 1},
+                                          sort=[("versao", -1)])
+    if not base:
+        raise HTTPException(400, "Importe primeiro a tabela sem parcela anual desta etapa; a tabela com anual complementa os planos dos lotes já cadastrados.")
+    return _somar_anual(base["items"], anuais)
 
 
 _TIPOS_IA = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
@@ -415,6 +420,67 @@ def _metodo_do_arquivo(filename, content_type, metodo=""):
     raise HTTPException(400, "Envie a tabela em PDF, imagem (JPG/PNG/WEBP) ou planilha (XLSX/CSV)")
 
 
+async def _ler_tabela(data, filename, content_type, metodo=""):
+    """Lê um arquivo de tabela (planilha, PDF ou imagem) sem gravar nada."""
+    metodo, ctype = _metodo_do_arquivo(filename, content_type, metodo)
+    r = {"nome": filename, "metodo": metodo, "items": [], "leitura": None, "vale_sol": False, "campanha": None}
+    if metodo == "planilha":
+        try:
+            r["items"] = _rows_from_sheet(data, filename)
+        except Exception:
+            raise HTTPException(400, f"Planilha inválida ({filename}). Use o modelo para download.")
+        return r
+    if ctype == "application/pdf":
+        try:
+            leitura = await asyncio.to_thread(tabelas_vale_sol.ler, data)
+            r["leitura"] = leitura
+            if leitura and leitura["items"]:
+                r["items"], r["vale_sol"] = leitura["items"], True
+            else:
+                r["items"] = (await asyncio.to_thread(tabelas_pdf.ler, data))[0]
+        except Exception as e:
+            logging.getLogger(__name__).warning("leitura direta do PDF falhou: %s", e)
+    if r["items"]:
+        return r
+    out = await ai_read(data, ctype, AI_TABLE)
+    for x in out.get("lotes", []):
+        it = {"quadra": _norm(x.get("quadra")), "lote": _norm(x.get("lote")), "area": _num(x.get("area")),
+              "valor_tabela": _num(x.get("valor_tabela")), "desconto_tabela": _num(x.get("desconto_tabela")), "valor_final": _num(x.get("valor_final"))}
+        if not it["valor_final"]:
+            it["valor_final"] = it["valor_tabela"] - it["desconto_tabela"]
+        if not it["valor_tabela"]:
+            it["valor_tabela"] = it["valor_final"] + it["desconto_tabela"]
+        it["planos_impressos"] = {str(k).lower().replace("x", "").strip(): _num(v) for k, v in (x.get("planos") or {}).items() if _num(v)}
+        r["items"].append(it)
+    camp = out.get("campanha")
+    if isinstance(camp, dict) and (camp.get("nome") or _num(camp.get("valor")) or _num(camp.get("pct"))):
+        r["campanha"] = {"nome": camp.get("nome") or "", "valor": _num(camp.get("valor")), "pct": _num(camp.get("pct")), "validade": camp.get("validade") or ""}
+    return r
+
+
+def _anual(r):
+    return bool(r["vale_sol"] and r["leitura"]["layout"]["anual"])
+
+
+async def _criar_rascunho(l, items, arquivos, metodo, vigencia, user, leitura=None, campanha=None, grupo=None):
+    lid = l["id"]
+    versao = ((await db.price_tables.find_one({"loteamento_id": lid}, {"_id": 0, "versao": 1}, sort=[("versao", -1)])) or {}).get("versao", 0) + 1
+    doc = {"id": new_id(), "loteamento_id": lid, "versao": versao, "status": "rascunho", "metodo": metodo,
+           "arquivo_id": arquivos[0]["id"], "arquivo_nome": arquivos[0]["nome"], "vigencia_inicio": vigencia or iso()[:10], "items": items,
+           "diff": await _diff(l, items), "created_by": user["id"], "created_by_name": user["name"], "created_at": iso()}
+    if len(arquivos) > 1:
+        doc["arquivos"] = arquivos
+    if grupo:
+        doc["grupo"] = grupo
+    if campanha:
+        doc["campanha"] = campanha
+    if leitura:
+        doc["leitura"] = leitura
+    await db.price_tables.insert_one(dict(doc))
+    doc.pop("_id", None)
+    return doc
+
+
 @router.post("/tabelas/importar")
 async def importar(loteamento_id: str = Form(...), metodo: str = Form(""), vigencia: str = Form(""), file: UploadFile = File(...),
                    user=Depends(require("tabelas.gerenciar"))):
@@ -422,61 +488,105 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(""), vigen
     if await db.loteamentos.find_one({"parent_id": loteamento_id}):
         raise HTTPException(400, "Selecione a subdivisão (a tabela é por subdivisão)")
     data = await file.read()
-    metodo, ctype = _metodo_do_arquivo(file.filename, file.content_type, metodo)
-    cri = None
-    if metodo == "planilha":
-        try:
-            items = _rows_from_sheet(data, file.filename)
-        except Exception:
-            raise HTTPException(400, "Planilha inválida. Use o modelo para download.")
-    else:
-        items, cri, layout = [], None, None
-        leitura = None
-        if ctype == "application/pdf":
-            try:
-                leitura = await asyncio.to_thread(tabelas_vale_sol.ler, data)
-                if leitura and leitura["items"]:
-                    items, layout = leitura["items"], "vale_sol"
-                    if leitura["layout"]["anual"]:
-                        items = await _mesclar_anual(loteamento_id, items)
-                else:
-                    items, cri, layout = await asyncio.to_thread(tabelas_pdf.ler, data)
-            except HTTPException:
-                raise
-            except Exception as e:
-                logging.getLogger(__name__).warning("leitura direta do PDF falhou: %s", e)
-        out = {} if items else await ai_read(data, ctype, AI_TABLE)
-        for x in out.get("lotes", []):
-            it = {"quadra": _norm(x.get("quadra")), "lote": _norm(x.get("lote")), "area": _num(x.get("area")),
-                  "valor_tabela": _num(x.get("valor_tabela")), "desconto_tabela": _num(x.get("desconto_tabela")), "valor_final": _num(x.get("valor_final"))}
-            if not it["valor_final"]:
-                it["valor_final"] = it["valor_tabela"] - it["desconto_tabela"]
-            if not it["valor_tabela"]:
-                it["valor_tabela"] = it["valor_final"] + it["desconto_tabela"]
-            it["planos_impressos"] = {str(k).lower().replace("x", "").strip(): _num(v) for k, v in (x.get("planos") or {}).items() if _num(v)}
-            items.append(it)
-        cri = None
+    r = await _ler_tabela(data, file.filename, file.content_type, metodo)
+    items = r["items"]
     if not items:
         raise HTTPException(400, "Nenhum lote encontrado no arquivo")
+    if _anual(r):
+        items = await _mesclar_anual(loteamento_id, items)
     rec = await store_file(data, file.filename, file.content_type, f"tabelas/{loteamento_id}", user["id"])
-    versao = ((await db.price_tables.find_one({"loteamento_id": loteamento_id}, {"_id": 0, "versao": 1}, sort=[("versao", -1)])) or {}).get("versao", 0) + 1
-    diff = await _diff(l, items)
-    doc = {"id": new_id(), "loteamento_id": loteamento_id, "versao": versao, "status": "rascunho", "metodo": metodo,
-           "arquivo_id": rec["id"], "arquivo_nome": file.filename, "vigencia_inicio": vigencia or iso()[:10], "items": items,
-           "diff": diff, "created_by": user["id"], "created_by_name": user["name"], "created_at": iso()}
-    camp = out.get("campanha") if metodo != "planilha" and isinstance(locals().get("out"), dict) else None
-    if camp and (camp.get("nome") or _num(camp.get("valor")) or _num(camp.get("pct"))):
-        doc["campanha"] = {"nome": camp.get("nome") or "", "valor": _num(camp.get("valor")), "pct": _num(camp.get("pct")), "validade": camp.get("validade") or ""}
-    if metodo != "planilha" and leitura:
-        doc["leitura"] = {"layout": leitura["layout"], "pendentes": leitura["pendentes"]}
-    await db.price_tables.insert_one(dict(doc))
-    doc.pop("_id", None)
-    return doc
+    leitura = {"layout": r["leitura"]["layout"], "pendentes": r["leitura"]["pendentes"]} if r["metodo"] != "planilha" and r["leitura"] else None
+    return await _criar_rascunho(l, items, [{"id": rec["id"], "nome": file.filename}], r["metodo"], vigencia, user, leitura, r["campanha"])
+
+
+def _etapa_do_nome(nome):
+    m = re.search(r"etapa\s*0*(\d+)", nome or "", re.I)
+    return m.group(1) if m else None
+
+
+def _destino(l, subs, r):
+    """Em qual subdivisão entra a tabela lida: pela etapa impressa no PDF (Vale do Sol) ou escrita no nome do arquivo."""
+    etapa = (r["leitura"]["layout"].get("etapa") if r["vale_sol"] else None) or _etapa_do_nome(r["nome"])
+    if not subs:
+        alvo = _etapa_do_nome(l["nome"])
+        if etapa and alvo and etapa != alvo:
+            raise HTTPException(400, f"O arquivo {r['nome']} é da Etapa {etapa}, mas a subdivisão escolhida é {l['nome']}.")
+        return l
+    nomes = ", ".join(s["nome"] for s in subs)
+    if not etapa:
+        raise HTTPException(400, f"Não identifiquei a etapa do arquivo {r['nome']}. Coloque a etapa no nome do arquivo (ex.: Etapa 2) ou escolha a subdivisão ({nomes}) e envie esse arquivo separado.")
+    achou = [s for s in subs if _etapa_do_nome(s["nome"]) == etapa]
+    if len(achou) != 1:
+        raise HTTPException(400, f"O arquivo {r['nome']} é da Etapa {etapa}, mas {l['nome']} não tem essa subdivisão ({nomes}).")
+    return achou[0]
+
+
+@router.post("/tabelas/importar-varios")
+async def importar_varios(loteamento_id: str = Form(...), vigencia: str = Form(""), files: List[UploadFile] = File(...),
+                          user=Depends(require("tabelas.gerenciar"))):
+    """Vários arquivos do mesmo produto (ex.: uma tabela por etapa, com e sem anual) viram um só envio:
+    cada arquivo vai para a sua subdivisão, as tabelas da mesma subdivisão são unificadas e os rascunhos ficam no mesmo grupo."""
+    l = await get_lot(loteamento_id)
+    if not files:
+        raise HTTPException(400, "Envie ao menos um arquivo")
+    if len(files) > 20:
+        raise HTTPException(400, "Envie no máximo 20 arquivos por vez")
+    subs = await db.loteamentos.find({"parent_id": loteamento_id}, {"_id": 0}).to_list(50)
+    lidos = []
+    for f in files:
+        data = await f.read()
+        r = await _ler_tabela(data, f.filename, f.content_type)
+        if not r["items"]:
+            raise HTTPException(400, f"Nenhum lote encontrado no arquivo {f.filename}")
+        r["data"], r["ctype"], r["destino"] = data, f.content_type, _destino(l, subs, r)
+        lidos.append(r)
+    por_destino = {}
+    for r in lidos:
+        por_destino.setdefault(r["destino"]["id"], []).append(r)
+    planos = []
+    for lid, rs in por_destino.items():
+        items, origem = [], {}
+        for r in rs:
+            if _anual(r):
+                continue
+            for it in r["items"]:
+                k = f'{it["quadra"]}|{it["lote"]}'
+                if k in origem:
+                    raise HTTPException(400, f"O lote {k.replace('|', ' / ')} aparece em dois arquivos ({origem[k]} e {r['nome']}). Envie só uma tabela por etapa.")
+                origem[k] = r["nome"]
+                items.append(it)
+        anuais = [it for r in rs if _anual(r) for it in r["items"]]
+        if anuais:
+            items = _somar_anual(items, anuais) if items else await _mesclar_anual(lid, anuais)
+        planos.append((rs[0]["destino"], rs, items))
+    grupo = new_id() if len(planos) > 1 or len(lidos) > 1 else None
+    docs = []
+    for dest, rs, items in planos:
+        arquivos = []
+        for r in rs:
+            rec = await store_file(r["data"], r["nome"], r["ctype"], f"tabelas/{dest['id']}", user["id"])
+            arquivos.append({"id": rec["id"], "nome": r["nome"]})
+        com_leitura = [r for r in rs if r["metodo"] != "planilha" and r["leitura"]]
+        leitura = None
+        if com_leitura:
+            base = next((r for r in com_leitura if not _anual(r)), com_leitura[0])
+            leitura = {"layout": base["leitura"]["layout"],
+                       "pendentes": [{**p, "arquivo": r["nome"]} for r in com_leitura for p in r["leitura"]["pendentes"]]}
+        metodo = "ia" if any(r["metodo"] == "ia" for r in rs) else "planilha"
+        camp = next((r["campanha"] for r in rs if r["campanha"]), None)
+        docs.append(await _criar_rascunho(dest, items, arquivos, metodo, vigencia, user, leitura, camp, grupo))
+    await audit(user, "tabela.importada_varios", "loteamento", loteamento_id, {"arquivos": [r["nome"] for r in lidos], "tabelas": [d["id"] for d in docs]})
+    return {"grupo": grupo, "tabelas": docs}
 
 
 @router.get("/tabelas")
-async def list_tabelas(loteamento_id: Optional[str] = None, user=Depends(require("loteamentos.ver"))):
-    q = {"loteamento_id": loteamento_id} if loteamento_id else {}
+async def list_tabelas(loteamento_id: Optional[str] = None, grupo: Optional[str] = None, user=Depends(require("loteamentos.ver"))):
+    q = {}
+    if loteamento_id:
+        subs = [x["id"] for x in await db.loteamentos.find({"parent_id": loteamento_id}, {"_id": 0, "id": 1}).to_list(50)]
+        q["loteamento_id"] = {"$in": [loteamento_id, *subs]}
+    if grupo:
+        q["grupo"] = grupo
     return await db.price_tables.find(q, {"_id": 0, "items": 0}).sort("created_at", -1).to_list(500)
 
 

@@ -201,11 +201,12 @@ async def _texto(ld, e):
     link = ""
     lk = await db.orc_links.find_one({"lead_id": ld["id"]}, {"_id": 0}, sort=[("created_at", -1)])
     if not lk:
-        o = await db.orcamentos.find_one({"lead_id": ld["id"]}, {"_id": 0, "id": 1}, sort=[("created_at", -1)])
+        o = await db.orcamentos.find_one({"lead_id": ld["id"], "excluido": {"$ne": True}}, {"_id": 0, "id": 1}, sort=[("created_at", -1)])
         lk = await db.orc_links.find_one({"orcamento_id": o["id"]}, {"_id": 0}, sort=[("created_at", -1)]) if o else None
     if lk and (lk.get("token") or lk.get("tok")):
         o = await db.orcamentos.find_one({"id": lk.get("orcamento_id")}, {"_id": 0}) or None
-        link = _url(lk.get("token") or lk.get("tok"), o)
+        if not (o or {}).get("excluido"):  # orçamento excluído (vencido/virou venda): o link não abre mais, não manda
+            link = _url(lk.get("token") or lk.get("tok"), o)
     t = e["texto"]
     for k, v in {"[primeiro nome do cliente]": (ld.get("nome") or "").split(" ")[0].title(), "[nome do corretor]": (u.get("name") or "").split(" ")[0].title(),
                  "[produto]": (ld.get("produto") or {}).get("nome") or "", "[nome da imobiliária]": await nome_marca(), "[link do orçamento]": link}.items():

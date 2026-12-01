@@ -1,0 +1,277 @@
+commit eec14ab7391d8eec5d1ebb1653d6c02de8ca1e60
+Author: Claude <noreply@anthropic.com>
+Date:   Tue Dec 1 11:16:16 2026 +0000
+
+    Excluir orçamentos automaticamente 5 dias após vencer ou quando viram venda
+    
+    O orçamento sai de todas as telas, listas e links (inclusive o link/PDF do
+    cliente), mas fica no banco marcado como excluído, para não quebrar a venda
+    (orcamento_id) nem as métricas do Painel do Diretor, follow-up e links.
+    Orçamento usado por proposta em aprovação ou em ajuste não é excluído.
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_01QEDKRpRqLCCJabrVX2w7LV
+
+diff --git a/backend/orc_limpeza.py b/backend/orc_limpeza.py
+new file mode 100644
+index 0000000..dc6fbc6
+--- /dev/null
++++ b/backend/orc_limpeza.py
+@@ -0,0 +1,63 @@
++"""ORÇAMENTOS: exclusão automática 5 DIAS DEPOIS DE VENCER (passou da validade) ou, na hora, quando VIRA VENDA
++(a proposta feita a partir dele foi aprovada e emitida).
++
++A exclusão tira o orçamento de todas as telas, listas e links (inclusive o link/PDF público do cliente),
++mas o registro fica no banco marcado como excluído, para não quebrar o que depende dele: a venda guarda
++o orcamento_id (Painel do Diretor liga venda → lead por ele) e as métricas de follow-up, rodada e
++abertura de links contam orçamentos já feitos.
++
++Não é excluído (ainda) o orçamento usado por uma proposta em andamento (aguardando aprovação ou em
++ajuste): o corretor pode precisar recalculá-lo (Editar → Salvar) para reenviar a proposta.
++"""
++import asyncio
++from datetime import timedelta
++
++from core import db, iso, now, logger
++
++PRAZO_VENCIDO_DIAS = 5  # o orçamento vencido ainda fica 5 dias na tela (dá para recalcular) antes de ser excluído
++ATIVO = {"excluido": {"$ne": True}}
++PROPOSTA_EM_ANDAMENTO = ("aguardando_aprovacao", "em_ajuste")
++MOTIVOS = {"vencido": f"excluído automaticamente: vencido há mais de {PRAZO_VENCIDO_DIAS} dias", "venda": "excluído automaticamente: orçamento virou venda"}
++
++
++async def _em_andamento():
++    return set(await db.propostas.distinct("orcamento_id", {"status": {"$in": list(PROPOSTA_EM_ANDAMENTO)}, "excluida": {"$ne": True}})) - {None, ""}
++
++
++async def _excluir(ids, motivo):
++    ids = [i for i in ids if i]
++    if not ids:
++        return 0
++    agora = iso()
++    r = await db.orcamentos.update_many({"id": {"$in": ids}, **ATIVO},
++                                        {"$set": {"excluido": True, "excluido_em": agora, "excluido_motivo": motivo},
++                                         "$push": {"historico": {"data": agora, "usuario": "Sistema", "acao": MOTIVOS[motivo]}}})
++    return r.modified_count
++
++
++async def por_venda(orcamento_id):
++    """Chamado na aprovação/emissão da proposta (venda): exclui na hora o orçamento que a originou."""
++    if not orcamento_id or orcamento_id in await _em_andamento():
++        return 0
++    return await _excluir([orcamento_id], "venda")
++
++
++async def limpar():
++    """Varre a imobiliária atual: orçamentos que viraram venda e orçamentos vencidos há mais de 5 dias."""
++    andamento = await _em_andamento()
++    vendidos = set(await db.propostas.distinct("orcamento_id", {"venda": True, "status": {"$ne": "cancelada"}, "excluida": {"$ne": True}})) - {None, ""} - andamento
++    n_venda = await _excluir(list(vendidos), "venda")
++    vencidos = [o["id"] async for o in db.orcamentos.find({"validade": {"$lt": iso(now() - timedelta(days=PRAZO_VENCIDO_DIAS))}, **ATIVO}, {"_id": 0, "id": 1}) if o["id"] not in andamento]
++    n_venc = await _excluir(vencidos, "vencido")
++    if n_venda or n_venc:
++        logger.info(f"orçamentos excluídos automaticamente: {n_venc} vencido(s), {n_venda} que viraram venda")
++    return {"vencidos": n_venc, "venda": n_venda}
++
++
++async def job():
++    while True:
++        try:
++            await limpar()
++        except Exception as e:
++            logger.error(f"orc_limpeza: {e}")
++        await asyncio.sleep(600)
+diff --git a/backend/rodada_crm.py b/backend/rodada_crm.py
+index 30e1961..42c0ace 100644
+--- a/backend/rodada_crm.py
++++ b/backend/rodada_crm.py
+@@ -201,11 +201,12 @@ async def _texto(ld, e):
+     link = ""
+     lk = await db.orc_links.find_one({"lead_id": ld["id"]}, {"_id": 0}, sort=[("created_at", -1)])
+     if not lk:
+-        o = await db.orcamentos.find_one({"lead_id": ld["id"]}, {"_id": 0, "id": 1}, sort=[("created_at", -1)])
++        o = await db.orcamentos.find_one({"lead_id": ld["id"], "excluido": {"$ne": True}}, {"_id": 0, "id": 1}, sort=[("created_at", -1)])
+         lk = await db.orc_links.find_one({"orcamento_id": o["id"]}, {"_id": 0}, sort=[("created_at", -1)]) if o else None
+     if lk and (lk.get("token") or lk.get("tok")):
+         o = await db.orcamentos.find_one({"id": lk.get("orcamento_id")}, {"_id": 0}) or None
+-        link = _url(lk.get("token") or lk.get("tok"), o)
++        if not (o or {}).get("excluido"):  # orçamento excluído (vencido/virou venda): o link não abre mais, não manda
++            link = _url(lk.get("token") or lk.get("tok"), o)
+     t = e["texto"]
+     for k, v in {"[primeiro nome do cliente]": (ld.get("nome") or "").split(" ")[0].title(), "[nome do corretor]": (u.get("name") or "").split(" ")[0].title(),
+                  "[produto]": (ld.get("produto") or {}).get("nome") or "", "[nome da imobiliária]": await nome_marca(), "[link do orçamento]": link}.items():
+diff --git a/backend/routes_comercial.py b/backend/routes_comercial.py
+index ff7a23f..75f73b8 100644
+--- a/backend/routes_comercial.py
++++ b/backend/routes_comercial.py
+@@ -264,11 +264,13 @@ async def _montar(body, user, lote_atual=None):
+ 
+ 
+ 
+-async def _orc_scope(user):
++async def _orc_scope(user, com_excluidos=False):
++    """Orçamentos que o usuário enxerga. Excluídos automaticamente (vencidos há 5 dias ou que viraram venda — orc_limpeza) ficam de fora."""
++    base = {} if com_excluidos else {"excluido": {"$ne": True}}
+     ids = await visible_owner_ids(user)
+     if ids is None:
+-        return {}
+-    return {"$or": [{"corretor_id": {"$in": ids}}, {"montado_por_id": user["id"]}]}
++        return base
++    return {**base, "$or": [{"corretor_id": {"$in": ids}}, {"montado_por_id": user["id"]}]}
+ 
+ 
+ def sem_divisao(res, user):
+@@ -634,7 +636,7 @@ async def orc_pdf(oid: str, cenarios: Optional[str] = None, user=Depends(require
+ 
+ @router.get("/public/orcamentos/{token}/pdf")
+ async def orc_pdf_publico(token: str):
+-    o = await db.orcamentos.find_one({"public_token": token}, {"_id": 0}) if token else None
++    o = await db.orcamentos.find_one({"public_token": token, "excluido": {"$ne": True}}, {"_id": 0}) if token else None
+     if not o:
+         raise HTTPException(404, "Orçamento não encontrado")
+     company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+diff --git a/backend/routes_crm.py b/backend/routes_crm.py
+index f45a08b..a198201 100644
+--- a/backend/routes_crm.py
++++ b/backend/routes_crm.py
+@@ -477,7 +477,7 @@ async def links_orc(oid: str, user=Depends(require_any("orcamento.criar", "solic
+ 
+ async def _link(tok):
+     ln = await db.orc_links.find_one({"token": tok}, {"_id": 0}) if tok else None
+-    o = ln and await db.orcamentos.find_one({"id": ln["orcamento_id"]}, {"_id": 0})
++    o = ln and await db.orcamentos.find_one({"id": ln["orcamento_id"], "excluido": {"$ne": True}}, {"_id": 0})
+     if not o:
+         raise HTTPException(404, "Link inválido")
+     return ln, o
+@@ -563,7 +563,7 @@ async def pub_aberto(tok: str, request: Request):
+ @router.get("/orc-links-painel")
+ async def painel_links(user=Depends(require_any("painel.ver", "solicitacoes.atender", "leads.gerenciar"))):
+     from routes_comercial import _orc_scope
+-    oids = [x["id"] async for x in db.orcamentos.find(await _orc_scope(user), {"_id": 0, "id": 1})]
++    oids = [x["id"] async for x in db.orcamentos.find(await _orc_scope(user, com_excluidos=True), {"_id": 0, "id": 1})]
+     cor, sdr = {}, {}
+     async for x in db.orc_links.find({"orcamento_id": {"$in": oids}}, {"_id": 0, "aberturas": 0}):
+         for d, k in ((cor, x["corretor_name"]), *(((sdr, x["enviado_por_nome"]),) if x["enviado_por_role"] == "SDR" else ())):
+@@ -579,10 +579,10 @@ async def links_tick():
+     cfg = await lead_cfg()
+     lim = iso(now() - timedelta(hours=cfg["orc_nao_aberto_h"]))
+     async for x in db.orc_links.find({"qtd": 0, "alerta_nao_aberto": False, "created_at": {"$lt": lim}, "canal": {"$ne": "link"}}, {"_id": 0}):
+-        o = await db.orcamentos.find_one({"id": x["orcamento_id"]}, {"_id": 0, "cliente_nome": 1, "quadra": 1, "lote": 1, "validade": 1, "id": 1, "simulacao": 1, "status": 1, "numero": 1})
++        o = await db.orcamentos.find_one({"id": x["orcamento_id"]}, {"_id": 0, "cliente_nome": 1, "quadra": 1, "lote": 1, "validade": 1, "id": 1, "simulacao": 1, "status": 1, "numero": 1, "excluido": 1})
+         if not o:  # orçamento de outra imobiliária: o job dela é que trata
+             continue
+-        if (o["validade"] < iso() or o.get("status") != "valido"
++        if (o["validade"] < iso() or o.get("status") != "valido" or o.get("excluido")
+                 or await db.orc_links.find_one({"orcamento_id": x["orcamento_id"], "$or": [{"qtd": {"$gt": 0}}, {"created_at": {"$gt": x["created_at"]}, "canal": {"$ne": "link"}}]}, {"_id": 0, "id": 1})):
+             await db.orc_links.update_one({"id": x["id"]}, {"$set": {"alerta_nao_aberto": True}})
+             continue
+diff --git a/backend/routes_people.py b/backend/routes_people.py
+index fb341a9..356501f 100644
+--- a/backend/routes_people.py
++++ b/backend/routes_people.py
+@@ -464,7 +464,7 @@ async def put_docs_exigidos(lid: str, body: DocsExigIn, user=Depends(require("co
+ @router.get("/people/{pid}/vinculos")
+ async def vinculos(pid: str, user=Depends(require("pessoas.ver"))):
+     await _get_visible(pid, user)
+-    orc = await db.orcamentos.find({"cliente_id": pid}, {"_id": 0, "id": 1, "numero": 1, "loteamento_nome": 1, "quadra": 1, "lote": 1, "status": 1, "created_at": 1, "validade": 1}).sort("created_at", -1).to_list(200)
++    orc = await db.orcamentos.find({"cliente_id": pid, "excluido": {"$ne": True}}, {"_id": 0, "id": 1, "numero": 1, "loteamento_nome": 1, "quadra": 1, "lote": 1, "status": 1, "created_at": 1, "validade": 1}).sort("created_at", -1).to_list(200)
+     prop = await db.propostas.find({"cliente_id": pid}, {"_id": 0, "id": 1, "numero": 1, "status": 1, "created_at": 1, "loteamento.nome": 1, "lote.quadra": 1, "lote.lote": 1}).sort("created_at", -1).to_list(200)
+     imv = await db.imoveis.find({"proprietarios.pessoa_id": pid}, {"_id": 0, "id": 1, "codigo": 1, "titulo": 1, "status": 1, "documentos": 1}).to_list(200)
+     return {"orcamentos": orc, "propostas": prop, "compras": [p for p in prop if p.get("status") in ("assinada", "aprovada", "concluida")], "imoveis": imv}
+diff --git a/backend/routes_propostas.py b/backend/routes_propostas.py
+index a2bd69e..10a67b3 100644
+--- a/backend/routes_propostas.py
++++ b/backend/routes_propostas.py
+@@ -55,6 +55,8 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
+         orc = await db.orcamentos.find_one({"id": body.orcamento_id, **(await _scope(user))}, {"_id": 0})
+         if not orc:
+             raise HTTPException(404, "Orçamento não encontrado")
++        if orc.get("excluido"):
++            raise HTTPException(400, "Este orçamento foi excluído automaticamente (vencido há mais de 5 dias ou já virou venda). Faça um novo orçamento.")
+         if orc.get("simulacao") or not orc.get("lote_id"):
+             raise HTTPException(400, "Este orçamento é uma SIMULAÇÃO POR VALOR, sem lote definido. Escolha o lote no espelho para recalcular com o valor da tabela antes de gerar a proposta ou a reserva.")
+         if not orc.get("cliente_id") and orc.get("lead_id"):
+@@ -269,6 +271,12 @@ async def _efetivar(p, user):
+     await notify("contrato.emitido", "Proposta aprovada – venda", f"{user['name']} aprovou e emitiu a proposta #{p['numero']} — {lt} {p['lote']['quadra']}/{p['lote']['lote']} ({p['cliente']['nome']})",
+                  p["corretor_id"], extra_users=[p["corretor_id"]], link=f"/propostas/{p['id']}")
+     await gerar_venda(p, user)
++    try:  # virou venda: o orçamento que originou a proposta é excluído automaticamente (fica só no banco, marcado)
++        import orc_limpeza
++        await orc_limpeza.por_venda(p.get("orcamento_id"))
++    except Exception as e:
++        import logging
++        logging.getLogger("central").error(f"orc_limpeza.por_venda: {e}")
+     asyncio.create_task(_enviar(p))
+ 
+ 
+diff --git a/backend/routes_rodada2.py b/backend/routes_rodada2.py
+index 075c11b..1fa12bc 100644
+--- a/backend/routes_rodada2.py
++++ b/backend/routes_rodada2.py
+@@ -147,7 +147,7 @@ async def lead_historico(pid: str, user=Depends(require("pessoas.ver"))):
+     out = []
+     async for ld in db.leads.find({"cliente_id": pid}, {"_id": 0}):
+         ag = await db.agenda.find({"lead_id": ld["id"]}, {"_id": 0, "tipo": 1, "inicio": 1, "status": 1, "descricao": 1}).sort("inicio", -1).to_list(100)
+-        orc = await db.orcamentos.find({"lead_id": ld["id"]}, {"_id": 0, "id": 1, "numero": 1, "loteamento_nome": 1, "status": 1}).to_list(50)
++        orc = await db.orcamentos.find({"lead_id": ld["id"], "excluido": {"$ne": True}}, {"_id": 0, "id": 1, "numero": 1, "loteamento_nome": 1, "status": 1}).to_list(50)
+         out.append({"id": ld["id"], "nome": ld["nome"], "origem": ld.get("origem"), "crm_etapa": ld.get("crm_etapa"), "corretor_nome": ld.get("corretor_nome"), "created_at": ld["created_at"],
+                     "historico": ld.get("historico", []), "observacoes": ld.get("observacoes", []), "agendamentos": ag, "orcamentos": orc, "followups": ld.get("followups", [])})
+     return out
+diff --git a/backend/routes_sdr.py b/backend/routes_sdr.py
+index 44738b7..9efec8a 100644
+--- a/backend/routes_sdr.py
++++ b/backend/routes_sdr.py
+@@ -818,7 +818,7 @@ async def list_sol(status: Optional[str] = None, corretor_id: Optional[str] = No
+ @router.get("/solicitacoes/{sid}")
+ async def detalhe_sol(sid: str, user=Depends(require_any("orcamento.solicitar", "solicitacoes.atender"))):
+     s = await get_sol(sid, user)
+-    s["orcamentos"] = await db.orcamentos.find({"id": {"$in": s["orcamento_ids"]}}, {"_id": 0, "id": 1, "numero": 1, "quadra": 1, "lote": 1, "status": 1, "public_token": 1}).to_list(50)
++    s["orcamentos"] = await db.orcamentos.find({"id": {"$in": s["orcamento_ids"]}, "excluido": {"$ne": True}}, {"_id": 0, "id": 1, "numero": 1, "quadra": 1, "lote": 1, "status": 1, "public_token": 1}).to_list(50)
+     return s
+ 
+ 
+@@ -855,7 +855,9 @@ async def envio_sol(sid: str, body: EnvioIn, user=Depends(require("solicitacoes.
+     num = only_digits(body.numero)
+     if len(num) < 10:
+         raise HTTPException(400, "Número de WhatsApp inválido")
+-    o = await db.orcamentos.find_one({"id": body.orcamento_id}, {"_id": 0})
++    o = await db.orcamentos.find_one({"id": body.orcamento_id, "excluido": {"$ne": True}}, {"_id": 0})
++    if not o:
++        raise HTTPException(400, "Este orçamento foi excluído automaticamente (vencido há mais de 5 dias ou já virou venda)")
+     if o.get("status") != "valido":
+         raise HTTPException(400, "Orçamento aguardando aprovação de desconto — envie após a aprovação")
+     from routes_crm import criar_link, _url
+diff --git a/backend/server.py b/backend/server.py
+index 496b9fc..6209fb3 100644
+--- a/backend/server.py
++++ b/backend/server.py
+@@ -28,6 +28,7 @@ import escala_lixeira
+ import escala_vagas
+ import contas_vinculadas
+ import lead_exclusao
++import orc_limpeza
+ import lead_reentrada
+ import notif_horario
+ import clonar_acesso
+@@ -147,7 +148,7 @@ def iniciar_jobs_imobiliaria(tid):
+     JOBS_IMOBILIARIA[tid] = [tenant.iniciar_job(f, tid) for f in (
+         routes_comercial.reservas_job, routes_imoveis.documentos_job, routes_leads.agenda_job, routes_mensagens.mensagens_job,
+         routes_aniversarios.aniversarios_job, escala_regras.conflitos_job, routes_financeiro.fin_job, routes_leads.cadastro_incompleto_job,
+-        routes_rodada2.lembrete_auto_job, routes_saidas.recontato_job, cadastro_link.job, pwa.job)]
++        routes_rodada2.lembrete_auto_job, routes_saidas.recontato_job, cadastro_link.job, pwa.job, orc_limpeza.job)]
+ 
+ 
+ def parar_jobs_imobiliaria(tid):
+diff --git a/frontend/src/pages/Orcamentos.jsx b/frontend/src/pages/Orcamentos.jsx
+index e00050f..063dfcc 100644
+--- a/frontend/src/pages/Orcamentos.jsx
++++ b/frontend/src/pages/Orcamentos.jsx
+@@ -36,7 +36,7 @@ function Detail({ id }) {
+       {o.tabela_mudou && <div className="mb-4 flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="orc-tabela-mudou"><AlertTriangle className="h-4 w-4" />A tabela deste loteamento mudou desde a emissão. O orçamento permanece válido até o vencimento.</div>}
+       <div className="mb-4 flex items-center gap-3">
+         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${o.vencido ? "bg-red-100 text-red-800" : "bg-secondary"}`} data-testid="orc-status">{o.vencido ? "Vencido" : STATUS[o.status]}</span>
+-        {o.vencido && <span className="text-xs text-red-700" data-testid="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar).</span>}
++        {o.vencido && <span className="text-xs text-red-700" data-testid="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar). Orçamento vencido é excluído automaticamente 5 dias após o vencimento.</span>}
+         {o.status === "aguardando_desconto" && can("desconto.aprovar") && <>
+           <Button size="sm" onClick={() => decidir(true)} data-testid="orc-aprovar-desconto">Aprovar desconto</Button>
+           <Button size="sm" variant="outline" onClick={() => decidir(false)} data-testid="orc-recusar-desconto">Recusar</Button>

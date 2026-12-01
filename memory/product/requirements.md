@@ -4999,3 +4999,8 @@ Diff: /app/memory/product/patch-valor-liberado.diff. Aplicar adaptando ao códig
 main do GitHub (PR #2, commit bd4aeb9). Diferença em relação a este projeto (base 0ba5263) = só 2 arquivos: backend/routes_loteamentos.py e frontend/src/pages/Tabelas.jsx.
 - O envio reconhece o tipo do arquivo: XLSX/CSV vão para a leitura da planilha; PDF e imagem vão para a leitura do PDF (com IA se preciso). Sai o seletor de método, que deixava o PDF de fora da escolha de arquivo quando estava em Planilha.
 Diff: /app/memory/product/patch-tabela-pdf.diff. Aplicar; não mudar regras de cálculo nem a leitura já existente.
+
+## AJUSTE DO GITHUB 4 — EXCLUIR ORÇAMENTOS AUTOMATICAMENTE (PR #3, commit eec14ab)
+"Excluir orçamentos automaticamente 5 dias após vencer ou quando viram venda. O orçamento sai de todas as telas, listas e links (inclusive o link/PDF do cliente), mas fica no banco marcado como excluído, para não quebrar a venda (orcamento_id) nem as métricas do Painel do Diretor, follow-up e links. Orçamento usado por proposta em aprovação ou em ajuste não é excluído."
+Diff: /app/memory/product/patch-excluir-orcamentos.diff (10 arquivos). Aplicar adaptando ao código atual. Cuidado: afeta dados reais após o deploy — exclusão LÓGICA apenas, nunca apagar do banco. Informar quantos orçamentos do preview seriam ocultados na primeira execução. Testar com dados TESTE; regressão completa.
+- Decisão do usuário: a exclusão automática vale para TODOS os orçamentos, inclusive os antigos já vencidos há mais de 5 dias (primeira execução pode ocultar vários de uma vez).

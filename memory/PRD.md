@@ -858,3 +858,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-12-01 – Ajuste do GitHub 3: tabelas de preço aceitam PDF no mesmo botão
 - patch-tabela-pdf.diff (PR #2, bd4aeb9) aplicado sem conflito em routes_loteamentos.py e Tabelas.jsx. O tipo do arquivo decide a leitura: XLSX/CSV → planilha; PDF/imagem → leitura do PDF (IA se preciso); outro tipo → erro claro. Sem seletor de método; botão "Enviar PDF ou planilha".
 - Teste em loteamento TESTE: XLSX e PDF de 3 lotes viraram rascunhos, valores iguais; TXT recusado. Nada publicado; dados TESTE apagados (2 rascunhos, 2 arquivos, 1 loteamento). Regressão 262/0.
+
+## 2026-12-01 – Ajuste do GitHub 4: excluir orçamentos automaticamente (lógico)
+- patch-excluir-orcamentos.diff (PR #3, eec14ab) aplicado sem conflito nos 10 arquivos. orc_limpeza.py roda a cada 10 min e marca excluido/excluido_em/excluido_motivo + histórico, sem apagar do banco. Vencidos há mais de 5 dias e os que viraram venda (na emissão da proposta) saem das listas, do CRM, do cliente, do lead e do link/PDF público. Protegidos: orçamento de proposta aguardando aprovação ou em ajuste. Venda, Painel do Diretor e métricas continuam lendo o registro.
+- 1ª execução no preview: 0 orçamentos ocultados (o preview tem 0 orçamentos). Regressão 273/0 (grupo novo, 11 verificações com dados TESTE).

@@ -28,6 +28,7 @@ import escala_lixeira
 import escala_vagas
 import contas_vinculadas
 import lead_exclusao
+import orc_limpeza
 import lead_reentrada
 import notif_horario
 import clonar_acesso
@@ -147,7 +148,7 @@ def iniciar_jobs_imobiliaria(tid):
     JOBS_IMOBILIARIA[tid] = [tenant.iniciar_job(f, tid) for f in (
         routes_comercial.reservas_job, routes_imoveis.documentos_job, routes_leads.agenda_job, routes_mensagens.mensagens_job,
         routes_aniversarios.aniversarios_job, escala_regras.conflitos_job, routes_financeiro.fin_job, routes_leads.cadastro_incompleto_job,
-        routes_rodada2.lembrete_auto_job, routes_saidas.recontato_job, cadastro_link.job, pwa.job)]
+        routes_rodada2.lembrete_auto_job, routes_saidas.recontato_job, cadastro_link.job, pwa.job, orc_limpeza.job)]
 
 
 def parar_jobs_imobiliaria(tid):

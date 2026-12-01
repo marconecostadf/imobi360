@@ -55,6 +55,8 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
         orc = await db.orcamentos.find_one({"id": body.orcamento_id, **(await _scope(user))}, {"_id": 0})
         if not orc:
             raise HTTPException(404, "Orçamento não encontrado")
+        if orc.get("excluido"):
+            raise HTTPException(400, "Este orçamento foi excluído automaticamente (vencido há mais de 5 dias ou já virou venda). Faça um novo orçamento.")
         if orc.get("simulacao") or not orc.get("lote_id"):
             raise HTTPException(400, "Este orçamento é uma SIMULAÇÃO POR VALOR, sem lote definido. Escolha o lote no espelho para recalcular com o valor da tabela antes de gerar a proposta ou a reserva.")
         if not orc.get("cliente_id") and orc.get("lead_id"):
@@ -269,6 +271,12 @@ async def _efetivar(p, user):
     await notify("contrato.emitido", "Proposta aprovada – venda", f"{user['name']} aprovou e emitiu a proposta #{p['numero']} — {lt} {p['lote']['quadra']}/{p['lote']['lote']} ({p['cliente']['nome']})",
                  p["corretor_id"], extra_users=[p["corretor_id"]], link=f"/propostas/{p['id']}")
     await gerar_venda(p, user)
+    try:  # virou venda: o orçamento que originou a proposta é excluído automaticamente (fica só no banco, marcado)
+        import orc_limpeza
+        await orc_limpeza.por_venda(p.get("orcamento_id"))
+    except Exception as e:
+        import logging
+        logging.getLogger("central").error(f"orc_limpeza.por_venda: {e}")
     asyncio.create_task(_enviar(p))
 
 

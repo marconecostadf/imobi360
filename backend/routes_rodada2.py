@@ -147,7 +147,7 @@ async def lead_historico(pid: str, user=Depends(require("pessoas.ver"))):
     out = []
     async for ld in db.leads.find({"cliente_id": pid}, {"_id": 0}):
         ag = await db.agenda.find({"lead_id": ld["id"]}, {"_id": 0, "tipo": 1, "inicio": 1, "status": 1, "descricao": 1}).sort("inicio", -1).to_list(100)
-        orc = await db.orcamentos.find({"lead_id": ld["id"]}, {"_id": 0, "id": 1, "numero": 1, "loteamento_nome": 1, "status": 1}).to_list(50)
+        orc = await db.orcamentos.find({"lead_id": ld["id"], "excluido": {"$ne": True}}, {"_id": 0, "id": 1, "numero": 1, "loteamento_nome": 1, "status": 1}).to_list(50)
         out.append({"id": ld["id"], "nome": ld["nome"], "origem": ld.get("origem"), "crm_etapa": ld.get("crm_etapa"), "corretor_nome": ld.get("corretor_nome"), "created_at": ld["created_at"],
                     "historico": ld.get("historico", []), "observacoes": ld.get("observacoes", []), "agendamentos": ag, "orcamentos": orc, "followups": ld.get("followups", [])})
     return out

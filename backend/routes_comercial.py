@@ -264,11 +264,13 @@ async def _montar(body, user, lote_atual=None):
 
 
 
-async def _orc_scope(user):
+async def _orc_scope(user, com_excluidos=False):
+    """Orçamentos que o usuário enxerga. Excluídos automaticamente (vencidos há 5 dias ou que viraram venda — orc_limpeza) ficam de fora."""
+    base = {} if com_excluidos else {"excluido": {"$ne": True}}
     ids = await visible_owner_ids(user)
     if ids is None:
-        return {}
-    return {"$or": [{"corretor_id": {"$in": ids}}, {"montado_por_id": user["id"]}]}
+        return base
+    return {**base, "$or": [{"corretor_id": {"$in": ids}}, {"montado_por_id": user["id"]}]}
 
 
 def sem_divisao(res, user):
@@ -634,7 +636,7 @@ async def orc_pdf(oid: str, cenarios: Optional[str] = None, user=Depends(require
 
 @router.get("/public/orcamentos/{token}/pdf")
 async def orc_pdf_publico(token: str):
-    o = await db.orcamentos.find_one({"public_token": token}, {"_id": 0}) if token else None
+    o = await db.orcamentos.find_one({"public_token": token, "excluido": {"$ne": True}}, {"_id": 0}) if token else None
     if not o:
         raise HTTPException(404, "Orçamento não encontrado")
     company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}

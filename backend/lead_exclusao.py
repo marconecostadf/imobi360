@@ -114,6 +114,8 @@ async def excluir_um(ld, body, user):
         for p in props:
             if (p.get("lote") or {}).get("id"):
                 await db.lots.update_one({"id": p["lote"]["id"], **({"reserva_id": p["reserva_id"]} if p.get("reserva_id") else {})}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None}})
+                from lote_preco import preco_do_mes
+                await preco_do_mes(p["lote"]["id"])
         files = [d.get("id") or d.get("file_id") for p in props for d in (p.get("documentos") or []) if isinstance(d, dict)]
         apagados.update(propostas=len(props), boletos=len(parc), comissoes=len(com_ids),
                         reservas=(await db.reservas.delete_many({"$or": [{"proposta_id": {"$in": pids}}, {"id": {"$in": [p.get("reserva_id") for p in props if p.get("reserva_id")]}}]})).deleted_count,

@@ -12,6 +12,7 @@ from core import proximo_numero, db, now, iso, new_id, get_current_user, require
 from calc import calcular, composicao, brl, pct, fmt_d, parse_date  # noqa: F401
 from routes_loteamentos import get_lot
 from texto_cliente import sem_correcao
+from lote_preco import preco_do_mes
 
 router = APIRouter()
 
@@ -767,7 +768,9 @@ async def _get_res(rid, user, statuses):
 
 
 async def _liberar(r):
-    await db.lots.update_one({"id": r["lote_id"], "reserva_id": r["id"]}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None}})
+    res = await db.lots.update_one({"id": r["lote_id"], "reserva_id": r["id"]}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None}})
+    if res.modified_count:
+        await preco_do_mes(r["lote_id"])
 
 
 @router.post("/reservas/{rid}/decidir")
@@ -959,6 +962,7 @@ async def cancelar_lote(lot_id: str, body: CancelarLoteIn, user=Depends(get_curr
                                                        "$push": {"historico": _hist("cancelada pelo espelho", user, motivo)}})
     await db.lots.update_one({"id": lot_id}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None},
                                              "$push": {"historico": {"data": iso(), "acao": f"{'venda' if lot['status'] == 'vendido' else 'reserva'} cancelada pelo espelho", "usuario": user["name"], "obs": motivo}}})
+    await preco_do_mes(lot_id)
     await audit(user, "lote.cancelado_espelho", "lot", lot_id, {"de": lot["status"], "motivo": motivo, "reserva": (res or {}).get("id"), "proposta": (p or {}).get("numero")})
     gest = [u["id"] async for u in db.users.find({"active": True, "role": {"$in": ["GERENTE", "GERENTE_ADM", "DIRETOR"]}}, {"_id": 0, "id": 1})]
     alvo = [x for x in {(res or {}).get("corretor_id"), *gest} if x and x != user["id"]]

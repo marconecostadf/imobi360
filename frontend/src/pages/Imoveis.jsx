@@ -6,6 +6,7 @@ import { Plus, Upload, Star, FileText, Trash2, CheckCircle2, Circle, AlertTriang
 import { api, errMsg, brl, fileUrl, maskCEP, viaCep, digits, fmtDate, waNum } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Empty, TextField, NativeSelect, Field } from "@/components/Kit";
+import { BuscaCliente, clienteOpts } from "@/components/ClienteSelect";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -79,7 +80,7 @@ function Form({ i, setI, tipos, pessoas, setPessoas, users, gestor, reload }) {
         <h3 className="mb-3 font-display font-semibold">Proprietário(s)</h3>
         {props.map((p, k) => (
           <div key={k} className="mb-2 flex items-end gap-2">
-            <NativeSelect className="flex-1" label="Pessoa" value={p.pessoa_id} onChange={(v) => s("proprietarios")(props.map((x, j) => (j === k ? { ...x, pessoa_id: v } : x)))} options={pessoas.map((x) => ({ value: x.id, label: x.nome }))} testid={`prop-pessoa-${k}`} />
+            <Field className="flex-1" label="Pessoa"><BuscaCliente value={p.pessoa_id} onChange={(v) => s("proprietarios")(props.map((x, j) => (j === k ? { ...x, pessoa_id: v } : x)))} opcoes={clienteOpts(pessoas)} testid={`prop-pessoa-${k}`} /></Field>
             {p.cadastro_incompleto && <span className="mb-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" data-testid={`prop-incompleto-${k}`}>Cadastro incompleto</span>}
             <TextField className="w-28" label="%" type="number" value={p.pct} onChange={(v) => s("proprietarios")(props.map((x, j) => (j === k ? { ...x, pct: v } : x)))} testid={`prop-pct-${k}`} />
             <button className="pb-2" onClick={() => s("proprietarios")(props.filter((_, j) => j !== k))}><X className="h-4 w-4" /></button>
@@ -191,7 +192,7 @@ function Envio({ i }) {
   return (
     <Card className="max-w-2xl space-y-3">
       {i.publicacao !== "aprovado" && <p className="text-sm text-amber-700">A página pública fica disponível após a aprovação da publicação.</p>}
-      <NativeSelect label="Cliente" value={cid} onChange={setCid} options={pessoas.map((p) => ({ value: p.id, label: p.rotulo || p.nome }))} placeholder="(sem cliente)" testid="imovel-card-cliente" />
+      <Field label="Cliente"><BuscaCliente value={cid} onChange={setCid} opcoes={clienteOpts(pessoas)} vazio="(sem cliente)" testid="imovel-card-cliente" /></Field>
       <Textarea rows={5} readOnly value={msg} data-testid="imovel-card-msg" />
       <div className="flex gap-2">
         <Button className="bg-[#1fa855] hover:bg-[#168a45]" onClick={() => { window.open(`https://wa.me/${cli?.whatsapp ? waNum(cli.whatsapp) : ""}?text=${encodeURIComponent(msg)}`, "_blank"); reg("WhatsApp"); }} data-testid="imovel-card-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>

@@ -4,6 +4,7 @@ import { Send } from "lucide-react";
 import { api, errMsg, brl } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { NativeSelect, TextField, Field } from "@/components/Kit";
+import { BuscaCliente, clienteOpts } from "@/components/ClienteSelect";
 import { DateInput } from "@/components/Inputs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,8 +49,8 @@ function SolicitarOrcamento({ open, onClose, leadId, clienteId, loteamentoId, lo
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" data-testid="solicitar-orcamento-dialog">
         <DialogHeader><DialogTitle>Solicitar orçamento ao SDR</DialogTitle></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <NativeSelect label="Cliente / lead" value={f.alvo} onChange={s("alvo")} testid="sol-alvo-select"
-            options={[...ops.leads.filter((l) => !["perdido"].includes(l.status)).map((l) => ({ value: `lead:${l.id}`, label: `Lead · ${l.nome}` })), ...ops.clientes.map((c) => ({ value: `cli:${c.id}`, label: `Cliente · ${c.rotulo || c.nome}` }))]} />
+          <Field label="Cliente / lead"><BuscaCliente value={f.alvo} onChange={s("alvo")} testid="sol-alvo-select"
+            opcoes={[...clienteOpts(ops.leads.filter((l) => !["perdido"].includes(l.status)).map((l) => ({ ...l, whatsapp: l.telefone })), { etiqueta: "Lead", valor: (l) => `lead:${l.id}` }), ...clienteOpts(ops.clientes, { etiqueta: "Cliente", valor: (c) => `cli:${c.id}` })]} /></Field>
           <NativeSelect label="Loteamento" value={f.loteamento_id} onChange={(v) => setF((x) => ({ ...x, loteamento_id: v, lote_ids: [] }))} options={ops.loteamentos.map((l) => ({ value: l.id, label: l.nome }))} testid="sol-loteamento-select" />
         </div>
         {f.loteamento_id && (

@@ -396,13 +396,33 @@ async def _mesclar_anual(lid, anuais):
     return items
 
 
+_TIPOS_IA = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+
+
+def _metodo_do_arquivo(filename, content_type, metodo=""):
+    """Escolhe a leitura pelo tipo do arquivo: XLSX/CSV vão para a planilha; PDF e imagem, para a leitura do PDF (e IA se preciso)."""
+    nome = (filename or "").lower()
+    ext = nome[nome.rfind("."):] if "." in nome else ""
+    ctype = (content_type or "").lower()
+    if ext in (".xlsx", ".csv"):
+        return "planilha", ctype
+    if ext in _TIPOS_IA:
+        return "ia", _TIPOS_IA[ext]
+    if ctype == "application/pdf" or ctype.startswith("image/"):
+        return "ia", ctype
+    if metodo in ("planilha", "ia"):
+        return metodo, ctype
+    raise HTTPException(400, "Envie a tabela em PDF, imagem (JPG/PNG/WEBP) ou planilha (XLSX/CSV)")
+
+
 @router.post("/tabelas/importar")
-async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vigencia: str = Form(""), file: UploadFile = File(...),
+async def importar(loteamento_id: str = Form(...), metodo: str = Form(""), vigencia: str = Form(""), file: UploadFile = File(...),
                    user=Depends(require("tabelas.gerenciar"))):
     l = await get_lot(loteamento_id)
     if await db.loteamentos.find_one({"parent_id": loteamento_id}):
         raise HTTPException(400, "Selecione a subdivisão (a tabela é por subdivisão)")
     data = await file.read()
+    metodo, ctype = _metodo_do_arquivo(file.filename, file.content_type, metodo)
     cri = None
     if metodo == "planilha":
         try:
@@ -412,7 +432,7 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
     else:
         items, cri, layout = [], None, None
         leitura = None
-        if file.filename.lower().endswith(".pdf"):
+        if ctype == "application/pdf":
             try:
                 leitura = await asyncio.to_thread(tabelas_vale_sol.ler, data)
                 if leitura and leitura["items"]:
@@ -425,7 +445,7 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
                 raise
             except Exception as e:
                 logging.getLogger(__name__).warning("leitura direta do PDF falhou: %s", e)
-        out = {} if items else await ai_read(data, file.content_type, AI_TABLE)
+        out = {} if items else await ai_read(data, ctype, AI_TABLE)
         for x in out.get("lotes", []):
             it = {"quadra": _norm(x.get("quadra")), "lote": _norm(x.get("lote")), "area": _num(x.get("area")),
                   "valor_tabela": _num(x.get("valor_tabela")), "desconto_tabela": _num(x.get("desconto_tabela")), "valor_final": _num(x.get("valor_final"))}

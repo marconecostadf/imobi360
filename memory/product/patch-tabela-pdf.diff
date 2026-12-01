@@ -1,0 +1,122 @@
+diff --git a/backend/routes_loteamentos.py b/backend/routes_loteamentos.py
+index 230670a..b385e53 100644
+--- a/backend/routes_loteamentos.py
++++ b/backend/routes_loteamentos.py
+@@ -396,13 +396,33 @@ async def _mesclar_anual(lid, anuais):
+     return items
+ 
+ 
++_TIPOS_IA = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
++
++
++def _metodo_do_arquivo(filename, content_type, metodo=""):
++    """Escolhe a leitura pelo tipo do arquivo: XLSX/CSV vão para a planilha; PDF e imagem, para a leitura do PDF (e IA se preciso)."""
++    nome = (filename or "").lower()
++    ext = nome[nome.rfind("."):] if "." in nome else ""
++    ctype = (content_type or "").lower()
++    if ext in (".xlsx", ".csv"):
++        return "planilha", ctype
++    if ext in _TIPOS_IA:
++        return "ia", _TIPOS_IA[ext]
++    if ctype == "application/pdf" or ctype.startswith("image/"):
++        return "ia", ctype
++    if metodo in ("planilha", "ia"):
++        return metodo, ctype
++    raise HTTPException(400, "Envie a tabela em PDF, imagem (JPG/PNG/WEBP) ou planilha (XLSX/CSV)")
++
++
+ @router.post("/tabelas/importar")
+-async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vigencia: str = Form(""), file: UploadFile = File(...),
++async def importar(loteamento_id: str = Form(...), metodo: str = Form(""), vigencia: str = Form(""), file: UploadFile = File(...),
+                    user=Depends(require("tabelas.gerenciar"))):
+     l = await get_lot(loteamento_id)
+     if await db.loteamentos.find_one({"parent_id": loteamento_id}):
+         raise HTTPException(400, "Selecione a subdivisão (a tabela é por subdivisão)")
+     data = await file.read()
++    metodo, ctype = _metodo_do_arquivo(file.filename, file.content_type, metodo)
+     cri = None
+     if metodo == "planilha":
+         try:
+@@ -412,7 +432,7 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
+     else:
+         items, cri, layout = [], None, None
+         leitura = None
+-        if file.filename.lower().endswith(".pdf"):
++        if ctype == "application/pdf":
+             try:
+                 leitura = await asyncio.to_thread(tabelas_vale_sol.ler, data)
+                 if leitura and leitura["items"]:
+@@ -425,7 +445,7 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(...), vige
+                 raise
+             except Exception as e:
+                 logging.getLogger(__name__).warning("leitura direta do PDF falhou: %s", e)
+-        out = {} if items else await ai_read(data, file.content_type, AI_TABLE)
++        out = {} if items else await ai_read(data, ctype, AI_TABLE)
+         for x in out.get("lotes", []):
+             it = {"quadra": _norm(x.get("quadra")), "lote": _norm(x.get("lote")), "area": _num(x.get("area")),
+                   "valor_tabela": _num(x.get("valor_tabela")), "desconto_tabela": _num(x.get("desconto_tabela")), "valor_final": _num(x.get("valor_final"))}
+diff --git a/frontend/src/pages/Tabelas.jsx b/frontend/src/pages/Tabelas.jsx
+index d308d84..b8536f0 100644
+--- a/frontend/src/pages/Tabelas.jsx
++++ b/frontend/src/pages/Tabelas.jsx
+@@ -69,18 +69,29 @@ function Preview({ t, onDone }) {
+   );
+ }
+ 
++const ACEITOS = ".pdf,application/pdf,.xlsx,.csv,image/jpeg,image/png,image/webp";
++const metodoDoArquivo = (f) => {
++  const n = (f.name || "").toLowerCase();
++  if (/\.(xlsx|csv)$/.test(n)) return "planilha";
++  if (/\.(pdf|jpe?g|png|webp)$/.test(n) || f.type === "application/pdf" || (f.type || "").startsWith("image/")) return "ia";
++  return "";
++};
++
+ export default function Tabelas() {
+   const { options, label, leaves } = useLeaves();
+   const [lid, setLid] = useState("");
+-  const [metodo, setMetodo] = useState("planilha");
+   const [vig, setVig] = useState(new Date().toISOString().slice(0, 10));
+   const [busy, setBusy] = useState(false);
++  const [lendo, setLendo] = useState("");
+   const [draft, setDraft] = useState(null);
+   const [hist, setHist] = useState([]);
+   const loadHist = () => api.get("/tabelas", { params: { loteamento_id: lid || undefined } }).then((r) => setHist(r.data));
+   useEffect(() => { loadHist(); }, [lid]); // eslint-disable-line
+   const send = async (f) => {
+     if (!lid) return toast.error("Selecione o loteamento/subdivisão");
++    const metodo = metodoDoArquivo(f);
++    if (!metodo) return toast.error("Envie a tabela em PDF, imagem (JPG/PNG/WEBP) ou planilha (XLSX/CSV)");
++    setLendo(metodo);
+     const fd = new FormData(); fd.append("loteamento_id", lid); fd.append("metodo", metodo); fd.append("vigencia", vig); fd.append("file", f);
+     setBusy(true);
+     try { const { data } = await api.post("/tabelas/importar", fd); setDraft(data); loadHist(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+@@ -89,16 +100,15 @@ export default function Tabelas() {
+   const nome = (id) => { const l = leaves.find((x) => x.id === id); return l ? label(l) : "-"; };
+   return (
+     <div data-testid="tabelas-page">
+-      <PageHead title="Tabelas de preços" sub="Importe o PDF da loteadora (leitura por IA) ou a planilha modelo. Nada é publicado sem sua confirmação.">
++      <PageHead title="Tabelas de preços" sub="Envie a tabela da loteadora em PDF (ou imagem) ou a planilha modelo (XLSX/CSV); o sistema reconhece o tipo do arquivo. Nada é publicado sem sua confirmação.">
+         <Button variant="outline" className="rounded-full" onClick={() => openBlob("/tabelas/modelo", "modelo_tabela_precos.xlsx")} data-testid="tabela-modelo-btn"><Download className="mr-1 h-4 w-4" /> Planilha modelo</Button>
+       </PageHead>
+-      <Card className="mb-6 grid items-end gap-4 md:grid-cols-4">
++      <Card className="mb-6 grid items-end gap-4 md:grid-cols-3">
+         <NativeSelect label="Loteamento / subdivisão" value={lid} onChange={setLid} options={options} testid="tabela-loteamento-select" />
+-        <NativeSelect label="Método" value={metodo} onChange={setMetodo} options={[{ value: "planilha", label: "Planilha (XLSX/CSV)" }, { value: "ia", label: "PDF/Imagem com IA (Claude)" }]} testid="tabela-metodo-select" />
+         <DateField label="Início da vigência" value={vig} onChange={setVig} testid="tabela-vigencia-input" />
+         <label className={`inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-white ${busy ? "opacity-60" : ""}`}>
+-          <Upload className="h-4 w-4" /> {busy ? (metodo === "ia" ? "IA lendo a tabela…" : "Importando…") : "Enviar arquivo"}
+-          <input type="file" className="hidden" disabled={busy} accept={metodo === "ia" ? "application/pdf,image/*" : ".xlsx,.csv"} data-testid="tabela-upload-input" onChange={(e) => { e.target.files[0] && send(e.target.files[0]); e.target.value = ""; }} />
++          <Upload className="h-4 w-4" /> {busy ? (lendo === "ia" ? "Lendo o PDF…" : "Importando…") : "Enviar PDF ou planilha"}
++          <input type="file" className="hidden" disabled={busy} accept={ACEITOS} data-testid="tabela-upload-input" onChange={(e) => { e.target.files[0] && send(e.target.files[0]); e.target.value = ""; }} />
+         </label>
+       </Card>
+       {draft && draft.status === "rascunho" && <div className="mb-6"><Preview t={draft} onDone={() => { setDraft(null); loadHist(); }} /></div>}
+@@ -114,7 +124,7 @@ export default function Tabelas() {
+                   <td className="px-4 py-2 tabular">v{t.versao}</td>
+                   <td className="px-4 py-2">{t.status === "publicada" ? <span className="inline-flex items-center gap-1 text-emerald-700"><CheckCircle2 className="h-4 w-4" /> vigente</span> : t.status}</td>
+                   <td className="px-4 py-2 tabular">{fmtDate(t.vigencia_inicio)}{t.vigencia_fim ? ` → ${fmtDate(t.vigencia_fim)}` : ""}</td>
+-                  <td className="px-4 py-2">{t.metodo}</td>
++                  <td className="px-4 py-2">{t.metodo === "ia" ? "PDF/imagem" : "Planilha"}</td>
+                   <td className="px-4 py-2">{t.created_by_name} · {fmtDateTime(t.created_at)}</td>
+                   <td className="px-4 py-2"><a className="text-primary hover:underline" href={fileUrl(t.arquivo_id)} target="_blank" rel="noreferrer">{t.arquivo_nome}</a></td>
+                   <td className="px-4 py-2">{t.status === "rascunho" && <Button size="sm" variant="outline" onClick={() => openDraft(t.id)}>Revisar</Button>}{t.status === "publicada" && <ImprimirBtn size="sm" path={`/imprimir/tabela?loteamento_id=${t.loteamento_id}`} testid={`tabela-imprimir-${t.id}`} nomePdf="Tabela.pdf" />}</td>

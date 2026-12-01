@@ -854,3 +854,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-12-01 – Ajuste do GitHub 2: novo orçamento com valor liberado
 - patch-valor-liberado.diff (commit 649ea5a) aplicado sem conflito, web + app. "Valor para cálculo" sempre liberado; sem empreendimento mostra "Escolha o empreendimento para calcular". Com valor digitado, escolher o empreendimento fica na tela e calcula. Salvar, imprimir e PDF exigem cliente + empreendimento. Cálculo inalterado. Conferido na tela; regressão 262/0.
+
+## 2026-12-01 – Ajuste do GitHub 3: tabelas de preço aceitam PDF no mesmo botão
+- patch-tabela-pdf.diff (PR #2, bd4aeb9) aplicado sem conflito em routes_loteamentos.py e Tabelas.jsx. O tipo do arquivo decide a leitura: XLSX/CSV → planilha; PDF/imagem → leitura do PDF (IA se preciso); outro tipo → erro claro. Sem seletor de método; botão "Enviar PDF ou planilha".
+- Teste em loteamento TESTE: XLSX e PDF de 3 lotes viraram rascunhos, valores iguais; TXT recusado. Nada publicado; dados TESTE apagados (2 rascunhos, 2 arquivos, 1 loteamento). Regressão 262/0.

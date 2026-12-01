@@ -4994,3 +4994,8 @@ Branch claude/project-thread-n542qy, commit 649ea5a (main do GitHub continua atr
 - Com valor já digitado, escolher o empreendimento fica na tela e calcula (não vai ao espelho perdendo o valor).
 - Salvar, imprimir e PDF exigem cliente e empreendimento escolhidos.
 Diff: /app/memory/product/patch-valor-liberado.diff. Aplicar adaptando ao código atual; não mudar regras de cálculo.
+
+## AJUSTE DO GITHUB 3 — TABELAS DE PREÇO: ACEITAR PDF NO MESMO BOTÃO DE IMPORTAÇÃO
+main do GitHub (PR #2, commit bd4aeb9). Diferença em relação a este projeto (base 0ba5263) = só 2 arquivos: backend/routes_loteamentos.py e frontend/src/pages/Tabelas.jsx.
+- O envio reconhece o tipo do arquivo: XLSX/CSV vão para a leitura da planilha; PDF e imagem vão para a leitura do PDF (com IA se preciso). Sai o seletor de método, que deixava o PDF de fora da escolha de arquivo quando estava em Planilha.
+Diff: /app/memory/product/patch-tabela-pdf.diff. Aplicar; não mudar regras de cálculo nem a leitura já existente.

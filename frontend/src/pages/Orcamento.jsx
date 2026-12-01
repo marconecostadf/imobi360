@@ -253,6 +253,7 @@ export default function Orcamento() {
       setLid(v); setLoteId(""); reiniciar();
       return;
     }
+    if (!lid && vSim > 0) { setLid(v); setLoteId(""); return; } // valor digitado antes do empreendimento: fica aqui e calcula
     if (preenchido() && !window.confirm(AVISO_ESPELHO)) return;
     irAoEspelho(nav, v, "orcamento", cli, { lid, loteId, cli, cens: cens.map((x) => ({ ...x, res: null })), tab });
   };
@@ -361,9 +362,9 @@ export default function Orcamento() {
     <div data-testid="orcamento-page">
       <PageHead title={editId ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 4 cenários comparados.">
         {editId && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamentos/${editId}`)} data-testid="orcamento-cancelar-edicao">Cancelar</Button>}
-        <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={(!cli && !sol) || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />
-        <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={(!cli && !sol) || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">Baixar PDF</Button>
-        <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar orçamento</Button>
+        <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={(!cli && !sol) || !lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />
+        <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={(!cli && !sol) || !lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">Baixar PDF</Button>
+        <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || !lid || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar orçamento</Button>
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
         {sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
@@ -376,8 +377,8 @@ export default function Orcamento() {
           </div>}
           <NativeSelect label={modo === "valor" ? "Empreendimento (obrigatório)" : "Loteamento / subdivisão"} value={lid} onChange={trocarProduto} options={options} testid="orc-loteamento-select" />
           {!sol && <Field label={modo === "valor" ? "Valor do lote (R$)" : "Valor para cálculo (R$)"}>
-            <Input inputMode="numeric" value={valorSim ? `R$ ${valorSim}` : ""} onChange={(e) => mudarValor(e.target.value)} disabled={!lid} placeholder={lid ? "R$ 0,00" : ""} data-testid="orc-valor-simulacao" />
-            {!lid && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-valor-simulacao-bloqueado">Escolha o empreendimento para calcular pelo valor</p>}
+            <Input inputMode="numeric" value={valorSim ? `R$ ${valorSim}` : ""} onChange={(e) => mudarValor(e.target.value)} placeholder="R$ 0,00" data-testid="orc-valor-simulacao" />
+            {!lid && vSim > 0 && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-valor-simulacao-bloqueado">Escolha o empreendimento para calcular</p>}
           </Field>}
         </div>
         {lot && pronto && <p className="text-sm font-semibold" data-testid="orc-validade">Válido até {(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString("pt-BR"); })()} (último dia do mês da emissão)</p>}

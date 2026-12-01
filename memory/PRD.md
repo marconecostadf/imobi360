@@ -848,3 +848,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Aplicado (patch sem conflito): parcelas de 1 a 6 com erro "informe de 1 a 6" (calc_botanico, _parcelas_edit, DEFAULT_RULES), listas 1–6 sem "x" (web e app). Ao trocar entrada/desconto, o parcelamento manual é limpo. No Botânico, % ↔ R$ usa o valor final / res.entrada.total. O atalho 6%/8% em uso fica destacado.
 - Antes × depois (84 casos, 3 lotes reais Botânico + Unique): só os 9 casos de parcelas inválidas mudaram; Unique 0 diferenças. Script tests/manual/cmp_entrada_botanico.py.
 - Regressão 262/0 (+7, grupo "Botânico – entrada: parcelas de 1 a 6"). App (tsc) sem erros nos arquivos alterados.
+
+## 2026-12-01 – Ajuste do GitHub: parcelamento manual em R$ com 2 casas
+- Patch patch-parcelas-2casas.diff aplicado sem conflito (commit 97d5b2a da branch claude/project-thread-n542qy). Web: valor da parcela no MoneyInput (R$ 3.938,36). App: milhar e 2 casas. "Parcelar em" sem "x". Só apresentação. Regressão 262/0; build web ok; tsc do app sem erro no arquivo.

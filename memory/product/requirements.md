@@ -4983,3 +4983,7 @@ Resumo do arquivo:
 5. Destacar o atalho 6%/8% em uso.
 Autorização do usuário para mudar as regras de cálculo do Botânico SOMENTE nestes pontos. Não mexer em Unique, outros produtos, roleta e escala. App mobile/ antigo: aplicar só se ainda existir e compilar; PWA é o principal.
 Testes: comparar cálculos Botânico antes × depois (só mudam os casos citados), Unique idêntico, regressão completa.
+
+## AJUSTE DO GITHUB — PARCELAMENTO MANUAL EM R$ COM 2 CASAS
+Usuário pediu "busque a main". A main do GitHub está ATRÁS deste projeto (último commit 08cc2b4). A única mudança nova está na branch claude/project-thread-n542qy, commit 97d5b2a: "Parcelamento manual: valores das parcelas em R$ com 2 casas decimais" — Web: campo da parcela usa MoneyInput (R$ 1.234,56) em vez de número cru (1000 / 2333.33); App: separador de milhar e 2 casas; "Parcelar em" sem o "x".
+Diff: /app/memory/product/patch-parcelas-2casas.diff. Aplicar adaptando ao código atual (as outras correções do Botânico desse PR já estão aplicadas). Só apresentação; não mudar cálculo.

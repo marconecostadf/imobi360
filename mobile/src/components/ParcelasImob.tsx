@@ -48,7 +48,7 @@ export const difImob = (res: any, value: Parc[] | null | undefined, regras: any,
 
 /** Valor com vírgula: edita como texto e confirma ao sair do campo (aí recalcula as seguintes). */
 function Valor({ v, onCommit, disabled, testID }: { v: number | string; onCommit: (n: string) => void; disabled?: boolean; testID: string }) {
-  const fmt = (x: any) => (x === "" || x == null ? "" : Number(x).toFixed(2).replace(".", ","));
+  const fmt = (x: any) => (x === "" || x == null ? "" : Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const [t, setT] = useState(fmt(v));
   useEffect(() => { setT(fmt(v)); }, [v]);
   const commit = () => { const n = t.replace(/\./g, "").replace(",", "."); if (n !== "" && Number(n) !== Number(v)) onCommit(n); else setT(fmt(v)); };
@@ -87,7 +87,7 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
     <View style={st.box} testID={G}>
       <Text style={s.bold}>{/^parcelas/i.test(parte.nome) ? parte.nome : `Parcelas da ${parte.nome}`} — {brl(parte.valor)}</Text>
       {iguais && lista.length > 1 && <Text style={[s.p, s.muted]} testID={`${G}-resumo`}>{lista.length} × {brl(lista[0].valor)}</Text>}
-      {!readOnly && <Select label="Parcelar em" value={String(lista.length)} allowEmpty={false} options={Array.from({ length: maxParcelas(regras, tipo) }, (_, i) => ({ value: String(i + 1), label: `${i + 1}x` }))} onChange={(v) => onChange?.(noDia(parcelar(parte.valor, lista, Number(v)), dia, diasDe(regras), hojeISO()))} testID={`${G}-qtd`} />}
+      {!readOnly && <Select label="Parcelar em" value={String(lista.length)} allowEmpty={false} options={Array.from({ length: maxParcelas(regras, tipo) }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} onChange={(v) => onChange?.(noDia(parcelar(parte.valor, lista, Number(v)), dia, diasDe(regras), hojeISO()))} testID={`${G}-qtd`} />}
       {!readOnly && <Btn small variant="outline" label="Redistribuir igualmente" onPress={() => onChange?.(redistribuir(parte.valor, lista.map((x) => ({ ...x, editada: false }))))} testID={`${G}-redistribuir`} style={{ alignSelf: "flex-start" }} />}
       {lista.map((x, i) => (
         <View key={i} style={[st.row, x.editada && st.editada]} testID={`${T}-${i}`}>

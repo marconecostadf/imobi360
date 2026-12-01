@@ -3,6 +3,7 @@ import { brl } from "@/lib/api";
 import { useEffect, useState } from "react";
 import { PencilLine } from "lucide-react";
 import { DateInput } from "@/components/Inputs";
+import { MoneyInput } from "@/components/RodadaCrm";
 import { diasDe, erroData, hojeISO, noDia } from "@/lib/datasPlano";
 
 export const isImob = (nome, regras) => {
@@ -80,7 +81,7 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
         <p className="text-sm font-semibold">{/^parcelas/i.test(parte.nome) ? parte.nome : `Parcelas da ${parte.nome}`} — {brl(parte.valor)} {iguais && lista.length > 1 && <span className="font-normal text-muted-foreground">({lista.length} × {brl(lista[0].valor)})</span>}</p>
         {!readOnly && <div className="flex items-center gap-2">
           <label className="flex items-center gap-1 text-xs">Parcelar em
-            <select value={lista.length} onChange={(e) => onChange(noDia(parcelar(parte.valor, lista, Number(e.target.value)), dia, diasDe(regras), hojeISO()))} className="rounded border px-1 py-1 text-sm" data-testid={`${G}-qtd`}>{Array.from({ length: maxParcelas(regras, tipo) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}x</option>)}</select></label>
+            <select value={lista.length} onChange={(e) => onChange(noDia(parcelar(parte.valor, lista, Number(e.target.value)), dia, diasDe(regras), hojeISO()))} className="rounded border px-1 py-1 text-sm" data-testid={`${G}-qtd`}>{Array.from({ length: maxParcelas(regras, tipo) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
           <Button size="sm" variant="outline" type="button" onClick={() => onChange(redistribuir(parte.valor, lista.map((x) => ({ ...x, editada: false }))))} data-testid={`${G}-redistribuir`}>Redistribuir igualmente</Button>
         </div>}
       </div>
@@ -88,7 +89,7 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
         {lista.map((x, i) => (
           <div key={i} className={`flex flex-wrap items-center gap-2 rounded-lg border p-2 ${x.editada ? "border-amber-400 bg-amber-50" : ""}`} data-testid={`${T}-${i}`}>
             <span className="w-6 text-xs font-semibold">{i + 1}ª</span>
-            <input type="number" step="0.01" min="0.01" disabled={readOnly} value={x.valor} onChange={(e) => setValor(i, e.target.value)} className="w-28 rounded border px-2 py-1 text-sm tabular" data-testid={`${T}-valor-${i}`} />
+            <div className="w-36 tabular"><MoneyInput value={x.valor} disabled={readOnly} onChange={(v) => setValor(i, v)} testid={`${T}-valor-${i}`} /></div>
             {parte.datas_urba ? <span className="text-xs" data-testid={`${T}-data-urba-${i}`}>{parte.parcelas[i]?.vencimento}</span> : readOnly ? <span className="text-xs">{(x.vencimento || "").split("-").reverse().join("/")}</span> : <DateInput value={x.vencimento} onChange={(v) => setData(i, v)} testid={`${T}-data-${i}`} />}
             {x.data_ajustada && <PencilLine className="h-4 w-4 shrink-0 text-amber-600" title="Data ajustada manualmente" data-testid={`${T}-ajustada-${i}`} />}
             {errs[i] && <span className="w-full text-xs font-semibold text-red-600" data-testid={`${T}-data-erro-${i}`}>{errs[i]}</span>}

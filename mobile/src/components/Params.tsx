@@ -8,6 +8,9 @@ import { C, F } from "@/src/theme";
 import { Btn, Chip, DateInput, Input, Select, Toggle, s, todayISO } from "@/src/ui";
 import { MoneyInput, converter } from "@/src/components/RodadaCrm";
 
+/** Botânico: parcelas da entrada (GRUPOCAP e imobiliária) só de 1 a 6. */
+const maxParcBot = (m: any) => Math.max(1, Math.min(6, Number(m) || 6));
+const opcoesParc = (n: number) => Array.from({ length: n }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
 const n = (v: any) => (v === "" || v == null ? "" : String(v));
 const FIN_KEYS = ["entrada_valor", "entrada_tipo", "desconto_valor", "desconto_tipo"];
@@ -122,9 +125,10 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
       <Select label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento ? String(p.dia_vencimento) : ""} onChange={sv("dia_vencimento")}
         options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testID="param-dia-venc" />
       {motor === "botanico" && <View style={s.grid2}>
-        {I("parc_loteadora_qtd", `Parcelas ${regras.loteadora_sigla} (até ${regras.max_parc_loteadora})`, "param-parc-loteadora")}
+        <Select style={s.half} label={`Parcelas ${regras.loteadora_sigla} (1 a ${maxParcBot(regras.max_parc_loteadora)})`} value={String(p.parc_loteadora_qtd || 1)} onChange={(v) => sv("parc_loteadora_qtd")(Number(v || 1))} allowEmpty={false}
+          options={opcoesParc(maxParcBot(regras.max_parc_loteadora))} testID="param-parc-loteadora" />
         <Select style={s.half} label="Qtd. parcelas intermediação" value={String(p.parc_inter_qtd || 1)} onChange={(v) => sv("parc_inter_qtd")(Number(v || 1))} allowEmpty={false}
-          options={Array.from({ length: Math.min(8, Number(regras.max_parc_intermediacao) || 8) }, (_, i) => ({ value: String(i + 1), label: `${i + 1}x` }))} testID="param-parc-inter" />
+          options={opcoesParc(maxParcBot(regras.max_parc_intermediacao))} testID="param-parc-inter" />
         <Select style={s.half} label="Pgto. loteadora" value={p.tipo_pagamento_loteadora} onChange={sv("tipo_pagamento_loteadora")} options={TIPOS} testID="param-tipo-loteadora" />
         <Select style={s.half} label="Pgto. intermediação" value={p.tipo_pagamento_inter} onChange={sv("tipo_pagamento_inter")} options={TIPOS} testID="param-tipo-inter" />
       </View>}

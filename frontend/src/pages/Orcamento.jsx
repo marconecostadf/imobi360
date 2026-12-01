@@ -25,6 +25,9 @@ const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
 const n = (v) => (v === "" || v == null ? "" : v);
 const vazio = (v) => v === "" || v == null;
 const today = () => new Date().toISOString().slice(0, 10);
+/** Botânico: parcelas da entrada (GRUPOCAP e imobiliária) só de 1 a 6. */
+const maxParcBot = (m) => Math.max(1, Math.min(6, Number(m) || 6));
+const opcoesParc = (n) => Array.from({ length: n }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 const FIN_KEYS = ["entrada_valor", "entrada_tipo", "desconto_valor", "desconto_tipo"];
 const DEFAULTS = { parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, entrada_parcelas: 0, intermediarias: [], plano_facil: false, sinal_parcelas: "", parc_entrada_qtd: "", entrada_maior: false, entrada_maior_valor: "" };
 
@@ -119,9 +122,8 @@ function Params({ motor, regras, p, set, res }) {
       <NativeSelect label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento || ""} onChange={s("dia_vencimento")}
         options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testid="param-dia-venc" />
       {motor === "botanico" && <>
-        <TextField label={`Parcelas ${regras.loteadora_sigla} (até ${regras.max_parc_loteadora})`} type="number" value={p.parc_loteadora_qtd} onChange={s("parc_loteadora_qtd")} testid="param-parc-loteadora" />
-        {vazio(p.parc_loteadora_qtd) && <p className="-mt-2 text-[11px] font-semibold text-amber-800 sm:col-span-2" data-testid="param-parc-loteadora-vazio">Parcelas vazias: o cálculo usa 1 parcela</p>}
-        <NativeSelect label="Qtd. de parcelas da intermediação" value={String(p.parc_inter_qtd || 1)} onChange={(v) => s("parc_inter_qtd")(Number(v))} options={Array.from({ length: Math.min(8, Number(regras.max_parc_intermediacao) || 8) }, (_, i) => ({ value: String(i + 1), label: `${i + 1}x` }))} testid="param-parc-inter" />
+        <NativeSelect label={`Parcelas ${regras.loteadora_sigla} (1 a ${maxParcBot(regras.max_parc_loteadora)})`} value={String(p.parc_loteadora_qtd || 1)} onChange={(v) => s("parc_loteadora_qtd")(Number(v))} allowEmpty={false} options={opcoesParc(maxParcBot(regras.max_parc_loteadora))} testid="param-parc-loteadora" />
+        <NativeSelect label="Qtd. de parcelas da intermediação" value={String(p.parc_inter_qtd || 1)} onChange={(v) => s("parc_inter_qtd")(Number(v))} allowEmpty={false} options={opcoesParc(maxParcBot(regras.max_parc_intermediacao))} testid="param-parc-inter" />
         <NativeSelect label="Tipo pgto. loteadora" value={p.tipo_pagamento_loteadora} onChange={s("tipo_pagamento_loteadora")} options={TIPOS} testid="param-tipo-loteadora" />
         <NativeSelect label="Tipo pgto. intermediação" value={p.tipo_pagamento_inter} onChange={s("tipo_pagamento_inter")} options={TIPOS} testid="param-tipo-inter" />
       </>}

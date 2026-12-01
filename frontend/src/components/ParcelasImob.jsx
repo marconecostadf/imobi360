@@ -10,6 +10,12 @@ export const isImob = (nome, regras) => {
   const n = (nome || "").toLowerCase();
   return (n.includes("imobili") || n.includes("intermedia") || n.includes("luh")) && !n.includes("ideal");
 };
+/** Máximo de parcelas no parcelamento manual: Botânico (tem max_parc_*) vai de 1 a 6; demais até 12. */
+export const maxParcelas = (regras, tipo = "imob") => {
+  if (regras?.max_parc_loteadora == null && regras?.max_parc_intermediacao == null) return 12;
+  const m = Number(tipo === "imob" ? regras.max_parc_intermediacao : regras.max_parc_loteadora) || 6;
+  return Math.max(1, Math.min(6, m));
+};
 const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 const iso = (br) => (br && br.includes("/") ? br.split("/").reverse().join("-") : br);
 
@@ -74,7 +80,7 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
         <p className="text-sm font-semibold">{/^parcelas/i.test(parte.nome) ? parte.nome : `Parcelas da ${parte.nome}`} — {brl(parte.valor)} {iguais && lista.length > 1 && <span className="font-normal text-muted-foreground">({lista.length} × {brl(lista[0].valor)})</span>}</p>
         {!readOnly && <div className="flex items-center gap-2">
           <label className="flex items-center gap-1 text-xs">Parcelar em
-            <select value={lista.length} onChange={(e) => onChange(noDia(parcelar(parte.valor, lista, Number(e.target.value)), dia, diasDe(regras), hojeISO()))} className="rounded border px-1 py-1 text-sm" data-testid={`${G}-qtd`}>{Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}x</option>)}</select></label>
+            <select value={lista.length} onChange={(e) => onChange(noDia(parcelar(parte.valor, lista, Number(e.target.value)), dia, diasDe(regras), hojeISO()))} className="rounded border px-1 py-1 text-sm" data-testid={`${G}-qtd`}>{Array.from({ length: maxParcelas(regras, tipo) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}x</option>)}</select></label>
           <Button size="sm" variant="outline" type="button" onClick={() => onChange(redistribuir(parte.valor, lista.map((x) => ({ ...x, editada: false }))))} data-testid={`${G}-redistribuir`}>Redistribuir igualmente</Button>
         </div>}
       </div>

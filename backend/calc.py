@@ -258,6 +258,22 @@ def _indice(regras):
 
 
 # ---------------- BOTÂNICO ----------------
+MAX_PARC_ENTRADA_BOTANICO = 6  # GRUPOCAP e imobiliária: de 1 a 6 parcelas
+
+
+def _qtd_parc_entrada(p, chave, max_regra, rotulo, err):
+    """Quantidade de parcelas da entrada: só positiva, de 1 até 6 (ou o máximo menor da regra)."""
+    lim = max(1, min(int(float(max_regra or MAX_PARC_ENTRADA_BOTANICO)), MAX_PARC_ENTRADA_BOTANICO))
+    v = p.get(chave)
+    try:
+        n = int(float(v)) if v not in (None, "", 0, "0") else 1  # vazio/0 = 1 parcela (comportamento antigo)
+    except (TypeError, ValueError):
+        n = 1
+    if n < 1 or n > lim:
+        err.append(f"Parcelas da {rotulo}: informe de 1 a {lim}.")
+    return max(1, min(n, lim))
+
+
 def calc_botanico(lot, regras, p):
     hoje = parse_date(p.get("data_base")) or date.today()
     mem, alert, err = [], [], []
@@ -273,8 +289,8 @@ def calc_botanico(lot, regras, p):
     sig = regras.get("loteadora_sigla", "GRUPOCAP")
     mem.append(f"Divisão da entrada: intermediação imobiliária = {pct(regras.get('intermediacao_pct', 4.5))} × {brl(final)} = {brl(inter)}; {sig} = {brl(entrada)} − {brl(inter)} = {brl(grupocap)}")
     div = {k: r2(final * float(regras.get(k, 0)) / 100) for k in ("div_corretor_pct", "div_imobiliaria_pct", "div_gerente_pct")}
-    q_l = min(int(p.get("parc_loteadora_qtd") or 1), int(regras.get("max_parc_loteadora", 6)))
-    q_i = max(1, min(int(p.get("parc_inter_qtd") or 1), int(regras.get("max_parc_intermediacao", 8)), 8))
+    q_l = _qtd_parc_entrada(p, "parc_loteadora_qtd", regras.get("max_parc_loteadora"), sig, err)
+    q_i = _qtd_parc_entrada(p, "parc_inter_qtd", regras.get("max_parc_intermediacao"), "intermediação", err)
     partes = [
         {"nome": sig, "valor": grupocap, "extenso": extenso(max(grupocap, 0)),
          "parcelas": parcelas(max(grupocap, 0), q_l, pv, p.get("tipo_pagamento_loteadora") or "Boleto", dia=dia)},
@@ -922,10 +938,13 @@ def parte_loteadora(partes, regras):
     return max(cands, key=lambda x: len(x["parcelas"]), default=None)
 
 
-def _parcelas_edit(res, parte, ps, rotulo):
+def _parcelas_edit(res, parte, ps, rotulo, max_qtd=None):
     """Parcelas editadas pelo usuário: soma deve bater com a parte."""
     if not ps or not parte:
         return
+    if max_qtd and len(ps) > max_qtd:
+        res["erros"].append(f"Parcelas da {rotulo}: no máximo {max_qtd}.")
+        res.setdefault("erros_parcelas", []).append(res["erros"][-1])
     soma = r2(sum(float(x.get("valor") or 0) for x in ps))
     dif = r2(soma - parte["valor"])
     n0 = len(res["erros"])
@@ -1008,8 +1027,9 @@ def calcular(motor, lot, regras, p):
         regras = {**regras, **SEM_DESC_TABELA}
     res = fn(lot, regras, p)
     partes = res["entrada"]["partes"]
-    _parcelas_edit(res, next((x for x in partes if is_imob(x.get("nome"), regras)), None), p.get("parcelas_imob"), "imobiliária")
-    _parcelas_edit(res, parte_loteadora(partes, regras), p.get("parcelas_lot"), "loteadora/construtora")
+    mx = MAX_PARC_ENTRADA_BOTANICO if motor == "botanico" else None
+    _parcelas_edit(res, next((x for x in partes if is_imob(x.get("nome"), regras)), None), p.get("parcelas_imob"), "imobiliária", mx)
+    _parcelas_edit(res, parte_loteadora(partes, regras), p.get("parcelas_lot"), "loteadora/construtora", mx)
     if motor == "unique":
         _alinhar_imob_unique(partes, regras, fmt_d(hoje))
     res["entrada"]["quadro"] = quadro_entrada(motor, res, regras, fmt_d(hoje))
@@ -1040,7 +1060,7 @@ DEFAULT_RULES = {
         "desconto_campanha_validade": "", "taxa_mensal_pct": 0.6, "taxa_anual_pct": 7.2, "anual_pct": 20, "anual_base": "valor_apurado",
         "entrada_padrao_pct": 8, "atalhos_entrada": [6, 8], "entrada_min_pct": 6, "planos": [60, 190, 228], "prazo_max": 228,
         "anual_mensal_qtd": 216, "anual_qtd": 18, "intermediacao_pct": 4.5, "div_corretor_pct": 2.5, "div_imobiliaria_pct": 1.5, "div_gerente_pct": 0.5,
-        "max_parc_loteadora": 6, "max_parc_intermediacao": 8, "indice": "INCC", "periodicidade_correcao": "anual", "projecao_indice_pct": 5.0},
+        "max_parc_loteadora": 6, "max_parc_intermediacao": 6, "indice": "INCC", "periodicidade_correcao": "anual", "projecao_indice_pct": 5.0},
     "reserva_vale": {
         "dias_vencimento": [], "gestora_nome": "IDEAL", "taxa_mensal_pct": 0.5, "taxa_anual_pct": 6.16778, "anual_pct": 28, "anual_base": "saldo_apos_entrada",
         "entrada_padrao_pct": 10, "entrada_min_pct": 10, "planos_sem_juros": [12], "planos": [24, 36, 48, 60, 84, 120, 180, 240], "prazo_max": 240,

@@ -851,3 +851,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-12-01 – Ajuste do GitHub: parcelamento manual em R$ com 2 casas
 - Patch patch-parcelas-2casas.diff aplicado sem conflito (commit 97d5b2a da branch claude/project-thread-n542qy). Web: valor da parcela no MoneyInput (R$ 3.938,36). App: milhar e 2 casas. "Parcelar em" sem "x". Só apresentação. Regressão 262/0; build web ok; tsc do app sem erro no arquivo.
+
+## 2026-12-01 – Ajuste do GitHub 2: novo orçamento com valor liberado
+- patch-valor-liberado.diff (commit 649ea5a) aplicado sem conflito, web + app. "Valor para cálculo" sempre liberado; sem empreendimento mostra "Escolha o empreendimento para calcular". Com valor digitado, escolher o empreendimento fica na tela e calcula. Salvar, imprimir e PDF exigem cliente + empreendimento. Cálculo inalterado. Conferido na tela; regressão 262/0.

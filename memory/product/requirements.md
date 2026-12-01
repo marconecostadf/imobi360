@@ -4987,3 +4987,10 @@ Testes: comparar cálculos Botânico antes × depois (só mudam os casos citados
 ## AJUSTE DO GITHUB — PARCELAMENTO MANUAL EM R$ COM 2 CASAS
 Usuário pediu "busque a main". A main do GitHub está ATRÁS deste projeto (último commit 08cc2b4). A única mudança nova está na branch claude/project-thread-n542qy, commit 97d5b2a: "Parcelamento manual: valores das parcelas em R$ com 2 casas decimais" — Web: campo da parcela usa MoneyInput (R$ 1.234,56) em vez de número cru (1000 / 2333.33); App: separador de milhar e 2 casas; "Parcelar em" sem o "x".
 Diff: /app/memory/product/patch-parcelas-2casas.diff. Aplicar adaptando ao código atual (as outras correções do Botânico desse PR já estão aplicadas). Só apresentação; não mudar cálculo.
+
+## AJUSTE DO GITHUB 2 — NOVO ORÇAMENTO: VALOR LIBERADO ANTES DE ESCOLHER EMPREENDIMENTO/LOTE
+Branch claude/project-thread-n542qy, commit 649ea5a (main do GitHub continua atrás deste projeto):
+- Campo "Valor para cálculo" sempre liberado (web e app); sem empreendimento mostra "Escolha o empreendimento para calcular".
+- Com valor já digitado, escolher o empreendimento fica na tela e calcula (não vai ao espelho perdendo o valor).
+- Salvar, imprimir e PDF exigem cliente e empreendimento escolhidos.
+Diff: /app/memory/product/patch-valor-liberado.diff. Aplicar adaptando ao código atual; não mudar regras de cálculo.

@@ -21,8 +21,9 @@ import { Button } from "@/components/ui/button";
 import { AtualizarVersaoBtn } from "@/components/AtualizarVersao";
 import { OfertaBiometria } from "@/components/Biometria";
 import { BuscaSistema } from "@/components/BuscaSistema";
+import { norm } from "@/lib/buscaSistema";
 import { useOrdemMenu, ordenarMenu, useArrasteLista, moverItem, chaveMenu } from "@/components/MenuOrdem";
-import { RotateCcw, FlaskConical, DatabaseBackup, ShieldCheck, TrendingUp } from "lucide-react";
+import { Search, RotateCcw, FlaskConical, DatabaseBackup, ShieldCheck, TrendingUp } from "lucide-react";
 import { useTicketsResumo } from "@/components/AvalTickets";
 
 export const NAV = [
@@ -128,6 +129,10 @@ export default function Layout({ children }) {
   const [ordemMenu, salvarMenu] = useOrdemMenu(user, "web");
   const vis = ordenarMenu(items, ordemMenu);
   const dnd = useArrasteLista((de, para) => salvarMenu(moverItem(vis, de, para).map(chaveMenu)));
+  const [filtro, setFiltro] = useState("");
+  const termo = norm(filtro).trim();
+  const filtrados = termo ? vis.filter((n) => norm(n.label).includes(termo)) : null;
+  const go = useNavigate();
   const [titulo, setTitulo] = useState("");
   const tk = useTicketsResumo();
   useEffect(() => {
@@ -138,17 +143,24 @@ export default function Layout({ children }) {
   }, []);
   const side = (
     <nav className="flex flex-col gap-1" {...dnd.cont} data-testid="menu-itens">
-      {vis.map(({ to, label, icon: I }, i) => {
-        const { extra, ...ip } = dnd.item(i);
+      <div className={`mb-2 flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 ring-1 ring-white/10 focus-within:ring-amber-400 ${mini ? "lg:hidden" : ""}`} data-testid="menu-busca">
+        <Search className="h-4 w-4 shrink-0 text-emerald-50/60" />
+        <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar função..." className="w-full min-w-0 bg-transparent text-sm text-white placeholder:text-emerald-50/50 outline-none" data-testid="menu-busca-input"
+          onKeyDown={(e) => { if (e.key === "Escape") setFiltro(""); if (e.key === "Enter" && filtrados?.length) { go(filtrados[0].to); setFiltro(""); } }} />
+        {filtro && <button type="button" onClick={() => setFiltro("")} title="Limpar busca" className="text-emerald-50/60 hover:text-white" data-testid="menu-busca-limpar"><X className="h-4 w-4" /></button>}
+      </div>
+      {filtrados && !filtrados.length && <p className="px-3 py-2 text-sm text-emerald-50/60" data-testid="menu-busca-vazio">Nenhuma função encontrada</p>}
+      {(filtrados || vis).map(({ to, label, icon: I }, i) => {
+        const { extra, ...ip } = filtrados ? { extra: "" } : dnd.item(i);
         return (
-          <NavLink key={to} to={to} end={to === "/"} title={`${label} (clique e segure para mudar a ordem)`} data-testid={`nav-${to.replace("/", "") || "painel"}`} {...ip}
+          <NavLink key={to} to={to} end={to === "/"} title={filtrados ? label : `${label} (clique e segure para mudar a ordem)`} onClick={() => setFiltro("")} data-testid={`nav-${to.replace("/", "") || "painel"}`} {...ip}
             className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${isActive ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200" : "text-emerald-50/80 hover:bg-white/10 hover:text-white"}${extra}`}>
             <I className="h-4 w-4 shrink-0" /> <span className={mini ? "lg:hidden" : ""}>{label}</span>
             {to === "/avaliacoes" && tk.abertos > 0 && <span className={`ml-auto rounded-full px-1.5 text-[10px] font-bold text-white ${tk.atrasados ? "bg-red-600" : "bg-amber-500"}`} data-testid="nav-avaliacoes-badge">{tk.abertos}</span>}
           </NavLink>
         );
       })}
-      {dnd.fimLinha(vis.length) && <div className="h-0.5 rounded bg-amber-400" data-testid="menu-ordem-fim" />}
+      {!filtrados && dnd.fimLinha(vis.length) && <div className="h-0.5 rounded bg-amber-400" data-testid="menu-ordem-fim" />}
       {dnd.arr && <p className="px-3 text-[11px] text-amber-300" data-testid="menu-ordem-dica">Arraste e solte na posição desejada</p>}
       <p className="mt-4 px-3 text-[10px] font-semibold uppercase tracking-widest text-emerald-50/50">Conta</p>
       {ordemMenu.length > 0 && <button type="button" onClick={() => salvarMenu(null)} title="Restaurar ordem padrão do menu" className="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-xs font-semibold uppercase text-amber-300 hover:bg-white/10" data-testid="menu-ordem-restaurar"><RotateCcw className="h-4 w-4 shrink-0" /><span className={mini ? "lg:hidden" : ""}>Restaurar ordem padrão do menu</span></button>}

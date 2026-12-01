@@ -24,7 +24,16 @@ const atoUrba = (r) => (r?.entrada?.urba_pct != null ? `${brl(r.entrada.urba)} (
 const TIPOS = ["Boleto", "Pix", "Transferência", "Cartão", "Cheque"];
 const n = (v) => (v === "" || v == null ? "" : v);
 const vazio = (v) => v === "" || v == null;
+/** % da entrada em uso: o digitado (modo %) ou o que o cálculo aplicou (vazio = padrão, ou modo R$). */
+const pctEntradaAtual = (motor, p, res) => {
+  if (motor === "unique") return null;
+  if (p.entrada_tipo !== "valor" && !vazio(p.entrada_valor)) return Number(String(p.entrada_valor).replace(",", "."));
+  return res?.entrada?.pct != null ? Math.round(res.entrada.pct * 100) / 100 : null;
+};
 const today = () => new Date().toISOString().slice(0, 10);
+/** Botânico: parcelas da entrada (GRUPOCAP e imobiliária) só de 1 a 6. */
+const maxParcBot = (m) => Math.max(1, Math.min(6, Number(m) || 6));
+const opcoesParc = (n) => Array.from({ length: n }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 const FIN_KEYS = ["entrada_valor", "entrada_tipo", "desconto_valor", "desconto_tipo"];
 const DEFAULTS = { parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, entrada_parcelas: 0, intermediarias: [], plano_facil: false, sinal_parcelas: "", parc_entrada_qtd: "", entrada_maior: false, entrada_maior_valor: "" };
 
@@ -71,8 +80,13 @@ function Params({ motor, regras, p, set, res }) {
   }, [atoPct]); // eslint-disable-line
   const dias = (regras?.dias_vencimento || []).map(Number);
   const s = (k) => (v) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
-  const baseEnt = motor === "unique" ? res?.valor_base : res ? res.valor_base - (res.desconto_negociado || 0) : null;
+  // Botânico: a entrada é % do valor apurado (já com Black Friday/descontos) = valor_final do cálculo
+  const baseEnt = motor === "unique" ? res?.valor_base : motor === "botanico" ? res?.valor_final : res ? res.valor_base - (res.desconto_negociado || 0) : null;
   const trocaTipo = (k, kv, base) => (t) => set({ ...p, [k]: t, [kv]: t === p[k] ? p[kv] : converter(p[kv], p[k] || (k === "desconto_tipo" ? "valor" : "pct"), base) }, true);
+  const pctEnt = pctEntradaAtual(motor, p, res);
+  const trocaTipoEnt = (t) => (motor === "botanico" && t === "valor" && p.entrada_tipo !== "valor" && res?.entrada?.total != null && pctEnt != null && Math.abs(pctEnt - (Math.round((res.entrada.pct ?? -1) * 100) / 100)) < 0.005
+    ? set({ ...p, entrada_tipo: t, entrada_valor: String(res.entrada.total) }, true) // R$ = exatamente o valor do % marcado
+    : trocaTipo("entrada_tipo", "entrada_valor", baseEnt)(t));
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label={motor === "unique" ? "Ato Urba" : motor === "botanico" ? "Entrada" : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`}
@@ -80,7 +94,7 @@ function Params({ motor, regras, p, set, res }) {
         <div className="flex gap-1">
           {p.entrada_tipo === "valor" ? <MoneyInput value={n(p.entrada_valor)} onChange={s("entrada_valor")} testid="param-entrada-valor" />
             : <Input type="number" step="any" value={n(p.entrada_valor)} onChange={(e) => s("entrada_valor")(e.target.value)} placeholder="padrão da tabela" data-testid="param-entrada-valor" />}
-          <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} onChange={(e) => trocaTipo("entrada_tipo", "entrada_valor", baseEnt)(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
+          <select className="rounded-md border px-2 text-sm" value={p.entrada_tipo} onChange={(e) => trocaTipoEnt(e.target.value)} data-testid="param-entrada-tipo"><option value="pct">%</option><option value="valor">R$</option></select>
         </div>
         {vazio(p.entrada_valor) && <p className="mt-1 text-[11px] font-semibold text-amber-800" data-testid="param-entrada-padrao">Entrada vazia: usando o padrão da tabela ({motor === "unique" ? uRef : res?.entrada_pct_tabela ?? regras?.entrada_padrao_pct ?? "-"}%)</p>}
         {motor === "unique" && res?.entrada?.parcelar_imob_disponivel && (
@@ -99,7 +113,7 @@ function Params({ motor, regras, p, set, res }) {
         {motor === "unique" && !abDisp && res?.entrada?.abater_limite != null && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-abater-comissao-indisponivel">Disponível quando o Ato Urba (entrada pretendida) for maior que {abMax}% do valor do lote ({brl(res.entrada.abater_limite)})</p>}
         {motor === "unique" && p.abater_comissao && abDisp && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-abater-comissao-hint">Valor digitado = total do cliente; Ato Urba efetivo = valor − comissão{res?.entrada?.urba != null ? ` (${brl(res.entrada.urba)})` : ""}</p>}
         {motor === "unique" && atoPct != null && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-entrada-equivalente">{atoPct < uRef ? `Diferença até ${uRef}% parcelada na entrada` : ""}</p>}
-        {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" className="rounded-full border px-2 text-xs" onClick={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
+        {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" aria-pressed={pctEnt != null && Math.abs(pctEnt - Number(a)) < 0.005} className={`rounded-full border px-2 text-xs ${pctEnt != null && Math.abs(pctEnt - Number(a)) < 0.005 ? "border-primary bg-primary font-semibold text-primary-foreground" : ""}`} onClick={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
       </Field>
       {motor === "unique" && <AtoImob p={p} set={set} res={res} />}
       {motor === "unique" ? (p.urba_avista && podeAvista ? (
@@ -119,9 +133,8 @@ function Params({ motor, regras, p, set, res }) {
       <NativeSelect label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento || ""} onChange={s("dia_vencimento")}
         options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testid="param-dia-venc" />
       {motor === "botanico" && <>
-        <TextField label={`Parcelas ${regras.loteadora_sigla} (até ${regras.max_parc_loteadora})`} type="number" value={p.parc_loteadora_qtd} onChange={s("parc_loteadora_qtd")} testid="param-parc-loteadora" />
-        {vazio(p.parc_loteadora_qtd) && <p className="-mt-2 text-[11px] font-semibold text-amber-800 sm:col-span-2" data-testid="param-parc-loteadora-vazio">Parcelas vazias: o cálculo usa 1 parcela</p>}
-        <NativeSelect label="Qtd. de parcelas da intermediação" value={String(p.parc_inter_qtd || 1)} onChange={(v) => s("parc_inter_qtd")(Number(v))} options={Array.from({ length: Math.min(8, Number(regras.max_parc_intermediacao) || 8) }, (_, i) => ({ value: String(i + 1), label: `${i + 1}x` }))} testid="param-parc-inter" />
+        <NativeSelect label={`Parcelas ${regras.loteadora_sigla} (1 a ${maxParcBot(regras.max_parc_loteadora)})`} value={String(p.parc_loteadora_qtd || 1)} onChange={(v) => s("parc_loteadora_qtd")(Number(v))} allowEmpty={false} options={opcoesParc(maxParcBot(regras.max_parc_loteadora))} testid="param-parc-loteadora" />
+        <NativeSelect label="Qtd. de parcelas da intermediação" value={String(p.parc_inter_qtd || 1)} onChange={(v) => s("parc_inter_qtd")(Number(v))} allowEmpty={false} options={opcoesParc(maxParcBot(regras.max_parc_intermediacao))} testid="param-parc-inter" />
         <NativeSelect label="Tipo pgto. loteadora" value={p.tipo_pagamento_loteadora} onChange={s("tipo_pagamento_loteadora")} options={TIPOS} testid="param-tipo-loteadora" />
         <NativeSelect label="Tipo pgto. intermediação" value={p.tipo_pagamento_inter} onChange={s("tipo_pagamento_inter")} options={TIPOS} testid="param-tipo-inter" />
       </>}
@@ -406,7 +419,7 @@ export default function Orcamento() {
                 if (reset && FIN_KEYS.every((k) => String(params[k] ?? "") === String(c.params[k] ?? ""))) reset = false;
                 if (reset) {
                   const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, urba_avista: params.urba_avista, intermediarias: params.intermediarias, prazo: params.prazo } : {};
-                  upd(tab, { params: { ...params, ...DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep } });
+                  upd(tab, { params: { ...params, ...DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep, parcelas_imob: undefined, parcelas_lot: undefined } }); // nova entrada/desconto muda o valor de cada parte: o parcelamento manual antigo não vale mais
                   toast.info("Condições recalculadas com a nova entrada/desconto", { id: "recalc", duration: 2500 });
                 } else {
                   const soPrazo = Object.keys({ ...params, ...c.params }).every((k) => ["prazo", "intermediarias", "parcelas_imob", "parcelas_lot"].includes(k) || JSON.stringify(params[k]) === JSON.stringify(c.params[k]));

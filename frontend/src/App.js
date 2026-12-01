@@ -47,6 +47,8 @@ import PublicOrc from "@/pages/PublicOrc";
 import Notificacoes from "@/pages/Notificacoes";
 import ResumoDiario from "@/pages/ResumoDiario";
 import PublicAutocadastro from "@/pages/PublicAutocadastro";
+import PublicContato from "@/pages/PublicContato";
+import LinksContato from "@/pages/LinksContato";
 import PassoAPasso from "@/pages/PassoAPasso";
 import Autocadastros from "@/pages/Autocadastros";
 import Roleta from "@/pages/Roleta";
@@ -122,6 +124,7 @@ export default function App() {
           <Route path="/chave/:tok" element={<PublicChave />} />
           <Route path="/material/:tok" element={<PublicMaterial />} />
           <Route path="/cadastro/:token" element={<PublicAutocadastro />} />
+          <Route path="/contato/:slug" element={<PublicContato />} />
           <Route path="/passo-a-passo" element={<PassoAPasso />} />
           <Route path="/autocadastros" element={P(<Autocadastros />, "pessoas.editar")} />
           <Route path="/autocadastro/:id" element={P(<Autocadastros />, "pessoas.editar")} />
@@ -173,6 +176,7 @@ export default function App() {
           <Route path="/integracoes" element={P(<Integracoes />, "integracoes.gerenciar")} />
           <Route path="/integracoes-captacao" element={P(<CaptacaoIntegracoes />, "captacao.integracoes")} />
           <Route path="/triagem" element={P(<Triagem />, "triagem.atuar")} />
+          <Route path="/links-contato" element={P(<LinksContato />, "captacao.links")} />
           <Route path="/configuracoes" element={P(<Configuracoes />, ["config.gerenciar", "config.equipe"])} />
           <Route path="/escala" element={P(<Escala />, "escala.ver")} />
           <Route path="/atividades" element={P(<Atividades />, "notificacoes.ver")} />

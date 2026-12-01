@@ -4969,3 +4969,17 @@ Itens:
   - Proposta "Aprovada pela loteadora": cancelar SOMENTE o Administrador.
   - Comissões e contas a pagar: NÃO apagar; marcar "venda cancelada – revisar" para o financeiro.
   - Lote cancelado volta direto para Disponível.
+
+## ETAPA 2 (Captação): usuário respondeu "continua". Executar a ETAPA 2 – WhatsApp: link de contato que cria o lead antes da conversa (custo zero) – conforme a seção de captação acima. Lembrar: sem SDR ativo (triagem → gerentes); número central cadastrado em Integrações. Ao final, testes + regressão + relatório e aguardar CONTINUAR.
+
+## CORREÇÕES DA ENTRADA DO BOTÂNICO (arquivo enviado pelo usuário — "implemente")
+Arquivo completo (instruções + patch git diff): /app/memory/product/correcoes-entrada-botanico.md
+Mesmas mudanças no PR #1 do GitHub (marconecostadf/imobi360, branch claude/project-thread-n542qy).
+Resumo do arquivo:
+1. Ao trocar entrada/desconto, limpar parcelas_imob e parcelas_lot (parcelamento manual refeito; GRUPOCAP 1,5% para entrada 6% e 3,5% para 8%).
+2. Botânico: parcelas GRUPOCAP e intermediação de 1 a 6 (erro "Parcelas da X: informe de 1 a 6."; vazio/0 = 1); max_parc_intermediacao = 6; parcelamento manual >6 dá erro; listas 1–6 (outros loteamentos seguem até 12).
+3. Opções "1".."6" sem o "x".
+4. Entrada % → R$ usa res.entrada.total; base da conversão = res.valor_final (hoje sai R$ 2.100 a mais = 6% dos R$ 35.000 da Black Friday).
+5. Destacar o atalho 6%/8% em uso.
+Autorização do usuário para mudar as regras de cálculo do Botânico SOMENTE nestes pontos. Não mexer em Unique, outros produtos, roleta e escala. App mobile/ antigo: aplicar só se ainda existir e compilar; PWA é o principal.
+Testes: comparar cálculos Botânico antes × depois (só mudam os casos citados), Unique idêntico, regressão completa.

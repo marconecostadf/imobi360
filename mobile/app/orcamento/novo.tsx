@@ -255,7 +255,7 @@ export default function NovoOrcamento() {
               }
               const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, urba_avista: params.urba_avista, intermediarias: params.intermediarias, prazo: params.prazo } : {};
               // Mantém o resultado anterior na tela até o novo cálculo chegar (nada some).
-              upd(tab, { params: { ...params, ...FIN_DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep } });
+              upd(tab, { params: { ...params, ...FIN_DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep, parcelas_imob: undefined, parcelas_lot: undefined } }); // nova entrada/desconto: parcelamento manual antigo não vale mais
               notifyRecalc();
             }} />
           </Card>

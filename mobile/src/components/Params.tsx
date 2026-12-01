@@ -78,8 +78,14 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   const dias: number[] = (regras?.dias_vencimento || []).map(Number);
   const sv = (k: string) => (v: any) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
   const nv = (k: string) => (v: string) => set({ ...p, [k]: v.replace(",", ".") }, FIN_KEYS.includes(k));
-  const baseEnt = uni ? res?.valor_base : res ? res.valor_base - (res.desconto_negociado || 0) : undefined;
+  // Botânico: a entrada é % do valor apurado (já com Black Friday/descontos) = valor_final do cálculo
+  const baseEnt = uni ? res?.valor_base : motor === "botanico" ? res?.valor_final : res ? res.valor_base - (res.desconto_negociado || 0) : undefined;
   const trocaTipo = (k: string, kv: string, base?: number) => (t: string) => set({ ...p, [k]: t, [kv]: t === p[k] ? p[kv] : converter(p[kv], p[k] || (k === "desconto_tipo" ? "valor" : "pct"), base) }, true);
+  const vz = (v: any) => v === "" || v == null;
+  const pctEnt = uni ? null : p.entrada_tipo !== "valor" && !vz(p.entrada_valor) ? Number(String(p.entrada_valor).replace(",", ".")) : res?.entrada?.pct != null ? Math.round(res.entrada.pct * 100) / 100 : null;
+  const trocaTipoEnt = (t: string) => (motor === "botanico" && t === "valor" && p.entrada_tipo !== "valor" && res?.entrada?.total != null && pctEnt != null && Math.abs(pctEnt - (Math.round((res.entrada.pct ?? -1) * 100) / 100)) < 0.005
+    ? set({ ...p, entrada_tipo: t, entrada_valor: String(res.entrada.total) }, true) // R$ = exatamente o valor do % marcado
+    : trocaTipo("entrada_tipo", "entrada_valor", baseEnt)(t));
   const I = (k: string, label: string, testID: string) => <View style={s.half}><Input label={label} keyboardType="numeric" value={n(p[k])} onChange={nv(k)} testID={testID} />{["parc_loteadora_qtd", "parc_ideal_qtd", "parc_luh_qtd"].includes(k) && (p[k] === "" || p[k] == null) && <Text style={[s.p, { color: C.warning }]} testID={`${testID}-vazio`}>Parcelas vazias: o cálculo usa 1 parcela</Text>}</View>;
   const inter = p.intermediarias || [];
   const setInter = (i: number, patch: any) => set({ ...p, intermediarias: inter.map((x: any, j: number) => (j === i ? { ...x, ...patch } : x)) });
@@ -88,7 +94,7 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
       <View style={s.row}>
         {p.entrada_tipo === "valor" ? <MoneyInput style={s.flex} label={rotEntrada} value={n(p.entrada_valor)} onChange={sv("entrada_valor")} testID="param-entrada-valor" />
           : <Input style={s.flex} label={rotEntrada} keyboardType="numeric" value={n(p.entrada_valor)} onChange={nv("entrada_valor")} placeholder="padrão da tabela" testID="param-entrada-valor" onFocus={() => setFoco(true)} onBlur={() => setFoco(false)} />}
-        <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={trocaTipo("entrada_tipo", "entrada_valor", baseEnt)} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-entrada-tipo" /></View>
+        <View style={{ paddingTop: 20 }}><Seg value={p.entrada_tipo} onChange={trocaTipoEnt} opts={[["pct", "%"], ["valor", "R$"]]} testID="param-entrada-tipo" /></View>
       </View>
       {(p.entrada_valor === "" || p.entrada_valor == null) && <Text style={[s.p, { color: C.warning }]} testID="param-entrada-padrao">Entrada vazia: usando o padrão da tabela ({uni ? pctTxt(uRef) : res?.entrada_pct_tabela ?? regras?.entrada_padrao_pct ?? "-"}%)</Text>}
       {uni && res?.entrada?.parcelar_imob_disponivel && (
@@ -104,7 +110,7 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
       {foco && (uni || motor === "botanico") && <Text style={[s.p, s.muted]} testID="param-entrada-dica">{dicaEntrada}</Text>}
       {uni && atoPct != null && atoPct < uRef && <Text style={[s.p, s.muted]} testID="param-entrada-equivalente">Diferença até {pctTxt(uRef)}% parcelada na entrada</Text>}
       {uni && <AtoImob p={p} set={set} res={res} />}
-      {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} onPress={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} testID={`atalho-entrada-${a}`} />)}</View>}
+      {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} active={pctEnt != null && Math.abs(pctEnt - Number(a)) < 0.005} onPress={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} testID={`atalho-entrada-${a}`} />)}</View>}
       {uni ? (p.urba_avista && podeAvista && (
         <View style={st.ro} testID="param-desconto-urba-box">
           <Text style={s.label}>Desconto Urba (À VISTA, automático)</Text>

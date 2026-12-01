@@ -464,7 +464,7 @@ async def put_docs_exigidos(lid: str, body: DocsExigIn, user=Depends(require("co
 @router.get("/people/{pid}/vinculos")
 async def vinculos(pid: str, user=Depends(require("pessoas.ver"))):
     await _get_visible(pid, user)
-    orc = await db.orcamentos.find({"cliente_id": pid}, {"_id": 0, "id": 1, "numero": 1, "loteamento_nome": 1, "quadra": 1, "lote": 1, "status": 1, "created_at": 1, "validade": 1}).sort("created_at", -1).to_list(200)
+    orc = await db.orcamentos.find({"cliente_id": pid, "excluido": {"$ne": True}}, {"_id": 0, "id": 1, "numero": 1, "loteamento_nome": 1, "quadra": 1, "lote": 1, "status": 1, "created_at": 1, "validade": 1}).sort("created_at", -1).to_list(200)
     prop = await db.propostas.find({"cliente_id": pid}, {"_id": 0, "id": 1, "numero": 1, "status": 1, "created_at": 1, "loteamento.nome": 1, "lote.quadra": 1, "lote.lote": 1}).sort("created_at", -1).to_list(200)
     imv = await db.imoveis.find({"proprietarios.pessoa_id": pid}, {"_id": 0, "id": 1, "codigo": 1, "titulo": 1, "status": 1, "documentos": 1}).to_list(200)
     return {"orcamentos": orc, "propostas": prop, "compras": [p for p in prop if p.get("status") in ("assinada", "aprovada", "concluida")], "imoveis": imv}

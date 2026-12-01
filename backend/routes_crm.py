@@ -477,7 +477,7 @@ async def links_orc(oid: str, user=Depends(require_any("orcamento.criar", "solic
 
 async def _link(tok):
     ln = await db.orc_links.find_one({"token": tok}, {"_id": 0}) if tok else None
-    o = ln and await db.orcamentos.find_one({"id": ln["orcamento_id"]}, {"_id": 0})
+    o = ln and await db.orcamentos.find_one({"id": ln["orcamento_id"], "excluido": {"$ne": True}}, {"_id": 0})
     if not o:
         raise HTTPException(404, "Link inválido")
     return ln, o
@@ -563,7 +563,7 @@ async def pub_aberto(tok: str, request: Request):
 @router.get("/orc-links-painel")
 async def painel_links(user=Depends(require_any("painel.ver", "solicitacoes.atender", "leads.gerenciar"))):
     from routes_comercial import _orc_scope
-    oids = [x["id"] async for x in db.orcamentos.find(await _orc_scope(user), {"_id": 0, "id": 1})]
+    oids = [x["id"] async for x in db.orcamentos.find(await _orc_scope(user, com_excluidos=True), {"_id": 0, "id": 1})]
     cor, sdr = {}, {}
     async for x in db.orc_links.find({"orcamento_id": {"$in": oids}}, {"_id": 0, "aberturas": 0}):
         for d, k in ((cor, x["corretor_name"]), *(((sdr, x["enviado_por_nome"]),) if x["enviado_por_role"] == "SDR" else ())):
@@ -579,10 +579,10 @@ async def links_tick():
     cfg = await lead_cfg()
     lim = iso(now() - timedelta(hours=cfg["orc_nao_aberto_h"]))
     async for x in db.orc_links.find({"qtd": 0, "alerta_nao_aberto": False, "created_at": {"$lt": lim}, "canal": {"$ne": "link"}}, {"_id": 0}):
-        o = await db.orcamentos.find_one({"id": x["orcamento_id"]}, {"_id": 0, "cliente_nome": 1, "quadra": 1, "lote": 1, "validade": 1, "id": 1, "simulacao": 1, "status": 1, "numero": 1})
+        o = await db.orcamentos.find_one({"id": x["orcamento_id"]}, {"_id": 0, "cliente_nome": 1, "quadra": 1, "lote": 1, "validade": 1, "id": 1, "simulacao": 1, "status": 1, "numero": 1, "excluido": 1})
         if not o:  # orçamento de outra imobiliária: o job dela é que trata
             continue
-        if (o["validade"] < iso() or o.get("status") != "valido"
+        if (o["validade"] < iso() or o.get("status") != "valido" or o.get("excluido")
                 or await db.orc_links.find_one({"orcamento_id": x["orcamento_id"], "$or": [{"qtd": {"$gt": 0}}, {"created_at": {"$gt": x["created_at"]}, "canal": {"$ne": "link"}}]}, {"_id": 0, "id": 1})):
             await db.orc_links.update_one({"id": x["id"]}, {"$set": {"alerta_nao_aberto": True}})
             continue

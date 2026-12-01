@@ -818,7 +818,7 @@ async def list_sol(status: Optional[str] = None, corretor_id: Optional[str] = No
 @router.get("/solicitacoes/{sid}")
 async def detalhe_sol(sid: str, user=Depends(require_any("orcamento.solicitar", "solicitacoes.atender"))):
     s = await get_sol(sid, user)
-    s["orcamentos"] = await db.orcamentos.find({"id": {"$in": s["orcamento_ids"]}}, {"_id": 0, "id": 1, "numero": 1, "quadra": 1, "lote": 1, "status": 1, "public_token": 1}).to_list(50)
+    s["orcamentos"] = await db.orcamentos.find({"id": {"$in": s["orcamento_ids"]}, "excluido": {"$ne": True}}, {"_id": 0, "id": 1, "numero": 1, "quadra": 1, "lote": 1, "status": 1, "public_token": 1}).to_list(50)
     return s
 
 
@@ -855,7 +855,9 @@ async def envio_sol(sid: str, body: EnvioIn, user=Depends(require("solicitacoes.
     num = only_digits(body.numero)
     if len(num) < 10:
         raise HTTPException(400, "Número de WhatsApp inválido")
-    o = await db.orcamentos.find_one({"id": body.orcamento_id}, {"_id": 0})
+    o = await db.orcamentos.find_one({"id": body.orcamento_id, "excluido": {"$ne": True}}, {"_id": 0})
+    if not o:
+        raise HTTPException(400, "Este orçamento foi excluído automaticamente (vencido há mais de 5 dias ou já virou venda)")
     if o.get("status") != "valido":
         raise HTTPException(400, "Orçamento aguardando aprovação de desconto — envie após a aprovação")
     from routes_crm import criar_link, _url

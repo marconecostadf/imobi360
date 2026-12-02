@@ -41,7 +41,7 @@ function Envio({ s, o, reload }) {
   return (
     <div className="rounded-lg border p-3" data-testid={`sol-orc-${o.numero}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold">Orçamento #{o.numero} · {o.quadra}/{o.lote} {o.status !== "valido" && <span className="text-xs text-amber-700">(aguardando aprovação de desconto)</span>}</p>
+        <p className="text-sm font-semibold">Simulação #{o.numero} · {o.quadra}/{o.lote} {o.status !== "valido" && <span className="text-xs text-amber-700">(aguardando aprovação de desconto)</span>}</p>
         <div className="flex gap-1">
           <Button size="sm" variant="ghost" onClick={() => openBlob(`/imprimir/orcamento/${o.id}`, true)} title="PDF" aria-label="PDF" data-testid={`sol-orc-pdf-${o.numero}`}><FileDown className="h-4 w-4" /></Button>
           <Button size="sm" className="bg-[#1fa855] hover:bg-[#168a45]" disabled={o.status !== "valido" || !s.cliente_telefone} onClick={() => abrir("cliente")} data-testid={`sol-whats-cliente-${o.numero}`}><MessageCircle className="mr-1 h-4 w-4" />Enviar por WhatsApp</Button>
@@ -86,13 +86,13 @@ function Detalhe({ id, onClose, onChange }) {
               {atende && s.status === "nova" && <Button size="sm" variant="outline" onClick={() => status("em_elaboracao")} data-testid="sol-assumir-btn">Assumir</Button>}
               {atende && !["enviada", "cancelada"].includes(s.status) && s.lote_ids.map((lid) => {
                 const l = s.lotes.find((x) => x.id === lid);
-                return <Button key={lid} size="sm" onClick={() => nav(`/orcamento/novo?sol=${s.id}&lote=${lid}`)} data-testid={`sol-montar-${lid}`}><Calculator className="mr-1 h-4 w-4" />Montar orçamento {l.quadra}/{l.lote}</Button>;
+                return <Button key={lid} size="sm" onClick={() => nav(`/orcamento/novo?sol=${s.id}&lote=${lid}`)} data-testid={`sol-montar-${lid}`}><Calculator className="mr-1 h-4 w-4" />Montar simulação {l.quadra}/{l.lote}</Button>;
               })}
               {!["enviada", "cancelada"].includes(s.status) && (atende || s.corretor_id === user.id) && <Button size="sm" variant="ghost" className="text-red-700" onClick={() => status("cancelada")} data-testid="sol-cancelar-btn">Cancelar</Button>}
             </div>
-            {s.lote_ids.length > 1 && atende && <p className="text-xs text-muted-foreground">Mais de um lote: monte um orçamento por lote e envie-os juntos para o cliente comparar.</p>}
-            {s.orcamentos.length > 0 && <section className="space-y-2"><h4 className="font-display font-semibold">Orçamentos</h4>{s.orcamentos.map((o) => (atende ? <Envio key={o.id} s={s} o={o} reload={reload} /> : (
-              <Button key={o.id} variant="outline" size="sm" onClick={() => nav(`/orcamentos/${o.id}`)}>Orçamento #{o.numero} · {o.quadra}/{o.lote}</Button>
+            {s.lote_ids.length > 1 && atende && <p className="text-xs text-muted-foreground">Mais de um lote: monte uma simulação por lote e envie-os juntos para o cliente comparar.</p>}
+            {s.orcamentos.length > 0 && <section className="space-y-2"><h4 className="font-display font-semibold">Simulações</h4>{s.orcamentos.map((o) => (atende ? <Envio key={o.id} s={s} o={o} reload={reload} /> : (
+              <Button key={o.id} variant="outline" size="sm" onClick={() => nav(`/orcamentos/${o.id}`)}>Simulação #{o.numero} · {o.quadra}/{o.lote}</Button>
             )))}</section>}
             <section><h4 className="mb-2 font-display font-semibold">Histórico</h4>
               <ol className="space-y-1.5 border-l pl-4 text-xs" data-testid="sol-historico">{[...s.historico].reverse().map((h, i) => <li key={i}><span className="text-muted-foreground">{fmtDateTime(h.data)} · {h.usuario}:</span> {h.descricao}</li>)}</ol>
@@ -132,7 +132,7 @@ export default function Solicitacoes() {
   const lots = [...new Map(items.map((s) => [s.loteamento_id, s.loteamento_nome])).entries()];
   return (
     <div data-testid="solicitacoes-page">
-      <PageHead title="Solicitações de orçamento" sub={atende ? "Pedidos dos corretores: monte o orçamento e envie ao cliente pelo WhatsApp." : "Seus pedidos de orçamento ao SDR."} />
+      <PageHead title="Solicitações de simulação" sub={atende ? "Pedidos dos corretores: monte a simulação e envie ao cliente pelo WhatsApp." : "Seus pedidos de simulação ao SDR."} />
       {atende && <Painel key={tick} />}
       {atende && <LinksPainel />}
       <Card className="mb-4 grid grid-cols-2 gap-3 p-4 md:grid-cols-4">

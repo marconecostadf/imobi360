@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 const dg = (v) => String(v || "").replace(/\D/g, "");
 const mudou = (c) => (dg(c.whatsapp) && dg(c.whatsapp) !== dg((c.base || c.cad).whatsapp)) || (c.email.trim() && c.email.trim() !== (c.base || c.cad).email);
 
-/** WhatsApp e e-mail do orçamento preenchidos pelo cadastro do cliente/lead (editáveis). */
+/** WhatsApp e e-mail da simulação preenchidos pelo cadastro do cliente/lead (editáveis). */
 export function useContato(cli) {
   const [c, setC] = useState({ whatsapp: "", email: "", cad: { whatsapp: "", email: "" }, base: null });
   const inicial = useRef(null);
@@ -46,7 +46,7 @@ export function ContatoCampos({ k }) {
       {ask && <Dialog open onOpenChange={() => ask(false)}>
         <DialogContent data-testid="orc-atualizar-cadastro-dialog">
           <DialogHeader><DialogTitle>Atualizar também no cadastro do cliente?</DialogTitle></DialogHeader>
-          <p className="text-sm">O WhatsApp/e-mail deste orçamento é diferente do cadastro do cliente.</p>
+          <p className="text-sm">O WhatsApp/e-mail desta simulação é diferente do cadastro do cliente.</p>
           <div className="flex justify-end gap-2"><Button autoFocus onClick={() => ask(false)} data-testid="orc-atualizar-nao">Não</Button><Button variant="outline" onClick={() => ask(true)} data-testid="orc-atualizar-sim">Sim</Button></div>
         </DialogContent>
       </Dialog>}

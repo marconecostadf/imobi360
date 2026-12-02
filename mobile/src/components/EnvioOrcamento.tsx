@@ -37,12 +37,12 @@ export function EnvioBadge({ e, testID }: { e: any; testID?: string }) {
   );
 }
 
-/** Cria link rastreável e abre o WhatsApp com a mensagem padrão do orçamento. */
+/** Cria link rastreável e abre o WhatsApp com a mensagem padrão da simulação. */
 export async function enviarWhats(o: any, tel: string, user: any) {
   try {
     const d = await api.post(`/orcamentos/${o.id}/links`, { canal: "whatsapp", para: "cliente", destino: tel });
     const m = await getMensagens();
-    // O orçamento não traz o telefone do corretor: usa o do próprio usuário quando ele é o corretor; senão tira o trecho vazio.
+    // A simulação não traz o telefone do corretor: usa o do próprio usuário quando ele é o corretor; senão tira o trecho vazio.
     const fone = user?.id === o.corretor_id && user?.phone ? maskPhone(user.phone) : "";
     let modelo = fone ? m.orcamento_whatsapp : m.orcamento_whatsapp.replace(/\s*pelo\s*\{TELEFONE_CORRETOR\}/g, "");
     if (o.simulacao) modelo = modelo.replace(/do lote \{QUADRA\}\/\{LOTE\}/g, "da simulação por valor (sem lote definido)");
@@ -61,7 +61,7 @@ export function ReenvioBanner({ o, forcar, onSent }: { o: any; forcar?: boolean;
   const go = async () => { setBusy(true); if (await enviarWhats(o, tel, user)) { toast.success("Novo link enviado pelo WhatsApp"); onSent?.(); } setBusy(false); };
   return (
     <View style={{ gap: 8, borderWidth: 1, borderColor: "#FECACA", backgroundColor: "#FEF2F2", borderRadius: 12, padding: 12 }} testID="orc-nao-aberto-banner">
-      <Text style={[st.small, { color: "#7F1D1D" }]}><Text style={{ fontFamily: F.bodyBold }}>O cliente ainda não abriu este orçamento.</Text> Último envio em {fmtDateTime(e.enviado_em)}.{tel ? ` Reenviar para ${maskPhone(tel)}:` : " Informe o WhatsApp do cliente abaixo para reenviar."}</Text>
+      <Text style={[st.small, { color: "#7F1D1D" }]}><Text style={{ fontFamily: F.bodyBold }}>O cliente ainda não abriu esta simulação.</Text> Último envio em {fmtDateTime(e.enviado_em)}.{tel ? ` Reenviar para ${maskPhone(tel)}:` : " Informe o WhatsApp do cliente abaixo para reenviar."}</Text>
       {!!tel && <Btn variant="whatsapp" label="Reenviar pelo WhatsApp" icon={<MessageCircle size={16} color="#FFFFFF" />} loading={busy} onPress={go} testID="orc-reenviar-whats-btn" />}
     </View>
   );
@@ -82,12 +82,12 @@ export function EnvioOrcamento({ o }: { o: any }) {
       const d = await api.post(`/orcamentos/${o.id}/links`, { canal, para: "cliente", destino: canal === "email" ? email : canal === "whatsapp" ? tel : "" });
       if (canal === "whatsapp") {
         const m = await getMensagens();
-        // O orçamento não traz o telefone do corretor: usa o do próprio usuário quando ele é o corretor; senão tira o trecho vazio.
+        // A simulação não traz o telefone do corretor: usa o do próprio usuário quando ele é o corretor; senão tira o trecho vazio.
         const fone = user?.id === o.corretor_id && user?.phone ? maskPhone(user.phone) : "";
         const modelo = fone ? m.orcamento_whatsapp : m.orcamento_whatsapp.replace(/\s*pelo\s*\{TELEFONE_CORRETOR\}/g, "");
         openUrl(waUrl(tel, fillMsg(modelo, { NOME_CLIENTE: o.cliente_nome.split(" ")[0], NOME_CORRETOR: o.corretor_guerra || o.corretor_name, QUADRA: o.simulacao ? "-" : o.quadra, LOTE: o.simulacao ? "-" : o.lote, LOTEAMENTO: o.simulacao ? `${o.loteamento_nome} (SIMULAÇÃO POR VALOR – sem lote definido)` : o.loteamento_nome, LINK_DO_ORCAMENTO: d.url, TELEFONE_CORRETOR: fone })));
       } else if (canal === "link") await copy(d.url, "Link copiado");
-      else toast.success("Orçamento enviado por e-mail");
+      else toast.success("Simulação enviada por e-mail");
       load();
     } catch (e) { toast.error(errMsg(e)); }
     setBusy("");
@@ -97,7 +97,7 @@ export function EnvioOrcamento({ o }: { o: any }) {
   return (
     <Card testID="envio-orcamento">
       <H>Enviar ao cliente (link rastreável)</H>
-      {bloqueado ? <P muted>Disponível para orçamentos válidos e dentro da validade.</P> : <>
+      {bloqueado ? <P muted>Disponível para simulações válidas e dentro da validade.</P> : <>
         <PhoneInput label="WhatsApp do cliente" value={tel} onChange={setTel} testID="envio-whats-input"
           right={<Btn small variant="whatsapp" label="Enviar" icon={<MessageCircle size={15} color="#FFFFFF" />} onPress={() => criar("whatsapp")} loading={busy === "whatsapp"} disabled={tel.replace(/\D/g, "").length < 10} testID="envio-whats-btn" />} />
         <Input label="E-mail do cliente" value={email} onChange={setEmail} keyboardType="email-address" autoCapitalize="none" testID="envio-email-input"

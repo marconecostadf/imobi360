@@ -63,7 +63,7 @@ export function LogoEmpresa({ logoId, onChange }: { logoId?: string | null; onCh
       if (!mime) { setErro(ERRO); toast.error(ERRO); return; }
       setErro(""); setBusy(true);
       await upload("/settings/company/logo", { uri: f.uri, name: f.name, mimeType: mime });
-      toast.success("Logotipo enviado — já sai nos orçamentos e propostas impressos");
+      toast.success("Logotipo enviado — já sai nas simulações e propostas impressos");
       onChange();
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
@@ -74,7 +74,7 @@ export function LogoEmpresa({ logoId, onChange }: { logoId?: string | null; onCh
   return (
     <View style={st.card} testID="company-logo-card">
       <Text style={s.bold}>{comMarca("Logotipo da LUH Imóveis")}</Text>
-      <P muted>Sai no topo dos orçamentos impressos (Imprimir/PDF e link do cliente) e dos documentos gerados da proposta (pré-contrato e registro de assinaturas). PNG, JPG ou WEBP, até 3 MB; fundo transparente fica melhor.</P>
+      <P muted>Sai no topo das simulações impressas (Imprimir/PDF e link do cliente) e dos documentos gerados da proposta (pré-contrato e registro de assinaturas). PNG, JPG ou WEBP, até 3 MB; fundo transparente fica melhor.</P>
       {logoId
         ? <Image key={logoId} source={{ uri: fileUrl(logoId) }} style={st.logo} contentFit="contain" testID="company-logo-preview" accessibilityLabel="Logotipo LUH" />
         : <Text style={st.vazio} testID="company-logo-vazio">Nenhum logotipo enviado</Text>}

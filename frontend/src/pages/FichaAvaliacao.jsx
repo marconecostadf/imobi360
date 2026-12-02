@@ -168,7 +168,7 @@ export default function FichaAvaliacao() {
       const r = await api.get(`/avaliacoes/${id}/ficha/pdf`, { responseType: "blob" });
       const u = URL.createObjectURL(r.data);
       if (modo === "baixar") { const l = document.createElement("a"); l.href = u; l.download = `avaliacao-${id.slice(0, 8)}.pdf`; l.click(); }
-      else if (modo === "imprimir") imprimirBlob(r.data, w); // mesmo caminho de impressão do orçamento
+      else if (modo === "imprimir") imprimirBlob(r.data, w); // mesmo caminho de impressão da simulação
       else if (w) w.location.href = u;
     } catch (er) { w?.close(); toast.error(await msgErro(er)); } finally { setGerando(false); }
   };

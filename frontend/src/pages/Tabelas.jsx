@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/Inputs";
 import { ImprimirBtn } from "@/components/Impressao";
 
-export const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
-export const AVISO_ESPELHO = "Ao trocar o loteamento, as condições do orçamento serão reiniciadas e você escolherá o lote no espelho. Deseja continuar?";
+export const AVISO_TROCA = "Ao trocar o produto, as condições da simulação serão reiniciadas. Deseja continuar?";
+export const AVISO_ESPELHO = "Ao trocar o loteamento, as condições da simulação serão reiniciadas e você escolherá o lote no espelho. Deseja continuar?";
 export const irAoEspelho = (nav, lid, para, cli, draft) => {
   sessionStorage.setItem(`${para}_draft`, JSON.stringify(draft));
   nav(`/espelho?l=${lid}&para=${para}${cli ? `&cli=${cli}` : ""}`);

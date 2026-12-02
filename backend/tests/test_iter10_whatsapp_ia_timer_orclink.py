@@ -270,11 +270,11 @@ class TestOrcLink:
     def test_abertura_notifica(self, team):
         r = requests.post(f"{API}/public/orc/{S['tok']}/aberto", headers=UA)
         assert r.json()["contado"] is True
-        ns = [n for n in notifs(team["A"]["h"], "Orçamento aberto") if f"TESTE Cliente {TAG}" in n["message"]]
+        ns = [n for n in notifs(team["A"]["h"], "Simulação aberta") if f"TESTE Cliente {TAG}" in n["message"]]
         assert len(ns) == 1 and ns[0]["telefone"] == "5561987654321", ns
         r = requests.post(f"{API}/public/orc/{S['tok']}/aberto", headers=UA)
         assert r.json()["contado"] is True
-        assert len([n for n in notifs(team["A"]["h"], "Orçamento aberto") if f"TESTE Cliente {TAG}" in n["message"]]) == 1
+        assert len([n for n in notifs(team["A"]["h"], "Simulação aberta") if f"TESTE Cliente {TAG}" in n["message"]]) == 1
         ln = requests.get(f"{API}/orcamentos/{S['oid']}/links", headers=team["A"]["h"]).json()[0]
         assert ln["qtd"] == 2 and ln["primeira"] and ln["ultima"] and len(ln["aberturas"]) == 2
         p = requests.get(f"{API}/orc-links-painel", headers=team["ger"]["h"]).json()

@@ -113,7 +113,7 @@ export default function Espelho() {
   const [cliNome, setCliNome] = useState("");
   useEffect(() => { cliId && api.get(`/people/${cliId}`).then((r) => setCliNome(r.data.nome)).catch(() => {}); }, [cliId]);
   const [lots, setLots] = useState([]);
-  const F0 = { quadra: "", status: para ? "disponivel" : "", min: "", max: "", amin: "", amax: "" };  // espelho mostra todos (inclusive vendidos); escolhendo lote p/ proposta/orçamento, só disponíveis
+  const F0 = { quadra: "", status: para ? "disponivel" : "", min: "", max: "", amin: "", amax: "" };  // espelho mostra todos (inclusive vendidos); escolhendo lote p/ proposta/simulação, só disponíveis
   const [f, setF] = useState(F0);
   const [sel, setSel] = useState(null);
   const [resv, setResv] = useState(false);
@@ -153,8 +153,8 @@ export default function Espelho() {
       <AvisoTabela lid={lid} org={org} autoOpen={sp.get("aviso") === "1"} />
       {para && (
         <Card className="mb-4 flex flex-wrap items-center justify-between gap-2 border-primary bg-primary/5 p-3" data-testid="espelho-escolha-banner">
-          <p className="text-sm font-semibold">Escolha o lote para {para === "proposta" ? "a proposta" : "o orçamento"}{cliNome ? ` de ${cliNome}` : ""}</p>
-          <Button variant="outline" size="sm" onClick={() => nav(para === "proposta" ? "/propostas/nova?restaurar=1" : "/orcamento/novo?restaurar=1")} data-testid="espelho-voltar-orcamento">Voltar {para === "proposta" ? "à proposta" : "ao orçamento"}</Button>
+          <p className="text-sm font-semibold">Escolha o lote para {para === "proposta" ? "a proposta" : "a simulação"}{cliNome ? ` de ${cliNome}` : ""}</p>
+          <Button variant="outline" size="sm" onClick={() => nav(para === "proposta" ? "/propostas/nova?restaurar=1" : "/orcamento/novo?restaurar=1")} data-testid="espelho-voltar-orcamento">Voltar {para === "proposta" ? "à proposta" : "à simulação"}</Button>
         </Card>
       )}
       <div className="mb-4 flex flex-wrap gap-2">
@@ -213,7 +213,7 @@ export default function Espelho() {
                 ))}
               </dl>
               <div className="mt-8 grid gap-2">
-                {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Button onClick={() => nav(para === "proposta" ? `/propostas/nova?l=${lid}&lote=${sel.id}${cliQ}` : `/orcamento/novo?l=${lid}&lote=${sel.id}${cliQ}`)} data-testid="lot-action-orcar"><Calculator className="mr-1 h-4 w-4" /> {para === "proposta" ? "Usar na proposta" : "Orçar"}</Button>}
+                {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Button onClick={() => nav(para === "proposta" ? `/propostas/nova?l=${lid}&lote=${sel.id}${cliQ}` : `/orcamento/novo?l=${lid}&lote=${sel.id}${cliQ}`)} data-testid="lot-action-orcar"><Calculator className="mr-1 h-4 w-4" /> {para === "proposta" ? "Usar na proposta" : "Simular"}</Button>}
                 {can("reserva.criar") && sel.status === "disponivel" && <Button variant="outline" className="border-amber-400" onClick={() => setResv(true)} data-testid="lot-action-reservar">Reservar</Button>}
                 {can("reserva.criar") && podeVincular(sel.reserva, user, can) && <Button variant="outline" className="border-amber-400" onClick={() => setVinc(true)} data-testid="lot-action-vincular-cliente">Vincular cliente</Button>}
                 {!para && (sel.status === "disponivel" || mine) && <SolicitarOrcamentoBtn loteamentoId={lid} loteId={sel.id} />}

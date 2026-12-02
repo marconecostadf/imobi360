@@ -54,22 +54,22 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
     if body.orcamento_id:
         orc = await db.orcamentos.find_one({"id": body.orcamento_id, **(await _scope(user))}, {"_id": 0})
         if not orc:
-            raise HTTPException(404, "Orçamento não encontrado")
+            raise HTTPException(404, "Simulação não encontrado")
         if orc.get("excluido"):
-            raise HTTPException(400, "Este orçamento foi excluído automaticamente (vencido há mais de 5 dias ou já virou venda). Faça um novo orçamento.")
+            raise HTTPException(400, "Esta simulação foi excluída automaticamente (vencida há mais de 5 dias ou já virou venda). Faça uma nova simulação.")
         if orc.get("simulacao") or not orc.get("lote_id"):
-            raise HTTPException(400, "Este orçamento é uma SIMULAÇÃO POR VALOR, sem lote definido. Escolha o lote no espelho para recalcular com o valor da tabela antes de gerar a proposta ou a reserva.")
+            raise HTTPException(400, "Esta é uma SIMULAÇÃO POR VALOR, sem lote definido. Escolha o lote no espelho para recalcular com o valor da tabela antes de gerar a proposta ou a reserva.")
         if not orc.get("cliente_id") and orc.get("lead_id"):
-            raise HTTPException(400, {"code": "lead_sem_cliente", "lead_id": orc["lead_id"], "message": "Este orçamento é de um lead. Transforme o lead em cliente (os dados já cadastrados vêm preenchidos) para emitir a proposta."})
+            raise HTTPException(400, {"code": "lead_sem_cliente", "lead_id": orc["lead_id"], "message": "Esta simulação é de um lead. Transforme o lead em cliente (os dados já cadastrados vêm preenchidos) para emitir a proposta."})
         cen = orc["cenarios"][min(body.cenario, len(orc["cenarios"]) - 1)]
         cliente_id, lid, lote_id, params, plano_id = orc["cliente_id"], orc["loteamento_id"], orc["lote_id"], cen["params"], cen.get("plano_id")
         params = {**params, **{k: body.params[k] for k in ("parcelas_imob", "parcelas_lot", "dia_vencimento", "primeiro_vencimento", "data_financiamento") if (body.params or {}).get(k)}}
         if orc["status"] == "aguardando_desconto":
-            erros.append("O desconto deste orçamento ainda aguarda aprovação do gerente.")
+            erros.append("O desconto desta simulação ainda aguarda aprovação do gerente.")
         if orc["status"] == "desconto_recusado":
-            erros.append("O desconto deste orçamento foi recusado pelo gerente.")
+            erros.append("O desconto desta simulação foi recusado pelo gerente.")
         if orc["validade"] < iso():
-            erros.append("Orçamento vencido. Recalcule o orçamento com a tabela vigente (Editar → Salvar) para gerar a proposta.")
+            erros.append("Simulação vencida. Recalcule a simulação com a tabela vigente (Editar → Salvar) para gerar a proposta.")
     else:
         cliente_id, lid, lote_id, params, plano_id = body.cliente_id, body.loteamento_id, body.lote_id, body.params, body.plano_id
     l = await get_lot(lid)
@@ -104,7 +104,7 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
     if res.get("desconto_bloqueado") and user["role"] not in ("ADMIN", "GERENTE"):
         erros.append(f"Você extrapolou o limite de desconto. O máximo permitido neste loteamento é {res['desconto_max_txt']}. Reduza o desconto para continuar.")
     elif res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE") and not (orc and orc["status"] == "valido"):
-        erros.append("Desconto acima do limite do corretor: salve um orçamento e aguarde a aprovação do gerente.")
+        erros.append("Desconto acima do limite do corretor: salve uma simulação e aguarde a aprovação do gerente.")
     faltantes = []
     for k in l["regras"].get("campos_proposta") or CAMPOS_PADRAO.get(l["motor"], ["nome", "doc_numero"]):
         v = (cli.get("endereco") or {}).get(k.split(".")[1]) if k.startswith("endereco.") else cli.get(k)
@@ -271,7 +271,7 @@ async def _efetivar(p, user):
     await notify("contrato.emitido", "Proposta aprovada – venda", f"{user['name']} aprovou e emitiu a proposta #{p['numero']} — {lt} {p['lote']['quadra']}/{p['lote']['lote']} ({p['cliente']['nome']})",
                  p["corretor_id"], extra_users=[p["corretor_id"]], link=f"/propostas/{p['id']}")
     await gerar_venda(p, user)
-    try:  # virou venda: o orçamento que originou a proposta é excluído automaticamente (fica só no banco, marcado)
+    try:  # virou venda: a simulação que originou a proposta é excluída automaticamente (fica só no banco, marcado)
         import orc_limpeza
         await orc_limpeza.por_venda(p.get("orcamento_id"))
     except Exception as e:

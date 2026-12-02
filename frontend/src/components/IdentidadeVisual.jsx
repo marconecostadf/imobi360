@@ -50,7 +50,7 @@ export function IdentidadeVisual() {
   return (
     <Card className="space-y-3 sm:col-span-2" data-testid="identidade-visual">
       <p className="font-display font-semibold">Identidade visual</p>
-      <p className="text-xs text-muted-foreground">PNG (de preferência fundo transparente), JPG ou SVG, até 5 MB. A logo vale para login, menu, dashboard, Sobre, PDFs de orçamento/proposta/contrato, e-mails e páginas públicas.</p>
+      <p className="text-xs text-muted-foreground">PNG (de preferência fundo transparente), JPG ou SVG, até 5 MB. A logo vale para login, menu, dashboard, Sobre, PDFs de simulação/proposta/contrato, e-mails e páginas públicas.</p>
       <div className="grid gap-3 lg:grid-cols-3">{TIPOS.map(([t, l]) => <Slot key={t} tipo={t} label={l} id={d[t]} auto={t === "icone" ? d.icone_auto_id : null} reload={load} />)}</div>
       {d.historico.length > 0 && <div className="text-xs text-muted-foreground" data-testid="ident-historico"><p className="font-semibold">Histórico</p>{d.historico.slice(0, 10).map((h, i) => <p key={i}>{new Date(h.em).toLocaleString("pt-BR")} · {h.tipo}{h.restaurada ? " (restaurada)" : ""} · {h.por}</p>)}</div>}
     </Card>

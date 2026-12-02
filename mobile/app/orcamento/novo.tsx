@@ -13,7 +13,7 @@ const atoUrba = (r: any) => (r?.entrada?.urba_pct != null ? `${brl(r.entrada.urb
 import { C, F } from "@/src/theme";
 import { Banner, Btn, Card, Chip, Chips, DateInput, Empty, H, Input, Screen, Select, confirm, s } from "@/src/ui";
 
-const AVISO_TROCA = "Ao trocar o produto, as condições do orçamento serão reiniciadas. Deseja continuar?";
+const AVISO_TROCA = "Ao trocar o produto, as condições da simulação serão reiniciadas. Deseja continuar?";
 import { CalcResult, CalcStatus, linhasEntrada } from "@/src/components/CalcResult";
 import { ClienteSelect } from "@/src/components/ClienteSelect";
 import { ContatoCampos, useContato } from "@/src/components/ContatoOrcamento";
@@ -48,7 +48,7 @@ export default function NovoOrcamento() {
   const clientes = useClientes();
   const [leads, setLeads] = useState<any[]>([]);
   useEffect(() => { api.get("/orcamento-leads").then(setLeads).catch(() => {}); }, []);
-  // Volta do espelho por "Voltar ao orçamento": restaura o rascunho salvo antes de trocar o loteamento.
+  // Volta do espelho por "Voltar à simulação": restaura o rascunho salvo antes de trocar o loteamento.
   const [draft] = useState(() => (sp.restaurar ? lerRascunho("orcamento") : null));
   const [lid, setLid] = useState(draft?.lid ?? sp.l ?? "");
   const [loteId, setLoteId] = useState(draft?.loteId ?? sp.lote ?? "");
@@ -65,9 +65,9 @@ export default function NovoOrcamento() {
   const [busy, setBusy] = useState(false);
   const [sol, setSol] = useState<any>(null);
   const [editNum, setEditNum] = useState<number | null>(null);
-  // Orçamento montado pelo SDR a partir de uma solicitação: cliente/lotes vêm da solicitação.
+  // Simulação montada pelo SDR a partir de uma solicitação: cliente/lotes vêm da solicitação.
   useEffect(() => { if (sp.sol) api.get(`/solicitacoes/${sp.sol}`).then((x: any) => { setSol(x); setLid(x.loteamento_id); }).catch(() => {}); }, [sp.sol]); // eslint-disable-line
-  // "Editar" de um orçamento salvo: novo orçamento já preenchido com os cenários (inclui À VISTA e Plano Fácil).
+  // "Editar" de uma simulação salva: nova simulação já preenchida com os cenários (inclui À VISTA e Plano Fácil).
   useEffect(() => {
     if (!sp.de) return;
     api.get(`/orcamentos/${sp.de}`).then((o: any) => {
@@ -102,7 +102,7 @@ export default function NovoOrcamento() {
       return;
     }
     if (!lid && vSim > 0) { setLid(v); setLoteId(""); return; } // valor digitado antes do empreendimento: fica aqui e calcula
-    // Troca de loteamento: escolhe o lote no espelho (mantém o cliente); rascunho permite "Voltar ao orçamento".
+    // Troca de loteamento: escolhe o lote no espelho (mantém o cliente); rascunho permite "Voltar à simulação".
     if (preenchido() && !(await confirm("Trocar loteamento", AVISO_ESPELHO))) return;
     salvarRascunho("orcamento", { lid, loteId, cli, valorSim: "", cens: cens.map((x: any) => ({ ...x, res: null })), tab });
     irAoEspelho(router, v, "orcamento", cli);
@@ -200,10 +200,10 @@ export default function NovoOrcamento() {
   const save = async () => {
     setBusy(true);
     try {
-      // "Editar": atualiza o mesmo orçamento (mesmo número) e volta ao detalhe dele.
+      // "Editar": atualiza a mesma simulação (mesmo número) e volta ao detalhe dela.
       const body = { ...corpo(), atualizar_cadastro: await contato.salvar() };
       const d = sp.de ? await api.put(`/orcamentos/${sp.de}`, body) : await api.post("/orcamentos", body);
-      toast.success(d.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : sp.de ? `Orçamento #${d.numero} atualizado` : "Orçamento salvo");
+      toast.success(d.status === "aguardando_desconto" ? "Simulação salva — desconto aguardando aprovação do gerente" : sp.de ? `Simulação #${d.numero} atualizada` : "Simulação salva");
       if (sp.de) return voltarDetalhe();
       router.replace(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamento/${d.id}`);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
@@ -212,10 +212,10 @@ export default function NovoOrcamento() {
   const c = cens[Math.min(tab, cens.length - 1)];
   const canSave = (!!cli || !!sol) && !!lid && pronto && !cens.some((_, i) => repetido(i)) && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
   const canPrint = (!!cli || !!sol) && !!lid && pronto && marcados.some(Boolean) && !cens.some((x) => !x.res || x.res.erros?.length);
-  const salvarBtn = <Btn style={s.flex} label={sp.de ? "Salvar" : "Salvar orçamento"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
+  const salvarBtn = <Btn style={s.flex} label={sp.de ? "Salvar" : "Salvar simulação"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
   const imprimirBtn = <><ImprimirBtn style={s.flex} path="/imprimir/orcamento" body={() => corpo(true)} disabled={!canPrint} testID="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" /><Btn style={s.flex} variant="outline" label="PDF" onPress={imprimir} loading={imprimindo} disabled={!canPrint} testID="orcamento-baixar-pdf-btn" /></>;
   return (
-    <Screen back title={sp.de ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 4 cenários." testID="orcamento-page"
+    <Screen back title={sp.de ? `Editar simulação${editNum ? ` #${editNum}` : ""}` : "Nova simulação"} sub="Entrada em R$ ou %, desconto, parcelas e até 4 cenários." testID="orcamento-page"
       footer={<View style={s.row}>{!!sp.de && <Btn style={s.flex} variant="outline" label="Cancelar" onPress={voltarDetalhe} testID="orcamento-cancelar-edicao" />}{imprimirBtn}{salvarBtn}</View>}>
       <Card>
         {sol ? <View testID="orc-solicitacao-info"><Text style={s.label}>Solicitação #{sol.numero} · {sol.corretor_nome}</Text><Text style={[s.p, s.bold]}>{sol.cliente_nome}</Text></View>
@@ -226,9 +226,9 @@ export default function NovoOrcamento() {
         {!sol && !lid && vSim > 0 && <Text style={[s.p, s.muted]} testID="orc-valor-simulacao-bloqueado">Escolha o empreendimento para calcular</Text>}
         <Select label="Lote" value={loteId} onChange={trocarLote} disabled={modo === "valor" || vSim > 0 || semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testID="orc-lote-select" />
         {semLotes && <Text style={[s.p, { color: C.warning }]} testID="orc-sem-lotes">Sem lotes disponíveis no espelho – informe o valor para calcular</Text>}
-        {modo === "valor" ? <Text style={[s.p, s.muted]} testID="orc-lote-bloqueado">Orçamento por valor informado: sem quadra/lote</Text>
+        {modo === "valor" ? <Text style={[s.p, s.muted]} testID="orc-lote-bloqueado">Simulação por valor informado: sem quadra/lote</Text>
           : vSim > 0 && !semLotes && <Text style={[s.p, s.muted]} testID="orc-lote-bloqueado">Apague o valor para cálculo para escolher um lote</Text>}
-        {!!(lot && pronto) && <DateInput label={`Validade do orçamento (até ${diasVal} dias)`} value={validade} onChange={(v) => setValidade(v && v > maxVal ? maxVal : v)} min={todayISO()} max={maxVal} testID="orc-validade" />}
+        {!!(lot && pronto) && <DateInput label={`Validade da simulação (até ${diasVal} dias)`} value={validade} onChange={(v) => setValidade(v && v > maxVal ? maxVal : v)} min={todayISO()} max={maxVal} testID="orc-validade" />}
       </Card>
       {vSim > 0 && <View style={st.sim} testID="orc-simulacao-banner"><Text style={[s.p, s.bold, { color: C.warning }]}>POR VALOR INFORMADO – sem lote · {lot?.nome || options.find((o: any) => o.value === lid)?.label || ""} · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote no espelho.</Text></View>}
       {!(lot && pronto) ? <Empty testID="orc-informe-valor">{lot && modo === "valor" ? "Informe o valor para calcular — salvar e imprimir ficam bloqueados até informar o valor." : "Escolha o loteamento e o lote (ou informe o valor para cálculo)."}</Empty> : (
@@ -239,11 +239,11 @@ export default function NovoOrcamento() {
             <Pressable disabled={cens.length >= 4} onPress={() => { setCens([...cens, { ...c, auto: true, res: null, prefill: true }]); setSel(null); setTab(cens.length); }} testID="cenario-duplicar-btn" style={[st.tab, cens.length >= 4 && { opacity: 0.4 }]}><Text style={st.tabTxt}>Duplicar cenário</Text></Pressable>
             {cens.length > 1 && <Pressable onPress={() => { setCens(cens.filter((_, j) => j !== tab)); setSel(null); setTab(0); }} testID="cenario-remove-btn" style={st.tab}><Text style={[st.tabTxt, { color: C.error }]}>Excluir cenário</Text></Pressable>}
           </View>
-          {cens.length >= 4 && <Text style={[s.p, s.muted]} testID="cenario-limite">Limite de 4 cenários por orçamento</Text>}
+          {cens.length >= 4 && <Text style={[s.p, s.muted]} testID="cenario-limite">Limite de 4 cenários por simulação</Text>}
           {repetido(Math.min(tab, cens.length - 1)) && <Banner tone="error" testID="cenario-repetido">Este cenário já existe — altere a condição ou exclua-o.</Banner>}
           {cens.length > 1 && <View style={st.tabs}>{cens.map((x, i) => <Chip key={i} label={`${marcados[i] ? "☑" : "☐"} Imprimir ${i + 1}`} active={marcados[i]} onPress={() => setSel(cens.map((_, j) => (j === i ? !marcados[i] : marcados[j])))} testID={`cenario-imprimir-${i}`} />)}</View>}
           <Card>
-            <Input label="Nome do orçamento / cenário" value={nomeC(c)} onChange={(v) => upd(tab, { nome: v, auto: false })} testID="cenario-nome-input" />
+            <Input label="Nome da simulação / cenário" value={nomeC(c)} onChange={(v) => upd(tab, { nome: v, auto: false })} testID="cenario-nome-input" />
             {(c as any).auto === false && <Pressable onPress={() => upd(tab, { auto: true })} testID="cenario-nome-restaurar"><Text style={[s.p, { color: C.brandPrimary, textDecorationLine: "underline" }]}>Restaurar nome automático</Text></Pressable>}
             <Params motor={lot.motor} regras={lot.regras || {}} p={c.params} res={c.res} set={(params, reset) => {
               // Mesmo valor/opção já selecionado: sem efeito (não recalcula nem redesenha).

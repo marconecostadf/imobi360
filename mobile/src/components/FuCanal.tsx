@@ -106,7 +106,7 @@ export function Efetividade() {
           <Card key={k} testID={`efe-canal-${k}`}>
             <Text style={s.bold}>{d.canais[k]} · {v.total} contatos · {v.pct_uso}% de uso</Text>
             <P>Contato efetivo: {v.taxa_efetivo}% ({v.efetivos}/{v.total})</P>
-            <P>Conversão: visitas {v.visitas} · orçamentos {v.orcamentos} · vendas {v.vendas} · {v.taxa_conversao}%</P>
+            <P>Conversão: visitas {v.visitas} · simulações {v.orcamentos} · vendas {v.vendas} · {v.taxa_conversao}%</P>
             <P muted>No prazo {v.no_prazo} × atrasados {v.atrasados} · termômetro subiu {v.termo_subiu} / desceu {v.termo_desceu}</P>
           </Card>); })}
         <Card testID="efe-graf">

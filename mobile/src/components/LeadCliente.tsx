@@ -49,7 +49,7 @@ export function LeadHistorico({ pid }: { pid: string }) {
           {[...(l.historico || []).map((h: any) => `${fmtDate(h.data)} — ${h.descricao || h.texto || h.acao || ""}`),
             ...(l.observacoes || []).map((o: any) => `${fmtDate(o.data)} — Anotação: ${o.texto}`),
             ...(l.agendamentos || []).map((a: any) => `${fmtDate(a.inicio)} — ${a.tipo} (${a.status})${a.descricao ? `: ${a.descricao}` : ""}`),
-            ...(l.orcamentos || []).map((o: any) => `Orçamento #${o.numero} · ${o.loteamento_nome} · ${o.status}`)].map((t, i) => <Text key={i} style={st.small}>{t}</Text>)}
+            ...(l.orcamentos || []).map((o: any) => `Simulação #${o.numero} · ${o.loteamento_nome} · ${o.status}`)].map((t, i) => <Text key={i} style={st.small}>{t}</Text>)}
         </View>
       ))}
     </View>

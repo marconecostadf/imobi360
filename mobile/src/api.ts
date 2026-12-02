@@ -148,7 +148,7 @@ export function errMsg(e: any) {
 export const fileUrl = (id?: string | null) => (id ? `${BASE}/api/files/${id}?auth=${token}` : undefined);
 export const authUrl = (path: string) => `${BASE}/api${path}${path.includes("?") ? "&" : "?"}auth=${token}`;
 
-/** POST que devolve um PDF sem salvar nada (ex.: "Imprimir" do novo orçamento): no navegador abre em nova aba; no celular abre a folha do sistema (imprimir, WhatsApp, salvar). */
+/** POST que devolve um PDF sem salvar nada (ex.: "Imprimir" da nova simulação): no navegador abre em nova aba; no celular abre a folha do sistema (imprimir, WhatsApp, salvar). */
 export const postPdf = (path: string, body: any, filename: string) => postDownload(path, body, filename, "application/pdf");
 
 /** POST que devolve um arquivo (PDF, Excel, CSV): no navegador abre/baixa; no celular salva no cache e abre a folha de compartilhamento. */

@@ -172,7 +172,7 @@ export function LeadCard({ l, onOpen }) {
       <p className="tabular text-sm">{maskPhone(l.telefone)}</p>
       <p className="mt-2 text-xs font-semibold">{l.produto?.imovel_nome || l.produto?.nome}</p>
       <div className="mt-2 flex items-center justify-between text-[11px]"><span className="font-bold uppercase">{LEAD_STATUS[l.status].label}</span><LeadTimer l={l} testid={`lead-timer-${l.id}`} /><span>{fmtDate(l.created_at)}</span></div>
-      {l.ultimo_orc && <p className="mt-1 text-[11px] font-semibold" data-testid={`lead-orc-status-${l.id}`}>Orçamento #{l.ultimo_orc.numero}: {l.ultimo_orc.status === "aberto" ? `aberto ${l.ultimo_orc.qtd}×` : "enviado, não aberto"}</p>}
+      {l.ultimo_orc && <p className="mt-1 text-[11px] font-semibold" data-testid={`lead-orc-status-${l.id}`}>Simulação #{l.ultimo_orc.numero}: {l.ultimo_orc.status === "aberto" ? `aberta ${l.ultimo_orc.qtd}×` : "enviada, não aberta"}</p>}
       {l.alerta_contato && <p className="mt-1 text-[11px] font-bold text-red-700">Novo contato necessário</p>}
     </button>
   );

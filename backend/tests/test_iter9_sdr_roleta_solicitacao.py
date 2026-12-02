@@ -248,7 +248,7 @@ class TestSolicitacao:
         assert s["status"] == "enviada" and len(s["envios"]) == 1
         n = requests.get(f"{API}/notifications", headers=A["h"]).json()
         items = n["items"] if isinstance(n, dict) else n
-        assert any(x["title"] == "Orçamento enviado ao cliente" for x in items)
+        assert any(x["title"] == "Simulação enviada ao cliente" for x in items)
         p = requests.get(f"{API}/solicitacoes-painel", headers=sdr["h"]).json()
         assert p["por_sdr"].get(sdr["name"], 0) >= 1 and p["tempo_medio_min"] is not None
         assert requests.get(f"{API}/public/orcamentos/invalidtoken/pdf").status_code == 404

@@ -77,7 +77,7 @@ export function FuCanaisCfg() {
     <Card className="mt-4 space-y-4 p-4" data-testid="fu-canais-cfg">
       <p className="font-semibold">Canais e resultados do follow-up</p>
       <div className="grid gap-4 md:grid-cols-2">{Lista({ k: "canais", titulo: "Canais utilizados" })}{Lista({ k: "resultados", titulo: "Resultados do contato", efetivo: true })}</div>
-      <TextField label="Conversão: considerar visita/orçamento/venda nos X dias seguintes" type="number" value={c.dias_conversao} onChange={(v) => setC({ ...c, dias_conversao: Number(v) || 30 })} testid="fu-cfg-dias" />
+      <TextField label="Conversão: considerar visita/simulação/venda nos X dias seguintes" type="number" value={c.dias_conversao} onChange={(v) => setC({ ...c, dias_conversao: Number(v) || 30 })} testid="fu-cfg-dias" />
       {pode && <Button onClick={salvar} data-testid="fu-cfg-salvar">Salvar listas</Button>}
     </Card>
   );
@@ -119,7 +119,7 @@ export function Efetividade() {
             <Card key={k} className="space-y-1 p-4 text-sm" data-testid={`efe-canal-${k}`}>
               <p className="font-display text-base font-bold">{d.canais[k]} <span className="text-xs font-normal text-muted-foreground">{v.total} contatos · {v.pct_uso}% de uso</span></p>
               <p data-testid={`efe-canal-${k}-efetivo`}>Contato efetivo: <b>{v.taxa_efetivo}%</b> ({v.efetivos}/{v.total})</p>
-              <p data-testid={`efe-canal-${k}-conv`}>Conversão: visitas {v.visitas} · orçamentos {v.orcamentos} · vendas {v.vendas} · <b>{v.taxa_conversao}%</b></p>
+              <p data-testid={`efe-canal-${k}-conv`}>Conversão: visitas {v.visitas} · simulações {v.orcamentos} · vendas {v.vendas} · <b>{v.taxa_conversao}%</b></p>
               <p>No prazo {v.no_prazo} × atrasados {v.atrasados}</p>
               <p>Termômetro após o contato: subiu {v.termo_subiu} · desceu {v.termo_desceu}</p>
             </Card>); })}

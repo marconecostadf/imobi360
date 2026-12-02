@@ -21,23 +21,23 @@ export default function OrcamentoDetalhe() {
   const { can } = useAuth();
   const router = useRouter();
   const [o, load] = useLoad(() => api.get(`/orcamentos/${id}`), [id]);
-  // Ao voltar da edição (mesmo orçamento), recarrega para mostrar as condições e o histórico atualizados.
+  // Ao voltar da edição (mesma simulação), recarrega para mostrar as condições e o histórico atualizados.
   const primeiro = useRef(true);
   useFocusEffect(useCallback(() => { if (primeiro.current) { primeiro.current = false; return; } load(); }, [load]));
-  if (!o) return <Screen back title="Orçamento"><Loading /></Screen>;
+  if (!o) return <Screen back title="Simulação"><Loading /></Screen>;
   const decidir = async (aprovar: boolean) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const pdf = (share: boolean) => (share ? shareFile(`/orcamentos/${id}/pdf`, o.pdf_nome || `orcamento_${o.numero}.pdf`) : openFile(`/orcamentos/${id}/pdf`)).catch((e) => toast.error(errMsg(e)));
   return (
-    <Screen back title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válido até ${fmtDate(o.validade)}`} onRefresh={load} testID="orcamento-detail">
+    <Screen back title={`Simulação #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válida até ${fmtDate(o.validade)}`} onRefresh={load} testID="orcamento-detail">
       <View style={s.row}>
         <Btn small iconOnly style={s.flex} label="PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
         <ImprimirBtn small style={s.flex} path={`/imprimir/orcamento/${id}`} testID="orcamento-imprimir-btn" nomePdf={o.pdf_nome || `orcamento_${o.numero}.pdf`} />
         <Btn small iconOnly style={s.flex} variant="outline" label="Compartilhar PDF" icon={<Share2 size={16} color={C.onSurface} />} onPress={() => pdf(true)} testID="orcamento-share-btn" />
       </View>
       {can("orcamento.criar") && !o.solicitacao_id && <Btn variant="outline" label="Editar" onPress={() => router.push(`/orcamento/novo?de=${id}`)} testID="orc-editar" />}
-      {can("propostas.emitir") && o.status === "valido" && <Btn variant="outline" label="Emitir proposta" onPress={async () => { if (!o.simulacao) { router.push(`/proposta/nova?orc=${id}`); if (!o.cliente_id && o.lead_id) router.push(`/pessoa/novo?tipo=cliente&lead=${o.lead_id}&retorno=1` as any); return; } if (await confirm("Escolha o lote", "Este orçamento é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho?")) router.push(urlEspelho(o.loteamento_id, "orcamento", o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : undefined)) as any); }} testID="orc-emitir-proposta" />}
+      {can("propostas.emitir") && o.status === "valido" && <Btn variant="outline" label="Emitir proposta" onPress={async () => { if (!o.simulacao) { router.push(`/proposta/nova?orc=${id}`); if (!o.cliente_id && o.lead_id) router.push(`/pessoa/novo?tipo=cliente&lead=${o.lead_id}&retorno=1` as any); return; } if (await confirm("Escolha o lote", "Esta é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho?")) router.push(urlEspelho(o.loteamento_id, "orcamento", o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : undefined)) as any); }} testID="orc-emitir-proposta" />}
       {!!o.simulacao && <Banner testID="orc-simulacao-banner"><Text style={[s.p, s.bold, { color: C.warning }]}>SIMULAÇÃO POR VALOR – sem lote definido · valor informado {brl(o.valor_simulacao)}</Text></Banner>}
-      {o.tabela_mudou && <Banner testID="orc-tabela-mudou"><View style={s.row}><AlertTriangle size={16} color={C.warning} /><Text style={[s.p, s.flex, { color: C.warning }]}>A tabela deste loteamento mudou desde a emissão. O orçamento permanece válido até o vencimento.</Text></View></Banner>}
+      {o.tabela_mudou && <Banner testID="orc-tabela-mudou"><View style={s.row}><AlertTriangle size={16} color={C.warning} /><Text style={[s.p, s.flex, { color: C.warning }]}>A tabela deste loteamento mudou desde a emissão. A simulação permanece válida até o vencimento.</Text></View></Banner>}
       <StatusPill status={o.vencido ? "vendido" : o.status === "valido" ? "disponivel" : o.status === "aguardando_desconto" ? "reservado" : "vendido"} label={o.vencido ? "Vencido" : ORC_STATUS[o.status]} testID="orc-status" />
       {o.vencido && <Text style={[s.p, { color: C.error }]} testID="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar).</Text>}
       {o.status === "aguardando_desconto" && can("desconto.aprovar") && (

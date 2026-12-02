@@ -33,7 +33,7 @@ export function PromocaoCard({ l, reload }: { l: any; reload: () => void }) {
       <Input label={f.tipo === "pct" ? "Desconto (%)" : "Desconto (R$)"} keyboardType="decimal-pad" value={String(f.valor ?? "")} onChange={sv("valor")} editable={pode} testID="promocao-valor" />
       <DateInput label="Início" value={f.inicio} onChange={sv("inicio")} testID="promocao-inicio" />
       <DateInput label="Fim" value={f.fim} onChange={sv("fim")} testID="promocao-fim" />
-      <P muted>Entra sozinho nos orçamentos e propostas só entre o início e o fim. Não soma com o desconto do corretor: vale só o maior.</P>
+      <P muted>Entra sozinho nas simulações e propostas só entre o início e o fim. Não soma com o desconto do corretor: vale só o maior.</P>
       <Text style={st.h}>Desconto máximo que o corretor pode conceder</Text>
       <Chips>{[["pct", "Percentual (%)"], ["valor", "Valor (R$)"]].map(([k, lb]) => <Chip key={k} label={lb} active={f.max_tipo === k} onPress={() => pode && sv("max_tipo")(k)} testID={`desconto-max-tipo-${k}`} />)}</Chips>
       <Input label={f.max_tipo === "pct" ? "Máximo (%)" : "Máximo (R$)"} keyboardType="decimal-pad" value={String(f.max_valor ?? "")} onChange={sv("max_valor")} editable={pode} testID="desconto-max-valor" />

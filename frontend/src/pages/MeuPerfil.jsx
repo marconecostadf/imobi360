@@ -67,7 +67,7 @@ function MeuPerfil0() {
           <div className="flex flex-wrap items-end gap-2 [&>*]:min-w-0 max-sm:[&>*]:basis-full">
             <PhoneField className="flex-1" label="Telefone / WhatsApp" value={phone} onChange={setPhone} testid="perfil-phone-input" />
             <NativeSelect className="w-56" label={`Cargo: ${user.cargo || "-"}`} value={genero} onChange={setGenero} placeholder="Não informar" options={[{ value: "F", label: "Feminino (ex.: Corretora)" }, { value: "M", label: "Masculino (ex.: Corretor)" }, { value: "N", label: "Prefiro não informar" }]} testid="perfil-genero-select" />
-            <TextField label="Nome de guerra (nos orçamentos)" value={guerra} onChange={setGuerra} testid="perfil-nome-guerra" />
+            <TextField label="Nome de guerra (nas simulações)" value={guerra} onChange={setGuerra} testid="perfil-nome-guerra" />
             <Button onClick={save} data-testid="perfil-save-btn">Salvar</Button>
           </div>
         </Card>

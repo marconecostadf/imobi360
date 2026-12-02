@@ -48,8 +48,8 @@ export default function Dashboard() {
       <BoasVindas />
       <AvisosImportantes />
       <AniversariantesCard />
-      <PageHead title={gestor ? "Painel" : "Meu painel"} sub={gestor ? "Visão geral da equipe e dos loteamentos." : "Seus clientes, reservas e orçamentos."}>
-        {can("orcamento.criar") && <Button asChild className="rounded-full" data-testid="dash-new-orcamento"><Link to="/orcamento/novo">Novo orçamento</Link></Button>}
+      <PageHead title={gestor ? "Painel" : "Meu painel"} sub={gestor ? "Visão geral da equipe e dos loteamentos." : "Seus clientes, reservas e simulações."}>
+        {can("orcamento.criar") && <Button asChild className="rounded-full" data-testid="dash-new-orcamento"><Link to="/orcamento/novo">Nova simulação</Link></Button>}
         {can("espelho.ver") && <Button asChild variant="outline" className="rounded-full"><Link to="/espelho">Abrir espelho</Link></Button>}
       </PageHead>
       {can("leads.ver") && !can("leads.distribuir") && <><MinhaRoletaPlantao /><MinhaPosicao /></>}

@@ -17,7 +17,7 @@ export function SolicitarOrcamentoBtn({ leadId, clienteId, loteamentoId, loteId,
   if (!can("orcamento.solicitar")) return null;
   return (
     <>
-      <Button size={size} variant={variant} onClick={() => setOpen(true)} data-testid="solicitar-orcamento-btn"><Send className="mr-1 h-4 w-4" />Solicitar orçamento ao SDR</Button>
+      <Button size={size} variant={variant} onClick={() => setOpen(true)} data-testid="solicitar-orcamento-btn"><Send className="mr-1 h-4 w-4" />Solicitar simulação ao SDR</Button>
       {open && <SolicitarOrcamento open onClose={() => setOpen(false)} leadId={leadId} clienteId={clienteId} loteamentoId={loteamentoId} loteId={loteId} />}
     </>
   );
@@ -47,7 +47,7 @@ function SolicitarOrcamento({ open, onClose, leadId, clienteId, loteamentoId, lo
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" data-testid="solicitar-orcamento-dialog">
-        <DialogHeader><DialogTitle>Solicitar orçamento ao SDR</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Solicitar simulação ao SDR</DialogTitle></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Cliente / lead"><BuscaCliente value={f.alvo} onChange={s("alvo")} testid="sol-alvo-select"
             opcoes={[...clienteOpts(ops.leads.filter((l) => !["perdido"].includes(l.status)).map((l) => ({ ...l, whatsapp: l.telefone })), { etiqueta: "Lead", valor: (l) => `lead:${l.id}` }), ...clienteOpts(ops.clientes, { etiqueta: "Cliente", valor: (c) => `cli:${c.id}` })]} /></Field>

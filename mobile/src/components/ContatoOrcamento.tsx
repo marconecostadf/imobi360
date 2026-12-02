@@ -8,7 +8,7 @@ import { toast } from "@/src/toast";
 const dg = (v: any) => String(v || "").replace(/\D/g, "");
 const mudou = (c: any) => (dg(c.whatsapp) && dg(c.whatsapp) !== dg((c.base || c.cad).whatsapp)) || (c.email.trim() && c.email.trim() !== (c.base || c.cad).email);
 
-/** WhatsApp e e-mail do orçamento preenchidos pelo cadastro do cliente/lead (editáveis). Espelha frontend/src/components/ContatoOrcamento.jsx. */
+/** WhatsApp e e-mail da simulação preenchidos pelo cadastro do cliente/lead (editáveis). Espelha frontend/src/components/ContatoOrcamento.jsx. */
 export function useContato(cli: string) {
   const [c, setC] = useState({ whatsapp: "", email: "", cad: { whatsapp: "", email: "" }, base: null as any });
   const inicial = useRef<any>(null);
@@ -32,7 +32,7 @@ export function useContato(cli: string) {
     salvar: (): Promise<boolean> => {
       if (!cli || !mudou(c)) return Promise.resolve(false);
       if (Platform.OS === "web") return Promise.resolve(window.confirm("Atualizar também no cadastro do cliente?\n\nOK = Sim · Cancelar = Não"));
-      return new Promise((res) => Alert.alert("Atualizar também no cadastro do cliente?", "O WhatsApp/e-mail deste orçamento é diferente do cadastro.",
+      return new Promise((res) => Alert.alert("Atualizar também no cadastro do cliente?", "O WhatsApp/e-mail desta simulação é diferente do cadastro.",
         [{ text: "Não", style: "cancel", onPress: () => res(false) }, { text: "Sim", onPress: () => res(true) }], { cancelable: true, onDismiss: () => res(false) }));
     },
   };

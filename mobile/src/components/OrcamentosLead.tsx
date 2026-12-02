@@ -16,29 +16,29 @@ export const urlOrcar = (ld: any) => `/orcamento/novo?cli=${ld.cliente_id || `le
 const valoresOrc = (o: any) => [...new Set((o.valores || []).filter((v: any) => v != null))].map((v: any) => brl(v)).join(" / ") || "—";
 const podeEnviar = (o: any) => o.status === "valido" && !o.vencido;
 
-/** Espelha frontend/src/components/OrcamentosLead.jsx: botão "Orçar" com o lead já escolhido. */
-export function OrcarBtn({ ld, testID = "lead-orcar-btn", small = true, onPress, label = "Orçar" }: { ld: any; testID?: string; small?: boolean; onPress?: () => void; label?: string }) {
+/** Espelha frontend/src/components/OrcamentosLead.jsx: botão "Simular" com o lead já escolhido. */
+export function OrcarBtn({ ld, testID = "lead-orcar-btn", small = true, onPress, label = "Simular" }: { ld: any; testID?: string; small?: boolean; onPress?: () => void; label?: string }) {
   const { can } = useAuth();
   const router = useRouter();
   if (!can("orcamento.criar")) return null;
   return <Btn small={small} variant="outline" label={label} icon={<Calculator size={15} color={C.onSurface} />} onPress={() => { onPress?.(); router.push(urlOrcar(ld) as any); }} testID={testID} style={{ alignSelf: "flex-start" }} />;
 }
 
-/** Card do kanban: "Orçar" sem orçamento; "Ver orçamento" (1 → abre direto; 2+ → lista com "Novo orçamento"). */
+/** Card do kanban: "Simular" sem simulação; "Ver simulação" (1 → abre direto; 2+ → lista com "Nova simulação"). */
 export function OrcarOuVer({ ld, testID }: { ld: any; testID: string }) {
   const router = useRouter();
   const [lista, setLista] = useState<any[] | null>(null);
   if (!ld.orc_n) return <OrcarBtn ld={ld} testID={testID} />;
   const ver = () => ld.orc_n === 1 ? router.push(`/orcamento/${ld.orc_id}` as any) : api.get(`/leads/${ld.id}`).then((r: any) => setLista(r.orcamentos || [])).catch((e) => toast.error(errMsg(e)));
   return (<>
-    <Btn small variant="outline" label={`Ver orçamento${ld.orc_n > 1 ? ` (${ld.orc_n})` : ""}`} icon={<FileText size={15} color={C.onSurface} />} onPress={ver} testID={`${testID}-ver`} style={{ alignSelf: "flex-start" }} />
-    <Sheet visible={!!lista} onClose={() => setLista(null)} title={`Orçamentos de ${ld.nome}`} testID="crm-orc-lista">
+    <Btn small variant="outline" label={`Ver simulação${ld.orc_n > 1 ? ` (${ld.orc_n})` : ""}`} icon={<FileText size={15} color={C.onSurface} />} onPress={ver} testID={`${testID}-ver`} style={{ alignSelf: "flex-start" }} />
+    <Sheet visible={!!lista} onClose={() => setLista(null)} title={`Simulações de ${ld.nome}`} testID="crm-orc-lista">
       {(lista || []).map((o) => (
         <Pressable key={o.id} onPress={() => { setLista(null); router.push(`/orcamento/${o.id}` as any); }} style={{ borderWidth: 1, borderColor: C.border, borderRadius: 10, padding: 10, marginBottom: 6 }} testID={`crm-orc-lista-${o.id}`}>
-          <Text style={s.bold}>Orçamento #{o.numero} · {o.loteamento_nome}</Text>
+          <Text style={s.bold}>Simulação #{o.numero} · {o.loteamento_nome}</Text>
           <Text style={s.p}>{fmtDate(o.created_at)} · {o.n_cenarios || 0} cenário(s)</Text>
         </Pressable>))}
-      <OrcarBtn ld={ld} testID="crm-orc-lista-novo" label="Novo orçamento" onPress={() => setLista(null)} />
+      <OrcarBtn ld={ld} testID="crm-orc-lista-novo" label="Nova simulação" onPress={() => setLista(null)} />
     </Sheet>
   </>);
 }
@@ -66,10 +66,10 @@ function ItemOrc({ o, tel, onSent, onOpen }: { o: any; tel?: string; onSent?: ()
 export function OrcamentosLead({ lista, tel, onSent, onOpen }: { lista?: any[]; tel?: string; onSent?: () => void; onOpen?: () => void }) {
   return (
     <View style={{ gap: 6 }} testID="lead-orcamentos">
-      <H>{`Orçamentos (${lista?.length || 0})`}</H>
-      {!lista?.length ? <Text style={[s.p, s.muted]} testID="lead-orcamentos-vazio">Nenhum orçamento feito para este lead.</Text>
+      <H>{`Simulações (${lista?.length || 0})`}</H>
+      {!lista?.length ? <Text style={[s.p, s.muted]} testID="lead-orcamentos-vazio">Nenhuma simulação feita para este lead.</Text>
         : lista.map((o) => <ItemOrc key={o.id} o={o} tel={tel} onSent={onSent} onOpen={onOpen} />)}
-      {!!lista?.some((o) => !podeEnviar(o)) && <Text style={[s.p, s.muted]}>Reenviar só aparece em orçamentos válidos e dentro da validade.</Text>}
+      {!!lista?.some((o) => !podeEnviar(o)) && <Text style={[s.p, s.muted]}>Reenviar só aparece em simulações válidas e dentro da validade.</Text>}
     </View>
   );
 }

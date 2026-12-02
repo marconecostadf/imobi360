@@ -61,8 +61,8 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   const abDisp = !!res?.entrada?.abater_disponivel;
   const abMax = Math.max(...((regras?.faixas_desconto || [{ entrada: 10 }]).map((f: any) => Number(f.entrada))));
   useEffect(() => { if (uni && p.abater_comissao && res?.entrada && !res.entrada.abater_disponivel) set({ ...p, abater_comissao: false }); }, [res]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Unique: Ato Urba abaixo do % mínimo → À VISTA desliga (e fica bloqueado); voltou a ≥ mínimo (ou orçamento novo já ≥ mínimo) → liga sozinho, o corretor pode desligar.
-  // Ao duplicar/restaurar um orçamento, respeita o À VISTA salvo na primeira leitura.
+  // Unique: Ato Urba abaixo do % mínimo → À VISTA desliga (e fica bloqueado); voltou a ≥ mínimo (ou simulação nova já ≥ mínimo) → liga sozinho, o corretor pode desligar.
+  // Ao duplicar/restaurar uma simulação, respeita o À VISTA salvo na primeira leitura.
   const sp = useLocalSearchParams<{ de?: string; restaurar?: string }>();
   const prevPode = useRef<boolean | null>(null);
   useEffect(() => {

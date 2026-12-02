@@ -224,7 +224,7 @@ export function ProdutoAcoes({ l, onDone }) {
   if (!can("produtos.excluir") || !imp) return null;
   const run = async (url, msg) => { try { const r = await api.post(url, f); toast.success(msg); setDlg(""); onDone?.(r.data); } catch (e) { toast.error(errMsg(e)); } };
   const C = { subdivisoes: "Subdivisões", lotes: "Quadras/conjuntos e lotes (espelho)", tabelas: "Tabelas de preços e vigências", historico_regras: "Histórico de planos/parâmetros de cálculo", documentos_fotos: "Documentos e fotos",
-    orcamentos: "Orçamentos e cenários", links_orcamento: "Links/PDFs de orçamento", leads_so_deste_produto: "Leads só deste produto (com acompanhamentos e follow-ups)", agendamentos: "Agendamentos desses leads",
+    orcamentos: "Simulações e cenários", links_orcamento: "Links/PDFs de simulação", leads_so_deste_produto: "Leads só deste produto (com acompanhamentos e follow-ups)", agendamentos: "Agendamentos desses leads",
     roletas: "Roletas só deste produto (apagadas)", roletas_mantidas: "Roletas de mais produtos (mantidas, só sai este produto)", escalas: "Escalas só deste produto (apagadas, com os plantões)",
     escalas_mantidas: "Escalas de mais produtos (mantidas, saem os plantões deste produto)", locais_plantao: "Locais de plantão do produto", envios_card: "Envios do card", corretores_vinculados: "Vínculos em \"Produtos que vende\"/preferencial", leads_mantidos: "Leads mantidos (têm outro produto)" };
   return (<>
@@ -236,7 +236,7 @@ export function ProdutoAcoes({ l, onDone }) {
       <DialogHeader><DialogTitle>{dlg === "excluir" ? `Excluir o produto ${imp.nome}?` : dlg === "desativar" ? `Desativar ${imp.nome}` : `Reativar ${imp.nome}`}</DialogTitle></DialogHeader>
       {dlg === "excluir" && <div className="rounded-lg border-2 border-red-500 bg-red-50 p-3 text-sm text-red-900" data-testid="produto-impacto">
         <p className="mb-1 font-bold">Será apagado definitivamente:</p>{Object.entries(imp.contagem).map(([k, v]) => <p key={k} data-testid={`impacto-${k}`}>{C[k] || k}: <b>{v}</b></p>)}</div>}
-      {dlg === "desativar" && <p className="text-sm">O produto sai das telas de venda (orçamento, espelho, roleta, escalas, produtos que vende). Vendas, propostas, boletos, comissões e histórico continuam funcionando.</p>}
+      {dlg === "desativar" && <p className="text-sm">O produto sai das telas de venda (simulação, espelho, roleta, escalas, produtos que vende). Vendas, propostas, boletos, comissões e histórico continuam funcionando.</p>}
       <TextField label={dlg === "excluir" ? "Motivo (obrigatório)" : "Motivo"} value={f.motivo} onChange={(v) => setF({ ...f, motivo: v })} testid="produto-motivo" />
       {dlg === "excluir" && <TextField label="Digite EXCLUIR para confirmar" value={f.confirmacao} onChange={(v) => setF({ ...f, confirmacao: v })} testid="produto-confirmacao" />}
       <DialogFooter><Button variant={dlg === "excluir" ? "destructive" : "default"} disabled={dlg === "excluir" && (!f.motivo.trim() || f.confirmacao !== "EXCLUIR")}

@@ -28,7 +28,7 @@ export function Estrutura() {
       <Card>
         <H>Níveis usados pela imobiliária</H>
         {[["usa_gerente", "Gerente"], ["usa_supervisor", "Supervisor"], ["usa_sdr", "SDR"]].map(([k, l]) => <Toggle key={k} label={`${l} ${e[k] ? "usa" : "não usa"}`} value={!!e[k]} onChange={sv(k)} testID={`estrutura-${k}`} />)}
-        <P muted>Corretor sempre ativo. Aprovações e notificações sobem para o próximo nível existente; sem SDR, roleta e solicitações de orçamento ficam com o nível superior.</P>
+        <P muted>Corretor sempre ativo. Aprovações e notificações sobem para o próximo nível existente; sem SDR, roleta e solicitações de simulação ficam com o nível superior.</P>
         <Input label="Validade da senha provisória (horas)" keyboardType="number-pad" value={num(e.senha_provisoria_h)} onChange={(v) => sv("senha_provisoria_h")(Number(v))} testID="estrutura-senha-h" />
       </Card>
       <Card>
@@ -57,7 +57,7 @@ export function Mensagens() {
       <H>Envio de acesso por WhatsApp</H>
       <P muted>Variáveis: {"{NOME} {LINK_DO_SISTEMA} {EMAIL} {SENHA_PROVISORIA}"}</P>
       <Input multiline value={m.acesso_whatsapp} onChange={(v) => setM({ ...m, acesso_whatsapp: v })} testID="msg-acesso-textarea" />
-      <H>Envio de orçamento por WhatsApp</H>
+      <H>Envio de simulação por WhatsApp</H>
       <P muted>Variáveis: {"{NOME_CLIENTE} {NOME_CORRETOR} {QUADRA} {LOTE} {LOTEAMENTO} {LINK_DO_ORCAMENTO} {TELEFONE_CORRETOR} {PRIMEIRO_NOME_USUARIO} {CARGO_USUARIO}"}</P>
       <Input multiline value={m.orcamento_whatsapp} onChange={(v) => setM({ ...m, orcamento_whatsapp: v })} testID="msg-orcamento-textarea" />
       <Btn label="Salvar mensagens" onPress={save} testID="msg-save-btn" />
@@ -113,7 +113,7 @@ export function LeadsCfg() {
         </Card>
       )}
       <Card>
-        <H>Aviso de orçamento aberto</H>
+        <H>Aviso de simulação aberta</H>
         <Input label="Novo push de reabertura após (h)" keyboardType="number-pad" value={num(c.orc_reabertura_h)} onChange={(v) => sv("orc_reabertura_h")(Number(v.replace(/\D/g, "")))} testID="cfg-orc-reabertura" />
         <Input label="Lembrete se o cliente não abrir o link em (horas, padrão 24)" keyboardType="number-pad" value={num(c.orc_nao_aberto_h)} onChange={(v) => sv("orc_nao_aberto_h")(Number(v.replace(/\D/g, "")))} testID="cfg-orc-nao-aberto" />
       </Card>

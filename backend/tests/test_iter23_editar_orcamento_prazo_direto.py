@@ -68,7 +68,7 @@ def test_put_same_lot_keeps_numero_and_links(adm, quote):
     assert o["numero"] == quote["numero"]
     assert o["cenarios"][0]["params"]["entrada_valor"] == 10 and o["cenarios"][0]["plano_id"] == "120"
     h = o["historico"][-1]
-    assert h["descricao"] == f"Orçamento #{quote['numero']} editado por {o['editado_por_nome']}"
+    assert h["descricao"] == f"Simulação #{quote['numero']} editada por {o['editado_por_nome']}"
     assert "→" not in h["descricao"]
     assert h["anterior"]["cenarios"][0]["params"]["entrada_valor"] == 5
     links = adm.get(f"{BASE_URL}/api/orcamentos/{quote['id']}/links").json()

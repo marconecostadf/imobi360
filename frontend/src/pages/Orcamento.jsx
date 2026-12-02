@@ -353,18 +353,18 @@ export default function Orcamento() {
     try {
       const body = { ...corpo(), atualizar_cadastro: await contato.salvar() };
       const { data } = editId ? await api.put(`/orcamentos/${editId}`, body) : await api.post("/orcamentos", body);
-      toast.success(data.status === "aguardando_desconto" ? "Orçamento salvo — desconto aguardando aprovação do gerente" : editId ? `Orçamento #${data.numero} atualizado` : "Orçamento salvo");
+      toast.success(data.status === "aguardando_desconto" ? "Simulação salva — desconto aguardando aprovação do gerente" : editId ? `Simulação #${data.numero} atualizada` : "Simulação salva");
       nav(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamentos/${data.id}`);
     } catch (e) { toast.error(errMsg(e)); }
   };
   const c = cens[tab];
   return (
     <div data-testid="orcamento-page">
-      <PageHead title={editId ? `Editar orçamento${editNum ? ` #${editNum}` : ""}` : "Novo orçamento"} sub="Entrada em R$ ou %, desconto, parcelas e até 4 cenários comparados.">
+      <PageHead title={editId ? `Editar simulação${editNum ? ` #${editNum}` : ""}` : "Nova simulação"} sub="Entrada em R$ ou %, desconto, parcelas e até 4 cenários comparados.">
         {editId && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamentos/${editId}`)} data-testid="orcamento-cancelar-edicao">Cancelar</Button>}
         <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={(!cli && !sol) || !lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />
         <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={(!cli && !sol) || !lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">Baixar PDF</Button>
-        <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || !lid || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar orçamento</Button>
+        <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || !lid || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar simulação</Button>
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
         {sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
@@ -385,7 +385,7 @@ export default function Orcamento() {
         <div>
         <NativeSelect label="Lote" value={loteId} onChange={trocarLote} disabled={modo === "valor" || vSim > 0 || semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
           {semLotes && <p className="mt-1 text-[11px] text-amber-800" data-testid="orc-sem-lotes">Sem lotes disponíveis no espelho – informe o valor para calcular</p>}
-          {modo === "valor" ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Orçamento por valor informado: sem quadra/lote</p>
+          {modo === "valor" ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Simulação por valor informado: sem quadra/lote</p>
             : vSim > 0 && !semLotes && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Apague o valor para cálculo para escolher um lote</p>}
         </div>
       </Card>
@@ -405,15 +405,15 @@ export default function Orcamento() {
                 <button onClick={() => setTab(i)} data-testid={`cenario-tab-${i}`} className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${tab === i ? "bg-primary text-white" : "bg-card"} ${repetido(i) ? "border-red-500" : ""}`}>Cenário {i + 1} – {nomeC(x) || "…"}</button>
               </span>
             ))}
-            <Button size="sm" variant="outline" className="rounded-full" disabled={cens.length >= 4} title={cens.length >= 4 ? "Limite de 4 cenários por orçamento" : ""} onClick={() => { setCens([...cens, { ...NEW(), params: { ...NEW().params, urba_avista: c.params.urba_avista } }]); setSel(null); setTab(cens.length); }} data-testid="cenario-add-btn"><Plus className="h-3 w-3" /> Novo cenário</Button>
+            <Button size="sm" variant="outline" className="rounded-full" disabled={cens.length >= 4} title={cens.length >= 4 ? "Limite de 4 cenários por simulação" : ""} onClick={() => { setCens([...cens, { ...NEW(), params: { ...NEW().params, urba_avista: c.params.urba_avista } }]); setSel(null); setTab(cens.length); }} data-testid="cenario-add-btn"><Plus className="h-3 w-3" /> Novo cenário</Button>
             <Button size="sm" variant="outline" className="rounded-full" disabled={cens.length >= 4} onClick={() => { setCens([...cens, { ...c, auto: true, res: null, prefill: true }]); setSel(null); setTab(cens.length); }} data-testid="cenario-duplicar-btn">Duplicar cenário</Button>
             {cens.length > 1 && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { setCens(cens.filter((_, j) => j !== tab)); setSel(null); setTab(0); }} data-testid="cenario-excluir-btn">Excluir cenário</Button>}
-            {cens.length >= 4 && <span className="text-xs text-muted-foreground" data-testid="cenario-limite">Limite de 4 cenários por orçamento</span>}
+            {cens.length >= 4 && <span className="text-xs text-muted-foreground" data-testid="cenario-limite">Limite de 4 cenários por simulação</span>}
           </div>
           {repetido(tab) && <p className="mb-3 rounded-lg bg-red-50 p-2 text-sm font-semibold text-red-800" data-testid="cenario-repetido">Este cenário já existe — altere a condição ou exclua-o.</p>}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
             <Card className="h-fit min-w-0 space-y-4">
-              <TextField label="Nome do orçamento / cenário" value={nomeC(c)} onChange={(v) => upd(tab, { nome: v, auto: false })} testid="cenario-nome-input" />
+              <TextField label="Nome da simulação / cenário" value={nomeC(c)} onChange={(v) => upd(tab, { nome: v, auto: false })} testid="cenario-nome-input" />
               {c.auto === false && <button type="button" className="-mt-3 text-xs font-semibold text-primary underline" onClick={() => upd(tab, { auto: true })} data-testid="cenario-nome-restaurar">Restaurar nome automático</button>}
               <Params motor={lot.motor} regras={lot.regras} p={c.params} res={c.res} set={(params, reset) => {
                 if (JSON.stringify(params) === JSON.stringify(c.params)) return;

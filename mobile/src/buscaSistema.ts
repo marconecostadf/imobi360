@@ -9,7 +9,7 @@ export const OPCOES: Op[] = [
   O("Escala de plantões", "Escalas", "/escala", "escala.ver", "plantao"), O("Minha escala", "Escalas › Minha escala", "/escala?aba=minha", "escala.ver", "plantao"),
   O("Montar escala", "Escalas › Montar escala", "/escala?aba=montar", "escala.gerenciar"), O("Editar escala manualmente", "Escalas › Editar escala manualmente", "/escala?aba=editar", "escala.gerenciar"),
   O("Roleta", "Roleta", "/roleta", ["roleta.gerenciar", "roleta.plantao", "roleta.ordem"]), O("Solicitações", "Solicitações", "/solicitacoes", ["solicitacoes.atender", "orcamento.solicitar"]),
-  O("Orçamentos", "Orçamentos", "/orcamentos", "orcamento.criar"), O("Novo orçamento", "Orçamentos › Novo orçamento", "/orcamento/novo", "orcamento.criar", "simulacao"),
+  O("Simulações", "Simulações", "/orcamentos", "orcamento.criar"), O("Nova simulação", "Simulações › Nova simulação", "/orcamento/novo", "orcamento.criar", "simulacao"),
   O("Propostas", "Propostas", "/propostas", "propostas.emitir"), O("Nova proposta", "Propostas › Nova proposta", "/proposta/nova", "propostas.emitir", "contrato venda"),
   O("Reservas", "Reservas", "/reservas", "reserva.criar"), O("Imóveis de terceiros", "Imóveis de terceiros", "/imoveis", "imoveis.ver"),
   O("Clientes e Proprietários", "Clientes e Proprietários", "/pessoas", "pessoas.ver"), O("Meu CRM", "Meu CRM", "/meu-crm", ["leads.gerenciar", "leads.ver"], "kanban"),

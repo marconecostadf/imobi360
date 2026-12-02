@@ -49,7 +49,7 @@ function Empresa() {
   const s = (k) => (val) => setC({ ...c, [k]: val });
   const logo = async (f) => {
     const fd = new FormData(); fd.append("file", f);
-    try { await api.post("/settings/company/logo", fd); toast.success("Logotipo enviado — já sai nos orçamentos e propostas impressos"); load(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.post("/settings/company/logo", fd); toast.success("Logotipo enviado — já sai nas simulações e propostas impressos"); load(); } catch (e) { toast.error(errMsg(e)); }
   };
   const remover = async () => { try { await api.delete("/settings/company/logo"); toast.success("Logotipo removido"); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
@@ -67,7 +67,7 @@ function Empresa() {
       <SobreCfg />
       <div className="hidden" data-testid="company-logo-card">
         <p className="font-semibold">{comMarca("Logotipo da LUH", nomeMarca())}</p>
-        <p className="mb-3 text-xs text-muted-foreground">Sai no topo dos orçamentos impressos (Imprimir/PDF e link do cliente) e dos documentos gerados da proposta (pré-contrato e registro de assinaturas). PNG, JPG ou WEBP, até 3 MB; fundo transparente fica melhor.</p>
+        <p className="mb-3 text-xs text-muted-foreground">Sai no topo das simulações impressas (Imprimir/PDF e link do cliente) e dos documentos gerados da proposta (pré-contrato e registro de assinaturas). PNG, JPG ou WEBP, até 3 MB; fundo transparente fica melhor.</p>
         <div className="flex flex-wrap items-center gap-4">
           {c.logo_id ? <img src={fileUrl(c.logo_id)} alt={comMarca("Logotipo LUH", nomeMarca())} className="h-16 max-w-[220px] rounded border bg-white object-contain p-1" data-testid="company-logo-preview" /> : <span className="text-sm text-muted-foreground" data-testid="company-logo-vazio">Nenhum logotipo enviado</span>}
           <label className="cursor-pointer rounded-full border px-4 py-1.5 text-sm font-semibold text-primary hover:bg-primary/5" data-testid="company-logo-enviar">{c.logo_id ? "Trocar logotipo" : "Enviar logotipo"}<input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files[0] && logo(e.target.files[0])} data-testid="company-logo-input" /></label>
@@ -217,7 +217,7 @@ function Estrutura() {
         {[["usa_diretor", "Diretor (acima do gerente)"], ["usa_gerente", "Gerente"], ["usa_supervisor", "Supervisor"], ["usa_sdr", "SDR"]].map(([k, l]) => (
           <div key={k} className="flex items-center gap-2"><Switch checked={!!e[k]} onCheckedChange={s(k)} data-testid={`estrutura-${k}`} /><span className="text-sm">{l} {e[k] ? "usa" : "não usa"}</span></div>
         ))}
-        <p className="text-xs text-muted-foreground">Corretor sempre ativo. Aprovações e notificações sobem para o próximo nível existente; sem SDR, roleta e solicitações de orçamento ficam com o nível superior.</p>
+        <p className="text-xs text-muted-foreground">Corretor sempre ativo. Aprovações e notificações sobem para o próximo nível existente; sem SDR, roleta e solicitações de simulação ficam com o nível superior.</p>
         <TextField label="Validade da senha provisória (horas)" type="number" value={e.senha_provisoria_h} onChange={(v) => s("senha_provisoria_h")(Number(v))} testid="estrutura-senha-h" />
       </Card>
       <Card className="overflow-x-auto p-0">
@@ -244,7 +244,7 @@ function Mensagens() {
     <Card className="max-w-3xl space-y-4" data-testid="mensagens-config">
       <div><p className="mb-1 text-sm font-semibold">Envio de acesso por WhatsApp</p><p className="mb-1 text-xs text-muted-foreground">Variáveis: {"{NOME} {LINK_DO_SISTEMA} {EMAIL} {SENHA_PROVISORIA}"}</p>
         <textarea className="min-h-36 w-full rounded-md border p-3 text-sm" value={m.acesso_whatsapp} onChange={(e) => setM({ ...m, acesso_whatsapp: e.target.value })} data-testid="msg-acesso-textarea" /></div>
-      <div><p className="mb-1 text-sm font-semibold">Envio de orçamento por WhatsApp</p><p className="mb-1 text-xs text-muted-foreground">Variáveis: {"{NOME_CLIENTE} {NOME_CORRETOR} {QUADRA} {LOTE} {LOTEAMENTO} {LINK_DO_ORCAMENTO} {TELEFONE_CORRETOR} {PRIMEIRO_NOME_USUARIO} {CARGO_USUARIO}"}</p>
+      <div><p className="mb-1 text-sm font-semibold">Envio de simulação por WhatsApp</p><p className="mb-1 text-xs text-muted-foreground">Variáveis: {"{NOME_CLIENTE} {NOME_CORRETOR} {QUADRA} {LOTE} {LOTEAMENTO} {LINK_DO_ORCAMENTO} {TELEFONE_CORRETOR} {PRIMEIRO_NOME_USUARIO} {CARGO_USUARIO}"}</p>
         <textarea className="min-h-28 w-full rounded-md border p-3 text-sm" value={m.orcamento_whatsapp} onChange={(e) => setM({ ...m, orcamento_whatsapp: e.target.value })} data-testid="msg-orcamento-textarea" /></div>
       <Button onClick={async () => { try { await api.put("/config/mensagens", m); toast.success("Mensagens salvas"); } catch (e) { toast.error(errMsg(e)); } }} data-testid="msg-save-btn">Salvar mensagens</Button>
     </Card>
@@ -285,7 +285,7 @@ function LeadsCfg() {
       {rols.length > 0 && <div><p className="mb-1 text-xs font-semibold">Timer por roleta (min, tem prioridade)</p><div className="grid gap-2 sm:grid-cols-2">{rols.map((r) => (
         <label key={r.id} className="flex items-center justify-between gap-2 text-sm">{r.nome}<input type="number" className="h-8 w-24 rounded border px-2" value={c.timer_por_roleta[r.id] ?? ""} onChange={(e) => s("timer_por_roleta")({ ...c.timer_por_roleta, [r.id]: e.target.value })} data-testid={`cfg-timer-roleta-${r.id}`} /></label>))}</div></div>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="Orçamento: novo push de reabertura após (h)" type="number" value={c.orc_reabertura_h} onChange={(v) => s("orc_reabertura_h")(Number(v))} testid="cfg-orc-reabertura" />
+        <TextField label="Simulação: novo push de reabertura após (h)" type="number" value={c.orc_reabertura_h} onChange={(v) => s("orc_reabertura_h")(Number(v))} testid="cfg-orc-reabertura" />
         <TextField label="Lembrete: link não aberto em (h, padrão 24)" type="number" min="1" value={c.orc_nao_aberto_h} onChange={(v) => s("orc_nao_aberto_h")(Number(v))} testid="cfg-orc-nao-aberto" />
       </div>
       <Button onClick={save} data-testid="cfg-leads-save">Salvar</Button>

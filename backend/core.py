@@ -63,7 +63,7 @@ PERMISSIONS = {
     "tabelas.gerenciar": "Importar/publicar tabelas de preços",
     "espelho.ver": "Ver espelho de lotes",
     "card.enviar": "Enviar card de apresentação",
-    "orcamento.criar": "Criar orçamentos",
+    "orcamento.criar": "Criar simulações",
     "desconto.aprovar": "Aprovar descontos acima do limite",
     "reserva.criar": "Reservar lotes",
     "reserva.aprovar": "Aprovar reservas extras",
@@ -96,8 +96,8 @@ PERMISSIONS = {
     "roleta.forma": "Configurar a forma de distribuição da roleta (sequencial/aleatória)",
     "roleta.plantao": "Roleta do Plantão: ver, ajustar participantes do turno e confirmar",
     "roleta.ordem": "Painel da roleta em fila ou caixinhas: mudar a ordem, incluir/retirar do turno e devolver a vez",
-    "orcamento.solicitar": "Solicitar orçamento ao SDR",
-    "solicitacoes.atender": "Atender solicitações de orçamento",
+    "orcamento.solicitar": "Solicitar simulação ao SDR",
+    "solicitacoes.atender": "Atender solicitações de simulação",
     "comissao.ver": "Ver divisão interna da comissão",
     "auditoria.ver": "Ver log de auditoria",
     "config.gerenciar": "Configurações do sistema",
@@ -143,8 +143,8 @@ PERMISSIONS = {
     "followup.canais_config": "Configurações: listas de canais e resultados do follow-up",
     "leads.transferir": "Transferir lead (um ou vários) para outro corretor",
     "crm.todos": "Meu CRM: coluna TODOS com filtros, seleção e atribuição",
-    "produtos.excluir": "Desativar/reativar e excluir produto (sem leads/orçamentos)",
-    "produtos.excluir_vinculados": "Excluir produto com leads/orçamentos vinculados",
+    "produtos.excluir": "Desativar/reativar e excluir produto (sem leads/simulações)",
+    "produtos.excluir_vinculados": "Excluir produto com leads/simulações vinculadas",
     "avaliacoes.ver": "Avaliações: agendar as próprias e convocar superior",
     "avaliacoes.equipe": "Avaliações da equipe/empresa: aceitar/recusar convocação e registrar parecer",
     "avaliacoes.config": "Configurar os lembretes de Avaliações",
@@ -567,7 +567,7 @@ async def marca_txt(s):
 
 
 async def nome_guerra(uid=None, nome=None):
-    """Nome profissional do corretor (orçamentos/cenários); vazio = primeiro e último nome."""
+    """Nome profissional do corretor (simulações/cenários); vazio = primeiro e último nome."""
     u = await db.users.find_one({"id": uid}, {"_id": 0, "nome_guerra": 1, "name": 1}) if uid else None
     if u and (u.get("nome_guerra") or "").strip():
         return u["nome_guerra"].strip()

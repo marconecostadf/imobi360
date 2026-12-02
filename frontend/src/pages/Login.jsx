@@ -25,7 +25,7 @@ export const AuthShell = ({ children, title, sub }) => (
       <div className="absolute bottom-12 left-12 max-w-md text-white">
         <p className="text-xs font-bold tracking-[0.3em] text-amber-400"><MarcaTxt luh="LUH IMÓVEIS · VALPARAÍSO DE GOIÁS" /></p>
         <h2 className="mt-3 font-display text-5xl font-bold leading-[1.05]">Cada lote, cada cliente, num só lugar.</h2>
-        <p className="mt-4 text-sm text-white/80">Espelho de disponibilidade, orçamentos com memória de cálculo e reservas com prazo — tudo para o corretor fechar mais rápido.</p>
+        <p className="mt-4 text-sm text-white/80">Espelho de disponibilidade, simulações com memória de cálculo e reservas com prazo — tudo para o corretor fechar mais rápido.</p>
       </div>
     </div>
     <div className="flex items-center justify-center p-6 sm:p-12">

@@ -38,7 +38,7 @@ function PctMin({ l, setL, reload }) {
     <div className="flex items-end gap-2" data-testid="lot-pct-min">
       <TextField className="w-56" label="Percentual mínimo de entrada (%)" type="number" step="0.01" value={v} onChange={setV} disabled={!pode} testid="lot-pct-min-input" />
       {pode && <Button variant="outline" onClick={salvar} data-testid="lot-pct-min-salvar">Salvar %</Button>}
-      {l.motor === "unique" && <span className="pb-2 text-xs text-muted-foreground">Referência do Ato Urba no orçamento</span>}
+      {l.motor === "unique" && <span className="pb-2 text-xs text-muted-foreground">Referência do Ato Urba na simulação</span>}
     </div>
   );
 }

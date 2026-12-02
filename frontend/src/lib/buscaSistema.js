@@ -6,7 +6,7 @@ const raiz = (s) => norm(s).replace(/(oes|aes|ao)\b/g, "ao").replace(/s\b/g, "")
 const A = (label, caminho, to, perm, kw = "") => ({ label, caminho, to, perm, kw });
 export const ACOES = [
   A("Nova proposta", "Propostas › Nova proposta", "/propostas", "propostas.emitir", "emitir contrato venda"),
-  A("Novo orçamento", "Orçamentos › Novo orçamento", "/orcamentos", "orcamento.criar", "orcamento simulacao"),
+  A("Nova simulação", "Simulações › Nova simulação", "/orcamentos", "orcamento.criar", "orcamento simulacao"),
   A("Importar planilha", "Meu CRM › Importar planilha", "/meu-crm", "leads.importar", "importacao excel csv leads"),
   A("Novo agendamento", "Agenda › Novo agendamento", "/agenda", "agenda.ver", "visita ligacao"),
   A("Minha escala", "Escalas › Minha escala", "/escala?aba=minha", "escala.ver", "plantao"),

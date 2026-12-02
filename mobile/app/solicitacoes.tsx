@@ -42,7 +42,7 @@ function Envio({ sol, o, reload }: { sol: any; o: any; reload: () => void }) {
   const ok = o.status === "valido";
   return (
     <View style={st.env} testID={`sol-orc-${o.numero}`}>
-      <Text style={st.n}>Orçamento #{o.numero} · {o.quadra}/{o.lote}{!ok ? " (aguardando aprovação de desconto)" : ""}</Text>
+      <Text style={st.n}>Simulação #{o.numero} · {o.quadra}/{o.lote}{!ok ? " (aguardando aprovação de desconto)" : ""}</Text>
       <View style={[s.row, { flexWrap: "wrap" }]}>
         <Btn small iconOnly variant="ghost" label="PDF" icon={<FileDown size={16} color={C.onSurface} />} onPress={() => openFile(`/orcamentos/${o.id}/pdf`).catch((e) => toast.error(errMsg(e)))} testID={`sol-orc-pdf-${o.numero}`} />
         <Btn small variant="whatsapp" label="Enviar por WhatsApp" icon={<MessageCircle size={14} color="#FFF" />} disabled={!ok || !sol.cliente_telefone} onPress={() => abrir("cliente")} testID={`sol-whats-cliente-${o.numero}`} />
@@ -79,13 +79,13 @@ function Detalhe({ id, onClose, onChange }: { id: string | null; onClose: () => 
         {atende && x.status === "nova" && <Btn variant="outline" label="Assumir" onPress={() => status("em_elaboracao")} testID="sol-assumir-btn" />}
         {atende && !["enviada", "cancelada"].includes(x.status) && x.lote_ids.map((lid: string) => {
           const l = x.lotes.find((y: any) => y.id === lid);
-          return <Btn key={lid} label={`Montar orçamento ${l?.quadra}/${l?.lote}`} icon={<Calculator size={16} color={C.onBrandPrimary} />} onPress={() => { onClose(); router.push(`/orcamento/novo?sol=${x.id}&lote=${lid}&l=${x.loteamento_id}`); }} testID={`sol-montar-${lid}`} />;
+          return <Btn key={lid} label={`Montar simulação ${l?.quadra}/${l?.lote}`} icon={<Calculator size={16} color={C.onBrandPrimary} />} onPress={() => { onClose(); router.push(`/orcamento/novo?sol=${x.id}&lote=${lid}&l=${x.loteamento_id}`); }} testID={`sol-montar-${lid}`} />;
         })}
         {!["enviada", "cancelada"].includes(x.status) && (atende || x.corretor_id === user.id) && <Btn variant="ghost" label="Cancelar solicitação" onPress={() => status("cancelada")} testID="sol-cancelar-btn" />}
-        {x.lote_ids.length > 1 && atende && <P muted>Mais de um lote: monte um orçamento por lote e envie-os juntos para o cliente comparar.</P>}
-        {x.orcamentos.length > 0 && <H>Orçamentos</H>}
+        {x.lote_ids.length > 1 && atende && <P muted>Mais de um lote: monte uma simulação por lote e envie-os juntos para o cliente comparar.</P>}
+        {x.orcamentos.length > 0 && <H>Simulações</H>}
         {x.orcamentos.map((o: any) => (atende ? <Envio key={o.id} sol={x} o={o} reload={reload} />
-          : <Btn key={o.id} variant="outline" label={`Orçamento #${o.numero} · ${o.quadra}/${o.lote}`} onPress={() => { onClose(); router.push(`/orcamento/${o.id}`); }} />))}
+          : <Btn key={o.id} variant="outline" label={`Simulação #${o.numero} · ${o.quadra}/${o.lote}`} onPress={() => { onClose(); router.push(`/orcamento/${o.id}`); }} />))}
         <H>Histórico</H>
         <View testID="sol-historico">{[...x.historico].reverse().map((h: any, i: number) => <Text key={i} style={st.sub}>{fmtDateTime(h.data)} · {h.usuario}: {h.descricao}</Text>)}</View>
       </>}
@@ -128,7 +128,7 @@ export default function Solicitacoes() {
   const sf = (k: string) => (v: string) => setF({ ...f, [k]: v });
   const shown = (items || []).filter((x) => x.status === col);
   return (
-    <Screen back title="Solicitações de orçamento" sub={atende ? "Quadro do SDR: assuma, monte e envie os orçamentos." : "Seus pedidos de orçamento ao SDR."} onRefresh={load} testID="solicitacoes-page">
+    <Screen back title="Solicitações de simulação" sub={atende ? "Quadro do SDR: assuma, monte e envie as simulações." : "Seus pedidos de simulação ao SDR."} onRefresh={load} testID="solicitacoes-page">
       {atende && <Painel />}
       {atende && <LinksPainel />}
       <Card testID="sol-filtros">

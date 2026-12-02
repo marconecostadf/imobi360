@@ -100,7 +100,7 @@ export function HistoricoLead({ pid }) {
           <p className="font-semibold">{l.nome} · {l.origem || "-"} · CRM: {l.crm_etapa || "-"} · {l.corretor_nome || ""}</p>
           <div className="max-h-72 space-y-1 overflow-auto border-l-2 border-emerald-400 pl-3">
             {[...(l.observacoes || []).map((o) => ({ data: o.data, d: `Anotação: ${o.texto}`, u: o.autor })), ...(l.agendamentos || []).map((a) => ({ data: a.inicio, d: `Agenda (${a.tipo}): ${a.status}${a.descricao ? ` — ${a.descricao}` : ""}` })),
-              ...(l.historico || []).map((h) => ({ data: h.data, d: h.descricao, u: h.usuario })), ...(l.orcamentos || []).map((o) => ({ data: null, d: `Orçamento #${o.numero} ${o.loteamento_nome} · ${o.status}` }))]
+              ...(l.historico || []).map((h) => ({ data: h.data, d: h.descricao, u: h.usuario })), ...(l.orcamentos || []).map((o) => ({ data: null, d: `Simulação #${o.numero} ${o.loteamento_nome} · ${o.status}` }))]
               .sort((a, b) => (b.data || "").localeCompare(a.data || "")).map((x, i) => <p key={i} className="text-xs">{x.data ? fmtDateTime(x.data) : ""} · {x.d}{x.u ? ` · ${x.u}` : ""}</p>)}
           </div>
         </div>

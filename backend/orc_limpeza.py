@@ -1,12 +1,12 @@
-"""ORÇAMENTOS: exclusão automática 5 DIAS DEPOIS DE VENCER (passou da validade) ou, na hora, quando VIRA VENDA
+"""SIMULAÇÕES: exclusão automática 5 DIAS DEPOIS DE VENCER (passou da validade) ou, na hora, quando VIRA VENDA
 (a proposta feita a partir dele foi aprovada e emitida).
 
-A exclusão tira o orçamento de todas as telas, listas e links (inclusive o link/PDF público do cliente),
+A exclusão tira a simulação de todas as telas, listas e links (inclusive o link/PDF público do cliente),
 mas o registro fica no banco marcado como excluído, para não quebrar o que depende dele: a venda guarda
 o orcamento_id (Painel do Diretor liga venda → lead por ele) e as métricas de follow-up, rodada e
-abertura de links contam orçamentos já feitos.
+abertura de links contam simulações já feitos.
 
-Não é excluído (ainda) o orçamento usado por uma proposta em andamento (aguardando aprovação ou em
+Não é excluído (ainda) a simulação usada por uma proposta em andamento (aguardando aprovação ou em
 ajuste): o corretor pode precisar recalculá-lo (Editar → Salvar) para reenviar a proposta.
 """
 import asyncio
@@ -14,10 +14,10 @@ from datetime import timedelta
 
 from core import db, iso, now, logger
 
-PRAZO_VENCIDO_DIAS = 5  # o orçamento vencido ainda fica 5 dias na tela (dá para recalcular) antes de ser excluído
+PRAZO_VENCIDO_DIAS = 5  # a simulação vencida ainda fica 5 dias na tela (dá para recalcular) antes de ser excluída
 ATIVO = {"excluido": {"$ne": True}}
 PROPOSTA_EM_ANDAMENTO = ("aguardando_aprovacao", "em_ajuste")
-MOTIVOS = {"vencido": f"excluído automaticamente: vencido há mais de {PRAZO_VENCIDO_DIAS} dias", "venda": "excluído automaticamente: orçamento virou venda"}
+MOTIVOS = {"vencido": f"excluída automaticamente: vencida há mais de {PRAZO_VENCIDO_DIAS} dias", "venda": "excluída automaticamente: virou venda"}
 
 
 async def _em_andamento():
@@ -36,21 +36,21 @@ async def _excluir(ids, motivo):
 
 
 async def por_venda(orcamento_id):
-    """Chamado na aprovação/emissão da proposta (venda): exclui na hora o orçamento que a originou."""
+    """Chamado na aprovação/emissão da proposta (venda): exclui na hora a simulação que a originou."""
     if not orcamento_id or orcamento_id in await _em_andamento():
         return 0
     return await _excluir([orcamento_id], "venda")
 
 
 async def limpar():
-    """Varre a imobiliária atual: orçamentos que viraram venda e orçamentos vencidos há mais de 5 dias."""
+    """Varre a imobiliária atual: simulações que viraram venda e simulações vencidas há mais de 5 dias."""
     andamento = await _em_andamento()
     vendidos = set(await db.propostas.distinct("orcamento_id", {"venda": True, "status": {"$ne": "cancelada"}, "excluida": {"$ne": True}})) - {None, ""} - andamento
     n_venda = await _excluir(list(vendidos), "venda")
     vencidos = [o["id"] async for o in db.orcamentos.find({"validade": {"$lt": iso(now() - timedelta(days=PRAZO_VENCIDO_DIAS))}, **ATIVO}, {"_id": 0, "id": 1}) if o["id"] not in andamento]
     n_venc = await _excluir(vencidos, "vencido")
     if n_venda or n_venc:
-        logger.info(f"orçamentos excluídos automaticamente: {n_venc} vencido(s), {n_venda} que viraram venda")
+        logger.info(f"simulações excluídas automaticamente: {n_venc} vencido(s), {n_venda} que viraram venda")
     return {"vencidos": n_venc, "venda": n_venda}
 
 

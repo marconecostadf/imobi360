@@ -229,7 +229,7 @@ export default function PessoaForm() {
                 return <Chip key={l.id} label={l.nome} active={on} onPress={() => sp("produtos_interesse", on ? p.produtos_interesse.filter((x: string) => x !== l.id) : [...(p.produtos_interesse || []), l.id])} testID={`produto-interesse-${l.id}`} />;
               })}
             </View>
-            {vinc && <Vinculos titulo="Orçamentos" itens={vinc.orcamentos} fmt={(o) => `#${o.numero} · ${o.loteamento_nome} ${o.simulacao ? "simulação por valor" : `${o.quadra}/${o.lote}`} · ${o.status}`} link={(o) => `/orcamento/${o.id}`} tid="pessoa-orcamentos" />}
+            {vinc && <Vinculos titulo="Simulações" itens={vinc.orcamentos} fmt={(o) => `#${o.numero} · ${o.loteamento_nome} ${o.simulacao ? "simulação por valor" : `${o.quadra}/${o.lote}`} · ${o.status}`} link={(o) => `/orcamento/${o.id}`} tid="pessoa-orcamentos" />}
             {vinc && <Vinculos titulo="Propostas" itens={vinc.propostas} fmt={(o) => `#${o.numero || ""} · ${o.loteamento?.nome || ""} ${o.lote?.quadra || ""}/${o.lote?.lote || ""} · ${o.status}`} link={(o) => `/proposta/${o.id}`} tid="pessoa-propostas" />}
             {vinc && <Vinculos titulo="Histórico de compra" itens={vinc.compras} fmt={(o) => `${o.loteamento?.nome || ""} ${o.lote?.quadra || ""}/${o.lote?.lote || ""} · ${o.status}`} link={(o) => `/proposta/${o.id}`} tid="pessoa-compras" />}
           </>

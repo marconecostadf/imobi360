@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { abrirWhats } from "@/lib/whats";
 
 // Linha de STATUS do card reduzido (só quando houver)
-export const statusCard = (ld) => [ld.status === "agendado" && "Agendado", /proposta/.test(ld.status || "") && "Proposta emitida", ld.orc_n > 0 && "Orçamento feito",
+export const statusCard = (ld) => [ld.status === "agendado" && "Agendado", /proposta/.test(ld.status || "") && "Proposta emitida", ld.orc_n > 0 && "Simulação feita",
   ld.followup_cor === "vermelho" && "Follow-up vencido"].filter(Boolean).join(" · ");
 
 export const whatsDoLead = (ld, e) => { e.stopPropagation(); const d = String(ld.telefone || "").replace(/\D/g, ""); if (d) abrirWhats(`https://wa.me/${d}`); };

@@ -13,7 +13,7 @@ router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
 GERAL = ("ADMIN", "GERENTE_ADM", "DIRETOR")
 ETAPAS = [("recebido", "Lead recebido"), ("contato", "Primeiro contato"), ("agendamento", "Agendamento"), ("visita", "Visita realizada"),
-          ("orcamento", "Orçamento"), ("proposta", "Proposta"), ("venda", "Venda")]
+          ("orcamento", "Simulação"), ("proposta", "Proposta"), ("venda", "Venda")]
 LBL = dict(ETAPAS)
 
 

@@ -180,7 +180,7 @@ export function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cliente }: 
         <Card testID="entrada-card">
           <Text style={st.sec}>Entrada — composição e parcelas</Text>
           <QuadroEntrada q={r.entrada.quadro} enxuto={enxuto} />
-          {/* Blocos das partes só para orçamentos antigos sem quadro (o quadro de 3 linhas já os substitui). */}
+          {/* Blocos das partes só para simulações antigas sem quadro (o quadro de 3 linhas já os substitui). */}
           {!r.entrada.quadro && (r.entrada.partes || []).map((p: any) => (
             <View key={p.nome} style={st.parte} testID={`entrada-parte-${p.nome}`}>
               <View style={st.between}><Text style={[st.bold, st.flex]}>{p.nome}</Text><Text style={st.bold}>{brl(p.valor)}</Text></View>
@@ -201,7 +201,7 @@ export function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cliente }: 
             <Text style={st.series}>
               {p.series.map((x: any, i: number) => <Fragment key={i}>{i > 0 && " + "}<Text testID={`plano-${p.id}-serie-${i}`} style={st.bold}>{x.qtd} × {brl(x.valor)}</Text><Text style={st.small}> ({x.descricao}{x.inicio ? `, 1ª ${x.inicio}` : ""})</Text></Fragment>)}
             </Text>
-            {/* Sem taxa de juros nas telas de orçamento (taxas só em Configurações). */}
+            {/* Sem taxa de juros nas telas de simulação (taxas só em Configurações). */}
             {!enxuto && p.capitalizacao?.meses > 0 && <Text style={st.small} testID={`plano-${p.id}-capitalizacao`}>Capitalização: {p.capitalizacao.meses} meses → saldo capitalizado {brl(p.capitalizacao.saldo_capitalizado)}</Text>}
             {p.projecao && <Text style={st.small}>Projeção {p.projecao.indice} {p.projecao.taxa_estimada_am != null ? `${fmtPct(p.projecao.taxa_estimada_am)}% a.m.` : `${p.projecao.taxa_estimada_aa}% a.a.`}: última ≈ {brl(p.projecao.ultima_parcela_estimada)} (informativo)</Text>}
           </Pressable>

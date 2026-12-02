@@ -60,7 +60,7 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved }) {
           <PhoneField label="Telefone / WhatsApp" value={f.phone} onChange={s("phone")} testid="user-phone-input" />
           <TextField label="E-mail (login)" type="email" value={f.email} onChange={s("email")} testid="user-email-input" />
           <DateField label="Data de nascimento" value={f.birth_date} onChange={s("birth_date")} max={new Date().toISOString().slice(0, 10)} testid="user-birth-input" />
-          <TextField label="Nome de guerra (nos orçamentos)" value={f.nome_guerra ?? ""} onChange={s("nome_guerra")} testid="user-nome-guerra" />
+          <TextField label="Nome de guerra (nas simulações)" value={f.nome_guerra ?? ""} onChange={s("nome_guerra")} testid="user-nome-guerra" />
           <NativeSelect label="Gênero (cargo nas mensagens)" value={f.genero || ""} onChange={s("genero")} placeholder="Não informar" options={[{ value: "F", label: "Feminino (Corretora…)" }, { value: "M", label: "Masculino (Corretor…)" }, { value: "N", label: "Prefiro não informar" }]} testid="user-genero-select" />
           <NativeSelect label="Região de atuação" value={f.region} onChange={s("region")} options={meta?.regions || []} testid="user-region-select" />
           <NativeSelect label="Perfil" value={f.role} onChange={(v) => setF((p) => ({ ...p, role: v, superior_id: "" }))} options={(meta?.roles_ativos || meta?.roles || []).map((r) => ({ value: r, label: meta.role_label[r] }))} testid="user-role-select" />

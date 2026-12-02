@@ -162,7 +162,7 @@ def test_fu_padrao_fluxo(adm, team):
     c = _login(team["c1"]["email"], SENHA)
     v = c.get(f"{BASE}/api/crm/leads/{lid}/fu-padrao").json()
     assert v["ativo"] and v["etapa_n"] == 1 and v["canal"] == "whatsapp" and "Test_Fu" in v["texto"], v
-    assert "[" not in v["texto"].replace("[link do orçamento]", "")
+    assert "[" not in v["texto"].replace("[link da simulação]", "")
     # concluido → etapa 2 at inicio + 3 days
     r = c.post(f"{BASE}/api/crm/leads/{lid}/fu-padrao", json={"acao": "concluido", "texto": "ok", "canal": "whatsapp", "resultado": "conversou"})
     assert r.status_code == 200, r.text

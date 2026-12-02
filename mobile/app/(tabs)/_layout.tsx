@@ -26,7 +26,7 @@ export default function TabsLayout() {
     }}>
       <Tabs.Screen name="index" options={tab("Painel", LayoutDashboard, undefined, "tab-painel") as any} />
       <Tabs.Screen name="espelho" options={tab("Espelho", Grid3x3, "espelho.ver", "tab-espelho") as any} />
-      <Tabs.Screen name="orcamentos" options={tab("Orçamentos", Calculator, "orcamento.criar", "tab-orcamentos") as any} />
+      <Tabs.Screen name="orcamentos" options={tab("Simulações", Calculator, "orcamento.criar", "tab-orcamentos") as any} />
       <Tabs.Screen name="propostas" options={tab("Propostas", FileSignature, "propostas.emitir", "tab-propostas") as any} />
       <Tabs.Screen name="mais" options={tab("Mais", Menu, undefined, "tab-mais") as any} />
     </Tabs>

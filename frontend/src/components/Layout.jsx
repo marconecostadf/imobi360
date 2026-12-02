@@ -34,7 +34,7 @@ export const NAV = [
   { to: "/escala", label: "Escala de plantões", icon: CalendarCheck, perm: "escala.ver" },
   { to: "/roleta", label: "Roleta", icon: Shuffle, perm: ["roleta.gerenciar", "roleta.plantao", "roleta.ordem"] },
   { to: "/solicitacoes", label: "Solicitações", icon: Send, perm: ["solicitacoes.atender", "orcamento.solicitar"] },
-  { to: "/orcamentos", label: "Orçamentos", icon: Calculator, perm: "orcamento.criar" },
+  { to: "/orcamentos", label: "Simulações", icon: Calculator, perm: "orcamento.criar" },
   { to: "/reservas", label: "Reservas", icon: CalendarClock, perm: "reserva.criar" },
   { to: "/propostas", label: "Propostas", icon: FileSignature, perm: "propostas.emitir" },
   { to: "/minhas-vendas", label: "Minhas Vendas", icon: FileSignature, perm: "vendas.minhas" },

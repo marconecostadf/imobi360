@@ -21,11 +21,11 @@ function Detail({ id }) {
   const load = () => api.get(`/orcamentos/${id}`).then((r) => setO(r.data));
   useEffect(() => { load(); }, [id]); // eslint-disable-line
   if (!o) return null;
-  const escolherLote = () => { if (window.confirm("Este orçamento é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho agora?")) nav(`/espelho?l=${o.loteamento_id}&para=orcamento${o.cliente_id ? `&cli=${o.cliente_id}` : o.lead_id ? `&cli=lead:${o.lead_id}` : ""}`); };
+  const escolherLote = () => { if (window.confirm("Esta é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho agora?")) nav(`/espelho?l=${o.loteamento_id}&para=orcamento${o.cliente_id ? `&cli=${o.cliente_id}` : o.lead_id ? `&cli=lead:${o.lead_id}` : ""}`); };
   const decidir = async (aprovar) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <div data-testid="orcamento-detail">
-      <PageHead title={`Orçamento #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válido até ${fmtDate(o.validade)}`}>
+      <PageHead title={`Simulação #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válida até ${fmtDate(o.validade)}`}>
         <Button variant="outline" className="rounded-full" onClick={() => nav("/orcamentos")}>Voltar</Button>
         {can("orcamento.criar") && !o.solicitacao_id && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamento/novo?de=${id}`)} data-testid="orc-editar">Editar</Button>}
         {can("propostas.emitir") && o.status === "valido" && <Button variant="outline" className="rounded-full" onClick={() => (o.simulacao ? escolherLote() : !o.cliente_id && o.lead_id ? nav(`/clientes/novo?lead=${o.lead_id}&retorno=${encodeURIComponent(`/propostas/nova?orc=${id}`)}`) : nav(`/propostas/nova?orc=${id}`))} data-testid="orc-emitir-proposta">Emitir proposta</Button>}
@@ -33,10 +33,10 @@ function Detail({ id }) {
         <Button size="icon" className="justify-center rounded-full" onClick={() => openBlob(`/imprimir/orcamento/${id}`, o.pdf_nome || true)} title="PDF" aria-label="PDF" data-testid="orcamento-pdf-btn"><FileDown className="h-4 w-4" /></Button>
       </PageHead>
       {o.simulacao && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">SIMULAÇÃO POR VALOR – sem lote definido · valor informado {brl(o.valor_simulacao)}</div>}
-      {o.tabela_mudou && <div className="mb-4 flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="orc-tabela-mudou"><AlertTriangle className="h-4 w-4" />A tabela deste loteamento mudou desde a emissão. O orçamento permanece válido até o vencimento.</div>}
+      {o.tabela_mudou && <div className="mb-4 flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="orc-tabela-mudou"><AlertTriangle className="h-4 w-4" />A tabela deste loteamento mudou desde a emissão. A simulação permanece válida até o vencimento.</div>}
       <div className="mb-4 flex items-center gap-3">
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${o.vencido ? "bg-red-100 text-red-800" : "bg-secondary"}`} data-testid="orc-status">{o.vencido ? "Vencido" : STATUS[o.status]}</span>
-        {o.vencido && <span className="text-xs text-red-700" data-testid="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar). Orçamento vencido é excluído automaticamente 5 dias após o vencimento.</span>}
+        {o.vencido && <span className="text-xs text-red-700" data-testid="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar). Simulação vencida é excluída automaticamente 5 dias após o vencimento.</span>}
         {o.status === "aguardando_desconto" && can("desconto.aprovar") && <>
           <Button size="sm" onClick={() => decidir(true)} data-testid="orc-aprovar-desconto">Aprovar desconto</Button>
           <Button size="sm" variant="outline" onClick={() => decidir(false)} data-testid="orc-recusar-desconto">Recusar</Button>
@@ -71,12 +71,12 @@ export default function Orcamentos() {
   const items = filtrar(all, f, (o) => (o.vencido ? "vencido" : o.status), (o) => o.created_at);
   return (
     <div data-testid="orcamentos-page">
-      <PageHead title="Orçamentos">
-        <Button asChild className="rounded-full" data-testid="orcamento-new-btn"><Link to="/orcamento/novo"><Plus className="mr-1 h-4 w-4" /> Novo orçamento</Link></Button>
+      <PageHead title="Simulações">
+        <Button asChild className="rounded-full" data-testid="orcamento-new-btn"><Link to="/orcamento/novo"><Plus className="mr-1 h-4 w-4" /> Nova simulação</Link></Button>
       </PageHead>
       <LinksPainel />
       <FiltrosLista f={f} setF={setF} prefix="orcamentos" opcoes={[...Object.entries(STATUS).map(([value, label]) => ({ value, label })), { value: "vencido", label: "Vencido" }]} />
-      {items.length === 0 ? <Empty>{all.length ? "Nenhum orçamento com estes filtros." : "Nenhum orçamento ainda."}</Empty> : (
+      {items.length === 0 ? <Empty>{all.length ? "Nenhuma simulação com estes filtros." : "Nenhuma simulação ainda."}</Empty> : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full text-sm">
             <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["#", "Cliente", "Lote", "Corretor", "Entrada", "Validade", "Status", "Envio"].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>

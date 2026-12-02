@@ -138,7 +138,7 @@ def test_tick_creates_one_notification(adm, cor):
     ns = notifs(o["id"])
     assert len(ns) == 1, ns
     n = ns[0]
-    assert n["user_id"] == cor["id"] and n["title"] == "Orçamento ainda não aberto"
+    assert n["user_id"] == cor["id"] and n["title"] == "Simulação ainda não aberta"
     assert f"#{o['numero']}" in n["message"] and "Toque para reenviar pelo WhatsApp" in n["message"]
     l2 = link(ln["id"])
     assert l2["alerta_nao_aberto"] is True and l2.get("alerta_em")

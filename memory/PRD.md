@@ -867,3 +867,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Aplicados 6 commits em ordem: busca no menu, BuscaCliente com lista na simulação, reserva vencida/cancelada volta ao preço do mês, tabelas aceitam vários arquivos, espelho sem "antes R$", Orçamento→Simulação nos textos.
 - Conflito único: backend/regressao/run.py (linha nova somada à lista local). Ajuste local: busca por CPF/telefone consulta o servidor porque a lista vem mascarada (LGPD), web e app.
 - Regressão 277/0.
+
+## 02/12/2026 – Sincronização do GitHub 2 (main até b8292ce)
+- 180e549: lote fora da tabela publicada sai do espelho/PDF/totais (reservado fica até a reserva acabar; vendido conta nos totais; nada apagado; volta se reaparecer; não reserva).
+- b8292ce: só a última tabela de cada produto fica (rascunho anterior e versão vigente anterior excluídos com arquivos). Lixeira do Gerente Adm. não aplicada.
+- Sem conflitos. Nova regressão regressao/tabela_ultima.py; total 291/0.

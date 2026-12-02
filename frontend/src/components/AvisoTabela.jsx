@@ -44,6 +44,3 @@ export function AvisoTabela({ lid, org, autoOpen }) {
   );
 }
 
-export const PrecoBadge = ({ l }) => (l.preco_tabela_id && l.preco_tabela_id === l.tabela_id && l.preco_anterior != null
-  ? <span className={`mt-1 flex items-center gap-0.5 text-[10px] font-semibold ${l.valor_final > l.preco_anterior ? "text-red-700" : "text-emerald-700"}`} data-testid={`preco-alterado-${l.quadra}-${l.lote}`}>
-      {l.valor_final > l.preco_anterior ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}antes {brl(l.preco_anterior)}</span> : null);

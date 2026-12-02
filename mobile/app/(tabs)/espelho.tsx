@@ -9,7 +9,7 @@ import { brl, lotCmp, num, STATUS_LABEL } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { Banner, Btn, Chip, Chips, Empty, Input, KV, Loading, Screen, Select, Sheet, StatusPill, s } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
-import { AvisoTabela, PrecoBadge, ResBadge, ReservarSheet, VincularClienteSheet, podeVincular } from "@/src/components/Lots";
+import { AvisoTabela, ResBadge, ReservarSheet, VincularClienteSheet, podeVincular } from "@/src/components/Lots";
 import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
 import { ImprimirBtn } from "@/src/components/Impressao";
 import { EstrelaPref, ordenarPref, usePreferencial } from "@/src/components/ProdutoPreferencial";
@@ -26,7 +26,6 @@ function Tile({ l, org, onPress }: { l: any; org: string; onPress: () => void })
       <Text style={[st.tileL, { color: c.text }]}>Lote {l.lote}</Text>
       <Text style={[st.tileA, { color: c.text }]}>{num(l.area)} m²</Text>
       <Text style={[st.tileV, { color: c.text }]} numberOfLines={1}>{brl(l.valor_final)}</Text>
-      <PrecoBadge l={l} />
       {l.status === "reservado" && <ResBadge r={l.reserva} color={c.text} />}
     </Pressable>
   );

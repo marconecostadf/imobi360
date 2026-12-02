@@ -22,10 +22,11 @@ async def turno_atual(r, t=None):
     pub = [e["id"] for e in await db.escalas.find({"status": "publicada"}, {"_id": 0, "id": 1}).to_list(500)]
     q = {"data": dia, "escala_id": {"$in": pub}, "corretor_id": {"$nin": [None, ""]}, "status": {"$nin": ["cancelado", "cancelada", "vago"]},
          "inicio": {"$lte": hm}, "fim": {"$gt": hm}}
-    if r.get("locais"):
-        q["local_id"] = {"$in": r["locais"]}
-    elif r.get("produto_id") not in (None, "", "todos"):
-        q["local_id"] = {"$in": [l["id"] async for l in db.plantao_locais.find({"empreendimento_id": r["produto_id"]}, {"_id": 0, "id": 1})]}
+    locais = r.get("locais") or ([l["id"] async for l in db.plantao_locais.find({"empreendimento_id": r["produto_id"]}, {"_id": 0, "id": 1})]
+                                 if r.get("produto_id") not in (None, "", "todos") else None)
+    if locais is not None:
+        from escala_vinculo import filtro_plantoes  # + plantões das escalas vinculadas (participam juntas da roleta)
+        q.update(await filtro_plantoes(locais))
     pls = await db.plantoes.find(q, {"_id": 0}).sort([("inicio", 1), ("local_nome", 1), ("vaga", 1)]).to_list(500)
     pls = [p for p in pls if not p.get("ausente") and not (p.get("ausencia") or {}).get("status") in ("aprovada", "confirmada")]
     if not pls:

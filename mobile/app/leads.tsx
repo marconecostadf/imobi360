@@ -38,7 +38,7 @@ function LeadCard({ l, onOpen }: { l: any; onOpen: () => void }) {
       <Text style={[st.prod, { color: t.text }]} numberOfLines={1}>{prodNome(l)}</Text>
       <View style={s.between}><Text style={[st.st, { color: t.text }]} numberOfLines={1}>{t.label.toUpperCase()}</Text><Text style={[st.small, { color: t.text }]}>{fmtDate(l.created_at)}</Text></View>
       <LeadTimer l={l} testID={`lead-timer-${l.id}`} />
-      {l.ultimo_orc && <Text style={[st.orc, { color: t.text }]} testID={`lead-orc-status-${l.id}`}>Orçamento #{l.ultimo_orc.numero}: {l.ultimo_orc.status === "aberto" ? `aberto ${l.ultimo_orc.qtd}×` : "enviado, não aberto"}</Text>}
+      {l.ultimo_orc && <Text style={[st.orc, { color: t.text }]} testID={`lead-orc-status-${l.id}`}>Simulação #{l.ultimo_orc.numero}: {l.ultimo_orc.status === "aberto" ? `aberta ${l.ultimo_orc.qtd}×` : "enviada, não aberta"}</Text>}
       {l.alerta_contato && <Text style={st.alerta}>Novo contato necessário</Text>}
     </Pressable>
   );

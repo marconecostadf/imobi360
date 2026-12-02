@@ -12,6 +12,7 @@ from core import proximo_numero, db, now, iso, new_id, get_current_user, require
 from calc import calcular, composicao, brl, pct, fmt_d, parse_date  # noqa: F401
 from routes_loteamentos import get_lot
 from texto_cliente import sem_correcao
+from lote_preco import preco_do_mes
 
 router = APIRouter()
 
@@ -22,7 +23,7 @@ async def _pessoa_scope(user):
 
 
 async def _lead_busca_scope(user):
-    """Leads na busca do orçamento: corretor vê os dele; gerente os da equipe (mesma hierarquia dos clientes)."""
+    """Leads na busca da simulação: corretor vê os dele; gerente os da equipe (mesma hierarquia dos clientes)."""
     ids = await visible_owner_ids(user)
     return {} if ids is None else {"corretor_id": {"$in": ids}}
 
@@ -122,7 +123,7 @@ async def orcamento_contato(cliente_id: Optional[str] = None, lead_id: Optional[
 
 
 async def _contato(body, user, cli_desc=""):
-    """Grava WhatsApp/e-mail no orçamento; com 'atualizar_cadastro' também no cadastro do cliente (ou lead)."""
+    """Grava WhatsApp/e-mail na simulação; com 'atualizar_cadastro' também no cadastro do cliente (ou lead)."""
     wa, em = _e164(body.cliente_whatsapp), (body.cliente_email or "").strip()
     if wa and len(re.sub(r"\D", "", wa)) < 10:
         raise HTTPException(400, "WhatsApp do cliente inválido (informe DDD e número)")
@@ -133,10 +134,10 @@ async def _contato(body, user, cli_desc=""):
         mud = {k: v for k, v in (("whatsapp", wa), ("email", em)) if v and v != cad[k]}
         if mud and body.cliente_id:
             await db.people.update_one({"id": body.cliente_id}, {"$set": mud, "$push": {"historico": {"data": iso(), "tipo": "edicao", "usuario": user["name"],
-                                       "descricao": "Contato atualizado pelo orçamento: " + ", ".join(f"{k} {v}" for k, v in mud.items())}}})
+                                       "descricao": "Contato atualizado pela simulação: " + ", ".join(f"{k} {v}" for k, v in mud.items())}}})
         elif mud:
             await db.leads.update_one({"id": body.lead_id}, {"$set": {("telefone" if k == "whatsapp" else k): v for k, v in mud.items()},
-                                      "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": "Contato atualizado pelo orçamento"}}})
+                                      "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": "Contato atualizado pela simulação"}}})
     return {"cliente_whatsapp": wa, "cliente_email": em}
 
 def _validade(body, l):
@@ -166,19 +167,19 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
            "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None,
            "validade": iso(validade), "created_at": iso(), **(await _contato(body, user))}
     await db.orcamentos.insert_one(dict(doc))
-    hdesc = f"Orçamento #{doc['numero']} — {l['nome']} " + (f"{SIMULACAO_TXT} ({brl(lot['valor_final'])})" if lot.get("simulacao") else f"{l['organizacao']} {lot['quadra']} Lote {lot['lote']}") + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else "")
+    hdesc = f"Simulação #{doc['numero']} — {l['nome']} " + (f"{SIMULACAO_TXT} ({brl(lot['valor_final'])})" if lot.get("simulacao") else f"{l['organizacao']} {lot['quadra']} Lote {lot['lote']}") + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else "")
     if body.cliente_id:
         await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": hdesc, "usuario": user["name"]}}})
     if sol:
         await db.solicitacoes.update_one({"id": sol["id"]}, {"$addToSet": {"orcamento_ids": doc["id"]}, "$set": {"status": "em_elaboracao", "sdr_id": user["id"], "sdr_nome": user["name"]},
-                                                             "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Orçamento #{doc['numero']} montado (lote {lot['quadra']}/{lot['lote']})"}}})
+                                                             "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Simulação #{doc['numero']} montada (lote {lot['quadra']}/{lot['lote']})"}}})
         if sol.get("lead_id"):
             await db.leads.update_one({"id": sol["lead_id"]}, {"$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": hdesc}}})
     elif body.lead_id:
         await db.leads.update_one({"id": body.lead_id}, {"$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": hdesc}}})
     await audit(user, "orcamento.criado", "orcamento", doc["id"], {"desconto_acima_limite": pend})
     if pend:
-        await notify("aprovacao.desconto", "Aprovação de desconto", f"{user['name']} solicitou desconto acima do limite no orçamento #{doc['numero']}", user["id"], link="/orcamentos")
+        await notify("aprovacao.desconto", "Aprovação de desconto", f"{user['name']} solicitou desconto acima do limite na simulação #{doc['numero']}", user["id"], link="/orcamentos")
     return {"id": doc["id"], "status": doc["status"]}
 
 
@@ -186,15 +187,15 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
 async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcamento.criar"))):
     o = await db.orcamentos.find_one({"id": oid, **(await _orc_scope(user))}, {"_id": 0})
     if not o:
-        raise HTTPException(404, "Orçamento não encontrado")
+        raise HTTPException(404, "Simulação não encontrado")
     if o.get("solicitacao_id"):
-        raise HTTPException(400, "Orçamento de solicitação não pode ser editado")
+        raise HTTPException(400, "Simulação de solicitação não pode ser editado")
     body.solicitacao_id = None
     l, lot, _, _, cli, cen, pend = await _montar(body, user, o["lote_id"])
     validade = _validade(body, l)
     antes = f"{o['loteamento_nome']} " + (f"simulação {brl(o.get('valor_simulacao'))}" if o.get("simulacao") else f"{o['quadra']}/{o['lote']}")
     depois = f"{l['nome']} " + (f"simulação {brl(lot['valor_final'])}" if lot.get("simulacao") else f"{lot['quadra']}/{lot['lote']}")
-    desc = f"Orçamento #{o['numero']} editado por {user['name']}" + (f" ({antes} → {depois})" if antes != depois else "")
+    desc = f"Simulação #{o['numero']} editada por {user['name']}" + (f" ({antes} → {depois})" if antes != depois else "")
     hist = {"data": iso(), "usuario": user["name"], "descricao": desc, "anterior": {"loteamento_id": o["loteamento_id"], "lote_id": o["lote_id"], "cliente_id": o.get("cliente_id"),
                                                                                   "cenarios": [{"nome": c["nome"], "params": c["params"], "plano_id": c.get("plano_id")} for c in o["cenarios"]]}}
     upd = {"cliente_id": body.cliente_id, "lead_id": body.lead_id, "cliente_nome": cli["nome"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "organizacao": l["organizacao"],
@@ -206,7 +207,7 @@ async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcament
         await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": desc, "usuario": user["name"]}}})
     await audit(user, "orcamento.editado", "orcamento", oid, {"numero": o["numero"], "antes": antes, "depois": depois, "desconto_acima_limite": pend})
     if pend:
-        await notify("aprovacao.desconto", "Aprovação de desconto", f"{user['name']} solicitou desconto acima do limite no orçamento #{o['numero']}", user["id"], link="/orcamentos")
+        await notify("aprovacao.desconto", "Aprovação de desconto", f"{user['name']} solicitou desconto acima do limite na simulação #{o['numero']}", user["id"], link="/orcamentos")
     return {"id": oid, "numero": o["numero"], "status": upd["status"]}
 
 
@@ -214,7 +215,7 @@ async def _montar(body, user, lote_atual=None):
     l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id, body.valor_simulacao)
     sol, dono = None, user
     if body.solicitacao_id and lot.get("simulacao"):
-        raise HTTPException(400, "Orçamento de solicitação precisa de um lote da solicitação")
+        raise HTTPException(400, "Simulação de solicitação precisa de um lote da solicitação")
     if body.solicitacao_id:
         from routes_sdr import get_sol
         sol = await get_sol(body.solicitacao_id, user, atender=True)
@@ -243,7 +244,7 @@ async def _montar(body, user, lote_atual=None):
     if not cli:
         raise HTTPException(400, "Cliente não encontrado")
     if not body.cenarios or len(body.cenarios) > 4:
-        raise HTTPException(400, "Informe de 1 a 4 cenários (limite de 4 cenários por orçamento)")
+        raise HTTPException(400, "Informe de 1 a 4 cenários (limite de 4 cenários por simulação)")
     chaves = [json.dumps({"p": {k: v for k, v in sorted(c.params.items()) if k != "_nome_auto" and v not in ("", None)}, "pl": c.plano_id}, sort_keys=True, default=str) for c in body.cenarios]
     if len(set(chaves)) < len(chaves):
         raise HTTPException(400, "Este cenário já existe — dois cenários com as mesmas condições")
@@ -265,7 +266,7 @@ async def _montar(body, user, lote_atual=None):
 
 
 async def _orc_scope(user, com_excluidos=False):
-    """Orçamentos que o usuário enxerga. Excluídos automaticamente (vencidos há 5 dias ou que viraram venda — orc_limpeza) ficam de fora."""
+    """Simulações que o usuário enxerga. Excluídos automaticamente (vencidos há 5 dias ou que viraram venda — orc_limpeza) ficam de fora."""
     base = {} if com_excluidos else {"excluido": {"$ne": True}}
     ids = await visible_owner_ids(user)
     if ids is None:
@@ -304,7 +305,7 @@ async def list_orc(user=Depends(require("orcamento.criar"))):
 async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
     o = await db.orcamentos.find_one({"id": oid, **(await _orc_scope(user))}, {"_id": 0})
     if not o:
-        raise HTTPException(404, "Orçamento não encontrado")
+        raise HTTPException(404, "Simulação não encontrado")
     lot = await db.lots.find_one({"id": o["lote_id"]}, {"_id": 0, "tabela_id": 1}) if o.get("lote_id") else None
     o["tabela_mudou"] = bool(o.get("lote_id")) and (lot or {}).get("tabela_id") != o.get("tabela_id")
     o["vencido"] = o["validade"] < iso()
@@ -314,7 +315,7 @@ async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
     o["pdf_nome"] = nome_pdf_comp(o)
     from routes_crm import status_envio
     o["envio_status"] = (await status_envio([oid])).get(oid)
-    if (o.get("cliente_id") or o.get("lead_id")) and not (o.get("cliente_whatsapp") and o.get("cliente_email")):  # orçamento antigo: completa pelo cadastro
+    if (o.get("cliente_id") or o.get("lead_id")) and not (o.get("cliente_whatsapp") and o.get("cliente_email")):  # simulação antiga: completa pelo cadastro
         cad = await contato_de(o.get("cliente_id"), o.get("lead_id"))
         novo = {f"cliente_{k}": v for k, v in cad.items() if v and not o.get(f"cliente_{k}")}
         if novo:
@@ -344,7 +345,7 @@ async def decidir_desconto(oid: str, body: DecisaoIn, user=Depends(require("desc
     st = "valido" if body.aprovar else "desconto_recusado"
     await db.orcamentos.update_one({"id": oid}, {"$set": {"status": st, "desconto_decisao": {"por": user["name"], "em": iso(), "motivo": body.motivo}}})
     await audit(user, "desconto." + ("aprovado" if body.aprovar else "recusado"), "orcamento", oid, {"motivo": body.motivo})
-    await notify("aprovacao.desconto", "Desconto " + ("aprovado" if body.aprovar else "recusado"), f"Orçamento #{o['numero']}: desconto {'aprovado' if body.aprovar else 'recusado'} por {user['name']}", extra_users=[o["corretor_id"]], link="/orcamentos")
+    await notify("aprovacao.desconto", "Desconto " + ("aprovado" if body.aprovar else "recusado"), f"Simulação #{o['numero']}: desconto {'aprovado' if body.aprovar else 'recusado'} por {user['name']}", extra_users=[o["corretor_id"]], link="/orcamentos")
     return {"ok": True}
 
 
@@ -382,11 +383,11 @@ def _nome_cen(o, c):
 
 
 def nome_pdf_comp(o):
-    """Vários cenários: "Orçamento - QD 05 LT 42 x QD 02 LT 45.pdf"; mesmo lote: "Orçamento - QD 05 LT 42 - 3 cenários.pdf"."""
+    """Vários cenários: "Simulação - QD 05 LT 42 x QD 02 LT 45.pdf"; mesmo lote: "Simulação - QD 05 LT 42 - 3 cenários.pdf"."""
     if len(o["cenarios"]) < 2:
         return nome_pdf_orc(o)
     bases = list(dict.fromkeys(_nome_cen(o, c) or "Cenário" for c in o["cenarios"]))
-    nome = f"Orçamento - {bases[0]} - {len(o['cenarios'])} cenários" if len(bases) == 1 else "Orçamento - " + " x ".join(bases)
+    nome = f"Simulação - {bases[0]} - {len(o['cenarios'])} cenários" if len(bases) == 1 else "Simulação - " + " x ".join(bases)
     return re.sub(r'[\\/:*?"<>|]', "", nome)[:150] + ".pdf"
 
 
@@ -402,7 +403,7 @@ D_ = "—"
 
 
 def _simples(o, c, comp=False):
-    """Linhas do orçamento impresso/PDF/enviado (layout simplificado): só valores ao cliente; parcelas com o total pago (loteadora + imobiliária)."""
+    """Linhas da simulação impressa/PDF/enviada (layout simplificado): só valores ao cliente; parcelas com o total pago (loteadora + imobiliária)."""
     r = c["resultado"]
     dt = r.get("desconto_total") or 0
     q = r["entrada"].get("quadro") or {}
@@ -444,7 +445,7 @@ def _simples(o, c, comp=False):
 
 
 def periodos_plano(ser, pl):
-    """(N meses do Plano Fácil, total de meses do plano) – a partir do plano do orçamento."""
+    """(N meses do Plano Fácil, total de meses do plano) – a partir do plano da simulação."""
     n = sum(int(x.get("qtd") or 0) for x in ser["pf"])
     tot = int(pl.get("prazo") or pl.get("meses") or 0) or (n + max([int(x.get("qtd") or 0) for x in ser["men"]] or [0]))
     return n, max(tot, n)
@@ -502,7 +503,7 @@ def _orc_pdf(o, company):
             el.append(Image(io.BytesIO(company["_logo"]), width=110, height=40, kind="proportional"))
         except Exception:
             pass
-    el += [Paragraph(f"{company.get('nome_fantasia') or company.get('razao_social') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)"), h),
+    el += [Paragraph(f"{company.get('nome_fantasia') or company.get('razao_social') or 'LUH IMÓVEIS'} — " + (f"Simulação nº {o['numero']}" if o.get("numero") else "Simulação (prévia, não salva)"), h),
           Paragraph(f"{o['loteamento_nome']} · <b>{SIMULACAO_TXT}</b> · Valor informado {brl(o.get('valor_simulacao'))}" if o.get("simulacao") else f"<font size=\"{n.fontSize + 2}\"><b>{o['loteamento_nome']} · {o['organizacao']} {o['quadra']} · Lote {o['lote']}{(' · ' + o['endereco_lote']) if o.get('endereco_lote') else ''}</b></font> · Área {str(o.get('area') or '-').replace('.', ',')} m²", ParagraphStyle("lt", parent=n, leading=n.fontSize + 5)),
           Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {_cab_cor(o)} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(_data_br(o['validade']))}", n),
           Spacer(1, 10)]
@@ -530,7 +531,7 @@ def _orc_pdf(o, company):
 
 
 def _orc_pdf_comp(o, company):
-    """Comparativo: paisagem, uma coluna por cenário (até 4), mesmas linhas do orçamento simplificado; o que muda em negrito; "—" quando não se aplica."""
+    """Comparativo: paisagem, uma coluna por cenário (até 4), mesmas linhas da simulação simplificada; o que muda em negrito; "—" quando não se aplica."""
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib import colors
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -549,7 +550,7 @@ def _orc_pdf_comp(o, company):
             el.append(Image(io.BytesIO(company["_logo"]), width=110, height=40, kind="proportional"))
         except Exception:
             pass
-    el += [Paragraph(f"{company.get('nome_fantasia') or company.get('razao_social') or 'LUH IMÓVEIS'} — " + (f"Orçamento nº {o['numero']}" if o.get("numero") else "Orçamento (prévia, não salvo)") + f" · {len(o['cenarios'])} cenários", h),
+    el += [Paragraph(f"{company.get('nome_fantasia') or company.get('razao_social') or 'LUH IMÓVEIS'} — " + (f"Simulação nº {o['numero']}" if o.get("numero") else "Simulação (prévia, não salva)") + f" · {len(o['cenarios'])} cenários", h),
            Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {_cab_cor(o)} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(_data_br(o['validade']))}", ss["Normal"]), Spacer(1, 8)]
     ident, cols = [], []
     for c in o["cenarios"]:
@@ -638,7 +639,7 @@ async def orc_pdf(oid: str, cenarios: Optional[str] = None, user=Depends(require
 async def orc_pdf_publico(token: str):
     o = await db.orcamentos.find_one({"public_token": token, "excluido": {"$ne": True}}, {"_id": 0}) if token else None
     if not o:
-        raise HTTPException(404, "Orçamento não encontrado")
+        raise HTTPException(404, "Simulação não encontrado")
     company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
     await cor_pdf(o)
     pdf = await asyncio.to_thread(_orc_pdf, o, company)
@@ -767,7 +768,9 @@ async def _get_res(rid, user, statuses):
 
 
 async def _liberar(r):
-    await db.lots.update_one({"id": r["lote_id"], "reserva_id": r["id"]}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None}})
+    res = await db.lots.update_one({"id": r["lote_id"], "reserva_id": r["id"]}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None}})
+    if res.modified_count:
+        await preco_do_mes(r["lote_id"])
 
 
 @router.post("/reservas/{rid}/decidir")
@@ -959,6 +962,7 @@ async def cancelar_lote(lot_id: str, body: CancelarLoteIn, user=Depends(get_curr
                                                        "$push": {"historico": _hist("cancelada pelo espelho", user, motivo)}})
     await db.lots.update_one({"id": lot_id}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None},
                                              "$push": {"historico": {"data": iso(), "acao": f"{'venda' if lot['status'] == 'vendido' else 'reserva'} cancelada pelo espelho", "usuario": user["name"], "obs": motivo}}})
+    await preco_do_mes(lot_id)
     await audit(user, "lote.cancelado_espelho", "lot", lot_id, {"de": lot["status"], "motivo": motivo, "reserva": (res or {}).get("id"), "proposta": (p or {}).get("numero")})
     gest = [u["id"] async for u in db.users.find({"active": True, "role": {"$in": ["GERENTE", "GERENTE_ADM", "DIRETOR"]}}, {"_id": 0, "id": 1})]
     alvo = [x for x in {(res or {}).get("corretor_id"), *gest} if x and x != user["id"]]

@@ -174,7 +174,7 @@ def test_vencido_flow(adm):
     pub = requests.get(f"{BASE_URL}/api/public/orc/{tok}").json()
     assert pub["vencido"] is True and "cliente" not in pub
     pp = requests.get(f"{BASE_URL}/api/public/orc/{tok}/pdf")
-    assert pp.status_code == 410 and "Orçamento vencido – fale com seu corretor" in pp.json()["detail"]
+    assert pp.status_code == 410 and "Simulação vencida – fale com seu corretor" in pp.json()["detail"]
     CTX["tok"] = tok
 
 

@@ -10,12 +10,12 @@ O Imobi360 é operado, para esta imobiliária, por {EMPRESA}, CNPJ {CNPJ}. Conta
 
 2. Dados que coletamos
 - Dos usuários (corretores, gerentes e equipe): nome, CPF, data de nascimento, telefone/WhatsApp, e-mail, endereço, CRECI, foto, chave Pix e dados para pagamento de comissões.
-- Dos clientes e interessados: nome, telefone, e-mail, CPF e os dados informados para orçamentos, propostas, reservas e contratos.
+- Dos clientes e interessados: nome, telefone, e-mail, CPF e os dados informados para simulações, propostas, reservas e contratos.
 - Dados de uso do sistema: escalas de plantão, distribuição de atendimentos, histórico de ações e registros de acesso.
 - Assinaturas e aceites feitos pelo sistema, com data e hora.
 
 3. Para que usamos os dados
-- Operar a gestão de vendas da imobiliária: atendimentos, orçamentos, propostas, reservas, contratos, escalas e comissões.
+- Operar a gestão de vendas da imobiliária: atendimentos, simulações, propostas, reservas, contratos, escalas e comissões.
 - Enviar avisos e notificações sobre plantões, atendimentos e documentos.
 - Cumprir obrigações legais, contratuais e fiscais.
 
@@ -51,7 +51,7 @@ Esta política pode ser atualizada. A data no topo da página indica a última v
 TERMOS = """Estes Termos de Uso regulam o uso do Imobi360 operado por {EMPRESA}, CNPJ {CNPJ}. Ao criar uma conta ou usar o sistema, você concorda com estes termos.
 
 1. O serviço
-O Imobi360 é um sistema de gestão de vendas para imobiliárias: espelho de disponibilidade, atendimentos e distribuição de leads, orçamentos, propostas, reservas, contratos, escalas de plantão e comissões.
+O Imobi360 é um sistema de gestão de vendas para imobiliárias: espelho de disponibilidade, atendimentos e distribuição de leads, simulações, propostas, reservas, contratos, escalas de plantão e comissões.
 
 2. Contas e acesso
 - Cada usuário pertence a uma imobiliária e só acessa os dados dela.
@@ -64,7 +64,7 @@ As condições de uso, valores e formas de pagamento, quando houver, são inform
 4. Responsabilidades do usuário
 - Manter a senha em sigilo e não compartilhar o acesso.
 - Cadastrar dados verdadeiros e ter autorização para tratar os dados de clientes que inserir no sistema.
-- Conferir os valores e as condições de orçamentos, propostas e contratos antes de enviá-los ao cliente.
+- Conferir os valores e as condições de simulações, propostas e contratos antes de enviá-los ao cliente.
 - O usuário é responsável pelos dados que cadastra e pelo uso que faz deles.
 
 5. Uso proibido

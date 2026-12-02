@@ -84,7 +84,7 @@ function PctMin({ l, onSaved }: { l: any; onSaved: (v: number | null) => void })
         <Input style={s.flex} label="Percentual mínimo de entrada (%)" keyboardType="decimal-pad" value={v} editable={pode} onChange={(x) => setV(x.replace(/[^0-9.,]/g, ""))} onBlur={() => setV(fmt(v.replace(",", ".")))} placeholder={l.motor === "unique" ? "obrigatório" : "em branco"} testID="lot-pct-min-input" />
         {pode && <Btn variant="outline" label="Salvar %" onPress={salvar} testID="lot-pct-min-salvar" />}
       </View>
-      {l.motor === "unique" && <Text style={[s.p, s.muted]} testID="lot-pct-min-hint">Referência do Ato Urba no orçamento</Text>}
+      {l.motor === "unique" && <Text style={[s.p, s.muted]} testID="lot-pct-min-hint">Referência do Ato Urba na simulação</Text>}
       {!pode && <Text style={[s.p, s.muted]} testID="lot-pct-min-readonly">Somente Gerente ou ADMINISTRADOR altera este percentual</Text>}
     </View>
   );

@@ -9,18 +9,18 @@ import { DataHora } from "@/src/components/AgendaKit";
 import { C } from "@/src/theme";
 import { Btn, Input, Label, P, Select, Sheet, s } from "@/src/ui";
 import { toast } from "@/src/toast";
-import { clienteOpts } from "@/src/components/ClienteSelect";
+import { BuscaCliente, clienteOpts } from "@/src/components/ClienteSelect";
 
 type P_ = { leadId?: string; clienteId?: string; loteamentoId?: string; loteId?: string };
 
-/** "Solicitar orçamento ao SDR" (lead, cliente ou espelho) — só com a permissão orcamento.solicitar. */
+/** "Solicitar simulação ao SDR" (lead, cliente ou espelho) — só com a permissão orcamento.solicitar. */
 export function SolicitarOrcamentoBtn(p: P_) {
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
   if (!can("orcamento.solicitar")) return null;
   return (
     <>
-      <Btn variant="outline" label="Solicitar orçamento ao SDR" icon={<Send size={16} color={C.onSurface} />} onPress={() => setOpen(true)} testID="solicitar-orcamento-btn" />
+      <Btn variant="outline" label="Solicitar simulação ao SDR" icon={<Send size={16} color={C.onSurface} />} onPress={() => setOpen(true)} testID="solicitar-orcamento-btn" />
       {open && <Form {...p} onClose={() => setOpen(false)} />}
     </>
   );
@@ -50,8 +50,8 @@ function Form({ leadId, clienteId, loteamentoId, loteId, onClose }: P_ & { onClo
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   return (
-    <Sheet visible onClose={onClose} title="Solicitar orçamento ao SDR" testID="solicitar-orcamento-dialog">
-      <Select label="Cliente / lead" value={f.alvo} onChange={sv("alvo")} testID="sol-alvo-select" searchable searchPlaceholder="Buscar por nome, CPF ou telefone"
+    <Sheet visible onClose={onClose} title="Solicitar simulação ao SDR" testID="solicitar-orcamento-dialog">
+      <BuscaCliente label="Cliente / lead" value={f.alvo} onChange={sv("alvo")} testID="sol-alvo-select"
         options={[...ops.leads.filter((l: any) => l.status !== "perdido").map((l: any) => ({ value: `lead:${l.id}`, label: `Lead · ${l.nome}`, search: (l.telefone || "").replace(/\D/g, "") })), ...clienteOpts(ops.clientes, "Cliente · ", (c) => `cli:${c.id}`)]} />
       <Select label="Loteamento" value={f.loteamento_id} onChange={(v) => setF((x: any) => ({ ...x, loteamento_id: v, lote_ids: [] }))} options={ops.loteamentos.map((l: any) => ({ value: l.id, label: l.nome }))} testID="sol-loteamento-select" />
       {!!f.loteamento_id && <>

@@ -6,7 +6,7 @@ import { C } from "@/src/theme";
 import { toast } from "@/src/toast";
 import { abrirWhats } from "@/src/whats";
 
-export const statusCard = (ld: any) => [ld.status === "agendado" && "Agendado", /proposta/.test(ld.status || "") && "Proposta emitida", ld.orc_n > 0 && "Orçamento feito",
+export const statusCard = (ld: any) => [ld.status === "agendado" && "Agendado", /proposta/.test(ld.status || "") && "Proposta emitida", ld.orc_n > 0 && "Simulação feita",
   ld.followup_cor === "vermelho" && "Follow-up vencido"].filter(Boolean).join(" · ");
 
 export const whatsDoLead = (ld: any) => { const d = String(ld.telefone || "").replace(/\D/g, ""); if (d) abrirWhats(`https://wa.me/${d}`); };

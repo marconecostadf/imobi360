@@ -87,13 +87,13 @@ def _tstyle(extra=None):
                        ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP")] + (extra or []))
 
 
-# ---------- orçamento ----------
+# ---------- simulação ----------
 @router.get("/imprimir/orcamento/{oid}")
 async def imp_orc(oid: str, cenarios: Optional[str] = None, user=Depends(require("orcamento.criar"))):
     from routes_comercial import orc_pdf
     r = await orc_pdf(oid, cenarios, user)
     pdf = await asyncio.to_thread(carimbar, r.body, user)
-    await registrar("orcamento", oid, user, "Orçamento impresso", "orcamentos")
+    await registrar("orcamento", oid, user, "Simulação impressa", "orcamentos")
     return Response(pdf, media_type="application/pdf", headers={k: v for k, v in r.headers.items() if k.lower() in ("content-disposition", "access-control-expose-headers")})
 
 
@@ -102,7 +102,7 @@ async def imp_orc_previa(body: dict, user=Depends(require("orcamento.criar"))):
     from routes_comercial import orc_preview_pdf, OrcIn
     r = await orc_preview_pdf(OrcIn(**body), user)
     pdf = await asyncio.to_thread(carimbar, r.body, user)
-    await registrar("orcamento_previa", None, user, "Orçamento (prévia) impresso")
+    await registrar("orcamento_previa", None, user, "Simulação (prévia) impresso")
     return Response(pdf, media_type="application/pdf", headers={k: v for k, v in r.headers.items() if k.lower() in ("content-disposition", "access-control-expose-headers")})
 
 

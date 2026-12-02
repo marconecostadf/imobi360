@@ -8,7 +8,7 @@ import { PublicHeader, PublicFooter, usePublicMarca } from "@/components/PublicM
 export default function PublicOrc() {
   const { token } = useParams();
   const [d, setD] = useState(null);
-  usePublicMarca(d && !d.vencido ? (d.simulacao ? "Sua simulação de orçamento" : `Seu orçamento QD ${d.quadra} LT ${d.lote}`) : "Seu orçamento");
+  usePublicMarca(d && !d.vencido ? (d.simulacao ? "Sua simulação por valor" : `Sua simulação QD ${d.quadra} LT ${d.lote}`) : "Sua simulação");
   const [err, setErr] = useState(false);
   useEffect(() => {
     fetch(`${BASE}/api/public/orc/${token}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((x) => {
@@ -35,12 +35,12 @@ export default function PublicOrc() {
       <div className="mx-auto max-w-lg">
         <PublicHeader className="-mx-5 -mt-10 mb-6" />
         {err && <h1 className="mt-3 font-display text-3xl font-bold" data-testid="pub-orc-invalido">Link inválido</h1>}
-        {d?.vencido && <><h1 className="mt-3 font-display text-3xl font-bold" data-testid="pub-orc-vencido">Orçamento vencido – fale com seu corretor</h1><Contato /></>}
+        {d?.vencido && <><h1 className="mt-3 font-display text-3xl font-bold" data-testid="pub-orc-vencido">Simulação vencida – fale com seu corretor</h1><Contato /></>}
         {d && !d.vencido && (
           <div data-testid="pub-orc-page">
             <h1 className="mt-3 font-display text-3xl font-bold sm:text-4xl">Olá, {d.cliente}!</h1>
-            <p className="mt-2 text-stone-600">{d.simulacao ? <>Sua <b data-testid="public-orc-simulacao">SIMULAÇÃO POR VALOR – sem lote definido</b> ({Number(d.valor_simulacao || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}) no <b>{d.loteamento}</b>.</> : <>Seu orçamento do {d.organizacao || "lote"} {d.quadra}, lote {d.lote} no <b>{d.loteamento}</b>.</>} Válido até {fmtDate(d.validade)}.</p>
-            <a href={`${BASE}${d.pdf}`} download={d.pdf_nome} target="_blank" rel="noreferrer" title="Ver orçamento (PDF)" aria-label="Ver orçamento (PDF)" className="mx-auto mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-[#0D5C3A] text-white transition-transform hover:scale-[1.05]" data-testid="pub-orc-pdf"><FileDown className="h-6 w-6" /></a>
+            <p className="mt-2 text-stone-600">{d.simulacao ? <>Sua <b data-testid="public-orc-simulacao">SIMULAÇÃO POR VALOR – sem lote definido</b> ({Number(d.valor_simulacao || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}) no <b>{d.loteamento}</b>.</> : <>Sua simulação do {d.organizacao || "lote"} {d.quadra}, lote {d.lote} no <b>{d.loteamento}</b>.</>} Válido até {fmtDate(d.validade)}.</p>
+            <a href={`${BASE}${d.pdf}`} download={d.pdf_nome} target="_blank" rel="noreferrer" title="Ver simulação (PDF)" aria-label="Ver simulação (PDF)" className="mx-auto mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-[#0D5C3A] text-white transition-transform hover:scale-[1.05]" data-testid="pub-orc-pdf"><FileDown className="h-6 w-6" /></a>
             <Contato />
           </div>
         )}

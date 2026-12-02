@@ -37,7 +37,7 @@ export function Ajuste({ p, act }: { p: any; act: Act }) {
   return (
     <Card testID="prop-ajuste">
       <H>Corrigir e reenviar</H>
-      <P muted testID="prop-ajuste-motivo">Motivo: {p.motivo_ajuste}. Atualize o cadastro do cliente/orçamento se preciso, ajuste as parcelas e reenvie.</P>
+      <P muted testID="prop-ajuste-motivo">Motivo: {p.motivo_ajuste}. Atualize o cadastro do cliente/simulação se preciso, ajuste as parcelas e reenvie.</P>
       <Input label="Observações" multiline value={obs} onChange={setObs} testID="prop-ajuste-obs" />
       <ParcelasImob res={p.resultado} regras={p.loteamento.regras} value={parc} onChange={setParc} />
       <ParcelasImob tipo="lot" res={p.resultado} regras={p.loteamento.regras} value={parcL} onChange={setParcL} />

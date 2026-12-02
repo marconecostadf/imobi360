@@ -171,6 +171,8 @@ async def alterar(pid: str, body: AlterarIn, user=Depends(get_current_user)):
         if not ok.modified_count:
             raise HTTPException(409, "O novo lote não está disponível")
         await db.lots.update_one({"id": p["lote"]["id"], "reserva_id": p["reserva_id"]}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None}})
+        from lote_preco import preco_do_mes
+        await preco_do_mes(p["lote"]["id"])
         await db.reservas.update_one({"id": p["reserva_id"]}, {"$set": {"lote_id": novo["lote"]["id"], "quadra": novo["lote"]["quadra"], "lote": novo["lote"]["lote"]}})
     if volta:
         import routes_financeiro as rf
@@ -232,6 +234,8 @@ async def excluir(pid: str, body: ExcluirIn, user=Depends(get_current_user)):
     await db.reservas.update_one({"id": p.get("reserva_id")}, {"$set": {"status": "cancelada", "motivo_cancelamento": f"proposta excluída: {body.motivo}"},
                                                              "$push": {"historico": {"data": iso(), "acao": "proposta excluída", "usuario": user["name"], "obs": body.motivo}}})
     await db.lots.update_one({"id": p["lote"]["id"], "reserva_id": p.get("reserva_id")}, {"$set": {"status": "disponivel", "reserva_id": None, "reserva_tipo": None, "reserva_corretor_id": None}})
+    from lote_preco import preco_do_mes
+    await preco_do_mes(p["lote"]["id"])
     reg = {"excluida": True, "excluida_em": iso(), "excluida_por": user["name"], "excluida_motivo": body.motivo.strip(), "edicao": None}
     await db.propostas.update_one({"id": pid}, {"$set": reg, "$push": {"historico": {"data": iso(), "acao": "EXCLUÍDA", "usuario": user["name"], "obs": body.motivo}}})
     vf = (p.get("resultado") or {}).get("valor_final")

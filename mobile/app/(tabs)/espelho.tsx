@@ -9,7 +9,7 @@ import { brl, lotCmp, num, STATUS_LABEL } from "@/src/format";
 import { C, F, STATUS_COLORS } from "@/src/theme";
 import { Banner, Btn, Chip, Chips, Empty, Input, KV, Loading, Screen, Select, Sheet, StatusPill, s } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
-import { AvisoTabela, PrecoBadge, ResBadge, ReservarSheet, VincularClienteSheet, podeVincular } from "@/src/components/Lots";
+import { AvisoTabela, ResBadge, ReservarSheet, VincularClienteSheet, podeVincular } from "@/src/components/Lots";
 import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
 import { ImprimirBtn } from "@/src/components/Impressao";
 import { EstrelaPref, ordenarPref, usePreferencial } from "@/src/components/ProdutoPreferencial";
@@ -26,7 +26,6 @@ function Tile({ l, org, onPress }: { l: any; org: string; onPress: () => void })
       <Text style={[st.tileL, { color: c.text }]}>Lote {l.lote}</Text>
       <Text style={[st.tileA, { color: c.text }]}>{num(l.area)} m²</Text>
       <Text style={[st.tileV, { color: c.text }]} numberOfLines={1}>{brl(l.valor_final)}</Text>
-      <PrecoBadge l={l} />
       {l.status === "reservado" && <ResBadge r={l.reserva} color={c.text} />}
     </Pressable>
   );
@@ -39,7 +38,7 @@ export default function Espelho() {
   const { options, leaves, loaded } = useLeaves();
   const clientes = useClientes();
   const [lid, setLid] = useState(p.l || "");
-  // Modo "escolher lote" (veio da troca de loteamento no orçamento/proposta): mantido ao mudar o filtro.
+  // Modo "escolher lote" (veio da troca de loteamento na simulação/proposta): mantido ao mudar o filtro.
   const para = p.para === "orcamento" || p.para === "proposta" ? p.para : "";
   const [cliNome, setCliNome] = useState("");
   useEffect(() => { setCliNome(""); if (para && p.cli) api.get(`/people/${p.cli}`).then((r: any) => setCliNome(r.nome)).catch(() => {}); }, [para, p.cli]);
@@ -82,8 +81,8 @@ export default function Espelho() {
     <Screen title="Espelho de lotes" sub="Disponibilidade em tempo real por quadra/conjunto." onRefresh={load} testID="espelho-page">
       {!!para && (
         <Banner tone="success" testID="espelho-escolha-banner">
-          <Text style={[s.p, s.bold, { color: C.success }]} testID="espelho-escolha-texto">Escolha o lote para {para === "proposta" ? "a proposta" : "o orçamento"}{cliNome ? ` de ${cliNome}` : ""}</Text>
-          <Btn small variant="outline" label={para === "proposta" ? "Voltar à proposta" : "Voltar ao orçamento"} onPress={voltar} testID="espelho-voltar-orcamento" />
+          <Text style={[s.p, s.bold, { color: C.success }]} testID="espelho-escolha-texto">Escolha o lote para {para === "proposta" ? "a proposta" : "a simulação"}{cliNome ? ` de ${cliNome}` : ""}</Text>
+          <Btn small variant="outline" label={para === "proposta" ? "Voltar à proposta" : "Voltar à simulação"} onPress={voltar} testID="espelho-voltar-orcamento" />
         </Banner>
       )}
       <View style={s.row}>
@@ -132,7 +131,7 @@ export default function Espelho() {
               <KV k="Desconto da tabela" v={brl(sel.desconto_tabela)} />
               <KV k="Valor final" v={brl(sel.valor_final)} bold testID="lot-detail-valor" />
             </View>
-            {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Btn label={para === "proposta" ? "Usar na proposta" : "Orçar"} icon={<Calculator size={18} color={C.onBrandPrimary} />} onPress={() => go(para === "proposta" ? `/proposta/nova?l=${lid}&lote=${sel.id}${cliQ}` : `/orcamento/novo?l=${lid}&lote=${sel.id}${cliQ}`)} testID="lot-action-orcar" />}
+            {can("orcamento.criar") && (sel.status === "disponivel" || mine) && <Btn label={para === "proposta" ? "Usar na proposta" : "Simular"} icon={<Calculator size={18} color={C.onBrandPrimary} />} onPress={() => go(para === "proposta" ? `/proposta/nova?l=${lid}&lote=${sel.id}${cliQ}` : `/orcamento/novo?l=${lid}&lote=${sel.id}${cliQ}`)} testID="lot-action-orcar" />}
             {can("reserva.criar") && sel.status === "disponivel" && <Btn variant="amber" label="Reservar" onPress={() => setResv(true)} testID="lot-action-reservar" />}
             {can("reserva.criar") && podeVincular(sel.reserva, user, can) && <Btn variant="amber" label="Vincular cliente" onPress={() => setVinc(true)} testID="lot-action-vincular-cliente" />}
             {!para && (sel.status === "disponivel" || mine) && <SolicitarOrcamentoBtn loteamentoId={lid} loteId={sel.id} />}

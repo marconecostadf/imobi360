@@ -43,7 +43,7 @@ async def fu_cfg():
 @router.get("/config/followup-padrao")
 async def get_fu_cfg(user=Depends(get_current_user)):
     return {"sequencias": (await fu_cfg())["sequencias"], "canais": CANAIS,
-            "campos": ["[primeiro nome do cliente]", "[nome do corretor]", "[produto]", "[nome da imobiliária]", "[link do orçamento]"]}
+            "campos": ["[primeiro nome do cliente]", "[nome do corretor]", "[produto]", "[nome da imobiliária]", "[link da simulação]"]}
 
 
 class FuCfgIn(BaseModel):
@@ -205,11 +205,11 @@ async def _texto(ld, e):
         lk = await db.orc_links.find_one({"orcamento_id": o["id"]}, {"_id": 0}, sort=[("created_at", -1)]) if o else None
     if lk and (lk.get("token") or lk.get("tok")):
         o = await db.orcamentos.find_one({"id": lk.get("orcamento_id")}, {"_id": 0}) or None
-        if not (o or {}).get("excluido"):  # orçamento excluído (vencido/virou venda): o link não abre mais, não manda
+        if not (o or {}).get("excluido"):  # simulação excluída (vencida/virou venda): o link não abre mais, não manda
             link = _url(lk.get("token") or lk.get("tok"), o)
     t = e["texto"]
     for k, v in {"[primeiro nome do cliente]": (ld.get("nome") or "").split(" ")[0].title(), "[nome do corretor]": (u.get("name") or "").split(" ")[0].title(),
-                 "[produto]": (ld.get("produto") or {}).get("nome") or "", "[nome da imobiliária]": await nome_marca(), "[link do orçamento]": link}.items():
+                 "[produto]": (ld.get("produto") or {}).get("nome") or "", "[nome da imobiliária]": await nome_marca(), "[link da simulação]": link, "[link do orçamento]": link}.items():
         t = t.replace(k, v)
     return re.sub(r"\s{2,}", " ", t).strip()
 
@@ -518,7 +518,7 @@ async def ver_impacto(lid: str, user=Depends(require("produtos.excluir"))):
     vinc = bool(so or mant or orcs)
     pode = not vendas and (not vinc or "produtos.excluir_vinculados" in user["permissions"])
     msg = ("Este produto possui vendas e não pode ser excluído. Use 'Desativar produto'." if vendas else
-           "Este produto possui leads/orçamentos vinculados – somente o Gerente Administrativo pode excluir" if not pode else None)
+           "Este produto possui leads/simulações vinculadas – somente o Gerente Administrativo pode excluir" if not pode else None)
     return {"nome": l["nome"], "contagem": c, "vendas": vendas, "vinculos": vinc, "pode_excluir": pode, "bloqueio": msg, "desativado": l.get("desativado") is not None and bool(l.get("desativado"))}
 
 
@@ -547,7 +547,7 @@ async def excluir_produto(lid: str, body: MotivoIn, user=Depends(require("produt
     if vendas:
         raise HTTPException(400, "Este produto possui vendas e não pode ser excluído. Use 'Desativar produto'.")
     if (so or mant or orcs) and "produtos.excluir_vinculados" not in user["permissions"]:
-        raise HTTPException(403, "Este produto possui leads/orçamentos vinculados – somente o Gerente Administrativo pode excluir")
+        raise HTTPException(403, "Este produto possui leads/simulações vinculadas – somente o Gerente Administrativo pode excluir")
     if not body.motivo.strip() or body.confirmacao.strip() != "EXCLUIR":
         raise HTTPException(400, "Informe o motivo e digite EXCLUIR para confirmar")
     from lead_exclusao import excluir_um, ExcluirIn

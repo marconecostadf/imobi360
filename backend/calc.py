@@ -25,7 +25,7 @@ CAMPOS_NUM = {"valor", "valor_final", "valor_base", "valor_tabela", "desconto_ta
 
 
 def normaliza_numeros(o):
-    """Converte para número os campos monetários gravados como texto em propostas/orçamentos antigos."""
+    """Converte para número os campos monetários gravados como texto em propostas/simulações antigas."""
     if isinstance(o, dict):
         return {k: (num(v) if k in CAMPOS_NUM and isinstance(v, str) else normaliza_numeros(v)) for k, v in o.items()}
     if isinstance(o, list):
@@ -118,7 +118,7 @@ def dia_venc(regras, p, pv, hoje, err):
         err.append("Dia de vencimento deve estar entre 01 e 31.")
         d = pv.day
     if pv < hoje:
-        err.append(f"O primeiro vencimento ({fmt_d(pv)}) não pode ser anterior à data do orçamento ({fmt_d(hoje)}).")
+        err.append(f"O primeiro vencimento ({fmt_d(pv)}) não pode ser anterior à data da simulação ({fmt_d(hoje)}).")
     return d
 
 

@@ -5,7 +5,7 @@ const HERO = "https://static.prod-images.emergentagent.com/jobs/c0ed8e16-edb0-4c
 
 const RECURSOS = [
   { i: Shuffle, t: "Leads e roleta", d: "Distribuição automática entre os corretores do plantão, com alarmes e redistribuição quando ninguém atende." },
-  { i: Calculator, t: "Orçamentos e propostas", d: "Espelho de vendas, cenários de pagamento e propostas com numeração própria da sua imobiliária." },
+  { i: Calculator, t: "Simulações e propostas", d: "Espelho de vendas, cenários de pagamento e propostas com numeração própria da sua imobiliária." },
   { i: FileSignature, t: "Contratos e assinatura", d: "Pré-contrato e contrato de intermediação gerados na hora e assinados pelo WhatsApp." },
   { i: CalendarDays, t: "Escala de plantão", d: "Monte, publique e ajuste a escala da equipe, com lembretes e alerta de conflitos." },
   { i: Users, t: "Equipe e aprovações", d: "Link de convite para novos corretores, perfis por cargo e aprovação pelo gerente." },
@@ -49,7 +49,7 @@ export default function Imobi360() {
             Toda a operação da sua imobiliária, do lead ao contrato assinado.
           </h1>
           <p className="rise mt-6 max-w-xl text-base text-amber-50/80 md:text-lg" style={{ animationDelay: "160ms" }}>
-            O Imobi360 junta roleta de leads, plantão, orçamentos, propostas, contratos e comissões em um só lugar — no computador e no celular da equipe.
+            O Imobi360 junta roleta de leads, plantão, simulações, propostas, contratos e comissões em um só lugar — no computador e no celular da equipe.
           </p>
           <div className="rise mt-10 flex flex-wrap items-center gap-5" style={{ animationDelay: "240ms" }}>
             <Cta testid="imobi360-cta-topo" claro />
@@ -73,7 +73,7 @@ export default function Imobi360() {
           </div>
           <div className="grid gap-8 sm:grid-cols-2">
             {[[ShieldCheck, "Separação no servidor", "O acesso é bloqueado na origem, não só escondido na tela."], [Smartphone, "Web e app instalado", "A equipe usa no computador e no celular, com notificações."],
-              [FileSignature, "Sua marca nos links", "Orçamentos, assinaturas e cadastros mostram o nome e a logo da sua imobiliária."], [Users, "Convite próprio", "Novos corretores entram direto na sua equipe pelo seu link."]].map(([I, t, d]) => (
+              [FileSignature, "Sua marca nos links", "Simulações, assinaturas e cadastros mostram o nome e a logo da sua imobiliária."], [Users, "Convite próprio", "Novos corretores entram direto na sua equipe pelo seu link."]].map(([I, t, d]) => (
               <div key={t} className="rounded-2xl border border-amber-50/15 bg-emerald-950/40 p-6 backdrop-blur-md" data-testid={`imobi360-pilar-${t.split(" ")[0].toLowerCase()}`}>
                 <I className="mb-3 h-5 w-5 text-amber-300" /><h3 className="font-semibold">{t}</h3><p className="mt-1 text-sm text-amber-50/70">{d}</p>
               </div>

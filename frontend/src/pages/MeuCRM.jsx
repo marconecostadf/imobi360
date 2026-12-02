@@ -97,7 +97,7 @@ function Detalhe({ ld, cfg, onClose, reload }) {
           <Button size="sm" variant="outline" asChild><a href={`tel:${tel}`} onClick={() => setCanal("ligacao")} data-testid="crm-ligar"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
           <Button size="sm" variant="outline" asChild><a href={`https://wa.me/${waNum(tel)}`} target="_blank" rel="noreferrer" onClick={() => setCanal("whatsapp")} data-testid="crm-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
           <OrcarBtn ld={full || ld} testid="crm-novo-orcamento" />
-          <Button size="sm" variant="outline" onClick={() => nav(`/solicitacoes?lead=${ld.id}`)} data-testid="crm-solicitar-sdr">Solicitar orçamento ao SDR</Button>
+          <Button size="sm" variant="outline" onClick={() => nav(`/solicitacoes?lead=${ld.id}`)} data-testid="crm-solicitar-sdr">Solicitar simulação ao SDR</Button>
           <ExcluirLeadBtn ids={[ld.id]} onDone={onClose} testid="crm-excluir-lead" />
           <TransferirBtn ids={[ld.id]} leads={[full || ld]} onDone={onClose} size="sm" testid="crm-transferir-lead" />
           {!ld.cliente_id && <Button size="sm" variant="outline" onClick={() => nav(`/pessoas/novo?papel=cliente&lead=${ld.id}`)} data-testid="crm-converter">Transformar em cliente</Button>}

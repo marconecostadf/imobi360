@@ -17,7 +17,7 @@ RESULTADOS_PADRAO = [
     {"id": "conversou", "nome": "Conversou/respondeu", "efetivo": True},
     {"id": "nao_atendeu", "nome": "Não atendeu / sem resposta", "efetivo": False},
     {"id": "agendou_visita", "nome": "Agendou visita", "efetivo": True},
-    {"id": "orcamento", "nome": "Pediu/enviou orçamento", "efetivo": True},
+    {"id": "orcamento", "nome": "Pediu/enviou simulação", "efetivo": True},
     {"id": "sem_interesse", "nome": "Sem interesse no momento", "efetivo": True},
     {"id": "retorno", "nome": "Pediu retorno em outra data", "efetivo": True},
 ]
@@ -232,7 +232,7 @@ async def exportar(formato: str = "xlsx", de: Optional[str] = None, ate: Optiona
                    produto_id: Optional[str] = None, equipe: Optional[str] = None, origem: Optional[str] = None, termometro: Optional[str] = None, interesse_id: Optional[str] = None,
                    user=Depends(require_any("leads.ver", "leads.gerenciar"))):
     d = await _dados(user, de, ate, corretor_id, canal, produto_id, equipe, origem, termometro, interesse_id)
-    cab = ["Corretor", "Canal", "Contatos", "% uso", "Efetivos", "Taxa efetivo %", "Visitas", "Orçamentos", "Vendas", "Conversão %", "No prazo", "Atrasados", "Termômetro subiu", "Termômetro desceu"]
+    cab = ["Corretor", "Canal", "Contatos", "% uso", "Efetivos", "Taxa efetivo %", "Visitas", "Simulações", "Vendas", "Conversão %", "No prazo", "Atrasados", "Termômetro subiu", "Termômetro desceu"]
     row = lambda nome, k, v: [nome, d["canais"].get(k, k), v["total"], v["pct_uso"], v["efetivos"], v["taxa_efetivo"], v["visitas"], v["orcamentos"], v["vendas"], v["taxa_conversao"],
                               v["no_prazo"], v["atrasados"], v["termo_subiu"], v["termo_desceu"]]
     linhas = [row("EQUIPE", k, v) for k, v in d["por_canal"].items()] + [row(r["corretor_nome"], k, v) for r in d["por_corretor"] for k, v in r["canais"].items()]

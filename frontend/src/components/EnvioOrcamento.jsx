@@ -29,7 +29,7 @@ export function EnvioBadge({ e, testid }) {
   return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${m[0]}`} data-testid={testid}><Eye className="h-3 w-3" />{m[1]}</span>;
 }
 
-/** Cria link rastreável e abre o WhatsApp com a mensagem padrão do orçamento. */
+/** Cria link rastreável e abre o WhatsApp com a mensagem padrão da simulação. */
 export const msgOrcamento = (modelo, o, url, user) => {
   // Telefone do corretor: o do próprio usuário quando ele é o corretor; senão tira o trecho vazio. Simulação: sem "lote -/-".
   const fone = user?.id === o.corretor_id && user?.phone ? maskPhone(user.phone) : "";
@@ -59,7 +59,7 @@ export function ReenvioBanner({ o, forcar, onSent }) {
   const go = async () => { setBusy(true); if (await enviarWhats(o, tel, user)) { toast.success("Novo link enviado pelo WhatsApp"); onSent?.(); } setBusy(false); };
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900" data-testid="orc-nao-aberto-banner">
-      <span><b>O cliente ainda não abriu este orçamento.</b> Último envio em {fmtDateTime(e.enviado_em)}.{tel ? ` Reenviar para ${maskPhone(tel)}:` : " Informe o WhatsApp do cliente abaixo para reenviar."}</span>
+      <span><b>O cliente ainda não abriu esta simulação.</b> Último envio em {fmtDateTime(e.enviado_em)}.{tel ? ` Reenviar para ${maskPhone(tel)}:` : " Informe o WhatsApp do cliente abaixo para reenviar."}</span>
       {tel && <Button size="sm" className="bg-[#1fa855] hover:bg-[#168a45]" disabled={busy} onClick={go} data-testid="orc-reenviar-whats-btn"><MessageCircle className="mr-1 h-4 w-4" />Reenviar pelo WhatsApp</Button>}
     </div>
   );
@@ -79,7 +79,7 @@ export default function EnvioOrcamento({ o }) {
       if (canal === "link") {
         await navigator.clipboard?.writeText(data.url).catch(() => {});
         toast.success("Link copiado");
-      } else toast.success("Orçamento enviado por e-mail");
+      } else toast.success("Simulação enviada por e-mail");
       load();
     } catch (e) { toast.error(errMsg(e)); }
   };
@@ -87,7 +87,7 @@ export default function EnvioOrcamento({ o }) {
   return (
     <Card className="mb-6 space-y-3" data-testid="envio-orcamento">
       <h3 className="font-display font-semibold">Enviar ao cliente (link rastreável)</h3>
-      {bloqueado ? <p className="text-sm text-muted-foreground">Disponível para orçamentos válidos e dentro da validade.</p> : (
+      {bloqueado ? <p className="text-sm text-muted-foreground">Disponível para simulações válidas e dentro da validade.</p> : (
         <div className="flex flex-wrap items-end gap-2">
           <PhoneInput className="w-80" placeholder="WhatsApp do cliente" value={tel} onChange={setTel} testid="envio-whats-input" />
           <Button size="sm" className="bg-[#1fa855] hover:bg-[#168a45]" onClick={() => criar("whatsapp")} disabled={tel.replace(/\D/g, "").length < 10} data-testid="envio-whats-btn"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>

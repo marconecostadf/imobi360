@@ -1,9 +1,10 @@
 import { comMarca } from "@/src/marca";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { norm } from "@/src/buscaSistema";
 import { useRouter } from "expo-router";
 import { APP_VERSAO } from "@/src/versao";
-import { ClipboardCheck, Activity, Building2, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users, Smartphone, RefreshCw } from "lucide-react-native";
+import { ClipboardCheck, Activity, Building2, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users, Smartphone, RefreshCw, Search, X } from "lucide-react-native";
 import { useAuth } from "@/src/auth";
 import { PushItem } from "@/src/components/PushItem";
 import { C, F } from "@/src/theme";
@@ -63,9 +64,24 @@ export default function Mais() {
   const gOrd = ordenarMenu(["principal", "admin"], pm.app_grupos, (x) => x).filter((g) => group(g === "admin").length > 0);
   const gD = useArrasteRN(gOrd.length, (de, para) => salvarM("app_grupos", moverItem(gOrd, de, para)), 120);
   const [arrastando, setArrastando] = useState(false);
+  const [filtro, setFiltro] = useState("");
+  const termo = norm(filtro).trim();
+  const filtrados = termo ? ordenarMenu(items, pm.app, (n: any) => n.to).filter((n: any) => norm(n.label).includes(termo)) : null;
   const personalizado = (pm.app || []).length > 0 || (pm.app_grupos || []).length > 0;
   return (
     <Screen title="Menu" sub={`${user?.name} · ${meta?.role_label?.[user?.role] || user?.role}`} testID="mais-page" scrollEnabled={!arrastando && !gD.arr}>
+      <View style={st.busca} testID="menu-busca">
+        <Search size={18} color={C.muted} />
+        <TextInput value={filtro} onChangeText={setFiltro} placeholder="Buscar função..." placeholderTextColor={C.muted} style={st.buscaInput} autoCorrect={false} autoCapitalize="none" returnKeyType="search" testID="menu-busca-input"
+          onSubmitEditing={() => { if (filtrados?.length) { router.push(filtrados[0].to as any); setFiltro(""); } }} />
+        {!!filtro && <Pressable onPress={() => setFiltro("")} hitSlop={10} testID="menu-busca-limpar"><X size={18} color={C.muted} /></Pressable>}
+      </View>
+      {filtrados ? (
+        <View style={st.group} testID="menu-busca-resultados">
+          {filtrados.map((n: any) => <Item key={n.to} label={n.label} Icon={n.icon} onPress={() => { setFiltro(""); router.push(n.to as any); }} testID={`nav-${id(n)}`} />)}
+          {!filtrados.length && <Text style={[s.p, s.muted, { padding: 14 }]} testID="menu-busca-vazio">Nenhuma função encontrada</Text>}
+        </View>
+      ) : <>
       <Text style={[s.p, s.muted, { fontSize: 12 }]} testID="menu-ordem-dica">Toque e segure um item (ou o nome do grupo) e arraste para mudar a ordem do seu menu.</Text>
       <View {...gD.pan} testID="menu-grupos">
         {gOrd.map((g, gi) => (
@@ -77,6 +93,7 @@ export default function Mais() {
           </View>
         ))}
       </View>
+      </>}
       <Text style={s.label}>Conta</Text>
       <View style={st.group}>
         <Item label="Meu perfil" Icon={UserRound} onPress={() => router.push("/perfil")} testID="nav-meu-perfil" />
@@ -106,6 +123,8 @@ function Grupo({ itens, onSoltar, ir, id, onArraste }: any) {
 const st = StyleSheet.create({
   group: { backgroundColor: C.surfaceSecondary, borderRadius: 18, borderWidth: 1, borderColor: C.border, overflow: "hidden" },
   item: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: C.divider },
+  busca: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 46, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: C.surfaceSecondary },
+  buscaInput: { flex: 1, fontFamily: F.body, fontSize: 15, color: C.onSurface, paddingVertical: 8 },
   pressed: { backgroundColor: C.surfaceTertiary },
   ic: { width: 36, height: 36, borderRadius: 10, backgroundColor: C.brandTertiary, alignItems: "center", justifyContent: "center" },
   lbl: { flex: 1, fontFamily: F.bodyMed, fontSize: 15, color: C.onSurface },

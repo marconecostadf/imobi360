@@ -14,14 +14,14 @@ export const urlOrcar = (ld) => `/orcamento/novo?cli=${ld.cliente_id || `lead:${
 export const valoresOrc = (o) => [...new Set((o.valores || []).filter((v) => v != null))].map(brl).join(" / ") || "—";
 export const podeEnviar = (o) => o.status === "valido" && !o.vencido;
 
-export function OrcarBtn({ ld, testid = "lead-orcar-btn", className = "", onClick, label = "Orçar" }) {
+export function OrcarBtn({ ld, testid = "lead-orcar-btn", className = "", onClick, label = "Simular" }) {
   const { can } = useAuth();
   const nav = useNavigate();
   if (!can("orcamento.criar")) return null;
   return <Button size="sm" variant="outline" className={className} onClick={(e) => { e.stopPropagation(); onClick?.(); nav(urlOrcar(ld)); }} data-testid={testid}><Calculator className="mr-1 h-4 w-4" />{label}</Button>;
 }
 
-// Card do kanban: "Orçar" sem orçamento vinculado; com orçamento, "Ver orçamento" (1 → abre direto; 2+ → lista com "Novo orçamento").
+// Card do kanban: "Simular" sem simulação vinculada; com simulação, "Ver simulação" (1 → abre direto; 2+ → lista com "Nova simulação").
 export function OrcarOuVer({ ld, testid, className = "" }) {
   const nav = useNavigate();
   const [lista, setLista] = useState(null);
@@ -33,16 +33,16 @@ export function OrcarOuVer({ ld, testid, className = "" }) {
   };
   return (
     <>
-      <Button size="sm" variant="outline" className={className} onClick={ver} data-testid={`${testid}-ver`}><FileText className="mr-1 h-4 w-4" />Ver orçamento{ld.orc_n > 1 ? ` (${ld.orc_n})` : ""}</Button>
+      <Button size="sm" variant="outline" className={className} onClick={ver} data-testid={`${testid}-ver`}><FileText className="mr-1 h-4 w-4" />Ver simulação{ld.orc_n > 1 ? ` (${ld.orc_n})` : ""}</Button>
       {lista && <Dialog open onOpenChange={() => setLista(null)}>
         <DialogContent onClick={(e) => e.stopPropagation()} data-testid="crm-orc-lista">
-          <DialogHeader><DialogTitle>Orçamentos de {ld.nome}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Simulações de {ld.nome}</DialogTitle></DialogHeader>
           <div className="space-y-1.5">{lista.map((o) => (
             <button key={o.id} type="button" onClick={() => nav(`/orcamentos/${o.id}`)} className="block w-full rounded-lg border p-2 text-left text-sm hover:bg-secondary" data-testid={`crm-orc-lista-${o.id}`}>
-              <b>Orçamento #{o.numero}</b> · {o.loteamento_nome}
+              <b>Simulação #{o.numero}</b> · {o.loteamento_nome}
               <span className="block text-xs text-muted-foreground">{fmtDate(o.created_at)} · {o.n_cenarios || 0} cenário(s)</span>
             </button>))}</div>
-          <OrcarBtn ld={ld} testid="crm-orc-lista-novo" label="Novo orçamento" />
+          <OrcarBtn ld={ld} testid="crm-orc-lista-novo" label="Nova simulação" />
         </DialogContent>
       </Dialog>}
     </>
@@ -72,11 +72,11 @@ function ItemOrc({ o, tel, onSent }) {
 export function OrcamentosLead({ lista, tel, onSent }) {
   return (
     <section data-testid="lead-orcamentos">
-      <h4 className="mb-2 font-display font-semibold">Orçamentos ({lista?.length || 0})</h4>
-      {!lista?.length ? <p className="text-xs text-muted-foreground" data-testid="lead-orcamentos-vazio">Nenhum orçamento feito para este lead.</p> : (
+      <h4 className="mb-2 font-display font-semibold">Simulações ({lista?.length || 0})</h4>
+      {!lista?.length ? <p className="text-xs text-muted-foreground" data-testid="lead-orcamentos-vazio">Nenhuma simulação feita para este lead.</p> : (
         <div className="space-y-1.5">{lista.map((o) => <ItemOrc key={o.id} o={o} tel={tel} onSent={onSent} />)}</div>
       )}
-      {lista?.some((o) => !podeEnviar(o)) && <p className="mt-1 text-[11px] text-muted-foreground">Reenviar só aparece em orçamentos válidos e dentro da validade.</p>}
+      {lista?.some((o) => !podeEnviar(o)) && <p className="mt-1 text-[11px] text-muted-foreground">Reenviar só aparece em simulações válidas e dentro da validade.</p>}
     </section>
   );
 }

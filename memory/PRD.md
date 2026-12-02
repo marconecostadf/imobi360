@@ -862,3 +862,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 ## 2026-12-01 – Ajuste do GitHub 4: excluir orçamentos automaticamente (lógico)
 - patch-excluir-orcamentos.diff (PR #3, eec14ab) aplicado sem conflito nos 10 arquivos. orc_limpeza.py roda a cada 10 min e marca excluido/excluido_em/excluido_motivo + histórico, sem apagar do banco. Vencidos há mais de 5 dias e os que viraram venda (na emissão da proposta) saem das listas, do CRM, do cliente, do lead e do link/PDF público. Protegidos: orçamento de proposta aguardando aprovação ou em ajuste. Venda, Painel do Diretor e métricas continuam lendo o registro.
 - 1ª execução no preview: 0 orçamentos ocultados (o preview tem 0 orçamentos). Regressão 273/0 (grupo novo, 11 verificações com dados TESTE).
+
+## 02/12/2026 – Sincronização do GitHub (main até 936b5db)
+- Aplicados 6 commits em ordem: busca no menu, BuscaCliente com lista na simulação, reserva vencida/cancelada volta ao preço do mês, tabelas aceitam vários arquivos, espelho sem "antes R$", Orçamento→Simulação nos textos.
+- Conflito único: backend/regressao/run.py (linha nova somada à lista local). Ajuste local: busca por CPF/telefone consulta o servidor porque a lista vem mascarada (LGPD), web e app.
+- Regressão 277/0.

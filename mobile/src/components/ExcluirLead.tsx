@@ -9,7 +9,7 @@ import { Btn, Chip, Chips, Input, P, Sheet, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 
 const MOTIVOS = ["Lead duplicado", "Teste", "Spam / número inválido", "Cadastro indevido", "Outro"];
-const ROT: Record<string, string> = { acompanhamentos: "acompanhamento(s)/histórico", anotacoes: "anotação(ões)", agenda: "compromisso(s) na agenda", visitas_agendadas: "visita(s) agendada(s)", solicitacoes_orcamento: "solicitação(ões) de orçamento", orcamentos: "orçamento(s)", links_orcamento: "link(s) de orçamento", autocadastros: "link(s) de autocadastro", notificacoes: "notificação(ões)" };
+const ROT: Record<string, string> = { acompanhamentos: "acompanhamento(s)/histórico", anotacoes: "anotação(ões)", agenda: "compromisso(s) na agenda", visitas_agendadas: "visita(s) agendada(s)", solicitacoes_orcamento: "solicitação(ões) de simulação", orcamentos: "simulação(ões)", links_orcamento: "link(s) de simulação", autocadastros: "link(s) de autocadastro", notificacoes: "notificação(ões)" };
 
 function AvisoVenda({ pv }: { pv: any[] }) {
   const vs = pv.flatMap((p) => p.propostas);

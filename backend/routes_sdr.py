@@ -17,7 +17,7 @@ from roleta_escala import ligada, sync_escala, dist_info  # noqa: E402
 
 MSG_PADRAO = {
     "acesso_whatsapp": "Olá, {NOME}! Seu acesso à Imobi360 da LUH Imóveis foi criado.\nAcesse: {LINK_DO_SISTEMA}\nLogin: {EMAIL}\nSenha provisória: {SENHA_PROVISORIA}\nNo primeiro acesso você deverá trocar a senha. Dica: instale o app na tela inicial do celular para receber as notificações.",
-    "orcamento_whatsapp": "Olá, {NOME_CLIENTE}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Segue o orçamento do lote {QUADRA}/{LOTE} no {LOTEAMENTO}: {LINK_DO_ORCAMENTO}. Qualquer dúvida, fale com {NOME_CORRETOR} pelo {TELEFONE_CORRETOR}.",
+    "orcamento_whatsapp": "Olá, {NOME_CLIENTE}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Segue a simulação do lote {QUADRA}/{LOTE} no {LOTEAMENTO}: {LINK_DO_ORCAMENTO}. Qualquer dúvida, fale com {NOME_CORRETOR} pelo {TELEFONE_CORRETOR}.",
 }
 EST_PADRAO = {"usa_gerente": True, "usa_supervisor": True, "usa_sdr": True, "usa_diretor": False, "comissoes_nivel": {}, "nivel_off_volta_imobiliaria": True, "senha_provisoria_h": 48}
 
@@ -71,7 +71,7 @@ async def put_estrutura(body: EstruturaIn, user=Depends(require("config.gerencia
     return {"ok": True}
 
 
-ORC_ANTIGO = "Olá, {NOME_CLIENTE}! Conforme solicitado por {NOME_CORRETOR}, segue o orçamento do lote {QUADRA}/{LOTE} no {LOTEAMENTO}: {LINK_DO_ORCAMENTO}. Qualquer dúvida, fale com {NOME_CORRETOR} pelo {TELEFONE_CORRETOR}."
+ORC_ANTIGO = "Olá, {NOME_CLIENTE}! Conforme solicitado por {NOME_CORRETOR}, segue a simulação do lote {QUADRA}/{LOTE} no {LOTEAMENTO}: {LINK_DO_ORCAMENTO}. Qualquer dúvida, fale com {NOME_CORRETOR} pelo {TELEFONE_CORRETOR}."
 
 
 @router.get("/config/mensagens")
@@ -704,11 +704,11 @@ async def roleta_tick():
         await db.solicitacoes.update_one({"id": s["id"]}, {"$set": {"alerta_atraso": True}})
         g = await manager_of(s["corretor_id"])
         alvo = ([s["sdr_id"]] if s.get("sdr_id") else s.get("sdrs_fila", [])) + ([g["id"]] if g else [])
-        await notify("solicitacao.atrasada", "Solicitação de orçamento fora do prazo", f"#{s['numero']} de {s['corretor_nome']} para {s['cliente_nome']} passou do prazo de retorno.",
+        await notify("solicitacao.atrasada", "Solicitação de simulação fora do prazo", f"#{s['numero']} de {s['corretor_nome']} para {s['cliente_nome']} passou do prazo de retorno.",
                      None, extra_users=alvo, link="/solicitacoes", admins=False)
 
 
-# ---------- solicitações de orçamento ----------
+# ---------- solicitações de simulação ----------
 class SolIn(BaseModel):
     lead_id: Optional[str] = None
     cliente_id: Optional[str] = None
@@ -796,10 +796,10 @@ async def criar_sol(body: SolIn, user=Depends(require("orcamento.solicitar"))):
          "sdr_id": sdr["id"] if sdr else None, "sdr_nome": sdr["name"] if sdr else None, "sdrs_fila": [s["id"] for s in sdrs],
          "status": "nova", "orcamento_ids": [], "envios": [], "created_at": iso(), "historico": [hist(user, "Solicitação criada" + (f" para {sdr['name']}" if sdr else " (fila de SDRs)"))]}
     await db.solicitacoes.insert_one(dict(d))
-    await notify("solicitacao.nova", "Nova solicitação de orçamento", f"{user['name']} pediu orçamento para {nome} ({l['nome']}, {len(lots)} lote(s)).",
+    await notify("solicitacao.nova", "Nova solicitação de simulação", f"{user['name']} pediu simulação para {nome} ({l['nome']}, {len(lots)} lote(s)).",
                  None, extra_users=[sdr["id"]] if sdr else d["sdrs_fila"], link="/solicitacoes", admins=False)
     if body.lead_id:
-        await db.leads.update_one({"id": body.lead_id}, {"$push": {"historico": hist(user, f"Solicitou orçamento #{seq} ao SDR")}})
+        await db.leads.update_one({"id": body.lead_id}, {"$push": {"historico": hist(user, f"Solicitou simulação #{seq} ao SDR")}})
     return {"id": d["id"], "numero": seq}
 
 
@@ -837,7 +837,7 @@ async def status_sol(sid: str, body: SolStatusIn, user=Depends(require_any("orca
     st = {"status": body.status, **({"sdr_id": user["id"], "sdr_nome": user["name"], "inicio_atendimento": iso()} if body.status == "em_elaboracao" else {})}
     await db.solicitacoes.update_one({"id": sid}, {"$set": st, "$push": {"historico": hist(user, ("Assumiu a solicitação" if body.status == "em_elaboracao" else f"Cancelada {body.motivo}").strip())}})
     if body.status == "cancelada" and user["id"] != s["corretor_id"]:
-        await notify("solicitacao.cancelada", "Solicitação de orçamento cancelada", f"#{s['numero']} ({s['cliente_nome']}) cancelada por {user['name']}.", None, extra_users=[s["corretor_id"]], admins=False)
+        await notify("solicitacao.cancelada", "Solicitação de simulação cancelada", f"#{s['numero']} ({s['cliente_nome']}) cancelada por {user['name']}.", None, extra_users=[s["corretor_id"]], admins=False)
     return {"ok": True}
 
 
@@ -851,24 +851,24 @@ class EnvioIn(BaseModel):
 async def envio_sol(sid: str, body: EnvioIn, user=Depends(require("solicitacoes.atender"))):
     s = await get_sol(sid, user, atender=True)
     if body.orcamento_id not in s["orcamento_ids"] or body.para not in ("cliente", "corretor"):
-        raise HTTPException(400, "Orçamento inválido para esta solicitação")
+        raise HTTPException(400, "Simulação inválida para esta solicitação")
     num = only_digits(body.numero)
     if len(num) < 10:
         raise HTTPException(400, "Número de WhatsApp inválido")
     o = await db.orcamentos.find_one({"id": body.orcamento_id, "excluido": {"$ne": True}}, {"_id": 0})
     if not o:
-        raise HTTPException(400, "Este orçamento foi excluído automaticamente (vencido há mais de 5 dias ou já virou venda)")
+        raise HTTPException(400, "Esta simulação foi excluída automaticamente (vencida há mais de 5 dias ou já virou venda)")
     if o.get("status") != "valido":
-        raise HTTPException(400, "Orçamento aguardando aprovação de desconto — envie após a aprovação")
+        raise HTTPException(400, "Simulação aguardando aprovação de desconto — envie após a aprovação")
     from routes_crm import criar_link, _url
     tok = await criar_link(o, user, "whatsapp", body.para, num, sol_id=sid)
     ev = {"data": iso(), "usuario": user["name"], "para": body.para, "numero": num, "orcamento": o["numero"]}
     await db.solicitacoes.update_one({"id": sid}, {"$set": {"status": "enviada", "enviada_em": s.get("enviada_em") or iso(), "sdr_id": s.get("sdr_id") or user["id"], "sdr_nome": s.get("sdr_nome") or user["name"]},
-                                                   "$push": {"envios": ev, "historico": hist(user, f"Orçamento #{o['numero']} enviado por WhatsApp ao {body.para} ({num})")}})
+                                                   "$push": {"envios": ev, "historico": hist(user, f"Simulação #{o['numero']} enviada por WhatsApp ao {body.para} ({num})")}})
     if s.get("lead_id"):
-        await db.leads.update_one({"id": s["lead_id"]}, {"$push": {"historico": hist(user, f"Orçamento #{o['numero']} enviado ao {body.para} por WhatsApp ({num})")}})
+        await db.leads.update_one({"id": s["lead_id"]}, {"$push": {"historico": hist(user, f"Simulação #{o['numero']} enviada ao {body.para} por WhatsApp ({num})")}})
     if body.para == "cliente":
-        await notify("solicitacao.enviada", "Orçamento enviado ao cliente", f"{user['name']} enviou o orçamento #{o['numero']} ({__import__('routes_crm').lote_txt(o)}) para {s['cliente_nome']}.",
+        await notify("solicitacao.enviada", "Simulação enviada ao cliente", f"{user['name']} enviou a simulação #{o['numero']} ({__import__('routes_crm').lote_txt(o)}) para {s['cliente_nome']}.",
                      None, extra_users=[s["corretor_id"]], link=f"/orcamentos/{body.orcamento_id}", admins=False)
     return {"public_token": tok, "url": _url(tok)}
 

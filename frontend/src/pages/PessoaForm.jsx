@@ -296,7 +296,7 @@ export default function PessoaForm({ tipo: tipoProp }) {
                     })}
                   </div>
                 </div>
-                {vinc && <Vinculos titulo="Orçamentos" itens={vinc.orcamentos} fmt={(o) => `#${o.numero} · ${o.loteamento_nome} ${o.simulacao ? "simulação por valor" : `${o.quadra}/${o.lote}`} · ${o.status}`} link={(o) => `/orcamentos/${o.id}`} testid="pessoa-orcamentos" />}
+                {vinc && <Vinculos titulo="Simulações" itens={vinc.orcamentos} fmt={(o) => `#${o.numero} · ${o.loteamento_nome} ${o.simulacao ? "simulação por valor" : `${o.quadra}/${o.lote}`} · ${o.status}`} link={(o) => `/orcamentos/${o.id}`} testid="pessoa-orcamentos" />}
                 {vinc && <Vinculos titulo="Propostas" itens={vinc.propostas} fmt={(o) => `#${o.numero || ""} · ${o.loteamento?.nome || ""} ${o.lote?.quadra || ""}/${o.lote?.lote || ""} · ${o.status}`} link={(o) => `/propostas/${o.id}`} testid="pessoa-propostas" />}
                 {vinc && <Vinculos titulo="Histórico de compra" itens={vinc.compras} fmt={(o) => `${o.loteamento?.nome || ""} ${o.lote?.quadra || ""}/${o.lote?.lote || ""} · ${o.status}`} link={(o) => `/propostas/${o.id}`} testid="pessoa-compras" />}
               </div>

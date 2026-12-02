@@ -11,7 +11,7 @@ const LABELS: Record<string, string> = {
   prazo_reserva_sem_cliente_min: "Prazo da reserva SEM cliente", prazo_reserva_com_cliente_min: "Prazo da reserva COM cliente cadastrado",
   aviso_reserva_sem_cliente_min: "Avisar antes de vencer — reserva sem cliente", aviso_reserva_com_cliente_min: "Avisar antes de vencer — reserva com cliente",
   limite_reservas: "Limite de reservas por corretor (0 = geral)", limite_desconto_corretor_pct: "Limite de desconto do corretor (%)",
-  validade_orcamento_dias: "Prazo de validade do orçamento (dias)", prazo_resposta_extra_h: "Prazo de resposta da reserva extra (h)",
+  validade_orcamento_dias: "Prazo de validade da simulação (dias)", prazo_resposta_extra_h: "Prazo de resposta da reserva extra (h)",
   loteadora_sigla: "Sigla da loteadora", desconto_campanha_nome: "Campanha (nome)", desconto_campanha_valor: "Desconto da campanha (R$)", desconto_campanha_validade: "Validade da campanha (aaaa-mm-dd)",
   entrada_min_pct: "Entrada mínima (%)", entrada_padrao_pct: "Entrada padrão da tabela (%)", atalhos_entrada: "Atalhos de entrada (%)", taxa_mensal_pct: "Taxa mensal (%)",
   intermediacao_pct: "Intermediação (% do valor)", div_corretor_pct: "Corretor (% do valor)",

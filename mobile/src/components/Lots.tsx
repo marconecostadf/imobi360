@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { ArrowDownRight, ArrowUpRight, BellRing, FileSignature, Hourglass, Timer } from "lucide-react-native";
+import { BellRing, FileSignature, Hourglass, Timer } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { brl, fmtDate, tempoRestante } from "@/src/format";
 import { useTick } from "@/src/hooks";
@@ -15,14 +15,6 @@ export function ResBadge({ r, color = C.warning }: { r: any; color?: string }) {
   const [Icon, txt] = r.status === "pendente" ? [Hourglass, `${r.tipo === "renovacao" ? "renovação: " : ""}aguardando gerente${r.cliente_nome ? "" : " · sem cliente"}`] : r.tipo === "contrato" ? [FileSignature, "Reservado – contrato emitido"]
     : [Timer, `${r.cliente_nome ? `Reservado – ${r.cliente_nome}` : "Reservado sem cliente"} – vence em ${tempoRestante(r.expires_at)}`];
   return <View style={st.res} testID="res-badge"><Icon size={12} color={color} /><Text style={[st.resTxt, { color, flexShrink: 1 }]}>{txt as string}</Text></View>;
-}
-
-export function PrecoBadge({ l }: { l: any }) {
-  if (!(l.preco_tabela_id && l.preco_tabela_id === l.tabela_id && l.preco_anterior != null)) return null;
-  const up = l.valor_final > l.preco_anterior;
-  const Icon = up ? ArrowUpRight : ArrowDownRight;
-  const c = up ? C.error : C.success;
-  return <View style={st.res} testID={`preco-alterado-${l.quadra}-${l.lote}`}><Icon size={12} color={c} /><Text style={[st.resTxt, { color: c }]}>antes {brl(l.preco_anterior)}</Text></View>;
 }
 
 export function AvisoTabela({ lid, org, autoOpen }: { lid: string; org: string; autoOpen?: boolean }) {

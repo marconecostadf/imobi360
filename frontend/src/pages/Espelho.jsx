@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useLeaves } from "@/pages/Tabelas";
-import { AvisoTabela, PrecoBadge } from "@/components/AvisoTabela";
+import { AvisoTabela } from "@/components/AvisoTabela";
 import { ImprimirBtn } from "@/components/Impressao";
 import { EstrelaPref, ordenarPref, usePreferencial } from "@/components/ProdutoPreferencial";
 
@@ -186,7 +186,6 @@ export default function Espelho() {
                   <p className="font-display text-xl font-bold leading-tight">Lote {l.lote}</p>
                   <p className="text-[11px] opacity-80">{num(l.area)} m²</p>
                   <p className="tabular mt-1 text-xs font-semibold">{brl(l.valor_final)}</p>
-                  <PrecoBadge l={l} />
                   {l.status === "reservado" && <div className="mt-1"><ResBadge r={l.reserva} /></div>}
                   {l.status === "vendido" && <p className="mt-1 truncate text-[10px] font-bold uppercase" data-testid={`espelho-vendido-${l.quadra}-${l.lote}`}>Vendido{l.reserva?.cliente_nome ? ` · ${l.reserva.cliente_nome}` : ""}</p>}
                 </button>

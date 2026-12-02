@@ -61,6 +61,8 @@ def faltando(dados, campos):
             if dados.get("estado_civil") in ("Casado(a)", "União estável") and not (dados.get("conjuge_nome") or (dados.get("conjuge") or {}).get("nome")):
                 out.append(rot[k])
             continue
+        if k == "estado_civil" and dados.get("estado_civil") in ("Casado(a)", "União estável") and not dados.get("regime_casamento"):
+            out.append("Regime de bens")
         val = dados.get(k) if k not in ("naturalidade", "endereco") else (dados.get("naturalidade_cidade") if k == "naturalidade" else (dados.get("endereco") or {}).get("logradouro"))
         if not val:
             out.append(rot[k])

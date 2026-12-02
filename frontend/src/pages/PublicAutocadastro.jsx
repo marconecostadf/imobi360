@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FotoAmpliada, Miniatura } from "@/components/FotoAmpliada";
 
-const EC = ["Solteiro(a)", "Casado(a)", "Divorciado(a)", "Viúvo(a)", "União estável"];
+const EC = ["Solteiro(a)", "Casado(a)", "União estável", "Separado(a) judicialmente", "Divorciado(a)", "Viúvo(a)"];
+const EC_COM_REGIME = ["Casado(a)", "União estável"];
 const ORGAOS = ["SSP", "PC", "DETRAN", "IFP", "IIRGD", "SDS", "SESP", "PM", "CBM", "MD", "Outro"];
 const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
 function DocId({ obj, set, prefix }) {
@@ -41,7 +42,7 @@ const END = [["cep", "CEP", maskCEP], ["logradouro", "Endereço"], ["numero", "N
 const SEXOS = ["Feminino", "Masculino", "Prefiro não informar"];
 const up = (k, v, type) => (type === "email" || /email/i.test(k) ? v : String(v ?? "").toUpperCase());
 
-const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens", "Participação final nos aquestos"];
+const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens (convencional)", "Separação obrigatória de bens (legal)", "Participação final nos aquestos"];
 
 function Campo({ def: [k, l, mask, type], obj, set, prefix }) {
   const tid = `auto-${prefix}-${k}`;
@@ -53,7 +54,7 @@ function Campo({ def: [k, l, mask, type], obj, set, prefix }) {
   ) : mask === maskPhone ? (
     <PhoneInput value={obj?.[k] || ""} onChange={(v) => set(k, v)} testid={tid} />
   ) : (
-    <input type={type || "text"} className="h-11 w-full rounded-lg border bg-white px-3" value={obj?.[k] || ""} onChange={(e) => set(k, mask ? mask(e.target.value) : up(k, e.target.value, type))} data-testid={tid} />
+    <input type={type || "text"} className="h-11 w-full rounded-lg border bg-white px-3" {...(mask === maskCPF ? { inputMode: "numeric", placeholder: "000.000.000-00", maxLength: 14, autoComplete: "off" } : {})} value={obj?.[k] || ""} onChange={(e) => set(k, mask ? mask(e.target.value) : up(k, e.target.value, type))} data-testid={tid} />
   );
   return <div className="block text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">{l}</span>{campo}</div>;
 }
@@ -88,7 +89,8 @@ export default function PublicAutocadastro() {
   };
   const cp = info?.campos || {};
   const tem = (k) => !!cp[k];
-  const casado = ["Casado(a)", "União estável"].includes(p.estado_civil) && tem("conjuge");
+  const comRegime = EC_COM_REGIME.includes(p.estado_civil);  // regime de bens só para Casado(a) e União estável
+  const casado = comRegime && tem("conjuge");
   const MAPA = { naturalidade_cidade: "naturalidade", naturalidade_uf: "naturalidade" };
   const rot = (d) => [d[0], `${d[1]}${cp[MAPA[d[0]] || d[0]] === "obrigatorio" ? " *" : ""}`, d[2], d[3]];
   const subir = async (files) => {
@@ -108,13 +110,14 @@ export default function PublicAutocadastro() {
     if (!docOk(p) || (casado && !docOk(c))) return alert("Informe o órgão emissor e a UF");
     if (!telOk(p.whatsapp) || !telOk(p.recado1_numero) || (casado && !telOk(c.whatsapp))) return alert("Telefone inválido");
     if (faltaCampo.length) return alert("Preencha os campos obrigatórios (*)");
+    if (comRegime && cp.estado_civil === "obrigatorio" && !p.regime_casamento) return alert("Selecione o regime de bens");
     if (faltando.length) return setPend(faltando);
     enviar([]);
   };
   const enviar = async (pendentes) => {
     setBusy(true); setPend(null);
     try {
-      await api.post(`/public/autocadastro/${token}`, { docs_pendentes: pendentes, dados: { ...p, doc_numero: digits(p.doc_numero), whatsapp: toE164(p.whatsapp), recado1_numero: toE164(p.recado1_numero), conjuge: casado ? { ...c, cpf: digits(c.cpf), whatsapp: toE164(c.whatsapp) } : null, endereco: { ...e, cep: digits(e.cep) } }, aceite_lgpd: lgpd, aceite_mensagens: msgs, site, aberto_em: info.aberto_em });
+      await api.post(`/public/autocadastro/${token}`, { docs_pendentes: pendentes, dados: { ...p, regime_casamento: comRegime ? p.regime_casamento || "" : "", doc_numero: digits(p.doc_numero), whatsapp: toE164(p.whatsapp), recado1_numero: toE164(p.recado1_numero), conjuge: casado ? { ...c, cpf: digits(c.cpf), whatsapp: toE164(c.whatsapp) } : null, endereco: { ...e, cep: digits(e.cep) } }, aceite_lgpd: lgpd, aceite_mensagens: msgs, site, aberto_em: info.aberto_em });
       setOk(true);
     } catch (x) { alert(errMsg(x)); } finally { setBusy(false); }
   };
@@ -132,7 +135,7 @@ export default function PublicAutocadastro() {
         {tem("rg") && <DocId obj={p} set={sp} prefix="p" />}
         {tem("estado_civil") && <label className="block text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">Estado civil{cp.estado_civil === "obrigatorio" ? " *" : ""}</span>
           <select className="h-11 w-full rounded-lg border bg-white px-3" value={p.estado_civil || ""} onChange={(ev) => sp("estado_civil", ev.target.value)} data-testid="auto-p-estado_civil"><option value="">Selecione…</option>{EC.map((x) => <option key={x}>{x}</option>)}</select></label>}
-        {casado && <Campo def={["regime_casamento", "Regime de casamento"]} obj={p} set={sp} prefix="p" />}
+        {comRegime && <Campo def={["regime_casamento", `Regime de bens${cp.estado_civil === "obrigatorio" ? " *" : ""}`]} obj={p} set={sp} prefix="p" />}
       </section>
       {casado && <section className="space-y-3 rounded-2xl border bg-white p-4" data-testid="auto-conjuge"><h2 className="font-semibold">Cônjuge / 2º proponente (obrigatório)</h2>{CONJ.map((d) => <Campo key={d[0]} def={d} obj={c} set={(k, v) => setC((x) => ({ ...x, [k]: v }))} prefix="c" />)}<DocId obj={c} set={(k, v) => setC((x) => ({ ...x, [k]: v }))} prefix="c" /></section>}
       {tem("endereco") && <section className="space-y-3 rounded-2xl border bg-white p-4"><h2 className="font-semibold">Endereço</h2>{END.map((d) => <Campo key={d[0]} def={d} obj={e} set={setEnd} prefix="e" />)}</section>}

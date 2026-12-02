@@ -877,3 +877,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - escala_vinculo.py: vincular/desfazer/listar (mesmo produto, dois sentidos, cadeia). Roleta ligada à escala e Roleta do Plantão leem os plantões das escalas publicadas vinculadas (turno, próxima troca, quem recebe).
 - Etapa 0 mantida: tudo passa por plantao_agora/turno_atual (presença GPS no raio do local do próprio plantão, represamento, contador fora do horário). Sem vínculo o filtro é idêntico.
 - Sem conflitos textuais. Regressão nova regressao/escala_vinculo.py (21 checks); total 312/0.
+
+## 02/12/2026 – Sincronização do GitHub 4 (c45d667) – GPS do plantão
+- Locais: coordenadas/raio/quem coletou/mapa, "Coletar localização de novo", "Alterar raio" (PUT /plantao-locais/{id}/localizacao, raio 20–5000 m, histórico).
+- Estou no plantão: tolerância pela precisão (até 100 m), mensagem com raio e precisão, tentativa guardada e enviada no pedido ao gerente; local sem coordenadas usa as do empreendimento.
+- Sem conflitos. Regressão nova regressao/gps_presenca.py (17) + check do raio na roleta_escala; total 329/0.

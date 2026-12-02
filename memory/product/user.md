@@ -53,3 +53,4 @@
 - Quer presença com GPS e represamento em todas as roletas ligadas à escala.
 - LUH tem 3 a 5 locais de plantão.
 - Instagram da LUH já é conta profissional e está ligado à página do Facebook (pronto para o guia da Meta).
+- Corretores estavam tendo a presença ("Estou no plantão") recusada mesmo estando no stand (motivou a folga de 100 m do GPS, PR #14).

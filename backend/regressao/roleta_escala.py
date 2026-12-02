@@ -187,7 +187,7 @@ async def main():
             await rpl.marcar_presenca(f"{P}pl{HOJE.isoformat()}pmA", rpl.PresencaIn(lat=-15.7901, lng=-47.9292), ua)
             chk("GPS fora do raio bloqueia", False, "marcou")
         except HTTPException as e:
-            chk("GPS fora do raio bloqueia com a distância", e.status_code == 400 and e.detail.startswith("Você está a ") and "metros do" in e.detail, e.detail)
+            chk("GPS fora do raio bloqueia com a distância", e.status_code == 400 and e.detail.startswith("Você está a ") and "metros do" in e.detail and "raio permitido: 300 m" in e.detail, e.detail)
         r = await rpl.marcar_presenca(f"{P}pl{HOJE.isoformat()}pmB", rpl.PresencaIn(falhou=True, motivo="sem sinal"), {"id": U["B"], "name": f"{P}B", "role": "CORRETOR"})
         pb = await db.plantoes.find_one({"id": f"{P}pl{HOJE.isoformat()}pmB"}, {"_id": 0})
         chk("localização falhou → PENDENTE (não conta para a roleta)", r.get("pendente") and pb.get("presenca") is None and pb["presenca_pendente"]["motivo"] == "sem sinal", pb)

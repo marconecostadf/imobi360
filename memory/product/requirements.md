@@ -5027,3 +5027,13 @@ Regressão completa; testar com dados TESTE.
 - Roleta ligada à escala e Roleta do Plantão passam a ler também os plantões das escalas publicadas vinculadas (turno atual, próxima troca, "quem recebe").
 - Tela "Escalas salvas" (web e app): botão "Vincular escalas" e aviso "Vinculada a ... — participam juntas da roleta".
 Diff: /app/memory/product/github-sync-02dez-c/943c093.diff. Aplicar adaptando ao código atual SEM perder as regras da Etapa 0 (Estou no plantão com GPS, represamento, contador fora do horário). Escalas vinculadas devem seguir as mesmas regras da Etapa 0 (presença, represados). Escalas não vinculadas: comportamento idêntico ao atual. Regressão completa + testes novos com escalas vinculadas TESTE.
+
+## SINCRONIZAÇÃO DO GITHUB 4 (main até c45d667, 02/12) — PRESENÇA/GPS DO PLANTÃO
+c45d667 (#14) – Plantão: localização visível no cadastro, coletar de novo, raio editável e tolerância à precisão do GPS.
+- Locais: mostra coordenadas, raio, data/quem coletou e link do mapa; botões "Coletar localização de novo" e "Alterar raio".
+- Nova rota PUT /plantao-locais/{id}/localizacao (só localização/raio, com histórico).
+- Coleta com GPS de alta precisão e aviso quando a leitura é fraca.
+- Estou no plantão: aceita quando o círculo de precisão do GPS encosta no raio (até 100 m de folga); mensagem mostra raio e precisão; guarda a tentativa.
+- Fora do raio, aparece "Estou no local, mas a localização falhou" para o gerente aprovar (com link de onde o corretor estava).
+- Local sem coordenadas usa as do empreendimento.
+Diff: /app/memory/product/github-sync-02dez-d/c45d667.diff. Aplicar adaptando ao código atual, mantendo as demais regras da Etapa 0 e das escalas vinculadas. Regressão completa + ajustar/adicionar testes de GPS.

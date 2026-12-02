@@ -145,6 +145,7 @@ def _perm_um(user, antes, depois):
 
 
 async def _local_doc(body: LocalIn):
+    _valida_coord(body.lat, body.lng)
     if body.tipo not in ("empreendimento", "avulso"):
         raise HTTPException(400, "Tipo de local inválido")
     nome = body.nome.strip()
@@ -188,7 +189,18 @@ async def _local_doc(body: LocalIn):
     return {"nome": nome, "tipo": body.tipo, "empreendimento_id": body.empreendimento_id if body.tipo == "empreendimento" else None,
             "dias": sorted(set(body.dias)), "periodos": pers, "ativo": body.ativo, "prioridade": max(1, int(body.prioridade or 99)), "qtd": qtd,
             "um_plantao_por_dia": bool(body.um_plantao_por_dia) and qcd != 1, "qtd_corretores_dia": qcd,
-            "lat": body.lat, "lng": body.lng, "raio_m": max(20, int(body.raio_m or 300))}  # presença com GPS (Etapa 0)
+            "lat": body.lat, "lng": body.lng, "raio_m": _raio(body.raio_m)}  # presença com GPS (Etapa 0)
+
+
+def _raio(v):
+    return min(5000, max(20, int(v or 300)))
+
+
+def _valida_coord(lat, lng):
+    if (lat is None) != (lng is None):
+        raise HTTPException(400, "Informe latitude E longitude (ou deixe as duas em branco)")
+    if lat is not None and not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        raise HTTPException(400, "Latitude/longitude inválidas")
 
 
 @router.get("/plantao-locais")
@@ -224,6 +236,35 @@ async def editar_local(lid: str, body: LocalIn, user=Depends(require("escala.ger
             from escala_lixeira import conflitos_dois
             out["conflitos_dois"] = await conflitos_dois(lid)
     return out
+
+
+class LocalizacaoIn(BaseModel):
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    raio_m: Optional[int] = None
+    precisao: Optional[float] = None  # precisão do GPS na coleta (metros)
+
+
+@router.put("/plantao-locais/{lid}/localizacao")
+async def atualizar_localizacao(lid: str, body: LocalizacaoIn, user=Depends(require("escala.gerenciar"))):
+    """Atualiza só a localização e/ou o raio do plantão (pode ser coletada de novo quantas vezes precisar)."""
+    antes = await db.plantao_locais.find_one({"id": lid}, P)
+    if not antes:
+        raise HTTPException(404, "Local não encontrado")
+    st, partes = {}, []
+    if body.lat is not None or body.lng is not None:
+        _valida_coord(body.lat, body.lng)
+        st.update({"lat": round(body.lat, 6), "lng": round(body.lng, 6), "localizacao_em": iso(), "localizacao_por": user["name"],
+                   "localizacao_precisao_m": round(body.precisao) if body.precisao is not None else None})
+        partes.append(f"localização {st['lat']}, {st['lng']}" + (f" (precisão ±{st['localizacao_precisao_m']} m)" if body.precisao is not None else ""))
+    if body.raio_m is not None:
+        st["raio_m"] = _raio(body.raio_m)
+        partes.append(f"raio {antes.get('raio_m') or 300} → {st['raio_m']} m")
+    if not st:
+        raise HTTPException(400, "Nada para atualizar")
+    await db.plantao_locais.update_one({"id": lid}, {"$set": st, "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": "Atualizou " + " e ".join(partes)}}})
+    await audit(user, "escala.local_localizacao", "plantao_local", lid, {"nome": antes.get("nome"), **st})
+    return await db.plantao_locais.find_one({"id": lid}, P)
 
 
 @router.delete("/plantao-locais/{lid}")

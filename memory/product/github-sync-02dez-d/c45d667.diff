@@ -1,0 +1,267 @@
+commit c45d667cd66b1fcb0524d4c8e75a1472955ad5b1
+Author: marconecostadf <marcone.costadf@gmail.com>
+Date:   Wed Dec 2 12:01:07 2026 -0300
+
+    Plantão: localização visível no cadastro, coletar de novo, raio editável e tolerância à precisão do GPS (#14)
+    
+    - Locais: mostra coordenadas, raio, data/quem coletou e link do mapa; botões 'Coletar localização de novo' e 'Alterar raio'
+    - Nova rota PUT /plantao-locais/{id}/localizacao (só localização/raio, com histórico)
+    - Coleta com GPS de alta precisão e aviso quando a leitura é fraca
+    - Estou no plantão: aceita quando o círculo de precisão do GPS encosta no raio (até 100 m de folga), mensagem mostra raio e precisão, guarda a tentativa
+    - Fora do raio, aparece 'Estou no local, mas a localização falhou' para o gerente aprovar (com link de onde o corretor estava)
+    - Local sem coordenadas usa as do empreendimento
+    
+    
+    Claude-Session: https://claude.ai/code/session_01QEDKRnqcGDEH4FYHj2scJ5
+    
+    Co-authored-by: Claude <noreply@anthropic.com>
+
+diff --git a/backend/roleta_plantao.py b/backend/roleta_plantao.py
+index 6277607..2cdba9a 100644
+--- a/backend/roleta_plantao.py
++++ b/backend/roleta_plantao.py
+@@ -402,6 +402,29 @@ def _marcaveis(pls, hm, abre):
+     return set(atuais + ([prox] if prox else []))
+ 
+ 
++FOLGA_PRECISAO_MAX = 100  # metros de tolerância máxima pela precisão informada pelo GPS
++
++
++def _num(v):
++    try:
++        return float(str(v).replace(",", ".")) if v not in (None, "") else None
++    except (TypeError, ValueError):
++        return None
++
++
++async def coords_local(loc):
++    """Coordenadas do plantão: as do local; se o local não tiver, as do empreendimento (Dados do empreendimento)."""
++    lat, lng = _num(loc.get("lat")), _num(loc.get("lng"))
++    if lat is not None and lng is not None:
++        return lat, lng, "local"
++    if loc.get("empreendimento_id"):
++        e = await db.loteamentos.find_one({"id": loc["empreendimento_id"]}, {"_id": 0, "lat": 1, "lng": 1}) or {}
++        lat, lng = _num(e.get("lat")), _num(e.get("lng"))
++        if lat is not None and lng is not None:
++            return lat, lng, "empreendimento"
++    return None
++
++
+ class PresencaIn(BaseModel):
+     lat: float | None = None
+     lng: float | None = None
+@@ -450,18 +473,26 @@ async def marcar_presenca(pid: str, body: PresencaIn | None = None, user=Depends
+     pres = {"em": iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"])}
+     from represados import distancia_m, gerentes
+     if body.falhou:  # GPS falhou: fica PENDENTE até um gerente aprovar (não conta para a roleta)
+-        pend = {**pres, "motivo": (body.motivo or "").strip()[:300] or "localização indisponível", "lat": body.lat, "lng": body.lng}
++        tent = p.get("presenca_tentativa") or {}
++        pend = {**pres, "motivo": (body.motivo or "").strip()[:300] or "localização indisponível", "lat": body.lat if body.lat is not None else tent.get("lat"),
++                "lng": body.lng if body.lng is not None else tent.get("lng"), "distancia_m": tent.get("distancia_m"), "precisao_m": tent.get("precisao_m")}
+         await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_pendente": pend}})
+         await notify("roleta.presenca_pendente", f"Aprovar presença de {user['name']}", f"{user['name']} diz estar no plantão em {p.get('local_nome') or 'plantão'} ({hm}), mas a localização falhou: {pend['motivo']}. Aprove ou recuse.",
+                      None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, critico=True, chave=f"presenca_pendente|{pid}", extra={"acao": "aprovar_presenca", "plantao_id": pid})
+         return {"ok": True, "pendente": True, "presenca_pendente": pend}
+-    if loc.get("lat") is not None and loc.get("lng") is not None:
++    alvo = await coords_local(loc)
++    if alvo:
+         if body.lat is None or body.lng is None:
+             raise HTTPException(400, "Ative a localização do aparelho para marcar a presença (ou use \"Estou no local, mas a localização falhou\").")
+-        dist, raio = distancia_m(body.lat, body.lng, loc["lat"], loc["lng"]), int(loc.get("raio_m") or 300)
+-        if dist > raio:
+-            raise HTTPException(400, f"Você está a {dist} metros do {loc.get('nome') or 'local do plantão'}. A presença só pode ser marcada no local do plantão.")
+-        pres.update({"via": "gps", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao})
++        dist, raio = distancia_m(body.lat, body.lng, alvo[0], alvo[1]), int(loc.get("raio_m") or 300)
++        prec = round(max(0.0, float(body.precisao or 0)))
++        folga = min(prec, FOLGA_PRECISAO_MAX)  # o GPS do celular erra: aceita se o círculo de precisão encosta no raio
++        tent = {"em": iso(), "hora": hm, "lat": body.lat, "lng": body.lng, "precisao_m": prec, "distancia_m": dist, "raio_m": raio, "origem_coord": alvo[2]}
++        if dist - folga > raio:
++            await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_tentativa": tent}})
++            raise HTTPException(400, f"Você está a {dist} metros do {loc.get('nome') or 'local do plantão'} (raio permitido: {raio} m; precisão do seu GPS: ±{prec} m). "
++                                     "Se você está no local, tente de novo ao ar livre ou toque em \"Estou no local, mas a localização falhou\" para o gerente aprovar.")
++        pres.update({"via": "gps", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao, "raio_m": raio, "origem_coord": alvo[2]})
+     else:  # local sem coordenadas cadastradas: marca sem conferir e avisa a administração
+         pres["via"] = "sem_localizacao_cadastrada"
+         await notify("roleta.local_sem_gps", f"Cadastre a localização do local {loc.get('nome') or ''}", f"A presença no plantão {loc.get('nome') or ''} foi marcada SEM conferência de localização: cadastre latitude, longitude e raio em Escala → Locais.",
+diff --git a/backend/routes_escala.py b/backend/routes_escala.py
+index 86b1c1e..6cb67ae 100644
+--- a/backend/routes_escala.py
++++ b/backend/routes_escala.py
+@@ -145,6 +145,7 @@ def _perm_um(user, antes, depois):
+ 
+ 
+ async def _local_doc(body: LocalIn):
++    _valida_coord(body.lat, body.lng)
+     if body.tipo not in ("empreendimento", "avulso"):
+         raise HTTPException(400, "Tipo de local inválido")
+     nome = body.nome.strip()
+@@ -188,7 +189,18 @@ async def _local_doc(body: LocalIn):
+     return {"nome": nome, "tipo": body.tipo, "empreendimento_id": body.empreendimento_id if body.tipo == "empreendimento" else None,
+             "dias": sorted(set(body.dias)), "periodos": pers, "ativo": body.ativo, "prioridade": max(1, int(body.prioridade or 99)), "qtd": qtd,
+             "um_plantao_por_dia": bool(body.um_plantao_por_dia) and qcd != 1, "qtd_corretores_dia": qcd,
+-            "lat": body.lat, "lng": body.lng, "raio_m": max(20, int(body.raio_m or 300))}  # presença com GPS (Etapa 0)
++            "lat": body.lat, "lng": body.lng, "raio_m": _raio(body.raio_m)}  # presença com GPS (Etapa 0)
++
++
++def _raio(v):
++    return min(5000, max(20, int(v or 300)))
++
++
++def _valida_coord(lat, lng):
++    if (lat is None) != (lng is None):
++        raise HTTPException(400, "Informe latitude E longitude (ou deixe as duas em branco)")
++    if lat is not None and not (-90 <= lat <= 90 and -180 <= lng <= 180):
++        raise HTTPException(400, "Latitude/longitude inválidas")
+ 
+ 
+ @router.get("/plantao-locais")
+@@ -226,6 +238,35 @@ async def editar_local(lid: str, body: LocalIn, user=Depends(require("escala.ger
+     return out
+ 
+ 
++class LocalizacaoIn(BaseModel):
++    lat: Optional[float] = None
++    lng: Optional[float] = None
++    raio_m: Optional[int] = None
++    precisao: Optional[float] = None  # precisão do GPS na coleta (metros)
++
++
++@router.put("/plantao-locais/{lid}/localizacao")
++async def atualizar_localizacao(lid: str, body: LocalizacaoIn, user=Depends(require("escala.gerenciar"))):
++    """Atualiza só a localização e/ou o raio do plantão (pode ser coletada de novo quantas vezes precisar)."""
++    antes = await db.plantao_locais.find_one({"id": lid}, P)
++    if not antes:
++        raise HTTPException(404, "Local não encontrado")
++    st, partes = {}, []
++    if body.lat is not None or body.lng is not None:
++        _valida_coord(body.lat, body.lng)
++        st.update({"lat": round(body.lat, 6), "lng": round(body.lng, 6), "localizacao_em": iso(), "localizacao_por": user["name"],
++                   "localizacao_precisao_m": round(body.precisao) if body.precisao is not None else None})
++        partes.append(f"localização {st['lat']}, {st['lng']}" + (f" (precisão ±{st['localizacao_precisao_m']} m)" if body.precisao is not None else ""))
++    if body.raio_m is not None:
++        st["raio_m"] = _raio(body.raio_m)
++        partes.append(f"raio {antes.get('raio_m') or 300} → {st['raio_m']} m")
++    if not st:
++        raise HTTPException(400, "Nada para atualizar")
++    await db.plantao_locais.update_one({"id": lid}, {"$set": st, "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": "Atualizou " + " e ".join(partes)}}})
++    await audit(user, "escala.local_localizacao", "plantao_local", lid, {"nome": antes.get("nome"), **st})
++    return await db.plantao_locais.find_one({"id": lid}, P)
++
++
+ @router.delete("/plantao-locais/{lid}")
+ async def remover_local(lid: str, user=Depends(require("escala.gerenciar"))):
+     if await db.plantoes.find_one({"local_id": lid}):
+diff --git a/frontend/src/components/PresencaPlantao.jsx b/frontend/src/components/PresencaPlantao.jsx
+index 6286ec4..cf9181b 100644
+--- a/frontend/src/components/PresencaPlantao.jsx
++++ b/frontend/src/components/PresencaPlantao.jsx
+@@ -22,7 +22,7 @@ export function MeuPlantaoHoje() {
+   const [busy, setBusy] = useState(null);
+   const enviar = async (id, body) => {
+     try { const { data } = await api.post(`/plantoes/${id}/presenca`, body); toast.success(data.pendente ? "Presença enviada para aprovação do gerente" : "Presença confirmada no plantão"); load(); window.dispatchEvent(new Event("presenca-changed")); }
+-    catch (e) { toast.error(errMsg(e)); } finally { setBusy(null); }
++    catch (e) { const m = errMsg(e); toast.error(m); if (!body?.falhou) setFalha((f) => ({ ...f, [id]: m })); } finally { setBusy(null); }
+   };
+   // "Estou no plantão": confere a localização (GPS) com o local cadastrado
+   const marcar = async (id) => {
+@@ -48,7 +48,7 @@ export function MeuPlantaoHoje() {
+             : p.pode_marcar ? <div className="flex flex-wrap items-center gap-2">
+                 <Button size="lg" className="h-12 px-6 text-base" disabled={busy === p.id} onClick={() => marcar(p.id)} data-testid={`estou-no-plantao-${p.id}`}><MapPinCheck className="mr-1 h-5 w-5" />{busy === p.id ? "Conferindo localização…" : "ESTOU NO PLANTÃO"}</Button>
+                 {falha[p.id] && <Button variant="outline" onClick={() => falhou(p.id)} data-testid={`presenca-falhou-${p.id}`}>ESTOU NO LOCAL, MAS A LOCALIZAÇÃO FALHOU</Button>}
+-                {falha[p.id] && <span className="w-full text-xs text-red-700" data-testid={`presenca-falha-msg-${p.id}`}>{falha[p.id]} Ligue o GPS e tente de novo, ou peça a aprovação do gerente.</span>}
++                {falha[p.id] && <span className="w-full text-xs text-red-700" data-testid={`presenca-falha-msg-${p.id}`}>{falha[p.id]} Ligue o GPS e toque de novo em "Estou no plantão", ou peça a aprovação do gerente.</span>}
+               </div>
+               : <span className="text-xs text-muted-foreground">O botão "Estou no plantão" aparece perto do início</span>}
+         </div>
+@@ -72,7 +72,8 @@ export function PresencaHoje() {
+         {d.plantoes.map((p) => (
+           <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-sm" data-testid={`presenca-${p.id}`}>
+             <span><b>{p.corretor_nome}</b> · {p.local_nome} · {p.inicio}–{p.fim}</span>
+-            {p.presenca_pendente && <span className="flex items-center gap-1 text-xs" data-testid={`presenca-pendente-${p.id}`}>Pendente ({p.presenca_pendente.motivo})
++            {p.presenca_pendente && <span className="flex items-center gap-1 text-xs" data-testid={`presenca-pendente-${p.id}`}>Pendente ({p.presenca_pendente.motivo}{p.presenca_pendente.distancia_m != null ? ` · GPS a ${p.presenca_pendente.distancia_m} m, ±${p.presenca_pendente.precisao_m ?? "?"} m` : ""})
++              {p.presenca_pendente.lat != null && <a className="text-primary underline" href={`https://www.google.com/maps?q=${p.presenca_pendente.lat},${p.presenca_pendente.lng}`} target="_blank" rel="noreferrer">onde estava</a>}
+               <Button size="sm" className="h-7" onClick={() => api.post(`/plantoes/${p.id}/presenca/decidir`, { aprovar: true }).then(() => { toast.success("Presença aprovada"); window.dispatchEvent(new Event("presenca-changed")); }).catch((e) => toast.error(errMsg(e)))} data-testid={`presenca-aprovar-${p.id}`}>Aprovar</Button>
+               <Button size="sm" variant="outline" className="h-7" onClick={() => api.post(`/plantoes/${p.id}/presenca/decidir`, { aprovar: false }).then(() => { toast.success("Presença recusada"); window.dispatchEvent(new Event("presenca-changed")); }).catch((e) => toast.error(errMsg(e)))} data-testid={`presenca-recusar-${p.id}`}>Recusar</Button></span>}
+             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${SIT[p.situacao][1]}`} data-testid={`presenca-status-${p.id}`}>
+diff --git a/frontend/src/components/escala/Locais.jsx b/frontend/src/components/escala/Locais.jsx
+index 8a69c9d..aafae81 100644
+--- a/frontend/src/components/escala/Locais.jsx
++++ b/frontend/src/components/escala/Locais.jsx
+@@ -16,9 +16,20 @@ import { erroEscala } from "@/components/escala/ErroEscala";
+ const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1, 2, 3, 4, 5, 6], ativo: true,
+   periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }], qtd_corretores_dia: 2 };
+ 
++// GPS de alta precisão (celular no local): devolve {lat, lng, precisao}
++export const pegarGps = () => new Promise((ok, falha) => {
++  if (!navigator.geolocation) { falha(new Error("Este aparelho não informa a localização.")); return; }
++  navigator.geolocation.getCurrentPosition((p) => ok({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), precisao: Math.round(p.coords.accuracy) }),
++    (e) => falha(new Error(e.code === 1 ? "Localização bloqueada: libere a localização para este site no navegador." : "Não foi possível obter a localização deste aparelho.")),
++    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
++});
++const mapa = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
++const avisoPrecisao = (g) => g.precisao > 50 ? `\n\nAtenção: a precisão desta leitura é de ±${g.precisao} m (fraca). Em computador ou longe do local a posição pode estar errada. O ideal é coletar pelo celular, no local do plantão, ao ar livre.` : "";
++
+ function Editor({ inicial, onSaved, onCancel }) {
+   const produtos = useProdutos().filter((p) => p.id !== "imoveis");
+   const [f, setF] = useState({ ...inicial, qtd_corretores_dia: inicial.qtd_corretores_dia ?? ((inicial.periodos || []).length === 2 ? 2 : null) });
++  const [prec, setPrec] = useState(null);
+   const um = f.periodos.length === 2 && Number(f.qtd_corretores_dia) === 1;
+   const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+   const per = (i, k, v) => setF((x) => ({ ...x, periodos: x.periodos.map((p, j) => (j === i ? { ...p, [k]: k === "vagas" ? Number(v) : v } : p)) }));
+@@ -61,8 +72,10 @@ function Editor({ inicial, onSaved, onCancel }) {
+           <label className="text-xs">Latitude<Input className="w-32" type="number" step="any" value={f.lat ?? ""} onChange={(e) => s("lat")(e.target.value === "" ? null : Number(e.target.value))} data-testid="local-lat" /></label>
+           <label className="text-xs">Longitude<Input className="w-32" type="number" step="any" value={f.lng ?? ""} onChange={(e) => s("lng")(e.target.value === "" ? null : Number(e.target.value))} data-testid="local-lng" /></label>
+           <label className="text-xs">Raio (metros)<Input className="w-24" type="number" min={20} value={f.raio_m ?? 300} onChange={(e) => s("raio_m")(Number(e.target.value) || 300)} data-testid="local-raio" /></label>
+-          <Button size="sm" variant="outline" onClick={() => navigator.geolocation?.getCurrentPosition((p) => setF((x) => ({ ...x, lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) })), () => window.alert("Não foi possível obter a localização deste aparelho."))} data-testid="local-usar-gps">Usar minha localização</Button>
+-          <span className="w-full text-xs text-muted-foreground">Sem latitude/longitude a presença é marcada sem conferência e a administração é avisada para cadastrar.</span>
++          <Button size="sm" variant="outline" onClick={() => pegarGps().then((g) => { setF((x) => ({ ...x, lat: g.lat, lng: g.lng })); setPrec(g.precisao); if (g.precisao > 50) window.alert(avisoPrecisao(g).trim()); }).catch((e) => window.alert(e.message))} data-testid="local-usar-gps">{f.lat != null ? "Coletar de novo" : "Usar minha localização"}</Button>
++          {f.lat != null && f.lng != null && <a className="text-xs text-primary underline" href={mapa(f.lat, f.lng)} target="_blank" rel="noreferrer" data-testid="local-ver-mapa">Ver no mapa</a>}
++          {prec != null && <span className={`text-xs ${prec > 50 ? "font-semibold text-red-700" : "text-emerald-700"}`} data-testid="local-precisao">Precisão da leitura: ±{prec} m</span>}
++          <span className="w-full text-xs text-muted-foreground">O raio é a distância máxima (em metros) entre o corretor e este ponto para o botão "Estou no plantão" aceitar. Colete a localização pelo celular, no próprio local. Sem latitude/longitude usa a do empreendimento; sem nenhuma, a presença é marcada sem conferência e a administração é avisada.</span>
+         </div>
+         {f.periodos.length < 2 && <Button size="sm" variant="outline" onClick={() => s("periodos")([...f.periodos, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }])} data-testid="local-per-add">+ período</Button>}
+       </div>
+@@ -123,6 +136,33 @@ function Parametros({ locais, onSaved }) {
+   );
+ }
+ 
++// Localização e raio do plantão, visíveis no cadastro e atualizáveis quantas vezes precisar
++function LocalizacaoLinha({ l, onSaved }) {
++  const { can } = useAuth();
++  const [busy, setBusy] = useState(false);
++  const tem = l.lat != null && l.lng != null;
++  const salvar = async (body, ok) => { try { await api.put(`/plantao-locais/${l.id}/localizacao`, body); toast.success(ok); onSaved(); } catch (e) { erroEscala(e); } };
++  const coletar = async () => {
++    setBusy(true);
++    try {
++      const g = await pegarGps();
++      if (window.confirm(`Gravar a localização de ${l.nome} como o ponto onde você está agora?\n\n${g.lat}, ${g.lng} (precisão ±${g.precisao} m)${avisoPrecisao(g)}`)) await salvar(g, "Localização do plantão atualizada");
++    } catch (e) { window.alert(e.message); } finally { setBusy(false); }
++  };
++  const raio = () => { const v = window.prompt(`Raio do plantão ${l.nome} em metros (distância máxima aceita no "Estou no plantão"):`, String(l.raio_m ?? 300)); if (v != null && Number(v) > 0) salvar({ raio_m: Number(v) }, "Raio atualizado"); };
++  return (
++    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs" data-testid={`local-gps-${l.id}`}>
++      {tem ? <span>📍 <b>{l.lat}, {l.lng}</b> · raio <b data-testid={`local-raio-${l.id}`}>{l.raio_m ?? 300} m</b>
++        {l.localizacao_em && <span className="text-muted-foreground"> · coletada em {new Date(l.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}{l.localizacao_por ? ` por ${l.localizacao_por}` : ""}{l.localizacao_precisao_m != null ? ` (±${l.localizacao_precisao_m} m)` : ""}</span>}
++        {" "}<a className="text-primary underline" href={mapa(l.lat, l.lng)} target="_blank" rel="noreferrer">Ver no mapa</a></span>
++        : <span className="font-semibold text-red-700" data-testid={`local-sem-gps-${l.id}`}>📍 Sem localização cadastrada (raio {l.raio_m ?? 300} m)</span>}
++      {can("escala.gerenciar") && <>
++        <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={coletar} data-testid={`local-coletar-${l.id}`}>{busy ? "Obtendo localização…" : tem ? "Coletar localização de novo" : "Coletar localização (estou no local)"}</Button>
++        <Button size="sm" variant="ghost" className="h-7" onClick={raio} data-testid={`local-alterar-raio-${l.id}`}>Alterar raio</Button></>}
++    </div>
++  );
++}
++
+ export default function Locais() {
+   const [items, setItems] = useState([]);
+   const [ed, setEd] = useState(null);
+@@ -141,7 +181,8 @@ export default function Locais() {
+               <p className="text-xs text-muted-foreground">{l.tipo === "avulso" ? "Local avulso" : `Empreendimento: ${produtos.find((p) => p.id === l.empreendimento_id)?.nome || "-"}`} · {l.dias.map((d) => DIAS[d]).join(", ")}</p>
+               <p className="text-xs">{l.periodos.map((p) => (p && typeof p === "object" ? `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})` : "turno inválido – corrigir")).join(" · ")}</p>
+               {l.periodos.length === 2 && <p className="text-xs" data-testid={`local-qtd-dia-${l.id}`}>Corretores no dia: <b>{l.qtd_corretores_dia ?? "—"}</b>{l.qtd_corretores_dia === 1 ? " (mesmo corretor manhã e tarde)" : ""}</p>}
+-              {l.um_plantao_por_dia && <p className="text-xs font-semibold text-amber-700" data-testid={`local-um-plantao-${l.id}`}>Mesmo corretor nos dois plantões do dia: não permitido</p>}</div>
++              {l.um_plantao_por_dia && <p className="text-xs font-semibold text-amber-700" data-testid={`local-um-plantao-${l.id}`}>Mesmo corretor nos dois plantões do dia: não permitido</p>}
++              <LocalizacaoLinha l={l} onSaved={load} /></div>
+             <div className="flex gap-1"><Button size="sm" variant="outline" onClick={() => { window.location.href = `/escala?aba=montar&local=${l.id}${l.empreendimento_id ? `&produto=${l.empreendimento_id}` : ""}`; }} data-testid={`local-montar-${l.id}`}>Montar escala</Button>
+               <Button size="icon" variant="ghost" onClick={() => setEd(l)} data-testid={`local-editar-${l.id}`}><Pencil className="h-4 w-4" /></Button>
+               <Button size="icon" variant="ghost" onClick={() => rem(l)} data-testid={`local-remover-${l.id}`}><Trash2 className="h-4 w-4" /></Button></div>

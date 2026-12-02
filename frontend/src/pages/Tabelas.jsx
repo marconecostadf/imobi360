@@ -40,11 +40,17 @@ function Preview({ t, onDone, titulo, semAcoes }) {
         </div>}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {[["Lotes na tabela", d.resumo.total], ["Mudaram de valor", d.resumo.mudou], ["Entraram (novos)", d.resumo.novos], ["Voltaram", d.resumo.voltou], ["Saíram → indisponível", d.resumo.saiu]].map(([k, v]) => (
+        {[["Lotes na tabela", d.resumo.total], ["Mudaram de valor", d.resumo.mudou], ["Entraram (novos)", d.resumo.novos], ["Voltaram", d.resumo.voltou], ["Saíram (removidos do espelho)", d.resumo.saiu]].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-secondary p-3"><p className="text-[11px] uppercase text-muted-foreground">{k}</p><p className="tabular text-2xl font-bold" data-testid={`diff-${k}`}>{v}</p></div>
         ))}
       </div>
       {d.alertas.length > 0 && <div className="space-y-1 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="diff-alertas">{d.alertas.map((a) => <p key={a} className="flex gap-2"><AlertTriangle className="h-4 w-4" />{a}</p>)}</div>}
+      {(d.saiu.length > 0 || d.vendidos_ocultos?.length > 0) && (
+        <div className="space-y-1 rounded-lg bg-secondary p-3 text-sm" data-testid="diff-saiu">
+          {d.saiu.length > 0 && <p><strong>Saem do espelho (não estão na tabela):</strong> {d.saiu.map((k) => k.replace("|", " / ")).join(", ")}</p>}
+          {d.vendidos_ocultos?.length > 0 && <p><strong>Vendidos que deixam de aparecer no espelho</strong> (as vendas continuam registradas): {d.vendidos_ocultos.map((k) => k.replace("|", " / ")).join(", ")}</p>}
+        </div>
+      )}
       {t.leitura?.pendentes?.length > 0 && (
         <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="leitura-pendentes">
           <p className="mb-1 font-semibold">Linhas do PDF não importadas ({t.leitura.pendentes.length}) — normalmente linhas ocultas na planilha; confira no arquivo</p>
@@ -179,6 +185,7 @@ export default function Tabelas() {
       {drafts?.length > 1 && <div className="mb-6"><PreviewGrupo tabelas={drafts} nome={nome} onDone={fechar} /></div>}
       <Card className="p-0">
         <h3 className="px-5 pt-5 font-display text-lg font-semibold">Histórico de versões</h3>
+        <p className="px-5 pt-1 text-xs text-muted-foreground">Fica guardada só a última tabela de cada produto: ao importar uma nova, a importação anterior não publicada é descartada; ao publicar, as versões antigas são excluídas. A tabela vigente continua valendo até a nova ser publicada.</p>
         {hist.length === 0 ? <div className="p-5"><Empty>Nenhuma tabela importada.</Empty></div> : (
           <table className="mt-3 w-full text-sm">
             <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["Loteamento", "Versão", "Status", "Vigência", "Método", "Importada por", "Arquivo", ""].map((h) => <th key={h} className="px-4 py-2">{h}</th>)}</tr></thead>

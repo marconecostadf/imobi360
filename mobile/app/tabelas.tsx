@@ -72,6 +72,7 @@ export default function Tabelas() {
       </Card>
       {draft && draft.status === "rascunho" && <Preview t={draft} onDone={() => { setDraft(null); loadHist(); }} />}
       <H>Histórico de versões</H>
+      <P muted>Fica guardada só a última tabela de cada produto: ao importar uma nova, a importação anterior não publicada é descartada; ao publicar, as versões antigas são excluídas.</P>
       {!hist ? null : hist.length === 0 ? <Empty>Nenhuma tabela importada.</Empty> : hist.map((t) => (
         <View key={t.id} style={st.hist} testID={`tabela-row-${t.versao}`}>
           <View style={s.row}><Text style={[s.p, s.bold, s.flex]}>{nome(t.loteamento_id)} · v{t.versao}</Text>{t.status === "publicada" ? <View style={s.row}><CheckCircle2 size={14} color={C.success} /><Text style={[st.small, { color: C.success }]}>vigente</Text></View> : <Text style={st.small}>{t.status}</Text>}</View>

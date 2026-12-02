@@ -5014,3 +5014,9 @@ Base comum: d2f30c7 (PR #3, já aplicado aqui). Diffs em /app/memory/product/git
 5. 79b7aed (#8) – Espelho: mostrar só o preço atual na caixinha do lote (sem "antes R$").
 6. 936b5db (#9) – Troca 'Orçamento/Orçar' por 'Simulação/Simular' em todos os textos visíveis (web, app, backend: menus, títulos, botões, PDFs, e-mails, notificações). Rotas, campos do banco e permissões continuam 'orcamento'; marcador antigo [link do orçamento] segue funcionando.
 Não alterar regras de cálculo além do item 3. Regressão completa; testar com dados TESTE.
+
+## SINCRONIZAÇÃO DO GITHUB 2 (main até b8292ce, 02/12)
+Base: 936b5db (já aplicado aqui). Diffs em /app/memory/product/github-sync-02dez-b/. Aplicar na ordem, adaptando ao código atual, sem perder o trabalho daqui:
+1. 180e549 (#10) – Ao publicar tabela, lotes que não vieram nela saem do espelho (lista, PDF, totais). Reservados continuam até a reserva acabar; vendidos saem do espelho mas contam nos totais; nada é apagado; lote volta se reaparecer; lote fora da tabela não pode ser reservado.
+2. b8292ce (#12) – Guardar só a última tabela de cada produto: ao importar, rascunhos/versões substituídas anteriores do mesmo produto são excluídos com seus arquivos; ao publicar, a versão que estava vigente é excluída; a nova vigente fica. (Inclui um revert interno da lixeira do Gerente Administrativo — não aplicar a lixeira.)
+Regressão completa; testar com dados TESTE.

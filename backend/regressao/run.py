@@ -23,7 +23,8 @@ GRUPOS = [("Escala – montagem automática e regras", "regressao.escala_pura"),
           ("Reserva – vender só com proposta emitida; cancelar pelo espelho", "regressao.reserva_venda"),
           ("Botânico – entrada: parcelas de 1 a 6", "regressao.entrada_botanico"),
           ("Orçamentos – exclusão automática lógica (vencidos 5 dias / venda)", "regressao.orc_limpeza"),
-          ("Reserva vencida/cancelada volta ao preço do mês, sem \"antes R$\" no espelho", "regressao.preco_mes")]
+          ("Reserva vencida/cancelada volta ao preço do mês, sem \"antes R$\" no espelho", "regressao.preco_mes"),
+          ("Tabelas – lote fora da tabela sai do espelho; só a última tabela fica", "regressao.tabela_ultima")]
 
 
 async def preparar(db):

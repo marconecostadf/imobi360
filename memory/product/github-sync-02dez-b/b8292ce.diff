@@ -1,0 +1,118 @@
+commit b8292ce2fd312bd12b136931985d7df0cb260226
+Author: marconecostadf <marcone.costadf@gmail.com>
+Date:   Wed Dec 2 10:07:38 2026 -0300
+
+    Tabelas de preço: guardar só a última tabela de cada produto (#12)
+    
+    * Tabelas de preço: Gerente Administrativo pode excluir importações
+    
+    Na lista "Histórico de versões" (web e app) aparece a lixeira para
+    excluir uma importação de tabela, só para o Gerente Administrativo.
+    Vale para rascunhos e versões substituídas: a versão sai do histórico,
+    os arquivos enviados (PDF, imagem ou planilha) são apagados e a
+    exclusão fica registrada na auditoria. A tabela vigente não pode ser
+    excluída, porque espelho, simulações, reservas e propostas usam os
+    preços dela. O backend recusa qualquer outro perfil.
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_01QEDKRqpHj6ke8ccB1rPrSi
+    
+    * Revert "Tabelas de preço: Gerente Administrativo pode excluir importações"
+    
+    This reverts commit 06ee51a94129850f8bcf64617febee93bc76a2f5.
+    
+    * Tabelas de preço: guardar só a última tabela de cada produto
+    
+    Ao importar uma tabela, as importações anteriores do mesmo produto que
+    não estão publicadas (rascunhos e versões substituídas) são excluídas e
+    os arquivos delas apagados. Ao publicar, a versão que estava vigente
+    também sai, ficando só a nova. A tabela vigente nunca é excluída antes
+    de a nova ser publicada, então espelho, simulações, reservas e
+    propostas não são afetados. A exclusão fica na auditoria.
+    
+    Substitui a rotina de exclusão manual pelo Gerente Administrativo
+    (revertida neste mesmo branch).
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_01QEDKRqpHj6ke8ccB1rPrSi
+    
+    ---------
+    
+    Co-authored-by: Claude <noreply@anthropic.com>
+
+diff --git a/backend/routes_loteamentos.py b/backend/routes_loteamentos.py
+index b335192..f6a808a 100644
+--- a/backend/routes_loteamentos.py
++++ b/backend/routes_loteamentos.py
+@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, R
+ from fastapi.responses import HTMLResponse
+ from pydantic import BaseModel, ConfigDict
+ 
+-from core import db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, ai_extract_json, remetente
++from core import db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, ai_extract_json, remetente, purge_file
+ from calc import calcular, brl, r2, DEFAULT_RULES
+ from routes_people import ai_read
+ import tabelas_pdf
+@@ -478,6 +478,22 @@ def _anual(r):
+     return bool(r["vale_sol"] and r["leitura"]["layout"]["anual"])
+ 
+ 
++async def _manter_ultima(lid, tid, user):
++    """Fica só a última tabela de cada produto: as outras versões são excluídas e os arquivos delas apagados.
++    A tabela vigente nunca sai aqui: ela só deixa de existir quando a nova é publicada."""
++    velhas = await db.price_tables.find({"loteamento_id": lid, "id": {"$ne": tid}, "status": {"$ne": "publicada"}},
++                                        {"_id": 0, "id": 1, "versao": 1, "status": 1, "arquivo_id": 1, "arquivo_nome": 1, "arquivos": 1}).to_list(500)
++    if not velhas:
++        return 0
++    await db.price_tables.delete_many({"id": {"$in": [t["id"] for t in velhas]}, "status": {"$ne": "publicada"}})
++    for t in velhas:
++        for a in t.get("arquivos") or ([{"id": t["arquivo_id"]}] if t.get("arquivo_id") else []):
++            await purge_file(a["id"], "tabela_antiga")
++    await audit(user, "tabela.versoes_antigas_excluidas", "loteamento", lid,
++                {"mantida": tid, "excluidas": [{"versao": t.get("versao"), "status": t["status"], "arquivo": t.get("arquivo_nome")} for t in velhas]})
++    return len(velhas)
++
++
+ async def _criar_rascunho(l, items, arquivos, metodo, vigencia, user, leitura=None, campanha=None, grupo=None):
+     lid = l["id"]
+     versao = ((await db.price_tables.find_one({"loteamento_id": lid}, {"_id": 0, "versao": 1}, sort=[("versao", -1)])) or {}).get("versao", 0) + 1
+@@ -494,6 +510,7 @@ async def _criar_rascunho(l, items, arquivos, metodo, vigencia, user, leitura=No
+         doc["leitura"] = leitura
+     await db.price_tables.insert_one(dict(doc))
+     doc.pop("_id", None)
++    await _manter_ultima(lid, doc["id"], user)
+     return doc
+ 
+ 
+@@ -732,6 +749,7 @@ async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
+         await db.lots.update_many({"id": {"$in": fora}}, {"$set": {"saiu_tabela": True, "saiu_tabela_id": tid, "saiu_tabela_em": iso()}})
+     await arquivar_saidos(lid)
+     await db.price_tables.update_one({"id": tid}, {"$set": {"status": "publicada", "published_at": iso(), "published_by": user["name"]}})
++    await _manter_ultima(lid, tid, user)
+     await db.loteamentos.update_one({"id": lid}, {"$unset": {"regras.cri_operacoes": ""}})
+     await audit(user, "tabela.publicada", "price_table", tid, {"loteamento": l["nome"], "versao": t["versao"], **t["diff"]["resumo"]})
+     rs = t["diff"]["resumo"]
+diff --git a/frontend/src/pages/Tabelas.jsx b/frontend/src/pages/Tabelas.jsx
+index 57757fb..f3c82cd 100644
+--- a/frontend/src/pages/Tabelas.jsx
++++ b/frontend/src/pages/Tabelas.jsx
+@@ -185,6 +185,7 @@ export default function Tabelas() {
+       {drafts?.length > 1 && <div className="mb-6"><PreviewGrupo tabelas={drafts} nome={nome} onDone={fechar} /></div>}
+       <Card className="p-0">
+         <h3 className="px-5 pt-5 font-display text-lg font-semibold">Histórico de versões</h3>
++        <p className="px-5 pt-1 text-xs text-muted-foreground">Fica guardada só a última tabela de cada produto: ao importar uma nova, a importação anterior não publicada é descartada; ao publicar, as versões antigas são excluídas. A tabela vigente continua valendo até a nova ser publicada.</p>
+         {hist.length === 0 ? <div className="p-5"><Empty>Nenhuma tabela importada.</Empty></div> : (
+           <table className="mt-3 w-full text-sm">
+             <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["Loteamento", "Versão", "Status", "Vigência", "Método", "Importada por", "Arquivo", ""].map((h) => <th key={h} className="px-4 py-2">{h}</th>)}</tr></thead>
+diff --git a/mobile/app/tabelas.tsx b/mobile/app/tabelas.tsx
+index 8a5e8a5..ed9f3f0 100644
+--- a/mobile/app/tabelas.tsx
++++ b/mobile/app/tabelas.tsx
+@@ -72,6 +72,7 @@ export default function Tabelas() {
+       </Card>
+       {draft && draft.status === "rascunho" && <Preview t={draft} onDone={() => { setDraft(null); loadHist(); }} />}
+       <H>Histórico de versões</H>
++      <P muted>Fica guardada só a última tabela de cada produto: ao importar uma nova, a importação anterior não publicada é descartada; ao publicar, as versões antigas são excluídas.</P>
+       {!hist ? null : hist.length === 0 ? <Empty>Nenhuma tabela importada.</Empty> : hist.map((t) => (
+         <View key={t.id} style={st.hist} testID={`tabela-row-${t.versao}`}>
+           <View style={s.row}><Text style={[s.p, s.bold, s.flex]}>{nome(t.loteamento_id)} · v{t.versao}</Text>{t.status === "publicada" ? <View style={s.row}><CheckCircle2 size={14} color={C.success} /><Text style={[st.small, { color: C.success }]}>vigente</Text></View> : <Text style={st.small}>{t.status}</Text>}</View>

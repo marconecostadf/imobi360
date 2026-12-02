@@ -1,0 +1,219 @@
+commit 180e5490cba9a089667271c29ddce76178ff268d
+Author: marconecostadf <marcone.costadf@gmail.com>
+Date:   Wed Dec 2 09:58:43 2026 -0300
+
+    Tabelas de preço: base do empreendimento fica igual à tabela publicada (#10)
+    
+    Ao publicar uma tabela, os lotes que não vieram nela saem do espelho
+    (lista, PDF do espelho e totais), em vez de só ficarem indisponíveis.
+    Os reservados continuam até a reserva acabar e saem em seguida. Os
+    vendidos deixam de aparecer no espelho mas continuam contando como
+    vendidos nos totais; as vendas ficam nas reservas, sem mudança. Nada é
+    apagado: o lote fica guardado e volta se reaparecer numa tabela nova.
+    Lote que saiu da tabela não pode mais ser reservado.
+    
+    
+    Claude-Session: https://claude.ai/code/session_01QEDKRrRfUavcCVxrJsYnzM
+    
+    Co-authored-by: Claude <noreply@anthropic.com>
+
+diff --git a/backend/routes_comercial.py b/backend/routes_comercial.py
+index 8cb3aef..042c2d1 100644
+--- a/backend/routes_comercial.py
++++ b/backend/routes_comercial.py
+@@ -689,7 +689,7 @@ async def reservar(body: ReservaIn, user=Depends(require("reserva.criar"))):
+     lot = await db.lots.find_one({"id": body.lote_id}, {"_id": 0})
+     if not lot:
+         raise HTTPException(404, "Lote não encontrado")
+-    if lot["status"] != "disponivel":
++    if lot["status"] != "disponivel" or lot.get("saiu_tabela"):
+         raise HTTPException(400, "Lote não está disponível")
+     l = await get_lot(lot["loteamento_id"])
+     cli = None
+diff --git a/backend/routes_impressao.py b/backend/routes_impressao.py
+index 5825a7f..b1fbb26 100644
+--- a/backend/routes_impressao.py
++++ b/backend/routes_impressao.py
+@@ -171,8 +171,9 @@ async def _lotes(loteamento_id, status, quadra, faixa=None):
+     l = await db.loteamentos.find_one({"id": loteamento_id}, P)
+     if not l:
+         raise HTTPException(404, "Loteamento não encontrado")
+-    from routes_loteamentos import natkey
+-    todos = await db.lots.find({"loteamento_id": loteamento_id}, P).to_list(20000)
++    from routes_loteamentos import natkey, arquivar_saidos, VISIVEL
++    await arquivar_saidos(loteamento_id)
++    todos = await db.lots.find({"loteamento_id": loteamento_id, **VISIVEL}, P).to_list(20000)
+     todos.sort(key=lambda x: (natkey(x["quadra"]), natkey(x["lote"])))
+     mn, mx, amn, amx = faixa or (None, None, None, None)
+     sel = [x for x in todos if (not status or x["status"] == status) and (not quadra or x["quadra"] == quadra)
+diff --git a/backend/routes_loteamentos.py b/backend/routes_loteamentos.py
+index d4e3fd3..b335192 100644
+--- a/backend/routes_loteamentos.py
++++ b/backend/routes_loteamentos.py
+@@ -35,8 +35,21 @@ async def get_lot(lid):
+     return l
+ 
+ 
++# Lote que saiu da tabela publicada: fica guardado (fora_tabela) e some do espelho; as vendas registradas continuam nas reservas.
++VISIVEL = {"fora_tabela": {"$ne": True}}
++CONTA = {"$or": [VISIVEL, {"status": "vendido"}]}  # nos totais, o vendido que saiu da tabela continua contando como vendido
++
++
++async def arquivar_saidos(lid):
++    """Tira do espelho os lotes que saíram da tabela, menos os reservados (saem quando a reserva acabar)."""
++    q = {"loteamento_id": lid, "saiu_tabela": True, **VISIVEL}
++    await db.lots.update_many({**q, "status": "vendido"}, {"$set": {"fora_tabela": True, "updated_at": iso()}})
++    await db.lots.update_many({**q, "status": {"$nin": ["reservado", "vendido"]}}, {"$set": {"fora_tabela": True, "status": "indisponivel", "updated_at": iso()}})
++
++
+ async def stats_for(lid):
+-    pipe = [{"$match": {"loteamento_id": lid}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}]
++    await arquivar_saidos(lid)
++    pipe = [{"$match": {"loteamento_id": lid, **CONTA}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}]
+     out = {"disponivel": 0, "reservado": 0, "vendido": 0, "indisponivel": 0, "bloqueado": 0}
+     async for g in db.lots.aggregate(pipe):
+         out[g["_id"]] = g["n"]
+@@ -44,7 +57,7 @@ async def stats_for(lid):
+ 
+ 
+ async def minimos(l):
+-    lot = await db.lots.find_one({"loteamento_id": l["id"], "status": "disponivel"}, {"_id": 0}, sort=[("valor_final", 1)])
++    lot = await db.lots.find_one({"loteamento_id": l["id"], "status": "disponivel", **VISIVEL}, {"_id": 0}, sort=[("valor_final", 1)])
+     if not lot:
+         return None
+     res = calcular(l["motor"], lot, l["regras"], {})
+@@ -332,7 +345,7 @@ AI_TABLE = ('Extraia TODOS os lotes desta tabela de preços em JSON: {"lotes":[{
+ async def _diff(l, items):
+     cur = {f'{x["quadra"]}|{x["lote"]}': x for x in await db.lots.find({"loteamento_id": l["id"]}, {"_id": 0}).to_list(20000)}
+     keys = set()
+-    mudou, novos, voltou, saiu, alertas, diverg = [], [], [], [], [], []
++    mudou, novos, voltou, saiu, alertas, diverg, vendidos_ocultos = [], [], [], [], [], [], []
+     for it in items:
+         k = f'{it["quadra"]}|{it["lote"]}'
+         keys.add(k)
+@@ -340,7 +353,7 @@ async def _diff(l, items):
+         if not ex:
+             novos.append(k)
+         else:
+-            if ex["status"] == "indisponivel":
++            if ex["status"] == "indisponivel" or ex.get("fora_tabela"):
+                 voltou.append(k)
+             if ex["status"] != "vendido" and abs((ex.get("valor_final") or 0) - it["valor_final"]) > 0.005:
+                 mudou.append({"lote": k, "de": ex.get("valor_final"), "para": it["valor_final"], "status": ex["status"]})
+@@ -367,13 +380,16 @@ async def _diff(l, items):
+                 if pk in got and got[pk] is not None and abs(got[pk] - v) > 0.011:
+                     diverg.append({"lote": k, "plano": nomes.get(pk, pk), "tabela": v, "calculado": got[pk]})
+     for k, ex in cur.items():
+-        if k in keys:
++        if k in keys or ex.get("fora_tabela"):
+             continue
+-        if ex["status"] == "disponivel":
++        if ex["status"] == "reservado":
++            alertas.append(f"Lote {k.replace('|', ' / ')} está reservado{' (' + ex.get('reserva_tipo', '') + ')' if ex.get('reserva_tipo') else ''} e saiu da tabela: "
++                           "continua no espelho até a reserva acabar.")
++        elif ex["status"] == "vendido":
++            vendidos_ocultos.append(k)
++        else:
+             saiu.append(k)
+-        elif ex["status"] in ("reservado", "vendido"):
+-            alertas.append(f"Lote {k.replace('|', ' / ')} está {ex['status']}{' (' + ex.get('reserva_tipo', '') + ')' if ex.get('reserva_tipo') else ''} na imobiliária e saiu da tabela.")
+-    return {"mudou": mudou, "novos": novos, "voltou": voltou, "saiu": saiu, "alertas": alertas, "divergencias": diverg,
++    return {"mudou": mudou, "novos": novos, "voltou": voltou, "saiu": saiu, "alertas": alertas, "divergencias": diverg, "vendidos_ocultos": vendidos_ocultos,
+             "resumo": {"total": len(items), "mudou": len(mudou), "novos": len(novos), "voltou": len(voltou), "saiu": len(saiu)}}
+ 
+ 
+@@ -695,6 +711,8 @@ async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
+         vals = {"area": it["area"], "valor_tabela": it["valor_tabela"], "desconto_tabela": it["desconto_tabela"],
+                 "valor_final": it["valor_final"], "planos_impressos": it.get("planos_impressos") or {}, "tabela_id": tid, "updated_at": iso()}
+         ex = cur.get(k)
++        if ex and (ex.get("saiu_tabela") or ex.get("fora_tabela")):
++            await db.lots.update_one({"id": ex["id"]}, {"$unset": {"saiu_tabela": "", "fora_tabela": ""}})
+         if ex and ex["status"] == "vendido":
+             continue
+         if not ex:
+@@ -708,9 +726,11 @@ async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
+             if abs((ex.get("valor_final") or 0) - it["valor_final"]) > 0.005:
+                 await db.lots.update_one({"id": ex["id"]}, {"$set": {"preco_anterior": ex.get("valor_final"), "preco_tabela_id": tid, "preco_alterado_em": iso()}})
+                 await audit(user, "lote.valor_alterado", "lot", ex["id"], {"de": ex.get("valor_final"), "para": it["valor_final"]})
+-    for k, ex in cur.items():
+-        if k not in keys and ex["status"] == "disponivel":
+-            await db.lots.update_one({"id": ex["id"]}, {"$set": {"status": "indisponivel", "updated_at": iso()}})
++    # A base fica igual à tabela: o que não veio nela sai do espelho (reservados ficam até a reserva acabar).
++    fora = [ex["id"] for k, ex in cur.items() if k not in keys]
++    if fora:
++        await db.lots.update_many({"id": {"$in": fora}}, {"$set": {"saiu_tabela": True, "saiu_tabela_id": tid, "saiu_tabela_em": iso()}})
++    await arquivar_saidos(lid)
+     await db.price_tables.update_one({"id": tid}, {"$set": {"status": "publicada", "published_at": iso(), "published_by": user["name"]}})
+     await db.loteamentos.update_one({"id": lid}, {"$unset": {"regras.cri_operacoes": ""}})
+     await audit(user, "tabela.publicada", "price_table", tid, {"loteamento": l["nome"], "versao": t["versao"], **t["diff"]["resumo"]})
+@@ -738,7 +758,8 @@ async def aviso_tabela(loteamento_id: str, user=Depends(require("espelho.ver")))
+ # -------- espelho --------
+ @router.get("/lots")
+ async def list_lots(loteamento_id: str, user=Depends(require("espelho.ver"))):
+-    lots = await db.lots.find({"loteamento_id": loteamento_id}, {"_id": 0}).to_list(20000)
++    await arquivar_saidos(loteamento_id)
++    lots = await db.lots.find({"loteamento_id": loteamento_id, **VISIVEL}, {"_id": 0}).to_list(20000)
+     res_ids = [x["reserva_id"] for x in lots if x.get("reserva_id")]
+     reservas = {r["id"]: r for r in await db.reservas.find({"id": {"$in": res_ids}}, {"_id": 0}).to_list(20000)}
+     for x in lots:
+@@ -758,7 +779,7 @@ async def lot_status(lot_id: str, body: LotStatusIn, user=Depends(require("tabel
+     lot = await db.lots.find_one({"id": lot_id}, {"_id": 0})
+     if not lot:
+         raise HTTPException(404, "Lote não encontrado")
+-    if body.status not in ("disponivel", "bloqueado", "indisponivel") or lot["status"] in ("reservado", "vendido"):
++    if body.status not in ("disponivel", "bloqueado", "indisponivel") or lot["status"] in ("reservado", "vendido") or lot.get("saiu_tabela"):
+         raise HTTPException(400, "Alteração não permitida para este lote")
+     await db.lots.update_one({"id": lot_id}, {"$set": {"status": body.status}})
+     await audit(user, "lote.status", "lot", lot_id, {"de": lot["status"], "para": body.status})
+diff --git a/backend/routes_misc.py b/backend/routes_misc.py
+index 941e2ff..1487611 100644
+--- a/backend/routes_misc.py
++++ b/backend/routes_misc.py
+@@ -29,7 +29,7 @@ async def dashboard(user=Depends(require("painel.ver"))):
+         if await db.loteamentos.find_one({"parent_id": l["id"]}):
+             continue
+         st = {"disponivel": 0, "reservado": 0, "vendido": 0, "indisponivel": 0, "bloqueado": 0}
+-        async for g in db.lots.aggregate([{"$match": {"loteamento_id": l["id"]}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}]):
++        async for g in db.lots.aggregate([{"$match": {"loteamento_id": l["id"], "$or": [{"fora_tabela": {"$ne": True}}, {"status": "vendido"}]}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}]):
+             st[g["_id"]] = g["n"]
+         lots.append({"nome": l["nome"], "id": l["id"], **st})
+     ativas = await db.reservas.find({**rq, "status": {"$in": ["ativa", "pendente"]}}, {"_id": 0, "historico": 0}).sort("expires_at", 1).to_list(500)
+diff --git a/backend/routes_propostas.py b/backend/routes_propostas.py
+index 4896f9c..0d9eacf 100644
+--- a/backend/routes_propostas.py
++++ b/backend/routes_propostas.py
+@@ -221,9 +221,9 @@ async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
+         res_id = r["id"]
+     else:
+         res_id = new_id()
+-        ok = await db.lots.update_one({"id": lot["id"], "status": "disponivel"}, {"$set": {"status": "reservado", "reserva_id": res_id, "reserva_tipo": tipo_res, "reserva_corretor_id": user["id"]}})
++        ok = await db.lots.update_one({"id": lot["id"], "status": "disponivel", "saiu_tabela": {"$ne": True}}, {"$set": {"status": "reservado", "reserva_id": res_id, "reserva_tipo": tipo_res, "reserva_corretor_id": user["id"]}})
+         if not ok.modified_count:
+-            raise HTTPException(409, "Lote acabou de ser reservado")
++            raise HTTPException(409, "Lote acabou de ser reservado ou saiu da tabela de preços")
+         await db.reservas.insert_one({"id": res_id, "lote_id": lot["id"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "quadra": lot["quadra"], "lote": lot["lote"],
+                                       "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": user["id"], "corretor_name": user["name"],
+                                       "cliente_id": cli["id"], "cliente_nome": cli["nome"], "tipo": tipo_res, "status": "ativa", "expires_at": None, "proposta_id": p["id"],
+diff --git a/frontend/src/pages/Tabelas.jsx b/frontend/src/pages/Tabelas.jsx
+index ee4103b..57757fb 100644
+--- a/frontend/src/pages/Tabelas.jsx
++++ b/frontend/src/pages/Tabelas.jsx
+@@ -40,11 +40,17 @@ function Preview({ t, onDone, titulo, semAcoes }) {
+         </div>}
+       </div>
+       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+-        {[["Lotes na tabela", d.resumo.total], ["Mudaram de valor", d.resumo.mudou], ["Entraram (novos)", d.resumo.novos], ["Voltaram", d.resumo.voltou], ["Saíram → indisponível", d.resumo.saiu]].map(([k, v]) => (
++        {[["Lotes na tabela", d.resumo.total], ["Mudaram de valor", d.resumo.mudou], ["Entraram (novos)", d.resumo.novos], ["Voltaram", d.resumo.voltou], ["Saíram (removidos do espelho)", d.resumo.saiu]].map(([k, v]) => (
+           <div key={k} className="rounded-lg bg-secondary p-3"><p className="text-[11px] uppercase text-muted-foreground">{k}</p><p className="tabular text-2xl font-bold" data-testid={`diff-${k}`}>{v}</p></div>
+         ))}
+       </div>
+       {d.alertas.length > 0 && <div className="space-y-1 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="diff-alertas">{d.alertas.map((a) => <p key={a} className="flex gap-2"><AlertTriangle className="h-4 w-4" />{a}</p>)}</div>}
++      {(d.saiu.length > 0 || d.vendidos_ocultos?.length > 0) && (
++        <div className="space-y-1 rounded-lg bg-secondary p-3 text-sm" data-testid="diff-saiu">
++          {d.saiu.length > 0 && <p><strong>Saem do espelho (não estão na tabela):</strong> {d.saiu.map((k) => k.replace("|", " / ")).join(", ")}</p>}
++          {d.vendidos_ocultos?.length > 0 && <p><strong>Vendidos que deixam de aparecer no espelho</strong> (as vendas continuam registradas): {d.vendidos_ocultos.map((k) => k.replace("|", " / ")).join(", ")}</p>}
++        </div>
++      )}
+       {t.leitura?.pendentes?.length > 0 && (
+         <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="leitura-pendentes">
+           <p className="mb-1 font-semibold">Linhas do PDF não importadas ({t.leitura.pendentes.length}) — normalmente linhas ocultas na planilha; confira no arquivo</p>

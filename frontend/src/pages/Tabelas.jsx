@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Download, Upload, AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { Download, Upload, AlertTriangle, CheckCircle2, X, Trash2 } from "lucide-react";
 import { api, errMsg, brl, fmtDate, fmtDateTime, openBlob, fileUrl } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, NativeSelect, TextField, Empty } from "@/components/Kit";
@@ -116,7 +116,11 @@ const metodoDoArquivo = (f) => {
   return "";
 };
 
+const STATUS_LABEL = { rascunho: "rascunho", substituida: "substituída" };
+
 export default function Tabelas() {
+  const { user } = useAuth();
+  const podeExcluir = user?.role === "GERENTE_ADM";
   const { all, options: folhas, label, leaves } = useLeaves();
   const pais = all.filter((l) => all.some((s) => s.parent_id === l.id));
   const options = [...folhas, ...pais.map((p) => ({ value: p.id, label: `${p.nome} (todas as etapas)` }))].sort((a, b) => a.label.localeCompare(b.label, "pt", { sensitivity: "base", numeric: true }));
@@ -154,6 +158,16 @@ export default function Tabelas() {
   };
   const nome = (id) => { const l = leaves.find((x) => x.id === id); return l ? label(l) : "-"; };
   const fechar = () => { setDrafts(null); loadHist(); };
+  const excluir = async (t) => {
+    const arqs = (t.arquivos || [{ nome: t.arquivo_nome }]).map((a) => a.nome).filter(Boolean).join(", ");
+    if (!window.confirm(`Excluir a importação v${t.versao} de ${nome(t.loteamento_id)}${arqs ? ` (${arqs})` : ""}?\n\nA versão sai do histórico e os arquivos enviados são apagados. Não dá para desfazer.`)) return;
+    try {
+      await api.delete(`/tabelas/${t.id}/importacao`);
+      toast.success("Importação excluída");
+      if (drafts?.some((d) => d.id === t.id)) setDrafts(null);
+      loadHist();
+    } catch (e) { toast.error(errMsg(e)); }
+  };
   return (
     <div data-testid="tabelas-page">
       <PageHead title="Tabelas de preços" sub="Envie as tabelas da loteadora em PDF (ou imagem) ou a planilha modelo (XLSX/CSV). Pode enviar vários arquivos do mesmo produto, como uma tabela por etapa: o sistema unifica tudo e você publica de uma vez. Nada é publicado sem sua confirmação.">
@@ -185,6 +199,7 @@ export default function Tabelas() {
       {drafts?.length > 1 && <div className="mb-6"><PreviewGrupo tabelas={drafts} nome={nome} onDone={fechar} /></div>}
       <Card className="p-0">
         <h3 className="px-5 pt-5 font-display text-lg font-semibold">Histórico de versões</h3>
+        {podeExcluir && <p className="px-5 pt-1 text-xs text-muted-foreground">Gerente Administrativo: use a lixeira para excluir importações que não vão ser usadas (rascunhos e versões substituídas). A tabela vigente não pode ser excluída.</p>}
         {hist.length === 0 ? <div className="p-5"><Empty>Nenhuma tabela importada.</Empty></div> : (
           <table className="mt-3 w-full text-sm">
             <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["Loteamento", "Versão", "Status", "Vigência", "Método", "Importada por", "Arquivo", ""].map((h) => <th key={h} className="px-4 py-2">{h}</th>)}</tr></thead>
@@ -193,12 +208,13 @@ export default function Tabelas() {
                 <tr key={t.id} className="border-t" data-testid={`tabela-row-${t.versao}`}>
                   <td className="px-4 py-2">{nome(t.loteamento_id)}</td>
                   <td className="px-4 py-2 tabular">v{t.versao}</td>
-                  <td className="px-4 py-2">{t.status === "publicada" ? <span className="inline-flex items-center gap-1 text-emerald-700"><CheckCircle2 className="h-4 w-4" /> vigente</span> : t.status}</td>
+                  <td className="px-4 py-2">{t.status === "publicada" ? <span className="inline-flex items-center gap-1 text-emerald-700"><CheckCircle2 className="h-4 w-4" /> vigente</span> : (STATUS_LABEL[t.status] || t.status)}</td>
                   <td className="px-4 py-2 tabular">{fmtDate(t.vigencia_inicio)}{t.vigencia_fim ? ` → ${fmtDate(t.vigencia_fim)}` : ""}</td>
                   <td className="px-4 py-2">{t.metodo === "ia" ? "PDF/imagem" : "Planilha"}</td>
                   <td className="px-4 py-2">{t.created_by_name} · {fmtDateTime(t.created_at)}</td>
                   <td className="px-4 py-2">{(t.arquivos || [{ id: t.arquivo_id, nome: t.arquivo_nome }]).map((a) => <a key={a.id} className="block text-primary hover:underline" href={fileUrl(a.id)} target="_blank" rel="noreferrer">{a.nome}</a>)}</td>
-                  <td className="px-4 py-2">{t.status === "rascunho" && <Button size="sm" variant="outline" onClick={() => openDraft(t.id)}>Revisar</Button>}{t.status === "publicada" && <ImprimirBtn size="sm" path={`/imprimir/tabela?loteamento_id=${t.loteamento_id}`} testid={`tabela-imprimir-${t.id}`} nomePdf="Tabela.pdf" />}</td>
+                  <td className="px-4 py-2">{t.status === "rascunho" && <Button size="sm" variant="outline" onClick={() => openDraft(t.id)}>Revisar</Button>}{t.status === "publicada" && <ImprimirBtn size="sm" path={`/imprimir/tabela?loteamento_id=${t.loteamento_id}`} testid={`tabela-imprimir-${t.id}`} nomePdf="Tabela.pdf" />}
+                    {podeExcluir && t.status !== "publicada" && <Button size="sm" variant="ghost" className="ml-1 text-red-700 hover:bg-red-50 hover:text-red-800" onClick={() => excluir(t)} title="Excluir importação" aria-label={`Excluir importação v${t.versao}`} data-testid={`tabela-excluir-${t.id}`}><Trash2 className="h-4 w-4" /></Button>}</td>
                 </tr>
               ))}
             </tbody>

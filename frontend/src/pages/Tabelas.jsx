@@ -185,6 +185,7 @@ export default function Tabelas() {
       {drafts?.length > 1 && <div className="mb-6"><PreviewGrupo tabelas={drafts} nome={nome} onDone={fechar} /></div>}
       <Card className="p-0">
         <h3 className="px-5 pt-5 font-display text-lg font-semibold">Histórico de versões</h3>
+        <p className="px-5 pt-1 text-xs text-muted-foreground">Fica guardada só a última tabela de cada produto: ao importar uma nova, a importação anterior não publicada é descartada; ao publicar, as versões antigas são excluídas. A tabela vigente continua valendo até a nova ser publicada.</p>
         {hist.length === 0 ? <div className="p-5"><Empty>Nenhuma tabela importada.</Empty></div> : (
           <table className="mt-3 w-full text-sm">
             <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr>{["Loteamento", "Versão", "Status", "Vigência", "Método", "Importada por", "Arquivo", ""].map((h) => <th key={h} className="px-4 py-2">{h}</th>)}</tr></thead>

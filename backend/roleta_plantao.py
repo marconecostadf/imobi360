@@ -402,6 +402,29 @@ def _marcaveis(pls, hm, abre):
     return set(atuais + ([prox] if prox else []))
 
 
+FOLGA_PRECISAO_MAX = 100  # metros de tolerância máxima pela precisão informada pelo GPS
+
+
+def _num(v):
+    try:
+        return float(str(v).replace(",", ".")) if v not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+async def coords_local(loc):
+    """Coordenadas do plantão: as do local; se o local não tiver, as do empreendimento (Dados do empreendimento)."""
+    lat, lng = _num(loc.get("lat")), _num(loc.get("lng"))
+    if lat is not None and lng is not None:
+        return lat, lng, "local"
+    if loc.get("empreendimento_id"):
+        e = await db.loteamentos.find_one({"id": loc["empreendimento_id"]}, {"_id": 0, "lat": 1, "lng": 1}) or {}
+        lat, lng = _num(e.get("lat")), _num(e.get("lng"))
+        if lat is not None and lng is not None:
+            return lat, lng, "empreendimento"
+    return None
+
+
 class PresencaIn(BaseModel):
     lat: float | None = None
     lng: float | None = None
@@ -450,18 +473,26 @@ async def marcar_presenca(pid: str, body: PresencaIn | None = None, user=Depends
     pres = {"em": iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"])}
     from represados import distancia_m, gerentes
     if body.falhou:  # GPS falhou: fica PENDENTE até um gerente aprovar (não conta para a roleta)
-        pend = {**pres, "motivo": (body.motivo or "").strip()[:300] or "localização indisponível", "lat": body.lat, "lng": body.lng}
+        tent = p.get("presenca_tentativa") or {}
+        pend = {**pres, "motivo": (body.motivo or "").strip()[:300] or "localização indisponível", "lat": body.lat if body.lat is not None else tent.get("lat"),
+                "lng": body.lng if body.lng is not None else tent.get("lng"), "distancia_m": tent.get("distancia_m"), "precisao_m": tent.get("precisao_m")}
         await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_pendente": pend}})
         await notify("roleta.presenca_pendente", f"Aprovar presença de {user['name']}", f"{user['name']} diz estar no plantão em {p.get('local_nome') or 'plantão'} ({hm}), mas a localização falhou: {pend['motivo']}. Aprove ou recuse.",
                      None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, critico=True, chave=f"presenca_pendente|{pid}", extra={"acao": "aprovar_presenca", "plantao_id": pid})
         return {"ok": True, "pendente": True, "presenca_pendente": pend}
-    if loc.get("lat") is not None and loc.get("lng") is not None:
+    alvo = await coords_local(loc)
+    if alvo:
         if body.lat is None or body.lng is None:
             raise HTTPException(400, "Ative a localização do aparelho para marcar a presença (ou use \"Estou no local, mas a localização falhou\").")
-        dist, raio = distancia_m(body.lat, body.lng, loc["lat"], loc["lng"]), int(loc.get("raio_m") or 300)
-        if dist > raio:
-            raise HTTPException(400, f"Você está a {dist} metros do {loc.get('nome') or 'local do plantão'}. A presença só pode ser marcada no local do plantão.")
-        pres.update({"via": "gps", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao})
+        dist, raio = distancia_m(body.lat, body.lng, alvo[0], alvo[1]), int(loc.get("raio_m") or 300)
+        prec = round(max(0.0, float(body.precisao or 0)))
+        folga = min(prec, FOLGA_PRECISAO_MAX)  # o GPS do celular erra: aceita se o círculo de precisão encosta no raio
+        tent = {"em": iso(), "hora": hm, "lat": body.lat, "lng": body.lng, "precisao_m": prec, "distancia_m": dist, "raio_m": raio, "origem_coord": alvo[2]}
+        if dist - folga > raio:
+            await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_tentativa": tent}})
+            raise HTTPException(400, f"Você está a {dist} metros do {loc.get('nome') or 'local do plantão'} (raio permitido: {raio} m; precisão do seu GPS: ±{prec} m). "
+                                     "Se você está no local, tente de novo ao ar livre ou toque em \"Estou no local, mas a localização falhou\" para o gerente aprovar.")
+        pres.update({"via": "gps", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao, "raio_m": raio, "origem_coord": alvo[2]})
     else:  # local sem coordenadas cadastradas: marca sem conferir e avisa a administração
         pres["via"] = "sem_localizacao_cadastrada"
         await notify("roleta.local_sem_gps", f"Cadastre a localização do local {loc.get('nome') or ''}", f"A presença no plantão {loc.get('nome') or ''} foi marcada SEM conferência de localização: cadastre latitude, longitude e raio em Escala → Locais.",

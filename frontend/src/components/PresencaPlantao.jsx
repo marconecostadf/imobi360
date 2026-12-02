@@ -22,7 +22,7 @@ export function MeuPlantaoHoje() {
   const [busy, setBusy] = useState(null);
   const enviar = async (id, body) => {
     try { const { data } = await api.post(`/plantoes/${id}/presenca`, body); toast.success(data.pendente ? "Presença enviada para aprovação do gerente" : "Presença confirmada no plantão"); load(); window.dispatchEvent(new Event("presenca-changed")); }
-    catch (e) { toast.error(errMsg(e)); } finally { setBusy(null); }
+    catch (e) { const m = errMsg(e); toast.error(m); if (!body?.falhou) setFalha((f) => ({ ...f, [id]: m })); } finally { setBusy(null); }
   };
   // "Estou no plantão": confere a localização (GPS) com o local cadastrado
   const marcar = async (id) => {
@@ -48,7 +48,7 @@ export function MeuPlantaoHoje() {
             : p.pode_marcar ? <div className="flex flex-wrap items-center gap-2">
                 <Button size="lg" className="h-12 px-6 text-base" disabled={busy === p.id} onClick={() => marcar(p.id)} data-testid={`estou-no-plantao-${p.id}`}><MapPinCheck className="mr-1 h-5 w-5" />{busy === p.id ? "Conferindo localização…" : "ESTOU NO PLANTÃO"}</Button>
                 {falha[p.id] && <Button variant="outline" onClick={() => falhou(p.id)} data-testid={`presenca-falhou-${p.id}`}>ESTOU NO LOCAL, MAS A LOCALIZAÇÃO FALHOU</Button>}
-                {falha[p.id] && <span className="w-full text-xs text-red-700" data-testid={`presenca-falha-msg-${p.id}`}>{falha[p.id]} Ligue o GPS e tente de novo, ou peça a aprovação do gerente.</span>}
+                {falha[p.id] && <span className="w-full text-xs text-red-700" data-testid={`presenca-falha-msg-${p.id}`}>{falha[p.id]} Ligue o GPS e toque de novo em "Estou no plantão", ou peça a aprovação do gerente.</span>}
               </div>
               : <span className="text-xs text-muted-foreground">O botão "Estou no plantão" aparece perto do início</span>}
         </div>
@@ -72,7 +72,8 @@ export function PresencaHoje() {
         {d.plantoes.map((p) => (
           <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-sm" data-testid={`presenca-${p.id}`}>
             <span><b>{p.corretor_nome}</b> · {p.local_nome} · {p.inicio}–{p.fim}</span>
-            {p.presenca_pendente && <span className="flex items-center gap-1 text-xs" data-testid={`presenca-pendente-${p.id}`}>Pendente ({p.presenca_pendente.motivo})
+            {p.presenca_pendente && <span className="flex items-center gap-1 text-xs" data-testid={`presenca-pendente-${p.id}`}>Pendente ({p.presenca_pendente.motivo}{p.presenca_pendente.distancia_m != null ? ` · GPS a ${p.presenca_pendente.distancia_m} m, ±${p.presenca_pendente.precisao_m ?? "?"} m` : ""})
+              {p.presenca_pendente.lat != null && <a className="text-primary underline" href={`https://www.google.com/maps?q=${p.presenca_pendente.lat},${p.presenca_pendente.lng}`} target="_blank" rel="noreferrer">onde estava</a>}
               <Button size="sm" className="h-7" onClick={() => api.post(`/plantoes/${p.id}/presenca/decidir`, { aprovar: true }).then(() => { toast.success("Presença aprovada"); window.dispatchEvent(new Event("presenca-changed")); }).catch((e) => toast.error(errMsg(e)))} data-testid={`presenca-aprovar-${p.id}`}>Aprovar</Button>
               <Button size="sm" variant="outline" className="h-7" onClick={() => api.post(`/plantoes/${p.id}/presenca/decidir`, { aprovar: false }).then(() => { toast.success("Presença recusada"); window.dispatchEvent(new Event("presenca-changed")); }).catch((e) => toast.error(errMsg(e)))} data-testid={`presenca-recusar-${p.id}`}>Recusar</Button></span>}
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${SIT[p.situacao][1]}`} data-testid={`presenca-status-${p.id}`}>

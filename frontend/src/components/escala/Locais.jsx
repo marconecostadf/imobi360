@@ -16,9 +16,20 @@ import { erroEscala } from "@/components/escala/ErroEscala";
 const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1, 2, 3, 4, 5, 6], ativo: true,
   periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }], qtd_corretores_dia: 2 };
 
+// GPS de alta precisão (celular no local): devolve {lat, lng, precisao}
+export const pegarGps = () => new Promise((ok, falha) => {
+  if (!navigator.geolocation) { falha(new Error("Este aparelho não informa a localização.")); return; }
+  navigator.geolocation.getCurrentPosition((p) => ok({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), precisao: Math.round(p.coords.accuracy) }),
+    (e) => falha(new Error(e.code === 1 ? "Localização bloqueada: libere a localização para este site no navegador." : "Não foi possível obter a localização deste aparelho.")),
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+});
+const mapa = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
+const avisoPrecisao = (g) => g.precisao > 50 ? `\n\nAtenção: a precisão desta leitura é de ±${g.precisao} m (fraca). Em computador ou longe do local a posição pode estar errada. O ideal é coletar pelo celular, no local do plantão, ao ar livre.` : "";
+
 function Editor({ inicial, onSaved, onCancel }) {
   const produtos = useProdutos().filter((p) => p.id !== "imoveis");
   const [f, setF] = useState({ ...inicial, qtd_corretores_dia: inicial.qtd_corretores_dia ?? ((inicial.periodos || []).length === 2 ? 2 : null) });
+  const [prec, setPrec] = useState(null);
   const um = f.periodos.length === 2 && Number(f.qtd_corretores_dia) === 1;
   const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const per = (i, k, v) => setF((x) => ({ ...x, periodos: x.periodos.map((p, j) => (j === i ? { ...p, [k]: k === "vagas" ? Number(v) : v } : p)) }));
@@ -61,8 +72,10 @@ function Editor({ inicial, onSaved, onCancel }) {
           <label className="text-xs">Latitude<Input className="w-32" type="number" step="any" value={f.lat ?? ""} onChange={(e) => s("lat")(e.target.value === "" ? null : Number(e.target.value))} data-testid="local-lat" /></label>
           <label className="text-xs">Longitude<Input className="w-32" type="number" step="any" value={f.lng ?? ""} onChange={(e) => s("lng")(e.target.value === "" ? null : Number(e.target.value))} data-testid="local-lng" /></label>
           <label className="text-xs">Raio (metros)<Input className="w-24" type="number" min={20} value={f.raio_m ?? 300} onChange={(e) => s("raio_m")(Number(e.target.value) || 300)} data-testid="local-raio" /></label>
-          <Button size="sm" variant="outline" onClick={() => navigator.geolocation?.getCurrentPosition((p) => setF((x) => ({ ...x, lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) })), () => window.alert("Não foi possível obter a localização deste aparelho."))} data-testid="local-usar-gps">Usar minha localização</Button>
-          <span className="w-full text-xs text-muted-foreground">Sem latitude/longitude a presença é marcada sem conferência e a administração é avisada para cadastrar.</span>
+          <Button size="sm" variant="outline" onClick={() => pegarGps().then((g) => { setF((x) => ({ ...x, lat: g.lat, lng: g.lng })); setPrec(g.precisao); if (g.precisao > 50) window.alert(avisoPrecisao(g).trim()); }).catch((e) => window.alert(e.message))} data-testid="local-usar-gps">{f.lat != null ? "Coletar de novo" : "Usar minha localização"}</Button>
+          {f.lat != null && f.lng != null && <a className="text-xs text-primary underline" href={mapa(f.lat, f.lng)} target="_blank" rel="noreferrer" data-testid="local-ver-mapa">Ver no mapa</a>}
+          {prec != null && <span className={`text-xs ${prec > 50 ? "font-semibold text-red-700" : "text-emerald-700"}`} data-testid="local-precisao">Precisão da leitura: ±{prec} m</span>}
+          <span className="w-full text-xs text-muted-foreground">O raio é a distância máxima (em metros) entre o corretor e este ponto para o botão "Estou no plantão" aceitar. Colete a localização pelo celular, no próprio local. Sem latitude/longitude usa a do empreendimento; sem nenhuma, a presença é marcada sem conferência e a administração é avisada.</span>
         </div>
         {f.periodos.length < 2 && <Button size="sm" variant="outline" onClick={() => s("periodos")([...f.periodos, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }])} data-testid="local-per-add">+ período</Button>}
       </div>
@@ -123,6 +136,33 @@ function Parametros({ locais, onSaved }) {
   );
 }
 
+// Localização e raio do plantão, visíveis no cadastro e atualizáveis quantas vezes precisar
+function LocalizacaoLinha({ l, onSaved }) {
+  const { can } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const tem = l.lat != null && l.lng != null;
+  const salvar = async (body, ok) => { try { await api.put(`/plantao-locais/${l.id}/localizacao`, body); toast.success(ok); onSaved(); } catch (e) { erroEscala(e); } };
+  const coletar = async () => {
+    setBusy(true);
+    try {
+      const g = await pegarGps();
+      if (window.confirm(`Gravar a localização de ${l.nome} como o ponto onde você está agora?\n\n${g.lat}, ${g.lng} (precisão ±${g.precisao} m)${avisoPrecisao(g)}`)) await salvar(g, "Localização do plantão atualizada");
+    } catch (e) { window.alert(e.message); } finally { setBusy(false); }
+  };
+  const raio = () => { const v = window.prompt(`Raio do plantão ${l.nome} em metros (distância máxima aceita no "Estou no plantão"):`, String(l.raio_m ?? 300)); if (v != null && Number(v) > 0) salvar({ raio_m: Number(v) }, "Raio atualizado"); };
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs" data-testid={`local-gps-${l.id}`}>
+      {tem ? <span>📍 <b>{l.lat}, {l.lng}</b> · raio <b data-testid={`local-raio-${l.id}`}>{l.raio_m ?? 300} m</b>
+        {l.localizacao_em && <span className="text-muted-foreground"> · coletada em {new Date(l.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}{l.localizacao_por ? ` por ${l.localizacao_por}` : ""}{l.localizacao_precisao_m != null ? ` (±${l.localizacao_precisao_m} m)` : ""}</span>}
+        {" "}<a className="text-primary underline" href={mapa(l.lat, l.lng)} target="_blank" rel="noreferrer">Ver no mapa</a></span>
+        : <span className="font-semibold text-red-700" data-testid={`local-sem-gps-${l.id}`}>📍 Sem localização cadastrada (raio {l.raio_m ?? 300} m)</span>}
+      {can("escala.gerenciar") && <>
+        <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={coletar} data-testid={`local-coletar-${l.id}`}>{busy ? "Obtendo localização…" : tem ? "Coletar localização de novo" : "Coletar localização (estou no local)"}</Button>
+        <Button size="sm" variant="ghost" className="h-7" onClick={raio} data-testid={`local-alterar-raio-${l.id}`}>Alterar raio</Button></>}
+    </div>
+  );
+}
+
 export default function Locais() {
   const [items, setItems] = useState([]);
   const [ed, setEd] = useState(null);
@@ -141,7 +181,8 @@ export default function Locais() {
               <p className="text-xs text-muted-foreground">{l.tipo === "avulso" ? "Local avulso" : `Empreendimento: ${produtos.find((p) => p.id === l.empreendimento_id)?.nome || "-"}`} · {l.dias.map((d) => DIAS[d]).join(", ")}</p>
               <p className="text-xs">{l.periodos.map((p) => (p && typeof p === "object" ? `${p.nome} ${p.inicio}–${p.fim} (${p.vagas} vaga${p.vagas > 1 ? "s" : ""})` : "turno inválido – corrigir")).join(" · ")}</p>
               {l.periodos.length === 2 && <p className="text-xs" data-testid={`local-qtd-dia-${l.id}`}>Corretores no dia: <b>{l.qtd_corretores_dia ?? "—"}</b>{l.qtd_corretores_dia === 1 ? " (mesmo corretor manhã e tarde)" : ""}</p>}
-              {l.um_plantao_por_dia && <p className="text-xs font-semibold text-amber-700" data-testid={`local-um-plantao-${l.id}`}>Mesmo corretor nos dois plantões do dia: não permitido</p>}</div>
+              {l.um_plantao_por_dia && <p className="text-xs font-semibold text-amber-700" data-testid={`local-um-plantao-${l.id}`}>Mesmo corretor nos dois plantões do dia: não permitido</p>}
+              <LocalizacaoLinha l={l} onSaved={load} /></div>
             <div className="flex gap-1"><Button size="sm" variant="outline" onClick={() => { window.location.href = `/escala?aba=montar&local=${l.id}${l.empreendimento_id ? `&produto=${l.empreendimento_id}` : ""}`; }} data-testid={`local-montar-${l.id}`}>Montar escala</Button>
               <Button size="icon" variant="ghost" onClick={() => setEd(l)} data-testid={`local-editar-${l.id}`}><Pencil className="h-4 w-4" /></Button>
               <Button size="icon" variant="ghost" onClick={() => rem(l)} data-testid={`local-remover-${l.id}`}><Trash2 className="h-4 w-4" /></Button></div>

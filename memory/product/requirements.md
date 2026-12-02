@@ -5020,3 +5020,10 @@ Base: 936b5db (já aplicado aqui). Diffs em /app/memory/product/github-sync-02de
 1. 180e549 (#10) – Ao publicar tabela, lotes que não vieram nela saem do espelho (lista, PDF, totais). Reservados continuam até a reserva acabar; vendidos saem do espelho mas contam nos totais; nada é apagado; lote volta se reaparecer; lote fora da tabela não pode ser reservado.
 2. b8292ce (#12) – Guardar só a última tabela de cada produto: ao importar, rascunhos/versões substituídas anteriores do mesmo produto são excluídos com seus arquivos; ao publicar, a versão que estava vigente é excluída; a nova vigente fica. (Inclui um revert interno da lixeira do Gerente Administrativo — não aplicar a lixeira.)
 Regressão completa; testar com dados TESTE.
+
+## SINCRONIZAÇÃO DO GITHUB 3 (main até 943c093, 02/12) — MEXE NA ROLETA
+943c093 (#13) – Escala: vincular escalas do mesmo produto para participarem juntas da roleta.
+- Novo backend/escala_vinculo.py: listar, vincular e desfazer vínculo entre escalas (só do mesmo produto; nos dois sentidos e em cadeia).
+- Roleta ligada à escala e Roleta do Plantão passam a ler também os plantões das escalas publicadas vinculadas (turno atual, próxima troca, "quem recebe").
+- Tela "Escalas salvas" (web e app): botão "Vincular escalas" e aviso "Vinculada a ... — participam juntas da roleta".
+Diff: /app/memory/product/github-sync-02dez-c/943c093.diff. Aplicar adaptando ao código atual SEM perder as regras da Etapa 0 (Estou no plantão com GPS, represamento, contador fora do horário). Escalas vinculadas devem seguir as mesmas regras da Etapa 0 (presença, represados). Escalas não vinculadas: comportamento idêntico ao atual. Regressão completa + testes novos com escalas vinculadas TESTE.

@@ -69,8 +69,10 @@ async def verificar(produto_id, produto_nome, locais, hoje=None):
     aviso = f"A escala termina em {fim.strftime('%d/%m')} – publique a próxima para a roleta continuar distribuindo" \
         if vig and (fim - date.fromisoformat(hoje)).days < int(cfg["aviso_dias"]) and not any(x["inicio"] > hoje for x in es) else None
     ini = None if vig else f"A escala começa em {_dm(e['inicio'])}; até lá a roleta não distribui pela escala"
-    return {**out, "ok": True, "escala": e, "aviso_fim": aviso, "aviso_inicio": ini, "futura": not vig,
-            "mensagem": f"Escala vinculada: {e['nome']} – {await _desc_escala(e, prods)}"}
+    from escala_vinculo import vinculadas_dos_locais
+    junto = [x["nome"] for x in await vinculadas_dos_locais(ids)]
+    return {**out, "ok": True, "escala": e, "aviso_fim": aviso, "aviso_inicio": ini, "futura": not vig, "escalas_vinculadas": junto,
+            "mensagem": f"Escala vinculada: {e['nome']} – {await _desc_escala(e, prods)}" + (f" · participam juntas (escalas vinculadas): {', '.join(junto)}" if junto else "")}
 
 
 async def plantao_agora(r, t=None):
@@ -95,7 +97,8 @@ async def proxima_troca(r, t=None):
     hm, dia = t.strftime("%H:%M"), t.date().isoformat()
     locais = (r.get("escala") or {}).get("locais") or [x["id"] for x in await _locais(r.get("produto_id"))]
     pub = [e["id"] for e in await db.escalas.find({"status": "publicada"}, {"_id": 0, "id": 1}).to_list(500)]
-    ps = await db.plantoes.find({"data": dia, "escala_id": {"$in": pub}, "local_id": {"$in": locais}, "inicio": {"$gt": hm}, "corretor_id": {"$nin": [None, ""]},
+    from escala_vinculo import filtro_plantoes
+    ps = await db.plantoes.find({"data": dia, "escala_id": {"$in": pub}, **await filtro_plantoes(locais), "inicio": {"$gt": hm}, "corretor_id": {"$nin": [None, ""]},
                                  "status": {"$nin": ["cancelado", "cancelada", "vago"]}}, {"_id": 0}).sort("inicio", 1).to_list(200)
     if not ps:
         return None
@@ -251,7 +254,8 @@ async def quem_recebe(rid: str, data: str = "", hora: str = "", user=Depends(req
             nao.append({"nome": e["nome"], "local": e.get("local"), "motivo": "de plantão, mas não marcado na roleta"})
     fora_esc = []
     if tu:
-        async for p in db.plantoes.find({"data": t.date().isoformat(), "local_id": {"$in": (r.get("escala") or {}).get("locais") or []}, "inicio": {"$lte": t.strftime("%H:%M")},
+        from escala_vinculo import filtro_plantoes
+        async for p in db.plantoes.find({"data": t.date().isoformat(), **await filtro_plantoes((r.get("escala") or {}).get("locais") or []), "inicio": {"$lte": t.strftime("%H:%M")},
                                          "fim": {"$gt": t.strftime("%H:%M")}, "corretor_id": {"$nin": [None, ""]}}, {"_id": 0}):
             if p["corretor_id"] not in esc_ids and p.get("ausente"):
                 fora_esc.append({"nome": p.get("corretor_nome"), "motivo": "ausência registrada no turno"})

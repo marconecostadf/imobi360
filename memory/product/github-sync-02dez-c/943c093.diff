@@ -1,0 +1,405 @@
+commit 943c0932a6b1b170547698fce61ed2e4780c5fe8
+Author: marconecostadf <marcone.costadf@gmail.com>
+Date:   Wed Dec 2 11:48:18 2026 -0300
+
+    Escala: vincular escalas do mesmo produto para participarem juntas da roleta (#13)
+    
+    - Novo backend/escala_vinculo.py: listar, vincular e desfazer vínculo entre escalas
+      (só do mesmo produto; vínculo nos dois sentidos e em cadeia).
+    - Roleta ligada à escala e Roleta do Plantão passam a ler também os plantões das
+      escalas publicadas vinculadas (turno atual, próxima troca, "quem recebe").
+    - Tela "Escalas salvas" (web e app): botão "Vincular escalas" e aviso
+      "Vinculada a ... — participam juntas da roleta".
+    
+    
+    Claude-Session: https://claude.ai/code/session_01QEDKRpqnEr8W9CRKVhNXZp
+    
+    Co-authored-by: Claude <noreply@anthropic.com>
+
+diff --git a/backend/escala_vinculo.py b/backend/escala_vinculo.py
+new file mode 100644
+index 0000000..bc207c2
+--- /dev/null
++++ b/backend/escala_vinculo.py
+@@ -0,0 +1,140 @@
++"""VÍNCULO ENTRE ESCALAS do mesmo produto: escalas vinculadas participam JUNTAS da roleta.
++Uma roleta (ligada à escala ou Roleta do Plantão) que lê os locais de uma escala publicada passa a ler também os plantões
++das escalas publicadas vinculadas a ela (o vínculo vale nos dois sentidos e em cadeia: A–B e B–C → A, B e C juntas).
++Sem vínculo = nada muda no funcionamento da roleta."""
++from fastapi import APIRouter, Depends, HTTPException
++from pydantic import BaseModel
++
++from core import db, audit
++
++router = APIRouter()
++CAMPOS = {"_id": 0, "id": 1, "nome": 1, "status": 1, "inicio": 1, "fim": 1, "local_ids": 1, "vinculadas": 1, "origem_id": 1}
++
++
++async def _publicadas():
++    return {e["id"]: e async for e in db.escalas.find({"status": "publicada"}, CAMPOS)}
++
++
++def _grupo(es, sementes):
++    """Componente conectado (vínculo nos dois sentidos) entre as escalas de `es`, a partir das sementes."""
++    viz = {i: set() for i in es}
++    for i, e in es.items():
++        for o in e.get("vinculadas") or []:
++            if o in es:
++                viz[i].add(o)
++                viz[o].add(i)
++    vistos, fila = set(sementes) & set(es), list(set(sementes) & set(es))
++    while fila:
++        for o in viz[fila.pop()]:
++            if o not in vistos:
++                vistos.add(o)
++                fila.append(o)
++    return vistos
++
++
++async def vinculadas_dos_locais(locais):
++    """Escalas PUBLICADAS vinculadas (direta ou indiretamente) às escalas publicadas destes locais, que não cobrem esses locais."""
++    if not locais:
++        return []
++    es = await _publicadas()
++    sementes = {i for i, e in es.items() if set(e.get("local_ids") or []) & set(locais)}
++    return [es[i] for i in _grupo(es, sementes) - sementes]
++
++
++async def filtro_plantoes(locais):
++    """Filtro de plantões para a roleta: os locais dela + os plantões das escalas vinculadas."""
++    extra = [e["id"] for e in await vinculadas_dos_locais(locais)]
++    if not extra:
++        return {"local_id": {"$in": locais}}
++    return {"$or": [{"local_id": {"$in": locais}}, {"escala_id": {"$in": extra}}]}
++
++
++async def _produtos(e):
++    ls = await db.plantao_locais.find({"id": {"$in": e.get("local_ids") or []}}, {"_id": 0, "id": 1, "nome": 1, "empreendimento_id": 1}).to_list(100)
++    return {x.get("empreendimento_id") for x in ls}, [x["nome"] for x in ls]
++
++
++async def _escala(eid):
++    e = await db.escalas.find_one({"id": eid}, CAMPOS)
++    if e and e["status"] == "alteracao" and e.get("origem_id"):  # cópia de trabalho → o vínculo é da escala publicada
++        e = await db.escalas.find_one({"id": e["origem_id"]}, CAMPOS)
++    if not e or e["status"] not in ("rascunho", "publicada"):
++        raise HTTPException(404, "Escala não encontrada")
++    return e
++
++
++async def _nomes_produtos():
++    from routes_sdr import produtos
++    return {p["id"]: p["nome"] for p in await produtos()}
++
++
++def _resumo(e, nomes_locais):
++    return {"id": e["id"], "nome": e["nome"], "status": e["status"], "inicio": e["inicio"], "fim": e["fim"], "locais_nomes": nomes_locais}
++
++
++# ---------------- API ----------------
++def _montar():
++    from routes_leads import require_any
++    return require_any("escala.gerenciar", "escala.montar")
++
++
++def _vincular():
++    from routes_leads import require_any
++    return require_any("escala.gerenciar", "roleta.gerenciar")
++
++
++@router.get("/escalas/{eid}/vinculos")
++async def listar(eid: str, user=Depends(_montar())):
++    e = await _escala(eid)
++    prods, _ = await _produtos(e)
++    pn = await _nomes_produtos()
++    ids = set(e.get("vinculadas") or [])
++    vinc, cand = [], []
++    async for o in db.escalas.find({"status": {"$in": ["rascunho", "publicada"]}, "id": {"$ne": e["id"]}}, CAMPOS).sort("inicio", -1):
++        op, nomes = await _produtos(o)
++        ligada = o["id"] in ids or e["id"] in (o.get("vinculadas") or [])
++        if ligada:
++            vinc.append(_resumo(o, nomes))
++        elif None not in prods and None not in op and prods & op:
++            cand.append(_resumo(o, nomes))
++    return {"escala": _resumo(e, (await _produtos(e))[1]), "produtos": sorted(pn.get(p, "sem produto") for p in prods if p),
++            "sem_produto": None in prods or not prods, "vinculadas": vinc, "candidatas": cand}
++
++
++class VincularIn(BaseModel):
++    outra_id: str
++
++
++@router.post("/escalas/{eid}/vinculos")
++async def vincular(eid: str, body: VincularIn, user=Depends(_vincular())):
++    from routes_escala import log
++    e, o = await _escala(eid), await _escala(body.outra_id)
++    if e["id"] == o["id"]:
++        raise HTTPException(400, "Escolha outra escala")
++    pe, _ = await _produtos(e)
++    po, _ = await _produtos(o)
++    if None in pe or None in po or not pe or not po:
++        raise HTTPException(400, "Só é possível vincular escalas cujos locais estejam ligados a um produto (cadastro do local de plantão)")
++    if not pe & po:
++        pn = await _nomes_produtos()
++        raise HTTPException(400, f"Só é possível vincular escalas do mesmo produto: {e['nome']} é de {', '.join(sorted(pn.get(p, '?') for p in pe))} "
++                                 f"e {o['nome']} é de {', '.join(sorted(pn.get(p, '?') for p in po))}")
++    await db.escalas.update_one({"id": e["id"]}, {"$addToSet": {"vinculadas": o["id"]}})
++    await db.escalas.update_one({"id": o["id"]}, {"$addToSet": {"vinculadas": e["id"]}})
++    await log(e["id"], None, user, f"Escala vinculada a {o['nome']} (participam juntas da roleta)")
++    await log(o["id"], None, user, f"Escala vinculada a {e['nome']} (participam juntas da roleta)")
++    await audit(user, "escala.vinculada", "escala", e["id"], {"outra": o["id"]})
++    return {"ok": True}
++
++
++@router.delete("/escalas/{eid}/vinculos/{outra}")
++async def desvincular(eid: str, outra: str, user=Depends(_vincular())):
++    from routes_escala import log
++    e, o = await _escala(eid), await _escala(outra)
++    await db.escalas.update_one({"id": e["id"]}, {"$pull": {"vinculadas": o["id"]}})
++    await db.escalas.update_one({"id": o["id"]}, {"$pull": {"vinculadas": e["id"]}})
++    await db.escalas.update_many({"status": "alteracao", "origem_id": {"$in": [e["id"], o["id"]]}}, {"$pull": {"vinculadas": {"$in": [e["id"], o["id"]]}}})
++    await log(e["id"], None, user, f"Vínculo com {o['nome']} desfeito")
++    await log(o["id"], None, user, f"Vínculo com {e['nome']} desfeito")
++    await audit(user, "escala.desvinculada", "escala", e["id"], {"outra": o["id"]})
++    return {"ok": True}
+diff --git a/backend/roleta_escala.py b/backend/roleta_escala.py
+index d23d09a..cbb057d 100644
+--- a/backend/roleta_escala.py
++++ b/backend/roleta_escala.py
+@@ -69,8 +69,10 @@ async def verificar(produto_id, produto_nome, locais, hoje=None):
+     aviso = f"A escala termina em {fim.strftime('%d/%m')} – publique a próxima para a roleta continuar distribuindo" \
+         if vig and (fim - date.fromisoformat(hoje)).days < int(cfg["aviso_dias"]) and not any(x["inicio"] > hoje for x in es) else None
+     ini = None if vig else f"A escala começa em {_dm(e['inicio'])}; até lá a roleta não distribui pela escala"
+-    return {**out, "ok": True, "escala": e, "aviso_fim": aviso, "aviso_inicio": ini, "futura": not vig,
+-            "mensagem": f"Escala vinculada: {e['nome']} – {await _desc_escala(e, prods)}"}
++    from escala_vinculo import vinculadas_dos_locais
++    junto = [x["nome"] for x in await vinculadas_dos_locais(ids)]
++    return {**out, "ok": True, "escala": e, "aviso_fim": aviso, "aviso_inicio": ini, "futura": not vig, "escalas_vinculadas": junto,
++            "mensagem": f"Escala vinculada: {e['nome']} – {await _desc_escala(e, prods)}" + (f" · participam juntas (escalas vinculadas): {', '.join(junto)}" if junto else "")}
+ 
+ 
+ async def plantao_agora(r, t=None):
+@@ -95,7 +97,8 @@ async def proxima_troca(r, t=None):
+     hm, dia = t.strftime("%H:%M"), t.date().isoformat()
+     locais = (r.get("escala") or {}).get("locais") or [x["id"] for x in await _locais(r.get("produto_id"))]
+     pub = [e["id"] for e in await db.escalas.find({"status": "publicada"}, {"_id": 0, "id": 1}).to_list(500)]
+-    ps = await db.plantoes.find({"data": dia, "escala_id": {"$in": pub}, "local_id": {"$in": locais}, "inicio": {"$gt": hm}, "corretor_id": {"$nin": [None, ""]},
++    from escala_vinculo import filtro_plantoes
++    ps = await db.plantoes.find({"data": dia, "escala_id": {"$in": pub}, **await filtro_plantoes(locais), "inicio": {"$gt": hm}, "corretor_id": {"$nin": [None, ""]},
+                                  "status": {"$nin": ["cancelado", "cancelada", "vago"]}}, {"_id": 0}).sort("inicio", 1).to_list(200)
+     if not ps:
+         return None
+@@ -251,7 +254,8 @@ async def quem_recebe(rid: str, data: str = "", hora: str = "", user=Depends(req
+             nao.append({"nome": e["nome"], "local": e.get("local"), "motivo": "de plantão, mas não marcado na roleta"})
+     fora_esc = []
+     if tu:
+-        async for p in db.plantoes.find({"data": t.date().isoformat(), "local_id": {"$in": (r.get("escala") or {}).get("locais") or []}, "inicio": {"$lte": t.strftime("%H:%M")},
++        from escala_vinculo import filtro_plantoes
++        async for p in db.plantoes.find({"data": t.date().isoformat(), **await filtro_plantoes((r.get("escala") or {}).get("locais") or []), "inicio": {"$lte": t.strftime("%H:%M")},
+                                          "fim": {"$gt": t.strftime("%H:%M")}, "corretor_id": {"$nin": [None, ""]}}, {"_id": 0}):
+             if p["corretor_id"] not in esc_ids and p.get("ausente"):
+                 fora_esc.append({"nome": p.get("corretor_nome"), "motivo": "ausência registrada no turno"})
+diff --git a/backend/roleta_plantao.py b/backend/roleta_plantao.py
+index 50dfc1e..6277607 100644
+--- a/backend/roleta_plantao.py
++++ b/backend/roleta_plantao.py
+@@ -22,10 +22,11 @@ async def turno_atual(r, t=None):
+     pub = [e["id"] for e in await db.escalas.find({"status": "publicada"}, {"_id": 0, "id": 1}).to_list(500)]
+     q = {"data": dia, "escala_id": {"$in": pub}, "corretor_id": {"$nin": [None, ""]}, "status": {"$nin": ["cancelado", "cancelada", "vago"]},
+          "inicio": {"$lte": hm}, "fim": {"$gt": hm}}
+-    if r.get("locais"):
+-        q["local_id"] = {"$in": r["locais"]}
+-    elif r.get("produto_id") not in (None, "", "todos"):
+-        q["local_id"] = {"$in": [l["id"] async for l in db.plantao_locais.find({"empreendimento_id": r["produto_id"]}, {"_id": 0, "id": 1})]}
++    locais = r.get("locais") or ([l["id"] async for l in db.plantao_locais.find({"empreendimento_id": r["produto_id"]}, {"_id": 0, "id": 1})]
++                                 if r.get("produto_id") not in (None, "", "todos") else None)
++    if locais is not None:
++        from escala_vinculo import filtro_plantoes  # + plantões das escalas vinculadas (participam juntas da roleta)
++        q.update(await filtro_plantoes(locais))
+     pls = await db.plantoes.find(q, {"_id": 0}).sort([("inicio", 1), ("local_nome", 1), ("vaga", 1)]).to_list(500)
+     pls = [p for p in pls if not p.get("ausente") and not (p.get("ausencia") or {}).get("status") in ("aprovada", "confirmada")]
+     if not pls:
+diff --git a/backend/server.py b/backend/server.py
+index 6209fb3..131d836 100644
+--- a/backend/server.py
++++ b/backend/server.py
+@@ -48,6 +48,7 @@ import routes_imoveis
+ import routes_leads
+ import routes_sdr
+ import roleta_escala
++import escala_vinculo
+ import represados  # noqa: E402
+ import captacao  # noqa: E402
+ import captacao_links  # noqa: E402
+@@ -123,7 +124,7 @@ async def root():
+ 
+ import pwa  # noqa: E402
+ import regressao_api, dados_teste, avaliacao_ficha, aval_tickets, imoveis_terceiros, notif_central, lgpd_backup, novidades, painel_diretor, diag_datas, interesses, flyers, escala_ofertas, proposta_alteracao, cadastro_link, aval_opcoes  # noqa: E402
+-for m in (captacao, captacao_links, represados, pwa, aval_opcoes, cadastro_link, proposta_alteracao, escala_ofertas, interesses, flyers, diag_datas, painel_diretor, novidades, lgpd_backup, notif_central, imoveis_terceiros, aval_tickets, avaliacao_ficha, regressao_api, dados_teste, roleta_escala, whats_pref, plantao_avisos, version_build, kanban_colunas, marca_cliente, escala_erros, local_exclusoes, contas_vinculadas, escala_vagas, escala_manual, escala_lixeira, routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias, rodada_crm, avaliacoes, sessoes_multi, rodada_import, tel_import, chaves, materiais, fu_efetividade):
++for m in (escala_vinculo, captacao, captacao_links, represados, pwa, aval_opcoes, cadastro_link, proposta_alteracao, escala_ofertas, interesses, flyers, diag_datas, painel_diretor, novidades, lgpd_backup, notif_central, imoveis_terceiros, aval_tickets, avaliacao_ficha, regressao_api, dados_teste, roleta_escala, whats_pref, plantao_avisos, version_build, kanban_colunas, marca_cliente, escala_erros, local_exclusoes, contas_vinculadas, escala_vagas, escala_manual, escala_lixeira, routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias, rodada_crm, avaliacoes, sessoes_multi, rodada_import, tel_import, chaves, materiais, fu_efetividade):
+     api.include_router(m.router)
+ app.include_router(api)
+ 
+diff --git a/frontend/src/components/escala/Salvas.jsx b/frontend/src/components/escala/Salvas.jsx
+index 27ee363..fab7197 100644
+--- a/frontend/src/components/escala/Salvas.jsx
++++ b/frontend/src/components/escala/Salvas.jsx
+@@ -1,6 +1,6 @@
+ import { useEffect, useMemo, useState } from "react";
+ import { toast } from "sonner";
+-import { Copy, Eye, FolderOpen, History, Send, Trash2, CalendarDays } from "lucide-react";
++import { Copy, Eye, FolderOpen, History, Send, Trash2, CalendarDays, Link2, Unlink } from "lucide-react";
+ import { api, errMsg, fmtDateTime } from "@/lib/api";
+ import { br, range } from "@/lib/escala";
+ import { useAuth } from "@/context/Auth";
+@@ -54,6 +54,42 @@ function Historico({ e, onClose }) {
+   );
+ }
+ 
++// Vínculo entre escalas do mesmo produto: as vinculadas participam JUNTAS da roleta (plantões das duas contam).
++function Vinculos({ e, onClose, onMudou }) {
++  const { can } = useAuth();
++  const [d, setD] = useState(null);
++  const [sel, setSel] = useState("");
++  const pode = can("escala.gerenciar") || can("roleta.gerenciar");
++  const load = () => api.get(`/escalas/${e.id}/vinculos`).then((r) => { setD(r.data); setSel(""); }).catch((x) => toast.error(errMsg(x)));
++  useEffect(() => { load(); }, [e.id]); // eslint-disable-line react-hooks/exhaustive-deps
++  const vincular = async () => { try { await api.post(`/escalas/${e.id}/vinculos`, { outra_id: sel }); toast.success("Escalas vinculadas — participam juntas da roleta"); load(); onMudou?.(); } catch (x) { toast.error(errMsg(x)); } };
++  const desfazer = async (o) => { if (!window.confirm(`Desfazer o vínculo com "${o.nome}"? Os plantões dela deixam de entrar na roleta desta escala.`)) return; try { await api.delete(`/escalas/${e.id}/vinculos/${o.id}`); toast.success("Vínculo desfeito"); load(); onMudou?.(); } catch (x) { toast.error(errMsg(x)); } };
++  const linha = (o) => `${o.nome} · ${o.locais_nomes.join(" + ") || "—"} · ${br(o.inicio)} a ${br(o.fim)}${o.status === "rascunho" ? " (rascunho)" : ""}`;
++  return (
++    <Dialog open onOpenChange={(o) => !o && onClose()}>
++      <DialogContent className="max-w-lg" data-testid="escala-vinculos">
++        <DialogHeader><DialogTitle>Vincular escalas — {e.nome}</DialogTitle></DialogHeader>
++        {!d ? <p className="text-sm text-muted-foreground">Carregando…</p> : (
++          <div className="space-y-3 text-sm">
++            <p className="text-xs text-muted-foreground">Escalas vinculadas do mesmo produto{d.produtos.length ? ` (${d.produtos.join(", ")})` : ""} participam juntas da roleta: quem está de plantão em qualquer uma delas entra na roleta ligada à escala e na Roleta do Plantão. Só vale enquanto as duas estiverem publicadas.</p>
++            <div className="space-y-1"><p className="text-xs font-bold uppercase text-muted-foreground">Vinculadas</p>
++              {d.vinculadas.map((o) => <div key={o.id} className="flex items-center justify-between gap-2 rounded border p-2" data-testid={`vinculo-${o.id}`}><span>{linha(o)}</span>{pode && <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-700" onClick={() => desfazer(o)} data-testid={`vinculo-desfazer-${o.id}`}><Unlink className="mr-1 h-3 w-3" />Desfazer</Button>}</div>)}
++              {!d.vinculadas.length && <p className="text-xs text-muted-foreground" data-testid="vinculos-vazio">Nenhuma escala vinculada.</p>}
++            </div>
++            {pode && (d.sem_produto ? <p className="text-xs text-amber-700">Os locais desta escala não estão ligados a um produto — ligue o local ao produto no cadastro de locais para poder vincular.</p> : (
++              <div className="space-y-1"><p className="text-xs font-bold uppercase text-muted-foreground">Vincular a outra escala do mesmo produto</p>
++                <div className="flex gap-2">
++                  <select className="h-9 flex-1 rounded border bg-background px-2 text-xs" value={sel} onChange={(x) => setSel(x.target.value)} data-testid="vinculo-escolher" aria-label="Escala"><option value="">Escolha a escala…</option>{d.candidatas.map((o) => <option key={o.id} value={o.id}>{linha(o)}</option>)}</select>
++                  <Button size="sm" disabled={!sel} onClick={vincular} data-testid="vinculo-confirmar"><Link2 className="mr-1 h-3 w-3" />Vincular</Button>
++                </div>
++                {!d.candidatas.length && <p className="text-xs text-muted-foreground">Não há outra escala deste produto para vincular.</p>}
++              </div>))}
++          </div>)}
++      </DialogContent>
++    </Dialog>
++  );
++}
++
+ export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGeral }) {
+   const { can, user } = useAuth();
+   const [exc, setExc] = useState(null);
+@@ -61,6 +97,8 @@ export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGe
+   const [f, setF] = useState({ local: "", sit: "", ano: "" });
+   const [hist, setHist] = useState(null);
+   const [vis, setVis] = useState(null);
++  const [vinc, setVinc] = useState(null);
++  const nomeDe = useMemo(() => Object.fromEntries(lista.map((x) => [x.id, x.nome])), [lista]);
+   const filtrada = useMemo(() => lista.filter((e) => (!f.local || e.local_ids.includes(f.local)) && (!f.sit || e.situacao.startsWith(f.sit)) && (!f.ano || e.inicio <= `${f.ano}-12-31` && e.fim >= `${f.ano}-01-01`)), [lista, f]);
+   const grupos = {};
+   filtrada.forEach((e) => { const k = e.locais_nomes.join(" + ") || "—"; (grupos[k] ||= []).push(e); });
+@@ -81,6 +119,7 @@ export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGe
+               <p className="text-sm font-semibold">{e.nome}</p>
+               <p><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${SIT[e.situacao]}`} data-testid={`salva-sit-${e.id}`}>{e.situacao}</span> {br(e.inicio)} a {br(e.fim)}</p>
+               <p className="text-muted-foreground">Montada por {e.created_by || "—"} · alterada {fmtDateTime(e.updated_at)}{e.updated_by ? ` por ${e.updated_by}` : ""}</p>
++              {(e.vinculadas || []).some((v) => nomeDe[v]) && <p className="font-medium text-sky-700" data-testid={`salva-vinculadas-${e.id}`}><Link2 className="mr-1 inline h-3 w-3" />Vinculada a {(e.vinculadas || []).filter((v) => nomeDe[v]).map((v) => nomeDe[v]).join(", ")} — participam juntas da roleta</p>}
+               <p><span className={e.vagas_abertas ? "font-semibold text-red-700" : "text-emerald-700"}>{e.vagas_abertas} vaga(s) em aberto</span> · {e.alertas} alerta(s)</p>
+               <div className="flex flex-wrap gap-1">
+                 <Button size="sm" className="h-7 px-2 text-[11px]" onClick={() => onAbrir(e)} data-testid={`salva-abrir-${e.id}`}><FolderOpen className="mr-1 h-3 w-3" />Abrir / editar</Button>
+@@ -90,6 +129,7 @@ export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGe
+                 {e.status === "publicada" && <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => onVerGeral(e)} data-testid={`salva-geral-${e.id}`}><CalendarDays className="mr-1 h-3 w-3" />Ver na Escala Geral</Button>}
+                 <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => visualizar(e)} data-testid={`salva-visualizar-${e.id}`}><Eye className="mr-1 h-3 w-3" />Visualizar</Button>
+                 <ImprimirBtn size="sm" variant="ghost" path={`/escala/geral.pdf?inicio=${e.inicio}&fim=${e.fim}&escala_id=${e.id}`} testid={`salva-imprimir-${e.id}`} nomePdf={`${e.nome}.pdf`} />
++                <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => setVinc(e)} data-testid={`salva-vincular-${e.id}`}><Link2 className="mr-1 h-3 w-3" />Vincular escalas</Button>
+                 <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => setHist(e)} data-testid={`salva-historico-${e.id}`}><History className="mr-1 h-3 w-3" />Histórico</Button>
+               </div>
+             </div>))}
+@@ -98,6 +138,7 @@ export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGe
+       {exc && <ExcluirEscala id={exc} onClose={() => setExc(null)} onDone={() => onReload(exc)} />}
+       {lix && <Lixeira onClose={() => setLix(false)} onRestaurada={() => onReload()} />}
+       {hist && <Historico e={hist} onClose={() => setHist(null)} />}
++      {vinc && <Vinculos e={vinc} onClose={() => setVinc(null)} onMudou={() => onReload()} />}
+       {vis && <Dialog open onOpenChange={(o) => !o && setVis(null)}><DialogContent className="max-w-6xl" data-testid="salva-visualizacao"><DialogHeader><DialogTitle>{vis.nome}</DialogTitle></DialogHeader><div className="max-h-[70vh] overflow-auto"><Grade plantoes={vis.plantoes} exclusoes={vis.exclusoes} dias={range(vis.inicio, vis.fim)} /></div></DialogContent></Dialog>}
+     </Card>
+   );
+diff --git a/mobile/src/components/escala/Salvas.tsx b/mobile/src/components/escala/Salvas.tsx
+index 8d9eea8..8810dcd 100644
+--- a/mobile/src/components/escala/Salvas.tsx
++++ b/mobile/src/components/escala/Salvas.tsx
+@@ -1,4 +1,4 @@
+-import { useState } from "react";
++import { useEffect, useState } from "react";
+ import { Text, View } from "react-native";
+ import { api, errMsg, shareFile } from "@/src/api";
+ import { useAuth } from "@/src/auth";
+@@ -25,6 +25,33 @@ export async function publicarEscala(id: string, onOk?: () => void) {
+   return go(false);
+ }
+ 
++// Vínculo entre escalas do mesmo produto: as vinculadas participam JUNTAS da roleta — espelha Vinculos de frontend/src/components/escala/Salvas.jsx
++function Vinculos({ e, onClose, onMudou }: { e: any; onClose: () => void; onMudou: () => void }) {
++  const { can } = useAuth();
++  const [d, setD] = useState<any>(null);
++  const pode = can("escala.gerenciar") || can("roleta.gerenciar");
++  const load = () => api.get(`/escalas/${e.id}/vinculos`).then(setD).catch((x: any) => toast.error(errMsg(x)));
++  useEffect(() => { load(); }, [e.id]); // eslint-disable-line react-hooks/exhaustive-deps
++  const vincular = async (o: any) => { try { await api.post(`/escalas/${e.id}/vinculos`, { outra_id: o.id }); toast.success("Escalas vinculadas — participam juntas da roleta"); load(); onMudou(); } catch (x) { toast.error(errMsg(x)); } };
++  const desfazer = async (o: any) => { if (!(await confirm("Desfazer vínculo?", `Os plantões de "${o.nome}" deixam de entrar na roleta desta escala.`))) return; try { await api.delete(`/escalas/${e.id}/vinculos/${o.id}`); toast.success("Vínculo desfeito"); load(); onMudou(); } catch (x) { toast.error(errMsg(x)); } };
++  const linha = (o: any) => `${o.nome} · ${o.locais_nomes.join(" + ") || "—"} · ${br(o.inicio)} a ${br(o.fim)}${o.status === "rascunho" ? " (rascunho)" : ""}`;
++  return (
++    <Sheet visible onClose={onClose} title={`Vincular escalas — ${e.nome}`} testID="escala-vinculos">
++      {!d ? <P muted>Carregando…</P> : <>
++        <P muted>Escalas vinculadas do mesmo produto{d.produtos.length ? ` (${d.produtos.join(", ")})` : ""} participam juntas da roleta. Só vale enquanto as duas estiverem publicadas.</P>
++        <Text style={[s.p, s.bold]}>Vinculadas</Text>
++        {d.vinculadas.map((o: any) => <View key={o.id} style={{ gap: 4 }} testID={`vinculo-${o.id}`}><P>{linha(o)}</P>{pode && <Btn small variant="ghost" label="Desfazer vínculo" onPress={() => desfazer(o)} testID={`vinculo-desfazer-${o.id}`} />}</View>)}
++        {!d.vinculadas.length && <P muted testID="vinculos-vazio">Nenhuma escala vinculada.</P>}
++        {pode && (d.sem_produto ? <P muted>Os locais desta escala não estão ligados a um produto — ligue o local ao produto no cadastro de locais para poder vincular.</P> : <>
++          <Text style={[s.p, s.bold]}>Vincular a outra escala do mesmo produto</Text>
++          {d.candidatas.map((o: any) => <View key={o.id} style={{ gap: 4 }}><P>{linha(o)}</P><Btn small variant="outline" label="Vincular" onPress={() => vincular(o)} testID={`vinculo-add-${o.id}`} /></View>)}
++          {!d.candidatas.length && <P muted>Não há outra escala deste produto para vincular.</P>}
++        </>)}
++      </>}
++    </Sheet>
++  );
++}
++
+ export function Salvas({ lista, locais, atual, onAbrir, onReload }: { lista: any[]; locais: any[]; atual?: string; onAbrir: (e: any) => void; onReload: () => void }) {
+   const { can, user } = useAuth();
+   const [exc, setExc] = useState<string | null>(null);
+@@ -33,6 +60,8 @@ export function Salvas({ lista, locais, atual, onAbrir, onReload }: { lista: any
+   const [fs, setFs] = useState("");
+   const [dup, setDup] = useState<any>(null);
+   const [per, setPer] = useState({ inicio: "", fim: "" });
++  const [vinc, setVinc] = useState<any>(null);
++  const nomeDe: Record<string, string> = Object.fromEntries(lista.map((x) => [x.id, x.nome]));
+   const l = lista.filter((e) => (!fl || e.local_ids.includes(fl)) && (!fs || e.situacao.startsWith(fs)));
+   const duplicar = async () => { try { const n = await api.post(`/escalas/${dup.id}/duplicar`, per); toast.success(`Rascunho criado: ${n.nome}`); setDup(null); onReload(); onAbrir(n); } catch (x) { toast.error(errMsg(x)); } };
+   return (
+@@ -49,11 +78,13 @@ export function Salvas({ lista, locais, atual, onAbrir, onReload }: { lista: any
+           <Text style={[s.p, s.bold]}>{e.nome}</Text>
+           <Text style={[s.p, { color: COR[e.situacao], fontWeight: "700" }]} testID={`salva-sit-${e.id}`}>{e.situacao} · {br(e.inicio)} a {br(e.fim)}</Text>
+           <P muted>{e.locais_nomes.join(" + ")} · montada por {e.created_by || "—"} · {e.vagas_abertas} vaga(s) em aberto · {e.alertas} alerta(s)</P>
++          {(e.vinculadas || []).some((v: string) => nomeDe[v]) && <P testID={`salva-vinculadas-${e.id}`}>🔗 Vinculada a {(e.vinculadas || []).filter((v: string) => nomeDe[v]).map((v: string) => nomeDe[v]).join(", ")} — participam juntas da roleta</P>}
+           <View style={[s.row, { flexWrap: "wrap" }]}>
+             <Btn small label="Abrir / editar" onPress={() => onAbrir(e)} testID={`salva-abrir-${e.id}`} />
+             <Btn small variant="outline" label="Duplicar" onPress={() => { setPer({ inicio: "", fim: "" }); setDup(e); }} testID={`salva-duplicar-${e.id}`} />
+             {e.status === "rascunho" && can("escala.gerenciar") && <Btn small variant="outline" label="Publicar" onPress={() => publicarEscala(e.id, onReload)} testID={`salva-publicar-${e.id}`} />}
+             {podeExcluir(can, user, e) && <Btn small variant="ghost" label="EXCLUIR ESCALA" onPress={() => setExc(e.id)} testID={`salva-excluir-${e.id}`} />}
++            <Btn small variant="ghost" label="Vincular escalas" onPress={() => setVinc(e)} testID={`salva-vincular-${e.id}`} />
+             <Btn small variant="ghost" label="PDF" onPress={() => shareFile(`/escala/geral.pdf?inicio=${e.inicio}&fim=${e.fim}&escala_id=${e.id}`, `${e.nome}.pdf`).catch((x) => toast.error(errMsg(x)))} testID={`salva-imprimir-${e.id}`} />
+           </View>
+         </View>
+@@ -61,6 +92,7 @@ export function Salvas({ lista, locais, atual, onAbrir, onReload }: { lista: any
+       {!l.length && <P muted testID="salvas-vazia">Nenhuma escala salva.</P>}
+       {exc && <ExcluirEscala id={exc} onClose={() => setExc(null)} onDone={onReload} />}
+       {lix && <Lixeira onClose={() => setLix(false)} onRestaurada={onReload} />}
++      {vinc && <Vinculos e={vinc} onClose={() => setVinc(null)} onMudou={onReload} />}
+       <Sheet visible={!!dup} onClose={() => setDup(null)} title={`Duplicar "${dup?.nome || ""}" para outro período`} testID="salva-duplicar-sheet">
+         <DateInput label="Data inicial" value={per.inicio} onChange={(v) => setPer({ ...per, inicio: v })} testID="duplicar-inicio" />
+         <DateInput label="Data final" value={per.fim} onChange={(v) => setPer({ ...per, fim: v })} testID="duplicar-fim" />

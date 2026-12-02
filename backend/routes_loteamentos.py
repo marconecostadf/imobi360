@@ -35,8 +35,21 @@ async def get_lot(lid):
     return l
 
 
+# Lote que saiu da tabela publicada: fica guardado (fora_tabela) e some do espelho; as vendas registradas continuam nas reservas.
+VISIVEL = {"fora_tabela": {"$ne": True}}
+CONTA = {"$or": [VISIVEL, {"status": "vendido"}]}  # nos totais, o vendido que saiu da tabela continua contando como vendido
+
+
+async def arquivar_saidos(lid):
+    """Tira do espelho os lotes que saíram da tabela, menos os reservados (saem quando a reserva acabar)."""
+    q = {"loteamento_id": lid, "saiu_tabela": True, **VISIVEL}
+    await db.lots.update_many({**q, "status": "vendido"}, {"$set": {"fora_tabela": True, "updated_at": iso()}})
+    await db.lots.update_many({**q, "status": {"$nin": ["reservado", "vendido"]}}, {"$set": {"fora_tabela": True, "status": "indisponivel", "updated_at": iso()}})
+
+
 async def stats_for(lid):
-    pipe = [{"$match": {"loteamento_id": lid}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}]
+    await arquivar_saidos(lid)
+    pipe = [{"$match": {"loteamento_id": lid, **CONTA}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}]
     out = {"disponivel": 0, "reservado": 0, "vendido": 0, "indisponivel": 0, "bloqueado": 0}
     async for g in db.lots.aggregate(pipe):
         out[g["_id"]] = g["n"]
@@ -44,7 +57,7 @@ async def stats_for(lid):
 
 
 async def minimos(l):
-    lot = await db.lots.find_one({"loteamento_id": l["id"], "status": "disponivel"}, {"_id": 0}, sort=[("valor_final", 1)])
+    lot = await db.lots.find_one({"loteamento_id": l["id"], "status": "disponivel", **VISIVEL}, {"_id": 0}, sort=[("valor_final", 1)])
     if not lot:
         return None
     res = calcular(l["motor"], lot, l["regras"], {})
@@ -332,7 +345,7 @@ AI_TABLE = ('Extraia TODOS os lotes desta tabela de preços em JSON: {"lotes":[{
 async def _diff(l, items):
     cur = {f'{x["quadra"]}|{x["lote"]}': x for x in await db.lots.find({"loteamento_id": l["id"]}, {"_id": 0}).to_list(20000)}
     keys = set()
-    mudou, novos, voltou, saiu, alertas, diverg = [], [], [], [], [], []
+    mudou, novos, voltou, saiu, alertas, diverg, vendidos_ocultos = [], [], [], [], [], [], []
     for it in items:
         k = f'{it["quadra"]}|{it["lote"]}'
         keys.add(k)
@@ -340,7 +353,7 @@ async def _diff(l, items):
         if not ex:
             novos.append(k)
         else:
-            if ex["status"] == "indisponivel":
+            if ex["status"] == "indisponivel" or ex.get("fora_tabela"):
                 voltou.append(k)
             if ex["status"] != "vendido" and abs((ex.get("valor_final") or 0) - it["valor_final"]) > 0.005:
                 mudou.append({"lote": k, "de": ex.get("valor_final"), "para": it["valor_final"], "status": ex["status"]})
@@ -367,13 +380,16 @@ async def _diff(l, items):
                 if pk in got and got[pk] is not None and abs(got[pk] - v) > 0.011:
                     diverg.append({"lote": k, "plano": nomes.get(pk, pk), "tabela": v, "calculado": got[pk]})
     for k, ex in cur.items():
-        if k in keys:
+        if k in keys or ex.get("fora_tabela"):
             continue
-        if ex["status"] == "disponivel":
+        if ex["status"] == "reservado":
+            alertas.append(f"Lote {k.replace('|', ' / ')} está reservado{' (' + ex.get('reserva_tipo', '') + ')' if ex.get('reserva_tipo') else ''} e saiu da tabela: "
+                           "continua no espelho até a reserva acabar.")
+        elif ex["status"] == "vendido":
+            vendidos_ocultos.append(k)
+        else:
             saiu.append(k)
-        elif ex["status"] in ("reservado", "vendido"):
-            alertas.append(f"Lote {k.replace('|', ' / ')} está {ex['status']}{' (' + ex.get('reserva_tipo', '') + ')' if ex.get('reserva_tipo') else ''} na imobiliária e saiu da tabela.")
-    return {"mudou": mudou, "novos": novos, "voltou": voltou, "saiu": saiu, "alertas": alertas, "divergencias": diverg,
+    return {"mudou": mudou, "novos": novos, "voltou": voltou, "saiu": saiu, "alertas": alertas, "divergencias": diverg, "vendidos_ocultos": vendidos_ocultos,
             "resumo": {"total": len(items), "mudou": len(mudou), "novos": len(novos), "voltou": len(voltou), "saiu": len(saiu)}}
 
 
@@ -695,6 +711,8 @@ async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
         vals = {"area": it["area"], "valor_tabela": it["valor_tabela"], "desconto_tabela": it["desconto_tabela"],
                 "valor_final": it["valor_final"], "planos_impressos": it.get("planos_impressos") or {}, "tabela_id": tid, "updated_at": iso()}
         ex = cur.get(k)
+        if ex and (ex.get("saiu_tabela") or ex.get("fora_tabela")):
+            await db.lots.update_one({"id": ex["id"]}, {"$unset": {"saiu_tabela": "", "fora_tabela": ""}})
         if ex and ex["status"] == "vendido":
             continue
         if not ex:
@@ -708,9 +726,11 @@ async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
             if abs((ex.get("valor_final") or 0) - it["valor_final"]) > 0.005:
                 await db.lots.update_one({"id": ex["id"]}, {"$set": {"preco_anterior": ex.get("valor_final"), "preco_tabela_id": tid, "preco_alterado_em": iso()}})
                 await audit(user, "lote.valor_alterado", "lot", ex["id"], {"de": ex.get("valor_final"), "para": it["valor_final"]})
-    for k, ex in cur.items():
-        if k not in keys and ex["status"] == "disponivel":
-            await db.lots.update_one({"id": ex["id"]}, {"$set": {"status": "indisponivel", "updated_at": iso()}})
+    # A base fica igual à tabela: o que não veio nela sai do espelho (reservados ficam até a reserva acabar).
+    fora = [ex["id"] for k, ex in cur.items() if k not in keys]
+    if fora:
+        await db.lots.update_many({"id": {"$in": fora}}, {"$set": {"saiu_tabela": True, "saiu_tabela_id": tid, "saiu_tabela_em": iso()}})
+    await arquivar_saidos(lid)
     await db.price_tables.update_one({"id": tid}, {"$set": {"status": "publicada", "published_at": iso(), "published_by": user["name"]}})
     await db.loteamentos.update_one({"id": lid}, {"$unset": {"regras.cri_operacoes": ""}})
     await audit(user, "tabela.publicada", "price_table", tid, {"loteamento": l["nome"], "versao": t["versao"], **t["diff"]["resumo"]})
@@ -738,7 +758,8 @@ async def aviso_tabela(loteamento_id: str, user=Depends(require("espelho.ver")))
 # -------- espelho --------
 @router.get("/lots")
 async def list_lots(loteamento_id: str, user=Depends(require("espelho.ver"))):
-    lots = await db.lots.find({"loteamento_id": loteamento_id}, {"_id": 0}).to_list(20000)
+    await arquivar_saidos(loteamento_id)
+    lots = await db.lots.find({"loteamento_id": loteamento_id, **VISIVEL}, {"_id": 0}).to_list(20000)
     res_ids = [x["reserva_id"] for x in lots if x.get("reserva_id")]
     reservas = {r["id"]: r for r in await db.reservas.find({"id": {"$in": res_ids}}, {"_id": 0}).to_list(20000)}
     for x in lots:
@@ -758,7 +779,7 @@ async def lot_status(lot_id: str, body: LotStatusIn, user=Depends(require("tabel
     lot = await db.lots.find_one({"id": lot_id}, {"_id": 0})
     if not lot:
         raise HTTPException(404, "Lote não encontrado")
-    if body.status not in ("disponivel", "bloqueado", "indisponivel") or lot["status"] in ("reservado", "vendido"):
+    if body.status not in ("disponivel", "bloqueado", "indisponivel") or lot["status"] in ("reservado", "vendido") or lot.get("saiu_tabela"):
         raise HTTPException(400, "Alteração não permitida para este lote")
     await db.lots.update_one({"id": lot_id}, {"$set": {"status": body.status}})
     await audit(user, "lote.status", "lot", lot_id, {"de": lot["status"], "para": body.status})

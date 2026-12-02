@@ -40,11 +40,17 @@ function Preview({ t, onDone, titulo, semAcoes }) {
         </div>}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {[["Lotes na tabela", d.resumo.total], ["Mudaram de valor", d.resumo.mudou], ["Entraram (novos)", d.resumo.novos], ["Voltaram", d.resumo.voltou], ["Saíram → indisponível", d.resumo.saiu]].map(([k, v]) => (
+        {[["Lotes na tabela", d.resumo.total], ["Mudaram de valor", d.resumo.mudou], ["Entraram (novos)", d.resumo.novos], ["Voltaram", d.resumo.voltou], ["Saíram (removidos do espelho)", d.resumo.saiu]].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-secondary p-3"><p className="text-[11px] uppercase text-muted-foreground">{k}</p><p className="tabular text-2xl font-bold" data-testid={`diff-${k}`}>{v}</p></div>
         ))}
       </div>
       {d.alertas.length > 0 && <div className="space-y-1 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="diff-alertas">{d.alertas.map((a) => <p key={a} className="flex gap-2"><AlertTriangle className="h-4 w-4" />{a}</p>)}</div>}
+      {(d.saiu.length > 0 || d.vendidos_ocultos?.length > 0) && (
+        <div className="space-y-1 rounded-lg bg-secondary p-3 text-sm" data-testid="diff-saiu">
+          {d.saiu.length > 0 && <p><strong>Saem do espelho (não estão na tabela):</strong> {d.saiu.map((k) => k.replace("|", " / ")).join(", ")}</p>}
+          {d.vendidos_ocultos?.length > 0 && <p><strong>Vendidos que deixam de aparecer no espelho</strong> (as vendas continuam registradas): {d.vendidos_ocultos.map((k) => k.replace("|", " / ")).join(", ")}</p>}
+        </div>
+      )}
       {t.leitura?.pendentes?.length > 0 && (
         <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="leitura-pendentes">
           <p className="mb-1 font-semibold">Linhas do PDF não importadas ({t.leitura.pendentes.length}) — normalmente linhas ocultas na planilha; confira no arquivo</p>

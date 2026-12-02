@@ -171,8 +171,9 @@ async def _lotes(loteamento_id, status, quadra, faixa=None):
     l = await db.loteamentos.find_one({"id": loteamento_id}, P)
     if not l:
         raise HTTPException(404, "Loteamento não encontrado")
-    from routes_loteamentos import natkey
-    todos = await db.lots.find({"loteamento_id": loteamento_id}, P).to_list(20000)
+    from routes_loteamentos import natkey, arquivar_saidos, VISIVEL
+    await arquivar_saidos(loteamento_id)
+    todos = await db.lots.find({"loteamento_id": loteamento_id, **VISIVEL}, P).to_list(20000)
     todos.sort(key=lambda x: (natkey(x["quadra"]), natkey(x["lote"])))
     mn, mx, amn, amx = faixa or (None, None, None, None)
     sel = [x for x in todos if (not status or x["status"] == status) and (not quadra or x["quadra"] == quadra)

@@ -221,9 +221,9 @@ async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
         res_id = r["id"]
     else:
         res_id = new_id()
-        ok = await db.lots.update_one({"id": lot["id"], "status": "disponivel"}, {"$set": {"status": "reservado", "reserva_id": res_id, "reserva_tipo": tipo_res, "reserva_corretor_id": user["id"]}})
+        ok = await db.lots.update_one({"id": lot["id"], "status": "disponivel", "saiu_tabela": {"$ne": True}}, {"$set": {"status": "reservado", "reserva_id": res_id, "reserva_tipo": tipo_res, "reserva_corretor_id": user["id"]}})
         if not ok.modified_count:
-            raise HTTPException(409, "Lote acabou de ser reservado")
+            raise HTTPException(409, "Lote acabou de ser reservado ou saiu da tabela de preços")
         await db.reservas.insert_one({"id": res_id, "lote_id": lot["id"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "quadra": lot["quadra"], "lote": lot["lote"],
                                       "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": user["id"], "corretor_name": user["name"],
                                       "cliente_id": cli["id"], "cliente_nome": cli["nome"], "tipo": tipo_res, "status": "ativa", "expires_at": None, "proposta_id": p["id"],

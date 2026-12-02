@@ -29,7 +29,7 @@ async def dashboard(user=Depends(require("painel.ver"))):
         if await db.loteamentos.find_one({"parent_id": l["id"]}):
             continue
         st = {"disponivel": 0, "reservado": 0, "vendido": 0, "indisponivel": 0, "bloqueado": 0}
-        async for g in db.lots.aggregate([{"$match": {"loteamento_id": l["id"]}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}]):
+        async for g in db.lots.aggregate([{"$match": {"loteamento_id": l["id"], "$or": [{"fora_tabela": {"$ne": True}}, {"status": "vendido"}]}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}]):
             st[g["_id"]] = g["n"]
         lots.append({"nome": l["nome"], "id": l["id"], **st})
     ativas = await db.reservas.find({**rq, "status": {"$in": ["ativa", "pendente"]}}, {"_id": 0, "historico": 0}).sort("expires_at", 1).to_list(500)

@@ -689,7 +689,7 @@ async def reservar(body: ReservaIn, user=Depends(require("reserva.criar"))):
     lot = await db.lots.find_one({"id": body.lote_id}, {"_id": 0})
     if not lot:
         raise HTTPException(404, "Lote não encontrado")
-    if lot["status"] != "disponivel":
+    if lot["status"] != "disponivel" or lot.get("saiu_tabela"):
         raise HTTPException(400, "Lote não está disponível")
     l = await get_lot(lot["loteamento_id"])
     cli = None

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, R
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict
 
-from core import db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, ai_extract_json, remetente
+from core import db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, ai_extract_json, remetente, purge_file
 from calc import calcular, brl, r2, DEFAULT_RULES
 from routes_people import ai_read
 import tabelas_pdf
@@ -478,6 +478,22 @@ def _anual(r):
     return bool(r["vale_sol"] and r["leitura"]["layout"]["anual"])
 
 
+async def _manter_ultima(lid, tid, user):
+    """Fica só a última tabela de cada produto: as outras versões são excluídas e os arquivos delas apagados.
+    A tabela vigente nunca sai aqui: ela só deixa de existir quando a nova é publicada."""
+    velhas = await db.price_tables.find({"loteamento_id": lid, "id": {"$ne": tid}, "status": {"$ne": "publicada"}},
+                                        {"_id": 0, "id": 1, "versao": 1, "status": 1, "arquivo_id": 1, "arquivo_nome": 1, "arquivos": 1}).to_list(500)
+    if not velhas:
+        return 0
+    await db.price_tables.delete_many({"id": {"$in": [t["id"] for t in velhas]}, "status": {"$ne": "publicada"}})
+    for t in velhas:
+        for a in t.get("arquivos") or ([{"id": t["arquivo_id"]}] if t.get("arquivo_id") else []):
+            await purge_file(a["id"], "tabela_antiga")
+    await audit(user, "tabela.versoes_antigas_excluidas", "loteamento", lid,
+                {"mantida": tid, "excluidas": [{"versao": t.get("versao"), "status": t["status"], "arquivo": t.get("arquivo_nome")} for t in velhas]})
+    return len(velhas)
+
+
 async def _criar_rascunho(l, items, arquivos, metodo, vigencia, user, leitura=None, campanha=None, grupo=None):
     lid = l["id"]
     versao = ((await db.price_tables.find_one({"loteamento_id": lid}, {"_id": 0, "versao": 1}, sort=[("versao", -1)])) or {}).get("versao", 0) + 1
@@ -494,6 +510,7 @@ async def _criar_rascunho(l, items, arquivos, metodo, vigencia, user, leitura=No
         doc["leitura"] = leitura
     await db.price_tables.insert_one(dict(doc))
     doc.pop("_id", None)
+    await _manter_ultima(lid, doc["id"], user)
     return doc
 
 
@@ -732,6 +749,7 @@ async def publicar(tid: str, user=Depends(require("tabelas.gerenciar"))):
         await db.lots.update_many({"id": {"$in": fora}}, {"$set": {"saiu_tabela": True, "saiu_tabela_id": tid, "saiu_tabela_em": iso()}})
     await arquivar_saidos(lid)
     await db.price_tables.update_one({"id": tid}, {"$set": {"status": "publicada", "published_at": iso(), "published_by": user["name"]}})
+    await _manter_ultima(lid, tid, user)
     await db.loteamentos.update_one({"id": lid}, {"$unset": {"regras.cri_operacoes": ""}})
     await audit(user, "tabela.publicada", "price_table", tid, {"loteamento": l["nome"], "versao": t["versao"], **t["diff"]["resumo"]})
     rs = t["diff"]["resumo"]

@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { AlertTriangle, CheckCircle2, Download, Trash2, Upload } from "lucide-react-native";
+import { AlertTriangle, CheckCircle2, Download, Upload } from "lucide-react-native";
 import { api, errMsg, openFile, shareFile, upload } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useLeaves } from "@/src/hooks";
 import { brl, fmtDate, fmtDateTime, todayISO } from "@/src/format";
 import { pickDocument } from "@/src/pick";
 import { C, F } from "@/src/theme";
-import { Banner, Btn, Card, DateInput, Empty, H, P, Screen, Select, confirm, s } from "@/src/ui";
+import { Banner, Btn, Card, DateInput, Empty, H, P, Screen, Select, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 
 function Preview({ t, onDone }: { t: any; onDone: () => void }) {
@@ -43,11 +43,7 @@ function Preview({ t, onDone }: { t: any; onDone: () => void }) {
   );
 }
 
-const STATUS_LABEL: Record<string, string> = { rascunho: "rascunho", substituida: "substituída" };
-
 export default function Tabelas() {
-  const { user } = useAuth();
-  const podeExcluir = user?.role === "GERENTE_ADM";
   const { options, label, leaves } = useLeaves();
   const [lid, setLid] = useState("");
   const [metodo, setMetodo] = useState("planilha");
@@ -65,16 +61,6 @@ export default function Tabelas() {
     try { setDraft(await upload("/tabelas/importar", f, { loteamento_id: lid, metodo, vigencia: vig })); loadHist(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   const nome = (id: string) => { const l = leaves.find((x) => x.id === id); return l ? label(l) : "-"; };
-  const excluir = async (t: any) => {
-    const arqs = (t.arquivos || [{ nome: t.arquivo_nome }]).map((a: any) => a.nome).filter(Boolean).join(", ");
-    if (!(await confirm("Excluir importação", `Excluir a importação v${t.versao} de ${nome(t.loteamento_id)}${arqs ? ` (${arqs})` : ""}? A versão sai do histórico e os arquivos enviados são apagados. Não dá para desfazer.`))) return;
-    try {
-      await api.del(`/tabelas/${t.id}/importacao`);
-      toast.success("Importação excluída");
-      if (draft?.id === t.id) setDraft(null);
-      loadHist();
-    } catch (e) { toast.error(errMsg(e)); }
-  };
   return (
     <Screen back title="Tabelas de preços" sub="Importe o PDF da loteadora (IA) ou a planilha modelo. Nada é publicado sem sua confirmação." onRefresh={loadHist} testID="tabelas-page">
       <Btn variant="outline" label="Planilha modelo" icon={<Download size={16} color={C.onSurface} />} onPress={() => shareFile("/tabelas/modelo", "modelo_tabela_precos.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").catch((e) => toast.error(errMsg(e)))} testID="tabela-modelo-btn" />
@@ -88,16 +74,15 @@ export default function Tabelas() {
       <H>Histórico de versões</H>
       {!hist ? null : hist.length === 0 ? <Empty>Nenhuma tabela importada.</Empty> : hist.map((t) => (
         <View key={t.id} style={st.hist} testID={`tabela-row-${t.versao}`}>
-          <View style={s.row}><Text style={[s.p, s.bold, s.flex]}>{nome(t.loteamento_id)} · v{t.versao}</Text>{t.status === "publicada" ? <View style={s.row}><CheckCircle2 size={14} color={C.success} /><Text style={[st.small, { color: C.success }]}>vigente</Text></View> : <Text style={st.small}>{STATUS_LABEL[t.status] || t.status}</Text>}</View>
+          <View style={s.row}><Text style={[s.p, s.bold, s.flex]}>{nome(t.loteamento_id)} · v{t.versao}</Text>{t.status === "publicada" ? <View style={s.row}><CheckCircle2 size={14} color={C.success} /><Text style={[st.small, { color: C.success }]}>vigente</Text></View> : <Text style={st.small}>{t.status}</Text>}</View>
           <Text style={st.small}>Vigência {fmtDate(t.vigencia_inicio)}{t.vigencia_fim ? ` → ${fmtDate(t.vigencia_fim)}` : ""} · {t.metodo} · {t.created_by_name} · {fmtDateTime(t.created_at)}</Text>
           <View style={[s.row, { flexWrap: "wrap" }]}>
             {t.arquivo_id && <Btn small variant="ghost" style={{ maxWidth: "100%" }} label={t.arquivo_nome || "Arquivo"} onPress={() => openFile(`/files/${t.arquivo_id}`)} testID={`tabela-arquivo-${t.versao}`} />}
             {t.status === "rascunho" && <Btn small variant="outline" label="Revisar" onPress={async () => setDraft(await api.get(`/tabelas/${t.id}`))} testID={`tabela-revisar-${t.versao}`} />}
-            {podeExcluir && t.status !== "publicada" && <Btn small variant="ghost" label="Excluir" icon={<Trash2 size={14} color={C.error} />} onPress={() => excluir(t)} testID={`tabela-excluir-${t.versao}`} />}
           </View>
         </View>
       ))}
-      <P muted>A publicação é feita somente pelo administrador.{podeExcluir ? " Como Gerente Administrativo, você pode excluir importações que não vão ser usadas (rascunhos e versões substituídas); a tabela vigente não pode ser excluída." : ""}</P>
+      <P muted>A publicação é feita somente pelo administrador.</P>
     </Screen>
   );
 }

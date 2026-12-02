@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, R
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict
 
-from core import db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, ai_extract_json, remetente, purge_file
+from core import db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, ai_extract_json, remetente
 from calc import calcular, brl, r2, DEFAULT_RULES
 from routes_people import ai_read
 import tabelas_pdf
@@ -623,29 +623,6 @@ async def descartar(tid: str, user=Depends(require("tabelas.gerenciar"))):
     if t and t.get("arquivo_id"):
         await db.files.update_one({"id": t["arquivo_id"]}, {"$set": {"is_deleted": True}})
     return {"ok": True}
-
-
-@router.delete("/tabelas/{tid}/importacao")
-async def excluir_importacao(tid: str, user=Depends(get_current_user)):
-    """Exclui uma tabela importada (rascunho ou versão substituída) e apaga os arquivos enviados. Somente o Gerente Administrativo.
-    A tabela vigente não pode ser excluída: o espelho, as simulações, as reservas e as propostas usam os preços dela."""
-    if user["role"] != "GERENTE_ADM":
-        raise HTTPException(403, "Somente o Gerente Administrativo exclui arquivos importados")
-    t = await db.price_tables.find_one({"id": tid}, {"_id": 0, "items": 0, "diff": 0})
-    if not t:
-        raise HTTPException(404, "Tabela não encontrada")
-    if t["status"] == "publicada":
-        raise HTTPException(400, "Esta é a tabela vigente e não pode ser excluída. Publique a nova tabela primeiro; depois esta versão poderá ser excluída.")
-    r = await db.price_tables.delete_one({"id": tid, "status": {"$ne": "publicada"}})
-    if not r.deleted_count:
-        raise HTTPException(400, "A tabela mudou de situação. Atualize a página e tente de novo.")
-    arquivos = t.get("arquivos") or ([{"id": t["arquivo_id"], "nome": t.get("arquivo_nome")}] if t.get("arquivo_id") else [])
-    for a in arquivos:
-        await purge_file(a["id"], "importacao_excluida")
-    l = await db.loteamentos.find_one({"id": t["loteamento_id"]}, {"_id": 0, "nome": 1})
-    await audit(user, "tabela.importacao_excluida", "price_table", tid, {"loteamento": (l or {}).get("nome"), "versao": t.get("versao"), "status": t["status"],
-                                                                         "arquivos": [a.get("nome") for a in arquivos], "importada_por": t.get("created_by_name"), "importada_em": t.get("created_at")})
-    return {"ok": True, "arquivos": len(arquivos)}
 
 
 class PromocaoIn(BaseModel):

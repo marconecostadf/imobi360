@@ -1,0 +1,126 @@
+commit 20bc76d7b583e680a4c04d7c301a17232cd7fe41
+Author: Claude <noreply@anthropic.com>
+Date:   Tue Dec 1 11:36:13 2026 +0000
+
+    Campo de busca de funções no topo do menu (web e app)
+    
+    Filtra os itens do menu enquanto digita, ignorando acentos e maiúsculas.
+    Enter abre a primeira função encontrada; Esc/X limpa a busca.
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_01QEDKRrHJBxKiQiLkYNWskR
+
+diff --git a/frontend/src/components/Layout.jsx b/frontend/src/components/Layout.jsx
+index 71e0673..7891618 100644
+--- a/frontend/src/components/Layout.jsx
++++ b/frontend/src/components/Layout.jsx
+@@ -21,8 +21,9 @@ import { Button } from "@/components/ui/button";
+ import { AtualizarVersaoBtn } from "@/components/AtualizarVersao";
+ import { OfertaBiometria } from "@/components/Biometria";
+ import { BuscaSistema } from "@/components/BuscaSistema";
++import { norm } from "@/lib/buscaSistema";
+ import { useOrdemMenu, ordenarMenu, useArrasteLista, moverItem, chaveMenu } from "@/components/MenuOrdem";
+-import { RotateCcw, FlaskConical, DatabaseBackup, ShieldCheck, TrendingUp } from "lucide-react";
++import { Search, RotateCcw, FlaskConical, DatabaseBackup, ShieldCheck, TrendingUp } from "lucide-react";
+ import { useTicketsResumo } from "@/components/AvalTickets";
+ 
+ export const NAV = [
+@@ -128,6 +129,10 @@ export default function Layout({ children }) {
+   const [ordemMenu, salvarMenu] = useOrdemMenu(user, "web");
+   const vis = ordenarMenu(items, ordemMenu);
+   const dnd = useArrasteLista((de, para) => salvarMenu(moverItem(vis, de, para).map(chaveMenu)));
++  const [filtro, setFiltro] = useState("");
++  const termo = norm(filtro).trim();
++  const filtrados = termo ? vis.filter((n) => norm(n.label).includes(termo)) : null;
++  const go = useNavigate();
+   const [titulo, setTitulo] = useState("");
+   const tk = useTicketsResumo();
+   useEffect(() => {
+@@ -138,17 +143,24 @@ export default function Layout({ children }) {
+   }, []);
+   const side = (
+     <nav className="flex flex-col gap-1" {...dnd.cont} data-testid="menu-itens">
+-      {vis.map(({ to, label, icon: I }, i) => {
+-        const { extra, ...ip } = dnd.item(i);
++      <div className={`mb-2 flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 ring-1 ring-white/10 focus-within:ring-amber-400 ${mini ? "lg:hidden" : ""}`} data-testid="menu-busca">
++        <Search className="h-4 w-4 shrink-0 text-emerald-50/60" />
++        <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar função..." className="w-full min-w-0 bg-transparent text-sm text-white placeholder:text-emerald-50/50 outline-none" data-testid="menu-busca-input"
++          onKeyDown={(e) => { if (e.key === "Escape") setFiltro(""); if (e.key === "Enter" && filtrados?.length) { go(filtrados[0].to); setFiltro(""); } }} />
++        {filtro && <button type="button" onClick={() => setFiltro("")} title="Limpar busca" className="text-emerald-50/60 hover:text-white" data-testid="menu-busca-limpar"><X className="h-4 w-4" /></button>}
++      </div>
++      {filtrados && !filtrados.length && <p className="px-3 py-2 text-sm text-emerald-50/60" data-testid="menu-busca-vazio">Nenhuma função encontrada</p>}
++      {(filtrados || vis).map(({ to, label, icon: I }, i) => {
++        const { extra, ...ip } = filtrados ? { extra: "" } : dnd.item(i);
+         return (
+-          <NavLink key={to} to={to} end={to === "/"} title={`${label} (clique e segure para mudar a ordem)`} data-testid={`nav-${to.replace("/", "") || "painel"}`} {...ip}
++          <NavLink key={to} to={to} end={to === "/"} title={filtrados ? label : `${label} (clique e segure para mudar a ordem)`} onClick={() => setFiltro("")} data-testid={`nav-${to.replace("/", "") || "painel"}`} {...ip}
+             className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${isActive ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200" : "text-emerald-50/80 hover:bg-white/10 hover:text-white"}${extra}`}>
+             <I className="h-4 w-4 shrink-0" /> <span className={mini ? "lg:hidden" : ""}>{label}</span>
+             {to === "/avaliacoes" && tk.abertos > 0 && <span className={`ml-auto rounded-full px-1.5 text-[10px] font-bold text-white ${tk.atrasados ? "bg-red-600" : "bg-amber-500"}`} data-testid="nav-avaliacoes-badge">{tk.abertos}</span>}
+           </NavLink>
+         );
+       })}
+-      {dnd.fimLinha(vis.length) && <div className="h-0.5 rounded bg-amber-400" data-testid="menu-ordem-fim" />}
++      {!filtrados && dnd.fimLinha(vis.length) && <div className="h-0.5 rounded bg-amber-400" data-testid="menu-ordem-fim" />}
+       {dnd.arr && <p className="px-3 text-[11px] text-amber-300" data-testid="menu-ordem-dica">Arraste e solte na posição desejada</p>}
+       <p className="mt-4 px-3 text-[10px] font-semibold uppercase tracking-widest text-emerald-50/50">Conta</p>
+       {ordemMenu.length > 0 && <button type="button" onClick={() => salvarMenu(null)} title="Restaurar ordem padrão do menu" className="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-xs font-semibold uppercase text-amber-300 hover:bg-white/10" data-testid="menu-ordem-restaurar"><RotateCcw className="h-4 w-4 shrink-0" /><span className={mini ? "lg:hidden" : ""}>Restaurar ordem padrão do menu</span></button>}
+diff --git a/mobile/app/(tabs)/mais.tsx b/mobile/app/(tabs)/mais.tsx
+index 2b701af..dcb7412 100644
+--- a/mobile/app/(tabs)/mais.tsx
++++ b/mobile/app/(tabs)/mais.tsx
+@@ -1,9 +1,10 @@
+ import { comMarca } from "@/src/marca";
+ import { useEffect, useState } from "react";
+-import { Pressable, StyleSheet, Text, View } from "react-native";
++import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
++import { norm } from "@/src/buscaSistema";
+ import { useRouter } from "expo-router";
+ import { APP_VERSAO } from "@/src/versao";
+-import { ClipboardCheck, Activity, Building2, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users, Smartphone, RefreshCw } from "lucide-react-native";
++import { ClipboardCheck, Activity, Building2, BadgeCheck, Calculator, Info, CalendarClock, CalendarRange, CalendarDays, ChevronRight, Columns3, FileSignature, FileSpreadsheet, Home, Inbox, KeyRound, LogOut, MapPinned, Send, Settings, Shuffle, UserCog, UserRound, Users, Smartphone, RefreshCw, Search, X } from "lucide-react-native";
+ import { useAuth } from "@/src/auth";
+ import { PushItem } from "@/src/components/PushItem";
+ import { C, F } from "@/src/theme";
+@@ -63,9 +64,24 @@ export default function Mais() {
+   const gOrd = ordenarMenu(["principal", "admin"], pm.app_grupos, (x) => x).filter((g) => group(g === "admin").length > 0);
+   const gD = useArrasteRN(gOrd.length, (de, para) => salvarM("app_grupos", moverItem(gOrd, de, para)), 120);
+   const [arrastando, setArrastando] = useState(false);
++  const [filtro, setFiltro] = useState("");
++  const termo = norm(filtro).trim();
++  const filtrados = termo ? ordenarMenu(items, pm.app, (n: any) => n.to).filter((n: any) => norm(n.label).includes(termo)) : null;
+   const personalizado = (pm.app || []).length > 0 || (pm.app_grupos || []).length > 0;
+   return (
+     <Screen title="Menu" sub={`${user?.name} · ${meta?.role_label?.[user?.role] || user?.role}`} testID="mais-page" scrollEnabled={!arrastando && !gD.arr}>
++      <View style={st.busca} testID="menu-busca">
++        <Search size={18} color={C.muted} />
++        <TextInput value={filtro} onChangeText={setFiltro} placeholder="Buscar função..." placeholderTextColor={C.muted} style={st.buscaInput} autoCorrect={false} autoCapitalize="none" returnKeyType="search" testID="menu-busca-input"
++          onSubmitEditing={() => { if (filtrados?.length) { router.push(filtrados[0].to as any); setFiltro(""); } }} />
++        {!!filtro && <Pressable onPress={() => setFiltro("")} hitSlop={10} testID="menu-busca-limpar"><X size={18} color={C.muted} /></Pressable>}
++      </View>
++      {filtrados ? (
++        <View style={st.group} testID="menu-busca-resultados">
++          {filtrados.map((n: any) => <Item key={n.to} label={n.label} Icon={n.icon} onPress={() => { setFiltro(""); router.push(n.to as any); }} testID={`nav-${id(n)}`} />)}
++          {!filtrados.length && <Text style={[s.p, s.muted, { padding: 14 }]} testID="menu-busca-vazio">Nenhuma função encontrada</Text>}
++        </View>
++      ) : <>
+       <Text style={[s.p, s.muted, { fontSize: 12 }]} testID="menu-ordem-dica">Toque e segure um item (ou o nome do grupo) e arraste para mudar a ordem do seu menu.</Text>
+       <View {...gD.pan} testID="menu-grupos">
+         {gOrd.map((g, gi) => (
+@@ -77,6 +93,7 @@ export default function Mais() {
+           </View>
+         ))}
+       </View>
++      </>}
+       <Text style={s.label}>Conta</Text>
+       <View style={st.group}>
+         <Item label="Meu perfil" Icon={UserRound} onPress={() => router.push("/perfil")} testID="nav-meu-perfil" />
+@@ -106,6 +123,8 @@ function Grupo({ itens, onSoltar, ir, id, onArraste }: any) {
+ const st = StyleSheet.create({
+   group: { backgroundColor: C.surfaceSecondary, borderRadius: 18, borderWidth: 1, borderColor: C.border, overflow: "hidden" },
+   item: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: C.divider },
++  busca: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 46, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: C.surfaceSecondary },
++  buscaInput: { flex: 1, fontFamily: F.body, fontSize: 15, color: C.onSurface, paddingVertical: 8 },
+   pressed: { backgroundColor: C.surfaceTertiary },
+   ic: { width: 36, height: 36, borderRadius: 10, backgroundColor: C.brandTertiary, alignItems: "center", justifyContent: "center" },
+   lbl: { flex: 1, fontFamily: F.bodyMed, fontSize: 15, color: C.onSurface },

@@ -5004,3 +5004,13 @@ Diff: /app/memory/product/patch-tabela-pdf.diff. Aplicar; não mudar regras de c
 "Excluir orçamentos automaticamente 5 dias após vencer ou quando viram venda. O orçamento sai de todas as telas, listas e links (inclusive o link/PDF do cliente), mas fica no banco marcado como excluído, para não quebrar a venda (orcamento_id) nem as métricas do Painel do Diretor, follow-up e links. Orçamento usado por proposta em aprovação ou em ajuste não é excluído."
 Diff: /app/memory/product/patch-excluir-orcamentos.diff (10 arquivos). Aplicar adaptando ao código atual. Cuidado: afeta dados reais após o deploy — exclusão LÓGICA apenas, nunca apagar do banco. Informar quantos orçamentos do preview seriam ocultados na primeira execução. Testar com dados TESTE; regressão completa.
 - Decisão do usuário: a exclusão automática vale para TODOS os orçamentos, inclusive os antigos já vencidos há mais de 5 dias (primeira execução pode ocultar vários de uma vez).
+
+## SINCRONIZAÇÃO DO GITHUB (main até 936b5db, 02/12) — APLICAR AS MUDANÇAS FEITAS FORA DAQUI
+Base comum: d2f30c7 (PR #3, já aplicado aqui). Diffs em /app/memory/product/github-sync-02dez/ (um por commit + TUDO_d2f30c7_a_936b5db.diff). Aplicar na ordem, adaptando ao código atual (este projeto tem trabalho que não está no GitHub: Etapa 2 links de contato, ajustes --X--, cancelamento pelo espelho etc. — NÃO perder nada daqui):
+1. 20bc76d – Campo de busca de funções no topo do menu (web e app): filtra ignorando acentos/maiúsculas; Enter abre a primeira; Esc/X limpa.
+2. 129efb2 (#5) – BuscaCliente: ao digitar nome/CPF/telefone, lista suspensa com até 10 clientes/leads (orçamento, propostas, espelho, card do loteamento, Solicitar orçamento, Imóveis).
+3. 37dcdc4 (#6) – Botânico: lote que volta a Disponível (reserva vencida, reserva/venda/proposta cancelada, proposta excluída, troca de lote) passa a valer o preço da tabela publicada e o marcador de preço anterior é apagado.
+4. cf019e0 (#7) – Tabelas de preço: enviar vários arquivos e unificar por etapa (inclui o PDF no mesmo botão, já aplicado aqui).
+5. 79b7aed (#8) – Espelho: mostrar só o preço atual na caixinha do lote (sem "antes R$").
+6. 936b5db (#9) – Troca 'Orçamento/Orçar' por 'Simulação/Simular' em todos os textos visíveis (web, app, backend: menus, títulos, botões, PDFs, e-mails, notificações). Rotas, campos do banco e permissões continuam 'orcamento'; marcador antigo [link do orçamento] segue funcionando.
+Não alterar regras de cálculo além do item 3. Regressão completa; testar com dados TESTE.

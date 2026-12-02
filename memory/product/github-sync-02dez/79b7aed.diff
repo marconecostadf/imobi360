@@ -1,0 +1,93 @@
+commit 79b7aed8561203a833b3cd9b3521a59c64fe6d64
+Author: marconecostadf <marcone.costadf@gmail.com>
+Date:   Tue Dec 1 21:28:25 2026 -0300
+
+    Espelho: mostrar só o preço atual na caixinha do lote (web e app) (#8)
+    
+    Remove o marcador "antes R$ ..." dos lotes no espelho de vendas.
+    
+    
+    Claude-Session: https://claude.ai/code/session_01QEDKRqYANVEaPmKNdQ5BVQ
+    
+    Co-authored-by: Claude <noreply@anthropic.com>
+
+diff --git a/frontend/src/components/AvisoTabela.jsx b/frontend/src/components/AvisoTabela.jsx
+index 29e297c..5eb225c 100644
+--- a/frontend/src/components/AvisoTabela.jsx
++++ b/frontend/src/components/AvisoTabela.jsx
+@@ -44,6 +44,3 @@ export function AvisoTabela({ lid, org, autoOpen }) {
+   );
+ }
+ 
+-export const PrecoBadge = ({ l }) => (l.preco_tabela_id && l.preco_tabela_id === l.tabela_id && l.preco_anterior != null
+-  ? <span className={`mt-1 flex items-center gap-0.5 text-[10px] font-semibold ${l.valor_final > l.preco_anterior ? "text-red-700" : "text-emerald-700"}`} data-testid={`preco-alterado-${l.quadra}-${l.lote}`}>
+-      {l.valor_final > l.preco_anterior ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}antes {brl(l.preco_anterior)}</span> : null);
+diff --git a/frontend/src/pages/Espelho.jsx b/frontend/src/pages/Espelho.jsx
+index a966189..40d81d6 100644
+--- a/frontend/src/pages/Espelho.jsx
++++ b/frontend/src/pages/Espelho.jsx
+@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
+ import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
+ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+ import { useLeaves } from "@/pages/Tabelas";
+-import { AvisoTabela, PrecoBadge } from "@/components/AvisoTabela";
++import { AvisoTabela } from "@/components/AvisoTabela";
+ import { ImprimirBtn } from "@/components/Impressao";
+ import { EstrelaPref, ordenarPref, usePreferencial } from "@/components/ProdutoPreferencial";
+ 
+@@ -186,7 +186,6 @@ export default function Espelho() {
+                   <p className="font-display text-xl font-bold leading-tight">Lote {l.lote}</p>
+                   <p className="text-[11px] opacity-80">{num(l.area)} m²</p>
+                   <p className="tabular mt-1 text-xs font-semibold">{brl(l.valor_final)}</p>
+-                  <PrecoBadge l={l} />
+                   {l.status === "reservado" && <div className="mt-1"><ResBadge r={l.reserva} /></div>}
+                   {l.status === "vendido" && <p className="mt-1 truncate text-[10px] font-bold uppercase" data-testid={`espelho-vendido-${l.quadra}-${l.lote}`}>Vendido{l.reserva?.cliente_nome ? ` · ${l.reserva.cliente_nome}` : ""}</p>}
+                 </button>
+diff --git a/mobile/app/(tabs)/espelho.tsx b/mobile/app/(tabs)/espelho.tsx
+index 254083f..f553761 100644
+--- a/mobile/app/(tabs)/espelho.tsx
++++ b/mobile/app/(tabs)/espelho.tsx
+@@ -9,7 +9,7 @@ import { brl, lotCmp, num, STATUS_LABEL } from "@/src/format";
+ import { C, F, STATUS_COLORS } from "@/src/theme";
+ import { Banner, Btn, Chip, Chips, Empty, Input, KV, Loading, Screen, Select, Sheet, StatusPill, s } from "@/src/ui";
+ import { LimparFiltros } from "@/src/components/LimparFiltros";
+-import { AvisoTabela, PrecoBadge, ResBadge, ReservarSheet, VincularClienteSheet, podeVincular } from "@/src/components/Lots";
++import { AvisoTabela, ResBadge, ReservarSheet, VincularClienteSheet, podeVincular } from "@/src/components/Lots";
+ import { SolicitarOrcamentoBtn } from "@/src/components/SolicitarOrcamento";
+ import { ImprimirBtn } from "@/src/components/Impressao";
+ import { EstrelaPref, ordenarPref, usePreferencial } from "@/src/components/ProdutoPreferencial";
+@@ -26,7 +26,6 @@ function Tile({ l, org, onPress }: { l: any; org: string; onPress: () => void })
+       <Text style={[st.tileL, { color: c.text }]}>Lote {l.lote}</Text>
+       <Text style={[st.tileA, { color: c.text }]}>{num(l.area)} m²</Text>
+       <Text style={[st.tileV, { color: c.text }]} numberOfLines={1}>{brl(l.valor_final)}</Text>
+-      <PrecoBadge l={l} />
+       {l.status === "reservado" && <ResBadge r={l.reserva} color={c.text} />}
+     </Pressable>
+   );
+diff --git a/mobile/src/components/Lots.tsx b/mobile/src/components/Lots.tsx
+index 33baabb..34b80ec 100644
+--- a/mobile/src/components/Lots.tsx
++++ b/mobile/src/components/Lots.tsx
+@@ -1,6 +1,6 @@
+ import { useEffect, useState } from "react";
+ import { StyleSheet, Text, View } from "react-native";
+-import { ArrowDownRight, ArrowUpRight, BellRing, FileSignature, Hourglass, Timer } from "lucide-react-native";
++import { BellRing, FileSignature, Hourglass, Timer } from "lucide-react-native";
+ import { api, errMsg } from "@/src/api";
+ import { brl, fmtDate, tempoRestante } from "@/src/format";
+ import { useTick } from "@/src/hooks";
+@@ -17,14 +17,6 @@ export function ResBadge({ r, color = C.warning }: { r: any; color?: string }) {
+   return <View style={st.res} testID="res-badge"><Icon size={12} color={color} /><Text style={[st.resTxt, { color, flexShrink: 1 }]}>{txt as string}</Text></View>;
+ }
+ 
+-export function PrecoBadge({ l }: { l: any }) {
+-  if (!(l.preco_tabela_id && l.preco_tabela_id === l.tabela_id && l.preco_anterior != null)) return null;
+-  const up = l.valor_final > l.preco_anterior;
+-  const Icon = up ? ArrowUpRight : ArrowDownRight;
+-  const c = up ? C.error : C.success;
+-  return <View style={st.res} testID={`preco-alterado-${l.quadra}-${l.lote}`}><Icon size={12} color={c} /><Text style={[st.resTxt, { color: c }]}>antes {brl(l.preco_anterior)}</Text></View>;
+-}
+-
+ export function AvisoTabela({ lid, org, autoOpen }: { lid: string; org: string; autoOpen?: boolean }) {
+   const [a, setA] = useState<any>(null);
+   const [open, setOpen] = useState(false);

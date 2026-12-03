@@ -94,8 +94,8 @@ function PctMin({ l, onSaved }: { l: any; onSaved: (v: number | null) => void })
 /** Localização do produto: Gerente e acima coletam pelo GPS do celular, no próprio local, quantas vezes precisarem. */
 const GESTAO_LOCAL = ["GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"];
 function LocalizacaoProduto({ l, reload }: { l: any; reload: () => void }) {
-  const { user } = useAuth();
-  const pode = GESTAO_LOCAL.includes(user?.role);
+  const { user, can } = useAuth();
+  const pode = GESTAO_LOCAL.includes(user?.role) || GESTAO_LOCAL.includes(user?.perfil) || can("loteamentos.gerenciar") || can("escala.gerenciar");
   const [busy, setBusy] = useState(false);
   const lat = l.lat === "" || l.lat == null ? NaN : Number(l.lat);
   const lng = l.lng === "" || l.lng == null ? NaN : Number(l.lng);
@@ -148,11 +148,11 @@ export default function LoteamentoDetail() {
       {!l.parent_id && <ProdutoAcoes l={l} onDone={(r: any) => (r?.produto_id ? router.replace("/loteamentos") : load())} />}
       {!!l.desativado && <P testID="produto-desativado-aviso">Produto desativado por {l.desativado.por}{l.desativado.motivo ? ` – ${l.desativado.motivo}` : ""}</P>}
       {l.subdivisoes?.length > 0 && <Chips>{l.subdivisoes.map((x: any) => <Chip key={x.id} label={`${x.nome} — ${x.proprietaria || ""}`} onPress={() => router.push(`/loteamento/${x.id}`)} testID={`lot-sub-${x.id}`} />)}</Chips>}
+      <LocalizacaoProduto l={l} reload={load} />
       <Chips>{tabs.map(([k, lb]) => <Chip key={k} label={lb} active={tab === k} onPress={() => setTab(k)} testID={`tab-${k}`} />)}</Chips>
       {tab === "dados" && (
         <Card>
           <PctMin key={l.id} l={l} onSaved={(v) => { setL({ ...l, percentual_minimo_entrada: v }); load(); }} />
-          <LocalizacaoProduto l={l} reload={load} />
           {DADOS.map(([k, lb]) => <Input key={k} label={lb} value={l[k] == null ? "" : String(l[k])} editable={edit} onChange={(v) => setL({ ...l, [k]: v })} testID={`lot-${k}-input`} />)}
           <Select label="Motor de cálculo" value={l.motor} onChange={(v) => edit && setL({ ...l, motor: v })} options={MOTORES} allowEmpty={false} testID="lot-motor-select" />
           <Select label="Organização" value={l.organizacao} onChange={(v) => edit && setL({ ...l, organizacao: v })} options={["Quadra", "Conjunto", "Condomínio"]} allowEmpty={false} testID="lot-org-select" />

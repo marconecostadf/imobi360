@@ -47,8 +47,8 @@ function PctMin({ l, setL, reload }) {
 // Localização do produto: Gerente e acima coletam pelo GPS do celular, no próprio local, quantas vezes precisarem
 const GESTAO_LOCAL = ["GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"];
 function LocalizacaoProduto({ l, reload }) {
-  const { user } = useAuth();
-  const pode = GESTAO_LOCAL.includes(user?.role);
+  const { user, can } = useAuth();
+  const pode = GESTAO_LOCAL.includes(user?.role) || GESTAO_LOCAL.includes(user?.perfil) || can("loteamentos.gerenciar") || can("escala.gerenciar");
   const [busy, setBusy] = useState(false);
   const lat = l.lat === "" || l.lat == null ? null : Number(l.lat);
   const lng = l.lng === "" || l.lng == null ? null : Number(l.lng);
@@ -82,7 +82,6 @@ function Dados({ l, setL, save, edit, reload }) {
   return (
     <Card className="space-y-4">
       <PctMin key={l.id} l={l} setL={setL} reload={reload} />
-      <LocalizacaoProduto l={l} reload={reload} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {DADOS.map(([k, lb]) => <TextField key={k} label={lb} value={l[k]} onChange={(v) => setL({ ...l, [k]: v })} disabled={!edit} testid={`lot-${k}-input`} />)}
         <NativeSelect label="Motor de cálculo" value={l.motor} onChange={(v) => setL({ ...l, motor: v })} options={MOTORES} testid="lot-motor-select" />
@@ -231,6 +230,7 @@ export default function LoteamentoDetail() {
       {l.subdivisoes?.length > 0 && (
         <div className="mb-4 flex flex-wrap gap-2">{l.subdivisoes.map((s) => <Link key={s.id} to={`/loteamentos/${s.id}`} className="rounded-full border bg-card px-3 py-1 text-sm hover:bg-secondary">{s.nome} — {s.proprietaria}</Link>)}</div>
       )}
+      <div className="mb-4"><LocalizacaoProduto l={l} reload={load} /></div>
       <Tabs defaultValue="dados">
         <TabsList className="mb-4 flex-wrap">
           <TabsTrigger value="dados" data-testid="tab-dados">Dados</TabsTrigger>

@@ -80,6 +80,7 @@ async def setup():
                                             "periodos": PER, "lat": -15.78, "lng": -47.92, "raio_m": 300})
         await db.escalas.insert_one({"id": E[n], "nome": f"{P}Escala {n}", "status": "publicada", "inicio": (HOJE - timedelta(days=1)).isoformat(),
                                      "fim": (HOJE + timedelta(days=20)).isoformat(), "local_ids": [L[n]]})
+    await db.loteamentos.update_one({"id": BOT}, {"$set": {"lat": -15.78, "lng": -47.92}})  # ponto do plantão = localização do produto (#21)
     await plantao(L[1], "pm", "08:00", "13:00", "A")
     await plantao(L[1], "pm", "08:00", "13:00", "B")
     await plantao(L[2], "pm", "08:00", "13:00", "C")
@@ -146,7 +147,7 @@ async def main():
             await rpl.marcar_presenca(f"{P}pl2pmD", rpl.PresencaIn(lat=-15.80, lng=-47.92), {"id": U["D"], "name": f"{P}D", "role": "CORRETOR"})
             chk("GPS fora do raio do local vinculado bloqueia", False, "marcou")
         except HTTPException as e:
-            chk("GPS fora do raio do local vinculado bloqueia", e.status_code == 400 and "metros do" in e.detail, e.detail)
+            chk("GPS fora do raio do local vinculado bloqueia", e.status_code == 400 and "m do ponto do plantão" in e.detail, e.detail)
         r = await receptores(range(15, 18))
         chk("Etapa 0 com vínculo: só quem marcou presença recebe (C)", set(r) == {U["C"]}, r)
         # fora do horário: ordem da roleta (igual a sem vínculo)
@@ -167,6 +168,7 @@ async def main():
         chk("desfazer vínculo: 10h de novo só A e B", set(r) == {U["A"], U["B"]}, r)
     finally:
         RELOGIO["t"] = None
+        await db.loteamentos.update_one({"id": BOT}, {"$unset": {"lat": "", "lng": ""}})
         rx = {"$regex": f"^{P}"}
         print("limpeza:", {c: (await db[c].delete_many(q)).deleted_count for c, q in (
             ("leads", {"id": rx}), ("roletas", {"id": rx}), ("plantoes", {"id": rx}), ("escalas", {"id": rx}), ("plantao_locais", {"id": rx}),

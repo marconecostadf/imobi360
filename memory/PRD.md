@@ -890,3 +890,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 03/12/2026 – Sincronização do GitHub 6 (4d7b88d)
 - Localização do produto no topo da tela do produto (todas as abas, web e app); rota aceita também quem tem loteamentos.gerenciar/escala.gerenciar. Sem conflitos; regressão 355/0.
+
+## 03/12/2026 – Sincronização do GitHub 7 (5ce5289) – ponto do plantão
+- Plantão no produto usa SEMPRE a localização do produto (ponto antigo do local ignorado); avulso/"Plantão fora do produto" usa ponto próprio. Mensagem curta, ponto usado visível, gerente avisado e "Corrigir ponto: usar onde o corretor está" (grava no produto ou no local, com histórico, e confirma a presença).
+- Regressões GPS reescritas (roleta_escala/escala_vinculo põem a coordenada no produto; gps_presenca 29 checks). Total 367/0.
+- Ajuste local: cartão de Escala → Locais empilha no celular (antes estourava 430 px em 390).

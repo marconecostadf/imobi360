@@ -5050,3 +5050,11 @@ Atenção: itens 1–2 mexem no formulário de autocadastro que aqui já tem cam
 ## SINCRONIZAÇÃO DO GITHUB 6 (main até 4d7b88d, 03/12)
 4d7b88d (#20) – Localização do produto: botão no topo da tela do produto, visível em qualquer aba, no celular ou no PC (antes só na aba Dados do produto).
 Diff: /app/memory/product/github-sync-03dez-b/4d7b88d.diff. Aplicar adaptando ao código atual; regressão completa.
+
+## SINCRONIZAÇÃO DO GITHUB 7 (main até 5ce5289, 03/12) — PRESENÇA NO PLANTÃO
+5ce5289 (#21) – Estou no plantão: usa só a localização do produto; gerente corrige o ponto; layout no celular.
+- Plantão de empreendimento usa sempre a localização do PRODUTO (ponto antigo do local é ignorado). Escala → Locais mostra a do produto (somente leitura) com link para coletar no produto; raio continua editável. Local avulso mantém coleta própria.
+- Opção no local "Plantão fora do produto" (ação de rua) com ponto próprio.
+- Fora do raio: gerente avisado; em "Presença no plantão hoje" vê distância, links "onde estava"/"ponto cadastrado" e botão "Corrigir ponto: usar onde o corretor está" (grava no produto, com histórico, e confirma a presença).
+- Corretor vê qual ponto foi usado; botões/mensagem não estouram no celular.
+Diff: /app/memory/product/github-sync-03dez-c/5ce5289.diff. Aplicar adaptando ao código atual, mantendo Etapa 0 (represamento etc.), folga de precisão do GPS (#14) e escalas vinculadas. Ajustar testes de GPS que esperavam a prioridade do ponto do local. Regressão completa.

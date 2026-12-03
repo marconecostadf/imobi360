@@ -64,13 +64,21 @@ function Editor({ inicial, onSaved, onCancel }) {
         )}
         <div className="flex flex-wrap items-end gap-2 rounded-lg border border-sky-200 bg-sky-50 p-2 text-sm" data-testid="local-gps-box">
           <b className="w-full">Localização do plantão (presença com GPS)</b>
+          {f.tipo === "empreendimento" && <label className="flex w-full items-start gap-2 text-sm" data-testid="local-ponto-proprio-box">
+            <input type="checkbox" className="mt-1" checked={!!f.ponto_proprio} onChange={(e) => s("ponto_proprio")(e.target.checked)} data-testid="local-ponto-proprio" />
+            <span><b>Plantão fora do produto</b> (ação de rua, feira, stand em outro endereço): usa um ponto próprio, coletado aqui no local do plantão</span></label>}
+          {f.tipo === "empreendimento" && !f.ponto_proprio ? <>
+          <label className="text-xs">Raio (metros)<Input className="w-24" type="number" min={20} value={f.raio_m ?? 300} onChange={(e) => s("raio_m")(Number(e.target.value) || 300)} data-testid="local-raio" /></label>
+          <span className="w-full text-xs text-muted-foreground" data-testid="local-gps-produto-ajuda">O ponto deste plantão é a <b>localização do produto</b>: colete na tela do produto (botão "Coletar localização"), pelo celular, no próprio local. O raio é a distância máxima aceita no "Estou no plantão".</span>
+          </> : <>
           <label className="text-xs">Latitude<Input className="w-32" type="number" step="any" value={f.lat ?? ""} onChange={(e) => s("lat")(e.target.value === "" ? null : Number(e.target.value))} data-testid="local-lat" /></label>
           <label className="text-xs">Longitude<Input className="w-32" type="number" step="any" value={f.lng ?? ""} onChange={(e) => s("lng")(e.target.value === "" ? null : Number(e.target.value))} data-testid="local-lng" /></label>
           <label className="text-xs">Raio (metros)<Input className="w-24" type="number" min={20} value={f.raio_m ?? 300} onChange={(e) => s("raio_m")(Number(e.target.value) || 300)} data-testid="local-raio" /></label>
           <Button size="sm" variant="outline" onClick={() => pegarGps().then((g) => { setF((x) => ({ ...x, lat: g.lat, lng: g.lng })); setPrec(g.precisao); if (g.precisao > 50) window.alert(avisoPrecisao(g).trim()); }).catch((e) => window.alert(e.message))} data-testid="local-usar-gps">{f.lat != null ? "Coletar de novo" : "Usar minha localização"}</Button>
           {f.lat != null && f.lng != null && <a className="text-xs text-primary underline" href={mapa(f.lat, f.lng)} target="_blank" rel="noreferrer" data-testid="local-ver-mapa">Ver no mapa</a>}
           {prec != null && <span className={`text-xs ${prec > 50 ? "font-semibold text-red-700" : "text-emerald-700"}`} data-testid="local-precisao">Precisão da leitura: ±{prec} m</span>}
-          <span className="w-full text-xs text-muted-foreground">O raio é a distância máxima (em metros) entre o corretor e este ponto para o botão "Estou no plantão" aceitar. Colete a localização pelo celular, no próprio local. Sem latitude/longitude usa a do empreendimento; sem nenhuma, a presença é marcada sem conferência e a administração é avisada.</span>
+          <span className="w-full text-xs text-muted-foreground">O raio é a distância máxima (em metros) entre o corretor e este ponto para o botão "Estou no plantão" aceitar. Colete a localização pelo celular, no próprio local. Sem latitude/longitude, a presença é marcada sem conferência e a administração é avisada.</span>
+          </>}
         </div>
         {f.periodos.length < 2 && <Button size="sm" variant="outline" onClick={() => s("periodos")([...f.periodos, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }])} data-testid="local-per-add">+ período</Button>}
       </div>
@@ -135,7 +143,9 @@ function Parametros({ locais, onSaved }) {
 function LocalizacaoLinha({ l, onSaved }) {
   const { can } = useAuth();
   const [busy, setBusy] = useState(false);
-  const tem = l.lat != null && l.lng != null;
+  const prod = l.empreendimento_id && !l.ponto_proprio ? (l.ponto_produto || {}) : null;
+  const pt = prod || l;
+  const tem = pt.lat != null && pt.lng != null && pt.lat !== "" && pt.lng !== "";
   const salvar = async (body, ok) => { try { await api.put(`/plantao-locais/${l.id}/localizacao`, body); toast.success(ok); onSaved(); } catch (e) { erroEscala(e); } };
   const coletar = async () => {
     setBusy(true);
@@ -147,12 +157,13 @@ function LocalizacaoLinha({ l, onSaved }) {
   const raio = () => { const v = window.prompt(`Raio do plantão ${l.nome} em metros (distância máxima aceita no "Estou no plantão"):`, String(l.raio_m ?? 300)); if (v != null && Number(v) > 0) salvar({ raio_m: Number(v) }, "Raio atualizado"); };
   return (
     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs" data-testid={`local-gps-${l.id}`}>
-      {tem ? <span>📍 <b>{l.lat}, {l.lng}</b> · raio <b data-testid={`local-raio-${l.id}`}>{l.raio_m ?? 300} m</b>
-        {l.localizacao_em && <span className="text-muted-foreground"> · coletada em {new Date(l.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}{l.localizacao_por ? ` por ${l.localizacao_por}` : ""}{l.localizacao_precisao_m != null ? ` (±${l.localizacao_precisao_m} m)` : ""}</span>}
-        {" "}<a className="text-primary underline" href={mapa(l.lat, l.lng)} target="_blank" rel="noreferrer">Ver no mapa</a></span>
-        : <span className="font-semibold text-red-700" data-testid={`local-sem-gps-${l.id}`}>📍 Sem localização cadastrada (raio {l.raio_m ?? 300} m)</span>}
+      {tem ? <span>📍 {prod ? "Localização do produto: " : l.ponto_proprio ? "Ponto próprio (fora do produto): " : ""}<b>{pt.lat}, {pt.lng}</b> · raio <b data-testid={`local-raio-${l.id}`}>{l.raio_m ?? 300} m</b>
+        {pt.localizacao_em && <span className="text-muted-foreground"> · coletada em {new Date(pt.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}{pt.localizacao_por ? ` por ${pt.localizacao_por}` : ""}{pt.localizacao_precisao_m != null ? ` (±${pt.localizacao_precisao_m} m)` : ""}</span>}
+        {" "}<a className="text-primary underline" href={mapa(pt.lat, pt.lng)} target="_blank" rel="noreferrer">Ver no mapa</a></span>
+        : <span className="font-semibold text-red-700" data-testid={`local-sem-gps-${l.id}`}>📍 {prod ? "Produto sem localização coletada" : "Sem localização cadastrada"} (raio {l.raio_m ?? 300} m)</span>}
+      {prod ? <a className="text-primary underline" href={`/loteamentos/${l.empreendimento_id}`} data-testid={`local-ir-produto-${l.id}`}>{tem ? "Coletar de novo na tela do produto" : "Coletar na tela do produto"}</a>
+        : can("escala.gerenciar") && <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={coletar} data-testid={`local-coletar-${l.id}`}>{busy ? "Obtendo localização…" : tem ? "Coletar localização de novo" : "Coletar localização (estou no local)"}</Button>}
       {can("escala.gerenciar") && <>
-        <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={coletar} data-testid={`local-coletar-${l.id}`}>{busy ? "Obtendo localização…" : tem ? "Coletar localização de novo" : "Coletar localização (estou no local)"}</Button>
         <Button size="sm" variant="ghost" className="h-7" onClick={raio} data-testid={`local-alterar-raio-${l.id}`}>Alterar raio</Button></>}
     </div>
   );

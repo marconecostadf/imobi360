@@ -412,10 +412,15 @@ def _num(v):
         return None
 
 
+def usa_produto(loc):
+    """Plantão no produto usa a localização do produto; local avulso ou "fora do produto" (ação de rua) usa ponto próprio."""
+    return bool(loc.get("empreendimento_id")) and not loc.get("ponto_proprio")
+
+
 async def pontos_local(loc):
-    """Ponto de referência do plantão. Local de empreendimento: SEMPRE a localização do produto (coletada na tela do
-    produto); o ponto antigo gravado no local é ignorado. Local avulso (sem produto): o ponto do próprio local."""
-    if loc.get("empreendimento_id"):
+    """Ponto de referência do plantão. Plantão no produto: SEMPRE a localização do produto (coletada na tela do
+    produto). Local avulso ou marcado "fora do produto" (ação de rua etc.): o ponto coletado no próprio local."""
+    if usa_produto(loc):
         e = await db.loteamentos.find_one({"id": loc["empreendimento_id"]}, {"_id": 0, "lat": 1, "lng": 1, "localizacao_em": 1, "localizacao_por": 1}) or {}
         lat, lng = _num(e.get("lat")), _num(e.get("lng"))
         return [{"lat": lat, "lng": lng, "origem": "empreendimento", "em": e.get("localizacao_em"), "por": e.get("localizacao_por")}] if lat is not None and lng is not None else []
@@ -438,7 +443,7 @@ def _hm_sp(v):
 
 def _desc_ponto(pt):
     """Texto simples de qual ponto foi usado na conferência."""
-    onde = "ponto do local avulso (Escala → Locais)" if pt["origem"] == "local" else "localização do produto"
+    onde = "ponto do local (Escala → Locais)" if pt["origem"] == "local" else "localização do produto"
     d = _hm_sp(pt.get("em")) if pt.get("em") else None
     quando = f" em {d.strftime('%d/%m %H:%M')}" if d else ""
     quem = f" por {pt['por']}" if pt.get("por") else ""
@@ -521,8 +526,8 @@ async def marcar_presenca(pid: str, body: PresencaIn | None = None, user=Depends
         pres.update({"via": "gps", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao, "raio_m": raio, "origem_coord": alvo["origem"], "ponto": ref})
     else:  # local sem coordenadas cadastradas: marca sem conferir e avisa a administração
         pres["via"] = "sem_localizacao_cadastrada"
-        await notify("roleta.local_sem_gps", f"Cadastre a localização do local {loc.get('nome') or ''}", f"A presença no plantão {loc.get('nome') or ''} foi marcada SEM conferência de localização: " + ("colete a localização na tela do produto (botão Coletar localização), no próprio local." if loc.get("empreendimento_id") else "colete a localização do local em Escala → Locais."),
-                     None, extra_users=await gerentes(), link=f"/loteamentos/{loc['empreendimento_id']}" if loc.get("empreendimento_id") else "/escala", admins=False, chave=f"local_sem_gps|{loc.get('id')}|{t.date().isoformat()}")
+        await notify("roleta.local_sem_gps", f"Cadastre a localização do local {loc.get('nome') or ''}", f"A presença no plantão {loc.get('nome') or ''} foi marcada SEM conferência de localização: " + ("colete a localização na tela do produto (botão Coletar localização), no próprio local." if usa_produto(loc) else "colete a localização do local em Escala → Locais."),
+                     None, extra_users=await gerentes(), link=f"/loteamentos/{loc['empreendimento_id']}" if usa_produto(loc) else "/escala", admins=False, chave=f"local_sem_gps|{loc.get('id')}|{t.date().isoformat()}")
     await _confirmar(p, pres, user["name"])
     return {"ok": True, "presenca": pres}
 
@@ -573,14 +578,14 @@ async def corrigir_ponto(pid: str, user=Depends(require("escala.gerenciar"))):
     tent = (p or {}).get("presenca_tentativa") or (p or {}).get("presenca_pendente") or {}
     if not p or tent.get("lat") is None or tent.get("lng") is None:
         raise HTTPException(404, "Não há tentativa com GPS deste corretor para usar como ponto")
-    loc = await db.plantao_locais.find_one({"id": p.get("local_id")}, {"_id": 0, "id": 1, "nome": 1, "lat": 1, "lng": 1, "empreendimento_id": 1})
+    loc = await db.plantao_locais.find_one({"id": p.get("local_id")}, {"_id": 0, "id": 1, "nome": 1, "lat": 1, "lng": 1, "empreendimento_id": 1, "ponto_proprio": 1})
     if not loc:
         raise HTTPException(404, "Local do plantão não encontrado")
     lat, lng = round(float(tent["lat"]), 6), round(float(tent["lng"]), 6)
     quem = p.get("corretor_nome") or "corretor"
     from core import audit
     st = {"lat": lat, "lng": lng, "localizacao_em": iso(), "localizacao_por": f"{user['name']} (GPS de {quem})", "localizacao_precisao_m": tent.get("precisao_m")}
-    if loc.get("empreendimento_id"):  # o ponto do plantão é a localização do produto
+    if usa_produto(loc):  # o ponto do plantão é a localização do produto
         e = await db.loteamentos.find_one({"id": loc["empreendimento_id"]}, {"_id": 0, "id": 1, "nome": 1, "lat": 1, "lng": 1})
         if not e:
             raise HTTPException(404, "Produto do plantão não encontrado")

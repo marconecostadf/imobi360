@@ -17,6 +17,7 @@ import { DateField } from "@/components/Inputs";
 import { nomeAuto, chaveCen } from "@/lib/nomeOrc";
 import { useLeaves, AVISO_TROCA, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 import { ContatoCampos, useContato } from "@/components/ContatoOrcamento";
+import { CorretorResp, useCorretorResp } from "@/components/CorretorResp";
 import { MoneyInput, converter } from "@/components/RodadaCrm";
 
 const atoUrba = (r) => (r?.entrada?.urba_pct != null ? `${brl(r.entrada.urba)} (${String(Math.round(r.entrada.urba_pct * 100) / 100).replace(".", ",")}%)` : "—");
@@ -203,6 +204,8 @@ export default function Orcamento() {
   const [lid, setLid] = useState(sp.get("l") || "");
   const [loteId, setLoteId] = useState(sp.get("lote") || "");
   const [cli, setCli] = useState(sp.get("cli") || "");
+  const resp = useCorretorResp();
+  const [corretor, setCorretor] = useState("");
   const [clientes, setClientes] = useState([]);
   const contato = useContato(sp.get("sol") ? "" : cli);
   const [leads, setLeads] = useState([]);
@@ -255,14 +258,14 @@ export default function Orcamento() {
     }
     if (!lid && vSim > 0) { setLid(v); setLoteId(""); return; } // valor digitado antes do empreendimento: fica aqui e calcula
     if (preenchido() && !window.confirm(AVISO_ESPELHO)) return;
-    irAoEspelho(nav, v, "orcamento", cli, { lid, loteId, cli, cens: cens.map((x) => ({ ...x, res: null })), tab });
+    irAoEspelho(nav, v, "orcamento", cli, { lid, loteId, cli, corretor, cens: cens.map((x) => ({ ...x, res: null })), tab });
   };
   useEffect(() => {
     const d = sp.get("restaurar") && lerRascunho("orcamento");
-    if (d) { setLid(d.lid); setLoteId(d.loteId); setCli(d.cli); setCens(d.cens); setTab(d.tab || 0); }
+    if (d) { setLid(d.lid); setLoteId(d.loteId); setCli(d.cli); setCorretor(d.corretor || ""); setCens(d.cens); setTab(d.tab || 0); }
     const de = sp.get("de");
     de && api.get(`/orcamentos/${de}`).then(({ data: o }) => {
-      setEditNum(o.numero); contato.carregar(o);
+      setEditNum(o.numero); contato.carregar(o); setCorretor(o.corretor_id || "");
       setLid(o.loteamento_id); setLoteId(o.lote_id || ""); setCli(o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : "")); if (o.simulacao) { setModo("valor"); setValorSim(mascaraBRL(String(Math.round(o.valor_simulacao * 100)))); }
       setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, auto: !!c.params._nome_auto, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), res: null })));
     }).catch((e) => toast.error(errMsg(e)));
@@ -284,9 +287,9 @@ export default function Orcamento() {
   useEffect(() => {
     let alive = true;
     setLots([]); setLotsOk(false);
-    lid && api.get("/lots", { params: { loteamento_id: lid } }).then((r) => alive && (setLotsOk(true), setLots(r.data.filter((x) => (sol ? sol.lote_ids.includes(x.id) : x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user.id))))));
+    lid && api.get("/lots", { params: { loteamento_id: lid } }).then((r) => alive && (setLotsOk(true), setLots(r.data.filter((x) => (sol ? sol.lote_ids.includes(x.id) : x.status === "disponivel" || (x.status === "reservado" && [user.id, corretor].includes(x.reserva?.corretor_id)))))));
     return () => { alive = false; };
-  }, [lid, user.id, sol]);
+  }, [lid, user.id, sol, corretor]);
   const uniq = lot?.motor === "unique";
   const paramsKey = JSON.stringify(cens.map((c) => (uniq ? { ...c.params, plano_id: c.plano_id } : c.params)));
   const rodarRef = useRef(null);
@@ -348,7 +351,7 @@ export default function Orcamento() {
   const repetido = (i) => chaves.indexOf(chaves[i]) !== i;
   const [sel, setSel] = useState(null);
   const marcados = cens.map((_, i) => !sel || sel[i] !== false);
-  const corpo = (soMarcados) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, ...contato.corpo(), cenarios: cens.map((c, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
+  const corpo = (soMarcados) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, corretor_id: sol ? null : corretor || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, ...contato.corpo(), cenarios: cens.map((c, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
   const save = async () => {
     try {
       const body = { ...corpo(), atualizar_cadastro: await contato.salvar() };
@@ -364,12 +367,12 @@ export default function Orcamento() {
         {editId && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamentos/${editId}`)} data-testid="orcamento-cancelar-edicao">Cancelar</Button>}
         <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={(!cli && !sol) || !lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />
         <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={(!cli && !sol) || !lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">Baixar PDF</Button>
-        <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || !lid || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar simulação</Button>
+        <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || (resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar simulação</Button>
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
         {sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
           <p className="text-xs text-muted-foreground">{[sol.condicao.entrada && `entrada ${sol.condicao.entrada}`, sol.condicao.prazo && `prazo ${sol.condicao.prazo}`, sol.condicao.observacoes].filter(Boolean).join(" · ")}</p></div>
-          : <div className="space-y-3"><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente" testid="orc-cliente-select" />{cli && <ContatoCampos k={contato} />}</div>}
+          : <div className="space-y-3"><CorretorResp dados={resp} value={corretor} onChange={setCorretor} testid="orc-corretor-select" /><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente" testid="orc-cliente-select" />{cli && <ContatoCampos k={contato} />}</div>}
         <div className="space-y-3">
           {!sol && !editId && <div className="flex flex-wrap gap-2" data-testid="orc-modo">
             {[["lote", "Por lote (espelho)"], ["valor", "Por valor informado (sem lote)"]].map(([k, l]) => (

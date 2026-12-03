@@ -18,6 +18,7 @@ import { PROP_ST as ST, PROP_TONE as TONE } from "@/src/components/financeiro/co
 import { Ajuste, Decisao } from "@/src/components/PropostaDecisao";
 import { toast } from "@/src/toast";
 import { DocsPendentes } from "@/src/components/PropChecklist";
+import { TrocarCorretor } from "@/src/components/CorretorResp";
 
 const docsTxt = (p: any) => (p.documentos || []).map((d: any) => d.nome.replace(/\.pdf$/i, "").replace(/_/g, " ")).join(", ") || "documentos";
 
@@ -47,14 +48,16 @@ export default function PropostaDetalhe() {
       <StatusPill status={TONE[p.status]} label={ST[p.status]} testID="prop-status" />
       {can("comissao.ver") && <Toggle label="Via do cliente (sem divisão interna da comissão)" value={via} onChange={setVia} testID="prop-via-cliente" />}
       <ImprimirBtn path={() => (p.loteamento?.motor === "botanico" ? `/propostas/${id}/precontrato?tipo=ambos&forcar=true` : `/imprimir/proposta/${id}?via_cliente=${!can("comissao.ver") || via}`)} testID="prop-imprimir-btn" nomePdf={`Proposta ${p.numero}.pdf`} />
+      <P testID="prop-corretor">Corretor da venda: {p.corretor?.name || "—"}{p.lancado_por_nome ? ` · lançada por ${p.lancado_por_nome}` : ""}</P>
+      <TrocarCorretor p={p} onDone={load} />
       {!!p.motivo_cancelamento && <P muted testID="prop-motivo-cancelamento">Motivo: {p.motivo_cancelamento}</P>}
       {p.status === "aguardando_aprovacao" && <Banner testID="prop-aguardando">Aguardando aprovação do gerente. Lote reservado – proposta em aprovação. Os PDFs e as parcelas são gerados na aprovação.</Banner>}
       {espera && <DocsPendentes docs={p.docs_pendentes} />}
       {p.status === "aguardando_aprovacao" && decide && <Decisao id={id} act={act} />}
-      {p.status === "aguardando_aprovacao" && p.corretor_id === user?.id && !decide && <Btn variant="outline" label="Cancelar envio para corrigir" onPress={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} testID="prop-retirar-btn" />}
+      {p.status === "aguardando_aprovacao" && [p.corretor_id, p.lancado_por_id].includes(user?.id) && !decide && <Btn variant="outline" label="Cancelar envio para corrigir" onPress={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} testID="prop-retirar-btn" />}
       {espera && decide && <Btn variant="outline" label="Cancelar proposta" onPress={() => setCancel(true)} testID="prop-cancelar-espera-btn" />}
-      {p.status === "em_ajuste" && p.corretor_id === user?.id && <Ajuste p={p} act={act} />}
-      {p.status === "em_ajuste" && p.corretor_id !== user?.id && <Banner testID="prop-em-ajuste">Em ajuste pelo corretor: {p.motivo_ajuste}</Banner>}
+      {p.status === "em_ajuste" && [p.corretor_id, p.lancado_por_id].includes(user?.id) && <Ajuste p={p} act={act} />}
+      {p.status === "em_ajuste" && ![p.corretor_id, p.lancado_por_id].includes(user?.id) && <Banner testID="prop-em-ajuste">Em ajuste pelo corretor: {p.motivo_ajuste}</Banner>}
       {["emitida", "assinada"].includes(p.status) && can("propostas.aprovar") && (
         <View style={s.row}>
           <Btn style={s.flex} small variant="danger" label="Aprovada pela loteadora" onPress={() => act(() => api.post(`/propostas/${id}/aprovar`), "Aprovada — lote vendido")} testID="prop-aprovar-btn" />

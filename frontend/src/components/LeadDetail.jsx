@@ -91,6 +91,7 @@ function NovoAgendamento({ lead, onDone }) {
 import { ReentradaBadge, TransferenciaPendenteBox } from "@/components/Reentrada";
 import { ExcluirLeadBtn } from "@/components/ExcluirLead";
 import { agendar } from "@/lib/agendaVencida";
+import { AgendarWhatsBtn } from "@/components/AgendarWhats";
 
 export default function LeadDetail({ id, onClose, onChange }) {
   const nav = useNavigate();
@@ -137,6 +138,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
             <div className="flex flex-wrap gap-2">
               <Button asChild size="sm" variant="outline"><a href={`tel:+${tel}`} onClick={() => contato("ligacao")} data-testid="lead-call-btn"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
               <Button asChild size="sm" className="bg-[#1fa855] hover:bg-[#168a45]"><a href={`https://wa.me/${tel}`} onClick={() => contato("whatsapp")} target="_blank" rel="noreferrer" data-testid="lead-whatsapp-btn"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
+              <AgendarWhatsBtn ld={ld} onDone={reload} />
               {ld.status !== "convertido" && can("pessoas.editar") && <Button size="sm" variant="outline" onClick={() => nav(`/clientes/novo?lead=${ld.id}`)} data-testid="lead-converter-btn"><UserCheck className="mr-1 h-4 w-4" />Transformar em cliente</Button>}
               {can("pessoas.editar") && <LinkCadastroBtn leadId={ld.id} produtoId={ld.produto?.id} testid="lead-link-cadastro-btn" onDone={reload} />}
               {(user.role !== "CORRETOR" || (ld.proprio && ld.corretor_id === user.id)) && <EditarLeadBtn lid={ld.id} onDone={reload} />}

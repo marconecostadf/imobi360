@@ -97,6 +97,7 @@ class OrcIn(BaseModel):
     cliente_whatsapp: Optional[str] = None
     cliente_email: Optional[str] = None
     atualizar_cadastro: bool = False
+    corretor_id: Optional[str] = None  # gestor lançando: corretor responsável (obrigatório; pode ser ele mesmo)
 
 
 def _e164(v):
@@ -148,26 +149,27 @@ def _validade(body, l):
     return datetime.combine(fim_do_mes(now().astimezone(sp).date()), time(23, 59, 59), tzinfo=sp).astimezone(timezone.utc)
 
 
-def _lote_ok_for(lot, user):
+def _lote_ok_for(lot, user, lancador=None):
     if lot["status"] == "disponivel":
         return True
     r = lot.get("reserva_corretor_id")
-    return lot["status"] == "reservado" and r == user["id"]
+    return lot["status"] == "reservado" and r in {user["id"], (lancador or user)["id"]}
 
 
 @router.post("/orcamentos")
 async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar"))):
     l, lot, sol, dono, cli, cen, pend = await _montar(body, user)
+    from corretor_resp import lancado_por
     validade = _validade(body, l)
     doc = {"id": new_id(), "numero": await proximo_numero("orcamentos"), "cliente_id": body.cliente_id, "cliente_nome": cli["nome"],
-           "corretor_id": dono["id"], "corretor_name": dono["name"], "loteamento_id": l["id"],
+           "corretor_id": dono["id"], "corretor_name": dono["name"], "loteamento_id": l["id"], **({} if sol else lancado_por(user, dono)),
            "solicitacao_id": body.solicitacao_id, "lead_id": body.lead_id, "montado_por_id": user["id"], "montado_por_nome": user["name"], "loteamento_nome": l["nome"],
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "organizacao": l["organizacao"],
            "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"], "status": "aguardando_desconto" if pend else "valido",
            "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None,
            "validade": iso(validade), "created_at": iso(), **(await _contato(body, user))}
     await db.orcamentos.insert_one(dict(doc))
-    hdesc = f"Simulação #{doc['numero']} — {l['nome']} " + (f"{SIMULACAO_TXT} ({brl(lot['valor_final'])})" if lot.get("simulacao") else f"{l['organizacao']} {lot['quadra']} Lote {lot['lote']}") + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else "")
+    hdesc = f"Simulação #{doc['numero']} — {l['nome']} " + (f"{SIMULACAO_TXT} ({brl(lot['valor_final'])})" if lot.get("simulacao") else f"{l['organizacao']} {lot['quadra']} Lote {lot['lote']}") + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else f" (lançado por {user['name']} para {dono['name']})" if dono["id"] != user["id"] else "")
     if body.cliente_id:
         await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": hdesc, "usuario": user["name"]}}})
     if sol:
@@ -191,17 +193,21 @@ async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcament
     if o.get("solicitacao_id"):
         raise HTTPException(400, "Simulação de solicitação não pode ser editado")
     body.solicitacao_id = None
-    l, lot, _, _, cli, cen, pend = await _montar(body, user, o["lote_id"])
+    l, lot, _, dono, cli, cen, pend = await _montar(body, user, o["lote_id"], o.get("corretor_id"))
+    from corretor_resp import escolhe
+    if not escolhe(user) or not o.get("corretor_id"):  # só o gestor troca o corretor da simulação
+        dono = {"id": o.get("corretor_id") or dono["id"], "name": o.get("corretor_name") or dono["name"]}
     validade = _validade(body, l)
     antes = f"{o['loteamento_nome']} " + (f"simulação {brl(o.get('valor_simulacao'))}" if o.get("simulacao") else f"{o['quadra']}/{o['lote']}")
     depois = f"{l['nome']} " + (f"simulação {brl(lot['valor_final'])}" if lot.get("simulacao") else f"{lot['quadra']}/{lot['lote']}")
-    desc = f"Simulação #{o['numero']} editada por {user['name']}" + (f" ({antes} → {depois})" if antes != depois else "")
+    desc = f"Simulação #{o['numero']} editada por {user['name']}" + (f" ({antes} → {depois})" if antes != depois else "") + (f" · corretor {o.get('corretor_name')} → {dono['name']}" if dono["id"] != o.get("corretor_id") else "")
     hist = {"data": iso(), "usuario": user["name"], "descricao": desc, "anterior": {"loteamento_id": o["loteamento_id"], "lote_id": o["lote_id"], "cliente_id": o.get("cliente_id"),
                                                                                   "cenarios": [{"nome": c["nome"], "params": c["params"], "plano_id": c.get("plano_id")} for c in o["cenarios"]]}}
     upd = {"cliente_id": body.cliente_id, "lead_id": body.lead_id, "cliente_nome": cli["nome"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "organizacao": l["organizacao"],
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"],
            "status": "aguardando_desconto" if pend else "valido", "validade": iso(validade), "updated_at": iso(), "editado_por_nome": user["name"],
-           "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None, **(await _contato(body, user))}
+           "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None, **(await _contato(body, user)),
+           "corretor_id": dono["id"], "corretor_name": dono["name"]}
     await db.orcamentos.update_one({"id": oid}, {"$set": upd, "$push": {"historico": hist}})
     if body.cliente_id:
         await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": desc, "usuario": user["name"]}}})
@@ -211,7 +217,7 @@ async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcament
     return {"id": oid, "numero": o["numero"], "status": upd["status"]}
 
 
-async def _montar(body, user, lote_atual=None):
+async def _montar(body, user, lote_atual=None, corretor_atual=None, obrigatorio=True):
     l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id, body.valor_simulacao)
     sol, dono = None, user
     if body.solicitacao_id and lot.get("simulacao"):
@@ -223,7 +229,10 @@ async def _montar(body, user, lote_atual=None):
             raise HTTPException(400, "Lote não faz parte da solicitação")
         dono = {"id": sol["corretor_id"], "name": sol["corretor_nome"], "role": "CORRETOR"}
         body.cliente_id = sol.get("cliente_id")
-    if not lot.get("simulacao") and lot["id"] != lote_atual and not _lote_ok_for(lot, dono):
+    else:
+        from corretor_resp import resolver
+        dono = await resolver(user, body.corretor_id, corretor_atual, obrigatorio)
+    if not lot.get("simulacao") and lot["id"] != lote_atual and not _lote_ok_for(lot, dono, None if sol else user):
         raise HTTPException(400, "Lote não está disponível nem reservado " + ("pelo corretor" if sol else "por você"))
     ld = None
     if body.cliente_id and not sol:
@@ -610,7 +619,7 @@ async def _company():
 
 @router.post("/orcamentos/preview/pdf")
 async def orc_preview_pdf(body: OrcIn, user=Depends(require("orcamento.criar"))):
-    l, lot, sol, dono, cli, cen, _ = await _montar(body, user)
+    l, lot, sol, dono, cli, cen, _ = await _montar(body, user, obrigatorio=False)
     for c in cen:
         sem_divisao(c["resultado"], {"permissions": []})
     o = {"numero": None, "loteamento_nome": l["nome"], "organizacao": l["organizacao"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"),
@@ -652,6 +661,7 @@ class ReservaIn(BaseModel):
     cliente_id: Optional[str] = None
     observacao: str = ""
     justificativa: str = ""
+    corretor_id: Optional[str] = None  # gestor lançando: corretor responsável (obrigatório; pode ser ele mesmo)
 
 
 def _aviso_min(l, com):
@@ -692,22 +702,25 @@ async def reservar(body: ReservaIn, user=Depends(require("reserva.criar"))):
     if lot["status"] != "disponivel" or lot.get("saiu_tabela"):
         raise HTTPException(400, "Lote não está disponível")
     l = await get_lot(lot["loteamento_id"])
+    from corretor_resp import resolver, lancado_por
+    dono = await resolver(user, body.corretor_id)
+    para = f" para {dono['name']}" if dono["id"] != user["id"] else ""
     cli = None
     if body.cliente_id:
         cli = await db.people.find_one({"id": body.cliente_id, **(await _pessoa_scope(user))}, {"_id": 0, "nome": 1})
         if not cli:
             raise HTTPException(400, "Cliente não encontrado")
     com = bool(cli)
-    anterior = await db.reservas.find_one({"lote_id": lot["id"], "corretor_id": user["id"], "status": {"$in": ["expirada", "cancelada", "ativa"]}, "tipo": {"$ne": "contrato"}}, {"_id": 0, "id": 1})
+    anterior = await db.reservas.find_one({"lote_id": lot["id"], "corretor_id": dono["id"], "status": {"$in": ["expirada", "cancelada", "ativa"]}, "tipo": {"$ne": "contrato"}}, {"_id": 0, "id": 1})
     renov = bool(anterior)
     if renov and not body.justificativa.strip():
-        raise HTTPException(409, "RENOVACAO: Você já reservou este lote. Para reservar de novo, envie uma justificativa ao gerente, que aprova ou recusa.")
-    lim, ativas = await _limite(user, l)
+        raise HTTPException(409, ("RENOVACAO: " + dono["name"] + " já reservou este lote." if para else "RENOVACAO: Você já reservou este lote.") + " Para reservar de novo, envie uma justificativa ao gerente, que aprova ou recusa.")
+    lim, ativas = await _limite(dono, l)
     extra = ativas >= lim
     pm = _prazo_min(l, com)
-    rotulo = f"reserva {'com cliente (' + cli['nome'] + ')' if com else 'sem cliente'}"
+    rotulo = f"reserva {'com cliente (' + cli['nome'] + ')' if com else 'sem cliente'}{para}"
     r = {"id": new_id(), "lote_id": lot["id"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "quadra": lot["quadra"], "lote": lot["lote"],
-         "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": user["id"], "corretor_name": user["name"],
+         "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": dono["id"], "corretor_name": dono["name"], **lancado_por(user, dono),
          "cliente_id": body.cliente_id if com else None, "cliente_nome": cli["nome"] if com else None, "com_cliente": com, "prazo_min": pm,
          "aviso_min": _aviso_min(l, com),
          "observacao": body.observacao, "created_at": iso(), "inicio": iso(), "aviso_enviado": False}
@@ -721,20 +734,21 @@ async def reservar(body: ReservaIn, user=Depends(require("reserva.criar"))):
     else:
         r.update(tipo="simples", status="ativa", expires_at=iso(now() + timedelta(minutes=pm)))
         r["historico"] = [_hist(f"reservado ({rotulo})", user, f"início {r['inicio']}; prazo {_fmt_min(pm)}; vence {r['expires_at']}")]
-    res = await db.lots.update_one({"id": lot["id"], "status": "disponivel"}, {"$set": {"status": "reservado", "reserva_id": r["id"], "reserva_tipo": r["tipo"], "reserva_corretor_id": user["id"]}})
+    res = await db.lots.update_one({"id": lot["id"], "status": "disponivel"}, {"$set": {"status": "reservado", "reserva_id": r["id"], "reserva_tipo": r["tipo"], "reserva_corretor_id": dono["id"]}})
     if not res.modified_count:
         raise HTTPException(409, "Lote acabou de ser reservado por outro corretor")
     await db.reservas.insert_one(dict(r))
     await _lot_hist(lot["id"], r["historico"][0]["acao"], user, r["historico"][0]["obs"])
     if com:
-        await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "reserva", "descricao": f"Reserva {r['tipo']} — {l['nome']} {lot['quadra']}/{lot['lote']}", "usuario": user["name"]}}})
-    await audit(user, f"reserva.{r['tipo']}", "reserva", r["id"], {"lote": f"{lot['quadra']}/{lot['lote']}", "loteamento": l["nome"], "com_cliente": com, "cliente": r["cliente_nome"]})
+        await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "reserva", "descricao": f"Reserva {r['tipo']} — {l['nome']} {lot['quadra']}/{lot['lote']}{para}", "usuario": user["name"]}}})
+    await audit(user, f"reserva.{r['tipo']}", "reserva", r["id"], {"lote": f"{lot['quadra']}/{lot['lote']}", "loteamento": l["nome"], "com_cliente": com, "cliente": r["cliente_nome"], "corretor": dono["name"]})
+    avisar = [dono["id"]] if para else None
     if renov:
-        await notify("aprovacao.reserva_extra", "Renovação de reserva aguardando aprovação", f"{user['name']} quer reservar de novo o lote {lot['quadra']}/{lot['lote']} ({l['nome']}). Justificativa: {r['justificativa']}", user["id"], link="/reservas")
+        await notify("aprovacao.reserva_extra", "Renovação de reserva aguardando aprovação", f"{user['name']} quer reservar de novo o lote {lot['quadra']}/{lot['lote']} ({l['nome']}){para}. Justificativa: {r['justificativa']}", user["id"], extra_users=avisar, link="/reservas")
     elif extra:
-        await notify("aprovacao.reserva_extra", "Reserva extra aguardando aprovação", f"{user['name']} solicitou reserva extra do lote {lot['quadra']}/{lot['lote']} ({l['nome']})", user["id"], link="/reservas")
+        await notify("aprovacao.reserva_extra", "Reserva extra aguardando aprovação", f"{user['name']} solicitou reserva extra do lote {lot['quadra']}/{lot['lote']} ({l['nome']}){para}", user["id"], extra_users=avisar, link="/reservas")
     else:
-        await notify("lote.reservado", "Lote reservado", f"{user['name']} reservou {l['organizacao']} {lot['quadra']} Lote {lot['lote']} ({l['nome']})", user["id"], link="/reservas")
+        await notify("lote.reservado", "Lote reservado", f"{user['name']} reservou {l['organizacao']} {lot['quadra']} Lote {lot['lote']} ({l['nome']}){para}", user["id"], extra_users=avisar, link="/reservas")
     return {"id": r["id"], "tipo": r["tipo"], "status": r["status"], "com_cliente": com, "expires_at": r.get("expires_at")}
 
 

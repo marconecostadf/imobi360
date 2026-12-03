@@ -8,6 +8,7 @@ import { C, F } from "@/src/theme";
 import { Btn, Input, Select, Sheet } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { ClienteSelect } from "@/src/components/ClienteSelect";
+import { CorretorResp, useCorretorResp } from "@/src/components/CorretorResp";
 
 export function ResBadge({ r, color = C.warning }: { r: any; color?: string }) {
   useTick();
@@ -63,12 +64,14 @@ export function ReservarSheet({ lot, open, onClose, clientes }: { lot: any; open
   const [busy, setBusy] = useState(false);
   const [renov, setRenov] = useState("");
   const [just, setJust] = useState("");
+  const resp = useCorretorResp(open);
+  const [corr, setCorr] = useState("");
   const go = async () => {
     setBusy(true);
     try {
-      const d = await api.post("/reservas", { lote_id: lot.id, cliente_id: com ? cid : null, observacao: obs, justificativa: just });
+      const d = await api.post("/reservas", { lote_id: lot.id, cliente_id: com ? cid : null, observacao: obs, justificativa: just, corretor_id: corr || null });
       toast.success(d.tipo === "renovacao" ? "Renovação enviada ao gerente para aprovação" : d.tipo === "extra" ? "Limite atingido: reserva extra enviada para aprovação do gerente" : `Lote reservado ${com ? "com cliente" : "sem cliente"} – vence em ${tempoRestante(d.expires_at)}`);
-      setCid(""); setObs(""); setCom(false); setRenov(""); setJust("");
+      setCid(""); setObs(""); setCom(false); setRenov(""); setJust(""); setCorr("");
       onClose(true);
     } catch (e) {
       const m = errMsg(e);
@@ -82,11 +85,12 @@ export function ReservarSheet({ lot, open, onClose, clientes }: { lot: any; open
         <Btn style={{ flex: 1 }} small variant={com ? "outline" : undefined} label="Sem cliente" onPress={() => setCom(false)} testID="reservar-modo-sem-cliente" />
         <Btn style={{ flex: 1 }} small variant={com ? undefined : "outline"} label="Com cliente cadastrado" onPress={() => setCom(true)} testID="reservar-modo-com-cliente" />
       </View>
+      <CorretorResp dados={resp} value={corr} onChange={(v) => { setCorr(v); setRenov(""); }} testID="reservar-corretor-select" />
       {com && <ClienteSelect value={cid} onChange={setCid} clientes={clientes} novo={false} testID="reservar-cliente-select" />}
       <Input label="Observação" value={obs} onChange={setObs} testID="reservar-obs-input" />
       {!!renov && <Text style={st.cell} testID="reservar-renovacao-box">{renov}</Text>}
       {!!renov && <Input label="Justificativa para o gerente" value={just} onChange={setJust} testID="reservar-justificativa-input" />}
-      <Btn label={renov ? "Enviar ao gerente" : "Confirmar reserva"} onPress={go} disabled={(com && !cid) || (!!renov && !just.trim())} loading={busy} testID="reservar-confirm-btn" />
+      <Btn label={renov ? "Enviar ao gerente" : "Confirmar reserva"} onPress={go} disabled={(com && !cid) || (!!renov && !just.trim()) || (resp.obrigatorio && !corr)} loading={busy} testID="reservar-confirm-btn" />
     </Sheet>
   );
 }

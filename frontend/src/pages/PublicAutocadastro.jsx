@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FotoAmpliada, Miniatura } from "@/components/FotoAmpliada";
 
-const EC = ["Solteiro(a)", "Casado(a)", "Divorciado(a)", "Viúvo(a)", "União estável"];
+const EC = ["Solteiro(a)", "Casado(a)", "União estável", "Separado(a) judicialmente", "Divorciado(a)", "Viúvo(a)"];
+const EC_COM_REGIME = ["Casado(a)", "União estável"];
 const ORGAOS = ["SSP", "PC", "DETRAN", "IFP", "IIRGD", "SDS", "SESP", "PM", "CBM", "MD", "Outro"];
 const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
 function DocId({ obj, set, prefix }) {
@@ -41,7 +42,7 @@ const END = [["cep", "CEP", maskCEP], ["logradouro", "Endereço"], ["numero", "N
 const SEXOS = ["Feminino", "Masculino", "Prefiro não informar"];
 const up = (k, v, type) => (type === "email" || /email/i.test(k) ? v : String(v ?? "").toUpperCase());
 
-const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens", "Participação final nos aquestos"];
+const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens (convencional)", "Separação obrigatória de bens (legal)", "Participação final nos aquestos"];
 
 function Campo({ def: [k, l, mask, type], obj, set, prefix }) {
   const tid = `auto-${prefix}-${k}`;
@@ -53,7 +54,7 @@ function Campo({ def: [k, l, mask, type], obj, set, prefix }) {
   ) : mask === maskPhone ? (
     <PhoneInput value={obj?.[k] || ""} onChange={(v) => set(k, v)} testid={tid} />
   ) : (
-    <input type={type || "text"} className="h-11 w-full rounded-lg border bg-white px-3" value={obj?.[k] || ""} onChange={(e) => set(k, mask ? mask(e.target.value) : up(k, e.target.value, type))} data-testid={tid} />
+    <input type={type || "text"} className="h-11 w-full rounded-lg border bg-white px-3" {...(mask === maskCPF ? { inputMode: "numeric", placeholder: "000.000.000-00", maxLength: 14, autoComplete: "off" } : {})} value={obj?.[k] || ""} onChange={(e) => set(k, mask ? mask(e.target.value) : up(k, e.target.value, type))} data-testid={tid} />
   );
   return <div className="block text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">{l}</span>{campo}</div>;
 }
@@ -88,7 +89,8 @@ export default function PublicAutocadastro() {
   };
   const cp = info?.campos || {};
   const tem = (k) => !!cp[k];
-  const casado = ["Casado(a)", "União estável"].includes(p.estado_civil) && tem("conjuge");
+  const comRegime = EC_COM_REGIME.includes(p.estado_civil);  // regime de bens só para Casado(a) e União estável
+  const casado = comRegime && tem("conjuge");
   const MAPA = { naturalidade_cidade: "naturalidade", naturalidade_uf: "naturalidade" };
   const rot = (d) => [d[0], `${d[1]}${cp[MAPA[d[0]] || d[0]] === "obrigatorio" ? " *" : ""}`, d[2], d[3]];
   const subir = async (files) => {
@@ -101,20 +103,23 @@ export default function PublicAutocadastro() {
   const cpfErro = p.doc_numero && digits(p.doc_numero).length === 11 && !validCPF(p.doc_numero) ? "CPF inválido" : "";
   const DOCS = [["doc_rg", "Documento de identificação (RG/CNH)"], ["doc_cpf", "CPF"], ["doc_endereco", "Comprovante de endereço"], ["doc_renda", "Comprovante de renda"], ["doc_casamento", "Certidão de casamento"]];
   const CHECK = [...DOCS.filter(([k]) => tem(k) && (k !== "doc_casamento" || casado)).map(([, l]) => l), ...(casado ? ["Documento do cônjuge/2º proponente"] : [])];
-  const faltando = CHECK.filter((k) => !docs.some((d) => d.tipo_check === k) && (DOCS.find(([, l]) => l === k) ? cp[DOCS.find(([, l]) => l === k)[0]] === "obrigatorio" : true));
+  const obrigDoc = (k) => (DOCS.find(([, l]) => l === k) ? cp[DOCS.find(([, l]) => l === k)[0]] === "obrigatorio" : true);
+  const anexado = (k) => docs.some((d) => d.tipo_check === k);
+  const faltando = CHECK.filter((k) => !anexado(k));  // qualquer documento faltando pede confirmação antes de enviar
   const faltaCampo = Object.entries(cp).filter(([k, v]) => v === "obrigatorio" && !k.startsWith("doc_") && k !== "conjuge" && !(k === "naturalidade" ? p.naturalidade_cidade : k === "endereco" ? e.logradouro : p[k])).map(([k]) => k);
   const tentar = () => {
     if (cpfErro || (casado && c.cpf && !validCPF(c.cpf))) return alert("CPF inválido");
     if (!docOk(p) || (casado && !docOk(c))) return alert("Informe o órgão emissor e a UF");
     if (!telOk(p.whatsapp) || !telOk(p.recado1_numero) || (casado && !telOk(c.whatsapp))) return alert("Telefone inválido");
     if (faltaCampo.length) return alert("Preencha os campos obrigatórios (*)");
+    if (comRegime && cp.estado_civil === "obrigatorio" && !p.regime_casamento) return alert("Selecione o regime de bens");
     if (faltando.length) return setPend(faltando);
     enviar([]);
   };
   const enviar = async (pendentes) => {
     setBusy(true); setPend(null);
     try {
-      await api.post(`/public/autocadastro/${token}`, { docs_pendentes: pendentes, dados: { ...p, doc_numero: digits(p.doc_numero), whatsapp: toE164(p.whatsapp), recado1_numero: toE164(p.recado1_numero), conjuge: casado ? { ...c, cpf: digits(c.cpf), whatsapp: toE164(c.whatsapp) } : null, endereco: { ...e, cep: digits(e.cep) } }, aceite_lgpd: lgpd, aceite_mensagens: msgs, site, aberto_em: info.aberto_em });
+      await api.post(`/public/autocadastro/${token}`, { docs_pendentes: pendentes, dados: { ...p, regime_casamento: comRegime ? p.regime_casamento || "" : "", doc_numero: digits(p.doc_numero), whatsapp: toE164(p.whatsapp), recado1_numero: toE164(p.recado1_numero), conjuge: casado ? { ...c, cpf: digits(c.cpf), whatsapp: toE164(c.whatsapp) } : null, endereco: { ...e, cep: digits(e.cep) } }, aceite_lgpd: lgpd, aceite_mensagens: msgs, site, aberto_em: info.aberto_em });
       setOk(true);
     } catch (x) { alert(errMsg(x)); } finally { setBusy(false); }
   };
@@ -126,13 +131,18 @@ export default function PublicAutocadastro() {
     <div className="space-y-5">
       <div><h1 className="font-display text-2xl font-bold">Seu cadastro</h1><p className="text-sm text-muted-foreground">Corretor: {info.corretor}</p>{info.expires_at && <p className="text-xs text-muted-foreground" data-testid="autocadastro-validade">Link válido até {new Date(info.expires_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p>}</div>
       {info.motivo_devolucao && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="autocadastro-motivo">Ajuste solicitado: {info.motivo_devolucao}</p>}
+      {CHECK.length > 0 && <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" data-testid="auto-aviso-docs">
+        <p className="font-semibold">Documentos necessários</p>
+        <p className="mb-2 text-xs">Tenha em mãos fotos ou PDFs destes documentos para anexar no fim do formulário:</p>
+        <ul className="space-y-0.5">{CHECK.map((k) => <li key={k}>{anexado(k) ? "✓" : "○"} {k}{obrigDoc(k) ? " *" : ""}</li>)}</ul>
+      </div>}
       <section className="space-y-3 rounded-2xl border bg-white p-4"><h2 className="font-semibold">Dados pessoais</h2>
         {PESSOAIS.filter((d) => tem(MAPA[d[0]] || d[0])).map((d) => <Campo key={d[0]} def={rot(d)} obj={p} set={sp} prefix="p" />)}
         {cpfErro && <p className="text-xs font-semibold text-red-700" data-testid="auto-cpf-erro">{cpfErro}</p>}
         {tem("rg") && <DocId obj={p} set={sp} prefix="p" />}
         {tem("estado_civil") && <label className="block text-sm"><span className="mb-1 block text-xs font-semibold text-slate-600">Estado civil{cp.estado_civil === "obrigatorio" ? " *" : ""}</span>
           <select className="h-11 w-full rounded-lg border bg-white px-3" value={p.estado_civil || ""} onChange={(ev) => sp("estado_civil", ev.target.value)} data-testid="auto-p-estado_civil"><option value="">Selecione…</option>{EC.map((x) => <option key={x}>{x}</option>)}</select></label>}
-        {casado && <Campo def={["regime_casamento", "Regime de casamento"]} obj={p} set={sp} prefix="p" />}
+        {comRegime && <Campo def={["regime_casamento", `Regime de bens${cp.estado_civil === "obrigatorio" ? " *" : ""}`]} obj={p} set={sp} prefix="p" />}
       </section>
       {casado && <section className="space-y-3 rounded-2xl border bg-white p-4" data-testid="auto-conjuge"><h2 className="font-semibold">Cônjuge / 2º proponente (obrigatório)</h2>{CONJ.map((d) => <Campo key={d[0]} def={d} obj={c} set={(k, v) => setC((x) => ({ ...x, [k]: v }))} prefix="c" />)}<DocId obj={c} set={(k, v) => setC((x) => ({ ...x, [k]: v }))} prefix="c" /></section>}
       {tem("endereco") && <section className="space-y-3 rounded-2xl border bg-white p-4"><h2 className="font-semibold">Endereço</h2>{END.map((d) => <Campo key={d[0]} def={d} obj={e} set={setEnd} prefix="e" />)}</section>}
@@ -151,7 +161,8 @@ export default function PublicAutocadastro() {
       <label className="flex items-start gap-2 text-sm"><Checkbox checked={msgs} onCheckedChange={(v) => setMsgs(!!v)} data-testid="auto-mensagens" />Aceito receber mensagens da <MarcaTxt luh="LUH Imóveis" up={false} />.</label>
       <Button className="h-12 w-full rounded-full" disabled={!lgpd || busy} onClick={tentar} data-testid="auto-enviar-btn">Enviar cadastro</Button>
       {pend && <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" data-testid="auto-pendentes-modal"><div className="w-full max-w-md space-y-3 rounded-2xl bg-white p-5">
-        <p className="font-display text-lg font-bold">Documentos pendentes</p>
+        <p className="font-display text-lg font-bold">Faltam documentos</p>
+        <p className="text-sm text-muted-foreground">Os documentos abaixo ainda não foram anexados. Deseja enviar o cadastro mesmo assim? Seu corretor poderá pedir depois.</p>
         {pend.map((k) => <div key={k} className="flex items-center justify-between gap-2 text-sm"><span>{k}</span><button className="text-xs font-semibold text-primary underline" onClick={() => { setTipoDoc(k); setPend(null); document.getElementById("auto-docs")?.scrollIntoView({ behavior: "smooth" }); }} data-testid={`auto-anexar-${k}`}>Anexar agora</button></div>)}
         <div className="flex flex-wrap gap-2"><Button onClick={() => { setTipoDoc(pend[0]); setPend(null); document.getElementById("auto-docs")?.scrollIntoView({ behavior: "smooth" }); }} data-testid="auto-anexar-docs">Anexar documentos</Button>
           <Button variant="outline" onClick={() => enviar(pend)} data-testid="auto-enviar-assim">ENVIAR ASSIM MESMO</Button></div>

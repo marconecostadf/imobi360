@@ -20,6 +20,7 @@ import { DescTabela } from "@/pages/Orcamento";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
 import { useLeaves, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 import { AcoesLinha, AlterarProposta, Versoes, MotivoDialog, editavel, DICA_EXCLUIR } from "@/components/PropostaAcoes";
+import { CorretorResp, useCorretorResp, TrocarCorretor } from "@/components/CorretorResp";
 
 const docsTxt = (p) => (p.documentos || []).map((d) => d.nome.replace(/\.pdf$/i, "").replace(/_/g, " ")).join(", ") || "documentos";
 
@@ -37,20 +38,22 @@ function Nova() {
   const [lots, setLots] = useState([]);
   const [val, setVal] = useState(null);
   const [busy, setBusy] = useState(false);
+  const resp = useCorretorResp();
   useEffect(() => { api.get("/people", { params: { tipo: "cliente" } }).then((r) => setClientes(r.data)); api.get("/orcamentos").then((r) => setOrcs(r.data)); }, []);
   useEffect(() => {
     let alive = true;
     setLots([]);
-    f.loteamento_id && api.get("/lots", { params: { loteamento_id: f.loteamento_id } }).then((r) => alive && setLots(r.data.filter((x) => x.status === "disponivel" || x.reserva?.corretor_id === user.id)));
+    f.loteamento_id && api.get("/lots", { params: { loteamento_id: f.loteamento_id } }).then((r) => alive && setLots(r.data.filter((x) => x.status === "disponivel" || [user.id, f.corretor_id].includes(x.reserva?.corretor_id))));
     return () => { alive = false; };
-  }, [f.loteamento_id, user.id]);
+  }, [f.loteamento_id, user.id, f.corretor_id]);
   const orc = orcs.find((o) => o.id === f.orcamento_id);
   useEffect(() => {
     if (orc && (f.cliente_id !== orc.cliente_id || f.lote_id !== orc.lote_id)) setF((x) => ({ ...x, cliente_id: orc.cliente_id, loteamento_id: orc.loteamento_id, lote_id: orc.lote_id }));
-  }, [orc]); // eslint-disable-line
+    if (orc && !f.corretor_id && resp.obrigatorio && orc.corretor_id) setF((x) => ({ ...x, corretor_id: orc.corretor_id }));  // sugere o corretor da simulação; o gestor confere
+  }, [orc, resp.obrigatorio]); // eslint-disable-line
   const extra = { ...(f.parcelas_imob?.length ? { parcelas_imob: f.parcelas_imob } : {}), ...(f.parcelas_lot?.length ? { parcelas_lot: f.parcelas_lot } : {}), ...(f.aplicar_desconto_tabela === false && !f.orcamento_id ? { aplicar_desconto_tabela: false } : {}),
     ...(f.dia_vencimento ? { dia_vencimento: f.dia_vencimento } : {}), ...(f.data_financiamento ? { data_financiamento: f.data_financiamento } : {}) };
-  const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes });
+  const body = () => ({ corretor_id: f.corretor_id || null, ...(f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes }) });
   const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
   const [validando, setValidando] = useState(false);
   const [valErro, setValErro] = useState("");
@@ -65,7 +68,7 @@ function Nova() {
         .finally(() => seq === vSeq.current && setValidando(false));
     }, 300);
     return () => clearTimeout(t);
-  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || []), JSON.stringify(f.parcelas_lot || []), f.aplicar_desconto_tabela, f.dia_vencimento, f.primeiro_vencimento, f.data_financiamento]); // eslint-disable-line
+  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || []), JSON.stringify(f.parcelas_lot || []), f.aplicar_desconto_tabela, f.dia_vencimento, f.primeiro_vencimento, f.data_financiamento, f.corretor_id]); // eslint-disable-line
   const emitir = async () => {
     setBusy(true);
     try {
@@ -78,9 +81,10 @@ function Nova() {
   return (
     <div data-testid="proposta-nova-page">
       <PageHead title="Emitir proposta" sub="Tudo por seleção: cliente, simulação salva ou lote do espelho. O sistema valida antes de gerar.">
-        <Button className="rounded-full" disabled={!val || val.erros.length > 0 || val.faltantes.length > 0 || busy} onClick={emitir} data-testid="proposta-emitir-btn">{busy ? "Enviando…" : can("propostas.decidir") ? "Aprovar e emitir (venda)" : "Enviar para aprovação"}</Button>
+        <Button className="rounded-full" disabled={!val || val.erros.length > 0 || val.faltantes.length > 0 || busy || (resp.obrigatorio && !f.corretor_id)} onClick={emitir} data-testid="proposta-emitir-btn">{busy ? "Enviando…" : can("propostas.decidir") ? "Aprovar e emitir (venda)" : "Enviar para aprovação"}</Button>
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
+        <CorretorResp dados={resp} value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} testid="prop-corretor-select" className="md:col-span-3 md:max-w-sm" />
         <ClienteSelect value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "" })} clientes={clientes} testid="prop-cliente-select" />
         <NativeSelect label="Simulação salva (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0, parcelas_imob: null, parcelas_lot: null, dia_vencimento: null, primeiro_vencimento: null, data_financiamento: null })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem simulação — usar tabela vigente)" testid="prop-orcamento-select" />
         {orc && !orc.cliente_id && orc.lead_id && <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="prop-lead-converter">
@@ -204,13 +208,15 @@ function Detalhe({ id }) {
         {interno && <label className="flex items-center gap-1 text-xs" data-testid="prop-via-cliente-label"><input type="checkbox" checked={via} onChange={(e) => setVia(e.target.checked)} data-testid="prop-via-cliente" />Via do cliente</label>}
         <ImprimirBtn path={() => (p.loteamento?.motor === "botanico" ? `/propostas/${id}/precontrato?tipo=ambos&forcar=true` : `/imprimir/proposta/${id}?via_cliente=${!interno || via}`)} testid="prop-imprimir-btn" nomePdf={`Proposta ${p.numero}.pdf`} onDone={load} />
         {p.status === "aguardando_aprovacao" && can("propostas.decidir") && <Decisao p={p} act={act} />}
-        {p.status === "aguardando_aprovacao" && p.corretor_id === user.id && !can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} data-testid="prop-retirar-btn">Cancelar envio para corrigir</Button>}
+        {p.status === "aguardando_aprovacao" && [p.corretor_id, p.lancado_por_id].includes(user.id) && !can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} data-testid="prop-retirar-btn">Cancelar envio para corrigir</Button>}
         {["emitida", "assinada"].includes(p.status) && can("propostas.aprovar") && <Button className="rounded-full bg-red-600 hover:bg-red-700" onClick={() => act(() => api.post(`/propostas/${id}/aprovar`), "Aprovada — lote vendido")} data-testid="prop-aprovar-btn">Aprovada pela loteadora</Button>}
         {acoes?.editar && editavel(p, user) && <Button variant="outline" className="rounded-full" onClick={() => setAlt(true)} data-testid="prop-editar-btn">Alterar proposta</Button>}
         {acoes && p.status !== "cancelada" && (acoes.excluir ? <Button variant="outline" className="rounded-full text-red-600" onClick={() => setExcl(true)} data-testid="prop-excluir-btn">Excluir</Button>
           : <span title={DICA_EXCLUIR}><Button variant="outline" className="rounded-full" disabled data-testid="prop-excluir-btn">Excluir</Button></span>)}
         {acoes?.cancelar && <Button variant="outline" className="rounded-full" onClick={() => setCancel(true)} data-testid="prop-cancelar-btn">Cancelar proposta</Button>}
+        <TrocarCorretor p={p} onDone={load} />
       </PageHead>
+      <p className="mb-2 text-sm" data-testid="prop-corretor">Corretor da venda: <b>{p.corretor?.name || "—"}</b>{p.lancado_por_nome ? <span className="text-muted-foreground"> · lançada por {p.lancado_por_nome}</span> : null}</p>
       <span className={`${stTone[p.status]} mb-6 inline-block rounded-full border px-3 py-1 text-xs font-bold`} data-testid="prop-status">{ST[p.status]}</span>
       {p.motivo_cancelamento && <p className="mb-4 text-sm text-muted-foreground">Motivo: {p.motivo_cancelamento}</p>}
       {p.status === "aguardando_aprovacao" && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="prop-aguardando">Aguardando aprovação do gerente. Lote reservado – proposta em aprovação. Os PDFs e as parcelas são gerados na aprovação.</p>}
@@ -220,8 +226,8 @@ function Detalhe({ id }) {
           <ul className="mt-1 list-disc pl-5">{p.docs_pendentes.map((d) => <li key={d}>{d}</li>)}</ul>
         </div>
       )}
-      {p.status === "em_ajuste" && p.corretor_id === user.id && <Ajuste p={p} act={act} />}
-      {p.status === "em_ajuste" && p.corretor_id !== user.id && <p className="mb-4 text-sm">Em ajuste pelo corretor: {p.motivo_ajuste}</p>}
+      {p.status === "em_ajuste" && [p.corretor_id, p.lancado_por_id].includes(user.id) && <Ajuste p={p} act={act} />}
+      {p.status === "em_ajuste" && ![p.corretor_id, p.lancado_por_id].includes(user.id) && <p className="mb-4 text-sm">Em ajuste pelo corretor: {p.motivo_ajuste}</p>}
       <PreContrato p={p} />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card>

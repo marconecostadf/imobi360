@@ -882,3 +882,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Locais: coordenadas/raio/quem coletou/mapa, "Coletar localização de novo", "Alterar raio" (PUT /plantao-locais/{id}/localizacao, raio 20–5000 m, histórico).
 - Estou no plantão: tolerância pela precisão (até 100 m), mensagem com raio e precisão, tentativa guardada e enviada no pedido ao gerente; local sem coordenadas usa as do empreendimento.
 - Sem conflitos. Regressão nova regressao/gps_presenca.py (17) + check do raio na roleta_escala; total 329/0.
+
+## 03/12/2026 – Sincronização do GitHub 5 (até 4e7c797)
+- 59e729f estado civil/regime de bens/máscara CPF; e7d5ddf aviso de documentos + confirmação; ed00227 Agendar no WhatsApp (histórico); f8da66b corretor responsável obrigatório para gestor + Trocar corretor (comissões pagas → revisar); 4e7c797 localização do produto por GPS (alimenta o plantão).
+- Sem conflitos textuais. Adaptação: GERENTE_ADM incluído nos gestores do corretor responsável. Campos/modelos do autocadastro, link 48h e base temporária mantidos.
+- Regressão nova regressao/sync5.py (24); total 353/0.

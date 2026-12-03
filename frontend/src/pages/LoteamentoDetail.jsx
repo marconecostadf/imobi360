@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import RuleEditor, { RegrasHistorico } from "@/components/RuleEditor";
 import { MOTORES } from "@/pages/Loteamentos";
 import DocsExigidos from "@/components/DocsExigidos";
+import { pegarGps } from "@/lib/gps";
 
 const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
 const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["lat", "Latitude"], ["lng", "Longitude"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
@@ -43,10 +44,45 @@ function PctMin({ l, setL, reload }) {
   );
 }
 
+// Localização do produto: Gerente e acima coletam pelo GPS do celular, no próprio local, quantas vezes precisarem
+const GESTAO_LOCAL = ["GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"];
+function LocalizacaoProduto({ l, reload }) {
+  const { user } = useAuth();
+  const pode = GESTAO_LOCAL.includes(user?.role);
+  const [busy, setBusy] = useState(false);
+  const lat = l.lat === "" || l.lat == null ? null : Number(l.lat);
+  const lng = l.lng === "" || l.lng == null ? null : Number(l.lng);
+  const tem = lat != null && lng != null && !Number.isNaN(lat) && !Number.isNaN(lng);
+  const coletar = async () => {
+    setBusy(true);
+    try {
+      const g = await pegarGps();
+      const fraca = g.precisao > 50 ? `\n\nAtenção: a precisão desta leitura é de ±${g.precisao} m (fraca). Em computador ou longe do produto a posição pode estar errada. O ideal é coletar pelo celular, no local, ao ar livre.` : "";
+      if (!window.confirm(`Gravar a localização de ${l.nome} como o ponto onde você está agora?\n\n${g.lat}, ${g.lng} (precisão ±${g.precisao} m)${fraca}`)) return;
+      await api.put(`/loteamentos/${l.id}/localizacao`, g);
+      toast.success("Localização do produto atualizada");
+      reload?.();
+    } catch (e) { e?.response ? toast.error(errMsg(e)) : window.alert(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="rounded-lg border bg-secondary/40 p-3 text-sm" data-testid="lot-localizacao">
+      <div className="flex flex-wrap items-center gap-2">
+        {tem ? <span>📍 <b data-testid="lot-localizacao-coord">{lat}, {lng}</b>
+          {l.localizacao_em && <span className="text-xs text-muted-foreground"> · coletada em {new Date(l.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}{l.localizacao_por ? ` por ${l.localizacao_por}` : ""}{l.localizacao_precisao_m != null ? ` (±${l.localizacao_precisao_m} m)` : ""}</span>}
+          {" "}<a className="text-xs text-primary underline" href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer" data-testid="lot-localizacao-mapa">Ver no mapa</a></span>
+          : <span className="font-semibold text-red-700" data-testid="lot-sem-localizacao">📍 Produto sem localização cadastrada</span>}
+        {pode && <Button size="sm" variant="outline" disabled={busy} onClick={coletar} data-testid="lot-coletar-localizacao">{busy ? "Obtendo localização…" : tem ? "Coletar localização de novo" : "Coletar localização (estou no local)"}</Button>}
+      </div>
+      {pode && <p className="mt-1 text-xs text-muted-foreground">Colete pelo celular, no próprio produto (de preferência na entrada ou no stand), ao ar livre. Pode coletar de novo sempre que precisar. Essa localização também vale para o plantão quando o local não tem coordenadas próprias.</p>}
+    </div>
+  );
+}
+
 function Dados({ l, setL, save, edit, reload }) {
   return (
     <Card className="space-y-4">
       <PctMin key={l.id} l={l} setL={setL} reload={reload} />
+      <LocalizacaoProduto l={l} reload={reload} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {DADOS.map(([k, lb]) => <TextField key={k} label={lb} value={l[k]} onChange={(v) => setL({ ...l, [k]: v })} disabled={!edit} testid={`lot-${k}-input`} />)}
         <NativeSelect label="Motor de cálculo" value={l.motor} onChange={(v) => setL({ ...l, motor: v })} options={MOTORES} testid="lot-motor-select" />

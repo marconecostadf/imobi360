@@ -169,6 +169,27 @@ async def registrar_contato(lid: str, body: ContatoIn, user=Depends(require_any(
     return {"ok": True}
 
 
+class WhatsAgendadoIn(BaseModel):
+    quando: str
+    texto: str = ""
+
+
+@router.post("/leads/{lid}/whatsapp-agendado")
+async def whatsapp_agendado(lid: str, body: WhatsAgendadoIn, user=Depends(require_any("leads.gerenciar", "leads.ver"))):
+    """Registra no histórico a mensagem que o corretor vai agendar no próprio WhatsApp (o agendamento é feito no app do WhatsApp)."""
+    await get_lead(lid, user)
+    try:
+        q = datetime.fromisoformat(body.quando.replace("Z", "+00:00"))
+        q = (q if q.tzinfo else q.replace(tzinfo=TZ)).astimezone(TZ)
+    except ValueError:
+        raise HTTPException(400, "Data/hora inválida")
+    txt = " ".join((body.texto or "").split())
+    txt = txt if len(txt) <= 120 else txt[:117] + "..."
+    desc = f"Mensagem de WhatsApp agendada para {q.strftime('%d/%m/%Y às %H:%M')}" + (f": \"{txt}\"" if txt else "")
+    await db.leads.update_one({"id": lid}, {"$push": {"historico": hist(user, desc)}})
+    return {"ok": True, "descricao": desc}
+
+
 class ReRoletaIn(BaseModel):
     lead_ids: list
     motivo: str = ""

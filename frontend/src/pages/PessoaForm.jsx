@@ -17,8 +17,8 @@ import { MultiDocs, BuscarLead, HistoricoLead } from "@/components/DocsMulti";
 import { LinkCadastroBtn } from "@/components/LinkCadastro";
 const SEXOS = ["Feminino", "Masculino", "Prefiro não informar"];
 
-const EC = ["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Separado(a)", "Viúvo(a)"];
-const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens", "Participação final nos aquestos"];
+const EC = ["Solteiro(a)", "Casado(a)", "União estável", "Separado(a) judicialmente", "Divorciado(a)", "Viúvo(a)"];
+const REGIMES = ["Comunhão parcial de bens", "Comunhão universal de bens", "Separação total de bens (convencional)", "Separação obrigatória de bens (legal)", "Participação final nos aquestos"];
 const DOCS = ["RG/CNH", "CPF", "Comprovante de residência", "Certidão de casamento", "Declaração de união estável", "Certidão de casamento com averbação", "Certidão de nascimento", "Comprovante de renda"];
 const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
 const FUNIL = ["Novo", "Em atendimento", "Visita agendada", "Proposta", "Fechado", "Perdido"];
@@ -49,7 +49,7 @@ function Fields({ defs, obj, set, prefix }) {
   return defs.map(([k, l, cls, mask, type, opts]) => {
     const tid = `${prefix}-${k}`;
     return opts ? (
-      <NativeSelect key={k} className={cls} label={l} value={obj[k]} onChange={(v) => set(k, v)} options={opts} testid={tid} />
+      <NativeSelect key={k} className={cls} label={l} value={obj[k]} onChange={(v) => set(k, v)} options={obj[k] && !opts.includes(obj[k]) ? [...opts, obj[k]] : opts} testid={tid} />
     ) : type === "date" ? (
       <DateField key={k} className={cls} label={l} value={obj[k]} onChange={(v) => set(k, v)} max={new Date().toISOString().slice(0, 10)} testid={tid} />
     ) : mask === maskPhone ? (

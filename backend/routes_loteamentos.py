@@ -111,7 +111,7 @@ async def create_loteamento(body: LoteamentoIn, user=Depends(require("loteamento
 async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("loteamentos.gerenciar"))):
     cur = await get_lot(lid)
     d = body.model_dump()
-    for k in ("id", "regras", "arquivos", "stats", "minimos", "subdivisoes", "tabela_vigente", "created_at"):
+    for k in ("id", "regras", "arquivos", "stats", "minimos", "subdivisoes", "tabela_vigente", "created_at", "historico_localizacao", "localizacao_em", "localizacao_por", "localizacao_precisao_m"):
         d.pop(k, None)
     if d.get("motor") != cur["motor"]:
         regras = dict(cur["regras"])
@@ -121,6 +121,33 @@ async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("
     await db.loteamentos.update_one({"id": lid}, {"$set": d})
     await audit(user, "loteamento.atualizado", "loteamento", lid)
     return {"ok": True}
+
+
+GESTAO_LOCAL = ("GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN")
+
+
+class LocalizacaoProdutoIn(BaseModel):
+    lat: float
+    lng: float
+    precisao: Optional[float] = None  # precisão do GPS na coleta (metros)
+
+
+@router.put("/loteamentos/{lid}/localizacao")
+async def atualizar_localizacao_produto(lid: str, body: LocalizacaoProdutoIn, user=Depends(get_current_user)):
+    """Gerente e acima gravam a localização do produto pelo GPS do celular (pode coletar de novo quantas vezes precisar)."""
+    if user["role"] not in GESTAO_LOCAL:
+        raise HTTPException(403, "Somente Gerente, Gerente Administrativo, Diretor ou ADMINISTRADOR atualiza a localização do produto")
+    if not (-90 <= body.lat <= 90 and -180 <= body.lng <= 180):
+        raise HTTPException(400, "Latitude/longitude inválidas")
+    l = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "id": 1, "nome": 1, "lat": 1, "lng": 1})
+    if not l:
+        raise HTTPException(404, "Loteamento não encontrado")
+    prec = round(body.precisao) if body.precisao is not None else None
+    st = {"lat": round(body.lat, 6), "lng": round(body.lng, 6), "localizacao_em": iso(), "localizacao_por": user["name"], "localizacao_precisao_m": prec}
+    hist = {"data": st["localizacao_em"], "usuario": user["name"], "de": [l.get("lat"), l.get("lng")], "para": [st["lat"], st["lng"]], "precisao_m": prec}
+    await db.loteamentos.update_one({"id": lid}, {"$set": st, "$push": {"historico_localizacao": {"$each": [hist], "$slice": -50}}})
+    await audit(user, "loteamento.localizacao", "loteamento", lid, {"nome": l.get("nome"), "de": hist["de"], **st})
+    return st
 
 
 @router.put("/loteamentos/{lid}/regras")

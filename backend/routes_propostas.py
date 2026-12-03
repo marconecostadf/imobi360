@@ -41,6 +41,7 @@ class PropostaIn(BaseModel):
     plano_id: Optional[str] = None
     observacoes: str = ""
     captador_id: Optional[str] = None
+    corretor_id: Optional[str] = None  # gestor lançando: corretor responsável pela venda (obrigatório; pode ser ele mesmo)
 
 
 async def _scope(user, field="corretor_id"):
@@ -48,7 +49,8 @@ async def _scope(user, field="corretor_id"):
     return {} if ids is None else {field: {"$in": ids}}
 
 
-async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
+async def _montar(body: PropostaIn, user, reenvio=False, propria=None, obrigatorio=False):
+    """obrigatorio=True (emissão): o gestor precisa indicar o corretor; na validação/alteração vale o da simulação/proposta."""
     erros = []
     orc = None
     if body.orcamento_id:
@@ -72,6 +74,8 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
             erros.append("Simulação vencida. Recalcule a simulação com a tabela vigente (Editar → Salvar) para gerar a proposta.")
     else:
         cliente_id, lid, lote_id, params, plano_id = body.cliente_id, body.loteamento_id, body.lote_id, body.params, body.plano_id
+    from corretor_resp import resolver
+    dono = await resolver(user, body.corretor_id, (propria or {}).get("corretor_id") or (None if obrigatorio else (orc or {}).get("corretor_id")), obrigatorio)
     l = await get_lot(lid)
     lot = await db.lots.find_one({"id": lote_id, "loteamento_id": lid}, {"_id": 0})
     cli = await db.people.find_one({"id": cliente_id, **(await _scope(user, "owner_id"))}, {"_id": 0, "historico": 0})
@@ -84,7 +88,7 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
         pass  # alteração da própria proposta: o lote já está reservado/vendido para ela
     elif lot["status"] == "reservado":
         reserva = await db.reservas.find_one({"id": lot.get("reserva_id")}, {"_id": 0})
-        if not reserva or reserva["corretor_id"] != user["id"] or reserva["status"] != "ativa":
+        if not reserva or reserva["corretor_id"] not in (user["id"], dono["id"]) or reserva["status"] != "ativa":
             erros.append("Lote reservado por outro corretor ou aguardando autorização.")
         elif reserva["tipo"] == "contrato":
             erros.append("Já existe contrato emitido para este lote.")
@@ -118,7 +122,7 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
     docs_pend = [i for i in ck if i["status"] == "Pendente"]
     low = lambda s: s[:1].lower() + s[1:] if len(s) > 1 and s[1].islower() else s  # noqa: E731
     avisos_docs = [f"Lembrete: solicitar {low(i['descricao'])}" for i in docs_pend]
-    return {"orc": orc, "l": l, "lot": lot, "cli": cli, "reserva": reserva, "res": res, "params": params,
+    return {"dono": dono, "orc": orc, "l": l, "lot": lot, "cli": cli, "reserva": reserva, "res": res, "params": params,
             "plano_id": plano_id or (res["planos"][0]["id"] if res["planos"] else None), "erros": erros, "faltantes": faltantes,
             "checklist": ck, "avisos_docs": avisos_docs, "docs_pendentes": [i["descricao"] for i in docs_pend]}
 
@@ -127,7 +131,7 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
 async def validar(body: PropostaIn, user=Depends(require("propostas.emitir"))):
     m = await _montar(body, user)
     return {"erros": m["erros"], "faltantes": m["faltantes"], "checklist": m["checklist"], "avisos_docs": m["avisos_docs"], "resultado": m["res"], "plano_id": m["plano_id"],
-            "cliente": m["cli"]["nome"], "lote": f'{m["lot"]["quadra"]}/{m["lot"]["lote"]}', "loteamento": m["l"]["nome"]}
+            "corretor_id": m["dono"]["id"], "corretor_nome": m["dono"]["name"], "cliente": m["cli"]["nome"], "lote": f'{m["lot"]["quadra"]}/{m["lot"]["lote"]}', "loteamento": m["l"]["nome"]}
 
 
 def _pub(u):
@@ -193,50 +197,53 @@ async def _docs(p):
 
 @router.post("/propostas")
 async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
-    m = await _montar(body, user)
+    m = await _montar(body, user, obrigatorio=True)
     if m["erros"] or m["faltantes"]:
         raise HTTPException(400, " ".join(m["erros"]) + (f" Campos obrigatórios faltando no cadastro: {', '.join(m['faltantes'])}." if m["faltantes"] else ""))
-    l, lot, cli = m["l"], m["lot"], m["cli"]
-    ger = await manager_of(user["id"]) if user["role"] != "GERENTE" else user
+    l, lot, cli, dono = m["l"], m["lot"], m["cli"], m["dono"]
+    from corretor_resp import lancado_por
+    ger = await manager_of(dono["id"]) if dono.get("role") != "GERENTE" else dono
+    para = f" para {dono['name']}" if dono["id"] != user["id"] else ""
     empresa = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
     cj = cli.get("conjuge") or {}
     sigs = [{"papel": "adquirente", "rotulo": "Adquirente", "nome": cli["nome"], "token": new_id()}]
     if cj.get("nome"):
         sigs.append({"papel": "conjuge", "rotulo": "Cônjuge / 2º proponente", "nome": cj["nome"], "token": new_id()})
-    sigs.append({"papel": "corretor", "rotulo": "Corretor", "nome": user["name"], "token": new_id()})
+    sigs.append({"papel": "corretor", "rotulo": "Corretor", "nome": dono["name"], "token": new_id()})
     p = {"id": new_id(), "numero": await proximo_numero("propostas"), "status": "aguardando_aprovacao", "orcamento_id": m["orc"]["id"] if m["orc"] else None,
          "cliente_id": cli["id"], "cliente": cli, "loteamento": {k: l.get(k) for k in ("id", "nome", "motor", "organizacao", "proprietaria", "loteadora", "endereco")},
          "lote": {k: lot.get(k) for k in ("id", "quadra", "lote", "area", "valor_tabela", "desconto_tabela", "valor_final")}, "params": m["params"], "plano_id": m["plano_id"], "resultado": m["res"],
-         "observacoes": body.observacoes, "corretor_id": user["id"], "corretor": _pub(user), "gerente": _pub(ger), "empresa": empresa,
+         "observacoes": body.observacoes, "corretor_id": dono["id"], "corretor": _pub(dono), "gerente": _pub(ger), "empresa": empresa, **lancado_por(user, dono),
          "assinaturas": sigs, "envios": [], "created_at": iso(), "captador_id": body.captador_id, "venda": False, "docs_pendentes": m["docs_pendentes"],
-         "historico": [{"data": iso(), "acao": "enviada para aprovação", "usuario": user["name"]}]}
+         "historico": [{"data": iso(), "acao": "enviada para aprovação" + para, "usuario": user["name"]}]}
     decide = "propostas.decidir" in user["permissions"]
     tipo_res = "contrato" if decide else "aprovacao"
     p["documentos"] = []
 
     r = m["reserva"]
     if r:
-        await db.reservas.update_one({"id": r["id"]}, {"$set": {"tipo": tipo_res, "expires_at": None, "proposta_id": p["id"], "cliente_id": cli["id"], "cliente_nome": cli["nome"], "com_cliente": True},
+        await db.reservas.update_one({"id": r["id"]}, {"$set": {"tipo": tipo_res, "expires_at": None, "proposta_id": p["id"], "cliente_id": cli["id"], "cliente_nome": cli["nome"], "com_cliente": True,
+                                                                "corretor_id": dono["id"], "corretor_name": dono["name"]},
                                                      "$push": {"historico": {"data": iso(), "acao": "proposta em aprovação" if not decide else "contrato emitido", "usuario": user["name"], "obs": f"Proposta #{p['numero']}"}}})
         res_id = r["id"]
     else:
         res_id = new_id()
-        ok = await db.lots.update_one({"id": lot["id"], "status": "disponivel", "saiu_tabela": {"$ne": True}}, {"$set": {"status": "reservado", "reserva_id": res_id, "reserva_tipo": tipo_res, "reserva_corretor_id": user["id"]}})
+        ok = await db.lots.update_one({"id": lot["id"], "status": "disponivel", "saiu_tabela": {"$ne": True}}, {"$set": {"status": "reservado", "reserva_id": res_id, "reserva_tipo": tipo_res, "reserva_corretor_id": dono["id"]}})
         if not ok.modified_count:
             raise HTTPException(409, "Lote acabou de ser reservado ou saiu da tabela de preços")
         await db.reservas.insert_one({"id": res_id, "lote_id": lot["id"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "quadra": lot["quadra"], "lote": lot["lote"],
-                                      "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": user["id"], "corretor_name": user["name"],
+                                      "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": dono["id"], "corretor_name": dono["name"], **lancado_por(user, dono),
                                       "cliente_id": cli["id"], "cliente_nome": cli["nome"], "tipo": tipo_res, "status": "ativa", "expires_at": None, "proposta_id": p["id"],
                                       "created_at": iso(), "historico": [{"data": iso(), "acao": "reserva por contrato" if decide else "reservado – proposta em aprovação", "usuario": user["name"], "obs": f"Proposta #{p['numero']}"}]})
-    await db.lots.update_one({"id": lot["id"]}, {"$set": {"reserva_tipo": tipo_res}})
+    await db.lots.update_one({"id": lot["id"]}, {"$set": {"reserva_tipo": tipo_res, "reserva_corretor_id": dono["id"]}})
     p["reserva_id"] = res_id
     await db.propostas.insert_one(dict(p))
     if decide:
         await _efetivar(p, user)
         return {"id": p["id"], "numero": p["numero"], "envio": "em_andamento", "status": "emitida"}
     await audit(user, "proposta.enviada_aprovacao", "proposta", p["id"], {"lote": f"{lot['quadra']}/{lot['lote']}", "loteamento": l["nome"]})
-    await notify("proposta.aprovacao", "Proposta aguardando aprovação", f"{user['name']} enviou a proposta #{p['numero']} — {l['nome']} {lot['quadra']}/{lot['lote']} ({cli['nome']}) para aprovação",
-                 user["id"], link=f"/propostas/{p['id']}")
+    await notify("proposta.aprovacao", "Proposta aguardando aprovação", f"{user['name']} enviou a proposta #{p['numero']} — {l['nome']} {lot['quadra']}/{lot['lote']} ({cli['nome']}){para} para aprovação",
+                 user["id"], extra_users=[dono["id"]] if para else None, link=f"/propostas/{p['id']}")
     return {"id": p["id"], "numero": p["numero"], "status": "aguardando_aprovacao"}
 
 
@@ -309,7 +316,7 @@ async def decisao(pid: str, body: DecisaoIn, user=Depends(require("propostas.dec
 @router.post("/propostas/{pid}/retirar")
 async def retirar(pid: str, user=Depends(require("propostas.emitir"))):
     p = await _get(pid, user)
-    if p["status"] != "aguardando_aprovacao" or p["corretor_id"] != user["id"]:
+    if p["status"] != "aguardando_aprovacao" or user["id"] not in (p["corretor_id"], p.get("lancado_por_id")):
         raise HTTPException(400, "Só o corretor pode cancelar o envio enquanto aguarda aprovação")
     await db.propostas.update_one({"id": pid}, {"$set": {"status": "em_ajuste", "motivo_ajuste": "Envio cancelado pelo corretor para correção"},
                                                 "$push": {"historico": {"data": iso(), "acao": "envio cancelado pelo corretor", "usuario": user["name"]}}})
@@ -319,12 +326,12 @@ async def retirar(pid: str, user=Depends(require("propostas.emitir"))):
 @router.put("/propostas/{pid}")
 async def reenviar_aprovacao(pid: str, body: PropostaIn, user=Depends(require("propostas.emitir"))):
     p = await _get(pid, user)
-    if p["status"] != "em_ajuste" or p["corretor_id"] != user["id"]:
+    if p["status"] != "em_ajuste" or user["id"] not in (p["corretor_id"], p.get("lancado_por_id")):
         raise HTTPException(400, "Só propostas em ajuste podem ser alteradas pelo corretor")
     body.loteamento_id, body.lote_id = p["loteamento"]["id"], p["lote"]["id"]
     if not body.orcamento_id:
         body.cliente_id = body.cliente_id or p["cliente_id"]
-    m = await _montar(body, user, reenvio=True)
+    m = await _montar(body, user, reenvio=True, propria={"corretor_id": p["corretor_id"]})
     if m["erros"] or m["faltantes"]:
         raise HTTPException(400, " ".join(m["erros"]) + (f" Campos obrigatórios faltando no cadastro: {', '.join(m['faltantes'])}." if m["faltantes"] else ""))
     await db.propostas.update_one({"id": pid}, {"$set": {"status": "aguardando_aprovacao", "params": m["params"], "plano_id": m["plano_id"], "resultado": m["res"], "observacoes": body.observacoes,

@@ -1,0 +1,244 @@
+commit 4e7c797321d0cfe8e847a3f1162d6ee7655dfb9d
+Author: marconecostadf <marcone.costadf@gmail.com>
+Date:   Thu Dec 3 11:34:41 2026 -0300
+
+    Produto: Gerente e acima coletam a localização do produto pelo GPS do celular (#19)
+    
+    - Aba Dados do produto mostra a localização (coordenadas, quando/quem coletou, precisão, Ver no mapa)
+    - Botão "Coletar localização" / "Coletar de novo" para Gerente, Gerente Adm., Diretor e ADMIN, na web (celular) e no app
+    - Nova rota PUT /loteamentos/{id}/localizacao com histórico e auditoria
+    - Aviso quando a leitura do GPS é fraca (> 50 m) e orientação para coletar no local
+    - pegarGps movido para lib/gps.js e reaproveitado no plantão
+    
+    
+    Claude-Session: https://claude.ai/code/session_01QEDKRqnz6XqPr6g8iU7bWQ
+    
+    Co-authored-by: Claude <noreply@anthropic.com>
+
+diff --git a/backend/routes_loteamentos.py b/backend/routes_loteamentos.py
+index f6a808a..7456618 100644
+--- a/backend/routes_loteamentos.py
++++ b/backend/routes_loteamentos.py
+@@ -111,7 +111,7 @@ async def create_loteamento(body: LoteamentoIn, user=Depends(require("loteamento
+ async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("loteamentos.gerenciar"))):
+     cur = await get_lot(lid)
+     d = body.model_dump()
+-    for k in ("id", "regras", "arquivos", "stats", "minimos", "subdivisoes", "tabela_vigente", "created_at"):
++    for k in ("id", "regras", "arquivos", "stats", "minimos", "subdivisoes", "tabela_vigente", "created_at", "historico_localizacao", "localizacao_em", "localizacao_por", "localizacao_precisao_m"):
+         d.pop(k, None)
+     if d.get("motor") != cur["motor"]:
+         regras = dict(cur["regras"])
+@@ -123,6 +123,33 @@ async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("
+     return {"ok": True}
+ 
+ 
++GESTAO_LOCAL = ("GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN")
++
++
++class LocalizacaoProdutoIn(BaseModel):
++    lat: float
++    lng: float
++    precisao: Optional[float] = None  # precisão do GPS na coleta (metros)
++
++
++@router.put("/loteamentos/{lid}/localizacao")
++async def atualizar_localizacao_produto(lid: str, body: LocalizacaoProdutoIn, user=Depends(get_current_user)):
++    """Gerente e acima gravam a localização do produto pelo GPS do celular (pode coletar de novo quantas vezes precisar)."""
++    if user["role"] not in GESTAO_LOCAL:
++        raise HTTPException(403, "Somente Gerente, Gerente Administrativo, Diretor ou ADMINISTRADOR atualiza a localização do produto")
++    if not (-90 <= body.lat <= 90 and -180 <= body.lng <= 180):
++        raise HTTPException(400, "Latitude/longitude inválidas")
++    l = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "id": 1, "nome": 1, "lat": 1, "lng": 1})
++    if not l:
++        raise HTTPException(404, "Loteamento não encontrado")
++    prec = round(body.precisao) if body.precisao is not None else None
++    st = {"lat": round(body.lat, 6), "lng": round(body.lng, 6), "localizacao_em": iso(), "localizacao_por": user["name"], "localizacao_precisao_m": prec}
++    hist = {"data": st["localizacao_em"], "usuario": user["name"], "de": [l.get("lat"), l.get("lng")], "para": [st["lat"], st["lng"]], "precisao_m": prec}
++    await db.loteamentos.update_one({"id": lid}, {"$set": st, "$push": {"historico_localizacao": {"$each": [hist], "$slice": -50}}})
++    await audit(user, "loteamento.localizacao", "loteamento", lid, {"nome": l.get("nome"), "de": hist["de"], **st})
++    return st
++
++
+ @router.put("/loteamentos/{lid}/regras")
+ async def update_regras(lid: str, regras: dict, user=Depends(require("loteamentos.gerenciar"))):
+     cur = await get_lot(lid)
+diff --git a/frontend/src/components/escala/Locais.jsx b/frontend/src/components/escala/Locais.jsx
+index aafae81..14758a8 100644
+--- a/frontend/src/components/escala/Locais.jsx
++++ b/frontend/src/components/escala/Locais.jsx
+@@ -12,17 +12,12 @@ import { QtdGrid, turnoDe } from "@/components/escala/Turnos";
+ import { useAuth } from "@/context/Auth";
+ import { Exclusoes } from "@/components/escala/Exclusoes";
+ import { erroEscala } from "@/components/escala/ErroEscala";
++import { pegarGps } from "@/lib/gps";
+ 
+ const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1, 2, 3, 4, 5, 6], ativo: true,
+   periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }], qtd_corretores_dia: 2 };
+ 
+-// GPS de alta precisão (celular no local): devolve {lat, lng, precisao}
+-export const pegarGps = () => new Promise((ok, falha) => {
+-  if (!navigator.geolocation) { falha(new Error("Este aparelho não informa a localização.")); return; }
+-  navigator.geolocation.getCurrentPosition((p) => ok({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), precisao: Math.round(p.coords.accuracy) }),
+-    (e) => falha(new Error(e.code === 1 ? "Localização bloqueada: libere a localização para este site no navegador." : "Não foi possível obter a localização deste aparelho.")),
+-    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+-});
++export { pegarGps };
+ const mapa = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
+ const avisoPrecisao = (g) => g.precisao > 50 ? `\n\nAtenção: a precisão desta leitura é de ±${g.precisao} m (fraca). Em computador ou longe do local a posição pode estar errada. O ideal é coletar pelo celular, no local do plantão, ao ar livre.` : "";
+ 
+diff --git a/frontend/src/lib/gps.js b/frontend/src/lib/gps.js
+new file mode 100644
+index 0000000..f058385
+--- /dev/null
++++ b/frontend/src/lib/gps.js
+@@ -0,0 +1,7 @@
++// GPS de alta precisão (celular no local): devolve {lat, lng, precisao}
++export const pegarGps = () => new Promise((ok, falha) => {
++  if (!navigator.geolocation) { falha(new Error("Este aparelho não informa a localização.")); return; }
++  navigator.geolocation.getCurrentPosition((p) => ok({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), precisao: Math.round(p.coords.accuracy) }),
++    (e) => falha(new Error(e.code === 1 ? "Localização bloqueada: libere a localização para este site no navegador." : "Não foi possível obter a localização deste aparelho.")),
++    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
++});
+diff --git a/frontend/src/pages/LoteamentoDetail.jsx b/frontend/src/pages/LoteamentoDetail.jsx
+index cd1da76..616ec0e 100644
+--- a/frontend/src/pages/LoteamentoDetail.jsx
++++ b/frontend/src/pages/LoteamentoDetail.jsx
+@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+ import RuleEditor, { RegrasHistorico } from "@/components/RuleEditor";
+ import { MOTORES } from "@/pages/Loteamentos";
+ import DocsExigidos from "@/components/DocsExigidos";
++import { pegarGps } from "@/lib/gps";
+ 
+ const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
+ const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["lat", "Latitude"], ["lng", "Longitude"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
+@@ -43,10 +44,45 @@ function PctMin({ l, setL, reload }) {
+   );
+ }
+ 
++// Localização do produto: Gerente e acima coletam pelo GPS do celular, no próprio local, quantas vezes precisarem
++const GESTAO_LOCAL = ["GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"];
++function LocalizacaoProduto({ l, reload }) {
++  const { user } = useAuth();
++  const pode = GESTAO_LOCAL.includes(user?.role);
++  const [busy, setBusy] = useState(false);
++  const lat = l.lat === "" || l.lat == null ? null : Number(l.lat);
++  const lng = l.lng === "" || l.lng == null ? null : Number(l.lng);
++  const tem = lat != null && lng != null && !Number.isNaN(lat) && !Number.isNaN(lng);
++  const coletar = async () => {
++    setBusy(true);
++    try {
++      const g = await pegarGps();
++      const fraca = g.precisao > 50 ? `\n\nAtenção: a precisão desta leitura é de ±${g.precisao} m (fraca). Em computador ou longe do produto a posição pode estar errada. O ideal é coletar pelo celular, no local, ao ar livre.` : "";
++      if (!window.confirm(`Gravar a localização de ${l.nome} como o ponto onde você está agora?\n\n${g.lat}, ${g.lng} (precisão ±${g.precisao} m)${fraca}`)) return;
++      await api.put(`/loteamentos/${l.id}/localizacao`, g);
++      toast.success("Localização do produto atualizada");
++      reload?.();
++    } catch (e) { e?.response ? toast.error(errMsg(e)) : window.alert(e.message); } finally { setBusy(false); }
++  };
++  return (
++    <div className="rounded-lg border bg-secondary/40 p-3 text-sm" data-testid="lot-localizacao">
++      <div className="flex flex-wrap items-center gap-2">
++        {tem ? <span>📍 <b data-testid="lot-localizacao-coord">{lat}, {lng}</b>
++          {l.localizacao_em && <span className="text-xs text-muted-foreground"> · coletada em {new Date(l.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}{l.localizacao_por ? ` por ${l.localizacao_por}` : ""}{l.localizacao_precisao_m != null ? ` (±${l.localizacao_precisao_m} m)` : ""}</span>}
++          {" "}<a className="text-xs text-primary underline" href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer" data-testid="lot-localizacao-mapa">Ver no mapa</a></span>
++          : <span className="font-semibold text-red-700" data-testid="lot-sem-localizacao">📍 Produto sem localização cadastrada</span>}
++        {pode && <Button size="sm" variant="outline" disabled={busy} onClick={coletar} data-testid="lot-coletar-localizacao">{busy ? "Obtendo localização…" : tem ? "Coletar localização de novo" : "Coletar localização (estou no local)"}</Button>}
++      </div>
++      {pode && <p className="mt-1 text-xs text-muted-foreground">Colete pelo celular, no próprio produto (de preferência na entrada ou no stand), ao ar livre. Pode coletar de novo sempre que precisar. Essa localização também vale para o plantão quando o local não tem coordenadas próprias.</p>}
++    </div>
++  );
++}
++
+ function Dados({ l, setL, save, edit, reload }) {
+   return (
+     <Card className="space-y-4">
+       <PctMin key={l.id} l={l} setL={setL} reload={reload} />
++      <LocalizacaoProduto l={l} reload={reload} />
+       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+         {DADOS.map(([k, lb]) => <TextField key={k} label={lb} value={l[k]} onChange={(v) => setL({ ...l, [k]: v })} disabled={!edit} testid={`lot-${k}-input`} />)}
+         <NativeSelect label="Motor de cálculo" value={l.motor} onChange={(v) => setL({ ...l, motor: v })} options={MOTORES} testid="lot-motor-select" />
+diff --git a/mobile/app.json b/mobile/app.json
+index a383b72..2bb957c 100644
+--- a/mobile/app.json
++++ b/mobile/app.json
+@@ -63,7 +63,7 @@
+       [
+         "expo-location",
+         {
+-          "locationWhenInUsePermission": "Usamos a sua localização para gravar o endereço do imóvel na ficha de avaliação."
++          "locationWhenInUsePermission": "Usamos a sua localização para gravar a posição do imóvel na ficha de avaliação e a localização dos produtos."
+         }
+       ]
+     ],
+diff --git a/mobile/app/loteamento/[id].tsx b/mobile/app/loteamento/[id].tsx
+index c53dd32..1512ed8 100644
+--- a/mobile/app/loteamento/[id].tsx
++++ b/mobile/app/loteamento/[id].tsx
+@@ -1,5 +1,6 @@
+ import { useState } from "react";
+-import { Pressable, StyleSheet, Text, View } from "react-native";
++import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
++import * as Location from "expo-location";
+ import { useLocalSearchParams, useRouter } from "expo-router";
+ import { Image } from "expo-image";
+ import { FileText, Star, Trash2, Upload } from "lucide-react-native";
+@@ -90,6 +91,43 @@ function PctMin({ l, onSaved }: { l: any; onSaved: (v: number | null) => void })
+   );
+ }
+ 
++/** Localização do produto: Gerente e acima coletam pelo GPS do celular, no próprio local, quantas vezes precisarem. */
++const GESTAO_LOCAL = ["GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"];
++function LocalizacaoProduto({ l, reload }: { l: any; reload: () => void }) {
++  const { user } = useAuth();
++  const pode = GESTAO_LOCAL.includes(user?.role);
++  const [busy, setBusy] = useState(false);
++  const lat = l.lat === "" || l.lat == null ? NaN : Number(l.lat);
++  const lng = l.lng === "" || l.lng == null ? NaN : Number(l.lng);
++  const tem = !isNaN(lat) && !isNaN(lng);
++  const quando = l.localizacao_em ? new Date(l.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
++  const coletar = async () => {
++    setBusy(true);
++    try {
++      const perm = await Location.requestForegroundPermissionsAsync();
++      if (!perm.granted) { toast.error("Permita a localização para o app nas configurações do celular"); return; }
++      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
++      const g = { lat: Number(p.coords.latitude.toFixed(6)), lng: Number(p.coords.longitude.toFixed(6)), precisao: p.coords.accuracy != null ? Math.round(p.coords.accuracy) : null };
++      const fraca = g.precisao != null && g.precisao > 50 ? `\n\nAtenção: a precisão desta leitura é de ±${g.precisao} m (fraca). O ideal é coletar no local, ao ar livre.` : "";
++      if (!(await confirm("Gravar localização", `Gravar a localização de ${l.nome} como o ponto onde você está agora?\n\n${g.lat}, ${g.lng}${g.precisao != null ? ` (precisão ±${g.precisao} m)` : ""}${fraca}`))) return;
++      await api.put(`/loteamentos/${l.id}/localizacao`, g);
++      toast.success("Localização do produto atualizada");
++      reload();
++    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
++  };
++  return (
++    <View style={st.loc} testID="lot-localizacao">
++      {tem ? <Text style={s.p} testID="lot-localizacao-coord">📍 {lat}, {lng}{quando ? `\ncoletada em ${quando}${l.localizacao_por ? ` por ${l.localizacao_por}` : ""}${l.localizacao_precisao_m != null ? ` (±${l.localizacao_precisao_m} m)` : ""}` : ""}</Text>
++        : <Text style={[s.p, { color: C.error, fontFamily: F.bodyBold }]} testID="lot-sem-localizacao">📍 Produto sem localização cadastrada</Text>}
++      <View style={s.row}>
++        {tem && <Btn style={s.flex} small variant="outline" label="Ver no mapa" onPress={() => Linking.openURL(`https://www.google.com/maps?q=${lat},${lng}`)} testID="lot-localizacao-mapa" />}
++        {pode && <Btn style={s.flex} small label={busy ? "Obtendo localização…" : tem ? "Coletar de novo" : "Coletar localização (estou no local)"} disabled={busy} loading={busy} onPress={coletar} testID="lot-coletar-localizacao" />}
++      </View>
++      {pode && <Text style={[s.p, s.muted]}>Colete pelo celular, no próprio produto (de preferência na entrada ou no stand), ao ar livre. Pode coletar de novo sempre que precisar.</Text>}
++    </View>
++  );
++}
++
+ export default function LoteamentoDetail() {
+   const { id } = useLocalSearchParams<{ id: string }>();
+   const { can } = useAuth();
+@@ -114,6 +152,7 @@ export default function LoteamentoDetail() {
+       {tab === "dados" && (
+         <Card>
+           <PctMin key={l.id} l={l} onSaved={(v) => { setL({ ...l, percentual_minimo_entrada: v }); load(); }} />
++          <LocalizacaoProduto l={l} reload={load} />
+           {DADOS.map(([k, lb]) => <Input key={k} label={lb} value={l[k] == null ? "" : String(l[k])} editable={edit} onChange={(v) => setL({ ...l, [k]: v })} testID={`lot-${k}-input`} />)}
+           <Select label="Motor de cálculo" value={l.motor} onChange={(v) => edit && setL({ ...l, motor: v })} options={MOTORES} allowEmpty={false} testID="lot-motor-select" />
+           <Select label="Organização" value={l.organizacao} onChange={(v) => edit && setL({ ...l, organizacao: v })} options={["Quadra", "Conjunto", "Condomínio"]} allowEmpty={false} testID="lot-org-select" />
+@@ -138,6 +177,7 @@ export default function LoteamentoDetail() {
+ }
+ 
+ const st = StyleSheet.create({
++  loc: { gap: 8, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: C.surfaceTertiary },
+   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+   file: { width: "31.5%", borderRadius: 12, borderWidth: 1, borderColor: C.border, overflow: "hidden", backgroundColor: C.surfaceTertiary },
+   fileMain: { height: 96 },

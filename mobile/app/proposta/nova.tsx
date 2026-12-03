@@ -13,6 +13,7 @@ import { ClienteSelect } from "@/src/components/ClienteSelect";
 import { PropChecklist } from "@/src/components/PropChecklist";
 import { DescTabela, ParcelasImob, difImob, qtdMudou } from "@/src/components/ParcelasImob";
 import { DatasPlano } from "@/src/components/DatasPlano";
+import { CorretorResp, useCorretorResp } from "@/src/components/CorretorResp";
 import { toast } from "@/src/toast";
 import { AVISO_ESPELHO, irAoEspelho, lerRascunho, salvarRascunho } from "@/src/draft";
 
@@ -23,24 +24,26 @@ export default function NovaProposta() {
   const { options, leaves } = useLeaves();
   const clientes = useClientes();
   const [orcs, setOrcs] = useState<any[]>([]);
-  const [f, setF] = useState(() => (sp.restaurar && lerRascunho("proposta")) || { cliente_id: sp.cli || "", orcamento_id: sp.orc || "", cenario: 0, loteamento_id: sp.l || "", lote_id: sp.lote || "", observacoes: "", parcelas_imob: undefined as any, parcelas_lot: undefined as any, dia_vencimento: undefined as any, primeiro_vencimento: undefined as any, data_financiamento: undefined as any, aplicar_desconto_tabela: undefined as boolean | undefined });
+  const [f, setF] = useState(() => (sp.restaurar && lerRascunho("proposta")) || { cliente_id: sp.cli || "", orcamento_id: sp.orc || "", cenario: 0, loteamento_id: sp.l || "", lote_id: sp.lote || "", observacoes: "", corretor_id: "", parcelas_imob: undefined as any, parcelas_lot: undefined as any, dia_vencimento: undefined as any, primeiro_vencimento: undefined as any, data_financiamento: undefined as any, aplicar_desconto_tabela: undefined as boolean | undefined });
   const [lots, setLots] = useState<any[]>([]);
   const [val, setVal] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const resp = useCorretorResp();
   const carregarOrcs = useCallback(() => { api.get("/orcamentos").then(setOrcs).catch(() => {}); }, []);
   useEffect(() => { carregarOrcs(); }, [carregarOrcs]);
   useClienteCriado(carregarOrcs);
   useEffect(() => {
     let alive = true;
     setLots([]);
-    if (f.loteamento_id) api.get("/lots", { loteamento_id: f.loteamento_id }).then((r) => alive && setLots(r.filter((x: any) => x.status === "disponivel" || x.reserva?.corretor_id === user?.id)));
+    if (f.loteamento_id) api.get("/lots", { loteamento_id: f.loteamento_id }).then((r) => alive && setLots(r.filter((x: any) => x.status === "disponivel" || [user?.id, f.corretor_id].includes(x.reserva?.corretor_id))));
     return () => { alive = false; };
-  }, [f.loteamento_id, user?.id]);
+  }, [f.loteamento_id, user?.id, f.corretor_id]);
   const orc = orcs.find((o) => o.id === f.orcamento_id);
   useEffect(() => { if (orc?.cliente_id && f.cliente_id !== orc.cliente_id) setF((x: any) => ({ ...x, cliente_id: orc.cliente_id })); }, [orc?.cliente_id]); // eslint-disable-line
+  useEffect(() => { if (orc?.corretor_id && !f.corretor_id && resp.obrigatorio) setF((x: any) => ({ ...x, corretor_id: orc.corretor_id })); }, [orc?.corretor_id, resp.obrigatorio]); // eslint-disable-line
   const extra = { ...(f.parcelas_imob?.length ? { parcelas_imob: f.parcelas_imob } : {}), ...(f.parcelas_lot?.length ? { parcelas_lot: f.parcelas_lot } : {}), ...(f.aplicar_desconto_tabela === false && !f.orcamento_id ? { aplicar_desconto_tabela: false } : {}),
     ...(f.dia_vencimento ? { dia_vencimento: f.dia_vencimento } : {}), ...(f.data_financiamento ? { data_financiamento: f.data_financiamento } : {}) };
-  const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes });
+  const body = () => ({ corretor_id: f.corretor_id || null, ...(f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes }) });
   const decide = can("propostas.decidir");
   const regras = leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras;
   const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
@@ -58,7 +61,7 @@ export default function NovaProposta() {
         .finally(() => seq === vSeq.current && setValidando(false));
     }, 300);
     return () => clearTimeout(t);
-  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || []), JSON.stringify(f.parcelas_lot || []), f.aplicar_desconto_tabela, f.dia_vencimento, f.primeiro_vencimento, f.data_financiamento]); // eslint-disable-line
+  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || []), JSON.stringify(f.parcelas_lot || []), f.aplicar_desconto_tabela, f.dia_vencimento, f.primeiro_vencimento, f.data_financiamento, f.corretor_id]); // eslint-disable-line
   const emitir = async () => {
     setBusy(true);
     try {
@@ -68,11 +71,12 @@ export default function NovaProposta() {
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   const clienteOrcs = orcs.filter((o) => !f.cliente_id || o.cliente_id === f.cliente_id);
-  const blocked = !val || val.erros.length > 0 || val.faltantes.length > 0 || Math.abs(difImob(val?.resultado, f.parcelas_imob, regras)) >= 0.01 || Math.abs(difImob(val?.resultado, f.parcelas_lot, regras, "lot")) >= 0.01;
+  const blocked = (resp.obrigatorio && !f.corretor_id) || !val || val.erros.length > 0 || val.faltantes.length > 0 || Math.abs(difImob(val?.resultado, f.parcelas_imob, regras)) >= 0.01 || Math.abs(difImob(val?.resultado, f.parcelas_lot, regras, "lot")) >= 0.01;
   return (
     <Screen back title="Emitir proposta" sub="Cliente, simulação salva ou lote do espelho. O sistema valida antes de gerar." testID="proposta-nova-page"
       footer={<Btn label={busy ? "Enviando…" : decide ? "Aprovar e emitir (venda)" : "Enviar para aprovação"} onPress={emitir} loading={busy} disabled={blocked} testID="proposta-emitir-btn" />}>
       <Card>
+        <CorretorResp dados={resp} value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} testID="prop-corretor-select" />
         <ClienteSelect value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "", parcelas_imob: undefined, parcelas_lot: undefined, dia_vencimento: undefined, primeiro_vencimento: undefined, data_financiamento: undefined })} clientes={clientes} testID="prop-cliente-select" />
         <Select label="Simulação salva (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0, parcelas_imob: undefined, parcelas_lot: undefined, dia_vencimento: undefined, primeiro_vencimento: undefined, data_financiamento: undefined })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem simulação — usar tabela vigente)" testID="prop-orcamento-select" />
         {!!orc && !orc.cliente_id && !!orc.lead_id && <Banner tone="warning" testID="prop-lead-converter">{`Esta simulação é do lead ${orc.cliente_nome}. Para emitir a proposta, transforme-o em cliente — os dados já cadastrados vêm preenchidos; complete só o que faltar.`}</Banner>}

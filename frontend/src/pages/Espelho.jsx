@@ -15,6 +15,7 @@ import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useLeaves } from "@/pages/Tabelas";
 import { AvisoTabela } from "@/components/AvisoTabela";
+import { CorretorResp, useCorretorResp } from "@/components/CorretorResp";
 import { ImprimirBtn } from "@/components/Impressao";
 import { EstrelaPref, ordenarPref, usePreferencial } from "@/components/ProdutoPreferencial";
 
@@ -40,11 +41,13 @@ export function ReservarDialog({ lot, open, onClose }) {
   const [obs, setObs] = useState("");
   const [renov, setRenov] = useState("");
   const [just, setJust] = useState("");
+  const resp = useCorretorResp(open);
+  const [corr, setCorr] = useState("");
   const go = async () => {
     try {
-      const { data } = await api.post("/reservas", { lote_id: lot.id, cliente_id: com ? cid : null, observacao: obs, justificativa: just });
+      const { data } = await api.post("/reservas", { lote_id: lot.id, cliente_id: com ? cid : null, observacao: obs, justificativa: just, corretor_id: corr || null });
       toast.success(data.tipo === "renovacao" ? "Renovação enviada ao gerente para aprovação" : data.tipo === "extra" ? "Limite atingido: reserva extra enviada para aprovação do gerente" : `Lote reservado ${com ? "com cliente" : "sem cliente"} – vence em ${tempoRestante(data.expires_at)}`);
-      setCid(""); setObs(""); setCom(false); setRenov(""); setJust("");
+      setCid(""); setObs(""); setCom(false); setRenov(""); setJust(""); setCorr("");
       onClose(true);
     } catch (e) {
       const m = errMsg(e);
@@ -62,6 +65,7 @@ export function ReservarDialog({ lot, open, onClose }) {
               className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${com === v ? "border-primary bg-primary text-white" : "bg-card"}`}>{l}</button>
           ))}
         </div>
+        <CorretorResp dados={resp} value={corr} onChange={(v) => { setCorr(v); setRenov(""); }} testid="reservar-corretor-select" />
         {com && <ClienteSelect value={cid} onChange={setCid} clientes={clientes} novo={false} testid="reservar-cliente-select" />}
         <Field label="Observação"><Input value={obs} onChange={(e) => setObs(e.target.value)} data-testid="reservar-obs-input" /></Field>
         {renov && (
@@ -70,7 +74,7 @@ export function ReservarDialog({ lot, open, onClose }) {
             <Field label="Justificativa para o gerente"><Input value={just} onChange={(e) => setJust(e.target.value)} data-testid="reservar-justificativa-input" /></Field>
           </div>
         )}
-        <DialogFooter><Button onClick={go} disabled={(com && !cid) || (!!renov && !just.trim())} data-testid="reservar-confirm-btn">{renov ? "Enviar ao gerente" : "Confirmar reserva"}</Button></DialogFooter>
+        <DialogFooter><Button onClick={go} disabled={(com && !cid) || (!!renov && !just.trim()) || (resp.obrigatorio && !corr)} data-testid="reservar-confirm-btn">{renov ? "Enviar ao gerente" : "Confirmar reserva"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

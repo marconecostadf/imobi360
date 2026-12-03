@@ -26,7 +26,8 @@ GRUPOS = [("Escala – montagem automática e regras", "regressao.escala_pura"),
           ("Reserva vencida/cancelada volta ao preço do mês, sem \"antes R$\" no espelho", "regressao.preco_mes"),
           ("Tabelas – lote fora da tabela sai do espelho; só a última tabela fica", "regressao.tabela_ultima"),
           ("Escalas vinculadas – participam juntas da roleta com as regras da Etapa 0", "regressao.escala_vinculo"),
-          ("Plantão – GPS: precisão, tentativa, coordenadas do empreendimento e raio", "regressao.gps_presenca")]
+          ("Plantão – GPS: precisão, tentativa, coordenadas do empreendimento e raio", "regressao.gps_presenca"),
+          ("Autocadastro (regime de bens), WhatsApp agendado, corretor responsável e localização do produto", "regressao.sync5")]
 
 
 async def preparar(db):

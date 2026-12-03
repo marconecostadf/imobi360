@@ -1,0 +1,142 @@
+commit ed00227bff81e264b3907e04865c8bc1bb1b6bb1
+Author: marconecostadf <marcone.costadf@gmail.com>
+Date:   Thu Dec 3 01:37:06 2026 -0300
+
+    Lead: botão "Agendar no WhatsApp" com mensagem pronta, dica de segurar Enviar e registro no histórico (#17)
+    
+    Claude-Session: https://claude.ai/code/session_01QEDKRnYoUN9HcN13Ntoc9C
+    
+    Co-authored-by: Claude <noreply@anthropic.com>
+
+diff --git a/backend/routes_crm.py b/backend/routes_crm.py
+index 501ca25..4515297 100644
+--- a/backend/routes_crm.py
++++ b/backend/routes_crm.py
+@@ -169,6 +169,27 @@ async def registrar_contato(lid: str, body: ContatoIn, user=Depends(require_any(
+     return {"ok": True}
+ 
+ 
++class WhatsAgendadoIn(BaseModel):
++    quando: str
++    texto: str = ""
++
++
++@router.post("/leads/{lid}/whatsapp-agendado")
++async def whatsapp_agendado(lid: str, body: WhatsAgendadoIn, user=Depends(require_any("leads.gerenciar", "leads.ver"))):
++    """Registra no histórico a mensagem que o corretor vai agendar no próprio WhatsApp (o agendamento é feito no app do WhatsApp)."""
++    await get_lead(lid, user)
++    try:
++        q = datetime.fromisoformat(body.quando.replace("Z", "+00:00"))
++        q = (q if q.tzinfo else q.replace(tzinfo=TZ)).astimezone(TZ)
++    except ValueError:
++        raise HTTPException(400, "Data/hora inválida")
++    txt = " ".join((body.texto or "").split())
++    txt = txt if len(txt) <= 120 else txt[:117] + "..."
++    desc = f"Mensagem de WhatsApp agendada para {q.strftime('%d/%m/%Y às %H:%M')}" + (f": \"{txt}\"" if txt else "")
++    await db.leads.update_one({"id": lid}, {"$push": {"historico": hist(user, desc)}})
++    return {"ok": True, "descricao": desc}
++
++
+ class ReRoletaIn(BaseModel):
+     lead_ids: list
+     motivo: str = ""
+diff --git a/frontend/src/components/AgendarWhats.jsx b/frontend/src/components/AgendarWhats.jsx
+new file mode 100644
+index 0000000..fe901a8
+--- /dev/null
++++ b/frontend/src/components/AgendarWhats.jsx
+@@ -0,0 +1,74 @@
++// "Agendar no WhatsApp": o agendamento é feito no próprio WhatsApp do corretor (segurar o botão Enviar).
++// O app deixa a mensagem pronta, mostra a dica e registra a data combinada no histórico do lead.
++import { useState } from "react";
++import { toast } from "sonner";
++import { CalendarClock, Hand } from "lucide-react";
++import { api, errMsg, waNum } from "@/lib/api";
++import { Field } from "@/components/Kit";
++import { Button } from "@/components/ui/button";
++import { Input } from "@/components/ui/input";
++import { Textarea } from "@/components/ui/textarea";
++import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
++
++const pad = (n) => String(n).padStart(2, "0");
++export const paraLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
++const amanha9 = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return paraLocal(d); };
++const fmt = (v) => { const d = new Date(v); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} às ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
++const primeiro = (n) => { const p = (n || "").trim().split(/\s+/)[0] || ""; return p ? p[0].toUpperCase() + p.slice(1).toLowerCase() : ""; };
++
++// O WhatsApp aceita agendar de 10 minutos a 14 dias à frente.
++export function validarQuando(v, agora = new Date()) {
++  const d = new Date(v);
++  if (!v || Number.isNaN(d.getTime())) return "Informe a data e a hora";
++  if (d - agora < 10 * 60 * 1000) return "O WhatsApp só agenda a partir de 10 minutos à frente";
++  if (d - agora > 14 * 24 * 60 * 60 * 1000) return "O WhatsApp só agenda até 14 dias à frente";
++  return "";
++}
++
++export function AgendarWhatsBtn({ ld, onDone }) {
++  const [open, setOpen] = useState(false);
++  const [texto, setTexto] = useState("");
++  const [quando, setQuando] = useState("");
++  const abrir = () => { setTexto(`Olá, ${primeiro(ld.nome)}! `); setQuando(amanha9()); setOpen(true); };
++  const erro = validarQuando(quando);
++  const ir = () => {
++    const tel = waNum(ld.telefone);
++    window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto.trim())}`, "_blank");
++    api.post(`/leads/${ld.id}/whatsapp-agendado`, { quando: new Date(quando).toISOString(), texto })
++      .then(() => { toast.success(`Registrado no histórico: mensagem para ${fmt(quando)}`); onDone?.(); })
++      .catch((e) => toast.error(errMsg(e)));
++    setOpen(false);
++  };
++  return (
++    <>
++      <Button size="sm" variant="outline" className="border-[#1fa855] text-[#168a45]" onClick={abrir} disabled={!ld.telefone} data-testid="lead-agendar-whats-btn">
++        <CalendarClock className="mr-1 h-4 w-4" />Agendar no WhatsApp
++      </Button>
++      <Dialog open={open} onOpenChange={setOpen}>
++        <DialogContent data-testid="agendar-whats-dialog">
++          <DialogHeader><DialogTitle>Agendar mensagem no WhatsApp</DialogTitle></DialogHeader>
++          <div className="space-y-3">
++            <Field label="Mensagem"><Textarea rows={5} value={texto} onChange={(e) => setTexto(e.target.value)} data-testid="agendar-whats-texto" /></Field>
++            <Field label="Quando enviar">
++              <Input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} data-testid="agendar-whats-quando" />
++            </Field>
++            {erro && quando && <p className="text-xs text-red-700" data-testid="agendar-whats-erro">{erro}</p>}
++            <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-950" data-testid="agendar-whats-dica">
++              <p className="mb-1 flex items-center gap-1 font-semibold"><Hand className="h-4 w-4" />Como agendar no WhatsApp</p>
++              <ol className="list-decimal space-y-0.5 pl-5">
++                <li>Toque em <b>Abrir WhatsApp</b>: a conversa abre com a mensagem pronta.</li>
++                <li><b>Segure</b> o botão Enviar (não toque rápido, senão a mensagem sai na hora).</li>
++                <li>Escolha <b>{quando && !erro ? fmt(quando) : "a data e a hora"}</b> e confirme.</li>
++              </ol>
++              <p className="mt-2 text-xs text-emerald-900/80">Função nova do WhatsApp no celular (Android e iPhone), sendo liberada aos poucos. Se ainda não aparecer no seu, atualize o WhatsApp. Pode não estar disponível no WhatsApp Web e no Business.</p>
++            </div>
++          </div>
++          <DialogFooter>
++            <Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>
++            <Button className="bg-[#1fa855] hover:bg-[#168a45]" onClick={ir} disabled={!!erro || !texto.trim()} data-testid="agendar-whats-abrir">Abrir WhatsApp</Button>
++          </DialogFooter>
++        </DialogContent>
++      </Dialog>
++    </>
++  );
++}
+diff --git a/frontend/src/components/LeadDetail.jsx b/frontend/src/components/LeadDetail.jsx
+index 6fabd1f..5673711 100644
+--- a/frontend/src/components/LeadDetail.jsx
++++ b/frontend/src/components/LeadDetail.jsx
+@@ -91,6 +91,7 @@ function NovoAgendamento({ lead, onDone }) {
+ import { ReentradaBadge, TransferenciaPendenteBox } from "@/components/Reentrada";
+ import { ExcluirLeadBtn } from "@/components/ExcluirLead";
+ import { agendar } from "@/lib/agendaVencida";
++import { AgendarWhatsBtn } from "@/components/AgendarWhats";
+ 
+ export default function LeadDetail({ id, onClose, onChange }) {
+   const nav = useNavigate();
+@@ -137,6 +138,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
+             <div className="flex flex-wrap gap-2">
+               <Button asChild size="sm" variant="outline"><a href={`tel:+${tel}`} onClick={() => contato("ligacao")} data-testid="lead-call-btn"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
+               <Button asChild size="sm" className="bg-[#1fa855] hover:bg-[#168a45]"><a href={`https://wa.me/${tel}`} onClick={() => contato("whatsapp")} target="_blank" rel="noreferrer" data-testid="lead-whatsapp-btn"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
++              <AgendarWhatsBtn ld={ld} onDone={reload} />
+               {ld.status !== "convertido" && can("pessoas.editar") && <Button size="sm" variant="outline" onClick={() => nav(`/clientes/novo?lead=${ld.id}`)} data-testid="lead-converter-btn"><UserCheck className="mr-1 h-4 w-4" />Transformar em cliente</Button>}
+               {can("pessoas.editar") && <LinkCadastroBtn leadId={ld.id} produtoId={ld.produto?.id} testid="lead-link-cadastro-btn" onDone={reload} />}
+               {(user.role !== "CORRETOR" || (ld.proprio && ld.corretor_id === user.id)) && <EditarLeadBtn lid={ld.id} onDone={reload} />}

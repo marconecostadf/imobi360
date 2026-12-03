@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import * as Location from "expo-location";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Image } from "expo-image";
 import { FileText, Star, Trash2, Upload } from "lucide-react-native";
@@ -90,6 +91,43 @@ function PctMin({ l, onSaved }: { l: any; onSaved: (v: number | null) => void })
   );
 }
 
+/** Localização do produto: Gerente e acima coletam pelo GPS do celular, no próprio local, quantas vezes precisarem. */
+const GESTAO_LOCAL = ["GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"];
+function LocalizacaoProduto({ l, reload }: { l: any; reload: () => void }) {
+  const { user } = useAuth();
+  const pode = GESTAO_LOCAL.includes(user?.role);
+  const [busy, setBusy] = useState(false);
+  const lat = l.lat === "" || l.lat == null ? NaN : Number(l.lat);
+  const lng = l.lng === "" || l.lng == null ? NaN : Number(l.lng);
+  const tem = !isNaN(lat) && !isNaN(lng);
+  const quando = l.localizacao_em ? new Date(l.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  const coletar = async () => {
+    setBusy(true);
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) { toast.error("Permita a localização para o app nas configurações do celular"); return; }
+      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
+      const g = { lat: Number(p.coords.latitude.toFixed(6)), lng: Number(p.coords.longitude.toFixed(6)), precisao: p.coords.accuracy != null ? Math.round(p.coords.accuracy) : null };
+      const fraca = g.precisao != null && g.precisao > 50 ? `\n\nAtenção: a precisão desta leitura é de ±${g.precisao} m (fraca). O ideal é coletar no local, ao ar livre.` : "";
+      if (!(await confirm("Gravar localização", `Gravar a localização de ${l.nome} como o ponto onde você está agora?\n\n${g.lat}, ${g.lng}${g.precisao != null ? ` (precisão ±${g.precisao} m)` : ""}${fraca}`))) return;
+      await api.put(`/loteamentos/${l.id}/localizacao`, g);
+      toast.success("Localização do produto atualizada");
+      reload();
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <View style={st.loc} testID="lot-localizacao">
+      {tem ? <Text style={s.p} testID="lot-localizacao-coord">📍 {lat}, {lng}{quando ? `\ncoletada em ${quando}${l.localizacao_por ? ` por ${l.localizacao_por}` : ""}${l.localizacao_precisao_m != null ? ` (±${l.localizacao_precisao_m} m)` : ""}` : ""}</Text>
+        : <Text style={[s.p, { color: C.error, fontFamily: F.bodyBold }]} testID="lot-sem-localizacao">📍 Produto sem localização cadastrada</Text>}
+      <View style={s.row}>
+        {tem && <Btn style={s.flex} small variant="outline" label="Ver no mapa" onPress={() => Linking.openURL(`https://www.google.com/maps?q=${lat},${lng}`)} testID="lot-localizacao-mapa" />}
+        {pode && <Btn style={s.flex} small label={busy ? "Obtendo localização…" : tem ? "Coletar de novo" : "Coletar localização (estou no local)"} disabled={busy} loading={busy} onPress={coletar} testID="lot-coletar-localizacao" />}
+      </View>
+      {pode && <Text style={[s.p, s.muted]}>Colete pelo celular, no próprio produto (de preferência na entrada ou no stand), ao ar livre. Pode coletar de novo sempre que precisar.</Text>}
+    </View>
+  );
+}
+
 export default function LoteamentoDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { can } = useAuth();
@@ -114,6 +152,7 @@ export default function LoteamentoDetail() {
       {tab === "dados" && (
         <Card>
           <PctMin key={l.id} l={l} onSaved={(v) => { setL({ ...l, percentual_minimo_entrada: v }); load(); }} />
+          <LocalizacaoProduto l={l} reload={load} />
           {DADOS.map(([k, lb]) => <Input key={k} label={lb} value={l[k] == null ? "" : String(l[k])} editable={edit} onChange={(v) => setL({ ...l, [k]: v })} testID={`lot-${k}-input`} />)}
           <Select label="Motor de cálculo" value={l.motor} onChange={(v) => edit && setL({ ...l, motor: v })} options={MOTORES} allowEmpty={false} testID="lot-motor-select" />
           <Select label="Organização" value={l.organizacao} onChange={(v) => edit && setL({ ...l, organizacao: v })} options={["Quadra", "Conjunto", "Condomínio"]} allowEmpty={false} testID="lot-org-select" />
@@ -138,6 +177,7 @@ export default function LoteamentoDetail() {
 }
 
 const st = StyleSheet.create({
+  loc: { gap: 8, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: C.surfaceTertiary },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   file: { width: "31.5%", borderRadius: 12, borderWidth: 1, borderColor: C.border, overflow: "hidden", backgroundColor: C.surfaceTertiary },
   fileMain: { height: 96 },

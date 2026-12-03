@@ -5037,3 +5037,12 @@ c45d667 (#14) – Plantão: localização visível no cadastro, coletar de novo,
 - Fora do raio, aparece "Estou no local, mas a localização falhou" para o gerente aprovar (com link de onde o corretor estava).
 - Local sem coordenadas usa as do empreendimento.
 Diff: /app/memory/product/github-sync-02dez-d/c45d667.diff. Aplicar adaptando ao código atual, mantendo as demais regras da Etapa 0 e das escalas vinculadas. Regressão completa + ajustar/adicionar testes de GPS.
+
+## SINCRONIZAÇÃO DO GITHUB 5 (main até 4e7c797, 03/12)
+Base: c45d667 (já aplicado aqui). Diffs em /app/memory/product/github-sync-03dez/. Aplicar NA ORDEM, adaptando ao código atual e sem perder o trabalho daqui:
+1. 59e729f (#15) – Autocadastro: lista de estado civil, regime de bens só para Casado/União estável e máscara de CPF.
+2. e7d5ddf (#16) – Autocadastro: aviso dos documentos necessários e confirmação ao enviar com qualquer documento faltando.
+3. ed00227 (#17) – Lead: botão "Agendar no WhatsApp" com mensagem pronta, dica de segurar Enviar e registro no histórico.
+4. f8da66b (#18) – Corretor responsável obrigatório quando o gestor lança reserva, simulação ou proposta (gestor escolhe, pode ser ele mesmo; quem lançou fica registrado); botão "Trocar corretor" na proposta, inclusive aprovada pela loteadora: passa reserva, lote, parcelas e comissões previstas; comissões pagas marcadas para o financeiro revisar.
+5. 4e7c797 (#19) – Produto: Gerente e acima coletam a localização do produto pelo GPS (aba Dados do produto; rota PUT /loteamentos/{id}/localizacao com histórico; aviso > 50 m; pegarGps em lib/gps.js reaproveitado no plantão).
+Atenção: itens 1–2 mexem no formulário de autocadastro que aqui já tem campos personalizáveis/modelos, 48h e base temporária — compatibilizar. Item 4 mexe em propostas/comissões (regras de alteração/cancelamento já aprovadas continuam). Item 5 deve continuar alimentando o fallback do plantão (local sem coordenadas usa as do empreendimento). Regressão completa; dados TESTE.

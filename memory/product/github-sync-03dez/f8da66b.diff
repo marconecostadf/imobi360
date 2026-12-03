@@ -1,0 +1,1033 @@
+commit f8da66b0eca6e772319dd7aaf272d85f18d06d71
+Author: marconecostadf <marcone.costadf@gmail.com>
+Date:   Thu Dec 3 08:01:37 2026 -0300
+
+    Corretor responsável obrigatório quando o gestor lança reserva, simulação ou proposta; troca do corretor da venda mesmo após aprovação (#18)
+    
+    - Gerente/supervisor/diretor/admin escolhem o corretor (pode ser ele mesmo) ao reservar, salvar simulação e emitir proposta
+    - Reserva, lote, simulação e proposta ficam no perfil do corretor escolhido; quem lançou fica registrado
+    - Botão Trocar corretor na proposta (inclusive aprovada pela loteadora): passa reserva, lote, parcelas e comissões previstas; comissões já pagas ficam marcadas para o financeiro revisar
+    - Web e app
+    
+    
+    Claude-Session: https://claude.ai/code/session_01QEDKRortSG4VFJEVGp5j8V
+    
+    Co-authored-by: Claude <noreply@anthropic.com>
+
+diff --git a/backend/corretor_resp.py b/backend/corretor_resp.py
+new file mode 100644
+index 0000000..65fffdf
+--- /dev/null
++++ b/backend/corretor_resp.py
+@@ -0,0 +1,129 @@
++"""CORRETOR RESPONSÁVEL: quando um gestor (gerente, supervisor, diretor ou administrador) lança reserva, simulação ou proposta,
++precisa indicar de quem é a venda (pode ser ele mesmo). A venda fica no perfil desse corretor, inclusive depois de aprovada
++pela loteadora; o gestor pode trocar o corretor da proposta em qualquer estágio (exceto cancelada)."""
++from typing import Optional
++
++from fastapi import APIRouter, Depends, HTTPException
++from pydantic import BaseModel
++
++from core import db, iso, get_current_user, audit, notify, visible_owner_ids, manager_of
++
++router = APIRouter()
++
++GESTORES = ("ADMIN", "GERENTE", "SUPERVISOR", "DIRETOR")
++ELEGIVEIS = ("CORRETOR", "SUPERVISOR", "GERENTE", "DIRETOR")
++MSG = "Escolha o corretor responsável pela venda (pode ser você mesmo)"
++
++
++def escolhe(user):
++    """Gestores escolhem o corretor; o corretor lança sempre em nome próprio."""
++    return user.get("role") in GESTORES
++
++
++async def opcoes(user):
++    ids = await visible_owner_ids(user)
++    q = {"active": True, "pending": {"$ne": True}, "role": {"$in": list(ELEGIVEIS)}}
++    if ids is not None:
++        q["id"] = {"$in": ids}
++    us = await db.users.find(q, {"_id": 0, "id": 1, "name": 1, "role": 1}).sort("name", 1).to_list(2000)
++    if not any(u["id"] == user["id"] for u in us):  # o próprio gestor sempre pode ficar com a venda
++        us.insert(0, {"id": user["id"], "name": user["name"], "role": user["role"]})
++    return us
++
++
++async def resolver(user, corretor_id: Optional[str], padrao: Optional[str] = None, obrigatorio: bool = True):
++    """Corretor responsável do lançamento. Corretor = ele mesmo; gestor = o escolhido (dentro da equipe dele)."""
++    if not escolhe(user):
++        return user
++    cid = corretor_id or padrao
++    if not cid:
++        if obrigatorio:
++            raise HTTPException(400, MSG)
++        return user
++    if cid == user["id"]:
++        return user
++    if cid != padrao and cid not in {u["id"] for u in await opcoes(user)}:  # o corretor já gravado vale mesmo se saiu da equipe
++        raise HTTPException(400, "Corretor responsável inválido ou fora da sua equipe")
++    u = await db.users.find_one({"id": cid}, {"_id": 0, "password_hash": 0, "temp_password_hash": 0})
++    if not u:
++        raise HTTPException(400, "Corretor responsável não encontrado")
++    return u
++
++
++def lancado_por(user, dono):
++    """Campos gravados quando o gestor lança em nome de outro corretor."""
++    return {} if dono["id"] == user["id"] else {"lancado_por_id": user["id"], "lancado_por_nome": user["name"]}
++
++
++@router.get("/corretor-responsavel/opcoes")
++async def get_opcoes(user=Depends(get_current_user)):
++    if not escolhe(user):
++        return {"obrigatorio": False, "opcoes": []}
++    return {"obrigatorio": True, "opcoes": await opcoes(user)}
++
++
++class TrocaIn(BaseModel):
++    corretor_id: str
++    motivo: str = ""
++
++
++@router.post("/propostas/{pid}/corretor")
++async def trocar_corretor(pid: str, body: TrocaIn, user=Depends(get_current_user)):
++    """Troca o corretor da venda (também depois de aprovada pela loteadora): proposta, reserva, lote, parcelas e comissões previstas."""
++    if not escolhe(user):
++        raise HTTPException(403, "Somente gerente, supervisor, diretor ou administrador podem trocar o corretor da venda")
++    from routes_propostas import _get, _pub
++    p = await _get(pid, user)
++    if p["status"] == "cancelada" or p.get("excluida"):
++        raise HTTPException(400, "Proposta cancelada: não é possível trocar o corretor")
++    novo = await resolver(user, body.corretor_id)
++    if novo["id"] == p["corretor_id"]:
++        return {"ok": True, "corretor_id": novo["id"], "corretor_nome": novo["name"]}
++    antigo_id, antigo_nome = p["corretor_id"], (p.get("corretor") or {}).get("name") or ""
++    ger = novo if novo.get("role") == "GERENTE" else await manager_of(novo["id"])
++    agora = iso()
++    obs = f"{antigo_nome or 'sem corretor'} → {novo['name']}" + (f" · motivo: {body.motivo.strip()}" if body.motivo.strip() else "")
++    sets = {"corretor_id": novo["id"], "corretor": _pub(novo), "gerente": _pub(ger) or p.get("gerente")}
++    sig = next((i for i, a in enumerate(p.get("assinaturas") or []) if a.get("papel") == "corretor"), None)
++    if sig is not None and not p["assinaturas"][sig].get("signed_at"):
++        sets[f"assinaturas.{sig}.nome"] = novo["name"]
++    await db.propostas.update_one({"id": pid}, {"$set": sets, "$push": {"historico": {"data": agora, "acao": "corretor da venda alterado", "usuario": user["name"], "obs": obs}}})
++    if p.get("reserva_id"):
++        await db.reservas.update_one({"id": p["reserva_id"]}, {"$set": {"corretor_id": novo["id"], "corretor_name": novo["name"]},
++                                                             "$push": {"historico": {"data": agora, "acao": "corretor alterado", "usuario": user["name"], "obs": obs}}})
++        await db.lots.update_one({"id": (p.get("lote") or {}).get("id"), "reserva_id": p["reserva_id"]}, {"$set": {"reserva_corretor_id": novo["id"]}})
++    if p.get("orcamento_id"):
++        await db.orcamentos.update_one({"id": p["orcamento_id"], "corretor_id": antigo_id}, {"$set": {"corretor_id": novo["id"], "corretor_name": novo["name"]}})
++    await db.fin_parcelas.update_many({"venda_id": pid}, {"$set": {"corretor_id": novo["id"], "corretor_nome": novo["name"]}})
++    revisar = await _comissoes(p, novo, user, obs)
++    await audit(user, "proposta.corretor_alterado", "proposta", pid, {"de": antigo_id, "para": novo["id"], "motivo": body.motivo})
++    await notify("proposta.corretor", "Corretor da venda alterado", f"Proposta #{p['numero']}: {obs}", admins=False,
++                 extra_users=[x for x in {antigo_id, novo["id"]} if x and x != user["id"]], link=f"/propostas/{pid}")
++    return {"ok": True, "corretor_id": novo["id"], "corretor_nome": novo["name"], "comissoes_revisar": revisar}
++
++
++async def _comissoes(p, novo, user, obs):
++    """Comissões previstas passam para o novo corretor e a hierarquia dele; as já pagas ficam marcadas para o financeiro revisar."""
++    from routes_financeiro import _participantes, _hist
++    if not await db.comissoes.find_one({"venda_id": p["id"]}, {"_id": 1}):
++        return 0
++    parts = await _participantes(novo["id"], p.get("captador_id"))
++    nomes = {u["id"]: u["name"] for u in await db.users.find({"id": {"$in": [x for x in parts.values() if x]}}, {"_id": 0, "id": 1, "name": 1}).to_list(20)}
++    revisar = 0
++    for f in ("corretor", "supervisor", "gerente", "diretor"):
++        uid = parts.get(f)
++        if uid:
++            await db.comissoes.update_many({"venda_id": p["id"], "funcao": f, "status": "prevista", "pessoa_id": {"$ne": uid}},
++                                           {"$set": {"pessoa_id": uid, "pessoa_nome": nomes.get(uid, "")}, "$push": {"historico": _hist("corretor da venda alterado", user, obs)}})
++            q = {"venda_id": p["id"], "funcao": f, "status": {"$nin": ["prevista", "cancelada"]}, "pessoa_id": {"$ne": uid}}  # já paga/liberada a outra pessoa
++        else:
++            q = {"venda_id": p["id"], "funcao": f, "status": {"$ne": "cancelada"}}  # o novo corretor não tem essa função na hierarquia
++        r = await db.comissoes.update_many(q, {"$set": {"revisar": "corretor da venda alterado – revisar", "revisar_motivo": obs, "revisar_em": iso()}})
++        revisar += r.modified_count
++    tot = {}
++    v = await db.propostas.find_one({"id": p["id"]}, {"_id": 0, "comissao_totais": 1})
++    for f, t in ((v or {}).get("comissao_totais") or {}).items():
++        tot[f] = {**t, "pessoa_id": parts.get(f, t.get("pessoa_id"))}
++    if tot:
++        await db.propostas.update_one({"id": p["id"]}, {"$set": {"comissao_totais": tot}})
++    return revisar
+diff --git a/backend/routes_comercial.py b/backend/routes_comercial.py
+index 042c2d1..d8fd41f 100644
+--- a/backend/routes_comercial.py
++++ b/backend/routes_comercial.py
+@@ -97,6 +97,7 @@ class OrcIn(BaseModel):
+     cliente_whatsapp: Optional[str] = None
+     cliente_email: Optional[str] = None
+     atualizar_cadastro: bool = False
++    corretor_id: Optional[str] = None  # gestor lançando: corretor responsável (obrigatório; pode ser ele mesmo)
+ 
+ 
+ def _e164(v):
+@@ -148,26 +149,27 @@ def _validade(body, l):
+     return datetime.combine(fim_do_mes(now().astimezone(sp).date()), time(23, 59, 59), tzinfo=sp).astimezone(timezone.utc)
+ 
+ 
+-def _lote_ok_for(lot, user):
++def _lote_ok_for(lot, user, lancador=None):
+     if lot["status"] == "disponivel":
+         return True
+     r = lot.get("reserva_corretor_id")
+-    return lot["status"] == "reservado" and r == user["id"]
++    return lot["status"] == "reservado" and r in {user["id"], (lancador or user)["id"]}
+ 
+ 
+ @router.post("/orcamentos")
+ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar"))):
+     l, lot, sol, dono, cli, cen, pend = await _montar(body, user)
++    from corretor_resp import lancado_por
+     validade = _validade(body, l)
+     doc = {"id": new_id(), "numero": await proximo_numero("orcamentos"), "cliente_id": body.cliente_id, "cliente_nome": cli["nome"],
+-           "corretor_id": dono["id"], "corretor_name": dono["name"], "loteamento_id": l["id"],
++           "corretor_id": dono["id"], "corretor_name": dono["name"], "loteamento_id": l["id"], **({} if sol else lancado_por(user, dono)),
+            "solicitacao_id": body.solicitacao_id, "lead_id": body.lead_id, "montado_por_id": user["id"], "montado_por_nome": user["name"], "loteamento_nome": l["nome"],
+            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "organizacao": l["organizacao"],
+            "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"], "status": "aguardando_desconto" if pend else "valido",
+            "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None,
+            "validade": iso(validade), "created_at": iso(), **(await _contato(body, user))}
+     await db.orcamentos.insert_one(dict(doc))
+-    hdesc = f"Simulação #{doc['numero']} — {l['nome']} " + (f"{SIMULACAO_TXT} ({brl(lot['valor_final'])})" if lot.get("simulacao") else f"{l['organizacao']} {lot['quadra']} Lote {lot['lote']}") + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else "")
++    hdesc = f"Simulação #{doc['numero']} — {l['nome']} " + (f"{SIMULACAO_TXT} ({brl(lot['valor_final'])})" if lot.get("simulacao") else f"{l['organizacao']} {lot['quadra']} Lote {lot['lote']}") + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else f" (lançado por {user['name']} para {dono['name']})" if dono["id"] != user["id"] else "")
+     if body.cliente_id:
+         await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": hdesc, "usuario": user["name"]}}})
+     if sol:
+@@ -191,17 +193,21 @@ async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcament
+     if o.get("solicitacao_id"):
+         raise HTTPException(400, "Simulação de solicitação não pode ser editado")
+     body.solicitacao_id = None
+-    l, lot, _, _, cli, cen, pend = await _montar(body, user, o["lote_id"])
++    l, lot, _, dono, cli, cen, pend = await _montar(body, user, o["lote_id"], o.get("corretor_id"))
++    from corretor_resp import escolhe
++    if not escolhe(user) or not o.get("corretor_id"):  # só o gestor troca o corretor da simulação
++        dono = {"id": o.get("corretor_id") or dono["id"], "name": o.get("corretor_name") or dono["name"]}
+     validade = _validade(body, l)
+     antes = f"{o['loteamento_nome']} " + (f"simulação {brl(o.get('valor_simulacao'))}" if o.get("simulacao") else f"{o['quadra']}/{o['lote']}")
+     depois = f"{l['nome']} " + (f"simulação {brl(lot['valor_final'])}" if lot.get("simulacao") else f"{lot['quadra']}/{lot['lote']}")
+-    desc = f"Simulação #{o['numero']} editada por {user['name']}" + (f" ({antes} → {depois})" if antes != depois else "")
++    desc = f"Simulação #{o['numero']} editada por {user['name']}" + (f" ({antes} → {depois})" if antes != depois else "") + (f" · corretor {o.get('corretor_name')} → {dono['name']}" if dono["id"] != o.get("corretor_id") else "")
+     hist = {"data": iso(), "usuario": user["name"], "descricao": desc, "anterior": {"loteamento_id": o["loteamento_id"], "lote_id": o["lote_id"], "cliente_id": o.get("cliente_id"),
+                                                                                   "cenarios": [{"nome": c["nome"], "params": c["params"], "plano_id": c.get("plano_id")} for c in o["cenarios"]]}}
+     upd = {"cliente_id": body.cliente_id, "lead_id": body.lead_id, "cliente_nome": cli["nome"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "organizacao": l["organizacao"],
+            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"],
+            "status": "aguardando_desconto" if pend else "valido", "validade": iso(validade), "updated_at": iso(), "editado_por_nome": user["name"],
+-           "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None, **(await _contato(body, user))}
++           "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None, **(await _contato(body, user)),
++           "corretor_id": dono["id"], "corretor_name": dono["name"]}
+     await db.orcamentos.update_one({"id": oid}, {"$set": upd, "$push": {"historico": hist}})
+     if body.cliente_id:
+         await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": desc, "usuario": user["name"]}}})
+@@ -211,7 +217,7 @@ async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcament
+     return {"id": oid, "numero": o["numero"], "status": upd["status"]}
+ 
+ 
+-async def _montar(body, user, lote_atual=None):
++async def _montar(body, user, lote_atual=None, corretor_atual=None, obrigatorio=True):
+     l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id, body.valor_simulacao)
+     sol, dono = None, user
+     if body.solicitacao_id and lot.get("simulacao"):
+@@ -223,7 +229,10 @@ async def _montar(body, user, lote_atual=None):
+             raise HTTPException(400, "Lote não faz parte da solicitação")
+         dono = {"id": sol["corretor_id"], "name": sol["corretor_nome"], "role": "CORRETOR"}
+         body.cliente_id = sol.get("cliente_id")
+-    if not lot.get("simulacao") and lot["id"] != lote_atual and not _lote_ok_for(lot, dono):
++    else:
++        from corretor_resp import resolver
++        dono = await resolver(user, body.corretor_id, corretor_atual, obrigatorio)
++    if not lot.get("simulacao") and lot["id"] != lote_atual and not _lote_ok_for(lot, dono, None if sol else user):
+         raise HTTPException(400, "Lote não está disponível nem reservado " + ("pelo corretor" if sol else "por você"))
+     ld = None
+     if body.cliente_id and not sol:
+@@ -610,7 +619,7 @@ async def _company():
+ 
+ @router.post("/orcamentos/preview/pdf")
+ async def orc_preview_pdf(body: OrcIn, user=Depends(require("orcamento.criar"))):
+-    l, lot, sol, dono, cli, cen, _ = await _montar(body, user)
++    l, lot, sol, dono, cli, cen, _ = await _montar(body, user, obrigatorio=False)
+     for c in cen:
+         sem_divisao(c["resultado"], {"permissions": []})
+     o = {"numero": None, "loteamento_nome": l["nome"], "organizacao": l["organizacao"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"),
+@@ -652,6 +661,7 @@ class ReservaIn(BaseModel):
+     cliente_id: Optional[str] = None
+     observacao: str = ""
+     justificativa: str = ""
++    corretor_id: Optional[str] = None  # gestor lançando: corretor responsável (obrigatório; pode ser ele mesmo)
+ 
+ 
+ def _aviso_min(l, com):
+@@ -692,22 +702,25 @@ async def reservar(body: ReservaIn, user=Depends(require("reserva.criar"))):
+     if lot["status"] != "disponivel" or lot.get("saiu_tabela"):
+         raise HTTPException(400, "Lote não está disponível")
+     l = await get_lot(lot["loteamento_id"])
++    from corretor_resp import resolver, lancado_por
++    dono = await resolver(user, body.corretor_id)
++    para = f" para {dono['name']}" if dono["id"] != user["id"] else ""
+     cli = None
+     if body.cliente_id:
+         cli = await db.people.find_one({"id": body.cliente_id, **(await _pessoa_scope(user))}, {"_id": 0, "nome": 1})
+         if not cli:
+             raise HTTPException(400, "Cliente não encontrado")
+     com = bool(cli)
+-    anterior = await db.reservas.find_one({"lote_id": lot["id"], "corretor_id": user["id"], "status": {"$in": ["expirada", "cancelada", "ativa"]}, "tipo": {"$ne": "contrato"}}, {"_id": 0, "id": 1})
++    anterior = await db.reservas.find_one({"lote_id": lot["id"], "corretor_id": dono["id"], "status": {"$in": ["expirada", "cancelada", "ativa"]}, "tipo": {"$ne": "contrato"}}, {"_id": 0, "id": 1})
+     renov = bool(anterior)
+     if renov and not body.justificativa.strip():
+-        raise HTTPException(409, "RENOVACAO: Você já reservou este lote. Para reservar de novo, envie uma justificativa ao gerente, que aprova ou recusa.")
+-    lim, ativas = await _limite(user, l)
++        raise HTTPException(409, ("RENOVACAO: " + dono["name"] + " já reservou este lote." if para else "RENOVACAO: Você já reservou este lote.") + " Para reservar de novo, envie uma justificativa ao gerente, que aprova ou recusa.")
++    lim, ativas = await _limite(dono, l)
+     extra = ativas >= lim
+     pm = _prazo_min(l, com)
+-    rotulo = f"reserva {'com cliente (' + cli['nome'] + ')' if com else 'sem cliente'}"
++    rotulo = f"reserva {'com cliente (' + cli['nome'] + ')' if com else 'sem cliente'}{para}"
+     r = {"id": new_id(), "lote_id": lot["id"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "quadra": lot["quadra"], "lote": lot["lote"],
+-         "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": user["id"], "corretor_name": user["name"],
++         "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": dono["id"], "corretor_name": dono["name"], **lancado_por(user, dono),
+          "cliente_id": body.cliente_id if com else None, "cliente_nome": cli["nome"] if com else None, "com_cliente": com, "prazo_min": pm,
+          "aviso_min": _aviso_min(l, com),
+          "observacao": body.observacao, "created_at": iso(), "inicio": iso(), "aviso_enviado": False}
+@@ -721,20 +734,21 @@ async def reservar(body: ReservaIn, user=Depends(require("reserva.criar"))):
+     else:
+         r.update(tipo="simples", status="ativa", expires_at=iso(now() + timedelta(minutes=pm)))
+         r["historico"] = [_hist(f"reservado ({rotulo})", user, f"início {r['inicio']}; prazo {_fmt_min(pm)}; vence {r['expires_at']}")]
+-    res = await db.lots.update_one({"id": lot["id"], "status": "disponivel"}, {"$set": {"status": "reservado", "reserva_id": r["id"], "reserva_tipo": r["tipo"], "reserva_corretor_id": user["id"]}})
++    res = await db.lots.update_one({"id": lot["id"], "status": "disponivel"}, {"$set": {"status": "reservado", "reserva_id": r["id"], "reserva_tipo": r["tipo"], "reserva_corretor_id": dono["id"]}})
+     if not res.modified_count:
+         raise HTTPException(409, "Lote acabou de ser reservado por outro corretor")
+     await db.reservas.insert_one(dict(r))
+     await _lot_hist(lot["id"], r["historico"][0]["acao"], user, r["historico"][0]["obs"])
+     if com:
+-        await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "reserva", "descricao": f"Reserva {r['tipo']} — {l['nome']} {lot['quadra']}/{lot['lote']}", "usuario": user["name"]}}})
+-    await audit(user, f"reserva.{r['tipo']}", "reserva", r["id"], {"lote": f"{lot['quadra']}/{lot['lote']}", "loteamento": l["nome"], "com_cliente": com, "cliente": r["cliente_nome"]})
++        await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "reserva", "descricao": f"Reserva {r['tipo']} — {l['nome']} {lot['quadra']}/{lot['lote']}{para}", "usuario": user["name"]}}})
++    await audit(user, f"reserva.{r['tipo']}", "reserva", r["id"], {"lote": f"{lot['quadra']}/{lot['lote']}", "loteamento": l["nome"], "com_cliente": com, "cliente": r["cliente_nome"], "corretor": dono["name"]})
++    avisar = [dono["id"]] if para else None
+     if renov:
+-        await notify("aprovacao.reserva_extra", "Renovação de reserva aguardando aprovação", f"{user['name']} quer reservar de novo o lote {lot['quadra']}/{lot['lote']} ({l['nome']}). Justificativa: {r['justificativa']}", user["id"], link="/reservas")
++        await notify("aprovacao.reserva_extra", "Renovação de reserva aguardando aprovação", f"{user['name']} quer reservar de novo o lote {lot['quadra']}/{lot['lote']} ({l['nome']}){para}. Justificativa: {r['justificativa']}", user["id"], extra_users=avisar, link="/reservas")
+     elif extra:
+-        await notify("aprovacao.reserva_extra", "Reserva extra aguardando aprovação", f"{user['name']} solicitou reserva extra do lote {lot['quadra']}/{lot['lote']} ({l['nome']})", user["id"], link="/reservas")
++        await notify("aprovacao.reserva_extra", "Reserva extra aguardando aprovação", f"{user['name']} solicitou reserva extra do lote {lot['quadra']}/{lot['lote']} ({l['nome']}){para}", user["id"], extra_users=avisar, link="/reservas")
+     else:
+-        await notify("lote.reservado", "Lote reservado", f"{user['name']} reservou {l['organizacao']} {lot['quadra']} Lote {lot['lote']} ({l['nome']})", user["id"], link="/reservas")
++        await notify("lote.reservado", "Lote reservado", f"{user['name']} reservou {l['organizacao']} {lot['quadra']} Lote {lot['lote']} ({l['nome']}){para}", user["id"], extra_users=avisar, link="/reservas")
+     return {"id": r["id"], "tipo": r["tipo"], "status": r["status"], "com_cliente": com, "expires_at": r.get("expires_at")}
+ 
+ 
+diff --git a/backend/routes_propostas.py b/backend/routes_propostas.py
+index 0d9eacf..71989e9 100644
+--- a/backend/routes_propostas.py
++++ b/backend/routes_propostas.py
+@@ -41,6 +41,7 @@ class PropostaIn(BaseModel):
+     plano_id: Optional[str] = None
+     observacoes: str = ""
+     captador_id: Optional[str] = None
++    corretor_id: Optional[str] = None  # gestor lançando: corretor responsável pela venda (obrigatório; pode ser ele mesmo)
+ 
+ 
+ async def _scope(user, field="corretor_id"):
+@@ -48,7 +49,8 @@ async def _scope(user, field="corretor_id"):
+     return {} if ids is None else {field: {"$in": ids}}
+ 
+ 
+-async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
++async def _montar(body: PropostaIn, user, reenvio=False, propria=None, obrigatorio=False):
++    """obrigatorio=True (emissão): o gestor precisa indicar o corretor; na validação/alteração vale o da simulação/proposta."""
+     erros = []
+     orc = None
+     if body.orcamento_id:
+@@ -72,6 +74,8 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
+             erros.append("Simulação vencida. Recalcule a simulação com a tabela vigente (Editar → Salvar) para gerar a proposta.")
+     else:
+         cliente_id, lid, lote_id, params, plano_id = body.cliente_id, body.loteamento_id, body.lote_id, body.params, body.plano_id
++    from corretor_resp import resolver
++    dono = await resolver(user, body.corretor_id, (propria or {}).get("corretor_id") or (None if obrigatorio else (orc or {}).get("corretor_id")), obrigatorio)
+     l = await get_lot(lid)
+     lot = await db.lots.find_one({"id": lote_id, "loteamento_id": lid}, {"_id": 0})
+     cli = await db.people.find_one({"id": cliente_id, **(await _scope(user, "owner_id"))}, {"_id": 0, "historico": 0})
+@@ -84,7 +88,7 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
+         pass  # alteração da própria proposta: o lote já está reservado/vendido para ela
+     elif lot["status"] == "reservado":
+         reserva = await db.reservas.find_one({"id": lot.get("reserva_id")}, {"_id": 0})
+-        if not reserva or reserva["corretor_id"] != user["id"] or reserva["status"] != "ativa":
++        if not reserva or reserva["corretor_id"] not in (user["id"], dono["id"]) or reserva["status"] != "ativa":
+             erros.append("Lote reservado por outro corretor ou aguardando autorização.")
+         elif reserva["tipo"] == "contrato":
+             erros.append("Já existe contrato emitido para este lote.")
+@@ -118,7 +122,7 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
+     docs_pend = [i for i in ck if i["status"] == "Pendente"]
+     low = lambda s: s[:1].lower() + s[1:] if len(s) > 1 and s[1].islower() else s  # noqa: E731
+     avisos_docs = [f"Lembrete: solicitar {low(i['descricao'])}" for i in docs_pend]
+-    return {"orc": orc, "l": l, "lot": lot, "cli": cli, "reserva": reserva, "res": res, "params": params,
++    return {"dono": dono, "orc": orc, "l": l, "lot": lot, "cli": cli, "reserva": reserva, "res": res, "params": params,
+             "plano_id": plano_id or (res["planos"][0]["id"] if res["planos"] else None), "erros": erros, "faltantes": faltantes,
+             "checklist": ck, "avisos_docs": avisos_docs, "docs_pendentes": [i["descricao"] for i in docs_pend]}
+ 
+@@ -127,7 +131,7 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None):
+ async def validar(body: PropostaIn, user=Depends(require("propostas.emitir"))):
+     m = await _montar(body, user)
+     return {"erros": m["erros"], "faltantes": m["faltantes"], "checklist": m["checklist"], "avisos_docs": m["avisos_docs"], "resultado": m["res"], "plano_id": m["plano_id"],
+-            "cliente": m["cli"]["nome"], "lote": f'{m["lot"]["quadra"]}/{m["lot"]["lote"]}', "loteamento": m["l"]["nome"]}
++            "corretor_id": m["dono"]["id"], "corretor_nome": m["dono"]["name"], "cliente": m["cli"]["nome"], "lote": f'{m["lot"]["quadra"]}/{m["lot"]["lote"]}', "loteamento": m["l"]["nome"]}
+ 
+ 
+ def _pub(u):
+@@ -193,50 +197,53 @@ async def _docs(p):
+ 
+ @router.post("/propostas")
+ async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
+-    m = await _montar(body, user)
++    m = await _montar(body, user, obrigatorio=True)
+     if m["erros"] or m["faltantes"]:
+         raise HTTPException(400, " ".join(m["erros"]) + (f" Campos obrigatórios faltando no cadastro: {', '.join(m['faltantes'])}." if m["faltantes"] else ""))
+-    l, lot, cli = m["l"], m["lot"], m["cli"]
+-    ger = await manager_of(user["id"]) if user["role"] != "GERENTE" else user
++    l, lot, cli, dono = m["l"], m["lot"], m["cli"], m["dono"]
++    from corretor_resp import lancado_por
++    ger = await manager_of(dono["id"]) if dono.get("role") != "GERENTE" else dono
++    para = f" para {dono['name']}" if dono["id"] != user["id"] else ""
+     empresa = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
+     cj = cli.get("conjuge") or {}
+     sigs = [{"papel": "adquirente", "rotulo": "Adquirente", "nome": cli["nome"], "token": new_id()}]
+     if cj.get("nome"):
+         sigs.append({"papel": "conjuge", "rotulo": "Cônjuge / 2º proponente", "nome": cj["nome"], "token": new_id()})
+-    sigs.append({"papel": "corretor", "rotulo": "Corretor", "nome": user["name"], "token": new_id()})
++    sigs.append({"papel": "corretor", "rotulo": "Corretor", "nome": dono["name"], "token": new_id()})
+     p = {"id": new_id(), "numero": await proximo_numero("propostas"), "status": "aguardando_aprovacao", "orcamento_id": m["orc"]["id"] if m["orc"] else None,
+          "cliente_id": cli["id"], "cliente": cli, "loteamento": {k: l.get(k) for k in ("id", "nome", "motor", "organizacao", "proprietaria", "loteadora", "endereco")},
+          "lote": {k: lot.get(k) for k in ("id", "quadra", "lote", "area", "valor_tabela", "desconto_tabela", "valor_final")}, "params": m["params"], "plano_id": m["plano_id"], "resultado": m["res"],
+-         "observacoes": body.observacoes, "corretor_id": user["id"], "corretor": _pub(user), "gerente": _pub(ger), "empresa": empresa,
++         "observacoes": body.observacoes, "corretor_id": dono["id"], "corretor": _pub(dono), "gerente": _pub(ger), "empresa": empresa, **lancado_por(user, dono),
+          "assinaturas": sigs, "envios": [], "created_at": iso(), "captador_id": body.captador_id, "venda": False, "docs_pendentes": m["docs_pendentes"],
+-         "historico": [{"data": iso(), "acao": "enviada para aprovação", "usuario": user["name"]}]}
++         "historico": [{"data": iso(), "acao": "enviada para aprovação" + para, "usuario": user["name"]}]}
+     decide = "propostas.decidir" in user["permissions"]
+     tipo_res = "contrato" if decide else "aprovacao"
+     p["documentos"] = []
+ 
+     r = m["reserva"]
+     if r:
+-        await db.reservas.update_one({"id": r["id"]}, {"$set": {"tipo": tipo_res, "expires_at": None, "proposta_id": p["id"], "cliente_id": cli["id"], "cliente_nome": cli["nome"], "com_cliente": True},
++        await db.reservas.update_one({"id": r["id"]}, {"$set": {"tipo": tipo_res, "expires_at": None, "proposta_id": p["id"], "cliente_id": cli["id"], "cliente_nome": cli["nome"], "com_cliente": True,
++                                                                "corretor_id": dono["id"], "corretor_name": dono["name"]},
+                                                      "$push": {"historico": {"data": iso(), "acao": "proposta em aprovação" if not decide else "contrato emitido", "usuario": user["name"], "obs": f"Proposta #{p['numero']}"}}})
+         res_id = r["id"]
+     else:
+         res_id = new_id()
+-        ok = await db.lots.update_one({"id": lot["id"], "status": "disponivel", "saiu_tabela": {"$ne": True}}, {"$set": {"status": "reservado", "reserva_id": res_id, "reserva_tipo": tipo_res, "reserva_corretor_id": user["id"]}})
++        ok = await db.lots.update_one({"id": lot["id"], "status": "disponivel", "saiu_tabela": {"$ne": True}}, {"$set": {"status": "reservado", "reserva_id": res_id, "reserva_tipo": tipo_res, "reserva_corretor_id": dono["id"]}})
+         if not ok.modified_count:
+             raise HTTPException(409, "Lote acabou de ser reservado ou saiu da tabela de preços")
+         await db.reservas.insert_one({"id": res_id, "lote_id": lot["id"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "quadra": lot["quadra"], "lote": lot["lote"],
+-                                      "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": user["id"], "corretor_name": user["name"],
++                                      "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": dono["id"], "corretor_name": dono["name"], **lancado_por(user, dono),
+                                       "cliente_id": cli["id"], "cliente_nome": cli["nome"], "tipo": tipo_res, "status": "ativa", "expires_at": None, "proposta_id": p["id"],
+                                       "created_at": iso(), "historico": [{"data": iso(), "acao": "reserva por contrato" if decide else "reservado – proposta em aprovação", "usuario": user["name"], "obs": f"Proposta #{p['numero']}"}]})
+-    await db.lots.update_one({"id": lot["id"]}, {"$set": {"reserva_tipo": tipo_res}})
++    await db.lots.update_one({"id": lot["id"]}, {"$set": {"reserva_tipo": tipo_res, "reserva_corretor_id": dono["id"]}})
+     p["reserva_id"] = res_id
+     await db.propostas.insert_one(dict(p))
+     if decide:
+         await _efetivar(p, user)
+         return {"id": p["id"], "numero": p["numero"], "envio": "em_andamento", "status": "emitida"}
+     await audit(user, "proposta.enviada_aprovacao", "proposta", p["id"], {"lote": f"{lot['quadra']}/{lot['lote']}", "loteamento": l["nome"]})
+-    await notify("proposta.aprovacao", "Proposta aguardando aprovação", f"{user['name']} enviou a proposta #{p['numero']} — {l['nome']} {lot['quadra']}/{lot['lote']} ({cli['nome']}) para aprovação",
+-                 user["id"], link=f"/propostas/{p['id']}")
++    await notify("proposta.aprovacao", "Proposta aguardando aprovação", f"{user['name']} enviou a proposta #{p['numero']} — {l['nome']} {lot['quadra']}/{lot['lote']} ({cli['nome']}){para} para aprovação",
++                 user["id"], extra_users=[dono["id"]] if para else None, link=f"/propostas/{p['id']}")
+     return {"id": p["id"], "numero": p["numero"], "status": "aguardando_aprovacao"}
+ 
+ 
+@@ -309,7 +316,7 @@ async def decisao(pid: str, body: DecisaoIn, user=Depends(require("propostas.dec
+ @router.post("/propostas/{pid}/retirar")
+ async def retirar(pid: str, user=Depends(require("propostas.emitir"))):
+     p = await _get(pid, user)
+-    if p["status"] != "aguardando_aprovacao" or p["corretor_id"] != user["id"]:
++    if p["status"] != "aguardando_aprovacao" or user["id"] not in (p["corretor_id"], p.get("lancado_por_id")):
+         raise HTTPException(400, "Só o corretor pode cancelar o envio enquanto aguarda aprovação")
+     await db.propostas.update_one({"id": pid}, {"$set": {"status": "em_ajuste", "motivo_ajuste": "Envio cancelado pelo corretor para correção"},
+                                                 "$push": {"historico": {"data": iso(), "acao": "envio cancelado pelo corretor", "usuario": user["name"]}}})
+@@ -319,12 +326,12 @@ async def retirar(pid: str, user=Depends(require("propostas.emitir"))):
+ @router.put("/propostas/{pid}")
+ async def reenviar_aprovacao(pid: str, body: PropostaIn, user=Depends(require("propostas.emitir"))):
+     p = await _get(pid, user)
+-    if p["status"] != "em_ajuste" or p["corretor_id"] != user["id"]:
++    if p["status"] != "em_ajuste" or user["id"] not in (p["corretor_id"], p.get("lancado_por_id")):
+         raise HTTPException(400, "Só propostas em ajuste podem ser alteradas pelo corretor")
+     body.loteamento_id, body.lote_id = p["loteamento"]["id"], p["lote"]["id"]
+     if not body.orcamento_id:
+         body.cliente_id = body.cliente_id or p["cliente_id"]
+-    m = await _montar(body, user, reenvio=True)
++    m = await _montar(body, user, reenvio=True, propria={"corretor_id": p["corretor_id"]})
+     if m["erros"] or m["faltantes"]:
+         raise HTTPException(400, " ".join(m["erros"]) + (f" Campos obrigatórios faltando no cadastro: {', '.join(m['faltantes'])}." if m["faltantes"] else ""))
+     await db.propostas.update_one({"id": pid}, {"$set": {"status": "aguardando_aprovacao", "params": m["params"], "plano_id": m["plano_id"], "resultado": m["res"], "observacoes": body.observacoes,
+diff --git a/backend/server.py b/backend/server.py
+index 131d836..6c1fde7 100644
+--- a/backend/server.py
++++ b/backend/server.py
+@@ -124,7 +124,8 @@ async def root():
+ 
+ import pwa  # noqa: E402
+ import regressao_api, dados_teste, avaliacao_ficha, aval_tickets, imoveis_terceiros, notif_central, lgpd_backup, novidades, painel_diretor, diag_datas, interesses, flyers, escala_ofertas, proposta_alteracao, cadastro_link, aval_opcoes  # noqa: E402
+-for m in (escala_vinculo, captacao, captacao_links, represados, pwa, aval_opcoes, cadastro_link, proposta_alteracao, escala_ofertas, interesses, flyers, diag_datas, painel_diretor, novidades, lgpd_backup, notif_central, imoveis_terceiros, aval_tickets, avaliacao_ficha, regressao_api, dados_teste, roleta_escala, whats_pref, plantao_avisos, version_build, kanban_colunas, marca_cliente, escala_erros, local_exclusoes, contas_vinculadas, escala_vagas, escala_manual, escala_lixeira, routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias, rodada_crm, avaliacoes, sessoes_multi, rodada_import, tel_import, chaves, materiais, fu_efetividade):
++import corretor_resp  # noqa: E402
++for m in (corretor_resp, escala_vinculo, captacao, captacao_links, represados, pwa, aval_opcoes, cadastro_link, proposta_alteracao, escala_ofertas, interesses, flyers, diag_datas, painel_diretor, novidades, lgpd_backup, notif_central, imoveis_terceiros, aval_tickets, avaliacao_ficha, regressao_api, dados_teste, roleta_escala, whats_pref, plantao_avisos, version_build, kanban_colunas, marca_cliente, escala_erros, local_exclusoes, contas_vinculadas, escala_vagas, escala_manual, escala_lixeira, routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias, rodada_crm, avaliacoes, sessoes_multi, rodada_import, tel_import, chaves, materiais, fu_efetividade):
+     api.include_router(m.router)
+ app.include_router(api)
+ 
+diff --git a/frontend/src/components/CorretorResp.jsx b/frontend/src/components/CorretorResp.jsx
+new file mode 100644
+index 0000000..cefecba
+--- /dev/null
++++ b/frontend/src/components/CorretorResp.jsx
+@@ -0,0 +1,60 @@
++import { useEffect, useState } from "react";
++import { toast } from "sonner";
++import { api, errMsg } from "@/lib/api";
++import { useAuth } from "@/context/Auth";
++import { NativeSelect, TextField } from "@/components/Kit";
++import { Button } from "@/components/ui/button";
++import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
++
++/** Gestor (gerente, supervisor, diretor, admin): lista de corretores da equipe e se a escolha é obrigatória. Corretor: obrigatorio=false. */
++export function useCorretorResp(ativo = true) {
++  const [d, setD] = useState({ obrigatorio: false, opcoes: [] });
++  useEffect(() => { ativo && api.get("/corretor-responsavel/opcoes").then((r) => setD(r.data)).catch(() => {}); }, [ativo]);
++  return d;
++}
++
++/** Campo "Corretor responsável": só aparece para gestores. A venda fica no perfil do corretor escolhido (pode ser o próprio gestor). */
++export function CorretorResp({ dados, value, onChange, testid = "corretor-resp-select", className = "" }) {
++  const { user } = useAuth();
++  if (!dados?.obrigatorio) return null;
++  const opts = [...dados.opcoes];
++  if (value && !opts.some((u) => u.id === value)) opts.push({ id: value, name: "(corretor atual)" });
++  return (
++    <div className={className}>
++      <NativeSelect label="Corretor responsável (obrigatório)" value={value} onChange={onChange} testid={testid} placeholder="Escolha de quem é a venda…"
++        options={opts.map((u) => ({ value: u.id, label: u.id === user.id ? `${u.name} (eu)` : u.name }))} />
++      <p className="mt-1 text-[11px] text-muted-foreground">A venda fica no perfil deste corretor. Pode ser você mesmo.</p>
++    </div>
++  );
++}
++
++/** Troca do corretor da venda na proposta (também depois de aprovada pela loteadora). */
++export function TrocarCorretor({ p, onDone }) {
++  const dados = useCorretorResp();
++  const [open, setOpen] = useState(false);
++  const [cid, setCid] = useState(p.corretor_id || "");
++  const [motivo, setMotivo] = useState("");
++  const [busy, setBusy] = useState(false);
++  if (!dados.obrigatorio || p.status === "cancelada") return null;
++  const go = async () => {
++    setBusy(true);
++    try {
++      const { data } = await api.post(`/propostas/${p.id}/corretor`, { corretor_id: cid, motivo });
++      toast.success(`Venda agora no perfil de ${data.corretor_nome}` + (data.comissoes_revisar ? ` · ${data.comissoes_revisar} comissão(ões) já liberada(s) marcada(s) para o financeiro revisar` : ""));
++      setOpen(false); setMotivo("");
++      onDone && onDone();
++    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
++  };
++  return <>
++    <Button variant="outline" className="rounded-full" onClick={() => { setCid(p.corretor_id || ""); setOpen(true); }} data-testid="prop-trocar-corretor-btn">Trocar corretor</Button>
++    <Dialog open={open} onOpenChange={setOpen}>
++      <DialogContent data-testid="prop-trocar-corretor-dialog">
++        <DialogHeader><DialogTitle>Corretor da venda – proposta nº {p.numero}</DialogTitle></DialogHeader>
++        <p className="text-sm text-muted-foreground">A venda, a reserva, as parcelas e as comissões previstas passam para o corretor escolhido. Comissões já liberadas ou pagas ficam marcadas para o financeiro revisar.</p>
++        <CorretorResp dados={dados} value={cid} onChange={setCid} testid="prop-trocar-corretor-select" />
++        <TextField label="Motivo (opcional)" value={motivo} onChange={setMotivo} testid="prop-trocar-corretor-motivo" />
++        <DialogFooter><Button onClick={go} disabled={!cid || cid === p.corretor_id || busy} data-testid="prop-trocar-corretor-confirmar">{busy ? "Salvando…" : "Confirmar"}</Button></DialogFooter>
++      </DialogContent>
++    </Dialog>
++  </>;
++}
+diff --git a/frontend/src/pages/Espelho.jsx b/frontend/src/pages/Espelho.jsx
+index c1f7385..51e1366 100644
+--- a/frontend/src/pages/Espelho.jsx
++++ b/frontend/src/pages/Espelho.jsx
+@@ -15,6 +15,7 @@ import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
+ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+ import { useLeaves } from "@/pages/Tabelas";
+ import { AvisoTabela } from "@/components/AvisoTabela";
++import { CorretorResp, useCorretorResp } from "@/components/CorretorResp";
+ import { ImprimirBtn } from "@/components/Impressao";
+ import { EstrelaPref, ordenarPref, usePreferencial } from "@/components/ProdutoPreferencial";
+ 
+@@ -40,11 +41,13 @@ export function ReservarDialog({ lot, open, onClose }) {
+   const [obs, setObs] = useState("");
+   const [renov, setRenov] = useState("");
+   const [just, setJust] = useState("");
++  const resp = useCorretorResp(open);
++  const [corr, setCorr] = useState("");
+   const go = async () => {
+     try {
+-      const { data } = await api.post("/reservas", { lote_id: lot.id, cliente_id: com ? cid : null, observacao: obs, justificativa: just });
++      const { data } = await api.post("/reservas", { lote_id: lot.id, cliente_id: com ? cid : null, observacao: obs, justificativa: just, corretor_id: corr || null });
+       toast.success(data.tipo === "renovacao" ? "Renovação enviada ao gerente para aprovação" : data.tipo === "extra" ? "Limite atingido: reserva extra enviada para aprovação do gerente" : `Lote reservado ${com ? "com cliente" : "sem cliente"} – vence em ${tempoRestante(data.expires_at)}`);
+-      setCid(""); setObs(""); setCom(false); setRenov(""); setJust("");
++      setCid(""); setObs(""); setCom(false); setRenov(""); setJust(""); setCorr("");
+       onClose(true);
+     } catch (e) {
+       const m = errMsg(e);
+@@ -62,6 +65,7 @@ export function ReservarDialog({ lot, open, onClose }) {
+               className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${com === v ? "border-primary bg-primary text-white" : "bg-card"}`}>{l}</button>
+           ))}
+         </div>
++        <CorretorResp dados={resp} value={corr} onChange={(v) => { setCorr(v); setRenov(""); }} testid="reservar-corretor-select" />
+         {com && <ClienteSelect value={cid} onChange={setCid} clientes={clientes} novo={false} testid="reservar-cliente-select" />}
+         <Field label="Observação"><Input value={obs} onChange={(e) => setObs(e.target.value)} data-testid="reservar-obs-input" /></Field>
+         {renov && (
+@@ -70,7 +74,7 @@ export function ReservarDialog({ lot, open, onClose }) {
+             <Field label="Justificativa para o gerente"><Input value={just} onChange={(e) => setJust(e.target.value)} data-testid="reservar-justificativa-input" /></Field>
+           </div>
+         )}
+-        <DialogFooter><Button onClick={go} disabled={(com && !cid) || (!!renov && !just.trim())} data-testid="reservar-confirm-btn">{renov ? "Enviar ao gerente" : "Confirmar reserva"}</Button></DialogFooter>
++        <DialogFooter><Button onClick={go} disabled={(com && !cid) || (!!renov && !just.trim()) || (resp.obrigatorio && !corr)} data-testid="reservar-confirm-btn">{renov ? "Enviar ao gerente" : "Confirmar reserva"}</Button></DialogFooter>
+       </DialogContent>
+     </Dialog>
+   );
+diff --git a/frontend/src/pages/Orcamento.jsx b/frontend/src/pages/Orcamento.jsx
+index 5e564d3..9d46e1e 100644
+--- a/frontend/src/pages/Orcamento.jsx
++++ b/frontend/src/pages/Orcamento.jsx
+@@ -17,6 +17,7 @@ import { DateField } from "@/components/Inputs";
+ import { nomeAuto, chaveCen } from "@/lib/nomeOrc";
+ import { useLeaves, AVISO_TROCA, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
+ import { ContatoCampos, useContato } from "@/components/ContatoOrcamento";
++import { CorretorResp, useCorretorResp } from "@/components/CorretorResp";
+ import { MoneyInput, converter } from "@/components/RodadaCrm";
+ 
+ const atoUrba = (r) => (r?.entrada?.urba_pct != null ? `${brl(r.entrada.urba)} (${String(Math.round(r.entrada.urba_pct * 100) / 100).replace(".", ",")}%)` : "—");
+@@ -203,6 +204,8 @@ export default function Orcamento() {
+   const [lid, setLid] = useState(sp.get("l") || "");
+   const [loteId, setLoteId] = useState(sp.get("lote") || "");
+   const [cli, setCli] = useState(sp.get("cli") || "");
++  const resp = useCorretorResp();
++  const [corretor, setCorretor] = useState("");
+   const [clientes, setClientes] = useState([]);
+   const contato = useContato(sp.get("sol") ? "" : cli);
+   const [leads, setLeads] = useState([]);
+@@ -255,14 +258,14 @@ export default function Orcamento() {
+     }
+     if (!lid && vSim > 0) { setLid(v); setLoteId(""); return; } // valor digitado antes do empreendimento: fica aqui e calcula
+     if (preenchido() && !window.confirm(AVISO_ESPELHO)) return;
+-    irAoEspelho(nav, v, "orcamento", cli, { lid, loteId, cli, cens: cens.map((x) => ({ ...x, res: null })), tab });
++    irAoEspelho(nav, v, "orcamento", cli, { lid, loteId, cli, corretor, cens: cens.map((x) => ({ ...x, res: null })), tab });
+   };
+   useEffect(() => {
+     const d = sp.get("restaurar") && lerRascunho("orcamento");
+-    if (d) { setLid(d.lid); setLoteId(d.loteId); setCli(d.cli); setCens(d.cens); setTab(d.tab || 0); }
++    if (d) { setLid(d.lid); setLoteId(d.loteId); setCli(d.cli); setCorretor(d.corretor || ""); setCens(d.cens); setTab(d.tab || 0); }
+     const de = sp.get("de");
+     de && api.get(`/orcamentos/${de}`).then(({ data: o }) => {
+-      setEditNum(o.numero); contato.carregar(o);
++      setEditNum(o.numero); contato.carregar(o); setCorretor(o.corretor_id || "");
+       setLid(o.loteamento_id); setLoteId(o.lote_id || ""); setCli(o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : "")); if (o.simulacao) { setModo("valor"); setValorSim(mascaraBRL(String(Math.round(o.valor_simulacao * 100)))); }
+       setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, auto: !!c.params._nome_auto, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), res: null })));
+     }).catch((e) => toast.error(errMsg(e)));
+@@ -284,9 +287,9 @@ export default function Orcamento() {
+   useEffect(() => {
+     let alive = true;
+     setLots([]); setLotsOk(false);
+-    lid && api.get("/lots", { params: { loteamento_id: lid } }).then((r) => alive && (setLotsOk(true), setLots(r.data.filter((x) => (sol ? sol.lote_ids.includes(x.id) : x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user.id))))));
++    lid && api.get("/lots", { params: { loteamento_id: lid } }).then((r) => alive && (setLotsOk(true), setLots(r.data.filter((x) => (sol ? sol.lote_ids.includes(x.id) : x.status === "disponivel" || (x.status === "reservado" && [user.id, corretor].includes(x.reserva?.corretor_id)))))));
+     return () => { alive = false; };
+-  }, [lid, user.id, sol]);
++  }, [lid, user.id, sol, corretor]);
+   const uniq = lot?.motor === "unique";
+   const paramsKey = JSON.stringify(cens.map((c) => (uniq ? { ...c.params, plano_id: c.plano_id } : c.params)));
+   const rodarRef = useRef(null);
+@@ -348,7 +351,7 @@ export default function Orcamento() {
+   const repetido = (i) => chaves.indexOf(chaves[i]) !== i;
+   const [sel, setSel] = useState(null);
+   const marcados = cens.map((_, i) => !sel || sel[i] !== false);
+-  const corpo = (soMarcados) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, ...contato.corpo(), cenarios: cens.map((c, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
++  const corpo = (soMarcados) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, corretor_id: sol ? null : corretor || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, ...contato.corpo(), cenarios: cens.map((c, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
+   const save = async () => {
+     try {
+       const body = { ...corpo(), atualizar_cadastro: await contato.salvar() };
+@@ -364,12 +367,12 @@ export default function Orcamento() {
+         {editId && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamentos/${editId}`)} data-testid="orcamento-cancelar-edicao">Cancelar</Button>}
+         <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={(!cli && !sol) || !lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />
+         <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={(!cli && !sol) || !lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">Baixar PDF</Button>
+-        <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || !lid || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar simulação</Button>
++        <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || (resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar simulação</Button>
+       </PageHead>
+       <Card className="mb-6 grid gap-4 md:grid-cols-3">
+         {sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
+           <p className="text-xs text-muted-foreground">{[sol.condicao.entrada && `entrada ${sol.condicao.entrada}`, sol.condicao.prazo && `prazo ${sol.condicao.prazo}`, sol.condicao.observacoes].filter(Boolean).join(" · ")}</p></div>
+-          : <div className="space-y-3"><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente" testid="orc-cliente-select" />{cli && <ContatoCampos k={contato} />}</div>}
++          : <div className="space-y-3"><CorretorResp dados={resp} value={corretor} onChange={setCorretor} testid="orc-corretor-select" /><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente" testid="orc-cliente-select" />{cli && <ContatoCampos k={contato} />}</div>}
+         <div className="space-y-3">
+           {!sol && !editId && <div className="flex flex-wrap gap-2" data-testid="orc-modo">
+             {[["lote", "Por lote (espelho)"], ["valor", "Por valor informado (sem lote)"]].map(([k, l]) => (
+diff --git a/frontend/src/pages/Propostas.jsx b/frontend/src/pages/Propostas.jsx
+index 6568943..1cafd36 100644
+--- a/frontend/src/pages/Propostas.jsx
++++ b/frontend/src/pages/Propostas.jsx
+@@ -20,6 +20,7 @@ import { DescTabela } from "@/pages/Orcamento";
+ import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
+ import { useLeaves, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
+ import { AcoesLinha, AlterarProposta, Versoes, MotivoDialog, editavel, DICA_EXCLUIR } from "@/components/PropostaAcoes";
++import { CorretorResp, useCorretorResp, TrocarCorretor } from "@/components/CorretorResp";
+ 
+ const docsTxt = (p) => (p.documentos || []).map((d) => d.nome.replace(/\.pdf$/i, "").replace(/_/g, " ")).join(", ") || "documentos";
+ 
+@@ -37,20 +38,22 @@ function Nova() {
+   const [lots, setLots] = useState([]);
+   const [val, setVal] = useState(null);
+   const [busy, setBusy] = useState(false);
++  const resp = useCorretorResp();
+   useEffect(() => { api.get("/people", { params: { tipo: "cliente" } }).then((r) => setClientes(r.data)); api.get("/orcamentos").then((r) => setOrcs(r.data)); }, []);
+   useEffect(() => {
+     let alive = true;
+     setLots([]);
+-    f.loteamento_id && api.get("/lots", { params: { loteamento_id: f.loteamento_id } }).then((r) => alive && setLots(r.data.filter((x) => x.status === "disponivel" || x.reserva?.corretor_id === user.id)));
++    f.loteamento_id && api.get("/lots", { params: { loteamento_id: f.loteamento_id } }).then((r) => alive && setLots(r.data.filter((x) => x.status === "disponivel" || [user.id, f.corretor_id].includes(x.reserva?.corretor_id))));
+     return () => { alive = false; };
+-  }, [f.loteamento_id, user.id]);
++  }, [f.loteamento_id, user.id, f.corretor_id]);
+   const orc = orcs.find((o) => o.id === f.orcamento_id);
+   useEffect(() => {
+     if (orc && (f.cliente_id !== orc.cliente_id || f.lote_id !== orc.lote_id)) setF((x) => ({ ...x, cliente_id: orc.cliente_id, loteamento_id: orc.loteamento_id, lote_id: orc.lote_id }));
+-  }, [orc]); // eslint-disable-line
++    if (orc && !f.corretor_id && resp.obrigatorio && orc.corretor_id) setF((x) => ({ ...x, corretor_id: orc.corretor_id }));  // sugere o corretor da simulação; o gestor confere
++  }, [orc, resp.obrigatorio]); // eslint-disable-line
+   const extra = { ...(f.parcelas_imob?.length ? { parcelas_imob: f.parcelas_imob } : {}), ...(f.parcelas_lot?.length ? { parcelas_lot: f.parcelas_lot } : {}), ...(f.aplicar_desconto_tabela === false && !f.orcamento_id ? { aplicar_desconto_tabela: false } : {}),
+     ...(f.dia_vencimento ? { dia_vencimento: f.dia_vencimento } : {}), ...(f.data_financiamento ? { data_financiamento: f.data_financiamento } : {}) };
+-  const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes });
++  const body = () => ({ corretor_id: f.corretor_id || null, ...(f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes }) });
+   const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
+   const [validando, setValidando] = useState(false);
+   const [valErro, setValErro] = useState("");
+@@ -65,7 +68,7 @@ function Nova() {
+         .finally(() => seq === vSeq.current && setValidando(false));
+     }, 300);
+     return () => clearTimeout(t);
+-  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || []), JSON.stringify(f.parcelas_lot || []), f.aplicar_desconto_tabela, f.dia_vencimento, f.primeiro_vencimento, f.data_financiamento]); // eslint-disable-line
++  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || []), JSON.stringify(f.parcelas_lot || []), f.aplicar_desconto_tabela, f.dia_vencimento, f.primeiro_vencimento, f.data_financiamento, f.corretor_id]); // eslint-disable-line
+   const emitir = async () => {
+     setBusy(true);
+     try {
+@@ -78,9 +81,10 @@ function Nova() {
+   return (
+     <div data-testid="proposta-nova-page">
+       <PageHead title="Emitir proposta" sub="Tudo por seleção: cliente, simulação salva ou lote do espelho. O sistema valida antes de gerar.">
+-        <Button className="rounded-full" disabled={!val || val.erros.length > 0 || val.faltantes.length > 0 || busy} onClick={emitir} data-testid="proposta-emitir-btn">{busy ? "Enviando…" : can("propostas.decidir") ? "Aprovar e emitir (venda)" : "Enviar para aprovação"}</Button>
++        <Button className="rounded-full" disabled={!val || val.erros.length > 0 || val.faltantes.length > 0 || busy || (resp.obrigatorio && !f.corretor_id)} onClick={emitir} data-testid="proposta-emitir-btn">{busy ? "Enviando…" : can("propostas.decidir") ? "Aprovar e emitir (venda)" : "Enviar para aprovação"}</Button>
+       </PageHead>
+       <Card className="mb-6 grid gap-4 md:grid-cols-3">
++        <CorretorResp dados={resp} value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} testid="prop-corretor-select" className="md:col-span-3 md:max-w-sm" />
+         <ClienteSelect value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "" })} clientes={clientes} testid="prop-cliente-select" />
+         <NativeSelect label="Simulação salva (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0, parcelas_imob: null, parcelas_lot: null, dia_vencimento: null, primeiro_vencimento: null, data_financiamento: null })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem simulação — usar tabela vigente)" testid="prop-orcamento-select" />
+         {orc && !orc.cliente_id && orc.lead_id && <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="prop-lead-converter">
+@@ -204,13 +208,15 @@ function Detalhe({ id }) {
+         {interno && <label className="flex items-center gap-1 text-xs" data-testid="prop-via-cliente-label"><input type="checkbox" checked={via} onChange={(e) => setVia(e.target.checked)} data-testid="prop-via-cliente" />Via do cliente</label>}
+         <ImprimirBtn path={() => (p.loteamento?.motor === "botanico" ? `/propostas/${id}/precontrato?tipo=ambos&forcar=true` : `/imprimir/proposta/${id}?via_cliente=${!interno || via}`)} testid="prop-imprimir-btn" nomePdf={`Proposta ${p.numero}.pdf`} onDone={load} />
+         {p.status === "aguardando_aprovacao" && can("propostas.decidir") && <Decisao p={p} act={act} />}
+-        {p.status === "aguardando_aprovacao" && p.corretor_id === user.id && !can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} data-testid="prop-retirar-btn">Cancelar envio para corrigir</Button>}
++        {p.status === "aguardando_aprovacao" && [p.corretor_id, p.lancado_por_id].includes(user.id) && !can("propostas.decidir") && <Button variant="outline" className="rounded-full" onClick={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} data-testid="prop-retirar-btn">Cancelar envio para corrigir</Button>}
+         {["emitida", "assinada"].includes(p.status) && can("propostas.aprovar") && <Button className="rounded-full bg-red-600 hover:bg-red-700" onClick={() => act(() => api.post(`/propostas/${id}/aprovar`), "Aprovada — lote vendido")} data-testid="prop-aprovar-btn">Aprovada pela loteadora</Button>}
+         {acoes?.editar && editavel(p, user) && <Button variant="outline" className="rounded-full" onClick={() => setAlt(true)} data-testid="prop-editar-btn">Alterar proposta</Button>}
+         {acoes && p.status !== "cancelada" && (acoes.excluir ? <Button variant="outline" className="rounded-full text-red-600" onClick={() => setExcl(true)} data-testid="prop-excluir-btn">Excluir</Button>
+           : <span title={DICA_EXCLUIR}><Button variant="outline" className="rounded-full" disabled data-testid="prop-excluir-btn">Excluir</Button></span>)}
+         {acoes?.cancelar && <Button variant="outline" className="rounded-full" onClick={() => setCancel(true)} data-testid="prop-cancelar-btn">Cancelar proposta</Button>}
++        <TrocarCorretor p={p} onDone={load} />
+       </PageHead>
++      <p className="mb-2 text-sm" data-testid="prop-corretor">Corretor da venda: <b>{p.corretor?.name || "—"}</b>{p.lancado_por_nome ? <span className="text-muted-foreground"> · lançada por {p.lancado_por_nome}</span> : null}</p>
+       <span className={`${stTone[p.status]} mb-6 inline-block rounded-full border px-3 py-1 text-xs font-bold`} data-testid="prop-status">{ST[p.status]}</span>
+       {p.motivo_cancelamento && <p className="mb-4 text-sm text-muted-foreground">Motivo: {p.motivo_cancelamento}</p>}
+       {p.status === "aguardando_aprovacao" && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="prop-aguardando">Aguardando aprovação do gerente. Lote reservado – proposta em aprovação. Os PDFs e as parcelas são gerados na aprovação.</p>}
+@@ -220,8 +226,8 @@ function Detalhe({ id }) {
+           <ul className="mt-1 list-disc pl-5">{p.docs_pendentes.map((d) => <li key={d}>{d}</li>)}</ul>
+         </div>
+       )}
+-      {p.status === "em_ajuste" && p.corretor_id === user.id && <Ajuste p={p} act={act} />}
+-      {p.status === "em_ajuste" && p.corretor_id !== user.id && <p className="mb-4 text-sm">Em ajuste pelo corretor: {p.motivo_ajuste}</p>}
++      {p.status === "em_ajuste" && [p.corretor_id, p.lancado_por_id].includes(user.id) && <Ajuste p={p} act={act} />}
++      {p.status === "em_ajuste" && ![p.corretor_id, p.lancado_por_id].includes(user.id) && <p className="mb-4 text-sm">Em ajuste pelo corretor: {p.motivo_ajuste}</p>}
+       <PreContrato p={p} />
+       <div className="grid gap-6 lg:grid-cols-3">
+         <Card>
+diff --git a/mobile/app/orcamento/novo.tsx b/mobile/app/orcamento/novo.tsx
+index fd86b1d..e98b7c9 100644
+--- a/mobile/app/orcamento/novo.tsx
++++ b/mobile/app/orcamento/novo.tsx
+@@ -17,6 +17,7 @@ const AVISO_TROCA = "Ao trocar o produto, as condições da simulação serão r
+ import { CalcResult, CalcStatus, linhasEntrada } from "@/src/components/CalcResult";
+ import { ClienteSelect } from "@/src/components/ClienteSelect";
+ import { ContatoCampos, useContato } from "@/src/components/ContatoOrcamento";
++import { CorretorResp, useCorretorResp } from "@/src/components/CorretorResp";
+ import { DescTabela, ParcelasImob, difImob } from "@/src/components/ParcelasImob";
+ import { FIN_DEFAULTS, FIN_KEYS, Params } from "@/src/components/Params";
+ import { toast } from "@/src/toast";
+@@ -53,6 +54,8 @@ export default function NovoOrcamento() {
+   const [lid, setLid] = useState(draft?.lid ?? sp.l ?? "");
+   const [loteId, setLoteId] = useState(draft?.loteId ?? sp.lote ?? "");
+   const [cli, setCli] = useState(draft?.cli ?? sp.cli ?? "");
++  const resp = useCorretorResp();
++  const [corretor, setCorretor] = useState<string>(draft?.corretor ?? "");
+   const contato = useContato(sp.sol ? "" : cli);
+   const [lots, setLots] = useState<any[]>([]);
+   const [lotsOk, setLotsOk] = useState(false);
+@@ -71,7 +74,7 @@ export default function NovoOrcamento() {
+   useEffect(() => {
+     if (!sp.de) return;
+     api.get(`/orcamentos/${sp.de}`).then((o: any) => {
+-      setEditNum(o.numero); contato.carregar(o);
++      setEditNum(o.numero); contato.carregar(o); setCorretor(o.corretor_id || "");
+       setLid(o.loteamento_id); setLoteId(o.lote_id || ""); setCli(o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : "")); if (o.simulacao) { setModo("valor"); setValorSim(mascaraBRL(String(Math.round(o.valor_simulacao * 100)))); }
+       setCens(o.cenarios.map((c: any) => ({ ...NEW(), nome: c.nome, auto: !!c.params._nome_auto, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), prefill: true, res: null })));
+     }).catch((e) => toast.error(errMsg(e)));
+@@ -104,7 +107,7 @@ export default function NovoOrcamento() {
+     if (!lid && vSim > 0) { setLid(v); setLoteId(""); return; } // valor digitado antes do empreendimento: fica aqui e calcula
+     // Troca de loteamento: escolhe o lote no espelho (mantém o cliente); rascunho permite "Voltar à simulação".
+     if (preenchido() && !(await confirm("Trocar loteamento", AVISO_ESPELHO))) return;
+-    salvarRascunho("orcamento", { lid, loteId, cli, valorSim: "", cens: cens.map((x: any) => ({ ...x, res: null })), tab });
++    salvarRascunho("orcamento", { lid, loteId, cli, corretor, valorSim: "", cens: cens.map((x: any) => ({ ...x, res: null })), tab });
+     irAoEspelho(router, v, "orcamento", cli);
+   };
+   const trocarLote = (v: string) => {
+@@ -115,7 +118,7 @@ export default function NovoOrcamento() {
+   useEffect(() => {
+     let alive = true;
+     setLots([]); setLotsOk(false);
+-    if (lid) api.get("/lots", { loteamento_id: lid }).then((r) => alive && (setLotsOk(true), setLots(r.filter((x: any) => (sol ? sol.lote_ids.includes(x.id) : x.status === "disponivel" || (x.status === "reservado" && x.reserva?.corretor_id === user?.id))))));
++    if (lid) api.get("/lots", { loteamento_id: lid }).then((r) => alive && (setLotsOk(true), setLots(r.filter((x: any) => (sol ? sol.lote_ids.includes(x.id) : x.status === "disponivel" || (x.status === "reservado" && [user?.id, corretor].includes(x.reserva?.corretor_id)))))));
+     return () => { alive = false; };
+   }, [lid, user?.id, sol]);
+   // Unique: o plano escolhido vai no cálculo (saldo/memória seguem o plano selecionado).
+@@ -191,7 +194,7 @@ export default function NovoOrcamento() {
+   const repetido = (i: number) => chaves.indexOf(chaves[i]) !== i;
+   const [sel, setSel] = useState<boolean[] | null>(null);
+   const marcados = cens.map((_, i) => !sel || sel[i] !== false);
+-  const corpo = (soMarcados?: boolean) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, ...contato.corpo(), cenarios: cens.map((c: any, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
++  const corpo = (soMarcados?: boolean) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, corretor_id: sol ? null : corretor || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, ...contato.corpo(), cenarios: cens.map((c: any, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
+   const [imprimindo, setImprimindo] = useState(false);
+   const imprimir = async () => {
+     setImprimindo(true);
+@@ -210,7 +213,7 @@ export default function NovoOrcamento() {
+   };
+   const voltarDetalhe = () => (router.canGoBack() ? router.back() : router.replace(`/orcamento/${sp.de}`));
+   const c = cens[Math.min(tab, cens.length - 1)];
+-  const canSave = (!!cli || !!sol) && !!lid && pronto && !cens.some((_, i) => repetido(i)) && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
++  const canSave = (!!cli || !!sol) && (!resp.obrigatorio || !!sol || !!corretor) && !!lid && pronto && !cens.some((_, i) => repetido(i)) && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
+   const canPrint = (!!cli || !!sol) && !!lid && pronto && marcados.some(Boolean) && !cens.some((x) => !x.res || x.res.erros?.length);
+   const salvarBtn = <Btn style={s.flex} label={sp.de ? "Salvar" : "Salvar simulação"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
+   const imprimirBtn = <><ImprimirBtn style={s.flex} path="/imprimir/orcamento" body={() => corpo(true)} disabled={!canPrint} testID="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" /><Btn style={s.flex} variant="outline" label="PDF" onPress={imprimir} loading={imprimindo} disabled={!canPrint} testID="orcamento-baixar-pdf-btn" /></>;
+@@ -219,7 +222,7 @@ export default function NovoOrcamento() {
+       footer={<View style={s.row}>{!!sp.de && <Btn style={s.flex} variant="outline" label="Cancelar" onPress={voltarDetalhe} testID="orcamento-cancelar-edicao" />}{imprimirBtn}{salvarBtn}</View>}>
+       <Card>
+         {sol ? <View testID="orc-solicitacao-info"><Text style={s.label}>Solicitação #{sol.numero} · {sol.corretor_nome}</Text><Text style={[s.p, s.bold]}>{sol.cliente_nome}</Text></View>
+-          : <><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente" testID="orc-cliente-select" />{!!cli && <ContatoCampos k={contato} />}</>}
++          : <><CorretorResp dados={resp} value={corretor} onChange={setCorretor} testID="orc-corretor-select" /><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente" testID="orc-cliente-select" />{!!cli && <ContatoCampos k={contato} />}</>}
+         {!sol && !sp.de && <Chips>{[["lote", "Por lote (espelho)"], ["valor", "Por valor informado"]].map(([k, l]) => <Chip key={k} label={l} active={modo === k} onPress={() => mudarModo(k)} testID={`orc-modo-${k}`} />)}</Chips>}
+         <Select label={modo === "valor" ? "Empreendimento (obrigatório)" : "Loteamento / subdivisão"} value={lid} onChange={trocarProduto} options={options} testID="orc-loteamento-select" />
+         {!sol && <Input label={modo === "valor" ? "Valor do lote (R$)" : "Valor para cálculo (R$)"} keyboardType="number-pad" value={valorSim ? `R$ ${valorSim}` : ""} onChange={mudarValor} placeholder="R$ 0,00" testID="orc-valor-simulacao" />}
+diff --git a/mobile/app/proposta/[id].tsx b/mobile/app/proposta/[id].tsx
+index 60e4dd9..701c92e 100644
+--- a/mobile/app/proposta/[id].tsx
++++ b/mobile/app/proposta/[id].tsx
+@@ -18,6 +18,7 @@ import { PROP_ST as ST, PROP_TONE as TONE } from "@/src/components/financeiro/co
+ import { Ajuste, Decisao } from "@/src/components/PropostaDecisao";
+ import { toast } from "@/src/toast";
+ import { DocsPendentes } from "@/src/components/PropChecklist";
++import { TrocarCorretor } from "@/src/components/CorretorResp";
+ 
+ const docsTxt = (p: any) => (p.documentos || []).map((d: any) => d.nome.replace(/\.pdf$/i, "").replace(/_/g, " ")).join(", ") || "documentos";
+ 
+@@ -47,14 +48,16 @@ export default function PropostaDetalhe() {
+       <StatusPill status={TONE[p.status]} label={ST[p.status]} testID="prop-status" />
+       {can("comissao.ver") && <Toggle label="Via do cliente (sem divisão interna da comissão)" value={via} onChange={setVia} testID="prop-via-cliente" />}
+       <ImprimirBtn path={() => (p.loteamento?.motor === "botanico" ? `/propostas/${id}/precontrato?tipo=ambos&forcar=true` : `/imprimir/proposta/${id}?via_cliente=${!can("comissao.ver") || via}`)} testID="prop-imprimir-btn" nomePdf={`Proposta ${p.numero}.pdf`} />
++      <P testID="prop-corretor">Corretor da venda: {p.corretor?.name || "—"}{p.lancado_por_nome ? ` · lançada por ${p.lancado_por_nome}` : ""}</P>
++      <TrocarCorretor p={p} onDone={load} />
+       {!!p.motivo_cancelamento && <P muted testID="prop-motivo-cancelamento">Motivo: {p.motivo_cancelamento}</P>}
+       {p.status === "aguardando_aprovacao" && <Banner testID="prop-aguardando">Aguardando aprovação do gerente. Lote reservado – proposta em aprovação. Os PDFs e as parcelas são gerados na aprovação.</Banner>}
+       {espera && <DocsPendentes docs={p.docs_pendentes} />}
+       {p.status === "aguardando_aprovacao" && decide && <Decisao id={id} act={act} />}
+-      {p.status === "aguardando_aprovacao" && p.corretor_id === user?.id && !decide && <Btn variant="outline" label="Cancelar envio para corrigir" onPress={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} testID="prop-retirar-btn" />}
++      {p.status === "aguardando_aprovacao" && [p.corretor_id, p.lancado_por_id].includes(user?.id) && !decide && <Btn variant="outline" label="Cancelar envio para corrigir" onPress={() => act(() => api.post(`/propostas/${id}/retirar`), "Envio cancelado — proposta em ajuste")} testID="prop-retirar-btn" />}
+       {espera && decide && <Btn variant="outline" label="Cancelar proposta" onPress={() => setCancel(true)} testID="prop-cancelar-espera-btn" />}
+-      {p.status === "em_ajuste" && p.corretor_id === user?.id && <Ajuste p={p} act={act} />}
+-      {p.status === "em_ajuste" && p.corretor_id !== user?.id && <Banner testID="prop-em-ajuste">Em ajuste pelo corretor: {p.motivo_ajuste}</Banner>}
++      {p.status === "em_ajuste" && [p.corretor_id, p.lancado_por_id].includes(user?.id) && <Ajuste p={p} act={act} />}
++      {p.status === "em_ajuste" && ![p.corretor_id, p.lancado_por_id].includes(user?.id) && <Banner testID="prop-em-ajuste">Em ajuste pelo corretor: {p.motivo_ajuste}</Banner>}
+       {["emitida", "assinada"].includes(p.status) && can("propostas.aprovar") && (
+         <View style={s.row}>
+           <Btn style={s.flex} small variant="danger" label="Aprovada pela loteadora" onPress={() => act(() => api.post(`/propostas/${id}/aprovar`), "Aprovada — lote vendido")} testID="prop-aprovar-btn" />
+diff --git a/mobile/app/proposta/nova.tsx b/mobile/app/proposta/nova.tsx
+index eb6cf38..9660990 100644
+--- a/mobile/app/proposta/nova.tsx
++++ b/mobile/app/proposta/nova.tsx
+@@ -13,6 +13,7 @@ import { ClienteSelect } from "@/src/components/ClienteSelect";
+ import { PropChecklist } from "@/src/components/PropChecklist";
+ import { DescTabela, ParcelasImob, difImob, qtdMudou } from "@/src/components/ParcelasImob";
+ import { DatasPlano } from "@/src/components/DatasPlano";
++import { CorretorResp, useCorretorResp } from "@/src/components/CorretorResp";
+ import { toast } from "@/src/toast";
+ import { AVISO_ESPELHO, irAoEspelho, lerRascunho, salvarRascunho } from "@/src/draft";
+ 
+@@ -23,24 +24,26 @@ export default function NovaProposta() {
+   const { options, leaves } = useLeaves();
+   const clientes = useClientes();
+   const [orcs, setOrcs] = useState<any[]>([]);
+-  const [f, setF] = useState(() => (sp.restaurar && lerRascunho("proposta")) || { cliente_id: sp.cli || "", orcamento_id: sp.orc || "", cenario: 0, loteamento_id: sp.l || "", lote_id: sp.lote || "", observacoes: "", parcelas_imob: undefined as any, parcelas_lot: undefined as any, dia_vencimento: undefined as any, primeiro_vencimento: undefined as any, data_financiamento: undefined as any, aplicar_desconto_tabela: undefined as boolean | undefined });
++  const [f, setF] = useState(() => (sp.restaurar && lerRascunho("proposta")) || { cliente_id: sp.cli || "", orcamento_id: sp.orc || "", cenario: 0, loteamento_id: sp.l || "", lote_id: sp.lote || "", observacoes: "", corretor_id: "", parcelas_imob: undefined as any, parcelas_lot: undefined as any, dia_vencimento: undefined as any, primeiro_vencimento: undefined as any, data_financiamento: undefined as any, aplicar_desconto_tabela: undefined as boolean | undefined });
+   const [lots, setLots] = useState<any[]>([]);
+   const [val, setVal] = useState<any>(null);
+   const [busy, setBusy] = useState(false);
++  const resp = useCorretorResp();
+   const carregarOrcs = useCallback(() => { api.get("/orcamentos").then(setOrcs).catch(() => {}); }, []);
+   useEffect(() => { carregarOrcs(); }, [carregarOrcs]);
+   useClienteCriado(carregarOrcs);
+   useEffect(() => {
+     let alive = true;
+     setLots([]);
+-    if (f.loteamento_id) api.get("/lots", { loteamento_id: f.loteamento_id }).then((r) => alive && setLots(r.filter((x: any) => x.status === "disponivel" || x.reserva?.corretor_id === user?.id)));
++    if (f.loteamento_id) api.get("/lots", { loteamento_id: f.loteamento_id }).then((r) => alive && setLots(r.filter((x: any) => x.status === "disponivel" || [user?.id, f.corretor_id].includes(x.reserva?.corretor_id))));
+     return () => { alive = false; };
+-  }, [f.loteamento_id, user?.id]);
++  }, [f.loteamento_id, user?.id, f.corretor_id]);
+   const orc = orcs.find((o) => o.id === f.orcamento_id);
+   useEffect(() => { if (orc?.cliente_id && f.cliente_id !== orc.cliente_id) setF((x: any) => ({ ...x, cliente_id: orc.cliente_id })); }, [orc?.cliente_id]); // eslint-disable-line
++  useEffect(() => { if (orc?.corretor_id && !f.corretor_id && resp.obrigatorio) setF((x: any) => ({ ...x, corretor_id: orc.corretor_id })); }, [orc?.corretor_id, resp.obrigatorio]); // eslint-disable-line
+   const extra = { ...(f.parcelas_imob?.length ? { parcelas_imob: f.parcelas_imob } : {}), ...(f.parcelas_lot?.length ? { parcelas_lot: f.parcelas_lot } : {}), ...(f.aplicar_desconto_tabela === false && !f.orcamento_id ? { aplicar_desconto_tabela: false } : {}),
+     ...(f.dia_vencimento ? { dia_vencimento: f.dia_vencimento } : {}), ...(f.data_financiamento ? { data_financiamento: f.data_financiamento } : {}) };
+-  const body = () => (f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes });
++  const body = () => ({ corretor_id: f.corretor_id || null, ...(f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes }) });
+   const decide = can("propostas.decidir");
+   const regras = leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras;
+   const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
+@@ -58,7 +61,7 @@ export default function NovaProposta() {
+         .finally(() => seq === vSeq.current && setValidando(false));
+     }, 300);
+     return () => clearTimeout(t);
+-  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || []), JSON.stringify(f.parcelas_lot || []), f.aplicar_desconto_tabela, f.dia_vencimento, f.primeiro_vencimento, f.data_financiamento]); // eslint-disable-line
++  }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || []), JSON.stringify(f.parcelas_lot || []), f.aplicar_desconto_tabela, f.dia_vencimento, f.primeiro_vencimento, f.data_financiamento, f.corretor_id]); // eslint-disable-line
+   const emitir = async () => {
+     setBusy(true);
+     try {
+@@ -68,11 +71,12 @@ export default function NovaProposta() {
+     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+   };
+   const clienteOrcs = orcs.filter((o) => !f.cliente_id || o.cliente_id === f.cliente_id);
+-  const blocked = !val || val.erros.length > 0 || val.faltantes.length > 0 || Math.abs(difImob(val?.resultado, f.parcelas_imob, regras)) >= 0.01 || Math.abs(difImob(val?.resultado, f.parcelas_lot, regras, "lot")) >= 0.01;
++  const blocked = (resp.obrigatorio && !f.corretor_id) || !val || val.erros.length > 0 || val.faltantes.length > 0 || Math.abs(difImob(val?.resultado, f.parcelas_imob, regras)) >= 0.01 || Math.abs(difImob(val?.resultado, f.parcelas_lot, regras, "lot")) >= 0.01;
+   return (
+     <Screen back title="Emitir proposta" sub="Cliente, simulação salva ou lote do espelho. O sistema valida antes de gerar." testID="proposta-nova-page"
+       footer={<Btn label={busy ? "Enviando…" : decide ? "Aprovar e emitir (venda)" : "Enviar para aprovação"} onPress={emitir} loading={busy} disabled={blocked} testID="proposta-emitir-btn" />}>
+       <Card>
++        <CorretorResp dados={resp} value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} testID="prop-corretor-select" />
+         <ClienteSelect value={f.cliente_id} onChange={(v) => setF({ ...f, cliente_id: v, orcamento_id: "", parcelas_imob: undefined, parcelas_lot: undefined, dia_vencimento: undefined, primeiro_vencimento: undefined, data_financiamento: undefined })} clientes={clientes} testID="prop-cliente-select" />
+         <Select label="Simulação salva (traz as condições)" value={f.orcamento_id} onChange={(v) => setF({ ...f, orcamento_id: v, cenario: 0, parcelas_imob: undefined, parcelas_lot: undefined, dia_vencimento: undefined, primeiro_vencimento: undefined, data_financiamento: undefined })} options={clienteOrcs.map((o) => ({ value: o.id, label: `#${o.numero} ${o.cliente_nome} — ${o.loteamento_nome} ${o.quadra}/${o.lote}` }))} placeholder="(sem simulação — usar tabela vigente)" testID="prop-orcamento-select" />
+         {!!orc && !orc.cliente_id && !!orc.lead_id && <Banner tone="warning" testID="prop-lead-converter">{`Esta simulação é do lead ${orc.cliente_nome}. Para emitir a proposta, transforme-o em cliente — os dados já cadastrados vêm preenchidos; complete só o que faltar.`}</Banner>}
+diff --git a/mobile/src/components/CorretorResp.tsx b/mobile/src/components/CorretorResp.tsx
+new file mode 100644
+index 0000000..0a1dd30
+--- /dev/null
++++ b/mobile/src/components/CorretorResp.tsx
+@@ -0,0 +1,58 @@
++import { useEffect, useState } from "react";
++import { View } from "react-native";
++import { api, errMsg } from "@/src/api";
++import { toast } from "@/src/toast";
++import { useAuth } from "@/src/auth";
++import { Btn, Input, P, Select, Sheet } from "@/src/ui";
++
++type Dados = { obrigatorio: boolean; opcoes: { id: string; name: string }[] };
++
++/** Gestor (gerente, supervisor, diretor, admin): corretores da equipe e se a escolha é obrigatória. Corretor: obrigatorio=false. */
++export function useCorretorResp(ativo = true): Dados {
++  const [d, setD] = useState<Dados>({ obrigatorio: false, opcoes: [] });
++  useEffect(() => { if (ativo) api.get("/corretor-responsavel/opcoes").then(setD).catch(() => {}); }, [ativo]);
++  return d;
++}
++
++/** "Corretor responsável": só para gestores. A venda fica no perfil do corretor escolhido (pode ser o próprio gestor). */
++export function CorretorResp({ dados, value, onChange, testID = "corretor-resp-select" }: { dados: Dados; value?: string; onChange: (v: string) => void; testID?: string }) {
++  const { user } = useAuth();
++  if (!dados?.obrigatorio) return null;
++  return (
++    <View>
++      <Select label="Corretor responsável (obrigatório)" value={value || ""} onChange={onChange} testID={testID} placeholder="Escolha de quem é a venda…" searchable
++        options={dados.opcoes.map((u) => ({ value: u.id, label: u.id === user?.id ? `${u.name} (eu)` : u.name }))} />
++      <P muted>A venda fica no perfil deste corretor. Pode ser você mesmo.</P>
++    </View>
++  );
++}
++
++/** Troca do corretor da venda na proposta (também depois de aprovada pela loteadora). */
++export function TrocarCorretor({ p, onDone }: { p: any; onDone?: () => void }) {
++  const dados = useCorretorResp();
++  const [open, setOpen] = useState(false);
++  const [cid, setCid] = useState<string>(p.corretor_id || "");
++  const [motivo, setMotivo] = useState("");
++  const [busy, setBusy] = useState(false);
++  if (!dados.obrigatorio || p.status === "cancelada") return null;
++  const go = async () => {
++    setBusy(true);
++    try {
++      const d = await api.post(`/propostas/${p.id}/corretor`, { corretor_id: cid, motivo });
++      toast.success(`Venda agora no perfil de ${d.corretor_nome}` + (d.comissoes_revisar ? ` · ${d.comissoes_revisar} comissão(ões) já liberada(s) marcada(s) para o financeiro revisar` : ""));
++      setOpen(false); setMotivo("");
++      onDone?.();
++    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
++  };
++  return (
++    <>
++      <Btn variant="outline" label="Trocar corretor" onPress={() => { setCid(p.corretor_id || ""); setOpen(true); }} testID="prop-trocar-corretor-btn" />
++      <Sheet visible={open} onClose={() => setOpen(false)} title={`Corretor da venda – proposta nº ${p.numero}`} testID="prop-trocar-corretor-dialog">
++        <P muted>A venda, a reserva, as parcelas e as comissões previstas passam para o corretor escolhido. Comissões já liberadas ou pagas ficam marcadas para o financeiro revisar.</P>
++        <CorretorResp dados={dados} value={cid} onChange={setCid} testID="prop-trocar-corretor-select" />
++        <Input label="Motivo (opcional)" value={motivo} onChange={setMotivo} testID="prop-trocar-corretor-motivo" />
++        <Btn label="Confirmar" onPress={go} loading={busy} disabled={!cid || cid === p.corretor_id} testID="prop-trocar-corretor-confirmar" />
++      </Sheet>
++    </>
++  );
++}
+diff --git a/mobile/src/components/Lots.tsx b/mobile/src/components/Lots.tsx
+index 34b80ec..487bb32 100644
+--- a/mobile/src/components/Lots.tsx
++++ b/mobile/src/components/Lots.tsx
+@@ -8,6 +8,7 @@ import { C, F } from "@/src/theme";
+ import { Btn, Input, Select, Sheet } from "@/src/ui";
+ import { toast } from "@/src/toast";
+ import { ClienteSelect } from "@/src/components/ClienteSelect";
++import { CorretorResp, useCorretorResp } from "@/src/components/CorretorResp";
+ 
+ export function ResBadge({ r, color = C.warning }: { r: any; color?: string }) {
+   useTick();
+@@ -63,12 +64,14 @@ export function ReservarSheet({ lot, open, onClose, clientes }: { lot: any; open
+   const [busy, setBusy] = useState(false);
+   const [renov, setRenov] = useState("");
+   const [just, setJust] = useState("");
++  const resp = useCorretorResp(open);
++  const [corr, setCorr] = useState("");
+   const go = async () => {
+     setBusy(true);
+     try {
+-      const d = await api.post("/reservas", { lote_id: lot.id, cliente_id: com ? cid : null, observacao: obs, justificativa: just });
++      const d = await api.post("/reservas", { lote_id: lot.id, cliente_id: com ? cid : null, observacao: obs, justificativa: just, corretor_id: corr || null });
+       toast.success(d.tipo === "renovacao" ? "Renovação enviada ao gerente para aprovação" : d.tipo === "extra" ? "Limite atingido: reserva extra enviada para aprovação do gerente" : `Lote reservado ${com ? "com cliente" : "sem cliente"} – vence em ${tempoRestante(d.expires_at)}`);
+-      setCid(""); setObs(""); setCom(false); setRenov(""); setJust("");
++      setCid(""); setObs(""); setCom(false); setRenov(""); setJust(""); setCorr("");
+       onClose(true);
+     } catch (e) {
+       const m = errMsg(e);
+@@ -82,11 +85,12 @@ export function ReservarSheet({ lot, open, onClose, clientes }: { lot: any; open
+         <Btn style={{ flex: 1 }} small variant={com ? "outline" : undefined} label="Sem cliente" onPress={() => setCom(false)} testID="reservar-modo-sem-cliente" />
+         <Btn style={{ flex: 1 }} small variant={com ? undefined : "outline"} label="Com cliente cadastrado" onPress={() => setCom(true)} testID="reservar-modo-com-cliente" />
+       </View>
++      <CorretorResp dados={resp} value={corr} onChange={(v) => { setCorr(v); setRenov(""); }} testID="reservar-corretor-select" />
+       {com && <ClienteSelect value={cid} onChange={setCid} clientes={clientes} novo={false} testID="reservar-cliente-select" />}
+       <Input label="Observação" value={obs} onChange={setObs} testID="reservar-obs-input" />
+       {!!renov && <Text style={st.cell} testID="reservar-renovacao-box">{renov}</Text>}
+       {!!renov && <Input label="Justificativa para o gerente" value={just} onChange={setJust} testID="reservar-justificativa-input" />}
+-      <Btn label={renov ? "Enviar ao gerente" : "Confirmar reserva"} onPress={go} disabled={(com && !cid) || (!!renov && !just.trim())} loading={busy} testID="reservar-confirm-btn" />
++      <Btn label={renov ? "Enviar ao gerente" : "Confirmar reserva"} onPress={go} disabled={(com && !cid) || (!!renov && !just.trim()) || (resp.obrigatorio && !corr)} loading={busy} testID="reservar-confirm-btn" />
+     </Sheet>
+   );
+ }

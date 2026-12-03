@@ -386,7 +386,7 @@ async def meu_hoje(user=Depends(get_current_user)):
     t, pls = await _plantoes_hoje({"corretor_id": user["id"]})
     hm = t.strftime("%H:%M")
     marcaveis = _marcaveis(pls, hm, await _abre(t))
-    return [{"id": p["id"], "local_nome": p.get("local_nome"), "inicio": p["inicio"], "fim": p["fim"], "presenca": p.get("presenca"), "presenca_pendente": p.get("presenca_pendente"), "situacao": _situacao(p, hm),
+    return [{"id": p["id"], "local_nome": p.get("local_nome"), "inicio": p["inicio"], "fim": p["fim"], "presenca": p.get("presenca"), "presenca_pendente": p.get("presenca_pendente"), "presenca_tentativa": p.get("presenca_tentativa"), "situacao": _situacao(p, hm),
              "pode_marcar": p["id"] in marcaveis} for p in pls if hm < p["fim"] or p.get("presenca")]
 
 
@@ -412,17 +412,42 @@ def _num(v):
         return None
 
 
-async def coords_local(loc):
-    """Coordenadas do plantão: as do local; se o local não tiver, as do empreendimento (Dados do empreendimento)."""
+async def pontos_local(loc):
+    """Pontos de referência do plantão: o cadastrado no local (Escala → Locais) e o do produto (localização do produto).
+    Os dois valem: o corretor confirma se estiver dentro do raio de QUALQUER um deles. Assim, uma coordenada antiga ou
+    errada no local não anula a localização recém-coletada no produto (e vice-versa)."""
+    out = []
     lat, lng = _num(loc.get("lat")), _num(loc.get("lng"))
     if lat is not None and lng is not None:
-        return lat, lng, "local"
+        out.append({"lat": lat, "lng": lng, "origem": "local", "em": loc.get("localizacao_em"), "por": loc.get("localizacao_por")})
     if loc.get("empreendimento_id"):
-        e = await db.loteamentos.find_one({"id": loc["empreendimento_id"]}, {"_id": 0, "lat": 1, "lng": 1}) or {}
+        e = await db.loteamentos.find_one({"id": loc["empreendimento_id"]}, {"_id": 0, "lat": 1, "lng": 1, "localizacao_em": 1, "localizacao_por": 1}) or {}
         lat, lng = _num(e.get("lat")), _num(e.get("lng"))
         if lat is not None and lng is not None:
-            return lat, lng, "empreendimento"
-    return None
+            out.append({"lat": lat, "lng": lng, "origem": "empreendimento", "em": e.get("localizacao_em"), "por": e.get("localizacao_por")})
+    return out
+
+
+async def coords_local(loc):
+    """Compatibilidade: o primeiro ponto de referência (lat, lng, origem) ou None."""
+    pts = await pontos_local(loc)
+    return (pts[0]["lat"], pts[0]["lng"], pts[0]["origem"]) if pts else None
+
+
+def _hm_sp(v):
+    try:
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00")).astimezone(TZ)
+    except (TypeError, ValueError):
+        return None
+
+
+def _desc_ponto(pt):
+    """Texto simples de qual ponto foi usado na conferência."""
+    onde = "ponto cadastrado em Escala → Locais" if pt["origem"] == "local" else "localização do produto"
+    d = _hm_sp(pt.get("em")) if pt.get("em") else None
+    quando = f" em {d.strftime('%d/%m %H:%M')}" if d else ""
+    quem = f" por {pt['por']}" if pt.get("por") else ""
+    return f"{onde} ({pt['lat']}, {pt['lng']}{', coletado' + quando + quem if quando or quem else ', digitado no cadastro'})"
 
 
 class PresencaIn(BaseModel):
@@ -480,19 +505,25 @@ async def marcar_presenca(pid: str, body: PresencaIn | None = None, user=Depends
         await notify("roleta.presenca_pendente", f"Aprovar presença de {user['name']}", f"{user['name']} diz estar no plantão em {p.get('local_nome') or 'plantão'} ({hm}), mas a localização falhou: {pend['motivo']}. Aprove ou recuse.",
                      None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, critico=True, chave=f"presenca_pendente|{pid}", extra={"acao": "aprovar_presenca", "plantao_id": pid})
         return {"ok": True, "pendente": True, "presenca_pendente": pend}
-    alvo = await coords_local(loc)
-    if alvo:
+    pontos = await pontos_local(loc)
+    if pontos:
         if body.lat is None or body.lng is None:
             raise HTTPException(400, "Ative a localização do aparelho para marcar a presença (ou use \"Estou no local, mas a localização falhou\").")
-        dist, raio = distancia_m(body.lat, body.lng, alvo[0], alvo[1]), int(loc.get("raio_m") or 300)
+        for pt in pontos:
+            pt["distancia_m"] = distancia_m(body.lat, body.lng, pt["lat"], pt["lng"])
+        alvo = min(pontos, key=lambda x: x["distancia_m"])  # vale o ponto mais perto
+        dist, raio = alvo["distancia_m"], int(loc.get("raio_m") or 300)
         prec = round(max(0.0, float(body.precisao or 0)))
         folga = min(prec, FOLGA_PRECISAO_MAX)  # o GPS do celular erra: aceita se o círculo de precisão encosta no raio
-        tent = {"em": iso(), "hora": hm, "lat": body.lat, "lng": body.lng, "precisao_m": prec, "distancia_m": dist, "raio_m": raio, "origem_coord": alvo[2]}
+        ref = {"lat": alvo["lat"], "lng": alvo["lng"], "origem": alvo["origem"], "descricao": _desc_ponto(alvo)}
+        tent = {"em": iso(), "hora": hm, "lat": body.lat, "lng": body.lng, "precisao_m": prec, "distancia_m": dist, "raio_m": raio, "origem_coord": alvo["origem"], "ponto": ref}
         if dist - folga > raio:
             await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_tentativa": tent}})
-            raise HTTPException(400, f"Você está a {dist} metros do {loc.get('nome') or 'local do plantão'} (raio permitido: {raio} m; precisão do seu GPS: ±{prec} m). "
-                                     "Se você está no local, tente de novo ao ar livre ou toque em \"Estou no local, mas a localização falhou\" para o gerente aprovar.")
-        pres.update({"via": "gps", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao, "raio_m": raio, "origem_coord": alvo[2]})
+            await notify("roleta.presenca_longe", f"{user['name']} não conseguiu marcar presença: {dist} m do ponto", f"{user['name']} tocou em \"Estou no plantão\" em {loc.get('nome') or 'plantão'} e o GPS ficou a {dist} m do {ref['descricao']}. "
+                         "Se o corretor está no local, o ponto cadastrado está errado: em Presença no plantão hoje, toque em \"Corrigir ponto: usar onde o corretor está\".",
+                         None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, chave=f"presenca_longe|{loc.get('id')}|{t.date().isoformat()}")
+            raise HTTPException(400, f"Você está a {dist} m do ponto do plantão (raio {raio} m, GPS ±{prec} m). Se você está no local, peça a aprovação do gerente.")
+        pres.update({"via": "gps", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao, "raio_m": raio, "origem_coord": alvo["origem"], "ponto": ref})
     else:  # local sem coordenadas cadastradas: marca sem conferir e avisa a administração
         pres["via"] = "sem_localizacao_cadastrada"
         await notify("roleta.local_sem_gps", f"Cadastre a localização do local {loc.get('nome') or ''}", f"A presença no plantão {loc.get('nome') or ''} foi marcada SEM conferência de localização: cadastre latitude, longitude e raio em Escala → Locais.",
@@ -539,12 +570,38 @@ async def sem_presenca_tick():
                      None, extra_users=[p["corretor_id"]], link=f"/?presenca={p['id']}", admins=False, critico=True, chave=f"sem_presenca_cor|{p['id']}", extra={"acao": "presenca", "plantao_id": p["id"]})
 
 
+@router.post("/plantoes/{pid}/presenca/corrigir-ponto")
+async def corrigir_ponto(pid: str, user=Depends(require("escala.gerenciar"))):
+    """O corretor está no local mas o ponto cadastrado está errado: grava como ponto do plantão (Escala → Locais)
+    a posição do GPS da última tentativa do corretor e já confirma a presença dele."""
+    p = await db.plantoes.find_one({"id": pid}, {"_id": 0})
+    tent = (p or {}).get("presenca_tentativa") or (p or {}).get("presenca_pendente") or {}
+    if not p or tent.get("lat") is None or tent.get("lng") is None:
+        raise HTTPException(404, "Não há tentativa com GPS deste corretor para usar como ponto")
+    loc = await db.plantao_locais.find_one({"id": p.get("local_id")}, {"_id": 0, "id": 1, "nome": 1, "lat": 1, "lng": 1})
+    if not loc:
+        raise HTTPException(404, "Local do plantão não encontrado")
+    lat, lng = round(float(tent["lat"]), 6), round(float(tent["lng"]), 6)
+    quem = p.get("corretor_nome") or "corretor"
+    st = {"lat": lat, "lng": lng, "localizacao_em": iso(), "localizacao_por": f"{user['name']} (GPS de {quem})", "localizacao_precisao_m": tent.get("precisao_m")}
+    await db.plantao_locais.update_one({"id": loc["id"]}, {"$set": st, "$push": {"historico": {"data": iso(), "usuario": user["name"],
+                                       "descricao": f"Corrigiu o ponto do plantão de {loc.get('lat')}, {loc.get('lng')} para {lat}, {lng} (posição do GPS de {quem})"}}})
+    from core import audit
+    await audit(user, "escala.local_localizacao", "plantao_local", loc["id"], {"nome": loc.get("nome"), "de": [loc.get("lat"), loc.get("lng")], **st})
+    if not p.get("presenca"):
+        hm = tent.get("hora") or now().astimezone(TZ).strftime("%H:%M")
+        await _confirmar(p, {"em": tent.get("em") or iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"]), "via": "aprovada_gerente", "lat": lat, "lng": lng,
+                             "precisao_m": tent.get("precisao_m"), "aprovada_por": user["name"], "aprovada_em": iso(), "motivo": "ponto do plantão corrigido pelo gerente"}, quem)
+    return {"ok": True, "lat": lat, "lng": lng}
+
+
 @router.get("/plantao/presenca-hoje")
 async def presenca_hoje(user=Depends(require_any("escala.equipe", "leads.distribuir", "roleta.plantao"))):
     t, pls = await _plantoes_hoje()
     hm = t.strftime("%H:%M")
     rows = [{"id": p["id"], "corretor_id": p["corretor_id"], "corretor_nome": p.get("corretor_nome"), "local_nome": p.get("local_nome"), "inicio": p["inicio"], "fim": p["fim"],
-             "presenca": p.get("presenca"), "presenca_pendente": p.get("presenca_pendente"), "situacao": _situacao(p, hm)} for p in pls]
+             "presenca": p.get("presenca"), "presenca_pendente": p.get("presenca_pendente"), "presenca_tentativa": p.get("presenca_tentativa"), "local_id": p.get("local_id"),
+             "situacao": _situacao(p, hm)} for p in pls]
     cont = {k: sum(1 for r in rows if r["situacao"] == k) for k in ("chegou", "atrasado", "aguardando", "nao_marcou")}
     return {"data": t.date().isoformat(), "contagem": cont, "plantoes": rows}
 

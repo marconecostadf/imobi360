@@ -63,7 +63,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Usamos a sua localização para gravar o endereço do imóvel na ficha de avaliação."
+          "locationWhenInUsePermission": "Usamos a sua localização para gravar a posição do imóvel na ficha de avaliação e a localização dos produtos."
         }
       ]
     ],

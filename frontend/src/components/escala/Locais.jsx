@@ -12,17 +12,12 @@ import { QtdGrid, turnoDe } from "@/components/escala/Turnos";
 import { useAuth } from "@/context/Auth";
 import { Exclusoes } from "@/components/escala/Exclusoes";
 import { erroEscala } from "@/components/escala/ErroEscala";
+import { pegarGps } from "@/lib/gps";
 
 const NOVO = { tipo: "empreendimento", empreendimento_id: "", nome: "", dias: [1, 2, 3, 4, 5, 6], ativo: true,
   periodos: [{ nome: "Manhã", inicio: "08:00", fim: "13:00", vagas: 1 }, { nome: "Tarde", inicio: "13:00", fim: "18:00", vagas: 1 }], qtd_corretores_dia: 2 };
 
-// GPS de alta precisão (celular no local): devolve {lat, lng, precisao}
-export const pegarGps = () => new Promise((ok, falha) => {
-  if (!navigator.geolocation) { falha(new Error("Este aparelho não informa a localização.")); return; }
-  navigator.geolocation.getCurrentPosition((p) => ok({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), precisao: Math.round(p.coords.accuracy) }),
-    (e) => falha(new Error(e.code === 1 ? "Localização bloqueada: libere a localização para este site no navegador." : "Não foi possível obter a localização deste aparelho.")),
-    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
-});
+export { pegarGps };
 const mapa = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
 const avisoPrecisao = (g) => g.precisao > 50 ? `\n\nAtenção: a precisão desta leitura é de ±${g.precisao} m (fraca). Em computador ou longe do local a posição pode estar errada. O ideal é coletar pelo celular, no local do plantão, ao ar livre.` : "";
 

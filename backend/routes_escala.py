@@ -189,7 +189,7 @@ async def _local_doc(body: LocalIn):
     return {"nome": nome, "tipo": body.tipo, "empreendimento_id": body.empreendimento_id if body.tipo == "empreendimento" else None,
             "dias": sorted(set(body.dias)), "periodos": pers, "ativo": body.ativo, "prioridade": max(1, int(body.prioridade or 99)), "qtd": qtd,
             "um_plantao_por_dia": bool(body.um_plantao_por_dia) and qcd != 1, "qtd_corretores_dia": qcd,
-            "lat": body.lat, "lng": body.lng, "raio_m": _raio(body.raio_m)}  # presença com GPS (Etapa 0)
+            "lat": body.lat if body.tipo == "avulso" else None, "lng": body.lng if body.tipo == "avulso" else None, "raio_m": _raio(body.raio_m)}  # presença com GPS (Etapa 0)
 
 
 def _raio(v):
@@ -206,6 +206,11 @@ def _valida_coord(lat, lng):
 @router.get("/plantao-locais")
 async def list_locais(user=Depends(require("escala.ver"))):
     out = await db.plantao_locais.find({}, P).collation({"locale": "pt", "strength": 1}).sort("nome", 1).to_list(200)
+    ids = list({l["empreendimento_id"] for l in out if l.get("empreendimento_id")})
+    prods = {e["id"]: e async for e in db.loteamentos.find({"id": {"$in": ids}}, {"_id": 0, "id": 1, "lat": 1, "lng": 1, "localizacao_em": 1, "localizacao_por": 1, "localizacao_precisao_m": 1})}
+    for l in out:  # local de empreendimento: o ponto do plantão é a localização do produto (só leitura aqui)
+        if l.get("empreendimento_id"):
+            l["ponto_produto"] = prods.get(l["empreendimento_id"]) or {}
     return sorted(out, key=escala_gen.prio_de)
 
 
@@ -253,6 +258,8 @@ async def atualizar_localizacao(lid: str, body: LocalizacaoIn, user=Depends(requ
         raise HTTPException(404, "Local não encontrado")
     st, partes = {}, []
     if body.lat is not None or body.lng is not None:
+        if antes.get("empreendimento_id"):
+            raise HTTPException(400, "A localização deste plantão é a do produto: colete na tela do produto (botão Coletar localização)")
         _valida_coord(body.lat, body.lng)
         st.update({"lat": round(body.lat, 6), "lng": round(body.lng, 6), "localizacao_em": iso(), "localizacao_por": user["name"],
                    "localizacao_precisao_m": round(body.precisao) if body.precisao is not None else None})

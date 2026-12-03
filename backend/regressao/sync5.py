@@ -104,6 +104,11 @@ async def main():
         lt = await db.loteamentos.find_one({"id": f"{P}lt"}, {"_id": 0})
         chk("localização do produto: Gerente grava (6 casas, precisão, quem)", st["lat"] == -15.123457 and st["localizacao_precisao_m"] == 13 and st["localizacao_por"] == G1["name"], st)
         chk("localização do produto: histórico de/para", len(lt["historico_localizacao"]) == 2 and lt["historico_localizacao"][1]["de"] == [-15.123457, -47.765432], lt.get("historico_localizacao"))
+        sup = u("SUP", "SUPERVISOR")
+        e = await erro(RL.atualizar_localizacao_produto(f"{P}lt", RL.LocalizacaoProdutoIn(lat=-15.2, lng=-47.8), sup))
+        chk("localização do produto: Supervisor sem permissão de gerenciar não pode", e and e.status_code == 403)
+        st2 = await RL.atualizar_localizacao_produto(f"{P}lt", RL.LocalizacaoProdutoIn(lat=-15.2, lng=-47.8), {**sup, "permissions": ["escala.gerenciar"]})
+        chk("localização do produto: quem tem 'gerenciar escala' pode coletar", st2["lat"] == -15.2)
         alvo = await rpl.coords_local({"id": f"{P}loc", "empreendimento_id": f"{P}lt", "lat": None, "lng": None})
         chk("plantão sem coordenadas usa a localização coletada do produto", alvo == (-15.2, -47.8, "empreendimento"), alvo)
     finally:

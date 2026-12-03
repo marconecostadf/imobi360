@@ -135,7 +135,8 @@ class LocalizacaoProdutoIn(BaseModel):
 @router.put("/loteamentos/{lid}/localizacao")
 async def atualizar_localizacao_produto(lid: str, body: LocalizacaoProdutoIn, user=Depends(get_current_user)):
     """Gerente e acima gravam a localização do produto pelo GPS do celular (pode coletar de novo quantas vezes precisar)."""
-    if user["role"] not in GESTAO_LOCAL:
+    perms = set(user.get("permissions") or [])
+    if user["role"] not in GESTAO_LOCAL and user.get("perfil") not in GESTAO_LOCAL and not perms & {"loteamentos.gerenciar", "escala.gerenciar"}:
         raise HTTPException(403, "Somente Gerente, Gerente Administrativo, Diretor ou ADMINISTRADOR atualiza a localização do produto")
     if not (-90 <= body.lat <= 90 and -180 <= body.lng <= 180):
         raise HTTPException(400, "Latitude/longitude inválidas")

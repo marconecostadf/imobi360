@@ -887,3 +887,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - 59e729f estado civil/regime de bens/máscara CPF; e7d5ddf aviso de documentos + confirmação; ed00227 Agendar no WhatsApp (histórico); f8da66b corretor responsável obrigatório para gestor + Trocar corretor (comissões pagas → revisar); 4e7c797 localização do produto por GPS (alimenta o plantão).
 - Sem conflitos textuais. Adaptação: GERENTE_ADM incluído nos gestores do corretor responsável. Campos/modelos do autocadastro, link 48h e base temporária mantidos.
 - Regressão nova regressao/sync5.py (24); total 353/0.
+
+## 03/12/2026 – Sincronização do GitHub 6 (4d7b88d)
+- Localização do produto no topo da tela do produto (todas as abas, web e app); rota aceita também quem tem loteamentos.gerenciar/escala.gerenciar. Sem conflitos; regressão 355/0.

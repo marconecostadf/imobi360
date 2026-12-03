@@ -5046,3 +5046,7 @@ Base: c45d667 (já aplicado aqui). Diffs em /app/memory/product/github-sync-03de
 4. f8da66b (#18) – Corretor responsável obrigatório quando o gestor lança reserva, simulação ou proposta (gestor escolhe, pode ser ele mesmo; quem lançou fica registrado); botão "Trocar corretor" na proposta, inclusive aprovada pela loteadora: passa reserva, lote, parcelas e comissões previstas; comissões pagas marcadas para o financeiro revisar.
 5. 4e7c797 (#19) – Produto: Gerente e acima coletam a localização do produto pelo GPS (aba Dados do produto; rota PUT /loteamentos/{id}/localizacao com histórico; aviso > 50 m; pegarGps em lib/gps.js reaproveitado no plantão).
 Atenção: itens 1–2 mexem no formulário de autocadastro que aqui já tem campos personalizáveis/modelos, 48h e base temporária — compatibilizar. Item 4 mexe em propostas/comissões (regras de alteração/cancelamento já aprovadas continuam). Item 5 deve continuar alimentando o fallback do plantão (local sem coordenadas usa as do empreendimento). Regressão completa; dados TESTE.
+
+## SINCRONIZAÇÃO DO GITHUB 6 (main até 4d7b88d, 03/12)
+4d7b88d (#20) – Localização do produto: botão no topo da tela do produto, visível em qualquer aba, no celular ou no PC (antes só na aba Dados do produto).
+Diff: /app/memory/product/github-sync-03dez-b/4d7b88d.diff. Aplicar adaptando ao código atual; regressão completa.

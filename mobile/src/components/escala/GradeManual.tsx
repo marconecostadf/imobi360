@@ -62,14 +62,6 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, onPreenc
     catch (e: any) { if (e?.detail?.code === "confirmar_sem_plantao") { if (await confirm("Sem plantão", e.detail.message)) return semPlantao(true); } else erroEscala(e); }
   };
   const desmarcar = async () => { try { setEsc(await api.post(`/escalas/${esc.id}/sem-plantao/desmarcar`, { celulas: celulas(sel) })); setSel([]); } catch (e) { erroEscala(e); } };
-  const [auto, setAuto] = useState<string[] | null>(null);
-  const montarAuto = async () => {
-    try {
-      const d = await api.post(`/escalas/${esc.id}/completar`, { celulas: celulas(sel), corretores: auto });
-      setEsc(d.escala); setAuto(null); setSel([]);
-      toast.success(d.preenchidas ? `${d.preenchidas} vaga(s) montada(s) automaticamente` : "Nenhuma vaga em aberto nos dias/turnos marcados");
-    } catch (e) { erroEscala(e); }
-  };
   const completar = async () => { try { const d = await api.post(`/escalas/${esc.id}/completar`, {}); setEsc(d.escala); toast.success(`${d.preenchidas} vaga(s) completada(s)`); } catch (e) { erroEscala(e); } };
   return (
     <Card testID="grade-manual">
@@ -84,14 +76,6 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, onPreenc
       {multi && <View style={{ gap: 6 }} testID="gm-barra">
         <P testID="gm-sel-qtd">{sel.length} célula(s) selecionada(s)</P>
         <Btn small variant="outline" label={`Colocar ${cors.find((c: any) => c.id === cor)?.name || "corretor escolhido"}`} disabled={!sel.length || !cor} onPress={() => { colocar(cor, celulas(sel)); setSel([]); }} testID="gm-colocar-sel" />
-        <Btn small variant="outline" label="Montar automático nos marcados" disabled={!sel.length} onPress={() => setAuto(auto ? null : cors.map((c: any) => c.id))} testID="gm-montar-auto" />
-        {auto && <View style={{ gap: 6 }} testID="gm-auto">
-          <P muted>Escolha os corretores. As vagas em aberto dos {sel.length} dia(s)/turno(s) marcados serão distribuídas entre eles.</P>
-          <View style={[s.row, { flexWrap: "wrap" }]}>
-            {cors.map((c: any) => <Chip key={c.id} label={c.name} active={auto.includes(c.id)} onPress={() => setAuto((x) => (x || []).includes(c.id) ? (x || []).filter((y) => y !== c.id) : [...(x || []), c.id])} testID={`gm-auto-cor-${c.id}`} />)}
-          </View>
-          <Btn small label={`Montar com ${auto.length} corretor(es)`} disabled={!auto.length} onPress={montarAuto} testID="gm-auto-ok" />
-        </View>}
         <Input label="Motivo do sem plantão (ex.: Feriado – Natal)" value={motivo} onChange={setMotivo} testID="gm-motivo" />
         <View style={s.row}>
           <Btn style={s.flex} small variant="outline" label="Marcar sem plantão" disabled={!sel.length} onPress={() => semPlantao()} testID="gm-sem-plantao" />
@@ -108,7 +92,7 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, onPreenc
               <Text style={st.local}>{l.nome}</Text>
               {l.periodos.map((p: any) => (
                 <View key={p.id} style={st.row}>
-                  <Pressable onPress={() => multi && setSel((x) => [...new Set([...x, ...dias.filter((d) => !semDe(esc, d, l.id, p.id) && !(esc.exclusoes || []).some((c: any) => c.data === d && c.local_id === l.id && c.periodo_id === p.id) && ((cel[k(d, l.id, p.id)] || []).length || (l.dias || []).includes(wd(d)))).map((d) => k(d, l.id, p.id))])])} style={[st.cel, st.first]} testID={`gm-turno-${l.id}-${p.id}`}><Text style={st.ct}>{p.nome}</Text><Text style={st.sub}>{p.inicio}–{p.fim}</Text></Pressable>
+                  <View style={[st.cel, st.first]}><Text style={st.ct}>{p.nome}</Text><Text style={st.sub}>{p.inicio}–{p.fim}</Text></View>
                   {dias.map((d) => {
                     const key = k(d, l.id, p.id), ps = cel[key] || [], sem = semDe(esc, d, l.id, p.id);
                     const xc = (esc.exclusoes || []).find((c: any) => c.data === d && c.local_id === l.id && c.periodo_id === p.id);

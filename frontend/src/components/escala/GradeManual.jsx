@@ -8,7 +8,6 @@ import { pedirMotivo } from "@/components/escala/Vagas";
 import { descIndisp, indisponivel, bateData, turnoPer } from "@/lib/indisp";
 import { br, DIAS, range } from "@/lib/escala";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { erroEscala } from "@/components/escala/ErroEscala";
 
 // Montagem manual: dias nas colunas, locais/turnos nas linhas. Arraste o corretor para a célula,
@@ -119,15 +118,6 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel
     catch (e) { const d = e.response?.data?.detail; if (d?.code === "confirmar_sem_plantao") { if (window.confirm(d.message)) semPlantao(true, m); } else erroEscala(e); }
   };
   const desmarcar = async () => { try { setEsc((await api.post(`/escalas/${esc.id}/sem-plantao/desmarcar`, { celulas: celulas(sel) })).data); setSel([]); } catch (e) { erroEscala(e); } };
-  // Montagem automática: dias/turnos marcados na grade + corretores escolhidos
-  const [auto, setAuto] = useState(null);
-  const montarAuto = async () => {
-    try {
-      const { data } = await api.post(`/escalas/${esc.id}/completar`, { celulas: celulas(sel), corretores: auto });
-      setEsc(data.escala); setAuto(null); setSel([]);
-      toast.success(data.preenchidas ? `${data.preenchidas} vaga(s) montada(s) automaticamente` : "Nenhuma vaga em aberto nos dias/turnos marcados");
-    } catch (e) { erroEscala(e); }
-  };
   const completar = async () => { try { const { data } = await api.post(`/escalas/${esc.id}/completar`); setEsc(data.escala); toast.success(`${data.preenchidas} vaga(s) completada(s) automaticamente`); } catch (e) { erroEscala(e); } };
   const aberta = (d, l, p) => !semDe(esc, d, l.id, p.id) && !xDe(esc.exclusoes, d, l.id, p.id) && ((cel[k(d, l.id, p.id)] || []).length || (l.dias || []).includes(wd(d)));
   const selDia = (d) => setSel((x) => [...new Set([...x, ...ls.flatMap((l) => l.periodos.filter((p) => aberta(d, l, p)).map((p) => k(d, l.id, p.id)))])]);
@@ -137,28 +127,6 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel
   const lista = cors.filter((c) => !busca || c.name.toLowerCase().includes(busca.toLowerCase()));
   return (
     <div className="grid gap-3 lg:grid-cols-[200px_minmax(0,1fr)]" data-testid="grade-manual">
-      {auto && (
-        <Dialog open onOpenChange={() => setAuto(null)}><DialogContent className="max-h-[85vh] max-w-md overflow-y-auto" data-testid="gm-auto-dialog">
-          <DialogHeader><DialogTitle>Montar automático em {sel.length} dia(s)/turno(s)</DialogTitle></DialogHeader>
-          <p className="text-xs text-muted-foreground">As vagas em aberto dos dias e turnos marcados serão distribuídas entre os corretores escolhidos, seguindo as regras da escala. Quem já está escalado continua.</p>
-          <div className="flex gap-2 text-xs">
-            <button type="button" className="text-primary underline" onClick={() => setAuto(cors.map((c) => c.id))} data-testid="gm-auto-todos">Marcar todos</button>
-            <button type="button" className="text-primary underline" onClick={() => setAuto([])} data-testid="gm-auto-nenhum">Desmarcar todos</button>
-          </div>
-          <div className="max-h-[50vh] space-y-1 overflow-auto rounded border p-2">
-            {cors.map((c) => (
-              <label key={c.id} className="flex cursor-pointer items-center gap-2 text-sm" data-testid={`gm-auto-cor-${c.id}`}>
-                <input type="checkbox" checked={auto.includes(c.id)} onChange={(e) => setAuto((x) => (e.target.checked ? [...x, c.id] : x.filter((y) => y !== c.id)))} />
-                {c.name}{doCor(c.id).length > 0 && <CalendarOff className="h-3.5 w-3.5 text-amber-600" />}
-              </label>
-            ))}
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setAuto(null)}>Cancelar</Button>
-            <Button disabled={!auto.length} onClick={montarAuto} data-testid="gm-auto-ok"><Wand2 className="mr-1 h-4 w-4" />Montar com {auto.length} corretor(es)</Button>
-          </div>
-        </DialogContent></Dialog>
-      )}
       {subst && <Substituir p={subst} onClose={() => setSubst(null)} onOk={async () => { setSubst(null); setEsc((await api.get(`/escalas/${esc.id}`)).data); }} />}
       {editavel && (
         <div className="max-h-48 space-y-1 overflow-auto rounded-lg border p-2 lg:max-h-[70vh]" data-testid="gm-corretores">
@@ -190,7 +158,6 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel
             <Button size="sm" variant="outline" disabled={!sel.length} onClick={() => semPlantao()} data-testid="gm-sem-plantao"><Ban className="mr-1 h-3.5 w-3.5" />Marcar sem plantão</Button>
             <Button size="sm" variant="outline" disabled={!sel.length} onClick={desmarcar} data-testid="gm-desmarcar-sem"><CheckCircle2 className="mr-1 h-3.5 w-3.5" />Desmarcar sem plantão</Button>
             <Button size="sm" variant="ghost" disabled={!sel.length} onClick={() => setSel([])} data-testid="gm-limpar-sel"><Eraser className="mr-1 h-3.5 w-3.5" />Limpar seleção</Button>
-            <Button size="sm" variant="secondary" disabled={!sel.length} onClick={() => setAuto(cors.map((c) => c.id))} title="Distribui automaticamente as vagas em aberto dos dias/turnos marcados entre os corretores que você escolher" data-testid="gm-montar-auto"><Wand2 className="mr-1 h-3.5 w-3.5" />Montar automático nos marcados</Button>
             <Button size="sm" onClick={completar} data-testid="gm-completar"><Wand2 className="mr-1 h-3.5 w-3.5" />Completar vagas em aberto</Button>
           </div>
         )}
@@ -212,7 +179,7 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel
             </tbody>
           </table>
         </div>
-        <p className="text-[11px] text-muted-foreground"><span className="mr-1 rounded bg-emerald-50 px-1 ring-1 ring-emerald-200">verde</span>completo · <span className="mx-1 rounded bg-amber-50 px-1 ring-1 ring-amber-200">amarelo</span>incompleto · <span className="mx-1 rounded bg-red-50 px-1 ring-1 ring-red-200">vermelho</span>vazio · <span className="mx-1 rounded bg-sky-600 px-1 text-white">azul</span>acima da quantidade · <span className="mx-1 rounded bg-stone-200 px-1">cinza</span>sem plantão. Clique nas células (ou no dia / turno) para selecionar várias. Com os dias e turnos marcados, use "Montar automático nos marcados" para distribuir entre os corretores escolhidos.</p>
+        <p className="text-[11px] text-muted-foreground"><span className="mr-1 rounded bg-emerald-50 px-1 ring-1 ring-emerald-200">verde</span>completo · <span className="mx-1 rounded bg-amber-50 px-1 ring-1 ring-amber-200">amarelo</span>incompleto · <span className="mx-1 rounded bg-red-50 px-1 ring-1 ring-red-200">vermelho</span>vazio · <span className="mx-1 rounded bg-sky-600 px-1 text-white">azul</span>acima da quantidade · <span className="mx-1 rounded bg-stone-200 px-1">cinza</span>sem plantão. Clique nas células (ou no dia / turno) para selecionar várias.</p>
       </div>
     </div>
   );

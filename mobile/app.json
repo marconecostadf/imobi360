@@ -26,8 +26,6 @@
         "CAMERA",
         "READ_MEDIA_IMAGES",
         "POST_NOTIFICATIONS",
-        "ACCESS_WIFI_STATE",
-        "ACCESS_NETWORK_STATE",
         "USE_BIOMETRIC",
         "USE_FINGERPRINT"
       ],

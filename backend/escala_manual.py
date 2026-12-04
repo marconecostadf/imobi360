@@ -235,50 +235,31 @@ async def desmarcar_sem(eid: str, body: SemIn, user=Depends(require_any(*MONTAR)
     return await escala_full(eid)
 
 
-class CompletarIn(BaseModel):
-    celulas: list[Celula] = []  # vazio: todas as vagas em aberto da escala; senão só os dias/turnos marcados
-    corretores: list[str] = []  # vazio: participantes da escala; senão só os corretores escolhidos
-
-
 @router.post("/escalas/{eid}/completar")
-async def completar(eid: str, body: CompletarIn | None = None, user=Depends(require_any(*MONTAR))):
-    """Completa as vagas em aberto com a distribuição automática (o que o gestor colocou fica como está).
-    Com células e corretores: monta automaticamente só os dias/turnos marcados, distribuindo entre os corretores escolhidos."""
+async def completar(eid: str, user=Depends(require_any(*MONTAR))):
+    """Completa só as vagas em aberto com a distribuição automática (o que o gestor colocou fica como está)."""
     from routes_escala import log, escala_full
-    body = body or CompletarIn()
     await _esc_editavel(eid)
-    cels = [c.model_dump() for c in body.celulas]
-    if body.celulas and not body.corretores:
-        raise HTTPException(400, "Escolha os corretores para montar a escala nos dias e turnos marcados")
-    n, conf = await preencher_vagos(eid, celulas=cels or None, corretores=body.corretores or None)
-    desc = (f"Montagem automática em {len(cels)} dia(s)/turno(s) marcados com {len(body.corretores)} corretor(es): {n} vaga(s) preenchida(s)" if cels
-            else f"Completar vagas em aberto: {n} vaga(s) preenchida(s)")
-    await log((await db.escalas.find_one({"id": eid}, P)).get("origem_id") or eid, None, user, desc)
+    n, conf = await preencher_vagos(eid)
+    await log((await db.escalas.find_one({"id": eid}, P)).get("origem_id") or eid, None, user, f"Completar vagas em aberto: {n} vaga(s) preenchida(s)")
     return {"preenchidas": n, "conformidade": conf, "escala": await escala_full(eid)}
 
 
-async def preencher_vagos(eid, ini=None, fim=None, celulas=None, corretores=None):
-    """Mesmo motor e mesmas entradas do "Gerar" (plantões gravados, regras configuradas, dias vizinhos), só para os plantões VAGO.
-    celulas: limita às células (data, local, turno) marcadas; corretores: distribui só entre esses corretores."""
+async def preencher_vagos(eid, ini=None, fim=None):
+    """Mesmo motor e mesmas entradas do "Gerar" (plantões gravados, regras configuradas, dias vizinhos), só para os plantões VAGO."""
     from types import SimpleNamespace
     from routes_escala import corretores_ativos, cfg, _vizinhos
     from escala_regras import restricoes_de
     from escala_turnos import prefs_map, excecoes_qtd
     e = await db.escalas.find_one({"id": eid}, P)
-    marcadas = {_cel(c) for c in celulas} if celulas else None
-    if marcadas:
-        datas = sorted(c[0] for c in marcadas)
-        ini, fim = max(ini or "", datas[0]), min(fim or datas[-1], datas[-1])
     ini, fim = max(hoje(), e["inicio"], ini or ""), min(e["fim"], fim or e["fim"])
     ativos = {c["id"]: c for c in await corretores_ativos()}
-    part = {c: ativos[c] for c in (corretores or e.get("participantes") or list(ativos)) if c in ativos}
-    if corretores and not part:
-        raise HTTPException(400, "Nenhum dos corretores escolhidos está ativo")
+    part = {c: ativos[c] for c in (e.get("participantes") or list(ativos)) if c in ativos}
     locais = await db.plantao_locais.find({"id": {"$in": e["local_ids"]}}, P).to_list(100)
     exist = await db.plantoes.find({"escala_id": eid, "data": {"$gte": ini, "$lte": fim}}, P).to_list(20000)
     vagos = {}
     for p in exist:
-        if not p.get("corretor_id") and not p.get("todos") and (marcadas is None or (p["data"], p["local_id"], p["periodo_id"]) in marcadas):
+        if not p.get("corretor_id") and not p.get("todos"):
             vagos.setdefault((p["data"], p["local_id"], p["periodo_id"]), []).append(p)
 
     def faltando(lc, data, per, q):
@@ -299,9 +280,9 @@ async def preencher_vagos(eid, ini=None, fim=None, celulas=None, corretores=None
             continue
         p = fila.pop(0)
         await db.plantoes.update_one({"id": p["id"], "corretor_id": None}, {"$set": {"corretor_id": s["corretor_id"], "corretor_nome": s.get("corretor_nome") or ativos[s["corretor_id"]]["name"],
-                                                                                    "status": "escalado", "origem": "auto_selecao" if marcadas else "completar", "quebras": s.get("quebras") or [],
+                                                                                    "status": "escalado", "origem": "completar", "quebras": s.get("quebras") or [],
                                                                                     **({"excecoes_regra": s["excecoes_regra"]} if s.get("excecoes_regra") else {})},
-                                                                           "$push": {"historico": {"data": iso(), "usuario": "Sistema", "descricao": "Vaga preenchida automaticamente (" + ("montagem automática nos dias/turnos marcados" if marcadas else "completar vagas") + ")"}}})
+                                                                           "$push": {"historico": {"data": iso(), "usuario": "Sistema", "descricao": "Vaga preenchida automaticamente (completar vagas)"}}})
         n += 1
     final = await db.plantoes.find({"escala_id": eid}, P).to_list(20000)
     conf = escala_gen.conformidade(final, avisos, locais, regras_on, e.get("regras") or [], e.get("modo") or "igualitario")

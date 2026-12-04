@@ -5,7 +5,7 @@ import { LimparFiltros } from "@/components/LimparFiltros";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Phone, MessageCircle, Settings2, Archive } from "lucide-react";
+import { Phone, MessageCircle, Settings2, Archive, UserRound } from "lucide-react";
 import { api, errMsg, maskPhone, fmtDateTime, digits, waNum, localParaIso } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Empty, Field } from "@/components/Kit";
@@ -29,7 +29,13 @@ import { FixarBtns, useFixoKanban, useTituloTela } from "@/components/KanbanFixo
 const COR = { verde: "bg-emerald-500", amarelo: "bg-amber-400", vermelho: "bg-red-500" };
 const local = (iso) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : "");
 
-function CardLead({ ld, onOpen, onDrag, colorido, reload, reduzido }) {
+// Nome do corretor responsável no card (só quando a tela mostra a equipe).
+function CorretorCard({ ld, mostrar, className = "" }) {
+  if (!mostrar || !ld.corretor_nome) return null;
+  return <p className={`truncate text-[11px] ${className}`} title={`Corretor: ${ld.corretor_nome}`} data-testid={`crm-card-corretor-${ld.id}`}><UserRound className="mr-0.5 inline h-3 w-3 -translate-y-px" /><span className="text-muted-foreground">Corretor:</span> <b className="font-semibold text-primary">{ld.corretor_nome}</b></p>;
+}
+
+function CardLead({ ld, onOpen, onDrag, colorido, reload, reduzido, mostrarCorretor }) {
   const alerta = cardReentrada(ld);
   const cor = alerta ? `${alerta} ring-2 ring-red-400` : colorido ? `${CORES_KANBAN[momentoLead(ld)].web}` : "bg-white";
   const [aberto, setAberto] = useState(false);
@@ -54,12 +60,13 @@ function CardLead({ ld, onOpen, onDrag, colorido, reload, reduzido }) {
         {seta}
       </div>
       <p className="tabular text-xs text-muted-foreground"><Realce texto={maskPhone(ld.telefone)} busca={ld.busca} campo="telefone" /></p>
+      <CorretorCard ld={ld} mostrar={mostrarCorretor} className="mt-0.5" />
       <div className="mt-1"><TermoSelo ld={ld} onChange={reload} testid={`crm-termo-${ld.id}`} /></div>
       <p className="mt-1 text-xs">{ld.interesse ? <SeloInteresse ld={ld} testid={`crm-card-interesse-${ld.id}`} /> : ld.produto?.nome}{ld.tipo_imovel ? ` · ${ld.tipo_imovel}` : ""}</p>
       <p className="mt-1 text-[11px] text-muted-foreground">Último contato: {ld.ultimo_contato ? fmtDateTime(ld.ultimo_contato) : "—"}</p>
       <p className="text-[11px] text-muted-foreground">Próximo follow-up: {ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}{ld.fu_origem === "padrao" && ld.fu_padrao?.etapa_n ? ` · padrão etapa ${ld.fu_padrao.etapa_n}` : ""}</p>
       {ld.followup_cor === "vermelho" && <p className="mt-1 inline-block rounded bg-red-600 px-1.5 text-[10px] font-bold text-white" data-testid={`crm-fu-atrasado-${ld.id}`}>Follow-up atrasado</p>}
-      {ld.corretor_nome && <p className="text-[11px] text-muted-foreground">{ld.corretor_nome}</p>}
+      {!mostrarCorretor && ld.corretor_nome && <p className="text-[11px] text-muted-foreground">{ld.corretor_nome}</p>}
       {ld.timer_restante_s != null && <div className="mt-1"><LeadTimer l={ld} testid={`crm-timer-${ld.id}`} /></div>}
       <ReentradaBadge ld={ld} />
       <div className="mt-2"><OrcarOuVer ld={ld} className="h-7 px-2 text-xs" testid={`crm-card-orcar-${ld.id}`} /></div>
@@ -459,8 +466,6 @@ export default function MeuCRM() {
   const cols = ordenar(cfg.colunas, ordem);
   const cabecalho = (
       <PageHead title="Meu CRM" sub="Arraste as caixinhas entre as situações (no celular, toque e escolha a situação). Verde: no prazo · Amarelo: vence hoje · Vermelho: atrasado. Use Kanban Colorido para pintar as caixinhas pelo momento do lead.">
-        {equipe && <NativeSelect className="w-56" label="" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testid="crm-filtro-corretor" />}
-        {equipe && <LimparFiltros testid="crm-limpar-filtros" ativo={!!corr} onClick={() => setCorr("")} />}
         {gestor && <Button variant={aba === "gestor" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "gestor" ? "kanban" : "gestor")} data-testid="crm-aba-gestor">Painel do gestor</Button>}
         <Button variant={aba === "efetividade" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "efetividade" ? "kanban" : "efetividade")} data-testid="crm-aba-efetividade">Efetividade do follow-up</Button>
         {can("followup.equipe") && <Button variant={aba === "followups" ? "default" : "outline"} className="rounded-full" onClick={() => setAba(aba === "followups" ? "kanban" : "followups")} data-testid="crm-aba-followups">Follow-ups</Button>}
@@ -489,6 +494,12 @@ export default function MeuCRM() {
           {colorido && <button className="rounded-full border px-2 py-0.5 font-semibold underline" onClick={() => setColorido(false)} data-testid="crm-kanban-restaurar">Restaurar cores padrão</button>}
           {ordem.length > 0 && <button className="rounded-full border px-2 py-0.5 font-semibold underline" onClick={() => salvarOrdem([])} data-testid="crm-ordem-restaurar">Restaurar ordem padrão</button>}
         </div>
+        {equipe && <div className={`mb-2 flex flex-wrap items-center gap-2 text-xs ${fx && resumo ? "relative z-40" : ""}`} data-testid="crm-linha-corretor">
+          <span className="font-semibold">Corretor:</span>
+          <NativeSelect className="w-60" label="" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Todos os corretores" testid="crm-filtro-corretor" />
+          {corr ? <span className="text-muted-foreground" data-testid="crm-filtro-corretor-info">Mostrando só os leads de <b>{corretores.find((c) => c.id === corr)?.name || "corretor"}</b> ({d.leads.length})</span> : <span className="text-muted-foreground">Mostrando os leads de todos os corretores ({d.leads.length})</span>}
+          <LimparFiltros testid="crm-limpar-filtros" ativo={!!corr} onClick={() => setCorr("")} />
+        </div>}
         <div className="mb-2 flex items-center gap-3" data-testid="crm-linha-termo"><div className="shrink-0"><TermoFiltro valor={termo} onChange={setTermo} /></div>
           <FiltroProduto f={fProd} user={user} leads={(busca.ativa ? (busca.res?.leads || []) : d.leads).filter((l) => !termo || termoDe(l) === termo)} /></div>
         <div className={`mb-2 flex flex-wrap items-center justify-between gap-2 ${fx && resumo ? "relative z-40" : ""}`} data-testid="crm-kanban-topo"><BuscaCliente b={busca} filtro={(l) => passaProduto(fProd, l) && (!termo || termoDe(l) === termo)} /><div className="flex flex-wrap items-center gap-2"><FixarBtns fixo={fx} setFixo={setFixo} resumo={resumo} setResumo={setResumo} /><ModoCard modo={modo} setModo={setModo} /><ZoomKanban z={zoom} setZ={setZoom} /></div></div>
@@ -504,7 +515,7 @@ export default function MeuCRM() {
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{col.nome} <span className="ml-1">({items.length})</span></p>
                   <MenuColuna col={col} idx={idx} total={cols.length} onMover={(p) => salvarOrdem(moverCol(cols, col.id, p))} podeApagar={can("crm.colunas_apagar")} onApagar={() => setApagar(col.id)} />
                 </div>
-                <div className="space-y-2">{items.map((ld) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} reload={load} reduzido={modo === "reduzido"} />)}</div>
+                <div className="space-y-2">{items.map((ld) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} reload={load} reduzido={modo === "reduzido"} mostrarCorretor={equipe} />)}</div>
               </div>
             );
           })}

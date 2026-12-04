@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from core import db, iso, now, require, get_current_user, notify
@@ -450,12 +450,76 @@ def _desc_ponto(pt):
     return f"{onde} ({pt['lat']}, {pt['lng']}{', coletado' + quando + quem if quando or quem else ', digitado no cadastro'})"
 
 
+class RedeIn(BaseModel):
+    tipo: str | None = None  # wifi | celular | ethernet | desconhecido
+    ssid: str | None = None  # nome da rede Wi-Fi (só no app Android)
+    bssid: str | None = None  # MAC do roteador/modem Wi-Fi (só no app Android)
+    ip_local: str | None = None
+    app: str | None = None  # "android" | "ios" | "web"
+
+
 class PresencaIn(BaseModel):
     lat: float | None = None
     lng: float | None = None
     precisao: float | None = None
     falhou: bool = False  # "ESTOU NO LOCAL, MAS A LOCALIZAÇÃO FALHOU"
     motivo: str = ""
+    rede: RedeIn | None = None
+    mapa_conferido: bool = False  # corretor abriu o Google Maps e conferiu a posição após um aviso de divergência
+
+
+# ---------- Rede de internet usada na presença (modem do plantão) ----------
+MAX_REDES = 20
+_BSSID_VAZIO = {"", "02:00:00:00:00:00", "00:00:00:00:00:00"}  # Android devolve isso quando não tem permissão
+
+
+def _ip_req(request):
+    if not request:
+        return ""
+    return ((request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or request.headers.get("x-real-ip") or (request.client.host if request.client else ""))[:60]
+
+
+def _rede(body, request):
+    """Dados da conexão no momento da presença: IP público (visto pelo servidor) + o que o aparelho informou."""
+    r = body.rede.model_dump() if body.rede else {}
+    bssid = (r.get("bssid") or "").strip().lower()
+    ssid = (r.get("ssid") or "").strip().strip('"')
+    return {"ip_publico": _ip_req(request), "tipo": (r.get("tipo") or "desconhecido")[:20], "ssid": ssid[:64] or None,
+            "bssid": None if bssid in _BSSID_VAZIO else bssid[:17], "ip_local": (r.get("ip_local") or "")[:45] or None, "app": (r.get("app") or "web")[:10],
+            "ua": (request.headers.get("user-agent") or "")[:160] if request else ""}
+
+
+def _confere_rede(loc, rede):
+    """Compara com as redes já vistas em presenças confirmadas neste local.
+    ok: mesmo modem (BSSID) ou mesmo IP público; divergente: Wi-Fi/IP diferente do usual; sem_referencia: local ainda sem rede conhecida;
+    dados_moveis: conexão 4G/5G (o IP da operadora muda sempre, não dá para conferir)."""
+    redes = loc.get("redes") or []
+    if rede.get("tipo") == "celular" and not rede.get("bssid"):
+        return {"status": "dados_moveis"}
+    if not redes:
+        return {"status": "sem_referencia"}
+    if rede.get("bssid") and any(x.get("bssid") == rede["bssid"] for x in redes):
+        return {"status": "ok", "por": "bssid"}
+    if rede.get("ip_publico") and any(x.get("ip_publico") == rede["ip_publico"] for x in redes):
+        return {"status": "ok", "por": "ip"}
+    conhecidas = ", ".join(sorted({x.get("ssid") or x.get("ip_publico") or "?" for x in redes})[:4])
+    return {"status": "divergente", "conhecidas": conhecidas}
+
+
+async def _aprender_rede(loc, rede, quem):
+    """Presença confirmada com GPS no raio: guarda a rede como conhecida do local (Wi-Fi do plantão)."""
+    if not loc.get("id") or rede.get("tipo") == "celular" and not rede.get("bssid") or not (rede.get("bssid") or rede.get("ip_publico")):
+        return
+    redes = [x for x in loc.get("redes") or [] if not ((rede.get("bssid") and x.get("bssid") == rede["bssid"]) or (not rede.get("bssid") and not x.get("bssid") and x.get("ip_publico") == rede.get("ip_publico")))]
+    ant = next((x for x in loc.get("redes") or [] if x not in redes), {})
+    novo = {"bssid": rede.get("bssid"), "ssid": rede.get("ssid") or ant.get("ssid"), "ip_publico": rede.get("ip_publico"), "vezes": int(ant.get("vezes") or 0) + 1,
+            "primeira": ant.get("primeira") or iso(), "ultima": iso(), "ultimo_corretor": quem}
+    redes = sorted(redes + [novo], key=lambda x: x.get("ultima") or "")[-MAX_REDES:]
+    await db.plantao_locais.update_one({"id": loc["id"]}, {"$set": {"redes": redes}})
+
+
+def _mapa(lat, lng):
+    return f"https://www.google.com/maps/search/?api=1&query={lat},{lng}"
 
 
 async def _confirmar(p, pres, user_nome):
@@ -479,8 +543,15 @@ def _atraso(hm, ini):
     return max(0, (int(hm[:2]) * 60 + int(hm[3:])) - (int(ini[:2]) * 60 + int(ini[3:])))
 
 
+def _txt_rede(rede):
+    c = (rede or {}).get("confere") or {}
+    nome = rede.get("ssid") or rede.get("ip_publico") or "desconhecida"
+    return {"ok": f"Internet: a mesma de sempre do plantão ({nome}).", "divergente": f"Internet diferente da de sempre ({nome}; conhecidas: {c.get('conhecidas')}).",
+            "dados_moveis": "Internet: dados móveis (4G/5G).", "sem_referencia": f"Internet: {nome} (local ainda sem rede conhecida)."}.get(c.get("status"), "")
+
+
 @router.post("/plantoes/{pid}/presenca")
-async def marcar_presenca(pid: str, body: PresencaIn | None = None, user=Depends(get_current_user)):
+async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = None, user=Depends(get_current_user)):
     body = body or PresencaIn()
     t, pls = await _plantoes_hoje({"id": pid})
     p = pls[0] if pls else None
@@ -495,14 +566,16 @@ async def marcar_presenca(pid: str, body: PresencaIn | None = None, user=Depends
     if pid not in _marcaveis(meus, hm, await _abre(t)):
         raise HTTPException(400, "Só dá para confirmar o plantão em andamento ou o próximo, perto do horário de início")
     loc = await db.plantao_locais.find_one({"id": p.get("local_id")}, {"_id": 0}) or {}
-    pres = {"em": iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"])}
+    rede = _rede(body, request)
+    rede["confere"] = _confere_rede(loc, rede)
+    pres = {"em": iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"]), "rede": rede}
     from represados import distancia_m, gerentes
     if body.falhou:  # GPS falhou: fica PENDENTE até um gerente aprovar (não conta para a roleta)
         tent = p.get("presenca_tentativa") or {}
         pend = {**pres, "motivo": (body.motivo or "").strip()[:300] or "localização indisponível", "lat": body.lat if body.lat is not None else tent.get("lat"),
-                "lng": body.lng if body.lng is not None else tent.get("lng"), "distancia_m": tent.get("distancia_m"), "precisao_m": tent.get("precisao_m")}
+                "lng": body.lng if body.lng is not None else tent.get("lng"), "distancia_m": tent.get("distancia_m"), "precisao_m": tent.get("precisao_m"), "ponto": tent.get("ponto")}
         await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_pendente": pend}})
-        await notify("roleta.presenca_pendente", f"Aprovar presença de {user['name']}", f"{user['name']} diz estar no plantão em {p.get('local_nome') or 'plantão'} ({hm}), mas a localização falhou: {pend['motivo']}. Aprove ou recuse.",
+        await notify("roleta.presenca_pendente", f"Aprovar presença de {user['name']}", f"{user['name']} diz estar no plantão em {p.get('local_nome') or 'plantão'} ({hm}), mas a localização falhou: {pend['motivo']}. {_txt_rede(rede)} Aprove ou recuse.",
                      None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, critico=True, chave=f"presenca_pendente|{pid}", extra={"acao": "aprovar_presenca", "plantao_id": pid})
         return {"ok": True, "pendente": True, "presenca_pendente": pend}
     pontos = await pontos_local(loc)
@@ -516,14 +589,26 @@ async def marcar_presenca(pid: str, body: PresencaIn | None = None, user=Depends
         prec = round(max(0.0, float(body.precisao or 0)))
         folga = min(prec, FOLGA_PRECISAO_MAX)  # o GPS do celular erra: aceita se o círculo de precisão encosta no raio
         ref = {"lat": alvo["lat"], "lng": alvo["lng"], "origem": alvo["origem"], "descricao": _desc_ponto(alvo)}
-        tent = {"em": iso(), "hora": hm, "lat": body.lat, "lng": body.lng, "precisao_m": prec, "distancia_m": dist, "raio_m": raio, "origem_coord": alvo["origem"], "ponto": ref}
+        tent = {"em": iso(), "hora": hm, "lat": body.lat, "lng": body.lng, "precisao_m": prec, "distancia_m": dist, "raio_m": raio, "origem_coord": alvo["origem"], "ponto": ref, "rede": rede}
         if dist - folga > raio:
             await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_tentativa": tent}})
-            await notify("roleta.presenca_longe", f"{user['name']} não conseguiu marcar presença: {dist} m do ponto", f"{user['name']} tocou em \"Estou no plantão\" em {loc.get('nome') or 'plantão'} e o GPS ficou a {dist} m do {ref['descricao']}. "
+            await notify("roleta.presenca_longe", f"{user['name']} não conseguiu marcar presença: {dist} m do ponto", f"{user['name']} tocou em \"Estou no plantão\" em {loc.get('nome') or 'plantão'} e o GPS ficou a {dist} m do {ref['descricao']}. {_txt_rede(rede)} "
                          "Se o corretor está no local, o ponto está errado: em Presença no plantão hoje, toque em \"Corrigir ponto: usar onde o corretor está\".",
                          None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, chave=f"presenca_longe|{loc.get('id')}|{t.date().isoformat()}")
-            raise HTTPException(400, f"Você está a {dist} m do ponto do plantão (raio {raio} m, GPS ±{prec} m). Se você está no local, peça a aprovação do gerente.")
+            raise HTTPException(400, {"code": "conferir_mapa", "motivo": "gps_longe", "mapa_ponto": _mapa(alvo["lat"], alvo["lng"]), "mapa_voce": _mapa(body.lat, body.lng),
+                                      "message": f"Você está a {dist} m do ponto do plantão (raio {raio} m, GPS ±{prec} m). Abra o Google Maps para o GPS acertar a posição e confira se o ponto azul está no plantão; depois toque de novo. Se continuar, peça a aprovação do gerente."})
+        if rede["confere"]["status"] == "divergente" and not body.mapa_conferido:  # GPS ok, mas a internet não é a de sempre do plantão
+            await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_tentativa": {**tent, "rede_divergente": True}}})
+            raise HTTPException(409, {"code": "conferir_mapa", "motivo": "rede_divergente", "mapa_ponto": _mapa(alvo["lat"], alvo["lng"]), "mapa_voce": _mapa(body.lat, body.lng),
+                                      "message": f"A internet que você está usando ({rede.get('ssid') or rede.get('ip_publico') or 'desconhecida'}) é diferente da rede de sempre deste plantão. Abra o Google Maps com a sua localização, confira se está no plantão e confirme."})
         pres.update({"via": "gps", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao, "raio_m": raio, "origem_coord": alvo["origem"], "ponto": ref})
+        if rede["confere"]["status"] == "divergente":
+            pres.update({"rede_divergente": True, "mapa_conferido": True})
+            await notify("roleta.presenca_rede", f"Presença de {user['name']} com internet diferente", f"{user['name']} marcou presença em {loc.get('nome') or 'plantão'} ({hm}) com o GPS a {dist} m do ponto, mas usando uma internet diferente da de sempre "
+                         f"({rede.get('ssid') or rede.get('ip_publico') or 'desconhecida'}; conhecidas: {rede['confere'].get('conhecidas')}). O corretor conferiu no Google Maps. Onde estava: {_mapa(body.lat, body.lng)}",
+                         None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, chave=f"presenca_rede|{pid}")
+        else:
+            await _aprender_rede(loc, rede, user["name"])
     else:  # local sem coordenadas cadastradas: marca sem conferir e avisa a administração
         pres["via"] = "sem_localizacao_cadastrada"
         await notify("roleta.local_sem_gps", f"Cadastre a localização do local {loc.get('nome') or ''}", f"A presença no plantão {loc.get('nome') or ''} foi marcada SEM conferência de localização: " + ("colete a localização na tela do produto (botão Coletar localização), no próprio local." if usa_produto(loc) else "colete a localização do local em Escala → Locais."),
@@ -548,6 +633,8 @@ async def decidir_presenca(pid: str, body: DecPresIn, user=Depends(require_any("
                      None, extra_users=[p["corretor_id"]], link="/", admins=False)
         return {"ok": True, "aprovada": False}
     await _confirmar(p, {**pend, "via": "aprovada_gerente", "aprovada_por": user["name"], "aprovada_em": iso()}, p.get("corretor_nome") or "Corretor")
+    if pend.get("rede"):  # gerente confirmou que o corretor estava no local: a internet dele passa a ser conhecida
+        await _aprender_rede(await db.plantao_locais.find_one({"id": p.get("local_id")}, {"_id": 0}) or {}, pend["rede"], p.get("corretor_nome") or "")
     return {"ok": True, "aprovada": True}
 
 
@@ -596,6 +683,8 @@ async def corrigir_ponto(pid: str, user=Depends(require("escala.gerenciar"))):
         await db.plantao_locais.update_one({"id": loc["id"]}, {"$set": st, "$push": {"historico": {"data": iso(), "usuario": user["name"],
                                            "descricao": f"Corrigiu o ponto do plantão de {loc.get('lat')}, {loc.get('lng')} para {lat}, {lng} (posição do GPS de {quem})"}}})
         await audit(user, "escala.local_localizacao", "plantao_local", loc["id"], {"nome": loc.get("nome"), "de": [loc.get("lat"), loc.get("lng")], **st})
+    if tent.get("rede"):  # o corretor estava no local: a internet dele passa a ser conhecida do plantão
+        await _aprender_rede(await db.plantao_locais.find_one({"id": loc["id"]}, {"_id": 0}) or {}, tent["rede"], quem)
     if not p.get("presenca"):
         hm = tent.get("hora") or now().astimezone(TZ).strftime("%H:%M")
         await _confirmar(p, {"em": tent.get("em") or iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"]), "via": "aprovada_gerente", "lat": lat, "lng": lng,

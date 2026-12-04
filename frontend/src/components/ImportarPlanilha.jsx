@@ -59,7 +59,7 @@ export function TabelaCritica({ linhas, edicoes, setEdicoes, ignoradas, setIgnor
         <td className="p-1">{x.linha}</td><td className="p-1">{p(x, "nome", x.nome)}</td>
         <td className="p-1" data-testid={`importar-linha-${x.linha}-tel-orig`}>{x.telefone_original ?? x.telefone}</td>
         <td className="p-1" data-testid={`importar-linha-${x.linha}-tel`}>{(x.erros || []).some((e) => e.campo === "telefone") || edicoes[x.linha]?.telefone !== undefined ? p(x, "telefone", x.telefone_exibir) : x.telefone_exibir || x.telefone_e164 || x.telefone}
-          {x.ajustes?.length > 0 && x.telefone_exibir && <span className="mt-0.5 block rounded bg-amber-100 px-1 text-[10px] text-amber-800" data-testid={`importar-linha-${x.linha}-ajustes`}>{x.ajustes.join(", ")}</span>}</td>
+          {x.ajustes?.length > 0 && x.telefone_exibir && <span className="mt-0.5 block rounded bg-emerald-50 px-1 text-[10px] text-emerald-800" title="Ajuste automático: não é erro, o lead entra com o telefone já corrigido" data-testid={`importar-linha-${x.linha}-ajustes`}>✓ Ajustado: {x.ajustes.join(", ")}</span>}</td>
         <td className="p-1">{p(x, "data", x.data.split("-").reverse().join("/"))}</td>
         <td className="max-w-xs truncate p-1" title={x.anotacao}>{x.anotacao}</td>
         <td className="p-1">{p(x, "termometro", TERMO_ROT[x.termometro])}</td>

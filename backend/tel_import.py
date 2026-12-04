@@ -52,11 +52,15 @@ def corrigir(v, cfg=None):
             d = d[2:]
     if mais and not d.startswith("55"):  # já veio com outro código de país (+351…)
         p = next((p for p in sorted(PAISES, key=lambda p: -len(p[0])) if d.startswith(p[0]) and len(d) - len(p[0]) in p[2]), None)
-        if not p:
+        if p:
+            out.update(ok=True, telefone=d, e164=f"+{d}", exibir=fmt(f"+{d}"))
+            return out
+        if pais != "55":
             out["erro"] = "Telefone inválido"
             return out
-        out.update(ok=True, telefone=d, e164=f"+{d}", exibir=fmt(f"+{d}"))
-        return out
+        # "+" ou "00" na frente de um número brasileiro sem o 55 (+61 98123-4567): trata como nacional e corrige
+        mais = False
+        out["ajustes"].append("+ ou 00 inicial retirado")
     if pais != "55" and not (mais and d.startswith("55")):
         tam = next((p[2] for p in PAISES if p[0] == pais), (6, 7, 8, 9, 10, 11, 12))
         if d.startswith(pais) and len(d) - len(pais) in tam:
@@ -108,7 +112,7 @@ def corrigir(v, cfg=None):
         return out
     out.update(ok=True, telefone=d, e164=f"+55{d}")
     out["exibir"] = fmt(out["e164"])
-    out["ajustes"] = sorted(out["ajustes"], key=["zero inicial retirado", "DDD incluído", "9 incluído", "código do país incluído"].index)
+    out["ajustes"] = sorted(out["ajustes"], key=["zero inicial retirado", "+ ou 00 inicial retirado", "DDD incluído", "9 incluído", "código do país incluído"].index)
     return out
 
 

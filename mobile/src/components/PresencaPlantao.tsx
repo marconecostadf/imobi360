@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { DeviceEventEmitter, StyleSheet, Text, View } from "react-native";
+import { DeviceEventEmitter, Linking, Platform, StyleSheet, Text, View } from "react-native";
+import * as Location from "expo-location";
+import NetInfo from "@react-native-community/netinfo";
 import { MapPinCheck, UsersRound } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { C, F } from "@/src/theme";
@@ -14,12 +16,46 @@ const SIT: Record<string, [string, string, string]> = {
   nao_marcou: ["Não marcou presença", "#E7E5E4", "#44403C"],
 };
 
+// Dados da conexão: no Android o app lê o nome (SSID) e o MAC do roteador (BSSID) — exige a localização liberada.
+// No iPhone e no navegador o sistema não entrega SSID/BSSID; o IP público o servidor registra sempre.
+async function redeAtual() {
+  try {
+    const n: any = await NetInfo.fetch();
+    const d = n?.details || {};
+    return { tipo: n?.type === "wifi" ? "wifi" : n?.type === "cellular" ? "celular" : n?.type === "ethernet" ? "ethernet" : "desconhecido",
+             ssid: d.ssid || null, bssid: d.bssid || null, ip_local: d.ipAddress || null, app: Platform.OS };
+  } catch { return { tipo: "desconhecido", app: Platform.OS }; }
+}
+
 export function MeuPlantaoHoje() {
   const [rows, setRows] = useState<any[]>([]);
   const load = () => api.get("/plantao/meu-hoje").then(setRows).catch(() => {});
   useEffect(() => { load(); const sub = DeviceEventEmitter.addListener("presenca-changed", load); return () => sub.remove(); }, []); // eslint-disable-line
-  const marcar = async (id: string) => { try { await api.post(`/plantoes/${id}/presenca`); toast.success("Presença registrada — o gerente foi avisado"); load(); DeviceEventEmitter.emit("presenca-changed"); } catch (e) { toast.error(errMsg(e)); } };
-  const vis = rows.filter((p) => p.pode_marcar);
+  const [busy, setBusy] = useState("");
+  const [falha, setFalha] = useState<Record<string, string>>({});
+  const [conf, setConf] = useState<Record<string, any>>({});  // divergência: abrir o Google Maps e conferir
+  const enviar = async (id: string, body: any) => {
+    try {
+      const d = await api.post(`/plantoes/${id}/presenca`, { ...body, rede: await redeAtual() });
+      toast.success(d.pendente ? "Presença enviada para aprovação do gerente" : "Presença confirmada no plantão");
+      setConf((c) => ({ ...c, [id]: null })); setFalha((f) => ({ ...f, [id]: "" })); load(); DeviceEventEmitter.emit("presenca-changed");
+    } catch (e: any) {
+      if (e?.detail?.code === "conferir_mapa") setConf((c) => ({ ...c, [id]: { ...e.detail, aberto: false } })); else toast.error(errMsg(e));
+      if (!body?.falhou) setFalha((f) => ({ ...f, [id]: errMsg(e) }));
+      load();
+    } finally { setBusy(""); }
+  };
+  const marcar = async (id: string, extra: any = {}) => {
+    setBusy(id);
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (perm.status !== "granted") { setBusy(""); setFalha((f) => ({ ...f, [id]: "Localização bloqueada no aparelho. Libere a localização para o app." })); return; }
+      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
+      await enviar(id, { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, ...extra });
+    } catch { setBusy(""); setFalha((f) => ({ ...f, [id]: "Não foi possível obter a localização." })); }
+  };
+  const abrirMapa = (id: string) => { Linking.openURL(conf[id].mapa_ponto); setConf((c) => ({ ...c, [id]: { ...c[id], aberto: true } })); };
+  const vis = rows.filter((p) => p.pode_marcar || p.presenca_pendente);
   if (!vis.length) return null;
   return (
     <Card testID="meu-plantao-hoje">
@@ -28,7 +64,17 @@ export function MeuPlantaoHoje() {
         <View key={p.id} style={st.lin} testID={`meu-plantao-${p.id}`}>
           <Text style={st.t}><Text style={st.h}>{p.local_nome}</Text> · {p.inicio}–{p.fim}</Text>
           {p.presenca ? <Text style={[st.pill, { backgroundColor: "#D1FAE5", color: "#065F46" }]} testID={`meu-plantao-presenca-${p.id}`}>Presença marcada às {p.presenca.hora}</Text>
-            : p.pode_marcar ? <Btn label="Estou no plantão" icon={<MapPinCheck size={16} color={C.onBrandPrimary} />} onPress={() => marcar(p.id)} testID={`estou-no-plantao-${p.id}`} />
+            : p.presenca_pendente ? <Text style={[st.pill, { backgroundColor: "#FEF3C7", color: "#78350F" }]} testID={`meu-plantao-pendente-${p.id}`}>Presença aguardando aprovação do gerente</Text>
+            : p.pode_marcar ? <View style={{ gap: 6 }}>
+                <Btn label={busy === p.id ? "Conferindo localização…" : "Estou no plantão"} disabled={busy === p.id} icon={<MapPinCheck size={16} color={C.onBrandPrimary} />} onPress={() => marcar(p.id)} testID={`estou-no-plantao-${p.id}`} />
+                {conf[p.id] && <View style={st.conf} testID={`presenca-conferir-${p.id}`}>
+                  <Text style={[st.t, { color: "#78350F" }]}>{conf[p.id].motivo === "rede_divergente" ? "Internet diferente da de sempre do plantão" : "Sua localização não bateu com o plantão"}: abra o Google Maps e confira se o ponto azul (você) está no plantão.</Text>
+                  <Btn small label="Abrir o Google Maps com a localização" onPress={() => abrirMapa(p.id)} testID={`presenca-abrir-maps-${p.id}`} />
+                  <Btn small variant="outline" disabled={!conf[p.id].aberto || busy === p.id} label={conf[p.id].aberto ? (conf[p.id].motivo === "rede_divergente" ? "Conferi: estou no plantão, confirmar" : "Conferi: tentar de novo") : "Abra o mapa primeiro"} onPress={() => marcar(p.id, { mapa_conferido: true })} testID={`presenca-conferi-${p.id}`} />
+                </View>}
+                {!!falha[p.id] && <Btn small variant="outline" label="Estou no local: pedir aprovação do gerente" onPress={() => enviar(p.id, { falhou: true, motivo: falha[p.id] || "GPS sem sinal" })} testID={`presenca-falhou-${p.id}`} />}
+                {!!falha[p.id] && <Text style={[st.sub, { color: "#B91C1C" }]} testID={`presenca-falha-msg-${p.id}`}>{falha[p.id]}</Text>}
+              </View>
               : <Text style={st.sub}>O botão "Estou no plantão" aparece perto do início</Text>}
         </View>
       ))}
@@ -52,6 +98,9 @@ export function PresencaHoje() {
           <Text style={[st.pill, { backgroundColor: SIT[p.situacao][1], color: SIT[p.situacao][2] }]} testID={`presenca-status-${p.id}`}>
             {p.situacao === "chegou" ? `Chegou às ${p.presenca.hora}${p.presenca.atraso_min ? ` (${p.presenca.atraso_min} min de atraso)` : ""}` : SIT[p.situacao][0]}
           </Text>
+          {!!(p.presenca || p.presenca_pendente || p.presenca_tentativa)?.rede && (() => { const r = (p.presenca || p.presenca_pendente || p.presenca_tentativa).rede; const c = r.confere?.status;
+            return <Text style={[st.sub, c === "divergente" && { color: "#B91C1C" }, c === "ok" && { color: "#047857" }]} testID={`presenca-rede-${p.id}`}>
+              {c === "ok" ? "Internet de sempre do plantão · " : c === "divergente" ? "Internet diferente da de sempre · " : c === "dados_moveis" ? "Dados móveis · " : ""}{r.ssid ? `Wi-Fi ${r.ssid} ` : ""}{r.bssid ? `(${r.bssid}) ` : ""}· IP {r.ip_publico || "?"}</Text>; })()}
         </View>
       ))}
     </Card>
@@ -63,5 +112,6 @@ const st = StyleSheet.create({
   t: { fontFamily: F.body, fontSize: 14, color: C.onSurface },
   sub: { fontFamily: F.body, fontSize: 12, color: C.muted },
   lin: { gap: 6, borderTopWidth: 1, borderTopColor: C.divider, paddingVertical: 8 },
+  conf: { gap: 6, borderWidth: 2, borderColor: "#FBBF24", backgroundColor: "#FFFBEB", borderRadius: 10, padding: 8 },
   pill: { alignSelf: "flex-start", fontFamily: F.bodyBold, fontSize: 12, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, overflow: "hidden" },
 });

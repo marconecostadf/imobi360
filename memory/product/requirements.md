@@ -5058,3 +5058,12 @@ Diff: /app/memory/product/github-sync-03dez-b/4d7b88d.diff. Aplicar adaptando ao
 - Fora do raio: gerente avisado; em "Presença no plantão hoje" vê distância, links "onde estava"/"ponto cadastrado" e botão "Corrigir ponto: usar onde o corretor está" (grava no produto, com histórico, e confirma a presença).
 - Corretor vê qual ponto foi usado; botões/mensagem não estouram no celular.
 Diff: /app/memory/product/github-sync-03dez-c/5ce5289.diff. Aplicar adaptando ao código atual, mantendo Etapa 0 (represamento etc.), folga de precisão do GPS (#14) e escalas vinculadas. Ajustar testes de GPS que esperavam a prioridade do ponto do local. Regressão completa.
+
+## SINCRONIZAÇÃO DO GITHUB 8 (main até 71c3703, 04/12)
+Efeito líquido (PR #22 revertido no #23 e refeito em 71c3703). Diff líquido: /app/memory/product/github-sync-04dez/NET_5ce5289_a_main.diff (8 arquivos).
+- Presença no plantão guarda IP público, tipo de conexão (e SSID/BSSID no app Android), compara com redes conhecidas do local; se divergir, pede ao corretor conferir no Google Maps e avisa os gerentes.
+- GPS no navegador acompanha a posição por até 20 s e usa a leitura mais precisa.
+- Escala → Grade manual: botão "Montar automático nos marcados" distribui as vagas em aberto das células marcadas entre os corretores escolhidos.
+- Mobile nativo (netinfo + permissões): a equipe usa só PWA; aplicar só se compilar sem quebrar, prioridade web/backend.
+Aplicar adaptando ao código atual, mantendo Etapa 0, folga do GPS, ponto do produto (#21), escalas vinculadas, --X-- e regras de geração da escala. Guardar IP é dado pessoal: registrar no log de LGPD como já é feito com a localização. Regressão completa; dados TESTE.
+- Contexto de uso (usuário): "a construtora manda dias antes os dias e periodos que estaremos de plantão normalmente a proxima semana" → testar o caso: marcar só os dias/períodos da próxima semana enviados pela construtora e montar automático neles.

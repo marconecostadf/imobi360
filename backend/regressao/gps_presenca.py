@@ -53,7 +53,7 @@ async def plantao(n, local):
 
 async def marcar(n, u, **k):
     try:
-        return await rpl.marcar_presenca(f"{P}pl{n}", rpl.PresencaIn(**k), u), None
+        return await rpl.marcar_presenca(f"{P}pl{n}", None, rpl.PresencaIn(**k), u), None
     except HTTPException as e:
         return None, e
 
@@ -81,7 +81,8 @@ async def main():
         n0 = len(ENV)
         r, e = await marcar(2, u, lat=sul(133), lng=LNG, precisao=20)
         chk("133 m com precisão ±20 m: bloqueia", e and e.status_code == 400, r)
-        chk("mensagem curta com distância, raio e precisão", e and e.detail == "Você está a 133 m do ponto do plantão (raio 100 m, GPS ±20 m). Se você está no local, peça a aprovação do gerente.", e and e.detail)
+        chk("mensagem curta com distância, raio e precisão", e and e.detail["message"].startswith("Você está a 133 m do ponto do plantão (raio 100 m, GPS ±20 m). Abra o Google Maps") and e.detail["motivo"] == "gps_longe"
+            and e.detail["mapa_ponto"] == f"https://www.google.com/maps/search/?api=1&query={LAT},{LNG}" and e.detail["mapa_voce"].endswith(f"{sul(133)},{LNG}"), e and e.detail)
         chk("fora do raio: gerente avisado", "roleta.presenca_longe" in ENV[n0:], ENV[n0:])
         pl = await db.plantoes.find_one({"id": f"{P}pl2"}, {"_id": 0})
         tt = pl.get("presenca_tentativa") or {}
@@ -95,7 +96,7 @@ async def main():
         chk("gerente aprova → presença confirmada", (pl.get("presenca") or {}).get("via") == "aprovada_gerente", pl.get("presenca"))
         u = await plantao(3, f"{P}L")
         r, e = await marcar(3, u, lat=sul(300), lng=LNG, precisao=300)
-        chk("folga máxima de 100 m: 300 m com precisão ±300 m bloqueia", e and e.status_code == 400 and "GPS ±300 m" in e.detail, r)
+        chk("folga máxima de 100 m: 300 m com precisão ±300 m bloqueia", e and e.status_code == 400 and "GPS ±300 m" in e.detail["message"], r)
         r, e = await marcar(3, u, lat=sul(195), lng=LNG, precisao=300)
         chk("195 m com precisão ±300 m (folga 100): aceita", r and r["presenca"]["via"] == "gps", e and e.detail)
         u = await plantao(4, f"{P}L")
@@ -108,7 +109,7 @@ async def main():
         chk("corretor vê qual ponto foi usado", r and "localização do produto" in r["presenca"]["ponto"]["descricao"], r and r["presenca"].get("ponto"))
         u = await plantao(6, f"{P}LP")
         r, e = await marcar(6, u, lat=sul(1000), lng=LNG, precisao=10)
-        chk("plantão no produto: longe do produto bloqueia", e and e.status_code == 400 and "1000 m do ponto" in e.detail, r)
+        chk("plantão no produto: longe do produto bloqueia", e and e.status_code == 400 and "1000 m do ponto" in e.detail["message"], r)
         # gerente corrige o ponto: grava no PRODUTO (com histórico) e confirma a presença
         cp = await rpl.corrigir_ponto(f"{P}pl6", adm)
         emp = await db.loteamentos.find_one({"id": f"{P}emp"}, {"_id": 0})

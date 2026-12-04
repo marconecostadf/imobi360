@@ -1,0 +1,573 @@
+diff --git a/backend/escala_manual.py b/backend/escala_manual.py
+index 2ba89f5..3ab2d57 100644
+--- a/backend/escala_manual.py
++++ b/backend/escala_manual.py
+@@ -235,31 +235,50 @@ async def desmarcar_sem(eid: str, body: SemIn, user=Depends(require_any(*MONTAR)
+     return await escala_full(eid)
+ 
+ 
++class CompletarIn(BaseModel):
++    celulas: list[Celula] = []  # vazio: todas as vagas em aberto da escala; senão só os dias/turnos marcados
++    corretores: list[str] = []  # vazio: participantes da escala; senão só os corretores escolhidos
++
++
+ @router.post("/escalas/{eid}/completar")
+-async def completar(eid: str, user=Depends(require_any(*MONTAR))):
+-    """Completa só as vagas em aberto com a distribuição automática (o que o gestor colocou fica como está)."""
++async def completar(eid: str, body: CompletarIn | None = None, user=Depends(require_any(*MONTAR))):
++    """Completa as vagas em aberto com a distribuição automática (o que o gestor colocou fica como está).
++    Com células e corretores: monta automaticamente só os dias/turnos marcados, distribuindo entre os corretores escolhidos."""
+     from routes_escala import log, escala_full
++    body = body or CompletarIn()
+     await _esc_editavel(eid)
+-    n, conf = await preencher_vagos(eid)
+-    await log((await db.escalas.find_one({"id": eid}, P)).get("origem_id") or eid, None, user, f"Completar vagas em aberto: {n} vaga(s) preenchida(s)")
++    cels = [c.model_dump() for c in body.celulas]
++    if body.celulas and not body.corretores:
++        raise HTTPException(400, "Escolha os corretores para montar a escala nos dias e turnos marcados")
++    n, conf = await preencher_vagos(eid, celulas=cels or None, corretores=body.corretores or None)
++    desc = (f"Montagem automática em {len(cels)} dia(s)/turno(s) marcados com {len(body.corretores)} corretor(es): {n} vaga(s) preenchida(s)" if cels
++            else f"Completar vagas em aberto: {n} vaga(s) preenchida(s)")
++    await log((await db.escalas.find_one({"id": eid}, P)).get("origem_id") or eid, None, user, desc)
+     return {"preenchidas": n, "conformidade": conf, "escala": await escala_full(eid)}
+ 
+ 
+-async def preencher_vagos(eid, ini=None, fim=None):
+-    """Mesmo motor e mesmas entradas do "Gerar" (plantões gravados, regras configuradas, dias vizinhos), só para os plantões VAGO."""
++async def preencher_vagos(eid, ini=None, fim=None, celulas=None, corretores=None):
++    """Mesmo motor e mesmas entradas do "Gerar" (plantões gravados, regras configuradas, dias vizinhos), só para os plantões VAGO.
++    celulas: limita às células (data, local, turno) marcadas; corretores: distribui só entre esses corretores."""
+     from types import SimpleNamespace
+     from routes_escala import corretores_ativos, cfg, _vizinhos
+     from escala_regras import restricoes_de
+     from escala_turnos import prefs_map, excecoes_qtd
+     e = await db.escalas.find_one({"id": eid}, P)
++    marcadas = {_cel(c) for c in celulas} if celulas else None
++    if marcadas:
++        datas = sorted(c[0] for c in marcadas)
++        ini, fim = max(ini or "", datas[0]), min(fim or datas[-1], datas[-1])
+     ini, fim = max(hoje(), e["inicio"], ini or ""), min(e["fim"], fim or e["fim"])
+     ativos = {c["id"]: c for c in await corretores_ativos()}
+-    part = {c: ativos[c] for c in (e.get("participantes") or list(ativos)) if c in ativos}
++    part = {c: ativos[c] for c in (corretores or e.get("participantes") or list(ativos)) if c in ativos}
++    if corretores and not part:
++        raise HTTPException(400, "Nenhum dos corretores escolhidos está ativo")
+     locais = await db.plantao_locais.find({"id": {"$in": e["local_ids"]}}, P).to_list(100)
+     exist = await db.plantoes.find({"escala_id": eid, "data": {"$gte": ini, "$lte": fim}}, P).to_list(20000)
+     vagos = {}
+     for p in exist:
+-        if not p.get("corretor_id") and not p.get("todos"):
++        if not p.get("corretor_id") and not p.get("todos") and (marcadas is None or (p["data"], p["local_id"], p["periodo_id"]) in marcadas):
+             vagos.setdefault((p["data"], p["local_id"], p["periodo_id"]), []).append(p)
+ 
+     def faltando(lc, data, per, q):
+@@ -280,9 +299,9 @@ async def preencher_vagos(eid, ini=None, fim=None):
+             continue
+         p = fila.pop(0)
+         await db.plantoes.update_one({"id": p["id"], "corretor_id": None}, {"$set": {"corretor_id": s["corretor_id"], "corretor_nome": s.get("corretor_nome") or ativos[s["corretor_id"]]["name"],
+-                                                                                    "status": "escalado", "origem": "completar", "quebras": s.get("quebras") or [],
++                                                                                    "status": "escalado", "origem": "auto_selecao" if marcadas else "completar", "quebras": s.get("quebras") or [],
+                                                                                     **({"excecoes_regra": s["excecoes_regra"]} if s.get("excecoes_regra") else {})},
+-                                                                           "$push": {"historico": {"data": iso(), "usuario": "Sistema", "descricao": "Vaga preenchida automaticamente (completar vagas)"}}})
++                                                                           "$push": {"historico": {"data": iso(), "usuario": "Sistema", "descricao": "Vaga preenchida automaticamente (" + ("montagem automática nos dias/turnos marcados" if marcadas else "completar vagas") + ")"}}})
+         n += 1
+     final = await db.plantoes.find({"escala_id": eid}, P).to_list(20000)
+     conf = escala_gen.conformidade(final, avisos, locais, regras_on, e.get("regras") or [], e.get("modo") or "igualitario")
+diff --git a/backend/roleta_plantao.py b/backend/roleta_plantao.py
+index 0b4871b..74e42c0 100644
+--- a/backend/roleta_plantao.py
++++ b/backend/roleta_plantao.py
+@@ -2,7 +2,7 @@
+ from datetime import datetime, timedelta
+ from zoneinfo import ZoneInfo
+ 
+-from fastapi import APIRouter, Depends, HTTPException
++from fastapi import APIRouter, Depends, HTTPException, Request
+ from pydantic import BaseModel
+ 
+ from core import db, iso, now, require, get_current_user, notify
+@@ -450,12 +450,76 @@ def _desc_ponto(pt):
+     return f"{onde} ({pt['lat']}, {pt['lng']}{', coletado' + quando + quem if quando or quem else ', digitado no cadastro'})"
+ 
+ 
++class RedeIn(BaseModel):
++    tipo: str | None = None  # wifi | celular | ethernet | desconhecido
++    ssid: str | None = None  # nome da rede Wi-Fi (só no app Android)
++    bssid: str | None = None  # MAC do roteador/modem Wi-Fi (só no app Android)
++    ip_local: str | None = None
++    app: str | None = None  # "android" | "ios" | "web"
++
++
+ class PresencaIn(BaseModel):
+     lat: float | None = None
+     lng: float | None = None
+     precisao: float | None = None
+     falhou: bool = False  # "ESTOU NO LOCAL, MAS A LOCALIZAÇÃO FALHOU"
+     motivo: str = ""
++    rede: RedeIn | None = None
++    mapa_conferido: bool = False  # corretor abriu o Google Maps e conferiu a posição após um aviso de divergência
++
++
++# ---------- Rede de internet usada na presença (modem do plantão) ----------
++MAX_REDES = 20
++_BSSID_VAZIO = {"", "02:00:00:00:00:00", "00:00:00:00:00:00"}  # Android devolve isso quando não tem permissão
++
++
++def _ip_req(request):
++    if not request:
++        return ""
++    return ((request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or request.headers.get("x-real-ip") or (request.client.host if request.client else ""))[:60]
++
++
++def _rede(body, request):
++    """Dados da conexão no momento da presença: IP público (visto pelo servidor) + o que o aparelho informou."""
++    r = body.rede.model_dump() if body.rede else {}
++    bssid = (r.get("bssid") or "").strip().lower()
++    ssid = (r.get("ssid") or "").strip().strip('"')
++    return {"ip_publico": _ip_req(request), "tipo": (r.get("tipo") or "desconhecido")[:20], "ssid": ssid[:64] or None,
++            "bssid": None if bssid in _BSSID_VAZIO else bssid[:17], "ip_local": (r.get("ip_local") or "")[:45] or None, "app": (r.get("app") or "web")[:10],
++            "ua": (request.headers.get("user-agent") or "")[:160] if request else ""}
++
++
++def _confere_rede(loc, rede):
++    """Compara com as redes já vistas em presenças confirmadas neste local.
++    ok: mesmo modem (BSSID) ou mesmo IP público; divergente: Wi-Fi/IP diferente do usual; sem_referencia: local ainda sem rede conhecida;
++    dados_moveis: conexão 4G/5G (o IP da operadora muda sempre, não dá para conferir)."""
++    redes = loc.get("redes") or []
++    if rede.get("tipo") == "celular" and not rede.get("bssid"):
++        return {"status": "dados_moveis"}
++    if not redes:
++        return {"status": "sem_referencia"}
++    if rede.get("bssid") and any(x.get("bssid") == rede["bssid"] for x in redes):
++        return {"status": "ok", "por": "bssid"}
++    if rede.get("ip_publico") and any(x.get("ip_publico") == rede["ip_publico"] for x in redes):
++        return {"status": "ok", "por": "ip"}
++    conhecidas = ", ".join(sorted({x.get("ssid") or x.get("ip_publico") or "?" for x in redes})[:4])
++    return {"status": "divergente", "conhecidas": conhecidas}
++
++
++async def _aprender_rede(loc, rede, quem):
++    """Presença confirmada com GPS no raio: guarda a rede como conhecida do local (Wi-Fi do plantão)."""
++    if not loc.get("id") or rede.get("tipo") == "celular" and not rede.get("bssid") or not (rede.get("bssid") or rede.get("ip_publico")):
++        return
++    redes = [x for x in loc.get("redes") or [] if not ((rede.get("bssid") and x.get("bssid") == rede["bssid"]) or (not rede.get("bssid") and not x.get("bssid") and x.get("ip_publico") == rede.get("ip_publico")))]
++    ant = next((x for x in loc.get("redes") or [] if x not in redes), {})
++    novo = {"bssid": rede.get("bssid"), "ssid": rede.get("ssid") or ant.get("ssid"), "ip_publico": rede.get("ip_publico"), "vezes": int(ant.get("vezes") or 0) + 1,
++            "primeira": ant.get("primeira") or iso(), "ultima": iso(), "ultimo_corretor": quem}
++    redes = sorted(redes + [novo], key=lambda x: x.get("ultima") or "")[-MAX_REDES:]
++    await db.plantao_locais.update_one({"id": loc["id"]}, {"$set": {"redes": redes}})
++
++
++def _mapa(lat, lng):
++    return f"https://www.google.com/maps/search/?api=1&query={lat},{lng}"
+ 
+ 
+ async def _confirmar(p, pres, user_nome):
+@@ -479,8 +543,15 @@ def _atraso(hm, ini):
+     return max(0, (int(hm[:2]) * 60 + int(hm[3:])) - (int(ini[:2]) * 60 + int(ini[3:])))
+ 
+ 
++def _txt_rede(rede):
++    c = (rede or {}).get("confere") or {}
++    nome = rede.get("ssid") or rede.get("ip_publico") or "desconhecida"
++    return {"ok": f"Internet: a mesma de sempre do plantão ({nome}).", "divergente": f"Internet diferente da de sempre ({nome}; conhecidas: {c.get('conhecidas')}).",
++            "dados_moveis": "Internet: dados móveis (4G/5G).", "sem_referencia": f"Internet: {nome} (local ainda sem rede conhecida)."}.get(c.get("status"), "")
++
++
+ @router.post("/plantoes/{pid}/presenca")
+-async def marcar_presenca(pid: str, body: PresencaIn | None = None, user=Depends(get_current_user)):
++async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = None, user=Depends(get_current_user)):
+     body = body or PresencaIn()
+     t, pls = await _plantoes_hoje({"id": pid})
+     p = pls[0] if pls else None
+@@ -495,14 +566,16 @@ async def marcar_presenca(pid: str, body: PresencaIn | None = None, user=Depends
+     if pid not in _marcaveis(meus, hm, await _abre(t)):
+         raise HTTPException(400, "Só dá para confirmar o plantão em andamento ou o próximo, perto do horário de início")
+     loc = await db.plantao_locais.find_one({"id": p.get("local_id")}, {"_id": 0}) or {}
+-    pres = {"em": iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"])}
++    rede = _rede(body, request)
++    rede["confere"] = _confere_rede(loc, rede)
++    pres = {"em": iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"]), "rede": rede}
+     from represados import distancia_m, gerentes
+     if body.falhou:  # GPS falhou: fica PENDENTE até um gerente aprovar (não conta para a roleta)
+         tent = p.get("presenca_tentativa") or {}
+         pend = {**pres, "motivo": (body.motivo or "").strip()[:300] or "localização indisponível", "lat": body.lat if body.lat is not None else tent.get("lat"),
+-                "lng": body.lng if body.lng is not None else tent.get("lng"), "distancia_m": tent.get("distancia_m"), "precisao_m": tent.get("precisao_m")}
++                "lng": body.lng if body.lng is not None else tent.get("lng"), "distancia_m": tent.get("distancia_m"), "precisao_m": tent.get("precisao_m"), "ponto": tent.get("ponto")}
+         await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_pendente": pend}})
+-        await notify("roleta.presenca_pendente", f"Aprovar presença de {user['name']}", f"{user['name']} diz estar no plantão em {p.get('local_nome') or 'plantão'} ({hm}), mas a localização falhou: {pend['motivo']}. Aprove ou recuse.",
++        await notify("roleta.presenca_pendente", f"Aprovar presença de {user['name']}", f"{user['name']} diz estar no plantão em {p.get('local_nome') or 'plantão'} ({hm}), mas a localização falhou: {pend['motivo']}. {_txt_rede(rede)} Aprove ou recuse.",
+                      None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, critico=True, chave=f"presenca_pendente|{pid}", extra={"acao": "aprovar_presenca", "plantao_id": pid})
+         return {"ok": True, "pendente": True, "presenca_pendente": pend}
+     pontos = await pontos_local(loc)
+@@ -516,14 +589,26 @@ async def marcar_presenca(pid: str, body: PresencaIn | None = None, user=Depends
+         prec = round(max(0.0, float(body.precisao or 0)))
+         folga = min(prec, FOLGA_PRECISAO_MAX)  # o GPS do celular erra: aceita se o círculo de precisão encosta no raio
+         ref = {"lat": alvo["lat"], "lng": alvo["lng"], "origem": alvo["origem"], "descricao": _desc_ponto(alvo)}
+-        tent = {"em": iso(), "hora": hm, "lat": body.lat, "lng": body.lng, "precisao_m": prec, "distancia_m": dist, "raio_m": raio, "origem_coord": alvo["origem"], "ponto": ref}
++        tent = {"em": iso(), "hora": hm, "lat": body.lat, "lng": body.lng, "precisao_m": prec, "distancia_m": dist, "raio_m": raio, "origem_coord": alvo["origem"], "ponto": ref, "rede": rede}
+         if dist - folga > raio:
+             await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_tentativa": tent}})
+-            await notify("roleta.presenca_longe", f"{user['name']} não conseguiu marcar presença: {dist} m do ponto", f"{user['name']} tocou em \"Estou no plantão\" em {loc.get('nome') or 'plantão'} e o GPS ficou a {dist} m do {ref['descricao']}. "
++            await notify("roleta.presenca_longe", f"{user['name']} não conseguiu marcar presença: {dist} m do ponto", f"{user['name']} tocou em \"Estou no plantão\" em {loc.get('nome') or 'plantão'} e o GPS ficou a {dist} m do {ref['descricao']}. {_txt_rede(rede)} "
+                          "Se o corretor está no local, o ponto está errado: em Presença no plantão hoje, toque em \"Corrigir ponto: usar onde o corretor está\".",
+                          None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, chave=f"presenca_longe|{loc.get('id')}|{t.date().isoformat()}")
+-            raise HTTPException(400, f"Você está a {dist} m do ponto do plantão (raio {raio} m, GPS ±{prec} m). Se você está no local, peça a aprovação do gerente.")
++            raise HTTPException(400, {"code": "conferir_mapa", "motivo": "gps_longe", "mapa_ponto": _mapa(alvo["lat"], alvo["lng"]), "mapa_voce": _mapa(body.lat, body.lng),
++                                      "message": f"Você está a {dist} m do ponto do plantão (raio {raio} m, GPS ±{prec} m). Abra o Google Maps para o GPS acertar a posição e confira se o ponto azul está no plantão; depois toque de novo. Se continuar, peça a aprovação do gerente."})
++        if rede["confere"]["status"] == "divergente" and not body.mapa_conferido:  # GPS ok, mas a internet não é a de sempre do plantão
++            await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_tentativa": {**tent, "rede_divergente": True}}})
++            raise HTTPException(409, {"code": "conferir_mapa", "motivo": "rede_divergente", "mapa_ponto": _mapa(alvo["lat"], alvo["lng"]), "mapa_voce": _mapa(body.lat, body.lng),
++                                      "message": f"A internet que você está usando ({rede.get('ssid') or rede.get('ip_publico') or 'desconhecida'}) é diferente da rede de sempre deste plantão. Abra o Google Maps com a sua localização, confira se está no plantão e confirme."})
+         pres.update({"via": "gps", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao, "raio_m": raio, "origem_coord": alvo["origem"], "ponto": ref})
++        if rede["confere"]["status"] == "divergente":
++            pres.update({"rede_divergente": True, "mapa_conferido": True})
++            await notify("roleta.presenca_rede", f"Presença de {user['name']} com internet diferente", f"{user['name']} marcou presença em {loc.get('nome') or 'plantão'} ({hm}) com o GPS a {dist} m do ponto, mas usando uma internet diferente da de sempre "
++                         f"({rede.get('ssid') or rede.get('ip_publico') or 'desconhecida'}; conhecidas: {rede['confere'].get('conhecidas')}). O corretor conferiu no Google Maps. Onde estava: {_mapa(body.lat, body.lng)}",
++                         None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, chave=f"presenca_rede|{pid}")
++        else:
++            await _aprender_rede(loc, rede, user["name"])
+     else:  # local sem coordenadas cadastradas: marca sem conferir e avisa a administração
+         pres["via"] = "sem_localizacao_cadastrada"
+         await notify("roleta.local_sem_gps", f"Cadastre a localização do local {loc.get('nome') or ''}", f"A presença no plantão {loc.get('nome') or ''} foi marcada SEM conferência de localização: " + ("colete a localização na tela do produto (botão Coletar localização), no próprio local." if usa_produto(loc) else "colete a localização do local em Escala → Locais."),
+@@ -548,6 +633,8 @@ async def decidir_presenca(pid: str, body: DecPresIn, user=Depends(require_any("
+                      None, extra_users=[p["corretor_id"]], link="/", admins=False)
+         return {"ok": True, "aprovada": False}
+     await _confirmar(p, {**pend, "via": "aprovada_gerente", "aprovada_por": user["name"], "aprovada_em": iso()}, p.get("corretor_nome") or "Corretor")
++    if pend.get("rede"):  # gerente confirmou que o corretor estava no local: a internet dele passa a ser conhecida
++        await _aprender_rede(await db.plantao_locais.find_one({"id": p.get("local_id")}, {"_id": 0}) or {}, pend["rede"], p.get("corretor_nome") or "")
+     return {"ok": True, "aprovada": True}
+ 
+ 
+@@ -596,6 +683,8 @@ async def corrigir_ponto(pid: str, user=Depends(require("escala.gerenciar"))):
+         await db.plantao_locais.update_one({"id": loc["id"]}, {"$set": st, "$push": {"historico": {"data": iso(), "usuario": user["name"],
+                                            "descricao": f"Corrigiu o ponto do plantão de {loc.get('lat')}, {loc.get('lng')} para {lat}, {lng} (posição do GPS de {quem})"}}})
+         await audit(user, "escala.local_localizacao", "plantao_local", loc["id"], {"nome": loc.get("nome"), "de": [loc.get("lat"), loc.get("lng")], **st})
++    if tent.get("rede"):  # o corretor estava no local: a internet dele passa a ser conhecida do plantão
++        await _aprender_rede(await db.plantao_locais.find_one({"id": loc["id"]}, {"_id": 0}) or {}, tent["rede"], quem)
+     if not p.get("presenca"):
+         hm = tent.get("hora") or now().astimezone(TZ).strftime("%H:%M")
+         await _confirmar(p, {"em": tent.get("em") or iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"]), "via": "aprovada_gerente", "lat": lat, "lng": lng,
+diff --git a/frontend/src/components/PresencaPlantao.jsx b/frontend/src/components/PresencaPlantao.jsx
+index db6bf6e..989d966 100644
+--- a/frontend/src/components/PresencaPlantao.jsx
++++ b/frontend/src/components/PresencaPlantao.jsx
+@@ -8,6 +8,15 @@ import { Button } from "@/components/ui/button";
+ import { useAuth } from "@/context/Auth";
+ 
+ const mapa = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
++// Tipo de conexão (o navegador não informa nome nem MAC do Wi-Fi; o IP público o servidor vê)
++const redeWeb = () => { const c = navigator.connection || {}; return { tipo: c.type === "wifi" ? "wifi" : c.type === "cellular" ? "celular" : c.type === "ethernet" ? "ethernet" : "desconhecido", app: "web" }; };
++export const REDE = { ok: ["Internet de sempre do plantão", "text-emerald-700"], divergente: ["Internet diferente da de sempre", "text-red-700"], dados_moveis: ["Dados móveis (4G/5G)", "text-muted-foreground"], sem_referencia: ["Primeira rede registrada neste local", "text-muted-foreground"] };
++export function RedeInfo({ r, testid }) {
++  if (!r) return null;
++  const [txt, cls] = REDE[r.confere?.status] || ["", "text-muted-foreground"];
++  return <span className={`text-[11px] ${cls}`} title={`IP público ${r.ip_publico || "?"}${r.bssid ? ` · MAC do roteador ${r.bssid}` : ""}${r.confere?.conhecidas ? ` · conhecidas: ${r.confere.conhecidas}` : ""}`} data-testid={testid}>
++    {txt}{txt ? " · " : ""}{r.ssid ? `Wi-Fi ${r.ssid}` : r.tipo === "wifi" ? "Wi-Fi" : ""}{r.bssid ? ` (${r.bssid})` : ""} · IP {r.ip_publico || "?"}</span>;
++}
+ 
+ export const SIT = {
+   chegou: ["Chegou", "bg-emerald-100 text-emerald-800"],
+@@ -23,18 +32,32 @@ export function MeuPlantaoHoje() {
+   useEffect(() => { load(); window.addEventListener("presenca-changed", load); return () => window.removeEventListener("presenca-changed", load); }, []); // eslint-disable-line
+   const [falha, setFalha] = useState({});
+   const [busy, setBusy] = useState(null);
++  const [conf, setConf] = useState({});  // divergência: pede para abrir o Google Maps e conferir
+   const enviar = async (id, body) => {
+-    try { const { data } = await api.post(`/plantoes/${id}/presenca`, body); toast.success(data.pendente ? "Presença enviada para aprovação do gerente" : "Presença confirmada no plantão"); load(); window.dispatchEvent(new Event("presenca-changed")); }
+-    catch (e) { const m = errMsg(e); toast.error(m); if (!body?.falhou) setFalha((f) => ({ ...f, [id]: m })); load(); } finally { setBusy(null); }
++    body = { ...body, rede: redeWeb() };
++    try { const { data } = await api.post(`/plantoes/${id}/presenca`, body); toast.success(data.pendente ? "Presença enviada para aprovação do gerente" : "Presença confirmada no plantão"); setConf((c) => ({ ...c, [id]: null })); setFalha((f) => ({ ...f, [id]: null })); load(); window.dispatchEvent(new Event("presenca-changed")); }
++    catch (e) {
++      const d = e?.response?.data?.detail, m = errMsg(e);
++      if (d?.code === "conferir_mapa") setConf((c) => ({ ...c, [id]: { ...d, aberto: false } })); else toast.error(m);
++      if (!body?.falhou) setFalha((f) => ({ ...f, [id]: m })); load();
++    } finally { setBusy(null); }
+   };
+   // "Estou no plantão": confere a localização (GPS) com o local cadastrado
+-  const marcar = async (id) => {
++  const marcar = async (id, extra = {}) => {
+     if (!(await explicar("plantao"))) return;
+     if (!navigator.geolocation) { setFalha((f) => ({ ...f, [id]: "Este aparelho não informa a localização." })); return; }
+     setBusy(id);
+-    navigator.geolocation.getCurrentPosition((p) => enviar(id, { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy }),
+-      (er) => { setBusy(null); setFalha((f) => ({ ...f, [id]: er.code === 1 ? "Localização bloqueada no aparelho." : "Não foi possível obter a localização." })); },
+-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
++    // A 1ª posição do celular costuma vir pela rede (erro de centenas de metros). Acompanha o GPS por até 20 s
++    // e usa a leitura mais precisa, parando assim que ficar boa (±30 m).
++    let melhor = null, fim = false, w = null, t = null;
++    const concluir = (er) => {
++      if (fim) return; fim = true; navigator.geolocation.clearWatch(w); clearTimeout(t);
++      if (melhor) enviar(id, { lat: melhor.latitude, lng: melhor.longitude, precisao: melhor.accuracy, ...extra });
++      else { setBusy(null); setFalha((f) => ({ ...f, [id]: er?.code === 1 ? "Localização bloqueada no aparelho." : "Não foi possível obter a localização." })); }
++    };
++    w = navigator.geolocation.watchPosition((p) => { if (!melhor || p.coords.accuracy < melhor.accuracy) melhor = p.coords; if (melhor.accuracy <= 30) concluir(); },
++      (er) => { if (er.code === 1 || !melhor) concluir(er); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
++    t = setTimeout(() => concluir({ code: 3 }), 20000);
+   };
+   const falhou = (id) => { const m = window.prompt("Explique o motivo (vai para a aprovação do gerente):", falha[id] || "GPS sem sinal"); if (m != null) enviar(id, { falhou: true, motivo: m }); };
+   const hm = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+@@ -50,6 +73,13 @@ export function MeuPlantaoHoje() {
+             : p.presenca_pendente ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" data-testid={`meu-plantao-pendente-${p.id}`}>Presença aguardando aprovação do gerente</span>
+             : p.pode_marcar ? <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+                 <Button size="lg" className="h-auto min-h-12 w-full whitespace-normal px-4 py-2 text-base sm:w-auto" disabled={busy === p.id} onClick={() => marcar(p.id)} data-testid={`estou-no-plantao-${p.id}`}><MapPinCheck className="mr-1 h-5 w-5 shrink-0" />{busy === p.id ? "Conferindo localização…" : "ESTOU NO PLANTÃO"}</Button>
++                {conf[p.id] && <div className="w-full space-y-1.5 rounded-lg border-2 border-amber-400 bg-amber-50 p-2 sm:max-w-sm" data-testid={`presenca-conferir-${p.id}`}>
++                  <p className="text-xs font-semibold leading-snug text-amber-900">{conf[p.id].motivo === "rede_divergente" ? "Internet diferente da de sempre do plantão" : "Sua localização não bateu com o plantão"}: abra o Google Maps e confira se o ponto azul (você) está no plantão.</p>
++                  <a href={conf[p.id].mapa_ponto} target="_blank" rel="noreferrer" onClick={() => setConf((c) => ({ ...c, [p.id]: { ...c[p.id], aberto: true } }))}
++                    className="flex min-h-10 w-full items-center justify-center rounded-md bg-amber-600 px-3 py-2 text-sm font-bold text-white" data-testid={`presenca-abrir-maps-${p.id}`}>Abrir o Google Maps com a localização</a>
++                  <Button className="h-auto min-h-10 w-full whitespace-normal py-2 text-sm" disabled={!conf[p.id].aberto || busy === p.id} onClick={() => marcar(p.id, { mapa_conferido: true })} data-testid={`presenca-conferi-${p.id}`}>
++                    {conf[p.id].aberto ? (conf[p.id].motivo === "rede_divergente" ? "Conferi: estou no plantão, confirmar" : "Conferi: tentar de novo") : "Abra o mapa primeiro"}</Button>
++                </div>}
+                 {falha[p.id] && <Button variant="outline" className="h-auto min-h-10 w-full whitespace-normal px-3 py-2 text-sm leading-tight sm:w-auto" onClick={() => falhou(p.id)} data-testid={`presenca-falhou-${p.id}`}>Estou no local: pedir aprovação do gerente</Button>}
+                 {falha[p.id] && <p className="w-full break-words text-xs leading-snug text-red-700 sm:max-w-sm sm:text-right" data-testid={`presenca-falha-msg-${p.id}`}>{falha[p.id]}</p>}
+                 {falha[p.id] && p.presenca_tentativa?.ponto && <p className="w-full break-words text-xs leading-snug text-muted-foreground sm:max-w-sm sm:text-right" data-testid={`presenca-ponto-${p.id}`}>
+@@ -95,6 +125,9 @@ export function PresencaHoje() {
+             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${SIT[p.situacao][1]}`} data-testid={`presenca-status-${p.id}`}>
+               {p.situacao === "chegou" ? `Chegou às ${p.presenca.hora}${p.presenca.atraso_min ? ` (${p.presenca.atraso_min} min de atraso)` : ""}` : SIT[p.situacao][0]}
+             </span>
++            {(p.presenca || p.presenca_pendente || p.presenca_tentativa)?.rede && <span className="flex w-full flex-wrap items-center gap-1" data-testid={`presenca-rede-${p.id}`}>
++              <RedeInfo r={(p.presenca || p.presenca_pendente || p.presenca_tentativa).rede} testid={`presenca-rede-info-${p.id}`} />
++              {p.presenca?.rede_divergente && p.presenca.lat != null && <a className="text-[11px] text-primary underline" href={mapa(p.presenca.lat, p.presenca.lng)} target="_blank" rel="noreferrer">ver no Google Maps</a>}</span>}
+           </div>
+         ))}
+       </div>
+diff --git a/frontend/src/components/escala/GradeManual.jsx b/frontend/src/components/escala/GradeManual.jsx
+index 4e87d23..4381526 100644
+--- a/frontend/src/components/escala/GradeManual.jsx
++++ b/frontend/src/components/escala/GradeManual.jsx
+@@ -8,6 +8,7 @@ import { pedirMotivo } from "@/components/escala/Vagas";
+ import { descIndisp, indisponivel, bateData, turnoPer } from "@/lib/indisp";
+ import { br, DIAS, range } from "@/lib/escala";
+ import { Button } from "@/components/ui/button";
++import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+ import { erroEscala } from "@/components/escala/ErroEscala";
+ 
+ // Montagem manual: dias nas colunas, locais/turnos nas linhas. Arraste o corretor para a célula,
+@@ -118,6 +119,15 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel
+     catch (e) { const d = e.response?.data?.detail; if (d?.code === "confirmar_sem_plantao") { if (window.confirm(d.message)) semPlantao(true, m); } else erroEscala(e); }
+   };
+   const desmarcar = async () => { try { setEsc((await api.post(`/escalas/${esc.id}/sem-plantao/desmarcar`, { celulas: celulas(sel) })).data); setSel([]); } catch (e) { erroEscala(e); } };
++  // Montagem automática: dias/turnos marcados na grade + corretores escolhidos
++  const [auto, setAuto] = useState(null);
++  const montarAuto = async () => {
++    try {
++      const { data } = await api.post(`/escalas/${esc.id}/completar`, { celulas: celulas(sel), corretores: auto });
++      setEsc(data.escala); setAuto(null); setSel([]);
++      toast.success(data.preenchidas ? `${data.preenchidas} vaga(s) montada(s) automaticamente` : "Nenhuma vaga em aberto nos dias/turnos marcados");
++    } catch (e) { erroEscala(e); }
++  };
+   const completar = async () => { try { const { data } = await api.post(`/escalas/${esc.id}/completar`); setEsc(data.escala); toast.success(`${data.preenchidas} vaga(s) completada(s) automaticamente`); } catch (e) { erroEscala(e); } };
+   const aberta = (d, l, p) => !semDe(esc, d, l.id, p.id) && !xDe(esc.exclusoes, d, l.id, p.id) && ((cel[k(d, l.id, p.id)] || []).length || (l.dias || []).includes(wd(d)));
+   const selDia = (d) => setSel((x) => [...new Set([...x, ...ls.flatMap((l) => l.periodos.filter((p) => aberta(d, l, p)).map((p) => k(d, l.id, p.id)))])]);
+@@ -127,6 +137,28 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel
+   const lista = cors.filter((c) => !busca || c.name.toLowerCase().includes(busca.toLowerCase()));
+   return (
+     <div className="grid gap-3 lg:grid-cols-[200px_minmax(0,1fr)]" data-testid="grade-manual">
++      {auto && (
++        <Dialog open onOpenChange={() => setAuto(null)}><DialogContent className="max-h-[85vh] max-w-md overflow-y-auto" data-testid="gm-auto-dialog">
++          <DialogHeader><DialogTitle>Montar automático em {sel.length} dia(s)/turno(s)</DialogTitle></DialogHeader>
++          <p className="text-xs text-muted-foreground">As vagas em aberto dos dias e turnos marcados serão distribuídas entre os corretores escolhidos, seguindo as regras da escala. Quem já está escalado continua.</p>
++          <div className="flex gap-2 text-xs">
++            <button type="button" className="text-primary underline" onClick={() => setAuto(cors.map((c) => c.id))} data-testid="gm-auto-todos">Marcar todos</button>
++            <button type="button" className="text-primary underline" onClick={() => setAuto([])} data-testid="gm-auto-nenhum">Desmarcar todos</button>
++          </div>
++          <div className="max-h-[50vh] space-y-1 overflow-auto rounded border p-2">
++            {cors.map((c) => (
++              <label key={c.id} className="flex cursor-pointer items-center gap-2 text-sm" data-testid={`gm-auto-cor-${c.id}`}>
++                <input type="checkbox" checked={auto.includes(c.id)} onChange={(e) => setAuto((x) => (e.target.checked ? [...x, c.id] : x.filter((y) => y !== c.id)))} />
++                {c.name}{doCor(c.id).length > 0 && <CalendarOff className="h-3.5 w-3.5 text-amber-600" />}
++              </label>
++            ))}
++          </div>
++          <div className="flex justify-end gap-2">
++            <Button variant="outline" onClick={() => setAuto(null)}>Cancelar</Button>
++            <Button disabled={!auto.length} onClick={montarAuto} data-testid="gm-auto-ok"><Wand2 className="mr-1 h-4 w-4" />Montar com {auto.length} corretor(es)</Button>
++          </div>
++        </DialogContent></Dialog>
++      )}
+       {subst && <Substituir p={subst} onClose={() => setSubst(null)} onOk={async () => { setSubst(null); setEsc((await api.get(`/escalas/${esc.id}`)).data); }} />}
+       {editavel && (
+         <div className="max-h-48 space-y-1 overflow-auto rounded-lg border p-2 lg:max-h-[70vh]" data-testid="gm-corretores">
+@@ -158,6 +190,7 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel
+             <Button size="sm" variant="outline" disabled={!sel.length} onClick={() => semPlantao()} data-testid="gm-sem-plantao"><Ban className="mr-1 h-3.5 w-3.5" />Marcar sem plantão</Button>
+             <Button size="sm" variant="outline" disabled={!sel.length} onClick={desmarcar} data-testid="gm-desmarcar-sem"><CheckCircle2 className="mr-1 h-3.5 w-3.5" />Desmarcar sem plantão</Button>
+             <Button size="sm" variant="ghost" disabled={!sel.length} onClick={() => setSel([])} data-testid="gm-limpar-sel"><Eraser className="mr-1 h-3.5 w-3.5" />Limpar seleção</Button>
++            <Button size="sm" variant="secondary" disabled={!sel.length} onClick={() => setAuto(cors.map((c) => c.id))} title="Distribui automaticamente as vagas em aberto dos dias/turnos marcados entre os corretores que você escolher" data-testid="gm-montar-auto"><Wand2 className="mr-1 h-3.5 w-3.5" />Montar automático nos marcados</Button>
+             <Button size="sm" onClick={completar} data-testid="gm-completar"><Wand2 className="mr-1 h-3.5 w-3.5" />Completar vagas em aberto</Button>
+           </div>
+         )}
+@@ -179,7 +212,7 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, editavel
+             </tbody>
+           </table>
+         </div>
+-        <p className="text-[11px] text-muted-foreground"><span className="mr-1 rounded bg-emerald-50 px-1 ring-1 ring-emerald-200">verde</span>completo · <span className="mx-1 rounded bg-amber-50 px-1 ring-1 ring-amber-200">amarelo</span>incompleto · <span className="mx-1 rounded bg-red-50 px-1 ring-1 ring-red-200">vermelho</span>vazio · <span className="mx-1 rounded bg-sky-600 px-1 text-white">azul</span>acima da quantidade · <span className="mx-1 rounded bg-stone-200 px-1">cinza</span>sem plantão. Clique nas células (ou no dia / turno) para selecionar várias.</p>
++        <p className="text-[11px] text-muted-foreground"><span className="mr-1 rounded bg-emerald-50 px-1 ring-1 ring-emerald-200">verde</span>completo · <span className="mx-1 rounded bg-amber-50 px-1 ring-1 ring-amber-200">amarelo</span>incompleto · <span className="mx-1 rounded bg-red-50 px-1 ring-1 ring-red-200">vermelho</span>vazio · <span className="mx-1 rounded bg-sky-600 px-1 text-white">azul</span>acima da quantidade · <span className="mx-1 rounded bg-stone-200 px-1">cinza</span>sem plantão. Clique nas células (ou no dia / turno) para selecionar várias. Com os dias e turnos marcados, use "Montar automático nos marcados" para distribuir entre os corretores escolhidos.</p>
+       </div>
+     </div>
+   );
+diff --git a/mobile/app.json b/mobile/app.json
+index 2bb957c..7317882 100644
+--- a/mobile/app.json
++++ b/mobile/app.json
+@@ -26,6 +26,8 @@
+         "CAMERA",
+         "READ_MEDIA_IMAGES",
+         "POST_NOTIFICATIONS",
++        "ACCESS_WIFI_STATE",
++        "ACCESS_NETWORK_STATE",
+         "USE_BIOMETRIC",
+         "USE_FINGERPRINT"
+       ],
+diff --git a/mobile/package.json b/mobile/package.json
+index 8b97bbe..de6ba2d 100644
+--- a/mobile/package.json
++++ b/mobile/package.json
+@@ -17,6 +17,7 @@
+     "@expo/metro-runtime": "58.0.15",
+     "@react-native-async-storage/async-storage": "2.2.0",
+     "@react-native-community/datetimepicker": "9.2.1",
++    "@react-native-community/netinfo": "12.0.1",
+     "@tanstack/react-query": "5.102.8",
+     "date-fns": "4.1.0",
+     "dayjs": "1.11.13",
+diff --git a/mobile/src/components/PresencaPlantao.tsx b/mobile/src/components/PresencaPlantao.tsx
+index 72e3c1e..ada8887 100644
+--- a/mobile/src/components/PresencaPlantao.tsx
++++ b/mobile/src/components/PresencaPlantao.tsx
+@@ -1,5 +1,7 @@
+ import { useEffect, useState } from "react";
+-import { DeviceEventEmitter, StyleSheet, Text, View } from "react-native";
++import { DeviceEventEmitter, Linking, Platform, StyleSheet, Text, View } from "react-native";
++import * as Location from "expo-location";
++import NetInfo from "@react-native-community/netinfo";
+ import { MapPinCheck, UsersRound } from "lucide-react-native";
+ import { api, errMsg } from "@/src/api";
+ import { C, F } from "@/src/theme";
+@@ -14,12 +16,46 @@ const SIT: Record<string, [string, string, string]> = {
+   nao_marcou: ["Não marcou presença", "#E7E5E4", "#44403C"],
+ };
+ 
++// Dados da conexão: no Android o app lê o nome (SSID) e o MAC do roteador (BSSID) — exige a localização liberada.
++// No iPhone e no navegador o sistema não entrega SSID/BSSID; o IP público o servidor registra sempre.
++async function redeAtual() {
++  try {
++    const n: any = await NetInfo.fetch();
++    const d = n?.details || {};
++    return { tipo: n?.type === "wifi" ? "wifi" : n?.type === "cellular" ? "celular" : n?.type === "ethernet" ? "ethernet" : "desconhecido",
++             ssid: d.ssid || null, bssid: d.bssid || null, ip_local: d.ipAddress || null, app: Platform.OS };
++  } catch { return { tipo: "desconhecido", app: Platform.OS }; }
++}
++
+ export function MeuPlantaoHoje() {
+   const [rows, setRows] = useState<any[]>([]);
+   const load = () => api.get("/plantao/meu-hoje").then(setRows).catch(() => {});
+   useEffect(() => { load(); const sub = DeviceEventEmitter.addListener("presenca-changed", load); return () => sub.remove(); }, []); // eslint-disable-line
+-  const marcar = async (id: string) => { try { await api.post(`/plantoes/${id}/presenca`); toast.success("Presença registrada — o gerente foi avisado"); load(); DeviceEventEmitter.emit("presenca-changed"); } catch (e) { toast.error(errMsg(e)); } };
+-  const vis = rows.filter((p) => p.pode_marcar);
++  const [busy, setBusy] = useState("");
++  const [falha, setFalha] = useState<Record<string, string>>({});
++  const [conf, setConf] = useState<Record<string, any>>({});  // divergência: abrir o Google Maps e conferir
++  const enviar = async (id: string, body: any) => {
++    try {
++      const d = await api.post(`/plantoes/${id}/presenca`, { ...body, rede: await redeAtual() });
++      toast.success(d.pendente ? "Presença enviada para aprovação do gerente" : "Presença confirmada no plantão");
++      setConf((c) => ({ ...c, [id]: null })); setFalha((f) => ({ ...f, [id]: "" })); load(); DeviceEventEmitter.emit("presenca-changed");
++    } catch (e: any) {
++      if (e?.detail?.code === "conferir_mapa") setConf((c) => ({ ...c, [id]: { ...e.detail, aberto: false } })); else toast.error(errMsg(e));
++      if (!body?.falhou) setFalha((f) => ({ ...f, [id]: errMsg(e) }));
++      load();
++    } finally { setBusy(""); }
++  };
++  const marcar = async (id: string, extra: any = {}) => {
++    setBusy(id);
++    try {
++      const perm = await Location.requestForegroundPermissionsAsync();
++      if (perm.status !== "granted") { setBusy(""); setFalha((f) => ({ ...f, [id]: "Localização bloqueada no aparelho. Libere a localização para o app." })); return; }
++      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
++      await enviar(id, { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, ...extra });
++    } catch { setBusy(""); setFalha((f) => ({ ...f, [id]: "Não foi possível obter a localização." })); }
++  };
++  const abrirMapa = (id: string) => { Linking.openURL(conf[id].mapa_ponto); setConf((c) => ({ ...c, [id]: { ...c[id], aberto: true } })); };
++  const vis = rows.filter((p) => p.pode_marcar || p.presenca_pendente);
+   if (!vis.length) return null;
+   return (
+     <Card testID="meu-plantao-hoje">
+@@ -28,7 +64,17 @@ export function MeuPlantaoHoje() {
+         <View key={p.id} style={st.lin} testID={`meu-plantao-${p.id}`}>
+           <Text style={st.t}><Text style={st.h}>{p.local_nome}</Text> · {p.inicio}–{p.fim}</Text>
+           {p.presenca ? <Text style={[st.pill, { backgroundColor: "#D1FAE5", color: "#065F46" }]} testID={`meu-plantao-presenca-${p.id}`}>Presença marcada às {p.presenca.hora}</Text>
+-            : p.pode_marcar ? <Btn label="Estou no plantão" icon={<MapPinCheck size={16} color={C.onBrandPrimary} />} onPress={() => marcar(p.id)} testID={`estou-no-plantao-${p.id}`} />
++            : p.presenca_pendente ? <Text style={[st.pill, { backgroundColor: "#FEF3C7", color: "#78350F" }]} testID={`meu-plantao-pendente-${p.id}`}>Presença aguardando aprovação do gerente</Text>
++            : p.pode_marcar ? <View style={{ gap: 6 }}>
++                <Btn label={busy === p.id ? "Conferindo localização…" : "Estou no plantão"} disabled={busy === p.id} icon={<MapPinCheck size={16} color={C.onBrandPrimary} />} onPress={() => marcar(p.id)} testID={`estou-no-plantao-${p.id}`} />
++                {conf[p.id] && <View style={st.conf} testID={`presenca-conferir-${p.id}`}>
++                  <Text style={[st.t, { color: "#78350F" }]}>{conf[p.id].motivo === "rede_divergente" ? "Internet diferente da de sempre do plantão" : "Sua localização não bateu com o plantão"}: abra o Google Maps e confira se o ponto azul (você) está no plantão.</Text>
++                  <Btn small label="Abrir o Google Maps com a localização" onPress={() => abrirMapa(p.id)} testID={`presenca-abrir-maps-${p.id}`} />
++                  <Btn small variant="outline" disabled={!conf[p.id].aberto || busy === p.id} label={conf[p.id].aberto ? (conf[p.id].motivo === "rede_divergente" ? "Conferi: estou no plantão, confirmar" : "Conferi: tentar de novo") : "Abra o mapa primeiro"} onPress={() => marcar(p.id, { mapa_conferido: true })} testID={`presenca-conferi-${p.id}`} />
++                </View>}
++                {!!falha[p.id] && <Btn small variant="outline" label="Estou no local: pedir aprovação do gerente" onPress={() => enviar(p.id, { falhou: true, motivo: falha[p.id] || "GPS sem sinal" })} testID={`presenca-falhou-${p.id}`} />}
++                {!!falha[p.id] && <Text style={[st.sub, { color: "#B91C1C" }]} testID={`presenca-falha-msg-${p.id}`}>{falha[p.id]}</Text>}
++              </View>
+               : <Text style={st.sub}>O botão "Estou no plantão" aparece perto do início</Text>}
+         </View>
+       ))}
+@@ -52,6 +98,9 @@ export function PresencaHoje() {
+           <Text style={[st.pill, { backgroundColor: SIT[p.situacao][1], color: SIT[p.situacao][2] }]} testID={`presenca-status-${p.id}`}>
+             {p.situacao === "chegou" ? `Chegou às ${p.presenca.hora}${p.presenca.atraso_min ? ` (${p.presenca.atraso_min} min de atraso)` : ""}` : SIT[p.situacao][0]}
+           </Text>
++          {!!(p.presenca || p.presenca_pendente || p.presenca_tentativa)?.rede && (() => { const r = (p.presenca || p.presenca_pendente || p.presenca_tentativa).rede; const c = r.confere?.status;
++            return <Text style={[st.sub, c === "divergente" && { color: "#B91C1C" }, c === "ok" && { color: "#047857" }]} testID={`presenca-rede-${p.id}`}>
++              {c === "ok" ? "Internet de sempre do plantão · " : c === "divergente" ? "Internet diferente da de sempre · " : c === "dados_moveis" ? "Dados móveis · " : ""}{r.ssid ? `Wi-Fi ${r.ssid} ` : ""}{r.bssid ? `(${r.bssid}) ` : ""}· IP {r.ip_publico || "?"}</Text>; })()}
+         </View>
+       ))}
+     </Card>
+@@ -63,5 +112,6 @@ const st = StyleSheet.create({
+   t: { fontFamily: F.body, fontSize: 14, color: C.onSurface },
+   sub: { fontFamily: F.body, fontSize: 12, color: C.muted },
+   lin: { gap: 6, borderTopWidth: 1, borderTopColor: C.divider, paddingVertical: 8 },
++  conf: { gap: 6, borderWidth: 2, borderColor: "#FBBF24", backgroundColor: "#FFFBEB", borderRadius: 10, padding: 8 },
+   pill: { alignSelf: "flex-start", fontFamily: F.bodyBold, fontSize: 12, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, overflow: "hidden" },
+ });
+diff --git a/mobile/src/components/escala/GradeManual.tsx b/mobile/src/components/escala/GradeManual.tsx
+index 1c13a15..a536a91 100644
+--- a/mobile/src/components/escala/GradeManual.tsx
++++ b/mobile/src/components/escala/GradeManual.tsx
+@@ -62,6 +62,14 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, onPreenc
+     catch (e: any) { if (e?.detail?.code === "confirmar_sem_plantao") { if (await confirm("Sem plantão", e.detail.message)) return semPlantao(true); } else erroEscala(e); }
+   };
+   const desmarcar = async () => { try { setEsc(await api.post(`/escalas/${esc.id}/sem-plantao/desmarcar`, { celulas: celulas(sel) })); setSel([]); } catch (e) { erroEscala(e); } };
++  const [auto, setAuto] = useState<string[] | null>(null);
++  const montarAuto = async () => {
++    try {
++      const d = await api.post(`/escalas/${esc.id}/completar`, { celulas: celulas(sel), corretores: auto });
++      setEsc(d.escala); setAuto(null); setSel([]);
++      toast.success(d.preenchidas ? `${d.preenchidas} vaga(s) montada(s) automaticamente` : "Nenhuma vaga em aberto nos dias/turnos marcados");
++    } catch (e) { erroEscala(e); }
++  };
+   const completar = async () => { try { const d = await api.post(`/escalas/${esc.id}/completar`, {}); setEsc(d.escala); toast.success(`${d.preenchidas} vaga(s) completada(s)`); } catch (e) { erroEscala(e); } };
+   return (
+     <Card testID="grade-manual">
+@@ -76,6 +84,14 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, onPreenc
+       {multi && <View style={{ gap: 6 }} testID="gm-barra">
+         <P testID="gm-sel-qtd">{sel.length} célula(s) selecionada(s)</P>
+         <Btn small variant="outline" label={`Colocar ${cors.find((c: any) => c.id === cor)?.name || "corretor escolhido"}`} disabled={!sel.length || !cor} onPress={() => { colocar(cor, celulas(sel)); setSel([]); }} testID="gm-colocar-sel" />
++        <Btn small variant="outline" label="Montar automático nos marcados" disabled={!sel.length} onPress={() => setAuto(auto ? null : cors.map((c: any) => c.id))} testID="gm-montar-auto" />
++        {auto && <View style={{ gap: 6 }} testID="gm-auto">
++          <P muted>Escolha os corretores. As vagas em aberto dos {sel.length} dia(s)/turno(s) marcados serão distribuídas entre eles.</P>
++          <View style={[s.row, { flexWrap: "wrap" }]}>
++            {cors.map((c: any) => <Chip key={c.id} label={c.name} active={auto.includes(c.id)} onPress={() => setAuto((x) => (x || []).includes(c.id) ? (x || []).filter((y) => y !== c.id) : [...(x || []), c.id])} testID={`gm-auto-cor-${c.id}`} />)}
++          </View>
++          <Btn small label={`Montar com ${auto.length} corretor(es)`} disabled={!auto.length} onPress={montarAuto} testID="gm-auto-ok" />
++        </View>}
+         <Input label="Motivo do sem plantão (ex.: Feriado – Natal)" value={motivo} onChange={setMotivo} testID="gm-motivo" />
+         <View style={s.row}>
+           <Btn style={s.flex} small variant="outline" label="Marcar sem plantão" disabled={!sel.length} onPress={() => semPlantao()} testID="gm-sem-plantao" />
+@@ -92,7 +108,7 @@ export function GradeManual({ esc, locais, cors, fora = [], setEsc, hl, onPreenc
+               <Text style={st.local}>{l.nome}</Text>
+               {l.periodos.map((p: any) => (
+                 <View key={p.id} style={st.row}>
+-                  <View style={[st.cel, st.first]}><Text style={st.ct}>{p.nome}</Text><Text style={st.sub}>{p.inicio}–{p.fim}</Text></View>
++                  <Pressable onPress={() => multi && setSel((x) => [...new Set([...x, ...dias.filter((d) => !semDe(esc, d, l.id, p.id) && !(esc.exclusoes || []).some((c: any) => c.data === d && c.local_id === l.id && c.periodo_id === p.id) && ((cel[k(d, l.id, p.id)] || []).length || (l.dias || []).includes(wd(d)))).map((d) => k(d, l.id, p.id))])])} style={[st.cel, st.first]} testID={`gm-turno-${l.id}-${p.id}`}><Text style={st.ct}>{p.nome}</Text><Text style={st.sub}>{p.inicio}–{p.fim}</Text></Pressable>
+                   {dias.map((d) => {
+                     const key = k(d, l.id, p.id), ps = cel[key] || [], sem = semDe(esc, d, l.id, p.id);
+                     const xc = (esc.exclusoes || []).find((c: any) => c.data === d && c.local_id === l.id && c.periodo_id === p.id);

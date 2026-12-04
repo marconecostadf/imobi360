@@ -54,3 +54,5 @@
 - LUH tem 3 a 5 locais de plantão.
 - Instagram da LUH já é conta profissional e está ligado à página do Facebook (pronto para o guia da Meta).
 - Corretores estavam tendo a presença ("Estou no plantão") recusada mesmo estando no stand (motivou a folga de 100 m do GPS, PR #14).
+- Uso da escala: a construtora envia, dias antes, os dias e períodos de plantão da próxima semana; o gestor marca essas células na grade manual e usa "Montar automático nos marcados" para preencher.
+- A construtora envia os dias/períodos de plantão da próxima semana em PDF.

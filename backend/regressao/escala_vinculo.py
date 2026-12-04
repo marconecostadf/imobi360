@@ -140,14 +140,14 @@ async def main():
         m, x = await enviar(14)
         chk("Etapa 0 com vínculo: ninguém marcou presença → REPRESADO", m is None and x.get("represado"), (m, x.get("represado")))
         # presença por GPS de quem está no local VINCULADO libera o represado para ele
-        r = await rpl.marcar_presenca(f"{P}pl2pmC", rpl.PresencaIn(lat=-15.7801, lng=-47.9201, precisao=10), {"id": U["C"], "name": f"{P}C", "role": "CORRETOR"})
+        r = await rpl.marcar_presenca(f"{P}pl2pmC", None, rpl.PresencaIn(lat=-15.7801, lng=-47.9201, precisao=10), {"id": U["C"], "name": f"{P}C", "role": "CORRETOR"})
         x = await db.leads.find_one({"id": f"{P}lead14"}, {"_id": 0})
         chk("GPS no local vinculado confirma e o represado vai na hora para C", r["presenca"]["via"] == "gps" and (x.get("oferta") or {}).get("corretor_id") == U["C"] and not x.get("represado"), (r.get("presenca"), x.get("oferta")))
         try:
-            await rpl.marcar_presenca(f"{P}pl2pmD", rpl.PresencaIn(lat=-15.80, lng=-47.92), {"id": U["D"], "name": f"{P}D", "role": "CORRETOR"})
+            await rpl.marcar_presenca(f"{P}pl2pmD", None, rpl.PresencaIn(lat=-15.80, lng=-47.92), {"id": U["D"], "name": f"{P}D", "role": "CORRETOR"})
             chk("GPS fora do raio do local vinculado bloqueia", False, "marcou")
         except HTTPException as e:
-            chk("GPS fora do raio do local vinculado bloqueia", e.status_code == 400 and "m do ponto do plantão" in e.detail, e.detail)
+            chk("GPS fora do raio do local vinculado bloqueia", e.status_code == 400 and "m do ponto do plantão" in e.detail["message"], e.detail)
         r = await receptores(range(15, 18))
         chk("Etapa 0 com vínculo: só quem marcou presença recebe (C)", set(r) == {U["C"]}, r)
         # fora do horário: ordem da roleta (igual a sem vínculo)

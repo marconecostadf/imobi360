@@ -11,3 +11,4 @@
 - (sugestão, não pedida) Modelos de campos do link de cadastro: criar um modelo por construtora e definir como padrão por produto; possível "documentos exigidos por construtora" ligado ao produto.
 - (sugestão futura, não pedida) Botão "Montar pacote para a construtora": juntar documentos do cliente convertido num PDF/ZIP único conforme o modelo da construtora, para o corretor enviar.
 - (sugestão futura, não pedida) Lista "Locais sem localização" com atalho para cadastrar coordenadas/raio de cada local de plantão, de uma vez.
+- (sugestão futura, não pedida) Importar o PDF da construtora com os dias/períodos de plantão da próxima semana e marcar as células da grade automaticamente, antes do "Montar automático nos marcados".

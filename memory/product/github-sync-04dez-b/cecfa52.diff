@@ -1,0 +1,91 @@
+commit cecfa52293e3c54c36440113a9f88656d0f5ceb3
+Author: marconecostadf <marcone.costadf@gmail.com>
+Date:   Fri Dec 4 16:30:31 2026 -0300
+
+    Importação: ajuste automático do telefone (país, DDD, 9) não conta como erro; aceita + ou 00 antes de número brasileiro (#26)
+    
+    Claude-Session: https://claude.ai/code/session_01QEDKRpJMsTfDBjPUB4n7Ta
+    
+    Co-authored-by: Claude <noreply@anthropic.com>
+
+diff --git a/backend/rodada_import.py b/backend/rodada_import.py
+index 9d55366..976e406 100644
+--- a/backend/rodada_import.py
++++ b/backend/rodada_import.py
+@@ -262,6 +262,7 @@ def _resumo(out):
+     return {"novos": st("novo"), "existentes": st("existente"), "erros": st("rejeitada", "outro"), "prontas": st("novo", "existente"), "com_erro": st("rejeitada"),
+             "outros": st("outro"), "ignoradas": st("ignorada"), "rejeitadas": st("rejeitada"),
+             "tel_corrigidos": sum(1 for x in out if x["status"] in ("novo", "existente", "outro") and set(x.get("ajustes") or []) - {"código do país incluído"}),
++            "tel_ajustados": sum(1 for x in out if x["status"] in ("novo", "existente") and x.get("ajustes")),
+             "editados": sum(len(x.get("editados") or []) for x in out)}
+ 
+ 
+@@ -297,7 +298,8 @@ async def _analisar(body, user):
+ 
+ def _msg(res):
+     return (f"{res['prontas']} prontas, {res['com_erro']} com erro, {res['ignoradas']} ignoradas · {res['novos']} leads novos serão importados, "
+-            f"{res['existentes']} já existentes" + (f", {res['outros']} já cadastrados com outro corretor" if res["outros"] else ""))
++            f"{res['existentes']} já existentes" + (f", {res['outros']} já cadastrados com outro corretor" if res["outros"] else "")
++            + (f" · {res['tel_ajustados']} telefone(s) ajustado(s) automaticamente (país, DDD ou 9): não é erro, entram já corrigidos" if res.get("tel_ajustados") else ""))
+ 
+ 
+ def _publico(x):
+diff --git a/backend/tel_import.py b/backend/tel_import.py
+index 360f1e4..1d1a057 100644
+--- a/backend/tel_import.py
++++ b/backend/tel_import.py
+@@ -52,11 +52,15 @@ def corrigir(v, cfg=None):
+             d = d[2:]
+     if mais and not d.startswith("55"):  # já veio com outro código de país (+351…)
+         p = next((p for p in sorted(PAISES, key=lambda p: -len(p[0])) if d.startswith(p[0]) and len(d) - len(p[0]) in p[2]), None)
+-        if not p:
++        if p:
++            out.update(ok=True, telefone=d, e164=f"+{d}", exibir=fmt(f"+{d}"))
++            return out
++        if pais != "55":
+             out["erro"] = "Telefone inválido"
+             return out
+-        out.update(ok=True, telefone=d, e164=f"+{d}", exibir=fmt(f"+{d}"))
+-        return out
++        # "+" ou "00" na frente de um número brasileiro sem o 55 (+61 98123-4567): trata como nacional e corrige
++        mais = False
++        out["ajustes"].append("+ ou 00 inicial retirado")
+     if pais != "55" and not (mais and d.startswith("55")):
+         tam = next((p[2] for p in PAISES if p[0] == pais), (6, 7, 8, 9, 10, 11, 12))
+         if d.startswith(pais) and len(d) - len(pais) in tam:
+@@ -108,7 +112,7 @@ def corrigir(v, cfg=None):
+         return out
+     out.update(ok=True, telefone=d, e164=f"+55{d}")
+     out["exibir"] = fmt(out["e164"])
+-    out["ajustes"] = sorted(out["ajustes"], key=["zero inicial retirado", "DDD incluído", "9 incluído", "código do país incluído"].index)
++    out["ajustes"] = sorted(out["ajustes"], key=["zero inicial retirado", "+ ou 00 inicial retirado", "DDD incluído", "9 incluído", "código do país incluído"].index)
+     return out
+ 
+ 
+diff --git a/frontend/src/components/ImportarPlanilha.jsx b/frontend/src/components/ImportarPlanilha.jsx
+index a95af51..2ff8970 100644
+--- a/frontend/src/components/ImportarPlanilha.jsx
++++ b/frontend/src/components/ImportarPlanilha.jsx
+@@ -59,7 +59,7 @@ export function TabelaCritica({ linhas, edicoes, setEdicoes, ignoradas, setIgnor
+         <td className="p-1">{x.linha}</td><td className="p-1">{p(x, "nome", x.nome)}</td>
+         <td className="p-1" data-testid={`importar-linha-${x.linha}-tel-orig`}>{x.telefone_original ?? x.telefone}</td>
+         <td className="p-1" data-testid={`importar-linha-${x.linha}-tel`}>{(x.erros || []).some((e) => e.campo === "telefone") || edicoes[x.linha]?.telefone !== undefined ? p(x, "telefone", x.telefone_exibir) : x.telefone_exibir || x.telefone_e164 || x.telefone}
+-          {x.ajustes?.length > 0 && x.telefone_exibir && <span className="mt-0.5 block rounded bg-amber-100 px-1 text-[10px] text-amber-800" data-testid={`importar-linha-${x.linha}-ajustes`}>{x.ajustes.join(", ")}</span>}</td>
++          {x.ajustes?.length > 0 && x.telefone_exibir && <span className="mt-0.5 block rounded bg-emerald-50 px-1 text-[10px] text-emerald-800" title="Ajuste automático: não é erro, o lead entra com o telefone já corrigido" data-testid={`importar-linha-${x.linha}-ajustes`}>✓ Ajustado: {x.ajustes.join(", ")}</span>}</td>
+         <td className="p-1">{p(x, "data", x.data.split("-").reverse().join("/"))}</td>
+         <td className="max-w-xs truncate p-1" title={x.anotacao}>{x.anotacao}</td>
+         <td className="p-1">{p(x, "termometro", TERMO_ROT[x.termometro])}</td>
+diff --git a/mobile/src/components/ImportarPlanilha.tsx b/mobile/src/components/ImportarPlanilha.tsx
+index a80023f..9e91453 100644
+--- a/mobile/src/components/ImportarPlanilha.tsx
++++ b/mobile/src/components/ImportarPlanilha.tsx
+@@ -36,7 +36,8 @@ function Linhas({ linhas, ed, setEd, ign, setIgn, revalidar, fim, editavel = tru
+       <View key={x.linha} style={{ borderTopWidth: 1, borderColor: C.border, paddingVertical: 4, gap: 2, backgroundColor: x.status === "rejeitada" ? "#FEF2F2" : undefined }} testID={`importar-linha-${x.linha}`}>
+         <Text style={[s.p, s.bold, { color: ["novo", "existente"].includes(x.status) ? C.success : x.status === "ignorada" ? C.onSurface : C.error }]} testID={`importar-linha-${x.linha}-sit`}>
+           L{x.linha} · {x.nome || "—"} · {(fim ? SIT_FIM : SIT)[x.status]}{x.motivo && x.status === "outro" ? ` – ${x.motivo}` : ""}</Text>
+-        <Text style={s.p} testID={`importar-linha-${x.linha}-tel`}>Telefone original: {x.telefone_original ?? x.telefone} → corrigido: {x.telefone_exibir || "—"}{x.ajustes?.length && x.telefone_exibir ? ` (${x.ajustes.join(", ")})` : ""}</Text>
++        <Text style={s.p} testID={`importar-linha-${x.linha}-tel`}>Telefone original: {x.telefone_original ?? x.telefone} → corrigido: {x.telefone_exibir || "—"}</Text>
++        {x.ajustes?.length > 0 && x.telefone_exibir && <Text style={{ color: C.success, fontSize: 11 }} testID={`importar-linha-${x.linha}-ajustes`}>✓ Ajustado automaticamente (não é erro): {x.ajustes.join(", ")}</Text>}
+         {editavel && (x.erros || []).map((e: any) => (
+           <View key={e.campo} style={{ gap: 2 }}>
+             <TextInput style={{ borderWidth: 1, borderColor: C.error, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 4, color: C.onSurface }} value={ed[x.linha]?.[e.campo] ?? String(x.bruto?.[e.campo] ?? "")}

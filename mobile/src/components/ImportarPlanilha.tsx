@@ -36,7 +36,8 @@ function Linhas({ linhas, ed, setEd, ign, setIgn, revalidar, fim, editavel = tru
       <View key={x.linha} style={{ borderTopWidth: 1, borderColor: C.border, paddingVertical: 4, gap: 2, backgroundColor: x.status === "rejeitada" ? "#FEF2F2" : undefined }} testID={`importar-linha-${x.linha}`}>
         <Text style={[s.p, s.bold, { color: ["novo", "existente"].includes(x.status) ? C.success : x.status === "ignorada" ? C.onSurface : C.error }]} testID={`importar-linha-${x.linha}-sit`}>
           L{x.linha} · {x.nome || "—"} · {(fim ? SIT_FIM : SIT)[x.status]}{x.motivo && x.status === "outro" ? ` – ${x.motivo}` : ""}</Text>
-        <Text style={s.p} testID={`importar-linha-${x.linha}-tel`}>Telefone original: {x.telefone_original ?? x.telefone} → corrigido: {x.telefone_exibir || "—"}{x.ajustes?.length && x.telefone_exibir ? ` (${x.ajustes.join(", ")})` : ""}</Text>
+        <Text style={s.p} testID={`importar-linha-${x.linha}-tel`}>Telefone original: {x.telefone_original ?? x.telefone} → corrigido: {x.telefone_exibir || "—"}</Text>
+        {x.ajustes?.length > 0 && x.telefone_exibir && <Text style={{ color: C.success, fontSize: 11 }} testID={`importar-linha-${x.linha}-ajustes`}>✓ Ajustado automaticamente (não é erro): {x.ajustes.join(", ")}</Text>}
         {editavel && (x.erros || []).map((e: any) => (
           <View key={e.campo} style={{ gap: 2 }}>
             <TextInput style={{ borderWidth: 1, borderColor: C.error, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 4, color: C.onSurface }} value={ed[x.linha]?.[e.campo] ?? String(x.bruto?.[e.campo] ?? "")}

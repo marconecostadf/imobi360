@@ -59,7 +59,7 @@ export function TabelaCritica({ linhas, edicoes, setEdicoes, ignoradas, setIgnor
         <td className="p-1">{x.linha}</td><td className="p-1">{p(x, "nome", x.nome)}</td>
         <td className="p-1" data-testid={`importar-linha-${x.linha}-tel-orig`}>{x.telefone_original ?? x.telefone}</td>
         <td className="p-1" data-testid={`importar-linha-${x.linha}-tel`}>{(x.erros || []).some((e) => e.campo === "telefone") || edicoes[x.linha]?.telefone !== undefined ? p(x, "telefone", x.telefone_exibir) : x.telefone_exibir || x.telefone_e164 || x.telefone}
-          {x.ajustes?.length > 0 && x.telefone_exibir && <span className="mt-0.5 block rounded bg-amber-100 px-1 text-[10px] text-amber-800" data-testid={`importar-linha-${x.linha}-ajustes`}>{x.ajustes.join(", ")}</span>}</td>
+          {x.ajustes?.length > 0 && x.telefone_exibir && <span className="mt-0.5 block rounded bg-emerald-50 px-1 text-[10px] text-emerald-800" title="Ajuste automático: não é erro, o lead entra com o telefone já corrigido" data-testid={`importar-linha-${x.linha}-ajustes`}>✓ Ajustado: {x.ajustes.join(", ")}</span>}</td>
         <td className="p-1">{p(x, "data", x.data.split("-").reverse().join("/"))}</td>
         <td className="max-w-xs truncate p-1" title={x.anotacao}>{x.anotacao}</td>
         <td className="p-1">{p(x, "termometro", TERMO_ROT[x.termometro])}</td>
@@ -120,12 +120,12 @@ export function ImportarPlanilha({ onDone }) {
   const r = fim?.resumo;
   return (<>
     <Button variant="outline" className="rounded-full" onClick={() => setOpen(true)} data-testid="crm-importar-btn"><FileSpreadsheet className="mr-1 h-4 w-4" />Importar Planilha</Button>
-    {open && <Dialog open onOpenChange={fechar}><DialogContent className="max-h-[92vh] max-w-6xl overflow-y-auto" data-testid="importar-dialog">
+    {open && <Dialog open onOpenChange={fechar}><DialogContent className="max-h-[92vh] w-[calc(100%-1rem)] max-w-6xl overflow-y-auto [&>*]:min-w-0" data-testid="importar-dialog">
       <DialogHeader><DialogTitle>Importar leads por planilha</DialogTitle></DialogHeader>
       {!fim && <>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="grid flex-1 gap-3 md:grid-cols-3">
-            <div><p className="text-xs font-semibold">1. Arquivo (.xlsx, .xls ou .csv)</p><input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => enviar(e.target.files[0])} data-testid="importar-arquivo" /></div>
+          <div className="grid min-w-0 flex-1 basis-full grid-cols-1 gap-3 md:basis-0 md:grid-cols-3 [&>*]:min-w-0">
+            <div><p className="text-xs font-semibold">1. Arquivo (.xlsx, .xls ou .csv)</p><input type="file" accept=".xlsx,.xls,.csv" className="max-w-full text-xs" onChange={(e) => enviar(e.target.files[0])} data-testid="importar-arquivo" /></div>
             {ler?.abas.length > 1 && <NativeSelect label="Aba" value={aba} onChange={(v) => { setAba(v); setMapa(ler.abas.find((x) => x.nome === v)?.sugestao || {}); limpar(); }} options={ler.abas.map((x) => ({ value: x.nome, label: `${x.nome} (${x.total})` }))} testid="importar-aba" />}
             {equipe && <NativeSelect label="Corretor de destino" value={corr} onChange={(v) => { setCorr(v); limpar(); }} placeholder="Eu mesmo" options={cors.map((c) => ({ value: c.id, label: c.name }))} testid="importar-corretor" />}
           </div>
@@ -196,7 +196,7 @@ export function CorrigirAnteriores() {
   const fechar = () => { setOpen(false); setPrev(null); setFim(null); setEd({}); setIgn([]); };
   return (<>
     <Button variant="outline" size="sm" onClick={() => setOpen(true)} data-testid="corrigir-anteriores-btn"><PhoneCall className="mr-1 h-4 w-4" />Corrigir telefones de importações anteriores</Button>
-    {open && <Dialog open onOpenChange={fechar}><DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto" data-testid="corrigir-anteriores-dialog">
+    {open && <Dialog open onOpenChange={fechar}><DialogContent className="max-h-[90vh] w-[calc(100%-1rem)] max-w-4xl overflow-y-auto [&>*]:min-w-0" data-testid="corrigir-anteriores-dialog">
       <DialogHeader><DialogTitle>Corrigir telefones de importações anteriores</DialogTitle></DialogHeader>
       {gestor && <NativeSelect className="w-72" label="Corretor" value={corr} onChange={(v) => { setCorr(v); setPrev(null); }} placeholder="Meus leads" options={cors.map((c) => ({ value: c.id, label: c.name }))} testid="corrigir-anteriores-corretor" />}
       <ComplementoTel tel={tel} setTel={(t) => { setTel(t); setPrev(null); }} testid="corrigir-anteriores-tel" />

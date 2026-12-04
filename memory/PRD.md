@@ -906,3 +906,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Backend: removidos o 409 "rede divergente", o aviso roleta.presenca_rede e a marca rede_divergente; a rede (IP/Wi-Fi) é só registrada (presença + log LGPD) e aprendida em toda presença confirmada pelo GPS. Mensagens neutras.
 - Web: componente ConferirPonto (abrir Google Maps → "Conferi, salvar ponto", Coletar de novo, Cancelar) no "Coletar localização" do produto, no "Coletar localização" de local avulso/fora do produto, no "Usar minha localização" do editor e no "Corrigir ponto". App nativo: mesma conferência na coleta do produto.
 - Regressão sync8 atualizada; total 388/0.
+
+## 04/12/2026 – Sincronização do GitHub 9 (até cecfa52)
+- 179fe32: Meu CRM – filtro "Todos os corretores" sempre visível para gestor, contagem, Limpar filtros, nome do corretor no cartão (web e app).
+- cecfa52: importação de leads – ajuste automático do telefone (país/DDD/9) conta à parte e "não é erro"; "+" ou "00" antes de número brasileiro aceito.
+- Sem conflitos. Ajuste local: diálogo de importação cabe em 390 px. Regressão nova regressao/sync9.py (11); total 399/0.

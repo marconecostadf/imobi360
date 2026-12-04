@@ -262,6 +262,7 @@ def _resumo(out):
     return {"novos": st("novo"), "existentes": st("existente"), "erros": st("rejeitada", "outro"), "prontas": st("novo", "existente"), "com_erro": st("rejeitada"),
             "outros": st("outro"), "ignoradas": st("ignorada"), "rejeitadas": st("rejeitada"),
             "tel_corrigidos": sum(1 for x in out if x["status"] in ("novo", "existente", "outro") and set(x.get("ajustes") or []) - {"código do país incluído"}),
+            "tel_ajustados": sum(1 for x in out if x["status"] in ("novo", "existente") and x.get("ajustes")),
             "editados": sum(len(x.get("editados") or []) for x in out)}
 
 
@@ -297,7 +298,8 @@ async def _analisar(body, user):
 
 def _msg(res):
     return (f"{res['prontas']} prontas, {res['com_erro']} com erro, {res['ignoradas']} ignoradas · {res['novos']} leads novos serão importados, "
-            f"{res['existentes']} já existentes" + (f", {res['outros']} já cadastrados com outro corretor" if res["outros"] else ""))
+            f"{res['existentes']} já existentes" + (f", {res['outros']} já cadastrados com outro corretor" if res["outros"] else "")
+            + (f" · {res['tel_ajustados']} telefone(s) ajustado(s) automaticamente (país, DDD ou 9): não é erro, entram já corrigidos" if res.get("tel_ajustados") else ""))
 
 
 def _publico(x):

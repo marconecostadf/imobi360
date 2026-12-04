@@ -28,7 +28,8 @@ GRUPOS = [("Escala – montagem automática e regras", "regressao.escala_pura"),
           ("Escalas vinculadas – participam juntas da roleta com as regras da Etapa 0", "regressao.escala_vinculo"),
           ("Plantão – GPS: precisão, tentativa, coordenadas do empreendimento e raio", "regressao.gps_presenca"),
           ("Autocadastro (regime de bens), WhatsApp agendado, corretor responsável e localização do produto", "regressao.sync5"),
-          ("Presença: rede de internet (IP/Wi-Fi) e grade 'Montar automático nos marcados'", "regressao.sync8")]
+          ("Presença: rede de internet (IP/Wi-Fi) e grade 'Montar automático nos marcados'", "regressao.sync8"),
+          ("Importação de leads – telefone ajustado não é erro; + ou 00 antes de número brasileiro", "regressao.sync9")]
 
 
 async def preparar(db):

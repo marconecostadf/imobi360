@@ -5076,3 +5076,9 @@ Decisões:
 2. Conferência de rede (IP/Wi-Fi) do GitHub 8: passa a SOMENTE REGISTRAR a rede em cada presença (e no log LGPD). NÃO pedir ao corretor para conferir no Google Maps por rede diferente, NÃO bloquear/atrasar a presença por isso e NÃO avisar gerentes por divergência de rede. O registro continua visível no painel do gerente/histórico.
 3. NOVO: ao coletar o ponto (botão "Coletar localização" do produto e coleta de local avulso/"Plantão fora do produto" em Escala → Locais), abrir o Google Maps com o ponto lido para o gerente conferir, e só salvar depois que ele confirmar ("Conferi, salvar ponto") — com opção de cancelar/coletar de novo. Vale também para "Corrigir ponto: usar onde o corretor está".
 Manter Etapa 0, folga do GPS, ponto do produto, escalas vinculadas, Montar automático nos marcados. Regressão completa; dados TESTE.
+
+## SINCRONIZAÇÃO DO GITHUB 9 (main até cecfa52, 04/12)
+Diffs em /app/memory/product/github-sync-04dez-b/, aplicar na ordem, adaptando ao código atual e mantendo o trabalho daqui:
+1. 179fe32 (#25) – Meu CRM: nome do corretor no card expandido e filtro de corretor no kanban (web e app).
+2. cecfa52 – Importação de leads: ajuste automático do telefone (país, DDD, 9) não conta como erro; aceita + ou 00 antes de número brasileiro.
+Não mexer em roleta (filtro do kanban é só visualização). Regressão completa; dados TESTE.

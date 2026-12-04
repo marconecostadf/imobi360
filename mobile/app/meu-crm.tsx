@@ -30,7 +30,13 @@ import { FiltroProduto, ModoCard, passaProduto, statusCard, useFiltroProduto, us
 const COR: any = { verde: "#10B981", amarelo: "#FBBF24", vermelho: "#EF4444" };
 const COR_TXT: any = { verde: "No prazo", amarelo: "Vence hoje", vermelho: "Atrasado" };
 
-function CardLead({ ld, onOpen, colorido, reload, reduzido }: { ld: any; onOpen: (x: any) => void; colorido?: boolean; reload?: () => void; reduzido?: boolean }) {
+// Nome do corretor responsável no card (só quando a tela mostra a equipe).
+function CorretorCard({ ld, mostrar }: { ld: any; mostrar?: boolean }) {
+  if (!mostrar || !ld.corretor_nome) return null;
+  return <Text style={st.small} numberOfLines={1} testID={`crm-card-corretor-${ld.id}`}>Corretor: <Text style={st.corr}>{ld.corretor_nome}</Text></Text>;
+}
+
+function CardLead({ ld, onOpen, colorido, reload, reduzido, mostrarCorretor }: { ld: any; onOpen: (x: any) => void; colorido?: boolean; reload?: () => void; reduzido?: boolean; mostrarCorretor?: boolean }) {
   const cor = colorido && !cardReentrada(ld) ? { backgroundColor: CORES_KANBAN[momentoLead(ld)].rn[0], borderColor: CORES_KANBAN[momentoLead(ld)].rn[1] } : null;
   const [aberto, setAberto] = useState(false);
   const seta = reduzido ? <Pressable onPress={() => setAberto(!aberto)} hitSlop={8} testID={`crm-card-seta-${ld.id}`}><Text style={{ color: C.muted }}>{aberto ? "▲" : "▼"}</Text></Pressable> : null;
@@ -54,11 +60,12 @@ function CardLead({ ld, onOpen, colorido, reload, reduzido }: { ld: any; onOpen:
         {seta}
       </View>
       <Text style={st.small}>{realce(maskPhone(ld.telefone), ld.busca, "telefone")}</Text>
+      <CorretorCard ld={ld} mostrar={mostrarCorretor} />
       <TermoSelo ld={ld} onChange={reload} testID={`crm-termo-${ld.id}`} />
       <Text style={st.txt}>{ld.produto?.nome}{ld.tipo_imovel ? ` · ${ld.tipo_imovel}` : ""}</Text>
       <Text style={st.small}>Último contato: {ld.ultimo_contato ? fmtDateTime(ld.ultimo_contato) : "—"}</Text>
       <Text style={st.small}>Próximo follow-up: {ld.proximo_followup ? fmtDateTime(ld.proximo_followup) : "—"}</Text>
-      {!!ld.corretor_nome && <Text style={st.small}>{ld.corretor_nome}</Text>}
+      {!mostrarCorretor && !!ld.corretor_nome && <Text style={st.small}>{ld.corretor_nome}</Text>}
       {ld.timer_restante_s != null && <LeadTimer l={ld} testID={`crm-timer-${ld.id}`} />}
       <ReentradaBadge ld={ld} />
       <OrcarOuVer ld={ld} testID={`crm-card-orcar-${ld.id}`} />
@@ -139,8 +146,6 @@ export default function MeuCRM() {
         {can("leads.importar") && <ImportarPlanilha onDone={() => load()} />}
         {can("config.gerenciar") && <Btn small variant="outline" label="Configurar" icon={<Settings2 size={16} color={C.onSurface} />} onPress={() => setCfgOpen(true)} testID="crm-config-btn" />}
       </View>}
-      {topo && equipe && aba === "kanban" && <Select label="Corretor" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Toda a equipe" testID="crm-filtro-corretor" />}
-      {topo && equipe && aba === "kanban" && <LimparFiltros testID="crm-limpar-filtros" ativo={!!corr} onPress={() => setCorr("")} />}
       {aba === "efetividade" ? <Efetividade /> : aba === "followups" ? <FollowupsPainel abrir={(x) => api.get(`/leads/${x.id}`).then(setSel).catch(() => {})} /> : aba === "gestor" && gestor ? <PainelGestor ver={ver} abrir={(x) => setSel({ ...x, crm_etapa: x.crm_etapa || "novo" })} /> : aba === "encerrados" ? <Encerrados d={enc} cfg={cfg} corretores={corretores} reload={loadEnc} filtro={fEnc} setFiltro={setFEnc} /> : (
         <>
           {topo && (!equipe || !!corr) && <MetaDia corr={corr} ver={ver} />}
@@ -152,6 +157,11 @@ export default function MeuCRM() {
           </View>
           {colorido && <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>{Object.entries(CORES_KANBAN).map(([k, c]) => <Text key={k} style={{ fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1, backgroundColor: c.rn[0], borderColor: c.rn[1], color: C.onSurface }} testID={`crm-legenda-${k}`}>{c.rot}</Text>)}
             <Text style={{ fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 2, borderColor: C.error, color: C.error, fontWeight: "700" }}>Entrou novamente / Transferência pendente</Text></View>}
+          {equipe && <View testID="crm-linha-corretor">
+            <Select label="Corretor" value={corr} onChange={setCorr} options={corretores.map((c) => ({ value: c.id, label: c.name }))} placeholder="Todos os corretores" testID="crm-filtro-corretor" />
+            <Text style={st.small} testID="crm-filtro-corretor-info">{corr ? `Mostrando só os leads de ${corretores.find((c) => c.id === corr)?.name || "corretor"} (${d.leads.length})` : `Mostrando os leads de todos os corretores (${d.leads.length})`}</Text>
+            <LimparFiltros testID="crm-limpar-filtros" ativo={!!corr} onPress={() => setCorr("")} />
+          </View>}
           <TermoFiltro valor={termo} onChange={setTermo} />
           <FiltroProduto f={fProd} user={user} leads={(busca.ativa ? (busca.res?.leads || []) : d.leads).filter((l: any) => !termo || termoDe(l) === termo)} />
           <BuscaCliente b={busca} />
@@ -168,7 +178,7 @@ export default function MeuCRM() {
                 <View key={col.id} style={[st.col, { width: colW }]} testID={`crm-coluna-${col.id}`}>
                   <Text style={st.colTit}>{col.nome} ({items.length})</Text>
                   <MenuColuna col={col} idx={idx} total={cols.length} onMover={(p: number) => salvarOrdem(moverCol(cols, col.id, p))} podeApagar={can("crm.colunas_apagar")} onApagar={() => setApagar(col.id)} />
-                  {items.length === 0 ? <Text style={st.small}>Nenhum lead nesta situação.</Text> : items.map((ld: any) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} reload={load} reduzido={modo === "reduzido"} />)}
+                  {items.length === 0 ? <Text style={st.small}>Nenhum lead nesta situação.</Text> : items.map((ld: any) => <CardLead key={ld.id} ld={ld} onOpen={setSel} colorido={colorido} reload={load} reduzido={modo === "reduzido"} mostrarCorretor={equipe} />)}
                 </View>
               );
             })}
@@ -194,4 +204,5 @@ const st = StyleSheet.create({
   dot: { width: 12, height: 12, borderRadius: 6, marginTop: 3 },
   txt: { fontFamily: F.body, fontSize: 13, color: C.onSurface },
   small: { fontFamily: F.body, fontSize: 11.5, color: C.muted },
+  corr: { fontFamily: F.bodyBold, color: C.accent },
 });

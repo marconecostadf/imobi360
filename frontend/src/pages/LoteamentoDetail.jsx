@@ -18,6 +18,7 @@ import RuleEditor, { RegrasHistorico } from "@/components/RuleEditor";
 import { MOTORES } from "@/pages/Loteamentos";
 import DocsExigidos from "@/components/DocsExigidos";
 import { pegarGps } from "@/lib/gps";
+import { useConferirPonto } from "@/components/ConferirPonto";
 
 const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
 const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["lat", "Latitude"], ["lng", "Longitude"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
@@ -50,6 +51,7 @@ function LocalizacaoProduto({ l, reload }) {
   const { user, can } = useAuth();
   const pode = GESTAO_LOCAL.includes(user?.role) || GESTAO_LOCAL.includes(user?.perfil) || can("loteamentos.gerenciar") || can("escala.gerenciar");
   const [busy, setBusy] = useState(false);
+  const [dlgPonto, conferir] = useConferirPonto();
   const lat = l.lat === "" || l.lat == null ? null : Number(l.lat);
   const lng = l.lng === "" || l.lng == null ? null : Number(l.lng);
   const tem = lat != null && lng != null && !Number.isNaN(lat) && !Number.isNaN(lng);
@@ -57,15 +59,14 @@ function LocalizacaoProduto({ l, reload }) {
     setBusy(true);
     try {
       const g = await pegarGps();
-      const fraca = g.precisao > 50 ? `\n\nAtenção: a precisão desta leitura é de ±${g.precisao} m (fraca). Em computador ou longe do produto a posição pode estar errada. O ideal é coletar pelo celular, no local, ao ar livre.` : "";
-      if (!window.confirm(`Gravar a localização de ${l.nome} como o ponto onde você está agora?\n\n${g.lat}, ${g.lng} (precisão ±${g.precisao} m)${fraca}`)) return;
-      await api.put(`/loteamentos/${l.id}/localizacao`, g);
-      toast.success("Localização do produto atualizada");
-      reload?.();
-    } catch (e) { e?.response ? toast.error(errMsg(e)) : window.alert(e.message); } finally { setBusy(false); }
+      conferir({ ...g, titulo: `Conferir a localização de ${l.nome}`, onRecoletar: coletar, onSalvar: async () => {
+        try { await api.put(`/loteamentos/${l.id}/localizacao`, g); toast.success("Localização do produto atualizada"); reload?.(); } catch (e) { toast.error(errMsg(e)); throw e; }
+      } });
+    } catch (e) { window.alert(e.message); } finally { setBusy(false); }
   };
   return (
     <div className="rounded-lg border bg-secondary/40 p-3 text-sm" data-testid="lot-localizacao">
+      {dlgPonto}
       <div className="flex flex-wrap items-center gap-2">
         {tem ? <span>📍 <b data-testid="lot-localizacao-coord">{lat}, {lng}</b>
           {l.localizacao_em && <span className="text-xs text-muted-foreground"> · coletada em {new Date(l.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}{l.localizacao_por ? ` por ${l.localizacao_por}` : ""}{l.localizacao_precisao_m != null ? ` (±${l.localizacao_precisao_m} m)` : ""}</span>}

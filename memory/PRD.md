@@ -901,3 +901,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Grade manual: "Montar automático nos marcados" (só células marcadas, só corretores escolhidos, origem auto_selecao).
 - Adaptações locais: coleta de IP/rede/GPS registrada no log de LGPD (acessos_sensiveis, ação "coletou"; filtro novo na tela LGPD); testes antigos ajustados (assinatura com request, erro em objeto); texto da rede sem "· ·". netinfo instalado no mobile (tsc ok).
 - Regressão nova regressao/sync8.py (21); total 388/0.
+
+## 04/12/2026 – Ajuste: presença só GPS, rede apenas registrada, conferência no Google Maps ao coletar o ponto
+- Backend: removidos o 409 "rede divergente", o aviso roleta.presenca_rede e a marca rede_divergente; a rede (IP/Wi-Fi) é só registrada (presença + log LGPD) e aprendida em toda presença confirmada pelo GPS. Mensagens neutras.
+- Web: componente ConferirPonto (abrir Google Maps → "Conferi, salvar ponto", Coletar de novo, Cancelar) no "Coletar localização" do produto, no "Coletar localização" de local avulso/fora do produto, no "Usar minha localização" do editor e no "Corrigir ponto". App nativo: mesma conferência na coleta do produto.
+- Regressão sync8 atualizada; total 388/0.

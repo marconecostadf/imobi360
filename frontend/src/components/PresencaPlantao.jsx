@@ -6,11 +6,12 @@ import { explicar } from "@/components/PermissaoExplica";
 import { Card } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/Auth";
+import { useConferirPonto } from "@/components/ConferirPonto";
 
 const mapa = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
 // Tipo de conexão (o navegador não informa nome nem MAC do Wi-Fi; o IP público o servidor vê)
 const redeWeb = () => { const c = navigator.connection || {}; return { tipo: c.type === "wifi" ? "wifi" : c.type === "cellular" ? "celular" : c.type === "ethernet" ? "ethernet" : "desconhecido", app: "web" }; };
-export const REDE = { ok: ["Internet de sempre do plantão", "text-emerald-700"], divergente: ["Internet diferente da de sempre", "text-red-700"], dados_moveis: ["Dados móveis (4G/5G)", "text-muted-foreground"], sem_referencia: ["Primeira rede registrada neste local", "text-muted-foreground"] };
+export const REDE = { ok: ["Internet de sempre do plantão", "text-emerald-700"], divergente: ["Internet diferente da habitual (só registro)", "text-muted-foreground"], dados_moveis: ["Dados móveis (4G/5G)", "text-muted-foreground"], sem_referencia: ["Primeira rede registrada neste local", "text-muted-foreground"] };
 export function RedeInfo({ r, testid }) {
   if (!r) return null;
   const [txt, cls] = REDE[r.confere?.status] || ["", "text-muted-foreground"];
@@ -98,12 +99,14 @@ export function MeuPlantaoHoje() {
 export function PresencaHoje() {
   const [d, setD] = useState(null);
   const { can } = useAuth();
+  const [dlgPonto, conferir] = useConferirPonto();
   const [rl, setRl] = useState(0);
   useEffect(() => { const f = () => setRl((x) => x + 1); window.addEventListener("presenca-changed", f); return () => window.removeEventListener("presenca-changed", f); }, []);
   useEffect(() => { const l = () => api.get("/plantao/presenca-hoje").then((r) => setD(r.data)).catch(() => {}); l(); const t = setInterval(l, 60000); return () => clearInterval(t); }, [rl]);
   if (!d?.plantoes?.length) return null;
   return (
     <Card className="mb-6 space-y-3 p-4" data-testid="presenca-hoje" id="presenca">
+      {dlgPonto}
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-2 flex items-center gap-2 font-semibold"><UsersRound className="h-5 w-5 text-primary" />Presença no plantão hoje</p>
         {Object.entries(d.contagem).filter(([, n]) => n).map(([k, n]) => <span key={k} className={`rounded-full px-2 py-0.5 text-xs font-semibold ${SIT[k][1]}`} data-testid={`presenca-contagem-${k}`}>{SIT[k][0]}: {n}</span>)}
@@ -120,7 +123,9 @@ export function PresencaHoje() {
               <span className="text-red-700">Tentou às {p.presenca_tentativa.hora}: GPS a {p.presenca_tentativa.distancia_m} m do ponto ({p.presenca_tentativa.ponto?.origem === "empreendimento" ? "localização do produto" : "cadastro do local"})</span>
               <a className="text-primary underline" href={mapa(p.presenca_tentativa.lat, p.presenca_tentativa.lng)} target="_blank" rel="noreferrer">onde estava</a>
               {p.presenca_tentativa.ponto && <a className="text-primary underline" href={mapa(p.presenca_tentativa.ponto.lat, p.presenca_tentativa.ponto.lng)} target="_blank" rel="noreferrer">ponto cadastrado</a>}
-              {can("escala.gerenciar") && <Button size="sm" variant="outline" className="h-auto min-h-7 whitespace-normal py-1" onClick={() => { if (window.confirm(`O corretor está mesmo no local do plantão?\n\nA posição do GPS dele (${p.presenca_tentativa.lat}, ${p.presenca_tentativa.lng}, ±${p.presenca_tentativa.precisao_m ?? "?"} m) passa a ser o ponto do plantão ${p.local_nome} e a presença dele é confirmada.`)) api.post(`/plantoes/${p.id}/presenca/corrigir-ponto`).then(() => { toast.success("Ponto do plantão corrigido e presença confirmada"); window.dispatchEvent(new Event("presenca-changed")); }).catch((e) => toast.error(errMsg(e))); }} data-testid={`presenca-corrigir-ponto-${p.id}`}>Corrigir ponto: usar onde o corretor está</Button>}
+              {can("escala.gerenciar") && <Button size="sm" variant="outline" className="h-auto min-h-7 whitespace-normal py-1" onClick={() => conferir({ lat: p.presenca_tentativa.lat, lng: p.presenca_tentativa.lng, precisao: p.presenca_tentativa.precisao_m, titulo: `Corrigir o ponto de ${p.local_nome}`,
+                detalhe: `É a posição do GPS de ${p.corretor_nome}. Ao salvar, ela passa a ser o ponto do plantão e a presença dele é confirmada.`,
+                onSalvar: () => api.post(`/plantoes/${p.id}/presenca/corrigir-ponto`).then(() => { toast.success("Ponto do plantão corrigido e presença confirmada"); window.dispatchEvent(new Event("presenca-changed")); }).catch((e) => toast.error(errMsg(e))) })} data-testid={`presenca-corrigir-ponto-${p.id}`}>Corrigir ponto: usar onde o corretor está</Button>}
             </span>}
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${SIT[p.situacao][1]}`} data-testid={`presenca-status-${p.id}`}>
               {p.situacao === "chegou" ? `Chegou às ${p.presenca.hora}${p.presenca.atraso_min ? ` (${p.presenca.atraso_min} min de atraso)` : ""}` : SIT[p.situacao][0]}

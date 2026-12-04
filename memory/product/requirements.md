@@ -5067,3 +5067,12 @@ Efeito líquido (PR #22 revertido no #23 e refeito em 71c3703). Diff líquido: /
 - Mobile nativo (netinfo + permissões): a equipe usa só PWA; aplicar só se compilar sem quebrar, prioridade web/backend.
 Aplicar adaptando ao código atual, mantendo Etapa 0, folga do GPS, ponto do produto (#21), escalas vinculadas, --X-- e regras de geração da escala. Guardar IP é dado pessoal: registrar no log de LGPD como já é feito com a localização. Regressão completa; dados TESTE.
 - Contexto de uso (usuário): "a construtora manda dias antes os dias e periodos que estaremos de plantão normalmente a proxima semana" → testar o caso: marcar só os dias/períodos da próxima semana enviados pela construtora e montar automático neles.
+
+## AJUSTE — PRESENÇA: SÓ GPS, REDE APENAS REGISTRADA, CONFERÊNCIA NO GOOGLE MAPS AO COLETAR O PONTO
+Usuário (verbatim): "eu gostaria ue fosse assim, no momento que o gerente for cadastrar o ponto pela localização abrisse o google maps para conferencia, e guardar o mac do modem no nosso app para conferencia somente no android e no ios uma outra solução sem pedir localização para o corretor"
+Depois de explicado que o PWA não lê o MAC do modem, decidiu: "1 -c, 2 sem reposta ainda vamo tenrar resolver pelo gps, 3 pode continar com esse conferencia opção a"
+Decisões:
+1. Presença continua decidida SÓ pelo GPS (sem MAC do modem, sem app Android, sem QR code por enquanto).
+2. Conferência de rede (IP/Wi-Fi) do GitHub 8: passa a SOMENTE REGISTRAR a rede em cada presença (e no log LGPD). NÃO pedir ao corretor para conferir no Google Maps por rede diferente, NÃO bloquear/atrasar a presença por isso e NÃO avisar gerentes por divergência de rede. O registro continua visível no painel do gerente/histórico.
+3. NOVO: ao coletar o ponto (botão "Coletar localização" do produto e coleta de local avulso/"Plantão fora do produto" em Escala → Locais), abrir o Google Maps com o ponto lido para o gerente conferir, e só salvar depois que ele confirmar ("Conferi, salvar ponto") — com opção de cancelar/coletar de novo. Vale também para "Corrigir ponto: usar onde o corretor está".
+Manter Etapa 0, folga do GPS, ponto do produto, escalas vinculadas, Montar automático nos marcados. Regressão completa; dados TESTE.

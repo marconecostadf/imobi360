@@ -56,3 +56,4 @@
 - Corretores estavam tendo a presença ("Estou no plantão") recusada mesmo estando no stand (motivou a folga de 100 m do GPS, PR #14).
 - Uso da escala: a construtora envia, dias antes, os dias e períodos de plantão da próxima semana; o gestor marca essas células na grade manual e usa "Montar automático nos marcados" para preencher.
 - A construtora envia os dias/períodos de plantão da próxima semana em PDF.
+- Stands: corretores quase não usam 4G (usam Wi-Fi do stand), mas o IP público do Wi-Fi NÃO é fixo (muda). Conferência de rede por IP no PWA geraria falsos avisos.

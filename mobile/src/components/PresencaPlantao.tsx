@@ -100,7 +100,7 @@ export function PresencaHoje() {
           </Text>
           {!!(p.presenca || p.presenca_pendente || p.presenca_tentativa)?.rede && (() => { const r = (p.presenca || p.presenca_pendente || p.presenca_tentativa).rede; const c = r.confere?.status;
             return <Text style={[st.sub, c === "divergente" && { color: "#B91C1C" }, c === "ok" && { color: "#047857" }]} testID={`presenca-rede-${p.id}`}>
-              {c === "ok" ? "Internet de sempre do plantão · " : c === "divergente" ? "Internet diferente da de sempre · " : c === "dados_moveis" ? "Dados móveis · " : ""}{r.ssid ? `Wi-Fi ${r.ssid} ` : ""}{r.bssid ? `(${r.bssid}) ` : ""}· IP {r.ip_publico || "?"}</Text>; })()}
+              {[c === "ok" ? "Internet de sempre do plantão" : c === "divergente" ? "Internet diferente da de sempre" : c === "dados_moveis" ? "Dados móveis" : "", `${r.ssid ? `Wi-Fi ${r.ssid}` : ""}${r.bssid ? ` (${r.bssid})` : ""}`.trim(), `IP ${r.ip_publico || "?"}`].filter(Boolean).join(" · ")}</Text>; })()}
         </View>
       ))}
     </Card>

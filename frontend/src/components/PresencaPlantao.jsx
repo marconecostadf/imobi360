@@ -15,7 +15,7 @@ export function RedeInfo({ r, testid }) {
   if (!r) return null;
   const [txt, cls] = REDE[r.confere?.status] || ["", "text-muted-foreground"];
   return <span className={`text-[11px] ${cls}`} title={`IP público ${r.ip_publico || "?"}${r.bssid ? ` · MAC do roteador ${r.bssid}` : ""}${r.confere?.conhecidas ? ` · conhecidas: ${r.confere.conhecidas}` : ""}`} data-testid={testid}>
-    {txt}{txt ? " · " : ""}{r.ssid ? `Wi-Fi ${r.ssid}` : r.tipo === "wifi" ? "Wi-Fi" : ""}{r.bssid ? ` (${r.bssid})` : ""} · IP {r.ip_publico || "?"}</span>;
+    {[txt, `${r.ssid ? `Wi-Fi ${r.ssid}` : r.tipo === "wifi" ? "Wi-Fi" : ""}${r.bssid ? ` (${r.bssid})` : ""}`.trim(), `IP ${r.ip_publico || "?"}`].filter(Boolean).join(" · ")}</span>;
 }
 
 export const SIT = {

@@ -130,6 +130,8 @@ export function PresencaHoje() {
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${SIT[p.situacao][1]}`} data-testid={`presenca-status-${p.id}`}>
               {p.situacao === "chegou" ? `Chegou às ${p.presenca.hora}${p.presenca.atraso_min ? ` (${p.presenca.atraso_min} min de atraso)` : ""}` : SIT[p.situacao][0]}
             </span>
+            {p.presenca?.via === "gps_coleta" && <span className="flex items-center gap-1 text-xs font-semibold text-amber-700" data-testid={`presenca-fora-raio-${p.id}`}>
+              GPS a {p.presenca.distancia_m} m do ponto (raio {p.presenca.raio_m} m): FORA do raio · <a href={`https://www.google.com/maps/search/?api=1&query=${p.presenca.lat},${p.presenca.lng}`} target="_blank" rel="noreferrer" className="underline">onde ele estava</a></span>}
             {(p.presenca || p.presenca_pendente || p.presenca_tentativa)?.rede && <span className="flex w-full flex-wrap items-center gap-1" data-testid={`presenca-rede-${p.id}`}>
               <RedeInfo r={(p.presenca || p.presenca_pendente || p.presenca_tentativa).rede} testid={`presenca-rede-info-${p.id}`} />
               {p.presenca?.rede_divergente && p.presenca.lat != null && <a className="text-[11px] text-primary underline" href={mapa(p.presenca.lat, p.presenca.lng)} target="_blank" rel="noreferrer">ver no Google Maps</a>}</span>}

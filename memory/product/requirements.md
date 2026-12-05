@@ -5082,3 +5082,9 @@ Diffs em /app/memory/product/github-sync-04dez-b/, aplicar na ordem, adaptando a
 1. 179fe32 (#25) – Meu CRM: nome do corretor no card expandido e filtro de corretor no kanban (web e app).
 2. cecfa52 – Importação de leads: ajuste automático do telefone (país, DDD, 9) não conta como erro; aceita + ou 00 antes de número brasileiro.
 Não mexer em roleta (filtro do kanban é só visualização). Regressão completa; dados TESTE.
+
+## SINCRONIZAÇÃO DO GITHUB 10 (main até 6ca19f3, 05/12)
+Diffs em /app/memory/product/github-sync-05dez/, aplicar na ordem, adaptando ao código atual:
+1. 6633af5 (#27) – Importação de planilha: alinha os campos Arquivo e Corretor de destino (sem sobreposição). Manter o ajuste local de largura em 390 px.
+2. 6ca19f3 (#28) – ROTINA TEMPORÁRIA (pedido do usuário, 05/12): flag PRESENCA_SO_COLETA = True em roleta_plantao.py. "Estou no plantão" NÃO critica distância nem internet: confirma a presença e envia ao Gerente Administrativo (e Administrador) as coordenadas do corretor, o ponto do plantão, a distância e dentro/FORA do raio, com links de mapa, para descobrir onde o GPS diverge. Para voltar à crítica exata, trocar para False.
+Ajustar testes de GPS para rodarem com a flag nos dois estados (True = só coleta; False = regras atuais) sem quebrar a regressão. Manter represamento/Etapa 0. Regressão completa.

@@ -26,10 +26,13 @@ GRUPOS = [("Escala – montagem automática e regras", "regressao.escala_pura"),
           ("Reserva vencida/cancelada volta ao preço do mês, sem \"antes R$\" no espelho", "regressao.preco_mes"),
           ("Tabelas – lote fora da tabela sai do espelho; só a última tabela fica", "regressao.tabela_ultima"),
           ("Escalas vinculadas – participam juntas da roleta com as regras da Etapa 0", "regressao.escala_vinculo"),
-          ("Plantão – GPS: precisão, tentativa, coordenadas do empreendimento e raio", "regressao.gps_presenca"),
+          ("Plantão – GPS: precisão, tentativa, coordenadas do empreendimento e raio", "regressao.gps_presenca", {"PRESENCA_SO_COLETA": False}),
           ("Autocadastro (regime de bens), WhatsApp agendado, corretor responsável e localização do produto", "regressao.sync5"),
-          ("Presença: rede de internet (IP/Wi-Fi) e grade 'Montar automático nos marcados'", "regressao.sync8"),
-          ("Importação de leads – telefone ajustado não é erro; + ou 00 antes de número brasileiro", "regressao.sync9")]
+          ("Presença: rede de internet (IP/Wi-Fi) e grade 'Montar automático nos marcados'", "regressao.sync8", {"PRESENCA_SO_COLETA": False}),
+          ("Importação de leads – telefone ajustado não é erro; + ou 00 antes de número brasileiro", "regressao.sync9"),
+          ("Roleta – ligar à escala (PRESENCA_SO_COLETA = True)", "regressao.roleta_escala", {"PRESENCA_SO_COLETA": True}),
+          ("Escalas vinculadas (PRESENCA_SO_COLETA = True)", "regressao.escala_vinculo", {"PRESENCA_SO_COLETA": True}),
+          ("Presença – rotina temporária só coleta (PRESENCA_SO_COLETA = True)", "regressao.gps_so_coleta", {"PRESENCA_SO_COLETA": True})]
 
 
 async def preparar(db):
@@ -44,12 +47,19 @@ async def main():
     await preparar(raw)
     out, t0 = [], time.time()
     try:
-        for nome, mod in GRUPOS:
+        import roleta_plantao, core as _core
+        flag0, agora = roleta_plantao.PRESENCA_SO_COLETA, _core.now
+        for nome, mod, *cfg in GRUPOS:
             log = io.StringIO()
             ti = time.time()
+            roleta_plantao.PRESENCA_SO_COLETA = (cfg[0] if cfg else {}).get("PRESENCA_SO_COLETA", False)  # GPS: regras exatas, salvo indicado
+            if mod in sys.modules:  # rodar o mesmo grupo de novo: desfaz o relógio falso das rodadas anteriores
+                for mm in list(sys.modules.values()):
+                    if getattr(getattr(mm, "now", None), "__module__", "").startswith("regressao"):
+                        mm.now = agora
             try:
                 with contextlib.redirect_stdout(log):
-                    m = importlib.import_module(mod)
+                    m = importlib.reload(sys.modules[mod]) if mod in sys.modules else importlib.import_module(mod)
                     await m.main()
                 testes = [{"nome": x, "ok": True} for x in m.OK] + [{"nome": x.split(" → ")[0], "ok": False, "motivo": x.split(" → ", 1)[1] if " → " in x else "falhou"} for x in m.FAIL]
             except Exception as e:  # noqa: BLE001
@@ -57,6 +67,7 @@ async def main():
                 log.write(traceback.format_exc())
             out.append({"grupo": nome, "testes": testes, "segundos": round(time.time() - ti, 1), "log": log.getvalue()[-6000:]})
     finally:
+        roleta_plantao.PRESENCA_SO_COLETA = flag0
         await raw.client.drop_database(raw.name)
     if os.path.exists("/tmp/regressao_forcar_falha"):  # só para provar o bloqueio da publicação
         out.append({"grupo": "Falha simulada (prova do bloqueio)", "testes": [{"nome": "teste simulado", "ok": False, "motivo": "falha forçada de propósito"}], "segundos": 0, "log": ""})

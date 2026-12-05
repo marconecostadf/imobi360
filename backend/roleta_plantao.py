@@ -404,6 +404,12 @@ def _marcaveis(pls, hm, abre):
 
 FOLGA_PRECISAO_MAX = 100  # metros de tolerância máxima pela precisão informada pelo GPS
 
+# ROTINA TEMPORÁRIA (pedido do Marcone, 05/12/2026): a localização coletada pelo gerente está certa, mas o GPS do
+# corretor diverge. Enquanto True, "Estou no plantão" NÃO critica a distância nem a internet: confirma a presença e
+# manda as coordenadas do corretor ao Gerente Administrativo (e Administrador) para acharmos onde está dando a
+# diferença. Para voltar à crítica de localização exata, troque para False.
+PRESENCA_SO_COLETA = True
+
 
 def _num(v):
     try:
@@ -592,6 +598,21 @@ async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = 
         folga = min(prec, FOLGA_PRECISAO_MAX)  # o GPS do celular erra: aceita se o círculo de precisão encosta no raio
         ref = {"lat": alvo["lat"], "lng": alvo["lng"], "origem": alvo["origem"], "descricao": _desc_ponto(alvo)}
         tent = {"em": iso(), "hora": hm, "lat": body.lat, "lng": body.lng, "precisao_m": prec, "distancia_m": dist, "raio_m": raio, "origem_coord": alvo["origem"], "ponto": ref, "rede": rede}
+        if PRESENCA_SO_COLETA:  # temporário: confirma e manda as coordenadas ao Gerente Administrativo
+            dentro = dist - folga <= raio
+            pres.update({"via": "gps" if dentro else "gps_coleta", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao, "raio_m": raio,
+                         "origem_coord": alvo["origem"], "ponto": ref, "fora_raio": not dentro})
+            await notify("roleta.presenca_coordenadas", f"Coordenadas de {user['name']} no plantão: {dist} m do ponto",
+                         f"{user['name']} tocou em \"Estou no plantão\" em {loc.get('nome') or p.get('local_nome') or 'plantão'} às {hm}. "
+                         f"Coordenadas do corretor: {body.lat}, {body.lng} (GPS ±{prec} m) – {_mapa(body.lat, body.lng)} · "
+                         f"Ponto do plantão: {alvo['lat']}, {alvo['lng']} – {_mapa(alvo['lat'], alvo['lng'])} ({ref['descricao']}). "
+                         f"Distância: {dist} m (raio {raio} m) – {'dentro' if dentro else 'FORA'} do raio. {_txt_rede(rede)} "
+                         "Presença confirmada sem crítica (rotina temporária de conferência).",
+                         None, admins=True, link="/?presenca=equipe", chave=f"presenca_coord|{pid}")
+            if dentro:  # rede só registrada (ajuste local); aprende quando o GPS confere
+                await _aprender_rede(loc, rede, user["name"])
+            await _confirmar(p, pres, user["name"])
+            return {"ok": True, "presenca": pres}
         if dist - folga > raio:
             await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_tentativa": tent}})
             await notify("roleta.presenca_longe", f"{user['name']} não conseguiu marcar presença: {dist} m do ponto", f"{user['name']} tocou em \"Estou no plantão\" em {loc.get('nome') or 'plantão'} e o GPS ficou a {dist} m do {ref['descricao']}. {_txt_rede(rede)} "

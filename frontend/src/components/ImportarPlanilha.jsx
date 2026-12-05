@@ -4,7 +4,7 @@ import { FileSpreadsheet, PhoneCall } from "lucide-react";
 import { api, errMsg, openBlob } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { NativeSelect } from "@/components/Kit";
+import { Field, NativeSelect } from "@/components/Kit";
 import { useAuth } from "@/context/Auth";
 
 const TERMO_ROT = { nao_avaliado: "Não avaliado", frio: "Frio", morno: "Morno", quente: "Quente" };
@@ -124,10 +124,12 @@ export function ImportarPlanilha({ onDone }) {
       <DialogHeader><DialogTitle>Importar leads por planilha</DialogTitle></DialogHeader>
       {!fim && <>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="grid min-w-0 flex-1 basis-full grid-cols-1 gap-3 md:basis-0 md:grid-cols-3 [&>*]:min-w-0">
-            <div><p className="text-xs font-semibold">1. Arquivo (.xlsx, .xls ou .csv)</p><input type="file" accept=".xlsx,.xls,.csv" className="max-w-full text-xs" onChange={(e) => enviar(e.target.files[0])} data-testid="importar-arquivo" /></div>
-            {ler?.abas.length > 1 && <NativeSelect label="Aba" value={aba} onChange={(v) => { setAba(v); setMapa(ler.abas.find((x) => x.nome === v)?.sugestao || {}); limpar(); }} options={ler.abas.map((x) => ({ value: x.nome, label: `${x.nome} (${x.total})` }))} testid="importar-aba" />}
-            {equipe && <NativeSelect label="Corretor de destino" value={corr} onChange={(v) => { setCorr(v); limpar(); }} placeholder="Eu mesmo" options={cors.map((c) => ({ value: c.id, label: c.name }))} testid="importar-corretor" />}
+          <div className="grid min-w-0 flex-1 basis-full grid-cols-1 items-end gap-3 md:basis-0 md:grid-cols-3 [&>*]:min-w-0">
+            <Field label="1. Arquivo (.xlsx, .xls ou .csv)" className="min-w-0">
+              <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => enviar(e.target.files[0])} data-testid="importar-arquivo"
+                className="block h-9 w-full min-w-0 cursor-pointer truncate rounded-md border border-input bg-transparent pr-2 text-xs file:mr-2 file:h-full file:cursor-pointer file:border-0 file:border-r file:border-input file:bg-secondary file:px-3 file:text-xs file:font-semibold" /></Field>
+            {ler?.abas.length > 1 && <NativeSelect label="Aba" value={aba} onChange={(v) => { setAba(v); setMapa(ler.abas.find((x) => x.nome === v)?.sugestao || {}); limpar(); }} options={ler.abas.map((x) => ({ value: x.nome, label: `${x.nome} (${x.total})` }))} testid="importar-aba" className="min-w-0" />}
+            {equipe && <NativeSelect label="Corretor de destino" value={corr} onChange={(v) => { setCorr(v); limpar(); }} placeholder="Eu mesmo" options={cors.map((c) => ({ value: c.id, label: c.name }))} testid="importar-corretor" className="min-w-0" />}
           </div>
           <CorrigirAnteriores />
         </div>

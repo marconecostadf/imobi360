@@ -175,6 +175,23 @@ ROTULOS_LIGACAO = {"leads": "lead(s)", "roletas": "roleta(s)", "locais": "local(
                    "links": "link(s) de captação", "mapeamentos": "mapeamento(s) de origem", "modelos": "modelo(s) de cadastro"}
 
 
+async def detalhes_ligacoes(lid, pai=None):
+    """Lista (com nomes) do que será levado para o principal — mostrada antes de confirmar."""
+    nomes = lambda c, f, campo="nome": db[c].find(f, {"_id": 0, campo: 1}).to_list(50)
+    filho = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "lat": 1, "lng": 1}) or {}
+    ponto = None
+    if filho.get("lat") is not None and await db.plantao_locais.count_documents({"empreendimento_id": lid, "ponto_proprio": {"$ne": True}}):
+        tem_pai = pai and pai.get("lat") is not None
+        ponto = (f"Os plantões passam a usar a localização de {pai['nome']} ({pai['lat']}, {pai['lng']})." if tem_pai
+                 else f"{pai['nome'] if pai else 'O principal'} ainda não tem localização: recebe a deste produto ({filho['lat']}, {filho['lng']}) para o GPS do plantão continuar igual.")
+    return {"roletas": [x.get("nome") for x in await nomes("roletas", {"produto_id": lid})],
+            "locais": [x.get("nome") for x in await nomes("plantao_locais", {"empreendimento_id": lid})],
+            "links": [x.get("nome") or x.get("titulo") or x.get("codigo") for x in await db.links_contato.find({"produto_id": lid}, {"_id": 0}).to_list(50)],
+            "mapeamentos": [f"{x.get('canal') or ''} {x.get('chave') or x.get('valor') or ''}".strip() for x in await db.origem_mapeamentos.find({"produto_id": lid}, {"_id": 0}).to_list(50)],
+            "corretores": [x.get("name") for x in await nomes("users", {"produto.itens": lid}, "name")],
+            "ponto": ponto}
+
+
 def resumo_ligacoes(c):
     return ", ".join(f"{n} {ROTULOS_LIGACAO[k]}" for k, n in c.items() if n)
 
@@ -214,10 +231,14 @@ async def migrar_para_principal(filho, pai):
         await db.leads.update_many({"interesse.id": ci["id"]}, {"$set": {"interesse": selo(pi)}})
         await db.interesses.update_one({"id": ci["id"]}, {"$set": {"ativo": False}})
     ids["interesse"] = ci["id"] if ci else None
+    if ids["locais"] and filho.get("lat") is not None and pai.get("lat") is None:
+        await db.loteamentos.update_one({"id": pid}, {"$set": {"lat": filho["lat"], "lng": filho["lng"], "localizacao_em": iso(), "localizacao_por": f"herdada de {filho['nome']}"},
+                                                      "$push": {"historico_localizacao": {"em": iso(), "por": "Sistema", "de": None, "para": [filho["lat"], filho["lng"]], "origem": f"herdada de {filho['nome']} (virou subdivisão)"}}})
+        ids["ponto_herdado"] = [filho["lat"], filho["lng"]]
     plantao = await db.roletas.count_documents({"tipo": "plantao", "produto_id": pid})
     aviso = f"{pai['nome']} ficou com {plantao} roletas de plantão; deixe só uma ativa em Roletas." if plantao > 1 else None
     await db.subdivisao_migracoes.insert_one({"id": new_id(), "filho_id": fid, "filho_nome": filho["nome"], "pai_id": pid, "pai_nome": pai["nome"], "ids": ids, "em": iso()})
-    return {k: (len(v) if isinstance(v, list) else v) for k, v in ids.items()}, aviso
+    return ids, aviso
 
 
 @router.put("/loteamentos/{lid}/principal")
@@ -233,15 +254,17 @@ async def definir_principal(lid: str, body: PrincipalIn, user=Depends(require("l
     if pai and not cur.get("parent_id"):
         c = await ligacoes_produto(lid)
         if any(c.values()) and not body.migrar:
-            raise HTTPException(409, {"code": "produto_em_uso", "ligacoes": c,
+            raise HTTPException(409, {"code": "produto_em_uso", "ligacoes": c, "detalhes": await detalhes_ligacoes(lid, pai),
                                       "message": f"{cur['nome']} já está em uso ({resumo_ligacoes(c)}). Ao virar subdivisão, tudo isso passa para {pai['nome']} "
                                                  f"(os leads guardam que vieram de {cur['nome']}). Confirma?"})
         if any(c.values()):
             migrado, aviso = await migrar_para_principal(cur, pai)
     await db.loteamentos.update_one({"id": lid}, {"$set": {"parent_id": novo}})
     antes = (await db.loteamentos.find_one({"id": cur["parent_id"]}, {"_id": 0, "nome": 1}) or {}).get("nome") if cur.get("parent_id") else None
-    await audit(user, "loteamento.subdivisao", "loteamento", lid, {"nome": cur["nome"], "principal_antes": antes, "principal_agora": pai["nome"] if pai else None, "migrado": migrado})
-    return {"ok": True, "migrado": migrado, "aviso": aviso}
+    await audit(user, "loteamento.subdivisao", "loteamento", lid, {"nome": cur["nome"], "principal_antes": antes, "principal_agora": pai["nome"] if pai else None,
+                                                                    "migrado": {k: (v[:500] if isinstance(v, list) and k != "ponto_herdado" else v) for k, v in migrado.items()} if migrado else None})
+    cont = {k: (len(v) if k != "ponto_herdado" and isinstance(v, list) else v) for k, v in (migrado or {}).items()} if migrado else None
+    return {"ok": True, "migrado": cont, "aviso": aviso}
 
 
 GESTAO_LOCAL = ("GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN")

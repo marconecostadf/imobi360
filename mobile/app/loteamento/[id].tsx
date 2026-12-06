@@ -100,6 +100,7 @@ function LocalizacaoProduto({ l, reload }: { l: any; reload: () => void }) {
   const lat = l.lat === "" || l.lat == null ? NaN : Number(l.lat);
   const lng = l.lng === "" || l.lng == null ? NaN : Number(l.lng);
   const tem = !isNaN(lat) && !isNaN(lng);
+  const [lido, setLido] = useState<{ lat: number; lng: number; precisao: number | null; aberto: boolean } | null>(null);
   const quando = l.localizacao_em ? new Date(l.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
   const coletar = async () => {
     setBusy(true);
@@ -108,17 +109,29 @@ function LocalizacaoProduto({ l, reload }: { l: any; reload: () => void }) {
       if (!perm.granted) { toast.error("Permita a localização para o app nas configurações do celular"); return; }
       const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
       const g = { lat: Number(p.coords.latitude.toFixed(6)), lng: Number(p.coords.longitude.toFixed(6)), precisao: p.coords.accuracy != null ? Math.round(p.coords.accuracy) : null };
-      const fraca = g.precisao != null && g.precisao > 50 ? `\n\nAtenção: a precisão desta leitura é de ±${g.precisao} m (fraca). O ideal é coletar no local, ao ar livre.` : "";
-      if (!(await confirm("Gravar localização", `Gravar a localização de ${l.nome} como o ponto onde você está agora?\n\n${g.lat}, ${g.lng}${g.precisao != null ? ` (precisão ±${g.precisao} m)` : ""}${fraca}`))) return;
-      await api.put(`/loteamentos/${l.id}/localizacao`, g);
-      toast.success("Localização do produto atualizada");
-      reload();
+      setLido({ ...g, aberto: false });  // só grava depois de conferir no Google Maps
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  const salvarLido = async () => {
+    if (!lido) return;
+    setBusy(true);
+    try { await api.put(`/loteamentos/${l.id}/localizacao`, { lat: lido.lat, lng: lido.lng, precisao: lido.precisao }); toast.success("Localização do produto atualizada"); setLido(null); reload(); }
+    catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   return (
     <View style={st.loc} testID="lot-localizacao">
       {tem ? <Text style={s.p} testID="lot-localizacao-coord">📍 {lat}, {lng}{quando ? `\ncoletada em ${quando}${l.localizacao_por ? ` por ${l.localizacao_por}` : ""}${l.localizacao_precisao_m != null ? ` (±${l.localizacao_precisao_m} m)` : ""}` : ""}</Text>
         : <Text style={[s.p, { color: C.error, fontFamily: F.bodyBold }]} testID="lot-sem-localizacao">📍 Produto sem localização cadastrada</Text>}
+      {lido && <View style={{ gap: 6, marginTop: 6 }} testID="conferir-ponto">
+        <Text style={s.p}>Confira no Google Maps antes de salvar: <Text style={{ fontFamily: F.bodyBold }}>{lido.lat}, {lido.lng}</Text>{lido.precisao != null ? ` (±${lido.precisao} m)` : ""}</Text>
+        {lido.precisao != null && lido.precisao > 50 && <Text style={[s.p, { color: C.error }]}>Precisão fraca: o ideal é coletar no local, ao ar livre.</Text>}
+        <Btn small label="Abrir no Google Maps para conferir" onPress={() => { setLido({ ...lido, aberto: true }); Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${lido.lat},${lido.lng}`); }} testID="conferir-ponto-mapa" />
+        <Btn small label={lido.aberto ? "Conferi, salvar ponto" : "Abra o mapa primeiro"} disabled={!lido.aberto || busy} onPress={salvarLido} testID="conferir-ponto-salvar" />
+        <View style={s.row}>
+          <Btn style={s.flex} small variant="outline" label="Coletar de novo" disabled={busy} onPress={coletar} testID="conferir-ponto-recoletar" />
+          <Btn style={s.flex} small variant="outline" label="Cancelar" disabled={busy} onPress={() => setLido(null)} testID="conferir-ponto-cancelar" />
+        </View>
+      </View>}
       <View style={s.row}>
         {tem && <Btn style={s.flex} small variant="outline" label="Ver no mapa" onPress={() => Linking.openURL(`https://www.google.com/maps?q=${lat},${lng}`)} testID="lot-localizacao-mapa" />}
         {pode && <Btn style={s.flex} small label={busy ? "Obtendo localização…" : tem ? "Coletar de novo" : "Coletar localização (estou no local)"} disabled={busy} loading={busy} onPress={coletar} testID="lot-coletar-localizacao" />}

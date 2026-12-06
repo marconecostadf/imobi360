@@ -73,12 +73,12 @@ export function LgpdAcessosPage() {
   const s = (k) => (v) => setF({ ...f, [k]: v });
   return (
     <div data-testid="lgpd-page">
-      <PageHead title="LGPD – acessos a dados sensíveis" sub="Quem visualizou, baixou, alterou, exportou ou excluiu CPF, RG, documentos, selfies e senhas de chaves.">
+      <PageHead title="LGPD – acessos a dados sensíveis" sub="Quem visualizou, baixou, alterou, exportou ou excluiu CPF, RG, documentos, selfies e senhas de chaves, e as coletas de IP, rede e localização na presença do plantão.">
         <Button variant="outline" className="rounded-full" onClick={() => baixar("/lgpd/acessos.csv", "acessos-dados-sensiveis.csv", f)} data-testid="lgpd-exportar-csv">Exportar CSV</Button>
       </PageHead>
       <TextoAceite />
       <Card className="mb-4 flex flex-wrap items-end gap-3">
-        <NativeSelect className="w-40" label="Ação" value={f.acao} onChange={s("acao")} placeholder="Todas" options={["visualizou", "baixou", "alterou", "exportou", "excluiu"].map((v) => ({ value: v, label: v }))} testid="lgpd-filtro-acao" />
+        <NativeSelect className="w-40" label="Ação" value={f.acao} onChange={s("acao")} placeholder="Todas" options={["visualizou", "baixou", "alterou", "exportou", "excluiu", "coletou"].map((v) => ({ value: v, label: v }))} testid="lgpd-filtro-acao" />
         <NativeSelect className="w-52" label="Usuário" value={f.usuario} onChange={s("usuario")} placeholder="Todos" options={us.map((u) => ({ value: u.id, label: u.name }))} testid="lgpd-filtro-usuario" />
         <DateField className="w-40" label="De" value={f.de} onChange={s("de")} testid="lgpd-filtro-de" />
         <DateField className="w-40" label="Até" value={f.ate} onChange={s("ate")} testid="lgpd-filtro-ate" />

@@ -18,6 +18,8 @@ import RuleEditor, { RegrasHistorico } from "@/components/RuleEditor";
 import { MOTORES } from "@/pages/Loteamentos";
 import DocsExigidos from "@/components/DocsExigidos";
 import { pegarGps } from "@/lib/gps";
+import { useConferirPonto } from "@/components/ConferirPonto";
+import { useConfirmarMigracao } from "@/components/MigrarSubdivisao";
 
 const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
 const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["lat", "Latitude"], ["lng", "Longitude"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
@@ -50,6 +52,7 @@ function LocalizacaoProduto({ l, reload }) {
   const { user, can } = useAuth();
   const pode = GESTAO_LOCAL.includes(user?.role) || GESTAO_LOCAL.includes(user?.perfil) || can("loteamentos.gerenciar") || can("escala.gerenciar");
   const [busy, setBusy] = useState(false);
+  const [dlgPonto, conferir] = useConferirPonto();
   const lat = l.lat === "" || l.lat == null ? null : Number(l.lat);
   const lng = l.lng === "" || l.lng == null ? null : Number(l.lng);
   const tem = lat != null && lng != null && !Number.isNaN(lat) && !Number.isNaN(lng);
@@ -57,15 +60,14 @@ function LocalizacaoProduto({ l, reload }) {
     setBusy(true);
     try {
       const g = await pegarGps();
-      const fraca = g.precisao > 50 ? `\n\nAtenção: a precisão desta leitura é de ±${g.precisao} m (fraca). Em computador ou longe do produto a posição pode estar errada. O ideal é coletar pelo celular, no local, ao ar livre.` : "";
-      if (!window.confirm(`Gravar a localização de ${l.nome} como o ponto onde você está agora?\n\n${g.lat}, ${g.lng} (precisão ±${g.precisao} m)${fraca}`)) return;
-      await api.put(`/loteamentos/${l.id}/localizacao`, g);
-      toast.success("Localização do produto atualizada");
-      reload?.();
-    } catch (e) { e?.response ? toast.error(errMsg(e)) : window.alert(e.message); } finally { setBusy(false); }
+      conferir({ ...g, titulo: `Conferir a localização de ${l.nome}`, onRecoletar: coletar, onSalvar: async () => {
+        try { await api.put(`/loteamentos/${l.id}/localizacao`, g); toast.success("Localização do produto atualizada"); reload?.(); } catch (e) { toast.error(errMsg(e)); throw e; }
+      } });
+    } catch (e) { window.alert(e.message); } finally { setBusy(false); }
   };
   return (
     <div className="rounded-lg border bg-secondary/40 p-3 text-sm" data-testid="lot-localizacao">
+      {dlgPonto}
       <div className="flex flex-wrap items-center gap-2">
         {tem ? <span>📍 <b data-testid="lot-localizacao-coord">{lat}, {lng}</b>
           {l.localizacao_em && <span className="text-xs text-muted-foreground"> · coletada em {new Date(l.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}{l.localizacao_por ? ` por ${l.localizacao_por}` : ""}{l.localizacao_precisao_m != null ? ` (±${l.localizacao_precisao_m} m)` : ""}</span>}
@@ -214,6 +216,7 @@ function Subdivisoes({ l, edit, reload }) {
   const [nome, setNome] = useState("");
   const [motor, setMotor] = useState(l.motor || "padrao");
   const [existente, setExistente] = useState("");
+  const [dlgMigrar, pedirMigracao] = useConfirmarMigracao();
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (edit) api.get("/loteamentos").then((r) => setTodos(r.data)).catch(() => {}); }, [edit, l.id]);
   const subs = l.subdivisoes || [];
@@ -228,7 +231,7 @@ function Subdivisoes({ l, edit, reload }) {
     try { return (await api.put(`/loteamentos/${fid}/principal`, { parent_id: pid || null })).data; } catch (e) {
       const d = e?.response?.data?.detail;
       if (e?.response?.status !== 409 || d?.code !== "produto_em_uso") throw e;
-      if (!window.confirm(d.message)) return null;
+      if (!(await pedirMigracao(d))) return null;
       return (await api.put(`/loteamentos/${fid}/principal`, { parent_id: pid, migrar: true })).data;
     }
   };
@@ -237,7 +240,8 @@ function Subdivisoes({ l, edit, reload }) {
     try {
       const r = await putPrincipal(fid, pid);
       if (!r) return;
-      toast.success(pid ? "Produto colocado como subdivisão" + (r.migrado?.leads ? ` (${r.migrado.leads} lead(s) passaram para o principal)` : "") : "Produto voltou a ser principal");
+      const lev = Object.entries(r.migrado || {}).filter(([k, n]) => n && k !== "ponto_herdado").map(([k, n]) => `${n} ${k}`).join(", ");
+      toast.success(pid ? "Produto colocado como subdivisão" + (lev ? ` (levado para o principal: ${lev})` : "") : "Produto voltou a ser principal");
       if (r.aviso) toast.warning(r.aviso, { duration: 12000 });
       setExistente(""); reload();
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
@@ -247,6 +251,7 @@ function Subdivisoes({ l, edit, reload }) {
   if (ehSub) {
     return (
       <Card className="mb-4" data-testid="lot-subdivisao-de">
+      {dlgMigrar}
         <p className="text-sm">Subdivisão de <Link to={`/loteamentos/${l.parent_id}`} className="font-semibold text-primary underline">{l.principal?.nome || "produto principal"}</Link></p>
         {edit && (
           <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -261,6 +266,7 @@ function Subdivisoes({ l, edit, reload }) {
   if (!subs.length && !edit) return null;
   return (
     <Card className="mb-4" data-testid="lot-subdivisoes">
+      {dlgMigrar}
       <h3 className="font-display text-lg font-semibold">Subdivisões</h3>
       {subs.length > 0 ? (
         <div className="mt-2 flex flex-wrap gap-2">

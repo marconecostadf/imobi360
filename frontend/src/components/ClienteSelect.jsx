@@ -20,10 +20,23 @@ export function useClientesLista(ativo = true) {
 export const clienteOpts = (clientes, { etiqueta, valor = (c) => c.id } = {}) =>
   (clientes || []).map((c) => ({ value: valor(c), label: c.rotulo || c.nome, nome: c.nome, etiqueta, search: `${dig(c.doc_numero)} ${dig(c.whatsapp)} ${dig(c.telefone)}` }));
 
-const casa = (o, q) => {
-  const t = norm(q), d = /[a-z]/i.test(q) ? "" : dig(q);
-  return norm(o.label).includes(t) || norm(o.nome).includes(t) || (d.length >= 3 && (o.search || "").includes(d));
+const digBusca = (q) => (/[a-z]/i.test(q) ? "" : dig(q));
+const casa = (o, q, ids) => {
+  const t = norm(q), d = digBusca(q);
+  return norm(o.label).includes(t) || norm(o.nome).includes(t) || (d.length >= 3 && ((o.search || "").includes(d) || ids.has(o.value)));
 };
+
+// CPF vem mascarado na lista (LGPD): a busca por dígitos também pergunta ao servidor, que compara com o número completo.
+function useIdsPorDigitos(q) {
+  const [ids, setIds] = useState(new Set());
+  const d = digBusca(q);
+  useEffect(() => {
+    if (d.length < 3) { setIds(new Set()); return undefined; }
+    const t = setTimeout(() => api.get("/people", { params: { q: d } }).then((r) => setIds(new Set(r.data.map((p) => p.id)))).catch(() => {}), 250);
+    return () => clearTimeout(t);
+  }, [d]);
+  return ids;
+}
 
 /**
  * Campo de busca de cliente: ao digitar, abre logo abaixo uma lista com até 10 clientes
@@ -35,7 +48,8 @@ export function BuscaCliente({ value, onChange, opcoes, placeholder = "Buscar po
   const [ativo, setAtivo] = useState(0);
   const ref = useRef(null);
   const atual = useMemo(() => opcoes.find((o) => o.value === value), [opcoes, value]);
-  const achados = useMemo(() => (q ? opcoes.filter((o) => casa(o, q)) : opcoes), [opcoes, q]);
+  const ids = useIdsPorDigitos(q);
+  const achados = useMemo(() => (q ? opcoes.filter((o) => casa(o, q, ids)) : opcoes), [opcoes, q, ids]);
   const lista = achados.slice(0, MAX_SUGESTOES);
   useEffect(() => { setAtivo(0); }, [q]);
   useEffect(() => {

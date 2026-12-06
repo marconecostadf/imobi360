@@ -120,11 +120,11 @@ export function ImportarPlanilha({ onDone }) {
   const r = fim?.resumo;
   return (<>
     <Button variant="outline" className="rounded-full" onClick={() => setOpen(true)} data-testid="crm-importar-btn"><FileSpreadsheet className="mr-1 h-4 w-4" />Importar Planilha</Button>
-    {open && <Dialog open onOpenChange={fechar}><DialogContent className="max-h-[92vh] max-w-6xl overflow-y-auto" data-testid="importar-dialog">
+    {open && <Dialog open onOpenChange={fechar}><DialogContent className="max-h-[92vh] w-[calc(100%-1rem)] max-w-6xl overflow-y-auto [&>*]:min-w-0" data-testid="importar-dialog">
       <DialogHeader><DialogTitle>Importar leads por planilha</DialogTitle></DialogHeader>
       {!fim && <>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="grid min-w-0 flex-1 items-end gap-3 md:grid-cols-3">
+          <div className="grid min-w-0 flex-1 basis-full grid-cols-1 items-end gap-3 md:basis-0 md:grid-cols-3 [&>*]:min-w-0">
             <Field label="1. Arquivo (.xlsx, .xls ou .csv)" className="min-w-0">
               <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => enviar(e.target.files[0])} data-testid="importar-arquivo"
                 className="block h-9 w-full min-w-0 cursor-pointer truncate rounded-md border border-input bg-transparent pr-2 text-xs file:mr-2 file:h-full file:cursor-pointer file:border-0 file:border-r file:border-input file:bg-secondary file:px-3 file:text-xs file:font-semibold" /></Field>
@@ -198,7 +198,7 @@ export function CorrigirAnteriores() {
   const fechar = () => { setOpen(false); setPrev(null); setFim(null); setEd({}); setIgn([]); };
   return (<>
     <Button variant="outline" size="sm" onClick={() => setOpen(true)} data-testid="corrigir-anteriores-btn"><PhoneCall className="mr-1 h-4 w-4" />Corrigir telefones de importações anteriores</Button>
-    {open && <Dialog open onOpenChange={fechar}><DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto" data-testid="corrigir-anteriores-dialog">
+    {open && <Dialog open onOpenChange={fechar}><DialogContent className="max-h-[90vh] w-[calc(100%-1rem)] max-w-4xl overflow-y-auto [&>*]:min-w-0" data-testid="corrigir-anteriores-dialog">
       <DialogHeader><DialogTitle>Corrigir telefones de importações anteriores</DialogTitle></DialogHeader>
       {gestor && <NativeSelect className="w-72" label="Corretor" value={corr} onChange={(v) => { setCorr(v); setPrev(null); }} placeholder="Meus leads" options={cors.map((c) => ({ value: c.id, label: c.name }))} testid="corrigir-anteriores-corretor" />}
       <ComplementoTel tel={tel} setTel={(t) => { setTel(t); setPrev(null); }} testid="corrigir-anteriores-tel" />

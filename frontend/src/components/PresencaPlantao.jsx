@@ -53,7 +53,7 @@ export function MeuPlantaoHoje() {
     const concluir = (er) => {
       if (fim) return; fim = true; navigator.geolocation.clearWatch(w); clearTimeout(t);
       if (melhor) enviar(id, { lat: melhor.latitude, lng: melhor.longitude, precisao: melhor.accuracy, ...extra });
-      else { setBusy(null); setFalha((f) => ({ ...f, [id]: er?.code === 1 ? "Localização bloqueada no aparelho." : "Não foi possível obter a localização." })); }
+      else { setBusy(null); setFalha((f) => ({ ...f, [id]: er?.code === 1 ? "Localização bloqueada no aparelho." : "Não foi possível obter a localização. Ligue a localização (GPS) do celular e toque de novo." })); }
     };
     w = navigator.geolocation.watchPosition((p) => { if (!melhor || p.coords.accuracy < melhor.accuracy) melhor = p.coords; if (melhor.accuracy <= 30) concluir(); },
       (er) => { if (er.code === 1 || !melhor) concluir(er); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });

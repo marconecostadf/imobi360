@@ -1,0 +1,38 @@
+commit 62f9efbbd38ea1f7ef3a1a8859c4d3d54240a012
+Author: marconecostadf <marcone.costadf@gmail.com>
+Date:   Sat Dec 5 23:33:24 2026 -0300
+
+    Estou no plantão: avisa para ligar o GPS do celular (#29)
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_01QEDKRs3rpZjKUAFXETdfCP
+
+diff --git a/frontend/src/components/PresencaPlantao.jsx b/frontend/src/components/PresencaPlantao.jsx
+index 989d966..3645054 100644
+--- a/frontend/src/components/PresencaPlantao.jsx
++++ b/frontend/src/components/PresencaPlantao.jsx
+@@ -53,7 +53,7 @@ export function MeuPlantaoHoje() {
+     const concluir = (er) => {
+       if (fim) return; fim = true; navigator.geolocation.clearWatch(w); clearTimeout(t);
+       if (melhor) enviar(id, { lat: melhor.latitude, lng: melhor.longitude, precisao: melhor.accuracy, ...extra });
+-      else { setBusy(null); setFalha((f) => ({ ...f, [id]: er?.code === 1 ? "Localização bloqueada no aparelho." : "Não foi possível obter a localização." })); }
++      else { setBusy(null); setFalha((f) => ({ ...f, [id]: er?.code === 1 ? "Localização bloqueada no aparelho." : "Não foi possível obter a localização. Ligue a localização (GPS) do celular e toque de novo." })); }
+     };
+     w = navigator.geolocation.watchPosition((p) => { if (!melhor || p.coords.accuracy < melhor.accuracy) melhor = p.coords; if (melhor.accuracy <= 30) concluir(); },
+       (er) => { if (er.code === 1 || !melhor) concluir(er); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+diff --git a/mobile/src/components/PresencaPlantao.tsx b/mobile/src/components/PresencaPlantao.tsx
+index ada8887..7450019 100644
+--- a/mobile/src/components/PresencaPlantao.tsx
++++ b/mobile/src/components/PresencaPlantao.tsx
+@@ -50,9 +50,10 @@ export function MeuPlantaoHoje() {
+     try {
+       const perm = await Location.requestForegroundPermissionsAsync();
+       if (perm.status !== "granted") { setBusy(""); setFalha((f) => ({ ...f, [id]: "Localização bloqueada no aparelho. Libere a localização para o app." })); return; }
++      if (!(await Location.hasServicesEnabledAsync().catch(() => true))) { setBusy(""); setFalha((f) => ({ ...f, [id]: "Ligue a localização (GPS) do celular e toque de novo." })); return; }
+       const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
+       await enviar(id, { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, ...extra });
+-    } catch { setBusy(""); setFalha((f) => ({ ...f, [id]: "Não foi possível obter a localização." })); }
++    } catch { setBusy(""); setFalha((f) => ({ ...f, [id]: "Não foi possível obter a localização. Ligue a localização (GPS) do celular e toque de novo." })); }
+   };
+   const abrirMapa = (id: string) => { Linking.openURL(conf[id].mapa_ponto); setConf((c) => ({ ...c, [id]: { ...c[id], aberto: true } })); };
+   const vis = rows.filter((p) => p.pode_marcar || p.presenca_pendente);

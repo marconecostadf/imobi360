@@ -916,3 +916,6 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - 6633af5: importação – Arquivo e Corretor de destino alinhados (mesma altura), mantido o ajuste local de 390 px (conflito resolvido à mão).
 - 6ca19f3: ROTINA TEMPORÁRIA PRESENCA_SO_COLETA = True (roleta_plantao.py): "Estou no plantão" não critica distância nem internet; confirma (via gps/gps_coleta, fora_raio) e manda ao Gerente Adm./Admin as coordenadas, ponto, distância e dentro/FORA com links. Ajuste local: rede aprendida só dentro do raio sem depender da divergência; painel do gerente mostra "GPS a X m … FORA do raio · onde ele estava".
 - Regressão: runner aceita flag por grupo; GPS exato (False): roleta_escala, escala_vinculo, gps_presenca, sync8; com True: roleta_escala, escala_vinculo e novo gps_so_coleta (14). Total 471/0. Voltar à crítica: PRESENCA_SO_COLETA = False.
+
+## 06/12/2026 – Sincronização do GitHub 11 (62f9efb)
+- "Estou no plantão": sem posição → "Ligue a localização (GPS) do celular e toque de novo." (web e app; app checa se o serviço está ligado antes). PRESENCA_SO_COLETA continua True. Sem conflitos; 390 px ok; regressão 471/0.

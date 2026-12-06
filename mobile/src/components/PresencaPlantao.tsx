@@ -50,9 +50,10 @@ export function MeuPlantaoHoje() {
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (perm.status !== "granted") { setBusy(""); setFalha((f) => ({ ...f, [id]: "Localização bloqueada no aparelho. Libere a localização para o app." })); return; }
+      if (!(await Location.hasServicesEnabledAsync().catch(() => true))) { setBusy(""); setFalha((f) => ({ ...f, [id]: "Ligue a localização (GPS) do celular e toque de novo." })); return; }
       const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
       await enviar(id, { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, ...extra });
-    } catch { setBusy(""); setFalha((f) => ({ ...f, [id]: "Não foi possível obter a localização." })); }
+    } catch { setBusy(""); setFalha((f) => ({ ...f, [id]: "Não foi possível obter a localização. Ligue a localização (GPS) do celular e toque de novo." })); }
   };
   const abrirMapa = (id: string) => { Linking.openURL(conf[id].mapa_ponto); setConf((c) => ({ ...c, [id]: { ...c[id], aberto: true } })); };
   const vis = rows.filter((p) => p.pode_marcar || p.presenca_pendente);

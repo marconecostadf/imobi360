@@ -5088,3 +5088,7 @@ Diffs em /app/memory/product/github-sync-05dez/, aplicar na ordem, adaptando ao 
 1. 6633af5 (#27) – Importação de planilha: alinha os campos Arquivo e Corretor de destino (sem sobreposição). Manter o ajuste local de largura em 390 px.
 2. 6ca19f3 (#28) – ROTINA TEMPORÁRIA (pedido do usuário, 05/12): flag PRESENCA_SO_COLETA = True em roleta_plantao.py. "Estou no plantão" NÃO critica distância nem internet: confirma a presença e envia ao Gerente Administrativo (e Administrador) as coordenadas do corretor, o ponto do plantão, a distância e dentro/FORA do raio, com links de mapa, para descobrir onde o GPS diverge. Para voltar à crítica exata, trocar para False.
 Ajustar testes de GPS para rodarem com a flag nos dois estados (True = só coleta; False = regras atuais) sem quebrar a regressão. Manter represamento/Etapa 0. Regressão completa.
+
+## SINCRONIZAÇÃO DO GITHUB 11 (main até 62f9efb, 06/12)
+62f9efb (#29) – Estou no plantão: avisa para ligar a localização (GPS) do celular quando não consegue a posição.
+Diff: /app/memory/product/github-sync-06dez/62f9efb.diff. Aplicar adaptando ao código atual (rotina temporária PRESENCA_SO_COLETA continua True). Conferir a 390 px; regressão completa.

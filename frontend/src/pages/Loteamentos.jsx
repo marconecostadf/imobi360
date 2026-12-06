@@ -77,7 +77,8 @@ export default function Loteamentos() {
             <TextField label="Nome" value={f.nome} onChange={(v) => setF({ ...f, nome: v })} testid="new-lot-nome" />
             <NativeSelect label="Motor de cálculo" value={f.motor} onChange={(v) => setF({ ...f, motor: v })} options={MOTORES} testid="new-lot-motor" />
             <NativeSelect label="Organização" value={f.organizacao} onChange={(v) => setF({ ...f, organizacao: v })} options={["Quadra", "Conjunto", "Condomínio"]} testid="new-lot-org" />
-            <NativeSelect label="Subdivisão de" value={f.parent_id} onChange={(v) => setF({ ...f, parent_id: v })} options={roots.map((r) => ({ value: r.id, label: r.nome }))} placeholder="(nenhum — loteamento principal)" testid="new-lot-parent" />
+            <NativeSelect label="Subdivisão de" value={f.parent_id} onChange={(v) => setF({ ...f, parent_id: v })} options={roots.filter((r) => items.some((s) => s.parent_id === r.id) || !r.tabela_vigente).map((r) => ({ value: r.id, label: r.nome }))} placeholder="(nenhum — produto principal)" testid="new-lot-parent" />
+            <p className="text-xs text-muted-foreground">Para um empreendimento com partes de tabela própria (ex.: Unique One e Unique Two), crie primeiro o produto principal (ex.: Unique) e depois as subdivisões. Também dá para colocar um produto já cadastrado como subdivisão na tela do produto principal.</p>
           </div>
           <DialogFooter><Button onClick={create} disabled={!f.nome} data-testid="new-lot-save">Criar</Button></DialogFooter>
         </DialogContent>

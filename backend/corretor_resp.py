@@ -10,7 +10,7 @@ from core import db, iso, get_current_user, audit, notify, visible_owner_ids, ma
 
 router = APIRouter()
 
-GESTORES = ("ADMIN", "GERENTE", "SUPERVISOR", "DIRETOR")
+GESTORES = ("ADMIN", "GERENTE_ADM", "GERENTE", "SUPERVISOR", "DIRETOR")
 ELEGIVEIS = ("CORRETOR", "SUPERVISOR", "GERENTE", "DIRETOR")
 MSG = "Escolha o corretor responsável pela venda (pode ser você mesmo)"
 
@@ -71,7 +71,7 @@ class TrocaIn(BaseModel):
 async def trocar_corretor(pid: str, body: TrocaIn, user=Depends(get_current_user)):
     """Troca o corretor da venda (também depois de aprovada pela loteadora): proposta, reserva, lote, parcelas e comissões previstas."""
     if not escolhe(user):
-        raise HTTPException(403, "Somente gerente, supervisor, diretor ou administrador podem trocar o corretor da venda")
+        raise HTTPException(403, "Somente gerente, supervisor, gerente administrativo, diretor ou administrador podem trocar o corretor da venda")
     from routes_propostas import _get, _pub
     p = await _get(pid, user)
     if p["status"] == "cancelada" or p.get("excluida"):

@@ -181,19 +181,28 @@ async def main():
         await db.roletas.update_one({"id": ROL}, {"$set": {"liberacao": None}})
         m, x = await enviar(25)
         chk("sem liberação de novo → represado", m is None and x.get("represado"), m)
-        await db.plantao_locais.update_one({"id": LOCAL}, {"$set": {"lat": -15.7801, "lng": -47.9292, "raio_m": 300}})
+        # plantão no produto: o ponto é a localização do PRODUTO (#21); o raio continua no local
+        await db.loteamentos.update_one({"id": BOT}, {"$set": {"lat": -15.7801, "lng": -47.9292}})
+        await db.plantao_locais.update_one({"id": LOCAL}, {"$set": {"raio_m": 300}})
         ua = {"id": U["A"], "name": f"{P}A", "role": "CORRETOR"}
-        try:
-            await rpl.marcar_presenca(f"{P}pl{HOJE.isoformat()}pmA", rpl.PresencaIn(lat=-15.7901, lng=-47.9292), ua)
-            chk("GPS fora do raio bloqueia", False, "marcou")
-        except HTTPException as e:
-            chk("GPS fora do raio bloqueia com a distância", e.status_code == 400 and e.detail.startswith("Você está a ") and "metros do" in e.detail, e.detail)
-        r = await rpl.marcar_presenca(f"{P}pl{HOJE.isoformat()}pmB", rpl.PresencaIn(falhou=True, motivo="sem sinal"), {"id": U["B"], "name": f"{P}B", "role": "CORRETOR"})
+        if rpl.PRESENCA_SO_COLETA:  # rotina temporária: não critica, confirma e manda as coordenadas
+            r = await rpl.marcar_presenca(f"{P}pl{HOJE.isoformat()}pmA", None, rpl.PresencaIn(lat=-15.7901, lng=-47.9292), ua)
+            x = await db.leads.find_one({"id": f"{P}lead25"}, {"_id": 0})
+            chk("só coleta: GPS fora do raio CONFIRMA, marca fora do raio e o represado vai na hora para A", r["presenca"]["via"] == "gps_coleta" and r["presenca"]["fora_raio"]
+                and r["presenca"]["distancia_m"] > 300 and (x.get("oferta") or {}).get("corretor_id") == U["A"] and not x.get("represado"), (r, x.get("oferta")))
+        else:
+            try:
+                await rpl.marcar_presenca(f"{P}pl{HOJE.isoformat()}pmA", None, rpl.PresencaIn(lat=-15.7901, lng=-47.9292), ua)
+                chk("GPS fora do raio bloqueia", False, "marcou")
+            except HTTPException as e:
+                chk("GPS fora do raio bloqueia com a distância", e.status_code == 400 and e.detail["code"] == "conferir_mapa" and e.detail["message"].startswith("Você está a ") and "m do ponto do plantão" in e.detail["message"] and "raio 300 m" in e.detail["message"], e.detail)
+        r = await rpl.marcar_presenca(f"{P}pl{HOJE.isoformat()}pmB", None, rpl.PresencaIn(falhou=True, motivo="sem sinal"), {"id": U["B"], "name": f"{P}B", "role": "CORRETOR"})
         pb = await db.plantoes.find_one({"id": f"{P}pl{HOJE.isoformat()}pmB"}, {"_id": 0})
         chk("localização falhou → PENDENTE (não conta para a roleta)", r.get("pendente") and pb.get("presenca") is None and pb["presenca_pendente"]["motivo"] == "sem sinal", pb)
-        r = await rpl.marcar_presenca(f"{P}pl{HOJE.isoformat()}pmA", rpl.PresencaIn(lat=-15.7805, lng=-47.9290, precisao=12), ua)
-        x = await db.leads.find_one({"id": f"{P}lead25"}, {"_id": 0})
-        chk("GPS no raio confirma e o represado vai na hora para A", r["presenca"]["via"] == "gps" and r["presenca"]["distancia_m"] < 300 and (x.get("oferta") or {}).get("corretor_id") == U["A"] and not x.get("represado"), (r, x.get("oferta")))
+        if not rpl.PRESENCA_SO_COLETA:
+          r = await rpl.marcar_presenca(f"{P}pl{HOJE.isoformat()}pmA", None, rpl.PresencaIn(lat=-15.7805, lng=-47.9290, precisao=12), ua)
+          x = await db.leads.find_one({"id": f"{P}lead25"}, {"_id": 0})
+          chk("GPS no raio confirma e o represado vai na hora para A", r["presenca"]["via"] == "gps" and r["presenca"]["distancia_m"] < 300 and (x.get("oferta") or {}).get("corretor_id") == U["A"] and not x.get("represado"), (r, x.get("oferta")))
         await rpl.decidir_presenca(f"{P}pl{HOJE.isoformat()}pmB", rpl.DecPresIn(aprovar=True), adm)
         pb = await db.plantoes.find_one({"id": f"{P}pl{HOJE.isoformat()}pmB"}, {"_id": 0})
         chk("gerente aprova a presença pendente → confirmada", (pb.get("presenca") or {}).get("via") == "aprovada_gerente" and not pb.get("presenca_pendente"), pb.get("presenca"))
@@ -239,6 +248,7 @@ async def main():
             ("leads", {"id": {"$in": ids}}), ("roletas", {"id": {"$in": [ROL, RES]}}), ("plantoes", {"id": {"$regex": f"^{P}"}}), ("escalas", {"id": ESC}),
             ("plantao_locais", {"id": {"$regex": f"^{P}"}}), ("users", {"id": {"$regex": f"^{P}"}}), ("local_exclusoes", {"id": {"$regex": f"^{P}"}}),
             ("notifications", {"user_id": {"$regex": f"^{P}"}}), ("audit", {"entity_id": {"$in": ids + [ROL, RES]}}), ("represados_decisoes", {"roleta_id": ROL}))})
+        await db.loteamentos.update_one({"id": BOT}, {"$unset": {"lat": "", "lng": ""}})
         if cfg0:
             await db.settings.replace_one({"id": "roleta_escala_cfg"}, cfg0)
         else:

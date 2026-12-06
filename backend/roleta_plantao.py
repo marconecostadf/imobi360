@@ -552,7 +552,7 @@ def _atraso(hm, ini):
 def _txt_rede(rede):
     c = (rede or {}).get("confere") or {}
     nome = rede.get("ssid") or rede.get("ip_publico") or "desconhecida"
-    return {"ok": f"Internet: a mesma de sempre do plantão ({nome}).", "divergente": f"Internet diferente da de sempre ({nome}; conhecidas: {c.get('conhecidas')}).",
+    return {"ok": f"Internet: a mesma de sempre do plantão ({nome}).", "divergente": f"Internet: {nome} (diferente da habitual; só registro).",
             "dados_moveis": "Internet: dados móveis (4G/5G).", "sem_referencia": f"Internet: {nome} (local ainda sem rede conhecida)."}.get(c.get("status"), "")
 
 
@@ -574,6 +574,8 @@ async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = 
     loc = await db.plantao_locais.find_one({"id": p.get("local_id")}, {"_id": 0}) or {}
     rede = _rede(body, request)
     rede["confere"] = _confere_rede(loc, rede)
+    from lgpd_backup import registrar_acesso  # IP/rede (e GPS) são dados pessoais: registro no log de LGPD
+    await registrar_acesso(user, "coletou", "presenca_plantao", pid, f"IP público e rede de internet{' e localização GPS' if body.lat is not None else ''} na presença do plantão {p.get('local_nome') or ''}".strip(), request)
     pres = {"em": iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"]), "rede": rede}
     from represados import distancia_m, gerentes
     if body.falhou:  # GPS falhou: fica PENDENTE até um gerente aprovar (não conta para a roleta)
@@ -607,7 +609,7 @@ async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = 
                          f"Distância: {dist} m (raio {raio} m) – {'dentro' if dentro else 'FORA'} do raio. {_txt_rede(rede)} "
                          "Presença confirmada sem crítica (rotina temporária de conferência).",
                          None, admins=True, link="/?presenca=equipe", chave=f"presenca_coord|{pid}")
-            if dentro and rede["confere"]["status"] != "divergente":
+            if dentro:  # rede só registrada (ajuste local); aprende quando o GPS confere
                 await _aprender_rede(loc, rede, user["name"])
             await _confirmar(p, pres, user["name"])
             return {"ok": True, "presenca": pres}
@@ -618,18 +620,8 @@ async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = 
                          None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, chave=f"presenca_longe|{loc.get('id')}|{t.date().isoformat()}")
             raise HTTPException(400, {"code": "conferir_mapa", "motivo": "gps_longe", "mapa_ponto": _mapa(alvo["lat"], alvo["lng"]), "mapa_voce": _mapa(body.lat, body.lng),
                                       "message": f"Você está a {dist} m do ponto do plantão (raio {raio} m, GPS ±{prec} m). Abra o Google Maps para o GPS acertar a posição e confira se o ponto azul está no plantão; depois toque de novo. Se continuar, peça a aprovação do gerente."})
-        if rede["confere"]["status"] == "divergente" and not body.mapa_conferido:  # GPS ok, mas a internet não é a de sempre do plantão
-            await db.plantoes.update_one({"id": pid}, {"$set": {"presenca_tentativa": {**tent, "rede_divergente": True}}})
-            raise HTTPException(409, {"code": "conferir_mapa", "motivo": "rede_divergente", "mapa_ponto": _mapa(alvo["lat"], alvo["lng"]), "mapa_voce": _mapa(body.lat, body.lng),
-                                      "message": f"A internet que você está usando ({rede.get('ssid') or rede.get('ip_publico') or 'desconhecida'}) é diferente da rede de sempre deste plantão. Abra o Google Maps com a sua localização, confira se está no plantão e confirme."})
         pres.update({"via": "gps", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao, "raio_m": raio, "origem_coord": alvo["origem"], "ponto": ref})
-        if rede["confere"]["status"] == "divergente":
-            pres.update({"rede_divergente": True, "mapa_conferido": True})
-            await notify("roleta.presenca_rede", f"Presença de {user['name']} com internet diferente", f"{user['name']} marcou presença em {loc.get('nome') or 'plantão'} ({hm}) com o GPS a {dist} m do ponto, mas usando uma internet diferente da de sempre "
-                         f"({rede.get('ssid') or rede.get('ip_publico') or 'desconhecida'}; conhecidas: {rede['confere'].get('conhecidas')}). O corretor conferiu no Google Maps. Onde estava: {_mapa(body.lat, body.lng)}",
-                         None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, chave=f"presenca_rede|{pid}")
-        else:
-            await _aprender_rede(loc, rede, user["name"])
+        await _aprender_rede(loc, rede, user["name"])  # a presença é decidida SÓ pelo GPS; a rede é apenas registrada
     else:  # local sem coordenadas cadastradas: marca sem conferir e avisa a administração
         pres["via"] = "sem_localizacao_cadastrada"
         await notify("roleta.local_sem_gps", f"Cadastre a localização do local {loc.get('nome') or ''}", f"A presença no plantão {loc.get('nome') or ''} foi marcada SEM conferência de localização: " + ("colete a localização na tela do produto (botão Coletar localização), no próprio local." if usa_produto(loc) else "colete a localização do local em Escala → Locais."),

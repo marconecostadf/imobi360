@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api } from "@/src/api";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Search, UserPlus, X } from "lucide-react-native";
@@ -20,11 +21,19 @@ export function BuscaCliente({ label, value, onChange, options, placeholder = "B
   const [q, setQ] = useState("");
   const [aberto, setAberto] = useState(false);
   const atual = options.find((o) => o.value === value);
+  const d = /[a-z]/i.test(q) ? "" : dig(q);
+  // CPF vem mascarado na lista (LGPD): a busca por dígitos também pergunta ao servidor.
+  const [ids, setIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (d.length < 3) { setIds(new Set()); return undefined; }
+    const t = setTimeout(() => api.get("/people", { q: d }).then((r: any[]) => setIds(new Set(r.map((p) => p.id)))).catch(() => {}), 250);
+    return () => clearTimeout(t);
+  }, [d]);
   const achados = useMemo(() => {
     if (!q) return options;
-    const t = norm(q), d = /[a-z]/i.test(q) ? "" : dig(q);
-    return options.filter((o) => norm(o.label).includes(t) || (d.length >= 3 && (o.search || "").includes(d)));
-  }, [options, q]);
+    const t = norm(q);
+    return options.filter((o) => norm(o.label).includes(t) || (d.length >= 3 && ((o.search || "").includes(d) || ids.has(o.value))));
+  }, [options, q, d, ids]);
   const lista = achados.slice(0, MAX_SUGESTOES);
   const fechar = () => { setAberto(false); setQ(""); };
   const escolher = (o: Opt) => { onChange(o.value); fechar(); };

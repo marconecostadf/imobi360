@@ -82,7 +82,9 @@ async def get_loteamento(lid: str, user=Depends(require("loteamentos.ver"))):
     l = await get_lot(lid)
     l["stats"] = await stats_for(lid)
     l["minimos"] = await minimos(l)
-    l["subdivisoes"] = await db.loteamentos.find({"parent_id": lid}, {"_id": 0, "id": 1, "nome": 1, "proprietaria": 1, "motor": 1}).collation(PT).sort("nome", 1).to_list(50)
+    l["subdivisoes"] = await db.loteamentos.find({"parent_id": lid}, {"_id": 0, "id": 1, "nome": 1, "proprietaria": 1, "motor": 1, "desativado": 1}).collation(PT).sort("nome", 1).to_list(50)
+    l["principal"] = await db.loteamentos.find_one({"id": l["parent_id"]}, {"_id": 0, "id": 1, "nome": 1}) if l.get("parent_id") else None
+    l["tem_lotes"] = bool(await db.lots.count_documents({"loteamento_id": lid}, limit=1) or await db.price_tables.count_documents({"loteamento_id": lid}, limit=1))
     return l
 
 
@@ -94,10 +96,37 @@ class LoteamentoIn(BaseModel):
     parent_id: Optional[str] = None
 
 
+# Subdivisões (ex.: Reserva do Vale › Mirante, Brisas; Unique › One, Two): um nível só.
+# O produto principal agrupa; tabela, lotes e regras ficam em cada subdivisão.
+HERDA_DO_PRINCIPAL = ("cidade", "uf", "loteadora", "coligada", "proprietaria", "endereco", "lat", "lng", "contatos")
+
+
+async def _valida_principal(parent_id, filho_id=None):
+    """Confere se `parent_id` pode receber subdivisões (e se `filho_id` pode ir para baixo dele)."""
+    pai = await db.loteamentos.find_one({"id": parent_id}, {"_id": 0})
+    if not pai:
+        raise HTTPException(400, "Produto principal não encontrado")
+    if filho_id and filho_id == parent_id:
+        raise HTTPException(400, "O produto não pode ser subdivisão dele mesmo")
+    if pai.get("parent_id"):
+        raise HTTPException(400, f"{pai['nome']} já é subdivisão de outro produto. Escolha o produto principal.")
+    if await db.lots.count_documents({"loteamento_id": parent_id}, limit=1) or await db.price_tables.count_documents({"loteamento_id": parent_id}, limit=1):
+        raise HTTPException(400, f"{pai['nome']} já tem tabela/lotes cadastrados, então não pode virar produto principal. "
+                                 f"Crie um produto principal (ex.: só \"Unique\") e coloque {pai['nome']} e as outras partes como subdivisões dele.")
+    if filho_id and await db.loteamentos.find_one({"parent_id": filho_id}, {"_id": 0, "id": 1}):
+        raise HTTPException(400, "Este produto já tem subdivisões, por isso não pode virar subdivisão de outro.")
+    return pai
+
+
 @router.post("/loteamentos")
 async def create_loteamento(body: LoteamentoIn, user=Depends(require("loteamentos.gerenciar"))):
     from seed import _lot
-    d = _lot(body.nome, body.motor, body.organizacao, parent_id=body.parent_id)
+    if not body.nome.strip():
+        raise HTTPException(400, "Informe o nome")
+    pai = await _valida_principal(body.parent_id) if body.parent_id else None
+    d = _lot(body.nome.strip(), body.motor, body.organizacao, parent_id=body.parent_id or None)
+    if pai:  # a subdivisão nasce com os dados do principal (dá para mudar depois)
+        d.update({k: pai.get(k) for k in HERDA_DO_PRINCIPAL if pai.get(k) not in (None, "")})
     extra = body.model_dump()
     for k in ("nome", "motor", "organizacao", "parent_id", "regras", "id"):
         extra.pop(k, None)
@@ -111,7 +140,8 @@ async def create_loteamento(body: LoteamentoIn, user=Depends(require("loteamento
 async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("loteamentos.gerenciar"))):
     cur = await get_lot(lid)
     d = body.model_dump()
-    for k in ("id", "regras", "arquivos", "stats", "minimos", "subdivisoes", "tabela_vigente", "created_at", "historico_localizacao", "localizacao_em", "localizacao_por", "localizacao_precisao_m"):
+    for k in ("id", "regras", "arquivos", "stats", "minimos", "subdivisoes", "tabela_vigente", "created_at", "historico_localizacao", "localizacao_em", "localizacao_por", "localizacao_precisao_m",
+              "parent_id", "principal", "tem_lotes"):  # parent_id muda só por PUT /loteamentos/{lid}/principal
         d.pop(k, None)
     if d.get("motor") != cur["motor"]:
         regras = dict(cur["regras"])
@@ -120,6 +150,35 @@ async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("
         d["regras"] = regras
     await db.loteamentos.update_one({"id": lid}, {"$set": d})
     await audit(user, "loteamento.atualizado", "loteamento", lid)
+    return {"ok": True}
+
+
+async def _vinculos_produto(lid):
+    """Ligações de um produto principal que mudariam se ele virasse subdivisão (as listas de produto mostram só os principais)."""
+    q = [("roleta(s)", "roletas", {"produto_id": lid, "status": {"$ne": "excluida"}}), ("local(is) de plantão", "plantao_locais", {"empreendimento_id": lid}),
+         ("mapeamento(s) de origem", "origem_mapeamentos", {"produto_id": lid}), ("link(s) de contato", "links_contato", {"produto_id": lid}),
+         ("lead(s)", "leads", {"produto.id": lid}), ("usuário(s) com preferência de produto", "users", {"produto.itens": lid})]
+    return [f"{n} {nome}" for nome, c, f in q if (n := await db[c].count_documents(f))]
+
+
+class PrincipalIn(BaseModel):
+    parent_id: Optional[str] = None  # vazio = volta a ser produto principal (sai da subdivisão)
+
+
+@router.put("/loteamentos/{lid}/principal")
+async def definir_principal(lid: str, body: PrincipalIn, user=Depends(require("loteamentos.gerenciar"))):
+    """Coloca um produto já cadastrado como subdivisão de outro (ex.: Unique One e Unique Two dentro de Unique) ou tira dela."""
+    cur = await get_lot(lid)
+    novo = body.parent_id or None
+    if novo == (cur.get("parent_id") or None):
+        return {"ok": True}
+    pai = await _valida_principal(novo, lid) if novo else None
+    if novo and not cur.get("parent_id") and (vs := await _vinculos_produto(lid)):  # local: não muda nada de produto já em uso
+        raise HTTPException(400, f"{cur['nome']} já está em uso como produto ({', '.join(vs)}). Virar subdivisão tiraria ele das listas de produto "
+                                 "(roleta, escala, origem dos leads, links). Fale com o suporte para migrar essas ligações antes.")
+    await db.loteamentos.update_one({"id": lid}, {"$set": {"parent_id": novo}})
+    antes = (await db.loteamentos.find_one({"id": cur["parent_id"]}, {"_id": 0, "nome": 1}) or {}).get("nome") if cur.get("parent_id") else None
+    await audit(user, "loteamento.subdivisao", "loteamento", lid, {"nome": cur["nome"], "principal_antes": antes, "principal_agora": pai["nome"] if pai else None})
     return {"ok": True}
 
 

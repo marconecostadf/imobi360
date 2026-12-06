@@ -5092,3 +5092,7 @@ Ajustar testes de GPS para rodarem com a flag nos dois estados (True = só colet
 ## SINCRONIZAÇÃO DO GITHUB 11 (main até 62f9efb, 06/12)
 62f9efb (#29) – Estou no plantão: avisa para ligar a localização (GPS) do celular quando não consegue a posição.
 Diff: /app/memory/product/github-sync-06dez/62f9efb.diff. Aplicar adaptando ao código atual (rotina temporária PRESENCA_SO_COLETA continua True). Conferir a 390 px; regressão completa.
+
+## SINCRONIZAÇÃO DO GITHUB 12 (main até 1cb5c5b, 06/12)
+1cb5c5b (#30) – Produtos: subdivisões no cadastro do produto (criar subdivisão, colocar produto existente como subdivisão, tirar).
+Diff: /app/memory/product/github-sync-06dez-b/1cb5c5b.diff (routes_loteamentos.py, LoteamentoDetail.jsx, Loteamentos.jsx). Aplicar adaptando ao código atual. Atenção: produtos ligam roleta, escala, tabelas, espelho, localização do plantão e mapeamento de origem — confirmar que nada disso muda para produtos existentes. Testar com produtos TESTE; regressão completa.

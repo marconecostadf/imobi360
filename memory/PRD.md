@@ -919,3 +919,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 06/12/2026 – Sincronização do GitHub 11 (62f9efb)
 - "Estou no plantão": sem posição → "Ligue a localização (GPS) do celular e toque de novo." (web e app; app checa se o serviço está ligado antes). PRESENCA_SO_COLETA continua True. Sem conflitos; 390 px ok; regressão 471/0.
+
+## 06/12/2026 – Sincronização do GitHub 12 (1cb5c5b) – subdivisões no cadastro do produto
+- Criar subdivisão (herda cidade/UF/loteadora/coligada/proprietária/endereço/localização/contatos), colocar produto existente como subdivisão, tirar; um nível; principal com tabela/lotes não recebe; PUT /loteamentos/{id}/principal com auditoria.
+- Ajuste local: produto já em uso (roleta, local de plantão, mapeamento de origem, link de contato, leads, preferência de produto de usuários) NÃO vira subdivisão (mensagem pede migrar antes) — nada muda para produtos existentes.
+- Regressão nova regressao/sync12.py (17); total 488/0.

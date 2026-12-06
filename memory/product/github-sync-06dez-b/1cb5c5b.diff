@@ -1,0 +1,201 @@
+commit 1cb5c5b9233ac4a786d1df95f8ee4bfeb64682f9
+Author: marconecostadf <marcone.costadf@gmail.com>
+Date:   Sun Dec 6 00:51:50 2026 -0300
+
+    Produtos: subdivisões no cadastro do produto (criar, colocar produto existente, tirar) (#30)
+    
+    Claude-Session: https://claude.ai/code/session_01QEDKRoHN56qznRtJ9Rry7b
+    
+    Co-authored-by: Claude <noreply@anthropic.com>
+
+diff --git a/backend/routes_loteamentos.py b/backend/routes_loteamentos.py
+index a7c0f0e..c503b55 100644
+--- a/backend/routes_loteamentos.py
++++ b/backend/routes_loteamentos.py
+@@ -82,7 +82,9 @@ async def get_loteamento(lid: str, user=Depends(require("loteamentos.ver"))):
+     l = await get_lot(lid)
+     l["stats"] = await stats_for(lid)
+     l["minimos"] = await minimos(l)
+-    l["subdivisoes"] = await db.loteamentos.find({"parent_id": lid}, {"_id": 0, "id": 1, "nome": 1, "proprietaria": 1, "motor": 1}).collation(PT).sort("nome", 1).to_list(50)
++    l["subdivisoes"] = await db.loteamentos.find({"parent_id": lid}, {"_id": 0, "id": 1, "nome": 1, "proprietaria": 1, "motor": 1, "desativado": 1}).collation(PT).sort("nome", 1).to_list(50)
++    l["principal"] = await db.loteamentos.find_one({"id": l["parent_id"]}, {"_id": 0, "id": 1, "nome": 1}) if l.get("parent_id") else None
++    l["tem_lotes"] = bool(await db.lots.count_documents({"loteamento_id": lid}, limit=1) or await db.price_tables.count_documents({"loteamento_id": lid}, limit=1))
+     return l
+ 
+ 
+@@ -94,10 +96,37 @@ class LoteamentoIn(BaseModel):
+     parent_id: Optional[str] = None
+ 
+ 
++# Subdivisões (ex.: Reserva do Vale › Mirante, Brisas; Unique › One, Two): um nível só.
++# O produto principal agrupa; tabela, lotes e regras ficam em cada subdivisão.
++HERDA_DO_PRINCIPAL = ("cidade", "uf", "loteadora", "coligada", "proprietaria", "endereco", "lat", "lng", "contatos")
++
++
++async def _valida_principal(parent_id, filho_id=None):
++    """Confere se `parent_id` pode receber subdivisões (e se `filho_id` pode ir para baixo dele)."""
++    pai = await db.loteamentos.find_one({"id": parent_id}, {"_id": 0})
++    if not pai:
++        raise HTTPException(400, "Produto principal não encontrado")
++    if filho_id and filho_id == parent_id:
++        raise HTTPException(400, "O produto não pode ser subdivisão dele mesmo")
++    if pai.get("parent_id"):
++        raise HTTPException(400, f"{pai['nome']} já é subdivisão de outro produto. Escolha o produto principal.")
++    if await db.lots.count_documents({"loteamento_id": parent_id}, limit=1) or await db.price_tables.count_documents({"loteamento_id": parent_id}, limit=1):
++        raise HTTPException(400, f"{pai['nome']} já tem tabela/lotes cadastrados, então não pode virar produto principal. "
++                                 f"Crie um produto principal (ex.: só \"Unique\") e coloque {pai['nome']} e as outras partes como subdivisões dele.")
++    if filho_id and await db.loteamentos.find_one({"parent_id": filho_id}, {"_id": 0, "id": 1}):
++        raise HTTPException(400, "Este produto já tem subdivisões, por isso não pode virar subdivisão de outro.")
++    return pai
++
++
+ @router.post("/loteamentos")
+ async def create_loteamento(body: LoteamentoIn, user=Depends(require("loteamentos.gerenciar"))):
+     from seed import _lot
+-    d = _lot(body.nome, body.motor, body.organizacao, parent_id=body.parent_id)
++    if not body.nome.strip():
++        raise HTTPException(400, "Informe o nome")
++    pai = await _valida_principal(body.parent_id) if body.parent_id else None
++    d = _lot(body.nome.strip(), body.motor, body.organizacao, parent_id=body.parent_id or None)
++    if pai:  # a subdivisão nasce com os dados do principal (dá para mudar depois)
++        d.update({k: pai.get(k) for k in HERDA_DO_PRINCIPAL if pai.get(k) not in (None, "")})
+     extra = body.model_dump()
+     for k in ("nome", "motor", "organizacao", "parent_id", "regras", "id"):
+         extra.pop(k, None)
+@@ -111,7 +140,8 @@ async def create_loteamento(body: LoteamentoIn, user=Depends(require("loteamento
+ async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("loteamentos.gerenciar"))):
+     cur = await get_lot(lid)
+     d = body.model_dump()
+-    for k in ("id", "regras", "arquivos", "stats", "minimos", "subdivisoes", "tabela_vigente", "created_at", "historico_localizacao", "localizacao_em", "localizacao_por", "localizacao_precisao_m"):
++    for k in ("id", "regras", "arquivos", "stats", "minimos", "subdivisoes", "tabela_vigente", "created_at", "historico_localizacao", "localizacao_em", "localizacao_por", "localizacao_precisao_m",
++              "parent_id", "principal", "tem_lotes"):  # parent_id muda só por PUT /loteamentos/{lid}/principal
+         d.pop(k, None)
+     if d.get("motor") != cur["motor"]:
+         regras = dict(cur["regras"])
+@@ -123,6 +153,24 @@ async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("
+     return {"ok": True}
+ 
+ 
++class PrincipalIn(BaseModel):
++    parent_id: Optional[str] = None  # vazio = volta a ser produto principal (sai da subdivisão)
++
++
++@router.put("/loteamentos/{lid}/principal")
++async def definir_principal(lid: str, body: PrincipalIn, user=Depends(require("loteamentos.gerenciar"))):
++    """Coloca um produto já cadastrado como subdivisão de outro (ex.: Unique One e Unique Two dentro de Unique) ou tira dela."""
++    cur = await get_lot(lid)
++    novo = body.parent_id or None
++    if novo == (cur.get("parent_id") or None):
++        return {"ok": True}
++    pai = await _valida_principal(novo, lid) if novo else None
++    await db.loteamentos.update_one({"id": lid}, {"$set": {"parent_id": novo}})
++    antes = (await db.loteamentos.find_one({"id": cur["parent_id"]}, {"_id": 0, "nome": 1}) or {}).get("nome") if cur.get("parent_id") else None
++    await audit(user, "loteamento.subdivisao", "loteamento", lid, {"nome": cur["nome"], "principal_antes": antes, "principal_agora": pai["nome"] if pai else None})
++    return {"ok": True}
++
++
+ GESTAO_LOCAL = ("GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN")
+ 
+ 
+diff --git a/frontend/src/pages/LoteamentoDetail.jsx b/frontend/src/pages/LoteamentoDetail.jsx
+index cbd0aa8..c714dc7 100644
+--- a/frontend/src/pages/LoteamentoDetail.jsx
++++ b/frontend/src/pages/LoteamentoDetail.jsx
+@@ -207,6 +207,72 @@ export function CardEnvio({ l, edit, onSaveMsg }) {
+   );
+ }
+ 
++// Subdivisões do produto (ex.: Reserva do Vale › Mirante, Brisas; Unique › One, Two). Um nível só:
++// o produto principal agrupa e cada subdivisão tem a sua tabela, lotes e regras.
++function Subdivisoes({ l, edit, reload }) {
++  const [todos, setTodos] = useState([]);
++  const [nome, setNome] = useState("");
++  const [motor, setMotor] = useState(l.motor || "padrao");
++  const [existente, setExistente] = useState("");
++  const [busy, setBusy] = useState(false);
++  useEffect(() => { if (edit) api.get("/loteamentos").then((r) => setTodos(r.data)).catch(() => {}); }, [edit, l.id]);
++  const subs = l.subdivisoes || [];
++  const ehSub = !!l.parent_id;
++  const comFilhos = new Set(todos.map((x) => x.parent_id).filter(Boolean));
++  const candidatos = todos.filter((x) => x.id !== l.id && !x.parent_id && !comFilhos.has(x.id)).map((x) => ({ value: x.id, label: x.nome }));
++  const principais = todos.filter((x) => x.id !== l.id && !x.parent_id && (comFilhos.has(x.id) || !x.tabela_vigente)).map((x) => ({ value: x.id, label: x.nome }));
++  const run = async (fn, ok) => { setBusy(true); try { await fn(); toast.success(ok); reload(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); } };
++  const criar = () => run(async () => { await api.post("/loteamentos", { nome: nome.trim(), motor, organizacao: l.organizacao, parent_id: l.id }); setNome(""); }, "Subdivisão criada");
++  const vincular = (fid, pid) => run(() => api.put(`/loteamentos/${fid}/principal`, { parent_id: pid || null }), pid ? "Produto colocado como subdivisão" : "Produto voltou a ser principal");
++  const tirar = (s) => { if (window.confirm(`Tirar ${s.nome} das subdivisões de ${l.nome}? Ele volta a aparecer como produto separado.`)) vincular(s.id, null); };
++
++  if (ehSub) {
++    return (
++      <Card className="mb-4" data-testid="lot-subdivisao-de">
++        <p className="text-sm">Subdivisão de <Link to={`/loteamentos/${l.parent_id}`} className="font-semibold text-primary underline">{l.principal?.nome || "produto principal"}</Link></p>
++        {edit && (
++          <div className="mt-3 flex flex-wrap items-end gap-2">
++            <NativeSelect className="w-64" label="Mudar para subdivisão de" value={existente} onChange={setExistente} options={principais.filter((o) => o.value !== l.parent_id)} placeholder="Escolha o produto principal" testid="lot-mudar-principal" />
++            <Button variant="outline" disabled={busy || !existente} onClick={() => vincular(l.id, existente)} data-testid="lot-mudar-principal-salvar">Mudar</Button>
++            <Button variant="ghost" disabled={busy} onClick={() => { if (window.confirm(`Tirar ${l.nome} da subdivisão? Ele volta a ser um produto separado.`)) vincular(l.id, null); }} data-testid="lot-tirar-subdivisao">Tirar da subdivisão</Button>
++          </div>
++        )}
++      </Card>
++    );
++  }
++  if (!subs.length && !edit) return null;
++  return (
++    <Card className="mb-4" data-testid="lot-subdivisoes">
++      <h3 className="font-display text-lg font-semibold">Subdivisões</h3>
++      {subs.length > 0 ? (
++        <div className="mt-2 flex flex-wrap gap-2">
++          {subs.map((s) => (
++            <span key={s.id} className="inline-flex items-center gap-1 rounded-full border bg-card px-3 py-1 text-sm">
++              <Link to={`/loteamentos/${s.id}`} className="hover:underline" data-testid={`lot-sub-${s.id}`}>{s.nome}{s.proprietaria ? ` — ${s.proprietaria}` : ""}{s.desativado ? " (desativada)" : ""}</Link>
++              {edit && <button type="button" title="Tirar da subdivisão" className="ml-1 text-muted-foreground hover:text-red-600" disabled={busy} onClick={() => tirar(s)} data-testid={`lot-sub-tirar-${s.id}`}><Trash2 className="h-3.5 w-3.5" /></button>}
++            </span>
++          ))}
++        </div>
++      ) : <p className="mt-1 text-sm text-muted-foreground">Este produto não tem subdivisões. Use quando o empreendimento tem partes com tabela própria (ex.: Mirante e Brisas no Reserva do Vale, One e Two no Unique).</p>}
++      {edit && (l.tem_lotes && !subs.length ? (
++        <p className="mt-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900" data-testid="lot-sub-bloqueado">Este produto já tem tabela/lotes, então não pode receber subdivisões. Crie um produto principal (ex.: só "Unique") em Produtos › Novo produto e, na tela dele, coloque este produto e as outras partes como subdivisões.</p>
++      ) : (
++        <div className="mt-4 grid gap-4 lg:grid-cols-2">
++          <div className="flex flex-wrap items-end gap-2">
++            <TextField className="w-56" label="Nova subdivisão" value={nome} onChange={setNome} placeholder="Ex.: Mirante do Vale" testid="lot-sub-nome" />
++            <NativeSelect className="w-48" label="Motor de cálculo" value={motor} onChange={setMotor} options={MOTORES} allowEmpty={false} testid="lot-sub-motor" />
++            <Button disabled={busy || !nome.trim()} onClick={criar} data-testid="lot-sub-criar">Criar subdivisão</Button>
++          </div>
++          <div className="flex flex-wrap items-end gap-2">
++            <NativeSelect className="w-64" label="Ou colocar um produto já cadastrado" value={existente} onChange={setExistente} options={candidatos} placeholder="Escolha o produto" testid="lot-sub-existente" />
++            <Button variant="outline" disabled={busy || !existente} onClick={() => run(async () => { await api.put(`/loteamentos/${existente}/principal`, { parent_id: l.id }); setExistente(""); }, "Produto colocado como subdivisão")} data-testid="lot-sub-vincular">Colocar como subdivisão</Button>
++          </div>
++        </div>
++      ))}
++    </Card>
++  );
++}
++
+ export default function LoteamentoDetail() {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -227,9 +293,7 @@ export default function LoteamentoDetail() {
+         {!l.parent_id && <ProdutoAcoes l={l} onDone={(r) => (r?.produto_id ? navigate("/loteamentos") : window.location.reload())} />}
+       </PageHead>
+       {l.desativado && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-sm font-semibold text-amber-900" data-testid="produto-desativado-aviso">Produto desativado por {l.desativado.por} em {new Date(l.desativado.em).toLocaleString("pt-BR")}{l.desativado.motivo ? ` – ${l.desativado.motivo}` : ""}</p>}
+-      {l.subdivisoes?.length > 0 && (
+-        <div className="mb-4 flex flex-wrap gap-2">{l.subdivisoes.map((s) => <Link key={s.id} to={`/loteamentos/${s.id}`} className="rounded-full border bg-card px-3 py-1 text-sm hover:bg-secondary">{s.nome} — {s.proprietaria}</Link>)}</div>
+-      )}
++      <Subdivisoes l={l} edit={edit} reload={load} />
+       <div className="mb-4"><LocalizacaoProduto l={l} reload={load} /></div>
+       <Tabs defaultValue="dados">
+         <TabsList className="mb-4 flex-wrap">
+diff --git a/frontend/src/pages/Loteamentos.jsx b/frontend/src/pages/Loteamentos.jsx
+index 14e51ad..5d474bb 100644
+--- a/frontend/src/pages/Loteamentos.jsx
++++ b/frontend/src/pages/Loteamentos.jsx
+@@ -77,7 +77,8 @@ export default function Loteamentos() {
+             <TextField label="Nome" value={f.nome} onChange={(v) => setF({ ...f, nome: v })} testid="new-lot-nome" />
+             <NativeSelect label="Motor de cálculo" value={f.motor} onChange={(v) => setF({ ...f, motor: v })} options={MOTORES} testid="new-lot-motor" />
+             <NativeSelect label="Organização" value={f.organizacao} onChange={(v) => setF({ ...f, organizacao: v })} options={["Quadra", "Conjunto", "Condomínio"]} testid="new-lot-org" />
+-            <NativeSelect label="Subdivisão de" value={f.parent_id} onChange={(v) => setF({ ...f, parent_id: v })} options={roots.map((r) => ({ value: r.id, label: r.nome }))} placeholder="(nenhum — loteamento principal)" testid="new-lot-parent" />
++            <NativeSelect label="Subdivisão de" value={f.parent_id} onChange={(v) => setF({ ...f, parent_id: v })} options={roots.filter((r) => items.some((s) => s.parent_id === r.id) || !r.tabela_vigente).map((r) => ({ value: r.id, label: r.nome }))} placeholder="(nenhum — produto principal)" testid="new-lot-parent" />
++            <p className="text-xs text-muted-foreground">Para um empreendimento com partes de tabela própria (ex.: Unique One e Unique Two), crie primeiro o produto principal (ex.: Unique) e depois as subdivisões. Também dá para colocar um produto já cadastrado como subdivisão na tela do produto principal.</p>
+           </div>
+           <DialogFooter><Button onClick={create} disabled={!f.nome} data-testid="new-lot-save">Criar</Button></DialogFooter>
+         </DialogContent>

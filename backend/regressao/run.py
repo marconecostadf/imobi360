@@ -32,7 +32,8 @@ GRUPOS = [("Escala – montagem automática e regras", "regressao.escala_pura"),
           ("Importação de leads – telefone ajustado não é erro; + ou 00 antes de número brasileiro", "regressao.sync9"),
           ("Roleta – ligar à escala (PRESENCA_SO_COLETA = True)", "regressao.roleta_escala", {"PRESENCA_SO_COLETA": True}),
           ("Escalas vinculadas (PRESENCA_SO_COLETA = True)", "regressao.escala_vinculo", {"PRESENCA_SO_COLETA": True}),
-          ("Presença – rotina temporária só coleta (PRESENCA_SO_COLETA = True)", "regressao.gps_so_coleta", {"PRESENCA_SO_COLETA": True})]
+          ("Presença – rotina temporária só coleta (PRESENCA_SO_COLETA = True)", "regressao.gps_so_coleta", {"PRESENCA_SO_COLETA": True}),
+          ("Produtos – subdivisões no cadastro sem mudar os produtos em uso", "regressao.sync12")]
 
 
 async def preparar(db):

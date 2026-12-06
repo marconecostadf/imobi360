@@ -208,6 +208,72 @@ export function CardEnvio({ l, edit, onSaveMsg }) {
   );
 }
 
+// Subdivisões do produto (ex.: Reserva do Vale › Mirante, Brisas; Unique › One, Two). Um nível só:
+// o produto principal agrupa e cada subdivisão tem a sua tabela, lotes e regras.
+function Subdivisoes({ l, edit, reload }) {
+  const [todos, setTodos] = useState([]);
+  const [nome, setNome] = useState("");
+  const [motor, setMotor] = useState(l.motor || "padrao");
+  const [existente, setExistente] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (edit) api.get("/loteamentos").then((r) => setTodos(r.data)).catch(() => {}); }, [edit, l.id]);
+  const subs = l.subdivisoes || [];
+  const ehSub = !!l.parent_id;
+  const comFilhos = new Set(todos.map((x) => x.parent_id).filter(Boolean));
+  const candidatos = todos.filter((x) => x.id !== l.id && !x.parent_id && !comFilhos.has(x.id)).map((x) => ({ value: x.id, label: x.nome }));
+  const principais = todos.filter((x) => x.id !== l.id && !x.parent_id && (comFilhos.has(x.id) || !x.tabela_vigente)).map((x) => ({ value: x.id, label: x.nome }));
+  const run = async (fn, ok) => { setBusy(true); try { await fn(); toast.success(ok); reload(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); } };
+  const criar = () => run(async () => { await api.post("/loteamentos", { nome: nome.trim(), motor, organizacao: l.organizacao, parent_id: l.id }); setNome(""); }, "Subdivisão criada");
+  const vincular = (fid, pid) => run(() => api.put(`/loteamentos/${fid}/principal`, { parent_id: pid || null }), pid ? "Produto colocado como subdivisão" : "Produto voltou a ser principal");
+  const tirar = (s) => { if (window.confirm(`Tirar ${s.nome} das subdivisões de ${l.nome}? Ele volta a aparecer como produto separado.`)) vincular(s.id, null); };
+
+  if (ehSub) {
+    return (
+      <Card className="mb-4" data-testid="lot-subdivisao-de">
+        <p className="text-sm">Subdivisão de <Link to={`/loteamentos/${l.parent_id}`} className="font-semibold text-primary underline">{l.principal?.nome || "produto principal"}</Link></p>
+        {edit && (
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <NativeSelect className="w-64" label="Mudar para subdivisão de" value={existente} onChange={setExistente} options={principais.filter((o) => o.value !== l.parent_id)} placeholder="Escolha o produto principal" testid="lot-mudar-principal" />
+            <Button variant="outline" disabled={busy || !existente} onClick={() => vincular(l.id, existente)} data-testid="lot-mudar-principal-salvar">Mudar</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => { if (window.confirm(`Tirar ${l.nome} da subdivisão? Ele volta a ser um produto separado.`)) vincular(l.id, null); }} data-testid="lot-tirar-subdivisao">Tirar da subdivisão</Button>
+          </div>
+        )}
+      </Card>
+    );
+  }
+  if (!subs.length && !edit) return null;
+  return (
+    <Card className="mb-4" data-testid="lot-subdivisoes">
+      <h3 className="font-display text-lg font-semibold">Subdivisões</h3>
+      {subs.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {subs.map((s) => (
+            <span key={s.id} className="inline-flex items-center gap-1 rounded-full border bg-card px-3 py-1 text-sm">
+              <Link to={`/loteamentos/${s.id}`} className="hover:underline" data-testid={`lot-sub-${s.id}`}>{s.nome}{s.proprietaria ? ` — ${s.proprietaria}` : ""}{s.desativado ? " (desativada)" : ""}</Link>
+              {edit && <button type="button" title="Tirar da subdivisão" className="ml-1 text-muted-foreground hover:text-red-600" disabled={busy} onClick={() => tirar(s)} data-testid={`lot-sub-tirar-${s.id}`}><Trash2 className="h-3.5 w-3.5" /></button>}
+            </span>
+          ))}
+        </div>
+      ) : <p className="mt-1 text-sm text-muted-foreground">Este produto não tem subdivisões. Use quando o empreendimento tem partes com tabela própria (ex.: Mirante e Brisas no Reserva do Vale, One e Two no Unique).</p>}
+      {edit && (l.tem_lotes && !subs.length ? (
+        <p className="mt-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900" data-testid="lot-sub-bloqueado">Este produto já tem tabela/lotes, então não pode receber subdivisões. Crie um produto principal (ex.: só "Unique") em Produtos › Novo produto e, na tela dele, coloque este produto e as outras partes como subdivisões.</p>
+      ) : (
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className="flex flex-wrap items-end gap-2">
+            <TextField className="w-56" label="Nova subdivisão" value={nome} onChange={setNome} placeholder="Ex.: Mirante do Vale" testid="lot-sub-nome" />
+            <NativeSelect className="w-48" label="Motor de cálculo" value={motor} onChange={setMotor} options={MOTORES} allowEmpty={false} testid="lot-sub-motor" />
+            <Button disabled={busy || !nome.trim()} onClick={criar} data-testid="lot-sub-criar">Criar subdivisão</Button>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <NativeSelect className="w-64" label="Ou colocar um produto já cadastrado" value={existente} onChange={setExistente} options={candidatos} placeholder="Escolha o produto" testid="lot-sub-existente" />
+            <Button variant="outline" disabled={busy || !existente} onClick={() => run(async () => { await api.put(`/loteamentos/${existente}/principal`, { parent_id: l.id }); setExistente(""); }, "Produto colocado como subdivisão")} data-testid="lot-sub-vincular">Colocar como subdivisão</Button>
+          </div>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
 export default function LoteamentoDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -228,9 +294,7 @@ export default function LoteamentoDetail() {
         {!l.parent_id && <ProdutoAcoes l={l} onDone={(r) => (r?.produto_id ? navigate("/loteamentos") : window.location.reload())} />}
       </PageHead>
       {l.desativado && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-sm font-semibold text-amber-900" data-testid="produto-desativado-aviso">Produto desativado por {l.desativado.por} em {new Date(l.desativado.em).toLocaleString("pt-BR")}{l.desativado.motivo ? ` – ${l.desativado.motivo}` : ""}</p>}
-      {l.subdivisoes?.length > 0 && (
-        <div className="mb-4 flex flex-wrap gap-2">{l.subdivisoes.map((s) => <Link key={s.id} to={`/loteamentos/${s.id}`} className="rounded-full border bg-card px-3 py-1 text-sm hover:bg-secondary">{s.nome} — {s.proprietaria}</Link>)}</div>
-      )}
+      <Subdivisoes l={l} edit={edit} reload={load} />
       <div className="mb-4"><LocalizacaoProduto l={l} reload={load} /></div>
       <Tabs defaultValue="dados">
         <TabsList className="mb-4 flex-wrap">

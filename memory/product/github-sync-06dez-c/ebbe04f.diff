@@ -1,0 +1,151 @@
+commit ebbe04fa62ef77a84ed9869b90f607cde5a68b74
+Author: marconecostadf <marcone.costadf@gmail.com>
+Date:   Sun Dec 6 15:46:46 2026 -0300
+
+    Subdivisões: produto em uso (leads, roleta, plantão, links) vira subdivisão levando as ligações para o principal (#31)
+    
+    Claude-Session: https://claude.ai/code/session_01QEDKRoHN56qznRtJ9Rry7b
+    
+    Co-authored-by: Claude <noreply@anthropic.com>
+
+diff --git a/backend/routes_loteamentos.py b/backend/routes_loteamentos.py
+index c503b55..db69761 100644
+--- a/backend/routes_loteamentos.py
++++ b/backend/routes_loteamentos.py
+@@ -155,20 +155,93 @@ async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("
+ 
+ class PrincipalIn(BaseModel):
+     parent_id: Optional[str] = None  # vazio = volta a ser produto principal (sai da subdivisão)
++    migrar: bool = False  # confirma levar as ligações (leads, roletas, plantão, links...) para o produto principal
++
++
++async def ligacoes_produto(lid):
++    """Onde o produto é usado como produto de lista (só produto principal aparece nessas listas)."""
++    return {
++        "leads": await db.leads.count_documents({"produto.id": lid}),
++        "roletas": await db.roletas.count_documents({"produto_id": lid}),
++        "locais": await db.plantao_locais.count_documents({"empreendimento_id": lid}),
++        "corretores": await db.users.count_documents({"produto.itens": lid}),
++        "links": await db.links_contato.count_documents({"produto_id": lid}),
++        "mapeamentos": await db.origem_mapeamentos.count_documents({"produto_id": lid}),
++        "modelos": await db.cadastro_modelos.count_documents({"padrao_produtos": lid}),
++    }
++
++
++ROTULOS_LIGACAO = {"leads": "lead(s)", "roletas": "roleta(s)", "locais": "local(is) de plantão", "corretores": "corretor(es) com foco nele",
++                   "links": "link(s) de captação", "mapeamentos": "mapeamento(s) de origem", "modelos": "modelo(s) de cadastro"}
++
++
++def resumo_ligacoes(c):
++    return ", ".join(f"{n} {ROTULOS_LIGACAO[k]}" for k, n in c.items() if n)
++
++
++async def migrar_para_principal(filho, pai):
++    """Leva tudo que aponta para o produto (agora subdivisão) para o produto principal, sem perder nada.
++    O lead guarda de qual subdivisão veio (produto.subdivisao_id/nome). Grava o que mudou para poder conferir/desfazer."""
++    fid, pid = filho["id"], pai["id"]
++    ids = {}
++    ids["leads"] = [x["id"] async for x in db.leads.find({"produto.id": fid}, {"_id": 0, "id": 1})]
++    if ids["leads"]:
++        await db.leads.update_many({"produto.id": fid}, {"$set": {"produto.id": pid, "produto.nome": pai["nome"], "produto.subdivisao_id": fid, "produto.subdivisao_nome": filho["nome"]}})
++    ids["roletas"] = [x["id"] async for x in db.roletas.find({"produto_id": fid}, {"_id": 0, "id": 1})]
++    await db.roletas.update_many({"produto_id": fid}, {"$set": {"produto_id": pid, "produto_nome": pai["nome"]}})
++    ids["locais"] = [x["id"] async for x in db.plantao_locais.find({"empreendimento_id": fid}, {"_id": 0, "id": 1})]
++    await db.plantao_locais.update_many({"empreendimento_id": fid}, {"$set": {"empreendimento_id": pid}})
++    ids["corretores"] = [x["id"] async for x in db.users.find({"produto.itens": fid}, {"_id": 0, "id": 1})]
++    if ids["corretores"]:
++        await db.users.update_many({"produto.itens": fid}, {"$addToSet": {"produto.itens": pid}})
++        await db.users.update_many({"produto.itens": fid}, {"$pull": {"produto.itens": fid}})
++    ids["links"] = [x["id"] async for x in db.links_contato.find({"produto_id": fid}, {"_id": 0, "id": 1})]
++    await db.links_contato.update_many({"produto_id": fid}, {"$set": {"produto_id": pid, "produto_nome": pai["nome"]}})
++    ids["mapeamentos"] = [x["id"] async for x in db.origem_mapeamentos.find({"produto_id": fid}, {"_id": 0, "id": 1})]
++    await db.origem_mapeamentos.update_many({"produto_id": fid}, {"$set": {"produto_id": pid, "produto_nome": pai["nome"]}})
++    ids["modelos"] = [x["id"] async for x in db.cadastro_modelos.find({"padrao_produtos": fid}, {"_id": 0, "id": 1})]
++    if ids["modelos"]:
++        await db.cadastro_modelos.update_many({"padrao_produtos": fid}, {"$addToSet": {"padrao_produtos": pid}})
++        await db.cadastro_modelos.update_many({"padrao_produtos": fid}, {"$pull": {"padrao_produtos": fid}})
++    # Interesse (selo do lead): o do produto passa a ser o do principal
++    ci = await db.interesses.find_one({"produto_id": fid}, {"_id": 0})
++    pi = await db.interesses.find_one({"produto_id": pid}, {"_id": 0})
++    if ci and not pi:
++        await db.interesses.update_one({"id": ci["id"]}, {"$set": {"produto_id": pid, "nome": pai["nome"], "ativo": True}})
++        await db.leads.update_many({"interesse.id": ci["id"]}, {"$set": {"interesse.produto_id": pid, "interesse.nome": pai["nome"]}})
++    elif ci and pi:
++        from interesses import selo
++        await db.leads.update_many({"interesse.id": ci["id"]}, {"$set": {"interesse": selo(pi)}})
++        await db.interesses.update_one({"id": ci["id"]}, {"$set": {"ativo": False}})
++    ids["interesse"] = ci["id"] if ci else None
++    plantao = await db.roletas.count_documents({"tipo": "plantao", "produto_id": pid})
++    aviso = f"{pai['nome']} ficou com {plantao} roletas de plantão; deixe só uma ativa em Roletas." if plantao > 1 else None
++    await db.subdivisao_migracoes.insert_one({"id": new_id(), "filho_id": fid, "filho_nome": filho["nome"], "pai_id": pid, "pai_nome": pai["nome"], "ids": ids, "em": iso()})
++    return {k: (len(v) if isinstance(v, list) else v) for k, v in ids.items()}, aviso
+ 
+ 
+ @router.put("/loteamentos/{lid}/principal")
+ async def definir_principal(lid: str, body: PrincipalIn, user=Depends(require("loteamentos.gerenciar"))):
+-    """Coloca um produto já cadastrado como subdivisão de outro (ex.: Unique One e Unique Two dentro de Unique) ou tira dela."""
++    """Coloca um produto já cadastrado como subdivisão de outro (ex.: Unique One e Unique Two dentro de Unique) ou tira dela.
++    Se o produto já está em uso (leads, roleta, plantão, links...), pede confirmação e leva essas ligações para o principal."""
+     cur = await get_lot(lid)
+     novo = body.parent_id or None
+     if novo == (cur.get("parent_id") or None):
+         return {"ok": True}
+     pai = await _valida_principal(novo, lid) if novo else None
++    migrado, aviso = None, None
++    if pai and not cur.get("parent_id"):
++        c = await ligacoes_produto(lid)
++        if any(c.values()) and not body.migrar:
++            raise HTTPException(409, {"code": "produto_em_uso", "ligacoes": c,
++                                      "message": f"{cur['nome']} já está em uso ({resumo_ligacoes(c)}). Ao virar subdivisão, tudo isso passa para {pai['nome']} "
++                                                 f"(os leads guardam que vieram de {cur['nome']}). Confirma?"})
++        if any(c.values()):
++            migrado, aviso = await migrar_para_principal(cur, pai)
+     await db.loteamentos.update_one({"id": lid}, {"$set": {"parent_id": novo}})
+     antes = (await db.loteamentos.find_one({"id": cur["parent_id"]}, {"_id": 0, "nome": 1}) or {}).get("nome") if cur.get("parent_id") else None
+-    await audit(user, "loteamento.subdivisao", "loteamento", lid, {"nome": cur["nome"], "principal_antes": antes, "principal_agora": pai["nome"] if pai else None})
+-    return {"ok": True}
++    await audit(user, "loteamento.subdivisao", "loteamento", lid, {"nome": cur["nome"], "principal_antes": antes, "principal_agora": pai["nome"] if pai else None, "migrado": migrado})
++    return {"ok": True, "migrado": migrado, "aviso": aviso}
+ 
+ 
+ GESTAO_LOCAL = ("GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN")
+diff --git a/frontend/src/pages/LoteamentoDetail.jsx b/frontend/src/pages/LoteamentoDetail.jsx
+index c714dc7..151f791 100644
+--- a/frontend/src/pages/LoteamentoDetail.jsx
++++ b/frontend/src/pages/LoteamentoDetail.jsx
+@@ -223,7 +223,25 @@ function Subdivisoes({ l, edit, reload }) {
+   const principais = todos.filter((x) => x.id !== l.id && !x.parent_id && (comFilhos.has(x.id) || !x.tabela_vigente)).map((x) => ({ value: x.id, label: x.nome }));
+   const run = async (fn, ok) => { setBusy(true); try { await fn(); toast.success(ok); reload(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); } };
+   const criar = () => run(async () => { await api.post("/loteamentos", { nome: nome.trim(), motor, organizacao: l.organizacao, parent_id: l.id }); setNome(""); }, "Subdivisão criada");
+-  const vincular = (fid, pid) => run(() => api.put(`/loteamentos/${fid}/principal`, { parent_id: pid || null }), pid ? "Produto colocado como subdivisão" : "Produto voltou a ser principal");
++  // Se o produto já está em uso (leads, roleta, plantão, links), o sistema pergunta e leva essas ligações para o principal
++  const putPrincipal = async (fid, pid) => {
++    try { return (await api.put(`/loteamentos/${fid}/principal`, { parent_id: pid || null })).data; } catch (e) {
++      const d = e?.response?.data?.detail;
++      if (e?.response?.status !== 409 || d?.code !== "produto_em_uso") throw e;
++      if (!window.confirm(d.message)) return null;
++      return (await api.put(`/loteamentos/${fid}/principal`, { parent_id: pid, migrar: true })).data;
++    }
++  };
++  const vincular = async (fid, pid) => {
++    setBusy(true);
++    try {
++      const r = await putPrincipal(fid, pid);
++      if (!r) return;
++      toast.success(pid ? "Produto colocado como subdivisão" + (r.migrado?.leads ? ` (${r.migrado.leads} lead(s) passaram para o principal)` : "") : "Produto voltou a ser principal");
++      if (r.aviso) toast.warning(r.aviso, { duration: 12000 });
++      setExistente(""); reload();
++    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
++  };
+   const tirar = (s) => { if (window.confirm(`Tirar ${s.nome} das subdivisões de ${l.nome}? Ele volta a aparecer como produto separado.`)) vincular(s.id, null); };
+ 
+   if (ehSub) {
+@@ -265,7 +283,7 @@ function Subdivisoes({ l, edit, reload }) {
+           </div>
+           <div className="flex flex-wrap items-end gap-2">
+             <NativeSelect className="w-64" label="Ou colocar um produto já cadastrado" value={existente} onChange={setExistente} options={candidatos} placeholder="Escolha o produto" testid="lot-sub-existente" />
+-            <Button variant="outline" disabled={busy || !existente} onClick={() => run(async () => { await api.put(`/loteamentos/${existente}/principal`, { parent_id: l.id }); setExistente(""); }, "Produto colocado como subdivisão")} data-testid="lot-sub-vincular">Colocar como subdivisão</Button>
++            <Button variant="outline" disabled={busy || !existente} onClick={() => vincular(existente, l.id)} data-testid="lot-sub-vincular">Colocar como subdivisão</Button>
+           </div>
+         </div>
+       ))}

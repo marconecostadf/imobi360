@@ -74,9 +74,9 @@ async def main():
         await db.plantao_locais.insert_one({"id": f"{P}loc", "nome": f"{P}Stand", "tipo": "empreendimento", "empreendimento_id": usado})
         await db.origem_mapeamentos.insert_one({"id": f"{P}map", "canal": "qualquer", "tipo": "campanha", "chave": "teste", "produto_id": usado})
         e = await erro(RL.definir_principal(usado, RL.PrincipalIn(parent_id=pri), adm))
-        chk("produto em uso (roleta, local de plantão, mapeamento de origem) não vira subdivisão", e and e.status_code == 400 and "roleta(s)" in e.detail and "local(is) de plantão" in e.detail
-            and "mapeamento(s) de origem" in e.detail, e and e.detail)
-        chk("produto em uso continua principal e nas listas de produto", (await db.loteamentos.find_one({"id": usado}))["parent_id"] is None and usado in [x["id"] for x in await RLD.produtos()])
+        chk("produto em uso (roleta, local de plantão, mapeamento de origem): pede confirmação (409) sem mudar nada", e and e.status_code == 409 and e.detail["ligacoes"]["roletas"] == 1
+            and e.detail["ligacoes"]["locais"] == 1 and e.detail["ligacoes"]["mapeamentos"] == 1 and (await db.loteamentos.find_one({"id": usado}))["parent_id"] is None, e and e.detail)
+        chk("produto em uso sem confirmar continua nas listas de produto", usado in [x["id"] for x in await RLD.produtos()])
         # editar o produto não muda o principal
         cur = await db.loteamentos.find_one({"id": com_lotes}, {"_id": 0})
         await RL.update_loteamento(com_lotes, RL.LoteamentoIn(**{**{k: v for k, v in cur.items() if k in RL.LoteamentoIn.model_fields}, "parent_id": None}), adm)
@@ -97,5 +97,6 @@ async def main():
         for c in ("lots", "roletas", "plantao_locais", "origem_mapeamentos"):
             await db[c].delete_many({"id": {"$regex": f"^{P}"}})
         await db.audit.delete_many({"entity_id": {"$in": criados}})
+        await db.subdivisao_migracoes.delete_many({"filho_id": {"$in": criados}})
         print("OK", len(OK))
         print("FALHAS", FAIL)

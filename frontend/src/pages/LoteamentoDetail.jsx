@@ -19,6 +19,7 @@ import { MOTORES } from "@/pages/Loteamentos";
 import DocsExigidos from "@/components/DocsExigidos";
 import { pegarGps } from "@/lib/gps";
 import { useConferirPonto } from "@/components/ConferirPonto";
+import { useConfirmarMigracao } from "@/components/MigrarSubdivisao";
 
 const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
 const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["lat", "Latitude"], ["lng", "Longitude"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
@@ -215,6 +216,7 @@ function Subdivisoes({ l, edit, reload }) {
   const [nome, setNome] = useState("");
   const [motor, setMotor] = useState(l.motor || "padrao");
   const [existente, setExistente] = useState("");
+  const [dlgMigrar, pedirMigracao] = useConfirmarMigracao();
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (edit) api.get("/loteamentos").then((r) => setTodos(r.data)).catch(() => {}); }, [edit, l.id]);
   const subs = l.subdivisoes || [];
@@ -224,12 +226,32 @@ function Subdivisoes({ l, edit, reload }) {
   const principais = todos.filter((x) => x.id !== l.id && !x.parent_id && (comFilhos.has(x.id) || !x.tabela_vigente)).map((x) => ({ value: x.id, label: x.nome }));
   const run = async (fn, ok) => { setBusy(true); try { await fn(); toast.success(ok); reload(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); } };
   const criar = () => run(async () => { await api.post("/loteamentos", { nome: nome.trim(), motor, organizacao: l.organizacao, parent_id: l.id }); setNome(""); }, "Subdivisão criada");
-  const vincular = (fid, pid) => run(() => api.put(`/loteamentos/${fid}/principal`, { parent_id: pid || null }), pid ? "Produto colocado como subdivisão" : "Produto voltou a ser principal");
+  // Se o produto já está em uso (leads, roleta, plantão, links), o sistema pergunta e leva essas ligações para o principal
+  const putPrincipal = async (fid, pid) => {
+    try { return (await api.put(`/loteamentos/${fid}/principal`, { parent_id: pid || null })).data; } catch (e) {
+      const d = e?.response?.data?.detail;
+      if (e?.response?.status !== 409 || d?.code !== "produto_em_uso") throw e;
+      if (!(await pedirMigracao(d))) return null;
+      return (await api.put(`/loteamentos/${fid}/principal`, { parent_id: pid, migrar: true })).data;
+    }
+  };
+  const vincular = async (fid, pid) => {
+    setBusy(true);
+    try {
+      const r = await putPrincipal(fid, pid);
+      if (!r) return;
+      const lev = Object.entries(r.migrado || {}).filter(([k, n]) => n && k !== "ponto_herdado").map(([k, n]) => `${n} ${k}`).join(", ");
+      toast.success(pid ? "Produto colocado como subdivisão" + (lev ? ` (levado para o principal: ${lev})` : "") : "Produto voltou a ser principal");
+      if (r.aviso) toast.warning(r.aviso, { duration: 12000 });
+      setExistente(""); reload();
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
   const tirar = (s) => { if (window.confirm(`Tirar ${s.nome} das subdivisões de ${l.nome}? Ele volta a aparecer como produto separado.`)) vincular(s.id, null); };
 
   if (ehSub) {
     return (
       <Card className="mb-4" data-testid="lot-subdivisao-de">
+      {dlgMigrar}
         <p className="text-sm">Subdivisão de <Link to={`/loteamentos/${l.parent_id}`} className="font-semibold text-primary underline">{l.principal?.nome || "produto principal"}</Link></p>
         {edit && (
           <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -244,6 +266,7 @@ function Subdivisoes({ l, edit, reload }) {
   if (!subs.length && !edit) return null;
   return (
     <Card className="mb-4" data-testid="lot-subdivisoes">
+      {dlgMigrar}
       <h3 className="font-display text-lg font-semibold">Subdivisões</h3>
       {subs.length > 0 ? (
         <div className="mt-2 flex flex-wrap gap-2">
@@ -266,7 +289,7 @@ function Subdivisoes({ l, edit, reload }) {
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <NativeSelect className="w-64" label="Ou colocar um produto já cadastrado" value={existente} onChange={setExistente} options={candidatos} placeholder="Escolha o produto" testid="lot-sub-existente" />
-            <Button variant="outline" disabled={busy || !existente} onClick={() => run(async () => { await api.put(`/loteamentos/${existente}/principal`, { parent_id: l.id }); setExistente(""); }, "Produto colocado como subdivisão")} data-testid="lot-sub-vincular">Colocar como subdivisão</Button>
+            <Button variant="outline" disabled={busy || !existente} onClick={() => vincular(existente, l.id)} data-testid="lot-sub-vincular">Colocar como subdivisão</Button>
           </div>
         </div>
       ))}

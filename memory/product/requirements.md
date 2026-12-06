@@ -5096,3 +5096,8 @@ Diff: /app/memory/product/github-sync-06dez/62f9efb.diff. Aplicar adaptando ao c
 ## SINCRONIZAÇÃO DO GITHUB 12 (main até 1cb5c5b, 06/12)
 1cb5c5b (#30) – Produtos: subdivisões no cadastro do produto (criar subdivisão, colocar produto existente como subdivisão, tirar).
 Diff: /app/memory/product/github-sync-06dez-b/1cb5c5b.diff (routes_loteamentos.py, LoteamentoDetail.jsx, Loteamentos.jsx). Aplicar adaptando ao código atual. Atenção: produtos ligam roleta, escala, tabelas, espelho, localização do plantão e mapeamento de origem — confirmar que nada disso muda para produtos existentes. Testar com produtos TESTE; regressão completa.
+
+## SINCRONIZAÇÃO DO GITHUB 13 (main até ebbe04f, 06/12) — SUBDIVISÃO LEVANDO AS LIGAÇÕES
+ebbe04f (#31) – Produto em uso (leads, roleta, plantão, links) pode virar subdivisão, levando as ligações para o produto principal.
+Diff: /app/memory/product/github-sync-06dez-c/ebbe04f.diff. Isto SUBSTITUI o bloqueio local criado na sync 12 (produto em uso não vira subdivisão) pela migração do GitHub.
+Cuidados (mexe em dados reais e na roleta): antes de mover, mostrar a lista do que será levado (roletas, locais de plantão, mapeamentos de origem, links de contato, leads, preferências de usuários) e pedir confirmação; registrar tudo na auditoria; roleta/escala/presença do principal devem continuar funcionando com as ligações recebidas (Etapa 0, escalas vinculadas, ponto do produto). Testar com produtos TESTE; regressão completa.

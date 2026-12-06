@@ -924,3 +924,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Criar subdivisão (herda cidade/UF/loteadora/coligada/proprietária/endereço/localização/contatos), colocar produto existente como subdivisão, tirar; um nível; principal com tabela/lotes não recebe; PUT /loteamentos/{id}/principal com auditoria.
 - Ajuste local: produto já em uso (roleta, local de plantão, mapeamento de origem, link de contato, leads, preferência de produto de usuários) NÃO vira subdivisão (mensagem pede migrar antes) — nada muda para produtos existentes.
 - Regressão nova regressao/sync12.py (17); total 488/0.
+
+## 06/12/2026 – Sincronização do GitHub 13 (ebbe04f) – subdivisão de produto em uso
+- Substitui a trava local: produto em uso → 409 com contagem + (local) lista com nomes e aviso do ponto; confirmado (migrar=true) leva roletas, locais de plantão, links, mapeamentos, leads (guardam subdivisao_id/nome), foco de corretores, modelos e interesses para o principal; registro em subdivisao_migracoes + auditoria com os ids.
+- Ajustes locais: diálogo de confirmação (MigrarSubdivisao.jsx) em vez de window.confirm; principal sem localização herda a do produto (histórico) para o GPS do plantão continuar igual; toast com tudo o que foi levado.
+- Regressão nova regressao/sync13.py (20): roleta (Etapa 0), escalas vinculadas, presença GPS no ponto herdado e Roleta do Plantão funcionando no principal; sync12 atualizado. Total 509/0.

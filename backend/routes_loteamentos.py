@@ -153,33 +153,118 @@ async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("
     return {"ok": True}
 
 
-async def _vinculos_produto(lid):
-    """Ligações de um produto principal que mudariam se ele virasse subdivisão (as listas de produto mostram só os principais)."""
-    q = [("roleta(s)", "roletas", {"produto_id": lid, "status": {"$ne": "excluida"}}), ("local(is) de plantão", "plantao_locais", {"empreendimento_id": lid}),
-         ("mapeamento(s) de origem", "origem_mapeamentos", {"produto_id": lid}), ("link(s) de contato", "links_contato", {"produto_id": lid}),
-         ("lead(s)", "leads", {"produto.id": lid}), ("usuário(s) com preferência de produto", "users", {"produto.itens": lid})]
-    return [f"{n} {nome}" for nome, c, f in q if (n := await db[c].count_documents(f))]
-
-
 class PrincipalIn(BaseModel):
     parent_id: Optional[str] = None  # vazio = volta a ser produto principal (sai da subdivisão)
+    migrar: bool = False  # confirma levar as ligações (leads, roletas, plantão, links...) para o produto principal
+
+
+async def ligacoes_produto(lid):
+    """Onde o produto é usado como produto de lista (só produto principal aparece nessas listas)."""
+    return {
+        "leads": await db.leads.count_documents({"produto.id": lid}),
+        "roletas": await db.roletas.count_documents({"produto_id": lid}),
+        "locais": await db.plantao_locais.count_documents({"empreendimento_id": lid}),
+        "corretores": await db.users.count_documents({"produto.itens": lid}),
+        "links": await db.links_contato.count_documents({"produto_id": lid}),
+        "mapeamentos": await db.origem_mapeamentos.count_documents({"produto_id": lid}),
+        "modelos": await db.cadastro_modelos.count_documents({"padrao_produtos": lid}),
+    }
+
+
+ROTULOS_LIGACAO = {"leads": "lead(s)", "roletas": "roleta(s)", "locais": "local(is) de plantão", "corretores": "corretor(es) com foco nele",
+                   "links": "link(s) de captação", "mapeamentos": "mapeamento(s) de origem", "modelos": "modelo(s) de cadastro"}
+
+
+async def detalhes_ligacoes(lid, pai=None):
+    """Lista (com nomes) do que será levado para o principal — mostrada antes de confirmar."""
+    nomes = lambda c, f, campo="nome": db[c].find(f, {"_id": 0, campo: 1}).to_list(50)
+    filho = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "lat": 1, "lng": 1}) or {}
+    ponto = None
+    if filho.get("lat") is not None and await db.plantao_locais.count_documents({"empreendimento_id": lid, "ponto_proprio": {"$ne": True}}):
+        tem_pai = pai and pai.get("lat") is not None
+        ponto = (f"Os plantões passam a usar a localização de {pai['nome']} ({pai['lat']}, {pai['lng']})." if tem_pai
+                 else f"{pai['nome'] if pai else 'O principal'} ainda não tem localização: recebe a deste produto ({filho['lat']}, {filho['lng']}) para o GPS do plantão continuar igual.")
+    return {"roletas": [x.get("nome") for x in await nomes("roletas", {"produto_id": lid})],
+            "locais": [x.get("nome") for x in await nomes("plantao_locais", {"empreendimento_id": lid})],
+            "links": [x.get("nome") or x.get("titulo") or x.get("codigo") for x in await db.links_contato.find({"produto_id": lid}, {"_id": 0}).to_list(50)],
+            "mapeamentos": [f"{x.get('canal') or ''} {x.get('chave') or x.get('valor') or ''}".strip() for x in await db.origem_mapeamentos.find({"produto_id": lid}, {"_id": 0}).to_list(50)],
+            "corretores": [x.get("name") for x in await nomes("users", {"produto.itens": lid}, "name")],
+            "ponto": ponto}
+
+
+def resumo_ligacoes(c):
+    return ", ".join(f"{n} {ROTULOS_LIGACAO[k]}" for k, n in c.items() if n)
+
+
+async def migrar_para_principal(filho, pai):
+    """Leva tudo que aponta para o produto (agora subdivisão) para o produto principal, sem perder nada.
+    O lead guarda de qual subdivisão veio (produto.subdivisao_id/nome). Grava o que mudou para poder conferir/desfazer."""
+    fid, pid = filho["id"], pai["id"]
+    ids = {}
+    ids["leads"] = [x["id"] async for x in db.leads.find({"produto.id": fid}, {"_id": 0, "id": 1})]
+    if ids["leads"]:
+        await db.leads.update_many({"produto.id": fid}, {"$set": {"produto.id": pid, "produto.nome": pai["nome"], "produto.subdivisao_id": fid, "produto.subdivisao_nome": filho["nome"]}})
+    ids["roletas"] = [x["id"] async for x in db.roletas.find({"produto_id": fid}, {"_id": 0, "id": 1})]
+    await db.roletas.update_many({"produto_id": fid}, {"$set": {"produto_id": pid, "produto_nome": pai["nome"]}})
+    ids["locais"] = [x["id"] async for x in db.plantao_locais.find({"empreendimento_id": fid}, {"_id": 0, "id": 1})]
+    await db.plantao_locais.update_many({"empreendimento_id": fid}, {"$set": {"empreendimento_id": pid}})
+    ids["corretores"] = [x["id"] async for x in db.users.find({"produto.itens": fid}, {"_id": 0, "id": 1})]
+    if ids["corretores"]:
+        await db.users.update_many({"produto.itens": fid}, {"$addToSet": {"produto.itens": pid}})
+        await db.users.update_many({"produto.itens": fid}, {"$pull": {"produto.itens": fid}})
+    ids["links"] = [x["id"] async for x in db.links_contato.find({"produto_id": fid}, {"_id": 0, "id": 1})]
+    await db.links_contato.update_many({"produto_id": fid}, {"$set": {"produto_id": pid, "produto_nome": pai["nome"]}})
+    ids["mapeamentos"] = [x["id"] async for x in db.origem_mapeamentos.find({"produto_id": fid}, {"_id": 0, "id": 1})]
+    await db.origem_mapeamentos.update_many({"produto_id": fid}, {"$set": {"produto_id": pid, "produto_nome": pai["nome"]}})
+    ids["modelos"] = [x["id"] async for x in db.cadastro_modelos.find({"padrao_produtos": fid}, {"_id": 0, "id": 1})]
+    if ids["modelos"]:
+        await db.cadastro_modelos.update_many({"padrao_produtos": fid}, {"$addToSet": {"padrao_produtos": pid}})
+        await db.cadastro_modelos.update_many({"padrao_produtos": fid}, {"$pull": {"padrao_produtos": fid}})
+    # Interesse (selo do lead): o do produto passa a ser o do principal
+    ci = await db.interesses.find_one({"produto_id": fid}, {"_id": 0})
+    pi = await db.interesses.find_one({"produto_id": pid}, {"_id": 0})
+    if ci and not pi:
+        await db.interesses.update_one({"id": ci["id"]}, {"$set": {"produto_id": pid, "nome": pai["nome"], "ativo": True}})
+        await db.leads.update_many({"interesse.id": ci["id"]}, {"$set": {"interesse.produto_id": pid, "interesse.nome": pai["nome"]}})
+    elif ci and pi:
+        from interesses import selo
+        await db.leads.update_many({"interesse.id": ci["id"]}, {"$set": {"interesse": selo(pi)}})
+        await db.interesses.update_one({"id": ci["id"]}, {"$set": {"ativo": False}})
+    ids["interesse"] = ci["id"] if ci else None
+    if ids["locais"] and filho.get("lat") is not None and pai.get("lat") is None:
+        await db.loteamentos.update_one({"id": pid}, {"$set": {"lat": filho["lat"], "lng": filho["lng"], "localizacao_em": iso(), "localizacao_por": f"herdada de {filho['nome']}"},
+                                                      "$push": {"historico_localizacao": {"em": iso(), "por": "Sistema", "de": None, "para": [filho["lat"], filho["lng"]], "origem": f"herdada de {filho['nome']} (virou subdivisão)"}}})
+        ids["ponto_herdado"] = [filho["lat"], filho["lng"]]
+    plantao = await db.roletas.count_documents({"tipo": "plantao", "produto_id": pid})
+    aviso = f"{pai['nome']} ficou com {plantao} roletas de plantão; deixe só uma ativa em Roletas." if plantao > 1 else None
+    await db.subdivisao_migracoes.insert_one({"id": new_id(), "filho_id": fid, "filho_nome": filho["nome"], "pai_id": pid, "pai_nome": pai["nome"], "ids": ids, "em": iso()})
+    return ids, aviso
 
 
 @router.put("/loteamentos/{lid}/principal")
 async def definir_principal(lid: str, body: PrincipalIn, user=Depends(require("loteamentos.gerenciar"))):
-    """Coloca um produto já cadastrado como subdivisão de outro (ex.: Unique One e Unique Two dentro de Unique) ou tira dela."""
+    """Coloca um produto já cadastrado como subdivisão de outro (ex.: Unique One e Unique Two dentro de Unique) ou tira dela.
+    Se o produto já está em uso (leads, roleta, plantão, links...), pede confirmação e leva essas ligações para o principal."""
     cur = await get_lot(lid)
     novo = body.parent_id or None
     if novo == (cur.get("parent_id") or None):
         return {"ok": True}
     pai = await _valida_principal(novo, lid) if novo else None
-    if novo and not cur.get("parent_id") and (vs := await _vinculos_produto(lid)):  # local: não muda nada de produto já em uso
-        raise HTTPException(400, f"{cur['nome']} já está em uso como produto ({', '.join(vs)}). Virar subdivisão tiraria ele das listas de produto "
-                                 "(roleta, escala, origem dos leads, links). Fale com o suporte para migrar essas ligações antes.")
+    migrado, aviso = None, None
+    if pai and not cur.get("parent_id"):
+        c = await ligacoes_produto(lid)
+        if any(c.values()) and not body.migrar:
+            raise HTTPException(409, {"code": "produto_em_uso", "ligacoes": c, "detalhes": await detalhes_ligacoes(lid, pai),
+                                      "message": f"{cur['nome']} já está em uso ({resumo_ligacoes(c)}). Ao virar subdivisão, tudo isso passa para {pai['nome']} "
+                                                 f"(os leads guardam que vieram de {cur['nome']}). Confirma?"})
+        if any(c.values()):
+            migrado, aviso = await migrar_para_principal(cur, pai)
     await db.loteamentos.update_one({"id": lid}, {"$set": {"parent_id": novo}})
     antes = (await db.loteamentos.find_one({"id": cur["parent_id"]}, {"_id": 0, "nome": 1}) or {}).get("nome") if cur.get("parent_id") else None
-    await audit(user, "loteamento.subdivisao", "loteamento", lid, {"nome": cur["nome"], "principal_antes": antes, "principal_agora": pai["nome"] if pai else None})
-    return {"ok": True}
+    await audit(user, "loteamento.subdivisao", "loteamento", lid, {"nome": cur["nome"], "principal_antes": antes, "principal_agora": pai["nome"] if pai else None,
+                                                                    "migrado": {k: (v[:500] if isinstance(v, list) and k != "ponto_herdado" else v) for k, v in migrado.items()} if migrado else None})
+    cont = {k: (len(v) if k != "ponto_herdado" and isinstance(v, list) else v) for k, v in (migrado or {}).items()} if migrado else None
+    return {"ok": True, "migrado": cont, "aviso": aviso}
 
 
 GESTAO_LOCAL = ("GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN")

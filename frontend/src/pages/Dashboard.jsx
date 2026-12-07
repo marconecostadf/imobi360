@@ -26,8 +26,8 @@ const ResRow = ({ r }) => {
         <p className="font-medium">{r.loteamento_nome} · {r.organizacao} {r.quadra} / Lote {r.lote}</p>
         <p className="text-xs text-muted-foreground">{r.cliente_nome || "sem cliente"} · {r.corretor_name}</p>
       </div>
-      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${r.status === "pendente" ? "bg-slate-100 text-slate-700" : (new Date(r.expires_at) - new Date()) <= 6e5 * (r.cliente_id ? 3 : 1) ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>
-        {r.status === "pendente" ? "aguardando gerente" : r.tipo === "contrato" ? "contrato emitido" : `vence em ${tempoRestante(r.expires_at)}`}
+      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${r.status === "pendente" || !r.expires_at ? "bg-slate-100 text-slate-700" : (new Date(r.expires_at) - new Date()) <= 6e5 * (r.cliente_id ? 3 : 1) ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>
+        {r.status === "pendente" ? "aguardando gerente" : r.tipo === "contrato" ? "contrato emitido" : !r.expires_at ? "sem vencimento" : `vence em ${tempoRestante(r.expires_at)}`}
       </span>
     </div>
   );

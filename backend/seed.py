@@ -1,6 +1,6 @@
 import os
 from core import db, hash_password, new_id, iso, DEFAULT_ROLE_PERMS, PERMISSIONS, logger
-from calc import DEFAULT_RULES, COMMON_RULES, RESERVA_RULES
+from calc import DEFAULT_RULES, COMMON_RULES, RESERVA_RULES, RESERVA_DIAS_RULES
 
 MSG_PADRAO = ("Olá, {cliente}! Sou {PRIMEIRO_NOME_USUARIO}, {CARGO_USUARIO} da LUH Imóveis. Conheça o {loteamento}: lotes a partir de {a_partir_de}, "
               "com entrada a partir de {entrada_minima} e parcelas a partir de {parcela_minima}. "
@@ -98,6 +98,7 @@ async def seed():
     await db.push_subs.create_index("endpoint", unique=True)
     await migrar_regras_v2()
     await migrar_prazos_reserva()
+    await migrar_prazo_reserva_dias()
     await migrar_pf_taxa_modo()
     await migrar_permissoes_msg()
     await migrar_permissoes_etapa2()
@@ -159,6 +160,18 @@ async def migrar_prazos_reserva():
         await db.regras_historico.insert_many([{"id": new_id(), "loteamento_id": l["id"], "campo": k, "de": cur.get(k), "para": nova.get(k), "usuario_id": None,
                                                 "usuario": "Sistema (prazos de reserva com/sem cliente)", "em": iso()}
                                                for k in sorted(set(cur) | set(nova)) if cur.get(k) != nova.get(k)])
+
+
+async def migrar_prazo_reserva_dias():
+    """Acrescenta o prazo da reserva em dias (padrão 3) e os dias de lançamento (prazo em horas) sem mexer no resto."""
+    async for l in db.loteamentos.find({"regras.prazo_reserva_dias": {"$exists": False}}, {"_id": 0, "id": 1, "regras": 1}):
+        cur = l.get("regras") or {}
+        sets = {f"regras.{k}": v for k, v in RESERVA_DIAS_RULES.items() if k not in cur}
+        if not sets:
+            continue
+        await db.loteamentos.update_one({"id": l["id"]}, {"$set": sets})
+        await db.regras_historico.insert_many([{"id": new_id(), "loteamento_id": l["id"], "campo": k.split(".", 1)[1], "de": None, "para": v, "usuario_id": None,
+                                                "usuario": "Sistema (prazo da reserva em dias)", "em": iso()} for k, v in sets.items()])
 
 
 OBSOLETAS = ["taxa_anuais_aa_pct", "entrada_pct", "planos_price", "baloes_qtd", "baloes_mensais_qtd", "baloes_pct_saldo", "intermediacao_pct",

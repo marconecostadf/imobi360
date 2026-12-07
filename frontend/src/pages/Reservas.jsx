@@ -47,6 +47,7 @@ export default function Reservas() {
   const [prazo, setPrazo] = useState("");
   const [act, setAct] = useState(null);
   const [val, setVal] = useState("");
+  const [un, setUn] = useState("dias");
   const [vinc, setVinc] = useState(null);
   useTick();
   const load = () => api.get("/reservas", { params: { status: st } }).then((r) => setItems(r.data));
@@ -54,7 +55,7 @@ export default function Reservas() {
   const run = async (fn, msg) => { try { await fn(); toast.success(msg); setAct(null); setVal(""); load(); } catch (e) { toast.error(errMsg(e)); } };
   const confirm = () => {
     const r = act.r;
-    if (act.kind === "prorrogar") return run(() => api.post(`/reservas/${r.id}/prorrogar`, { horas: Number(val) }), "Reserva prorrogada");
+    if (act.kind === "prorrogar") return run(() => api.post(`/reservas/${r.id}/prorrogar`, un === "ilimitado" ? { ilimitado: true } : { [un === "h" ? "horas" : "dias"]: Number(val) }), un === "ilimitado" ? "Reserva com prazo ilimitado" : "Reserva prorrogada");
     if (act.kind === "cancelar") return run(() => api.post(`/reservas/${r.id}/cancelar`, { motivo: val }), "Reserva cancelada");
     const renov = act.kind === "aprovar" && r.tipo === "renovacao" && prazo && Number(prazo) !== r.prazo_min;
     if (act.kind === "aprovar" || act.kind === "recusar") return run(() => api.post(`/reservas/${r.id}/decidir`, { aprovar: act.kind === "aprovar", motivo: val, ...(renov ? { prazo_min: Number(prazo) } : {}) }), act.kind === "aprovar" ? "Reserva aprovada" : "Reserva recusada");
@@ -89,6 +90,7 @@ export default function Reservas() {
                   {r.approved_by && <p>Autorizada por: {r.approved_by}</p>}
                   {r.status === "ativa" && can("lote.status") && !["emitida", "assinada", "aprovada"].includes(r.proposta?.status) && <p className="text-xs text-amber-800" data-testid={`reserva-vender-aviso-${r.quadra}-${r.lote}`}>{r.proposta ? "Proposta ainda não emitida (em aprovação/ajuste): " : ""}"Marcar vendido" libera depois que a proposta for emitida.</p>}
                   {r.status === "ativa" && r.expires_at && <p className="tabular text-xs" data-testid={`reserva-vence-${r.quadra}-${r.lote}`}>Vence: {fmtDateTime(r.expires_at)} (em {tempoRestante(r.expires_at)})</p>}
+                  {r.status === "ativa" && !r.expires_at && ["simples", "extra", "renovacao"].includes(r.tipo) && <p className="text-xs font-semibold" data-testid={`reserva-ilimitada-${r.quadra}-${r.lote}`}>Prazo ilimitado (sem vencimento)</p>}
                 </div>
                 <details className="mt-2 text-xs"><summary className="cursor-pointer">Histórico</summary>{r.historico?.map((x, i) => <p key={i}>{fmtDateTime(x.data)} · {x.acao} · {x.usuario} {x.obs && `— ${x.obs}`}</p>)}</details>
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -97,7 +99,7 @@ export default function Reservas() {
                     <Button size="sm" variant="outline" onClick={() => setAct({ kind: "recusar", r })} data-testid={`reserva-recusar-${r.quadra}-${r.lote}`}>Recusar</Button>
                   </>}
                   {can("reserva.criar") && podeVincular(r, user, can) && <Button size="sm" variant="outline" onClick={() => setVinc(r)} data-testid={`reserva-vincular-${r.quadra}-${r.lote}`}>Vincular cliente</Button>}
-                  {r.status === "ativa" && r.tipo !== "contrato" && can("reserva.prorrogar") && <Button size="sm" variant="outline" onClick={() => { setVal("24"); setAct({ kind: "prorrogar", r }); }} data-testid={`reserva-prorrogar-${r.quadra}-${r.lote}`}>Prorrogar</Button>}
+                  {r.status === "ativa" && r.tipo !== "contrato" && can("reserva.prorrogar") && <Button size="sm" variant="outline" onClick={() => { setVal("1"); setUn("dias"); setAct({ kind: "prorrogar", r }); }} data-testid={`reserva-prorrogar-${r.quadra}-${r.lote}`}>Prorrogar</Button>}
                   {r.proposta ? <Button size="sm" variant="outline" onClick={() => nav(`/propostas/${r.proposta.id}`)} data-testid={`reserva-ver-proposta-${r.quadra}-${r.lote}`}><FileText className="mr-1 h-4 w-4" />Proposta nº {r.proposta.numero}</Button>
                     : r.status === "ativa" && can("propostas.emitir") && (r.corretor_id === user.id || can("lote.status")) && <Button size="sm" variant="outline" onClick={() => nav(`/propostas/nova?l=${r.loteamento_id}&lote=${r.lote_id}${r.cliente_id ? `&cli=${r.cliente_id}` : ""}`)} data-testid={`reserva-emitir-proposta-${r.quadra}-${r.lote}`}><FileText className="mr-1 h-4 w-4" />Emitir proposta</Button>}
                   {r.status === "ativa" && can("lote.status") && (["emitida", "assinada", "aprovada"].includes(r.proposta?.status)
@@ -114,11 +116,20 @@ export default function Reservas() {
       <Dialog open={!!act} onOpenChange={() => setAct(null)}>
         <DialogContent data-testid="reserva-action-dialog">
           <DialogHeader><DialogTitle className="capitalize">{act?.kind} reserva</DialogTitle></DialogHeader>
-          {act?.kind === "prorrogar" ? <TextField label="Horas adicionais" type="number" value={val} onChange={setVal} testid="reserva-horas-input" /> :
+          {act?.kind === "prorrogar" ? (
+            <div className="space-y-2">
+              <div className="flex items-end gap-2">
+                {un !== "ilimitado" && <div className="flex-1"><TextField label={un === "h" ? "Horas adicionais" : "Dias adicionais"} type="number" value={val} onChange={setVal} testid="reserva-horas-input" /></div>}
+                <select className="h-9 rounded-md border px-2 text-sm" value={un} onChange={(e) => setUn(e.target.value)} data-testid="reserva-prorrogar-unidade">
+                  <option value="dias">dias</option><option value="h">horas</option><option value="ilimitado">prazo ilimitado</option>
+                </select>
+              </div>
+              {un === "ilimitado" && <p className="text-xs text-muted-foreground">A reserva fica sem vencimento até alguém cancelar, vender ou emitir o contrato.</p>}
+            </div>) :
             <TextField label={act?.kind === "cancelar" ? "Motivo" : "Observação"} value={val} onChange={setVal} testid="reserva-motivo-input" />}
           {act?.kind === "aprovar" && act.r.tipo === "renovacao" && (
             <div data-testid="reserva-prazo-aprovacao">
-              <TextField label={`Prazo da renovação em minutos (máximo ${act.r.prazo_min})`} type="number" value={prazo} onChange={setPrazo} testid="reserva-prazo-input" />
+              <TextField label={`Prazo da renovação em minutos (${act.r.prazo_min ? `máximo ${act.r.prazo_min}` : "sem máximo"})`} type="number" value={prazo} onChange={setPrazo} testid="reserva-prazo-input" />
               <p className="mt-1 text-xs text-muted-foreground">Escolha um prazo menor, se quiser. Em branco = prazo cheio.</p>
             </div>
           )}

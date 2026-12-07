@@ -165,6 +165,7 @@ export const hoursLeft = (iso) => (iso ? Math.round((new Date(iso) - new Date())
 export const tempoRestante = (iso) => {
   if (!iso) return "";
   const m = Math.max(0, Math.ceil((new Date(iso) - new Date()) / 6e4));
+  if (m >= 2880) { const h = Math.floor((m % 1440) / 60); return `${Math.floor(m / 1440)} dias${h ? ` ${h}h` : ""}`; }
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}`;
 };
 export const useTick = (ms = 30000) => {

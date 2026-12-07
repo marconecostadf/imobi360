@@ -28,7 +28,7 @@ const ResRow = ({ r }: { r: any }) => {
         <Text style={st.resT}>{r.loteamento_nome} · {r.organizacao} {r.quadra} / Lote {r.lote}</Text>
         <Text style={st.resS}>{r.cliente_nome || "sem cliente"} · {r.corretor_name}</Text>
       </View>
-      <View style={[st.tag, { backgroundColor: tone.bg }]}><Text style={[st.tagTxt, { color: tone.text }]}>{r.status === "pendente" ? "aguardando gerente" : r.tipo === "contrato" ? "contrato emitido" : `vence em ${tempoRestante(r.expires_at)}`}</Text></View>
+      <View style={[st.tag, { backgroundColor: tone.bg }]}><Text style={[st.tagTxt, { color: tone.text }]}>{r.status === "pendente" ? "aguardando gerente" : r.tipo === "contrato" ? "contrato emitido" : !r.expires_at ? "sem vencimento" : `vence em ${tempoRestante(r.expires_at)}`}</Text></View>
     </View>
   );
 };

@@ -100,6 +100,7 @@ export async function viaCep(cep: string) {
 export const tempoRestante = (iso?: string | null) => {
   if (!iso) return "";
   const m = Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 6e4));
+  if (m >= 2880) { const h = Math.floor((m % 1440) / 60); return `${Math.floor(m / 1440)} dias${h ? ` ${h}h` : ""}`; }
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}`;
 };
 export const hoursLeft = (iso?: string | null) => (iso ? Math.round((new Date(iso).getTime() - Date.now()) / 36e5) : 0);

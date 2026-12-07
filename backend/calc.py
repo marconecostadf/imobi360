@@ -1095,5 +1095,7 @@ DEFAULT_RULES = {
 
 RESERVA_RULES = {"prazo_reserva_sem_cliente_min": 30, "prazo_reserva_com_cliente_min": 120,
                  "aviso_reserva_sem_cliente_min": 10, "aviso_reserva_com_cliente_min": 30}
-COMMON_RULES = {**RESERVA_RULES, "limite_reservas": 0, "limite_desconto_corretor_pct": 2, "validade_orcamento_dias": 7,
+# Prazo normal da reserva em dias (0 = ilimitado). Nos dias de lançamento valem os prazos em minutos/horas acima, com prioridade.
+RESERVA_DIAS_RULES = {"prazo_reserva_dias": 3, "datas_lancamento": []}
+COMMON_RULES = {**RESERVA_RULES, **RESERVA_DIAS_RULES, "limite_reservas": 0, "limite_desconto_corretor_pct": 2, "validade_orcamento_dias": 7,
                 "prazo_resposta_extra_h": 12}

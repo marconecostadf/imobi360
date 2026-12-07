@@ -668,12 +668,42 @@ def _aviso_min(l, com):
     return float(l["regras"].get(f"aviso_reserva_{'com' if com else 'sem'}_cliente_min") or (30 if com else 10))
 
 
-def _prazo_min(l, com):
+def _prazo_horas_min(l, com):
     return float(l["regras"].get(f"prazo_reserva_{'com' if com else 'sem'}_cliente_min") or (120 if com else 30))
 
 
+def _hoje_br():
+    from zoneinfo import ZoneInfo
+    return now().astimezone(ZoneInfo("America/Sao_Paulo")).date().isoformat()
+
+
+def _dia_lancamento(l):
+    return _hoje_br() in [str(d).strip()[:10] for d in (l["regras"].get("datas_lancamento") or [])]
+
+
+def _modo_dias(l):
+    """Prazo em dias vale fora dos dias de lançamento. Loteamento sem o atributo segue no prazo em horas."""
+    return "prazo_reserva_dias" in l["regras"] and not _dia_lancamento(l)
+
+
+def _prazo_min(l, com):
+    """Prazo da reserva em minutos; None = ilimitado. Dia de lançamento: prazo em horas (com/sem cliente), com prioridade."""
+    if not _modo_dias(l):
+        return _prazo_horas_min(l, com)
+    d = float(l["regras"].get("prazo_reserva_dias") or 0)
+    return d * 1440 if d > 0 else None
+
+
+def _vence(pm, base=None):
+    return None if pm is None else iso((base or now()) + timedelta(minutes=pm))
+
+
 def _fmt_min(m):
+    if m is None:
+        return "ilimitado"
     m = int(round(m))
+    if m >= 1440 and m % 1440 == 0:
+        return f"{m // 1440} dia" + ("s" if m // 1440 > 1 else "")
     return f"{m} min" if m < 60 else f"{m // 60}h" + (f"{m % 60:02d}" if m % 60 else "")
 
 
@@ -732,8 +762,8 @@ async def reservar(body: ReservaIn, user=Depends(require("reserva.criar"))):
         r.update(tipo="extra", status="pendente", response_deadline=iso(now() + timedelta(hours=int(l["regras"].get("prazo_resposta_extra_h", 12)))),
                  historico=[_hist(f"solicitada (reserva extra, {rotulo})", user, f"limite {lim} atingido")])
     else:
-        r.update(tipo="simples", status="ativa", expires_at=iso(now() + timedelta(minutes=pm)))
-        r["historico"] = [_hist(f"reservado ({rotulo})", user, f"início {r['inicio']}; prazo {_fmt_min(pm)}; vence {r['expires_at']}")]
+        r.update(tipo="simples", status="ativa", expires_at=_vence(pm))
+        r["historico"] = [_hist(f"reservado ({rotulo})", user, f"início {r['inicio']}; prazo {_fmt_min(pm)}; vence {r['expires_at'] or 'sem prazo'}")]
     res = await db.lots.update_one({"id": lot["id"], "status": "disponivel"}, {"$set": {"status": "reservado", "reserva_id": r["id"], "reserva_tipo": r["tipo"], "reserva_corretor_id": dono["id"]}})
     if not res.modified_count:
         raise HTTPException(409, "Lote acabou de ser reservado por outro corretor")
@@ -792,18 +822,20 @@ async def decidir_extra(rid: str, body: DecisaoIn, user=Depends(require("reserva
     r = await _get_res(rid, user, ["pendente"])
     l = await get_lot(r["loteamento_id"])
     if body.aprovar:
-        pm = r.get("prazo_min") or _prazo_min(l, bool(r.get("cliente_id")))
+        pm = r.get("prazo_min") if "prazo_min" in r else _prazo_min(l, bool(r.get("cliente_id")))
         if body.prazo_min is not None:
             if r["tipo"] != "renovacao":
                 raise HTTPException(400, "Prazo menor só pode ser escolhido na aprovação de renovação")
-            if not 0 < body.prazo_min <= pm:
+            if not 0 < body.prazo_min <= (pm or float("inf")):
                 raise HTTPException(400, f"O prazo deve ser maior que zero e no máximo {_fmt_min(pm)}")
             pm = body.prazo_min
-        aviso = min(float(r.get("aviso_min") or _aviso_min(l, bool(r.get("cliente_id")))), pm / 3)
-        exp = iso(now() + timedelta(minutes=pm))
+        aviso = float(r.get("aviso_min") or _aviso_min(l, bool(r.get("cliente_id"))))
+        if pm is not None:
+            aviso = min(aviso, pm / 3)
+        exp = _vence(pm)
         await db.reservas.update_one({"id": rid}, {"$set": {"status": "ativa", "expires_at": exp, "inicio": iso(), "prazo_min": pm, "aviso_enviado": False, **({"aviso_min": aviso} if body.prazo_min is not None else {}), "approved_by": user["name"], "approved_at": iso()},
-                                                  "$push": {"historico": _hist("aprovada", user, f"{body.motivo} prazo {_fmt_min(pm)}; vence {exp}".strip())}})
-        await _lot_hist(r["lote_id"], f"{'renovação' if r['tipo'] == 'renovacao' else 'reserva extra'} aprovada", user, f"vence {exp}")
+                                                  "$push": {"historico": _hist("aprovada", user, f"{body.motivo} prazo {_fmt_min(pm)}; vence {exp or 'sem prazo'}".strip())}})
+        await _lot_hist(r["lote_id"], f"{'renovação' if r['tipo'] == 'renovacao' else 'reserva extra'} aprovada", user, f"vence {exp or 'sem prazo'}")
     else:
         await db.reservas.update_one({"id": rid}, {"$set": {"status": "recusada"}, "$push": {"historico": _hist("recusada", user, body.motivo)}})
         await _liberar(r)
@@ -828,14 +860,17 @@ async def vincular_cliente(rid: str, body: VincularIn, user=Depends(require("res
     if not cli:
         raise HTTPException(400, "Cliente não encontrado")
     l = await get_lot(r["loteamento_id"])
-    pm = _prazo_min(l, True)
     agora = now()
     st = {"cliente_id": body.cliente_id, "cliente_nome": cli["nome"], "com_cliente": True, "vinculado_em": iso(agora), "aviso_min": _aviso_min(l, True)}
     obs = f"cliente {cli['nome']}"
-    st["prazo_min"] = pm
-    if r["status"] == "ativa":
-        st.update(expires_at=iso(agora + timedelta(minutes=pm)), aviso_enviado=False)
-        obs += f"; novo prazo {_fmt_min(pm)} a partir da vinculação; vence {st['expires_at']}"
+    if _modo_dias(l):
+        pass  # prazo em dias é o mesmo com ou sem cliente: a reserva mantém o vencimento que já tinha
+    else:
+        pm = _prazo_min(l, True)
+        st["prazo_min"] = pm
+        if r["status"] == "ativa":
+            st.update(expires_at=_vence(pm, agora), aviso_enviado=False)
+            obs += f"; novo prazo {_fmt_min(pm)} a partir da vinculação; vence {st['expires_at']}"
     await db.reservas.update_one({"id": rid}, {"$set": st, "$push": {"historico": _hist("cliente vinculado", user, obs)}})
     await _lot_hist(r["lote_id"], "cliente vinculado à reserva", user, obs)
     await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "reserva", "descricao": f"Vinculado à reserva — {r['loteamento_nome']} {r['quadra']}/{r['lote']}", "usuario": user["name"]}}})
@@ -844,7 +879,9 @@ async def vincular_cliente(rid: str, body: VincularIn, user=Depends(require("res
 
 
 class ProrrogaIn(BaseModel):
-    horas: int
+    horas: Optional[float] = None
+    dias: Optional[float] = None
+    ilimitado: bool = False
 
 
 @router.post("/reservas/{rid}/prorrogar")
@@ -852,13 +889,20 @@ async def prorrogar(rid: str, body: ProrrogaIn, user=Depends(require("reserva.pr
     r = await _get_res(rid, user, ["ativa"])
     if r["tipo"] == "contrato":
         raise HTTPException(400, "Reserva por contrato não tem vencimento")
-    if not 1 <= body.horas <= 720:
-        raise HTTPException(400, "Informe de 1 a 720 horas")
-    base = max(parse_iso(r["expires_at"]), now())
-    exp = iso(base + timedelta(hours=body.horas))
-    await db.reservas.update_one({"id": rid}, {"$set": {"expires_at": exp, "aviso_enviado": False}, "$push": {"historico": _hist(f"prorrogada +{body.horas}h", user, f"vence {exp}")}})
-    await _lot_hist(r["lote_id"], f"reserva prorrogada +{body.horas}h", user, f"vence {exp}")
-    await audit(user, "reserva.prorrogada", "reserva", rid, {"horas": body.horas})
+    if body.ilimitado:
+        await db.reservas.update_one({"id": rid}, {"$set": {"expires_at": None, "prazo_min": None, "aviso_enviado": False}, "$push": {"historico": _hist("prazo ilimitado", user, "sem vencimento")}})
+        await _lot_hist(r["lote_id"], "reserva com prazo ilimitado", user)
+        await audit(user, "reserva.prorrogada", "reserva", rid, {"ilimitado": True})
+        return {"expires_at": None}
+    mins = (body.dias or 0) * 1440 + (body.horas or 0) * 60
+    if mins < 60:
+        raise HTTPException(400, "Informe pelo menos 1 hora, ou escolha prazo ilimitado")
+    rot = _fmt_min(mins)
+    base = max(parse_iso(r["expires_at"]), now()) if r.get("expires_at") else now()
+    exp = iso(base + timedelta(minutes=mins))
+    await db.reservas.update_one({"id": rid}, {"$set": {"expires_at": exp, "aviso_enviado": False}, "$push": {"historico": _hist(f"prorrogada +{rot}", user, f"vence {exp}")}})
+    await _lot_hist(r["lote_id"], f"reserva prorrogada +{rot}", user, f"vence {exp}")
+    await audit(user, "reserva.prorrogada", "reserva", rid, {"horas": body.horas, "dias": body.dias})
     return {"expires_at": exp}
 
 

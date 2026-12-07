@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Plus, X } from "lucide-react";
 
 const LABELS = {
-  prazo_reserva_sem_cliente_min: "Prazo da reserva SEM cliente", prazo_reserva_com_cliente_min: "Prazo da reserva COM cliente cadastrado",
+  prazo_reserva_dias: "Prazo da reserva (dias) — vale com ou sem cliente, fora dos dias de lançamento",
+  datas_lancamento: "Dias de lançamento — nesses dias vale o prazo em horas abaixo (tem prioridade sobre o prazo em dias)",
+  prazo_reserva_sem_cliente_min: "Dia de lançamento — prazo da reserva SEM cliente", prazo_reserva_com_cliente_min: "Dia de lançamento — prazo da reserva COM cliente cadastrado",
   aviso_reserva_sem_cliente_min: "Avisar antes de vencer — reserva sem cliente", aviso_reserva_com_cliente_min: "Avisar antes de vencer — reserva com cliente",
   limite_reservas: "Limite de reservas por corretor neste loteamento (0 = geral)",
   limite_desconto_corretor_pct: "Limite de desconto do corretor (%)", validade_orcamento_dias: "Prazo de validade da simulação (dias)",
@@ -75,17 +77,57 @@ function MinutosInput({ k, v, onChange }) {
   );
 }
 
+function DiasInput({ v, onChange }) {
+  const ilim = !(Number(v) > 0);
+  return (
+    <div className="flex items-center gap-3">
+      <Input type="number" min="1" step="1" className="w-28" disabled={ilim} value={ilim ? "" : v} placeholder={ilim ? "sem prazo" : ""} data-testid="rule-prazo_reserva_dias"
+        onChange={(e) => onChange(e.target.value === "" ? 1 : Math.max(1, Number(e.target.value)))} />
+      <span className="text-sm text-muted-foreground">dias</span>
+      <label className="flex items-center gap-2 text-sm"><Switch checked={ilim} onCheckedChange={(x) => onChange(x ? 0 : 3)} data-testid="rule-prazo_reserva_dias-ilimitado" />Ilimitado</label>
+    </div>
+  );
+}
+
+function DatasInput({ v, onChange }) {
+  const [nova, setNova] = useState("");
+  const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  const fmt = (d) => d.split("-").reverse().join("/");
+  const add = (d) => { if (d && !v.includes(d)) onChange([...v, d].sort()); setNova(""); };
+  return (
+    <div className="space-y-2" data-testid="rule-datas_lancamento">
+      <div className="flex flex-wrap gap-2">
+        {v.length === 0 && <span className="text-xs text-muted-foreground">Nenhum dia de lançamento: vale sempre o prazo em dias.</span>}
+        {v.map((d) => (
+          <span key={d} className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${d === hoje ? "border-amber-500 bg-amber-100 font-semibold" : ""}`} data-testid={`rule-lancamento-${d}`}>
+            {fmt(d)}{d === hoje ? " (hoje)" : ""}<button onClick={() => onChange(v.filter((x) => x !== d))}><X className="h-3 w-3" /></button>
+          </span>))}
+      </div>
+      <div className="flex items-center gap-2">
+        <Input type="date" className="h-8 w-44" value={nova} onChange={(e) => setNova(e.target.value)} data-testid="rule-lancamento-nova" />
+        <Button size="sm" variant="outline" onClick={() => add(nova)} disabled={!nova} data-testid="rule-lancamento-add"><Plus className="h-3 w-3" /></Button>
+        {!v.includes(hoje) && <Button size="sm" variant="outline" onClick={() => add(hoje)} data-testid="rule-lancamento-hoje">Hoje é lançamento</Button>}
+      </div>
+    </div>
+  );
+}
+
+const ORDEM_RESERVA = ["prazo_reserva_dias", "datas_lancamento", "prazo_reserva_sem_cliente_min", "prazo_reserva_com_cliente_min"];
+const ordenar = (es) => [...es].sort(([a], [b]) => (ORDEM_RESERVA.includes(a) ? ORDEM_RESERVA.indexOf(a) : 99) - (ORDEM_RESERVA.includes(b) ? ORDEM_RESERVA.indexOf(b) : 99));
+
 export default function RuleEditor({ regras, onChange }) {
   const set = (k, v) => onChange({ ...regras, [k]: v });
   return (
     <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
-      {Object.entries(regras).filter(([k]) => !["cri_operacoes", "regras_versao", "promocao", "desconto_max_corretor"].includes(k)).map(([k, v]) => {
+      {ordenar(Object.entries(regras)).filter(([k]) => !["cri_operacoes", "regras_versao", "promocao", "desconto_max_corretor"].includes(k)).map(([k, v]) => {
         const label = LABELS[k] || k;
         let input;
         if (k === "anual_base") input = (
           <select className="h-9 w-full rounded-md border px-2 text-sm" value={v} onChange={(e) => set(k, e.target.value)} data-testid="rule-anual_base">
             <option value="valor_apurado">VALOR APURADO</option><option value="saldo_apos_entrada">SALDO APÓS A ENTRADA</option>
           </select>);
+        else if (k === "prazo_reserva_dias") input = <DiasInput v={v} onChange={(x) => set(k, x)} />;
+        else if (k === "datas_lancamento") input = <DatasInput v={Array.isArray(v) ? v : []} onChange={(x) => set(k, x)} />;
         else if (k.endsWith("_cliente_min")) input = <MinutosInput k={k} v={Number(v) || 0} onChange={(x) => set(k, x)} />;
         else if (k === "pf_taxa_modo") input = (
           <select className="h-9 w-full rounded-md border px-2 text-sm" value={v} onChange={(e) => set(k, e.target.value)} data-testid="rule-pf_taxa_modo">
@@ -106,7 +148,7 @@ export default function RuleEditor({ regras, onChange }) {
         else if (typeof v === "number") input = <Input type="number" step="any" value={v} data-testid={`rule-${k}`} onChange={(e) => set(k, e.target.value === "" ? 0 : Number(e.target.value))} />;
         else input = <Input value={v ?? ""} data-testid={`rule-${k}`} onChange={(e) => set(k, e.target.value)} />;
         return (
-          <div key={k} className={(Array.isArray(v) && typeof v[0] === "object") || (v && typeof v === "object" && !Array.isArray(v)) ? "md:col-span-2" : ""}>
+          <div key={k} className={k === "datas_lancamento" || (Array.isArray(v) && typeof v[0] === "object") || (v && typeof v === "object" && !Array.isArray(v)) ? "md:col-span-2" : ""}>
             <p className="mb-1 text-xs font-semibold text-muted-foreground">{label}</p>
             {input}
           </div>

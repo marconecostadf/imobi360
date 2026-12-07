@@ -23,7 +23,7 @@ export const ResBadge = ({ r }) => {
   if (!r) return null;
   if (r.status === "pendente") return <span className="flex items-center gap-1 text-[10px] font-semibold" data-testid="res-badge"><Hourglass className="h-3 w-3" />{r.tipo === "renovacao" ? "renovação: " : ""}aguardando gerente{r.cliente_nome ? "" : " · sem cliente"}</span>;
   if (r.tipo === "contrato") return <span className="flex items-center gap-1 text-[10px] font-semibold" data-testid="res-badge"><FileSignature className="h-3 w-3" />Reservado – contrato emitido</span>;
-  return <span className="flex items-start gap-1 text-[10px] font-semibold leading-tight" data-testid="res-badge"><Timer className="h-3 w-3 shrink-0" />{r.cliente_nome ? `Reservado – ${r.cliente_nome}` : "Reservado sem cliente"} – vence em {tempoRestante(r.expires_at)}</span>;
+  return <span className="flex items-start gap-1 text-[10px] font-semibold leading-tight" data-testid="res-badge"><Timer className="h-3 w-3 shrink-0" />{r.cliente_nome ? `Reservado – ${r.cliente_nome}` : "Reservado sem cliente"} – {r.expires_at ? `vence em ${tempoRestante(r.expires_at)}` : "sem vencimento"}</span>;
 };
 
 const STS = ["disponivel", "reservado", "vendido", "indisponivel", "bloqueado"];
@@ -46,7 +46,7 @@ export function ReservarDialog({ lot, open, onClose }) {
   const go = async () => {
     try {
       const { data } = await api.post("/reservas", { lote_id: lot.id, cliente_id: com ? cid : null, observacao: obs, justificativa: just, corretor_id: corr || null });
-      toast.success(data.tipo === "renovacao" ? "Renovação enviada ao gerente para aprovação" : data.tipo === "extra" ? "Limite atingido: reserva extra enviada para aprovação do gerente" : `Lote reservado ${com ? "com cliente" : "sem cliente"} – vence em ${tempoRestante(data.expires_at)}`);
+      toast.success(data.tipo === "renovacao" ? "Renovação enviada ao gerente para aprovação" : data.tipo === "extra" ? "Limite atingido: reserva extra enviada para aprovação do gerente" : `Lote reservado ${com ? "com cliente" : "sem cliente"} – ${data.expires_at ? `vence em ${tempoRestante(data.expires_at)}` : "prazo ilimitado"}`);
       setCid(""); setObs(""); setCom(false); setRenov(""); setJust(""); setCorr("");
       onClose(true);
     } catch (e) {

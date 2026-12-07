@@ -14,7 +14,7 @@ export function ResBadge({ r, color = C.warning }: { r: any; color?: string }) {
   useTick();
   if (!r) return null;
   const [Icon, txt] = r.status === "pendente" ? [Hourglass, `${r.tipo === "renovacao" ? "renovação: " : ""}aguardando gerente${r.cliente_nome ? "" : " · sem cliente"}`] : r.tipo === "contrato" ? [FileSignature, "Reservado – contrato emitido"]
-    : [Timer, `${r.cliente_nome ? `Reservado – ${r.cliente_nome}` : "Reservado sem cliente"} – vence em ${tempoRestante(r.expires_at)}`];
+    : [Timer, `${r.cliente_nome ? `Reservado – ${r.cliente_nome}` : "Reservado sem cliente"} – ${r.expires_at ? `vence em ${tempoRestante(r.expires_at)}` : "sem vencimento"}`];
   return <View style={st.res} testID="res-badge"><Icon size={12} color={color} /><Text style={[st.resTxt, { color, flexShrink: 1 }]}>{txt as string}</Text></View>;
 }
 
@@ -70,7 +70,7 @@ export function ReservarSheet({ lot, open, onClose, clientes }: { lot: any; open
     setBusy(true);
     try {
       const d = await api.post("/reservas", { lote_id: lot.id, cliente_id: com ? cid : null, observacao: obs, justificativa: just, corretor_id: corr || null });
-      toast.success(d.tipo === "renovacao" ? "Renovação enviada ao gerente para aprovação" : d.tipo === "extra" ? "Limite atingido: reserva extra enviada para aprovação do gerente" : `Lote reservado ${com ? "com cliente" : "sem cliente"} – vence em ${tempoRestante(d.expires_at)}`);
+      toast.success(d.tipo === "renovacao" ? "Renovação enviada ao gerente para aprovação" : d.tipo === "extra" ? "Limite atingido: reserva extra enviada para aprovação do gerente" : `Lote reservado ${com ? "com cliente" : "sem cliente"} – ${d.expires_at ? `vence em ${tempoRestante(d.expires_at)}` : "prazo ilimitado"}`);
       setCid(""); setObs(""); setCom(false); setRenov(""); setJust(""); setCorr("");
       onClose(true);
     } catch (e) {

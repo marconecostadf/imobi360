@@ -313,6 +313,16 @@ async def update_regras(lid: str, regras: dict, user=Depends(require("loteamento
     for k in ("prazo_reserva_sem_cliente_min", "prazo_reserva_com_cliente_min", "aviso_reserva_sem_cliente_min", "aviso_reserva_com_cliente_min"):
         if k in regras and (isinstance(regras[k], bool) or not isinstance(regras[k], (int, float)) or regras[k] <= 0):
             raise HTTPException(400, "Prazos e avisos de reserva devem ser maiores que zero (em minutos)")
+    if "prazo_reserva_dias" in regras:
+        v = regras["prazo_reserva_dias"]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+            raise HTTPException(400, "Prazo da reserva em dias: informe um número de dias (0 = ilimitado)")
+    if "datas_lancamento" in regras:
+        import re as _re
+        ds = regras["datas_lancamento"]
+        if not isinstance(ds, list) or any(not isinstance(d, str) or not _re.fullmatch(r"\d{4}-\d{2}-\d{2}", d.strip()) for d in ds):
+            raise HTTPException(400, "Dias de lançamento: informe datas no formato aaaa-mm-dd")
+        regras["datas_lancamento"] = sorted({d.strip() for d in ds})
     for k, v in regras.items():
         old = cur["regras"].get(k)
         if k in OPCIONAIS_NUM:

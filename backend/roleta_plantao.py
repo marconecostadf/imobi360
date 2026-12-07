@@ -410,6 +410,11 @@ FOLGA_PRECISAO_MAX = 100  # metros de tolerância máxima pela precisão informa
 # diferença. Para voltar à crítica de localização exata, troque para False.
 PRESENCA_SO_COLETA = True
 
+# Pedido do Marcone (07/12/2026): a crítica de localização NÃO barra o corretor. Se der qualquer erro (GPS fora do raio,
+# localização bloqueada/sem sinal, aparelho sem GPS), a presença é confirmada do mesmo jeito e os gerentes recebem o erro
+# e a localização do corretor com o link do Google Maps (quando houver). Para voltar a barrar, troque para False.
+PRESENCA_NAO_BARRA = True
+
 
 def _num(v):
     try:
@@ -556,6 +561,19 @@ def _txt_rede(rede):
             "dados_moveis": "Internet: dados móveis (4G/5G).", "sem_referencia": f"Internet: {nome} (local ainda sem rede conhecida)."}.get(c.get("status"), "")
 
 
+async def _avisar_erro(user, p, loc, hm, erro, lat, lng, prec, ref, dist, raio, rede):
+    """Presença confirmada apesar de erro na localização: avisa os gerentes (e o gerente do corretor) com o erro e o link do Google Maps."""
+    from represados import gerentes
+    nome_local = loc.get("nome") or p.get("local_nome") or "plantão"
+    onde = f"Localização do corretor: {lat}, {lng}{f' (GPS ±{round(float(prec))} m)' if prec is not None else ''} – {_mapa(lat, lng)}" if lat is not None and lng is not None \
+        else "Localização do corretor: não informada pelo aparelho."
+    ponto = f" · Ponto do plantão: {ref['lat']}, {ref['lng']} – {_mapa(ref['lat'], ref['lng'])} ({ref['descricao']})." if ref else ""
+    await notify("roleta.presenca_erro", f"{user['name']} no plantão com erro de localização",
+                 f"{user['name']} tocou em \"Estou no plantão\" em {nome_local} às {hm}. Erro: {erro}. {onde}{ponto} {_txt_rede(rede)} "
+                 "A presença foi confirmada sem barrar o corretor; confira se ele estava no local.",
+                 user["id"], extra_users=await gerentes(), link="/?presenca=equipe", admins=True, chave=f"presenca_erro|{p['id']}")
+
+
 @router.post("/plantoes/{pid}/presenca")
 async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = None, user=Depends(get_current_user)):
     body = body or PresencaIn()
@@ -578,6 +596,22 @@ async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = 
     await registrar_acesso(user, "coletou", "presenca_plantao", pid, f"IP público e rede de internet{' e localização GPS' if body.lat is not None else ''} na presença do plantão {p.get('local_nome') or ''}".strip(), request)
     pres = {"em": iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"]), "rede": rede}
     from represados import distancia_m, gerentes
+    pontos = await pontos_local(loc)
+    if PRESENCA_NAO_BARRA and (body.falhou or (pontos and (body.lat is None or body.lng is None))):
+        # localização falhou: confirma mesmo assim e avisa os gerentes com o erro (e a última posição conhecida)
+        tent = p.get("presenca_tentativa") or {}
+        lat = body.lat if body.lat is not None else tent.get("lat")
+        lng = body.lng if body.lng is not None else tent.get("lng")
+        motivo = (body.motivo or "").strip()[:300] or "localização indisponível no aparelho"
+        pres.update({"via": "sem_gps", "erro": motivo, "lat": lat, "lng": lng, "precisao_m": body.precisao if body.lat is not None else tent.get("precisao_m")})
+        ref = None
+        if pontos:
+            pt = pontos[0]
+            ref = {"lat": pt["lat"], "lng": pt["lng"], "origem": pt["origem"], "descricao": _desc_ponto(pt)}
+            pres["ponto"] = ref
+        await _avisar_erro(user, p, loc, hm, f"localização falhou ({motivo})", lat, lng, pres.get("precisao_m"), ref, None, int(loc.get("raio_m") or 300), rede)
+        await _confirmar(p, pres, user["name"])
+        return {"ok": True, "presenca": pres, "erro": motivo}
     if body.falhou:  # GPS falhou: fica PENDENTE até um gerente aprovar (não conta para a roleta)
         tent = p.get("presenca_tentativa") or {}
         pend = {**pres, "motivo": (body.motivo or "").strip()[:300] or "localização indisponível", "lat": body.lat if body.lat is not None else tent.get("lat"),
@@ -586,7 +620,6 @@ async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = 
         await notify("roleta.presenca_pendente", f"Aprovar presença de {user['name']}", f"{user['name']} diz estar no plantão em {p.get('local_nome') or 'plantão'} ({hm}), mas a localização falhou: {pend['motivo']}. {_txt_rede(rede)} Aprove ou recuse.",
                      None, extra_users=await gerentes(), link="/?presenca=equipe", admins=False, critico=True, chave=f"presenca_pendente|{pid}", extra={"acao": "aprovar_presenca", "plantao_id": pid})
         return {"ok": True, "pendente": True, "presenca_pendente": pend}
-    pontos = await pontos_local(loc)
     if pontos:
         if body.lat is None or body.lng is None:
             raise HTTPException(400, "Ative a localização do aparelho para marcar a presença (ou use \"Estou no local, mas a localização falhou\").")
@@ -598,8 +631,14 @@ async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = 
         folga = min(prec, FOLGA_PRECISAO_MAX)  # o GPS do celular erra: aceita se o círculo de precisão encosta no raio
         ref = {"lat": alvo["lat"], "lng": alvo["lng"], "origem": alvo["origem"], "descricao": _desc_ponto(alvo)}
         tent = {"em": iso(), "hora": hm, "lat": body.lat, "lng": body.lng, "precisao_m": prec, "distancia_m": dist, "raio_m": raio, "origem_coord": alvo["origem"], "ponto": ref, "rede": rede}
+        dentro = dist - folga <= raio
+        if PRESENCA_NAO_BARRA and not dentro:  # fora do raio: NÃO barra; confirma e avisa os gerentes com o erro e o link
+            pres.update({"via": "gps_coleta", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao, "raio_m": raio,
+                         "origem_coord": alvo["origem"], "ponto": ref, "fora_raio": True, "erro": f"GPS a {dist} m do ponto (raio {raio} m)"})
+            await _avisar_erro(user, p, loc, hm, f"GPS a {dist} m do ponto do plantão, FORA do raio de {raio} m", body.lat, body.lng, prec, ref, dist, raio, rede)
+            await _confirmar(p, pres, user["name"])
+            return {"ok": True, "presenca": pres, "erro": pres["erro"]}
         if PRESENCA_SO_COLETA:  # temporário: confirma e manda as coordenadas ao Gerente Administrativo
-            dentro = dist - folga <= raio
             pres.update({"via": "gps" if dentro else "gps_coleta", "distancia_m": dist, "lat": body.lat, "lng": body.lng, "precisao_m": body.precisao, "raio_m": raio,
                          "origem_coord": alvo["origem"], "ponto": ref, "fora_raio": not dentro})
             await notify("roleta.presenca_coordenadas", f"Coordenadas de {user['name']} no plantão: {dist} m do ponto",

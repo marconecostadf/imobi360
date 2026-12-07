@@ -23,7 +23,7 @@ import { OfertaBiometria } from "@/components/Biometria";
 import { BuscaSistema } from "@/components/BuscaSistema";
 import { norm } from "@/lib/buscaSistema";
 import { useOrdemMenu, ordenarMenu, useArrasteLista, moverItem, chaveMenu } from "@/components/MenuOrdem";
-import { Search, RotateCcw, FlaskConical, DatabaseBackup, ShieldCheck, TrendingUp } from "lucide-react";
+import { Search, RotateCcw, FlaskConical, DatabaseBackup, ShieldCheck, TrendingUp, ListChecks } from "lucide-react";
 import { useTicketsResumo } from "@/components/AvalTickets";
 
 export const NAV = [
@@ -31,6 +31,7 @@ export const NAV = [
   { to: "/espelho", label: "Espelho", icon: Grid3x3, perm: "espelho.ver" },
   { to: "/leads", label: "Leads", icon: Inbox, perm: ["leads.gerenciar", "leads.ver"] },
   { to: "/agenda", label: "Agenda", icon: CalendarDays, perm: "agenda.ver" },
+  { to: "/cadencia", label: "Cadência e Programação do dia", icon: ListChecks, perm: ["leads.ver", "leads.gerenciar"] },
   { to: "/escala", label: "Escala de plantões", icon: CalendarCheck, perm: "escala.ver" },
   { to: "/roleta", label: "Roleta", icon: Shuffle, perm: ["roleta.gerenciar", "roleta.plantao", "roleta.ordem"] },
   { to: "/solicitacoes", label: "Solicitações", icon: Send, perm: ["solicitacoes.atender", "orcamento.solicitar"] },

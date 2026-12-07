@@ -21,6 +21,8 @@ import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
 import { OrcarBtn, OrcamentosLead } from "@/components/OrcamentosLead";
 import { InteresseCampo } from "@/components/FlyersMsgs";
 import { TermoVisitaBtn, TermosVisitaLead } from "@/components/TermoVisita";
+import { FolhaVisitaBtn } from "@/components/FolhaVisita";
+import CadenciaLead from "@/components/CadenciaLead";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const toIso = (d, t) => montarDataHora(d, t);
@@ -40,7 +42,8 @@ export function AgStatusActions({ ag, onDone }) {
   const [d, setD] = useState("");
   const [t, setT] = useState("09:00");
   const [real, setReal] = useState("");
-  if (["visitou", "no_show", "remarcado"].includes(ag.status)) return null;
+  if (ag.status === "visitou") return <FolhaVisitaBtn ag={ag} />;
+  if (["no_show", "remarcado"].includes(ag.status)) return null;
   const termo = ag.tipo === "visita" && ["agendado", "confirmado"].includes(ag.status);
   const open = (s) => { setSt(s); setObs(""); setD(""); setReal(""); };
   const go = async (s = st) => {
@@ -59,6 +62,7 @@ export function AgStatusActions({ ag, onDone }) {
         <Button size="sm" variant="outline" className="h-7 border-red-500 text-xs" onClick={() => open("no_show")} data-testid={`ag-${ag.id}-noshow`}>No show</Button>
         <Button size="sm" variant="outline" className="h-7 border-orange-500 text-xs" onClick={() => open("remarcado")} data-testid={`ag-${ag.id}-remarcar`}>Remarcou</Button>
         {termo && <TermoVisitaBtn agendaId={ag.id} className="h-7 text-xs" label="Termo de visita (assinar)" />}
+        <FolhaVisitaBtn ag={ag} />
       </div>
       <Dialog open={!!st} onOpenChange={() => setSt(null)}>
         <DialogContent data-testid="ag-status-dialog">
@@ -126,6 +130,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
               <ReentradaBadge ld={ld} />
             </div>
             <TransferenciaPendenteBox ld={ld} onDone={reload} />
+            {ld.corretor_id && !["perdido", "convertido"].includes(ld.status) && <CadenciaLead ld={ld} onChange={reload} />}
             <InteresseCampo ld={ld} onChange={reload} />
             {(ld.interesses_anteriores || []).length > 0 && <p className="text-xs text-muted-foreground" data-testid="lead-interesses-anteriores">Interesses anteriores: {ld.interesses_anteriores.map((x) => x.nome).join(", ")}</p>}
             <dl className="grid grid-cols-2 gap-3 text-sm">

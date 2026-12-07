@@ -58,6 +58,7 @@ import Escala from "@/pages/Escala";
 import Solicitacoes from "@/pages/Solicitacoes";
 import LeadsDescarte from "@/pages/LeadsDescarte";
 import MeuCRM from "@/pages/MeuCRM";
+import Cadencia from "@/pages/Cadencia";
 import Chaves from "@/pages/Chaves";
 import PublicChave from "@/pages/PublicChave";
 import PublicMaterial from "@/pages/PublicMaterial";
@@ -148,6 +149,7 @@ export default function App() {
           <Route path="/clientes/:id" element={P(<PessoaForm tipo="cliente" />, "pessoas.ver")} />
           <Route path="/proprietarios/:id" element={P(<PessoaForm tipo="proprietario" />, "pessoas.ver")} />
           <Route path="/meu-crm" element={P(<MeuCRM />)} />
+          <Route path="/cadencia" element={P(<Cadencia />)} />
           <Route path="/avaliacoes" element={P(<Avaliacoes />)} />
           <Route path="/avaliacoes/:id/ficha" element={P(<FichaAvaliacao />)} />
           <Route path="/chaves" element={P(<Chaves />)} />

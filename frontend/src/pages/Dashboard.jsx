@@ -10,6 +10,7 @@ import { PageHead, Card, Stat, Empty } from "@/components/Kit";
 import { AniversariantesCard } from "@/components/AniversariosCfg";
 import { Button } from "@/components/ui/button";
 import { AgendaHoje } from "@/pages/Agenda";
+import { ProgramacaoDia } from "@/pages/Cadencia";
 import { MinhaRoletaPlantao } from "@/components/RoletaPlantao";
 import { MinhaPosicao } from "@/components/RoletaOrdem";
 import { AvisoAguardando } from "@/components/LeadsAguardando";
@@ -58,6 +59,7 @@ export default function Dashboard() {
       {(can("escala.equipe") || can("leads.distribuir") || can("roleta.gerenciar")) && <RepresadosCard />}
       {can("triagem.atuar") && <TriagemCard />}
       {(can("escala.equipe") || can("leads.distribuir")) && <PresencaHoje />}
+      {can("leads.ver") && <div className="mb-6"><ProgramacaoDia compacto /></div>}
       {can("agenda.ver") && <div className="mb-6"><AgendaHoje /></div>}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="Disponíveis" value={tot.disp} tone="st-disponivel" testid="stat-disponiveis" />

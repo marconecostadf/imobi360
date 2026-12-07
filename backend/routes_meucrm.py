@@ -616,7 +616,11 @@ async def _resumo_txt(uid):
 
 async def enviar_resumo(uid):
     corpo, _ = await _resumo_txt(uid)
-    await notify("crm.resumo_dia", "Resumo do dia", corpo, None, extra_users=[uid], link="/meu-crm", admins=False)
+    from cadencia import resumo_linha
+    lin = await resumo_linha(uid)
+    if lin:
+        corpo = f"{corpo} {lin}" if corpo else lin
+    await notify("crm.resumo_dia", "Resumo do dia", corpo, None, extra_users=[uid], link="/cadencia" if lin else "/meu-crm", admins=False)
     return corpo
 
 

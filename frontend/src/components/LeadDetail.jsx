@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { SolicitarOrcamentoBtn } from "@/components/SolicitarOrcamento";
 import { OrcarBtn, OrcamentosLead } from "@/components/OrcamentosLead";
 import { InteresseCampo } from "@/components/FlyersMsgs";
+import { TermoVisitaBtn, TermosVisitaLead } from "@/components/TermoVisita";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const toIso = (d, t) => montarDataHora(d, t);
@@ -40,6 +41,7 @@ export function AgStatusActions({ ag, onDone }) {
   const [t, setT] = useState("09:00");
   const [real, setReal] = useState("");
   if (["visitou", "no_show", "remarcado"].includes(ag.status)) return null;
+  const termo = ag.tipo === "visita" && ["agendado", "confirmado"].includes(ag.status);
   const open = (s) => { setSt(s); setObs(""); setD(""); setReal(""); };
   const go = async (s = st) => {
     try {
@@ -56,6 +58,7 @@ export function AgStatusActions({ ag, onDone }) {
         <Button size="sm" variant="outline" className="h-7 border-emerald-600 text-xs" onClick={() => open("visitou")} data-testid={`ag-${ag.id}-visitou`}>Visitou</Button>
         <Button size="sm" variant="outline" className="h-7 border-red-500 text-xs" onClick={() => open("no_show")} data-testid={`ag-${ag.id}-noshow`}>No show</Button>
         <Button size="sm" variant="outline" className="h-7 border-orange-500 text-xs" onClick={() => open("remarcado")} data-testid={`ag-${ag.id}-remarcar`}>Remarcou</Button>
+        {termo && <TermoVisitaBtn agendaId={ag.id} className="h-7 text-xs" label="Termo de visita (assinar)" />}
       </div>
       <Dialog open={!!st} onOpenChange={() => setSt(null)}>
         <DialogContent data-testid="ag-status-dialog">
@@ -139,6 +142,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
               <Button asChild size="sm" variant="outline"><a href={`tel:+${tel}`} onClick={() => contato("ligacao")} data-testid="lead-call-btn"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
               <Button asChild size="sm" className="bg-[#1fa855] hover:bg-[#168a45]"><a href={`https://wa.me/${tel}`} onClick={() => contato("whatsapp")} target="_blank" rel="noreferrer" data-testid="lead-whatsapp-btn"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
               <AgendarWhatsBtn ld={ld} onDone={reload} />
+              {ld.corretor_id && <TermoVisitaBtn leadId={ld.id} />}
               {ld.status !== "convertido" && can("pessoas.editar") && <Button size="sm" variant="outline" onClick={() => nav(`/clientes/novo?lead=${ld.id}`)} data-testid="lead-converter-btn"><UserCheck className="mr-1 h-4 w-4" />Transformar em cliente</Button>}
               {can("pessoas.editar") && <LinkCadastroBtn leadId={ld.id} produtoId={ld.produto?.id} testid="lead-link-cadastro-btn" onDone={reload} />}
               {(user.role !== "CORRETOR" || (ld.proprio && ld.corretor_id === user.id)) && <EditarLeadBtn lid={ld.id} onDone={reload} />}
@@ -167,6 +171,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
             <OrcamentosLead lista={ld.orcamentos} tel={ld.telefone} onSent={load} />
             <section>
               <h4 className="mb-2 font-display font-semibold">Agendamentos</h4>
+              <div className="mb-3"><TermosVisitaLead leadId={ld.id} reload={ld} /></div>
               {ld.status !== "convertido" && ld.status !== "perdido" && <NovoAgendamento lead={ld} onDone={reload} />}
               <div className="mt-3 space-y-2">
                 {ld.agendamentos.map((a) => (

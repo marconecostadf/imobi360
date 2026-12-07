@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { usePublicMarca } from "@/components/PublicMarca";
 
-function Pad({ onChange }) {
+export function Pad({ onChange }) {
   const ref = useRef(null);
   const drawing = useRef(false);
   useEffect(() => {

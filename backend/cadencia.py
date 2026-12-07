@@ -166,6 +166,14 @@ async def put_scripts(body: ScriptsIn, user=Depends(require("followup.config")))
     return {"ok": True}
 
 
+@router.post("/scripts-atendimento/restaurar")
+async def restaurar_scripts(user=Depends(require("followup.config"))):
+    await db.settings.delete_one({"id": "scripts_atendimento"})
+    await scripts_cfg()
+    await audit(user, "config.scripts_atendimento_restaurar", "settings", "scripts_atendimento", {})
+    return {"ok": True}
+
+
 # ---------------- textos ----------------
 async def preencher(ld, t):
     if not t:

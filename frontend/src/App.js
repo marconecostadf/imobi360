@@ -32,6 +32,7 @@ import Atividades from "@/pages/Atividades";
 import PublicLoteamento from "@/pages/PublicLoteamento";
 import Propostas from "@/pages/Propostas";
 import Assinar from "@/pages/Assinar";
+import TermoVisita from "@/pages/TermoVisita";
 import Imoveis from "@/pages/Imoveis";
 import { ImovelResumo } from "@/components/ImovelTerceiros";
 import PublicImovel from "@/pages/PublicImovel";
@@ -120,6 +121,7 @@ export default function App() {
           <Route path="/p/l/:id" element={<PublicLoteamento />} />
           <Route path="/p/i/:id" element={<PublicImovel />} />
           <Route path="/assinar/:token" element={<Assinar />} />
+          <Route path="/visita/:token" element={<TermoVisita />} />
           <Route path="/o/:token" element={<PublicOrc />} />
           <Route path="/chave/:tok" element={<PublicChave />} />
           <Route path="/material/:tok" element={<PublicMaterial />} />

@@ -22,6 +22,7 @@ import { ReentradaBadge, TransferenciaPendenteBox } from "@/src/components/Reent
 import { DistribuirBox } from "@/src/components/Distribuir";
 import { OrcarBtn, OrcamentosLead } from "@/src/components/OrcamentosLead";
 import { agendar } from "@/src/agendaVencida";
+import { TermoVisitaBtn } from "@/src/components/TermoVisita";
 
 const TIPO_OPTS = Object.entries(AG_TIPOS).map(([value, label]) => ({ value, label }));
 
@@ -96,6 +97,7 @@ export default function LeadDetail() {
         <Btn style={s.flex} variant="outline" label="Ligar" icon={<Phone size={16} color={C.onSurface} />} onPress={ligar} testID="lead-call-btn" />
         <Btn style={s.flex} variant="whatsapp" label="WhatsApp" icon={<MessageCircle size={16} color="#FFFFFF" />} onPress={() => { contato("whatsapp"); openWhatsApp(ld.telefone, ""); }} testID="lead-whatsapp-btn" />
       </View>
+      {ld.corretor_id && <TermoVisitaBtn leadId={ld.id} />}
       {ld.status !== "convertido" && can("pessoas.editar") && <Btn variant="outline" label="Transformar em cliente" icon={<UserCheck size={16} color={C.onSurface} />} onPress={() => router.push(`/pessoa/novo?tipo=cliente&lead=${ld.id}`)} testID="lead-converter-btn" />}
       {!ld.cliente_id && <AutoLinkBtn leadId={ld.id} testID="lead-autocadastro-btn" />}
       {(user?.role !== "CORRETOR" || (ld.proprio && ld.corretor_id === user?.id)) && <EditarLeadBtn lid={ld.id} onDone={load} />}

@@ -11,7 +11,7 @@ from core import db, logger, nome_marca, notify, read_file
 
 router = APIRouter()
 TAMANHOS = (32, 180, 192, 512)
-PUBLICAS = ("/o/", "/cadastro/", "/assinar/", "/p/", "/termos", "/privacidade", "/passo-a-passo")
+PUBLICAS = ("/o/", "/cadastro/", "/assinar/", "/visita/", "/p/", "/termos", "/privacidade", "/passo-a-passo")
 
 
 def publica(path, extras=()):

@@ -8,6 +8,7 @@ import { AG_STATUS, AG_TIPOS, addD, corDe, hhmm, sod, toIso, validTime } from "@
 import { C, F } from "@/src/theme";
 import { Btn, Card, DateInput, H, Input, P, TimeInput, s, todayISO } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { TermoVisitaBtn } from "@/src/components/TermoVisita";
 
 export const AgBadge = ({ status, testID }: { status: string; testID?: string }) => {
   const t = AG_STATUS[status] || AG_STATUS.agendado;
@@ -57,6 +58,7 @@ export function AgStatusActions({ ag, onDone }: { ag: any; onDone?: () => void }
           </Pressable>
         ))}
       </View>
+      {ag.tipo === "visita" && ["agendado", "confirmado"].includes(ag.status) && <TermoVisitaBtn small agendaId={ag.id} />}
       {sel && (
         <View style={st.form} testID="ag-status-dialog">
           <Text style={st.formT}>{AG_STATUS[sel].label} · {ag.lead_nome}</Text>

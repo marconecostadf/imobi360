@@ -36,7 +36,7 @@ export function MeuPlantaoHoje() {
   const [conf, setConf] = useState({});  // divergência: pede para abrir o Google Maps e conferir
   const enviar = async (id, body) => {
     body = { ...body, rede: redeWeb() };
-    try { const { data } = await api.post(`/plantoes/${id}/presenca`, body); toast.success(data.pendente ? "Presença enviada para aprovação do gerente" : "Presença confirmada no plantão"); setConf((c) => ({ ...c, [id]: null })); setFalha((f) => ({ ...f, [id]: null })); load(); window.dispatchEvent(new Event("presenca-changed")); }
+    try { const { data } = await api.post(`/plantoes/${id}/presenca`, body); if (data.erro) toast.warning(`Presença confirmada. O gerente foi avisado do erro de localização: ${data.erro}`); else toast.success(data.pendente ? "Presença enviada para aprovação do gerente" : "Presença confirmada no plantão"); setConf((c) => ({ ...c, [id]: null })); setFalha((f) => ({ ...f, [id]: null })); load(); window.dispatchEvent(new Event("presenca-changed")); }
     catch (e) {
       const d = e?.response?.data?.detail, m = errMsg(e);
       if (d?.code === "conferir_mapa") setConf((c) => ({ ...c, [id]: { ...d, aberto: false } })); else toast.error(m);
@@ -46,7 +46,8 @@ export function MeuPlantaoHoje() {
   // "Estou no plantão": confere a localização (GPS) com o local cadastrado
   const marcar = async (id, extra = {}) => {
     if (!(await explicar("plantao"))) return;
-    if (!navigator.geolocation) { setFalha((f) => ({ ...f, [id]: "Este aparelho não informa a localização." })); return; }
+    // Erro de localização não barra o corretor: confirma a presença e o gerente recebe o erro (e o link do Google Maps, se houver).
+    if (!navigator.geolocation) { setBusy(id); enviar(id, { falhou: true, motivo: "Este aparelho não informa a localização.", ...extra }); return; }
     setBusy(id);
     // A 1ª posição do celular costuma vir pela rede (erro de centenas de metros). Acompanha o GPS por até 20 s
     // e usa a leitura mais precisa, parando assim que ficar boa (±30 m).
@@ -54,13 +55,13 @@ export function MeuPlantaoHoje() {
     const concluir = (er) => {
       if (fim) return; fim = true; navigator.geolocation.clearWatch(w); clearTimeout(t);
       if (melhor) enviar(id, { lat: melhor.latitude, lng: melhor.longitude, precisao: melhor.accuracy, ...extra });
-      else { setBusy(null); setFalha((f) => ({ ...f, [id]: er?.code === 1 ? "Localização bloqueada no aparelho." : "Não foi possível obter a localização. Ligue a localização (GPS) do celular e toque de novo." })); }
+      else enviar(id, { falhou: true, motivo: er?.code === 1 ? "Localização bloqueada no aparelho." : "Não foi possível obter a localização (GPS sem sinal ou desligado).", ...extra });
     };
     w = navigator.geolocation.watchPosition((p) => { if (!melhor || p.coords.accuracy < melhor.accuracy) melhor = p.coords; if (melhor.accuracy <= 30) concluir(); },
       (er) => { if (er.code === 1 || !melhor) concluir(er); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
     t = setTimeout(() => concluir({ code: 3 }), 20000);
   };
-  const falhou = (id) => { const m = window.prompt("Explique o motivo (vai para a aprovação do gerente):", falha[id] || "GPS sem sinal"); if (m != null) enviar(id, { falhou: true, motivo: m }); };
+  const falhou = (id) => { const m = window.prompt("Explique o motivo (vai para o gerente):", falha[id] || "GPS sem sinal"); if (m != null) enviar(id, { falhou: true, motivo: m }); };
   const hm = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
   const vis = rows.filter((p) => p.pode_marcar || p.presenca_pendente || (p.presenca && p.fim > hm));
   if (!vis.length) return null;
@@ -81,7 +82,7 @@ export function MeuPlantaoHoje() {
                   <Button className="h-auto min-h-10 w-full whitespace-normal py-2 text-sm" disabled={!conf[p.id].aberto || busy === p.id} onClick={() => marcar(p.id, { mapa_conferido: true })} data-testid={`presenca-conferi-${p.id}`}>
                     {conf[p.id].aberto ? (conf[p.id].motivo === "rede_divergente" ? "Conferi: estou no plantão, confirmar" : "Conferi: tentar de novo") : "Abra o mapa primeiro"}</Button>
                 </div>}
-                {falha[p.id] && <Button variant="outline" className="h-auto min-h-10 w-full whitespace-normal px-3 py-2 text-sm leading-tight sm:w-auto" onClick={() => falhou(p.id)} data-testid={`presenca-falhou-${p.id}`}>Estou no local: pedir aprovação do gerente</Button>}
+                {falha[p.id] && <Button variant="outline" className="h-auto min-h-10 w-full whitespace-normal px-3 py-2 text-sm leading-tight sm:w-auto" onClick={() => falhou(p.id)} data-testid={`presenca-falhou-${p.id}`}>Estou no local: confirmar e avisar o gerente</Button>}
                 {falha[p.id] && <p className="w-full break-words text-xs leading-snug text-red-700 sm:max-w-sm sm:text-right" data-testid={`presenca-falha-msg-${p.id}`}>{falha[p.id]}</p>}
                 {falha[p.id] && p.presenca_tentativa?.ponto && <p className="w-full break-words text-xs leading-snug text-muted-foreground sm:max-w-sm sm:text-right" data-testid={`presenca-ponto-${p.id}`}>
                   Ponto usado: {p.presenca_tentativa.ponto.origem === "local" ? "cadastro do local" : "localização do produto"} ·{" "}
@@ -132,6 +133,8 @@ export function PresencaHoje() {
             </span>
             {p.presenca?.via === "gps_coleta" && <span className="flex items-center gap-1 text-xs font-semibold text-amber-700" data-testid={`presenca-fora-raio-${p.id}`}>
               GPS a {p.presenca.distancia_m} m do ponto (raio {p.presenca.raio_m} m): FORA do raio · <a href={`https://www.google.com/maps/search/?api=1&query=${p.presenca.lat},${p.presenca.lng}`} target="_blank" rel="noreferrer" className="underline">onde ele estava</a></span>}
+            {p.presenca?.via === "sem_gps" && <span className="flex items-center gap-1 text-xs font-semibold text-amber-700" data-testid={`presenca-sem-gps-${p.id}`}>
+              Erro de localização: {p.presenca.erro}{p.presenca.lat != null && <> · <a href={mapa(p.presenca.lat, p.presenca.lng)} target="_blank" rel="noreferrer" className="underline">última posição</a></>}</span>}
             {(p.presenca || p.presenca_pendente || p.presenca_tentativa)?.rede && <span className="flex w-full flex-wrap items-center gap-1" data-testid={`presenca-rede-${p.id}`}>
               <RedeInfo r={(p.presenca || p.presenca_pendente || p.presenca_tentativa).rede} testid={`presenca-rede-info-${p.id}`} />
               {p.presenca?.rede_divergente && p.presenca.lat != null && <a className="text-[11px] text-primary underline" href={mapa(p.presenca.lat, p.presenca.lng)} target="_blank" rel="noreferrer">ver no Google Maps</a>}</span>}

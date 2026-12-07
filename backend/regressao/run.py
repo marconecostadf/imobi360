@@ -34,7 +34,9 @@ GRUPOS = [("Escala – montagem automática e regras", "regressao.escala_pura"),
           ("Escalas vinculadas (PRESENCA_SO_COLETA = True)", "regressao.escala_vinculo", {"PRESENCA_SO_COLETA": True}),
           ("Presença – rotina temporária só coleta (PRESENCA_SO_COLETA = True)", "regressao.gps_so_coleta", {"PRESENCA_SO_COLETA": True}),
           ("Produtos – subdivisões no cadastro sem mudar os produtos em uso", "regressao.sync12"),
-          ("Produtos – produto em uso vira subdivisão levando as ligações (roleta/escala/presença no principal)", "regressao.sync13", {"PRESENCA_SO_COLETA": False})]
+          ("Produtos – produto em uso vira subdivisão levando as ligações (roleta/escala/presença no principal)", "regressao.sync13", {"PRESENCA_SO_COLETA": False}),
+          ("Presença – erro de localização não barra o corretor; gerente recebe o erro e o link (PRESENCA_NAO_BARRA = True)", "regressao.presenca_nao_barra", {"PRESENCA_SO_COLETA": True, "PRESENCA_NAO_BARRA": True})]
+FLAGS = ("PRESENCA_SO_COLETA", "PRESENCA_NAO_BARRA")  # desligadas em cada grupo, salvo indicado
 
 
 async def preparar(db):
@@ -50,11 +52,12 @@ async def main():
     out, t0 = [], time.time()
     try:
         import roleta_plantao, core as _core
-        flag0, agora = roleta_plantao.PRESENCA_SO_COLETA, _core.now
+        flag0, agora = {f: getattr(roleta_plantao, f) for f in FLAGS}, _core.now
         for nome, mod, *cfg in GRUPOS:
             log = io.StringIO()
             ti = time.time()
-            roleta_plantao.PRESENCA_SO_COLETA = (cfg[0] if cfg else {}).get("PRESENCA_SO_COLETA", False)  # GPS: regras exatas, salvo indicado
+            for f in FLAGS:  # GPS: regras exatas, salvo indicado
+                setattr(roleta_plantao, f, (cfg[0] if cfg else {}).get(f, False))
             if mod in sys.modules:  # rodar o mesmo grupo de novo: desfaz o relógio falso das rodadas anteriores
                 for mm in list(sys.modules.values()):
                     if getattr(getattr(mm, "now", None), "__module__", "").startswith("regressao"):
@@ -69,7 +72,8 @@ async def main():
                 log.write(traceback.format_exc())
             out.append({"grupo": nome, "testes": testes, "segundos": round(time.time() - ti, 1), "log": log.getvalue()[-6000:]})
     finally:
-        roleta_plantao.PRESENCA_SO_COLETA = flag0
+        for f, v in flag0.items():
+            setattr(roleta_plantao, f, v)
         await raw.client.drop_database(raw.name)
     if os.path.exists("/tmp/regressao_forcar_falha"):  # só para provar o bloqueio da publicação
         out.append({"grupo": "Falha simulada (prova do bloqueio)", "testes": [{"nome": "teste simulado", "ok": False, "motivo": "falha forçada de propósito"}], "segundos": 0, "log": ""})

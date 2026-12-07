@@ -167,7 +167,7 @@ async def fu_padrao_tick(forcar=False):
     agora = iso()
     hoje = datetime.now(TZ).date().isoformat()
     proprios = {a["lead_id"] async for a in db.agenda.find({"status": {"$in": ["agendado", "confirmado"]}, "inicio": {"$gt": agora}, "origem": {"$ne": "fu_padrao"}}, {"_id": 0, "lead_id": 1})}
-    async for ld in db.leads.find({**ELEGIVEL, "$or": [{"fu_padrao": None}, {"fu_padrao.ativo": True}, {"fu_padrao.suspenso": True}]},
+    async for ld in db.leads.find({**ELEGIVEL, "cadencia.ativo": {"$ne": True}, "$or": [{"fu_padrao": None}, {"fu_padrao.ativo": True}, {"fu_padrao.suspenso": True}]},
                                   {"_id": 0, "id": 1, "nome": 1, "corretor_id": 1, "corretor_nome": 1, "produto": 1, "crm_etapa": 1, "proximo_followup": 1, "fu_origem": 1, "fu_padrao": 1}):
         try:
             fp = ld.get("fu_padrao")

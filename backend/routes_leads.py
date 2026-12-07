@@ -901,6 +901,11 @@ async def agenda_job():
             await meucrm_tick()
             from rodada_crm import fu_padrao_tick
             try:
+                from cadencia import cadencia_tick
+                try:
+                    await cadencia_tick()
+                except Exception as e:
+                    logger.error(f"cadencia_tick: {e}")
                 await fu_padrao_tick()
                 from avaliacoes import avaliacoes_tick
                 await avaliacoes_tick()

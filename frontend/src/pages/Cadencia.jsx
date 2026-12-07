@@ -192,6 +192,77 @@ function Scripts() {
   );
 }
 
+// ---------- textos de objeções, conversa e visita ----------
+const ACAO_OBJ = { retorno: "Agendar retorno", simulador: "Abrir simulação", visita: "Agendar visita", comparativo: "Enviar comparativo" };
+const lbl = "text-xs font-semibold text-muted-foreground";
+function ScriptsConfig() {
+  const [s, setS] = useState(null);
+  const [parte, setParte] = useState("objecoes");
+  const [oi, setOi] = useState(0);
+  const load = () => api.get("/scripts-atendimento").then((r) => setS(r.data)).catch((x) => toast.error(errMsg(x)));
+  useEffect(() => { load(); }, []);
+  if (!s) return <p className="text-sm text-muted-foreground">Carregando…</p>;
+  const setLista = (k, i, campo, v) => setS({ ...s, [k]: s[k].map((x, j) => (j === i ? { ...x, [campo]: v } : x)) });
+  const o = s.objecoes[Math.min(oi, s.objecoes.length - 1)];
+  const setObj = (campo, v) => setLista("objecoes", oi, campo, v);
+  const setLeit = (li, campo, v) => setObj("leituras", o.leituras.map((l, j) => (j === li ? { ...l, [campo]: v } : l)));
+  const salvar = async () => { try { await api.put("/scripts-atendimento", { [parte]: s[parte] }); toast.success("Textos salvos"); load(); } catch (x) { toast.error(errMsg(x)); } };
+  const restaurar = async () => { if (!window.confirm("Voltar os textos de objeções, conversa e visita ao padrão?")) return; try { await api.post("/scripts-atendimento/restaurar"); toast.success("Textos restaurados"); load(); } catch (x) { toast.error(errMsg(x)); } };
+  return (
+    <Card className="space-y-4" data-testid="cfg-scripts">
+      <div>
+        <h3 className="font-display text-lg font-semibold">Textos de atendimento</h3>
+        <p className="text-sm text-muted-foreground">O que o corretor vê no botão Objeção, na trilha da conversa e na folha de visita.</p>
+      </div>
+      <div className="flex flex-wrap gap-1">{[["objecoes", "Objeções"], ["conversa", "Conversa (6 etapas)"], ["visita", "Visita (7 momentos)"]].map(([k, n]) => <Button key={k} size="sm" variant={parte === k ? "default" : "outline"} onClick={() => setParte(k)} data-testid={`cfg-scripts-${k}`}>{n}</Button>)}</div>
+      {parte === "objecoes" && o && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-1">{s.objecoes.map((x, i) => <button key={i} type="button" onClick={() => setOi(i)} className={`rounded-full border px-2 py-1 text-xs ${i === oi ? "border-primary bg-primary text-primary-foreground" : ""}`}>{x.nome || "(sem nome)"}</button>)}</div>
+          <div className="grid gap-2 md:grid-cols-[1fr_220px]">
+            <label className={lbl}>Objeção (o que o cliente diz)<Input className="mt-1" value={o.nome} onChange={(e) => setObj("nome", e.target.value)} data-testid="cfg-obj-nome" /></label>
+            <label className={lbl}>Ação sugerida<select className="mt-1 h-9 w-full rounded-md border px-2 text-sm" value={o.acao} onChange={(e) => setObj("acao", e.target.value)}>{Object.entries(s.acoes_objecao || ACAO_OBJ).map(([a, n]) => <option key={a} value={a}>{n}</option>)}</select></label>
+          </div>
+          <label className={lbl}>Risco se não tratar<Input className="mt-1" value={o.risco} onChange={(e) => setObj("risco", e.target.value)} /></label>
+          {o.leituras.map((l, li) => (
+            <div key={li} className="grid gap-2 rounded-lg border p-3">
+              <label className={lbl}>Leitura {li + 1} (o que pode estar por trás)<Input className="mt-1" value={l.motivo} onChange={(e) => setLeit(li, "motivo", e.target.value)} /></label>
+              <label className={lbl}>Fala do corretor<Textarea className="mt-1" value={l.script} onChange={(e) => setLeit(li, "script", e.target.value)} data-testid={`cfg-obj-script-${li}`} /></label>
+              <label className={lbl}>Micro-compromisso<Input className="mt-1" value={l.micro} onChange={(e) => setLeit(li, "micro", e.target.value)} /></label>
+            </div>
+          ))}
+        </div>
+      )}
+      {parte === "conversa" && s.conversa.map((c, i) => (
+        <details key={i} className="rounded-lg border p-3" open={i === 0}>
+          <summary className="cursor-pointer font-medium">Etapa {i + 1} · {c.titulo}</summary>
+          <div className="mt-2 grid gap-2">
+            <label className={lbl}>Nome da etapa<Input className="mt-1" value={c.titulo} onChange={(e) => setLista("conversa", i, "titulo", e.target.value)} /></label>
+            <label className={lbl}>Objetivo<Input className="mt-1" value={c.objetivo} onChange={(e) => setLista("conversa", i, "objetivo", e.target.value)} /></label>
+            <label className={lbl}>Pergunta-chave<Input className="mt-1" value={c.pergunta} onChange={(e) => setLista("conversa", i, "pergunta", e.target.value)} /></label>
+            <label className={lbl}>Script<Textarea className="mt-1 min-h-[90px]" value={c.script} onChange={(e) => setLista("conversa", i, "script", e.target.value)} /></label>
+            <label className={lbl}>Erro comum<Input className="mt-1" value={c.erro} onChange={(e) => setLista("conversa", i, "erro", e.target.value)} /></label>
+          </div>
+        </details>
+      ))}
+      {parte === "visita" && s.visita.map((v, i) => (
+        <details key={i} className="rounded-lg border p-3" open={i === 0}>
+          <summary className="cursor-pointer font-medium">{i + 1}. {v.titulo} <span className="text-xs text-muted-foreground">· {v.quando}</span></summary>
+          <div className="mt-2 grid gap-2">
+            <label className={lbl}>Nome do momento<Input className="mt-1" value={v.titulo} onChange={(e) => setLista("visita", i, "titulo", e.target.value)} /></label>
+            <label className={lbl}>Objetivo<Input className="mt-1" value={v.objetivo} onChange={(e) => setLista("visita", i, "objetivo", e.target.value)} /></label>
+            <label className={lbl}>Script<Textarea className="mt-1 min-h-[90px]" value={v.script} onChange={(e) => setLista("visita", i, "script", e.target.value)} /></label>
+            <label className={lbl}>Portão (para avançar)<Input className="mt-1" value={v.portao} onChange={(e) => setLista("visita", i, "portao", e.target.value)} /></label>
+          </div>
+        </details>
+      ))}
+      <div className="flex flex-wrap justify-between gap-2">
+        <Button variant="outline" onClick={restaurar}><RotateCcw className="mr-1 h-4 w-4" />Restaurar padrão</Button>
+        <Button onClick={salvar} data-testid="cfg-scripts-salvar">Salvar {parte === "objecoes" ? "objeções" : parte === "conversa" ? "conversa" : "visita"}</Button>
+      </div>
+    </Card>
+  );
+}
+
 // ---------- configurar ----------
 function Configurar() {
   const [c, setC] = useState(null);
@@ -249,6 +320,7 @@ function Configurar() {
         <Button variant="outline" onClick={restaurar}><RotateCcw className="mr-1 h-4 w-4" />Restaurar textos padrão</Button>
         <Button onClick={salvar} data-testid="cfg-cad-salvar">Salvar cadência</Button>
       </div>
+      <ScriptsConfig />
     </div>
   );
 }

@@ -9,8 +9,8 @@ export default function ForceChange() {
   return (
     <AuthShell title="Troque sua senha" sub="Por segurança, defina uma nova senha no primeiro acesso.">
       <div data-testid="force-change-screen">
-        <PasswordForm askCurrent currentLabel={user?.self_signup ? "Senha atual" : "Senha provisória"} onSubmit={async (p, cur) => {
-          await api.post("/auth/change-password", { current_password: cur, new_password: p });
+        <PasswordForm askCurrent={!user?.must_change_password} onSubmit={async (p, cur) => {
+          await api.post("/auth/change-password", { ...(user?.must_change_password ? {} : { current_password: cur }), new_password: p });
           toast.success("Senha alterada");
           await refresh();
         }} />

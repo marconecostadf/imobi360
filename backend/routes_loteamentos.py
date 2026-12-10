@@ -141,7 +141,7 @@ async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("
     cur = await get_lot(lid)
     d = body.model_dump()
     for k in ("id", "regras", "arquivos", "stats", "minimos", "subdivisoes", "tabela_vigente", "created_at", "historico_localizacao", "localizacao_em", "localizacao_por", "localizacao_precisao_m",
-              "parent_id", "principal", "tem_lotes"):  # parent_id muda só por PUT /loteamentos/{lid}/principal
+              "localizacoes", "parent_id", "principal", "tem_lotes"):  # parent_id muda só por PUT /loteamentos/{lid}/principal
         d.pop(k, None)
     if d.get("motor") != cur["motor"]:
         regras = dict(cur["regras"])
@@ -293,6 +293,84 @@ async def atualizar_localizacao_produto(lid: str, body: LocalizacaoProdutoIn, us
     await db.loteamentos.update_one({"id": lid}, {"$set": st, "$push": {"historico_localizacao": {"$each": [hist], "$slice": -50}}})
     await audit(user, "loteamento.localizacao", "loteamento", lid, {"nome": l.get("nome"), "de": hist["de"], **st})
     return st
+
+
+# Localizações nomeadas do produto (ex.: "Stand Unique", "Obras Unique", "Condomínio Unique"): cada uma com o seu ponto,
+# para o corretor compartilhar com o cliente pelo WhatsApp. Não mexem no ponto do plantão (lat/lng do produto).
+class LocalNomeadoIn(BaseModel):
+    nome: str
+    lat: float
+    lng: float
+    precisao: Optional[float] = None
+    obs: Optional[str] = None
+
+
+def pode_local(user):
+    perms = set(user.get("permissions") or [])
+    if user["role"] not in GESTAO_LOCAL and user.get("perfil") not in GESTAO_LOCAL and not perms & {"loteamentos.gerenciar", "escala.gerenciar"}:
+        raise HTTPException(403, "Somente Gerente, Gerente Administrativo, Diretor ou ADMINISTRADOR cadastra localizações do produto")
+
+
+def valida_local(body: LocalNomeadoIn, outros, ignora=None):
+    nome = (body.nome or "").strip()
+    if not nome:
+        raise HTTPException(400, "Informe o nome da localização (ex.: Stand, Obras, Condomínio)")
+    if len(nome) > 60:
+        raise HTTPException(400, "Nome da localização muito longo (máximo 60 caracteres)")
+    if not (-90 <= body.lat <= 90 and -180 <= body.lng <= 180) or (body.lat == 0 and body.lng == 0):
+        raise HTTPException(400, "Latitude/longitude inválidas")
+    if any(o["id"] != ignora and (o.get("nome") or "").strip().lower() == nome.lower() for o in outros):
+        raise HTTPException(400, f"Já existe uma localização chamada \"{nome}\" neste produto")
+    return nome
+
+
+@router.post("/loteamentos/{lid}/localizacoes")
+async def criar_local_nomeado(lid: str, body: LocalNomeadoIn, user=Depends(get_current_user)):
+    pode_local(user)
+    l = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "id": 1, "nome": 1, "localizacoes": 1})
+    if not l:
+        raise HTTPException(404, "Loteamento não encontrado")
+    atuais = l.get("localizacoes") or []
+    if len(atuais) >= 30:
+        raise HTTPException(400, "Limite de 30 localizações por produto")
+    nome = valida_local(body, atuais)
+    item = {"id": new_id(), "nome": nome, "lat": round(body.lat, 6), "lng": round(body.lng, 6),
+            "precisao_m": round(body.precisao) if body.precisao is not None else None, "obs": (body.obs or "").strip()[:200],
+            "em": iso(), "por": user["name"]}
+    await db.loteamentos.update_one({"id": lid}, {"$push": {"localizacoes": item}})
+    await audit(user, "loteamento.local_nomeado.criado", "loteamento", lid, {"produto": l.get("nome"), **item})
+    return item
+
+
+@router.put("/loteamentos/{lid}/localizacoes/{loc_id}")
+async def editar_local_nomeado(lid: str, loc_id: str, body: LocalNomeadoIn, user=Depends(get_current_user)):
+    pode_local(user)
+    l = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "id": 1, "nome": 1, "localizacoes": 1})
+    if not l:
+        raise HTTPException(404, "Loteamento não encontrado")
+    atuais = l.get("localizacoes") or []
+    cur = next((o for o in atuais if o["id"] == loc_id), None)
+    if not cur:
+        raise HTTPException(404, "Localização não encontrada")
+    nome = valida_local(body, atuais, ignora=loc_id)
+    novo = {**cur, "nome": nome, "lat": round(body.lat, 6), "lng": round(body.lng, 6), "obs": (body.obs if body.obs is not None else cur.get("obs") or "").strip()[:200]}
+    if (novo["lat"], novo["lng"]) != (cur["lat"], cur["lng"]):
+        novo.update({"precisao_m": round(body.precisao) if body.precisao is not None else None, "em": iso(), "por": user["name"]})
+    await db.loteamentos.update_one({"id": lid, "localizacoes.id": loc_id}, {"$set": {"localizacoes.$": novo}})
+    await audit(user, "loteamento.local_nomeado.editado", "loteamento", lid, {"produto": l.get("nome"), "antes": cur, "depois": novo})
+    return novo
+
+
+@router.delete("/loteamentos/{lid}/localizacoes/{loc_id}")
+async def excluir_local_nomeado(lid: str, loc_id: str, user=Depends(get_current_user)):
+    pode_local(user)
+    l = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "id": 1, "nome": 1, "localizacoes": 1})
+    cur = next((o for o in (l or {}).get("localizacoes") or [] if o["id"] == loc_id), None)
+    if not cur:
+        raise HTTPException(404, "Localização não encontrada")
+    await db.loteamentos.update_one({"id": lid}, {"$pull": {"localizacoes": {"id": loc_id}}})
+    await audit(user, "loteamento.local_nomeado.excluido", "loteamento", lid, {"produto": l.get("nome"), **cur})
+    return {"ok": True}
 
 
 @router.put("/loteamentos/{lid}/regras")

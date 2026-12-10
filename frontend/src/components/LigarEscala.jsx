@@ -61,7 +61,7 @@ export function StatusEscala({ id, tick }) {
       <p data-testid="roleta-escala-periodo">{v.ok ? `${v.escala.nome} · período ${v.escala.inicio.split("-").reverse().join("/")} a ${v.escala.fim.split("-").reverse().join("/")}` : v.mensagem}</p>
       {v.aviso_fim && <p className="font-semibold text-amber-800">{v.aviso_fim}</p>}
       {v.aviso_inicio && <p className="font-semibold text-amber-800" data-testid="roleta-escala-status-aviso-inicio">{v.aviso_inicio}</p>}
-      <p data-testid="roleta-escala-turno">Turno atual: <b>{s.turno ? `${s.turno.locais.join(", ")} – ${s.turno.inicio}–${s.turno.fim}` : "fora do horário de plantão"}</b></p>
+      <p data-testid="roleta-escala-turno">Turno atual: <b>{s.turno ? `${s.turno.locais.join(", ")} – ${s.turno.inicio}–${s.turno.fim}` : s.vaga_vazia ? `vaga do plantão vazia (${s.vaga_vazia.inicio}–${s.vaga_vazia.fim}) – leads aguardam distribuição pelo SDR` : "fora do horário de plantão"}</b></p>
       <p data-testid="roleta-escala-de-plantao">De plantão agora: <b>{s.de_plantao.map((x) => x.nome).join(", ") || "ninguém"}</b></p>
       {s.fora.length > 0 && <p className="text-muted-foreground">Fora – não está de plantão: {s.fora.join(", ")}</p>}
       <p data-testid="roleta-escala-proxima">Próxima troca: {s.proxima_troca ? `${s.proxima_troca.hora} – entram ${s.proxima_troca.entram.join(", ")}` : "sem mais trocas hoje"}</p>

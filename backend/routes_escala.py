@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from core import db, iso, new_id, audit, notify, require, subordinate_ids, logger
+from core import db, iso, new_id, audit, notify, require, require_any, subordinate_ids, logger
 import escala_gen
 
 router = APIRouter()
@@ -207,7 +207,7 @@ def _valida_coord(lat, lng):
 
 
 @router.get("/plantao-locais")
-async def list_locais(user=Depends(require("escala.ver"))):
+async def list_locais(user=Depends(require_any("escala.ver", "escala.geral"))):
     out = await db.plantao_locais.find({}, P).collation({"locale": "pt", "strength": 1}).sort("nome", 1).to_list(200)
     ids = list({l["empreendimento_id"] for l in out if l.get("empreendimento_id")})
     prods = {e["id"]: e async for e in db.loteamentos.find({"id": {"$in": ids}}, {"_id": 0, "id": 1, "lat": 1, "lng": 1, "localizacao_em": 1, "localizacao_por": 1, "localizacao_precisao_m": 1})}
@@ -379,7 +379,7 @@ def motivo_fora(u):
 
 
 @router.get("/escala/corretores")
-async def list_corretores(fora: bool = False, user=Depends(require("escala.ver"))):
+async def list_corretores(fora: bool = False, user=Depends(require_any("escala.ver", "escala.geral"))):
     from core import visible_owner_ids
     ativos = await corretores_ativos()
     if not fora:
@@ -982,7 +982,7 @@ async def minha(inicio: Optional[str] = None, fim: Optional[str] = None, user=De
 
 @router.get("/escala/geral")
 async def geral(inicio: str, fim: str, local_id: Optional[str] = None, corretor_id: Optional[str] = None, periodo_id: Optional[str] = None,
-                user=Depends(require("escala.ver"))):
+                user=Depends(require_any("escala.ver", "escala.geral"))):
     q = {"data": {"$gte": inicio, "$lte": fim}}
     for k, v in (("local_id", local_id), ("corretor_id", corretor_id), ("periodo_id", periodo_id)):
         if v:
@@ -992,7 +992,7 @@ async def geral(inicio: str, fim: str, local_id: Optional[str] = None, corretor_
 
 @router.get("/escala/geral.pdf")
 async def geral_pdf(inicio: str, fim: str, local_id: Optional[str] = None, corretor_id: Optional[str] = None, periodo_id: Optional[str] = None,
-                    escala_id: Optional[str] = None, user=Depends(require("escala.ver"))):
+                    escala_id: Optional[str] = None, user=Depends(require_any("escala.ver", "escala.geral"))):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import getSampleStyleSheet

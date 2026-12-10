@@ -110,6 +110,7 @@ async def seed():
     await migrar_permissoes_v3()
     await migrar_permissoes_leads()
     await migrar_permissoes_interesse_flyer()
+    await migrar_permissoes_sdr_escala_arquivos()
 
 
 RESTAURO_ADMIN = "admin_restore_2026_11"
@@ -214,6 +215,19 @@ async def migrar_permissoes_interesse_flyer():
             if r in roles:
                 roles[r] = list(dict.fromkeys(roles[r] + [p]))
     await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "interesse_flyer_v1": True, "interesse_flyer_v2": True}})
+
+
+async def migrar_permissoes_sdr_escala_arquivos():
+    """SDR: Escala geral (consulta) no menu e envio de arquivos nos produtos. Só ACRESCENTA nos perfis salvos, uma vez."""
+    from core import SDR_ESCALA_ARQUIVOS
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0})
+    if not doc or doc.get("sdr_escala_arquivos_v1"):
+        return
+    roles = doc.get("roles") or {}
+    for r in ("SDR", "ADMIN", "GERENTE_ADM"):
+        if r in roles:
+            roles[r] = list(dict.fromkeys(roles[r] + SDR_ESCALA_ARQUIVOS))
+    await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "sdr_escala_arquivos_v1": True}})
 
 
 async def migrar_permissoes_leads():

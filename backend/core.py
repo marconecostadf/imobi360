@@ -60,6 +60,7 @@ PERMISSIONS = {
     "loteamentos.ver": "Ver produtos",
     "loteamentos.entrada_min": "Editar o Percentual mínimo de entrada do produto",
     "loteamentos.gerenciar": "Cadastrar/editar produtos e regras",
+    "loteamentos.arquivos": "Enviar e excluir arquivos dos produtos (aba Arquivos), sem editar o cadastro",
     "tabelas.gerenciar": "Importar/publicar tabelas de preços",
     "espelho.ver": "Ver espelho de lotes",
     "card.enviar": "Enviar card de apresentação",
@@ -103,6 +104,7 @@ PERMISSIONS = {
     "config.gerenciar": "Configurações do sistema",
     "config.equipe": "Configurações da equipe: Origens do Lead e Aniversários da equipe (Gerente, Diretor e Administrador)",
     "escala.ver": "Ver a própria escala e a escala geral; trocar, ceder, avisar ausência e solicitar alterações",
+    "escala.geral": "Ver somente a Escala geral (consulta, sem as demais abas da escala)",
     "escala.equipe": "Acompanhar a escala e as solicitações da equipe",
     "escala.indisponibilidades": "Cadastrar, editar e aprovar indisponibilidades dos corretores",
     "escala.regras_quebradas": "Percentual de período, inversão manhã/tarde, relatório de regras quebradas e preenchimento/confirmação de plantões vagos na montagem",
@@ -173,7 +175,7 @@ ALL = list(PERMISSIONS.keys())
 DEFAULT_ROLE_PERMS = {
     "ADMIN": ALL,
     "GERENTE_ADM": [p for p in ALL if p != "escala.excluir_total"],
-    "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar", "comissao.regras", "comissoes.gerenciar", "lotes.aprovar", "integracoes.gerenciar", "versoes.gerenciar", "modelos_doc.editar", "escala.excluir_total")],
+    "GERENTE": [p for p in ALL if p not in ("usuarios.gerenciar", "config.gerenciar", "loteamentos.gerenciar", "tabelas.gerenciar", "comissao.regras", "comissoes.gerenciar", "lotes.aprovar", "integracoes.gerenciar", "versoes.gerenciar", "modelos_doc.editar", "escala.excluir_total", "loteamentos.arquivos")],
     # novas permissões também entram nos perfis salvos (migrar_permissoes_msg)
     "SUPERVISOR": ["leads.distribuir", "roleta.plantao", "roleta.ordem", "escala.montar", "escala.excluir_rascunho", "escala.indisp_escala", "escala.regras_quebradas", "escala.ver", "escala.equipe", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.gerenciar", "leads.ver", "agenda.ver", "agenda.equipe", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "painel.gestor", "usuarios.transferir", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
     "CORRETOR": ["escala.ver", "leads.whatsapp", "orcamento.solicitar", "comissao.ver", "leads.ver", "agenda.ver", "propostas.emitir", "imoveis.ver", "imoveis.editar", "painel.ver", "pessoas.ver", "pessoas.editar", "pessoas.ia", "loteamentos.ver", "espelho.ver", "card.enviar", "orcamento.criar", "reserva.criar", "notificacoes.ver", "mensagens.clientes", "extracao.usar"],
@@ -203,6 +205,8 @@ for _r in ("GERENTE", "GERENTE_ADM"):
     DEFAULT_ROLE_PERMS[_r] += ["followup.canais_config"]
 DEFAULT_ROLE_PERMS["DIRETOR"] = list(dict.fromkeys(DEFAULT_ROLE_PERMS["DIRETOR"] + ["followup.equipe"]))
 DEFAULT_ROLE_PERMS["SDR"] += ["materiais.retirar", "materiais.controle"]
+SDR_ESCALA_ARQUIVOS = ["escala.geral", "loteamentos.arquivos"]  # SDR: consulta a Escala geral e sobe os arquivos dos produtos
+DEFAULT_ROLE_PERMS["SDR"] += SDR_ESCALA_ARQUIVOS
 CAPT_PERMS = {"SDR": ["triagem.atuar"], "GERENTE": ["triagem.atuar", "triagem.mapear", "captacao.links"], "GERENTE_ADM": ["triagem.atuar", "triagem.mapear", "captacao.integracoes", "captacao.mapeamento", "captacao.links"],
               "DIRETOR": ["triagem.atuar", "triagem.mapear", "captacao.integracoes", "captacao.mapeamento", "captacao.links"], "ADMIN": ["triagem.atuar", "triagem.mapear", "captacao.integracoes", "captacao.mapeamento", "captacao.links"]}
 for _r in DEFAULT_ROLE_PERMS:
@@ -664,6 +668,14 @@ async def get_current_user(request: Request):
 def require(perm):
     async def dep(user=Depends(get_current_user)):
         if perm not in user["permissions"]:
+            raise HTTPException(403, "Sem permissão para esta ação")
+        return user
+    return dep
+
+
+def require_any(*perms):
+    async def dep(user=Depends(get_current_user)):
+        if not any(p in user["permissions"] for p in perms):
             raise HTTPException(403, "Sem permissão para esta ação")
         return user
     return dep

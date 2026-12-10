@@ -10,7 +10,7 @@ export const ACOES = [
   A("Importar planilha", "Meu CRM › Importar planilha", "/meu-crm", "leads.importar", "importacao excel csv leads"),
   A("Novo agendamento", "Agenda › Novo agendamento", "/agenda", "agenda.ver", "visita ligacao"),
   A("Minha escala", "Escalas › Minha escala", "/escala?aba=minha", "escala.ver", "plantao"),
-  A("Escala geral", "Escalas › Escala geral", "/escala?aba=geral", "escala.ver", "plantao"),
+  A("Escala geral", "Escalas › Escala geral", "/escala?aba=geral", ["escala.ver", "escala.geral"], "plantao"),
   A("Montar escala", "Escalas › Montar escala", "/escala?aba=montar", "escala.gerenciar", "gerar plantao"),
   A("Editar escala manualmente", "Escalas › Editar escala manualmente", "/escala?aba=editar", "escala.gerenciar", "substituir retirar plantao"),
   A("Avisos de plantão", "Escalas › Avisos de plantão", "/escala?aba=avisos", "escala.avisos", "lembrete"),

@@ -339,7 +339,7 @@ export default function LoteamentoDetail() {
           </Card>
           <div className="mt-6"><RegrasComissao lid={id} /></div>
         </TabsContent>
-        <TabsContent value="arquivos"><Arquivos l={l} reload={load} edit={edit} /></TabsContent>
+        <TabsContent value="arquivos"><Arquivos l={l} reload={load} edit={edit || can("loteamentos.arquivos")} /></TabsContent>
         <TabsContent value="docs"><DocsExigidos lid={id} /></TabsContent>
         <TabsContent value="card"><CardEnvio l={l} edit={edit} onSaveMsg={(m) => save({ ...l, mensagem_card: m })} /></TabsContent>
       </Tabs>

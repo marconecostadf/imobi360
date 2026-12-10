@@ -182,7 +182,7 @@ export default function App() {
           <Route path="/triagem" element={P(<Triagem />, "triagem.atuar")} />
           <Route path="/links-contato" element={P(<LinksContato />, "captacao.links")} />
           <Route path="/configuracoes" element={P(<Configuracoes />, ["config.gerenciar", "config.equipe"])} />
-          <Route path="/escala" element={P(<Escala />, "escala.ver")} />
+          <Route path="/escala" element={P(<Escala />, ["escala.ver", "escala.geral"])} />
           <Route path="/atividades" element={P(<Atividades />, "notificacoes.ver")} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -113,7 +113,7 @@ export default function EscalaGeral() {
       <Card className="flex flex-wrap items-end gap-3 p-4">
         <div className="flex gap-1 rounded-lg border p-1">{[["dia", "Dia"], ["semana", "Semanal"], ["mes", "Mensal"], ["lista", "Lista"]].map(([v, l]) => <Button key={v} size="sm" variant={vis === v ? "default" : "ghost"} onClick={() => setVis(v)} data-testid={`geral-vis-${v}`}>{l}</Button>)}</div>
         <Button size="sm" variant="outline" onClick={() => setRef(hoje())} data-testid="geral-hoje">Hoje</Button>
-        {!can("escala.gerenciar") && <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={meus} onChange={(e) => setMeus(e.target.checked)} data-testid="geral-somente-meus" />Ver somente os meus plantões</label>}
+        {!can("escala.gerenciar") && can("escala.ver") && <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={meus} onChange={(e) => setMeus(e.target.checked)} data-testid="geral-somente-meus" />Ver somente os meus plantões</label>}
         <div className="flex items-center gap-1"><Button size="icon" variant="outline" onClick={() => nav(-1)} data-testid="geral-ant"><ChevronLeft className="h-4 w-4" /></Button>
           <span className="min-w-[170px] text-center text-sm font-semibold" data-testid="geral-intervalo">{br(ini)} a {br(fim)}</span>
           <Button size="icon" variant="outline" onClick={() => nav(1)} data-testid="geral-prox"><ChevronRight className="h-4 w-4" /></Button></div>

@@ -429,7 +429,9 @@ FOLGA_PRECISAO_MAX = 100  # metros de tolerância máxima pela precisão informa
 # corretor diverge. Enquanto True, "Estou no plantão" NÃO critica a distância nem a internet: confirma a presença e
 # manda as coordenadas do corretor ao Gerente Administrativo (e Administrador) para acharmos onde está dando a
 # diferença. Para voltar à crítica de localização exata, troque para False.
-PRESENCA_SO_COLETA = True
+# 10/12/2026: teste encerrado a pedido do Marcone (todas as coletas com até 30 m). A localização volta a ser pega em
+# segundo plano no toque em "Estou no plantão"; fora do raio segue sem barrar (PRESENCA_NAO_BARRA) e avisa os gerentes.
+PRESENCA_SO_COLETA = False
 
 # Pedido do Marcone (07/12/2026): a crítica de localização NÃO barra o corretor. Se der qualquer erro (GPS fora do raio,
 # localização bloqueada/sem sinal, aparelho sem GPS), a presença é confirmada do mesmo jeito e os gerentes recebem o erro

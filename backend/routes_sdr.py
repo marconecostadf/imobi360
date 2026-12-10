@@ -513,7 +513,7 @@ async def enviar_para_roleta(lead, r, user=None):
                                                    "$push": {"historico": hist(user, f"Enviado para a roleta {r['nome']}")}})
     ab = await aberta(r)
     from represados import registrar_periodo
-    em_turno = (r.get("_modo") in ("escala", "represar", "liberacao")) if ligada(r) else bool((r.get("turno") or {}).get("key")) if eh_plantao(r) else None
+    em_turno = (r.get("_modo") in ("escala", "represar", "liberacao", "vago")) if ligada(r) else bool((r.get("turno") or {}).get("key")) if eh_plantao(r) else None
     await registrar_periodo(lead, r, "escala" if em_turno else "fora" if em_turno is not None else "sem_escala")
     if ab:
         return await ofertar(lead, r)
@@ -536,8 +536,29 @@ async def enviar_para_roleta(lead, r, user=None):
 async def roleta_do_produto(pid):
     """Empreendimento com Roleta do Plantão: sempre ela (sem plantão no horário → Aguardando distribuição). Senão: roleta do produto > roleta de todos."""
     p = await db.roletas.find_one({"status": "ativa", "tipo": "plantao", "produto_id": pid}, {"_id": 0})
-    n = await db.roletas.find_one({"status": "ativa", "tipo": {"$ne": "plantao"}, "produto_id": pid}, {"_id": 0}) or await db.roletas.find_one({"status": "ativa", "tipo": {"$ne": "plantao"}, "produto_id": "todos"}, {"_id": 0})
-    return p or n
+    if p:
+        return p
+    ns = await db.roletas.find({"status": "ativa", "tipo": {"$ne": "plantao"}, "produto_id": pid}, {"_id": 0}).sort("created_at", 1).to_list(50)
+    if len(ns) > 1:
+        return await _melhor_roleta(ns)
+    return (ns[0] if ns else None) or await db.roletas.find_one({"status": "ativa", "tipo": {"$ne": "plantao"}, "produto_id": "todos"}, {"_id": 0})
+
+
+async def _melhor_roleta(ns):
+    """Produto com mais de uma roleta (ex.: UNIQUE STAND e TENDA UNIQUE, cada uma ligada à sua escala): o lead vai para a que tem
+    plantão AGORA. Antes ia sempre para a primeira encontrada; em 10/12/2026 a vaga do Stand estava vazia e o lead caiu na ordem
+    normal do Stand (Naiara, que não estava de plantão) enquanto a Tenda estava em funcionamento.
+    Prioridade: ligada em turno com presença > liberação > represando > roleta comum em horário > vaga vazia > fora do horário."""
+    import copy
+
+    async def nota(r):
+        if not ligada(r):
+            return 3 if dentro_horario(r) else 6
+        x = copy.deepcopy(r)
+        await sync_escala(x, gravar=False)
+        return {"escala": 0 if _participantes(x) else 2, "liberacao": 1, "represar": 2, "vago": 4}.get(x.get("_modo"), 5)
+    notas = [await nota(r) for r in ns]
+    return ns[min(range(len(ns)), key=lambda i: (notas[i], i))]
 
 
 class ParaRoletaIn(BaseModel):
@@ -666,6 +687,12 @@ async def painel_roleta(rid: str, de: Optional[str] = None, ate: Optional[str] =
     vez = r["membros"][r["pos"]] if r["membros"] and r["pos"] < len(r["membros"]) else None
     fila = await db.leads.count_documents({"roleta.id": rid, "roleta_fila": True, "corretor_id": None})
     await marcar_notif(r)
+    if ligada(r) and r.get("_modo") == "roleta":
+        # fora do horário a roleta ligada usa o contador PRÓPRIO (fora_ptr): o "Próximo" do painel deve ser o desse contador
+        # (10/12/2026: o painel mostrava Jacinta e o lead foi para a Naiara)
+        r = {**r, "pos": 0, "na_vez": 0, "rodada": 1, "volta": {}, **(r.get("fora_ptr") or {})}
+        for m in r["membros"]:
+            rows[m["user_id"]]["na_volta"] = r["volta"].get(m["user_id"], 0)
     rod = status_rodada(r)
     vez = next((m for m in r["membros"] if m["nome"] == rod["proximo"]), None) if rod["proximo"] else None
     for m in r["membros"]:

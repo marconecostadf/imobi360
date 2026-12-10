@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, DeviceEventEmitter, Pressable, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { Image } from "expo-image";
 import { ChevronDown, ChevronUp, Shuffle } from "lucide-react-native";
@@ -43,6 +43,8 @@ function Caixa({ c, col, aleat, i, n, onMove, onAcao, onLeads }: any) {
       <View style={[s.row, { flexWrap: "wrap" }]}>
         {col === "fora" ? <Btn small variant="outline" label="Incluir no turno" onPress={() => onAcao(c, "incluir")} testID={`roleta-incluir-${c.user_id}`} />
           : <Btn small variant="ghost" label="Retirar do turno" onPress={() => onAcao(c, "retirar")} testID={`roleta-retirar-${c.user_id}`} />}
+        {c.plantao?.estado === "presente" && <Btn small variant="ghost" label="Sair do plantão" onPress={() => onAcao(c, "sair_plantao")} testID={`roleta-sair-plantao-${c.user_id}`} />}
+        {c.plantao?.estado === "saiu" && <Btn small variant="ghost" label="Voltar ao plantão" onPress={() => onAcao(c, "voltar_plantao")} testID={`roleta-voltar-plantao-${c.user_id}`} />}
         {col === "recebeu" && <Btn small variant="ghost" label="Devolver a vez" onPress={() => onAcao(c, "devolver")} testID={`roleta-devolver-${c.user_id}`} />}
         <Btn small variant="ghost" label="Ver leads" onPress={() => onLeads(c, "ver")} testID={`roleta-ver-leads-${c.user_id}`} />
         <Btn small variant="ghost" label="Atribuir lead direto" onPress={() => onLeads(c, "atribuir")} testID={`roleta-atribuir-direto-${c.user_id}`} />
@@ -102,7 +104,14 @@ export function RoletaOrdem({ id, onChange }: { id: string; onChange?: () => voi
     try { await api.post(`/roletas/${id}/fila/acao`, { user_id: c.user_id, acao: a, motivo: m }); toast.success(a === "devolver" ? `Vez devolvida a ${c.nome}` : a === "retirar" ? `${c.nome} retirado(a) do turno` : `${c.nome} incluído(a) no turno`); } catch (e) { toast.error(errMsg(e)); }
     load();
   };
+  // SDR/gerente marca que o corretor saiu do plantão (o mesmo que o "Sair do plantão" do corretor) ou desfaz
+  const plantaoSaida = async (c: any, sair: boolean) => {
+    if (!(await confirm(sair ? "Sair do plantão" : "Voltar ao plantão", sair ? `${c.nome} saiu do plantão? Ele sai da roleta e não recebe mais leads do plantão até voltar.` : `${c.nome} voltou ao plantão? Ele entra de novo no fim da roleta.`))) return;
+    try { await api.post(`/plantao/corretor/${c.user_id}/${sair ? "sair" : "voltar"}`, sair ? { motivo: "" } : {}); toast.success(sair ? `${c.nome} saiu do plantão e da roleta` : `${c.nome} voltou ao plantão`); DeviceEventEmitter.emit("presenca-changed"); } catch (e) { toast.error(errMsg(e)); }
+    load();
+  };
   const acao = async (c: any, a: string) => {
+    if (a === "sair_plantao" || a === "voltar_plantao") return plantaoSaida(c, a === "sair_plantao");
     if (a === "retirar") { setTxt(""); setMotivo({ c }); return; }
     if (a === "devolver" && !(await confirm("Devolver a vez", `Devolver a vez a ${c.nome}?`))) return;
     enviar(c, a);
@@ -138,6 +147,7 @@ export function RoletaOrdem({ id, onChange }: { id: string; onChange?: () => voi
                 <Text style={[st.t, s.flex]}>{c.nome} <Text style={st.sub}>· {c.recebidos_turno} no turno</Text></Text>
                 {!aleat && <><Pressable disabled={i === 0} onPress={() => mover(c.user_id, -1)} hitSlop={8} testID={`roleta-fila-up-${c.user_id}`}><ChevronUp size={20} color={i === 0 ? C.divider : C.onSurface} /></Pressable>
                   <Pressable disabled={i === fila.length - 1} onPress={() => mover(c.user_id, 1)} hitSlop={8} testID={`roleta-fila-down-${c.user_id}`}><ChevronDown size={20} color={i === fila.length - 1 ? C.divider : C.onSurface} /></Pressable></>}
+                {c.plantao?.estado === "presente" && <Btn small variant="ghost" label="Sair do plantão" onPress={() => acao(c, "sair_plantao")} testID={`roleta-fila-sair-plantao-${c.user_id}`} />}
                 <Btn small variant="ghost" label="Retirar" onPress={() => acao(c, "retirar")} testID={`roleta-fila-retirar-${c.user_id}`} />
               </View>
             );
@@ -145,7 +155,7 @@ export function RoletaOrdem({ id, onChange }: { id: string; onChange?: () => voi
           })}
           {!fila.length && <P muted>Ninguém na fila nesta rodada.</P>}
           {k.colunas.recebeu.map((c: any) => <View key={c.user_id} style={st.row}><Text style={[st.t, s.flex]}>{c.nome} <Text style={st.sub}>✓ {hora(c.ultimo_lead_em)}</Text></Text><Btn small variant="ghost" label="Devolver a vez" onPress={() => acao(c, "devolver")} testID={`roleta-lista-devolver-${c.user_id}`} /></View>)}
-          {k.colunas.fora.map((c: any) => <View key={c.user_id} style={st.row}><Text style={[st.t, s.flex]}>{c.nome} <Text style={st.sub}>{c.motivo}</Text></Text><Btn small variant="outline" label="Incluir" onPress={() => acao(c, "incluir")} testID={`roleta-lista-incluir-${c.user_id}`} /></View>)}
+          {k.colunas.fora.map((c: any) => <View key={c.user_id} style={st.row}><Text style={[st.t, s.flex]}>{c.nome} <Text style={st.sub}>{c.motivo}</Text></Text>{c.plantao?.estado === "saiu" && <Btn small variant="ghost" label="Voltar ao plantão" onPress={() => acao(c, "voltar_plantao")} testID={`roleta-lista-voltar-plantao-${c.user_id}`} />}<Btn small variant="outline" label="Incluir" onPress={() => acao(c, "incluir")} testID={`roleta-lista-incluir-${c.user_id}`} /></View>)}
         </View>
       )}
       <P muted>Segure e arraste para mudar a ordem (ou use ▲▼). Vale na hora e até o fim da rodada{k.tipo === "plantao" ? "; na rodada seguinte volta à ordem da escala" : k.manter_ordem ? "; esta roleta mantém a ordem nas próximas rodadas" : "; na rodada seguinte volta à ordem padrão"}.</P>

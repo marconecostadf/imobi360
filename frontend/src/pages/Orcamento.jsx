@@ -36,6 +36,11 @@ const today = () => new Date().toISOString().slice(0, 10);
 const maxParcBot = (m) => Math.max(1, Math.min(6, Number(m) || 6));
 const opcoesParc = (n) => Array.from({ length: n }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 const FIN_KEYS = ["entrada_valor", "entrada_tipo", "desconto_valor", "desconto_tipo"];
+// tamanho do lote ao lado do número (mesmo formato do PDF): " (360 m²)", " (412,5 m²)"; vazio sem área
+const tamLote = (a) => {
+  const v = Number(String(a ?? "").replace(",", "."));
+  return v > 0 ? ` (${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} m²)` : "";
+};
 const DEFAULTS = { parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, entrada_parcelas: 0, intermediarias: [], plano_facil: false, sinal_parcelas: "", parc_entrada_qtd: "", entrada_maior: false, entrada_maior_valor: "" };
 
 function AtoImob({ p, set, res }) {
@@ -388,7 +393,7 @@ export default function Orcamento() {
         </div>
         {lot && pronto && <p className="text-sm font-semibold" data-testid="orc-validade">Válido até {(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString("pt-BR"); })()} (último dia do mês da emissão)</p>}
         <div>
-        <NativeSelect label="Lote" value={loteId} onChange={trocarLote} disabled={modo === "valor" || vSim > 0 || semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
+        <NativeSelect label="Lote" value={loteId} onChange={trocarLote} disabled={modo === "valor" || vSim > 0 || semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote}${tamLote(x.area)} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
           {semLotes && <p className="mt-1 text-[11px] text-amber-800" data-testid="orc-sem-lotes">Sem lotes disponíveis no espelho – informe o valor para calcular</p>}
           {modo === "valor" ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Simulação por valor informado: sem quadra/lote</p>
             : vSim > 0 && !semLotes && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Apague o valor para cálculo para escolher um lote</p>}

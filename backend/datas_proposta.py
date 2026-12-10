@@ -42,3 +42,18 @@ def ajustar_datas(res, params, regras, hoje):
             res["erros"].append(f"A data do 1º pagamento do financiamento ({fmt_d(pedida)}) deve ser posterior à última parcela da entrada/Plano Fácil ({out['ultima_entrada']}).")
         elif dias and pedida.day not in dias:
             res["erros"].append(f"Dia não permitido para este produto – dias permitidos: {', '.join(f'{d:02d}' for d in dias)}")
+
+
+def datas_simulacao(res, params, regras, loteadora=None):
+    """Simulação: mesma regra da proposta – 1º pagamento do financiamento no mês seguinte à última parcela da entrada,
+    no mesmo dia, com a data editável (params.data_financiamento)."""
+    from datetime import date
+    from calc import parse_date as _pd
+    if not res or not res.get("planos"):
+        return res
+    res.setdefault("erros", [])
+    ajustar_datas(res, params or {}, regras, _pd((params or {}).get("data_base")) or date.today())
+    if res.get("composicoes"):
+        from calc import composicao
+        res["composicoes"] = {pl["id"]: composicao(res, regras, pl["id"], loteadora) for pl in res["planos"]}
+    return res

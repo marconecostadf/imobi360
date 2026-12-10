@@ -121,6 +121,6 @@ def test_unique_dia20_e_rv_dia31():
     assert r["data_financiamento"][:2] in ("28", "29", "30", "31") and not any("não permitido" in e for e in r["erros"])
 
 
-def test_orcamento_nao_muda():
+def test_simulacao_traz_data_financiamento():
     r = S["s"].post(f"{B}/calc", json={"loteamento_id": BOT[0], "lote_id": BOT[1], "params": {}}).json()
-    assert "data_financiamento" not in r
+    assert r["data_financiamento"] == r["data_financiamento_sugerida"]

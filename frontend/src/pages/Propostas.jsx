@@ -52,7 +52,7 @@ function Nova() {
     if (orc && !f.corretor_id && resp.obrigatorio && orc.corretor_id) setF((x) => ({ ...x, corretor_id: orc.corretor_id }));  // sugere o corretor da simulação; o gestor confere
   }, [orc, resp.obrigatorio]); // eslint-disable-line
   const extra = { ...(f.parcelas_imob?.length ? { parcelas_imob: f.parcelas_imob } : {}), ...(f.parcelas_lot?.length ? { parcelas_lot: f.parcelas_lot } : {}), ...(f.aplicar_desconto_tabela === false && !f.orcamento_id ? { aplicar_desconto_tabela: false } : {}),
-    ...(f.dia_vencimento ? { dia_vencimento: f.dia_vencimento } : {}), ...(f.data_financiamento ? { data_financiamento: f.data_financiamento } : {}) };
+    ...(f.dia_vencimento ? { dia_vencimento: f.dia_vencimento } : {}), ...(f.data_financiamento || f.data_financiamento === "" ? { data_financiamento: f.data_financiamento } : {}) };
   const body = () => ({ corretor_id: f.corretor_id || null, ...(f.orcamento_id ? { orcamento_id: f.orcamento_id, cenario: Number(f.cenario), observacoes: f.observacoes, params: extra } : { cliente_id: f.cliente_id, loteamento_id: f.loteamento_id, lote_id: f.lote_id, params: extra, plano_id: val?.plano_id, observacoes: f.observacoes }) });
   const ready = f.orcamento_id || (f.cliente_id && f.lote_id);
   const [validando, setValidando] = useState(false);
@@ -120,8 +120,8 @@ function Nova() {
           {!orc && val.resultado.descontos_tabela?.length > 0 && <DescTabela on={f.aplicar_desconto_tabela !== false} set={(v) => setF({ ...f, aplicar_desconto_tabela: v, parcelas_imob: null, parcelas_lot: null })} />}
           <CalcResult r={val.resultado} plano={orc ? orc.cenarios[f.cenario]?.plano_id : val.plano_id} onPlano={orc ? undefined : (id) => setVal({ ...val, plano_id: id })} compact />
           <DatasPlano res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} f={f} setF={setF} />
-          <ParcelasImob res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} value={f.parcelas_imob} dia={f.dia_vencimento} onChange={(v) => setF({ ...f, parcelas_imob: v, ...(qtdMudou(val.resultado, leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras, f.parcelas_imob, v, "imob") ? { data_financiamento: null } : {}) })} />
-          <ParcelasImob tipo="lot" res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} value={f.parcelas_lot} dia={f.dia_vencimento} onChange={(v) => setF({ ...f, parcelas_lot: v, ...(qtdMudou(val.resultado, leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras, f.parcelas_lot, v, "lot") ? { data_financiamento: null } : {}) })} />
+          <ParcelasImob res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} value={f.parcelas_imob} dia={f.dia_vencimento} onChange={(v) => setF({ ...f, parcelas_imob: v, ...(qtdMudou(val.resultado, leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras, f.parcelas_imob, v, "imob") ? { data_financiamento: "" } : {}) })} />
+          <ParcelasImob tipo="lot" res={val.resultado} regras={leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras} value={f.parcelas_lot} dia={f.dia_vencimento} onChange={(v) => setF({ ...f, parcelas_lot: v, ...(qtdMudou(val.resultado, leaves.find((l) => l.id === (orc?.loteamento_id || f.loteamento_id))?.regras, f.parcelas_lot, v, "lot") ? { data_financiamento: "" } : {}) })} />
         </div>
       )}
     </div>

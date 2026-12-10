@@ -143,17 +143,17 @@ function Params({ motor, regras, p, set, res }) {
       <DateField label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={s("primeiro_vencimento")} min={today()} testid="param-primeiro-venc" />
       <NativeSelect label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento || ""} onChange={s("dia_vencimento")}
         options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testid="param-dia-venc" />
-      {res?.data_financiamento && <div className="space-y-1.5" data-testid="param-data-financiamento">
-        <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">1º pagamento do financiamento</label>
-        <DateInput value={p.data_financiamento || toISO(res.data_financiamento)} onChange={(v) => v && v !== toISO(res.data_financiamento_sugerida) ? set({ ...p, data_financiamento: v }) : set({ ...p, data_financiamento: undefined })} testid="param-data-financiamento-input" />
-        <p className="text-[11px] text-muted-foreground">{p.data_financiamento ? <>Data editada · calculada: {res.data_financiamento_sugerida} <button type="button" className="font-semibold text-primary underline" onClick={() => set({ ...p, data_financiamento: undefined })} data-testid="param-data-financiamento-auto">voltar à calculada</button></> : `Mês seguinte à última parcela da entrada (${res.ultima_entrada}), no mesmo dia. Pode editar.`}</p>
-      </div>}
       {motor === "botanico" && <>
         <NativeSelect label={`Parcelas ${regras.loteadora_sigla} (1 a ${maxParcBot(regras.max_parc_loteadora)})`} value={String(p.parc_loteadora_qtd || 1)} onChange={(v) => s("parc_loteadora_qtd")(Number(v))} allowEmpty={false} options={opcoesParc(maxParcBot(regras.max_parc_loteadora))} testid="param-parc-loteadora" />
         <NativeSelect label="Qtd. de parcelas da intermediação" value={String(p.parc_inter_qtd || 1)} onChange={(v) => s("parc_inter_qtd")(Number(v))} allowEmpty={false} options={opcoesParc(maxParcBot(regras.max_parc_intermediacao))} testid="param-parc-inter" />
         <NativeSelect label="Tipo pgto. loteadora" value={p.tipo_pagamento_loteadora} onChange={s("tipo_pagamento_loteadora")} options={TIPOS} testid="param-tipo-loteadora" />
         <NativeSelect label="Tipo pgto. intermediação" value={p.tipo_pagamento_inter} onChange={s("tipo_pagamento_inter")} options={TIPOS} testid="param-tipo-inter" />
       </>}
+      {res?.data_financiamento && <div className="space-y-1.5" data-testid="param-data-financiamento">
+        <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">1º pagamento do financiamento</label>
+        <DateInput value={p.data_financiamento || toISO(res.data_financiamento)} onChange={(v) => v && v !== toISO(res.data_financiamento_sugerida) ? set({ ...p, data_financiamento: v }) : set({ ...p, data_financiamento: undefined })} testid="param-data-financiamento-input" />
+        <p className="text-[11px] text-muted-foreground">{p.data_financiamento ? <>Data editada · calculada: {res.data_financiamento_sugerida} <button type="button" className="font-semibold text-primary underline" onClick={() => set({ ...p, data_financiamento: undefined })} data-testid="param-data-financiamento-auto">voltar à calculada</button></> : `Mês seguinte à última parcela da entrada (${res.ultima_entrada}), no mesmo dia. Pode editar.`}</p>
+      </div>}
       {motor === "reserva_vale" && <>
         <TextField label={`Parcelas ${regras.gestora_nome}`} type="number" value={p.parc_ideal_qtd} onChange={s("parc_ideal_qtd")} testid="param-parc-ideal" />
         {vazio(p.parc_ideal_qtd) && <p className="-mt-2 text-[11px] font-semibold text-amber-800 sm:col-span-2" data-testid="param-parc-ideal-vazio">Parcelas vazias: o cálculo usa 1 parcela</p>}

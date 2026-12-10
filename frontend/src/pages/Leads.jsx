@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Plus, Sparkles } from "lucide-react";
 import { api, errMsg, maskPhone, fmtDate, localParaIso } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
-import { LEAD_STATUS } from "@/lib/leads";
+import { LEAD_STATUS, leadStatus } from "@/lib/leads";
 import { useOrigens } from "@/components/OrigensCfg";
 import { PageHead, Card, Empty, NativeSelect, TextField, Field } from "@/components/Kit";
 import { DateInput } from "@/components/Inputs";
@@ -166,12 +166,12 @@ export function LeadCard({ l, onOpen }) {
   const novo = l.status === "novo" || l.visto === false;
   return (
     <button onClick={() => onOpen(l.id)} data-testid={`lead-card-${l.id}`}
-      className={`tile relative rounded-xl border-2 p-4 text-left ${LEAD_STATUS[l.status].cls} ${novo ? "ring-2 ring-amber-400 ring-offset-2" : ""}`}>
+      className={`tile relative rounded-xl border-2 p-4 text-left ${leadStatus(l.status).cls} ${novo ? "ring-2 ring-amber-400 ring-offset-2" : ""}`}>
       {novo && <span className="absolute -top-2 right-3 flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold uppercase text-white"><Sparkles className="h-3 w-3" />novo</span>}
       <p className="font-display text-lg font-bold leading-tight">{l.nome}</p>
       <p className="tabular text-sm">{maskPhone(l.telefone)}</p>
       <p className="mt-2 text-xs font-semibold">{l.produto?.imovel_nome || l.produto?.nome}</p>
-      <div className="mt-2 flex items-center justify-between text-[11px]"><span className="font-bold uppercase">{LEAD_STATUS[l.status].label}</span><LeadTimer l={l} testid={`lead-timer-${l.id}`} /><span>{fmtDate(l.created_at)}</span></div>
+      <div className="mt-2 flex items-center justify-between text-[11px]"><span className="font-bold uppercase">{leadStatus(l.status).label}</span><LeadTimer l={l} testid={`lead-timer-${l.id}`} /><span>{fmtDate(l.created_at)}</span></div>
       {l.ultimo_orc && <p className="mt-1 text-[11px] font-semibold" data-testid={`lead-orc-status-${l.id}`}>Simulação #{l.ultimo_orc.numero}: {l.ultimo_orc.status === "aberto" ? `aberta ${l.ultimo_orc.qtd}×` : "enviada, não aberta"}</p>}
       {l.alerta_contato && <p className="mt-1 text-[11px] font-bold text-red-700">Novo contato necessário</p>}
     </button>
@@ -189,7 +189,7 @@ function Ofertas({ onChange, tick }) {
       <p className="text-xs font-bold uppercase tracking-wide text-amber-700">Leads da roleta aguardando seu aceite</p>
       {of.map((l) => (
         <Card key={l.id} className="flex flex-wrap items-center gap-3 border-2 border-amber-400 bg-amber-50 p-3" data-testid={`oferta-${l.id}`}>
-          <div className="flex-1"><p className="font-semibold">{l.nome}</p><p className="text-xs">{l.produto.nome} · aceite até {new Date(l.oferta.expira_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</p></div>
+          <div className="flex-1"><p className="font-semibold">{l.nome}</p><p className="text-xs">{l.produto?.nome} · aceite até {new Date(l.oferta.expira_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</p></div>
           <Button size="sm" onClick={() => act(l.id, "aceitar")} data-testid={`oferta-aceitar-${l.id}`}>Aceitar</Button>
           <Button size="sm" variant="ghost" onClick={() => act(l.id, "recusar")} data-testid={`oferta-recusar-${l.id}`}>Recusar</Button>
         </Card>
@@ -291,7 +291,7 @@ function Consulta({ onOpen, tick, refresh }) {
                   <td className="px-3 py-2">{l.produto?.imovel_nome || l.produto?.nome}</td>
                   <td className="px-3 py-2">{l.origem || "-"}</td>
                   <td className="px-3 py-2 tabular">{fmtDate(l.created_at)}</td>
-                  <td className="px-3 py-2"><span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${LEAD_STATUS[l.status].cls}`}>{LEAD_STATUS[l.status].label}</span></td>
+                  <td className="px-3 py-2"><span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${leadStatus(l.status).cls}`}>{leadStatus(l.status).label}</span></td>
                   <td className="px-3 py-2"><LeadTimer l={l} testid={`lead-row-timer-${l.id}`} /></td>
                   <td className="px-3 py-2">{l.corretor_nome || (l.oferta ? <span className="text-amber-700">aguardando {l.oferta.nome}</span> : l.roleta_fila ? <span className="text-amber-700">aguardando distribuição ({l.roleta?.nome || "roleta"})</span> : <span className="text-amber-700" data-testid={`lead-aguardando-${l.id}`}>aguardando distribuição</span>)}{l.excecao_produto && <span className="ml-1 text-[10px] text-orange-700" title={`Exceção confirmada por ${l.excecao_produto.por_nome}`}>exceção</span>}{l.proprio && <span className="ml-1 rounded bg-emerald-100 px-1 text-[10px] font-semibold text-emerald-800" data-testid={`lead-proprio-${l.id}`}>próprio</span>}</td>
                 </tr>

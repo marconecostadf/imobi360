@@ -7,6 +7,14 @@ export const LEAD_STATUS = {
   perdido: { label: "Perdido", cls: "bg-stone-100 border-stone-300 text-stone-600" },
   vencido: { label: "Vencido", cls: "bg-red-50 border-red-500 text-red-900" },
 };
+// Situações que o lead pode ter mas que não aparecem nos filtros/edição (triagem SDR, descarte pendente etc.).
+const LEAD_STATUS_EXTRA = {
+  triagem: { label: "Triagem SDR", cls: "bg-orange-50 border-orange-400 text-orange-900" },
+  aguardando_descarte: { label: "Aguardando descarte", cls: "bg-stone-100 border-stone-400 text-stone-700" },
+  atendimento: { label: "Em atendimento", cls: "bg-violet-50 border-violet-300 text-violet-900" },
+};
+// Nunca devolve undefined: uma situação desconhecida não pode derrubar a tela (tela branca).
+export const leadStatus = (s) => LEAD_STATUS[s] || LEAD_STATUS_EXTRA[s] || { label: s ? String(s).replace(/_/g, " ") : "-", cls: "bg-secondary border-border text-foreground" };
 export const AG_STATUS = {
   agendado: { label: "Agendado", cls: "bg-blue-100 border-blue-500 text-blue-900", dot: "#3b82f6" },
   confirmado: { label: "Confirmado", cls: "bg-lime-100 border-lime-500 text-lime-900", dot: "#84cc16" },

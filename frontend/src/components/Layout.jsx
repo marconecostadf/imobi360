@@ -25,6 +25,7 @@ import { norm } from "@/lib/buscaSistema";
 import { useOrdemMenu, ordenarMenu, useArrasteLista, moverItem, chaveMenu } from "@/components/MenuOrdem";
 import { Search, RotateCcw, FlaskConical, DatabaseBackup, ShieldCheck, TrendingUp, ListChecks } from "lucide-react";
 import { useTicketsResumo } from "@/components/AvalTickets";
+import ErrorBoundary from "@/components/ErrorBoundary";
 
 export const NAV = [
   { to: "/", label: "Painel", icon: LayoutDashboard, perm: "painel.ver" },
@@ -211,7 +212,7 @@ export default function Layout({ children }) {
       <NotifPrompt />
       <NovaVersao />
       <OfertaInstalacao />
-      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">{children}<OfertaBiometria /></main>
+      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8"><ErrorBoundary key={loc.pathname}>{children}</ErrorBoundary><OfertaBiometria /></main>
       <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Imobi360 – {user?.imobiliaria_nome || <MarcaTxt />} · versão <span data-testid="rodape-versao-numero">{APP_VERSION}</span></NavLink></footer>
     </div>
   );

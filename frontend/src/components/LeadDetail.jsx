@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Phone, MessageCircle, UserCheck, CalendarPlus, AlertTriangle } from "lucide-react";
 import { api, errMsg, maskPhone, fmtDateTime, fmtAgenda, fileUrl, waNum, montarDataHora, localParaIso } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
-import { LEAD_STATUS, AG_STATUS, AG_TIPOS } from "@/lib/leads";
+import { LEAD_STATUS, leadStatus, AG_STATUS, AG_TIPOS } from "@/lib/leads";
 import { NativeSelect, TextField, Field } from "@/components/Kit";
 import { DateInput } from "@/components/Inputs";
 import { Button } from "@/components/ui/button";
@@ -125,7 +125,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
             <SheetHeader><SheetTitle className="font-display text-2xl" data-testid="lead-detail-nome">{ld.nome}</SheetTitle></SheetHeader>
             <TermoSelo ld={ld} onChange={() => load()} testid="lead-termo" />
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`rounded-full border px-3 py-1 text-xs font-bold ${LEAD_STATUS[ld.status].cls}`} data-testid="lead-detail-status">{LEAD_STATUS[ld.status].label}</span>
+              <span className={`rounded-full border px-3 py-1 text-xs font-bold ${leadStatus(ld.status).cls}`} data-testid="lead-detail-status">{leadStatus(ld.status).label}</span>
               {ld.alerta_contato && <span className="flex items-center gap-1 rounded-full bg-red-100 px-2 py-1 text-xs font-semibold text-red-800"><AlertTriangle className="h-3 w-3" />Faça novo contato</span>}
               <ReentradaBadge ld={ld} />
             </div>

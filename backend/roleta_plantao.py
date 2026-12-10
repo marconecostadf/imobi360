@@ -52,12 +52,20 @@ async def sync(r):
             r.setdefault("historico", []).append({"data": iso(), "usuario": "Sistema", "descricao": "Fim do turno do plantão: roleta sem participantes"})
         tur = {"key": None}
     elif novo:
-        tur = {"key": t["key"], "data": t["data"], "inicio": t["inicio"], "fim": t["fim"], "iniciado_em": iso(), "confirmacao": None,
-               "pedido_em": None, "reenviado": False, "retirados": {}, "incluidos": {}, "ajustes": []}
-        r["pos"], r["na_vez"], r["volta"], r["rodada"], r["atual"] = 0, 0, {}, 1, None
-        r["ordem_base"] = None
-        r["membros"] = []
-        r.setdefault("historico", []).append({"data": iso(), "usuario": "Sistema", "descricao": f"Novo turno do plantão {t['inicio']}–{t['fim']}: {', '.join(e['nome'] for e in t['escalados'])}"})
+        # Mudou o conjunto de horários do plantão no MESMO dia, sem intervalo vazio (ex.: escalas vinculadas Stand + Tenda com
+        # horários diferentes, ou troca de turno com alguém que continua): a rodada CONTINUA. Quem já recebeu nesta rodada só
+        # recebe de novo depois de todos os que estão de plantão; quem entrou vai para o fim da ordem e quem saiu sai da roleta.
+        segue = bool(tur.get("key")) and tur.get("data") == t["data"]
+        ja = {e["user_id"] for e in tur.get("escalados") or []} if segue else set()
+        tur = {"key": t["key"], "data": t["data"], "inicio": t["inicio"], "fim": t["fim"], "iniciado_em": tur.get("iniciado_em") if segue else iso(), "confirmacao": None,
+               "pedido_em": None, "reenviado": False, "retirados": tur.get("retirados") or {} if segue else {}, "incluidos": tur.get("incluidos") or {} if segue else {},
+               "ajustes": tur.get("ajustes") or [] if segue else []}
+        if not segue:
+            r["pos"], r["na_vez"], r["volta"], r["rodada"], r["atual"] = 0, 0, {}, 1, None
+            r["ordem_base"] = None
+            r["membros"] = []
+        r.setdefault("historico", []).append({"data": iso(), "usuario": "Sistema", "descricao": (f"Plantão mudou de horário ({t['inicio']}–{t['fim']}), a rodada continua: " if segue else
+                                                                                                 f"Novo turno do plantão {t['inicio']}–{t['fim']}: ") + ', '.join(e['nome'] for e in t['escalados'])})
     else:
         tur = {**tur, "inicio": t["inicio"], "fim": t["fim"]}
     alvo = {}
@@ -84,12 +92,15 @@ async def sync(r):
     r["membros"], r["pos"], r["turno"] = novos, max(0, min(pos, len(novos))), tur
     if novo:
         # o turno só "começa" uma vez: grava a chave antes de avisar (evita aviso em dobro em chamadas paralelas)
-        res = await db.roletas.update_one({"id": r["id"], "turno.key": {"$ne": tur["key"]}}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "volta", "turno", "historico", "rodada", "atual", "ordem_base")}})
+        campos = ("membros", "pos", "na_vez", "turno", "historico") + (() if segue else ("volta", "rodada", "atual", "ordem_base"))
+        res = await db.roletas.update_one({"id": r["id"], "turno.key": {"$ne": tur["key"]}}, {"$set": {k: r.get(k) for k in campos}})
         if res.modified_count:
             await pedir_confirmacao(r)
-            await avisar_corretores(r)
+            await avisar_corretores(r, ja)  # rodada que continua: só avisa quem acabou de entrar no plantão
         return novo
-    await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "volta", "turno", "historico", "rodada", "atual", "ordem_base")}})
+    # sem turno novo a rodada (volta/rodada/atual/ordem) não muda aqui: não regrava esses campos, para uma leitura antiga
+    # (tela do corretor, tick) não desfazer uma distribuição feita no meio tempo
+    await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("membros", "pos", "na_vez", "turno", "historico")}})
     return novo
 
 
@@ -106,12 +117,13 @@ async def aviso_corretor(r, uid, situacao):
     await notify("roleta.plantao_turno", tit, txt, None, extra_users=[uid], link=f"/?presenca={pid}" if situacao == "confirmar" else "/", admins=False, extra={"acao": "presenca", "plantao_id": pid} if situacao == "confirmar" and pid else None, chave=f"plantao_turno|{r['id']}|{tur['key']}|{uid}|{situacao}", critico=True)
 
 
-async def avisar_corretores(r):
+async def avisar_corretores(r, ja=frozenset()):
     ms = r["membros"]
     for m in ms:
-        await aviso_corretor(r, m["user_id"], "unico" if len(ms) == 1 else "participa")
+        if m["user_id"] not in ja:
+            await aviso_corretor(r, m["user_id"], "unico" if len(ms) == 1 else "participa")
     for e in (r["turno"].get("escalados") or []):
-        if e["user_id"] not in {m["user_id"] for m in ms}:
+        if e["user_id"] not in {m["user_id"] for m in ms} and e["user_id"] not in ja:
             await aviso_corretor(r, e["user_id"], "fora" if e["user_id"] in (r["turno"].get("retirados") or {}) else "confirmar")
 
 

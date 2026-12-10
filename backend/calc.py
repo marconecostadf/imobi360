@@ -987,7 +987,8 @@ def promocao_vigente(regras, hoje):
 
 
 def _aplicar_promocao(motor, lot, regras, p, hoje, aplicar, avisos):
-    """Promoção do cadastro do loteamento: substitui a campanha da tabela; não soma com o desconto do corretor (vale o maior)."""
+    """Promoção do cadastro do loteamento: substitui a campanha da tabela e SOMA com o desconto do corretor
+    (o corretor continua limitado ao percentual do produto; o desconto da construtora vem por cima)."""
     pr = promocao_vigente(regras, hoje)
     if not pr:
         return lot, regras, p
@@ -995,13 +996,6 @@ def _aplicar_promocao(motor, lot, regras, p, hoje, aplicar, avisos):
     val = float(pr["valor"])
     d_promo = r2(base * val / 100) if pr["tipo"] == "pct" else val
     nome = pr.get("nome") or "promocional"
-    dneg = desconto_negociado(p, base)
-    if aplicar and dneg > 0:
-        if dneg > d_promo:
-            avisos.append(f"Desconto do corretor ({brl(dneg)}) maior que a promoção {nome} ({brl(d_promo)}): vale só o maior — promoção não aplicada.")
-            return lot, {**regras, **SEM_DESC_TABELA, "_promo_rotulo": None}, p
-        avisos.append(f"Promoção {nome} ({brl(d_promo)}) maior que o desconto do corretor ({brl(dneg)}): vale só o maior — desconto do corretor não aplicado.")
-        p = {**p, "desconto_valor": 0}
     camp = {"desconto_campanha_nome": nome, "desconto_campanha_validade": pr["fim"], "desconto_campanha_valor": 0, "desconto_prevenda_pct": 0, "desconto_campanha_pct": 0}
     camp["desconto_campanha_pct" if pr["tipo"] == "pct" else "desconto_campanha_valor"] = val
     regras = {**regras, **camp}
@@ -1040,6 +1034,18 @@ def calcular(motor, lot, regras, p):
     res["composicoes"] = {pl["id"]: composicao(res, regras, pl["id"], lot.get("_loteadora")) for pl in res["planos"]}
     mx = regras.get("desconto_max_corretor") or {}
     res["alertas"] = avisos_promo + res["alertas"]
+    # desconto do cliente = desconto da construtora (tabela/campanha/promoção) + desconto do corretor (limitado ao % do produto)
+    d_constr = r2(sum(float(d.get("valor") or 0) for d in descs)) if aplicar else 0.0
+    d_corr = r2(float(res.get("desconto_negociado") or 0))
+    base_lim = float(res.get("valor_base") or 0)
+    lim_corr = (float(mx["valor"]) if mx.get("tipo") == "valor" else base_lim * float(mx["valor"]) / 100) if float(mx.get("valor") or 0) \
+        else base_lim * float(regras.get("limite_desconto_corretor_pct", 0) or 0) / 100
+    res["desconto_construtora"], res["desconto_corretor"] = d_constr, d_corr
+    res["desconto_corretor_max"] = r2(lim_corr)
+    res["desconto_cliente_total"] = r2(d_constr + d_corr)
+    res["desconto_cliente_max"] = r2(d_constr + lim_corr)
+    if d_constr and d_corr:
+        res["memoria"].append(f"Desconto total ao cliente = construtora {brl(d_constr)} + corretor {brl(d_corr)} = {brl(d_constr + d_corr)}")
     if float(mx.get("valor") or 0):
         # máximo cadastrado no loteamento: BLOQUEIA (sem aprovação) para quem não é gerente/administrador
         lim_v = float(mx["valor"])

@@ -128,7 +128,9 @@ function Params({ motor, regras, p, set, res }) {
             : <MoneyInput value={n(p.desconto_valor)} onChange={s("desconto_valor")} testid="param-desconto-valor" />}
           <select className="rounded-md border px-2 text-sm" value={p.desconto_tipo} onChange={(e) => trocaTipo("desconto_tipo", "desconto_valor", res?.valor_base)(e.target.value)} data-testid="param-desconto-tipo"><option value="valor">R$</option><option value="pct">%</option></select>
         </div>
-        <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">{`Limite do corretor: ${regras?.limite_desconto_corretor_pct}%`}</p>
+        <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">{`Limite do corretor: ${regras?.desconto_max_corretor?.tipo === "valor" && Number(regras.desconto_max_corretor.valor) ? brl(regras.desconto_max_corretor.valor) : `${String(Number(regras?.desconto_max_corretor?.valor) || regras?.limite_desconto_corretor_pct || 0).replace(".", ",")}%`}${res?.desconto_corretor_max ? ` (${brl(res.desconto_corretor_max)})` : ""}`}
+          {res?.desconto_construtora > 0 && ` + desconto da construtora ${brl(res.desconto_construtora)} = até ${brl(res.desconto_cliente_max)} ao cliente`}</p>
+        {res?.desconto_construtora > 0 && <p className="text-[11px] font-semibold text-emerald-800" data-testid="param-desconto-total">{`Desconto total ao cliente: ${brl(res.desconto_cliente_total)} (construtora ${brl(res.desconto_construtora)} + corretor ${brl(res.desconto_corretor || 0)})`}</p>}
       </Field>)}
       <DateField label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={s("primeiro_vencimento")} min={today()} testid="param-primeiro-venc" />
       <NativeSelect label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento || ""} onChange={s("dia_vencimento")}

@@ -413,7 +413,7 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-11-16 — Desconto promocional temporário (cadastro do loteamento)
 - PUT /api/loteamentos/{lid}/promocao (ADMIN/GERENTE): regras.promocao {ativa,nome,tipo valor|pct,valor,inicio,fim} + regras.desconto_max_corretor {tipo,valor}. Card na aba Dados (web + mobile).
-- calc._aplicar_promocao: vigente só entre início e fim; substitui a campanha da tabela; entra sozinha (por lote e por valor), botão desliga; não soma com o desconto do corretor (vale o maior, com alerta).
+- calc._aplicar_promocao: vigente só entre início e fim; substitui a campanha da tabela; entra sozinha (por lote e por valor), botão desliga; soma com o desconto do corretor (dez/2026: antes valia o maior); o corretor segue limitado ao % do produto.
 - Máximo do corretor cadastrado: BLOQUEIA (sem aprovação) com "Você extrapolou o limite de desconto. O máximo permitido neste loteamento é X" em /calc, orçamento e proposta; ADMIN/GERENTE sem limite. Sem máximo cadastrado = regra antiga de aprovação.
 - tests/manual/promo_test.py 12/12.
 

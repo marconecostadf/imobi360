@@ -158,7 +158,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
             <div className="mt-2 flex flex-wrap gap-2">
               <OrcarBtn ld={ld} />
               {ld.corretor_id && <SolicitarOrcamentoBtn leadId={ld.id} />}
-              {!ld.oferta && <DistribuirBtn ids={[ld.id]} leads={[ld]} onDone={reload} size="sm" testid="lead-distribuir-btn" />}
+              {!ld.oferta && <DistribuirBtn ids={[ld.id]} onDone={reload} size="sm" testid="lead-distribuir-btn" />}
             </div>
             {ld.oferta && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="lead-oferta-info">Aguardando aceite de {ld.oferta.nome} até {fmtDateTime(ld.oferta.expira_em)} (roleta)</p>}
             {ld.passagens?.length > 0 && (

@@ -20,12 +20,7 @@ TIPO_LABEL = {"ligacao": "Ligação", "visita": "Visita ao loteamento", "reuniao
 IMOVEIS = {"id": "imoveis", "nome": "Imóveis de terceiros"}
 
 
-def require_any(*perms):
-    async def dep(user=Depends(get_current_user)):
-        if not any(p in user["permissions"] for p in perms):
-            raise HTTPException(403, "Sem permissão para esta ação")
-        return user
-    return dep
+from core import require_any  # noqa: E402,F401 (mantido aqui: outros módulos importam de routes_leads)
 
 
 def to_utc(s):

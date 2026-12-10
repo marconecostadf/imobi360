@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 import escala_gen
-from core import db, iso, new_id, require
+from core import db, iso, new_id, require, require_any
 
 router = APIRouter()
 P = {"_id": 0}
@@ -184,7 +184,7 @@ async def listar(lid: str, user=Depends(require("escala.ver"))):
 
 
 @router.get("/local-exclusoes/celulas")
-async def celulas_ep(inicio: str, fim: str, local_id: Optional[str] = None, user=Depends(require("escala.ver"))):
+async def celulas_ep(inicio: str, fim: str, local_id: Optional[str] = None, user=Depends(require_any("escala.ver", "escala.geral"))):
     return await celulas(inicio, fim, [local_id] if local_id else None)
 
 

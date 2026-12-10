@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, R
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict
 
-from core import db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, ai_extract_json, remetente, purge_file
+from core import db, iso, new_id, get_current_user, require, require_any, audit, notify, store_file, read_file, ai_extract_json, remetente, purge_file
 from calc import calcular, brl, r2, DEFAULT_RULES
 from routes_people import ai_read
 import tabelas_pdf
@@ -432,7 +432,7 @@ PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelo
 
 
 @router.post("/loteamentos/{lid}/arquivos")
-async def upload_arquivo(lid: str, pasta: str = Form(...), file: UploadFile = File(...), user=Depends(require("loteamentos.gerenciar"))):
+async def upload_arquivo(lid: str, pasta: str = Form(...), file: UploadFile = File(...), user=Depends(require_any("loteamentos.gerenciar", "loteamentos.arquivos"))):
     await get_lot(lid)
     if pasta not in PASTAS:
         raise HTTPException(400, "Pasta inválida")
@@ -450,7 +450,7 @@ async def upload_arquivo(lid: str, pasta: str = Form(...), file: UploadFile = Fi
 
 
 @router.delete("/loteamentos/{lid}/arquivos/{fid}")
-async def del_arquivo(lid: str, fid: str, user=Depends(require("loteamentos.gerenciar"))):
+async def del_arquivo(lid: str, fid: str, user=Depends(require_any("loteamentos.gerenciar", "loteamentos.arquivos"))):
     await db.loteamentos.update_one({"id": lid}, {"$pull": {"arquivos": {"id": fid}}})
     l = await get_lot(lid)
     if l.get("foto_principal_id") == fid:
@@ -460,7 +460,7 @@ async def del_arquivo(lid: str, fid: str, user=Depends(require("loteamentos.gere
 
 
 @router.put("/loteamentos/{lid}/foto-principal/{fid}")
-async def set_principal(lid: str, fid: str, user=Depends(require("loteamentos.gerenciar"))):
+async def set_principal(lid: str, fid: str, user=Depends(require_any("loteamentos.gerenciar", "loteamentos.arquivos"))):
     await db.loteamentos.update_one({"id": lid}, {"$set": {"foto_principal_id": fid}})
     return {"ok": True}
 

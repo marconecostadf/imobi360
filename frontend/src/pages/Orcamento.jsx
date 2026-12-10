@@ -13,7 +13,8 @@ import { Switch } from "@/components/ui/switch";
 import ParcelasImob from "@/components/ParcelasImob";
 import CalcResult, { linhasEntrada } from "@/components/CalcResult";
 import { ClienteSelect } from "@/components/ClienteSelect";
-import { DateField } from "@/components/Inputs";
+import { DateField, DateInput } from "@/components/Inputs";
+import { toISO } from "@/lib/datasPlano";
 import { nomeAuto, chaveCen } from "@/lib/nomeOrc";
 import { useLeaves, AVISO_TROCA, AVISO_ESPELHO, irAoEspelho, lerRascunho } from "@/pages/Tabelas";
 import { ContatoCampos, useContato } from "@/components/ContatoOrcamento";
@@ -36,6 +37,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 const maxParcBot = (m) => Math.max(1, Math.min(6, Number(m) || 6));
 const opcoesParc = (n) => Array.from({ length: n }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 const FIN_KEYS = ["entrada_valor", "entrada_tipo", "desconto_valor", "desconto_tipo"];
+// mudam as datas da entrada: a data editada do 1º pagamento do financiamento volta a ser a calculada
+const DATA_KEYS = ["primeiro_vencimento", "dia_vencimento", "parc_loteadora_qtd", "parc_inter_qtd", "parc_ideal_qtd", "parc_luh_qtd", "entrada_parcelas", "sinal_parcelas", "parc_entrada_qtd", "plano_facil", "prazo_direto"];
 // tamanho do lote ao lado do número (mesmo formato do PDF): " (360 m²)", " (412,5 m²)"; vazio sem área
 const tamLote = (a) => {
   const v = Number(String(a ?? "").replace(",", "."));
@@ -85,7 +88,7 @@ function Params({ motor, regras, p, set, res }) {
     prevPode.current = podeAvista;
   }, [atoPct]); // eslint-disable-line
   const dias = (regras?.dias_vencimento || []).map(Number);
-  const s = (k) => (v) => set({ ...p, [k]: v }, FIN_KEYS.includes(k));
+  const s = (k) => (v) => set({ ...p, [k]: v, ...(DATA_KEYS.includes(k) ? { data_financiamento: undefined } : {}) }, FIN_KEYS.includes(k));
   // Botânico: a entrada é % do valor apurado (já com Black Friday/descontos) = valor_final do cálculo
   const baseEnt = motor === "unique" ? res?.valor_base : motor === "botanico" ? res?.valor_final : res ? res.valor_base - (res.desconto_negociado || 0) : null;
   const trocaTipo = (k, kv, base) => (t) => set({ ...p, [k]: t, [kv]: t === p[k] ? p[kv] : converter(p[kv], p[k] || (k === "desconto_tipo" ? "valor" : "pct"), base) }, true);
@@ -140,6 +143,11 @@ function Params({ motor, regras, p, set, res }) {
       <DateField label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={s("primeiro_vencimento")} min={today()} testid="param-primeiro-venc" />
       <NativeSelect label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento || ""} onChange={s("dia_vencimento")}
         options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testid="param-dia-venc" />
+      {res?.data_financiamento && <div className="space-y-1.5" data-testid="param-data-financiamento">
+        <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">1º pagamento do financiamento</label>
+        <DateInput value={p.data_financiamento || toISO(res.data_financiamento)} onChange={(v) => v && v !== toISO(res.data_financiamento_sugerida) ? set({ ...p, data_financiamento: v }) : set({ ...p, data_financiamento: undefined })} testid="param-data-financiamento-input" />
+        <p className="text-[11px] text-muted-foreground">{p.data_financiamento ? <>Data editada · calculada: {res.data_financiamento_sugerida} <button type="button" className="font-semibold text-primary underline" onClick={() => set({ ...p, data_financiamento: undefined })} data-testid="param-data-financiamento-auto">voltar à calculada</button></> : `Mês seguinte à última parcela da entrada (${res.ultima_entrada}), no mesmo dia. Pode editar.`}</p>
+      </div>}
       {motor === "botanico" && <>
         <NativeSelect label={`Parcelas ${regras.loteadora_sigla} (1 a ${maxParcBot(regras.max_parc_loteadora)})`} value={String(p.parc_loteadora_qtd || 1)} onChange={(v) => s("parc_loteadora_qtd")(Number(v))} allowEmpty={false} options={opcoesParc(maxParcBot(regras.max_parc_loteadora))} testid="param-parc-loteadora" />
         <NativeSelect label="Qtd. de parcelas da intermediação" value={String(p.parc_inter_qtd || 1)} onChange={(v) => s("parc_inter_qtd")(Number(v))} allowEmpty={false} options={opcoesParc(maxParcBot(regras.max_parc_intermediacao))} testid="param-parc-inter" />
@@ -430,10 +438,10 @@ export default function Orcamento() {
                 if (reset && FIN_KEYS.every((k) => String(params[k] ?? "") === String(c.params[k] ?? ""))) reset = false;
                 if (reset) {
                   const keep = lot.motor === "unique" ? { plano_facil: params.plano_facil, entrada_parcelas: params.entrada_parcelas, urba_avista: params.urba_avista, intermediarias: params.intermediarias, prazo: params.prazo } : {};
-                  upd(tab, { params: { ...params, ...DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep, parcelas_imob: undefined, parcelas_lot: undefined } }); // nova entrada/desconto muda o valor de cada parte: o parcelamento manual antigo não vale mais
+                  upd(tab, { params: { ...params, ...DEFAULTS, prazo: lot.regras?.prazo_max || 180, ...keep, parcelas_imob: undefined, parcelas_lot: undefined, data_financiamento: undefined } }); // nova entrada/desconto muda o valor de cada parte: o parcelamento manual antigo não vale mais
                   toast.info("Condições recalculadas com a nova entrada/desconto", { id: "recalc", duration: 2500 });
                 } else {
-                  const soPrazo = Object.keys({ ...params, ...c.params }).every((k) => ["prazo", "intermediarias", "parcelas_imob", "parcelas_lot"].includes(k) || JSON.stringify(params[k]) === JSON.stringify(c.params[k]));
+                  const soPrazo = Object.keys({ ...params, ...c.params }).every((k) => ["prazo", "intermediarias", "parcelas_imob", "parcelas_lot", "data_financiamento"].includes(k) || JSON.stringify(params[k]) === JSON.stringify(c.params[k]));
                   upd(tab, { params: soPrazo ? params : { ...params, parcelas_imob: undefined, parcelas_lot: undefined } });
                 }
               }} />
@@ -443,8 +451,8 @@ export default function Orcamento() {
               {calcErro && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="calc-erro-rede">{calcErro}</p>}
               {c.res?.descontos_tabela?.length > 0 && <DescTabela on={c.params.aplicar_desconto_tabela !== false} set={(v) => upd(tab, { params: { ...c.params, aplicar_desconto_tabela: v, parcelas_imob: undefined, parcelas_lot: undefined } })} />}
               <div className={calculando ? "opacity-70 transition-opacity" : "transition-opacity"}><CalcResult r={c.res} plano={c.plano_id} enxuto={lot?.motor === "unique"} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} /></div>
-              {c.res && <ParcelasImob res={c.res} regras={lot?.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v } })} />}
-              {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot?.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v } })} />}
+              {c.res && <ParcelasImob res={c.res} regras={lot?.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v, data_financiamento: undefined } })} />}
+              {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot?.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v, data_financiamento: undefined } })} />}
             </div>
           </div>
           {cens.length > 1 && (

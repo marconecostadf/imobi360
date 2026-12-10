@@ -25,7 +25,7 @@ export default function DatasPlano({ res, regras, f, setF }) {
     if (e) { setErro(e); return; }
     setErro("");
     const o = { dia, primeira, hoje, sobrescrever };
-    setF({ ...f, dia_vencimento: dia, primeiro_vencimento: primeira, data_financiamento: null, ...(pLot ? { parcelas_lot: aplicarDia(lot, o) } : {}), ...(pImob && !pImob.datas_urba ? { parcelas_imob: aplicarDia(imob, o) } : {}) });
+    setF({ ...f, dia_vencimento: dia, primeiro_vencimento: primeira, data_financiamento: "", ...(pLot ? { parcelas_lot: aplicarDia(lot, o) } : {}), ...(pImob && !pImob.datas_urba ? { parcelas_imob: aplicarDia(imob, o) } : {}) });
     setAviso(`Datas atualizadas com o dia ${pad(dia)}`);
   };
   const fin = f.data_financiamento || toISO(res.data_financiamento || "");
@@ -52,7 +52,7 @@ export default function DatasPlano({ res, regras, f, setF }) {
             {(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => <option key={d} value={d}>{pad(d)}</option>)}
           </select></label>
         {res.data_financiamento && <div className="text-xs font-semibold">DATA DO 1º PAGAMENTO DO FINANCIAMENTO<DateInput value={fin} onChange={setFin} testid="datas-plano-financiamento" />
-          {f.data_financiamento && <button type="button" className="block text-[10px] font-normal text-primary underline" onClick={() => { setF({ ...f, data_financiamento: null }); setErro(""); }} data-testid="datas-plano-financiamento-auto">voltar à data calculada</button>}</div>}
+          {(f.data_financiamento || (f.data_financiamento !== "" && res.data_financiamento_sugerida && res.data_financiamento !== res.data_financiamento_sugerida)) && <button type="button" className="block text-[10px] font-normal text-primary underline" onClick={() => { setF({ ...f, data_financiamento: "" }); setErro(""); }} data-testid="datas-plano-financiamento-auto">voltar à data calculada</button>}</div>}
         <div className="text-xs font-semibold">1ª PARCELA DA ENTRADA APÓS O ATO<DateInput value={primeiraAtual} onChange={(v) => v && aplicar(Number(v.split("-")[2]), v)} testid="datas-plano-primeira" /></div>
         <Button size="sm" variant="outline" type="button" onClick={reaplicar} data-testid="datas-plano-reaplicar">Reaplicar o dia de vencimento em todas</Button>
       </div>

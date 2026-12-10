@@ -66,6 +66,8 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None, obrigator
         cen = orc["cenarios"][min(body.cenario, len(orc["cenarios"]) - 1)]
         cliente_id, lid, lote_id, params, plano_id = orc["cliente_id"], orc["loteamento_id"], orc["lote_id"], cen["params"], cen.get("plano_id")
         params = {**params, **{k: body.params[k] for k in ("parcelas_imob", "parcelas_lot", "dia_vencimento", "primeiro_vencimento", "data_financiamento") if (body.params or {}).get(k)}}
+        if "data_financiamento" in (body.params or {}) and not body.params["data_financiamento"]:
+            params.pop("data_financiamento", None)  # "voltar à data calculada": ignora a data editada na simulação
         if orc["status"] == "aguardando_desconto":
             erros.append("O desconto desta simulação ainda aguarda aprovação do gerente.")
         if orc["status"] == "desconto_recusado":

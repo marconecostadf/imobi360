@@ -76,7 +76,10 @@ def bloquear_desconto(res, user):
 @router.post("/calc")
 async def calc(body: CalcIn, user=Depends(require("orcamento.criar"))):
     l, lot = await _lot_and_rules(body.loteamento_id, body.lote_id, body.valor_simulacao)
-    return sem_divisao(bloquear_desconto(calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], body.params), user), user)
+    from datas_proposta import datas_simulacao
+    loteadora = l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None
+    res = datas_simulacao(calcular(l["motor"], {**lot, "_loteadora": loteadora}, l["regras"], body.params), body.params, l["regras"], loteadora)
+    return sem_divisao(bloquear_desconto(res, user), user)
 
 
 class Cenario(BaseModel):
@@ -264,7 +267,9 @@ async def _montar(body, user, lote_atual=None, corretor_atual=None, obrigatorio=
         if l["motor"] == "unique" and c.plano_id:
             params["plano_id"] = c.plano_id
         params.setdefault("cliente_nascimento", cli.get("data_nascimento"))
-        res = bloquear_desconto(calcular(l["motor"], {**lot, "_loteadora": l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None}, l["regras"], params), user)
+        from datas_proposta import datas_simulacao
+        loteadora = l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None
+        res = bloquear_desconto(datas_simulacao(calcular(l["motor"], {**lot, "_loteadora": loteadora}, l["regras"], params), params, l["regras"], loteadora), user)
         if res["erros"]:
             raise HTTPException(400, f"{c.nome or 'Cenário'}: " + " ".join(res["erros"]))
         pend = pend or (res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE"))

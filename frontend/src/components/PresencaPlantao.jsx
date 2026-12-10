@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { MapPinCheck, UsersRound } from "lucide-react";
+import { LogOut, MapPinCheck, UsersRound } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
 import { explicar } from "@/components/PermissaoExplica";
 import { Card } from "@/components/Kit";
@@ -21,6 +21,7 @@ export function RedeInfo({ r, testid }) {
 
 export const SIT = {
   chegou: ["Chegou", "bg-emerald-100 text-emerald-800"],
+  saiu: ["Saiu do plantão", "bg-orange-100 text-orange-800"],
   atrasado: ["Ainda não marcou (turno começou)", "bg-red-100 text-red-800"],
   aguardando: ["Turno ainda não começou", "bg-slate-100 text-slate-700"],
   nao_marcou: ["Não marcou presença", "bg-stone-200 text-stone-700"],
@@ -36,7 +37,7 @@ export function MeuPlantaoHoje() {
   const [conf, setConf] = useState({});  // divergência: pede para abrir o Google Maps e conferir
   const enviar = async (id, body) => {
     body = { ...body, rede: redeWeb() };
-    try { const { data } = await api.post(`/plantoes/${id}/presenca`, body); if (data.erro) toast.warning(`Presença confirmada. O gerente foi avisado do erro de localização: ${data.erro}`); else toast.success(data.pendente ? "Presença enviada para aprovação do gerente" : "Presença confirmada no plantão"); setConf((c) => ({ ...c, [id]: null })); setFalha((f) => ({ ...f, [id]: null })); load(); window.dispatchEvent(new Event("presenca-changed")); }
+    try { const { data } = await api.post(`/plantoes/${id}/presenca`, body); if (data.voltou) toast.success("Você voltou ao plantão e entrou de novo na roleta"); else if (data.erro) toast.warning(`Presença confirmada. O gerente foi avisado do erro de localização: ${data.erro}`); else toast.success(data.pendente ? "Presença enviada para aprovação do gerente" : "Presença confirmada no plantão"); setConf((c) => ({ ...c, [id]: null })); setFalha((f) => ({ ...f, [id]: null })); load(); window.dispatchEvent(new Event("presenca-changed")); }
     catch (e) {
       const d = e?.response?.data?.detail, m = errMsg(e);
       if (d?.code === "conferir_mapa") setConf((c) => ({ ...c, [id]: { ...d, aberto: false } })); else toast.error(m);
@@ -61,17 +62,32 @@ export function MeuPlantaoHoje() {
       (er) => { if (er.code === 1 || !melhor) concluir(er); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
     t = setTimeout(() => concluir({ code: 3 }), 20000);
   };
+  // "Sair do plantão": sai da roleta (não recebe mais leads do plantão) até tocar em "Voltar ao plantão"
+  const sair = async (p) => {
+    const m = window.prompt(`Sair do plantão em ${p.local_nome}? Você sai da roleta e não recebe mais leads do plantão.\n\nMotivo (opcional):`, "");
+    if (m == null) return;
+    setBusy(p.id);
+    try { await api.post(`/plantoes/${p.id}/sair`, { motivo: m }); toast.success("Você saiu do plantão e da roleta"); load(); window.dispatchEvent(new Event("presenca-changed")); }
+    catch (e) { toast.error(errMsg(e)); } finally { setBusy(null); }
+  };
   const falhou = (id) => { const m = window.prompt("Explique o motivo (vai para o gerente):", falha[id] || "GPS sem sinal"); if (m != null) enviar(id, { falhou: true, motivo: m }); };
   const hm = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
   const vis = rows.filter((p) => p.pode_marcar || p.presenca_pendente || (p.presenca && p.fim > hm));
   if (!vis.length) return null;
   return (
     <Card className="mb-6 space-y-2 border-2 border-primary/40 p-4" data-testid="meu-plantao-hoje">
-      <p className="flex items-center gap-2 font-semibold"><MapPinCheck className="h-5 w-5 text-primary" />Confirme sua presença no plantão</p>
+      <p className="flex items-center gap-2 font-semibold"><MapPinCheck className="h-5 w-5 text-primary" />{vis.every((p) => p.presenca) ? "Seu plantão hoje" : "Confirme sua presença no plantão"}</p>
       {vis.map((p) => (
         <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2" data-testid={`meu-plantao-${p.id}`}>
           <span className="min-w-0 break-words text-sm"><b>{p.local_nome}</b> · {p.inicio}–{p.fim}</span>
-          {p.presenca ? <span className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white" data-testid={`meu-plantao-presenca-${p.id}`}>NO PLANTÃO até {p.fim} · desde {p.presenca.hora}</span>
+          {p.presenca && p.saida ? <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+                <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-900" data-testid={`meu-plantao-saiu-${p.id}`}>Você saiu do plantão às {p.saida.hora} · fora da roleta</span>
+                <Button variant="outline" className="h-auto min-h-10 w-full whitespace-normal px-3 py-2 text-sm sm:w-auto" disabled={busy === p.id} onClick={() => { setBusy(p.id); enviar(p.id, {}); }} data-testid={`voltar-ao-plantao-${p.id}`}><MapPinCheck className="mr-1 h-4 w-4 shrink-0" />Voltar ao plantão</Button>
+              </div>
+            : p.presenca ? <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+                <span className="rounded-full bg-emerald-600 px-3 py-1 text-center text-xs font-bold text-white" data-testid={`meu-plantao-presenca-${p.id}`}>NO PLANTÃO até {p.fim} · desde {p.presenca.hora}</span>
+                <Button variant="outline" className="h-auto min-h-10 w-full whitespace-normal border-red-300 px-3 py-2 text-sm text-red-700 hover:bg-red-50 sm:w-auto" disabled={busy === p.id} onClick={() => sair(p)} data-testid={`sair-do-plantao-${p.id}`}><LogOut className="mr-1 h-4 w-4 shrink-0" />Sair do plantão</Button>
+              </div>
             : p.presenca_pendente ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" data-testid={`meu-plantao-pendente-${p.id}`}>Presença aguardando aprovação do gerente</span>
             : p.pode_marcar ? <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
                 <Button size="lg" className="h-auto min-h-12 w-full whitespace-normal px-4 py-2 text-base sm:w-auto" disabled={busy === p.id} onClick={() => marcar(p.id)} data-testid={`estou-no-plantao-${p.id}`}><MapPinCheck className="mr-1 h-5 w-5 shrink-0" />{busy === p.id ? "Conferindo localização…" : "ESTOU NO PLANTÃO"}</Button>
@@ -129,7 +145,7 @@ export function PresencaHoje() {
                 onSalvar: () => api.post(`/plantoes/${p.id}/presenca/corrigir-ponto`).then(() => { toast.success("Ponto do plantão corrigido e presença confirmada"); window.dispatchEvent(new Event("presenca-changed")); }).catch((e) => toast.error(errMsg(e))) })} data-testid={`presenca-corrigir-ponto-${p.id}`}>Corrigir ponto: usar onde o corretor está</Button>}
             </span>}
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${SIT[p.situacao][1]}`} data-testid={`presenca-status-${p.id}`}>
-              {p.situacao === "chegou" ? `Chegou às ${p.presenca.hora}${p.presenca.atraso_min ? ` (${p.presenca.atraso_min} min de atraso)` : ""}` : SIT[p.situacao][0]}
+              {p.situacao === "chegou" ? `Chegou às ${p.presenca.hora}${p.presenca.atraso_min ? ` (${p.presenca.atraso_min} min de atraso)` : ""}` : p.situacao === "saiu" ? `Chegou às ${p.presenca.hora} · saiu às ${p.saida.hora}${p.saida.motivo ? ` (${p.saida.motivo})` : ""}` : SIT[p.situacao][0]}
             </span>
             {p.presenca?.via === "gps_coleta" && <span className="flex items-center gap-1 text-xs font-semibold text-amber-700" data-testid={`presenca-fora-raio-${p.id}`}>
               GPS a {p.presenca.distancia_m} m do ponto (raio {p.presenca.raio_m} m): FORA do raio · <a href={`https://www.google.com/maps/search/?api=1&query=${p.presenca.lat},${p.presenca.lng}`} target="_blank" rel="noreferrer" className="underline">onde ele estava</a></span>}

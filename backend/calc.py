@@ -916,13 +916,31 @@ def _descontos_tabela(motor, lot, regras, hoje):
 def _entrada_pct_tabela(motor, lot, regras, res):
     if motor == "unique":
         return float(regras.get("entrada_urba_pct", 3))
+    v = regras.get("entrada_padrao_pct")
+    padrao = float(v) if v not in (None, "") else None
+    atalhos = []
+    for a in regras.get("atalhos_entrada") or []:
+        try:
+            atalhos.append(float(str(a).replace(",", ".")))
+        except (TypeError, ValueError):
+            pass
+    # Um único % de entrada no produto (ex.: Botânico só 6%): é esse, fixo. Não deduzir da tabela impressa,
+    # que pode estar em outra base (Black Friday, promoção, desconto do corretor) e gerar 5,4% etc.
+    if len(atalhos) == 1:
+        return atalhos[0]
     ent = (lot.get("planos_impressos") or {}).get("entrada")
     vf = res.get("valor_final")
     if ent and vf:
         x = float(ent) / float(vf) * 100
+        if atalhos:  # vários atalhos: o mais próximo da tabela; se nenhum bater, o padrão (ou o primeiro atalho)
+            perto = min(atalhos, key=lambda a: abs(a - x))
+            if abs(perto - x) < 0.25:
+                return perto
+            return padrao if padrao in atalhos else atalhos[0]
         return round(x * 2) / 2 if abs(round(x * 2) / 2 - x) < 0.05 else round(x, 2)
-    v = regras.get("entrada_padrao_pct")
-    return float(v) if v not in (None, "") else None
+    if atalhos:
+        return padrao if padrao in atalhos else atalhos[0]
+    return padrao
 
 
 def is_imob(nome, regras):

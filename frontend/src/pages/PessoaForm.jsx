@@ -30,9 +30,10 @@ const PROP = [
   ["nacionalidade", "Nacionalidade"], ["naturalidade_cidade", "Naturalidade (cidade)"], ["naturalidade_uf", "UF natural.", "", null, null, UFS],
   ["estado_civil", "Estado civil", "", null, null, EC], ["regime_casamento", "Regime de casamento", "", null, null, REGIMES],
   ["profissao", "Profissão"], ["renda", "Renda (R$)", "", null, "number"], ["email", "E-mail", "", null, "email"],
-  ["whatsapp", "WhatsApp", "", maskPhone], ["telefone_fixo", "Telefone fixo", "", maskPhone], ["aceita_promocional_txt", "Aceita receber mensagens promocionais (LGPD)", "", null, null, ["Sim", "Não"]],
+  ["whatsapp", "WhatsApp", "", maskPhone], ["telefone_fixo", "Telefone fixo", "", maskPhone],
   ["recado1_nome", "Recado 1 — nome"], ["recado1_numero", "Recado 1 — número", "", maskPhone], ["recado2_nome", "Recado 2 — nome"], ["recado2_numero", "Recado 2 — número", "", maskPhone],
   ["origem", "Captação/origem", "", null, null, ORIGENS], ["motivo_compra", "Motivo da compra", "", null, null, ["Uso próprio", "Investimento", "Outro"]], ["funil", "Etapa do funil", "", null, null, FUNIL],
+  ["aceita_promocional_txt", "Aceita receber mensagens promocionais (LGPD)", "sm:col-span-2", null, null, ["Sim", "Não"]],
 ];
 const CONJ = [
   ["nome", "Nome", "sm:col-span-2"], ["cpf", "CPF", "", maskCPF], ["rg", "RG"], ["orgao_expedidor", "Órgão expedidor"], ["data_nascimento", "Nascimento", "", null, "date"],

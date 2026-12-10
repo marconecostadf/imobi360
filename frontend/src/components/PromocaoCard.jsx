@@ -39,7 +39,7 @@ export function PromocaoCard({ l, reload }) {
         <Field label="Início"><input type="date" className="h-10 w-full rounded-md border px-2 text-sm" value={f.inicio} onChange={(e) => s("inicio")(e.target.value)} disabled={!pode} data-testid="promocao-inicio" /></Field>
         <Field label="Fim"><input type="date" className="h-10 w-full rounded-md border px-2 text-sm" value={f.fim} onChange={(e) => s("fim")(e.target.value)} disabled={!pode} data-testid="promocao-fim" /></Field>
       </div>
-      <p className="text-xs text-muted-foreground">Entra sozinho nas simulações e propostas (por lote ou por valor) só entre o início e o fim; fora do período some. Não soma com o desconto do corretor: vale só o maior. O botão "Aplicar desconto de tabela" continua permitindo desligar.</p>
+      <p className="text-xs text-muted-foreground">Entra sozinho nas simulações e propostas (por lote ou por valor) só entre o início e o fim; fora do período some. Soma com o desconto do corretor: o cliente recebe a promoção mais o desconto do corretor (este limitado ao máximo abaixo). O botão "Aplicar desconto de tabela" continua permitindo desligar.</p>
       <p className="pt-2 font-semibold">Desconto máximo que o corretor pode conceder</p>
       <div className="grid gap-3 sm:grid-cols-3">
         <NativeSelect label="Tipo" value={f.max_tipo} onChange={s("max_tipo")} disabled={!pode} options={[{ value: "pct", label: "Percentual (%)" }, { value: "valor", label: "Valor (R$)" }]} testid="desconto-max-tipo" />

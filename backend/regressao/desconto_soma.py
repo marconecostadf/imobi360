@@ -1,0 +1,36 @@
+"""Regressão – desconto do corretor SOMA com o desconto da construtora (campanha/promoção); o corretor segue limitado ao % do produto."""
+import sys
+sys.path.insert(0, "/app/backend")
+import calc
+
+OK, FAIL = [], []
+
+
+def chk(nome, cond, info=""):
+    (OK if cond else FAIL).append(nome + ("" if cond else f" → {info}"))
+
+
+async def main():
+    lot = {"id": "TEST_lot", "quadra": "1", "lote": "1", "area": 200, "valor_tabela": 300000.0, "valor_final": 300000.0}
+    hoje = "2026-12-10"
+    # campanha da tabela (Black Friday R$ 35.000) + corretor 2% (R$ 6.000)
+    regras = {**calc.DEFAULT_RULES["botanico"], "limite_desconto_corretor_pct": 2}
+    r = calc.calcular("botanico", lot, regras, {"data_base": hoje, "desconto_tipo": "pct", "desconto_valor": 2})
+    chk("campanha + corretor: valor final = 300.000 − 35.000 − 6.000", abs(r["valor_final"] - 259000) < 0.01, r["valor_final"])
+    chk("campanha + corretor: desconto total ao cliente 41.000", r["desconto_cliente_total"] == 41000 and r["desconto_construtora"] == 35000 and r["desconto_corretor"] == 6000, r.get("desconto_cliente_total"))
+    chk("limite do corretor 2% = 6.000; máximo ao cliente 41.000", r["desconto_corretor_max"] == 6000 and r["desconto_cliente_max"] == 41000)
+    chk("2% dentro do limite: sem aprovação", not r["desconto_acima_limite"])
+    chk("3% passa do limite do produto", calc.calcular("botanico", lot, regras, {"data_base": hoje, "desconto_tipo": "pct", "desconto_valor": 3})["desconto_acima_limite"])
+    # promoção do produto (R$ 35.000) + máximo do corretor 2%: antes valia só o maior, agora soma
+    promo = {"ativa": True, "nome": "Black Friday", "tipo": "valor", "valor": 35000, "inicio": "2026-12-01", "fim": "2026-12-31"}
+    regras = {**regras, "desconto_campanha_valor": 0, "promocao": promo, "desconto_max_corretor": {"tipo": "pct", "valor": 2}}
+    r = calc.calcular("botanico", lot, regras, {"data_base": hoje, "desconto_tipo": "valor", "desconto_valor": 6000})
+    chk("promoção + corretor: somam (259.000)", abs(r["valor_final"] - 259000) < 0.01, r["valor_final"])
+    chk("promoção + corretor: sem aviso 'vale só o maior'", not any("maior" in a for a in r["alertas"]), r["alertas"])
+    chk("promoção + corretor: corretor dentro do máximo, sem bloqueio", not r["desconto_bloqueado"])
+    r = calc.calcular("botanico", lot, regras, {"data_base": hoje, "desconto_tipo": "valor", "desconto_valor": 40000})
+    chk("corretor acima do máximo do produto: bloqueia mesmo com promoção", r["desconto_bloqueado"])
+    r = calc.calcular("botanico", lot, regras, {"data_base": hoje, "desconto_tipo": "pct", "desconto_valor": 2, "aplicar_desconto_tabela": False})
+    chk("desconto de tabela desligado: só o corretor", abs(r["valor_final"] - 294000) < 0.01 and r["desconto_construtora"] == 0, r["valor_final"])
+    print("OK", len(OK))
+    print("FALHAS", FAIL)

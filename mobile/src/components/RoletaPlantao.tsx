@@ -4,7 +4,7 @@ import { CalendarClock, CheckCircle2, Undo2, UserMinus, UserPlus } from "lucide-
 import { api, errMsg } from "@/src/api";
 import { fmtDateTime } from "@/src/format";
 import { C, F } from "@/src/theme";
-import { Btn, Card, Chip, H, Input, P, Select, s } from "@/src/ui";
+import { Btn, Card, Chip, H, Input, P, Select, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 
 // Espelha frontend/src/components/RoletaPlantao.jsx.
@@ -51,6 +51,12 @@ export function PainelPlantao({ id }: { id: string }) {
   const ajuste = async (user_id: string, acao: string) => {
     try { await api.post(`/roletas/${id}/plantao/ajuste`, { user_id, acao, motivo }); toast.success("Ajuste registrado (vale só neste turno)"); setIncluir(""); setMotivo(""); load(); } catch (e) { toast.error(errMsg(e)); }
   };
+  // SDR/gerente marca que o corretor saiu do plantão (o mesmo que o "Sair do plantão" do corretor) ou desfaz
+  const plantaoSaida = async (c: any, sair: boolean) => {
+    if (!(await confirm(sair ? "Sair do plantão" : "Voltar ao plantão", sair ? `${c.nome} saiu do plantão? Ele sai da roleta e não recebe mais leads do plantão até voltar.` : `${c.nome} voltou ao plantão? Ele entra de novo no fim da roleta.`))) return;
+    try { await api.post(`/plantao/corretor/${c.user_id}/${sair ? "sair" : "voltar"}`, sair ? { motivo: "" } : {}); toast.success(sair ? `${c.nome} saiu do plantão e da roleta` : `${c.nome} voltou ao plantão`); DeviceEventEmitter.emit("presenca-changed"); } catch (e) { toast.error(errMsg(e)); }
+    load();
+  };
   const naRoleta = [...p.participantes.map((x: any) => x.user_id), ...p.retirados.map((x: any) => x.user_id)];
   return (
     <Card testID="plantao-painel">
@@ -64,11 +70,17 @@ export function PainelPlantao({ id }: { id: string }) {
           <Text style={st.n}>{x.posicao}º · {x.recebeu_rodada ? "✓ " : ""}{x.nome}{x.fora_notificacoes ? " · Fora – notificações desligadas" : ""}</Text>
           <Text style={st.sub}>{x.origem}{x.local ? ` · ${x.local}` : ""} · recebidos no turno: {x.recebidos}</Text>
           <Btn small variant="ghost" label="Retirar neste turno" icon={<UserMinus size={14} color={C.onSurface} />} onPress={() => ajuste(x.user_id, "retirar")} testID={`plantao-retirar-${x.user_id}`} />
+          {x.plantao?.estado === "presente" && <Btn small variant="ghost" label="Sair do plantão" onPress={() => plantaoSaida(x, true)} testID={`plantao-sair-plantao-${x.user_id}`} />}
         </View>
       ))}
       {!!p.turno && !p.participantes.length && <P muted>Ninguém participando agora.</P>}
-      {!!p.turno && p.escalados.filter((e: any) => !e.presenca && !naRoleta.includes(e.user_id)).length > 0 && <View testID="plantao-sem-presenca">
-        {p.escalados.filter((e: any) => !e.presenca && !naRoleta.includes(e.user_id)).map((e: any) => (
+      {!!p.turno && p.escalados.filter((e: any) => e.saiu && !naRoleta.includes(e.user_id)).map((e: any) => (
+        <View key={e.user_id} style={st.lin} testID={`plantao-saiu-${e.user_id}`}>
+          <Text style={st.t}>— · {e.nome} <Text style={[st.sub, { color: "#9A3412" }]}>saiu do plantão às {e.saiu}</Text></Text>
+          <Btn small variant="ghost" label="Voltar ao plantão" onPress={() => plantaoSaida(e, false)} testID={`plantao-voltar-plantao-${e.user_id}`} />
+        </View>))}
+      {!!p.turno && p.escalados.filter((e: any) => !e.presenca && !e.saiu && !naRoleta.includes(e.user_id)).length > 0 && <View testID="plantao-sem-presenca">
+        {p.escalados.filter((e: any) => !e.presenca && !e.saiu && !naRoleta.includes(e.user_id)).map((e: any) => (
           <View key={e.user_id} style={st.lin} testID={`plantao-sem-presenca-${e.user_id}`}>
             <Text style={st.t}>— · {e.nome} <Text style={[st.sub, { color: "#92400E" }]}>aguardando confirmação</Text></Text>
             <Text style={st.sub}>Escala · sem "Estou no plantão"{e.local ? ` · ${e.local}` : ""}</Text>

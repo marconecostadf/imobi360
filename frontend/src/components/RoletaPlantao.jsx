@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CalendarClock, CheckCircle2, UserMinus, UserPlus, Undo2 } from "lucide-react";
+import { CalendarClock, CheckCircle2, UserMinus, UserPlus, Undo2, LogOut, MapPinCheck } from "lucide-react";
 import { api, errMsg, fmtDateTime } from "@/lib/api";
 import { Card, NativeSelect } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -48,6 +48,13 @@ export function PainelPlantao({ id }) {
   const load = () => api.get(`/roletas/${id}/plantao`).then((r) => setP(r.data)).catch((e) => toast.error(errMsg(e)));
   useEffect(() => { load(); api.get("/leads-corretores").then((r) => setCors(r.data)).catch(() => {}); const t = setInterval(load, 30000); return () => clearInterval(t); }, [id]); // eslint-disable-line
   if (!p) return null;
+  // SDR/gerente marca que o corretor saiu do plantão (o mesmo que o "Sair do plantão" do corretor) ou desfaz
+  const plantao = async (x, sair) => {
+    let motivo = "";
+    if (sair) { motivo = window.prompt(`${x.nome} saiu do plantão? Ele sai da roleta e não recebe mais leads do plantão até voltar.\n\nMotivo (opcional):`, ""); if (motivo === null) return; }
+    else if (!window.confirm(`${x.nome} voltou ao plantão? Ele entra de novo no fim da roleta.`)) return;
+    try { await api.post(`/plantao/corretor/${x.user_id}/${sair ? "sair" : "voltar"}`, sair ? { motivo } : {}); toast.success(sair ? `${x.nome} saiu do plantão e da roleta` : `${x.nome} voltou ao plantão`); window.dispatchEvent(new Event("presenca-changed")); load(); } catch (e) { toast.error(errMsg(e)); }
+  };
   const ajuste = async (user_id, acao) => {
     const motivo = acao === "retirar" || acao === "incluir" ? window.prompt("Motivo (opcional)") : "";
     if (motivo === null) return;
@@ -73,10 +80,17 @@ export function PainelPlantao({ id }) {
           <tr key={x.user_id} className={`border-t ${x.posicao === 1 ? "bg-emerald-50 font-semibold" : ""}`} data-testid={`plantao-part-${x.user_id}`}>
             <td className="px-2 py-1.5 tabular">{x.posicao}º</td><td className="px-2 py-1.5">{x.recebeu_rodada && <span className="mr-1 text-emerald-700" data-testid={`plantao-recebeu-${x.user_id}`}>✓</span>}{x.nome}{x.fora_notificacoes && <span className="ml-2 rounded-full bg-red-100 px-2 text-[10px] font-semibold text-red-800" data-testid={`plantao-fora-notif-${x.user_id}`}>Fora – notificações desligadas</span>}</td><td className="px-2 py-1.5 text-xs">{x.origem}</td><td className="px-2 py-1.5 text-xs">{x.local || "—"}</td>
             <td className="px-2 py-1.5 tabular" data-testid={`plantao-recebidos-${x.user_id}`}>{x.recebidos}</td>
-            <td className="px-2 py-1.5"><Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => ajuste(x.user_id, "retirar")} data-testid={`plantao-retirar-${x.user_id}`}><UserMinus className="mr-1 h-3 w-3" />Retirar neste turno</Button></td>
+            <td className="px-2 py-1.5"><div className="flex flex-wrap gap-1"><Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => ajuste(x.user_id, "retirar")} data-testid={`plantao-retirar-${x.user_id}`}><UserMinus className="mr-1 h-3 w-3" />Retirar neste turno</Button>
+              {x.plantao?.estado === "presente" && <Button size="sm" variant="ghost" className="h-7 text-xs text-red-700" onClick={() => plantao(x, true)} data-testid={`plantao-sair-plantao-${x.user_id}`}><LogOut className="mr-1 h-3 w-3" />Sair do plantão</Button>}</div></td>
           </tr>
         ))}
-        {p.escalados.filter((e) => !e.presenca && !naRoleta.includes(e.user_id)).map((e) => (
+        {p.escalados.filter((e) => e.saiu && !naRoleta.includes(e.user_id)).map((e) => (
+          <tr key={e.user_id} className="border-t bg-orange-50/60 text-muted-foreground" data-testid={`plantao-saiu-${e.user_id}`}>
+            <td className="px-2 py-1.5">—</td><td className="px-2 py-1.5">{e.nome} <span className="ml-1 rounded-full bg-orange-100 px-2 text-[11px] font-semibold text-orange-900">saiu do plantão às {e.saiu}</span></td>
+            <td className="px-2 py-1.5">Escala · fora da roleta</td><td className="px-2 py-1.5">{e.local}</td><td className="px-2 py-1.5">—</td>
+            <td className="px-2 py-1.5"><Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => plantao(e, false)} data-testid={`plantao-voltar-plantao-${e.user_id}`}><MapPinCheck className="mr-1 h-3 w-3" />Voltar ao plantão</Button></td>
+          </tr>))}
+        {p.escalados.filter((e) => !e.presenca && !e.saiu && !naRoleta.includes(e.user_id)).map((e) => (
           <tr key={e.user_id} className="border-t bg-amber-50/60 text-muted-foreground" data-testid={`plantao-sem-presenca-${e.user_id}`}>
             <td className="px-2 py-1.5">—</td><td className="px-2 py-1.5">{e.nome} <span className="ml-1 rounded-full bg-amber-100 px-2 text-[11px] font-semibold text-amber-900">aguardando confirmação</span></td>
             <td className="px-2 py-1.5">Escala · sem "Estou no plantão"</td><td className="px-2 py-1.5">{e.local}</td><td className="px-2 py-1.5">—</td>

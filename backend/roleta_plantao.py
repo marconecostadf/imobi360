@@ -273,9 +273,10 @@ async def painel(rid: str, user=Depends(require("roleta.plantao"))):
     rod = status_rodada(r)
     v = r.get("volta") or {}
     ordem = sorted(ms, key=lambda m: (v.get(m["user_id"], 0) >= _qtd(r, m), ms.index(m)))
+    est = await estado_plantao([m["user_id"] for m in ms])
     parts = [{"user_id": m["user_id"], "nome": m["nome"], "origem": f"Escala · presença {m.get('presenca') or ''}".strip() if m.get("origem") == "escala" else "Incluído manualmente", "local": m.get("local"),
               "posicao": ordem.index(m) + 1, "recebidos": rec.get(m["user_id"], 0), "recebeu_rodada": v.get(m["user_id"], 0) >= _qtd(r, m),
-              "fora_notificacoes": bool(m.get("sem_notificacao"))} for m in ms]
+              "fora_notificacoes": bool(m.get("sem_notificacao")), "plantao": est.get(m["user_id"])} for m in ms]
     nomes = {e["user_id"]: e["nome"] for e in tur.get("escalados") or []}
     modo = "vazia" if not ms else ("direta" if n == 1 else "roleta")
     return {"id": rid, "nome": r["nome"], "status": r["status"], "produto_nome": r.get("produto_nome"), "modo": modo, "turno": {k: tur.get(k) for k in ("data", "inicio", "fim", "iniciado_em")} if tur.get("key") else None,
@@ -812,6 +813,73 @@ async def _sair_roleta(uid, nome, motivo):
         pass
 
 
+async def sair_corretor(uid, nome, p, hm, motivo, por=None):
+    """Grava a saída do plantão (em todos os plantões de hoje em andamento com presença) e tira o corretor da roleta.
+    por: quem tirou (SDR/gerente); None = o próprio corretor."""
+    saida = {"em": iso(), "hora": hm, "motivo": motivo, **({"por_id": por["id"], "por": por["name"]} if por else {})}
+    # escalas vinculadas podem ter mais de um plantão no mesmo turno
+    _, meus = await _plantoes_hoje({"corretor_id": uid, "presenca": {"$nin": [None]}, "saida": {"$in": [None]}, "fim": {"$gt": hm}, "inicio": {"$lte": hm}})
+    ids = list({p["id"], *[x["id"] for x in meus]})
+    await db.plantoes.update_many({"id": {"$in": ids}}, {"$set": {"saida": saida}})
+    await _sair_roleta(uid, por["name"] if por else nome, f"{motivo}{' · ' if motivo and por else ''}{('tirado(a) por ' + por['name']) if por else ''}")
+    from core import manager_of
+    g = await manager_of(uid)
+    alvo = list({*(await gestores_ids()), *([g["id"]] if g else [])} - {uid, *([por["id"]] if por else [])})
+    quem = f" por {por['name']}" if por else ""
+    await notify("roleta.plantao_presenca", f"{nome} saiu do plantão", f"{nome} saiu do plantão em {p.get('local_nome') or 'plantão'} às {hm} (turno {p['inicio']}–{p['fim']}) e foi retirado(a) da roleta{quem}.{f' Motivo: {motivo}.' if motivo else ''}",
+                 None, extra_users=alvo, link="/?presenca=equipe", admins=False, chave=f"saida|{p['id']}|{saida['em']}")
+    if por:
+        await notify("roleta.plantao_presenca", "Você saiu do plantão", f"{por['name']} marcou sua saída do plantão em {p.get('local_nome') or 'plantão'} às {hm}: você não recebe leads do plantão. "
+                     "Se ainda estiver no plantão, toque em \"Voltar ao plantão\".", None, extra_users=[uid], link="/", admins=False, chave=f"saida_cor|{p['id']}|{saida['em']}")
+    return saida
+
+
+async def _plantao_em_andamento(uid, hm):
+    _, pls = await _plantoes_hoje({"corretor_id": uid, "inicio": {"$lte": hm}, "fim": {"$gt": hm}})
+    return pls
+
+
+@router.post("/plantao/corretor/{uid}/sair")
+async def sdr_sair(uid: str, body: SairIn | None = None, user=Depends(require_any("roleta.ordem", "roleta.plantao", "leads.distribuir"))):
+    """SDR/gerente tira do plantão o corretor que saiu (pela tela da roleta): mesma coisa que o "Sair do plantão" do corretor."""
+    body = body or SairIn()
+    t = now().astimezone(TZ)
+    hm = t.strftime("%H:%M")
+    pls = await _plantao_em_andamento(uid, hm)
+    pres = [p for p in pls if p.get("presenca") and not p.get("saida")]
+    if not pres:
+        raise HTTPException(400, "Este corretor não está no plantão agora (sem presença marcada ou já saiu)")
+    p = pres[0]
+    saida = await sair_corretor(uid, p.get("corretor_nome") or "Corretor", p, hm, (body.motivo or "").strip()[:300], user)
+    return {"ok": True, "saida": saida}
+
+
+@router.post("/plantao/corretor/{uid}/voltar")
+async def sdr_voltar(uid: str, user=Depends(require_any("roleta.ordem", "roleta.plantao", "leads.distribuir"))):
+    """Desfaz a saída do plantão (corretor voltou): volta a ficar presente e entra no fim da roleta."""
+    t = now().astimezone(TZ)
+    hm = t.strftime("%H:%M")
+    p = next((x for x in await _plantao_em_andamento(uid, hm) if x.get("presenca") and x.get("saida")), None)
+    if not p:
+        raise HTTPException(400, "Este corretor não saiu de nenhum plantão em andamento")
+    return await _voltar(p, hm, {"id": uid, "name": p.get("corretor_nome") or "Corretor"}, por=user)
+
+
+async def estado_plantao(uids):
+    """Para a tela da roleta: {uid: {"estado": "presente"|"saiu", "hora", "por"}} dos plantões de hoje em andamento."""
+    t = now().astimezone(TZ)
+    hm = t.strftime("%H:%M")
+    _, pls = await _plantoes_hoje({"corretor_id": {"$in": list(uids)}, "inicio": {"$lte": hm}, "fim": {"$gt": hm}, "presenca": {"$nin": [None]}})
+    out = {}
+    for p in pls:
+        u = p["corretor_id"]
+        if not p.get("saida"):
+            out[u] = {"estado": "presente", "hora": p["presenca"].get("hora")}
+        elif u not in out:
+            out[u] = {"estado": "saiu", "hora": p["saida"].get("hora"), "por": p["saida"].get("por")}
+    return out
+
+
 @router.post("/plantoes/{pid}/sair")
 async def sair_plantao(pid: str, body: SairIn | None = None, user=Depends(get_current_user)):
     """Corretor no plantão toca em "Sair do plantão": deixa de estar presente e sai da roleta. Pode voltar pelo "Estou no plantão"."""
@@ -825,22 +893,11 @@ async def sair_plantao(pid: str, body: SairIn | None = None, user=Depends(get_cu
         raise HTTPException(400, "Você ainda não marcou presença neste plantão")
     if p.get("saida"):
         return {"ok": True, "saida": p["saida"]}
-    motivo = (body.motivo or "").strip()[:300]
-    saida = {"em": iso(), "hora": hm, "motivo": motivo}
-    # sai de todos os plantões de hoje em andamento (escalas vinculadas podem ter mais de um no mesmo turno)
-    _, meus = await _plantoes_hoje({"corretor_id": user["id"], "presenca": {"$nin": [None]}, "saida": {"$in": [None]}, "fim": {"$gt": hm}, "inicio": {"$lte": hm}})
-    ids = list({p["id"], *[x["id"] for x in meus]})
-    await db.plantoes.update_many({"id": {"$in": ids}}, {"$set": {"saida": saida}})
-    await _sair_roleta(user["id"], user["name"], motivo)
-    from core import manager_of
-    g = await manager_of(user["id"])
-    alvo = list({*(await gestores_ids()), *([g["id"]] if g else [])} - {user["id"]})
-    await notify("roleta.plantao_presenca", f"{user['name']} saiu do plantão", f"{user['name']} saiu do plantão em {p.get('local_nome') or 'plantão'} às {hm} (turno {p['inicio']}–{p['fim']}) e foi retirado(a) da roleta.{f' Motivo: {motivo}.' if motivo else ''}",
-                 None, extra_users=alvo, link="/?presenca=equipe", admins=False, chave=f"saida|{p['id']}|{saida['em']}")
+    saida = await sair_corretor(user["id"], user["name"], p, hm, (body.motivo or "").strip()[:300])
     return {"ok": True, "saida": saida}
 
 
-async def _voltar(p, hm, user):
+async def _voltar(p, hm, user, por=None):
     """Saiu do plantão e tocou de novo em "Estou no plantão": volta a ficar presente e entra no fim da roleta."""
     _, meus = await _plantoes_hoje({"corretor_id": user["id"], "saida": {"$nin": [None]}, "fim": {"$gt": hm}})
     ids = list({p["id"], *[x["id"] for x in meus]})
@@ -850,7 +907,8 @@ async def _voltar(p, hm, user):
     await _entrar_roleta(user["id"])
     from core import manager_of
     g = await manager_of(user["id"])
-    alvo = list({*(await gestores_ids()), *([g["id"]] if g else [])} - {user["id"]})
-    await notify("roleta.plantao_presenca", f"{user['name']} voltou ao plantão", f"{user['name']} voltou ao plantão em {p.get('local_nome') or 'plantão'} às {hm} e entrou de novo na roleta.",
-                 None, extra_users=alvo, link="/?presenca=equipe", admins=False, chave=f"volta|{p['id']}|{hm}")
+    alvo = list({*(await gestores_ids()), *([g["id"]] if g else [])} - {user["id"], *([por["id"]] if por else [])})
+    quem = f" ({por['name']} desfez a saída)" if por else ""
+    await notify("roleta.plantao_presenca", f"{user['name']} voltou ao plantão", f"{user['name']} voltou ao plantão em {p.get('local_nome') or 'plantão'} às {hm} e entrou de novo na roleta{quem}.",
+                 None, extra_users=alvo + ([user["id"]] if por else []), link="/?presenca=equipe", admins=False, chave=f"volta|{p['id']}|{hm}")
     return {"ok": True, "presenca": p["presenca"], "voltou": True}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ChevronUp, ChevronDown, UserMinus, UserPlus, Undo2, Eye, Send, LayoutList, LayoutGrid, Shuffle } from "lucide-react";
+import { ChevronUp, ChevronDown, UserMinus, UserPlus, Undo2, Eye, Send, LayoutList, LayoutGrid, Shuffle, LogOut, MapPinCheck } from "lucide-react";
 import { api, errMsg, fileUrl } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { Card } from "@/components/Kit";
@@ -48,6 +48,8 @@ function Caixinha({ c, col, aleat, onDrag, onAcao, onMove, primeiro, ultimo, onL
       <div className="flex flex-wrap gap-1 pt-1">
         {col === "fora" ? <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => onAcao(c, "incluir")} data-testid={`roleta-incluir-${c.user_id}`}><UserPlus className="mr-1 h-3 w-3" />Incluir no turno</Button>
           : <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onAcao(c, "retirar")} data-testid={`roleta-retirar-${c.user_id}`}><UserMinus className="mr-1 h-3 w-3" />Retirar do turno</Button>}
+        {c.plantao?.estado === "presente" && <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px] text-red-700" onClick={() => onAcao(c, "sair_plantao")} data-testid={`roleta-sair-plantao-${c.user_id}`}><LogOut className="mr-1 h-3 w-3" />Sair do plantão</Button>}
+        {c.plantao?.estado === "saiu" && <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onAcao(c, "voltar_plantao")} data-testid={`roleta-voltar-plantao-${c.user_id}`}><MapPinCheck className="mr-1 h-3 w-3" />Voltar ao plantão</Button>}
         {col === "recebeu" && <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onAcao(c, "devolver")} data-testid={`roleta-devolver-${c.user_id}`}><Undo2 className="mr-1 h-3 w-3" />Devolver a vez</Button>}
         <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onLeads(c, "ver")} data-testid={`roleta-ver-leads-${c.user_id}`}><Eye className="mr-1 h-3 w-3" />Ver leads</Button>
         <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onLeads(c, "atribuir")} data-testid={`roleta-atribuir-direto-${c.user_id}`}><Send className="mr-1 h-3 w-3" />Atribuir lead direto</Button>
@@ -87,10 +89,19 @@ export function RoletaOrdem({ id, onChange }) {
   const ordem = async (ids) => { try { await api.post(`/roletas/${id}/ordem`, { ordem: ids }); toast.success("Ordem de atendimento atualizada"); } catch (e) { toast.error(errMsg(e)); } load(); };
   const mover = (uid, d) => { const ids = fila.map((c) => c.user_id); const i = ids.indexOf(uid); const j = i + d; if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; ordem(ids); };
   const acao = async (c, a) => {
+    if (a === "sair_plantao" || a === "voltar_plantao") return plantao(c, a === "sair_plantao");
     let motivo = "";
     if (a === "retirar") { motivo = window.prompt(`Retirar ${c.nome} do turno — motivo (opcional)`); if (motivo === null) return; }
     if (a === "devolver" && !window.confirm(`Devolver a vez a ${c.nome}?`)) return;
     try { await api.post(`/roletas/${id}/fila/acao`, { user_id: c.user_id, acao: a, motivo: motivo || "" }); toast.success(a === "devolver" ? `Vez devolvida a ${c.nome}` : a === "retirar" ? `${c.nome} retirado(a) do turno` : `${c.nome} incluído(a) no turno`); } catch (e) { toast.error(errMsg(e)); }
+    load();
+  };
+  // SDR marca que o corretor saiu do plantão (o mesmo que o "Sair do plantão" do corretor) ou desfaz
+  const plantao = async (c, sair) => {
+    let motivo = "";
+    if (sair) { motivo = window.prompt(`${c.nome} saiu do plantão? Ele sai da roleta e não recebe mais leads do plantão até voltar.\n\nMotivo (opcional):`, ""); if (motivo === null) return; }
+    else if (!window.confirm(`${c.nome} voltou ao plantão? Ele entra de novo no fim da roleta.`)) return;
+    try { await api.post(`/plantao/corretor/${c.user_id}/${sair ? "sair" : "voltar"}`, sair ? { motivo } : {}); toast.success(sair ? `${c.nome} saiu do plantão e da roleta` : `${c.nome} voltou ao plantão`); window.dispatchEvent(new Event("presenca-changed")); } catch (e) { toast.error(errMsg(e)); }
     load();
   };
   const soltar = (alvo, antesDe) => (e) => {
@@ -140,6 +151,8 @@ export function RoletaOrdem({ id, onChange }) {
                 className={`flex cursor-grab items-center gap-3 rounded-lg border px-3 py-2 text-sm ${i === 0 && !aleat ? "border-emerald-500 bg-emerald-50 font-semibold" : "bg-card"}`} data-testid={`roleta-fila-${c.user_id}`}>
                 {!aleat && <span className="w-8 tabular font-bold">{i + 1}º</span>}<span className="flex-1">{c.nome} <span className="text-xs font-normal text-muted-foreground">· {c.recebidos_turno} no turno · {c.origem}</span></span>
                 {!aleat && <><button type="button" disabled={i === 0} onClick={() => mover(c.user_id, -1)} aria-label="Subir" data-testid={`roleta-fila-up-${c.user_id}`} className="disabled:opacity-30"><ChevronUp className="h-4 w-4" /></button><button type="button" disabled={i === fila.length - 1} onClick={() => mover(c.user_id, 1)} aria-label="Descer" data-testid={`roleta-fila-down-${c.user_id}`} className="disabled:opacity-30"><ChevronDown className="h-4 w-4" /></button></>}
+                {c.plantao?.estado === "presente" && <Button size="sm" variant="ghost" className="h-7 text-xs text-red-700" onClick={() => acao(c, "sair_plantao")} data-testid={`roleta-fila-sair-plantao-${c.user_id}`}><LogOut className="mr-1 h-3 w-3" />Sair do plantão</Button>}
+                {c.plantao?.estado === "saiu" && <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => acao(c, "voltar_plantao")} data-testid={`roleta-fila-voltar-plantao-${c.user_id}`}><MapPinCheck className="mr-1 h-3 w-3" />Voltar ao plantão</Button>}
                 <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => acao(c, "retirar")} data-testid={`roleta-fila-retirar-${c.user_id}`}><UserMinus className="mr-1 h-3 w-3" />Retirar</Button>
               </li>
             ))}
@@ -148,6 +161,8 @@ export function RoletaOrdem({ id, onChange }) {
           {[["recebeu", "Já recebeu nesta rodada"], ["fora", "Fora da roleta"]].map(([col, tit]) => k.colunas[col].length > 0 && (
             <div key={col} {...zona(col)} data-testid={`roleta-lista-${col}`}><p className="mb-1 text-xs font-bold uppercase text-muted-foreground">{tit}</p>
               {k.colunas[col].map((c) => <div key={c.user_id} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", JSON.stringify({ uid: c.user_id, col }))} className="flex cursor-grab items-center gap-2 py-1 text-sm">{c.nome} <span className="text-xs text-muted-foreground">{col === "recebeu" ? `✓ ${hora(c.ultimo_lead_em)}` : c.motivo}</span>
+                {c.plantao?.estado === "presente" && <Button size="sm" variant="ghost" className="h-7 text-xs text-red-700" onClick={() => acao(c, "sair_plantao")} data-testid={`roleta-lista-sair-plantao-${c.user_id}`}><LogOut className="mr-1 h-3 w-3" />Sair do plantão</Button>}
+                {c.plantao?.estado === "saiu" && <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => acao(c, "voltar_plantao")} data-testid={`roleta-lista-voltar-plantao-${c.user_id}`}><MapPinCheck className="mr-1 h-3 w-3" />Voltar ao plantão</Button>}
                 {col === "recebeu" ? <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => acao(c, "devolver")} data-testid={`roleta-lista-devolver-${c.user_id}`}><Undo2 className="mr-1 h-3 w-3" />Devolver a vez</Button>
                   : <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => acao(c, "incluir")} data-testid={`roleta-lista-incluir-${c.user_id}`}><UserPlus className="mr-1 h-3 w-3" />Incluir no turno</Button>}</div>)}
             </div>

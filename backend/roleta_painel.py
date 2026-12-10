@@ -65,6 +65,8 @@ async def kanban(rid: str, user=Depends(require("roleta.ordem"))):
     async for ld in db.leads.find({"corretor_id": {"$in": list(uids)}, "status": "atribuido"}, {"_id": 0, "corretor_id": 1}):
         abertos[ld["corretor_id"]] = abertos.get(ld["corretor_id"], 0) + 1
     esc = {e["user_id"]: e for e in tur.get("escalados") or []}
+    from roleta_plantao import estado_plantao  # botão "Sair do plantão" / "Voltar ao plantão" para o SDR
+    pl_est = await estado_plantao(uids)
     fila = _fila(r)
     pos = {m["user_id"]: i + 1 for i, m in enumerate(fila)}
     v = r.get("volta") or {}
@@ -80,7 +82,7 @@ async def kanban(rid: str, user=Depends(require("roleta.ordem"))):
                 "turno": _turno_nome(tur.get("inicio")) if plantao and tur.get("key") else None, "escala": e.get("local") or (m or {}).get("local"),
                 "produtos": "Todos os produtos" if pr.get("modo") != "focado" else ", ".join(prods.get(i, "?") for i in pr.get("itens", [])),
                 "notificacoes": not (m or {}).get("sem_notificacao"), "participando": bool(m) and (not plantao or bool(tur.get("confirmacao"))),
-                "leads_abertos": abertos.get(uid, 0), "motivo": motivo}
+                "leads_abertos": abertos.get(uid, 0), "motivo": motivo, "plantao": pl_est.get(uid)}
     col = {"proximo": [], "fila": [], "recebeu": [], "fora": []}
     for m in fila:
         col["fila"].append(card(m["user_id"], m["nome"], m))
@@ -103,7 +105,8 @@ async def kanban(rid: str, user=Depends(require("roleta.ordem"))):
             col["fora"].append(card(uid, (esc.get(uid) or {}).get("nome"), None, "Retirado do turno" + (f" — {i.get('motivo')}" if i.get("motivo") else "")))
     for uid, e in esc.items():
         if uid not in na and uid not in (tur.get("retirados") or {}):
-            col["fora"].append(card(uid, e["nome"], None, "Fora do plantão — não confirmou \"Estou no plantão\""))
+            sa = (pl_est.get(uid) or {}) if (pl_est.get(uid) or {}).get("estado") == "saiu" else None
+            col["fora"].append(card(uid, e["nome"], None, f"Saiu do plantão às {sa['hora']}" + (f" (marcado por {sa['por']})" if sa.get("por") else "") if sa else "Fora do plantão — não confirmou \"Estou no plantão\""))
     return {"id": rid, "nome": r["nome"], "tipo": r.get("tipo") or "normal", "forma": r.get("forma") or "sequencial", "rodada": int(r.get("rodada") or 1),
             "manter_ordem": bool(r.get("manter_ordem")), "turno": {k: tur.get(k) for k in ("inicio", "fim")} if plantao and tur.get("key") else None,
             "em_turno": (not plantao) or bool(tur.get("key")), "colunas": col, "versao": r.get("ordem_ver") or {"n": 0}}

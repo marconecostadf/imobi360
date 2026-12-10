@@ -271,7 +271,7 @@ function Consulta({ onOpen, tick, refresh }) {
           {can("leads.distribuir") && <>
             <input className="h-9 w-40 rounded-md border px-2 text-sm" placeholder="Motivo (opcional)" value={motivo} onChange={(e) => setMotivo(e.target.value)} data-testid="reatribuir-motivo" />
             <Button variant="outline" onClick={roleta} disabled={!sel.length} data-testid="reatribuir-roleta-btn">Devolver à roleta do produto</Button>
-            <DistribuirBtn ids={sel} onDone={refresh} />
+            <DistribuirBtn ids={sel} leads={items.filter((l) => sel.includes(l.id))} onDone={refresh} />
           </>}
         </div>
       </div>

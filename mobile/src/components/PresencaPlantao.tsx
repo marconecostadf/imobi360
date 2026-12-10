@@ -7,6 +7,7 @@ import { api, errMsg } from "@/src/api";
 import { C, F } from "@/src/theme";
 import { Btn, Card, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { gpsPreciso, precisaoAproximada } from "@/src/gps";
 
 // Espelha frontend/src/components/PresencaPlantao.jsx.
 const SIT: Record<string, [string, string, string]> = {
@@ -46,15 +47,19 @@ export function MeuPlantaoHoje() {
       load();
     } finally { setBusy(""); }
   };
+  // Espelha o site: a localização é pega em segundo plano no toque; se falhar, a presença vai mesmo assim com o motivo
+  // (o servidor confirma sem barrar e avisa os gerentes enquanto PRESENCA_NAO_BARRA estiver ligada).
   const marcar = async (id: string, extra: any = {}) => {
     setBusy(id);
+    const semGps = (motivo: string) => enviar(id, { falhou: true, motivo, ...extra });
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
-      if (perm.status !== "granted") { setBusy(""); setFalha((f) => ({ ...f, [id]: "Localização bloqueada no aparelho. Libere a localização para o app." })); return; }
-      if (!(await Location.hasServicesEnabledAsync().catch(() => true))) { setBusy(""); setFalha((f) => ({ ...f, [id]: "Ligue a localização (GPS) do celular e toque de novo." })); return; }
-      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
-      await enviar(id, { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, ...extra });
-    } catch { setBusy(""); setFalha((f) => ({ ...f, [id]: "Não foi possível obter a localização. Ligue a localização (GPS) do celular e toque de novo." })); }
+      if (perm.status !== "granted") return semGps("Localização bloqueada no aparelho.");
+      if (!(await Location.hasServicesEnabledAsync().catch(() => true))) return semGps("Localização (GPS) desligada no celular.");
+      if (await precisaoAproximada(perm)) return semGps("App só com a localização APROXIMADA liberada (sem \"Usar localização precisa\").");
+      const g = await gpsPreciso();  // espera o GPS travar (até 20 s) em vez de usar a 1ª posição do Wi-Fi/antena ou do cache
+      await enviar(id, { ...g, ...extra });
+    } catch { await semGps("Não foi possível obter a localização (GPS sem sinal ou desligado)."); }
   };
   // "Sair do plantão": sai da roleta (não recebe mais leads do plantão) até tocar em "Voltar ao plantão"
   const sairJa = async (id: string) => {
@@ -87,7 +92,7 @@ export function MeuPlantaoHoje() {
               </View>
             : p.presenca_pendente ? <Text style={[st.pill, { backgroundColor: "#FEF3C7", color: "#78350F" }]} testID={`meu-plantao-pendente-${p.id}`}>Presença aguardando aprovação do gerente</Text>
             : p.pode_marcar ? <View style={{ gap: 6 }}>
-                <Btn label={busy === p.id ? "Conferindo localização…" : "Estou no plantão"} disabled={busy === p.id} icon={<MapPinCheck size={16} color={C.onBrandPrimary} />} onPress={() => marcar(p.id)} testID={`estou-no-plantao-${p.id}`} />
+                <Btn label={busy === p.id ? "Pegando o sinal do GPS…" : "Estou no plantão"} disabled={busy === p.id} icon={<MapPinCheck size={16} color={C.onBrandPrimary} />} onPress={() => marcar(p.id)} testID={`estou-no-plantao-${p.id}`} />
                 {conf[p.id] && <View style={st.conf} testID={`presenca-conferir-${p.id}`}>
                   <Text style={[st.t, { color: "#78350F" }]}>{conf[p.id].motivo === "rede_divergente" ? "Internet diferente da de sempre do plantão" : "Sua localização não bateu com o plantão"}: abra o Google Maps e confira se o ponto azul (você) está no plantão.</Text>
                   <Btn small label="Abrir o Google Maps com a localização" onPress={() => abrirMapa(p.id)} testID={`presenca-abrir-maps-${p.id}`} />

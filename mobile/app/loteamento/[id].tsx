@@ -16,6 +16,7 @@ import { PromocaoCard } from "@/src/components/PromocaoCard";
 import { DocsExigidos } from "@/src/components/DocsExigidos";
 import { CardEnvio } from "@/src/components/CardEnvio";
 import { toast } from "@/src/toast";
+import { gpsPreciso, precisaoAproximada } from "@/src/gps";
 
 const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
 const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["lat", "Latitude"], ["lng", "Longitude"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
@@ -107,8 +108,9 @@ function LocalizacaoProduto({ l, reload }: { l: any; reload: () => void }) {
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (!perm.granted) { toast.error("Permita a localização para o app nas configurações do celular"); return; }
-      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
-      const g = { lat: Number(p.coords.latitude.toFixed(6)), lng: Number(p.coords.longitude.toFixed(6)), precisao: p.coords.accuracy != null ? Math.round(p.coords.accuracy) : null };
+      if (await precisaoAproximada(perm)) { toast.error("Ligue \"Usar localização precisa\" para o app nas configurações do celular"); Linking.openSettings().catch(() => {}); return; }
+      const f = await gpsPreciso({ alvo: 10, maxMs: 25000 });  // espera o GPS travar, sem usar posição do cache
+      const g = { lat: Number(f.lat.toFixed(6)), lng: Number(f.lng.toFixed(6)), precisao: f.precisao };
       setLido({ ...g, aberto: false });  // só grava depois de conferir no Google Maps
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };

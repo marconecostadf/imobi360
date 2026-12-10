@@ -235,14 +235,49 @@ class EnviarRoletaIn(BaseModel):
     motivo: str = ""
 
 
+async def _roleta_indicada(leads):
+    """Roleta que já vale para os leads (a que o lead aguarda, se ativa, ou a do produto, como no automático). Só quando todos caem na mesma."""
+    from routes_sdr import roleta_do_produto
+    if not leads or any(ld.get("corretor_id") or ld.get("oferta") for ld in leads):
+        return None
+    ids = set()
+    rs = {}
+    for ld in leads:
+        rid = (ld.get("roleta") or {}).get("id")
+        r = await db.roletas.find_one({"id": rid, "status": "ativa"}, {"_id": 0, "historico": 0}) if rid else None
+        if not r and (ld.get("produto") or {}).get("id"):
+            r = await roleta_do_produto(ld["produto"]["id"])
+        if not r:
+            return None
+        ids.add(r["id"]); rs[r["id"]] = r
+    return rs[ids.pop()] if len(ids) == 1 else None
+
+
+class LeadIdsIn(BaseModel):
+    lead_ids: list
+
+
+@router.post("/leads/roleta-indicada")
+async def roleta_indicada(body: LeadIdsIn, user=Depends(require("leads.distribuir"))):
+    """Para a tela Distribuir já abrir com a roleta certa e o botão de envio habilitado."""
+    leads = await db.leads.find({"id": {"$in": body.lead_ids}, **(await lead_scope(user))}, {"_id": 0}).to_list(500)
+    if len(leads) != len(set(body.lead_ids)):
+        return {"roleta": None}
+    r = await _roleta_indicada(leads)
+    return {"roleta": {"id": r["id"], "nome": r["nome"], "tipo": r.get("tipo")} if r else None}
+
+
 @router.post("/leads/enviar-roleta")
 async def enviar_roleta_lote(body: EnviarRoletaIn, user=Depends(require("leads.distribuir"))):
     """Distribuição (1 ou vários leads) por uma roleta escolhida, inclusive a Roleta do Plantão."""
     from routes_sdr import enviar_para_roleta, _get_roleta
-    r = await _get_roleta(body.roleta_id, user)
     leads = await db.leads.find({"id": {"$in": body.lead_ids}, **(await lead_scope(user))}, {"_id": 0}).to_list(500)
     if not leads or len(leads) != len(set(body.lead_ids)):
         raise HTTPException(404, "Lead não encontrado")
+    # a roleta indicada do lead (do produto/escala) vale mesmo que o SDR não a veja na lista dele
+    ind = await _roleta_indicada(leads)
+    livre = bool(ind and ind["id"] == body.roleta_id)
+    r = ind if livre else await _get_roleta(body.roleta_id, user)
     if any(ld.get("oferta") for ld in leads):
         raise HTTPException(400, "Há lead aguardando aceite de outro corretor")
     checar_transferencia_proprios(leads, user)
@@ -250,7 +285,7 @@ async def enviar_roleta_lote(body: EnviarRoletaIn, user=Depends(require("leads.d
     for ld in leads:
         await transferir_saida(ld, user, "roleta", body.motivo)
         await db.leads.update_one({"id": ld["id"]}, {"$set": {"corretor_id": None, "corretor_nome": None, "status": "novo", "timer": None, "oferta": None}})
-        r = await _get_roleta(body.roleta_id, user)
+        r = await _get_roleta(body.roleta_id, None if livre else user)
         m = await enviar_para_roleta({**ld, "corretor_id": None}, r, user)
         out.append({"lead_id": ld["id"], "ofertado_a": m["nome"] if m else None})
     return {"enviados": out, "roleta": r["nome"]}

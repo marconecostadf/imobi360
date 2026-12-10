@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 export const nomeRoleta = (r) => `${r.nome}${r.tipo === "plantao" ? " (Roleta do Plantão)" : ""}`;
 
 /** Escolha da distribuição: roleta (inclui a do Plantão) ou atribuição direta a um corretor. `value` = { modo, roleta_id, corretor_id }. */
-export function EscolhaDistribuicao({ value, onChange, auto = false }) {
+export function EscolhaDistribuicao({ value, onChange, auto = false, extra = null }) {
   const [rs, setRs] = useState([]);
   const [cors, setCors] = useState([]);
   const [busca, setBusca] = useState("");
@@ -29,7 +29,7 @@ export function EscolhaDistribuicao({ value, onChange, auto = false }) {
         ))}
       </div>
       {value.modo === "roleta" && <NativeSelect label="Roleta" value={value.roleta_id || ""} onChange={(v) => onChange({ ...value, roleta_id: v })} placeholder="Escolha a roleta…"
-        options={rs.map((r) => ({ value: r.id, label: nomeRoleta(r) }))} testid="distribuicao-roleta-select" />}
+        options={[...rs, ...(extra && !rs.some((r) => r.id === extra.id) ? [extra] : [])].map((r) => ({ value: r.id, label: nomeRoleta(r) }))} testid="distribuicao-roleta-select" />}
       {value.modo === "direto" && (
         <div className="space-y-2">
           <TextField label="Buscar corretor pelo nome" value={busca} onChange={setBusca} testid="distribuicao-busca" />
@@ -49,27 +49,17 @@ export function EscolhaDistribuicao({ value, onChange, auto = false }) {
   );
 }
 
-/** Roleta que já vale para os leads (a que o lead está aguardando ou a do produto, igual ao automático do sistema). Só sugere quando todos caem na mesma roleta ativa. */
-export function roletaIndicada(leads, roletas) {
-  if (!leads?.length || leads.some((l) => !l || l.corretor_id || l.oferta)) return null;
-  const ativas = roletas.filter((r) => r.status === "ativa");
-  const doProduto = (pid) => pid && (ativas.find((r) => r.tipo === "plantao" && r.produto_id === pid)
-    || ativas.find((r) => r.tipo !== "plantao" && r.produto_id === pid) || ativas.find((r) => r.tipo !== "plantao" && r.produto_id === "todos"));
-  const ids = leads.map((l) => (ativas.find((r) => r.id === l.roleta?.id) || doProduto(l.produto?.id || l.produto_id))?.id);
-  return ids[0] && ids.every((x) => x === ids[0]) ? ativas.find((r) => r.id === ids[0]) : null;
-}
-
 export const distribuicaoOk = (v) => v.modo === "auto" || (v.modo === "roleta" && v.roleta_id) || (v.modo === "direto" && v.corretor_id);
 
 /** Botão + diálogo de distribuição para 1 ou vários leads. Só para quem tem "leads.distribuir". */
-export function DistribuirBtn({ ids, leads, onDone, size = "default", testid = "distribuir-btn" }) {
+export function DistribuirBtn({ ids, onDone, size = "default", testid = "distribuir-btn" }) {
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
   const [v, setV] = useState({ modo: "roleta" });
   const [indicada, setIndicada] = useState(null);
   const abrir = async () => {
     let r = null;
-    if (leads?.length) { try { r = roletaIndicada(leads, (await api.get("/roletas")).data); } catch { r = null; } }
+    try { r = (await api.post("/leads/roleta-indicada", { lead_ids: ids })).data.roleta; } catch { r = null; }
     setIndicada(r);
     setV(r ? { modo: "roleta", roleta_id: r.id } : { modo: "roleta" });
     setOpen(true);
@@ -102,7 +92,7 @@ export function DistribuirBtn({ ids, leads, onDone, size = "default", testid = "
         <DialogContent className="max-w-lg" data-testid="distribuir-dialog">
           <DialogHeader><DialogTitle>Distribuir {ids.length === 1 ? "lead" : `${ids.length} leads`}</DialogTitle></DialogHeader>
           {indicada && v.modo === "roleta" && v.roleta_id === indicada.id && <p className="rounded-md bg-emerald-50 p-2 text-xs text-emerald-800" data-testid="distribuir-roleta-indicada">Roleta já indicada para {ids.length === 1 ? "este lead" : "estes leads"}: <b>{nomeRoleta(indicada)}</b>. É só enviar, ou escolha outra opção.</p>}
-          <EscolhaDistribuicao value={v} onChange={setV} />
+          <EscolhaDistribuicao value={v} onChange={setV} extra={indicada} />
           <TextField label="Motivo (opcional)" value={motivo} onChange={setMotivo} testid="distribuir-motivo" />
           <DialogFooter><Button onClick={() => enviar(false)} disabled={busy || !distribuicaoOk(v)} data-testid="distribuir-confirmar"><UserCheck className="mr-1 h-4 w-4" />{v.modo === "direto" ? "Atribuir" : "Enviar para a roleta"}</Button></DialogFooter>
         </DialogContent>

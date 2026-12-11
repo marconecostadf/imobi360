@@ -1,3 +1,4 @@
+import re
 import io
 from datetime import timedelta
 from typing import Optional
@@ -89,8 +90,12 @@ async def push_expo_unregister(body: ExpoTokenIn, user=Depends(get_current_user)
 
 
 @router.get("/activities")
-async def activities(event: Optional[str] = None, user=Depends(require("notificacoes.ver"))):
+async def activities(event: Optional[str] = None, q: Optional[str] = None, user=Depends(require("notificacoes.ver"))):
+    busca = q
     q = {"event": {"$regex": f"^{event}"}} if event else {}
+    if busca and busca.strip():
+        rx = {"$regex": re.escape(busca.strip()), "$options": "i"}
+        q["$or"] = [{"title": rx}, {"message": rx}]
     if user["role"] != "ADMIN":
         ids = await visible_owner_ids(user)
         q["actor_id"] = {"$in": ids + [None]}
@@ -98,8 +103,12 @@ async def activities(event: Optional[str] = None, user=Depends(require("notifica
 
 
 @router.get("/audit")
-async def audit_log(entity: Optional[str] = None, user=Depends(require("auditoria.ver"))):
+async def audit_log(entity: Optional[str] = None, q: Optional[str] = None, user=Depends(require("auditoria.ver"))):
+    busca = q
     q = {"entity": entity} if entity else {}
+    if busca and busca.strip():
+        rx = {"$regex": re.escape(busca.strip()), "$options": "i"}
+        q["$or"] = [{"actor_name": rx}, {"action": rx}, {"entity_id": rx}, {"details.nome": rx}, {"details.motivo": rx}, {"details.de": rx}, {"details.para": rx}]
     return await db.audit.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
 
 

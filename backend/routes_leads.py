@@ -494,9 +494,12 @@ async def update_lead(lid: str, body: LeadIn, user=Depends(require("leads.gerenc
         if user["role"] not in GESTORES:
             raise HTTPException(403, "Alterar a origem do lead: somente Gerente, Diretor e Administrador")
         await alterar_origem(ld, await validar_origem(body.origem, novo=False), user)
-    await db.leads.update_one({"id": lid}, {"$set": {"nome": body.nome.strip().upper(), "email": body.email.strip().lower(), "telefone": only_digits(body.telefone),
-                                                     "produto": await _produto(body), "tipo_imovel": body.tipo_imovel},
-                                            "$push": {"historico": hist(user, "Dados do lead atualizados")}})
+    from lead_auditoria import diff_dados
+    novo = {"nome": body.nome.strip().upper(), "email": body.email.strip().lower(), "telefone": only_digits(body.telefone),
+            "produto": await _produto(body), "tipo_imovel": body.tipo_imovel}
+    mud = diff_dados(ld, novo)
+    await db.leads.update_one({"id": lid}, {"$set": novo,
+                                            "$push": {"historico": hist(user, "Dados do lead atualizados" + (f" — {mud}" if mud else " (sem mudança)"))}})
     return {"ok": True}
 
 
@@ -604,8 +607,9 @@ async def lead_obs(lid: str, body: ObsIn, user=Depends(require_any("leads.gerenc
 @router.post("/leads/{lid}/visto")
 async def lead_visto(lid: str, user=Depends(require_any("leads.gerenciar", "leads.ver"))):
     ld = await get_lead(lid, user)
-    if ld.get("corretor_id") == user["id"]:
-        await db.leads.update_one({"id": lid}, {"$set": {"visto": True}})
+    if ld.get("corretor_id") == user["id"] and not ld.get("visto"):
+        from lead_auditoria import registrar_recepcao
+        await registrar_recepcao(ld, user)
     return {"ok": True}
 
 

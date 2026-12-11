@@ -127,7 +127,8 @@ import regressao_api, dados_teste, avaliacao_ficha, aval_tickets, imoveis_tercei
 import corretor_resp  # noqa: E402
 import cadencia  # noqa: E402
 import termo_visita  # noqa: E402
-for m in (cadencia, termo_visita, corretor_resp, escala_vinculo, captacao, captacao_links, represados, pwa, aval_opcoes, cadastro_link, proposta_alteracao, escala_ofertas, interesses, flyers, diag_datas, painel_diretor, novidades, lgpd_backup, notif_central, imoveis_terceiros, aval_tickets, avaliacao_ficha, regressao_api, dados_teste, roleta_escala, whats_pref, plantao_avisos, version_build, kanban_colunas, marca_cliente, escala_erros, local_exclusoes, contas_vinculadas, escala_vagas, escala_manual, escala_lixeira, routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias, rodada_crm, avaliacoes, sessoes_multi, rodada_import, tel_import, chaves, materiais, fu_efetividade):
+import lead_auditoria  # noqa: E402
+for m in (lead_auditoria, cadencia, termo_visita, corretor_resp, escala_vinculo, captacao, captacao_links, represados, pwa, aval_opcoes, cadastro_link, proposta_alteracao, escala_ofertas, interesses, flyers, diag_datas, painel_diretor, novidades, lgpd_backup, notif_central, imoveis_terceiros, aval_tickets, avaliacao_ficha, regressao_api, dados_teste, roleta_escala, whats_pref, plantao_avisos, version_build, kanban_colunas, marca_cliente, escala_erros, local_exclusoes, contas_vinculadas, escala_vagas, escala_manual, escala_lixeira, routes_rodada11b, routes_app, routes_users, routes_auth, routes_people, routes_loteamentos, routes_comercial, routes_misc, routes_propostas, routes_imoveis, routes_leads, routes_sdr, routes_crm, routes_escala, routes_meucrm, routes_mensagens, routes_extracao, routes_financeiro, routes_rodada2, routes_notif, routes_leads_edit, routes_saidas, roleta_plantao, fcm, lead_exclusao, lead_reentrada, notif_horario, clonar_acesso, routes_origens, routes_aniversarios, escala_regras, escala_turnos, routes_impressao, roleta_painel, routes_pref_produto, escala_ciclo, routes_precontrato, routes_imobiliarias, rodada_crm, avaliacoes, sessoes_multi, rodada_import, tel_import, chaves, materiais, fu_efetividade):
     api.include_router(m.router)
 app.include_router(api)
 
@@ -152,7 +153,7 @@ def iniciar_jobs_imobiliaria(tid):
     JOBS_IMOBILIARIA[tid] = [tenant.iniciar_job(f, tid) for f in (
         routes_comercial.reservas_job, routes_imoveis.documentos_job, routes_leads.agenda_job, routes_mensagens.mensagens_job,
         routes_aniversarios.aniversarios_job, escala_regras.conflitos_job, routes_financeiro.fin_job, routes_leads.cadastro_incompleto_job,
-        routes_rodada2.lembrete_auto_job, routes_saidas.recontato_job, cadastro_link.job, pwa.job, orc_limpeza.job)]
+        routes_rodada2.lembrete_auto_job, routes_saidas.recontato_job, cadastro_link.job, pwa.job, orc_limpeza.job, lead_auditoria.job)]
 
 
 def parar_jobs_imobiliaria(tid):

@@ -336,6 +336,30 @@ async def timer_painel(user=Depends(require_any("leads.gerenciar", "agenda.equip
     return sorted(rows.values(), key=lambda r: r["corretor_nome"] or "")
 
 
+SISTEMA = {"id": None, "name": "Sistema", "role": "SISTEMA"}
+
+
+async def redistribuir_vencido(ld):
+    """Produto com "Lead vencido volta para a roleta" ligado: tira o lead do corretor que deixou vencer e manda de novo para a roleta do produto.
+    Lead próprio do corretor não sai dele. Sem roleta ativa, o lead fica vencido com o corretor (como antes). Retorna o nome da roleta ou None."""
+    pid = (ld.get("produto") or {}).get("id")
+    if ld.get("proprio") or not pid:
+        return None
+    p = await db.loteamentos.find_one({"id": pid}, {"_id": 0, "redistribuir_vencido": 1})
+    if not (p or {}).get("redistribuir_vencido"):
+        return None
+    from routes_sdr import roleta_do_produto, enviar_para_roleta
+    r = await roleta_do_produto(pid)
+    if not r:
+        await db.leads.update_one({"id": ld["id"]}, {"$push": {"historico": hist(SISTEMA, "Lead vencido não voltou para a roleta: não há roleta ativa para o produto")}})
+        return None
+    # o evento "vencido" já foi gravado: não grava "transferido" em cima
+    await transferir_saida({**ld, "timer": {**(ld.get("timer") or {}), "vencido_em": iso()}}, SISTEMA, "roleta", "prazo de atendimento vencido")
+    await db.leads.update_one({"id": ld["id"]}, {"$set": {"corretor_id": None, "corretor_nome": None, "status": "novo", "timer": None, "oferta": None}})
+    await enviar_para_roleta({**ld, "corretor_id": None, "timer": None, "status": "novo"}, r, SISTEMA)
+    return r["nome"]
+
+
 async def timer_tick():
     cfg = await lead_cfg()
     async for ld in db.leads.find({"timer.inicio": {"$exists": True}, "timer.atendido_em": None, "timer.vencido_em": None, "corretor_id": {"$ne": None},
@@ -349,7 +373,9 @@ async def timer_tick():
             g = await manager_of(ld["corretor_id"])
             sdr = (ld.get("roleta") or {}).get("sdr_id") or ld.get("created_by")
             alvo = {x for x in [g["id"] if g else None, sdr] if x and x != ld["corretor_id"]}
-            await notify("lead.vencido", "Lead vencido", f"Lead {ld['nome']} vencido com {ld['corretor_nome']}", None, extra_users=list(alvo), link="/leads", admins=False)
+            foi = await redistribuir_vencido(ld)
+            await notify("lead.vencido", "Lead vencido", f"Lead {ld['nome']} vencido com {ld['corretor_nome']}" + (f" e devolvido para a roleta {foi}" if foi else ""),
+                         None, extra_users=list(alvo), link="/leads", admins=False)
         elif not tm.get("aviso") and rest <= tm["prazo_s"] * cfg["aviso_pct"] / 100:
             await db.leads.update_one({"id": ld["id"]}, {"$set": {"timer.aviso": True}})
             await notify("lead.timer", "Atenda o lead agora", f"{ld['nome']}: faltam {int(rest // 3600):02d}:{int(rest % 3600 // 60):02d} para o prazo de atendimento.",

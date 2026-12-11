@@ -94,6 +94,12 @@ function Dados({ l, setL, save, edit, reload }) {
       {[["descricao_curta", "Descrição curta (card)"], ["descricao", "Descrição"], ["diferenciais", "Diferenciais"], ["infraestrutura", "Infraestrutura"]].map(([k, lb]) => (
         <Field key={k} label={lb}><Textarea value={l[k] || ""} disabled={!edit} onChange={(e) => setL({ ...l, [k]: e.target.value })} data-testid={`lot-${k}-input`} /></Field>
       ))}
+      {!l.parent_id && (
+        <label className="flex items-start gap-2 rounded-lg border p-3 text-sm" data-testid="lot-redistribuir-vencido">
+          <input type="checkbox" className="mt-0.5 h-4 w-4" checked={!!l.redistribuir_vencido} disabled={!edit} onChange={(e) => setL({ ...l, redistribuir_vencido: e.target.checked })} data-testid="lot-redistribuir-vencido-input" />
+          <span><b>Lead vencido volta para a roleta</b><br /><span className="text-muted-foreground">Quando o cronômetro de atendimento zera, o lead sai do corretor e vai automaticamente para o próximo da roleta deste produto. Lead próprio do corretor não sai dele. Clique em Salvar dados para gravar.</span></span>
+        </label>
+      )}
       {edit && <Button onClick={save} data-testid="lot-save-btn">Salvar dados</Button>}
       {l.regras && <PromocaoCard key={`promo-${l.id}`} l={l} reload={reload} />}
     </Card>

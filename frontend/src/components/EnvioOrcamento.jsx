@@ -75,6 +75,7 @@ export default function EnvioOrcamento({ o }) {
   useEffect(() => { load(); }, [o.id]); // eslint-disable-line
   const criar = async (canal) => {
     if (canal === "whatsapp") { if (await enviarWhats(o, tel, user)) load(); return; }
+    if (canal === "email" && !window.confirm(`Enviar a simulação por e-mail para ${email.trim()}?`)) return;
     try {
       const { data } = await api.post(`/orcamentos/${o.id}/links`, { canal, para: "cliente", destino: canal === "email" ? email : "" });
       if (canal === "link") {

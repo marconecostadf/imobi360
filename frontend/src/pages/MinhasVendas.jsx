@@ -35,7 +35,7 @@ function ParcelaImob({ p, cliente, reload }) {
         <Icone title="Copiar Pix copia e cola" onClick={async () => { const d = pix || (await getPix()); d?.copia_cola && copiar(d.copia_cola, "Pix copia e cola copiado"); }} testid={`mv-copia-cola-${p.id}`}><Copy className="h-4 w-4" /></Icone>
         <Icone title="Copiar linha digitável" onClick={linha} testid={`mv-linha-${p.id}`}><Barcode className="h-4 w-4" /></Icone>
         <Icone title="Enviar pelo WhatsApp" onClick={whats} testid={`mv-whats-${p.id}`}><MessageCircle className="h-4 w-4" /></Icone>
-        <Icone title="Enviar por e-mail" onClick={() => api.post(`/parcelas/${p.id}/envio`, { canal: "email" }).then(() => { toast.success("E-mail enviado"); reload(); }).catch((e) => toast.error(errMsg(e)))} testid={`mv-email-${p.id}`}><Mail className="h-4 w-4" /></Icone>
+        <Icone title="Enviar por e-mail" onClick={() => window.confirm(`Enviar o boleto da parcela ${p.n}/${p.qtd} por e-mail ao cliente?`) && api.post(`/parcelas/${p.id}/envio`, { canal: "email" }).then(() => { toast.success("E-mail enviado"); reload(); }).catch((e) => toast.error(errMsg(e)))} testid={`mv-email-${p.id}`}><Mail className="h-4 w-4" /></Icone>
       </div>}
         <Dialog open={!!pix?.imagem && pix.show !== false} onOpenChange={() => setPix({ ...pix, show: false })}>
           <DialogContent><DialogHeader><DialogTitle>Pix — parcela {p.n}/{p.qtd}</DialogTitle></DialogHeader>

@@ -251,6 +251,8 @@ async def _montar(body, user, lote_atual=None, corretor_atual=None, obrigatorio=
         cli = {"nome": ld["nome"], "data_nascimento": None}
     elif sol and not body.cliente_id:
         cli = {"nome": sol["cliente_nome"], "data_nascimento": None}
+    elif not body.cliente_id:  # simulação sem cliente nem lead: o nome é opcional
+        cli = {"nome": None, "data_nascimento": None}
     else:
         cli = await db.people.find_one({"id": body.cliente_id, **({} if sol else await _pessoa_scope(user))}, {"_id": 0, "nome": 1, "data_nascimento": 1})
     if not cli:
@@ -531,7 +533,7 @@ def _orc_pdf(o, company):
             pass
     el += [Paragraph(f"{company.get('nome_fantasia') or company.get('razao_social') or 'LUH IMÓVEIS'} — " + (f"Simulação nº {o['numero']}" if o.get("numero") else "Simulação (prévia, não salva)"), h),
           Paragraph(f"{o['loteamento_nome']} · <b>{SIMULACAO_TXT}</b> · Valor informado {brl(o.get('valor_simulacao'))}" if o.get("simulacao") else f"<font size=\"{n.fontSize + 2}\"><b>{o['loteamento_nome']} · {o['organizacao']} {o['quadra']} · Lote {o['lote']}{_tam_lote(o.get('area'))}{(' · ' + o['endereco_lote']) if o.get('endereco_lote') else ''}</b></font>", ParagraphStyle("lt", parent=n, leading=n.fontSize + 5)),
-          Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {_cab_cor(o)} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(_data_br(o['validade']))}", n),
+          Paragraph((f"Cliente: <b>{o['cliente_nome']}</b> · " if o.get('cliente_nome') else "") + f"Corretor: {_cab_cor(o)} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(_data_br(o['validade']))}", n),
           Spacer(1, 10)]
     from calc import _sem_taxa
     for c in o["cenarios"]:
@@ -577,7 +579,7 @@ def _orc_pdf_comp(o, company):
         except Exception:
             pass
     el += [Paragraph(f"{company.get('nome_fantasia') or company.get('razao_social') or 'LUH IMÓVEIS'} — " + (f"Simulação nº {o['numero']}" if o.get("numero") else "Simulação (prévia, não salva)") + f" · {len(o['cenarios'])} cenários", h),
-           Paragraph(f"Cliente: <b>{o['cliente_nome']}</b> · Corretor: {_cab_cor(o)} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(_data_br(o['validade']))}", ss["Normal"]), Spacer(1, 8)]
+           Paragraph((f"Cliente: <b>{o['cliente_nome']}</b> · " if o.get('cliente_nome') else "") + f"Corretor: {_cab_cor(o)} · Emitido em {fmt_d(parse_date(o['created_at']))} · Válido até {fmt_d(_data_br(o['validade']))}", ss["Normal"]), Spacer(1, 8)]
     ident, cols = [], []
     for c in o["cenarios"]:
         _sem_taxa(c["resultado"])

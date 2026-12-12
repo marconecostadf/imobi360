@@ -28,7 +28,7 @@ export default function OrcamentoDetalhe() {
   const decidir = async (aprovar: boolean) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const pdf = (share: boolean) => (share ? shareFile(`/orcamentos/${id}/pdf`, o.pdf_nome || `orcamento_${o.numero}.pdf`) : openFile(`/orcamentos/${id}/pdf`)).catch((e) => toast.error(errMsg(e)));
   return (
-    <Screen back title={`Simulação #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válida até ${fmtDate(o.validade)}`} onRefresh={load} testID="orcamento-detail">
+    <Screen back title={`Simulação #${o.numero}`} sub={`${o.cliente_nome || "Sem cliente"} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válida até ${fmtDate(o.validade)}`} onRefresh={load} testID="orcamento-detail">
       <View style={s.row}>
         <Btn small iconOnly style={s.flex} label="PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
         <ImprimirBtn small style={s.flex} path={`/imprimir/orcamento/${id}`} testID="orcamento-imprimir-btn" nomePdf={o.pdf_nome || `orcamento_${o.numero}.pdf`} />

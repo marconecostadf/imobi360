@@ -25,7 +25,7 @@ export default function Orcamentos() {
       {!items ? <Loading /> : items.length === 0 ? <Empty>{all.length ? "Nenhuma simulação com estes filtros." : "Nenhuma simulação ainda."}</Empty> : items.map((o: any) => (
         <Pressable key={o.id} onPress={() => router.push(`/orcamento/${o.id}`)} testID={`orc-link-${o.numero}`} style={({ pressed }) => [st.card, pressed && st.pressed]}>
           <View style={st.top}><Text style={st.num}>#{o.numero}</Text><Text style={st.val}>{brl(o.cenarios[0]?.resultado?.entrada?.total)}<Text style={st.small}> entrada</Text></Text></View>
-          <Text style={st.cli}>{o.cliente_nome}</Text>
+          <Text style={st.cli}>{o.cliente_nome || "Sem cliente"}</Text>
           <Text style={st.small}>{o.loteamento_nome} · {o.simulacao ? "Simulação por valor" : `${o.quadra}/${o.lote}`} · {o.corretor_name}</Text>
           {o.cenarios.length > 1 && <Text style={st.small} testID={`orc-cenarios-${o.numero}`}>{o.cenarios.length} cenários: {o.cenarios.map((c: any) => c.nome).join(" · ")}</Text>}
           <View style={[s.row, { flexWrap: "wrap" }]}>

@@ -380,14 +380,14 @@ export default function Orcamento() {
     <div data-testid="orcamento-page">
       <PageHead title={editId ? `Editar simulação${editNum ? ` #${editNum}` : ""}` : "Nova simulação"} sub="Entrada em R$ ou %, desconto, parcelas e até 4 cenários comparados.">
         {editId && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamentos/${editId}`)} data-testid="orcamento-cancelar-edicao">Cancelar</Button>}
-        <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={(!cli && !sol) || !lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />
-        <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={(!cli && !sol) || !lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">Baixar PDF</Button>
-        <Button className="rounded-full" onClick={save} disabled={(!cli && !sol) || (resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar simulação</Button>
+        <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={!lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />
+        <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={!lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">Baixar PDF</Button>
+        <Button className="rounded-full" onClick={save} disabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar simulação</Button>
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
         {sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
           <p className="text-xs text-muted-foreground">{[sol.condicao.entrada && `entrada ${sol.condicao.entrada}`, sol.condicao.prazo && `prazo ${sol.condicao.prazo}`, sol.condicao.observacoes].filter(Boolean).join(" · ")}</p></div>
-          : <div className="space-y-3"><CorretorResp dados={resp} value={corretor} onChange={setCorretor} testid="orc-corretor-select" /><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente" testid="orc-cliente-select" />{cli && <ContatoCampos k={contato} />}</div>}
+          : <div className="space-y-3"><CorretorResp dados={resp} value={corretor} onChange={setCorretor} testid="orc-corretor-select" /><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente (opcional)" testid="orc-cliente-select" />{cli ? <button type="button" className="text-[11px] text-muted-foreground underline" onClick={() => setCli("")} data-testid="orc-cliente-limpar">Simular sem cliente</button> : <p className="text-[11px] text-muted-foreground" data-testid="orc-sem-cliente-hint">Sem cliente: a simulação sai sem nome. Pode escolher depois, ao editar.</p>}{cli && <ContatoCampos k={contato} />}</div>}
         <div className="space-y-3">
           {!sol && !editId && <div className="flex flex-wrap gap-2" data-testid="orc-modo">
             {[["lote", "Por lote (espelho)"], ["valor", "Por valor informado (sem lote)"]].map(([k, l]) => (

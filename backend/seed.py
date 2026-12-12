@@ -111,6 +111,7 @@ async def seed():
     await migrar_permissoes_leads()
     await migrar_permissoes_interesse_flyer()
     await migrar_permissoes_sdr_escala_arquivos()
+    await migrar_sdr_arquivos_individuais()
 
 
 RESTAURO_ADMIN = "admin_restore_2026_11"
@@ -228,6 +229,28 @@ async def migrar_permissoes_sdr_escala_arquivos():
         if r in roles:
             roles[r] = list(dict.fromkeys(roles[r] + SDR_ESCALA_ARQUIVOS))
     await db.settings.update_one({"id": "permissions"}, {"$set": {"roles": roles, "sdr_escala_arquivos_v1": True}})
+
+
+async def migrar_sdr_arquivos_individuais():
+    """SDR com acesso individual (permissões próprias ou perfil de acesso clonado) não recebia a migração do perfil SDR:
+    acrescenta Escala geral e arquivos dos produtos também nesses casos, uma vez."""
+    from core import SDR_ESCALA_ARQUIVOS
+    MARCA = "mig_sdr_escala_arquivos_ind_v1"
+    if await db.settings.find_one({"id": MARCA}):
+        return
+    doc = await db.settings.find_one({"id": "permissions"}, {"_id": 0, "perfis": 1}) or {}
+    perfis, mudou_perfis = doc.get("perfis") or [], False
+    async for u in db.users.find({"role": "SDR"}, {"_id": 0, "id": 1, "permissoes_proprias": 1, "perfil_acesso_id": 1}):
+        if isinstance(u.get("permissoes_proprias"), list):
+            await db.users.update_one({"id": u["id"]}, {"$set": {"permissoes_proprias": list(dict.fromkeys(u["permissoes_proprias"] + SDR_ESCALA_ARQUIVOS))}})
+        for pf in perfis:
+            if u.get("perfil_acesso_id") and pf.get("id") == u["perfil_acesso_id"]:
+                novo = list(dict.fromkeys(list(pf.get("permissions") or []) + SDR_ESCALA_ARQUIVOS))
+                if novo != pf.get("permissions"):
+                    pf["permissions"], mudou_perfis = novo, True
+    if mudou_perfis:
+        await db.settings.update_one({"id": "permissions"}, {"$set": {"perfis": perfis}})
+    await db.settings.insert_one({"id": MARCA, "feito_em": iso()})
 
 
 async def migrar_permissoes_leads():

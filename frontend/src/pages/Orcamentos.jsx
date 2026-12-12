@@ -10,6 +10,33 @@ import CalcResult from "@/components/CalcResult";
 import { ImprimirBtn } from "@/components/Impressao";
 import EnvioOrcamento, { EnvioBadge, LinksPainel, ReenvioBanner } from "@/components/EnvioOrcamento";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
+import { ClienteSelect } from "@/components/ClienteSelect";
+
+/** Simulação salva sem cliente: o corretor associa depois a um cliente ou lead. */
+function AssociarCliente({ o, onDone }) {
+  const [clientes, setClientes] = useState([]);
+  const [leads, setLeads] = useState([]);
+  const [cli, setCli] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get("/people", { params: { tipo: "cliente" } }).then((r) => setClientes(r.data)).catch(() => {}); api.get("/orcamento-leads").then((r) => setLeads(r.data)).catch(() => {}); }, []);
+  const salvar = async () => {
+    setBusy(true);
+    try {
+      const { data } = await api.post(`/orcamentos/${o.id}/cliente`, cli.startsWith("lead:") ? { lead_id: cli.slice(5) } : { cliente_id: cli });
+      toast.success(`Simulação associada a ${data.cliente_nome}`); onDone();
+    } catch (e) { toast.error(errMsg(e)); }
+    setBusy(false);
+  };
+  return (
+    <Card className="mb-4" data-testid="orc-associar-cliente">
+      <p className="mb-2 text-sm font-semibold">Simulação sem cliente</p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Associar a um lead ou cliente" testid="orc-associar-select" className="flex-1" />
+        <Button className="rounded-full" disabled={!cli || busy} onClick={salvar} data-testid="orc-associar-btn">Associar</Button>
+      </div>
+    </Card>
+  );
+}
 
 const STATUS = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
 
@@ -42,6 +69,7 @@ function Detail({ id }) {
           <Button size="sm" variant="outline" onClick={() => decidir(false)} data-testid="orc-recusar-desconto">Recusar</Button>
         </>}
       </div>
+      {can("orcamento.criar") && !o.cliente_id && !o.lead_id && !o.solicitacao_id && <AssociarCliente o={o} onDone={load} />}
       <ReenvioBanner o={o} forcar={sp.get("reenviar") === "1"} onSent={() => { setSp({}, { replace: true }); load(); }} />
       {o.status === "valido" && <EnvioOrcamento key={JSON.stringify(o.envio_status)} o={o} />}
       <div className="space-y-10">

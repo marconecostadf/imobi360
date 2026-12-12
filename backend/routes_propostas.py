@@ -42,6 +42,7 @@ class PropostaIn(BaseModel):
     observacoes: str = ""
     captador_id: Optional[str] = None
     corretor_id: Optional[str] = None  # gestor lançando: corretor responsável pela venda (obrigatório; pode ser ele mesmo)
+    enviar_email_cliente: bool = True  # o usuário confirma na tela se o e-mail vai ao cliente na emissão
 
 
 async def _scope(user, field="corretor_id"):
@@ -241,7 +242,7 @@ async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
     p["reserva_id"] = res_id
     await db.propostas.insert_one(dict(p))
     if decide:
-        await _efetivar(p, user)
+        await _efetivar(p, user, enviar_cliente=body.enviar_email_cliente)
         return {"id": p["id"], "numero": p["numero"], "envio": "em_andamento", "status": "emitida"}
     await audit(user, "proposta.enviada_aprovacao", "proposta", p["id"], {"lote": f"{lot['quadra']}/{lot['lote']}", "loteamento": l["nome"]})
     await notify("proposta.aprovacao", "Proposta aguardando aprovação", f"{user['name']} enviou a proposta #{p['numero']} — {l['nome']} {lot['quadra']}/{lot['lote']} ({cli['nome']}){para} para aprovação",
@@ -249,7 +250,7 @@ async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
     return {"id": p["id"], "numero": p["numero"], "status": "aguardando_aprovacao"}
 
 
-async def _efetivar(p, user):
+async def _efetivar(p, user, enviar_cliente=True):
     """Aprovação = emissão = VENDA: gera documentos, envia ao cliente, grava parcelas e comissões previstas."""
     from routes_financeiro import gerar_venda
     from calc import normaliza_numeros
@@ -286,12 +287,13 @@ async def _efetivar(p, user):
     except Exception as e:
         import logging
         logging.getLogger("central").error(f"orc_limpeza.por_venda: {e}")
-    asyncio.create_task(_enviar(p))
+    asyncio.create_task(_enviar(p, cliente=enviar_cliente))
 
 
 class DecisaoIn(BaseModel):
     acao: str
     motivo: str = ""
+    enviar_email_cliente: bool = True
 
 
 @router.post("/propostas/{pid}/decisao")
@@ -303,7 +305,7 @@ async def decisao(pid: str, body: DecisaoIn, user=Depends(require("propostas.dec
         raise HTTPException(400, "Informe a decisão e o motivo (para devolver ou recusar)")
     h = {"data": iso(), "usuario": user["name"], "obs": body.motivo}
     if body.acao == "aprovar":
-        await _efetivar(p, user)
+        await _efetivar(p, user, enviar_cliente=body.enviar_email_cliente)
         return {"ok": True, "status": "emitida"}
     if body.acao == "devolver":
         await db.propostas.update_one({"id": pid}, {"$set": {"status": "em_ajuste", "motivo_ajuste": body.motivo}, "$push": {"historico": {**h, "acao": "devolvida para ajuste"}}})
@@ -360,19 +362,22 @@ def _link(token):
     return link_com_previa(f"/assinar/{token}", "Documentos para assinatura")
 
 
-async def _enviar(p):
-    """E-mail ao cliente, cônjuge (quando houver contato) e cópias ao corretor e gerente."""
+async def _enviar(p, cliente=True):
+    """E-mail ao cliente, cônjuge (quando houver contato) e cópias ao corretor e gerente.
+    cliente=False: o usuário escolheu não mandar ao cliente agora (vai só para corretor e gerente; o cliente recebe depois em "Reenviar e-mails")."""
     cli, cj = p["cliente"], p["cliente"].get("conjuge") or {}
     tok = {a["papel"]: a["token"] for a in p["assinaturas"]}
     alvo = []
-    if cli.get("email"):
+    if cliente and cli.get("email"):
         alvo.append((cli["email"], cli["nome"], tok["adquirente"]))
-    if cj.get("email") and "conjuge" in tok:
+    if cliente and cj.get("email") and "conjuge" in tok:
         alvo.append((cj["email"], cj["nome"], tok["conjuge"]))
     if p["corretor"].get("email"):
         alvo.append((p["corretor"]["email"], p["corretor"]["name"], tok["corretor"]))
     if (p.get("gerente") or {}).get("email"):
         alvo.append((p["gerente"]["email"], p["gerente"]["name"], None))
+    if not cliente:
+        await db.propostas.update_one({"id": p["id"]}, {"$push": {"historico": {"data": iso(), "acao": "e-mail ao cliente não enviado na emissão (escolha do usuário)", "usuario": "sistema"}}})
     out = []
     base = os.environ["APP_PUBLIC_URL"].rstrip("/")
     for email, nome, t in alvo:

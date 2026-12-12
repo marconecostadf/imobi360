@@ -10,6 +10,7 @@ import { PageHead, Card, Empty, NativeSelect, TextField, Field } from "@/compone
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import ConfirmarEmailCliente, { emailsCliente } from "@/components/ConfirmarEmailCliente";
 import CalcResult from "@/components/CalcResult";
 import { ImprimirBtn } from "@/components/Impressao";
 import { PreContrato } from "@/components/PreContrato";
@@ -69,11 +70,15 @@ function Nova() {
     }, 300);
     return () => clearTimeout(t);
   }, [f.orcamento_id, f.cenario, f.cliente_id, f.lote_id, f.loteamento_id, JSON.stringify(f.parcelas_imob || []), JSON.stringify(f.parcelas_lot || []), f.aplicar_desconto_tabela, f.dia_vencimento, f.primeiro_vencimento, f.data_financiamento, f.corretor_id]); // eslint-disable-line
-  const emitir = async () => {
+  const [perguntaEmail, setPerguntaEmail] = useState(false);
+  const emitir = async (enviarEmail) => {
+    // quem emite direto (venda) escolhe antes se o e-mail vai ao cliente agora
+    if (can("propostas.decidir") && enviarEmail === undefined) { setPerguntaEmail(true); return; }
+    setPerguntaEmail(false);
     setBusy(true);
     try {
-      const { data } = await api.post("/propostas", body());
-      toast.success(data.status === "emitida" ? `Proposta #${data.numero} aprovada, emitida e enviada por e-mail` : `Proposta #${data.numero} enviada para aprovação do gerente`);
+      const { data } = await api.post("/propostas", { ...body(), enviar_email_cliente: enviarEmail !== false });
+      toast.success(data.status === "emitida" ? (enviarEmail === false ? `Proposta #${data.numero} aprovada e emitida, sem e-mail ao cliente` : `Proposta #${data.numero} aprovada, emitida e enviada por e-mail`) : `Proposta #${data.numero} enviada para aprovação do gerente`);
       nav(`/propostas/${data.id}`);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
@@ -81,7 +86,9 @@ function Nova() {
   return (
     <div data-testid="proposta-nova-page">
       <PageHead title="Emitir proposta" sub="Tudo por seleção: cliente, simulação salva ou lote do espelho. O sistema valida antes de gerar.">
-        <Button className="rounded-full" disabled={!val || val.erros.length > 0 || val.faltantes.length > 0 || busy || (resp.obrigatorio && !f.corretor_id)} onClick={emitir} data-testid="proposta-emitir-btn">{busy ? "Enviando…" : can("propostas.decidir") ? "Aprovar e emitir (venda)" : "Enviar para aprovação"}</Button>
+        <Button className="rounded-full" disabled={!val || val.erros.length > 0 || val.faltantes.length > 0 || busy || (resp.obrigatorio && !f.corretor_id)} onClick={() => emitir()} data-testid="proposta-emitir-btn">{busy ? "Enviando…" : can("propostas.decidir") ? "Aprovar e emitir (venda)" : "Enviar para aprovação"}</Button>
+        <ConfirmarEmailCliente open={perguntaEmail} onClose={() => setPerguntaEmail(false)} onEscolha={emitir} titulo="Emitir a proposta e enviar e-mail ao cliente?"
+          acaoSim="Emitir e enviar e-mail" acaoNao="Emitir sem enviar" testid="proposta-confirma-email" />
       </PageHead>
       <Card className="mb-6 grid gap-4 md:grid-cols-3">
         <CorretorResp dados={resp} value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} testid="prop-corretor-select" className="md:col-span-3 md:max-w-sm" />
@@ -148,9 +155,12 @@ function Checklist({ itens }) {
 function Decisao({ p, act }) {
   const [modo, setModo] = useState(null);
   const [motivo, setMotivo] = useState("");
-  const go = (acao) => act(() => api.post(`/propostas/${p.id}/decisao`, { acao, motivo }), { aprovar: "Proposta aprovada e emitida — venda registrada", devolver: "Devolvida para ajuste", recusar: "Proposta recusada — lote disponível" }[acao]);
+  const [perguntaEmail, setPerguntaEmail] = useState(false);
+  const go = (acao, enviarEmail = true) => act(() => api.post(`/propostas/${p.id}/decisao`, { acao, motivo, enviar_email_cliente: enviarEmail }), { aprovar: enviarEmail ? "Proposta aprovada e emitida — venda registrada" : "Proposta aprovada e emitida, sem e-mail ao cliente", devolver: "Devolvida para ajuste", recusar: "Proposta recusada — lote disponível" }[acao]);
   return <>
-    <Button className="rounded-full" onClick={() => go("aprovar")} data-testid="prop-decisao-aprovar">Aprovar e emitir</Button>
+    <Button className="rounded-full" onClick={() => setPerguntaEmail(true)} data-testid="prop-decisao-aprovar">Aprovar e emitir</Button>
+    <ConfirmarEmailCliente open={perguntaEmail} onClose={() => setPerguntaEmail(false)} onEscolha={(v) => { setPerguntaEmail(false); go("aprovar", v); }}
+      titulo="Aprovar, emitir e enviar e-mail ao cliente?" emails={emailsCliente(p.cliente)} acaoSim="Emitir e enviar e-mail" acaoNao="Emitir sem enviar" testid="prop-decisao-confirma-email" />
     <Button variant="outline" className="rounded-full" onClick={() => setModo("devolver")} data-testid="prop-decisao-devolver">Devolver para ajuste</Button>
     <Button variant="outline" className="rounded-full text-red-600" onClick={() => setModo("recusar")} data-testid="prop-decisao-recusar">Recusar</Button>
     <Dialog open={!!modo} onOpenChange={() => setModo(null)}>
@@ -251,7 +261,7 @@ function Detalhe({ id }) {
           <h3 className="mb-3 font-display font-semibold">Envio</h3>
           {!fin && <div className="flex flex-wrap gap-2"><Button size="sm" className="bg-[#1fa855] hover:bg-[#168a45]" onClick={() => whats(p.cliente.whatsapp, msg)} data-testid="prop-whatsapp-cliente"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp cliente</Button>
             {cj.whatsapp && p.assinaturas.find((a) => a.papel === "conjuge") && <Button size="sm" variant="outline" onClick={() => whats(cj.whatsapp, msg.replace(link, p.assinaturas.find((a) => a.papel === "conjuge").link))} data-testid="prop-whatsapp-conjuge"><MessageCircle className="mr-1 h-4 w-4" />Cônjuge</Button>}
-            <Button size="sm" variant="outline" onClick={() => act(() => api.post(`/propostas/${id}/reenviar`), "E-mails reenviados")} data-testid="prop-reenviar-btn"><Send className="mr-1 h-4 w-4" />Reenviar e-mails</Button>
+            <Button size="sm" variant="outline" onClick={() => { const em = emailsCliente(p.cliente); if (window.confirm(`Enviar os e-mails da proposta nº ${p.numero} ao cliente${em ? ` (${em})` : ""}, ao corretor e ao gerente?`)) act(() => api.post(`/propostas/${id}/reenviar`), "E-mails reenviados"); }} data-testid="prop-reenviar-btn"><Send className="mr-1 h-4 w-4" />Reenviar e-mails</Button>
           </div>}
           {["aguardando_aprovacao", "em_ajuste"].includes(p.status) && <p className="text-sm text-muted-foreground" data-testid="prop-envio-aguardando">Disponível após a aprovação do gerente.</p>}
           <div className="mt-4 max-h-48 space-y-1 overflow-auto text-xs">

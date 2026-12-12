@@ -1,11 +1,12 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { AlertTriangle, FileDown, Printer, Share2 } from "lucide-react-native";
 import { api, errMsg, openFile, shareFile } from "@/src/api";
 import { ImprimirBtn } from "@/src/components/Impressao";
 import { useAuth } from "@/src/auth";
-import { useLoad } from "@/src/hooks";
+import { useClientes, useLoad } from "@/src/hooks";
+import { ClienteSelect } from "@/src/components/ClienteSelect";
 import { brl, fmtDate, fmtDateTime } from "@/src/format";
 import { urlEspelho } from "@/src/draft";
 import { C } from "@/src/theme";
@@ -15,6 +16,30 @@ import { toast } from "@/src/toast";
 import { EnvioOrcamento, ReenvioBanner } from "@/src/components/EnvioOrcamento";
 
 export const ORC_STATUS: Record<string, string> = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
+
+/** Simulação salva sem cliente: o corretor associa depois a um cliente ou lead. */
+function AssociarCliente({ o, onDone }: { o: any; onDone: () => void }) {
+  const clientes = useClientes();
+  const [leads, setLeads] = useState<any[]>([]);
+  const [cli, setCli] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get("/orcamento-leads").then(setLeads).catch(() => {}); }, []);
+  const salvar = async () => {
+    setBusy(true);
+    try {
+      const d: any = await api.post(`/orcamentos/${o.id}/cliente`, cli.startsWith("lead:") ? { lead_id: cli.slice(5) } : { cliente_id: cli });
+      toast.success(`Simulação associada a ${d?.cliente_nome || "cliente"}`); onDone();
+    } catch (e) { toast.error(errMsg(e)); }
+    setBusy(false);
+  };
+  return (
+    <Card testID="orc-associar-cliente">
+      <Text style={[s.p, s.bold]}>Simulação sem cliente</Text>
+      <ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Associar a um lead ou cliente" testID="orc-associar-select" />
+      <Btn label="Associar" onPress={salvar} loading={busy} disabled={!cli} testID="orc-associar-btn" />
+    </Card>
+  );
+}
 
 export default function OrcamentoDetalhe() {
   const { id, reenviar } = useLocalSearchParams<{ id: string; reenviar?: string }>();
@@ -46,6 +71,7 @@ export default function OrcamentoDetalhe() {
           <Btn style={s.flex} small variant="outline" label="Recusar" onPress={() => decidir(false)} testID="orc-recusar-desconto" />
         </View>
       )}
+      {can("orcamento.criar") && !o.cliente_id && !o.lead_id && !o.solicitacao_id && <AssociarCliente o={o} onDone={load} />}
       <ReenvioBanner o={o} forcar={reenviar === "1"} onSent={() => { router.setParams({ reenviar: undefined } as any); load(); }} />
       {o.status === "valido" && <EnvioOrcamento key={JSON.stringify(o.envio_status)} o={o} />}
       {o.cenarios.map((c: any, i: number) => (

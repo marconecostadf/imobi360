@@ -347,6 +347,45 @@ async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
     return o
 
 
+class AssociarIn(BaseModel):
+    cliente_id: Optional[str] = None
+    lead_id: Optional[str] = None
+
+
+@router.post("/orcamentos/{oid}/cliente")
+async def associar_cliente(oid: str, body: AssociarIn, user=Depends(require("orcamento.criar"))):
+    """Simulação salva sem cliente: o corretor associa depois a um cliente ou lead (sem refazer o cálculo)."""
+    o = await db.orcamentos.find_one({"id": oid, **(await _orc_scope(user))}, {"_id": 0})
+    if not o:
+        raise HTTPException(404, "Simulação não encontrada")
+    if o.get("cliente_id") or o.get("lead_id") or o.get("solicitacao_id"):
+        raise HTTPException(400, "Esta simulação já tem cliente. Para trocar, use Editar.")
+    if not body.cliente_id and not body.lead_id:
+        raise HTTPException(400, "Escolha o cliente ou o lead")
+    cid, lid = body.cliente_id, None if body.cliente_id else body.lead_id
+    if lid:
+        ld = await db.leads.find_one({"id": lid, **(await _lead_busca_scope(user))}, {"_id": 0, "nome": 1, "cliente_id": 1})
+        if not ld:
+            raise HTTPException(400, "Lead não encontrado")
+        cid = ld.get("cliente_id")
+        nome = ld["nome"]
+    if cid:
+        p = await db.people.find_one({"id": cid, **(await _pessoa_scope(user))}, {"_id": 0, "nome": 1})
+        if not p:
+            raise HTTPException(400, "Cliente não encontrado")
+        nome = p["nome"]
+    cad = await contato_de(cid, lid)
+    desc = f"Simulação #{o['numero']} associada a {nome} por {user['name']}"
+    upd = {"cliente_id": cid, "lead_id": lid, "cliente_nome": nome, "updated_at": iso(),
+           **{f"cliente_{k}": v for k, v in cad.items() if v and not o.get(f"cliente_{k}")}}
+    await db.orcamentos.update_one({"id": oid}, {"$set": upd, "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": desc}}})
+    if cid:
+        await db.people.update_one({"id": cid}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": desc, "usuario": user["name"]}}})
+    if lid:
+        await db.leads.update_one({"id": lid}, {"$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": desc}}})
+    return {"ok": True, "cliente_nome": nome}
+
+
 class DecisaoIn(BaseModel):
     aprovar: bool
     motivo: str = ""

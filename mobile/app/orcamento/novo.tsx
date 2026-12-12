@@ -213,7 +213,7 @@ export default function NovoOrcamento() {
   };
   const voltarDetalhe = () => (router.canGoBack() ? router.back() : router.replace(`/orcamento/${sp.de}`));
   const c = cens[Math.min(tab, cens.length - 1)];
-  const canSave = (!!cli || !!sol) && (!resp.obrigatorio || !!sol || !!corretor) && !!lid && pronto && !cens.some((_, i) => repetido(i)) && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
+  const canSave = (!resp.obrigatorio || !!sol || !!corretor) && !!lid && pronto && !cens.some((_, i) => repetido(i)) && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
   const canPrint = (!!cli || !!sol) && !!lid && pronto && marcados.some(Boolean) && !cens.some((x) => !x.res || x.res.erros?.length);
   const salvarBtn = <Btn style={s.flex} label={sp.de ? "Salvar" : "Salvar simulação"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
   const imprimirBtn = <><ImprimirBtn style={s.flex} path="/imprimir/orcamento" body={() => corpo(true)} disabled={!canPrint} testID="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" /><Btn style={s.flex} variant="outline" label="PDF" onPress={imprimir} loading={imprimindo} disabled={!canPrint} testID="orcamento-baixar-pdf-btn" /></>;
@@ -222,7 +222,7 @@ export default function NovoOrcamento() {
       footer={<View style={s.row}>{!!sp.de && <Btn style={s.flex} variant="outline" label="Cancelar" onPress={voltarDetalhe} testID="orcamento-cancelar-edicao" />}{imprimirBtn}{salvarBtn}</View>}>
       <Card>
         {sol ? <View testID="orc-solicitacao-info"><Text style={s.label}>Solicitação #{sol.numero} · {sol.corretor_nome}</Text><Text style={[s.p, s.bold]}>{sol.cliente_nome}</Text></View>
-          : <><CorretorResp dados={resp} value={corretor} onChange={setCorretor} testID="orc-corretor-select" /><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente" testID="orc-cliente-select" />{!!cli && <ContatoCampos k={contato} />}</>}
+          : <><CorretorResp dados={resp} value={corretor} onChange={setCorretor} testID="orc-corretor-select" /><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente (opcional)" testID="orc-cliente-select" />{!!cli && <ContatoCampos k={contato} />}</>}
         {!sol && !sp.de && <Chips>{[["lote", "Por lote (espelho)"], ["valor", "Por valor informado"]].map(([k, l]) => <Chip key={k} label={l} active={modo === k} onPress={() => mudarModo(k)} testID={`orc-modo-${k}`} />)}</Chips>}
         <Select label={modo === "valor" ? "Empreendimento (obrigatório)" : "Loteamento / subdivisão"} value={lid} onChange={trocarProduto} options={options} testID="orc-loteamento-select" />
         {!sol && <Input label={modo === "valor" ? "Valor do lote (R$)" : "Valor para cálculo (R$)"} keyboardType="number-pad" value={valorSim ? `R$ ${valorSim}` : ""} onChange={mudarValor} placeholder="R$ 0,00" testID="orc-valor-simulacao" />}

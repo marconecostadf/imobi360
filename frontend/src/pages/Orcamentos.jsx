@@ -25,7 +25,7 @@ function Detail({ id }) {
   const decidir = async (aprovar) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <div data-testid="orcamento-detail">
-      <PageHead title={`Simulação #${o.numero}`} sub={`${o.cliente_nome} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válida até ${fmtDate(o.validade)}`}>
+      <PageHead title={`Simulação #${o.numero}`} sub={`${o.cliente_nome || "Sem cliente"} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válida até ${fmtDate(o.validade)}`}>
         <Button variant="outline" className="rounded-full" onClick={() => nav("/orcamentos")}>Voltar</Button>
         {can("orcamento.criar") && !o.solicitacao_id && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamento/novo?de=${id}`)} data-testid="orc-editar">Editar</Button>}
         {can("propostas.emitir") && o.status === "valido" && <Button variant="outline" className="rounded-full" onClick={() => (o.simulacao ? escolherLote() : !o.cliente_id && o.lead_id ? nav(`/clientes/novo?lead=${o.lead_id}&retorno=${encodeURIComponent(`/propostas/nova?orc=${id}`)}`) : nav(`/propostas/nova?orc=${id}`))} data-testid="orc-emitir-proposta">Emitir proposta</Button>}
@@ -84,7 +84,7 @@ export default function Orcamentos() {
               {items.map((o) => (
                 <tr key={o.id} className="border-t hover:bg-secondary/30">
                   <td className="px-4 py-3"><Link to={`/orcamentos/${o.id}`} className="font-semibold text-primary hover:underline" data-testid={`orc-link-${o.numero}`}>#{o.numero}</Link></td>
-                  <td className="px-4 py-3">{o.cliente_nome}</td>
+                  <td className="px-4 py-3">{o.cliente_nome || <span className="text-muted-foreground">Sem cliente</span>}</td>
                   <td className="px-4 py-3">{o.loteamento_nome} · {o.simulacao ? <span className="font-semibold text-amber-800">Simulação por valor</span> : `${o.quadra}/${o.lote}`}
                     {o.cenarios.length > 1 && <span className="block text-[11px] text-muted-foreground" data-testid={`orc-cenarios-${o.numero}`}>{o.cenarios.length} cenários: {o.cenarios.map((c) => c.nome).join(" · ")}</span>}</td>
                   <td className="px-4 py-3">{o.corretor_name}</td>

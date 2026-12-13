@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/context/Auth";
@@ -30,6 +31,7 @@ import MeuPerfil from "@/pages/MeuPerfil";
 import Configuracoes from "@/pages/Configuracoes";
 import Atividades from "@/pages/Atividades";
 import PublicLoteamento from "@/pages/PublicLoteamento";
+import { SiteInicio, SiteItem, eSite } from "@/pages/Site";
 import Propostas from "@/pages/Propostas";
 import Assinar from "@/pages/Assinar";
 import TermoVisita from "@/pages/TermoVisita";
@@ -95,7 +97,24 @@ function ExtracaoClientesRoute() {
   return ["SDR", "CORRETOR"].includes(user?.role) ? <Navigate to="/extracao/leads" replace /> : P(<Extracao base="clientes" key="c" />, "extracao.usar");
 }
 
+// No domínio da imobiliária (Configurações → Site) o endereço abre o site de imóveis, não o sistema.
+function SiteRaiz() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/imovel/:ref/*" element={<SiteItem raiz tipo="imovel" />} />
+        <Route path="/empreendimento/:ref/*" element={<SiteItem raiz tipo="produto" />} />
+        <Route path="*" element={<SiteInicio raiz />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
 export default function App() {
+  const [site, setSite] = useState(null);
+  useEffect(() => { eSite().then(setSite); }, []);
+  if (site === null) return null;
+  if (site) return <SiteRaiz />;
   return (
     <AuthProvider>
       <BrowserRouter>
@@ -119,6 +138,9 @@ export default function App() {
           <Route path="/criar-conta" element={<CriarConta />} />
           <Route path="/cadastro-imobiliaria" element={<CadastroImobiliaria />} />
           <Route path="/imobi360" element={<Imobi360 />} />
+          <Route path="/site" element={<SiteInicio />} />
+          <Route path="/site/imovel/:ref/*" element={<SiteItem tipo="imovel" />} />
+          <Route path="/site/empreendimento/:ref/*" element={<SiteItem tipo="produto" />} />
           <Route path="/p/l/:id" element={<PublicLoteamento />} />
           <Route path="/p/i/:id" element={<PublicImovel />} />
           <Route path="/assinar/:token" element={<Assinar />} />

@@ -16,7 +16,7 @@ from core import db, iso, now, new_id, notify, require, audit
 from routes_leads import require_any
 
 router = APIRouter()
-CANAIS = {"link": "WhatsApp – Link de contato", "lead_ads": "Anúncio Meta – Formulário", "direct": "Instagram – Direct", "central": "WhatsApp – Número central"}
+CANAIS = {"link": "WhatsApp – Link de contato", "lead_ads": "Anúncio Meta – Formulário", "direct": "Instagram – Direct", "central": "WhatsApp – Número central", "site": "Site da imobiliária"}
 TIPOS_MAP = {"formulario": "Formulário de anúncio", "campanha": "Campanha", "anuncio": "Anúncio", "link": "Link de contato", "codigo": "Código de campanha (número central)"}
 GESTAO = ["GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"]
 
@@ -363,6 +363,8 @@ def _meta_cred():
 
 def _conexao(canal):
     c = _meta_cred()
+    if canal == "site":
+        return None, "Formulário do site da imobiliária (não depende da Meta)"
     if canal == "link":
         return None, "Links de contato (não depende da Meta) – veja a tela Links de contato"
     if canal == "lead_ads":

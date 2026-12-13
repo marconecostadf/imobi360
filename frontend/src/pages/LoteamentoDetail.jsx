@@ -21,6 +21,7 @@ import { pegarGps } from "@/lib/gps";
 import { useConferirPonto } from "@/components/ConferirPonto";
 import { useConfirmarMigracao } from "@/components/MigrarSubdivisao";
 import LocaisProduto, { compartilharWhats } from "@/components/LocaisProduto";
+import { SiteProduto } from "@/components/SiteAdmin";
 
 const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
 const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["lat", "Latitude"], ["lng", "Longitude"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
@@ -327,6 +328,7 @@ export default function LoteamentoDetail() {
       {l.desativado && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-sm font-semibold text-amber-900" data-testid="produto-desativado-aviso">Produto desativado por {l.desativado.por} em {new Date(l.desativado.em).toLocaleString("pt-BR")}{l.desativado.motivo ? ` – ${l.desativado.motivo}` : ""}</p>}
       <Subdivisoes l={l} edit={edit} reload={load} />
       <div className="mb-4"><LocalizacaoProduto l={l} reload={load} /></div>
+      {!l.parent_id && <div className="mb-4"><SiteProduto l={l} pode={can("tabelas.gerenciar")} reload={load} /></div>}
       <Tabs defaultValue="dados">
         <TabsList className="mb-4 flex-wrap">
           <TabsTrigger value="dados" data-testid="tab-dados">Dados</TabsTrigger>

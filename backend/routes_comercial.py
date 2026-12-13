@@ -159,6 +159,37 @@ def _lote_ok_for(lot, user, lancador=None):
     return lot["status"] == "reservado" and r in {user["id"], (lancador or user)["id"]}
 
 
+class LeadSimIn(BaseModel):
+    nome: str
+    telefone: str
+    loteamento_id: str
+
+
+@router.post("/orcamentos/lead-whatsapp")
+async def lead_do_simulador(body: LeadSimIn, user=Depends(require("orcamento.criar"))):
+    """Envio da simulação no WhatsApp com o celular do cliente: o cliente vira lead do próprio corretor
+    (mesmas regras do cadastro de lead próprio: duplicidade com outro corretor barra; lead existente ganha nova entrada)."""
+    from routes_leads import create_lead, LeadIn
+    l = await db.loteamentos.find_one({"id": body.loteamento_id}, {"_id": 0, "id": 1, "parent_id": 1})
+    for _ in range(5):  # subdivisão: o produto do lead é o principal
+        if not l or not l.get("parent_id"):
+            break
+        l = await db.loteamentos.find_one({"id": l["parent_id"]}, {"_id": 0, "id": 1, "parent_id": 1})
+    if not l:
+        raise HTTPException(404, "Empreendimento não encontrado")
+    u = {**user, "permissions": [p for p in user["permissions"] if p != "leads.gerenciar"] + ["leads.cadastrar"]}  # sempre lead próprio, nunca roleta
+    try:
+        r = await create_lead(LeadIn(nome=body.nome, telefone=body.telefone, produto_id=l["id"], observacao="Cadastrado pelo simulador ao enviar a simulação no WhatsApp."), u)
+    except HTTPException as e:
+        if e.status_code == 409:  # já é lead de outro corretor: o gerente já foi avisado; a simulação segue sem ligar ao lead
+            return {"id": None, "reentrada": False}
+        raise
+    ld = await db.leads.find_one({"id": r["id"]}, {"_id": 0, "corretor_id": 1})
+    if not ld or ld.get("corretor_id") != user["id"]:  # só liga a simulação a lead do próprio corretor
+        return {"id": None, "reentrada": bool(r.get("reentrada"))}
+    return {"id": r["id"], "reentrada": bool(r.get("reentrada"))}
+
+
 @router.post("/orcamentos")
 async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar"))):
     l, lot, sol, dono, cli, cen, pend = await _montar(body, user)

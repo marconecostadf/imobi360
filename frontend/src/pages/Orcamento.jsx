@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import ParcelasImob from "@/components/ParcelasImob";
+import { EnviarSimulacao } from "@/components/EnviarSimulacao";
 import { BarraParcela, EntradaDestaque, PlanoEscolhido, EvolucaoParcela, ResumoLateral } from "@/components/SimulacaoCelular";
 import CalcResult, { linhasEntrada, ordemPlano } from "@/components/CalcResult";
 import { ClienteSelect } from "@/components/ClienteSelect";
@@ -370,14 +371,32 @@ export default function Orcamento() {
   const [sel, setSel] = useState(null);
   const marcados = cens.map((_, i) => !sel || sel[i] !== false);
   const corpo = (soMarcados) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, corretor_id: sol ? null : corretor || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, ...contato.corpo(), cenarios: cens.map((c, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
+  // Salva e devolve a simulação gravada; extra sobrepõe campos (envio no WhatsApp liga ao lead recém-cadastrado).
+  const salvarBase = async (extra = {}) => {
+    const body = { ...corpo(), atualizar_cadastro: await contato.salvar(), ...extra };
+    const { data } = editId ? await api.put(`/orcamentos/${editId}`, body) : await api.post("/orcamentos", body);
+    const ir = () => nav(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamentos/${data.id}`);
+    return { ...data, ir };
+  };
   const save = async () => {
     try {
-      const body = { ...corpo(), atualizar_cadastro: await contato.salvar() };
-      const { data } = editId ? await api.put(`/orcamentos/${editId}`, body) : await api.post("/orcamentos", body);
+      const data = await salvarBase();
       toast.success(data.status === "aguardando_desconto" ? "Simulação salva — desconto aguardando aprovação do gerente" : editId ? `Simulação #${data.numero} atualizada` : "Simulação salva");
-      nav(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamentos/${data.id}`);
+      data.ir();
     } catch (e) { toast.error(errMsg(e)); }
   };
+  const salvarEnvio = async (extra) => {
+    const data = await salvarBase(extra);
+    if (data.status !== "valido") { toast.success("Simulação salva — desconto aguardando aprovação do gerente. Envie depois da aprovação."); data.ir(); return null; }
+    return data;
+  };
+  const clienteEnvio = (() => {
+    if (!cli || sol) return null;
+    const x = cli.startsWith("lead:") ? leads.find((l) => l.id === cli.slice(5)) : clientes.find((l) => l.id === cli);
+    return { id: cli, nome: x?.nome || "", telefone: contato.c.whatsapp || x?.telefone || x?.whatsapp || "" };
+  })();
+  const localEnvio = vSim > 0 || !loteSel ? "" : `${lot?.organizacao || "Quadra"} ${loteSel.quadra} · Lote ${loteSel.lote}`;
+  const bloqueioSalvar = (resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k));
   const c = cens[tab];
   return (
     <div data-testid="orcamento-page">
@@ -456,6 +475,7 @@ export default function Orcamento() {
               <div className={calculando ? "opacity-70 transition-opacity" : "transition-opacity"}><CalcResult novo r={c.res} plano={c.plano_id} enxuto={lot?.motor === "unique"} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} /></div>
               {c.res && <EntradaDestaque r={c.res} />}
               {c.res && !c.res.erros?.filter((e) => !(c.res.erros_parcelas || []).includes(e)).length && <PlanoEscolhido r={c.res} plano={c.plano_id} ordem={ordemPlano} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} />}
+              {c.res && !c.res.erros?.length && <EnviarSimulacao r={c.res} p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} produto={lot?.nome || ""} local={localEnvio} lid={lid} cliente={clienteEnvio} podeSalvar={!bloqueioSalvar && !calculando} salvar={salvarEnvio} baixarPdf={imprimir} />}
               {c.res && <ParcelasImob res={c.res} regras={lot?.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v, data_financiamento: undefined } })} />}
               {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot?.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v, data_financiamento: undefined } })} />}
               {c.res && !c.res.erros?.length && <EvolucaoParcela p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} />}

@@ -19,7 +19,7 @@ const LABELS = {
   atalhos_entrada: "Atalhos de entrada (%)", taxa_mensal_pct: "Taxa mensal (%)", 
   intermediacao_pct: "Intermediação (% do valor)",
   div_corretor_pct: "Corretor (% do valor)", div_imobiliaria_pct: "Imobiliária (% do valor)", div_gerente_pct: "Gerente (% do valor)",
-  max_parc_loteadora: "Máx. parcelas entrada loteadora", max_parc_intermediacao: "Máx. parcelas intermediação", indice: "Índice de correção",
+  max_parc_loteadora: "Máx. parcelas entrada loteadora", max_parc_intermediacao: "Máx. parcelas intermediação", max_parc_entrada: "Máx. parcelas da entrada (0 = sem limite)", indice: "Índice de correção",
   periodicidade_correcao: "Periodicidade da correção", projecao_indice_pct: "Projeção do índice (% a.a., informativo)",
   gestora_nome: "Empresa de gestão", desconto_prevenda_pct: "Desconto de pré-venda (%)", desconto_campanha_pct: "Desconto de campanha (%)",
   entrada_pct: "Entrada (%)", div_ideal_pct: "Parte da gestora na intermediação (%)", get luh_corretor_pct() { return comMarca("Corretor na parte da LUH (%) — restante gerente", nomeMarca()); },

@@ -40,13 +40,13 @@ export function cronograma(p) {
 export function PlanosChips({ planos, plano, onPlano }) {
   if (!planos?.length) return null;
   return (
-    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" role="group" aria-label="Plano de pagamento" data-testid="planos-chips">
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Plano de pagamento" data-testid="planos-chips">
       {planos.map((p) => {
         const pp = parcelaPrincipal(p);
         const on = plano === p.id;
         return (
           <button key={p.id} type="button" aria-pressed={on} onClick={() => onPlano?.(p.id)} data-testid={`plano-chip-${p.id}`}
-            className={`min-h-[44px] shrink-0 rounded-2xl border px-3.5 py-2 text-left transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}>
+            className={`min-h-[44px] rounded-2xl border px-3.5 py-2 text-left transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}>
             <span className="block whitespace-nowrap text-sm font-semibold">{nomeCurto(p.nome)}</span>
             {pp && <span className={`tabular block whitespace-nowrap text-[11px] ${on ? "opacity-90" : "text-muted-foreground"}`}>{pp.qtd > 1 ? `${brl(pp.valor)}/parc.` : brl(pp.valor)}</span>}
           </button>
@@ -140,12 +140,150 @@ export function BarraParcela({ r, plano, onSalvar, salvarDisabled, calculando })
   if (!p) return null;
   const pp = parcelaPrincipal(p);
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t bg-card/95 px-4 pt-2.5 backdrop-blur sm:hidden" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }} data-testid="barra-parcela">
+    <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t bg-card/95 px-4 pt-2.5 backdrop-blur lg:left-64 xl:hidden" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }} data-testid="barra-parcela">
       <div className={`min-w-0 flex-1 ${calculando ? "opacity-60" : ""}`}>
         <p className="truncate text-[11px] text-muted-foreground">{nomeCurto(p.nome)}{r.entrada?.total != null ? ` · entrada ${brl(r.entrada.total)}` : ""}</p>
         <p className="tabular font-display text-xl font-bold" data-testid="barra-parcela-valor">{pp ? brl(pp.valor) : brl(p.total)}</p>
       </div>
       {onSalvar && <button type="button" onClick={onSalvar} disabled={salvarDisabled} className="min-h-[44px] rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground disabled:opacity-50" data-testid="barra-parcela-salvar">Salvar</button>}
+    </div>
+  );
+}
+
+// ---------------- Entrada, plano escolhido, comparar e linha do tempo ----------------
+const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const mesAno = (d) => `${MES[d.getMonth()]}/${d.getFullYear()}`;
+const addMeses = (d, m) => new Date(d.getFullYear(), d.getMonth() + m, 1);
+const fimSerie = (s) => { const d = parseBR(s.inicio); return d ? addMeses(d, (Number(s.qtd || 1) - 1) * (PASSO[s.periodicidade || "mensal"] || 1)) : null; };
+const periodo = (a, b) => (!a ? "" : !b || mesAno(a) === mesAno(b) ? mesAno(a) : `${mesAno(a)} a ${mesAno(b)}`);
+
+/** Parcelas da entrada com data: do quadro (ato + lista) ou das partes. */
+export function parcelasEntrada(r) {
+  const q = r?.entrada?.quadro?.parcelas;
+  const it = [];
+  if (q?.lista?.length || q?.ato) {
+    if (q.ato) it.push({ d: parseBR(q.ato.vencimento), v: Number(q.ato.total) });
+    (q.lista || []).forEach((x) => it.push({ d: parseBR(x.vencimento), v: Number(x.total) }));
+  } else (r?.entrada?.partes || []).forEach((p) => (p.parcelas || []).forEach((x) => it.push({ d: parseBR(x.vencimento), v: Number(x.valor) })));
+  const by = new Map();
+  it.filter((x) => x.d).forEach((x) => { const k = x.d.toISOString().slice(0, 10); by.set(k, { d: x.d, v: (by.get(k)?.v || 0) + x.v }); });
+  return [...by.values()].sort((a, b) => a.d - b.d);
+}
+
+/** Valor total da entrada (o que o cliente paga antes do financiamento). */
+export const totalEntrada = (r) => (r?.entrada?.quadro?.total?.valor != null ? Number(r.entrada.quadro.total.valor) : Number(r?.entrada?.total || 0));
+
+const iguais = (xs) => xs.length > 0 && xs.every((x) => Math.abs(x.v - xs[0].v) < 0.01);
+
+export function EntradaDestaque({ r }) {
+  if (!r || r.erros?.length) return null;
+  const tot = totalEntrada(r);
+  const ps = parcelasEntrada(r);
+  const resto = ps.slice(1);
+  const pct = r.valor_final ? (tot / r.valor_final) * 100 : null;
+  return (
+    <div className="rounded-2xl border-2 border-primary bg-card p-4" data-testid="entrada-destaque">
+      <p className="text-[11px] font-bold uppercase tracking-wide text-primary">Valor total da entrada</p>
+      <p className="tabular font-display text-3xl font-bold text-primary" data-testid="entrada-destaque-valor">{brl(tot)}</p>
+      <p className="text-xs text-muted-foreground">
+        {pct != null && `${String(+pct.toFixed(2)).replace(".", ",")}% do valor de ${brl(r.valor_final)}`}
+        {ps.length > 1 && <span className="block" data-testid="entrada-destaque-forma">No ato {brl(ps[0].v)} + {resto.length}× {iguais(resto) ? `de ${brl(resto[0].v)}` : `(total ${brl(resto.reduce((a, x) => a + x.v, 0))})`}</span>}
+        {ps.length === 1 && <span className="block">Paga no ato</span>}
+      </p>
+    </div>
+  );
+}
+
+/** Etapas da linha do tempo: entrada (ato e parcelas) e cada série do plano, com os meses. */
+export function linhaDoTempo(r, p) {
+  const t = [];
+  const ps = parcelasEntrada(r);
+  if (ps.length) t.push({ q: ps.length === 1 ? ps[0].d.toLocaleDateString("pt-BR") : `Ato · ${ps[0].d.toLocaleDateString("pt-BR")}`, o: `${ps.length === 1 ? "Entrada" : "Ato"} de ${brl(ps[0].v)}` });
+  const resto = ps.slice(1);
+  if (resto.length) t.push({ q: periodo(resto[0].d, resto[resto.length - 1].d), o: `Entrada em ${resto.length}× ${iguais(resto) ? `de ${brl(resto[0].v)}` : `(total ${brl(resto.reduce((a, x) => a + x.v, 0))})`}` });
+  [...(p?.series || [])].map((s) => ({ ...s, d: parseBR(s.inicio) })).sort((a, b) => (a.d || 0) - (b.d || 0)).forEach((s, i, arr) => {
+    t.push({ q: periodo(s.d, fimSerie(s)), o: `${s.descricao}: ${s.qtd}× ${brl(s.valor)}`, fin: i === arr.length - 1 });
+  });
+  return t;
+}
+
+export function LinhaDoTempo({ r, p, className = "" }) {
+  if (!r || !p || r.erros?.length) return null;
+  const t = linhaDoTempo(r, p);
+  if (!t.length) return null;
+  const parcelada = parcelasEntrada(r).length > 1;
+  return (
+    <div className={className} data-testid="linha-do-tempo">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Linha do tempo</p>
+      <ol className="ml-1.5">
+        {t.map((x, i) => (
+          <li key={i} className={`relative border-l-2 pb-3 pl-5 last:border-transparent last:pb-0`} data-testid={`linha-do-tempo-${i}`}>
+            <span className={`absolute -left-[7px] top-0.5 h-3 w-3 rounded-full border-2 border-primary ${x.fin ? "bg-primary" : "bg-card"}`} />
+            <span className="block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{x.q}</span>
+            <span className="tabular text-sm">{x.o}</span>
+          </li>
+        ))}
+      </ol>
+      {parcelada && <p className="mt-2 text-[11px] text-muted-foreground">O financiamento começa depois da quitação da entrada.</p>}
+    </div>
+  );
+}
+
+const Quadro = ({ t, p }) => (
+  <div className="min-w-0 rounded-xl border p-3 text-sm" data-testid="plano-quadro">
+    <p className="mb-1 text-xs font-bold">{t}</p>
+    {(p.series || []).map((s, i) => (
+      <div key={i} className="mb-1"><span className="block text-[11px] text-muted-foreground">{s.descricao}</span><b className="tabular font-display text-base">{s.qtd}× {brl(s.valor)}</b></div>
+    ))}
+    <p className="tabular mt-1 text-xs text-muted-foreground">Total {brl(p.total)}</p>
+  </div>
+);
+
+/** Plano escolhido: planos em botões, o detalhe do escolhido, linha do tempo (fora do notebook) e o comparar escondido num botão. */
+export function PlanoEscolhido({ r, plano, onPlano, ordem }) {
+  const [cmpOn, setCmpOn] = useState(false);
+  const [cmp, setCmp] = useState(null);
+  if (!r?.planos?.length) return null;
+  const p = r.planos.find((x) => x.id === plano) || r.planos[0];
+  const outros = r.planos.filter((x) => x.id !== p.id);
+  const c = outros.find((x) => x.id === cmp) || outros[outros.length - 1];
+  return (
+    <Card className="space-y-3 p-4" data-testid="plano-escolhido">
+      <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Plano de pagamento</h4>
+      <PlanosChips planos={r.planos} plano={p.id} onPlano={onPlano} />
+      <PlanoDetalhe p={p} ordem={ordem} />
+      <LinhaDoTempo r={r} p={p} className="xl:hidden" />
+      {outros.length > 0 && (
+        <>
+          {cmpOn && (
+            <div className="space-y-2" data-testid="comparar">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Plano para comparar</p>
+              <div className="flex flex-wrap gap-2">
+                {outros.map((x) => <button key={x.id} type="button" aria-pressed={c?.id === x.id} onClick={() => setCmp(x.id)} data-testid={`comparar-chip-${x.id}`} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${c?.id === x.id ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}>{nomeCurto(x.nome)}</button>)}
+              </div>
+              {c && <div className="grid grid-cols-2 gap-2"><Quadro t={`Escolhido: ${nomeCurto(p.nome)}`} p={p} /><Quadro t={`Comparado: ${nomeCurto(c.nome)}`} p={c} /></div>}
+            </div>
+          )}
+          <button type="button" onClick={() => setCmpOn(!cmpOn)} className="min-h-[40px] w-full rounded-xl border text-sm font-semibold" data-testid="comparar-btn">{cmpOn ? "Fechar comparação" : "Comparar com outro plano"}</button>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Coluna lateral do notebook: parcela em destaque, salvar e a linha do tempo, fixa enquanto a tela rola. */
+export function ResumoLateral({ r, plano, onSalvar, salvarDisabled, calculando, extra }) {
+  const p = r?.planos?.find((x) => x.id === plano) || r?.planos?.[0];
+  const pp = parcelaPrincipal(p);
+  return (
+    <div className="sticky top-4 hidden space-y-3 xl:block" data-testid="resumo-lateral">
+      <div className={`rounded-2xl bg-primary p-4 text-primary-foreground ${calculando ? "opacity-70" : ""}`}>
+        <p className="text-xs opacity-85">{p ? `${nomeCurto(p.nome)} · entrada ${brl(totalEntrada(r))}` : "Escolha o lote e as condições"}</p>
+        <p className="tabular font-display text-3xl font-bold" data-testid="resumo-lateral-parcela">{pp ? brl(pp.valor) : "—"}</p>
+        {onSalvar && <button type="button" onClick={onSalvar} disabled={salvarDisabled} className="mt-2 min-h-[42px] w-full rounded-xl bg-card text-sm font-bold text-foreground disabled:opacity-50" data-testid="resumo-lateral-salvar">Salvar simulação</button>}
+      </div>
+      {extra}
+      {p && !r.erros?.length && <Card className="p-4"><LinhaDoTempo r={r} p={p} /></Card>}
     </div>
   );
 }

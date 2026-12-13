@@ -438,6 +438,9 @@ def calc_unique(lot, regras, p):
     if max(u_pct, float(regras.get("entrada_urba_pct", 3))) + com_pct < e_min - 1e-6:
         err.append(f"Entrada mínima é {pct(e_min)} (Ato Urba + diferença até 3% + comissão de {pct(com_pct)}).")
     n_e = int(p.get("entrada_parcelas") or 0)
+    max_e = int(float(regras.get("max_parc_entrada") or 0))  # cadastro do produto; 0 = sem limite
+    if n_e < 0 or (max_e and n_e > max_e):
+        err.append(f"Parcelas da entrada: no máximo {max_e} (cadastro do produto)." if max_e else "Parcelas da entrada não podem ser negativas.")
     u_ref = float(regras.get("entrada_urba_pct", 3))
     dif = r2(T * u_ref / 100 - urba) if u_pct < u_ref - 1e-9 else 0.0
     if dif and not n_e:
@@ -1098,7 +1101,7 @@ DEFAULT_RULES = {
         "capitalizacao": "mensal, juros compostos, à taxa do plano", "prazo_max": 180, "prazos_exibir": [36, 48, 60, 120, 180],
         "inter_periodicidades": ["anual", "semestral"], "inter_taxa_pct": 0.5, "inter_max_pct": 30, "inter_max_mult": 6,
         "inter_max_qtd_longo": 6, "inter_max_qtd_curto": 4, "inter_prazo_corte": 72, "idade_max": 80,
-        "indice": "IPCA", "periodicidade_correcao": "mensal", "ipca_estimado_am_pct": 0.3634623},
+        "indice": "IPCA", "periodicidade_correcao": "mensal", "ipca_estimado_am_pct": 0.3634623, "max_parc_entrada": 0},
     "padrao": {
         "dias_vencimento": [], "taxa_mensal_pct": 0, "entrada_padrao_pct": 5, "entrada_min_pct": 5, "planos": [300], "prazo_max": 300,
         "indice": "", "periodicidade_correcao": "", "divisao_entrada": "", "entrada_imobiliaria_pct": ""},

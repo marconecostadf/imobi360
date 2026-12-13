@@ -15,7 +15,7 @@ TZ_SP = ZoneInfo("America/Sao_Paulo")
 LEAD_STATUS = ["novo", "atribuido", "em_atendimento", "agendado", "convertido", "perdido", "vencido"]
 AG_STATUS = ["agendado", "confirmado", "visitou", "no_show", "remarcado", "cancelado"]
 AG_TIPOS = ["ligacao", "visita", "reuniao", "retorno"]
-AG_LABEL = {"agendado": "Agendado", "confirmado": "Confirmado", "visitou": "Visitou", "no_show": "No show", "remarcado": "Remarcou", "cancelado": "Cancelado"}
+AG_LABEL = {"agendado": "Agendado", "confirmado": "Confirmado", "visitou": "Visitou", "no_show": "Não compareceu", "remarcado": "Remarcou", "cancelado": "Cancelado"}
 TIPO_LABEL = {"ligacao": "Ligação", "visita": "Visita ao loteamento", "reuniao": "Reunião", "retorno": "Retorno"}
 IMOVEIS = {"id": "imoveis", "nome": "Imóveis de terceiros"}
 
@@ -806,7 +806,7 @@ async def ag_status(aid: str, body: AgStatusIn, user=Depends(require("agenda.ver
     elif alvo:
         await notify("agenda.status", f"Agendamento {AG_LABEL[body.status].lower()}", f"{a['corretor_nome']} · {txt}", None, extra_users=alvo, link="/agenda", admins=False)
     if body.status == "no_show":
-        await notify("lead.novo_contato", "No show: faça novo contato", f"{a['lead_nome']} não compareceu. Retome o contato.", None, extra_users=[a["corretor_id"]], link="/leads", admins=False)
+        await notify("lead.novo_contato", "Não compareceu: faça novo contato", f"{a['lead_nome']} não compareceu. Retome o contato.", None, extra_users=[a["corretor_id"]], link="/leads", admins=False)
     return {"ok": True, "novo": novo}
 
 

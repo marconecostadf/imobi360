@@ -25,7 +25,7 @@ export function DataHora({ d, t, setD, setT, testid }: { d: string; t: string; s
   );
 }
 
-const ACOES = [["confirmado", "Confirmado"], ["visitou", "Visitou"], ["no_show", "No show"], ["remarcado", "Remarcou"]];
+const ACOES = [["confirmado", "Confirmado"], ["visitou", "Visitou"], ["no_show", "Não compareceu"], ["remarcado", "Remarcou"]];
 
 /** Botões de status do agendamento; o formulário abre logo abaixo (sem janela sobre janela). */
 export function AgStatusActions({ ag, onDone }: { ag: any; onDone?: () => void }) {

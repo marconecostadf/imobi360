@@ -163,7 +163,7 @@ function Calendario({ equipe }: { equipe: boolean }) {
   );
 }
 
-const COLS = [["agendados", "Agendados"], ["confirmados", "Confirmados"], ["visitou", "Visitas realizadas"], ["no_show", "No show"], ["remarcados", "Remarcações"]];
+const COLS = [["agendados", "Agendados"], ["confirmados", "Confirmados"], ["visitou", "Visitas realizadas"], ["no_show", "Não compareceu"], ["remarcados", "Remarcações"]];
 const taxa = (r: any) => (r.taxa_comparecimento == null ? "-" : `${r.taxa_comparecimento.toLocaleString("pt-BR")}%`);
 
 /** Indicadores da imobiliária por corretor e período. `compact` = só os totais (painel). */

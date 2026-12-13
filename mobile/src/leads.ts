@@ -16,7 +16,7 @@ export const AG_STATUS: Record<string, Tone> = {
   agendado: { label: "Agendado", bg: "#DBEAFE", border: "#3B82F6", text: "#1E3A8A", dot: "#3B82F6" },
   confirmado: { label: "Confirmado", bg: "#ECFCCB", border: "#84CC16", text: "#365314", dot: "#84CC16" },
   visitou: { label: "Visitou", bg: "#D1FAE5", border: "#059669", text: "#064E3B", dot: "#059669" },
-  no_show: { label: "No show", bg: "#FEE2E2", border: "#EF4444", text: "#7F1D1D", dot: "#EF4444" },
+  no_show: { label: "Não compareceu", bg: "#FEE2E2", border: "#EF4444", text: "#7F1D1D", dot: "#EF4444" },
   remarcado: { label: "Remarcou", bg: "#FFEDD5", border: "#F97316", text: "#7C2D12", dot: "#F97316" },
 };
 export const AG_TIPOS: Record<string, string> = { ligacao: "Ligação", visita: "Visita ao loteamento", reuniao: "Reunião", retorno: "Retorno" };

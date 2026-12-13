@@ -19,7 +19,7 @@ export const AG_STATUS = {
   agendado: { label: "Agendado", cls: "bg-blue-100 border-blue-500 text-blue-900", dot: "#3b82f6" },
   confirmado: { label: "Confirmado", cls: "bg-lime-100 border-lime-500 text-lime-900", dot: "#84cc16" },
   visitou: { label: "Visitou", cls: "bg-emerald-100 border-emerald-600 text-emerald-900", dot: "#059669" },
-  no_show: { label: "No show", cls: "bg-red-100 border-red-500 text-red-900", dot: "#ef4444" },
+  no_show: { label: "Não compareceu", cls: "bg-red-100 border-red-500 text-red-900", dot: "#ef4444" },
   remarcado: { label: "Remarcou", cls: "bg-orange-100 border-orange-500 text-orange-900", dot: "#f97316" },
 };
 export const AG_TIPOS = { ligacao: "Ligação", visita: "Visita ao loteamento", reuniao: "Reunião", retorno: "Retorno" };

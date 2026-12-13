@@ -59,7 +59,7 @@ export function AgStatusActions({ ag, onDone }) {
       <div className="flex flex-wrap gap-1">
         {ag.status === "agendado" && <Button size="sm" variant="outline" className="h-7 border-lime-500 text-xs" onClick={() => go("confirmado")} data-testid={`ag-${ag.id}-confirmar`}>Confirmado</Button>}
         <Button size="sm" variant="outline" className="h-7 border-emerald-600 text-xs" onClick={() => open("visitou")} data-testid={`ag-${ag.id}-visitou`}>Visitou</Button>
-        <Button size="sm" variant="outline" className="h-7 border-red-500 text-xs" onClick={() => open("no_show")} data-testid={`ag-${ag.id}-noshow`}>No show</Button>
+        <Button size="sm" variant="outline" className="h-7 border-red-500 text-xs" onClick={() => open("no_show")} data-testid={`ag-${ag.id}-noshow`}>Não compareceu</Button>
         <Button size="sm" variant="outline" className="h-7 border-orange-500 text-xs" onClick={() => open("remarcado")} data-testid={`ag-${ag.id}-remarcar`}>Remarcou</Button>
         {termo && <TermoVisitaBtn agendaId={ag.id} className="h-7 text-xs" label="Termo de visita (assinar)" />}
         <FolhaVisitaBtn ag={ag} />

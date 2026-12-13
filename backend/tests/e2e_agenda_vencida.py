@@ -76,8 +76,8 @@ async def main():
         chk("1) após 'Não compareceu' → novo agendamento liberado", n1["status"] == "agendado")
         o1 = await db.agenda.find_one({"id": a1}, {"_id": 0})
         ld1 = await db.leads.find_one({"id": l1}, {"_id": 0})
-        chk("1) histórico do agendamento (quem/quando)", o1["status"] == "no_show" and o1["status_por"] == "TEST Corretor" and o1.get("status_em") and any("No show" in str(h) for h in o1["historico"]), o1["historico"])
-        chk("1) histórico do lead", any("No show" in str(h) for h in ld1["historico"]), ld1["historico"][-2:])
+        chk("1) histórico do agendamento (quem/quando)", o1["status"] == "no_show" and o1["status_por"] == "TEST Corretor" and o1.get("status_em") and any("Não compareceu" in str(h) for h in o1["historico"]), o1["historico"])
+        chk("1) histórico do lead", any("Não compareceu" in str(h) for h in ld1["historico"]), ld1["historico"][-2:])
         # 2) Remarcado → antigo ligado ao novo
         l2 = await lead(2)
         a2 = await ag(l2, -5)

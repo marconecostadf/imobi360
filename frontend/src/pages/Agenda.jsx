@@ -191,7 +191,7 @@ function Indicadores() {
   const [p, setP] = useState({ de: key(ini), ate: key(new Date()) });
   const [d, setD] = useState(null);
   useEffect(() => { api.get("/agenda-indicadores", { params: { de: `${p.de}T00:00:00`, ate: `${key(addD(new Date(`${p.ate}T00:00:00`), 1))}T00:00:00` } }).then((r) => setD(r.data)); }, [p]);
-  const cols = [["agendados", "Agendados"], ["confirmados", "Confirmados"], ["visitou", "Visitas realizadas"], ["no_show", "No show"], ["remarcados", "Remarcações"]];
+  const cols = [["agendados", "Agendados"], ["confirmados", "Confirmados"], ["visitou", "Visitas realizadas"], ["no_show", "Não compareceu"], ["remarcados", "Remarcações"]];
   const taxa = (r) => (r.taxa_comparecimento == null ? "-" : `${r.taxa_comparecimento.toLocaleString("pt-BR")}%`);
   return (
     <div data-testid="agenda-indicadores">

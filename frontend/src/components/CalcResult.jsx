@@ -3,6 +3,7 @@ import { brl } from "@/lib/api";
 import { Card } from "@/components/Kit";
 import { AlertTriangle, XCircle } from "lucide-react";
 import { useAuth } from "@/context/Auth";
+import { PlanosChips, PlanoDetalhe, EvolucaoParcela } from "@/components/SimulacaoCelular";
 
 const Lado = ({ b, tid, interno }) => (
   <div className="rounded-lg border p-3" data-testid={tid}>
@@ -115,7 +116,7 @@ export function ordemPlano(p) {
   return { series: [...pf, ...outras], rotPf: `PLANO FÁCIL (1 a ${n} meses) – Parcelas fixas`, rotFin: `FINANCIAMENTO (${n + 1} a ${tot} meses)`, iFin: pf.length };
 }
 
-export default function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cliente }) {
+export default function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cliente, novo }) {
   const { can } = useAuth();
   const r = cliente && r0 ? limpa(r0) : r0;
   if (!r) return null;
@@ -126,7 +127,7 @@ export default function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cli
     <div className="min-w-0 space-y-4" data-testid="calc-result">
       {errosBloq.length > 0 && <div className="space-y-1 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="calc-erros">{errosBloq.map((e) => <p key={e} className="flex gap-2"><XCircle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>}
       {r.alertas?.length > 0 && <div className="space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="calc-alertas">{r.alertas.map((e) => <p key={e} className="flex gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{e}</p>)}</div>}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className={`grid grid-cols-2 gap-3 ${novo ? "2xl:grid-cols-4" : "md:grid-cols-4"}`}>
         {[["Valor base", r.valor_base, "calc-valor-base"], ["Valor final", r.valor_final, "calc-valor-final"], ["Entrada / ato", r.entrada?.quadro && r.entrada.quadro.total.valor !== r.entrada.total ? r.entrada.quadro.total.valor : r.entrada?.total, "calc-entrada-total"], ["Saldo / financiamento", r.saldo, "calc-saldo"]].map(([k, v, t]) => (
           <div key={k} className="min-w-0 rounded-lg bg-secondary p-3"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">{k}</p><p className="tabular break-words text-base font-bold sm:text-lg" data-testid={t}>{brl(v)}</p></div>
         ))}
@@ -144,7 +145,14 @@ export default function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cli
         ))}
         {r.coordenacao && <div className="flex justify-between py-2 text-sm" data-testid="calc-coordenacao"><span><b>Coordenação {String(r.coordenacao.pct).replace(".", ",")}%</b> <span className="text-xs text-muted-foreground">(cobrada à parte, não reduz o saldo)</span></span><span className="tabular font-semibold">{brl(r.coordenacao.valor)}</span></div>}
       </Card>
-      <Card className="overflow-x-auto p-0">
+      {!novo && r.planos?.length > 0 && (
+        <Card className="p-4 sm:hidden" data-testid="planos-celular">
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Plano de pagamento</h4>
+          <PlanosChips planos={r.planos} plano={plano} onPlano={onPlano} />
+          <PlanoDetalhe p={r.planos.find((x) => x.id === plano) || r.planos[0]} ordem={ordemPlano} />
+        </Card>
+      )}
+      {!novo && <Card className="hidden overflow-x-auto p-0 sm:block">
         <table className="w-full text-sm">
           <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr><th className="px-3 py-2"></th><th className="px-3 py-2">Plano</th><th className="px-3 py-2">Quadro de parcelas</th><th className="px-3 py-2 text-right">Total</th></tr></thead>
           <tbody>
@@ -160,7 +168,8 @@ export default function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cli
             ))}
           </tbody>
         </table>
-      </Card>
+      </Card>}
+      {!compact && !cliente && !novo && <EvolucaoParcela p={r.planos?.find((x) => x.id === plano) || r.planos?.[0]} />}
       {!enxuto && <Composicao interno={interno} c={r.composicoes?.[plano] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />}
     </div>
   );

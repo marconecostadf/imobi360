@@ -100,6 +100,7 @@ async def seed():
     await migrar_prazos_reserva()
     await migrar_prazo_reserva_dias()
     await migrar_pf_taxa_modo()
+    await migrar_max_parc_entrada()
     await migrar_permissoes_msg()
     await migrar_permissoes_etapa2()
     await migrar_permissoes_7itens()
@@ -151,6 +152,12 @@ async def migrar_pf_taxa_modo():
         await db.loteamentos.update_one({"id": l["id"]}, {"$set": {"regras.pf_taxa_modo": "todos"}})
         await db.regras_historico.insert_one({"id": new_id(), "loteamento_id": l["id"], "campo": "pf_taxa_modo", "de": "faixa (0,65% só no 24 + 156)", "para": "todos",
                                               "usuario_id": None, "usuario": "Sistema (taxa do Plano Fácil igual ao simulador da Urba)", "em": iso()})
+
+
+async def migrar_max_parc_entrada():
+    """Unique: prazo máximo da entrada parcelada passa a vir do cadastro do produto (0 = sem limite, como era)."""
+    async for l in db.loteamentos.find({"motor": "unique", "regras.max_parc_entrada": {"$exists": False}}, {"_id": 0, "id": 1}):
+        await db.loteamentos.update_one({"id": l["id"]}, {"$set": {"regras.max_parc_entrada": 0}})
 
 
 async def migrar_prazos_reserva():

@@ -11,7 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import ParcelasImob from "@/components/ParcelasImob";
-import CalcResult, { linhasEntrada } from "@/components/CalcResult";
+import { EnviarSimulacao } from "@/components/EnviarSimulacao";
+import { BarraParcela, EntradaDestaque, PlanoEscolhido, EvolucaoParcela, ResumoLateral } from "@/components/SimulacaoCelular";
+import CalcResult, { linhasEntrada, ordemPlano } from "@/components/CalcResult";
 import { ClienteSelect } from "@/components/ClienteSelect";
 import { DateField, DateInput } from "@/components/Inputs";
 import { toISO } from "@/lib/datasPlano";
@@ -28,7 +30,7 @@ const n = (v) => (v === "" || v == null ? "" : v);
 const vazio = (v) => v === "" || v == null;
 /** % da entrada em uso: o digitado (modo %) ou o que o cálculo aplicou (vazio = padrão, ou modo R$). */
 const pctEntradaAtual = (motor, p, res) => {
-  if (motor === "unique") return null;
+  if (motor === "unique") return res?.entrada?.urba_pct != null ? Math.round(res.entrada.urba_pct * 100) / 100 : p.entrada_tipo !== "valor" && !vazio(p.entrada_valor) ? Number(String(p.entrada_valor).replace(",", ".")) : null;
   if (p.entrada_tipo !== "valor" && !vazio(p.entrada_valor)) return Number(String(p.entrada_valor).replace(",", "."));
   return res?.entrada?.pct != null ? Math.round(res.entrada.pct * 100) / 100 : null;
 };
@@ -93,6 +95,8 @@ function Params({ motor, regras, p, set, res }) {
   const baseEnt = motor === "unique" ? res?.valor_base : motor === "botanico" ? res?.valor_final : res ? res.valor_base - (res.desconto_negociado || 0) : null;
   const trocaTipo = (k, kv, base) => (t) => set({ ...p, [k]: t, [kv]: t === p[k] ? p[kv] : converter(p[kv], p[k] || (k === "desconto_tipo" ? "valor" : "pct"), base) }, true);
   const pctEnt = pctEntradaAtual(motor, p, res);
+  // % de entrada cadastrados no produto (Unique: as faixas do Ato Urba); o campo ao lado é o personalizado, em % ou R$
+  const atalhos = (regras?.atalhos_entrada?.length ? regras.atalhos_entrada : motor === "unique" ? [...new Set([uRef, ...(regras?.faixas_desconto || []).map((f) => Number(f.entrada))])].sort((x, y) => x - y) : []).map(Number);
   const trocaTipoEnt = (t) => (motor === "botanico" && t === "valor" && p.entrada_tipo !== "valor" && res?.entrada?.total != null && pctEnt != null && Math.abs(pctEnt - (Math.round((res.entrada.pct ?? -1) * 100) / 100)) < 0.005
     ? set({ ...p, entrada_tipo: t, entrada_valor: String(res.entrada.total) }, true) // R$ = exatamente o valor do % marcado
     : trocaTipo("entrada_tipo", "entrada_valor", baseEnt)(t));
@@ -122,7 +126,7 @@ function Params({ motor, regras, p, set, res }) {
         {motor === "unique" && !abDisp && res?.entrada?.abater_limite != null && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-abater-comissao-indisponivel">Disponível quando o Ato Urba (entrada pretendida) for maior que {abMax}% do valor do lote ({brl(res.entrada.abater_limite)})</p>}
         {motor === "unique" && p.abater_comissao && abDisp && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-abater-comissao-hint">Valor digitado = total do cliente; Ato Urba efetivo = valor − comissão{res?.entrada?.urba != null ? ` (${brl(res.entrada.urba)})` : ""}</p>}
         {motor === "unique" && atoPct != null && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-entrada-equivalente">{atoPct < uRef ? `Diferença até ${uRef}% parcelada na entrada` : ""}</p>}
-        {regras?.atalhos_entrada && <div className="mt-1 flex gap-1">{regras.atalhos_entrada.map((a) => <button key={a} type="button" aria-pressed={pctEnt != null && Math.abs(pctEnt - Number(a)) < 0.005} className={`rounded-full border px-2 text-xs ${pctEnt != null && Math.abs(pctEnt - Number(a)) < 0.005 ? "border-primary bg-primary font-semibold text-primary-foreground" : ""}`} onClick={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} data-testid={`atalho-entrada-${a}`}>{a}%</button>)}</div>}
+        {atalhos.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5" data-testid="atalhos-entrada">{atalhos.map((a) => { const on = pctEnt != null && Math.abs(pctEnt - Number(a)) < 0.005; const pad = Number(a) === Number(motor === "unique" ? uRef : regras?.entrada_padrao_pct); return <button key={a} type="button" aria-pressed={on} className={`min-h-[38px] rounded-xl border px-3 text-sm font-semibold leading-tight ${on ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`} onClick={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a), ...(motor === "unique" ? { abater_comissao: false } : {}) }, true); }} data-testid={`atalho-entrada-${a}`}>{String(a).replace(".", ",")}%{pad && <span className="block text-[10px] font-normal opacity-80">padrão</span>}</button>; })}</div>}
       </Field>
       {motor === "unique" && <AtoImob p={p} set={set} res={res} />}
       {motor === "unique" ? (p.urba_avista && podeAvista ? (
@@ -176,7 +180,7 @@ function Params({ motor, regras, p, set, res }) {
       {["botanico", "reserva_vale", "padrao"].includes(motor) && <TextField label={`Outro prazo do plano direto (até ${regras.prazo_max} meses)`} type="number" value={n(p.prazo_direto)} onChange={s("prazo_direto")} testid="param-prazo-direto" />}
       {motor === "unique" && <>
         <TextField label={`Prazo Máximo ${regras.prazo_max}`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
-        <TextField label="Parcelas da entrada (0 = à vista)" type="number" value={p.entrada_parcelas} onChange={s("entrada_parcelas")} testid="param-entrada-parcelas" />
+        <TextField label={`Parcelas da entrada (0 = à vista${Number(regras.max_parc_entrada) > 0 ? `, até ${regras.max_parc_entrada}` : ""})`} type="number" value={p.entrada_parcelas} onChange={s("entrada_parcelas")} testid="param-entrada-parcelas" />
         <Field label="À VISTA" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><div className="flex h-9 items-center gap-2" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><Switch checked={!!p.urba_avista && podeAvista} disabled={!podeAvista} onCheckedChange={s("urba_avista")} data-testid="param-urba-avista" />{!podeAvista && <span className="text-[11px] text-amber-800" data-testid="param-urba-avista-hint">À VISTA desligado: Ato Urba abaixo de {uRef}%</span>}</div></Field>
         <Field label="Plano Fácil" title={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`}><div className="flex h-9 items-center" title={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`}><Switch checked={!!p.plano_facil} onCheckedChange={s("plano_facil")} data-testid="param-plano-facil" /></div></Field>
         <div className="sm:col-span-2">
@@ -367,14 +371,32 @@ export default function Orcamento() {
   const [sel, setSel] = useState(null);
   const marcados = cens.map((_, i) => !sel || sel[i] !== false);
   const corpo = (soMarcados) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, corretor_id: sol ? null : corretor || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, ...contato.corpo(), cenarios: cens.map((c, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
+  // Salva e devolve a simulação gravada; extra sobrepõe campos (envio no WhatsApp liga ao lead recém-cadastrado).
+  const salvarBase = async (extra = {}) => {
+    const body = { ...corpo(), atualizar_cadastro: await contato.salvar(), ...extra };
+    const { data } = editId ? await api.put(`/orcamentos/${editId}`, body) : await api.post("/orcamentos", body);
+    const ir = () => nav(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamentos/${data.id}`);
+    return { ...data, ir };
+  };
   const save = async () => {
     try {
-      const body = { ...corpo(), atualizar_cadastro: await contato.salvar() };
-      const { data } = editId ? await api.put(`/orcamentos/${editId}`, body) : await api.post("/orcamentos", body);
+      const data = await salvarBase();
       toast.success(data.status === "aguardando_desconto" ? "Simulação salva — desconto aguardando aprovação do gerente" : editId ? `Simulação #${data.numero} atualizada` : "Simulação salva");
-      nav(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamentos/${data.id}`);
+      data.ir();
     } catch (e) { toast.error(errMsg(e)); }
   };
+  const salvarEnvio = async (extra) => {
+    const data = await salvarBase(extra);
+    if (data.status !== "valido") { toast.success("Simulação salva — desconto aguardando aprovação do gerente. Envie depois da aprovação."); data.ir(); return null; }
+    return data;
+  };
+  const clienteEnvio = (() => {
+    if (!cli || sol) return null;
+    const x = cli.startsWith("lead:") ? leads.find((l) => l.id === cli.slice(5)) : clientes.find((l) => l.id === cli);
+    return { id: cli, nome: x?.nome || "", telefone: contato.c.whatsapp || x?.telefone || x?.whatsapp || "" };
+  })();
+  const localEnvio = vSim > 0 || !loteSel ? "" : `${lot?.organizacao || "Quadra"} ${loteSel.quadra} · Lote ${loteSel.lote}`;
+  const bloqueioSalvar = (resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k));
   const c = cens[tab];
   return (
     <div data-testid="orcamento-page">
@@ -429,7 +451,7 @@ export default function Orcamento() {
             {cens.length >= 4 && <span className="text-xs text-muted-foreground" data-testid="cenario-limite">Limite de 4 cenários por simulação</span>}
           </div>
           {repetido(tab) && <p className="mb-3 rounded-lg bg-red-50 p-2 text-sm font-semibold text-red-800" data-testid="cenario-repetido">Este cenário já existe — altere a condição ou exclua-o.</p>}
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)_260px]">
             <Card className="h-fit min-w-0 space-y-4">
               <TextField label="Nome da simulação / cenário" value={nomeC(c)} onChange={(v) => upd(tab, { nome: v, auto: false })} testid="cenario-nome-input" />
               {c.auto === false && <button type="button" className="-mt-3 text-xs font-semibold text-primary underline" onClick={() => upd(tab, { auto: true })} data-testid="cenario-nome-restaurar">Restaurar nome automático</button>}
@@ -446,14 +468,21 @@ export default function Orcamento() {
                 }
               }} />
             </Card>
-            <div className="min-w-0 space-y-2">
+            <div className="min-w-0 space-y-4">
               {calculando && <p className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="calc-calculando"><span className="h-2 w-2 animate-pulse rounded-full bg-primary" />calculando…</p>}
               {calcErro && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="calc-erro-rede">{calcErro}</p>}
               {c.res?.descontos_tabela?.length > 0 && <DescTabela on={c.params.aplicar_desconto_tabela !== false} set={(v) => upd(tab, { params: { ...c.params, aplicar_desconto_tabela: v, parcelas_imob: undefined, parcelas_lot: undefined } })} />}
-              <div className={calculando ? "opacity-70 transition-opacity" : "transition-opacity"}><CalcResult r={c.res} plano={c.plano_id} enxuto={lot?.motor === "unique"} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} /></div>
+              <div className={calculando ? "opacity-70 transition-opacity" : "transition-opacity"}><CalcResult novo r={c.res} plano={c.plano_id} enxuto={lot?.motor === "unique"} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} /></div>
+              {c.res && <EntradaDestaque r={c.res} />}
+              {c.res && !c.res.erros?.filter((e) => !(c.res.erros_parcelas || []).includes(e)).length && <PlanoEscolhido r={c.res} plano={c.plano_id} ordem={ordemPlano} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} />}
+              {c.res && !c.res.erros?.length && <EnviarSimulacao r={c.res} p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} produto={lot?.nome || ""} local={localEnvio} lid={lid} cliente={clienteEnvio} podeSalvar={!bloqueioSalvar && !calculando} salvar={salvarEnvio} baixarPdf={imprimir} />}
               {c.res && <ParcelasImob res={c.res} regras={lot?.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v, data_financiamento: undefined } })} />}
               {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot?.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v, data_financiamento: undefined } })} />}
+              {c.res && !c.res.erros?.length && <EvolucaoParcela p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} />}
+              <BarraParcela r={c.res} plano={c.plano_id} calculando={calculando} onSalvar={save} salvarDisabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k))} />
+              {c.res?.planos?.length > 0 && <div className="h-20 xl:hidden" aria-hidden="true" />}
             </div>
+            <ResumoLateral r={c.res} plano={c.plano_id} calculando={calculando} onSalvar={save} salvarDisabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k))} />
           </div>
           {cens.length > 1 && (
             <Card className="mt-6 overflow-x-auto" data-testid="cenarios-comparacao">

@@ -252,7 +252,7 @@ async def site(iid: str, body: SiteIn, user=Depends(require("imoveis.ver"))):
     i = await _imovel(iid, user)
     if body.on and not liberado(i):
         raise HTTPException(400, "Só é possível publicar no site com a autorização ASSINADA (ou parceria confirmada)")
-    s = {**(i.get("site") or {}), "on": body.on, "status": "aguardando_integracao" if body.on else "marcado_para_sair", "por": user["name"], "em": iso()}
+    s = {**(i.get("site") or {}), "on": body.on, "status": "publicado" if body.on else "fora_do_site", "por": user["name"], "em": iso()}
     await db.imoveis.update_one({"id": iid}, {"$set": {"site": s}, "$push": {"site_historico": {"on": body.on, "por": user["name"], "em": iso()}}})
     return {"ok": True, "site": s}
 

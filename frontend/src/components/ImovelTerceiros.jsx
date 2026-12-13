@@ -6,6 +6,7 @@ import { api, errMsg, brl, fileUrl } from "@/lib/api";
 import { Card as Box, TextField } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { DestaqueSwitch } from "@/components/SiteAdmin";
 
 const COR = { verde: "bg-emerald-600", amarelo: "bg-amber-500", vermelho: "bg-red-600" };
 const hoje = () => new Date().toISOString().slice(0, 10);
@@ -97,7 +98,7 @@ function Parceiro({ i, reload }) {
 function Vitrine({ i, reload }) {
   const [d, setD] = useState(i.descricao_curta || i.descricao_sugerida || "");
   const salvar = async (extra) => { try { await api.put(`/imoveis/${i.id}/vitrine`, { descricao_curta: d, ...extra }); toast.success("Vitrine salva"); reload(); } catch (e) { toast.error(errMsg(e)); } };
-  const site = async (on) => { try { await api.post(`/imoveis/${i.id}/site`, { on }); toast.success(on ? "Marcado para publicar no site" : "Marcado para sair do site"); reload(); } catch (e) { toast.error(errMsg(e)); } };
+  const site = async (on) => { try { await api.post(`/imoveis/${i.id}/site`, { on }); toast.success(on ? "Publicado no site" : "Retirado do site"); reload(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <Card title="Vitrine, site e interessados" testid="imovel-vitrine-card">
       <TextField label="Descrição curta" value={d} onChange={setD} testid="vitrine-descricao" />
@@ -107,7 +108,9 @@ function Vitrine({ i, reload }) {
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button variant="outline" className="rounded-full" onClick={() => salvar({})} data-testid="vitrine-salvar-btn">Salvar descrição</Button>
         <label className="flex items-center gap-2 text-sm font-semibold"><Switch checked={!!i.site?.on} disabled={!i.liberado} onCheckedChange={site} data-testid="site-on" />Publicar no site</label>
-        {i.site?.status && <span className="text-xs text-muted-foreground" data-testid="site-status">{i.site.status === "aguardando_integracao" ? "Aguardando integração com o site" : "Marcado para sair do site"} · {i.site.por}</span>}
+        <DestaqueSwitch tipo="imovel" id={i.id} site={i.site} reload={reload} />
+        {i.site?.on && i.codigo && <a href={`/site/imovel/${i.codigo}`} target="_blank" rel="noreferrer" className="text-xs font-semibold text-primary underline" data-testid="site-ver">Ver no site</a>}
+        {i.site?.status && <span className="text-xs text-muted-foreground" data-testid="site-status">{i.site.on ? "Publicado no site" : "Fora do site"} · {i.site.por}</span>}
       </div>
       <p className="mt-3 text-xs font-semibold uppercase text-muted-foreground">Interessados ({(i.interessados || []).length}) · aberto por {(i.aberto_por || []).length}</p>
       {(i.interessados || []).map((x) => <p key={x.id} className="text-sm" data-testid={`interessado-${x.id}`}>{x.corretor_nome}{x.lead_nome ? ` – cliente ${x.lead_nome}` : ""}{x.obs ? ` – ${x.obs}` : ""}</p>)}

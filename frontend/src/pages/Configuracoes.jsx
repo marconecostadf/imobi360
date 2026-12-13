@@ -30,6 +30,7 @@ import { grupoPerm } from "@/lib/grupoPerm";
 import { DiagnosticoDatas } from "@/components/DiagnosticoDatas";
 import { InteressesCfg } from "@/components/FlyersMsgs";
 import { OpcoesAvaliacaoCfg } from "@/components/AvalDetalhes";
+import { SiteCfg } from "@/components/SiteAdmin";
 
 function useSetting(key) {
   const [v, setV] = useState(null);
@@ -333,6 +334,7 @@ export default function Configuracoes() {
       <Tabs key={loc.search} defaultValue={new URLSearchParams(loc.search).get("aba") || "empresa"}>
         <TabsList className="mb-4 h-auto flex-wrap">
           <TabsTrigger value="empresa" data-testid="tab-empresa">Imobiliária</TabsTrigger>
+          <TabsTrigger value="site" data-testid="tab-site">Site</TabsTrigger>
           <TabsTrigger value="perm" data-testid="tab-permissoes">Permissões</TabsTrigger>
           <TabsTrigger value="geral" data-testid="tab-geral">Geral</TabsTrigger>
           <TabsTrigger value="ia" data-testid="tab-ia">IA</TabsTrigger>
@@ -359,6 +361,7 @@ export default function Configuracoes() {
           {can("roleta.escala_config") && <TabsTrigger value="roleta_escala" data-testid="tab-roleta-escala">Roleta ligada à escala</TabsTrigger>}
         </TabsList>
         <TabsContent value="roleta_escala"><EscalaRoletaCfg /></TabsContent>
+        <TabsContent value="site"><SiteCfg /></TabsContent>
         <TabsContent value="origens"><OrigensCfg /></TabsContent>
         <TabsContent value="followup">{(can("followup.config") || can("followup.equipe")) && <FollowupPadraoCfg />}<FuCanaisCfg /></TabsContent>
         <TabsContent value="avaliacoes"><AvalCfg /></TabsContent>

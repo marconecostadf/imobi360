@@ -113,7 +113,7 @@ async def main():
         chk("Tenho cliente → avisa captador e Gerente", set(rr["avisados"]) == {C["id"], G["id"]} and NOT[n0]["event"] == "imovel.tenho_cliente")
         chk("interessado registrado no imóvel", (await db.imoveis.find_one({"id": iid}))["interessados"][0]["corretor_id"] == C2["id"])
         s = await it.site(iid, it.SiteIn(on=True), C)
-        chk("publicar no site (aguardando integração) + histórico", s["site"]["status"] == "aguardando_integracao" and "NO SITE" in (await ri.detalhe(iid, C))["selos"])
+        chk("publicar no site + histórico", s["site"]["status"] == "publicado" and "NO SITE" in (await ri.detalhe(iid, C))["selos"])
         sd = await it.site_dados(iid, C)
         chk("dados p/ site sem proprietário e sem número", "proprietarios" not in sd and "numero" not in sd and sd["bairro"] == "Centro")
         await it.site(iid, it.SiteIn(on=False), C)

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import ParcelasImob from "@/components/ParcelasImob";
+import { BarraParcela } from "@/components/SimulacaoCelular";
 import CalcResult, { linhasEntrada } from "@/components/CalcResult";
 import { ClienteSelect } from "@/components/ClienteSelect";
 import { DateField, DateInput } from "@/components/Inputs";
@@ -453,6 +454,8 @@ export default function Orcamento() {
               <div className={calculando ? "opacity-70 transition-opacity" : "transition-opacity"}><CalcResult r={c.res} plano={c.plano_id} enxuto={lot?.motor === "unique"} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} /></div>
               {c.res && <ParcelasImob res={c.res} regras={lot?.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v, data_financiamento: undefined } })} />}
               {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot?.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v, data_financiamento: undefined } })} />}
+              <BarraParcela r={c.res} plano={c.plano_id} calculando={calculando} onSalvar={save} salvarDisabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k))} />
+              {c.res?.planos?.length > 0 && <div className="h-20 sm:hidden" aria-hidden="true" />}
             </div>
           </div>
           {cens.length > 1 && (

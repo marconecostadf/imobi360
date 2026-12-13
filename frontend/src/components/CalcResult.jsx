@@ -3,6 +3,7 @@ import { brl } from "@/lib/api";
 import { Card } from "@/components/Kit";
 import { AlertTriangle, XCircle } from "lucide-react";
 import { useAuth } from "@/context/Auth";
+import { PlanosChips, PlanoDetalhe, EvolucaoParcela } from "@/components/SimulacaoCelular";
 
 const Lado = ({ b, tid, interno }) => (
   <div className="rounded-lg border p-3" data-testid={tid}>
@@ -144,7 +145,14 @@ export default function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cli
         ))}
         {r.coordenacao && <div className="flex justify-between py-2 text-sm" data-testid="calc-coordenacao"><span><b>Coordenação {String(r.coordenacao.pct).replace(".", ",")}%</b> <span className="text-xs text-muted-foreground">(cobrada à parte, não reduz o saldo)</span></span><span className="tabular font-semibold">{brl(r.coordenacao.valor)}</span></div>}
       </Card>
-      <Card className="overflow-x-auto p-0">
+      {r.planos?.length > 0 && (
+        <Card className="p-4 sm:hidden" data-testid="planos-celular">
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Plano de pagamento</h4>
+          <PlanosChips planos={r.planos} plano={plano} onPlano={onPlano} />
+          <PlanoDetalhe p={r.planos.find((x) => x.id === plano) || r.planos[0]} ordem={ordemPlano} />
+        </Card>
+      )}
+      <Card className="hidden overflow-x-auto p-0 sm:block">
         <table className="w-full text-sm">
           <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground"><tr><th className="px-3 py-2"></th><th className="px-3 py-2">Plano</th><th className="px-3 py-2">Quadro de parcelas</th><th className="px-3 py-2 text-right">Total</th></tr></thead>
           <tbody>
@@ -161,6 +169,7 @@ export default function CalcResult({ r: r0, plano, onPlano, compact, enxuto, cli
           </tbody>
         </table>
       </Card>
+      {!compact && !cliente && <EvolucaoParcela p={r.planos?.find((x) => x.id === plano) || r.planos?.[0]} />}
       {!enxuto && <Composicao interno={interno} c={r.composicoes?.[plano] || (r.planos?.[0] && r.composicoes?.[r.planos[0].id])} />}
     </div>
   );

@@ -291,6 +291,86 @@ async def enviar_roleta_lote(body: EnviarRoletaIn, user=Depends(require("leads.d
     return {"enviados": out, "roleta": r["nome"]}
 
 
+async def _destino_interesse(ld, interesse_id=None):
+    """Roleta do produto do INTERESSE do lead (pedido do Marcone, 13/12/2026). Interesse sem produto (OUTROS, MCMV) = sem interesse cadastrado."""
+    from routes_sdr import roleta_do_produto
+    from routes_leads import produtos
+    if interesse_id:
+        it = await db.interesses.find_one({"id": interesse_id, "ativo": True}, {"_id": 0})
+        if not it or not it.get("produto_id"):
+            raise HTTPException(400, "Escolha um interesse ligado a um produto")
+    else:
+        it = ld.get("interesse") or {}
+    pid = it.get("produto_id")
+    p = next((x for x in await produtos() if x["id"] == pid), None) if pid else None
+    out = {"lead_id": ld["id"], "nome": ld["nome"], "interesse": {"id": it.get("id"), "nome": it.get("nome")} if it.get("id") else None,
+           "produto": {"id": p["id"], "nome": p["nome"]} if p else None, "roleta": None, "corretor_nome": ld.get("corretor_nome"),
+           "oferta": bool(ld.get("oferta")), "_it": it}
+    if not p:
+        out["situacao"] = "sem_interesse"
+        return out
+    r = await roleta_do_produto(p["id"])
+    out["situacao"] = "ok" if r else "sem_roleta"
+    if r:
+        out["roleta"] = {"id": r["id"], "nome": r["nome"], "tipo": r.get("tipo")}
+        out["_r"] = r
+    return out
+
+
+@router.post("/leads/distribuir-interesse/previa")
+async def distribuir_interesse_previa(body: LeadIdsIn, user=Depends(require("leads.distribuir"))):
+    """Para a tela Distribuir: para onde cada lead vai pelo interesse cadastrado (roleta do produto) e quem está sem interesse."""
+    leads = await db.leads.find({"id": {"$in": body.lead_ids}, **(await lead_scope(user))}, {"_id": 0}).to_list(500)
+    out = []
+    for ld in leads:
+        d = await _destino_interesse(ld)
+        out.append({k: v for k, v in d.items() if not k.startswith("_")})
+    return {"leads": out}
+
+
+class DistInteresseIn(BaseModel):
+    lead_ids: list
+    motivo: str = ""
+    interesses: dict = {}  # lead_id -> interesse_id cadastrado agora pelo SDR (lead sem interesse)
+
+
+@router.post("/leads/distribuir-interesse")
+async def distribuir_interesse(body: DistInteresseIn, user=Depends(require("leads.distribuir"))):
+    """Cada lead vai para a roleta do produto do seu interesse, que já o entrega ao corretor da vez (inclusive Roleta do Plantão/escala).
+    Lead sem interesse precisa que o SDR cadastre o interesse aqui (body.interesses) ou seja atribuído direto (/leads/atribuir)."""
+    from routes_sdr import enviar_para_roleta
+    from interesses import selo
+    leads = await db.leads.find({"id": {"$in": body.lead_ids}, **(await lead_scope(user))}, {"_id": 0}).to_list(500)
+    if not leads or len(leads) != len(set(body.lead_ids)):
+        raise HTTPException(404, "Lead não encontrado")
+    if any(ld.get("oferta") for ld in leads):
+        raise HTTPException(400, "Há lead aguardando aceite de outro corretor")
+    checar_transferencia_proprios(leads, user)
+    alvos = []
+    for ld in leads:
+        d = await _destino_interesse(ld, body.interesses.get(ld["id"]))
+        if d["situacao"] == "sem_interesse":
+            raise HTTPException(400, f"{ld['nome']} está sem interesse cadastrado: cadastre o interesse ou atribua direto a um corretor")
+        if d["situacao"] == "sem_roleta":
+            raise HTTPException(400, f"Não há roleta ativa para {d['produto']['nome']} (interesse de {ld['nome']}): atribua direto a um corretor")
+        alvos.append((ld, d))
+    out = []
+    for ld, d in alvos:
+        st, push = {"corretor_id": None, "corretor_nome": None, "status": "novo", "timer": None, "oferta": None}, []
+        it = d["_it"]
+        if (ld.get("interesse") or {}).get("id") != it.get("id"):
+            st["interesse"] = selo(it)
+            push.append(hist(user, f"Interesse cadastrado na distribuição: {(ld.get('interesse') or {}).get('nome') or '—'} → {it['nome']}"))
+        if (ld.get("produto") or {}).get("id") != d["produto"]["id"]:
+            st["produto"] = {"id": d["produto"]["id"], "nome": d["produto"]["nome"], "imovel_id": None, "imovel_nome": None}
+            push.append(hist(user, f"Produto ajustado ao interesse: {(ld.get('produto') or {}).get('nome') or '—'} → {d['produto']['nome']}"))
+        await transferir_saida(ld, user, "roleta", body.motivo)
+        await db.leads.update_one({"id": ld["id"]}, {"$set": st, **({"$push": {"historico": {"$each": push}}} if push else {})})
+        m = await enviar_para_roleta({**ld, **st}, d["_r"], user)
+        out.append({"lead_id": ld["id"], "roleta": d["roleta"]["nome"], "ofertado_a": m["nome"] if m else None})
+    return {"enviados": out}
+
+
 def checar_transferencia_proprios(leads, user):
     if user["role"] not in ("ADMIN", "GERENTE") and any(ld.get("proprio") and ld.get("corretor_id") for ld in leads):
         raise HTTPException(403, "Somente o gerente ou o gerente master transferem leads próprios dos corretores")

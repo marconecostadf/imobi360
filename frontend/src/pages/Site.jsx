@@ -219,8 +219,8 @@ export function SiteItem({ raiz, tipo }) {
         <Link to={base || "/"} className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-[var(--cor)]"><ChevronLeft className="h-4 w-4" />Todos os imóveis</Link>
         {erro ? <div className="rounded-2xl bg-white p-10 text-center ring-1 ring-slate-200" data-testid="site-item-indisponivel"><p className="text-lg font-bold">{erro}</p><Link to={base || "/"} className="mt-4 inline-block rounded-xl bg-[var(--cor)] px-5 py-3 font-bold text-white">Ver os imóveis disponíveis</Link></div>
           : !x ? <p className="py-20 text-center text-slate-400">Carregando…</p> : (
-            <div className="grid gap-8 lg:grid-cols-[1fr_360px]" data-testid="site-item">
-              <div className="space-y-6">
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_360px]" data-testid="site-item">
+              <div className="min-w-0 space-y-6">
                 <Galeria fotos={x.fotos || []} titulo={x.titulo} vendido={x.vendido} />
                 <div>
                   <p className="text-sm font-semibold uppercase tracking-wide text-[var(--cor)]">{x.tipo}{x.codigo ? ` · Código ${x.codigo}` : ""}{x.etiqueta ? ` · ${x.etiqueta}` : ""}</p>

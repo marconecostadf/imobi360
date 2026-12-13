@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import ParcelasImob from "@/components/ParcelasImob";
 import { EnviarSimulacao } from "@/components/EnviarSimulacao";
-import { BarraParcela, EntradaDestaque, PlanoEscolhido, EvolucaoParcela, ResumoLateral } from "@/components/SimulacaoCelular";
+import { BarraParcela, EntradaDestaque, PlanoEscolhido, EvolucaoParcela, LinhaDoTempo } from "@/components/SimulacaoCelular";
 import CalcResult, { linhasEntrada, ordemPlano } from "@/components/CalcResult";
 import { ClienteSelect } from "@/components/ClienteSelect";
 import { DateField, DateInput } from "@/components/Inputs";
@@ -451,7 +451,7 @@ export default function Orcamento() {
             {cens.length >= 4 && <span className="text-xs text-muted-foreground" data-testid="cenario-limite">Limite de 4 cenários por simulação</span>}
           </div>
           {repetido(tab) && <p className="mb-3 rounded-lg bg-red-50 p-2 text-sm font-semibold text-red-800" data-testid="cenario-repetido">Este cenário já existe — altere a condição ou exclua-o.</p>}
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)_260px]">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
             <Card className="h-fit min-w-0 space-y-4">
               <TextField label="Nome da simulação / cenário" value={nomeC(c)} onChange={(v) => upd(tab, { nome: v, auto: false })} testid="cenario-nome-input" />
               {c.auto === false && <button type="button" className="-mt-3 text-xs font-semibold text-primary underline" onClick={() => upd(tab, { auto: true })} data-testid="cenario-nome-restaurar">Restaurar nome automático</button>}
@@ -482,8 +482,9 @@ export default function Orcamento() {
               <BarraParcela r={c.res} plano={c.plano_id} calculando={calculando} onSalvar={save} salvarDisabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k))} />
               {c.res?.planos?.length > 0 && <div className="h-20 xl:hidden" aria-hidden="true" />}
             </div>
-            <ResumoLateral r={c.res} plano={c.plano_id} calculando={calculando} onSalvar={save} salvarDisabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k))} />
           </div>
+          {c.res && !c.res.erros?.length && <Card className="mt-6 hidden p-5 xl:block"><LinhaDoTempo horizontal r={c.res} p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} /></Card>}
+          {c.res && <div className="mt-4 hidden justify-end xl:flex"><Button className="rounded-full px-8" onClick={save} disabled={bloqueioSalvar} data-testid="orcamento-save-btn-fim">Salvar simulação</Button></div>}
           {cens.length > 1 && (
             <Card className="mt-6 overflow-x-auto" data-testid="cenarios-comparacao">
               <h3 className="mb-3 font-display text-lg font-semibold">Comparação de cenários</h3>

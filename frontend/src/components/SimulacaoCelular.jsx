@@ -207,11 +207,27 @@ export function linhaDoTempo(r, p) {
   return t;
 }
 
-export function LinhaDoTempo({ r, p, className = "" }) {
+export function LinhaDoTempo({ r, p, className = "", horizontal = false }) {
   if (!r || !p || r.erros?.length) return null;
   const t = linhaDoTempo(r, p);
   if (!t.length) return null;
   const parcelada = parcelasEntrada(r).length > 1;
+  if (horizontal) return (
+    <div className={className} data-testid="linha-do-tempo-horizontal">
+      <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Linha do tempo</p>
+      <ol className="flex">
+        {t.map((x, i) => (
+          <li key={i} className="relative min-w-0 flex-1 pr-4 pt-5" data-testid={`linha-do-tempo-h-${i}`}>
+            <span className={`absolute left-0 right-0 top-[5px] h-0.5 bg-border ${i === t.length - 1 ? "hidden" : ""}`} />
+            <span className={`absolute left-0 top-0 h-3 w-3 rounded-full border-2 border-primary ${x.fin ? "bg-primary" : "bg-card"}`} />
+            <span className="block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{x.q}</span>
+            <span className="tabular text-sm">{x.o}</span>
+          </li>
+        ))}
+      </ol>
+      {parcelada && <p className="mt-3 text-[11px] text-muted-foreground">O financiamento começa depois da quitação da entrada.</p>}
+    </div>
+  );
   return (
     <div className={className} data-testid="linha-do-tempo">
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Linha do tempo</p>

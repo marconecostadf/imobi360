@@ -414,7 +414,7 @@ async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", 
             await db.leads.update_one({"id": ex["id"]}, {"$push": {"observacoes": {"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": body.observacao.strip()}}})
         res = await reentrada(ex, await _produto(body), orig, user)
         return {"id": ex["id"], "reentrada": True, "regra": res["regra"], "ofertado_a": res.get("ofertado_a"), "roleta": None, "corretor_id": None,
-                "mensagem": f"Lead já cadastrado ({ex['nome']}): nova entrada registrada no histórico, sem duplicar."}
+                "lead_nome": ex["nome"], "mensagem": await _msg_reentrada(ex, res, body, user)}
     obs = [{"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": ("[IA · WhatsApp] " if body.origem_ia else "") + body.observacao.strip()}] if body.observacao.strip() else []
     origem = (f"Plantão – {plantao['local_nome']}" if plantao else ORIGEM_PROPRIA) if proprio else body.origem
     from routes_origens import garantir_origem, validar_origem
@@ -454,6 +454,31 @@ async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", 
         from roleta_plantao import avisar_aguardando
         await avisar_aguardando(d)
     return {"id": d["id"], "roleta": r["nome"] if r else None, "ofertado_a": m["nome"] if m else None, "corretor_id": None}
+
+
+async def _msg_reentrada(ex, res, body, user):
+    """Telefone/e-mail já cadastrado: não cria lead novo. Diz em qual lead a entrada caiu e com quem ele está.
+    Se o lead existente está sem corretor e quem cadastrou escolheu corretor/roleta, aplica a escolha nele."""
+    base = f"Este telefone/e-mail já é do lead {ex['nome']}"
+    if res.get("ofertado_a"):
+        return f"{base}: nova entrada registrada e lead ofertado a {res['ofertado_a']}."
+    regra = res["regra"]
+    if regra in ("mesmo_produto", "vende_os_dois"):
+        return f"{base}, que está com {ex.get('corretor_nome') or 'um corretor'}. Nova entrada registrada no histórico e o corretor foi avisado."
+    if regra == "transferencia_pendente":
+        return f"{base}, com {ex.get('corretor_nome') or 'um corretor'} e visita marcada: a transferência para o novo produto ficou pendente."
+    ld = await db.leads.find_one({"id": ex["id"]}, {"_id": 0})
+    if ld and not ld.get("corretor_id") and not ld.get("oferta") and "leads.distribuir" in user["permissions"] and (body.corretor_id or body.roleta_id):
+        from routes_sdr import enviar_para_roleta, _get_roleta
+        if body.corretor_id:
+            await atribuir(AtribuirIn(lead_ids=[ld["id"]], corretor_id=body.corretor_id, confirmar_excecao=True), user)
+            c = await db.users.find_one({"id": body.corretor_id}, {"_id": 0, "name": 1})
+            return f"{base}: nova entrada registrada e lead atribuído a {(c or {}).get('name') or 'o corretor escolhido'}."
+        r = await _get_roleta(body.roleta_id, user)
+        m = await enviar_para_roleta(ld, r, user) if r else None
+        if r:
+            return f"{base}: nova entrada registrada e lead " + (f"ofertado a {m['nome']} (roleta {r['nome']})." if m else f"aguardando distribuição na roleta {r['nome']}.")
+    return f"{base} (sem corretor). Nova entrada registrada; ele está em Leads → Aguardando distribuição."
 
 
 async def _visita_plantao(ld, v, user):

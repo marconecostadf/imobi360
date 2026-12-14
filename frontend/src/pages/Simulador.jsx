@@ -22,7 +22,7 @@ const PASSOS_SIM = {
 };
 
 /** Botão de instalar o simulador: instala direto onde o navegador deixa; senão mostra o passo a passo do aparelho. */
-export function InstalarSimuladorBtn() {
+export function InstalarSimuladorBtn({ grande = false }) {
   const ev = usePedidoInstalacao();
   const [ajuda, setAjuda] = useState(false);
   if (instalado()) return null;
@@ -34,7 +34,9 @@ export function InstalarSimuladorBtn() {
   };
   return (
     <>
-      <Button size="sm" variant="outline" className="rounded-full" onClick={clicar} data-testid="simulador-instalar-btn"><Download className="mr-1 h-4 w-4" />Instalar simulador</Button>
+      {grande
+        ? <Button className="min-h-[46px] w-full rounded-xl text-base" onClick={clicar} data-testid="simulador-instalar-grande"><Download className="mr-2 h-5 w-5" />Instalar simulador</Button>
+        : <Button size="sm" variant="outline" className="rounded-full" onClick={clicar} data-testid="simulador-instalar-btn"><Download className="mr-1 h-4 w-4" />Instalar simulador</Button>}
       <Dialog open={ajuda} onOpenChange={setAjuda}>
         <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto" data-testid="simulador-instalar-passos">
           <DialogHeader><DialogTitle>Instalar o simulador</DialogTitle></DialogHeader>
@@ -88,6 +90,7 @@ function Entrar({ aviso, onOk }) {
 export default function Simulador() {
   const { user, refresh } = useAuth();
   const [aviso, setAviso] = useState("");
+  const pedirInstalar = new URLSearchParams(window.location.search).get("instalar") === "1";
   const [preparando, setPreparando] = useState(!getToken() && !simChave() && !!tokenSistema());
 
   useEffect(() => {
@@ -122,7 +125,16 @@ export default function Simulador() {
         <InstalarSimuladorBtn />
         <Button size="sm" variant="ghost" onClick={sair} title="Sair do simulador" data-testid="simulador-sair"><LogOut className="h-4 w-4" /></Button>
       </header>
-      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8"><Orcamento simulador /></main>
+      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">
+        {pedirInstalar && !instalado() && (
+          <div className="mb-6 space-y-2 rounded-2xl border-2 border-primary/30 bg-primary/5 p-4" data-testid="simulador-instalar-aviso">
+            <p className="font-semibold">Falta só instalar</p>
+            <p className="text-xs text-muted-foreground">Toque no botão abaixo e confirme. O Simulador ganha um ícone próprio e abre direto aqui, já com o seu acesso.</p>
+            <InstalarSimuladorBtn grande />
+          </div>
+        )}
+        <Orcamento simulador />
+      </main>
     </div>
   );
 }

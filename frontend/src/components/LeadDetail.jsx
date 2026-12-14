@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Phone, MessageCircle, UserCheck, CalendarPlus, AlertTriangle } from "lucide-react";
 import { api, errMsg, maskPhone, fmtDateTime, fmtAgenda, fileUrl, waNum, montarDataHora, localParaIso } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
-import { LEAD_STATUS, leadStatus, AG_STATUS, AG_TIPOS } from "@/lib/leads";
+import { LEAD_STATUS, leadStatus, AG_STATUS, agStatus, AG_TIPOS } from "@/lib/leads";
 import { NativeSelect, TextField, Field } from "@/components/Kit";
 import { DateInput } from "@/components/Inputs";
 import { Button } from "@/components/ui/button";
@@ -49,7 +49,7 @@ export function AgStatusActions({ ag, onDone }) {
   const go = async (s = st) => {
     try {
       await api.post(`/agenda/${ag.id}/status`, { status: s, observacao: obs, nova_data: s === "remarcado" ? toIso(d, t) : null, realizado_em: real ? localParaIso(real) : null });
-      toast.success(`Status: ${AG_STATUS[s].label}`);
+      toast.success(`Status: ${agStatus(s).label}`);
       setSt(null);
       onDone?.();
     } catch (e) { toast.error(errMsg(e)); }
@@ -66,7 +66,7 @@ export function AgStatusActions({ ag, onDone }) {
       </div>
       <Dialog open={!!st} onOpenChange={() => setSt(null)}>
         <DialogContent data-testid="ag-status-dialog">
-          <DialogHeader><DialogTitle>{st && AG_STATUS[st].label} · {ag.lead_nome}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{st && agStatus(st).label} · {ag.lead_nome}</DialogTitle></DialogHeader>
           {st === "remarcado" && <Field label="Nova data e horário"><DataHora d={d} t={t} setD={setD} setT={setT} testid="ag-remarcar" /></Field>}
           {st === "visitou" && <Field label="Data/hora real do comparecimento (opcional)"><Input type="datetime-local" value={real} onChange={(e) => setReal(e.target.value)} data-testid="ag-realizado-input" /></Field>}
           <NotaField label={st === "remarcado" ? "Observação (opcional)" : "Observação do atendimento"} value={obs} onChange={setObs} testid="ag-obs-input" />
@@ -180,8 +180,8 @@ export default function LeadDetail({ id, onClose, onChange }) {
               {ld.status !== "convertido" && ld.status !== "perdido" && <NovoAgendamento lead={ld} onDone={reload} />}
               <div className="mt-3 space-y-2">
                 {ld.agendamentos.map((a) => (
-                  <div key={a.id} className={`rounded-lg border-l-4 p-3 text-sm ${AG_STATUS[a.status].cls}`} data-testid={`lead-ag-${a.id}`}>
-                    <div className="flex justify-between gap-2"><p className="font-semibold">{AG_TIPOS[a.tipo]} · {fmtAgenda(a.inicio)}</p><span className="text-xs font-bold">{AG_STATUS[a.status].label}</span></div>
+                  <div key={a.id} className={`rounded-lg border-l-4 p-3 text-sm ${agStatus(a.status).cls}`} data-testid={`lead-ag-${a.id}`}>
+                    <div className="flex justify-between gap-2"><p className="font-semibold">{AG_TIPOS[a.tipo]} · {fmtAgenda(a.inicio)}</p><span className="text-xs font-bold">{agStatus(a.status).label}</span></div>
                     {a.descricao && <p className="text-xs">{a.descricao}</p>}
                     {a.observacao && <p className="mt-1 text-xs italic">“{a.observacao}”</p>}
                     <div className="mt-2"><AgStatusActions ag={a} onDone={reload} /></div>

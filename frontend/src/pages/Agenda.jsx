@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Plus, Settings2 } from "lucide-react";
 import { api, errMsg, fmtDateTime, fmtAgenda, montarDataHora } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
-import { AG_STATUS, AG_TIPOS, corDe, hhmm, pad } from "@/lib/leads";
+import { AG_STATUS, agStatus, AG_TIPOS, corDe, hhmm, pad } from "@/lib/leads";
 import { PageHead, Card, Empty, NativeSelect, Field } from "@/components/Kit";
 import { DateInput } from "@/components/Inputs";
 import LeadDetail, { AgStatusActions, DataHora } from "@/components/LeadDetail";
@@ -33,7 +33,7 @@ function Evento({ a, equipe, onOpen, compact }) {
   return (
     <div draggable={MOVEL.includes(a.status)} onDragStart={(e) => e.dataTransfer.setData("text/plain", a.id)} onClick={(e) => { e.stopPropagation(); onOpen(a); }}
       data-testid={`agenda-evento-${a.id}`} title={`${a.lead_nome} · ${AG_TIPOS[a.tipo]} · ${a.corretor_nome}`}
-      className={`mb-1 cursor-pointer truncate rounded border-l-4 px-1.5 py-0.5 text-[11px] font-medium transition-transform hover:scale-[1.02] ${AG_STATUS[a.status].cls}`}
+      className={`mb-1 cursor-pointer truncate rounded border-l-4 px-1.5 py-0.5 text-[11px] font-medium transition-transform hover:scale-[1.02] ${agStatus(a.status).cls}`}
       style={equipe ? { borderLeftColor: corDe(a.corretor_id) } : undefined}>
       {hhmm(a.inicio)} {a.lead_nome}{!compact && <span className="opacity-70"> · {AG_TIPOS[a.tipo]}</span>}
     </div>
@@ -71,7 +71,7 @@ function EventoDialog({ a, onClose, onLead, reload }) {
             <p><b>{AG_TIPOS[a.tipo]}</b> · {fmtAgenda(a.inicio)}</p>
             <p className="text-muted-foreground">{a.produto_nome} · Corretor: {a.corretor_nome}</p>
             {a.descricao && <p>{a.descricao}</p>}
-            <p><span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${AG_STATUS[a.status].cls}`} data-testid="agenda-evento-status">{AG_STATUS[a.status].label}</span></p>
+            <p><span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${agStatus(a.status).cls}`} data-testid="agenda-evento-status">{agStatus(a.status).label}</span></p>
             {a.observacao && <p className="italic">“{a.observacao}”</p>}
           </div>
           <AgStatusActions ag={a} onDone={() => { onClose(); reload(); }} />
@@ -171,7 +171,7 @@ function Calendario({ equipe }) {
                   <p className="font-medium">{a.lead_nome} <span className="text-xs text-muted-foreground">· {AG_TIPOS[a.tipo]} · {a.produto_nome}</span></p>
                   <p className="text-xs text-muted-foreground">{a.corretor_nome}{a.descricao ? ` · ${a.descricao}` : ""}</p>
                 </button>
-                <span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${AG_STATUS[a.status].cls}`}>{AG_STATUS[a.status].label}</span>
+                <span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${agStatus(a.status).cls}`}>{agStatus(a.status).label}</span>
                 <AgStatusActions ag={a} onDone={load} />
               </div>
             ))}
@@ -285,7 +285,7 @@ export function AgendaHoje() {
       {!items.length ? <p className="text-sm text-muted-foreground">Nenhum agendamento hoje.</p> : items.map((a) => (
         <div key={a.id} className="flex items-center justify-between border-b py-2 text-sm last:border-0" data-testid={`agenda-hoje-${a.id}`}>
           <span><b className="tabular">{hhmm(a.inicio)}</b> · {a.lead_nome} <span className="text-xs text-muted-foreground">({AG_TIPOS[a.tipo]})</span></span>
-          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${AG_STATUS[a.status].cls}`}>{AG_STATUS[a.status].label}</span>
+          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${agStatus(a.status).cls}`}>{agStatus(a.status).label}</span>
         </div>
       ))}
     </Card>

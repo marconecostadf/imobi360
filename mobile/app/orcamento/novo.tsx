@@ -113,6 +113,8 @@ export default function NovoOrcamento() {
   const trocarLote = (v: string) => {
     if (v === loteId) return;
     setLoteId(v); calcSeq.current += 1;
+    // Lote escolhido aqui: mesma rotina do "Simular" do espelho (começa do zero, com a entrada da tabela do lote)
+    if (v && !sol && !sp.de) { setCens([NEW()]); setTab(0); setSel(null); return; }
     setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}) } })));
   };
   useEffect(() => {
@@ -248,7 +250,7 @@ export default function NovoOrcamento() {
           <Card>
             <Input label="Nome da simulação / cenário" value={nomeC(c)} onChange={(v) => upd(tab, { nome: v, auto: false })} testID="cenario-nome-input" />
             {(c as any).auto === false && <Pressable onPress={() => upd(tab, { auto: true })} testID="cenario-nome-restaurar"><Text style={[s.p, { color: C.brandPrimary, textDecorationLine: "underline" }]}>Restaurar nome automático</Text></Pressable>}
-            <Params motor={lot.motor} regras={lot.regras || {}} p={c.params} res={c.res} set={(params, reset) => {
+            <Params key={!sol && !sp.de ? loteId || "sem-lote" : "fixo"} motor={lot.motor} regras={lot.regras || {}} p={c.params} res={c.res} set={(params, reset) => {
               // Mesmo valor/opção já selecionado: sem efeito (não recalcula nem redesenha).
               if (JSON.stringify(params) === JSON.stringify(c.params)) return;
               if (reset && FIN_KEYS.every((k) => String(params[k] ?? "") === String(c.params[k] ?? ""))) reset = false;

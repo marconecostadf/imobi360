@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/context/Auth";
 import Layout from "@/components/Layout";
@@ -91,6 +91,11 @@ function Private({ children, perm }) {
 }
 
 const P = (el, perm) => <Private perm={perm}>{el}</Private>;
+// Cada entrada em "Nova simulação" (menu, espelho, lead...) abre a tela do zero, mesmo vindo de outra simulação aberta
+function OrcamentoNovo() {
+  const { key } = useLocation();
+  return <Orcamento key={key} />;
+}
 
 function ExtracaoClientesRoute() {
   const { user } = useAuth();
@@ -160,7 +165,7 @@ export default function App() {
           <Route path="/imoveis/:id" element={P(<Imoveis />, "imoveis.ver")} />
           <Route path="/" element={P(<Dashboard />)} />
           <Route path="/espelho" element={P(<Espelho />, "espelho.ver")} />
-          <Route path="/orcamento/novo" element={P(<Orcamento />, "orcamento.criar")} />
+          <Route path="/orcamento/novo" element={P(<OrcamentoNovo />, "orcamento.criar")} />
           <Route path="/orcamentos" element={P(<Orcamentos />, "orcamento.criar")} />
           <Route path="/orcamentos/:id" element={P(<Orcamentos />, "orcamento.criar")} />
           <Route path="/reservas" element={P(<Reservas />, "reserva.criar")} />

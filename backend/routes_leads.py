@@ -308,8 +308,17 @@ async def _produto(body: LeadIn):
 
 @router.get("/leads")
 async def list_leads(status: Optional[str] = None, produto: Optional[str] = None, origem: Optional[str] = None, origem_original: Optional[str] = None, de: Optional[str] = None,
-                     ate: Optional[str] = None, corretor_id: Optional[str] = None, user=Depends(require_any("leads.gerenciar", "leads.ver"))):
+                     ate: Optional[str] = None, corretor_id: Optional[str] = None, busca: Optional[str] = None, user=Depends(require_any("leads.gerenciar", "leads.ver"))):
     f = await lead_scope(user)
+    if busca and busca.strip():  # um campo só: nome (parte do nome, sem diferenciar maiúscula) ou telefone (só os dígitos)
+        import re
+        b = busca.strip()
+        ou = [{"nome": {"$regex": re.escape(b), "$options": "i"}}]
+        dig = only_digits(b)
+        if len(dig) >= 3:
+            dig = dig[2:] if dig.startswith("55") and len(dig) in (12, 13) else dig
+            ou.append({"telefone": {"$regex": re.escape(dig)}})
+        f["$and"] = f.get("$and", []) + [{"$or": ou}]
     if produto:
         f["produto.id"] = produto
     if origem:

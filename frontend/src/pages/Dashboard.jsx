@@ -18,6 +18,7 @@ import { PlantaoNotifBanner } from "@/components/PlantaoNotifBanner";
 import { MeuPlantaoHoje, PresencaHoje } from "@/components/PresencaPlantao";
 import { RepresadosCard } from "@/components/RepresadosCard";
 import { TriagemCard } from "@/components/TriagemCard";
+import { InstaladorSimulador } from "@/components/InstaladorSimulador";
 
 const ResRow = ({ r }) => {
   return (
@@ -53,6 +54,7 @@ export default function Dashboard() {
         {can("orcamento.criar") && <Button asChild className="rounded-full" data-testid="dash-new-orcamento"><Link to="/orcamento/novo">Nova simulação</Link></Button>}
         {can("espelho.ver") && <Button asChild variant="outline" className="rounded-full"><Link to="/espelho">Abrir espelho</Link></Button>}
       </PageHead>
+      {can("orcamento.criar") && <InstaladorSimulador />}
       {can("leads.ver") && !can("leads.distribuir") && <><MinhaRoletaPlantao /><MinhaPosicao /></>}
       {can("escala.ver") && <MeuPlantaoHoje />}
       {can("leads.distribuir") && <AvisoAguardando />}

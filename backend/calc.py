@@ -979,12 +979,13 @@ def _parcelas_edit(res, parte, ps, rotulo, max_qtd=None):
         res["erros"].append(f"A soma das parcelas da {rotulo} ({brl(soma)}) difere da parte da {rotulo} ({brl(parte['valor'])}) em {brl(abs(dif))} {'a mais' if dif > 0 else 'a menos'}.")
     res.setdefault("erros_parcelas", []).extend(res["erros"][n0:])
     tipo = (parte["parcelas"] or [{}])[0].get("tipo", "Boleto")
-    parte["parcelas"] = [{"n": i + 1, "valor": r2(float(x["valor"] or 0)), "vencimento": "/".join(reversed((x.get("vencimento") or "").split("-"))), "tipo": tipo, "editada": bool(x.get("editada"))} for i, x in enumerate(ps)]
+    parte["parcelas"] = [{"n": i + 1, "valor": r2(float(x["valor"] or 0)), "vencimento": "/".join(reversed((x.get("vencimento") or "").split("-"))), "tipo": tipo, "editada": bool(x.get("editada")), **({"data_ajustada": True} if x.get("data_ajustada") else {})} for i, x in enumerate(ps)]
     parte["editadas"] = True
 
 
 def _alinhar_imob_unique(partes, regras, hoje_s):
-    """Unique: parcelas da imobiliária vencem nas MESMAS datas das parcelas da Urba (uma linha só por parcela)."""
+    """Unique: parcelas da imobiliária vencem nas MESMAS datas das parcelas da Urba (uma linha só por parcela).
+    Data ajustada à mão pelo usuário (data_ajustada) é mantida."""
     imob = next((x for x in partes if is_imob(x.get("nome"), regras)), None)
     urba = sorted({x["vencimento"] for pa in partes if pa is not imob for x in pa.get("parcelas") or [] if x["vencimento"] != hoje_s}, key=parse_date)
     ps = [x for x in (imob or {}).get("parcelas") or [] if x.get("serie") != "ato_imob"]  # o Ato Imob fica no ato
@@ -993,7 +994,8 @@ def _alinhar_imob_unique(partes, regras, hoje_s):
     u0, dia = parse_date(urba[0]), parse_date(urba[-1]).day
     datas = urba + [fmt_d(vm(u0, k, dia)) for k in range(len(urba), len(ps))]
     for x, d in zip(ps, datas):
-        x["vencimento"] = d
+        if not x.get("data_ajustada"):
+            x["vencimento"] = d
     imob["datas_urba"] = True
 
 

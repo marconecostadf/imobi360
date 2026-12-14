@@ -73,7 +73,9 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
   const G = T.replace("parcela", "parcelas");
   const rot = tipo === "imob" ? "imobiliária" : "loteadora/construtora";
   if (!parte) return null;
-  const lista: Parc[] = value?.length ? value : parte.parcelas.map((x: any) => ({ valor: x.valor, vencimento: iso(x.vencimento), editada: false }));
+  const base: Parc[] = value?.length ? value : parte.parcelas.map((x: any) => ({ valor: x.valor, vencimento: iso(x.vencimento), editada: false }));
+  // Unique: a data sugerida é a da Urba (vem do cálculo); a ajustada à mão fica como o usuário escolheu
+  const lista: Parc[] = parte.datas_urba ? base.map((x, i) => (x.data_ajustada ? x : { ...x, vencimento: iso(parte.parcelas[i]?.vencimento) || x.vencimento })) : base;
   const soma = r2(lista.reduce((t, x) => t + (Number(x.valor) || 0), 0));
   const dif = r2(soma - parte.valor);
   const iguais = lista.every((x) => Math.abs(Number(x.valor) - Number(lista[0].valor)) < 0.005);
@@ -93,13 +95,13 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
         <View key={i} style={[st.row, x.editada && st.editada]} testID={`${T}-${i}`}>
           <Text style={st.n}>{i + 1}ª</Text>
           <Valor v={x.valor} disabled={readOnly} onCommit={(v) => setValor(i, v)} testID={`${T}-valor-${i}`} />
-          {parte.datas_urba ? <Text style={s.p} testID={`${T}-data-urba-${i}`}>{parte.parcelas[i]?.vencimento}</Text> : readOnly ? <Text style={s.p}>{(x.vencimento || "").split("-").reverse().join("/")}</Text> : <DateInput style={s.flex} value={x.vencimento} onChange={(v) => setData(i, v)} testID={`${T}-data-${i}`} />}
+          {readOnly ? <Text style={s.p}>{(x.vencimento || "").split("-").reverse().join("/")}</Text> : <DateInput style={s.flex} value={x.vencimento} onChange={(v) => setData(i, v)} testID={`${T}-data-${i}`} />}
           {(x as any).data_ajustada && <Text style={{ color: "#B45309", fontSize: 11 }} testID={`${T}-ajustada-${i}`}>✎ ajustada</Text>}
           {!!errs[i] && <Text style={st.dif} testID={`${T}-data-erro-${i}`}>{errs[i]}</Text>}
         </View>
       ))}
       {(res?.erros_parcelas || []).filter((e: string) => e.startsWith(`Parcelas da ${rot}:`)).map((e: string) => <Text key={e} style={st.dif} testID={`${G}-erro`}>{e}</Text>)}
-      {parte.datas_urba && <Text style={s.p} testID={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba.</Text>}
+      {parte.datas_urba && <Text style={s.p} testID={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba. Para mudar uma data, digite ou use o calendário.</Text>}
       {Math.abs(dif) >= 0.01 && <Text style={st.dif} testID={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</Text>}
     </View>
   );

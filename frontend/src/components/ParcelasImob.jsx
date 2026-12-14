@@ -62,7 +62,9 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
   const T = tipo === "imob" ? "parcela-imob" : "parcela-lot";
   const G = T.replace("parcela", "parcelas");
   const rot = tipo === "imob" ? "imobiliária" : "loteadora/construtora";
-  const lista = value?.length ? value : parte.parcelas.map((x) => ({ valor: x.valor, vencimento: iso(x.vencimento), editada: false }));
+  const base = value?.length ? value : parte.parcelas.map((x) => ({ valor: x.valor, vencimento: iso(x.vencimento), editada: false }));
+  // Unique: a data sugerida é a da Urba (vem do cálculo); a ajustada à mão fica como o usuário escolheu
+  const lista = parte.datas_urba ? base.map((x, i) => (x.data_ajustada ? x : { ...x, vencimento: iso(parte.parcelas[i]?.vencimento) || x.vencimento })) : base;
   const soma = r2(lista.reduce((s, x) => s + (Number(x.valor) || 0), 0));
   const dif = r2(soma - parte.valor);
   const iguais = lista.every((x) => Math.abs(x.valor - lista[0].valor) < 0.005);
@@ -90,13 +92,13 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
           <div key={i} className={`flex flex-wrap items-center gap-2 rounded-lg border p-2 ${x.editada ? "border-amber-400 bg-amber-50" : ""}`} data-testid={`${T}-${i}`}>
             <span className="w-6 text-xs font-semibold">{i + 1}ª</span>
             <div className="w-36 tabular"><MoneyInput value={x.valor} disabled={readOnly} onChange={(v) => setValor(i, v)} testid={`${T}-valor-${i}`} /></div>
-            {parte.datas_urba ? <span className="text-xs" data-testid={`${T}-data-urba-${i}`}>{parte.parcelas[i]?.vencimento}</span> : readOnly ? <span className="text-xs">{(x.vencimento || "").split("-").reverse().join("/")}</span> : <DateInput value={x.vencimento} onChange={(v) => setData(i, v)} testid={`${T}-data-${i}`} />}
+            {readOnly ? <span className="text-xs">{(x.vencimento || "").split("-").reverse().join("/")}</span> : <DateInput value={x.vencimento} onChange={(v) => setData(i, v)} testid={`${T}-data-${i}`} />}
             {x.data_ajustada && <PencilLine className="h-4 w-4 shrink-0 text-amber-600" title="Data ajustada manualmente" data-testid={`${T}-ajustada-${i}`} />}
             {errs[i] && <span className="w-full text-xs font-semibold text-red-600" data-testid={`${T}-data-erro-${i}`}>{errs[i]}</span>}
           </div>
         ))}
       </div>
-      {parte.datas_urba && <p className="mt-2 text-xs text-muted-foreground" data-testid={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba.</p>}
+      {parte.datas_urba && <p className="mt-2 text-xs text-muted-foreground" data-testid={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba. Para mudar uma data, digite ou use o calendário.</p>}
       {Math.abs(dif) >= 0.01 && <p className="mt-2 text-sm font-semibold text-red-600" data-testid={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</p>}
     </div>
   );

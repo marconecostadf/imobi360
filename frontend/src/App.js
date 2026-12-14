@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/context/Auth";
 import Layout from "@/components/Layout";
 import Login from "@/pages/Login";
+import Simulador from "@/pages/Simulador";
 import FirstAccess from "@/pages/FirstAccess";
 import ForceChange from "@/pages/ForceChange";
 import Dashboard from "@/pages/Dashboard";
@@ -125,6 +126,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/simulador" element={<Simulador />} />
           <Route path="/primeiro-acesso" element={<FirstAccess />} />
           <Route path="/termos" element={<Termos tipo="termos" />} />
           <Route path="/privacidade" element={<Termos tipo="privacidade" />} />

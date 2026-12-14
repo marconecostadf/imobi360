@@ -240,7 +240,9 @@ function Consulta({ onOpen, tick, refresh }) {
   const produtos = useProdutos();
   const [items, setItems] = useState([]);
   const [cors, setCors] = useState([]);
-  const [f, setF] = useState({ status: "", produto: "", origem: "", de: "", ate: "", corretor_id: "" });
+  const [f, setF] = useState({ status: "", produto: "", origem: "", de: "", ate: "", corretor_id: "", busca: "" });
+  const [busca, setBusca] = useState("");
+  useEffect(() => { const t = setTimeout(() => setF((x) => (x.busca === busca.trim() ? x : { ...x, busca: busca.trim() })), 400); return () => clearTimeout(t); }, [busca]);
   const [todasOrigens, setTodas] = useState([]);
   useEffect(() => { api.get("/origens").then((r) => setTodas(r.data.map((o) => o.descricao))).catch(() => {}); }, []);
   const [sel, setSel] = useState([]);
@@ -255,6 +257,7 @@ function Consulta({ onOpen, tick, refresh }) {
   return (
     <div data-testid="consulta-leads">
       <Card className="mb-4 grid grid-cols-2 gap-3 p-4 md:grid-cols-6">
+        <Field label="Buscar" className="col-span-2"><input className="h-10 w-full rounded-md border px-3 text-sm" placeholder="Nome ou telefone do lead" value={busca} onChange={(e) => setBusca(e.target.value)} data-testid="filtro-lead-busca" /></Field>
         <NativeSelect label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={user?.role === "ADMIN" ? statusOptsAdmin : statusOpts} placeholder="Todos" testid="filtro-lead-status" />
         <NativeSelect label="Produto" value={f.produto} onChange={(v) => setF({ ...f, produto: v })} options={produtos.map((p) => ({ value: p.id, label: p.nome }))} placeholder="Todos" testid="filtro-lead-produto" />
         <NativeSelect label="Origem" value={f.origem} onChange={(v) => setF({ ...f, origem: v })} options={todasOrigens} placeholder="Todas" testid="filtro-lead-origem" />
@@ -262,7 +265,7 @@ function Consulta({ onOpen, tick, refresh }) {
         <NativeSelect label="Corretor" value={f.corretor_id} onChange={(v) => setF({ ...f, corretor_id: v })} options={[{ value: "sem", label: "Sem corretor" }, ...cors.map((c) => ({ value: c.id, label: c.name }))]} placeholder="Todos" testid="filtro-lead-corretor" />
         <Field label="De"><DateInput value={f.de} onChange={(v) => setF({ ...f, de: v })} testid="filtro-lead-de" /></Field>
         <Field label="Até"><DateInput value={f.ate} onChange={(v) => setF({ ...f, ate: v })} testid="filtro-lead-ate" /></Field>
-        <LimparFiltros testid="leads-limpar-filtros" ativo={Object.values(f).some(Boolean)} onClick={() => setF({ status: "", produto: "", origem: "", de: "", ate: "", corretor_id: "" })} />
+        <LimparFiltros testid="leads-limpar-filtros" ativo={Object.values(f).some(Boolean)} onClick={() => { setBusca(""); setF({ status: "", produto: "", origem: "", de: "", ate: "", corretor_id: "", busca: "" }); }} />
       </Card>
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <Button className="rounded-full" onClick={() => setNovo(true)} data-testid="novo-lead-btn"><Plus className="mr-1 h-4 w-4" />Novo lead</Button>

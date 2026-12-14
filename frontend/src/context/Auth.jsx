@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, useCallback } from "rea
 import { setRemetente } from "@/components/WhatsAcesso";
 import { startAuthentication } from "@simplewebauthn/browser";
 import { api, loadRegional, setImob, resetImob } from "@/lib/api";
-import { getToken, getRefresh, saveSession, clearSession, updateTokens } from "@/lib/session";
+import { getToken, getRefresh, saveSession, clearSession, updateTokens, noSimulador, simChave, limparSim } from "@/lib/session";
 import axios from "axios";
 
 const Ctx = createContext(null);
@@ -14,6 +14,12 @@ export function AuthProvider({ children }) {
   const [meta, setMeta] = useState(null);
 
   const refresh = useCallback(async () => {
+    if (noSimulador() && !getToken() && simChave()) {
+      try {
+        const { data } = await axios.post(`${process.env.REACT_APP_BACKEND_URL}/api/simulador/token`, { chave: simChave() });
+        updateTokens(data.token);
+      } catch (e) { if (e?.response) limparSim(); }
+    }
     if (!getToken() && getRefresh()) {
       try {
         const { data } = await axios.post(`${process.env.REACT_APP_BACKEND_URL}/api/auth/refresh`, { refresh_token: getRefresh() });

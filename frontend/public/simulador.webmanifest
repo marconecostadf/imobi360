@@ -1,0 +1,21 @@
+{
+  "id": "/simulador",
+  "short_name": "Simulador",
+  "name": "Simulador de vendas",
+  "description": "Simulador de pagamento dos produtos, para o corretor simular em qualquer lugar.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "/simulador?origem=app",
+  "scope": "/simulador",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0D5C3A",
+  "background_color": "#0D5C3A",
+  "categories": ["business", "finance"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

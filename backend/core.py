@@ -320,8 +320,8 @@ def verify_password(p, h):
 MSG_OUTRO_APARELHO = "Sua sessão foi encerrada porque sua conta foi acessada em outro aparelho"
 
 
-def create_token(user_id, email, sid=None):
-    payload = {"sub": user_id, "email": email, "exp": now() + timedelta(minutes=30 if sid else 12 * 60), "type": "access", **({"sid": sid} if sid else {})}
+def create_token(user_id, email, sid=None, escopo=None):
+    payload = {"sub": user_id, "email": email, "exp": now() + timedelta(minutes=30 if sid else 12 * 60), "type": "access", **({"sid": sid} if sid else {}), **(escopo or {})}
     return jwt.encode(payload, os.environ["JWT_SECRET"], algorithm=JWT_ALG)
 
 
@@ -639,7 +639,14 @@ async def get_current_user(request: Request):
         _tn.ver_teste.set(True)
     elif user.get("role") == "ADMIN" and request.headers.get("X-Ver-Teste") == "1":
         _tn.ver_teste.set(True)
-    if payload.get("sid"):
+    if payload.get("esc") == "sim":  # acesso do simulador instalado: só as telas da simulação, e só enquanto a chave do aparelho valer
+        from simulador_app import sim_permitido
+        if not sim_permitido(request.url.path, request.method):
+            raise HTTPException(403, "Disponível só no sistema")
+        k = await db.simulador_chaves.find_one({"id": payload.get("kid")}, {"_id": 0, "revoked": 1})
+        if not k or k.get("revoked"):
+            raise HTTPException(401, "Simulador desconectado. Entre de novo com seu usuário.")
+    elif payload.get("sid"):
         ses = await db.sessions.find_one({"id": payload["sid"]}, {"_id": 0, "revoked": 1, "motivo": 1, "msg": 1})
         if not ses or ses.get("revoked"):
             raise HTTPException(401, ((ses or {}).get("msg") or MSG_OUTRO_APARELHO) if (ses or {}).get("motivo") == "novo_acesso" else "Sessão encerrada")
@@ -662,6 +669,7 @@ async def get_current_user(request: Request):
         user["permissions"] = await perms_efetivas(user)
     user["primeiro_nome"], user["cargo"] = primeiro_nome(user.get("name")), cargo_usuario(user)
     user["sid"] = payload.get("sid")
+    user["simulador"] = payload.get("esc") == "sim"
     return user
 
 

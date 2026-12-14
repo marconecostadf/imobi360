@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ImprimirBtn } from "@/components/Impressao";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Plus, X } from "lucide-react";
+import { Download, Plus, X } from "lucide-react";
 import { api, errMsg, brl, nomeArquivo } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, NativeSelect, TextField, Field } from "@/components/Kit";
@@ -215,7 +215,7 @@ const mascaraBRL = (v) => {
 };
 const NEW = () => ({ nome: "", plano_id: null, params: { entrada_tipo: "pct", desconto_tipo: "valor", parc_loteadora_qtd: 1, parc_inter_qtd: 1, parc_ideal_qtd: 1, parc_luh_qtd: 1, prazo: 180, entrada_parcelas: 0 }, res: null });
 
-export default function Orcamento() {
+export default function Orcamento({ simulador = false }) {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const { user } = useAuth();
@@ -264,7 +264,7 @@ export default function Orcamento() {
   const preenchido = () => !!loteId || !!valorSim || cens.some((x) => x.res || JSON.stringify(x.params) !== JSON.stringify(NEW().params));
   const trocarProduto = (v) => {
     if (v === lid) return;
-    if (sol) {
+    if (sol || simulador) { // simulador instalado: sem espelho, troca aqui mesmo
       if (preenchido() && !window.confirm(AVISO_TROCA)) return;
       setLid(v); setLoteId(""); setLots([]); reiniciar();
       return;
@@ -375,13 +375,13 @@ export default function Orcamento() {
   const salvarBase = async (extra = {}) => {
     const body = { ...corpo(), atualizar_cadastro: await contato.salvar(), ...extra };
     const { data } = editId ? await api.put(`/orcamentos/${editId}`, body) : await api.post("/orcamentos", body);
-    const ir = () => nav(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamentos/${data.id}`);
+    const ir = () => (simulador ? null : nav(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamentos/${data.id}`));
     return { ...data, ir };
   };
   const save = async () => {
     try {
       const data = await salvarBase();
-      toast.success(data.status === "aguardando_desconto" ? "Simulação salva — desconto aguardando aprovação do gerente" : editId ? `Simulação #${data.numero} atualizada` : "Simulação salva");
+      toast.success(data.status === "aguardando_desconto" ? "Simulação salva — desconto aguardando aprovação do gerente" : editId ? `Simulação #${data.numero} atualizada` : simulador ? `Simulação #${data.numero} salva no sistema` : "Simulação salva");
       data.ir();
     } catch (e) { toast.error(errMsg(e)); }
   };
@@ -400,7 +400,8 @@ export default function Orcamento() {
   const c = cens[tab];
   return (
     <div data-testid="orcamento-page">
-      <PageHead title={editId ? `Editar simulação${editNum ? ` #${editNum}` : ""}` : "Nova simulação"} sub="Entrada em R$ ou %, desconto, parcelas e até 4 cenários comparados.">
+      <PageHead title={simulador ? "Simulador" : editId ? `Editar simulação${editNum ? ` #${editNum}` : ""}` : "Nova simulação"} sub={simulador ? "Simule e envie ao cliente. Tudo o que salvar fica no sistema." : "Entrada em R$ ou %, desconto, parcelas e até 4 cenários comparados."}>
+        {!simulador && <Button variant="outline" className="rounded-full" onClick={() => window.open("/simulador", "_blank")} data-testid="orcamento-instalar-simulador"><Download className="mr-1 h-4 w-4" />Instalar simulador</Button>}
         {editId && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamentos/${editId}`)} data-testid="orcamento-cancelar-edicao">Cancelar</Button>}
         <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={!lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />
         <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={!lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">Baixar PDF</Button>
@@ -412,7 +413,7 @@ export default function Orcamento() {
           : <div className="space-y-3"><CorretorResp dados={resp} value={corretor} onChange={setCorretor} testid="orc-corretor-select" /><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente (opcional)" testid="orc-cliente-select" />{cli ? <button type="button" className="text-[11px] text-muted-foreground underline" onClick={() => setCli("")} data-testid="orc-cliente-limpar">Simular sem cliente</button> : <p className="text-[11px] text-muted-foreground" data-testid="orc-sem-cliente-hint">Sem cliente: a simulação sai sem nome. Pode escolher depois, ao editar.</p>}{cli && <ContatoCampos k={contato} />}</div>}
         <div className="space-y-3">
           {!sol && !editId && <div className="flex flex-wrap gap-2" data-testid="orc-modo">
-            {[["lote", "Por lote (espelho)"], ["valor", "Por valor informado (sem lote)"]].map(([k, l]) => (
+            {[["lote", simulador ? "Por lote" : "Por lote (espelho)"], ["valor", "Por valor informado (sem lote)"]].map(([k, l]) => (
               <button key={k} type="button" onClick={() => mudarModo(k)} data-testid={`orc-modo-${k}`} className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${modo === k ? "bg-primary text-white" : "bg-card"}`}>{l}</button>))}
           </div>}
           <NativeSelect label={modo === "valor" ? "Empreendimento (obrigatório)" : "Loteamento / subdivisão"} value={lid} onChange={trocarProduto} options={options} testid="orc-loteamento-select" />
@@ -479,7 +480,7 @@ export default function Orcamento() {
               {c.res && <ParcelasImob res={c.res} regras={lot?.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v, data_financiamento: undefined } })} />}
               {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot?.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v, data_financiamento: undefined } })} />}
               {c.res && !c.res.erros?.length && <EvolucaoParcela p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} />}
-              <BarraParcela r={c.res} plano={c.plano_id} calculando={calculando} onSalvar={save} salvarDisabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k))} />
+              <BarraParcela semMenu={simulador} r={c.res} plano={c.plano_id} calculando={calculando} onSalvar={save} salvarDisabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k))} />
               {c.res?.planos?.length > 0 && <div className="h-20 xl:hidden" aria-hidden="true" />}
             </div>
           </div>

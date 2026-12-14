@@ -135,12 +135,12 @@ export function EvolucaoParcela({ p }) {
 }
 
 /** Barra fixa no rodapé do celular: plano e parcela sempre à vista, com o botão de salvar. */
-export function BarraParcela({ r, plano, onSalvar, salvarDisabled, calculando }) {
+export function BarraParcela({ r, plano, onSalvar, salvarDisabled, calculando, semMenu }) {
   const p = r?.planos?.find((x) => x.id === plano);
   if (!p) return null;
   const pp = parcelaPrincipal(p);
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t bg-card/95 px-4 pt-2.5 backdrop-blur lg:left-64 xl:hidden" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }} data-testid="barra-parcela">
+    <div className={`fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t bg-card/95 px-4 pt-2.5 backdrop-blur ${semMenu ? "" : "lg:left-64"} xl:hidden`} style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }} data-testid="barra-parcela">
       <div className={`min-w-0 flex-1 ${calculando ? "opacity-60" : ""}`}>
         <p className="truncate text-[11px] text-muted-foreground">{nomeCurto(p.nome)}{r.entrada?.total != null ? ` · entrada ${brl(r.entrada.total)}` : ""}</p>
         <p className="tabular font-display text-xl font-bold" data-testid="barra-parcela-valor">{pp ? brl(pp.valor) : brl(p.total)}</p>

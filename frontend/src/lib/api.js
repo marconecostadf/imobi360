@@ -1,6 +1,6 @@
 import React from "react";
 import axios from "axios";
-import { getToken, getRefresh, updateTokens, clearSession } from "@/lib/session";
+import { getToken, getRefresh, updateTokens, clearSession, noSimulador, simChave, limparSim } from "@/lib/session";
 
 export const BASE = process.env.REACT_APP_BACKEND_URL;
 const _coll = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });
@@ -33,6 +33,21 @@ api.interceptors.response.use(
   (r) => { const h = r.headers?.["x-imobiliaria"]; if (h) setImob(h); return r; },
   async (e) => {
     const cfg = e.config || {};
+    if (e.response?.status === 401 && noSimulador() && !cfg.url?.includes("/simulador/")) {
+      // simulador instalado: renova o acesso com a chave do aparelho; chave revogada (corretor inativado) volta para o login do simulador
+      if (simChave() && !cfg._retry) {
+        cfg._retry = true;
+        try {
+          const { data } = await axios.post(`${BASE}/api/simulador/token`, { chave: simChave() });
+          updateTokens(data.token);
+          cfg.headers.Authorization = `Bearer ${data.token}`;
+          return api(cfg);
+        } catch (er) { if (er?.response?.status !== 401) return Promise.reject(e); }
+      }
+      limparSim();
+      window.dispatchEvent(new CustomEvent("sim-sair", { detail: e.response?.data?.detail }));
+      return Promise.reject(e);
+    }
     if (e.response?.status === 401 && !PUBLIC.some((p) => cfg.url?.includes(p))) {
       if (/outro aparelho/.test(e.response?.data?.detail || "")) sessionStorage.setItem("cv_sessao_msg", e.response.data.detail);
       const rt = getRefresh();

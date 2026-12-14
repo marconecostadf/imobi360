@@ -94,6 +94,11 @@ function NovoLead({ open, onClose, produtos, proprio }) {
   useEffect(() => { if (open) { setF(VAZIO); setPlantao(false); setDist({ modo: "auto" }); } }, [open]);
   useEffect(() => { if (plantao && !info) api.get("/leads/plantao-hoje").then((r) => { setInfo(r.data); setPl((x) => ({ ...x, local_id: x.local_id || r.data.plantao?.local_id || "" })); }).catch(() => setInfo({ locais: [] })); }, [plantao]); // eslint-disable-line
   useEffect(() => { f.produto_id === "imoveis" && !imoveis.length && api.get("/imoveis").then((r) => setImoveis(r.data)).catch(() => {}); }, [f.produto_id]); // eslint-disable-line
+  useEffect(() => { // lead do plantão: Interesse já marcado com o empreendimento do local
+    const emp = plantao && (info?.locais || []).find((l) => l.id === pl.local_id)?.empreendimento_id;
+    const it = emp && ints.find((i) => i.produto_id === emp && i.ativo);
+    if (it && !f.interesse_id) setF((x) => ({ ...x, interesse_id: it.id, produto_id: emp, imovel_id: "" }));
+  }, [plantao, pl.local_id, info, ints]); // eslint-disable-line
   const s = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const save = async (outro) => {
     setBusy(true);
@@ -102,10 +107,10 @@ function NovoLead({ open, onClose, produtos, proprio }) {
       const { data } = await api.post("/leads", { ...f, imovel_id: f.imovel_id || null, plantao: plantao ? { local_id: pl.local_id, visita } : null,
         ...(distribui && dist.modo === "roleta" ? { roleta_id: dist.roleta_id } : {}), ...(distribui && dist.modo === "direto" ? { corretor_id: dist.corretor_id } : {}) });
       toast.success(data.atribuido_a ? `Lead cadastrado e atribuído direto a ${data.atribuido_a}` : data.corretor_id && !data.roleta ? `Lead cadastrado e atribuído a você${data.timer ? " — timer iniciado" : " (lead próprio, sem timer)"}${data.visita ? (data.visita.status === "visitou" ? " · visita registrada" : " · visita agendada") : ""}` : data.ofertado_a ? `Lead cadastrado e ofertado a ${data.ofertado_a} (roleta ${data.roleta})` : data.roleta ? `Lead aguardando distribuição na roleta ${data.roleta}` : "Lead cadastrado — aguardando distribuição pelo SDR");
-      if (outro) { setF((x) => ({ ...VAZIO, produto_id: plantao ? x.produto_id : "" })); setPl((x) => ({ ...x, visita: { modo: "agora", inicio: "", observacao: "" } })); } else onClose(true);
+      if (outro) { setF((x) => ({ ...VAZIO, ...(plantao ? { produto_id: x.produto_id, interesse_id: x.interesse_id } : {}) })); setPl((x) => ({ ...x, visita: { modo: "agora", inicio: "", observacao: "" } })); } else onClose(true);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
-  const ok = (!distribui || distribuicaoOk(dist)) && f.nome && f.telefone && f.interesse_id && (f.produto_id || (plantao && pl.local_id)) && (!plantao || pl.local_id) && !(plantao && pl.visita.modo === "agendar" && !pl.visita.inicio);
+  const ok = (!distribui || distribuicaoOk(dist)) && f.nome && f.telefone && f.interesse_id && (!plantao || pl.local_id) && !(plantao && pl.visita.modo === "agendar" && !pl.visita.inicio);
   return (
     <Dialog open={open} onOpenChange={() => onClose(false)}>
       <DialogContent className="max-h-[92vh] overflow-y-auto" data-testid="novo-lead-dialog">
@@ -115,8 +120,7 @@ function NovoLead({ open, onClose, produtos, proprio }) {
           <TextField className="sm:col-span-2" label="Nome" value={f.nome} onChange={(v) => s("nome")(v.toUpperCase())} testid="lead-nome-input" />
           <PhoneField label="Telefone / WhatsApp" value={f.telefone} onChange={s("telefone")} testid="lead-telefone-input" />
           <TextField label="E-mail (opcional)" type="email" value={f.email} onChange={s("email")} testid="lead-email-input" />
-          <NativeSelect label={plantao ? "Produto (padrão: empreendimento do plantão)" : "Produto de interesse"} value={f.produto_id} onChange={(v) => setF((x) => ({ ...x, produto_id: v, imovel_id: "", interesse_id: x.interesse_id || ints.find((i) => i.produto_id === v && i.ativo)?.id || "" }))} options={produtos.map((p) => ({ value: p.id, label: p.id === "imoveis" ? "Imóvel" : p.nome }))} placeholder={plantao ? "Do plantão" : "Selecione…"} testid="lead-produto-select" />
-          <NativeSelect label="Interesse *" value={f.interesse_id} onChange={s("interesse_id")} options={ints.filter((i) => i.ativo).map((i) => ({ value: i.id, label: i.nome }))} placeholder="Selecione…" testid="lead-interesse-select" />
+          <NativeSelect label="Interesse *" value={f.interesse_id} onChange={(v) => setF((x) => ({ ...x, interesse_id: v, produto_id: ints.find((i) => i.id === v)?.produto_id || "", imovel_id: "" }))} options={ints.filter((i) => i.ativo).map((i) => ({ value: i.id, label: i.nome }))} placeholder="Selecione…" testid="lead-interesse-select" />
           {proprio ? <div className="text-xs text-muted-foreground sm:pt-6" data-testid="lead-origem-propria">Origem: <b>{plantao ? `Plantão – ${(info?.locais || []).find((l) => l.id === pl.local_id)?.nome || "…"}` : "Captação própria do corretor"}</b></div>
             : <NativeSelect label="Origem" value={f.origem} onChange={s("origem")} options={origens} testid="lead-origem-select" />}
           <NativeSelect label="Tipo de imóvel de interesse" value={f.tipo_imovel || ""} onChange={s("tipo_imovel")} options={["Loteamento", "Apartamento", "Casa", "Usados", "Chácara", "Fazenda"]} placeholder="Não informado" testid="lead-tipo-imovel-select" />

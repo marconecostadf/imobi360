@@ -625,9 +625,10 @@ def calc_unique(lot, regras, p):
     if n_e and acres_tot:
         partes.append({"nome": "Parcelas de entrada", "valor": acres_tot, "extenso": extenso(acres_tot),
                        "parcelas": [{"n": k + 1, "valor": pe, "vencimento": fmt_d(vm(pv, k, dia)), "tipo": "Boleto"} for k in range(n_e)]})
-    itens = [{"rotulo": "Ato Urba", "valor": urba, "detalhe": f"{u_pct:.2f}".rstrip("0").rstrip(".").replace(".", ",") + "% do valor do lote sem desconto"}]
-    if ai_vis:
-        itens.append({"rotulo": "Ato do cliente (Urba + Imob)", "valor": ato, "detalhe": f"Ato: Urba {brl(urba)} + Imob {brl(ai)} = Total {brl(ato)}", "ato_imob": True})
+    u_txt = f"{u_pct:.2f}".rstrip("0").rstrip(".").replace(".", ",") + "% do valor do lote sem desconto"
+    # com Ato Imob, o Ato Urba entra só dentro do "Ato do cliente" (antes aparecia em duas linhas)
+    itens = [{"rotulo": "Ato do cliente (Urba + Imob)", "valor": ato, "detalhe": f"Ato: Urba {brl(urba)} + Imob {brl(ai)} = Total {brl(ato)} (Ato Urba = {u_txt})", "ato_imob": True}] if ai_vis \
+        else [{"rotulo": "Ato Urba", "valor": urba, "detalhe": u_txt}]
     if avista:
         itens.append({"rotulo": "Desconto Urba (À VISTA)", "valor": d, "detalhe": f"{pct(lim)} do valor do lote sem desconto"})
     if dif_parc and com_parc:

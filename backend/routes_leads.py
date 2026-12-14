@@ -360,6 +360,9 @@ async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", 
         raise HTTPException(403, "Sem permissão para cadastrar leads")
     tel = only_digits(body.telefone)
     tel = tel[2:] if tel.startswith("55") and len(tel) in (12, 13) else tel
+    if not body.produto_id and body.interesse_id:  # tela Novo lead: só o Interesse; o produto vem dele
+        it0 = await db.interesses.find_one({"id": body.interesse_id}, {"_id": 0, "produto_id": 1})
+        body.produto_id = (it0 or {}).get("produto_id") or ""
     proprio = "leads.gerenciar" not in user["permissions"]
     plantao = None
     if proprio and body.plantao:
@@ -378,6 +381,8 @@ async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", 
                 raise HTTPException(400, "A data da visita já passou")
         if not body.produto_id and loc.get("empreendimento_id"):
             body.produto_id = loc["empreendimento_id"]
+    if not body.produto_id and body.interesse_id:  # interesse sem produto (MCMV, OUTROS): imóvel genérico
+        body.produto_id = IMOVEIS["id"]
     if not body.produto_id:
         raise HTTPException(400, "Informe o produto de interesse")
     if proprio:

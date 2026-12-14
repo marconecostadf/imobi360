@@ -121,7 +121,7 @@ export default function Simulador() {
     <div className="min-h-screen bg-background" data-testid="simulador-app">
       <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-card/95 px-4 py-2 backdrop-blur sm:px-8" style={{ paddingTop: "calc(0.5rem + env(safe-area-inset-top))" }}>
         <Logo className="h-8" fallback={<span className="font-display text-sm font-bold"><MarcaTxt /></span>} />
-        <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">Simulador</p><p className="truncate text-[11px] text-muted-foreground">{user.nome_guerra || user.name}</p></div>
+        <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">Simulador</p></div>
         <InstalarSimuladorBtn />
         <Button size="sm" variant="ghost" onClick={sair} title="Sair do simulador" data-testid="simulador-sair"><LogOut className="h-4 w-4" /></Button>
       </header>

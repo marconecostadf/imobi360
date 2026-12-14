@@ -75,7 +75,7 @@ function AtoImob({ p, set, res }) {
   );
 }
 
-function Params({ motor, regras, p, set, res }) {
+function Params({ motor, regras, p, set, res, simulador }) {
   const uRef = Number(regras?.entrada_urba_pct ?? 3);
   const atoPct = res?.entrada?.urba_pct ?? (p.entrada_tipo !== "valor" ? Number(p.entrada_valor === "" || p.entrada_valor == null ? uRef : p.entrada_valor) : null);
   const podeAvista = atoPct != null && atoPct >= uRef - 1e-9;
@@ -100,6 +100,59 @@ function Params({ motor, regras, p, set, res }) {
   const trocaTipoEnt = (t) => (motor === "botanico" && t === "valor" && p.entrada_tipo !== "valor" && res?.entrada?.total != null && pctEnt != null && Math.abs(pctEnt - (Math.round((res.entrada.pct ?? -1) * 100) / 100)) < 0.005
     ? set({ ...p, entrada_tipo: t, entrada_valor: String(res.entrada.total) }, true) // R$ = exatamente o valor do % marcado
     : trocaTipo("entrada_tipo", "entrada_valor", baseEnt)(t));
+  if (simulador && motor === "unique") {
+    // Simulador instalado (Unique): Ato Urba com os % do cadastro e o valor editável; Desconto, À vista e Plano Fácil lado a lado; datas no fim
+    const maxE = Number(regras?.max_parc_entrada) || 12;
+    const nE = Number(p.entrada_parcelas) || 0;
+    const forcaParc = atoPct != null && atoPct < uRef - 1e-9;
+    const urbaV = p.entrada_tipo === "valor" ? n(p.entrada_valor) : res?.entrada?.urba != null ? String(res.entrada.urba) : "";
+    const Tgl = ({ label, on, dis, onClick, testid }) => (
+      <button type="button" aria-pressed={!!on} disabled={dis} onClick={onClick} data-testid={testid}
+        className={`flex min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-xl border px-1 text-sm font-semibold disabled:opacity-40 ${on ? "border-primary" : ""}`}>
+        <span className={`relative h-5 w-9 rounded-full transition-colors ${on ? "bg-primary" : "bg-muted"}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${on ? "left-[18px]" : "left-0.5"}`} /></span>{label}
+      </button>);
+    return (
+      <div className="space-y-4" data-testid="params-simulador">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ato Urba</p>
+          <p className="mb-2 text-[11px] text-muted-foreground">Percentual sobre o valor do lote sem desconto (mínimo {regras?.ato_min_pct ?? 1}%). Os botões são os percentuais do cadastro do produto.</p>
+          <div className="flex flex-wrap gap-1.5" data-testid="atalhos-entrada">{atalhos.map((a) => { const on = p.entrada_tipo !== "valor" && pctEnt != null && Math.abs(pctEnt - Number(a)) < 0.005; const pad = Number(a) === uRef; const fx = (regras?.faixas_desconto || []).find((f) => Number(f.entrada) === Number(a)); return <button key={a} type="button" aria-pressed={on} className={`min-h-[40px] rounded-xl border px-3 text-sm font-semibold leading-tight ${on ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`} onClick={() => set({ ...p, entrada_tipo: "pct", entrada_valor: String(a), abater_comissao: false }, true)} data-testid={`atalho-entrada-${a}`}>{String(a).replace(".", ",")}%<span className="block text-[10px] font-normal opacity-80">{pad ? "padrão" : fx ? `${String(fx.desconto).replace(".", ",")}% desc.` : ""}</span></button>; })}</div>
+        </div>
+        <Field label="Valor do Ato Urba">
+          <MoneyInput value={urbaV} onChange={(v) => set({ ...p, entrada_tipo: "valor", entrada_valor: v, abater_comissao: false }, true)} testid="param-ato-urba-valor" />
+          <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-ato-urba-hint">{atoPct != null ? `${String(+Number(atoPct).toFixed(2)).replace(".", ",")}% do lote${p.entrada_tipo === "valor" ? " (valor digitado)" : ""}. ` : ""}{forcaParc ? `Abaixo de ${uRef}%: a diferença é parcelada na entrada. ` : ""}Pode digitar um valor maior.</p>
+        </Field>
+        <div>
+          <div className="grid grid-cols-3 gap-2" data-testid="simulador-botoes">
+            <Tgl label="Desconto" on={!!p.urba_avista && podeAvista} dis={!podeAvista} onClick={() => s("urba_avista")(!p.urba_avista)} testid="param-urba-avista" />
+            <Tgl label="À vista" on={!nE && !forcaParc} dis={forcaParc} onClick={() => s("entrada_parcelas")(nE ? 0 : Math.min(6, maxE))} testid="param-entrada-avista" />
+            <Tgl label="Plano Fácil" on={!!p.plano_facil} onClick={() => s("plano_facil")(!p.plano_facil)} testid="param-plano-facil" />
+          </div>
+          <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="simulador-botoes-hint">{[p.urba_avista && podeAvista ? (res ? `Desconto Urba de ${brl(res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "Com desconto") : podeAvista ? "Sem desconto" : `Desconto só com Ato Urba de ${uRef}% ou mais`, nE || forcaParc ? "Entrada parcelada" : "Entrada toda no ato", p.plano_facil ? `Plano Fácil ${regras.pf_qtd} × ${brl(regras.pf_valor)}` : ""].filter(Boolean).join(" · ")}.</p>
+        </div>
+        {(nE > 0 || forcaParc) && <div data-testid="simulador-parcelas-entrada">
+          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Restante da entrada em</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[1, 2, 3, 4, 5, 6].filter((k) => k <= maxE).map((k) => <button key={k} type="button" aria-pressed={nE === k} onClick={() => s("entrada_parcelas")(k)} className={`min-h-[38px] min-w-[44px] rounded-xl border px-3 text-sm font-semibold ${nE === k ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`} data-testid={`simulador-parc-${k}`}>{k}×</button>)}
+            <Input type="number" min="1" max={maxE} className="w-24" value={nE > 6 ? nE : ""} placeholder="outro" onChange={(e) => s("entrada_parcelas")(e.target.value)} data-testid="param-entrada-parcelas" />
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">Até {maxE} parcelas{Number(regras?.max_parc_entrada) > 0 ? " (cadastro do produto)" : ""}.</p>
+        </div>}
+        <TextField label={`Prazo máximo do financiamento (até ${regras.prazo_max} meses)`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
+        <div className="grid gap-3 border-t pt-4 sm:grid-cols-2" data-testid="simulador-datas">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground sm:col-span-2">Datas</p>
+          <DateField label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={s("primeiro_vencimento")} min={today()} testid="param-primeiro-venc" />
+          <NativeSelect label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento || ""} onChange={s("dia_vencimento")}
+            options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testid="param-dia-venc" />
+          {res?.data_financiamento && <div className="space-y-1.5 sm:col-span-2" data-testid="param-data-financiamento">
+            <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">1º pagamento do financiamento</label>
+            <DateInput value={p.data_financiamento || toISO(res.data_financiamento)} onChange={(v) => v && v !== toISO(res.data_financiamento_sugerida) ? set({ ...p, data_financiamento: v }) : set({ ...p, data_financiamento: undefined })} testid="param-data-financiamento-input" />
+            <p className="text-[11px] text-muted-foreground">{p.data_financiamento ? "Data editada." : "Mês seguinte à última parcela da entrada. Pode editar."}</p>
+          </div>}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label={motor === "unique" ? "Ato Urba" : motor === "botanico" ? "Entrada" : `Entrada (padrão ${regras?.entrada_padrao_pct ?? "-"}%, mínimo ${regras?.entrada_min_pct ?? "-"}%)`}
@@ -224,14 +277,14 @@ export default function Orcamento({ simulador = false }) {
   const [loteId, setLoteId] = useState(sp.get("lote") || "");
   const [cli, setCli] = useState(sp.get("cli") || "");
   const resp = useCorretorResp();
-  const [corretor, setCorretor] = useState("");
+  const [corretor, setCorretor] = useState(simulador ? user.id : "");
   const [clientes, setClientes] = useState([]);
   const contato = useContato(sp.get("sol") ? "" : cli);
   const [leads, setLeads] = useState([]);
   const [lots, setLots] = useState([]);
   const [lotsOk, setLotsOk] = useState(false);
   const [valorSim, setValorSim] = useState("");
-  const [modo, setModo] = useState(sp.get("modo") === "valor" && !sp.get("lote") && !sp.get("sol") ? "valor" : "lote");
+  const [modo, setModo] = useState(simulador || (sp.get("modo") === "valor" && !sp.get("lote") && !sp.get("sol")) ? "valor" : "lote");
   const vSim = Number(String(valorSim).replace(/\./g, "").replace(",", ".")) || 0;
   const pronto = !!loteId || vSim > 0;
   const [cens, setCens] = useState([NEW()]);
@@ -387,6 +440,14 @@ export default function Orcamento({ simulador = false }) {
       data.ir();
     } catch (e) { toast.error(errMsg(e)); }
   };
+  // simulador instalado: salva no sistema e baixa o PDF (sem WhatsApp)
+  const salvarPdf = async () => {
+    try {
+      const data = await salvarBase();
+      toast.success(data.status === "aguardando_desconto" ? "Simulação salva — desconto aguardando aprovação do gerente" : `Simulação #${data.numero} salva no sistema`);
+      await imprimir();
+    } catch (e) { toast.error(errMsg(e)); }
+  };
   const salvarEnvio = async (extra) => {
     const data = await salvarBase(extra);
     if (data.status !== "valido") { toast.success("Simulação salva — desconto aguardando aprovação do gerente. Envie depois da aprovação."); data.ir(); return null; }
@@ -402,42 +463,42 @@ export default function Orcamento({ simulador = false }) {
   const c = cens[tab];
   return (
     <div data-testid="orcamento-page">
-      <PageHead title={simulador ? "Simulador" : editId ? `Editar simulação${editNum ? ` #${editNum}` : ""}` : "Nova simulação"} sub={simulador ? "Simule e envie ao cliente. Tudo o que salvar fica no sistema." : "Entrada em R$ ou %, desconto, parcelas e até 4 cenários comparados."}>
+      <PageHead title={simulador ? "Simulador" : editId ? `Editar simulação${editNum ? ` #${editNum}` : ""}` : "Nova simulação"} sub={simulador ? "Simule pelo valor do lote. O que salvar fica no sistema." : "Entrada em R$ ou %, desconto, parcelas e até 4 cenários comparados."}>
         {!simulador && <Button variant="outline" className="rounded-full" onClick={() => window.open("/simulador", "_blank")} data-testid="orcamento-instalar-simulador"><Download className="mr-1 h-4 w-4" />Instalar simulador</Button>}
         {editId && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamentos/${editId}`)} data-testid="orcamento-cancelar-edicao">Cancelar</Button>}
-        <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={!lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />
-        <Button variant="outline" className="rounded-full" onClick={imprimir} disabled={!lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">Baixar PDF</Button>
+        {!simulador && <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={!lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />}
+        <Button variant="outline" className="rounded-full" onClick={simulador ? salvarPdf : imprimir} disabled={!lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">{simulador ? "Salvar em PDF" : "Baixar PDF"}</Button>
         <Button className="rounded-full" onClick={save} disabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar simulação</Button>
       </PageHead>
-      <Card className="mb-6 grid gap-4 md:grid-cols-3">
-        {sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
+      <Card className={`mb-6 grid gap-4 ${simulador ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
+        {simulador ? null : sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
           <p className="text-xs text-muted-foreground">{[sol.condicao.entrada && `entrada ${sol.condicao.entrada}`, sol.condicao.prazo && `prazo ${sol.condicao.prazo}`, sol.condicao.observacoes].filter(Boolean).join(" · ")}</p></div>
           : <div className="space-y-3"><CorretorResp dados={resp} value={corretor} onChange={setCorretor} testid="orc-corretor-select" /><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente (opcional)" testid="orc-cliente-select" />{cli ? <button type="button" className="text-[11px] text-muted-foreground underline" onClick={() => setCli("")} data-testid="orc-cliente-limpar">Simular sem cliente</button> : <p className="text-[11px] text-muted-foreground" data-testid="orc-sem-cliente-hint">Sem cliente: a simulação sai sem nome. Pode escolher depois, ao editar.</p>}{cli && <ContatoCampos k={contato} />}</div>}
         <div className="space-y-3">
-          {!sol && !editId && <div className="flex flex-wrap gap-2" data-testid="orc-modo">
+          {!sol && !editId && !simulador && <div className="flex flex-wrap gap-2" data-testid="orc-modo">
             {[["lote", simulador ? "Por lote" : "Por lote (espelho)"], ["valor", "Por valor informado (sem lote)"]].map(([k, l]) => (
               <button key={k} type="button" onClick={() => mudarModo(k)} data-testid={`orc-modo-${k}`} className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${modo === k ? "bg-primary text-white" : "bg-card"}`}>{l}</button>))}
           </div>}
-          <NativeSelect label={modo === "valor" ? "Empreendimento (obrigatório)" : "Loteamento / subdivisão"} value={lid} onChange={trocarProduto} options={options} testid="orc-loteamento-select" />
+          <NativeSelect label={simulador ? "Empreendimento" : modo === "valor" ? "Empreendimento (obrigatório)" : "Loteamento / subdivisão"} value={lid} onChange={trocarProduto} options={options} testid="orc-loteamento-select" />
           {!sol && <Field label={modo === "valor" ? "Valor do lote (R$)" : "Valor para cálculo (R$)"}>
             <Input inputMode="numeric" value={valorSim ? `R$ ${valorSim}` : ""} onChange={(e) => mudarValor(e.target.value)} placeholder="R$ 0,00" data-testid="orc-valor-simulacao" />
             {!lid && vSim > 0 && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-valor-simulacao-bloqueado">Escolha o empreendimento para calcular</p>}
           </Field>}
         </div>
         {lot && pronto && <p className="text-sm font-semibold" data-testid="orc-validade">Válido até {(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString("pt-BR"); })()} (último dia do mês da emissão)</p>}
-        <div>
+        {!simulador && <div>
         <NativeSelect label="Lote" value={loteId} onChange={trocarLote} disabled={modo === "valor" || vSim > 0 || semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote}${tamLote(x.area)} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
           {semLotes && <p className="mt-1 text-[11px] text-amber-800" data-testid="orc-sem-lotes">Sem lotes disponíveis no espelho – informe o valor para calcular</p>}
           {modo === "valor" ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Simulação por valor informado: sem quadra/lote</p>
             : vSim > 0 && !semLotes && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Apague o valor para cálculo para escolher um lote</p>}
-        </div>
+        </div>}
       </Card>
-      {vSim > 0 && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">POR VALOR INFORMADO – sem lote · {lot?.nome || options.find((o) => o.value === lid)?.label || ""} · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote no espelho.</div>}
+      {vSim > 0 && !simulador && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">POR VALOR INFORMADO – sem lote · {lot?.nome || options.find((o) => o.value === lid)?.label || ""} · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote no espelho.</div>}
       {lot && !pronto && !sol && !semLotes && (modo === "valor" || !loteId) && (
         <Card className="mb-4 space-y-3" data-testid="orc-sem-valor">
-          <p className="text-sm font-semibold text-amber-900" data-testid="orc-informe-valor">{modo === "valor" ? "Informe o valor para calcular" : "Escolha o lote ou informe o valor para calcular"}</p>
+          <p className="text-sm font-semibold text-amber-900" data-testid="orc-informe-valor">{simulador ? "Informe o valor do lote para calcular" : modo === "valor" ? "Informe o valor para calcular" : "Escolha o lote ou informe o valor para calcular"}</p>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{["Valor base", "Valor final", "Entrada / ato", "Saldo / financiamento"].map((k) => <div key={k} className="rounded-lg bg-secondary p-3"><p className="text-[10px] uppercase text-muted-foreground">{k}</p><p className="font-mono text-lg" data-testid={`orc-vazio-${k.split(" ")[0].toLowerCase()}`}>—</p></div>)}</div>
-          <p className="text-xs text-muted-foreground" data-testid="orc-bloqueio-msg">Salvar, imprimir e gerar proposta ficam bloqueados até informar o valor.</p>
+          {!simulador && <p className="text-xs text-muted-foreground" data-testid="orc-bloqueio-msg">Salvar, imprimir e gerar proposta ficam bloqueados até informar o valor.</p>}
         </Card>)}
       {lot && pronto && (
         <>
@@ -458,7 +519,7 @@ export default function Orcamento({ simulador = false }) {
             <Card className="h-fit min-w-0 space-y-4">
               <TextField label="Nome da simulação / cenário" value={nomeC(c)} onChange={(v) => upd(tab, { nome: v, auto: false })} testid="cenario-nome-input" />
               {c.auto === false && <button type="button" className="-mt-3 text-xs font-semibold text-primary underline" onClick={() => upd(tab, { auto: true })} data-testid="cenario-nome-restaurar">Restaurar nome automático</button>}
-              <Params key={!sol && !editId ? loteId || "sem-lote" : "fixo"} motor={lot.motor} regras={lot.regras} p={c.params} res={c.res} set={(params, reset) => {
+              <Params simulador={simulador} key={!sol && !editId ? loteId || "sem-lote" : "fixo"} motor={lot.motor} regras={lot.regras} p={c.params} res={c.res} set={(params, reset) => {
                 if (JSON.stringify(params) === JSON.stringify(c.params)) return;
                 if (reset && FIN_KEYS.every((k) => String(params[k] ?? "") === String(c.params[k] ?? ""))) reset = false;
                 if (reset) {
@@ -478,7 +539,8 @@ export default function Orcamento({ simulador = false }) {
               <div className={calculando ? "opacity-70 transition-opacity" : "transition-opacity"}><CalcResult novo r={c.res} plano={c.plano_id} enxuto={lot?.motor === "unique"} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} /></div>
               {c.res && <EntradaDestaque r={c.res} />}
               {c.res && !c.res.erros?.filter((e) => !(c.res.erros_parcelas || []).includes(e)).length && <PlanoEscolhido r={c.res} plano={c.plano_id} ordem={ordemPlano} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} />}
-              {c.res && !c.res.erros?.length && <EnviarSimulacao r={c.res} p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} produto={lot?.nome || ""} local={localEnvio} lid={lid} cliente={clienteEnvio} podeSalvar={!bloqueioSalvar && !calculando} salvar={salvarEnvio} baixarPdf={imprimir} />}
+              {simulador && c.res && !c.res.erros?.length && <Card className="space-y-2 p-4" data-testid="simulador-pdf"><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">PDF da simulação</h4><Button className="min-h-[46px] w-full rounded-xl" onClick={salvarPdf} disabled={bloqueioSalvar || calculando} data-testid="simulador-salvar-pdf">Salvar em PDF</Button><p className="text-[11px] text-muted-foreground">Salva a simulação no sistema e baixa o PDF para enviar ao cliente.</p></Card>}
+              {!simulador && c.res && !c.res.erros?.length && <EnviarSimulacao r={c.res} p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} produto={lot?.nome || ""} local={localEnvio} lid={lid} cliente={clienteEnvio} podeSalvar={!bloqueioSalvar && !calculando} salvar={salvarEnvio} baixarPdf={imprimir} />}
               {c.res && <ParcelasImob res={c.res} regras={lot?.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v, data_financiamento: undefined } })} />}
               {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot?.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v, data_financiamento: undefined } })} />}
               {c.res && !c.res.erros?.length && <EvolucaoParcela p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} />}

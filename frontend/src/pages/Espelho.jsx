@@ -109,9 +109,13 @@ export default function Espelho() {
   const [sp, setSp] = useSearchParams();
   const nav = useNavigate();
   const { user, can } = useAuth();
-  const { options, leaves } = useLeaves();
-  const lid = sp.get("l") || "";
+  const tudo = useLeaves();
   const para = sp.get("para");
+  // Na tela do Espelho só entram os produtos com "Usa espelho de vendas" ligado no cadastro.
+  // Escolhendo lote para simulação/proposta (para=...), continuam todos os produtos com lotes, para não travar a simulação.
+  const leaves = para ? tudo.leaves : tudo.leaves.filter((l) => l.espelho_ligado);
+  const options = para ? tudo.options : tudo.options.filter((o) => leaves.some((l) => l.id === o.value));
+  const lid = sp.get("l") || "";
   const cliId = sp.get("cli") || "";
   const cliQ = cliId ? `&cli=${cliId}` : "";
   const [cliNome, setCliNome] = useState("");
@@ -127,6 +131,8 @@ export default function Espelho() {
   const lot = leaves.find((l) => l.id === lid);
   const pf = usePreferencial();
   useEffect(() => { if (!lid && leaves.length && pf.loaded) setSp({ l: (leaves.find((l) => l.id === pf.pref) || leaves.find((l) => l.tabela_vigente) || leaves[0]).id }); }, [leaves, pf.loaded]); // eslint-disable-line
+  const semEspelho = !para && tudo.all.length > 0 && leaves.length === 0;
+  useEffect(() => { if (!para && lid && tudo.all.length && !leaves.some((l) => l.id === lid)) setSp(cliId ? { cli: cliId } : {}); }, [lid, tudo.all.length]); // eslint-disable-line
   const load = (alive = { v: true }) => lid && api.get("/lots", { params: { loteamento_id: lid } }).then((r) => alive.v && setLots(r.data));
   useEffect(() => {
     const alive = { v: true };
@@ -154,6 +160,7 @@ export default function Espelho() {
           <ImprimirBtn path={() => `/imprimir/tabela?${qsImp()}`} label="IMPRIMIR TABELA" testid="tabela-imprimir-btn" nomePdf="Tabela.pdf" />
         </>}
       </PageHead>
+      {semEspelho && <Card className="mb-4 p-4 text-sm" data-testid="espelho-nenhum-produto">Nenhum produto está usando o espelho de vendas. Para ligar, abra o produto em <b>Produtos</b> e marque <b>Usa espelho de vendas</b>.</Card>}
       <AvisoTabela lid={lid} org={org} autoOpen={sp.get("aviso") === "1"} />
       {para && (
         <Card className="mb-4 flex flex-wrap items-center justify-between gap-2 border-primary bg-primary/5 p-3" data-testid="espelho-escolha-banner">

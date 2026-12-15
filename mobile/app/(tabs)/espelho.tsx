@@ -35,11 +35,15 @@ export default function Espelho() {
   const p = useLocalSearchParams<{ l?: string; lote?: string; aviso?: string; para?: string; cli?: string; t?: string }>();
   const router = useRouter();
   const { user, can } = useAuth();
-  const { options, leaves, loaded } = useLeaves();
+  const tudo = useLeaves();
+  const { loaded } = tudo;
   const clientes = useClientes();
   const [lid, setLid] = useState(p.l || "");
   // Modo "escolher lote" (veio da troca de loteamento na simulação/proposta): mantido ao mudar o filtro.
   const para = p.para === "orcamento" || p.para === "proposta" ? p.para : "";
+  // Só os produtos com "Usa espelho de vendas" ligado; escolhendo lote para simulação/proposta, todos.
+  const leaves = para ? tudo.leaves : tudo.leaves.filter((l) => l.espelho_ligado);
+  const options = para ? tudo.options : tudo.options.filter((o) => leaves.some((l) => l.id === o.value));
   const [cliNome, setCliNome] = useState("");
   useEffect(() => { setCliNome(""); if (para && p.cli) api.get(`/people/${p.cli}`).then((r: any) => setCliNome(r.nome)).catch(() => {}); }, [para, p.cli]);
   const [lots, setLots] = useState<any[] | null>(null);

@@ -22,6 +22,13 @@ export function useLeaves() {
   return { all, leaves, loaded, options: leaves.map((l) => ({ value: l.id, label: label(l) })), label };
 }
 
+/** Algum produto usa o espelho de vendas? Se nenhum usa, a aba Espelho e o atalho do Painel somem (mesmo critério do web). */
+export function useEspelhoAtivo(ligado = true) {
+  const [ativo, setAtivo] = useState(true);
+  useEffect(() => { if (ligado) api.get("/espelho/ativo").then((d: any) => setAtivo(!!d?.ativo)).catch(() => {}); }, [ligado]);
+  return ativo;
+}
+
 // "Novo cliente" aberto a partir de uma lista de seleção avisa quem estava esperando.
 const criados = new Set<(id: string) => void>();
 export const emitClienteCriado = (id: string) => criados.forEach((f) => f(id));

@@ -19,6 +19,7 @@ import { MeuPlantaoHoje, PresencaHoje } from "@/components/PresencaPlantao";
 import { RepresadosCard } from "@/components/RepresadosCard";
 import { TriagemCard } from "@/components/TriagemCard";
 import { InstaladorSimulador } from "@/components/InstaladorSimulador";
+import { useEspelhoAtivo } from "@/lib/espelho";
 
 const ResRow = ({ r }) => {
   return (
@@ -37,6 +38,7 @@ const ResRow = ({ r }) => {
 export default function Dashboard() {
   const { user, can } = useAuth();
   const [d, setD] = useState(null);
+  const espelhoAtivo = useEspelhoAtivo(can("espelho.ver"));
   useEffect(() => {
     api.get("/dashboard").then((r) => setD(r.data)).catch(() => setD(false));
   }, []);
@@ -52,7 +54,7 @@ export default function Dashboard() {
       <AniversariantesCard />
       <PageHead title={gestor ? "Painel" : "Meu painel"} sub={gestor ? "Visão geral da equipe e dos loteamentos." : "Seus clientes, reservas e simulações."}>
         {can("orcamento.criar") && <Button asChild className="rounded-full" data-testid="dash-new-orcamento"><Link to="/orcamento/novo">Nova simulação</Link></Button>}
-        {can("espelho.ver") && <Button asChild variant="outline" className="rounded-full"><Link to="/espelho">Abrir espelho</Link></Button>}
+        {can("espelho.ver") && espelhoAtivo && <Button asChild variant="outline" className="rounded-full"><Link to="/espelho">Abrir espelho</Link></Button>}
       </PageHead>
       {can("orcamento.criar") && <InstaladorSimulador />}
       {can("leads.ver") && !can("leads.distribuir") && <><MinhaRoletaPlantao /><MinhaPosicao /></>}

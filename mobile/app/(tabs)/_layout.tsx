@@ -4,10 +4,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/src/auth";
 import { C, F } from "@/src/theme";
 import { OfertaBiometria } from "@/src/components/Biometria";
+import { useEspelhoAtivo } from "@/src/hooks";
 
 export default function TabsLayout() {
   const { can } = useAuth();
   const insets = useSafeAreaInsets();
+  const espelhoAtivo = useEspelhoAtivo(can("espelho.ver"));
   const tab = (title: string, Icon: any, perm?: string, testID?: string) => ({
     title,
     href: perm && !can(perm) ? null : undefined,
@@ -25,7 +27,7 @@ export default function TabsLayout() {
       sceneStyle: { backgroundColor: C.surface },
     }}>
       <Tabs.Screen name="index" options={tab("Painel", LayoutDashboard, undefined, "tab-painel") as any} />
-      <Tabs.Screen name="espelho" options={tab("Espelho", Grid3x3, "espelho.ver", "tab-espelho") as any} />
+      <Tabs.Screen name="espelho" options={{ ...tab("Espelho", Grid3x3, "espelho.ver", "tab-espelho"), ...(espelhoAtivo ? {} : { href: null }) } as any} />
       <Tabs.Screen name="orcamentos" options={tab("Simulações", Calculator, "orcamento.criar", "tab-orcamentos") as any} />
       <Tabs.Screen name="propostas" options={tab("Propostas", FileSignature, "propostas.emitir", "tab-propostas") as any} />
       <Tabs.Screen name="mais" options={tab("Mais", Menu, undefined, "tab-mais") as any} />

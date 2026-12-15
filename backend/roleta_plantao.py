@@ -490,6 +490,7 @@ class RedeIn(BaseModel):
     bssid: str | None = None  # MAC do roteador/modem Wi-Fi (só no app Android)
     ip_local: str | None = None
     app: str | None = None  # "android" | "ios" | "web"
+    aparelho: str | None = None  # "computador" (notebook/PC) | "celular" – informado pela tela web
 
 
 class PresencaIn(BaseModel):
@@ -513,6 +514,30 @@ def _ip_req(request):
     return ((request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or request.headers.get("x-real-ip") or (request.client.host if request.client else ""))[:60]
 
 
+def _ip_rede(ip):
+    """Identifica a INTERNET (não o aparelho): IPv4 é o IP público inteiro; no IPv6 cada aparelho tem o seu endereço,
+    mas a rede do local é a mesma nos 4 primeiros blocos (/64)."""
+    ip = (ip or "").strip().lower()
+    if ":" not in ip:
+        return ip
+    try:
+        import ipaddress
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False).network_address)
+    except ValueError:
+        return ip
+
+
+def _eh_computador(body, request):
+    """Notebook/PC (pedido do Marcone, 15/12/2026): sem GPS de verdade, a presença é conferida pela internet do local."""
+    r = body.rede.model_dump() if body.rede else {}
+    if r.get("aparelho") in ("computador", "celular"):
+        return r["aparelho"] == "computador"
+    if r.get("app") in ("android", "ios") or not request:
+        return False
+    from core import tipo_aparelho
+    return tipo_aparelho(request.headers.get("user-agent") or "") == "computador"
+
+
 def _rede(body, request):
     """Dados da conexão no momento da presença: IP público (visto pelo servidor) + o que o aparelho informou."""
     r = body.rede.model_dump() if body.rede else {}
@@ -534,7 +559,7 @@ def _confere_rede(loc, rede):
         return {"status": "sem_referencia"}
     if rede.get("bssid") and any(x.get("bssid") == rede["bssid"] for x in redes):
         return {"status": "ok", "por": "bssid"}
-    if rede.get("ip_publico") and any(x.get("ip_publico") == rede["ip_publico"] for x in redes):
+    if rede.get("ip_publico") and any(_ip_rede(x.get("ip_publico")) == _ip_rede(rede["ip_publico"]) for x in redes):
         return {"status": "ok", "por": "ip"}
     conhecidas = ", ".join(sorted({x.get("ssid") or x.get("ip_publico") or "?" for x in redes})[:4])
     return {"status": "divergente", "conhecidas": conhecidas}
@@ -544,7 +569,7 @@ async def _aprender_rede(loc, rede, quem):
     """Presença confirmada com GPS no raio: guarda a rede como conhecida do local (Wi-Fi do plantão)."""
     if not loc.get("id") or rede.get("tipo") == "celular" and not rede.get("bssid") or not (rede.get("bssid") or rede.get("ip_publico")):
         return
-    redes = [x for x in loc.get("redes") or [] if not ((rede.get("bssid") and x.get("bssid") == rede["bssid"]) or (not rede.get("bssid") and not x.get("bssid") and x.get("ip_publico") == rede.get("ip_publico")))]
+    redes = [x for x in loc.get("redes") or [] if not ((rede.get("bssid") and x.get("bssid") == rede["bssid"]) or (not rede.get("bssid") and not x.get("bssid") and _ip_rede(x.get("ip_publico")) == _ip_rede(rede.get("ip_publico"))))]
     ant = next((x for x in loc.get("redes") or [] if x not in redes), {})
     novo = {"bssid": rede.get("bssid"), "ssid": rede.get("ssid") or ant.get("ssid"), "ip_publico": rede.get("ip_publico"), "vezes": int(ant.get("vezes") or 0) + 1,
             "primeira": ant.get("primeira") or iso(), "ultima": iso(), "ultimo_corretor": quem}
@@ -623,6 +648,8 @@ async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = 
     await registrar_acesso(user, "coletou", "presenca_plantao", pid, f"IP público e rede de internet{' e localização GPS' if body.lat is not None else ''} na presença do plantão {p.get('local_nome') or ''}".strip(), request)
     pres = {"em": iso(), "hora": hm, "atraso_min": _atraso(hm, p["inicio"]), "rede": rede}
     from represados import distancia_m, gerentes
+    if _eh_computador(body, request):
+        return await _presenca_computador(user, p, loc, hm, pres, rede, body)
     pontos = await pontos_local(loc)
     if PRESENCA_NAO_BARRA and (body.falhou or (pontos and (body.lat is None or body.lng is None))):
         # localização falhou: confirma mesmo assim e avisa os gerentes com o erro (e a última posição conhecida)
@@ -694,6 +721,59 @@ async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = 
                      None, extra_users=await gerentes(), link=f"/loteamentos/{loc['empreendimento_id']}" if usa_produto(loc) else "/escala", admins=False, chave=f"local_sem_gps|{loc.get('id')}|{t.date().isoformat()}")
     await _confirmar(p, pres, user["name"])
     return {"ok": True, "presenca": pres}
+
+
+async def _presenca_computador(user, p, loc, hm, pres, rede, body):
+    """"Estou no plantão" pelo notebook/PC: confere a INTERNET do local (IP público) com as redes já conhecidas do plantão.
+    Mesma internet → presença confirmada. Outra internet, dados móveis ou local sem internet conhecida → não barra
+    (PRESENCA_NAO_BARRA) e avisa os gerentes; o gerente pode marcar a internet como a do plantão."""
+    from represados import gerentes
+    conf = rede["confere"]
+    pres["aparelho"] = "computador"
+    if body.lat is not None and body.lng is not None:  # posição aproximada do notebook (só informação)
+        pres.update({"lat": body.lat, "lng": body.lng, "precisao_m": body.precisao})
+    if conf["status"] == "ok":
+        pres["via"] = "rede"
+        await _aprender_rede(loc, rede, user["name"])
+        await _confirmar(p, pres, user["name"])
+        return {"ok": True, "presenca": pres, "rede_ok": True}
+    erro = {"divergente": "internet diferente da do plantão", "sem_referencia": "o plantão ainda não tem internet conhecida para conferir",
+            "dados_moveis": "notebook em dados móveis (4G/5G), não dá para conferir"}.get(conf["status"], "internet não conferida")
+    nome_local = loc.get("nome") or p.get("local_nome") or "plantão"
+    ip = rede.get("ip_publico") or "?"
+    msg = (f"{user['name']} tocou em \"Estou no plantão\" pelo notebook em {nome_local} às {hm}: {erro}. IP público do notebook: {ip}"
+           + (f" (internet do plantão: {conf['conhecidas']})" if conf.get("conhecidas") else "") + "."
+           + (f" Posição aproximada do notebook: {_mapa(body.lat, body.lng)}." if body.lat is not None and body.lng is not None else "") + " ")
+    if not PRESENCA_NAO_BARRA:
+        pend = {**pres, "motivo": f"Notebook: {erro}"}
+        await db.plantoes.update_one({"id": p["id"]}, {"$set": {"presenca_pendente": pend}})
+        await notify("roleta.presenca_pendente", f"Aprovar presença de {user['name']}", msg + "Aprove ou recuse.", None, extra_users=await gerentes(), link="/?presenca=equipe",
+                     admins=False, critico=True, chave=f"presenca_pendente|{p['id']}", extra={"acao": "aprovar_presenca", "plantao_id": p["id"]})
+        return {"ok": True, "pendente": True, "presenca_pendente": pend}
+    pres.update({"via": "rede_nao_confere", "erro": f"Notebook: {erro}"})
+    await notify("roleta.presenca_erro", f"{user['name']} no plantão pelo notebook: {erro}",
+                 msg + "A presença foi confirmada sem barrar o corretor. Se ele estava no plantão, em Presença no plantão hoje toque em \"Esta é a internet do plantão\".",
+                 user["id"], extra_users=await gerentes(), link="/?presenca=equipe", admins=True, chave=f"presenca_erro|{p['id']}")
+    await _confirmar(p, pres, user["name"])
+    return {"ok": True, "presenca": pres, "erro": pres["erro"]}
+
+
+@router.post("/plantoes/{pid}/presenca/usar-rede")
+async def usar_rede(pid: str, user=Depends(require("escala.gerenciar"))):
+    """Gerente confirma que o corretor estava no plantão: a internet usada na presença passa a ser a do local."""
+    p = await db.plantoes.find_one({"id": pid}, {"_id": 0})
+    rede = ((p or {}).get("presenca") or (p or {}).get("presenca_pendente") or (p or {}).get("presenca_tentativa") or {}).get("rede")
+    if not p or not rede or not (rede.get("ip_publico") or rede.get("bssid")):
+        raise HTTPException(404, "Não há internet registrada nesta presença")
+    loc = await db.plantao_locais.find_one({"id": p.get("local_id")}, {"_id": 0})
+    if not loc:
+        raise HTTPException(404, "Local do plantão não encontrado")
+    quem = p.get("corretor_nome") or "corretor"
+    await _aprender_rede(loc, {**rede, "tipo": "wifi" if rede.get("tipo") == "celular" else rede.get("tipo")}, f"{user['name']} (presença de {quem})")
+    await db.plantoes.update_one({"id": pid, "presenca.rede": {"$exists": True}}, {"$set": {"presenca.rede.confere": {"status": "ok", "por": "gerente"}, "presenca.rede_confirmada_por": user["name"]}})
+    await db.plantao_locais.update_one({"id": loc["id"]}, {"$push": {"historico": {"data": iso(), "usuario": user["name"],
+                                       "descricao": f"Marcou a internet {rede.get('ssid') or rede.get('ip_publico')} como a do plantão (presença de {quem})"}}})
+    return {"ok": True}
 
 
 class DecPresIn(BaseModel):

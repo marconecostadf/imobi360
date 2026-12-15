@@ -1246,6 +1246,11 @@ async def ausencia(pid: str, body: dict, user=Depends(require("escala.ver"))):
     await db.plantoes.update_one({"id": pid}, {"$set": {"corretor_id": None, "corretor_nome": None, "status": "vago", "ausente_id": user["id"],
                                                         "ausente_nome": user["name"], "ausencia_motivo": motivo},
                                                "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Não poderá comparecer: {motivo}"}}})
+    cp = await db.escalas.find_one({"origem_id": p["escala_id"], "status": "alteracao"}, {"_id": 0, "id": 1})
+    if cp:  # alterações pendentes abertas: a ausência vale também na cópia, para o "aplicar" não devolver o corretor ausente à vaga
+        await db.plantoes.update_one({"escala_id": cp["id"], "corretor_id": user["id"], "data": p["data"], "local_id": p["local_id"], "periodo_id": p["periodo_id"]},
+                                     {"$set": {"corretor_id": None, "corretor_nome": None, "status": "vago", "ausente_id": user["id"], "ausente_nome": user["name"], "ausencia_motivo": motivo},
+                                      "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Não poderá comparecer: {motivo} (aplicado também às alterações pendentes)"}}})
     await log(p["escala_id"], pid, user, f"Ausência avisada ({'antecipada' if antecipado else 'em cima da hora'}) — {desc_pl(p)}")
     await escala_ofertas.limpar(user)
     await avisar(await cadeia(user["id"]), "Plantão vago: ausência avisada",

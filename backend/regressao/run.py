@@ -41,7 +41,8 @@ GRUPOS = [("Escala – montagem automática e regras", "regressao.escala_pura"),
           ("Presença – rotina temporária só coleta (PRESENCA_SO_COLETA = True)", "regressao.gps_so_coleta", {"PRESENCA_SO_COLETA": True}),
           ("Produtos – subdivisões no cadastro sem mudar os produtos em uso", "regressao.sync12"),
           ("Produtos – produto em uso vira subdivisão levando as ligações (roleta/escala/presença no principal)", "regressao.sync13", {"PRESENCA_SO_COLETA": False}),
-          ("Presença – erro de localização não barra o corretor; gerente recebe o erro e o link (PRESENCA_NAO_BARRA = True)", "regressao.presenca_nao_barra", {"PRESENCA_SO_COLETA": True, "PRESENCA_NAO_BARRA": True})]
+          ("Presença – erro de localização não barra o corretor; gerente recebe o erro e o link (PRESENCA_NAO_BARRA = True)", "regressao.presenca_nao_barra", {"PRESENCA_SO_COLETA": True, "PRESENCA_NAO_BARRA": True}),
+          ("Presença pelo notebook – confere a internet do local (IP público); gerente marca a internet do plantão", "regressao.presenca_notebook", {"PRESENCA_NAO_BARRA": True})]
 FLAGS = ("PRESENCA_SO_COLETA", "PRESENCA_NAO_BARRA")  # desligadas em cada grupo, salvo indicado
 
 

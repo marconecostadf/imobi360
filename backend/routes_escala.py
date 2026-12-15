@@ -1162,7 +1162,24 @@ async def list_trocas(historico: bool = False, user=Depends(require("escala.ver"
             if p and t["de_id"] != user["id"] and (await elegivel(user["id"], p, ignorar=p["id"]))[0]:
                 abertas.append(t["id"])
         q = {"status": {"$ne": "excluida"}, "$or": [{"de_id": user["id"]}, {"para_id": user["id"]}, {"id": {"$in": abertas}}]}
-    return await db.escala_trocas.find(q, P).sort("created_at", -1).to_list(300)
+    return await _sem_vencidas(await db.escala_trocas.find(q, P).sort("created_at", -1).to_list(300))
+
+
+async def _sem_vencidas(trocas):
+    """Tira da tela as trocas/cessões/ofertas cujo plantão já terminou (data e hora de fim no fuso de São Paulo)."""
+    agora = datetime.now(TZ)
+    hoje, hora = agora.date().isoformat(), agora.strftime("%H:%M")
+    ids = list({t["plantao_id"] for t in trocas if t.get("plantao_id")})
+    pls = {p["id"]: p for p in await db.plantoes.find({"id": {"$in": ids}}, {"_id": 0, "id": 1, "data": 1, "inicio": 1, "fim": 1}).to_list(len(ids) or 1)} if ids else {}
+
+    def passou(t):
+        p = pls.get(t.get("plantao_id"))
+        data, ini, fim = (p or {}).get("data") or t.get("pl_data"), str((p or {}).get("inicio") or ""), str((p or {}).get("fim") or "")
+        if not data:
+            return False
+        vira_dia = bool(fim) and bool(ini) and fim <= ini  # plantão que termina depois da meia-noite
+        return data < hoje or (data == hoje and bool(fim) and not vira_dia and fim <= hora)
+    return [t for t in trocas if not passou(t)]
 
 
 @router.post("/escala/trocas/{tid}/responder")

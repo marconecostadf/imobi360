@@ -21,6 +21,7 @@ import { pegarGps } from "@/lib/gps";
 import { useConferirPonto } from "@/components/ConferirPonto";
 import { useConfirmarMigracao } from "@/components/MigrarSubdivisao";
 import LocaisProduto, { compartilharWhats } from "@/components/LocaisProduto";
+import { avisarEspelhoMudou } from "@/lib/espelho";
 import { SiteProduto } from "@/components/SiteAdmin";
 
 const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
@@ -95,6 +96,12 @@ function Dados({ l, setL, save, edit, reload }) {
       {[["descricao_curta", "Descrição curta (card)"], ["descricao", "Descrição"], ["diferenciais", "Diferenciais"], ["infraestrutura", "Infraestrutura"]].map(([k, lb]) => (
         <Field key={k} label={lb}><Textarea value={l[k] || ""} disabled={!edit} onChange={(e) => setL({ ...l, [k]: e.target.value })} data-testid={`lot-${k}-input`} /></Field>
       ))}
+      {!l.subdivisoes?.length && (
+        <label className="flex items-start gap-2 rounded-lg border p-3 text-sm" data-testid="lot-usa-espelho">
+          <input type="checkbox" className="mt-0.5 h-4 w-4" checked={l.usa_espelho ?? !!l.espelho_ligado} disabled={!edit} onChange={(e) => setL({ ...l, usa_espelho: e.target.checked })} data-testid="lot-usa-espelho-input" />
+          <span><b>Usa espelho de vendas</b><br /><span className="text-muted-foreground">Ligado, o produto aparece na lista da tela Espelho. Se nenhum produto usar, o menu Espelho some para todos. Clique em Salvar dados para gravar.</span></span>
+        </label>
+      )}
       {!l.parent_id && (
         <label className="flex items-start gap-2 rounded-lg border p-3 text-sm" data-testid="lot-redistribuir-vencido">
           <input type="checkbox" className="mt-0.5 h-4 w-4" checked={!!l.redistribuir_vencido} disabled={!edit} onChange={(e) => setL({ ...l, redistribuir_vencido: e.target.checked })} data-testid="lot-redistribuir-vencido-input" />
@@ -316,13 +323,13 @@ export default function LoteamentoDetail() {
   const load = () => api.get(`/loteamentos/${id}`).then((r) => { setL(r.data); setRegras(r.data.regras); });
   useEffect(() => { load(); }, [id]); // eslint-disable-line
   if (!l) return null;
-  const save = async (body = l) => { try { await api.put(`/loteamentos/${id}`, body); toast.success("Produto salvo com sucesso"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const save = async (body = l) => { try { await api.put(`/loteamentos/${id}`, body); toast.success("Produto salvo com sucesso"); avisarEspelhoMudou(); load(); } catch (e) { toast.error(errMsg(e)); } };
   const saveRegras = async () => { try { await api.put(`/loteamentos/${id}/regras`, regras); toast.success("Regras salvas"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const leaf = !l.subdivisoes?.length;
   return (
     <div data-testid="loteamento-detail-page">
       <PageHead title={l.nome} sub={`Editar produto · ${l.cidade}/${l.uf} · ${l.organizacao} · ${l.loteadora || l.proprietaria || ""}`}>
-        {leaf && <Button asChild variant="outline" className="rounded-full"><Link to={`/espelho?l=${l.id}`}>Ver espelho</Link></Button>}
+        {leaf && l.espelho_ligado && <Button asChild variant="outline" className="rounded-full"><Link to={`/espelho?l=${l.id}`}>Ver espelho</Link></Button>}
         {!l.parent_id && <ProdutoAcoes l={l} onDone={(r) => (r?.produto_id ? navigate("/loteamentos") : window.location.reload())} />}
       </PageHead>
       {l.desativado && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-sm font-semibold text-amber-900" data-testid="produto-desativado-aviso">Produto desativado por {l.desativado.por} em {new Date(l.desativado.em).toLocaleString("pt-BR")}{l.desativado.motivo ? ` – ${l.desativado.motivo}` : ""}</p>}

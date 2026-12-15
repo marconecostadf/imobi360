@@ -66,6 +66,30 @@ async def minimos(l):
             "parcela_minima": min(parcelas) if parcelas else None}
 
 
+def espelho_ligado(l, tem_lotes):
+    """Produto aparece no Espelho? Vale a marcação "Usa espelho de vendas" do cadastro do produto.
+    Produto antigo, que ainda não tem a marcação, segue como estava: ligado se já tem lotes ou tabela."""
+    v = l.get("usa_espelho")
+    return bool(tem_lotes) if v is None else bool(v)
+
+
+async def _tem_lotes(lid):
+    return bool(await db.lots.count_documents({"loteamento_id": lid}, limit=1) or await db.price_tables.count_documents({"loteamento_id": lid}, limit=1))
+
+
+@router.get("/espelho/ativo")
+async def espelho_ativo(user=Depends(get_current_user)):
+    """Algum produto ativo usa o espelho? Se nenhum usa, o menu Espelho não aparece."""
+    items = await db.loteamentos.find({"desativado": {"$in": [None, False]}}, {"_id": 0, "id": 1, "parent_id": 1, "usa_espelho": 1}).to_list(500)
+    pais = {l.get("parent_id") for l in items if l.get("parent_id")}
+    for l in items:
+        if l["id"] in pais:
+            continue  # produto principal com subdivisões: o espelho é de cada subdivisão
+        if l.get("usa_espelho") is True or (l.get("usa_espelho") is None and await _tem_lotes(l["id"])):
+            return {"ativo": True}
+    return {"ativo": False}
+
+
 @router.get("/loteamentos")
 async def list_loteamentos(desativados: bool = False, user=Depends(require("loteamentos.ver"))):
     items = await db.loteamentos.find({"desativado": {"$nin": [None, False]}} if desativados else {"desativado": {"$in": [None, False]}}, {"_id": 0}).collation(PT).sort("nome", 1).to_list(500)
@@ -74,6 +98,7 @@ async def list_loteamentos(desativados: bool = False, user=Depends(require("lote
         l["stats"] = await stats_for(l["id"])
         l["tabela_vigente"] = tab.get(l["id"])
         l["minimos"] = await minimos(l) if l["tabela_vigente"] else None
+        l["espelho_ligado"] = espelho_ligado(l, l["tabela_vigente"] or any(l["stats"].values()) or (l.get("usa_espelho") is None and await _tem_lotes(l["id"])))
     return items
 
 
@@ -84,7 +109,8 @@ async def get_loteamento(lid: str, user=Depends(require("loteamentos.ver"))):
     l["minimos"] = await minimos(l)
     l["subdivisoes"] = await db.loteamentos.find({"parent_id": lid}, {"_id": 0, "id": 1, "nome": 1, "proprietaria": 1, "motor": 1, "desativado": 1}).collation(PT).sort("nome", 1).to_list(50)
     l["principal"] = await db.loteamentos.find_one({"id": l["parent_id"]}, {"_id": 0, "id": 1, "nome": 1}) if l.get("parent_id") else None
-    l["tem_lotes"] = bool(await db.lots.count_documents({"loteamento_id": lid}, limit=1) or await db.price_tables.count_documents({"loteamento_id": lid}, limit=1))
+    l["tem_lotes"] = await _tem_lotes(lid)
+    l["espelho_ligado"] = espelho_ligado(l, l["tem_lotes"])
     return l
 
 
@@ -141,7 +167,7 @@ async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("
     cur = await get_lot(lid)
     d = body.model_dump()
     for k in ("id", "regras", "arquivos", "stats", "minimos", "subdivisoes", "tabela_vigente", "created_at", "historico_localizacao", "localizacao_em", "localizacao_por", "localizacao_precisao_m",
-              "localizacoes", "parent_id", "principal", "tem_lotes"):  # parent_id muda só por PUT /loteamentos/{lid}/principal
+              "localizacoes", "parent_id", "principal", "tem_lotes", "espelho_ligado"):  # parent_id muda só por PUT /loteamentos/{lid}/principal
         d.pop(k, None)
     if d.get("motor") != cur["motor"]:
         regras = dict(cur["regras"])

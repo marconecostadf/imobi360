@@ -26,10 +26,11 @@ import { useOrdemMenu, ordenarMenu, useArrasteLista, moverItem, chaveMenu } from
 import { Search, RotateCcw, FlaskConical, DatabaseBackup, ShieldCheck, TrendingUp, ListChecks } from "lucide-react";
 import { useTicketsResumo } from "@/components/AvalTickets";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import { useEspelhoAtivo } from "@/lib/espelho";
 
 export const NAV = [
   { to: "/", label: "Painel", icon: LayoutDashboard, perm: "painel.ver" },
-  { to: "/espelho", label: "Espelho", icon: Grid3x3, perm: "espelho.ver" },
+  { to: "/espelho", label: "Espelho", icon: Grid3x3, perm: "espelho.ver", espelho: true },
   { to: "/leads", label: "Leads", icon: Inbox, perm: ["leads.gerenciar", "leads.ver"] },
   { to: "/agenda", label: "Agenda", icon: CalendarDays, perm: "agenda.ver" },
   { to: "/cadencia", label: "Cadência e Programação do dia", icon: ListChecks, perm: ["leads.ver", "leads.gerenciar"] },
@@ -127,7 +128,8 @@ export default function Layout({ children }) {
   const fixar = () => { const v = !rec; setRec(v); setHover(false); api.put("/me/prefs/menu", { recolhido: v }).catch(() => {}); };
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
-  const items = NAV.filter((n) => ([].concat(n.perm).length === 0 || [].concat(n.perm).some(can)) && ![].concat(n.hideFor || []).includes(user?.role) && (!n.roles || n.roles.includes(user?.role)) && (!n.dono || user?.dono_imobi360));
+  const espelhoAtivo = useEspelhoAtivo(!!user && can("espelho.ver"));
+  const items = NAV.filter((n) => (!n.espelho || espelhoAtivo) && ([].concat(n.perm).length === 0 || [].concat(n.perm).some(can)) && ![].concat(n.hideFor || []).includes(user?.role) && (!n.roles || n.roles.includes(user?.role)) && (!n.dono || user?.dono_imobi360));
   const [ordemMenu, salvarMenu] = useOrdemMenu(user, "web");
   const vis = ordenarMenu(items, ordemMenu);
   const dnd = useArrasteLista((de, para) => salvarMenu(moverItem(vis, de, para).map(chaveMenu)));

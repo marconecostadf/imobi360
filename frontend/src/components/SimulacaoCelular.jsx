@@ -19,8 +19,17 @@ export const parcelaPrincipal = (p) => {
 /** Nome curto para o botão: "120x mensais (0,99% a.m.)" → "120x mensais". */
 const nomeCurto = (n) => String(n || "").replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
 
-/** Taxa anual do índice projetado (informativa), ou 0. */
-const taxaProjAA = (proj) => (!proj ? 0 : proj.taxa_estimada_aa != null ? Number(proj.taxa_estimada_aa) / 100 : proj.taxa_estimada_am != null ? (1 + Number(proj.taxa_estimada_am) / 100) ** 12 - 1 : 0);
+/** Correção projetada (informativa): taxa ao mês quando o índice é mensal (ex.: IPCA do Unique), senão ao ano. */
+const taxaProj = (proj) => {
+  if (!proj) return null;
+  const am = proj.taxa_estimada_am != null ? Number(proj.taxa_estimada_am) / 100 : null;
+  const aa = proj.taxa_estimada_aa != null ? Number(proj.taxa_estimada_aa) / 100 : null;
+  const mensal = proj.periodicidade ? proj.periodicidade === "mensal" : am != null;
+  if (mensal && (am || aa)) return { mensal: true, taxa: am ?? (1 + aa) ** (1 / 12) - 1 };
+  if (aa || am) return { mensal: false, taxa: aa ?? (1 + am) ** 12 - 1 };
+  return null;
+};
+const ehPlanoFacil = (s) => /plano f/i.test(s?.descricao || "");
 
 /** Calendário do plano: cada parcela com mês (contado da 1ª parcela), valor e tipo. */
 export function cronograma(p) {
@@ -32,7 +41,7 @@ export function cronograma(p) {
   ss.forEach((s) => {
     const passo = PASSO[s.periodicidade || "mensal"] || 1;
     const base = s.d ? mesesEntre(ini, s.d) : 0;
-    for (let k = 0; k < Number(s.qtd || 0); k++) out.push({ mes: base + k * passo, valor: Number(s.valor), mensal: ehMensal(s), descricao: s.descricao });
+    for (let k = 0; k < Number(s.qtd || 0); k++) out.push({ mes: base + k * passo, valor: Number(s.valor), mensal: ehMensal(s), pf: ehPlanoFacil(s), descricao: s.descricao });
   });
   return out.sort((a, b) => a.mes - b.mes);
 }
@@ -90,42 +99,67 @@ const Seg = ({ value, options, onChange, tid }) => (
   </div>
 );
 
-/** Parcelas do plano escolhido: tabela Por ano / Mês a mês (sem gráfico, a pedido do Marcone). */
+const pctBR = (x, c = 2) => String(+(x * 100).toFixed(c)).replace(".", ",");
+
+/** Parcelas do plano escolhido: tabela Por ano / Mês a mês (sem gráfico, a pedido do Marcone).
+ * Cada ano mostra de que parte do plano são as mensais (Plano Fácil ou financiamento). A projeção segue a
+ * periodicidade do índice do produto: mensal (IPCA do Unique) corrige todo mês; anual, uma vez por ano.
+ * O Plano Fácil tem parcelas fixas e não entra na projeção. */
 export function EvolucaoParcela({ p }) {
   const [vis, setVis] = useState("ano");
   const [proj, setProj] = useState("contrato");
-  const aa = taxaProjAA(p?.projecao);
+  const cor = taxaProj(p?.projecao);
   const cron = useMemo(() => cronograma(p), [p]);
   if (!p || cron.length < 2) return null;
-  const fat = (mes) => (proj === "projecao" && aa ? (1 + aa) ** Math.floor(mes / 12) : 1);
-  const anos = [];
+  const ind = p.projecao?.indice || "índice";
+  const temPf = cron.some((x) => x.pf);
+  const fat = (x) => (proj !== "projecao" || !cor || x.pf ? 1 : cor.mensal ? (1 + cor.taxa) ** x.mes : (1 + cor.taxa) ** Math.floor(x.mes / 12));
+  // Linhas do "Por ano": uma por ano e por parte do plano (o ano em que o Plano Fácil acaba e o financiamento começa tem duas).
+  const lin = [];
+  const outras = {};
   cron.forEach((x) => {
-    const a = Math.floor(x.mes / 12);
-    anos[a] = anos[a] || { mensal: 0, outras: 0, total: 0 };
-    const v = x.valor * fat(x.mes);
-    if (x.mensal) anos[a].mensal = Math.max(anos[a].mensal, v); else anos[a].outras += v;
-    anos[a].total += v;
+    const ano = Math.floor(x.mes / 12) + 1;
+    const v = x.valor * fat(x);
+    if (!x.mensal) { outras[ano] = (outras[ano] || 0) + v; return; }
+    const parte = x.pf ? "Plano Fácil" : temPf ? "Financiamento" : "";
+    let l = lin.find((y) => y.ano === ano && y.parte === parte);
+    if (!l) { l = { ano, parte, de: v, ate: v, n: 0 }; lin.push(l); }
+    l.ate = v; l.n += 1;
   });
-  const lin = anos.map((v, i) => ({ ano: i + 1, ...(v || { mensal: 0, outras: 0, total: 0 }) }));
-  const temOutras = lin.some((l) => l.outras > 0);
+  Object.keys(outras).map(Number).forEach((ano) => { if (!lin.some((l) => l.ano === ano)) lin.push({ ano, parte: "", de: 0, ate: 0, n: 0 }); });
+  lin.sort((a, b) => a.ano - b.ano || (a.parte === "Plano Fácil" ? -1 : 1));
+  const temOutras = Object.keys(outras).length > 0;
+  const valorLin = (l) => (!l.n ? "—" : Math.abs(l.ate - l.de) < 0.005 ? brl(l.de) : `${brl(l.de)} a ${brl(l.ate)}`);
+  const aviso = !cor ? null : proj === "projecao"
+    ? `Projeção com ${ind} de ${cor.mensal ? `${pctBR(cor.taxa, 4)}% a.m., aplicada todo mês` : `${pctBR(cor.taxa)}% a.a., aplicada uma vez por ano`}${temPf ? " sobre o financiamento; o Plano Fácil tem parcelas fixas" : ""}. Só informativa: o valor contratado é o da opção "Contratado".`
+    : `Valores contratados, sem a correção ${cor.mensal ? "mensal " : ""}pelo ${ind}.`;
   const MES_MAX = 36;
+  const vistos = new Set();
   return (
     <Card className="p-4" data-testid="evolucao-parcela">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Parcelas por ano</h4>
-        {aa > 0 && <Seg tid="evolucao-proj" value={proj} onChange={setProj} options={[["contrato", "Contratado"], ["projecao", `Com ${p.projecao.indice || "índice"}`]]} />}
+        {cor && <Seg tid="evolucao-proj" value={proj} onChange={setProj} options={[["contrato", "Contratado"], ["projecao", `Com ${ind}`]]} />}
       </div>
-      {aa > 0 && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="evolucao-aviso">{proj === "projecao" ? `Projeção com ${p.projecao.indice || "índice"} de ${String(+(aa * 100).toFixed(2)).replace(".", ",")}% a.a., aplicada uma vez por ano. Só informativa: o valor contratado é o da opção "Contratado".` : `Valores contratados, sem a correção pelo ${p.projecao.indice || "índice"}.`}</p>}
+      {aviso && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="evolucao-aviso">{aviso}</p>}
       <div className="mb-1 mt-3 flex justify-end">
         <Seg tid="evolucao-vis" value={vis} onChange={setVis} options={[["ano", "Por ano"], ["mes", "Mês a mês"]]} />
       </div>
       <table className="tabular w-full text-sm">
         <thead className="text-left text-[11px] uppercase text-muted-foreground"><tr><th className="py-1">{vis === "ano" ? "Ano" : "Parcela"}</th><th className="py-1 text-right">{vis === "ano" ? "Mensal" : "Valor"}</th>{vis === "ano" && temOutras && <th className="py-1 text-right">Outras</th>}</tr></thead>
         <tbody>
-          {vis === "ano" ? lin.map((l) => (
-            <tr key={l.ano} className="border-t" data-testid={`evolucao-ano-${l.ano}`}><td className="py-1.5">{l.ano}º ano</td><td className="py-1.5 text-right">{l.mensal ? brl(l.mensal) : "—"}</td>{temOutras && <td className="py-1.5 text-right">{l.outras ? brl(l.outras) : "—"}</td>}</tr>
-          )) : cron.slice(0, MES_MAX).map((x, i) => (
-            <tr key={i} className="border-t"><td className="py-1.5">{i + 1}ª{!x.mensal && <span className="ml-1 text-[11px] text-muted-foreground">{x.descricao}</span>}</td><td className="py-1.5 text-right">{brl(x.valor * fat(x.mes))}</td></tr>
+          {vis === "ano" ? lin.map((l, i) => {
+            const prim = !vistos.has(l.ano);
+            vistos.add(l.ano);
+            return (
+              <tr key={i} className="border-t" data-testid={`evolucao-ano-${l.ano}${l.parte === "Plano Fácil" ? "-pf" : ""}`}>
+                <td className="py-1.5">{l.ano}º ano{l.parte && <span className="block text-[11px] text-muted-foreground" data-testid={`evolucao-ano-${l.ano}-parte`}>{l.parte}{l.n > 0 && l.n < 12 ? ` (${l.n} ${l.n === 1 ? "mês" : "meses"})` : ""}</span>}</td>
+                <td className="py-1.5 text-right">{valorLin(l)}</td>
+                {temOutras && <td className="py-1.5 text-right">{prim && outras[l.ano] ? brl(outras[l.ano]) : "—"}</td>}
+              </tr>
+            );
+          }) : cron.slice(0, MES_MAX).map((x, i) => (
+            <tr key={i} className="border-t"><td className="py-1.5">{i + 1}ª{(!x.mensal || x.pf) && <span className="ml-1 text-[11px] text-muted-foreground">{x.descricao}</span>}</td><td className="py-1.5 text-right">{brl(x.valor * fat(x))}</td></tr>
           ))}
           {vis === "mes" && cron.length > MES_MAX && <tr className="border-t"><td colSpan={2} className="py-1.5 text-xs text-muted-foreground">… até a {cron.length}ª parcela</td></tr>}
         </tbody>

@@ -573,7 +573,7 @@ def calc_unique(lot, regras, p):
             m.append(f"    Intermediárias: Price({brl(ib['total'])}; {pct(((1 + it) ** step - 1) * 100)} por período; {q}) = {q} × {brl(v)}")
         proj = None
         if ipca:
-            proj = {"indice": regras.get("indice"), "taxa_estimada_am": ipca * 100, "ultima_parcela_estimada": r2(pm * (1 + ipca) ** (k + n)),
+            proj = {"indice": regras.get("indice"), "taxa_estimada_am": ipca * 100, "periodicidade": regras.get("periodicidade_correcao") or "mensal", "ultima_parcela_estimada": r2(pm * (1 + ipca) ** (k + n)),
                     "aviso": "Projeção com IPCA estimado, apenas informativa; não entra na capitalização nem na parcela contratada."}
         return {"id": pid, "nome": nome, "taxa_mensal": i * 100, "memoria": m, "series": series, "saldo_capitalizado": s,
                 "capitalizacao": {"meses": k, "taxa_mensal": i * 100, "saldo_capitalizado": s}, "projecao": proj,

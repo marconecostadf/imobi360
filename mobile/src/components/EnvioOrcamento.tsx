@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { PhoneInput } from "@/src/components/PhoneInput";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Eye, Link2, Mail, MessageCircle } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
 import { copy } from "@/src/hooks";
@@ -8,7 +8,7 @@ import { useAuth } from "@/src/auth";
 import { fmtDateTime, maskPhone } from "@/src/format";
 import { fillMsg, getMensagens, openUrl, waUrl } from "@/src/components/WhatsAcesso";
 import { C, F } from "@/src/theme";
-import { Btn, Card, H, Input, Label, P, s } from "@/src/ui";
+import { Btn, Card, Input, Label, P, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 
 // Espelha frontend/src/components/EnvioOrcamento.jsx: link rastreável único por envio.
@@ -73,6 +73,7 @@ export function EnvioOrcamento({ o }: { o: any }) {
   const [email, setEmail] = useState(o.cliente_email || "");
   const [tel, setTel] = useState(o.cliente_whatsapp || "");
   const [busy, setBusy] = useState("");
+  const [todos, setTodos] = useState(false);
   const load = () => api.get(`/orcamentos/${o.id}/links`).then(setLinks).catch(() => {});
   useEffect(() => { load(); }, [o.id]); // eslint-disable-line
   const criar = async (canal: string) => {
@@ -96,7 +97,7 @@ export function EnvioOrcamento({ o }: { o: any }) {
   const dia = new Date(Date.now() - 24 * 3600e3).toISOString();
   return (
     <Card testID="envio-orcamento">
-      <H>Enviar ao cliente (link rastreável)</H>
+      <Text style={st.sec}>Enviar ao cliente</Text>
       {bloqueado ? <P muted>Disponível para simulações válidas e dentro da validade.</P> : <>
         <PhoneInput label="WhatsApp do cliente" value={tel} onChange={setTel} testID="envio-whats-input"
           right={<Btn small variant="whatsapp" label="Enviar" icon={<MessageCircle size={15} color="#FFFFFF" />} onPress={() => criar("whatsapp")} loading={busy === "whatsapp"} disabled={tel.replace(/\D/g, "").length < 10} testID="envio-whats-btn" />} />
@@ -106,13 +107,14 @@ export function EnvioOrcamento({ o }: { o: any }) {
       </>}
       {links.length > 0 && (
         <View style={st.links} testID="envio-links">
-          {links.map((l) => (
+          {(todos ? links : links.slice(0, 1)).map((l) => (
             <View key={l.id} style={st.link} testID={`envio-link-${l.id}`}>
               <Text style={st.small}>{fmtDateTime(l.created_at)} · {l.canal}{l.destino ? ` (${l.destino})` : ""} · por {l.enviado_por_nome}</Text>
               {l.qtd ? <Text style={[st.small, st.open]}>Aberto {l.qtd}× · 1ª {fmtDateTime(l.primeira)} · última {fmtDateTime(l.ultima)}</Text>
                 : <Text style={st.small}>{l.created_at < dia ? "Sem abertura" : "Enviado, ainda não aberto"}</Text>}
             </View>
           ))}
+          {links.length > 1 && <Pressable onPress={() => setTodos(!todos)} style={st.link} testID="envio-links-todos"><Text style={[st.small, st.open, { color: C.brandPrimary }]}>{todos ? "Mostrar só o último envio" : `Ver todos os envios (${links.length})`}</Text></Pressable>}
         </View>
       )}
     </Card>
@@ -126,5 +128,6 @@ const st = StyleSheet.create({
   links: { borderWidth: 1, borderColor: C.border, borderRadius: 12 },
   link: { gap: 2, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.divider },
   small: { fontFamily: F.body, fontSize: 12, color: C.muted },
+  sec: { fontFamily: F.bodyBold, fontSize: 11, letterSpacing: 0.8, textTransform: "uppercase", color: C.muted },
   open: { fontFamily: F.bodyBold, color: C.success },
 });

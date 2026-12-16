@@ -6,7 +6,7 @@ import { api, errMsg, fmtDate, brl, openBlob } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, Empty } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
-import CalcResult from "@/components/CalcResult";
+import SimulacaoSalva, { Recolhido } from "@/components/SimulacaoSalva";
 import { ImprimirBtn } from "@/components/Impressao";
 import EnvioOrcamento, { EnvioBadge, LinksPainel, ReenvioBanner } from "@/components/EnvioOrcamento";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
@@ -52,17 +52,18 @@ function Detail({ id }) {
   const decidir = async (aprovar) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
   return (
     <div data-testid="orcamento-detail">
-      <PageHead title={`Simulação #${o.numero}`} sub={`${o.cliente_nome || "Sem cliente"} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válida até ${fmtDate(o.validade)}`}>
+      <PageHead title={`Simulação #${o.numero}`} sub={`${o.cliente_nome || "Sem cliente"} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`}`}>
         <Button variant="outline" className="rounded-full" onClick={() => nav("/orcamentos")}>Voltar</Button>
         {can("orcamento.criar") && !o.solicitacao_id && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamento/novo?de=${id}`)} data-testid="orc-editar">Editar</Button>}
         {can("propostas.emitir") && o.status === "valido" && <Button variant="outline" className="rounded-full" onClick={() => (o.simulacao ? escolherLote() : !o.cliente_id && o.lead_id ? nav(`/clientes/novo?lead=${o.lead_id}&retorno=${encodeURIComponent(`/propostas/nova?orc=${id}`)}`) : nav(`/propostas/nova?orc=${id}`))} data-testid="orc-emitir-proposta">Emitir proposta</Button>}
         <ImprimirBtn path={`/imprimir/orcamento/${id}`} testid="orcamento-imprimir-btn" nomePdf={o.pdf_nome || "Orcamento.pdf"} />
         <Button size="icon" className="justify-center rounded-full" onClick={() => openBlob(`/imprimir/orcamento/${id}`, o.pdf_nome || true)} title="PDF" aria-label="PDF" data-testid="orcamento-pdf-btn"><FileDown className="h-4 w-4" /></Button>
       </PageHead>
-      {o.simulacao && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">SIMULAÇÃO POR VALOR – sem lote definido · valor informado {brl(o.valor_simulacao)}</div>}
+      {o.simulacao && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">Simulação por valor, sem lote definido. Para proposta ou reserva, escolha o lote.</div>}
       {o.tabela_mudou && <div className="mb-4 flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="orc-tabela-mudou"><AlertTriangle className="h-4 w-4" />A tabela deste loteamento mudou desde a emissão. A simulação permanece válida até o vencimento.</div>}
       <div className="mb-4 flex items-center gap-3">
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${o.vencido ? "bg-red-100 text-red-800" : "bg-secondary"}`} data-testid="orc-status">{o.vencido ? "Vencido" : STATUS[o.status]}</span>
+        {!o.vencido && <span className="text-xs text-muted-foreground" data-testid="orc-validade">válida até {fmtDate(o.validade)}</span>}
         {o.vencido && <span className="text-xs text-red-700" data-testid="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar). Simulação vencida é excluída automaticamente 5 dias após o vencimento.</span>}
         {o.status === "aguardando_desconto" && can("desconto.aprovar") && <>
           <Button size="sm" onClick={() => decidir(true)} data-testid="orc-aprovar-desconto">Aprovar desconto</Button>
@@ -75,16 +76,14 @@ function Detail({ id }) {
       <div className="space-y-10">
         {o.cenarios.map((c, i) => (
           <section key={i}>
-            <h2 className="mb-3 font-display text-xl font-semibold">{c.nome}</h2>
-            <CalcResult r={c.resultado} plano={c.plano_id} />
+            <SimulacaoSalva r={c.resultado} plano={c.plano_id} titulo={c.nome} />
           </section>
         ))}
       </div>
       {o.historico?.length > 0 && (
-        <Card className="mt-8" data-testid="orc-historico">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Histórico de edições</p>
+        <div className="mt-6"><Recolhido titulo={`Histórico de edições (${o.historico.length})`} testid="orc-historico">
           {o.historico.map((h, i) => <p key={i} className="text-sm" data-testid={`orc-historico-${i}`}>{fmtDate(h.data)} · {h.descricao}</p>)}
-        </Card>
+        </Recolhido></div>
       )}
     </div>
   );

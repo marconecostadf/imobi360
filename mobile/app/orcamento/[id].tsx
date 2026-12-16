@@ -10,8 +10,8 @@ import { ClienteSelect } from "@/src/components/ClienteSelect";
 import { brl, fmtDate, fmtDateTime } from "@/src/format";
 import { urlEspelho } from "@/src/draft";
 import { C } from "@/src/theme";
-import { Banner, Btn, Card, H, Loading, Screen, StatusPill, confirm, s } from "@/src/ui";
-import { CalcResult } from "@/src/components/CalcResult";
+import { Banner, Btn, Card, Loading, Screen, StatusPill, confirm, s } from "@/src/ui";
+import { Recolhido, SimulacaoSalva } from "@/src/components/SimulacaoSalva";
 import { toast } from "@/src/toast";
 import { EnvioOrcamento, ReenvioBanner } from "@/src/components/EnvioOrcamento";
 
@@ -53,7 +53,7 @@ export default function OrcamentoDetalhe() {
   const decidir = async (aprovar: boolean) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const pdf = (share: boolean) => (share ? shareFile(`/orcamentos/${id}/pdf`, o.pdf_nome || `orcamento_${o.numero}.pdf`) : openFile(`/orcamentos/${id}/pdf`)).catch((e) => toast.error(errMsg(e)));
   return (
-    <Screen back title={`Simulação #${o.numero}`} sub={`${o.cliente_nome || "Sem cliente"} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`} · válida até ${fmtDate(o.validade)}`} onRefresh={load} testID="orcamento-detail">
+    <Screen back title={`Simulação #${o.numero}`} sub={`${o.cliente_nome || "Sem cliente"} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`}`} onRefresh={load} testID="orcamento-detail">
       <View style={s.row}>
         <Btn small iconOnly style={s.flex} label="PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
         <ImprimirBtn small style={s.flex} path={`/imprimir/orcamento/${id}`} testID="orcamento-imprimir-btn" nomePdf={o.pdf_nome || `orcamento_${o.numero}.pdf`} />
@@ -61,9 +61,12 @@ export default function OrcamentoDetalhe() {
       </View>
       {can("orcamento.criar") && !o.solicitacao_id && <Btn variant="outline" label="Editar" onPress={() => router.push(`/orcamento/novo?de=${id}`)} testID="orc-editar" />}
       {can("propostas.emitir") && o.status === "valido" && <Btn variant="outline" label="Emitir proposta" onPress={async () => { if (!o.simulacao) { router.push(`/proposta/nova?orc=${id}`); if (!o.cliente_id && o.lead_id) router.push(`/pessoa/novo?tipo=cliente&lead=${o.lead_id}&retorno=1` as any); return; } if (await confirm("Escolha o lote", "Esta é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho?")) router.push(urlEspelho(o.loteamento_id, "orcamento", o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : undefined)) as any); }} testID="orc-emitir-proposta" />}
-      {!!o.simulacao && <Banner testID="orc-simulacao-banner"><Text style={[s.p, s.bold, { color: C.warning }]}>SIMULAÇÃO POR VALOR – sem lote definido · valor informado {brl(o.valor_simulacao)}</Text></Banner>}
+      {!!o.simulacao && <Banner testID="orc-simulacao-banner"><Text style={[s.p, s.bold, { color: C.warning }]}>Simulação por valor, sem lote definido. Para proposta ou reserva, escolha o lote.</Text></Banner>}
       {o.tabela_mudou && <Banner testID="orc-tabela-mudou"><View style={s.row}><AlertTriangle size={16} color={C.warning} /><Text style={[s.p, s.flex, { color: C.warning }]}>A tabela deste loteamento mudou desde a emissão. A simulação permanece válida até o vencimento.</Text></View></Banner>}
-      <StatusPill status={o.vencido ? "vendido" : o.status === "valido" ? "disponivel" : o.status === "aguardando_desconto" ? "reservado" : "vendido"} label={o.vencido ? "Vencido" : ORC_STATUS[o.status]} testID="orc-status" />
+      <View style={s.row}>
+        <StatusPill status={o.vencido ? "vendido" : o.status === "valido" ? "disponivel" : o.status === "aguardando_desconto" ? "reservado" : "vendido"} label={o.vencido ? "Vencido" : ORC_STATUS[o.status]} testID="orc-status" />
+        {!o.vencido && <Text style={[s.p, s.muted, { fontSize: 12 }]} testID="orc-validade">válida até {fmtDate(o.validade)}</Text>}
+      </View>
       {o.vencido && <Text style={[s.p, { color: C.error }]} testID="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar).</Text>}
       {o.status === "aguardando_desconto" && can("desconto.aprovar") && (
         <View style={s.row}>
@@ -74,18 +77,12 @@ export default function OrcamentoDetalhe() {
       {can("orcamento.criar") && !o.cliente_id && !o.lead_id && !o.solicitacao_id && <AssociarCliente o={o} onDone={load} />}
       <ReenvioBanner o={o} forcar={reenviar === "1"} onSent={() => { router.setParams({ reenviar: undefined } as any); load(); }} />
       {o.status === "valido" && <EnvioOrcamento key={JSON.stringify(o.envio_status)} o={o} />}
-      {o.cenarios.map((c: any, i: number) => (
-        <View key={i} style={{ gap: 10 }}>
-          <H style={{ fontSize: 20, marginTop: 8 }}>{c.nome}</H>
-          <CalcResult r={c.resultado} plano={c.plano_id} />
-        </View>
-      ))}
+      {o.cenarios.map((c: any, i: number) => <SimulacaoSalva key={i} r={c.resultado} plano={c.plano_id} titulo={c.nome} />)}
       {(o.historico?.length > 0 || o.editado_por_nome) && (
-        <Card testID="orc-historico">
-          <Text style={s.label}>Histórico de edições</Text>
+        <Recolhido titulo={`Histórico de edições${o.historico?.length ? ` (${o.historico.length})` : ""}`} testID="orc-historico">
           {!!o.updated_at && <Text style={[s.p, s.muted]} testID="orc-historico-ultima">Última edição: {fmtDateTime(o.updated_at)}{o.editado_por_nome ? ` por ${o.editado_por_nome}` : ""}</Text>}
           {(o.historico || []).map((h: any, i: number) => <Text key={i} style={s.p} testID={`orc-historico-${i}`}>{fmtDateTime(h.data)} · {h.descricao}</Text>)}
-        </Card>
+        </Recolhido>
       )}
     </Screen>
   );

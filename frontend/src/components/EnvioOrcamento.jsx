@@ -71,6 +71,7 @@ export default function EnvioOrcamento({ o }) {
   const [links, setLinks] = useState([]);
   const [email, setEmail] = useState(o.cliente_email || "");
   const [tel, setTel] = useState(o.cliente_whatsapp || "");
+  const [todos, setTodos] = useState(false);
   const load = () => api.get(`/orcamentos/${o.id}/links`).then((r) => setLinks(r.data)).catch(() => {});
   useEffect(() => { load(); }, [o.id]); // eslint-disable-line
   const criar = async (canal) => {
@@ -87,8 +88,8 @@ export default function EnvioOrcamento({ o }) {
   };
   const bloqueado = o.status !== "valido" || o.validade < new Date().toISOString();
   return (
-    <Card className="mb-6 space-y-3" data-testid="envio-orcamento">
-      <h3 className="font-display font-semibold">Enviar ao cliente (link rastreável)</h3>
+    <Card className="mb-6 space-y-3 p-4" data-testid="envio-orcamento">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Enviar ao cliente</h3>
       {bloqueado ? <p className="text-sm text-muted-foreground">Disponível para simulações válidas e dentro da validade.</p> : (
         <div className="flex flex-wrap items-end gap-2">
           <PhoneInput className="w-80" placeholder="WhatsApp do cliente" value={tel} onChange={setTel} testid="envio-whats-input" />
@@ -100,12 +101,13 @@ export default function EnvioOrcamento({ o }) {
       )}
       {links.length > 0 && (
         <div className="divide-y rounded-lg border text-sm" data-testid="envio-links">
-          {links.map((l) => (
+          {(todos ? links : links.slice(0, 1)).map((l) => (
             <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-testid={`envio-link-${l.id}`}>
               <span>{fmtDateTime(l.created_at)} · {l.canal} {l.destino && `(${l.destino})`} · por {l.enviado_por_nome}</span>
               <span className="text-xs">{l.qtd ? <b className="text-emerald-700">Aberto {l.qtd}× · 1ª {fmtDateTime(l.primeira)} · última {fmtDateTime(l.ultima)}</b> : <span className="text-muted-foreground">{l.created_at < new Date(Date.now() - 24 * 3600e3).toISOString() ? "Sem abertura" : "Enviado, ainda não aberto"}</span>}</span>
             </div>
           ))}
+          {links.length > 1 && <button type="button" onClick={() => setTodos(!todos)} className="w-full px-3 py-1.5 text-left text-xs font-semibold text-primary" data-testid="envio-links-todos">{todos ? "Mostrar só o último envio" : `Ver todos os envios (${links.length})`}</button>}
         </div>
       )}
     </Card>

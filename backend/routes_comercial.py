@@ -306,7 +306,7 @@ async def _montar(body, user, lote_atual=None, corretor_atual=None, obrigatorio=
         if res["erros"]:
             raise HTTPException(400, f"{c.nome or 'Cenário'}: " + " ".join(res["erros"]))
         pend = pend or (res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE"))
-        cen.append({"nome": c.nome, "params": params, "plano_id": c.plano_id, "resultado": res})
+        cen.append({"nome": nome_cen_limpo({"nome": c.nome, "params": params}), "params": params, "plano_id": c.plano_id, "resultado": res})
     return l, lot, sol, dono, cli, cen, pend
 
 
@@ -341,6 +341,8 @@ async def list_orc(user=Depends(require("orcamento.criar"))):
     for i in items:
         i["tabela_mudou"] = cur.get(i["lote_id"]) != i.get("tabela_id")
         i["vencido"] = i["validade"] < iso()
+        for c in i.get("cenarios") or []:
+            c["nome"] = nome_cen_limpo(c)
     from routes_crm import status_envio
     st = await status_envio([i["id"] for i in items])
     for i in items:
@@ -359,6 +361,7 @@ async def get_orc(oid: str, user=Depends(require("orcamento.criar"))):
     o["corretor_guerra"] = await nome_guerra(o.get("corretor_id"), o.get("corretor_name"))
     for c in o["cenarios"]:
         sem_divisao(c.get("resultado"), user)
+        c["nome"] = nome_cen_limpo(c)
     o["pdf_nome"] = nome_pdf_comp(o)
     from routes_crm import status_envio
     o["envio_status"] = (await status_envio([oid])).get(oid)
@@ -462,6 +465,15 @@ def nome_pdf_orc(o):
         org = (o.get("organizacao") or "Quadra").strip()[:1].upper() or "Q"
         meio = f"{_slug(o.get('loteamento_nome')) or _slug(o.get('loteamento_nome'), True) or 'Empreendimento'}_{org}{pad(o.get('quadra'))}_L{pad(o.get('lote'))}"
     return f"Orcamento_{meio}_{cli}_{dt.strftime('%d-%m-%Y')}.pdf"
+
+
+_RE_IMOB_NOME = re.compile(r"\s*-\s*IMOB\s+[\d.,]+%")
+
+
+def nome_cen_limpo(c):
+    """Nome automático do cenário sem o % da imobiliária ("IMOB 5%"), também nas simulações salvas antes da regra."""
+    nome = c.get("nome") or ""
+    return _RE_IMOB_NOME.sub("", nome) if (c.get("params") or {}).get("_nome_auto") else nome
 
 
 def _nome_cen(o, c):
@@ -609,7 +621,7 @@ def _orc_pdf(o, company):
     for c in o["cenarios"]:
         _sem_taxa(c["resultado"])
         if c.get("nome"):
-            el.append(Paragraph(f"<b>{c['nome']}</b>", n))
+            el.append(Paragraph(f"<b>{nome_cen_limpo(c)}</b>", n))
         rows, st = [], [("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP")]
         for rot, val, k in _simples(o, c):
             if k == "opc" and val == D_:
@@ -656,7 +668,7 @@ def _orc_pdf_comp(o, company):
         lo = c.get("_lote") or o
         ident.append([lo.get("loteamento_nome") or D_, "Simulação por valor" if o.get("simulacao") else f"{lo.get('organizacao') or 'Quadra'} {lo.get('quadra')} · Lote {lo.get('lote')}{_tam_lote(lo.get('area'))}" + (f" · {lo['endereco_lote']}" if lo.get("endereco_lote") else "")])
         cols.append(_simples(o, c, True))
-    head = [""] + [Paragraph(f"<b>Cenário {i + 1}</b><br/>{c.get('nome') or ''}", ParagraphStyle("hh", parent=cel, textColor=colors.white)) for i, c in enumerate(o["cenarios"])]
+    head = [""] + [Paragraph(f"<b>Cenário {i + 1}</b><br/>{nome_cen_limpo(c)}", ParagraphStyle("hh", parent=cel, textColor=colors.white)) for i, c in enumerate(o["cenarios"])]
     rows, st = [head], [("BACKGROUND", (0, 0), (-1, 0), green), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP")]
     big = lambda v: Paragraph(f"<font size=\"{cel.fontSize + 2}\"><b>{v}</b></font>", ParagraphStyle("ltc", parent=cel, leading=cel.fontSize + 5))  # noqa: E731
     for k, rot in enumerate(("Produto", "Quadra/Conjunto e lote")):  # endereço do lote em destaque (negrito, 2 pontos maior)

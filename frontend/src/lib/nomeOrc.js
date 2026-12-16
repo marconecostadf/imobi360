@@ -13,13 +13,15 @@ export function nomeAuto({ lot, lote, valorSim, p = {}, res, planoId }) {
   const out = [base];
   const ev = num(p.entrada_valor);
   const padrao = Number(lot.motor === "unique" ? rg.entrada_urba_pct ?? 3 : rg.entrada_padrao_pct ?? 0);
-  const entR = res?.entrada?.total;
-  if (ev != null && (p.entrada_tipo === "valor" ? true : ev > padrao + 1e-9)) out.push(`ENT ${rs(p.entrada_tipo === "valor" ? ev : entR ?? 0)}`);
+  // Entrada do nome = valor que o cálculo realmente dá (acompanha o parcelamento da entrada: acréscimo, diferença até 3%).
+  // Unique: só a parte da Urba (ato + parcelas da entrada), sem a comissão de 5% da imobiliária.
+  const q = res?.entrada?.quadro;
+  const entR = lot.motor === "unique" ? (q?.loteadora?.valor ?? res?.entrada?.urba) : (q?.total?.valor ?? res?.entrada?.total);
+  if (ev != null && (p.entrada_tipo === "valor" ? true : ev > padrao + 1e-9)) out.push(`ENT ${rs(entR ?? (p.entrada_tipo === "valor" ? ev : 0))}`);
   const ai = res?.entrada;
   if (lot.motor === "unique" && ai?.ato_imob_visivel) {
     const f = (x) => `${String(+Number(x || 0).toFixed(2)).replace(".", ",")}%`;
-    if (!out.some((x) => x.startsWith("ENT R$"))) out.push(`ATO ${f(ai.urba_pct)}`);
-    out.push(`IMOB ${f(ai.ato_imob_pct)}`);
+    if (!out.some((x) => x.startsWith("ENT R$"))) out.push(`ATO ${f(ai.urba_pct)}`); // sem o % da imobiliária no nome
   }
   const dv = num(p.desconto_valor);
   if (dv > 0) out.push(p.desconto_tipo === "pct" ? `DESC ${String(dv).replace(".", ",")}%` : `DESC ${rs(dv)}`);

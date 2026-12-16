@@ -104,6 +104,7 @@ async def list_loteamentos(desativados: bool = False, user=Depends(require("lote
 
 @router.get("/loteamentos/{lid}")
 async def get_loteamento(lid: str, user=Depends(require("loteamentos.ver"))):
+    await sincronizar_ponto_plantao(lid)
     l = await get_lot(lid)
     l["stats"] = await stats_for(lid)
     l["minimos"] = await minimos(l)
@@ -167,7 +168,7 @@ async def update_loteamento(lid: str, body: LoteamentoIn, user=Depends(require("
     cur = await get_lot(lid)
     d = body.model_dump()
     for k in ("id", "regras", "arquivos", "stats", "minimos", "subdivisoes", "tabela_vigente", "created_at", "historico_localizacao", "localizacao_em", "localizacao_por", "localizacao_precisao_m",
-              "localizacoes", "parent_id", "principal", "tem_lotes", "espelho_ligado"):  # parent_id muda só por PUT /loteamentos/{lid}/principal
+              "localizacoes", "parent_id", "principal", "tem_lotes", "espelho_ligado", "lat", "lng"):  # lat/lng: só pelas Localizações (ponto do plantão)  # parent_id muda só por PUT /loteamentos/{lid}/principal
         d.pop(k, None)
     if d.get("motor") != cur["motor"]:
         regras = dict(cur["regras"])
@@ -318,7 +319,72 @@ async def atualizar_localizacao_produto(lid: str, body: LocalizacaoProdutoIn, us
     hist = {"data": st["localizacao_em"], "usuario": user["name"], "de": [l.get("lat"), l.get("lng")], "para": [st["lat"], st["lng"]], "precisao_m": prec}
     await db.loteamentos.update_one({"id": lid}, {"$set": st, "$push": {"historico_localizacao": {"$each": [hist], "$slice": -50}}})
     await audit(user, "loteamento.localizacao", "loteamento", lid, {"nome": l.get("nome"), "de": hist["de"], **st})
+    await sincronizar_ponto_plantao(lid)
     return st
+
+
+# Uma rotina só (pedido do Marcone, 16/12/2026): as localizações coletadas pelo gerente servem para a escala E para o cliente.
+# O ponto do plantão (lat/lng do produto, usado no "Estou no plantão" e em Escala → Locais) é a localização marcada
+# com plantao=True na lista de localizações do produto. Esta função mantém as duas coisas sempre iguais.
+def _num(v):
+    try:
+        return None if v in (None, "") else float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+async def gravar_ponto_produto(lid, lat, lng, precisao, user_name, origem=None):
+    """Grava o ponto do plantão no produto (lat/lng) com histórico, como a antiga coleta do produto fazia."""
+    l = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "lat": 1, "lng": 1})
+    if l is None or (_num(l.get("lat")), _num(l.get("lng"))) == (lat, lng):
+        return
+    st = {"lat": lat, "lng": lng, "localizacao_em": iso(), "localizacao_por": user_name, "localizacao_precisao_m": precisao}
+    hist = {"data": st["localizacao_em"], "usuario": user_name, "de": [l.get("lat"), l.get("lng")], "para": [lat, lng], "precisao_m": precisao}
+    if origem:
+        hist["origem"] = origem
+    await db.loteamentos.update_one({"id": lid}, {"$set": st, "$push": {"historico_localizacao": {"$each": [hist], "$slice": -50}}})
+
+
+async def sincronizar_ponto_plantao(lid):
+    """Deixa o ponto do plantão do produto e a localização marcada como plantão iguais.
+    - produto com ponto e nenhuma marcada: marca a localização de mesmo ponto ou cria "Stand <produto>" (produtos antigos);
+    - marcada diferente do ponto do produto (ponto mudou por outro caminho, ex. gerente corrigiu pelo GPS do corretor): a marcada acompanha;
+    - marcada e produto sem ponto: o produto recebe o ponto da marcada."""
+    l = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "id": 1, "nome": 1, "lat": 1, "lng": 1, "localizacoes": 1,
+                                                    "localizacao_em": 1, "localizacao_por": 1, "localizacao_precisao_m": 1})
+    if not l:
+        return
+    locs = list(l.get("localizacoes") or [])
+    lat, lng = _num(l.get("lat")), _num(l.get("lng"))
+    tem = lat is not None and lng is not None and not (lat == 0 and lng == 0)
+    marcadas = [o for o in locs if o.get("plantao")]
+    mudou = False
+    if len(marcadas) > 1:  # só uma pode ser o ponto do plantão
+        for o in marcadas[1:]:
+            o["plantao"] = False
+        marcadas, mudou = marcadas[:1], True
+    m = marcadas[0] if marcadas else None
+    if tem:
+        lat, lng = round(lat, 6), round(lng, 6)
+        if m is None:
+            m = next((o for o in locs if (o.get("lat"), o.get("lng")) == (lat, lng)), None)
+            if m:
+                m["plantao"] = True
+            else:
+                nome = f"Stand {l.get('nome') or ''}".strip()[:60]
+                if any((o.get("nome") or "").strip().lower() == nome.lower() for o in locs):
+                    nome = f"Plantão {l.get('nome') or ''}".strip()[:60]
+                m = {"id": new_id(), "nome": nome, "lat": lat, "lng": lng, "precisao_m": l.get("localizacao_precisao_m"), "obs": "",
+                     "em": l.get("localizacao_em") or iso(), "por": l.get("localizacao_por") or "", "plantao": True}
+                locs.insert(0, m)
+            mudou = True
+        elif (m.get("lat"), m.get("lng")) != (lat, lng):
+            m.update({"lat": lat, "lng": lng, "precisao_m": l.get("localizacao_precisao_m"), "em": l.get("localizacao_em") or iso(), "por": l.get("localizacao_por") or ""})
+            mudou = True
+    elif m is not None:
+        await gravar_ponto_produto(lid, m["lat"], m["lng"], m.get("precisao_m"), m.get("por") or "Sistema", "localização marcada como ponto do plantão")
+    if mudou:
+        await db.loteamentos.update_one({"id": lid}, {"$set": {"localizacoes": locs}})
 
 
 # Localizações nomeadas do produto (ex.: "Stand Unique", "Obras Unique", "Condomínio Unique"): cada uma com o seu ponto,
@@ -329,6 +395,7 @@ class LocalNomeadoIn(BaseModel):
     lng: float
     precisao: Optional[float] = None
     obs: Optional[str] = None
+    plantao: Optional[bool] = None  # é o ponto do plantão (escala e "Estou no plantão")
 
 
 def pode_local(user):
@@ -362,10 +429,21 @@ async def criar_local_nomeado(lid: str, body: LocalNomeadoIn, user=Depends(get_c
     nome = valida_local(body, atuais)
     item = {"id": new_id(), "nome": nome, "lat": round(body.lat, 6), "lng": round(body.lng, 6),
             "precisao_m": round(body.precisao) if body.precisao is not None else None, "obs": (body.obs or "").strip()[:200],
-            "em": iso(), "por": user["name"]}
+            "em": iso(), "por": user["name"], "plantao": False}
     await db.loteamentos.update_one({"id": lid}, {"$push": {"localizacoes": item}})
+    if body.plantao or not any(o.get("plantao") for o in atuais):  # a primeira localização já vira o ponto do plantão
+        await marcar_plantao(lid, item, user)
+        item["plantao"] = True
     await audit(user, "loteamento.local_nomeado.criado", "loteamento", lid, {"produto": l.get("nome"), **item})
     return item
+
+
+async def marcar_plantao(lid, item, user):
+    """Marca `item` como o ponto do plantão (desmarca as outras) e leva o ponto dele para o produto."""
+    l = await db.loteamentos.find_one({"id": lid}, {"_id": 0, "localizacoes": 1})
+    locs = [{**o, "plantao": o["id"] == item["id"]} for o in (l or {}).get("localizacoes") or []]
+    await db.loteamentos.update_one({"id": lid}, {"$set": {"localizacoes": locs}})
+    await gravar_ponto_produto(lid, item["lat"], item["lng"], item.get("precisao_m"), user["name"], f"localização \"{item['nome']}\"")
 
 
 @router.put("/loteamentos/{lid}/localizacoes/{loc_id}")
@@ -382,7 +460,12 @@ async def editar_local_nomeado(lid: str, loc_id: str, body: LocalNomeadoIn, user
     novo = {**cur, "nome": nome, "lat": round(body.lat, 6), "lng": round(body.lng, 6), "obs": (body.obs if body.obs is not None else cur.get("obs") or "").strip()[:200]}
     if (novo["lat"], novo["lng"]) != (cur["lat"], cur["lng"]):
         novo.update({"precisao_m": round(body.precisao) if body.precisao is not None else None, "em": iso(), "por": user["name"]})
+    if body.plantao is False and cur.get("plantao"):
+        raise HTTPException(400, "Esta é a localização do plantão. Para trocar, marque outra localização como ponto do plantão.")
     await db.loteamentos.update_one({"id": lid, "localizacoes.id": loc_id}, {"$set": {"localizacoes.$": novo}})
+    if body.plantao or cur.get("plantao"):
+        await marcar_plantao(lid, novo, user)
+        novo["plantao"] = True
     await audit(user, "loteamento.local_nomeado.editado", "loteamento", lid, {"produto": l.get("nome"), "antes": cur, "depois": novo})
     return novo
 
@@ -394,6 +477,8 @@ async def excluir_local_nomeado(lid: str, loc_id: str, user=Depends(get_current_
     cur = next((o for o in (l or {}).get("localizacoes") or [] if o["id"] == loc_id), None)
     if not cur:
         raise HTTPException(404, "Localização não encontrada")
+    if cur.get("plantao"):
+        raise HTTPException(400, f"\"{cur['nome']}\" é o ponto do plantão (escala e \"Estou no plantão\"). Marque outra localização como ponto do plantão antes de excluir esta.")
     await db.loteamentos.update_one({"id": lid}, {"$pull": {"localizacoes": {"id": loc_id}}})
     await audit(user, "loteamento.local_nomeado.excluido", "loteamento", lid, {"produto": l.get("nome"), **cur})
     return {"ok": True}

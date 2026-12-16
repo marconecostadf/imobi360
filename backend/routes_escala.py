@@ -262,7 +262,7 @@ async def atualizar_localizacao(lid: str, body: LocalizacaoIn, user=Depends(requ
     st, partes = {}, []
     if body.lat is not None or body.lng is not None:
         if antes.get("empreendimento_id") and not antes.get("ponto_proprio"):
-            raise HTTPException(400, "A localização deste plantão é a do produto: colete na tela do produto (botão Coletar localização)")
+            raise HTTPException(400, "A localização deste plantão é a do produto: cadastre ou marque o Ponto do plantão em Localizações, na tela do produto")
         _valida_coord(body.lat, body.lng)
         st.update({"lat": round(body.lat, 6), "lng": round(body.lng, 6), "localizacao_em": iso(), "localizacao_por": user["name"],
                    "localizacao_precisao_m": round(body.precisao) if body.precisao is not None else None})

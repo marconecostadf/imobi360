@@ -717,7 +717,7 @@ async def marcar_presenca(pid: str, request: Request, body: PresencaIn | None = 
         await _aprender_rede(loc, rede, user["name"])  # a presença é decidida SÓ pelo GPS; a rede é apenas registrada
     else:  # local sem coordenadas cadastradas: marca sem conferir e avisa a administração
         pres["via"] = "sem_localizacao_cadastrada"
-        await notify("roleta.local_sem_gps", f"Cadastre a localização do local {loc.get('nome') or ''}", f"A presença no plantão {loc.get('nome') or ''} foi marcada SEM conferência de localização: " + ("colete a localização na tela do produto (botão Coletar localização), no próprio local." if usa_produto(loc) else "colete a localização do local em Escala → Locais."),
+        await notify("roleta.local_sem_gps", f"Cadastre a localização do local {loc.get('nome') or ''}", f"A presença no plantão {loc.get('nome') or ''} foi marcada SEM conferência de localização: " + ("cadastre a localização na tela do produto (Localizações, marcada como Ponto do plantão), no próprio local." if usa_produto(loc) else "colete a localização do local em Escala → Locais."),
                      None, extra_users=await gerentes(), link=f"/loteamentos/{loc['empreendimento_id']}" if usa_produto(loc) else "/escala", admins=False, chave=f"local_sem_gps|{loc.get('id')}|{t.date().isoformat()}")
     await _confirmar(p, pres, user["name"])
     return {"ok": True, "presenca": pres}
@@ -838,6 +838,8 @@ async def corrigir_ponto(pid: str, user=Depends(require("escala.gerenciar"))):
         hist = {"data": st["localizacao_em"], "usuario": user["name"], "de": [e.get("lat"), e.get("lng")], "para": [lat, lng], "precisao_m": tent.get("precisao_m"), "origem": f"GPS de {quem} no plantão"}
         await db.loteamentos.update_one({"id": e["id"]}, {"$set": st, "$push": {"historico_localizacao": {"$each": [hist], "$slice": -50}}})
         await audit(user, "loteamento.localizacao", "loteamento", e["id"], {"nome": e.get("nome"), "de": hist["de"], **st})
+        from routes_loteamentos import sincronizar_ponto_plantao
+        await sincronizar_ponto_plantao(e["id"])  # a localização "do plantão" do produto acompanha (é a mesma que vai ao cliente)
     else:
         await db.plantao_locais.update_one({"id": loc["id"]}, {"$set": st, "$push": {"historico": {"data": iso(), "usuario": user["name"],
                                            "descricao": f"Corrigiu o ponto do plantão de {loc.get('lat')}, {loc.get('lng')} para {lat}, {lng} (posição do GPS de {quem})"}}})

@@ -762,6 +762,41 @@ def _qv(g):
     return f"{g['qtd']} × {brl(g['valor'])}" + (f" (última {brl(g['ultima'])})" if g.get("ultima") is not None else "")
 
 
+def _grp_comp(parcelas):
+    """Grupos da composição: a última parcela que só difere por centavos de arredondamento entra no mesmo grupo
+    ("4 × R$ x (última R$ y)") e cada grupo leva a lista das datas de vencimento."""
+    out = []
+    for x in parcelas:
+        g = out[-1] if out else None
+        mesma = g and ((x.get("serie") and g.get("serie") == x["serie"]) or (not x.get("serie") and not g.get("serie") and g.get("ultima") is None and abs(g["valor"] - x["valor"]) < 0.005))
+        if mesma:
+            g["qtd"] += 1
+            if x.get("serie") and abs(g["valor"] - x["valor"]) >= 0.005:
+                g["ultima"] = x["valor"]
+        else:
+            out.append({"qtd": 1, "valor": x["valor"], "vencimento": x["vencimento"], "serie": x.get("serie"), "soma": 0.0, "datas": [], "_vals": []})
+            g = out[-1]
+        g["soma"] = r2(g["soma"] + x["valor"])
+        g["datas"].append(x["vencimento"])
+        g["_vals"].append(x["valor"])
+    # junta a parcela final de arredondamento (diferença de centavos) ao grupo anterior
+    i = 1
+    while i < len(out):
+        a, b = out[i - 1], out[i]
+        if b["qtd"] == 1 and i == len(out) - 1 and not a.get("serie") and not b.get("serie") and a["qtd"] >= 1 and a.get("ultima") is None \
+                and abs(a["valor"] - b["valor"]) < 0.01 * max(a["qtd"] + 1, 2):
+            a["qtd"] += 1
+            a["ultima"] = b["valor"]
+            a["soma"] = r2(a["soma"] + b["valor"])
+            a["datas"] += b["datas"]
+            out.pop(i)
+        else:
+            i += 1
+    for g in out:
+        g.pop("_vals", None)
+    return out
+
+
 def composicao(res, regras, plano_id=None, loteadora=None):
     """Separa o que o cliente paga à loteadora/construtora e à imobiliária para o plano escolhido."""
     pl = next((x for x in res.get("planos", []) if x["id"] == plano_id), None) or (res.get("planos") or [None])[0]
@@ -769,9 +804,10 @@ def composicao(res, regras, plano_id=None, loteadora=None):
     lado = {"loteadora": [], "imobiliaria": []}
     for pa in res.get("entrada", {}).get("partes", []):
         imob = any(k in pa["nome"] for k in IMOB_PARTES) or (gest and pa["nome"] == gest)
-        for g in _grp(pa["parcelas"]):
+        for g in _grp_comp(pa["parcelas"]):
             lado["imobiliaria" if imob else "loteadora"].append({"descricao": "Ato Imob" if g.get("serie") == "ato_imob" else pa["nome"], "qtd": g["qtd"], "valor": g["valor"], "vencimento": g["vencimento"],
-                                                                 "total": g["soma"] if g.get("serie") else r2(g["qtd"] * g["valor"]), **({"ultima": g["ultima"]} if g.get("ultima") is not None else {}), **({"divisao": pa["divisao"]} if pa.get("divisao") else {})})
+                                                                 "total": g["soma"], **({"ultima": g["ultima"]} if g.get("ultima") is not None else {}),
+                                                                 **({"datas": g["datas"]} if g["qtd"] > 1 else {}), **({"divisao": pa["divisao"]} if pa.get("divisao") else {})})
     for s in (pl or {}).get("series", []):
         lado["loteadora"].append({"descricao": s["descricao"], "qtd": s["qtd"], "valor": s["valor"], "vencimento": s.get("inicio") or "-",
                                   "periodicidade": s.get("periodicidade"), "total": r2(s["qtd"] * s["valor"])})

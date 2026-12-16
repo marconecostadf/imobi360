@@ -38,6 +38,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 /** Botânico: parcelas da entrada (GRUPOCAP e imobiliária) só de 1 a 6. */
 const maxParcBot = (m) => Math.max(1, Math.min(6, Number(m) || 6));
 const opcoesParc = (n) => Array.from({ length: n }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
+const LARG_PADRAO = 340, LARG_MIN = 280; // coluna das condições na simulação (arrastável no PC)
 const FIN_KEYS = ["entrada_valor", "entrada_tipo", "desconto_valor", "desconto_tipo"];
 // mudam as datas da entrada: a data editada do 1º pagamento do financiamento volta a ser a calculada
 const DATA_KEYS = ["primeiro_vencimento", "dia_vencimento", "parc_loteadora_qtd", "parc_inter_qtd", "parc_ideal_qtd", "parc_luh_qtd", "entrada_parcelas", "sinal_parcelas", "parc_entrada_qtd", "plano_facil", "prazo_direto"];
@@ -424,6 +425,17 @@ export default function Orcamento({ simulador = false }) {
       const a = document.createElement("a"); a.href = URL.createObjectURL(r.data); a.download = nomeArquivo(r, "Orcamento.pdf"); a.click();
     } catch (e) { toast.error(e.response?.data instanceof Blob ? JSON.parse(await e.response.data.text()).detail : errMsg(e)); }
   };
+  const gradeRef = useRef(null);
+  const [largParams, setLargParams] = useState(() => Number(localStorage.getItem("orc_larg_params")) || LARG_PADRAO);
+  const mudarLarg = (w) => { const max = Math.max(LARG_MIN, (gradeRef.current?.clientWidth || 1200) - 360); const v = Math.round(Math.min(max, Math.max(LARG_MIN, w))); setLargParams(v); localStorage.setItem("orc_larg_params", String(v)); };
+  const arrastarDivisor = (e) => {
+    e.preventDefault();
+    const x0 = e.clientX, w0 = largParams;
+    const mover = (ev) => mudarLarg(w0 + ev.clientX - x0);
+    const soltar = () => { window.removeEventListener("pointermove", mover); window.removeEventListener("pointerup", soltar); document.body.style.cursor = ""; };
+    document.body.style.cursor = "col-resize";
+    window.addEventListener("pointermove", mover); window.addEventListener("pointerup", soltar);
+  };
   const upd = (i, patch) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const loteSel = lots.find((x) => x.id === loteId);
   const nomeC = (x) => (x.auto === false ? x.nome : nomeAuto({ lot, lote: loteSel, valorSim: vSim, p: x.params, res: x.res, planoId: x.plano_id }) || x.nome);
@@ -521,7 +533,7 @@ export default function Orcamento({ simulador = false }) {
             {cens.length >= 4 && <span className="text-xs text-muted-foreground" data-testid="cenario-limite">Limite de 4 cenários por simulação</span>}
           </div>
           {repetido(tab) && <p className="mb-3 rounded-lg bg-red-50 p-2 text-sm font-semibold text-red-800" data-testid="cenario-repetido">Este cenário já existe — altere a condição ou exclua-o.</p>}
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
+          <div ref={gradeRef} className="grid grid-cols-1 gap-6 xl:grid-cols-[var(--col-params)_16px_minmax(0,1fr)] xl:gap-0" style={{ "--col-params": `${largParams}px` }}>
             <Card className="h-fit min-w-0 space-y-4">
               <TextField label="Nome da simulação / cenário" value={nomeC(c)} onChange={(v) => upd(tab, { nome: v, auto: false })} testid="cenario-nome-input" />
               {c.auto === false && <button type="button" className="-mt-3 text-xs font-semibold text-primary underline" onClick={() => upd(tab, { auto: true })} data-testid="cenario-nome-restaurar">Restaurar nome automático</button>}
@@ -538,6 +550,7 @@ export default function Orcamento({ simulador = false }) {
                 }
               }} />
             </Card>
+            <div role="separator" aria-orientation="vertical" title="Arraste para alargar ou estreitar as colunas (duplo clique volta ao padrão)" onPointerDown={arrastarDivisor} onDoubleClick={() => mudarLarg(LARG_PADRAO)} className="group hidden cursor-col-resize touch-none select-none justify-center xl:flex" data-testid="divisor-colunas"><span className="mt-6 h-16 w-1.5 rounded-full bg-border transition-colors group-hover:bg-primary" /></div>
             <div className="min-w-0 space-y-4">
               {calculando && <p className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="calc-calculando"><span className="h-2 w-2 animate-pulse rounded-full bg-primary" />calculando…</p>}
               {calcErro && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="calc-erro-rede">{calcErro}</p>}

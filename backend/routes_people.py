@@ -400,7 +400,7 @@ async def attach_doc(pid: str, body: AttachIn, user=Depends(require("pessoas.edi
 
 
 @router.get("/files/{fid}")
-async def get_file(fid: str, request: Request, user=Depends(get_current_user)):
+async def get_file(fid: str, request: Request, download: bool = False, user=Depends(get_current_user)):
     rec = await db.files.find_one({"id": fid, "is_deleted": False}, {"_id": 0})
     if not rec:
         raise HTTPException(404, "Arquivo não encontrado")
@@ -427,7 +427,15 @@ async def get_file(fid: str, request: Request, user=Depends(get_current_user)):
     if folder.startswith(("pessoas/", "leads/", "imoveis-docs/", "imoveis_docs", "autocadastro", "propostas/", "ia-leituras")):
         from lgpd_backup import registrar_acesso
         await registrar_acesso(user, "baixou", "arquivo", fid, f"documento {rec['filename']} ({folder.split('/')[0]})", request)
-    return Response(content=data, media_type=ct, headers={"Content-Disposition": f'inline; filename="{rec["filename"]}"'})
+    return Response(content=data, media_type=ct, headers={"Content-Disposition": disposicao(rec.get("filename") or fid, download)})
+
+
+def disposicao(nome: str, baixar: bool = False) -> str:
+    """Content-Disposition seguro para qualquer nome (acentos, emoji, aspas). baixar=True força o download."""
+    from urllib.parse import quote
+    nome = str(nome).replace("\r", " ").replace("\n", " ")
+    ascii_nome = nome.encode("ascii", "ignore").decode().replace('"', "").replace("\\", "").strip() or "arquivo"
+    return f'{"attachment" if baixar else "inline"}; filename="{ascii_nome}"; filename*=UTF-8\'\'{quote(nome, safe="")}'
 
 
 @router.get("/loteamentos/{lid}/documentos-exigidos")

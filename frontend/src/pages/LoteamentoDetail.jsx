@@ -5,8 +5,9 @@ import { useParams, Link, useNavigate } from "react-router-dom";
 import { ProdutoAcoes } from "@/components/RodadaCrm";
 import { toast } from "sonner";
 import { toPng } from "html-to-image";
-import { Upload, Trash2, Star, MessageCircle, Copy, ImageDown, FileText } from "lucide-react";
-import { api, errMsg, fileUrl, brl, waNum } from "@/lib/api";
+import { Upload, Trash2, Star, MessageCircle, Copy, ImageDown, FileText, Download, Film } from "lucide-react";
+import { api, errMsg, fileUrl, fileDownloadUrl, brl, waNum } from "@/lib/api";
+import VisualizadorArquivos, { ehImagem, ehVideo } from "@/components/VisualizadorArquivos";
 import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit";
 import { ClienteSelect } from "@/components/ClienteSelect";
@@ -116,6 +117,7 @@ function Dados({ l, setL, save, edit, reload }) {
 
 function Arquivos({ l, reload, edit }) {
   const [pasta, setPasta] = useState(PASTAS[0]);
+  const [ver, setVer] = useState(null); // { itens, i } das fotos/vídeos da pasta aberta em tela cheia
   const up = async (files) => {
     for (const f of files) {
       const fd = new FormData(); fd.append("pasta", pasta); fd.append("file", f);
@@ -141,22 +143,32 @@ function Arquivos({ l, reload, edit }) {
           <Card key={p}>
             <h4 className="mb-3 font-display font-semibold">{p}</h4>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-              {fs.map((a) => (
-                <div key={a.id} className="group relative overflow-hidden rounded-lg border">
-                  {a.content_type?.startsWith("image/") ? <img src={fileUrl(a.id)} alt="" className="h-28 w-full object-cover" /> : <a href={fileUrl(a.id)} target="_blank" rel="noreferrer" className="flex h-28 flex-col items-center justify-center gap-1 p-2 text-center text-xs"><FileText className="h-6 w-6" />{a.filename}</a>}
+              {fs.map((a) => {
+                const midias = fs.filter((x) => ehImagem(x) || ehVideo(x));
+                const abrir = () => setVer({ itens: midias, i: midias.findIndex((x) => x.id === a.id) });
+                return (
+                <div key={a.id} className="group relative overflow-hidden rounded-lg border" data-testid={`arq-item-${a.id}`}>
+                  {ehImagem(a)
+                    ? <button type="button" onClick={abrir} className="block w-full cursor-zoom-in" title="Ampliar"><img src={fileUrl(a.id)} alt="" className="h-28 w-full object-cover" /></button>
+                    : ehVideo(a)
+                      ? <button type="button" onClick={abrir} className="flex h-28 w-full flex-col items-center justify-center gap-1 bg-muted/40 p-2 text-center text-xs" title="Assistir"><Film className="h-6 w-6" /><span className="line-clamp-2 break-all">{a.filename}</span></button>
+                      : <a href={fileUrl(a.id)} target="_blank" rel="noreferrer" className="flex h-28 flex-col items-center justify-center gap-1 p-2 text-center text-xs" title="Abrir"><FileText className="h-6 w-6" /><span className="line-clamp-2 break-all">{a.filename}</span></a>}
+                  <a href={fileDownloadUrl(a.id)} download={a.filename} className="flex items-center justify-center gap-1 border-t bg-muted/30 py-1.5 text-xs font-medium text-primary hover:bg-muted" title={`Baixar ${a.filename || ""}`} data-testid={`arq-baixar-${a.id}`}><Download className="h-3.5 w-3.5" /> Baixar</a>
                   {l.foto_principal_id === a.id && <span className="absolute left-1 top-1 rounded bg-amber-500 px-1.5 text-[10px] font-bold text-white">PRINCIPAL</span>}
                   {edit && (
                     <div className="absolute right-1 top-1 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                      {a.content_type?.startsWith("image/") && <button className="rounded bg-white/90 p-1" onClick={() => principal(a.id)} title="Foto principal"><Star className="h-3 w-3" /></button>}
-                      <button className="rounded bg-white/90 p-1" onClick={() => del(a.id)}><Trash2 className="h-3 w-3" /></button>
+                      {ehImagem(a) && <button className="rounded bg-white/90 p-1" onClick={() => principal(a.id)} title="Foto principal"><Star className="h-3 w-3" /></button>}
+                      <button className="rounded bg-white/90 p-1" onClick={() => del(a.id)} title="Excluir"><Trash2 className="h-3 w-3" /></button>
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </Card>
         );
       })}
+      <VisualizadorArquivos itens={ver?.itens || []} indice={ver ? ver.i : null} onIndice={(i) => setVer((v) => ({ ...v, i }))} onFechar={() => setVer(null)} />
     </div>
   );
 }

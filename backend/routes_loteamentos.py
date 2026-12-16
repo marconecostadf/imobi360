@@ -481,7 +481,9 @@ async def del_arquivo(lid: str, fid: str, user=Depends(require_any("loteamentos.
     l = await get_lot(lid)
     if l.get("foto_principal_id") == fid:
         await db.loteamentos.update_one({"id": lid}, {"$set": {"foto_principal_id": None}})
-    await db.files.update_one({"id": fid}, {"$set": {"is_deleted": True}})
+    # arquivo de uma tabela de preços importada: sai só da aba Arquivos, a tabela continua com o original
+    if not await db.price_tables.find_one({"$or": [{"arquivo_id": fid}, {"arquivos.id": fid}]}, {"_id": 1}):
+        await db.files.update_one({"id": fid}, {"$set": {"is_deleted": True}})
     return {"ok": True}
 
 
@@ -800,6 +802,13 @@ async def _criar_rascunho(l, items, arquivos, metodo, vigencia, user, leitura=No
     return doc
 
 
+async def _tabela_nos_arquivos(lot, rec, nome, ctype):
+    """A tabela importada também aparece na aba Arquivos do produto (pasta Tabelas de preços), no produto principal."""
+    alvo = lot.get("parent_id") or lot["id"]
+    item = {"id": rec["id"], "pasta": "Tabelas de preços", "filename": nome, "content_type": ctype, "uploaded_at": iso(), "origem": "tabela"}
+    await db.loteamentos.update_one({"id": alvo}, {"$push": {"arquivos": item}})
+
+
 @router.post("/tabelas/importar")
 async def importar(loteamento_id: str = Form(...), metodo: str = Form(""), vigencia: str = Form(""), file: UploadFile = File(...),
                    user=Depends(require("tabelas.gerenciar"))):
@@ -814,6 +823,7 @@ async def importar(loteamento_id: str = Form(...), metodo: str = Form(""), vigen
     if _anual(r):
         items = await _mesclar_anual(loteamento_id, items)
     rec = await store_file(data, file.filename, file.content_type, f"tabelas/{loteamento_id}", user["id"])
+    await _tabela_nos_arquivos(l, rec, file.filename, file.content_type)
     leitura = {"layout": r["leitura"]["layout"], "pendentes": r["leitura"]["pendentes"]} if r["metodo"] != "planilha" and r["leitura"] else None
     return await _criar_rascunho(l, items, [{"id": rec["id"], "nome": file.filename}], r["metodo"], vigencia, user, leitura, r["campanha"])
 
@@ -884,6 +894,7 @@ async def importar_varios(loteamento_id: str = Form(...), vigencia: str = Form("
         arquivos = []
         for r in rs:
             rec = await store_file(r["data"], r["nome"], r["ctype"], f"tabelas/{dest['id']}", user["id"])
+            await _tabela_nos_arquivos(dest, rec, r["nome"], r["ctype"])
             arquivos.append({"id": rec["id"], "nome": r["nome"]})
         com_leitura = [r for r in rs if r["metodo"] != "planilha" and r["leitura"]]
         leitura = None
@@ -919,12 +930,15 @@ async def get_tabela(tid: str, user=Depends(require("loteamentos.ver"))):
 
 @router.delete("/tabelas/{tid}")
 async def descartar(tid: str, user=Depends(require("tabelas.gerenciar"))):
-    t = await db.price_tables.find_one({"id": tid, "status": "rascunho"}, {"_id": 0, "arquivo_id": 1})
+    t = await db.price_tables.find_one({"id": tid, "status": "rascunho"}, {"_id": 0, "arquivo_id": 1, "arquivos": 1})
     r = await db.price_tables.delete_one({"id": tid, "status": "rascunho"})
     if not r.deleted_count:
         raise HTTPException(400, "Apenas rascunhos podem ser descartados")
-    if t and t.get("arquivo_id"):
-        await db.files.update_one({"id": t["arquivo_id"]}, {"$set": {"is_deleted": True}})
+    ids = list({x for x in [(t or {}).get("arquivo_id")] + [a.get("id") for a in (t or {}).get("arquivos") or []] if x})
+    if ids:
+        # rascunho descartado: o arquivo sai também da aba Arquivos do produto
+        await db.files.update_many({"id": {"$in": ids}}, {"$set": {"is_deleted": True}})
+        await db.loteamentos.update_many({"arquivos.id": {"$in": ids}}, {"$pull": {"arquivos": {"id": {"$in": ids}}}})
     return {"ok": True}
 
 

@@ -74,7 +74,7 @@ function Editor({ inicial, onSaved, onCancel }) {
             <span><b>Plantão fora do produto</b> (ação de rua, feira, stand em outro endereço): usa um ponto próprio, coletado aqui no local do plantão</span></label>}
           {f.tipo === "empreendimento" && !f.ponto_proprio ? <>
           <label className="text-xs">Raio (metros)<Input className="w-24" type="number" min={20} value={f.raio_m ?? 300} onChange={(e) => s("raio_m")(Number(e.target.value) || 300)} data-testid="local-raio" /></label>
-          <span className="w-full text-xs text-muted-foreground" data-testid="local-gps-produto-ajuda">O ponto deste plantão é a <b>localização do produto</b>: colete na tela do produto (botão "Coletar localização"), pelo celular, no próprio local. O raio é a distância máxima aceita no "Estou no plantão".</span>
+          <span className="w-full text-xs text-muted-foreground" data-testid="local-gps-produto-ajuda">O ponto deste plantão é a <b>localização do produto</b>: é a localização marcada como <b>Ponto do plantão</b> em Localizações do produto (a mesma que o corretor envia ao cliente). O raio é a distância máxima aceita no "Estou no plantão".</span>
           </> : <>
           <label className="text-xs">Latitude<Input className="w-32" type="number" step="any" value={f.lat ?? ""} onChange={(e) => s("lat")(e.target.value === "" ? null : Number(e.target.value))} data-testid="local-lat" /></label>
           <label className="text-xs">Longitude<Input className="w-32" type="number" step="any" value={f.lng ?? ""} onChange={(e) => s("lng")(e.target.value === "" ? null : Number(e.target.value))} data-testid="local-lng" /></label>
@@ -164,11 +164,11 @@ function LocalizacaoLinha({ l, onSaved }) {
   return (
     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs" data-testid={`local-gps-${l.id}`}>
       {dlgPonto}
-      {tem ? <span>📍 {prod ? "Localização do produto: " : l.ponto_proprio ? "Ponto próprio (fora do produto): " : ""}<b>{pt.lat}, {pt.lng}</b> · raio <b data-testid={`local-raio-${l.id}`}>{l.raio_m ?? 300} m</b>
+      {tem ? <span>📍 {prod ? "Ponto do plantão (Localizações do produto): " : l.ponto_proprio ? "Ponto próprio (fora do produto): " : ""}<b>{pt.lat}, {pt.lng}</b> · raio <b data-testid={`local-raio-${l.id}`}>{l.raio_m ?? 300} m</b>
         {pt.localizacao_em && <span className="text-muted-foreground"> · coletada em {new Date(pt.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}{pt.localizacao_por ? ` por ${pt.localizacao_por}` : ""}{pt.localizacao_precisao_m != null ? ` (±${pt.localizacao_precisao_m} m)` : ""}</span>}
         {" "}<a className="text-primary underline" href={mapa(pt.lat, pt.lng)} target="_blank" rel="noreferrer">Ver no mapa</a></span>
         : <span className="font-semibold text-red-700" data-testid={`local-sem-gps-${l.id}`}>📍 {prod ? "Produto sem localização coletada" : "Sem localização cadastrada"} (raio {l.raio_m ?? 300} m)</span>}
-      {prod ? <a className="text-primary underline" href={`/loteamentos/${l.empreendimento_id}`} data-testid={`local-ir-produto-${l.id}`}>{tem ? "Coletar de novo na tela do produto" : "Coletar na tela do produto"}</a>
+      {prod ? <a className="text-primary underline" href={`/loteamentos/${l.empreendimento_id}`} data-testid={`local-ir-produto-${l.id}`}>{tem ? "Trocar nas Localizações do produto" : "Cadastrar nas Localizações do produto"}</a>
         : can("escala.gerenciar") && <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={coletar} data-testid={`local-coletar-${l.id}`}>{busy ? "Obtendo localização…" : tem ? "Coletar localização de novo" : "Coletar localização (estou no local)"}</Button>}
       {can("escala.gerenciar") && <>
         <Button size="sm" variant="ghost" className="h-7" onClick={raio} data-testid={`local-alterar-raio-${l.id}`}>Alterar raio</Button></>}

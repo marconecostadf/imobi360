@@ -18,15 +18,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import RuleEditor, { RegrasHistorico } from "@/components/RuleEditor";
 import { MOTORES } from "@/pages/Loteamentos";
 import DocsExigidos from "@/components/DocsExigidos";
-import { pegarGps } from "@/lib/gps";
-import { useConferirPonto } from "@/components/ConferirPonto";
 import { useConfirmarMigracao } from "@/components/MigrarSubdivisao";
-import LocaisProduto, { compartilharWhats } from "@/components/LocaisProduto";
+import LocaisProduto from "@/components/LocaisProduto";
 import { avisarEspelhoMudou } from "@/lib/espelho";
 import { SiteProduto } from "@/components/SiteAdmin";
 
 const PASTAS = ["Fotos e vídeos", "Mapa/implantação", "Tabelas de preços", "Modelos de proposta", "Formulários em branco", "Memorial", "Book de vendas", "Regulamento"];
-const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["lat", "Latitude"], ["lng", "Longitude"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
+const DADOS = [["nome", "Nome"], ["loteadora", "Loteadora"], ["proprietaria", "Proprietária (na proposta)"], ["coligada", "Coligada"], ["cidade", "Cidade"], ["uf", "UF"], ["endereco", "Endereço"], ["area_total", "Área total"], ["qtd_quadras", "Quadras/Conjuntos"], ["qtd_lotes", "Lotes"], ["registro", "Registro/matrícula"], ["previsao_entrega", "Previsão de entrega"], ["contatos", "Contatos da loteadora"], ["status", "Status"]];
 
 function PctMin({ l, setL, reload }) {
   const { user } = useAuth();
@@ -50,36 +48,14 @@ function PctMin({ l, setL, reload }) {
   );
 }
 
-// Localização do produto: Gerente e acima coletam pelo GPS do celular, no próprio local, quantas vezes precisarem
+// Localizações do produto (uma rotina só): Gerente e acima cadastram; a marcada como "Ponto do plantão" vale para a escala
+// e o "Estou no plantão", e todas podem ser enviadas ao cliente pelo WhatsApp.
 const GESTAO_LOCAL = ["GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"];
 function LocalizacaoProduto({ l, reload }) {
   const { user, can } = useAuth();
   const pode = GESTAO_LOCAL.includes(user?.role) || GESTAO_LOCAL.includes(user?.perfil) || can("loteamentos.gerenciar") || can("escala.gerenciar");
-  const [busy, setBusy] = useState(false);
-  const [dlgPonto, conferir] = useConferirPonto();
-  const lat = l.lat === "" || l.lat == null ? null : Number(l.lat);
-  const lng = l.lng === "" || l.lng == null ? null : Number(l.lng);
-  const tem = lat != null && lng != null && !Number.isNaN(lat) && !Number.isNaN(lng);
-  const coletar = async () => {
-    setBusy(true);
-    try {
-      const g = await pegarGps();
-      conferir({ ...g, titulo: `Conferir a localização de ${l.nome}`, onRecoletar: coletar, onSalvar: async () => {
-        try { await api.put(`/loteamentos/${l.id}/localizacao`, g); toast.success("Localização do produto atualizada"); reload?.(); } catch (e) { toast.error(errMsg(e)); throw e; }
-      } });
-    } catch (e) { window.alert(e.message); } finally { setBusy(false); }
-  };
   return (
     <div className="rounded-lg border bg-secondary/40 p-3 text-sm" data-testid="lot-localizacao">
-      {dlgPonto}
-      <div className="flex flex-wrap items-center gap-2">
-        {tem ? <span>📍 <b data-testid="lot-localizacao-coord">{lat}, {lng}</b>
-          {l.localizacao_em && <span className="text-xs text-muted-foreground"> · coletada em {new Date(l.localizacao_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}{l.localizacao_por ? ` por ${l.localizacao_por}` : ""}{l.localizacao_precisao_m != null ? ` (±${l.localizacao_precisao_m} m)` : ""}</span>}
-          {" "}<a className="text-xs text-primary underline" href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer" data-testid="lot-localizacao-mapa">Ver no mapa</a> <button type="button" className="text-xs font-semibold text-[#1fa855] underline" onClick={() => compartilharWhats(l.nome, lat, lng)} data-testid="lot-localizacao-whats">Compartilhar no WhatsApp</button></span>
-          : <span className="font-semibold text-red-700" data-testid="lot-sem-localizacao">📍 Produto sem localização cadastrada</span>}
-        {pode && <Button size="sm" variant="outline" disabled={busy} onClick={coletar} data-testid="lot-coletar-localizacao">{busy ? "Obtendo localização…" : tem ? "Coletar localização de novo" : "Coletar localização (estou no local)"}</Button>}
-      </div>
-      {pode && <p className="mt-1 text-xs text-muted-foreground">Colete pelo celular, no próprio produto (de preferência na entrada ou no stand), ao ar livre. Pode coletar de novo sempre que precisar. Essa localização também vale para o plantão quando o local não tem coordenadas próprias.</p>}
       <LocaisProduto l={l} pode={pode} reload={reload} />
     </div>
   );

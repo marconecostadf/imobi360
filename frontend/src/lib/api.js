@@ -79,6 +79,7 @@ export function errMsg(e) {
 }
 
 export const fileUrl = (id) => (id ? `${BASE}/api/files/${id}?auth=${getToken()}` : null);
+export const fileDownloadUrl = (id) => (id ? `${BASE}/api/files/${id}?auth=${getToken()}&download=true` : null);
 export const publicFileUrl = (id) => (id ? `${BASE}/api/public/files/${id}` : null);
 
 export const brl = (v) =>

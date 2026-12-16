@@ -65,10 +65,12 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   // Ao duplicar/restaurar uma simulação, respeita o À VISTA salvo na primeira leitura.
   const sp = useLocalSearchParams<{ de?: string; restaurar?: string }>();
   const prevPode = useRef<boolean | null>(null);
+  const descOff = useRef(false); // corretor desligou o desconto automático: não religa sozinho
+  const tglDesc = (v: boolean) => { descOff.current = !v; set({ ...p, urba_avista: v }); };
   useEffect(() => {
     if (!uni || atoPct == null) return;
     if (p.urba_avista && !podeAvista) set({ ...p, urba_avista: false });
-    else if (podeAvista && !p.urba_avista && (prevPode.current === false || (prevPode.current === null && !sp.de && !sp.restaurar))) set({ ...p, urba_avista: true });
+    else if (podeAvista && !p.urba_avista && !descOff.current && (prevPode.current === false || (prevPode.current === null && !sp.de && !sp.restaurar))) set({ ...p, urba_avista: true });
     prevPode.current = podeAvista;
   }, [atoPct]); // eslint-disable-line react-hooks/exhaustive-deps
   const [foco, setFoco] = useState(false);
@@ -111,13 +113,18 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
       {uni && atoPct != null && atoPct < uRef && <Text style={[s.p, s.muted]} testID="param-entrada-equivalente">Diferença até {pctTxt(uRef)}% parcelada na entrada</Text>}
       {uni && <AtoImob p={p} set={set} res={res} />}
       {regras?.atalhos_entrada && <View style={s.row}>{regras.atalhos_entrada.map((a: number) => <Chip key={a} label={`${a}%`} active={pctEnt != null && Math.abs(pctEnt - Number(a)) < 0.005} onPress={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a) }, true); }} testID={`atalho-entrada-${a}`} />)}</View>}
-      {uni ? (p.urba_avista && podeAvista && (
+      {uni ? (
         <View style={st.ro} testID="param-desconto-urba-box">
-          <Text style={s.label}>Desconto Urba (À VISTA, automático)</Text>
-          <Text style={[s.p, s.bold]} testID="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${pctTxt(res.desconto_faixa_pct || 0)}%)` : "—"}</Text>
-          <Text style={[s.p, s.muted]} testID="param-desconto-hint">Faixas: {(regras?.faixas_desconto || []).map((f: any) => `Ato ${f.entrada}% → ${f.desconto}%`).join("; ")}</Text>
+          <Text style={s.label}>Desconto Urba (À VISTA)</Text>
+          <Toggle label="Aplicar desconto automático" hint={`Dá o Desconto Urba (a partir de ${pctTxt(uRef)}% de Ato Urba)`} value={!!p.urba_avista && podeAvista} disabled={!podeAvista} onChange={tglDesc} testID="param-urba-avista" />
+          {!podeAvista ? <Text style={[s.p, { color: C.warning }]} testID="param-urba-avista-hint">Desconto desligado: Ato Urba abaixo de {pctTxt(uRef)}%</Text>
+            : !p.urba_avista ? <Text style={[s.p, s.muted]} testID="param-desconto-hint">Sem desconto nesta simulação. Ligue para aplicar o desconto da faixa do Ato Urba.</Text>
+            : <>
+              <Text style={[s.p, s.bold]} testID="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${pctTxt(res.desconto_faixa_pct || 0)}%)` : "—"}</Text>
+              <Text style={[s.p, s.muted]} testID="param-desconto-hint">Faixas: {(regras?.faixas_desconto || []).map((f: any) => `Ato ${f.entrada}% → ${f.desconto}%`).join("; ")}</Text>
+            </>}
         </View>
-      )) : (
+      ) : (
         <>
           <View style={s.row}>
             {p.desconto_tipo === "pct" ? <Input style={s.flex} label="Desconto" keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />
@@ -162,8 +169,6 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
           {I("prazo", `Prazo Máximo ${regras.prazo_max}`, "param-prazo")}
           {I("entrada_parcelas", "Parc. entrada (0 = à vista)", "param-entrada-parcelas")}
         </View>
-        <Toggle label="À VISTA" hint={`Dá o Desconto Urba (a partir de ${pctTxt(uRef)}% de Ato Urba)`} value={!!p.urba_avista && podeAvista} disabled={!podeAvista} onChange={sv("urba_avista")} testID="param-urba-avista" />
-        {!podeAvista && <Text style={[s.p, { color: C.warning }]} testID="param-urba-avista-hint">À VISTA desligado: Ato Urba abaixo de {pctTxt(uRef)}%</Text>}
         <Toggle label="Plano Fácil" hint={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`} value={!!p.plano_facil} onChange={sv("plano_facil")} testID="param-plano-facil" />
         <Text style={s.label}>Intermediárias — valor total abatido do saldo; parcelas pela Price (máx. {regras.inter_max_pct}% do valor)</Text>
         {inter.map((it: any, i: number) => (

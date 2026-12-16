@@ -83,10 +83,12 @@ function Params({ motor, regras, p, set, res, simulador }) {
   const abMax = Math.max(...((regras?.faixas_desconto || [{ entrada: 10 }]).map((f) => Number(f.entrada))));
   useEffect(() => { if (motor === "unique" && p.abater_comissao && res?.entrada && !res.entrada.abater_disponivel) s("abater_comissao")(false); }, [res]); // eslint-disable-line react-hooks/exhaustive-deps
   const prevPode = useRef(null);
+  const descOff = useRef(false); // corretor desligou o desconto automático: não religa sozinho
+  const tglDesc = (v) => { descOff.current = !v; set({ ...p, urba_avista: v }); };
   useEffect(() => {
     if (motor !== "unique" || atoPct == null) return;
     if (p.urba_avista && !podeAvista) set({ ...p, urba_avista: false });
-    else if (podeAvista && !p.urba_avista && (prevPode.current === false || (prevPode.current === null && !/[?&](de|restaurar)=/.test(window.location.search)))) set({ ...p, urba_avista: true });
+    else if (podeAvista && !p.urba_avista && !descOff.current && (prevPode.current === false || (prevPode.current === null && !/[?&](de|restaurar)=/.test(window.location.search)))) set({ ...p, urba_avista: true });
     prevPode.current = podeAvista;
   }, [atoPct]); // eslint-disable-line
   const dias = (regras?.dias_vencimento || []).map(Number);
@@ -124,7 +126,7 @@ function Params({ motor, regras, p, set, res, simulador }) {
         </Field>
         <div>
           <div className="grid grid-cols-3 gap-2" data-testid="simulador-botoes">
-            <Tgl label="Desconto" on={!!p.urba_avista && podeAvista} dis={!podeAvista} onClick={() => s("urba_avista")(!p.urba_avista)} testid="param-urba-avista" />
+            <Tgl label="Desconto" on={!!p.urba_avista && podeAvista} dis={!podeAvista} onClick={() => tglDesc(!p.urba_avista)} testid="param-urba-avista" />
             <Tgl label="À vista" on={!nE && !forcaParc} dis={forcaParc} onClick={() => s("entrada_parcelas")(nE ? 0 : Math.min(6, maxE))} testid="param-entrada-avista" />
             <Tgl label="Plano Fácil" on={!!p.plano_facil} onClick={() => s("plano_facil")(!p.plano_facil)} testid="param-plano-facil" />
           </div>
@@ -182,11 +184,16 @@ function Params({ motor, regras, p, set, res, simulador }) {
         {atalhos.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5" data-testid="atalhos-entrada">{atalhos.map((a) => { const on = pctEnt != null && Math.abs(pctEnt - Number(a)) < 0.005; const pad = Number(a) === Number(motor === "unique" ? uRef : regras?.entrada_padrao_pct); return <button key={a} type="button" aria-pressed={on} className={`min-h-[38px] rounded-xl border px-3 text-sm font-semibold leading-tight ${on ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`} onClick={() => { if (p.entrada_tipo === "pct" && String(p.entrada_valor ?? "") === String(a)) return; set({ ...p, entrada_tipo: "pct", entrada_valor: String(a), ...(motor === "unique" ? { abater_comissao: false } : {}) }, true); }} data-testid={`atalho-entrada-${a}`}>{String(a).replace(".", ",")}%{pad && <span className="block text-[10px] font-normal opacity-80">padrão</span>}</button>; })}</div>}
       </Field>
       {motor === "unique" && <AtoImob p={p} set={set} res={res} />}
-      {motor === "unique" ? (p.urba_avista && podeAvista ? (
-        <Field label="Desconto Urba (À VISTA, automático)">
-          <p className="tabular flex h-9 items-center text-sm font-semibold" data-testid="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "—"}</p>
-          <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Faixas: {(regras?.faixas_desconto || []).map((f) => `Ato ${f.entrada}% → ${f.desconto}%`).join("; ")}</p>
-        </Field>) : <div className="hidden sm:block" />) : (
+      {motor === "unique" ? (
+        <Field label="Desconto Urba (À VISTA)">
+          <div className="flex min-h-9 flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-sm font-semibold" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><Switch checked={!!p.urba_avista && podeAvista} disabled={!podeAvista} onCheckedChange={tglDesc} data-testid="param-urba-avista" />Aplicar desconto automático</label>
+            {p.urba_avista && podeAvista && <span className="tabular text-sm font-semibold" data-testid="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "—"}</span>}
+          </div>
+          {!podeAvista ? <p className="mt-1 text-[11px] text-amber-800" data-testid="param-urba-avista-hint">Desconto desligado: Ato Urba abaixo de {uRef}%</p>
+            : !p.urba_avista ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Sem desconto nesta simulação. Ligue para aplicar o desconto da faixa do Ato Urba.</p>
+            : <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Faixas: {(regras?.faixas_desconto || []).map((f) => `Ato ${f.entrada}% → ${f.desconto}%`).join("; ")}</p>}
+        </Field>) : (
       <Field label="Desconto">
         <div className="flex gap-1">
           {p.desconto_tipo === "pct" ? <Input type="number" step="any" value={n(p.desconto_valor)} onChange={(e) => s("desconto_valor")(e.target.value)} placeholder="0" data-testid="param-desconto-valor" />
@@ -234,7 +241,6 @@ function Params({ motor, regras, p, set, res, simulador }) {
       {motor === "unique" && <>
         <TextField label={`Prazo Máximo ${regras.prazo_max}`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
         <TextField label={`Parcelas da entrada (0 = à vista${Number(regras.max_parc_entrada) > 0 ? `, até ${regras.max_parc_entrada}` : ""})`} type="number" value={p.entrada_parcelas} onChange={s("entrada_parcelas")} testid="param-entrada-parcelas" />
-        <Field label="À VISTA" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><div className="flex h-9 items-center gap-2" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><Switch checked={!!p.urba_avista && podeAvista} disabled={!podeAvista} onCheckedChange={s("urba_avista")} data-testid="param-urba-avista" />{!podeAvista && <span className="text-[11px] text-amber-800" data-testid="param-urba-avista-hint">À VISTA desligado: Ato Urba abaixo de {uRef}%</span>}</div></Field>
         <Field label="Plano Fácil" title={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`}><div className="flex h-9 items-center" title={`${regras.pf_qtd} × ${brl(regras.pf_valor)}`}><Switch checked={!!p.plano_facil} onCheckedChange={s("plano_facil")} data-testid="param-plano-facil" /></div></Field>
         <div className="sm:col-span-2">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Intermediárias — valor total abatido do saldo; parcelas pela Price (máx. {regras.inter_max_pct}% do valor)</p>

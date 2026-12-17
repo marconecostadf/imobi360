@@ -319,14 +319,21 @@ export default function Leads() {
   const refresh = () => setTick((t) => t + 1);
   const gestor = can("leads.gerenciar");
   const meus = can("leads.ver");
+  const distribui = can("leads.distribuir");
+  const [nAguardando, setNAguardando] = useState(0);
+  useEffect(() => { // contador no botão "Aguardando distribuição"
+    if (!distribui) return undefined;
+    const load = () => api.get("/leads-aguardando").then((r) => setNAguardando(r.data.length)).catch(() => {});
+    load(); const t = setInterval(load, 60000); return () => clearInterval(t);
+  }, [tick, distribui]);
   return (
     <div data-testid="leads-page">
       <PageHead title={gestor ? "Consulta de leads" : "Meus leads"} sub={gestor ? "Cadastre, filtre e atribua leads aos corretores." : "Leads atribuídos a você. Toque no card para atender."} />
       {gestor && meus ? (
         <Tabs defaultValue={new URLSearchParams(window.location.search).get("tab") === "aguardando" && can("leads.distribuir") ? "aguardando" : "consulta"}>
-          <TabsList className="mb-4"><TabsTrigger value="consulta" data-testid="tab-consulta">Consulta</TabsTrigger>{can("leads.distribuir") && <TabsTrigger value="aguardando" data-testid="tab-leads-aguardando">Aguardando distribuição</TabsTrigger>}<TabsTrigger value="meus" data-testid="tab-meus-leads">Meus leads</TabsTrigger><TabsTrigger value="indicadores" data-testid="tab-leads-indicadores">Indicadores de atendimento</TabsTrigger><TabsTrigger value="plantao" data-testid="tab-leads-plantao">Por plantão</TabsTrigger></TabsList>
+          <TabsList className="mb-4"><TabsTrigger value="consulta" data-testid="tab-consulta">Consulta</TabsTrigger>{can("leads.distribuir") && <TabsTrigger value="aguardando" data-testid="tab-leads-aguardando" className="gap-1.5">Aguardando distribuição{nAguardando > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-none text-white" data-testid="tab-leads-aguardando-n">{nAguardando}</span>}</TabsTrigger>}<TabsTrigger value="meus" data-testid="tab-meus-leads">Meus leads</TabsTrigger><TabsTrigger value="indicadores" data-testid="tab-leads-indicadores">Indicadores de atendimento</TabsTrigger><TabsTrigger value="plantao" data-testid="tab-leads-plantao">Por plantão</TabsTrigger></TabsList>
           <TabsContent value="plantao"><PainelPlantao /></TabsContent>
-          {can("leads.distribuir") && <TabsContent value="aguardando"><LeadsAguardando key={tick} onOpen={setOpen} /></TabsContent>}
+          {can("leads.distribuir") && <TabsContent value="aguardando"><LeadsAguardando key={tick} onOpen={setOpen} onCount={setNAguardando} /></TabsContent>}
           <TabsContent value="indicadores"><PainelTimer /></TabsContent>
           <TabsContent value="consulta"><Consulta onOpen={setOpen} tick={tick} refresh={refresh} /></TabsContent>
           <TabsContent value="meus"><MeusLeads onOpen={setOpen} tick={tick} /></TabsContent>

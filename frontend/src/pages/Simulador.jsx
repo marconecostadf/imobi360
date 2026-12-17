@@ -18,16 +18,23 @@ const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 const PASSOS_SIM = {
   android: [["No Chrome do celular, toque em Instalar simulador (ou no menu ⋮ → \"Instalar app\").", MoreVertical], ["Confirme em \"Instalar\". O ícone Simulador aparece na tela inicial.", null]],
   iphone: [["Abra esta página no Safari.", null], ["Toque em Compartilhar (quadrado com a seta para cima).", Share], ["Toque em \"Adicionar à Tela de Início\" e depois em \"Adicionar\".", PlusSquare], ["Abra o Simulador pelo ícone e entre uma vez com seu usuário.", null]],
-  pc: [["No Chrome ou Edge do computador, clique em Instalar simulador (ou no ícone de instalar na barra de endereço).", null], ["Confirme em \"Instalar\": o Simulador abre em janela própria.", null]],
+  chrome: [["Nesta página, no Chrome, abra o menu ⋮ (canto superior direito).", MoreVertical], ["Vá em \"Transmitir, salvar e compartilhar\" e clique em \"Instalar página como app…\".", null], ["Deixe o nome \"Simulador\" e clique em \"Instalar\". Ele abre em janela própria e ganha um atalho.", null]],
+  edge: [["Nesta página, no Edge, abra o menu ··· (canto superior direito).", null], ["Vá em \"Aplicativos\" e clique em \"Instalar este site como um aplicativo\".", null], ["Deixe o nome \"Simulador\" e clique em \"Instalar\".", null]],
 };
+
+const endereco = `${window.location.origin}/simulador`;
+// Aberto pelo ícone do Simulador (start_url com ?origem=app): só aí ele está instalado; uma janela do app Imobi360 não conta.
+if (typeof window !== "undefined" && window.location.pathname.startsWith("/simulador") && new URLSearchParams(window.location.search).get("origem") === "app") sessionStorage.setItem("sim_app", "1");
+export const simInstalado = () => instalado() && sessionStorage.getItem("sim_app") === "1";
 
 /** Botão de instalar o simulador: instala direto onde o navegador deixa; senão mostra o passo a passo do aparelho. */
 export function InstalarSimuladorBtn({ grande = false }) {
   const ev = usePedidoInstalacao();
   const [ajuda, setAjuda] = useState(false);
-  if (instalado()) return null;
+  if (simInstalado()) return null;
   const so = ambiente();
-  const passos = PASSOS_SIM[so === "android" || so === "iphone" ? so : "pc"];
+  const noAppSistema = instalado(); // aberto dentro do app Imobi360 instalado: sem barra de endereço, não dá para instalar daqui
+  const passos = PASSOS_SIM[so === "android" || so === "iphone" || so === "edge" ? so : "chrome"];
   const clicar = async () => {
     if (ev) { ev.prompt(); await ev.userChoice.catch(() => null); return; }
     setAjuda(true);
@@ -40,6 +47,11 @@ export function InstalarSimuladorBtn({ grande = false }) {
       <Dialog open={ajuda} onOpenChange={setAjuda}>
         <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto" data-testid="simulador-instalar-passos">
           <DialogHeader><DialogTitle>Instalar o simulador</DialogTitle></DialogHeader>
+          {noAppSistema && <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="simulador-instalar-no-app">
+            <p>Esta janela é do aplicativo Imobi360. Para instalar o Simulador, abra este endereço no {so === "iphone" ? "Safari" : so === "edge" ? "Edge" : "Chrome"} e siga os passos abaixo:</p>
+            <p className="break-all font-mono text-xs font-semibold">{endereco}</p>
+            <Button size="sm" variant="outline" onClick={() => { navigator.clipboard?.writeText(endereco).catch(() => {}); toast.success("Endereço copiado"); }} data-testid="simulador-copiar-endereco">Copiar endereço</Button>
+          </div>}
           <ol className="space-y-3">
             {passos.map(([t, I], i) => (
               <li key={t} className="flex items-start gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-white">{i + 1}</span>
@@ -126,7 +138,7 @@ export default function Simulador() {
         <Button size="sm" variant="ghost" onClick={sair} title="Sair do simulador" data-testid="simulador-sair"><LogOut className="h-4 w-4" /></Button>
       </header>
       <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">
-        {pedirInstalar && !instalado() && (
+        {pedirInstalar && !simInstalado() && (
           <div className="mb-6 space-y-2 rounded-2xl border-2 border-primary/30 bg-primary/5 p-4" data-testid="simulador-instalar-aviso">
             <p className="font-semibold">Falta só instalar</p>
             <p className="text-xs text-muted-foreground">Toque no botão abaixo e confirme. O Simulador ganha um ícone próprio e abre direto aqui, já com o seu acesso.</p>

@@ -4,6 +4,8 @@ import { Calculator, Download } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
 import { salvarSim } from "@/lib/session";
 import { Button } from "@/components/ui/button";
+import { instalado } from "@/components/InstalarApp";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const OCULTO = "sim_card_oculto";
 
@@ -11,8 +13,15 @@ const OCULTO = "sim_card_oculto";
 export function InstaladorSimulador() {
   const [oculto, setOculto] = useState(localStorage.getItem(OCULTO) === "1");
   const [busy, setBusy] = useState(false);
+  const [noApp, setNoApp] = useState(false);
   if (oculto) return null;
+  const endereco = `${window.location.origin}/simulador?instalar=1`;
   const instalar = async () => {
+    if (instalado()) { // dentro do app Imobi360 instalado: a nova janela abriria no próprio app, sem como instalar; o acesso fica pronto e o endereço vai para o navegador
+      setBusy(true);
+      try { const { data } = await api.post("/simulador/chave"); salvarSim(data); setNoApp(true); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+      return;
+    }
     const win = window.open("about:blank", "_blank");
     setBusy(true);
     try {
@@ -35,6 +44,14 @@ export function InstaladorSimulador() {
         <Button className="flex-1 rounded-full sm:flex-none" onClick={instalar} disabled={busy} data-testid="dash-instalar-simulador-btn"><Download className="mr-1 h-4 w-4" />{busy ? "Preparando…" : "Instalar simulador"}</Button>
         <button type="button" onClick={ocultar} className="shrink-0 text-xs text-muted-foreground underline" title="Não mostrar mais no painel" data-testid="dash-instalar-simulador-ocultar">Já instalei</button>
       </div>
+      <Dialog open={noApp} onOpenChange={setNoApp}>
+        <DialogContent className="max-w-md" data-testid="dash-instalar-no-app">
+          <DialogHeader><DialogTitle>Abra no navegador para instalar</DialogTitle></DialogHeader>
+          <p className="text-sm">Você está no aplicativo Imobi360. O Simulador é instalado pelo navegador: copie o endereço abaixo, abra no Chrome ou no Edge e siga os passos que aparecem lá. Seu acesso já fica liberado neste aparelho.</p>
+          <p className="break-all rounded-md bg-secondary p-2 font-mono text-xs font-semibold">{endereco}</p>
+          <Button onClick={() => { navigator.clipboard?.writeText(endereco).catch(() => {}); toast.success("Endereço copiado"); }} data-testid="dash-copiar-endereco">Copiar endereço</Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

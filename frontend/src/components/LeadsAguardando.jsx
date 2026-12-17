@@ -6,9 +6,9 @@ import { Card } from "@/components/Kit";
 import { DistribuirBtn } from "@/components/Distribuir";
 
 /** Todos os leads aguardando distribuição, com botão rápido de distribuir em cada um. */
-export function LeadsAguardando({ onOpen }) {
+export function LeadsAguardando({ onOpen, onCount }) {
   const [rows, setRows] = useState(null);
-  const load = () => api.get("/leads-aguardando").then((r) => setRows(r.data)).catch(() => setRows([]));
+  const load = () => api.get("/leads-aguardando").then((r) => { setRows(r.data); onCount?.(r.data.length); }).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
   if (!rows) return null;
   return (

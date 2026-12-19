@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { ClipboardCheck, ChevronsLeft, ChevronsRight, LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send, CalendarCheck, Info, Smartphone } from "lucide-react";
+import { ClipboardCheck, ChevronsLeft, ChevronsRight, LayoutDashboard, Grid3x3, Calculator, CalendarClock, Users, Building2, MapPinned, FileSpreadsheet, UserCog, Settings, Activity, Bell, LogOut, Menu, X, UserRound, Download, FileSignature, Home, KeyRound, Inbox, CalendarDays, Shuffle, Send, CalendarCheck, Info, Smartphone, ArrowLeft } from "lucide-react";
 import { Logo, MarcaTxt } from "@/components/Marca";
 import AvisoVersao from "@/components/AvisoVersao";
 import { NovidadesJanela } from "@/components/Novidades";
@@ -119,6 +119,18 @@ function Bellbox() {
   );
 }
 
+/** Botão "Voltar" acima de todas as telas: volta para a tela anterior; sem histórico (link aberto direto), vai ao Painel. */
+function VoltarTela({ loc, go }) {
+  const temHistorico = loc.key !== "default" && (window.history.state?.idx ?? 1) > 0;
+  if (!temHistorico && loc.pathname === "/") return null;
+  return (
+    <button type="button" onClick={() => (temHistorico ? go(-1) : go("/"))} title="Voltar para a tela anterior" data-testid="voltar-tela"
+      className="mb-4 inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-sm font-medium text-muted-foreground shadow-sm hover:bg-secondary hover:text-foreground">
+      <ArrowLeft className="h-4 w-4" />Voltar
+    </button>
+  );
+}
+
 export default function Layout({ children }) {
   const { user, can, logout, meta } = useAuth();
   const [open, setOpen] = useState(false);
@@ -214,7 +226,7 @@ export default function Layout({ children }) {
       <NotifPrompt />
       <NovaVersao />
       <OfertaInstalacao />
-      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8"><ErrorBoundary key={loc.pathname}>{children}</ErrorBoundary><OfertaBiometria /></main>
+      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8"><VoltarTela loc={loc} go={go} /><ErrorBoundary key={loc.pathname}>{children}</ErrorBoundary><OfertaBiometria /></main>
       <footer className="px-4 pb-6 text-center text-xs text-muted-foreground sm:px-8" data-testid="rodape-versao"><NavLink to="/sobre" className="hover:underline">Imobi360 – {user?.imobiliaria_nome || <MarcaTxt />} · versão <span data-testid="rodape-versao-numero">{APP_VERSION}</span></NavLink></footer>
     </div>
   );

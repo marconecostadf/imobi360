@@ -181,7 +181,7 @@ export function MinhaPosicao() {
   if (!d.length) return null;
   return (
     <Card className="mb-6 space-y-1 border-emerald-300 bg-emerald-50 p-4 text-sm" data-testid="minha-posicao-roleta">
-      {d.map((x) => <p key={x.roleta} data-testid={`minha-posicao-${x.roleta}`}>Roleta <b>{x.roleta}</b>: {x.fora ? `você está fora da roleta (${x.fora})` : x.recebeu_rodada ? "você já recebeu nesta rodada" : x.aleatoria ? "você está participando (sorteio)" : <>você é o <b>{x.posicao}º</b> da fila</>}</p>)}
+      {d.map((x) => <p key={x.roleta} data-testid={`minha-posicao-${x.roleta}`}>Roleta <b>{x.roleta}</b>: {x.fora ? `você está fora da roleta (${x.fora})` : x.recebeu_rodada ? "você já recebeu nesta rodada" : x.aleatoria ? "você está participando (sorteio)" : x.posicao ? <>você é o <b>{x.posicao}º</b> da fila</> : "você ainda não será contemplado(a)"}</p>)}
     </Card>
   );
 }

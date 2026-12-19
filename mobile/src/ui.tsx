@@ -41,7 +41,7 @@ export function Screen({ title, sub, back, right, children, scroll = true, onRef
   return (
     <View style={[s.screen, { paddingTop: banner ? 0 : insets.top }]} testID={testID}>
       {banner ? banner(insets.top) : <View style={s.header}>
-        {back && <Pressable testID="header-back-btn" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={s.iconBtn} hitSlop={8}><ChevronLeft size={26} color={C.onSurface} /></Pressable>}
+        {(back || router.canGoBack()) && <Pressable testID="header-back-btn" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={s.iconBtn} hitSlop={8}><ChevronLeft size={26} color={C.onSurface} /></Pressable>}
         <View style={s.flex}>
           <Text style={s.title} numberOfLines={2} testID="screen-title">{title}</Text>
           {!!sub && <Text style={s.sub} numberOfLines={2}>{sub}</Text>}

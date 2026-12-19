@@ -74,7 +74,7 @@ function CardLead({ ld, onOpen, onDrag, colorido, reload, reduzido, mostrarCorre
   );
 }
 
-function Detalhe({ ld, cfg, onClose, reload }) {
+function Detalhe({ ld, cfg, onClose, reload, mostrarCorretor }) {
   const nav = useNavigate();
   const [nota, setNota] = useState("");
   const [perfil, setPerfil] = useState(ld.perfil_cliente || {});
@@ -96,7 +96,8 @@ function Detalhe({ ld, cfg, onClose, reload }) {
   return (
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto" data-testid="crm-detalhe">
-        <DialogHeader><DialogTitle>{ld.nome} · {cfg.colunas.find((c) => c.id === (full?.crm_etapa || ld.crm_etapa))?.nome}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{ld.nome} · {cfg.colunas.find((c) => c.id === (full?.crm_etapa || ld.crm_etapa))?.nome}</DialogTitle>
+          {mostrarCorretor && <p className="text-sm" data-testid="crm-detalhe-corretor"><UserRound className="mr-1 inline h-4 w-4 -translate-y-px" /><span className="text-muted-foreground">Corretor:</span> <b className="font-semibold text-primary">{(full || ld).corretor_nome || "Sem corretor"}</b></p>}</DialogHeader>
         <ReentradaBadge ld={full || ld} />
         <TransferenciaPendenteBox ld={full || ld} onDone={reload} />
         <InteresseCampo ld={full || ld} onChange={reload} />
@@ -523,7 +524,7 @@ export default function MeuCRM() {
         </TopScroll>
         </div>
       )}
-      {sel && <Detalhe ld={sel} cfg={cfg} onClose={() => { setSel(null); load(); }} reload={load} />}
+      {sel && <Detalhe ld={sel} cfg={cfg} mostrarCorretor={equipe} onClose={() => { setSel(null); load(); }} reload={load} />}
       {apagar && <ApagarColuna cid={apagar} onClose={() => setApagar(null)} onDone={() => { setApagar(null); load(); setRevTodos((r) => r + 1); }} />}
       {cfgOpen && <ConfigCRM cfg={cfg} onClose={(ok) => { setCfgOpen(false); if (ok) load(); }} />}
     </div>

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from core import proximo_numero, db, now, iso, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of, logger, nome_guerra, _tit
-from calc import calcular, composicao, brl, pct, fmt_d, parse_date  # noqa: F401
+from calc import calcular, msg_desconto_bloqueado, composicao, brl, pct, fmt_d, parse_date  # noqa: F401
 from routes_loteamentos import get_lot
 from texto_cliente import sem_correcao
 from lote_preco import preco_do_mes
@@ -69,7 +69,7 @@ async def _lot_and_rules(lid, lote_id, valor=None):
 
 def bloquear_desconto(res, user):
     if res.get("desconto_bloqueado") and user["role"] not in ("ADMIN", "GERENTE"):
-        res["erros"].append(f"Você extrapolou o limite de desconto. O máximo permitido neste loteamento é {res['desconto_max_txt']}. Reduza o desconto para continuar.")
+        res["erros"].append(msg_desconto_bloqueado(res))
     return res
 
 

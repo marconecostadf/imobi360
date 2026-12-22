@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from core import (proximo_numero, db, iso, new_id, get_current_user, require, audit, notify, store_file, read_file, visible_owner_ids,
                   manager_of, send_email, email_template)
-from calc import calcular, brl
+from calc import calcular, brl, msg_desconto_bloqueado
 from routes_loteamentos import get_lot
 import logging
 from docs import gerar_documentos, campos, merge_docx, word_pdf, TEMPLATES_DIR, BOTANICO_PADRAO, rv_pdf, unique_pdf
@@ -109,7 +109,7 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None, obrigator
         res["composicoes"] = {pl["id"]: composicao(res, regras, pl["id"], l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None) for pl in res["planos"]}
     erros += res["erros"]
     if res.get("desconto_bloqueado") and user["role"] not in ("ADMIN", "GERENTE"):
-        erros.append(f"Você extrapolou o limite de desconto. O máximo permitido neste loteamento é {res['desconto_max_txt']}. Reduza o desconto para continuar.")
+        erros.append(msg_desconto_bloqueado(res))
     elif res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE") and not (orc and orc["status"] == "valido"):
         erros.append("Desconto acima do limite do corretor: salve uma simulação e aguarde a aprovação do gerente.")
     faltantes = []

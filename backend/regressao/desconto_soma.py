@@ -32,5 +32,23 @@ async def main():
     chk("corretor acima do máximo do produto: bloqueia mesmo com promoção", r["desconto_bloqueado"])
     r = calc.calcular("botanico", lot, regras, {"data_base": hoje, "desconto_tipo": "pct", "desconto_valor": 2, "aplicar_desconto_tabela": False})
     chk("desconto de tabela desligado: só o corretor", abs(r["valor_final"] - 294000) < 0.01 and r["desconto_construtora"] == 0, r["valor_final"])
+    # só o desconto de tabela, ou o corretor exatamente no limite: nunca acusa excesso (arredondamento em centavos)
+    promo_max = {**regras, "promocao": {**promo, "inicio": "2026-12-01", "fim": "2026-12-31"}}
+    campanha = {**calc.DEFAULT_RULES["botanico"], "limite_desconto_corretor_pct": 2}
+    falsos, passou = [], []
+    for nome, rg in (("campanha", campanha), ("promoção", promo_max)):
+        for k in range(200):
+            v = round(150000 + k * 1234.57, 2)
+            lt = {**lot, "valor_tabela": v, "valor_final": v}
+            for p in ({}, {"desconto_tipo": "pct", "desconto_valor": "2"}, {"desconto_tipo": "valor", "desconto_valor": calc.r2(v * 0.02)}):
+                if calc.calcular("botanico", lt, rg, {"data_base": hoje, **p})["desconto_acima_limite"]:
+                    falsos.append((nome, v, p))
+            if not calc.calcular("botanico", lt, rg, {"data_base": hoje, "desconto_tipo": "valor", "desconto_valor": calc.r2(v * 0.02) + 0.05})["desconto_acima_limite"]:
+                passou.append((nome, v))
+    chk("só desconto de tabela ou 2% exato: sem aviso de limite", not falsos, falsos[:3])
+    chk("5 centavos acima do limite: avisa", not passou, passou[:3])
+    r = calc.calcular("botanico", lot, promo_max, {"data_base": hoje, "desconto_tipo": "valor", "desconto_valor": 35000})
+    msg = calc.msg_desconto_bloqueado(r)
+    chk("valor da tabela digitado no campo do corretor: aviso explica que já entra sozinho", r["desconto_bloqueado"] and "R$ 35.000,00) já entra sozinho" in msg, msg)
     print("OK", len(OK))
     print("FALHAS", FAIL)

@@ -195,7 +195,7 @@ function Params({ motor, regras, p, set, res, simulador }) {
             : !p.urba_avista ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Sem desconto nesta simulação. Ligue para aplicar o desconto da faixa do Ato Urba.</p>
             : <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Faixas: {(regras?.faixas_desconto || []).map((f) => `Ato ${f.entrada}% → ${f.desconto}%`).join("; ")}</p>}
         </Field>) : (
-      <Field label="Desconto">
+      <Field label="Desconto do corretor">
         <div className="flex gap-1">
           {p.desconto_tipo === "pct" ? <Input type="number" step="any" value={n(p.desconto_valor)} onChange={(e) => s("desconto_valor")(e.target.value)} placeholder="0" data-testid="param-desconto-valor" />
             : <MoneyInput value={n(p.desconto_valor)} onChange={s("desconto_valor")} testid="param-desconto-valor" />}

@@ -127,8 +127,8 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
       ) : (
         <>
           <View style={s.row}>
-            {p.desconto_tipo === "pct" ? <Input style={s.flex} label="Desconto" keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />
-              : <MoneyInput style={s.flex} label="Desconto" value={n(p.desconto_valor)} onChange={sv("desconto_valor")} testID="param-desconto-valor" />}
+            {p.desconto_tipo === "pct" ? <Input style={s.flex} label="Desconto do corretor" keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />
+              : <MoneyInput style={s.flex} label="Desconto do corretor" value={n(p.desconto_valor)} onChange={sv("desconto_valor")} testID="param-desconto-valor" />}
             <View style={{ paddingTop: 20 }}><Seg value={p.desconto_tipo} onChange={trocaTipo("desconto_tipo", "desconto_valor", res?.valor_base)} opts={[["valor", "R$"], ["pct", "%"]]} testID="param-desconto-tipo" /></View>
           </View>
           <Text style={[s.p, s.muted]} testID="param-desconto-hint">{`Limite do corretor: ${regras?.limite_desconto_corretor_pct}%`}</Text>

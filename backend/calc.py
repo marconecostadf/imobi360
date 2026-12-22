@@ -1065,6 +1065,15 @@ def _aplicar_promocao(motor, lot, regras, p, hoje, aplicar, avisos):
     return lot, regras, p
 
 
+def msg_desconto_bloqueado(res):
+    """Aviso de bloqueio: diz qual desconto passou do limite (só o digitado pelo corretor; o de tabela não conta)."""
+    constr, corr = res.get("desconto_construtora") or 0, res.get("desconto_corretor") or 0
+    txt = "Você extrapolou o limite de desconto. " + (f"O desconto digitado pelo corretor é {brl(corr)} e o" if corr else "O") + f" máximo permitido neste loteamento é {res['desconto_max_txt']}. "
+    if constr:
+        return txt + f"O desconto de tabela ({brl(constr)}) já entra sozinho e não conta nesse limite: não digite ele no campo Desconto do corretor."
+    return txt + "Reduza o desconto para continuar."
+
+
 def calcular(motor, lot, regras, p):
     fn = ENGINES.get(motor)
     if not fn:
@@ -1106,15 +1115,17 @@ def calcular(motor, lot, regras, p):
     res["desconto_cliente_max"] = r2(d_constr + lim_corr)
     if d_constr and d_corr:
         res["memoria"].append(f"Desconto total ao cliente = construtora {brl(d_constr)} + corretor {brl(d_corr)} = {brl(d_constr + d_corr)}")
+    # o desconto é arredondado em centavos: 1 centavo de folga para o limite exato (ex.: 2%) não acusar excesso
+    folga_pct = 1 / base_lim if base_lim else 0
     if float(mx.get("valor") or 0):
         # máximo cadastrado no loteamento: BLOQUEIA (sem aprovação) para quem não é gerente/administrador
         lim_v = float(mx["valor"])
-        acima = float(res.get("desconto_negociado") or 0) > lim_v + 0.005 if mx.get("tipo") == "valor" else res.get("desconto_negociado_pct", 0) > lim_v + 1e-9
+        acima = float(res.get("desconto_negociado") or 0) > lim_v + 0.005 if mx.get("tipo") == "valor" else res.get("desconto_negociado_pct", 0) > lim_v + folga_pct + 1e-9
         res["desconto_acima_limite"] = res["desconto_bloqueado"] = bool(acima)
         res["desconto_max_txt"] = brl(lim_v) if mx.get("tipo") == "valor" else pct(lim_v)
         return res
     lim = float(regras.get("limite_desconto_corretor_pct", 0) or 0)
-    res["desconto_acima_limite"] = bool(res.get("desconto_negociado_pct", 0) > lim + 1e-9)
+    res["desconto_acima_limite"] = bool(res.get("desconto_negociado_pct", 0) > lim + folga_pct + 1e-9)
     if res["desconto_acima_limite"]:
         res["alertas"].append(f"Desconto negociado acima do limite do corretor ({pct(lim)}): exige aprovação do gerente.")
     return res

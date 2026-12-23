@@ -11,7 +11,7 @@ import { Banner, Btn, Card, Input, Screen, Select, s, confirm } from "@/src/ui";
 import { CalcResult, CalcStatus } from "@/src/components/CalcResult";
 import { ClienteSelect } from "@/src/components/ClienteSelect";
 import { PropChecklist } from "@/src/components/PropChecklist";
-import { DescTabela, ParcelasImob, difImob, qtdMudou } from "@/src/components/ParcelasImob";
+import { DescTabela, ParcelasImob, abaixoAtoUrba, difImob, qtdMudou } from "@/src/components/ParcelasImob";
 import { DatasPlano } from "@/src/components/DatasPlano";
 import { CorretorResp, useCorretorResp } from "@/src/components/CorretorResp";
 import { toast } from "@/src/toast";
@@ -71,7 +71,7 @@ export default function NovaProposta() {
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   const clienteOrcs = orcs.filter((o) => !f.cliente_id || o.cliente_id === f.cliente_id);
-  const blocked = (resp.obrigatorio && !f.corretor_id) || !val || val.erros.length > 0 || val.faltantes.length > 0 || Math.abs(difImob(val?.resultado, f.parcelas_imob, regras)) >= 0.01 || Math.abs(difImob(val?.resultado, f.parcelas_lot, regras, "lot")) >= 0.01;
+  const blocked = (resp.obrigatorio && !f.corretor_id) || !val || val.erros.length > 0 || val.faltantes.length > 0 || Math.abs(difImob(val?.resultado, f.parcelas_imob, regras)) >= 0.01 || Math.abs(difImob(val?.resultado, f.parcelas_lot, regras, "lot")) >= 0.01 || abaixoAtoUrba(val?.resultado, f.parcelas_lot, regras);
   return (
     <Screen back title="Emitir proposta" sub="Cliente, simulação salva ou lote do espelho. O sistema valida antes de gerar." testID="proposta-nova-page"
       footer={<Btn label={busy ? "Enviando…" : decide ? "Aprovar e emitir (venda)" : "Enviar para aprovação"} onPress={emitir} loading={busy} disabled={blocked} testID="proposta-emitir-btn" />}>

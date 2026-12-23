@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { api } from "@/src/api";
 import { Btn, Card, H, Input, P, Sheet, s } from "@/src/ui";
-import { ParcelasImob, difImob } from "@/src/components/ParcelasImob";
+import { ParcelasImob, abaixoAtoUrba, difImob } from "@/src/components/ParcelasImob";
 
 type Act = (fn: () => Promise<any>, msg: string) => void;
 const MSG: Record<string, string> = { aprovar: "Proposta aprovada e emitida — venda registrada", devolver: "Devolvida para ajuste", recusar: "Proposta recusada — lote disponível" };
@@ -41,7 +41,7 @@ export function Ajuste({ p, act }: { p: any; act: Act }) {
       <Input label="Observações" multiline value={obs} onChange={setObs} testID="prop-ajuste-obs" />
       <ParcelasImob res={p.resultado} regras={p.loteamento.regras} value={parc} onChange={setParc} />
       <ParcelasImob tipo="lot" res={p.resultado} regras={p.loteamento.regras} value={parcL} onChange={setParcL} />
-      <Btn label="Reenviar para aprovação" disabled={Math.abs(difImob(p.resultado, parc, p.loteamento.regras)) >= 0.01 || Math.abs(difImob(p.resultado, parcL, p.loteamento.regras, "lot")) >= 0.01} onPress={() => act(() => api.put(`/propostas/${p.id}`, body), "Reenviada para aprovação")} testID="prop-ajuste-reenviar" />
+      <Btn label="Reenviar para aprovação" disabled={Math.abs(difImob(p.resultado, parc, p.loteamento.regras)) >= 0.01 || Math.abs(difImob(p.resultado, parcL, p.loteamento.regras, "lot")) >= 0.01 || abaixoAtoUrba(p.resultado, parcL, p.loteamento.regras)} onPress={() => act(() => api.put(`/propostas/${p.id}`, body), "Reenviada para aprovação")} testID="prop-ajuste-reenviar" />
     </Card>
   );
 }

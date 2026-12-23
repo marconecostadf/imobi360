@@ -18,7 +18,7 @@ import { CalcResult, CalcStatus, linhasEntrada } from "@/src/components/CalcResu
 import { ClienteSelect } from "@/src/components/ClienteSelect";
 import { ContatoCampos, useContato } from "@/src/components/ContatoOrcamento";
 import { CorretorResp, useCorretorResp } from "@/src/components/CorretorResp";
-import { DescTabela, ParcelasImob, difImob } from "@/src/components/ParcelasImob";
+import { DescTabela, ParcelasImob, abaixoAtoUrba, difImob } from "@/src/components/ParcelasImob";
 import { FIN_DEFAULTS, FIN_KEYS, Params } from "@/src/components/Params";
 import { toast } from "@/src/toast";
 import { AVISO_ESPELHO, irAoEspelho, lerRascunho, salvarRascunho } from "@/src/draft";
@@ -215,7 +215,7 @@ export default function NovoOrcamento() {
   };
   const voltarDetalhe = () => (router.canGoBack() ? router.back() : router.replace(`/orcamento/${sp.de}`));
   const c = cens[Math.min(tab, cens.length - 1)];
-  const canSave = (!resp.obrigatorio || !!sol || !!corretor) && !!lid && pronto && !cens.some((_, i) => repetido(i)) && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
+  const canSave = (!resp.obrigatorio || !!sol || !!corretor) && !!lid && pronto && !cens.some((_, i) => repetido(i)) && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01 || abaixoAtoUrba(x.res, x.params.parcelas_lot, lot?.regras));
   const canPrint = (!!cli || !!sol) && !!lid && pronto && marcados.some(Boolean) && !cens.some((x) => !x.res || x.res.erros?.length);
   const salvarBtn = <Btn style={s.flex} label={sp.de ? "Salvar" : "Salvar simulação"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
   const imprimirBtn = <><ImprimirBtn style={s.flex} path="/imprimir/orcamento" body={() => corpo(true)} disabled={!canPrint} testID="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" /><Btn style={s.flex} variant="outline" label="PDF" onPress={imprimir} loading={imprimindo} disabled={!canPrint} testID="orcamento-baixar-pdf-btn" /></>;

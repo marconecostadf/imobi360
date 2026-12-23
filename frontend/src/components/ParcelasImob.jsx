@@ -44,6 +44,12 @@ export const difImob = (res, value, regras, tipo = "imob") => {
   return r2(value.reduce((s, x) => s + (Number(x.valor) || 0), 0) - parte.valor);
 };
 
+/** Unique, entrada toda no ato: a 1ª parcela da loteadora é o Ato Urba e não pode ficar menor que ele (mesma regra do backend _parcelas_edit). */
+export const abaixoAtoUrba = (res, value, regras) => {
+  const parte = acharParte(res, regras, "lot");
+  return parte?.nome === "Ato Urba" && !!value?.length && (Number(value[0].valor) || 0) < parte.valor - 0.005;
+};
+
 /** Divide a parte em N parcelas iguais (a última absorve o centavo), mensais a partir do 1º vencimento atual. */
 export const parcelar = (total, lista, n) => {
   const d0 = (lista[0]?.vencimento || "").split("-").map(Number);
@@ -67,6 +73,7 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
   const lista = parte.datas_urba ? base.map((x, i) => (x.data_ajustada ? x : { ...x, vencimento: iso(parte.parcelas[i]?.vencimento) || x.vencimento })) : base;
   const soma = r2(lista.reduce((s, x) => s + (Number(x.valor) || 0), 0));
   const dif = r2(soma - parte.valor);
+  const abaixoAto = tipo === "lot" && !readOnly && abaixoAtoUrba(res, lista, regras);
   const iguais = lista.every((x) => Math.abs(x.valor - lista[0].valor) < 0.005);
   const setValor = (i, v) => {
     const n = lista.map((x, k) => (k === i ? { ...x, valor: v === "" ? "" : Number(v), editada: true } : x));
@@ -98,8 +105,9 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
           </div>
         ))}
       </div>
+      {abaixoAto && <p className="mt-2 text-sm font-semibold text-red-600" role="alert" data-testid={`${G}-ato-urba-erro`}>O valor da entrada ({brl(Number(lista[0].valor) || 0)}) não pode ser menor que o Ato Urba ({brl(parte.valor)}). Salvar e enviar ficam bloqueados.</p>}
       {parte.datas_urba && <p className="mt-2 text-xs text-muted-foreground" data-testid={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba. Para mudar uma data, digite ou use o calendário.</p>}
-      {Math.abs(dif) >= 0.01 && <p className="mt-2 text-sm font-semibold text-red-600" data-testid={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</p>}
+      {!abaixoAto && Math.abs(dif) >= 0.01 && <p className="mt-2 text-sm font-semibold text-red-600" data-testid={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</p>}
     </div>
   );
 }

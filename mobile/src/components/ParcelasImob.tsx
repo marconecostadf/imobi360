@@ -55,6 +55,12 @@ function Valor({ v, onCommit, disabled, testID }: { v: number | string; onCommit
   return <TextInput value={t} onChangeText={setT} onBlur={commit} onSubmitEditing={commit} editable={!disabled} keyboardType="decimal-pad" style={st.valor} testID={testID} accessibilityLabel="Valor da parcela" />;
 }
 
+/** Unique, entrada toda no ato: a 1ª parcela da loteadora é o Ato Urba e não pode ficar menor que ele (mesma regra do backend _parcelas_edit). */
+export const abaixoAtoUrba = (res: any, value: Parc[] | null | undefined, regras: any) => {
+  const parte = acharParte(res, regras, "lot");
+  return parte?.nome === "Ato Urba" && !!value?.length && (Number(value[0].valor) || 0) < parte.valor - 0.005;
+};
+
 /** Divide a parte em N parcelas iguais (a última absorve o centavo), mensais a partir do 1º vencimento atual. */
 export const parcelar = (total: number, lista: Parc[], n: number): Parc[] => {
   const d0 = (lista[0]?.vencimento || "").split("-").map(Number);
@@ -78,6 +84,7 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
   const lista: Parc[] = parte.datas_urba ? base.map((x, i) => (x.data_ajustada ? x : { ...x, vencimento: iso(parte.parcelas[i]?.vencimento) || x.vencimento })) : base;
   const soma = r2(lista.reduce((t, x) => t + (Number(x.valor) || 0), 0));
   const dif = r2(soma - parte.valor);
+  const abaixoAto = tipo === "lot" && !readOnly && abaixoAtoUrba(res, lista, regras);
   const iguais = lista.every((x) => Math.abs(Number(x.valor) - Number(lista[0].valor)) < 0.005);
   const setValor = (i: number, v: string) => onChange?.(redistribuir(parte.valor, lista.map((x, k) => (k === i ? { ...x, valor: Number(v), editada: true } : x)), i + 1));
   const setData = (i: number, v: string) => {
@@ -101,8 +108,9 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
         </View>
       ))}
       {(res?.erros_parcelas || []).filter((e: string) => e.startsWith(`Parcelas da ${rot}:`)).map((e: string) => <Text key={e} style={st.dif} testID={`${G}-erro`}>{e}</Text>)}
+      {abaixoAto && <Text style={st.dif} testID={`${G}-ato-urba-erro`}>O valor da entrada ({brl(Number(lista[0].valor) || 0)}) não pode ser menor que o Ato Urba ({brl(parte.valor)}). Salvar e enviar ficam bloqueados.</Text>}
       {parte.datas_urba && <Text style={s.p} testID={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba. Para mudar uma data, digite ou use o calendário.</Text>}
-      {Math.abs(dif) >= 0.01 && <Text style={st.dif} testID={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</Text>}
+      {!abaixoAto && Math.abs(dif) >= 0.01 && <Text style={st.dif} testID={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</Text>}
     </View>
   );
 }

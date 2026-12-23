@@ -15,7 +15,7 @@ import CalcResult from "@/components/CalcResult";
 import { ImprimirBtn } from "@/components/Impressao";
 import { PreContrato } from "@/components/PreContrato";
 import { ClienteSelect } from "@/components/ClienteSelect";
-import ParcelasImob, { difImob, qtdMudou } from "@/components/ParcelasImob";
+import ParcelasImob, { abaixoAtoUrba, difImob, qtdMudou } from "@/components/ParcelasImob";
 import DatasPlano from "@/components/DatasPlano";
 import { DescTabela } from "@/pages/Orcamento";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
@@ -185,7 +185,7 @@ function Ajuste({ p, act }) {
       <Field label="Observações"><Textarea value={obs} onChange={(e) => setObs(e.target.value)} data-testid="prop-ajuste-obs" /></Field>
       <ParcelasImob res={p.resultado} regras={p.loteamento.regras} value={parc} onChange={setParc} />
       <ParcelasImob tipo="lot" res={p.resultado} regras={p.loteamento.regras} value={parcL} onChange={setParcL} />
-      <Button className="mt-3 rounded-full" disabled={Math.abs(difImob(p.resultado, parc, p.loteamento.regras)) >= 0.01 || Math.abs(difImob(p.resultado, parcL, p.loteamento.regras, "lot")) >= 0.01} onClick={() => act(() => api.put(`/propostas/${p.id}`, body), "Reenviada para aprovação")} data-testid="prop-ajuste-reenviar">Reenviar para aprovação</Button>
+      <Button className="mt-3 rounded-full" disabled={Math.abs(difImob(p.resultado, parc, p.loteamento.regras)) >= 0.01 || Math.abs(difImob(p.resultado, parcL, p.loteamento.regras, "lot")) >= 0.01 || abaixoAtoUrba(p.resultado, parcL, p.loteamento.regras)} onClick={() => act(() => api.put(`/propostas/${p.id}`, body), "Reenviada para aprovação")} data-testid="prop-ajuste-reenviar">Reenviar para aprovação</Button>
     </Card>
   );
 }

@@ -1011,7 +1011,10 @@ def _parcelas_edit(res, parte, ps, rotulo, max_qtd=None):
     datas = [x.get("vencimento") or "" for x in ps]
     if any(not d for d in datas) or datas != sorted(datas):
         res["erros"].append(f"Parcelas da {rotulo}: informe as datas em ordem crescente.")
-    if abs(dif) >= 0.01:
+    # Unique, entrada toda no ato: a 1ª parcela É o Ato Urba, não pode ser reduzida nem dividida aqui
+    if parte.get("nome") == "Ato Urba" and float(ps[0].get("valor") or 0) < parte["valor"] - 0.005:
+        res["erros"].append(f"O valor da entrada ({brl(float(ps[0].get('valor') or 0))}) não pode ser menor que o Ato Urba ({brl(parte['valor'])}).")
+    elif abs(dif) >= 0.01:
         res["erros"].append(f"A soma das parcelas da {rotulo} ({brl(soma)}) difere da parte da {rotulo} ({brl(parte['valor'])}) em {brl(abs(dif))} {'a mais' if dif > 0 else 'a menos'}.")
     res.setdefault("erros_parcelas", []).extend(res["erros"][n0:])
     tipo = (parte["parcelas"] or [{}])[0].get("tipo", "Boleto")

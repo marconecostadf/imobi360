@@ -1,8 +1,9 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ComponentRef, ReactNode, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl,
   ScrollView, StyleSheet, Switch, Text, TextInput, TextInputProps, View, ViewStyle,
 } from "react-native";
+import { KeyboardAvoidingView as TecladoView, KeyboardEvents } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Bell, ChevronDown, ChevronLeft, Check, Eye, EyeOff, Info, Search, X } from "lucide-react-native";
@@ -177,11 +178,36 @@ export function Select({ label, value, onChange, options, testID, placeholder = 
   );
 }
 
+/** Conteúdo rolável da janela: com o teclado aberto, rola até o campo em edição (o iPhone não faz isso sozinho). */
+function SheetScroll({ children }: { children: ReactNode }) {
+  const rolo = useRef<ComponentRef<typeof ScrollView>>(null);
+  const conteudo = useRef<ComponentRef<typeof View>>(null);
+  const y = useRef(0);
+  const altura = useRef(0);
+  useEffect(() => {
+    const ouvir = KeyboardEvents.addListener("keyboardDidShow", () => requestAnimationFrame(() => {
+      const campo = TextInput.State.currentlyFocusedInput();
+      if (!campo || !conteudo.current) return;
+      campo.measureLayout(conteudo.current, (_x: number, cy: number, _w: number, ch: number) => {
+        const fim = cy + ch + 16;
+        if (fim > y.current + altura.current) rolo.current?.scrollTo({ y: fim - altura.current, animated: true });
+      }, () => {});
+    }));
+    return () => ouvir.remove();
+  }, []);
+  return (
+    <ScrollView ref={rolo} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; }} onLayout={(e) => { altura.current = e.nativeEvent.layout.height; }}>
+      <View ref={conteudo} collapsable={false} style={s.sheetBody}>{children}</View>
+    </ScrollView>
+  );
+}
+
 export function Sheet({ visible, onClose, title, children, testID, scroll = true }: { visible: boolean; onClose: () => void; title?: string; children: ReactNode; testID?: string; scroll?: boolean }) {
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      {/* Dentro de um Modal, com o KeyboardProvider, só o desta biblioteca recebe a altura do teclado no Android */}
+      <TecladoView style={s.flex} behavior="padding">
         <Pressable style={s.overlay} onPress={onClose} testID={testID ? `${testID}-overlay` : undefined} />
         <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]} testID={testID}>
           <View style={s.grab} />
@@ -189,9 +215,9 @@ export function Sheet({ visible, onClose, title, children, testID, scroll = true
             <Text style={s.sheetTitle} numberOfLines={2}>{title}</Text>
             <Pressable onPress={onClose} hitSlop={10} testID={testID ? `${testID}-close` : "sheet-close"} style={s.iconBtn}><X size={22} color={C.onSurface} /></Pressable>
           </View>
-          {scroll ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.sheetBody}>{children}</ScrollView> : <View style={[s.sheetBody, s.flexShrink]}>{children}</View>}
+          {scroll ? <SheetScroll>{children}</SheetScroll> : <View style={[s.sheetBody, s.flexShrink]}>{children}</View>}
         </View>
-      </KeyboardAvoidingView>
+      </TecladoView>
     </Modal>
   );
 }

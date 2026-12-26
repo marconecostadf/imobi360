@@ -3,9 +3,11 @@ import ReactDOM from "react-dom/client";
 import "@/index.css";
 import App from "@/App";
 import { instalarWhats } from "@/lib/whats";
+import { vigiarTeclado } from "@/lib/teclado";
 import { BUILD_ID, definirVersao } from "@/version";
 
 instalarWhats();
+vigiarTeclado();
 
 // número desta versão = o atribuído ao build implantado (fonte única /api/version)
 const ctl = new AbortController();

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Linking, Text, TextInput, View } from "react-native";
+import { Linking, Pressable, Text, TextInput, View } from "react-native";
+import { Minus, Plus } from "lucide-react-native";
 import { api, errMsg, uploadMany, openFile } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { fmtDateTime } from "@/src/format";
@@ -13,15 +14,28 @@ const lista = (it: any[]) => it.map((i) => `${i.qtd} × ${i.nome}`).join(", ");
 const TIPO_ROT: any = { retornavel: "Retornável", consumivel: "Consumível" };
 const abrirWa = (col: string, id: string, m: any, after?: () => void) => api.post(`/materiais/${col}/${id}/mensagens/${m.id}/abrir`).then((d: any) => { Linking.openURL(d.url); after?.(); }).catch((e) => toast.error(errMsg(e)));
 
-function Qtds({ opcoes, valor, setValor, testID }: { opcoes: any[]; valor: any; setValor: (v: any) => void; testID: string }) {
+function Qtds({ opcoes, valor, setValor, testID, vazio = "Nenhum material disponível." }: { opcoes: any[]; valor: any; setValor: (v: any) => void; testID: string; vazio?: string }) {
+  const por = (o: any, n: any) => setValor({ ...valor, [o.id]: Math.max(0, Math.min(o.max, Number(n) || 0)) });
+  const passo = (o: any, delta: number) => {
+    const n = valor[o.id] || 0, off = delta < 0 ? n <= 0 : n >= o.max, Icone = delta < 0 ? Minus : Plus;
+    return (
+      <Pressable disabled={off} onPress={() => por(o, n + delta)} accessibilityRole="button" accessibilityLabel={`${delta < 0 ? "Diminuir" : "Aumentar"} ${o.nome}`} testID={`${testID}-${delta < 0 ? "menos" : "mais"}-${o.id}`}
+        style={({ pressed }) => [s.iconBtn, { borderWidth: 1, borderColor: C.borderStrong, borderRadius: 10 }, off && s.disabled, pressed && s.pressed]}><Icone size={18} color={C.onSurface} /></Pressable>
+    );
+  };
+  if (!opcoes.length) return <Empty testID={testID}>{vazio}</Empty>;
   return (
-    <View style={{ gap: 6 }} testID={testID}>
-      {opcoes.length === 0 && <Empty>Nenhum material disponível.</Empty>}
+    <View style={{ gap: 10 }} testID={testID}>
+      <View style={[s.row, { justifyContent: "space-between" }]}><P muted>Material</P><P muted style={{ width: 156, textAlign: "center" }}>Quantidade</P></View>
       {opcoes.map((o) => (
-        <View key={o.id} style={[s.row, { alignItems: "center" }]}>
-          <Text style={[s.p, { flex: 1 }]}>{o.nome} ({o.max}{o.extra ? ` · ${o.extra}` : ""})</Text>
-          <TextInput keyboardType="number-pad" style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, width: 70, padding: 6, color: C.onSurface }} value={valor[o.id] ? String(valor[o.id]) : ""}
-            onChangeText={(t) => setValor({ ...valor, [o.id]: Math.max(0, Math.min(o.max, Number(t) || 0)) })} testID={`${testID}-qtd-${o.id}`} />
+        <View key={o.id} style={s.row}>
+          <View style={s.flex}><Text style={[s.p, s.bold]}>{o.nome}</Text><P muted>{o.max > 0 ? `${o.max} ${o.rot || "disponível(is)"}` : "sem estoque na imobiliária"}{o.extra ? ` · ${o.extra}` : ""}</P></View>
+          <View style={[s.row, { width: 156 }]}>
+            {passo(o, -1)}
+            <TextInput keyboardType="number-pad" editable={o.max > 0} placeholder="0" placeholderTextColor={C.muted} accessibilityLabel={`Quantidade de ${o.nome}`} value={valor[o.id] ? String(valor[o.id]) : ""} onChangeText={(t) => por(o, t)} testID={`${testID}-qtd-${o.id}`}
+              style={{ flex: 1, minWidth: 0, minHeight: 44, borderWidth: 1, borderColor: C.border, borderRadius: 10, paddingHorizontal: 4, textAlign: "center", fontSize: 16, color: C.onSurface, backgroundColor: C.surfaceSecondary }} />
+            {passo(o, 1)}
+          </View>
         </View>
       ))}
     </View>
@@ -30,33 +44,40 @@ function Qtds({ opcoes, valor, setValor, testID }: { opcoes: any[]; valor: any; 
 
 const itensDe = (q: any) => Object.entries(q).filter(([, v]: any) => v > 0).map(([material_id, qtd]) => ({ material_id, qtd }));
 
-export function MatRetirar({ resp, onFeito }: { resp: boolean; onFeito: (r: any) => void }) {
+export function MatRetirar({ resp, onFeito, onCadastrar }: { resp: boolean; onFeito: (r: any) => void; onCadastrar?: () => void }) {
   const { user } = useAuth();
-  const [ms, setMs] = useState<any[]>([]);
+  const [ms, setMs] = useState<any[] | null>(null); // null = carregando
+  const [erro, setErro] = useState("");
   const [q, setQ] = useState<any>({});
   const [cors, setCors] = useState<any[]>([]);
   const [cid, setCid] = useState("");
   const [evento, setEvento] = useState("");
   const [foto, setFoto] = useState<any>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.get("/materiais").then(setMs).catch(() => {}); if (resp) api.get("/materiais/pessoas").then(setCors).catch(() => {}); }, [resp]);
+  const load = () => { api.get("/materiais").then((d) => { setMs(d); setErro(""); }).catch((e) => setErro(errMsg(e))); };
+  useEffect(() => { load(); if (resp) api.get("/materiais/pessoas").then(setCors).catch(() => {}); }, [resp]);
+  const temEstoque = (ms || []).some((m) => m.disponivel > 0);
   const salvar = async () => {
     const itens = itensDe(q);
-    if (!itens.length) return toast.error("Escolha ao menos um material e a quantidade");
+    if (!itens.length) return toast.error("Informe a quantidade de ao menos um material (toque no +)");
     if (!foto) return toast.error("Tire a selfie pela câmera");
     setBusy(true);
-    try { const d = await uploadMany("/materiais/retiradas", { dados: JSON.stringify({ itens, corretor_id: cid || null, local_evento: evento, selfie_origem: "camera" }) }, [{ ...foto, name: "selfie.jpg" }], "selfie"); toast.success("Retirada registrada: aguardando confirmação"); setQ({}); setFoto(null); onFeito(d); }
+    try { const d = await uploadMany("/materiais/retiradas", { dados: JSON.stringify({ itens, corretor_id: cid || null, local_evento: evento, selfie_origem: "camera" }) }, [{ ...foto, name: "selfie.jpg" }], "selfie"); toast.success("Retirada registrada: aguardando confirmação"); setQ({}); setFoto(null); load(); onFeito(d); }
     catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   return (
     <Card testID="mat-retirar">
       <Text style={s.bold}>1. Materiais e quantidades</Text>
-      <Qtds opcoes={ms.filter((m) => m.disponivel > 0).map((m) => ({ id: m.id, nome: m.nome, max: m.disponivel, extra: TIPO_ROT[m.tipo] }))} valor={q} setValor={setQ} testID="mat-retirar-itens" />
+      {erro ? <><P style={{ color: C.error }} testID="mat-retirar-erro">Não foi possível carregar os materiais: {erro}</P><Btn small variant="outline" label="Tentar de novo" onPress={load} /></>
+        : !ms ? <P muted>Carregando materiais…</P>
+          : <Qtds opcoes={[...ms].sort((a, b) => Number(b.disponivel > 0) - Number(a.disponivel > 0)).map((m) => ({ id: m.id, nome: m.nome, max: m.disponivel, extra: TIPO_ROT[m.tipo] }))} valor={q} setValor={setQ} testID="mat-retirar-itens"
+            vazio={`Nenhum material cadastrado.${onCadastrar ? " Cadastre o primeiro para poder registrar a retirada." : " Peça ao responsável para cadastrar."}`} />}
+      {ms?.length === 0 && onCadastrar && <Btn variant="outline" label="Cadastrar material" onPress={onCadastrar} testID="mat-retirar-cadastrar" />}
       {resp ? <Select label="2. Quem retira" value={cid} onChange={setCid} placeholder={`Eu (${user?.name})`} searchable options={cors.map((c) => ({ value: c.id, label: c.name }))} testID="mat-retirar-corretor" /> : <P>2. Quem retira: {user?.name}</P>}
       <Input label="3. Local/plantão ou evento (opcional)" value={evento} onChange={setEvento} testID="mat-retirar-evento" />
       <P muted>Sem prazo de devolução, lembretes ou cobranças. Consumíveis dão baixa no estoque.</P>
       <Btn variant="outline" label={foto ? "Selfie tirada ✓ (tirar outra)" : "4. Tirar selfie (câmera)"} onPress={async () => { try { const p = await takePhoto(); if (p) setFoto(p); } catch (e) { toast.error(errMsg(e)); } }} testID="mat-retirar-selfie" />
-      <Btn label="Registrar retirada" onPress={salvar} loading={busy} testID="mat-retirar-salvar" />
+      <Btn label="Registrar retirada" onPress={salvar} loading={busy} disabled={!temEstoque} testID="mat-retirar-salvar" />
     </Card>
   );
 }
@@ -80,7 +101,7 @@ function Receber({ t, cfg, onFeito }: { t: any; cfg: any; onFeito: () => void })
     <Card style={{ borderColor: "#F59E0B", borderWidth: 2 }} testID={`mat-receber-${t.id}`}>
       <Text style={s.bold}>{t.origem_nome} enviou para você{t.motivo ? ` · ${t.motivo}` : ""}</Text>
       <P muted>Quantidade recebida de cada item (parcial gera divergência):</P>
-      <Qtds opcoes={t.itens.map((i: any) => ({ id: i.material_id, nome: i.nome, max: i.qtd }))} valor={q} setValor={setQ} testID={`mat-receber-${t.id}-itens`} />
+      <Qtds opcoes={t.itens.map((i: any) => ({ id: i.material_id, nome: i.nome, max: i.qtd, rot: "enviado(s)" }))} valor={q} setValor={setQ} testID={`mat-receber-${t.id}-itens`} />
       {cfg.selfie_recebimento && <Btn variant="outline" label={foto ? "Selfie ✓" : "Tirar selfie (câmera)"} onPress={async () => { const p = await takePhoto(); if (p) setFoto(p); }} testID={`mat-receber-selfie-${t.id}`} />}
       <Btn label="CONFIRMAR RECEBIMENTO" onPress={confirmar} testID={`mat-receber-confirmar-${t.id}`} />
       <Input label="Motivo da recusa" value={motivo} onChange={setMotivo} testID={`mat-recusa-motivo-${t.id}`} />
@@ -108,7 +129,7 @@ export function MatTransferir({ resp, cfg }: { resp: boolean; cfg: any }) {
       <Card>
         <Text style={s.bold}>Enviar material para outro corretor</Text>
         {resp && <Select label="Quem envia" value={ori} onChange={(v) => { setOri(v); setQ({}); }} placeholder={`Eu (${user?.name})`} searchable options={pess.map((p) => ({ value: p.id, label: p.name }))} testID="mat-transf-origem" />}
-        <Qtds opcoes={tem.map((t) => ({ id: t.material_id, nome: t.nome, max: t.qtd }))} valor={q} setValor={setQ} testID="mat-transf-itens" />
+        <Qtds opcoes={tem.map((t) => ({ id: t.material_id, nome: t.nome, max: t.qtd, rot: "em posse" }))} valor={q} setValor={setQ} testID="mat-transf-itens" />
         <Select label="Quem vai receber" value={dest} onChange={setDest} searchable options={pess.filter((p) => p.id !== (ori || user?.id)).map((p) => ({ value: p.id, label: p.name }))} testID="mat-transf-destino" />
         <Input label="Motivo/observação (opcional)" value={motivo} onChange={setMotivo} testID="mat-transf-motivo" />
         <Btn label="Enviar" onPress={enviar} disabled={!dest} testID="mat-transf-enviar" />
@@ -137,7 +158,7 @@ export function MatDevolver() {
       <Select label="Corretor que devolve" value={cid} onChange={setCid} searchable options={pess.map((p) => ({ value: p.id, label: p.name }))} testID="mat-dev-corretor" />
       {tem.map((t) => (
         <View key={t.material_id} style={{ gap: 4 }} testID={`mat-dev-item-${t.material_id}`}>
-          <Qtds opcoes={[{ id: t.material_id, nome: `${t.nome} (em posse)`, max: t.qtd }]} valor={{ [t.material_id]: it[t.material_id]?.qtd }} setValor={(v) => set(t.material_id, "qtd", v[t.material_id])} testID={`mat-dev-${t.material_id}`} />
+          <Qtds opcoes={[{ id: t.material_id, nome: t.nome, max: t.qtd, rot: "em posse" }]} valor={{ [t.material_id]: it[t.material_id]?.qtd }} setValor={(v) => set(t.material_id, "qtd", v[t.material_id])} testID={`mat-dev-${t.material_id}`} />
           <View style={s.row}>{[["bom", "Bom estado"], ["avariado", "Avariado"], ["perdido", "Perdido"]].map(([e, l]) => <Chip key={e} label={l} active={(it[t.material_id]?.estado || "bom") === e} onPress={() => set(t.material_id, "estado", e)} testID={`mat-dev-estado-${t.material_id}-${e}`} />)}</View>
         </View>
       ))}

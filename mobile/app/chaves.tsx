@@ -148,7 +148,7 @@ export default function ChavesTela() {
         <View style={[s.row, { flexWrap: "wrap" }]}>{TOT.map(([k, l]) => <Card key={k} style={{ minWidth: 100 }} testID={`chaves-total-${k}`}><P muted>{l}</P><H>{String(d.totais[k])}</H></Card>)}</View>
         <Lista itens={d.abertas} abrir={setDet} /></>}
       {tab === "painel" && temMat && tp.painel !== "chaves" && <MatPainel rev={rev} />}
-      {tab === "retirar" && (ch("retirar") ? <Retirar cfg={cfg} onFeito={(id) => { setTab("painel"); setDet(id); }} /> : <MatRetirar resp={mcfg.responsavel} onFeito={setFeita} />)}
+      {tab === "retirar" && (ch("retirar") ? <Retirar cfg={cfg} onFeito={(id) => { setTab("painel"); setDet(id); }} /> : <MatRetirar resp={mcfg.responsavel} onCadastrar={mcfg.responsavel ? () => setTab("cadastro-mat") : undefined} onFeito={setFeita} />)}
       {tab === "transferir" && <MatTransferir resp={mcfg.responsavel} cfg={mcfg} />}
       {tab === "devolver" && !devCh && mcfg.responsavel && <MatDevolver />}
       {tab === "cadastro" && <Kits />}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Send } from "lucide-react";
+import { Minus, Plus, Send } from "lucide-react";
 import { api, errMsg, fmtDateTime, BASE } from "@/lib/api";
 import { getToken } from "@/lib/session";
 import { useAuth } from "@/context/Auth";
@@ -16,52 +16,70 @@ const abrirWa = (col, id, m, after) => api.post(`/materiais/${col}/${id}/mensage
 const lista = (it) => it.map((i) => `${i.qtd} × ${i.nome}`).join(", ");
 const TIPO_ROT = { retornavel: "Retornável", consumivel: "Consumível" };
 
-function Qtds({ opcoes, valor, setValor, testid }) {
+function Qtds({ opcoes, valor, setValor, testid, vazio = "Nenhum material disponível." }) {
+  const por = (o, n) => setValor({ ...valor, [o.id]: Math.max(0, Math.min(o.max, Number(n) || 0)) });
+  if (!opcoes.length) return <div data-testid={testid}><Empty>{vazio}</Empty></div>;
   return (
-    <div className="space-y-1" data-testid={testid}>
-      {opcoes.length === 0 && <Empty>Nenhum material disponível.</Empty>}
-      {opcoes.map((o) => (
-        <div key={o.id} className="flex items-center gap-2 text-sm">
-          <span className="flex-1">{o.nome} <span className="text-xs text-muted-foreground">({o.max} {o.rot || "disponível(is)"}{o.extra ? ` · ${o.extra}` : ""})</span></span>
-          <input type="number" min={0} max={o.max} className="w-20 rounded border px-2 py-1" value={valor[o.id] || ""} onChange={(e) => setValor({ ...valor, [o.id]: Math.max(0, Math.min(o.max, Number(e.target.value) || 0)) })} data-testid={`${testid}-qtd-${o.id}`} />
-        </div>
-      ))}
+    <div data-testid={testid}>
+      <div className="flex justify-between text-xs text-muted-foreground"><span>Material</span><span className="w-36 text-center">Quantidade</span></div>
+      <div className="divide-y">
+        {opcoes.map((o) => {
+          const n = valor[o.id] || 0;
+          return (
+            <div key={o.id} className="flex items-center gap-3 py-2 text-sm">
+              <span className="min-w-0 flex-1 break-words">{o.nome} <span className="block text-xs text-muted-foreground">{o.max > 0 ? `${o.max} ${o.rot || "disponível(is)"}` : "sem estoque na imobiliária"}{o.extra ? ` · ${o.extra}` : ""}</span></span>
+              <div className="flex w-36 shrink-0 items-center gap-1">
+                <Button type="button" variant="outline" size="icon" className="h-10 w-10 shrink-0" disabled={n <= 0} onClick={() => por(o, n - 1)} aria-label={`Diminuir ${o.nome}`} data-testid={`${testid}-menos-${o.id}`}><Minus className="h-4 w-4" /></Button>
+                <input type="number" inputMode="numeric" min={0} max={o.max} placeholder="0" disabled={o.max <= 0} aria-label={`Quantidade de ${o.nome}`} className="h-10 w-full min-w-0 rounded border bg-background px-1 text-center text-base disabled:opacity-50" value={valor[o.id] || ""} onChange={(e) => por(o, e.target.value)} data-testid={`${testid}-qtd-${o.id}`} />
+                <Button type="button" variant="outline" size="icon" className="h-10 w-10 shrink-0" disabled={n >= o.max} onClick={() => por(o, n + 1)} aria-label={`Aumentar ${o.nome}`} data-testid={`${testid}-mais-${o.id}`}><Plus className="h-4 w-4" /></Button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-export function MatRetirar({ resp, onFeito }) {
+export function MatRetirar({ resp, onFeito, onCadastrar }) {
   const { user } = useAuth();
-  const [ms, setMs] = useState([]);
+  const [ms, setMs] = useState(null); // null = carregando
+  const [erro, setErro] = useState("");
   const [q, setQ] = useState({});
   const [cors, setCors] = useState([]);
   const [cid, setCid] = useState("");
   const [evento, setEvento] = useState("");
   const [foto, setFoto] = useState(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.get("/materiais").then((r) => setMs(r.data)).catch(() => {}); if (resp) api.get("/materiais/pessoas").then((r) => setCors(r.data)).catch(() => {}); }, [resp]);
+  const load = () => { api.get("/materiais").then((r) => { setMs(r.data); setErro(""); }).catch((e) => setErro(errMsg(e))); };
+  useEffect(() => { load(); if (resp) api.get("/materiais/pessoas").then((r) => setCors(r.data)).catch(() => {}); }, [resp]);
+  const temEstoque = (ms || []).some((m) => m.disponivel > 0);
   const salvar = async () => {
     const itens = Object.entries(q).filter(([, v]) => v > 0).map(([material_id, qtd]) => ({ material_id, qtd }));
-    if (!itens.length) return toast.error("Escolha ao menos um material e a quantidade");
+    if (!itens.length) return toast.error("Informe a quantidade de ao menos um material (toque no +)");
     if (!foto) return toast.error("Tire a selfie pela câmera");
     const fd = new FormData();
     fd.append("dados", JSON.stringify({ itens, corretor_id: cid || null, local_evento: evento, selfie_origem: "camera" }));
     fd.append("selfie", foto, "selfie.jpg");
     setBusy(true);
-    try { const { data } = await api.post("/materiais/retiradas", fd); toast.success("Retirada registrada: aguardando confirmação"); setQ({}); setFoto(null); onFeito(data); }
+    try { const { data } = await api.post("/materiais/retiradas", fd); toast.success("Retirada registrada: aguardando confirmação"); setQ({}); setFoto(null); load(); onFeito(data); }
     catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
     return undefined;
   };
   return (
     <Card className="space-y-4 p-4" data-testid="mat-retirar">
       <p className="text-xs font-semibold">1. MATERIAIS E QUANTIDADES</p>
-      <Qtds opcoes={ms.filter((m) => m.disponivel > 0).map((m) => ({ id: m.id, nome: m.nome, max: m.disponivel, extra: TIPO_ROT[m.tipo] }))} valor={q} setValor={setQ} testid="mat-retirar-itens" />
+      {erro ? <div className="space-y-2 text-sm text-red-700" data-testid="mat-retirar-erro"><p>Não foi possível carregar os materiais: {erro}</p><Button type="button" size="sm" variant="outline" onClick={load}>Tentar de novo</Button></div>
+        : !ms ? <p className="text-sm text-muted-foreground">Carregando materiais…</p>
+          : <Qtds opcoes={[...ms].sort((a, b) => (b.disponivel > 0) - (a.disponivel > 0)).map((m) => ({ id: m.id, nome: m.nome, max: m.disponivel, extra: TIPO_ROT[m.tipo] }))} valor={q} setValor={setQ} testid="mat-retirar-itens"
+            vazio={`Nenhum material cadastrado.${onCadastrar ? " Cadastre o primeiro para poder registrar a retirada." : " Peça ao responsável para cadastrar."}`} />}
+      {ms?.length === 0 && onCadastrar && <Button type="button" variant="outline" onClick={onCadastrar} data-testid="mat-retirar-cadastrar">Cadastrar material</Button>}
       {resp ? <NativeSelect label="2. Quem retira" value={cid} onChange={setCid} options={[{ value: "", label: `Eu (${user.name})` }, ...cors.map((c) => ({ value: c.id, label: c.name }))]} testid="mat-retirar-corretor" />
         : <p className="text-sm">2. Quem retira: <b>{user.name}</b></p>}
       <TextField label="3. Local/plantão ou evento (opcional)" value={evento} onChange={setEvento} placeholder="ex.: Plantão Tenda – Botânico" testid="mat-retirar-evento" />
       <p className="text-xs text-muted-foreground">Materiais não têm prazo de devolução, lembretes nem cobranças. Consumíveis dão baixa no estoque na retirada.</p>
       <Selfie onFoto={setFoto} label="4. SELFIE OBRIGATÓRIA (câmera)" />
-      <Button onClick={salvar} disabled={busy} data-testid="mat-retirar-salvar">Registrar retirada</Button>
+      <Button onClick={salvar} disabled={busy || !temEstoque} data-testid="mat-retirar-salvar">Registrar retirada</Button>
     </Card>
   );
 }

@@ -58,6 +58,10 @@ export function BuscaCliente({ value, onChange, opcoes, placeholder = "Buscar po
     document.addEventListener("mousedown", fora);
     return () => document.removeEventListener("mousedown", fora);
   }, [aberto]);
+  // no celular, dentro de uma janela que rola, sobe o campo para a lista aparecer inteira
+  useEffect(() => {
+    if (aberto && ref.current?.closest("[data-janela]") && window.matchMedia("(max-width: 639px)").matches) ref.current.scrollIntoView({ block: "start" });
+  }, [aberto]);
   const escolher = (o) => { onChange(o.value); setQ(""); setAberto(false); };
   const tecla = (e) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setAberto(true); setAtivo((i) => Math.min(i + 1, lista.length - 1)); }

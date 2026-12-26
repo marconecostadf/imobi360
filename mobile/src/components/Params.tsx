@@ -7,6 +7,7 @@ import { brl } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, Chip, DateInput, Input, Select, Toggle, s, todayISO } from "@/src/ui";
 import { MoneyInput, converter } from "@/src/components/RodadaCrm";
+import { limiteCorretor } from "@/src/desconto";
 
 /** Botânico: parcelas da entrada (GRUPOCAP e imobiliária) só de 1 a 6. */
 const maxParcBot = (m: any) => Math.max(1, Math.min(6, Number(m) || 6));
@@ -65,6 +66,7 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   // Ao duplicar/restaurar uma simulação, respeita o À VISTA salvo na primeira leitura.
   const sp = useLocalSearchParams<{ de?: string; restaurar?: string }>();
   const prevPode = useRef<boolean | null>(null);
+  const limCorretor = limiteCorretor(regras); // produto com limite zerado: o corretor não vê o campo de desconto
   const descOff = useRef(false); // corretor desligou o desconto automático: não religa sozinho
   const tglDesc = (v: boolean) => { descOff.current = !v; set({ ...p, urba_avista: v }); };
   useEffect(() => {
@@ -124,14 +126,14 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
               <Text style={[s.p, s.muted]} testID="param-desconto-hint">Faixas: {(regras?.faixas_desconto || []).map((f: any) => `Ato ${f.entrada}% → ${f.desconto}%`).join("; ")}</Text>
             </>}
         </View>
-      ) : (
+      ) : (limCorretor.valor > 0 || Number(p.desconto_valor) > 0) && (
         <>
           <View style={s.row}>
             {p.desconto_tipo === "pct" ? <Input style={s.flex} label="Desconto do corretor" keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />
               : <MoneyInput style={s.flex} label="Desconto do corretor" value={n(p.desconto_valor)} onChange={sv("desconto_valor")} testID="param-desconto-valor" />}
             <View style={{ paddingTop: 20 }}><Seg value={p.desconto_tipo} onChange={trocaTipo("desconto_tipo", "desconto_valor", res?.valor_base)} opts={[["valor", "R$"], ["pct", "%"]]} testID="param-desconto-tipo" /></View>
           </View>
-          <Text style={[s.p, s.muted]} testID="param-desconto-hint">{`Limite do corretor: ${regras?.limite_desconto_corretor_pct}%`}</Text>
+          <Text style={[s.p, s.muted]} testID="param-desconto-hint">{`Limite do corretor: ${limCorretor.tipo === "valor" ? brl(limCorretor.valor) : `${pctTxt(limCorretor.valor)}%`}`}</Text>
         </>
       )}
       <DateInput label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={sv("primeiro_vencimento")} min={todayISO()} testID="param-primeiro-venc" />

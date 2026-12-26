@@ -54,7 +54,7 @@ const negrito = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", 
  * WhatsApp: com o celular do cliente, salva a simulação ligada ao cliente (vira lead do corretor quando ainda não é cliente/lead)
  * e abre a conversa dele; sem celular, salva e manda para o WhatsApp do próprio corretor repassar.
  */
-export function EnviarSimulacao({ r, p, produto, local, lid, cliente, podeSalvar, salvar, baixarPdf }) {
+export function EnviarSimulacao({ r, p, produto, local, lid, cliente, bloqueado, podeSalvar, salvar, baixarPdf }) {
   const { user } = useAuth();
   const [aberto, setAberto] = useState(false);
   const [nome, setNome] = useState("");
@@ -93,11 +93,12 @@ export function EnviarSimulacao({ r, p, produto, local, lid, cliente, podeSalvar
   return (
     <Card className="space-y-2 p-4" data-testid="enviar-simulacao">
       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Enviar ao cliente</h4>
+      {bloqueado && <p className="text-xs font-semibold text-red-800" data-testid="enviar-bloqueado">Bloqueado: o desconto passou do limite e precisa da aprovação do gerente.</p>}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={copiar} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-sm font-semibold" data-testid="enviar-copiar"><Copy className="h-4 w-4" />Copiar resumo</button>
-        <button type="button" onClick={baixarPdf} disabled={!baixarPdf} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-sm font-semibold disabled:opacity-50" data-testid="enviar-pdf"><FileDown className="h-4 w-4" />Baixar PDF</button>
+        <button type="button" onClick={copiar} disabled={bloqueado} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-sm font-semibold disabled:opacity-50" data-testid="enviar-copiar"><Copy className="h-4 w-4" />Copiar resumo</button>
+        <button type="button" onClick={baixarPdf} disabled={bloqueado || !baixarPdf} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-sm font-semibold disabled:opacity-50" data-testid="enviar-pdf"><FileDown className="h-4 w-4" />Baixar PDF</button>
       </div>
-      <button type="button" onClick={abrir} disabled={!podeSalvar} className="flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#1fa855] text-sm font-bold text-white disabled:opacity-50" data-testid="enviar-whats"><MessageCircle className="h-4 w-4" />Enviar no WhatsApp</button>
+      <button type="button" onClick={abrir} disabled={bloqueado || !podeSalvar} className="flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#1fa855] text-sm font-bold text-white disabled:opacity-50" data-testid="enviar-whats"><MessageCircle className="h-4 w-4" />Enviar no WhatsApp</button>
       <Dialog open={aberto} onOpenChange={setAberto}>
         <DialogContent className="max-h-[92vh] max-w-md overflow-y-auto" data-testid="enviar-whats-dialog">
           <DialogHeader><DialogTitle>Enviar no WhatsApp</DialogTitle></DialogHeader>

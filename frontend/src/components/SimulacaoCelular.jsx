@@ -169,7 +169,7 @@ export function EvolucaoParcela({ p }) {
 }
 
 /** Barra fixa no rodapé do celular: plano e parcela sempre à vista, com o botão de salvar. */
-export function BarraParcela({ r, plano, onSalvar, salvarDisabled, calculando, semMenu }) {
+export function BarraParcela({ r, plano, onSalvar, salvarDisabled, calculando, semMenu, rotulo = "Salvar" }) {
   const p = r?.planos?.find((x) => x.id === plano);
   if (!p) return null;
   const pp = parcelaPrincipal(p);
@@ -179,7 +179,7 @@ export function BarraParcela({ r, plano, onSalvar, salvarDisabled, calculando, s
         <p className="truncate text-[11px] text-muted-foreground">{nomeCurto(p.nome)}{r.entrada?.total != null ? ` · entrada ${brl(r.entrada.total)}` : ""}</p>
         <p className="tabular font-display text-xl font-bold" data-testid="barra-parcela-valor">{pp ? brl(pp.valor) : brl(p.total)}</p>
       </div>
-      {onSalvar && <button type="button" onClick={onSalvar} disabled={salvarDisabled} className="min-h-[44px] rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground disabled:opacity-50" data-testid="barra-parcela-salvar">Salvar</button>}
+      {onSalvar && <button type="button" onClick={onSalvar} disabled={salvarDisabled} className="min-h-[44px] rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground disabled:opacity-50" data-testid="barra-parcela-salvar">{rotulo}</button>}
     </div>
   );
 }

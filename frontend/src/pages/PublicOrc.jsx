@@ -11,13 +11,13 @@ export default function PublicOrc() {
   usePublicMarca(d && !d.vencido ? (d.simulacao ? "Sua simulação por valor" : `Sua simulação QD ${d.quadra} LT ${d.lote}`) : "Sua simulação");
   const [err, setErr] = useState(false);
   useEffect(() => {
-    fetch(`${BASE}/api/public/orc/${token}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((x) => {
+    fetch(`${BASE}/api/public/orc/${token}`).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((x) => {
       setD(x);
       if (!x.vencido) {
         const t = getToken?.();
         fetch(`${BASE}/api/public/orc/${token}/aberto`, { method: "POST", headers: t ? { Authorization: `Bearer ${t}` } : {} }).catch(() => {});
       }
-    }).catch(() => setErr(true));
+    }).catch((s) => setErr(s === 409 ? "Simulação em atualização – fale com seu corretor" : "Link inválido"));
   }, [token]);
   const tel = d?.corretor?.telefone?.replace(/\D/g, "");
   const Contato = () => d?.corretor && (
@@ -34,7 +34,7 @@ export default function PublicOrc() {
     <div className="min-h-screen bg-[#f4f1ea] px-5 py-10">
       <div className="mx-auto max-w-lg">
         <PublicHeader className="-mx-5 -mt-10 mb-6" />
-        {err && <h1 className="mt-3 font-display text-3xl font-bold" data-testid="pub-orc-invalido">Link inválido</h1>}
+        {err && <h1 className="mt-3 font-display text-3xl font-bold" data-testid="pub-orc-invalido">{err}</h1>}
         {d?.vencido && <><h1 className="mt-3 font-display text-3xl font-bold" data-testid="pub-orc-vencido">Simulação vencida – fale com seu corretor</h1><Contato /></>}
         {d && !d.vencido && (
           <div data-testid="pub-orc-page">

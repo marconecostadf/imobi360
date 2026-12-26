@@ -1068,13 +1068,21 @@ def _aplicar_promocao(motor, lot, regras, p, hoje, aplicar, avisos):
     return lot, regras, p
 
 
-def msg_desconto_bloqueado(res):
-    """Aviso de bloqueio: diz qual desconto passou do limite (só o digitado pelo corretor; o de tabela não conta)."""
+def limite_corretor(regras):
+    """Desconto máximo que o corretor pode dar neste produto: (tipo, valor). Valor 0 = o corretor não dá desconto."""
+    mx = regras.get("desconto_max_corretor") or {}
+    if mx.get("tipo") == "valor":
+        return "valor", float(mx.get("valor") or 0)
+    return "pct", float(mx.get("valor") or 0) or float(regras.get("limite_desconto_corretor_pct") or 0)
+
+
+def msg_desconto_acima(res):
+    """Aviso de desconto acima do limite: diz qual desconto passou (só o digitado pelo corretor; o de tabela não conta)."""
     constr, corr = res.get("desconto_construtora") or 0, res.get("desconto_corretor") or 0
     txt = "Você extrapolou o limite de desconto. " + (f"O desconto digitado pelo corretor é {brl(corr)} e o" if corr else "O") + f" máximo permitido neste loteamento é {res['desconto_max_txt']}. "
     if constr:
         return txt + f"O desconto de tabela ({brl(constr)}) já entra sozinho e não conta nesse limite: não digite ele no campo Desconto do corretor."
-    return txt + "Reduza o desconto para continuar."
+    return txt + "Reduza o desconto ou peça a aprovação do gerente."
 
 
 def calcular(motor, lot, regras, p):
@@ -1104,14 +1112,13 @@ def calcular(motor, lot, regras, p):
     res["entrada_pct_tabela"] = _entrada_pct_tabela(motor, lot, regras, res)
     _sem_taxa(res)
     res["composicoes"] = {pl["id"]: composicao(res, regras, pl["id"], lot.get("_loteadora")) for pl in res["planos"]}
-    mx = regras.get("desconto_max_corretor") or {}
     res["alertas"] = avisos_promo + res["alertas"]
     # desconto do cliente = desconto da construtora (tabela/campanha/promoção) + desconto do corretor (limitado ao % do produto)
     d_constr = r2(sum(float(d.get("valor") or 0) for d in descs)) if aplicar else 0.0
     d_corr = r2(float(res.get("desconto_negociado") or 0))
     base_lim = float(res.get("valor_base") or 0)
-    lim_corr = (float(mx["valor"]) if mx.get("tipo") == "valor" else base_lim * float(mx["valor"]) / 100) if float(mx.get("valor") or 0) \
-        else base_lim * float(regras.get("limite_desconto_corretor_pct", 0) or 0) / 100
+    tipo_lim, lim = limite_corretor(regras)
+    lim_corr = lim if tipo_lim == "valor" else base_lim * lim / 100
     res["desconto_construtora"], res["desconto_corretor"] = d_constr, d_corr
     res["desconto_corretor_max"] = r2(lim_corr)
     res["desconto_cliente_total"] = r2(d_constr + d_corr)
@@ -1120,17 +1127,13 @@ def calcular(motor, lot, regras, p):
         res["memoria"].append(f"Desconto total ao cliente = construtora {brl(d_constr)} + corretor {brl(d_corr)} = {brl(d_constr + d_corr)}")
     # o desconto é arredondado em centavos: 1 centavo de folga para o limite exato (ex.: 2%) não acusar excesso
     folga_pct = 1 / base_lim if base_lim else 0
-    if float(mx.get("valor") or 0):
-        # máximo cadastrado no loteamento: BLOQUEIA (sem aprovação) para quem não é gerente/administrador
-        lim_v = float(mx["valor"])
-        acima = float(res.get("desconto_negociado") or 0) > lim_v + 0.005 if mx.get("tipo") == "valor" else res.get("desconto_negociado_pct", 0) > lim_v + folga_pct + 1e-9
-        res["desconto_acima_limite"] = res["desconto_bloqueado"] = bool(acima)
-        res["desconto_max_txt"] = brl(lim_v) if mx.get("tipo") == "valor" else pct(lim_v)
-        return res
-    lim = float(regras.get("limite_desconto_corretor_pct", 0) or 0)
-    res["desconto_acima_limite"] = bool(res.get("desconto_negociado_pct", 0) > lim + folga_pct + 1e-9)
-    if res["desconto_acima_limite"]:
-        res["alertas"].append(f"Desconto negociado acima do limite do corretor ({pct(lim)}): exige aprovação do gerente.")
+    if tipo_lim == "valor":
+        acima = d_corr > lim + 0.005
+    else:
+        acima = res.get("desconto_negociado_pct", 0) > lim + folga_pct + 1e-9
+    # acima do máximo do produto: só segue com a aprovação do gerente (quem precisa pedir é decidido em routes_comercial.exigir_aprovacao)
+    res["desconto_acima_limite"] = bool(acima)
+    res["desconto_max_txt"] = brl(lim) if tipo_lim == "valor" else pct(lim)
     return res
 
 

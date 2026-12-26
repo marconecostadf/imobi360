@@ -59,7 +59,7 @@ export default function SimulacaoSalva({ r, plano, titulo }) {
   const ent = totalEntrada(r);
   const ps = parcelasEntrada(r);
   const parcelada = ps.length > 1;
-  const desconto = (r.entrada?.quadro?.descontos || []).filter((d) => d.aplicado !== false);
+  const desconto = [...(r.entrada?.quadro?.descontos || []).filter((d) => d.aplicado !== false), ...(r.desconto_corretor > 0 ? [{ rotulo: "Desconto do corretor", valor: r.desconto_corretor }] : [])];
   const descTotal = desconto.reduce((a, d) => a + Number(d.valor || 0), 0) || Number(r.desconto_total || 0);
   const itens = itensEntrada(r);
   const serieExtra = p?.series?.filter((s) => !(pp && Number(s.qtd) === pp.qtd && Number(s.valor) === pp.valor)) || [];

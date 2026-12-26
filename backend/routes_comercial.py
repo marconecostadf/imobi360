@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from core import proximo_numero, db, now, iso, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of, logger, nome_guerra, _tit
-from calc import calcular, msg_desconto_bloqueado, composicao, brl, pct, fmt_d, parse_date  # noqa: F401
+from calc import calcular, msg_desconto_acima, composicao, brl, pct, fmt_d, parse_date  # noqa: F401
 from routes_loteamentos import get_lot
 from texto_cliente import sem_correcao
 from lote_preco import preco_do_mes
@@ -67,10 +67,38 @@ async def _lot_and_rules(lid, lote_id, valor=None):
     return l, lot
 
 
-def bloquear_desconto(res, user):
-    if res.get("desconto_bloqueado") and user["role"] not in ("ADMIN", "GERENTE"):
-        res["erros"].append(msg_desconto_bloqueado(res))
+def exigir_aprovacao(res, user):
+    """Desconto do corretor acima do máximo do produto: a simulação só pode ser salva como pedido ao gerente (gerente e administrador não têm limite)."""
+    pend = bool(res.get("desconto_acima_limite")) and user["role"] not in ("ADMIN", "GERENTE")
+    res["desconto_requer_aprovacao"] = pend
+    res["desconto_aviso"] = msg_desconto_acima(res) if pend else None
     return res
+
+
+MSG_PENDENTE = "O desconto desta simulação aguarda a aprovação do gerente. Copiar, baixar, imprimir e enviar ficam liberados depois da aprovação."
+MSG_RECUSADO = "O desconto desta simulação foi recusado pelo gerente. Edite a simulação com um desconto menor para continuar."
+
+
+def exigir_liberada(o, user=None):
+    """Barra PDF, impressão e envio enquanto o desconto não for aprovado (quem aprova pode abrir o PDF para decidir)."""
+    st = o.get("status") or "valido"
+    if st != "valido" and not (user and "desconto.aprovar" in user["permissions"]):
+        raise HTTPException(403, MSG_RECUSADO if st == "desconto_recusado" else MSG_PENDENTE)
+
+
+def pedido_desconto(cen, user):
+    """Maior desconto do corretor entre os cenários acima do limite: é o que o gerente recebe para decidir."""
+    r = max((c["resultado"] for c in cen if c["resultado"].get("desconto_requer_aprovacao")), key=lambda x: x.get("desconto_corretor") or 0)
+    return {"valor": r["desconto_corretor"], "pct": round(float(r.get("desconto_negociado_pct") or 0), 2), "limite": r["desconto_max_txt"],
+            "construtora": r.get("desconto_construtora") or 0, "valor_final": r.get("valor_final"), "por": user["name"], "em": iso()}
+
+
+async def avisar_pedido(o, ped, user):
+    onde = f"{o['loteamento_nome']}" + ("" if o.get("simulacao") else f" {o['quadra']}/{o['lote']}")
+    ger = await manager_of(o["corretor_id"])
+    await notify("aprovacao.desconto", "Aprovação de desconto",
+                 f"{user['name']} pede desconto de {brl(ped['valor'])} ({pct(ped['pct'])}) na simulação #{o['numero']} ({onde}). Limite do corretor: {ped['limite']}. Toque para aprovar ou recusar.",
+                 user["id"], extra_users=[ger["id"]] if ger else None, link=f"/orcamentos/{o['id']}", chave=f"aprovacao.desconto|{o['id']}|{ped['em']}")
 
 
 @router.post("/calc")
@@ -79,7 +107,7 @@ async def calc(body: CalcIn, user=Depends(require("orcamento.criar"))):
     from datas_proposta import datas_simulacao
     loteadora = l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None
     res = datas_simulacao(calcular(l["motor"], {**lot, "_loteadora": loteadora}, l["regras"], body.params), body.params, l["regras"], loteadora)
-    return sem_divisao(bloquear_desconto(res, user), user)
+    return sem_divisao(exigir_aprovacao(res, user), user)
 
 
 class Cenario(BaseModel):
@@ -201,7 +229,7 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "organizacao": l["organizacao"],
            "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"], "status": "aguardando_desconto" if pend else "valido",
            "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None,
-           "validade": iso(validade), "created_at": iso(), **(await _contato(body, user))}
+           "validade": iso(validade), "created_at": iso(), **({"desconto_pedido": pedido_desconto(cen, user)} if pend else {}), **(await _contato(body, user))}
     await db.orcamentos.insert_one(dict(doc))
     hdesc = f"Simulação #{doc['numero']} — {l['nome']} " + (f"{SIMULACAO_TXT} ({brl(lot['valor_final'])})" if lot.get("simulacao") else f"{l['organizacao']} {lot['quadra']} Lote {lot['lote']}") + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else f" (lançado por {user['name']} para {dono['name']})" if dono["id"] != user["id"] else "")
     if body.cliente_id:
@@ -215,8 +243,8 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
         await db.leads.update_one({"id": body.lead_id}, {"$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": hdesc}}})
     await audit(user, "orcamento.criado", "orcamento", doc["id"], {"desconto_acima_limite": pend})
     if pend:
-        await notify("aprovacao.desconto", "Aprovação de desconto", f"{user['name']} solicitou desconto acima do limite na simulação #{doc['numero']}", user["id"], link="/orcamentos")
-    return {"id": doc["id"], "status": doc["status"]}
+        await avisar_pedido(doc, doc["desconto_pedido"], user)
+    return {"id": doc["id"], "numero": doc["numero"], "status": doc["status"]}
 
 
 @router.put("/orcamentos/{oid}")
@@ -241,13 +269,14 @@ async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcament
            "lote_id": lot["id"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"), "tabela_id": lot.get("tabela_id"), "cenarios": cen, "regras": l["regras"],
            "status": "aguardando_desconto" if pend else "valido", "validade": iso(validade), "updated_at": iso(), "editado_por_nome": user["name"],
            "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None, **(await _contato(body, user)),
-           "corretor_id": dono["id"], "corretor_name": dono["name"]}
+           "corretor_id": dono["id"], "corretor_name": dono["name"],
+           "desconto_pedido": pedido_desconto(cen, user) if pend else None, "desconto_decisao": None}  # condições novas: a decisão anterior não vale mais
     await db.orcamentos.update_one({"id": oid}, {"$set": upd, "$push": {"historico": hist}})
     if body.cliente_id:
         await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": desc, "usuario": user["name"]}}})
     await audit(user, "orcamento.editado", "orcamento", oid, {"numero": o["numero"], "antes": antes, "depois": depois, "desconto_acima_limite": pend})
     if pend:
-        await notify("aprovacao.desconto", "Aprovação de desconto", f"{user['name']} solicitou desconto acima do limite na simulação #{o['numero']}", user["id"], link="/orcamentos")
+        await avisar_pedido({**o, **upd}, upd["desconto_pedido"], user)
     return {"id": oid, "numero": o["numero"], "status": upd["status"]}
 
 
@@ -302,10 +331,10 @@ async def _montar(body, user, lote_atual=None, corretor_atual=None, obrigatorio=
         params.setdefault("cliente_nascimento", cli.get("data_nascimento"))
         from datas_proposta import datas_simulacao
         loteadora = l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None
-        res = bloquear_desconto(datas_simulacao(calcular(l["motor"], {**lot, "_loteadora": loteadora}, l["regras"], params), params, l["regras"], loteadora), user)
+        res = exigir_aprovacao(datas_simulacao(calcular(l["motor"], {**lot, "_loteadora": loteadora}, l["regras"], params), params, l["regras"], loteadora), user)
         if res["erros"]:
             raise HTTPException(400, f"{c.nome or 'Cenário'}: " + " ".join(res["erros"]))
-        pend = pend or (res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE"))
+        pend = pend or res["desconto_requer_aprovacao"]
         cen.append({"nome": nome_cen_limpo({"nome": c.nome, "params": params}), "params": params, "plano_id": c.plano_id, "resultado": res})
     return l, lot, sol, dono, cli, cen, pend
 
@@ -432,9 +461,17 @@ async def decidir_desconto(oid: str, body: DecisaoIn, user=Depends(require("desc
     if not o:
         raise HTTPException(404, "Solicitação não encontrada")
     st = "valido" if body.aprovar else "desconto_recusado"
-    await db.orcamentos.update_one({"id": oid}, {"$set": {"status": st, "desconto_decisao": {"por": user["name"], "em": iso(), "motivo": body.motivo}}})
+    ped = o.get("desconto_pedido") or {}
+    txt = "aprovado" if body.aprovar else "recusado"
+    val = f" de {brl(ped['valor'])} ({pct(ped['pct'])})" if ped else ""
+    r = await db.orcamentos.update_one({"id": oid, "status": "aguardando_desconto", "desconto_pedido.em": ped.get("em")}, {
+        "$set": {"status": st, "desconto_decisao": {"aprovado": body.aprovar, "por": user["name"], "em": iso(), "motivo": body.motivo}},
+        "$push": {"historico": {"data": iso(), "usuario": user["name"], "descricao": f"Desconto{val} {txt} por {user['name']}"}}})
+    if not r.modified_count:  # o corretor mudou a simulação enquanto o gerente decidia
+        raise HTTPException(409, "A simulação mudou enquanto você decidia. Abra de novo e confira o desconto.")
     await audit(user, "desconto." + ("aprovado" if body.aprovar else "recusado"), "orcamento", oid, {"motivo": body.motivo})
-    await notify("aprovacao.desconto", "Desconto " + ("aprovado" if body.aprovar else "recusado"), f"Simulação #{o['numero']}: desconto {'aprovado' if body.aprovar else 'recusado'} por {user['name']}", extra_users=[o["corretor_id"]], link="/orcamentos")
+    await notify("aprovacao.desconto", f"Desconto {txt}", f"Simulação #{o['numero']}: desconto{val} {txt} por {user['name']}. " + ("Já pode copiar, baixar ou enviar ao cliente." if body.aprovar else "Edite com um desconto menor para continuar."),
+                 extra_users=list({x for x in (o["corretor_id"], o.get("montado_por_id")) if x}), link=f"/orcamentos/{oid}", chave=f"aprovacao.desconto|{oid}|{txt}|{iso()}")
     return {"ok": True}
 
 
@@ -720,7 +757,9 @@ async def _company():
 
 @router.post("/orcamentos/preview/pdf")
 async def orc_preview_pdf(body: OrcIn, user=Depends(require("orcamento.criar"))):
-    l, lot, sol, dono, cli, cen, _ = await _montar(body, user, obrigatorio=False)
+    l, lot, sol, dono, cli, cen, pend = await _montar(body, user, obrigatorio=False)
+    if pend:
+        raise HTTPException(403, "Desconto acima do limite do corretor: peça a aprovação do gerente para baixar ou imprimir.")
     for c in cen:
         sem_divisao(c["resultado"], {"permissions": []})
     o = {"numero": None, "loteamento_nome": l["nome"], "organizacao": l["organizacao"], "quadra": lot["quadra"], "lote": lot["lote"], "area": lot.get("area"),
@@ -734,6 +773,7 @@ async def orc_preview_pdf(body: OrcIn, user=Depends(require("orcamento.criar")))
 @router.get("/orcamentos/{oid}/pdf")
 async def orc_pdf(oid: str, cenarios: Optional[str] = None, user=Depends(require("orcamento.criar"))):
     o = await get_orc(oid, user)
+    exigir_liberada(o, user)
     if cenarios:
         idx = {int(x) for x in cenarios.split(",") if x.strip().isdigit()}
         o["cenarios"] = [c for i, c in enumerate(o["cenarios"]) if i in idx] or o["cenarios"]
@@ -750,6 +790,7 @@ async def orc_pdf_publico(token: str):
     o = await db.orcamentos.find_one({"public_token": token, "excluido": {"$ne": True}}, {"_id": 0}) if token else None
     if not o:
         raise HTTPException(404, "Simulação não encontrado")
+    exigir_liberada(o)
     company = await db.settings.find_one({"id": "company"}, {"_id": 0}) or {}
     await cor_pdf(o)
     pdf = await asyncio.to_thread(_orc_pdf, o, company)

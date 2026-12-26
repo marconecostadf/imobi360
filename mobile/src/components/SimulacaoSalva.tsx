@@ -90,7 +90,7 @@ export function SimulacaoSalva({ r, plano, titulo }: { r: any; plano?: string | 
   const ent = totalEntrada(r);
   const ps = parcelasEntrada(r);
   const parcelada = ps.length > 1;
-  const desconto = (r.entrada?.quadro?.descontos || []).filter((d: any) => d.aplicado !== false);
+  const desconto = [...(r.entrada?.quadro?.descontos || []).filter((d: any) => d.aplicado !== false), ...(r.desconto_corretor > 0 ? [{ rotulo: "Desconto do corretor", valor: r.desconto_corretor }] : [])];
   const descTotal = desconto.reduce((a: number, d: any) => a + Number(d.valor || 0), 0) || Number(r.desconto_total || 0);
   const itens = itensEntrada(r);
   const temOutras = (p?.series || []).some((s: any) => !(pp && Number(s.qtd) === pp.qtd && Number(s.valor) === pp.valor));

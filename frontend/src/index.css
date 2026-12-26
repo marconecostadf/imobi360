@@ -83,3 +83,11 @@
 .modelo-editor .campo-chip { background: #dbeafe; color: #1e3a8a; border-radius: 4px; padding: 0 3px; font-weight: 600; user-select: all; }
 .modelo-editor p { margin-bottom: 0.5em; }
 .modelo-editor ul { list-style: disc; padding-left: 1.5em; } .modelo-editor ol { list-style: decimal; padding-left: 1.5em; }
+
+/* teclado do celular aberto: a janela fica centralizada na parte visível da tela e rola por dentro (ver lib/teclado.js) */
+html[data-teclado] [data-janela] {
+  top: calc(var(--vis-topo) + var(--vis-altura) / 2);
+  max-height: calc(var(--vis-altura) - 1rem);
+  transition: none; /* o duration-200 da janela animaria a altura e o campo em edição ficaria escondido */
+  overflow-y: auto;
+}

@@ -293,7 +293,7 @@ export default function Chaves() {
     <div className="space-y-6" data-testid="chaves-page">
       <PageHead title="Chaves e Materiais" sub="Empréstimo de chaves dos imóveis e controle de materiais da imobiliária" />
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="flex-wrap">
+        <TabsList className="justify-start">
           <TabsTrigger value="painel" data-testid="chaves-tab-painel">Painel</TabsTrigger>
           <TabsTrigger value="retirar" data-testid="chaves-tab-retirar">Retirar</TabsTrigger>
           {temMat && <TabsTrigger value="transferir" data-testid="chaves-tab-transferir">Transferir material</TabsTrigger>}
@@ -303,7 +303,7 @@ export default function Chaves() {
           <TabsTrigger value="historico" data-testid="chaves-tab-historico">Histórico</TabsTrigger>
         </TabsList>
         <TabsContent value="painel">{T("painel")}<div className="space-y-6">{ch("painel") && <Painel cfg={cfg} abrir={setDet} rev={rev} />}{mt("painel") && <MatPainel rev={rev} />}</div></TabsContent>
-        <TabsContent value="retirar">{T("retirar")}{ch("retirar") ? <Retirar cfg={cfg} onFeito={(r) => { setRev(rev + 1); setTab("painel"); setDet(r.id); }} /> : <MatRetirar resp={mcfg.responsavel} onFeito={(r) => { setRev(rev + 1); setFeita(r); }} />}</TabsContent>
+        <TabsContent value="retirar">{T("retirar")}{ch("retirar") ? <Retirar cfg={cfg} onFeito={(r) => { setRev(rev + 1); setTab("painel"); setDet(r.id); }} /> : <MatRetirar resp={mcfg.responsavel} onCadastrar={mcfg.responsavel ? () => setTab("cadastro-mat") : undefined} onFeito={(r) => { setRev(rev + 1); setFeita(r); }} />}</TabsContent>
         <TabsContent value="transferir"><MatTransferir resp={mcfg.responsavel} cfg={mcfg} /></TabsContent>
         <TabsContent value="devolver">{cfg.responsavel && mcfg.responsavel && T("devolver")}{cfg.responsavel && (tp.devolver !== "materiais" || !mcfg.responsavel) ? <Painel cfg={cfg} abrir={setDet} rev={rev} /> : mcfg.responsavel && <MatDevolver />}</TabsContent>
         <TabsContent value="cadastro"><Cadastro /></TabsContent>

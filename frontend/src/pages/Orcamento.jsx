@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import ParcelasImob from "@/components/ParcelasImob";
 import { EnviarSimulacao } from "@/components/EnviarSimulacao";
+import { PEDIR, PedirAprovacao } from "@/components/AprovacaoDesconto";
+import { limiteCorretor } from "@/lib/desconto";
 import { BarraParcela, EntradaDestaque, PlanoEscolhido, EvolucaoParcela, LinhaDoTempo } from "@/components/SimulacaoCelular";
 import CalcResult, { linhasEntrada, ordemPlano } from "@/components/CalcResult";
 import { ClienteSelect } from "@/components/ClienteSelect";
@@ -84,6 +86,7 @@ function Params({ motor, regras, p, set, res, simulador }) {
   const abMax = Math.max(...((regras?.faixas_desconto || [{ entrada: 10 }]).map((f) => Number(f.entrada))));
   useEffect(() => { if (motor === "unique" && p.abater_comissao && res?.entrada && !res.entrada.abater_disponivel) s("abater_comissao")(false); }, [res]); // eslint-disable-line react-hooks/exhaustive-deps
   const prevPode = useRef(null);
+  const limCorretor = limiteCorretor(regras); // produto com limite zerado: o corretor não vê o campo de desconto
   const descOff = useRef(false); // corretor desligou o desconto automático: não religa sozinho
   const tglDesc = (v) => { descOff.current = !v; set({ ...p, urba_avista: v }); };
   useEffect(() => {
@@ -194,14 +197,14 @@ function Params({ motor, regras, p, set, res, simulador }) {
           {!podeAvista ? <p className="mt-1 text-[11px] text-amber-800" data-testid="param-urba-avista-hint">Desconto desligado: Ato Urba abaixo de {uRef}%</p>
             : !p.urba_avista ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Sem desconto nesta simulação. Ligue para aplicar o desconto da faixa do Ato Urba.</p>
             : <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Faixas: {(regras?.faixas_desconto || []).map((f) => `Ato ${f.entrada}% → ${f.desconto}%`).join("; ")}</p>}
-        </Field>) : (
+        </Field>) : (limCorretor.valor > 0 || Number(p.desconto_valor) > 0) && (
       <Field label="Desconto do corretor">
         <div className="flex gap-1">
           {p.desconto_tipo === "pct" ? <Input type="number" step="any" value={n(p.desconto_valor)} onChange={(e) => s("desconto_valor")(e.target.value)} placeholder="0" data-testid="param-desconto-valor" />
             : <MoneyInput value={n(p.desconto_valor)} onChange={s("desconto_valor")} testid="param-desconto-valor" />}
           <select className="rounded-md border px-2 text-sm" value={p.desconto_tipo} onChange={(e) => trocaTipo("desconto_tipo", "desconto_valor", res?.valor_base)(e.target.value)} data-testid="param-desconto-tipo"><option value="valor">R$</option><option value="pct">%</option></select>
         </div>
-        <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">{`Limite do corretor: ${regras?.desconto_max_corretor?.tipo === "valor" && Number(regras.desconto_max_corretor.valor) ? brl(regras.desconto_max_corretor.valor) : `${String(Number(regras?.desconto_max_corretor?.valor) || regras?.limite_desconto_corretor_pct || 0).replace(".", ",")}%`}${res?.desconto_corretor_max ? ` (${brl(res.desconto_corretor_max)})` : ""}`}
+        <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">{`Limite do corretor: ${limCorretor.tipo === "valor" ? brl(limCorretor.valor) : `${String(limCorretor.valor).replace(".", ",")}%`}${res?.desconto_corretor_max ? ` (${brl(res.desconto_corretor_max)})` : ""}`}
           {res?.desconto_construtora > 0 && ` + desconto da construtora ${brl(res.desconto_construtora)} = até ${brl(res.desconto_cliente_max)} ao cliente`}</p>
         {res?.desconto_construtora > 0 && <p className="text-[11px] font-semibold text-emerald-800" data-testid="param-desconto-total">{`Desconto total ao cliente: ${brl(res.desconto_cliente_total)} (construtora ${brl(res.desconto_construtora)} + corretor ${brl(res.desconto_corretor || 0)})`}</p>}
       </Field>)}
@@ -451,24 +454,29 @@ export default function Orcamento({ simulador = false }) {
     const ir = () => (simulador ? null : nav(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamentos/${data.id}`));
     return { ...data, ir };
   };
+  const [salvando, setSalvando] = useState(false);
+  const avisoPedido = (data) => `Pedido de aprovação enviado ao gerente (simulação #${data.numero}). ${simulador ? "Depois de aprovada, baixe o PDF em Simulações, no sistema." : "Você recebe um aviso quando ele decidir."}`;
   const save = async () => {
+    if (salvando) return;
+    setSalvando(true);
     try {
       const data = await salvarBase();
-      toast.success(data.status === "aguardando_desconto" ? "Simulação salva — desconto aguardando aprovação do gerente" : editId ? `Simulação #${data.numero} atualizada` : simulador ? `Simulação #${data.numero} salva no sistema` : "Simulação salva");
+      toast.success(data.status === "aguardando_desconto" ? avisoPedido(data) : editId ? `Simulação #${data.numero} atualizada` : simulador ? `Simulação #${data.numero} salva no sistema` : "Simulação salva");
       data.ir();
-    } catch (e) { toast.error(errMsg(e)); }
+    } catch (e) { toast.error(errMsg(e)); } finally { setSalvando(false); }
   };
   // simulador instalado: salva no sistema e baixa o PDF (sem WhatsApp)
   const salvarPdf = async () => {
     try {
       const data = await salvarBase();
-      toast.success(data.status === "aguardando_desconto" ? "Simulação salva — desconto aguardando aprovação do gerente" : `Simulação #${data.numero} salva no sistema`);
+      if (data.status !== "valido") { toast.success(avisoPedido(data)); return; }
+      toast.success(`Simulação #${data.numero} salva no sistema`);
       await imprimir();
     } catch (e) { toast.error(errMsg(e)); }
   };
   const salvarEnvio = async (extra) => {
     const data = await salvarBase(extra);
-    if (data.status !== "valido") { toast.success("Simulação salva — desconto aguardando aprovação do gerente. Envie depois da aprovação."); data.ir(); return null; }
+    if (data.status !== "valido") { toast.success(avisoPedido(data)); data.ir(); return null; }
     return data;
   };
   const clienteEnvio = (() => {
@@ -478,15 +486,16 @@ export default function Orcamento({ simulador = false }) {
   })();
   const localEnvio = vSim > 0 || !loteSel ? "" : `${lot?.organizacao || "Quadra"} ${loteSel.quadra} · Lote ${loteSel.lote}`;
   const bloqueioSalvar = (resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k));
+  const pedeAprov = cens.some((x) => x.res?.desconto_requer_aprovacao); // desconto acima do limite: só segue com a aprovação do gerente
   const c = cens[tab];
   return (
     <div data-testid="orcamento-page">
       <PageHead title={simulador ? "Simulador" : editId ? `Editar simulação${editNum ? ` #${editNum}` : ""}` : "Nova simulação"} sub={simulador ? "Simule pelo valor do lote. O que salvar fica no sistema." : "Entrada em R$ ou %, desconto, parcelas e até 4 cenários comparados."}>
         {!simulador && <Button variant="outline" className="rounded-full" onClick={() => window.open("/simulador", "_blank")} data-testid="orcamento-instalar-simulador"><Download className="mr-1 h-4 w-4" />Instalar simulador</Button>}
         {editId && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamentos/${editId}`)} data-testid="orcamento-cancelar-edicao">Cancelar</Button>}
-        {!simulador && <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={!lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />}
-        <Button variant="outline" className="rounded-full" onClick={simulador ? salvarPdf : imprimir} disabled={!lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">{simulador ? "Salvar em PDF" : "Baixar PDF"}</Button>
-        <Button className="rounded-full" onClick={save} disabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">Salvar simulação</Button>
+        {!simulador && <ImprimirBtn path="/imprimir/orcamento" body={() => corpo(true)} disabled={pedeAprov || !lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} testid="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" />}
+        <Button variant="outline" className="rounded-full" onClick={simulador ? salvarPdf : imprimir} disabled={pedeAprov || !lid || !pronto || !marcados.some(Boolean) || cens.some((x) => !x.res || x.res.erros?.length)} data-testid="orcamento-baixar-pdf-btn">{simulador ? "Salvar em PDF" : "Baixar PDF"}</Button>
+        <Button className="rounded-full" onClick={save} disabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, i) => x.res?.erros?.length || repetido(i))} data-testid="orcamento-save-btn">{pedeAprov ? PEDIR : "Salvar simulação"}</Button>
       </PageHead>
       <Card className={`mb-6 grid gap-4 ${simulador ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
         {simulador ? null : sol ? <div data-testid="orc-solicitacao-info"><p className="text-xs uppercase text-muted-foreground">Solicitação #{sol.numero} · {sol.corretor_nome}</p><p className="font-semibold">{sol.cliente_nome}</p>
@@ -554,21 +563,22 @@ export default function Orcamento({ simulador = false }) {
             <div className="min-w-0 space-y-4">
               {calculando && <p className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="calc-calculando"><span className="h-2 w-2 animate-pulse rounded-full bg-primary" />calculando…</p>}
               {calcErro && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900" data-testid="calc-erro-rede">{calcErro}</p>}
+              <PedirAprovacao cens={cens} nome={nomeC} onPedir={save} busy={salvando} disabled={bloqueioSalvar || calculando} />
               {c.res?.descontos_tabela?.length > 0 && <DescTabela on={c.params.aplicar_desconto_tabela !== false} set={(v) => upd(tab, { params: { ...c.params, aplicar_desconto_tabela: v, parcelas_imob: undefined, parcelas_lot: undefined } })} />}
               <div className={calculando ? "opacity-70 transition-opacity" : "transition-opacity"}><CalcResult novo r={c.res} plano={c.plano_id} enxuto={lot?.motor === "unique"} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} /></div>
               {c.res && <EntradaDestaque r={c.res} />}
               {c.res && !c.res.erros?.filter((e) => !(c.res.erros_parcelas || []).includes(e)).length && <PlanoEscolhido r={c.res} plano={c.plano_id} ordem={ordemPlano} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} />}
-              {simulador && c.res && !c.res.erros?.length && <Card className="space-y-2 p-4" data-testid="simulador-pdf"><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">PDF da simulação</h4><Button className="min-h-[46px] w-full rounded-xl" onClick={salvarPdf} disabled={bloqueioSalvar || calculando} data-testid="simulador-salvar-pdf">Salvar em PDF</Button><p className="text-[11px] text-muted-foreground">Salva a simulação no sistema e baixa o PDF para enviar ao cliente.</p></Card>}
-              {!simulador && c.res && !c.res.erros?.length && <EnviarSimulacao r={c.res} p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} produto={lot?.nome || ""} local={localEnvio} lid={lid} cliente={clienteEnvio} podeSalvar={!bloqueioSalvar && !calculando} salvar={salvarEnvio} baixarPdf={imprimir} />}
+              {simulador && c.res && !c.res.erros?.length && <Card className="space-y-2 p-4" data-testid="simulador-pdf"><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">PDF da simulação</h4><Button className="min-h-[46px] w-full rounded-xl" onClick={salvarPdf} disabled={pedeAprov || bloqueioSalvar || calculando} data-testid="simulador-salvar-pdf">Salvar em PDF</Button><p className="text-[11px] text-muted-foreground">Salva a simulação no sistema e baixa o PDF para enviar ao cliente.</p></Card>}
+              {!simulador && c.res && !c.res.erros?.length && <EnviarSimulacao r={c.res} p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} produto={lot?.nome || ""} local={localEnvio} lid={lid} cliente={clienteEnvio} bloqueado={pedeAprov} podeSalvar={!bloqueioSalvar && !calculando} salvar={salvarEnvio} baixarPdf={imprimir} />}
               {c.res && <ParcelasImob res={c.res} regras={lot?.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v, data_financiamento: undefined } })} />}
               {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot?.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v, data_financiamento: undefined } })} />}
               {c.res && !c.res.erros?.length && <EvolucaoParcela p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} />}
-              <BarraParcela semMenu={simulador} r={c.res} plano={c.plano_id} calculando={calculando} onSalvar={save} salvarDisabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k))} />
+              <BarraParcela rotulo={pedeAprov ? "Pedir aprovação" : "Salvar"} semMenu={simulador} r={c.res} plano={c.plano_id} calculando={calculando} onSalvar={save} salvarDisabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k))} />
               {c.res?.planos?.length > 0 && <div className="h-20 xl:hidden" aria-hidden="true" />}
             </div>
           </div>
           {c.res && !c.res.erros?.length && <Card className="mt-6 hidden p-5 xl:block"><LinhaDoTempo horizontal r={c.res} p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} /></Card>}
-          {c.res && <div className="mt-4 hidden justify-end xl:flex"><Button className="rounded-full px-8" onClick={save} disabled={bloqueioSalvar} data-testid="orcamento-save-btn-fim">Salvar simulação</Button></div>}
+          {c.res && <div className="mt-4 hidden justify-end xl:flex"><Button className="rounded-full px-8" onClick={save} disabled={bloqueioSalvar} data-testid="orcamento-save-btn-fim">{pedeAprov ? PEDIR : "Salvar simulação"}</Button></div>}
           {cens.length > 1 && (
             <Card className="mt-6 overflow-x-auto" data-testid="cenarios-comparacao">
               <h3 className="mb-3 font-display text-lg font-semibold">Comparação de cenários</h3>

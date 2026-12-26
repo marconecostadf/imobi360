@@ -52,12 +52,13 @@ export default function OrcamentoDetalhe() {
   if (!o) return <Screen back title="Simulação"><Loading /></Screen>;
   const decidir = async (aprovar: boolean) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const pdf = (share: boolean) => (share ? shareFile(`/orcamentos/${id}/pdf`, o.pdf_nome || `orcamento_${o.numero}.pdf`) : openFile(`/orcamentos/${id}/pdf`)).catch((e) => toast.error(errMsg(e)));
+  const travada = o.status !== "valido" && !can("desconto.aprovar"); // PDF e impressão só depois da aprovação do desconto
   return (
     <Screen back title={`Simulação #${o.numero}`} sub={`${o.cliente_nome || "Sem cliente"} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`}`} onRefresh={load} testID="orcamento-detail">
       <View style={s.row}>
-        <Btn small iconOnly style={s.flex} label="PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
-        <ImprimirBtn small style={s.flex} path={`/imprimir/orcamento/${id}`} testID="orcamento-imprimir-btn" nomePdf={o.pdf_nome || `orcamento_${o.numero}.pdf`} />
-        <Btn small iconOnly style={s.flex} variant="outline" label="Compartilhar PDF" icon={<Share2 size={16} color={C.onSurface} />} onPress={() => pdf(true)} testID="orcamento-share-btn" />
+        <Btn small iconOnly style={s.flex} label="PDF" icon={<FileDown size={16} color={C.onBrandPrimary} />} disabled={travada} onPress={() => pdf(false)} testID="orcamento-pdf-btn" />
+        <ImprimirBtn disabled={travada} small style={s.flex} path={`/imprimir/orcamento/${id}`} testID="orcamento-imprimir-btn" nomePdf={o.pdf_nome || `orcamento_${o.numero}.pdf`} />
+        <Btn small iconOnly style={s.flex} variant="outline" label="Compartilhar PDF" icon={<Share2 size={16} color={C.onSurface} />} disabled={travada} onPress={() => pdf(true)} testID="orcamento-share-btn" />
       </View>
       {can("orcamento.criar") && !o.solicitacao_id && <Btn variant="outline" label="Editar" onPress={() => router.push(`/orcamento/novo?de=${id}`)} testID="orc-editar" />}
       {can("propostas.emitir") && o.status === "valido" && <Btn variant="outline" label="Emitir proposta" onPress={async () => { if (!o.simulacao) { router.push(`/proposta/nova?orc=${id}`); if (!o.cliente_id && o.lead_id) router.push(`/pessoa/novo?tipo=cliente&lead=${o.lead_id}&retorno=1` as any); return; } if (await confirm("Escolha o lote", "Esta é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho?")) router.push(urlEspelho(o.loteamento_id, "orcamento", o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : undefined)) as any); }} testID="orc-emitir-proposta" />}
@@ -68,6 +69,12 @@ export default function OrcamentoDetalhe() {
         {!o.vencido && <Text style={[s.p, s.muted, { fontSize: 12 }]} testID="orc-validade">válida até {fmtDate(o.validade)}</Text>}
       </View>
       {o.vencido && <Text style={[s.p, { color: C.error }]} testID="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar).</Text>}
+      {(o.status === "aguardando_desconto" || o.status === "desconto_recusado") && (
+        <Banner tone={o.status === "desconto_recusado" ? "error" : undefined} testID="desconto-situacao"><View style={{ gap: 4 }}>
+          {!!o.desconto_pedido && <Text style={s.p} testID="desconto-solicitado">Desconto solicitado: <Text style={s.bold}>{brl(o.desconto_pedido.valor)} ({String(o.desconto_pedido.pct).replace(".", ",")}%)</Text>. Limite do corretor: {o.desconto_pedido.limite}. Pedido por {o.desconto_pedido.por} em {fmtDateTime(o.desconto_pedido.em)}.</Text>}
+          <Text style={s.p}>{o.status === "desconto_recusado" ? `Desconto recusado${o.desconto_decisao?.por ? ` por ${o.desconto_decisao.por}` : ""}. Toque em Editar e informe um desconto menor.` : "Baixar, imprimir e enviar ficam liberados depois da aprovação do gerente."}</Text>
+        </View></Banner>
+      )}
       {o.status === "aguardando_desconto" && can("desconto.aprovar") && (
         <View style={s.row}>
           <Btn style={s.flex} small label="Aprovar desconto" onPress={() => decidir(true)} testID="orc-aprovar-desconto" />

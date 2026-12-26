@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { BadgePercent } from "lucide-react";
 import { api, errMsg, brl } from "@/lib/api";
+import { limiteCorretor } from "@/lib/desconto";
 import { useAuth } from "@/context/Auth";
 import { Card, NativeSelect, TextField, Field } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ export function PromocaoCard({ l, reload }) {
   const { user } = useAuth();
   const pode = ["ADMIN", "GERENTE"].includes(user?.role);
   const r = l.regras || {};
-  const [f, setF] = useState(() => ({ ativa: false, nome: "", tipo: "valor", valor: "", inicio: "", fim: "", ...(r.promocao || {}), max_tipo: r.desconto_max_corretor?.tipo || "pct", max_valor: r.desconto_max_corretor?.valor ?? "" }));
+  const [f, setF] = useState(() => ({ ativa: false, nome: "", tipo: "valor", valor: "", inicio: "", fim: "", ...(r.promocao || {}), max_tipo: limiteCorretor(r).tipo, max_valor: limiteCorretor(r).valor || "" }));
   const s = (k) => (v) => setF({ ...f, [k]: v });
   const salvar = async () => {
     try {
@@ -45,7 +46,7 @@ export function PromocaoCard({ l, reload }) {
         <NativeSelect label="Tipo" value={f.max_tipo} onChange={s("max_tipo")} disabled={!pode} options={[{ value: "pct", label: "Percentual (%)" }, { value: "valor", label: "Valor (R$)" }]} testid="desconto-max-tipo" />
         <TextField label={f.max_tipo === "pct" ? "Máximo (%)" : "Máximo (R$)"} inputMode="decimal" value={String(f.max_valor)} onChange={s("max_valor")} disabled={!pode} testid="desconto-max-valor" />
       </div>
-      <p className="text-xs text-muted-foreground">Acima do máximo o sistema bloqueia e avisa o corretor que ele extrapolou o limite (gerente e administrador não têm limite). Vazio ou 0 = segue a regra de aprovação atual.</p>
+      <p className="text-xs text-muted-foreground">Acima do máximo a simulação fica bloqueada até o gerente aprovar o desconto pedido (gerente e administrador não têm limite). Vazio ou 0 = sem desconto do corretor: o campo de desconto não aparece na simulação.</p>
       {pode ? <Button onClick={salvar} data-testid="promocao-salvar">Salvar promoção e limite</Button> : <p className="text-xs text-muted-foreground">Somente ADMINISTRADOR e GERENTE alteram.</p>}
       {r.promocao?.por && <p className="text-xs text-muted-foreground" data-testid="promocao-info">Última alteração: {r.promocao.por}</p>}
     </Card>

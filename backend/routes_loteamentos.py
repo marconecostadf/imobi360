@@ -1058,7 +1058,7 @@ async def salvar_promocao(lid: str, body: PromocaoIn, user=Depends(get_current_u
     promo = {k: getattr(body, k) for k in ("ativa", "nome", "tipo", "valor", "inicio", "fim")} | {"por": user["name"], "em": iso()}
     mx = {"tipo": body.max_tipo, "valor": body.max_valor}
     await db.loteamentos.update_one({"id": lid}, {"$set": {"regras.promocao": promo, "regras.desconto_max_corretor": mx,
-                                                           **({"regras.limite_desconto_corretor_pct": body.max_valor} if body.max_tipo == "pct" else {})}})
+                                                           **({"regras.limite_desconto_corretor_pct": body.max_valor} if body.max_tipo == "pct" or not body.max_valor else {})}})
     await audit(user, "loteamento.promocao", "loteamento", lid, {"promocao": promo, "desconto_max_corretor": mx})
     return {"promocao": promo, "desconto_max_corretor": mx}
 

@@ -272,7 +272,7 @@ class TestOrcamento:
         S["orc"] = r.json()["id"]
         S["orc_status"] = r.json()["status"]
         pdf = requests.get(f"{API}/orcamentos/{S['orc']}/pdf", headers=S["cor"]["h"])
-        assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+        assert pdf.status_code == 403, pdf.status_code  # desconto acima do limite: PDF só depois da aprovação
         too_many = requests.post(f"{API}/orcamentos", json={"cliente_id": S["cli"], "loteamento_id": S["tl"], "lote_id": lid, "cenarios": [{"params": {}}] * 4}, headers=S["cor"]["h"])
         assert too_many.status_code == 400
 
@@ -281,6 +281,8 @@ class TestOrcamento:
         r = requests.post(f"{API}/orcamentos/{S['orc']}/desconto", json={"aprovar": True}, headers=S["ger"]["h"])
         assert r.status_code == 200
         assert requests.get(f"{API}/orcamentos/{S['orc']}", headers=S["cor"]["h"]).json()["status"] == "valido"
+        pdf = requests.get(f"{API}/orcamentos/{S['orc']}/pdf", headers=S["cor"]["h"])
+        assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
 
 
 # ---------- Reservas ----------

@@ -10,6 +10,7 @@ import SimulacaoSalva, { Recolhido } from "@/components/SimulacaoSalva";
 import { ImprimirBtn } from "@/components/Impressao";
 import EnvioOrcamento, { EnvioBadge, LinksPainel, ReenvioBanner } from "@/components/EnvioOrcamento";
 import { FiltrosLista, VAZIO, filtrar } from "@/components/FiltrosLista";
+import { SituacaoDesconto } from "@/components/AprovacaoDesconto";
 import { ClienteSelect } from "@/components/ClienteSelect";
 
 /** Simulação salva sem cliente: o corretor associa depois a um cliente ou lead. */
@@ -49,15 +50,16 @@ function Detail({ id }) {
   useEffect(() => { load(); }, [id]); // eslint-disable-line
   if (!o) return null;
   const escolherLote = () => { if (window.confirm("Esta é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho agora?")) nav(`/espelho?l=${o.loteamento_id}&para=orcamento${o.cliente_id ? `&cli=${o.cliente_id}` : o.lead_id ? `&cli=lead:${o.lead_id}` : ""}`); };
-  const decidir = async (aprovar) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
+  const decidir = async (aprovar) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); load(); } };
+  const travada = o.status !== "valido" && !can("desconto.aprovar"); // PDF e impressão só depois da aprovação do desconto
   return (
     <div data-testid="orcamento-detail">
       <PageHead title={`Simulação #${o.numero}`} sub={`${o.cliente_nome || "Sem cliente"} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`}`}>
         <Button variant="outline" className="rounded-full" onClick={() => nav("/orcamentos")}>Voltar</Button>
         {can("orcamento.criar") && !o.solicitacao_id && <Button variant="outline" className="rounded-full" onClick={() => nav(`/orcamento/novo?de=${id}`)} data-testid="orc-editar">Editar</Button>}
         {can("propostas.emitir") && o.status === "valido" && <Button variant="outline" className="rounded-full" onClick={() => (o.simulacao ? escolherLote() : !o.cliente_id && o.lead_id ? nav(`/clientes/novo?lead=${o.lead_id}&retorno=${encodeURIComponent(`/propostas/nova?orc=${id}`)}`) : nav(`/propostas/nova?orc=${id}`))} data-testid="orc-emitir-proposta">Emitir proposta</Button>}
-        <ImprimirBtn path={`/imprimir/orcamento/${id}`} testid="orcamento-imprimir-btn" nomePdf={o.pdf_nome || "Orcamento.pdf"} />
-        <Button size="icon" className="justify-center rounded-full" onClick={() => openBlob(`/imprimir/orcamento/${id}`, o.pdf_nome || true)} title="PDF" aria-label="PDF" data-testid="orcamento-pdf-btn"><FileDown className="h-4 w-4" /></Button>
+        <ImprimirBtn disabled={travada} path={`/imprimir/orcamento/${id}`} testid="orcamento-imprimir-btn" nomePdf={o.pdf_nome || "Orcamento.pdf"} />
+        <Button size="icon" disabled={travada} className="justify-center rounded-full" onClick={() => openBlob(`/imprimir/orcamento/${id}`, o.pdf_nome || true)} title="PDF" aria-label="PDF" data-testid="orcamento-pdf-btn"><FileDown className="h-4 w-4" /></Button>
       </PageHead>
       {o.simulacao && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">Simulação por valor, sem lote definido. Para proposta ou reserva, escolha o lote.</div>}
       {o.tabela_mudou && <div className="mb-4 flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="orc-tabela-mudou"><AlertTriangle className="h-4 w-4" />A tabela deste loteamento mudou desde a emissão. A simulação permanece válida até o vencimento.</div>}
@@ -65,11 +67,8 @@ function Detail({ id }) {
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${o.vencido ? "bg-red-100 text-red-800" : "bg-secondary"}`} data-testid="orc-status">{o.vencido ? "Vencido" : STATUS[o.status]}</span>
         {!o.vencido && <span className="text-xs text-muted-foreground" data-testid="orc-validade">válida até {fmtDate(o.validade)}</span>}
         {o.vencido && <span className="text-xs text-red-700" data-testid="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar). Simulação vencida é excluída automaticamente 5 dias após o vencimento.</span>}
-        {o.status === "aguardando_desconto" && can("desconto.aprovar") && <>
-          <Button size="sm" onClick={() => decidir(true)} data-testid="orc-aprovar-desconto">Aprovar desconto</Button>
-          <Button size="sm" variant="outline" onClick={() => decidir(false)} data-testid="orc-recusar-desconto">Recusar</Button>
-        </>}
       </div>
+      <SituacaoDesconto o={o} podeDecidir={can("desconto.aprovar")} onDecidir={decidir} recarregar={load} />
       {can("orcamento.criar") && !o.cliente_id && !o.lead_id && !o.solicitacao_id && <AssociarCliente o={o} onDone={load} />}
       <ReenvioBanner o={o} forcar={sp.get("reenviar") === "1"} onSent={() => { setSp({}, { replace: true }); load(); }} />
       {o.status === "valido" && <EnvioOrcamento key={JSON.stringify(o.envio_status)} o={o} />}

@@ -594,7 +594,8 @@ async def novo_link(oid: str, body: LinkIn, user=Depends(require_any("orcamento.
     if not o:
         raise HTTPException(404, "Simulação não encontrado")
     if o["status"] != "valido":
-        raise HTTPException(400, "Simulação aguardando aprovação de desconto")
+        from routes_comercial import MSG_PENDENTE, MSG_RECUSADO
+        raise HTTPException(400, MSG_RECUSADO if o["status"] == "desconto_recusado" else MSG_PENDENTE)
     if o["validade"] < iso():
         raise HTTPException(400, "Simulação vencida — gere um novo")
     if body.canal not in ("whatsapp", "email", "link"):
@@ -642,6 +643,8 @@ async def _link(tok):
     o = ln and await db.orcamentos.find_one({"id": ln["orcamento_id"], "excluido": {"$ne": True}}, {"_id": 0})
     if not o:
         raise HTTPException(404, "Link inválido")
+    if (o.get("status") or "valido") != "valido":  # editada com desconto ainda não aprovado: o link antigo não mostra a condição nova
+        raise HTTPException(409, "Simulação em atualização – fale com seu corretor")
     return ln, o
 
 

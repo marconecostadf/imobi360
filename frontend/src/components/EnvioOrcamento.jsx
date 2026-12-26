@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { PhoneInput } from "@/components/PhoneField";
 import { toast } from "sonner";
-import { MessageCircle, Mail, Link2, Eye } from "lucide-react";
-import { api, errMsg, fmtDateTime, maskPhone } from "@/lib/api";
+import { Copy, FileDown, MessageCircle, Mail, Link2, Eye } from "lucide-react";
+import { api, errMsg, fmtDateTime, maskPhone, openBlob } from "@/lib/api";
+import { msgSimulacao } from "@/components/EnviarSimulacao";
 import { fillMsg, waUrl, getMensagens } from "@/components/WhatsAcesso";
 import { Card } from "@/components/Kit";
 import { useAuth } from "@/context/Auth";
@@ -86,6 +87,11 @@ export default function EnvioOrcamento({ o }) {
       load();
     } catch (e) { toast.error(errMsg(e)); }
   };
+  const copiarResumo = async () => {
+    const txt = (o.cenarios || []).map((c, i) => msgSimulacao({ r: c.resultado, p: c.resultado?.planos?.find((x) => x.id === c.plano_id) || c.resultado?.planos?.[0], produto: o.loteamento_nome,
+      local: o.simulacao ? "" : `${o.organizacao || "Quadra"} ${o.quadra} · Lote ${o.lote}`, nome: i ? "" : o.cliente_nome, corretor: o.corretor_guerra || o.corretor_name || "" })).filter(Boolean).join("\n\n———\n\n");
+    try { await navigator.clipboard.writeText(txt); toast.success("Resumo copiado"); } catch { toast.error("Não foi possível copiar"); }
+  };
   const bloqueado = o.status !== "valido" || o.validade < new Date().toISOString();
   return (
     <Card className="mb-6 space-y-3 p-4" data-testid="envio-orcamento">
@@ -97,6 +103,8 @@ export default function EnvioOrcamento({ o }) {
           <Input className="w-56" type="email" placeholder="E-mail do cliente" value={email} onChange={(e) => setEmail(e.target.value)} data-testid="envio-email-input" />
           <Button size="sm" variant="outline" onClick={() => criar("email")} disabled={!email.includes("@")} data-testid="envio-email-btn"><Mail className="mr-1 h-4 w-4" />E-mail</Button>
           <Button size="sm" variant="outline" onClick={() => criar("link")} data-testid="envio-copiar-btn"><Link2 className="mr-1 h-4 w-4" />Copiar link</Button>
+          <Button size="sm" variant="outline" onClick={copiarResumo} data-testid="envio-copiar-resumo-btn"><Copy className="mr-1 h-4 w-4" />Copiar resumo</Button>
+          <Button size="sm" variant="outline" onClick={() => openBlob(`/imprimir/orcamento/${o.id}`, o.pdf_nome || true)} data-testid="envio-pdf-btn"><FileDown className="mr-1 h-4 w-4" />Baixar PDF</Button>
         </div>
       )}
       {links.length > 0 && (

@@ -8,6 +8,7 @@ import { C } from "@/src/theme";
 import { Btn, Card, Chip, Empty, H, Input, P, Select, Sheet, Toggle, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { DistribuirBox } from "@/src/components/Distribuir";
+import { avisarContato } from "@/src/contatoLead";
 import { CanalResultado } from "@/src/components/FuCanal";
 
 const SUP = ["SUPERVISOR", "GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"];
@@ -98,6 +99,7 @@ export function FuPadraoBox({ ld, reload }: { ld: any; reload?: () => void }) {
   const load = () => api.get(`/crm/leads/${ld.id}/fu-padrao`).then((r: any) => { setD(r); setTxt(r.texto || ""); }).catch(() => {});
   useEffect(() => { load(); }, [ld.id]); // eslint-disable-line
   if (!d?.ativo) return null;
+  const contatar = (tipo: "whatsapp" | "ligacao") => { setCanal(tipo); avisarContato(ld.id, tipo, reload); };
   const acao = async (acao: string, extra: any = {}) => {
     if (acao !== "reagendar" && !canal) return toast.error("Informe o CANAL UTILIZADO");
     if (acao === "concluido" && !res) return toast.error("Informe o RESULTADO DO CONTATO");
@@ -110,8 +112,8 @@ export function FuPadraoBox({ ld, reload }: { ld: any; reload?: () => void }) {
       <P muted>Previsto para {fmtDateTime(d.previsto)}</P>
       <Input multiline value={txt} onChange={setTxt} testID="fu-padrao-texto" />
       <View style={[s.row, { flexWrap: "wrap" }]}>
-        <Btn small label="Enviar pelo WhatsApp" onPress={() => { setCanal("whatsapp"); Linking.openURL(`https://wa.me/55${d.telefone.replace(/^55/, "")}?text=${encodeURIComponent(txt)}`); }} testID="fu-padrao-whatsapp" />
-        <Btn small variant="outline" label="Ligar" onPress={() => { setCanal("ligacao"); Linking.openURL(`tel:${d.telefone}`); }} testID="fu-padrao-ligar" />
+        <Btn small label="Enviar pelo WhatsApp" onPress={() => { contatar("whatsapp"); Linking.openURL(`https://wa.me/55${d.telefone.replace(/^55/, "")}?text=${encodeURIComponent(txt)}`); }} testID="fu-padrao-whatsapp" />
+        <Btn small variant="outline" label="Ligar" onPress={() => { contatar("ligacao"); Linking.openURL(`tel:${d.telefone}`); }} testID="fu-padrao-ligar" />
         <Btn small variant="outline" label="Copiar texto" onPress={async () => { await Clipboard.setStringAsync(txt); toast.success("Texto copiado"); }} testID="fu-padrao-copiar" />
       </View>
       <CanalResultado canal={canal} setCanal={setCanal} resultado={res} setResultado={setRes} prefix="fu-padrao" />

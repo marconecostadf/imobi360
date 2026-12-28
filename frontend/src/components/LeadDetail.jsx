@@ -22,6 +22,7 @@ import { OrcarBtn, OrcamentosLead } from "@/components/OrcamentosLead";
 import { InteresseCampo } from "@/components/FlyersMsgs";
 import { TermoVisitaBtn, TermosVisitaLead } from "@/components/TermoVisita";
 import { FolhaVisitaBtn } from "@/components/FolhaVisita";
+import { avisarContato } from "@/lib/contatoLead";
 import CadenciaLead from "@/components/CadenciaLead";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -116,7 +117,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
     try { await api.post(`/leads/${id}/observacoes`, { texto: obs }); setObs(""); load(); } catch (e) { toast.error(errMsg(e)); }
   };
   const tel = ld && waNum(ld.telefone);
-  const contato = (tipo) => api.post(`/leads/${id}/contato`, { tipo }).then(() => setTimeout(reload, 500)).catch(() => {});
+  const contato = (tipo) => avisarContato(id, tipo, reload);
   return (
     <Sheet open={!!id} onOpenChange={onClose}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl" data-testid="lead-detail-sheet">

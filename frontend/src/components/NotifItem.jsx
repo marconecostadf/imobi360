@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api, errMsg, fmtDateTime } from "@/lib/api";
+import { avisarContato } from "@/lib/contatoLead";
 import { ExcluirOfertaBtn } from "@/components/escala/ExcluirOferta";
 
 /** Botão "Estou no plantão" direto no aviso/lembrete do plantão. */
@@ -44,8 +45,8 @@ export function NotifItem({ n, onOpen, testid }) {
         {n.troca_id && n.acoes?.includes("excluir_oferta") && (n.oferta_excluida ? <span className="mt-1.5 inline-block rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold" data-testid={`notif-oferta-excluida-${n.id}`}>Oferta excluída</span>
           : <div className="mt-1.5 flex gap-2" onClick={(e) => e.stopPropagation()}><Button size="sm" className="h-7 px-3 text-[11px]" onClick={() => onOpen(n)} data-testid={`notif-ver-${n.id}`}>VER</Button><ExcluirOfertaBtn tid={n.troca_id} testid={`notif-excluir-oferta-${n.id}`} onDone={() => window.dispatchEvent(new Event("notif-changed"))} /></div>)}
         {n.telefone && <div className="mt-1.5 flex gap-2" onClick={(e) => e.stopPropagation()}>
-          <a href={`tel:+${n.telefone}`} className="rounded-full border px-2 py-0.5 text-[11px] font-semibold" data-testid={`notif-ligar-${n.id}`}>Ligar</a>
-          <a href={`https://wa.me/${n.telefone}`} target="_blank" rel="noreferrer" className="rounded-full bg-[#1fa855] px-2 py-0.5 text-[11px] font-semibold text-white" data-testid={`notif-whats-${n.id}`}>WhatsApp</a>
+          <a href={`tel:+${n.telefone}`} onClick={() => avisarContato(n.lead_id, "ligacao")} className="rounded-full border px-2 py-0.5 text-[11px] font-semibold" data-testid={`notif-ligar-${n.id}`}>Ligar</a>
+          <a href={`https://wa.me/${n.telefone}`} onClick={() => avisarContato(n.lead_id, "whatsapp")} target="_blank" rel="noreferrer" className="rounded-full bg-[#1fa855] px-2 py-0.5 text-[11px] font-semibold text-white" data-testid={`notif-whats-${n.id}`}>WhatsApp</a>
         </div>}
         <p className="mt-1 text-[10px] text-muted-foreground">{fmtDateTime(n.created_at)}{n.read ? " · lida" : " · não lida"}</p>
       </div>

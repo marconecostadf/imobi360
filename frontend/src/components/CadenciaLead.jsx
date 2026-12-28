@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Phone, MessageCircle, Video, Lightbulb, Clock, Snowflake, ShieldQuestion, ChevronRight, ArrowLeft, Check, Copy, Route, Laptop } from "lucide-react";
 import { api, errMsg, montarDataHora, waNum } from "@/lib/api";
 import { ehCelular } from "@/lib/whats";
+import { avisarContato } from "@/lib/contatoLead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -129,7 +130,7 @@ export function ObjecaoBtn({ lid, tel, size = "sm", onDone }) {
   const abrir = async () => { setOpen(true); setO(null); try { setDados((await api.get(`/crm/leads/${lid}/objecoes`)).data); } catch (e) { toast.error(errMsg(e)); } };
   const usar = async (li, enviar) => {
     const le = dados.objecoes[o].leituras[li];
-    if (enviar) window.open(waLink(tel, le.script), "_blank");
+    if (enviar) { avisarContato(lid, "whatsapp"); window.open(waLink(tel, le.script), "_blank"); }
     try { const r = (await api.post(`/crm/leads/${lid}/objecao`, { objecao: o, leitura: li })).data; toast.success(`Objeção registrada${r.acao_nome ? ` · próximo passo: ${r.acao_nome}` : ""}`); setOpen(false); onDone?.(); } catch (e) { toast.error(errMsg(e)); }
   };
   const ob = dados && o !== null ? dados.objecoes[o] : null;
@@ -257,7 +258,7 @@ export default function CadenciaLead({ ld, onChange }) {
               <Dica>{d.dica}</Dica>
               {!chamando ? (
                 <div className="mt-3 space-y-1">
-                  <Button asChild className="h-12 w-full text-base" data-testid="cad-ligar"><a href={`tel:+${tel}`} onClick={() => setChamando(true)}><Phone className="mr-2 h-5 w-5" />Ligar para {nome}</a></Button>
+                  <Button asChild className="h-12 w-full text-base" data-testid="cad-ligar"><a href={`tel:+${tel}`} onClick={() => { setChamando(true); avisarContato(ld.id, "ligacao", onChange); }}><Phone className="mr-2 h-5 w-5" />Ligar para {nome}</a></Button>
                   <div className="flex justify-center"><ComoLigarPC /></div>
                 </div>
               ) : (

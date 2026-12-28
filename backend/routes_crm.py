@@ -136,11 +136,11 @@ async def parar_timer(lead_id, user, como):
     tm = (ld or {}).get("timer")
     if not tm or tm.get("atendido_em") or ld.get("corretor_id") != user["id"]:
         return
-    rest, _ = timer_info(tm)
-    gasto = (now() - datetime.fromisoformat(tm["inicio"])).total_seconds()
+    gasto = max((now() - datetime.fromisoformat(tm["inicio"])).total_seconds(), 0)  # atendeu antes de começar a contar (horário noturno): 0
     no_prazo = not tm.get("vencido_em")
     st = {"status": "em_atendimento"} if ld["status"] in ("atribuido", "vencido") else {}
-    await db.leads.update_one({"id": lead_id}, {"$set": {"timer.atendido_em": iso(), "timer.no_prazo": no_prazo, "timer.tempo_s": gasto, **st},
+    # o filtro evita contar duas vezes quando dois avisos chegam juntos (ex.: botão e registro do contato)
+    await db.leads.update_one({"id": lead_id, "corretor_id": user["id"], "timer.inicio": tm["inicio"], "timer.atendido_em": None}, {"$set": {"timer.atendido_em": iso(), "timer.no_prazo": no_prazo, "timer.tempo_s": gasto, **st},
                                                 "$push": {"timer_eventos": {"corretor_id": user["id"], "nome": user["name"], "resultado": "no_prazo" if no_prazo else "atrasado", "tempo_s": gasto, "em": iso()},
                                                           "historico": hist(user, f"Primeiro atendimento ({como}) " + ("dentro do prazo" if no_prazo else "após o vencimento"))}})
 
@@ -459,7 +459,7 @@ async def timer_tick():
         elif not tm.get("aviso") and rest <= tm["prazo_s"] * cfg["aviso_pct"] / 100:
             await db.leads.update_one({"id": ld["id"]}, {"$set": {"timer.aviso": True}})
             await notify("lead.timer", "Atenda o lead agora", f"{ld['nome']}: faltam {int(rest // 3600):02d}:{int(rest % 3600 // 60):02d} para o prazo de atendimento.",
-                         None, extra_users=[ld["corretor_id"]], link="/leads", admins=False, telefone=wa_num(ld["telefone"]))
+                         None, extra_users=[ld["corretor_id"]], link="/leads", admins=False, telefone=wa_num(ld["telefone"]), extra={"lead_id": ld["id"]})
 
 
 # ---------- lead a partir do WhatsApp (IA) ----------
@@ -582,6 +582,8 @@ async def criar_link(o, user, canal, para, destino, sol_id=None):
     marca = {"ultimo_orc": {"numero": o["numero"], "status": "enviado", "em": iso(), "qtd": 0}}
     if o.get("lead_id"):
         await db.leads.update_one({"id": o["lead_id"]}, {"$set": marca})
+        if canal == "whatsapp" and para == "cliente":
+            await parar_timer(o["lead_id"], user, "simulação pelo WhatsApp")
     if o.get("cliente_id"):
         await db.people.update_one({"id": o["cliente_id"]}, {"$set": marca, "$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": f"Simulação #{o['numero']} enviada por {canal} ({user['name']})", "usuario": user["name"]}}})
     return tok
@@ -721,7 +723,7 @@ async def pub_aberto(tok: str, request: Request):
             tel = only_digits((await db.people.find_one({"id": o["cliente_id"]}, {"_id": 0, "whatsapp": 1}) or {}).get("whatsapp") or "")
         alvo = [o["corretor_id"]] + ([ln["enviado_por_id"]] if ln["enviado_por_role"] == "SDR" and ln["enviado_por_id"] != o["corretor_id"] else [])
         await notify("orcamento.aberto", "Simulação aberta", f"{o.get('cliente_nome') or 'O cliente'} abriu a simulação ({lote_txt(o)}) – {o['loteamento_nome']} agora",
-                     None, extra_users=alvo, link=f"/orcamentos/{o['id']}", admins=False, telefone=wa_num(tel) if tel else None)
+                     None, extra_users=alvo, link=f"/orcamentos/{o['id']}", admins=False, telefone=wa_num(tel) if tel else None, extra={"lead_id": o["lead_id"]} if o.get("lead_id") else None)
     return {"contado": True}
 
 

@@ -100,7 +100,7 @@ export default function LeadDetail() {
       {ld.corretor_id && <TermoVisitaBtn leadId={ld.id} />}
       {ld.status !== "convertido" && can("pessoas.editar") && <Btn variant="outline" label="Transformar em cliente" icon={<UserCheck size={16} color={C.onSurface} />} onPress={() => router.push(`/pessoa/novo?tipo=cliente&lead=${ld.id}`)} testID="lead-converter-btn" />}
       {!ld.cliente_id && <AutoLinkBtn leadId={ld.id} testID="lead-autocadastro-btn" />}
-      {(user?.role !== "CORRETOR" || (ld.proprio && ld.corretor_id === user?.id)) && <EditarLeadBtn lid={ld.id} onDone={load} />}
+      {(user?.role !== "CORRETOR" || (ld.proprio && ld.corretor_id === user?.id) || ld.pode_editar_nome) && <EditarLeadBtn lid={ld.id} onDone={load} />}
       {["GERENTE", "ADMIN"].includes(user?.role) && <PedidoTelGerente ld={ld} onDone={load} />}
       {!!ld.cliente_id && <Btn variant="ghost" label="Ver cliente" onPress={() => router.push(`/pessoa/${ld.cliente_id}?tipo=cliente`)} testID="lead-ver-cliente" />}
       <ExcluirLeadBtn ids={[ld.id]} onDone={() => router.back()} />

@@ -150,7 +150,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
               {ld.corretor_id && <TermoVisitaBtn leadId={ld.id} />}
               {ld.status !== "convertido" && can("pessoas.editar") && <Button size="sm" variant="outline" onClick={() => nav(`/clientes/novo?lead=${ld.id}`)} data-testid="lead-converter-btn"><UserCheck className="mr-1 h-4 w-4" />Transformar em cliente</Button>}
               {can("pessoas.editar") && <LinkCadastroBtn leadId={ld.id} produtoId={ld.produto?.id} testid="lead-link-cadastro-btn" onDone={reload} />}
-              {(user.role !== "CORRETOR" || (ld.proprio && ld.corretor_id === user.id)) && <EditarLeadBtn lid={ld.id} onDone={reload} />}
+              {(user.role !== "CORRETOR" || (ld.proprio && ld.corretor_id === user.id) || ld.pode_editar_nome) && <EditarLeadBtn lid={ld.id} onDone={reload} />}
               {ld.cliente_id && <Button size="sm" variant="ghost" onClick={() => nav(`/clientes/${ld.cliente_id}`)} data-testid="lead-ver-cliente">Ver cliente</Button>}
               <ExcluirLeadBtn ids={[ld.id]} onDone={() => { onClose(); onChange?.(); }} />
             </div>

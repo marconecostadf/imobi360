@@ -1,4 +1,4 @@
-# Alteração de leads: corretor (lead próprio, com trava do telefone) e demais perfis (por alcance), em lote e pedido de alteração do telefone
+# Alteração de leads: corretor (lead próprio, com trava do telefone; lead recebido, só o nome no dia do recebimento) e demais perfis (por alcance), em lote e pedido de alteração do telefone
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from core import db, get_current_user, require, iso, now, only_digits, notify, manager_of, visible_owner_ids
-from routes_leads import hist, get_lead, produtos
+from routes_leads import hist, get_lead, produtos, TZ_SP
 
 router = APIRouter()
 CAMPOS = {"nome": "Nome", "telefone": "Telefone", "email": "E-mail", "produto": "Produto", "tipo_imovel": "Tipo de imóvel", "origem": "Origem",
@@ -45,8 +45,22 @@ async def alcance(ld, user):
     return ids is None or ld.get("corretor_id") in ids or ld.get("created_by") in ids
 
 
-async def _lead(lid, user):
+def pode_nome(ld, user):
+    """Lead recebido (não próprio): o corretor dono corrige SOMENTE o nome, até o fim do dia (Brasília) em que o lead foi atribuído a ele."""
+    if user["role"] != "CORRETOR" or ld.get("corretor_id") != user["id"] or ld.get("proprio"):
+        return False
+    try:
+        return datetime.fromisoformat(ld["atribuido_em"]).astimezone(TZ_SP).date() == now().astimezone(TZ_SP).date()
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+async def _lead(lid, user, so_nome=False):
     ld = await db.leads.find_one({"id": lid}, {"_id": 0})
+    if ld and so_nome and pode_nome(ld, user):
+        return ld
+    if ld and so_nome and user["role"] == "CORRETOR" and ld.get("corretor_id") == user["id"] and not ld.get("proprio"):
+        raise HTTPException(403, "O nome do lead só pode ser alterado no dia em que você o recebeu. Peça a alteração ao gerente.")
     if not ld or not await alcance(ld, user):
         raise HTTPException(403, "Você não pode alterar este lead")
     return ld
@@ -65,7 +79,9 @@ async def duplicado(lid, tel, email):
 
 @router.get("/leads/{lid}/edicao")
 async def info_edicao(lid: str, user=Depends(get_current_user)):
-    ld = await _lead(lid, user)
+    ld = await _lead(lid, user, so_nome=True)
+    if pode_nome(ld, user):
+        return {"lead": {"id": ld["id"], "nome": ld.get("nome")}, "so_nome": True}
     c = await cfg_edicao()
     trava = user["role"] == "CORRETOR" and travado(ld, c["trava_horas"])
     return {"lead": {k: ld.get(k) for k in ("id", "nome", "telefone", "email", "produto", "tipo_imovel", "origem", "interesse_detalhe", "status", "crm_etapa", "created_at")},
@@ -143,7 +159,9 @@ async def aplicar(ld, s, user, aprovado_por=None, motivo=""):
 
 @router.put("/leads/{lid}/editar")
 async def editar(lid: str, body: EditIn, user=Depends(get_current_user)):
-    ld = await _lead(lid, user)
+    ld = await _lead(lid, user, so_nome=body.nome is not None)
+    if pode_nome(ld, user) and body.model_fields_set - {"nome", "confirmar_duplicado"}:
+        raise HTTPException(403, "Neste lead você pode alterar somente o nome")
     s = await _novos(body, user, ld)
     if not s:
         return {"ok": True, "alterados": []}

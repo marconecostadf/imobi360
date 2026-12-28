@@ -2,15 +2,16 @@ import { useEffect, useState } from "react";
 import { LayoutGrid, List, MessageCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import { abrirWhats } from "@/lib/whats";
+import { avisarContato } from "@/lib/contatoLead";
 
 // Linha de STATUS do card reduzido (só quando houver)
 export const statusCard = (ld) => [ld.status === "agendado" && "Agendado", /proposta/.test(ld.status || "") && "Proposta emitida", ld.orc_n > 0 && "Simulação feita",
   ld.followup_cor === "vermelho" && "Follow-up vencido"].filter(Boolean).join(" · ");
 
-export const whatsDoLead = (ld, e) => { e.stopPropagation(); const d = String(ld.telefone || "").replace(/\D/g, ""); if (d) abrirWhats(`https://wa.me/${d}`); };
+export const whatsDoLead = (ld, e, onDone) => { e.stopPropagation(); const d = String(ld.telefone || "").replace(/\D/g, ""); if (d) { avisarContato(ld.id, "whatsapp", onDone); abrirWhats(`https://wa.me/${d}`); } };
 
-export function WhatsBtn({ ld }) {
-  return <button type="button" onClick={(e) => whatsDoLead(ld, e)} className="rounded-full p-0.5 text-emerald-700 hover:bg-emerald-50" aria-label="WhatsApp" data-testid={`crm-card-whats-${ld.id}`}><MessageCircle className="h-3.5 w-3.5" /></button>;
+export function WhatsBtn({ ld, onDone }) {
+  return <button type="button" onClick={(e) => whatsDoLead(ld, e, onDone)} className="rounded-full p-0.5 text-emerald-700 hover:bg-emerald-50" aria-label="WhatsApp" data-testid={`crm-card-whats-${ld.id}`}><MessageCircle className="h-3.5 w-3.5" /></button>;
 }
 
 // Botão duplo NORMAL | REDUZIDO (salvo por usuário neste dispositivo)

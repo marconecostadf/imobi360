@@ -5,11 +5,12 @@ import { api } from "@/src/api";
 import { C } from "@/src/theme";
 import { toast } from "@/src/toast";
 import { abrirWhats } from "@/src/whats";
+import { avisarContato } from "@/src/contatoLead";
 
 export const statusCard = (ld: any) => [ld.status === "agendado" && "Agendado", /proposta/.test(ld.status || "") && "Proposta emitida", ld.orc_n > 0 && "Simulação feita",
   ld.followup_cor === "vermelho" && "Follow-up vencido"].filter(Boolean).join(" · ");
 
-export const whatsDoLead = (ld: any) => { const d = String(ld.telefone || "").replace(/\D/g, ""); if (d) abrirWhats(`https://wa.me/${d}`); };
+export const whatsDoLead = (ld: any, onDone?: () => void) => { const d = String(ld.telefone || "").replace(/\D/g, ""); if (d) { avisarContato(ld.id, "whatsapp", onDone); abrirWhats(`https://wa.me/${d}`); } };
 
 // Botão duplo ▦ | ☰ (no celular só ícones; nome ao tocar e segurar), salvo por usuário neste aparelho
 export function useModoCard(uid?: string): [string, (v: string) => void] {

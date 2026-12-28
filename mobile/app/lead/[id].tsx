@@ -5,6 +5,7 @@ import { AppState, Linking, Platform, StyleSheet, Text, View } from "react-nativ
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { AlertTriangle, CalendarPlus, CheckCircle2, MessageCircle, Paperclip, Phone, UserCheck } from "lucide-react-native";
 import { api, errMsg, openFile } from "@/src/api";
+import { avisarContato } from "@/src/contatoLead";
 import { LeadTimer } from "@/src/components/LeadTimer";
 import { useAuth } from "@/src/auth";
 import { openWhatsApp } from "@/src/hooks";
@@ -65,7 +66,7 @@ export default function LeadDetail() {
   if (!ld) return <Screen back title="Lead"><Loading /></Screen>;
   const t = LEAD_STATUS[ld.status] || LEAD_STATUS.novo;
   const tel = waNum(ld.telefone);
-  const contato = (tipo: string) => api.post(`/leads/${id}/contato`, { tipo }).then(() => setTimeout(load, 500)).catch(() => {});
+  const contato = (tipo: "whatsapp" | "ligacao") => avisarContato(id as string, tipo, load);
   const ligar = () => { contato("ligacao"); if (Platform.OS === "web") window.open(`tel:+${tel}`); else Linking.openURL(`tel:+${tel}`).catch(() => toast.error("Não foi possível ligar")); };
   const tm = ld.timer;
   const ativo = !["convertido", "perdido"].includes(ld.status);

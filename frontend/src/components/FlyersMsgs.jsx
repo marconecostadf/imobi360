@@ -4,6 +4,7 @@ import { ImagePlus, Send, Copy, Download, Trash2 } from "lucide-react";
 import { api, errMsg, fileUrl, waNum, digits } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { abrirWhats, ehCelular, urlWeb } from "@/lib/whats";
+import { avisarContato } from "@/lib/contatoLead";
 import { Card, TextField, PageHead } from "@/components/Kit";
 import { DateField } from "@/components/Inputs";
 import { Button } from "@/components/ui/button";
@@ -220,6 +221,7 @@ export function EnvioFlyer({ ld, onClose, onSent }) {
         const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = file.name; a.click(); toast.success("Flyer baixado: anexe na conversa do cliente");
         if (ehCelular()) abrirWhats(`https://wa.me/${num}`); else window.open(urlWeb(num, ""), "_blank", "noopener");
       }
+      avisarContato(ld.id, "whatsapp", onSent);
       setPasso(2);
     } catch (e) { if (e?.name !== "AbortError") toast.error(errMsg(e)); }
   };

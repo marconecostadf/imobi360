@@ -219,6 +219,9 @@ async def registrar_envio(lid: str, body: EnvioIn, user=Depends(get_current_user
     await db.fu_envios.insert_one(dict(e))
     desc = f"Follow-up enviado ({body.canal}): " + (f"flyer \"{e['flyer_titulo']}\" + " if fl else "") + f"mensagem \"{titulo}\""
     await db.leads.update_one({"id": lid}, {"$push": {"historico": hist(user, desc)}})
+    if body.canal == "whatsapp":
+        from routes_crm import parar_timer
+        await parar_timer(lid, user, "WhatsApp")
     e.pop("_id", None)
     return e
 

@@ -418,6 +418,8 @@ async def _respondeu(ld, user, c, body):
         if em_cad or cad:
             s.update({"cadencia.status": "perd", "cadencia.ativo": False})
         push.append(hist(user, f"Status: {ld.get('status')} → perdido (motivo: {mot})"))
+    from routes_crm import parar_timer
+    await parar_timer(lid, user, "resposta do cliente")
     await db.leads.update_one({"id": lid}, {"$set": s, "$push": {"historico": {"$each": push}}})
     return out
 

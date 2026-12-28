@@ -10,6 +10,7 @@ import { Btn, Card, DateInput, H, Input, Select, Sheet, TimeInput, s, todayISO }
 import { AutoLinkBtn } from "@/src/components/AutoLinkBtn";
 import { toast } from "@/src/toast";
 import { ligar, whats } from "./Extras";
+import { avisarContato } from "@/src/contatoLead";
 import { OrcarBtn, OrcamentosLead } from "@/src/components/OrcamentosLead";
 import { FuPadraoBox, TransferirBox } from "@/src/components/RodadaCrm";
 import { CanalResultado, ContatosLead } from "@/src/components/FuCanal";
@@ -50,13 +51,14 @@ export function DetalheCRM({ ld, cfg, onClose, reload }: { ld: any; cfg: any; on
   useEffect(() => { if (full?.proximo_followup) setFu(partes(full.proximo_followup)); }, [full?.proximo_followup]);
   const run = async (fn: () => Promise<any>, ok: string) => { try { await fn(); toast.success(ok); reload(); carregar(); return true; } catch (e) { toast.error(errMsg(e)); return false; } };
   const tel = digits(ld.telefone);
+  const contatar = (tipo: "whatsapp" | "ligacao") => { setCanal(tipo); avisarContato(ld.id, tipo, () => { reload(); carregar(); setRev((x) => x + 1); }); };
   const etapa = full?.crm_etapa || ld.crm_etapa;
   const visitas = (full?.agendamentos || []).filter((a: any) => a.tipo === "visita").slice(0, 3);
   return (
     <Sheet visible onClose={onClose} title={`${ld.nome} · ${cfg.colunas.find((c: any) => c.id === etapa)?.nome || ""}`} testID="crm-detalhe">
       <View style={[s.row, { flexWrap: "wrap" }]}>
-        <Btn small variant="outline" label="Ligar" icon={<Phone size={16} color={C.onSurface} />} onPress={() => { setCanal("ligacao"); ligar(tel); }} testID="crm-ligar" />
-        <Btn small variant="outline" label="WhatsApp" icon={<MessageCircle size={16} color={C.onSurface} />} onPress={() => { setCanal("whatsapp"); whats(tel); }} testID="crm-whatsapp" />
+        <Btn small variant="outline" label="Ligar" icon={<Phone size={16} color={C.onSurface} />} onPress={() => { contatar("ligacao"); ligar(tel); }} testID="crm-ligar" />
+        <Btn small variant="outline" label="WhatsApp" icon={<MessageCircle size={16} color={C.onSurface} />} onPress={() => { contatar("whatsapp"); whats(tel); }} testID="crm-whatsapp" />
         <OrcarBtn ld={full || ld} onPress={onClose} testID="crm-novo-orcamento" />
         {!ld.cliente_id && <Btn small variant="outline" label="Transformar em cliente" onPress={() => { onClose(); router.push(`/pessoa/novo?tipo=cliente&lead=${ld.id}` as any); }} testID="crm-converter" />}
         {!ld.cliente_id && <AutoLinkBtn small leadId={ld.id} testID="crm-autocadastro-btn" />}

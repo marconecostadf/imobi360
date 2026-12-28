@@ -46,7 +46,7 @@ function CardLead({ ld, onOpen, colorido, reload, reduzido, mostrarCorretor }: {
       <Pressable onPress={() => onOpen(ld)} style={[st.card, { paddingVertical: 6, gap: 2 }, cor, cardReentrada(ld)]} testID={`crm-card-${ld.id}`}>
         <View style={st.top}><Text style={st.nome} numberOfLines={1}>{realce(ld.nome, ld.busca, "nome")}</Text>{seta}</View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Text style={st.small}>{realce(maskPhone(ld.telefone), ld.busca, "telefone")}</Text>
-          <Pressable onPress={() => whatsDoLead(ld)} hitSlop={8} testID={`crm-card-whats-${ld.id}`}><Text style={{ color: "#047857", fontWeight: "700", fontSize: 12 }}>WhatsApp</Text></Pressable></View>
+          <Pressable onPress={() => whatsDoLead(ld, reload)} hitSlop={8} testID={`crm-card-whats-${ld.id}`}><Text style={{ color: "#047857", fontWeight: "700", fontSize: 12 }}>WhatsApp</Text></Pressable></View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}><TermoSelo ld={ld} onChange={reload} testID={`crm-termo-${ld.id}`} /><Text style={st.small} numberOfLines={1}>{ld.produto?.nome}</Text></View>
         {!!stt && <Text style={[st.small, { color: C.accent, fontWeight: "700" }]} testID={`crm-card-status-${ld.id}`}>{stt}</Text>}
       </Pressable>);

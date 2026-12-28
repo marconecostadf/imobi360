@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { ExcluirLeadBtn } from "@/components/ExcluirLead";
 import { ReentradaBadge, TransferenciaPendenteBox, cardReentrada } from "@/components/Reentrada";
 import { CORES_KANBAN, momentoLead } from "@/lib/kanbanCores";
+import { avisarContato } from "@/lib/contatoLead";
 import LeadTimer from "@/components/LeadTimer";
 import { OrcarBtn, OrcarOuVer, OrcamentosLead } from "@/components/OrcamentosLead";
 import { TopScroll } from "@/components/TopScroll";
@@ -46,7 +47,7 @@ function CardLead({ ld, onOpen, onDrag, colorido, reload, reduzido, mostrarCorre
       <div draggable onDragStart={(e) => { e.dataTransfer.setData("lead", ld.id); onDrag?.(ld.id); }} onClick={() => onOpen(ld)}
         className={`cursor-pointer rounded-lg border px-2 py-1.5 text-xs shadow-sm hover:shadow-md ${cor}`} data-testid={`crm-card-${ld.id}`} data-reduzido="1">
         <div className="flex items-center justify-between gap-1"><p className="truncate font-semibold"><Realce texto={ld.nome} busca={ld.busca} campo="nome" /><TesteTag r={ld} /></p>{seta}</div>
-        <div className="flex items-center gap-1 tabular text-muted-foreground"><Realce texto={maskPhone(ld.telefone)} busca={ld.busca} campo="telefone" /><WhatsBtn ld={ld} /></div>
+        <div className="flex items-center gap-1 tabular text-muted-foreground"><Realce texto={maskPhone(ld.telefone)} busca={ld.busca} campo="telefone" /><WhatsBtn ld={ld} onDone={reload} /></div>
         <div className="flex flex-wrap items-center gap-1"><TermoSelo ld={ld} onChange={reload} testid={`crm-termo-${ld.id}`} />{ld.interesse ? <SeloInteresse ld={ld} testid={`crm-card-interesse-${ld.id}`} /> : <span className="truncate">{ld.produto?.nome}</span>}</div>
         {st && <p className="text-[11px] font-semibold text-primary" data-testid={`crm-card-status-${ld.id}`}>{st}</p>}
       </div>);
@@ -93,6 +94,7 @@ function Detalhe({ ld, cfg, onClose, reload, mostrarCorretor }) {
   useEffect(() => { api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {}); }, [ld.id]);
   const run = async (fn, ok) => { try { await fn(); toast.success(ok); reload(); api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {}); return true; } catch (e) { toast.error(errMsg(e)); return false; } };
   const tel = digits(ld.telefone);
+  const contatar = (tipo) => { setCanal(tipo); avisarContato(ld.id, tipo, () => { reload(); setRev((x) => x + 1); }); };
   return (
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto" data-testid="crm-detalhe">
@@ -102,8 +104,8 @@ function Detalhe({ ld, cfg, onClose, reload, mostrarCorretor }) {
         <TransferenciaPendenteBox ld={full || ld} onDone={reload} />
         <InteresseCampo ld={full || ld} onChange={reload} />
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" asChild><a href={`tel:${tel}`} onClick={() => setCanal("ligacao")} data-testid="crm-ligar"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
-          <Button size="sm" variant="outline" asChild><a href={`https://wa.me/${waNum(tel)}`} target="_blank" rel="noreferrer" onClick={() => setCanal("whatsapp")} data-testid="crm-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
+          <Button size="sm" variant="outline" asChild><a href={`tel:${tel}`} onClick={() => contatar("ligacao")} data-testid="crm-ligar"><Phone className="mr-1 h-4 w-4" />Ligar</a></Button>
+          <Button size="sm" variant="outline" asChild><a href={`https://wa.me/${waNum(tel)}`} target="_blank" rel="noreferrer" onClick={() => contatar("whatsapp")} data-testid="crm-whatsapp"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
           <OrcarBtn ld={full || ld} testid="crm-novo-orcamento" />
           <Button size="sm" variant="outline" onClick={() => nav(`/solicitacoes?lead=${ld.id}`)} data-testid="crm-solicitar-sdr">Solicitar simulação ao SDR</Button>
           <ExcluirLeadBtn ids={[ld.id]} onDone={onClose} testid="crm-excluir-lead" />

@@ -5,6 +5,7 @@ import { api } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { C } from "@/src/theme";
 import { Btn, Chip, Chips, DateInput, Empty, Loading, Screen, s } from "@/src/ui";
+import { avisarContato } from "@/src/contatoLead";
 import { openUrl } from "@/src/components/WhatsAcesso";
 import { NotifItem, useAbrirNotif } from "@/src/components/NotifBell";
 
@@ -45,8 +46,8 @@ export default function Notificacoes() {
           <NotifItem n={n} testID={`notif-item-${n.id}`} onPress={() => { abrir(n); setD((x: any) => ({ ...x, items: x.items.map((y: any) => (y.id === n.id ? { ...y, read: true } : y)) })); }} />
           {!!n.telefone && (
             <View style={s.row}>
-              <Btn small variant="outline" label="Ligar" icon={<Phone size={14} color={C.onSurface} />} onPress={() => ligar(n.telefone)} testID={`notif-ligar-${n.id}`} />
-              <Btn small variant="whatsapp" label="WhatsApp" icon={<MessageCircle size={14} color="#FFFFFF" />} onPress={() => openUrl(`https://wa.me/${n.telefone}`)} testID={`notif-whats-${n.id}`} />
+              <Btn small variant="outline" label="Ligar" icon={<Phone size={14} color={C.onSurface} />} onPress={() => { avisarContato(n.lead_id, "ligacao"); ligar(n.telefone); }} testID={`notif-ligar-${n.id}`} />
+              <Btn small variant="whatsapp" label="WhatsApp" icon={<MessageCircle size={14} color="#FFFFFF" />} onPress={() => { avisarContato(n.lead_id, "whatsapp"); openUrl(`https://wa.me/${n.telefone}`); }} testID={`notif-whats-${n.id}`} />
             </View>
           )}
         </View>

@@ -32,5 +32,18 @@ async def main():
     for m in ("unique", "reserva_vale", "padrao"):
         r = sim(m, {})
         chk(f"{m}: simulação traz a data do financiamento", bool(r.get("data_financiamento")) and not r["erros"], (r.get("data_financiamento"), r["erros"]))
+    # Unique com entrada no ato: nenhum mês vazio entre ato, Plano Fácil e financiamento (dia 06 cai a menos de 30 dias do ato)
+    ato = {"data_base": "2026-12-29", "dia_vencimento": 6}
+    r = sim("unique", {**ato, "plano_facil": True})
+    ini = {tuple(s["inicio"] for s in pl["series"]) for pl in r["planos"]}
+    chk("Unique Plano Fácil 01/2027 a 12/2028: financiamento em 06/01/2029, sem pular janeiro", ini == {("06/01/2027", "06/01/2029")}, ini)
+    r = sim("unique", ato)
+    ini = {pl["series"][0]["inicio"] for pl in r["planos"]}
+    chk("Unique plano normal, ato 29/12/2026: financiamento em 06/01/2027", ini == {"06/01/2027"}, ini)
+    r = sim("unique", {**ato, "plano_facil": True, "primeiro_vencimento": "2027-03-06"})
+    ini = {tuple(s["inicio"] for s in pl["series"]) for pl in r["planos"]}
+    chk("Unique 1º vencimento digitado (06/03/2027): Plano Fácil começa nele e o financiamento logo depois", ini == {("06/03/2027", "06/03/2029")}, ini)
+    r = sim("unique", {**ato, "primeiro_vencimento": "2027-03-06"})
+    chk("Unique plano normal respeita o 1º vencimento digitado", r.get("data_financiamento") == "06/03/2027", r.get("data_financiamento"))
     print("OK", len(OK))
     print("FALHAS", FAIL)

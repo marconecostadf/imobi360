@@ -12,6 +12,8 @@ def ajustar_datas(res, params, regras, hoje):
     ultima = max(datas + [hoje])
     dias = sorted(int(x) for x in regras.get("dias_vencimento") or [])
     pedida = parse_date(params.get("data_financiamento"))
+    # 1º vencimento digitado pelo usuário vale como início mínimo; o sugerido pelo motor não (no Unique ele pula um mês para dar 30 dias do ato)
+    livre = parse_date(params.get("primeiro_vencimento"))
     out = None
     for pl in res.get("planos") or []:
         series = pl.get("series") or []
@@ -23,10 +25,11 @@ def ajustar_datas(res, params, regras, hoje):
         dia = int(params.get("dia_vencimento") or 0) or base.day
         fim_ent = ultima
         if pf:
-            pf_ini = vm(ultima, 1, dia)
+            pf_ini = max(vm(ultima, 1, dia), livre or ultima)
             pf["inicio"] = fmt_d(pf_ini)
             fim_ent = vm(pf_ini, int(pf["qtd"]) - 1, dia)
-        sugerida = max(vm(fim_ent, 1, dia), base)
+        # sempre o mês seguinte à última parcela da entrada/Plano Fácil, sem mês vazio no meio
+        sugerida = max(vm(fim_ent, 1, dia), livre or fim_ent)
         fin = pedida or sugerida
         offs = [_meses(base, parse_date(s["inicio"])) for s in outras]
         for s, k in zip(outras, offs):

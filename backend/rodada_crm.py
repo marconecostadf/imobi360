@@ -411,39 +411,23 @@ async def transferir(body: TransfIn, user=Depends(require("leads.transferir"))):
         if body.levar_agenda:
             await db.agenda.update_many(fut, {"$set": {"corretor_id": c["id"], "corretor_nome": c["name"]}})
         else:
-            await db.agenda.update_many(fut, {"$set": {"status": "cancelado", "status_por": user["name"], "status_em": iso(), "observacao": "Lead transferido sem os agendamentos"}})
+            await db.agenda.update_many(fut, {"$set": {"status": "cancelado", "status_por": user["name"], "status_em": iso(), "observacao": "Agendamento cancelado"}})
             await db.leads.update_one({"id": ld["id"]}, {"$set": {"proximo_followup": None, "fu_origem": None, "fu_padrao": None}})
         if st == "atribuido":
             await iniciar_timer(ld["id"])
         await audit(user, "lead.transferencia", "lead", ld["id"], reg)
-        if mesma_eq:
-            await notify("lead.atribuido", f"Novo lead recebido: {ld['nome']}", f"Você recebeu o lead {ld['nome']} ({(ld.get('produto') or {}).get('nome') or ''}).",
-                         None, extra_users=[c["id"]], link="/leads", admins=False)
-        else:
-            await notify("lead.transferido", "Lead transferido para você", f"O lead {ld['nome']} foi transferido para você por {user['name']}" + (f" (antes com {de_nome})" if de_nome else "") + ".",
-                         None, extra_users=[c["id"]], link="/leads", admins=False)
+        # mesmo aviso em qualquer caso: quem recebe não fica sabendo que o lead veio de outro corretor
+        await notify("lead.atribuido", f"Novo lead recebido: {ld['nome']}", f"Você recebeu o lead {ld['nome']} ({(ld.get('produto') or {}).get('nome') or ''}).",
+                     None, extra_users=[c["id"]], link="/leads", admins=False)
     return {"transferidos": mesma + outra, "mesma_equipe": mesma, "outra_equipe": outra}
 
 
 def mascarar(ld, user):
-    """Corretor que recebeu por transferência na mesma equipe não vê a origem: anotações anteriores = "Atendimento anterior"."""
-    if user["role"] in SUPERIOR:
-        return ld
-    ld.pop("historico_superior", None)
-    lim = ld.get("anterior_ate")
-    if lim and ld.get("corretor_id") == user["id"]:
-        ld.pop("transferencias", None)
-        for o in ld.get("observacoes") or []:
-            if (o.get("data") or "") < lim:
-                o["autor"], o["autor_id"] = "Atendimento anterior", None
-        for h in ld.get("historico") or []:
-            if (h.get("data") or "") < lim:
-                h["usuario"] = "Atendimento anterior"
-                h["descricao"] = re.sub(r"(Transferido|Reatribuído|Atribuído)[^—]*", "Atendimento anterior ", h["descricao"]) if re.search(r"Transferido|Reatribuído|Atribuído a", h["descricao"]) else h["descricao"]
-        for c in ld.get("contatos") or []:
-            if (c.get("em") or "") < lim:
-                c["por"] = "Atendimento anterior"
-        ld["atendimento_anterior"] = True
+    """Corretor não vê com quem o lead estava antes (ver origem_lead.py)."""
+    from origem_lead import mascarar as m
+    if user["role"] not in SUPERIOR:
+        ld = m(ld, user)
+        ld.pop("historico_superior", None)
     return ld
 
 
@@ -451,10 +435,10 @@ def mascarar(ld, user):
 @router.get("/crm/todos")
 async def crm_todos(user=Depends(require("crm.todos"))):
     f = {**(await lead_scope(user)), "status": {"$nin": ["perdido"]}, "encerrado": None}
-    leads = await db.leads.find(f, {"_id": 0, "historico": 0, "historico_superior": 0}).sort("created_at", -1).to_list(5000)
+    leads = await db.leads.find(f, {"_id": 0, "historico": 0, **({} if user["role"] == "CORRETOR" else {"historico_superior": 0})}).sort("created_at", -1).to_list(5000)
     from routes_meucrm import crm_cfg, _card
     ids = [c["id"] for c in (await crm_cfg())["colunas"]]
-    return [_card(x, ids) for x in leads]
+    return [mascarar(_card(x, ids), user) for x in leads]
 
 
 # ---------------- PRODUTOS: desativar / excluir ----------------

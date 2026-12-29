@@ -159,7 +159,7 @@ async def _validate_user(body: UserIn, uid=None):
     q = {"id": {"$ne": uid}} if uid else {}
     from contas_vinculadas import checar
     aviso = await checar(cpf, body.phone, body.email.strip().lower(), body.role, uid)
-    if body.creci and await db.users.find_one({**q, "creci": body.creci.strip().upper()}):
+    if body.creci and await db.users.find_one({**q, "creci": body.creci.strip().upper(), "excluido": {"$ne": True}}):
         raise HTTPException(400, "CRECI já cadastrado para outro usuário")
     if await db.users.find_one({**q, "email": body.email.strip().lower()}):
         raise HTTPException(400, "E-mail já cadastrado")
@@ -178,7 +178,7 @@ async def _validate_user(body: UserIn, uid=None):
 async def list_users(user=Depends(get_current_user)):
     ids = await visible_owner_ids(user)
     q = {} if ids is None or "usuarios.gerenciar" in user["permissions"] else {"id": {"$in": ids}}
-    us = await db.users.find(q, {**USER_PUBLIC, "cadastro_rascunho": 0, "temp_password_hash": 0}).sort("name", 1).to_list(2000)
+    us = await db.users.find({**q, "excluido": {"$ne": True}}, {**USER_PUBLIC, "cadastro_rascunho": 0, "temp_password_hash": 0}).sort("name", 1).to_list(2000)
     from core import cadastro_faltando, minimos_faltando
     for u in us:
         if u.get("pending"):
@@ -188,7 +188,7 @@ async def list_users(user=Depends(get_current_user)):
 
 @router.get("/users/options")
 async def user_options(role: Optional[str] = None, user=Depends(get_current_user)):
-    return await db.users.find({"pending": {"$ne": True}, **({"role": role, "active": True} if role else {})}, {"_id": 0, "id": 1, "name": 1, "role": 1, "active": 1, "superior_id": 1}).sort("name", 1).to_list(2000)
+    return await db.users.find({"pending": {"$ne": True}, "excluido": {"$ne": True}, **({"role": role, "active": True} if role else {})}, {"_id": 0, "id": 1, "name": 1, "role": 1, "active": 1, "superior_id": 1}).sort("name", 1).to_list(2000)
 
 
 @router.post("/users")
@@ -205,7 +205,7 @@ async def create_user(body: UserIn, user=Depends(require("usuarios.gerenciar")))
 
 @router.put("/users/{uid}")
 async def update_user(uid: str, body: UserIn, user=Depends(require("usuarios.gerenciar"))):
-    if not await db.users.find_one({"id": uid}):
+    if not await db.users.find_one({"id": uid, "excluido": {"$ne": True}}):
         raise HTTPException(404, "Usuário não encontrado")
     d = await _validate_user(body, uid)
     aviso = d.pop("_aviso")
@@ -307,7 +307,7 @@ async def _signup_erros(b: SignupIn, email):
         er["birth_date"] = "Data de nascimento inválida"
     perfil = b.perfil if b.perfil in ("CORRETOR", "SDR") else "CORRETOR"
     creci = (b.creci or "").strip().upper()
-    if creci and await db.users.find_one({"creci": creci}, {"_id": 0, "id": 1}):
+    if creci and await db.users.find_one({"creci": creci, "excluido": {"$ne": True}}, {"_id": 0, "id": 1}):
         er["creci"] = "Este CRECI já possui cadastro"
     if len(b.password) < 8 or not any(c.isdigit() for c in b.password) or not any(c.isalpha() for c in b.password):
         er["password"] = "A senha deve ter ao menos 8 caracteres, com letras e números"

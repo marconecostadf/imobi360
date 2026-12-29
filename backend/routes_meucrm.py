@@ -507,7 +507,7 @@ class ContatoUIn(BaseModel):
 async def gerar_acesso(uid: str, body: ContatoUIn, user=Depends(require("equipe.editar"))):
     import re
     from routes_users import _issue_access
-    u = await db.users.find_one({"id": uid}, {"_id": 0})
+    u = await db.users.find_one({"id": uid, "excluido": {"$ne": True}}, {"_id": 0})
     if not u:
         raise HTTPException(404, "Usuário não encontrado")
     email = (body.email or u.get("email") or "").strip().lower()

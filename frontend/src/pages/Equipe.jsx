@@ -12,6 +12,7 @@ import { PageHead, TextField, NativeSelect } from "@/components/Kit";
 import CadastroCorretor, { ProdutoResumo, useProdutos } from "@/components/CadastroCorretor";
 import { EnviarAcessoWhats } from "@/components/WhatsAcesso";
 import { useAuth } from "@/context/Auth";
+import { ExcluirUsuario } from "@/components/ExcluirUsuario";
 import { AcessosEquipe } from "@/components/AcessosEquipe";
 import { PendentesCadastro } from "@/components/PendentesCadastro";
 import { api, errMsg, maskPhone } from "@/lib/api";
@@ -103,11 +104,12 @@ export default function Equipe() {
                 {u.acesso_pendente ? <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold">sem acesso</span> : null}</p>
               <p className="text-xs text-muted-foreground">{meta?.role_label?.[u.role]} · {u.acesso_pendente ? "sem e-mail" : u.email} · {maskPhone(u.phone)}{u.creci ? ` · CRECI ${u.creci}` : ""} · <ProdutoResumo produto={u.produto} produtos={produtos} /> · Perfil: {(Array.isArray(u.perfil_atendimento) ? u.perfil_atendimento : ["Todos"]).join(", ")}</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {can("equipe.editar") && <Button size="sm" variant="outline" onClick={() => setEdit(u)} data-testid={`equipe-edit-${u.email || u.id}`}><Pencil className="mr-1 h-4 w-4" />{u.cadastro_completo === false || !u.endereco ? "Completar cadastro" : "Editar cadastro"}</Button>}
               {can("equipe.editar") && <Button size="sm" variant="outline" onClick={() => setAp(u)} data-testid={`equipe-perfil-${u.id}`}>Perfil/acesso</Button>}
               {can("usuarios.resetar_senha") && <Button size="sm" variant="outline" onClick={() => reset(u)} disabled={!u.active} data-testid={`equipe-reset-${u.email}`}><KeyRound className="mr-1 h-4 w-4" />Resetar senha</Button>}
               {can("usuarios.gerenciar") && <Button size="sm" variant="outline" onClick={() => setDiag(u)} data-testid={`equipe-diag-${u.id}`}><Stethoscope className="mr-1 h-4 w-4" />Diagnosticar</Button>}
+              <ExcluirUsuario u={u} onDone={load} />
             </div>
           </div>
         ))}

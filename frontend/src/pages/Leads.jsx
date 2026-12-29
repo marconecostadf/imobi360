@@ -126,7 +126,7 @@ function NovoLead({ open, onClose, produtos, proprio }) {
           <NativeSelect label="Tipo de imóvel de interesse" value={f.tipo_imovel || ""} onChange={s("tipo_imovel")} options={["Loteamento", "Apartamento", "Casa", "Usados", "Chácara", "Fazenda"]} placeholder="Não informado" testid="lead-tipo-imovel-select" />
           {f.produto_id === "imoveis" && <NativeSelect className="sm:col-span-2" label="Imóvel da carteira" placeholder="Genérico (sem imóvel definido)" value={f.imovel_id} onChange={s("imovel_id")}
             options={imoveis.map((i) => ({ value: i.id, label: `${i.codigo || ""} ${i.titulo || i.tipo || ""}`.trim() }))} testid="lead-imovel-select" />}
-          {proprio && <div className="sm:col-span-2"><NotaField label="Observações (opcional)" value={f.observacao} onChange={s("observacao")} testid="lead-obs-input" /></div>}
+          <div className="sm:col-span-2"><NotaField label="Observação (opcional)" placeholder="Ex.: pergunta específica do cliente" value={f.observacao} onChange={s("observacao")} testid="lead-obs-input" /></div>
           {plantao && <BlocoPlantao pl={pl} setPl={setPl} info={info} />}
           {distribui && <div className="rounded-lg border p-3 sm:col-span-2" data-testid="lead-distribuicao"><p className="mb-2 text-sm font-semibold">Distribuição</p><EscolhaDistribuicao value={dist} onChange={setDist} auto /></div>}
         </div>

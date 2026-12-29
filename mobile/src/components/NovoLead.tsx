@@ -85,7 +85,7 @@ export function NovoLead({ open, onClose, produtos, proprio, onSaved }: P) {
       <Select label="Tipo de imóvel de interesse" value={f.tipo_imovel || ""} onChange={sv("tipo_imovel")} options={TIPOS} placeholder="Não informado" testID="lead-tipo-imovel-select" />
       {f.produto_id === "imoveis" && <Select label="Imóvel da carteira" placeholder="Genérico (sem imóvel definido)" value={f.imovel_id} onChange={sv("imovel_id")}
         options={imoveis.map((i) => ({ value: i.id, label: `${i.codigo || ""} ${i.titulo || i.tipo || ""}`.trim() }))} testID="lead-imovel-select" />}
-      {proprio && <Input label="Observações (opcional)" value={f.observacao} onChange={sv("observacao")} multiline testID="lead-obs-input" />}
+      <Input label="Observação (opcional)" placeholder="Ex.: pergunta específica do cliente" value={f.observacao} onChange={sv("observacao")} multiline testID="lead-obs-input" />
       {plantao && <BlocoPlantao pl={pl} setPl={setPl} info={info} />}
       {distribui && <View style={st.dist} testID="lead-distribuicao"><Text style={st.label}>DISTRIBUIÇÃO</Text><EscolhaDistribuicao value={dist} onChange={setDist} auto /></View>}
       <P muted>{proprio ? "Lead próprio: fica com você, não entra na roleta." : "A data de entrada é registrada automaticamente."}</P>

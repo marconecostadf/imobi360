@@ -104,6 +104,9 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
   const [items, setItems] = useState<any[] | null>(null);
   const [cors, setCors] = useState<any[]>([]);
   const [f, setF] = useState(EMPTY_F);
+  const [busca, setBusca] = useState("");
+  const [q, setQ] = useState(""); // texto já "assentado": busca enquanto digita, sem um pedido por tecla
+  useEffect(() => { const t = setTimeout(() => setQ(busca.trim()), 250); return () => clearTimeout(t); }, [busca]);
   const [showF, setShowF] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
   const [novo, setNovo] = useState(false);
@@ -114,7 +117,11 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
     try { const d = await api.post("/leads/reatribuir-roleta", { lead_ids: sel, motivo }); toast.success(`${d.reatribuidos.length} lead(s) devolvido(s) à roleta`); setMotivo(""); refresh(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   useEffect(() => { api.get("/leads-corretores").then(setCors).catch(() => {}); }, []);
-  useEffect(() => { api.get("/leads", Object.fromEntries(Object.entries(f).filter(([, v]) => v))).then((r: any[]) => { setItems(r); setSel([]); }).catch(() => setItems([])); }, [f, tick]);
+  useEffect(() => { // enquanto digita, só vale a resposta da última busca
+    let vivo = true;
+    api.get("/leads", Object.fromEntries(Object.entries({ ...f, busca: q }).filter(([, v]) => v))).then((r: any[]) => { if (vivo) { setItems(r); setSel([]); } }).catch(() => { if (vivo) setItems([]); });
+    return () => { vivo = false; };
+  }, [f, q, tick]);
   const nFil = Object.values(f).filter(Boolean).length;
   const selecionaveis = (items || []).filter((l) => !travado(l));
   const all = !!selecionaveis.length && sel.length === selecionaveis.length;
@@ -125,7 +132,8 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
         <Btn style={s.flex} label="Novo lead" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setNovo(true)} testID="novo-lead-btn" />
         <Pressable onPress={() => setShowF(true)} style={st.filterBtn} testID="leads-filtros-btn"><SlidersHorizontal size={20} color={C.onSurface} />{nFil > 0 && <View style={st.dot}><Text style={st.dotTxt}>{nFil}</Text></View>}</Pressable>
       </View>
-      <LimparFiltros testID="leads-limpar-filtros" ativo={nFil > 0} onPress={() => setF(EMPTY_F)} />
+      <Input value={busca} onChange={setBusca} placeholder="Parte do nome ou do telefone" autoCorrect={false} testID="filtro-lead-busca" />
+      <LimparFiltros testID="leads-limpar-filtros" ativo={nFil > 0 || !!busca} onPress={() => { setBusca(""); setF(EMPTY_F); }} />
       <LeadWhatsAppBtn onDone={refresh} />
       <View style={st.bar} testID="atribuir-bar">
         <View style={s.between}>

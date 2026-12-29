@@ -310,15 +310,10 @@ async def _produto(body: LeadIn):
 async def list_leads(status: Optional[str] = None, produto: Optional[str] = None, origem: Optional[str] = None, origem_original: Optional[str] = None, de: Optional[str] = None,
                      ate: Optional[str] = None, corretor_id: Optional[str] = None, busca: Optional[str] = None, user=Depends(require_any("leads.gerenciar", "leads.ver"))):
     f = await lead_scope(user)
-    if busca and busca.strip():  # um campo só: nome (parte do nome, sem diferenciar maiúscula) ou telefone (só os dígitos)
-        import re
-        b = busca.strip()
-        ou = [{"nome": {"$regex": re.escape(b), "$options": "i"}}]
-        dig = only_digits(b)
-        if len(dig) >= 3:
-            dig = dig[2:] if dig.startswith("55") and len(dig) in (12, 13) else dig
-            ou.append({"telefone": {"$regex": re.escape(dig)}})
-        f["$and"] = f.get("$and", []) + [{"$or": ou}]
+    from busca_lead import filtro_busca
+    cond = filtro_busca(busca)  # um campo só: parte do nome ou qualquer trecho do telefone
+    if cond:
+        f["$and"] = f.get("$and", []) + [cond]
     if produto:
         f["produto.id"] = produto
     if origem:
@@ -337,7 +332,8 @@ async def list_leads(status: Optional[str] = None, produto: Optional[str] = None
         f["created_at"] = {**({"$gte": de} if de else {}), **({"$lte": ate + "T23:59:59.999999+00:00"} if ate else {})}
     from routes_crm import enriquecer
     from rodada_crm import mascarar
-    return [mascarar(enriquecer(x), user) for x in await db.leads.find(f, {"_id": 0, "historico": 0, "observacoes": 0}).sort("created_at", -1).to_list(5000)]
+    leads = await db.leads.find(f, {"_id": 0, "historico": 0, "observacoes": 0}).sort("created_at", -1).to_list(None if cond else 5000)  # na busca vêm todos os que combinam
+    return [mascarar(enriquecer(x), user) for x in leads]
 
 
 @router.get("/leads/{lid}")

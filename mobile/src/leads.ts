@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "@/src/api";
+import { norm } from "@/src/buscaSistema";
 
 // Mesmas constantes do web (frontend/src/lib/leads.js), com as cores em valores RN.
 type Tone = { label: string; bg: string; border: string; text: string; dot?: string };
@@ -39,3 +40,22 @@ export function useProdutos() {
 }
 export const produtoResumo = (produto: any, produtos: any[]) =>
   !produto || produto.modo !== "focado" ? "Todos os produtos" : `Focado: ${produto.itens.map((i: string) => produtos.find((p) => p.id === i)?.nome || i).join(", ")}`;
+
+// Mesma regra da Consulta de leads (backend/busca_lead.py): parte do nome, sem acento e em qualquer ordem, ou trecho do telefone com ou sem máscara.
+export const casaLead = (l: any, busca: string) => {
+  const q = busca.trim();
+  const dg = (x: any) => String(x || "").replace(/\D/g, "");
+  const tel = dg(l.telefone);
+  const nome = norm(l.nome);
+  if (!/[\p{L}\d]/u.test(q)) return true;
+  if (!/\p{L}/u.test(q)) {
+    let d = dg(q);
+    if (d.startsWith("55") && (d.length === 12 || d.length === 13 || q.startsWith("+"))) d = d.slice(2);
+    if (d.startsWith("0") && (d.length === 11 || d.length === 12)) d = d.slice(1);
+    const vs = [d];
+    if (d.length === 11 && d[2] === "9") vs.push(d.slice(0, 2) + d.slice(3));
+    if (d.length === 10) vs.push(`${d.slice(0, 2)}9${d.slice(2)}`);
+    return vs.some((v) => tel.includes(v)) || nome.includes(q);
+  }
+  return norm(q).split(/\s+/).every((t) => nome.includes(t) || (!/\p{L}/u.test(t) && !!dg(t) && tel.includes(dg(t))));
+};

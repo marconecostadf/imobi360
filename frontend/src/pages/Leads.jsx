@@ -242,7 +242,7 @@ function Consulta({ onOpen, tick, refresh }) {
   const [cors, setCors] = useState([]);
   const [f, setF] = useState({ status: "", produto: "", origem: "", de: "", ate: "", corretor_id: "", busca: "" });
   const [busca, setBusca] = useState("");
-  useEffect(() => { const t = setTimeout(() => setF((x) => (x.busca === busca.trim() ? x : { ...x, busca: busca.trim() })), 400); return () => clearTimeout(t); }, [busca]);
+  useEffect(() => { const t = setTimeout(() => setF((x) => (x.busca === busca.trim() ? x : { ...x, busca: busca.trim() })), 250); return () => clearTimeout(t); }, [busca]);
   const [todasOrigens, setTodas] = useState([]);
   useEffect(() => { api.get("/origens").then((r) => setTodas(r.data.map((o) => o.descricao))).catch(() => {}); }, []);
   const [sel, setSel] = useState([]);
@@ -252,12 +252,16 @@ function Consulta({ onOpen, tick, refresh }) {
     try { const { data } = await api.post("/leads/reatribuir-roleta", { lead_ids: sel, motivo }); toast.success(`${data.reatribuidos.length} lead(s) devolvido(s) à roleta`); refresh(); } catch (e) { toast.error(errMsg(e)); }
   };
   useEffect(() => { api.get("/leads-corretores").then((r) => setCors(r.data)); }, []);
-  useEffect(() => { api.get("/leads", { params: Object.fromEntries(Object.entries(f).filter(([, v]) => v)) }).then((r) => { setItems(r.data); setSel([]); }); }, [f, tick]);
+  useEffect(() => { // enquanto digita, só vale a resposta da última busca
+    let vivo = true;
+    api.get("/leads", { params: Object.fromEntries(Object.entries(f).filter(([, v]) => v)) }).then((r) => { if (vivo) { setItems(r.data); setSel([]); } }).catch((e) => { if (vivo) toast.error(errMsg(e)); });
+    return () => { vivo = false; };
+  }, [f, tick]);
   const all = items.length > 0 && sel.length === items.length;
   return (
     <div data-testid="consulta-leads">
       <Card className="mb-4 grid grid-cols-2 gap-3 p-4 md:grid-cols-6">
-        <Field label="Buscar" className="col-span-2"><input className="h-10 w-full rounded-md border px-3 text-sm" placeholder="Nome ou telefone do lead" value={busca} onChange={(e) => setBusca(e.target.value)} data-testid="filtro-lead-busca" /></Field>
+        <Field label="Buscar" className="col-span-2"><input className="h-10 w-full rounded-md border px-3 text-sm" placeholder="Parte do nome ou do telefone" value={busca} onChange={(e) => setBusca(e.target.value)} data-testid="filtro-lead-busca" /></Field>
         <NativeSelect label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={user?.role === "ADMIN" ? statusOptsAdmin : statusOpts} placeholder="Todos" testid="filtro-lead-status" />
         <NativeSelect label="Produto" value={f.produto} onChange={(v) => setF({ ...f, produto: v })} options={produtos.map((p) => ({ value: p.id, label: p.nome }))} placeholder="Todos" testid="filtro-lead-produto" />
         <NativeSelect label="Origem" value={f.origem} onChange={(v) => setF({ ...f, origem: v })} options={todasOrigens} placeholder="Todas" testid="filtro-lead-origem" />

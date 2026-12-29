@@ -5,22 +5,27 @@ import { Hourglass } from "lucide-react-native";
 import { api } from "@/src/api";
 import { fmtDateTime, maskPhone } from "@/src/format";
 import { C, F } from "@/src/theme";
-import { Btn, Card, Empty, Loading } from "@/src/ui";
+import { casaLead } from "@/src/leads";
+import { Btn, Card, Empty, Input, Loading } from "@/src/ui";
 import { DistribuirBox } from "@/src/components/Distribuir";
 
 // Espelha frontend/src/components/LeadsAguardando.jsx.
 export function LeadsAguardando({ tick }: { tick: number }) {
   const router = useRouter();
   const [rows, setRows] = useState<any[] | null>(null);
+  const [busca, setBusca] = useState("");
   const [aberto, setAberto] = useState("");
   const load = () => api.get("/leads-aguardando").then(setRows).catch(() => setRows([]));
   useEffect(() => { load(); }, [tick]);
   if (!rows) return <Loading />;
   if (!rows.length) return <Empty>Nenhum lead aguardando distribuição.</Empty>;
+  const vis = rows.filter((l) => casaLead(l, busca));
   return (
     <View style={{ gap: 10 }} testID="leads-aguardando">
       <Text style={st.sub}>{rows.length} lead(s) aguardando distribuição</Text>
-      {rows.map((l) => (
+      <Input value={busca} onChange={setBusca} placeholder="Parte do nome ou do telefone" autoCorrect={false} testID="aguardando-busca" />
+      {!vis.length && <Empty>Nenhum lead encontrado para a busca.</Empty>}
+      {vis.map((l) => (
         <Card key={l.id} testID={`aguardando-${l.id}`}>
           <Pressable onPress={() => router.push(`/lead/${l.id}`)} testID={`aguardando-abrir-${l.id}`}>
             <Text style={st.n}>{l.nome}</Text>

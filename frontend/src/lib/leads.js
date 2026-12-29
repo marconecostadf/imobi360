@@ -1,3 +1,5 @@
+import { norm } from "@/lib/buscaSistema";
+
 export const LEAD_STATUS = {
   novo: { label: "Novo", cls: "bg-amber-50 border-amber-400 text-amber-900" },
   atribuido: { label: "Atribuído", cls: "bg-sky-50 border-sky-300 text-sky-900" },
@@ -32,3 +34,22 @@ export const corDe = (id) => PALETA[[...(id || "")].reduce((a, c) => a + c.charC
 export const pad = (n) => String(n).padStart(2, "0");
 export const localInput = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 export const hhmm = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
+// Mesma regra da Consulta de leads (backend/busca_lead.py): parte do nome, sem acento e em qualquer ordem, ou trecho do telefone com ou sem máscara.
+export const casaLead = (l, busca) => {
+  const q = busca.trim();
+  const dg = (x) => String(x || "").replace(/\D/g, "");
+  const tel = dg(l.telefone);
+  const nome = norm(l.nome);
+  if (!/[\p{L}\d]/u.test(q)) return true;
+  if (!/\p{L}/u.test(q)) {
+    let d = dg(q);
+    if (d.startsWith("55") && (d.length === 12 || d.length === 13 || q.startsWith("+"))) d = d.slice(2);
+    if (d.startsWith("0") && (d.length === 11 || d.length === 12)) d = d.slice(1);
+    const vs = [d];
+    if (d.length === 11 && d[2] === "9") vs.push(d.slice(0, 2) + d.slice(3));
+    if (d.length === 10) vs.push(`${d.slice(0, 2)}9${d.slice(2)}`);
+    return vs.some((v) => tel.includes(v)) || nome.includes(q);
+  }
+  return norm(q).split(/\s+/).every((t) => nome.includes(t) || (!/\p{L}/u.test(t) && !!dg(t) && tel.includes(dg(t))));
+};

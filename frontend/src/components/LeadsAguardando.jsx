@@ -3,18 +3,24 @@ import { Hourglass } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api, fmtDateTime, maskPhone } from "@/lib/api";
 import { Card } from "@/components/Kit";
+import { casaLead } from "@/lib/leads";
 import { DistribuirBtn } from "@/components/Distribuir";
 
 /** Todos os leads aguardando distribuição, com botão rápido de distribuir em cada um. */
 export function LeadsAguardando({ onOpen, onCount }) {
   const [rows, setRows] = useState(null);
+  const [busca, setBusca] = useState("");
   const load = () => api.get("/leads-aguardando").then((r) => { setRows(r.data); onCount?.(r.data.length); }).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
   if (!rows) return null;
+  const vis = rows.filter((l) => casaLead(l, busca));
   return (
     <Card className="p-0" data-testid="leads-aguardando">
-      <p className="border-b px-4 py-3 text-sm font-semibold">{rows.length} lead(s) aguardando distribuição</p>
-      {rows.map((l) => (
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+        <p className="text-sm font-semibold">{rows.length} lead(s) aguardando distribuição</p>
+        {rows.length > 0 && <input className="h-9 w-full rounded-md border px-3 text-sm sm:w-72" placeholder="Parte do nome ou do telefone" value={busca} onChange={(e) => setBusca(e.target.value)} data-testid="aguardando-busca" />}
+      </div>
+      {vis.map((l) => (
         <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 last:border-0" data-testid={`aguardando-${l.id}`}>
           <button className="text-left" onClick={() => onOpen?.(l.id)} data-testid={`aguardando-abrir-${l.id}`}>
             <p className="text-sm font-semibold">{l.nome}</p>
@@ -24,6 +30,7 @@ export function LeadsAguardando({ onOpen, onCount }) {
           <DistribuirBtn ids={[l.id]} onDone={load} size="sm" testid={`aguardando-distribuir-${l.id}`} />
         </div>
       ))}
+      {rows.length > 0 && !vis.length && <p className="p-6 text-center text-sm text-muted-foreground">Nenhum lead encontrado para "{busca.trim()}".</p>}
       {!rows.length && <p className="p-6 text-center text-sm text-muted-foreground">Nenhum lead aguardando distribuição.</p>}
     </Card>
   );

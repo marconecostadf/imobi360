@@ -132,6 +132,45 @@ async def limpar_reentrada(lid):
     await db.leads.update_one({"id": lid, "reentrada": {"$type": "object"}, "transferencia_pendente": {"$not": {"$type": "object"}}}, {"$set": {"reentrada": None}})
 
 
+def ordem_kanban(leads):
+    """Mais novos primeiro; o lead cujo cliente chamou de novo sobe para o topo da coluna em que já está."""
+    return sorted(leads, key=lambda x: max(x.get("kanban_topo_em") or "", x.get("created_at") or ""), reverse=True)
+
+
+class NovoContatoIn(BaseModel):
+    recado: str = ""
+
+
+@router.post("/leads/{lid}/novo-contato")
+async def novo_contato(lid: str, body: NovoContatoIn, user=Depends(get_current_user)):
+    """Botão "Avisar corretor" da tela de Leads: o cliente procurou a imobiliária de novo. Não troca corretor, coluna nem cronômetro."""
+    if not {"leads.gerenciar", "leads.distribuir"} & set(user.get("permissions") or []):
+        raise HTTPException(403, "Sem permissão")
+    from routes_leads import get_lead
+    from routes_meucrm import crm_cfg
+    from routes_crm import wa_num
+    ld = await get_lead(lid, user)
+    cid = ld.get("corretor_id")
+    if not cid:
+        raise HTTPException(400, "Este lead ainda não tem corretor. Distribua o lead primeiro.")
+    if cid == user["id"]:
+        raise HTTPException(400, "Este lead já está com você.")
+    if ld.get("status") == "perdido" or isinstance(ld.get("encerrado"), dict) or ld.get("descarte_pendente"):
+        raise HTTPException(400, "Este lead está encerrado e não aparece no kanban do corretor. Cadastre a nova entrada em Novo lead para reativá-lo.")
+    colunas = (await crm_cfg())["colunas"]
+    coluna = next((c["nome"] for c in colunas if c["id"] == (ld.get("crm_etapa") or "novo")), colunas[0]["nome"])
+    agora, recado = iso(), body.recado.strip()[:5000]
+    await db.leads.update_one({"id": lid}, {"$set": {"kanban_topo_em": agora, "reentrada": {"em": agora, "origem": "-", "produto": (ld.get("produto") or {}).get("nome") or "-", "contato": True}},
+                                            "$push": {"historico": hist(user, "Cliente entrou em contato novamente (corretor avisado)" + (f": {recado}" if recado else ""))}})
+    # o horário na chave permite avisar de novo no mesmo dia (notify ignora aviso repetido em 6 horas)
+    curto = recado if len(recado) <= 300 else recado[:300] + "… (completo no histórico do lead)"  # push tem limite de tamanho
+    await notify("lead.voltou", "Cliente entrou em contato novamente",
+                 f"{ld['nome']} entrou em contato novamente. O lead está no topo da coluna \"{coluna}\" do seu kanban." + (f" Recado: {curto}" if recado else ""),
+                 None, extra_users=[cid], admins=False, link=f"/meu-crm?lead={lid}", telefone=wa_num(ld["telefone"]) if ld.get("telefone") else None,
+                 chave=f"lead.voltou|{lid}|{agora}", extra={"lead_id": lid})
+    return {"ok": True, "corretor_nome": ld.get("corretor_nome"), "coluna": coluna}
+
+
 class DecisaoIn(BaseModel):
     opcao: str
 

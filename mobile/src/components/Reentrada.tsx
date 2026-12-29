@@ -11,7 +11,7 @@ import { toast } from "@/src/toast";
 export const cardReentrada = (ld: any) => (ld.reentrada || ld.transferencia_pendente ? { borderWidth: 2, borderColor: C.error, backgroundColor: C.errorSoft } : null);
 
 export function ReentradaBadge({ ld }: { ld: any }) {
-  const t = ld.transferencia_pendente ? "Transferência pendente" : ld.reentrada ? `Entrou novamente · ${fmtDateTime(ld.reentrada.em)}` : ld.selo || "";
+  const t = ld.transferencia_pendente ? "Transferência pendente" : ld.reentrada ? `${ld.reentrada.contato ? "Cliente chamou de novo" : "Entrou novamente"} · ${fmtDateTime(ld.reentrada.em)}` : ld.selo || "";
   if (!t) return null;
   const red = ld.transferencia_pendente || ld.reentrada;
   return <Text style={{ alignSelf: "flex-start", marginTop: 4, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2, fontSize: 11, fontWeight: "700", color: red ? "#fff" : "#78350F", backgroundColor: red ? C.error : "#FEF3C7" }} testID={`badge-reentrada-${ld.id}`}>{t}</Text>;

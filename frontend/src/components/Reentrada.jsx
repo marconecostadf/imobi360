@@ -10,7 +10,7 @@ export const cardReentrada = (ld) => (ld.reentrada || ld.transferencia_pendente 
 
 export function ReentradaBadge({ ld }) {
   if (ld.transferencia_pendente) return <span className="mt-1 inline-block rounded-md bg-red-600 px-2 py-0.5 text-[10px] font-bold leading-tight text-white" data-testid={`badge-transf-pendente-${ld.id}`}>Transferência pendente</span>;
-  if (ld.reentrada) return <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-red-600 px-2 py-0.5 text-[10px] font-bold leading-tight text-white" title={`${ld.reentrada.produto} – ${fmtDateTime(ld.reentrada.em)}`} data-testid={`badge-reentrada-${ld.id}`}><RotateCcw className="h-3 w-3 shrink-0" />Entrou novamente · {fmtDateTime(ld.reentrada.em)}</span>;
+  if (ld.reentrada) return <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-red-600 px-2 py-0.5 text-[10px] font-bold leading-tight text-white" title={`${ld.reentrada.produto} – ${fmtDateTime(ld.reentrada.em)}`} data-testid={`badge-reentrada-${ld.id}`}><RotateCcw className="h-3 w-3 shrink-0" />{ld.reentrada.contato ? "Cliente chamou de novo" : "Entrou novamente"} · {fmtDateTime(ld.reentrada.em)}</span>;
   if (ld.selo) return <span className="mt-1 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900" data-testid={`badge-selo-${ld.id}`}>{ld.selo}</span>;
   return null;
 }

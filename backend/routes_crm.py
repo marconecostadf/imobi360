@@ -166,6 +166,8 @@ async def registrar_contato(lid: str, body: ContatoIn, user=Depends(require_any(
     if body.tipo not in ("ligacao", "whatsapp"):
         raise HTTPException(400, "Tipo inválido")
     await db.leads.update_one({"id": lid}, {"$push": {"historico": hist(user, "Ligação registrada" if body.tipo == "ligacao" else "Contato por WhatsApp registrado")}})
+    # aviso "Cliente chamou de novo": sai do card quando o corretor dono retorna o contato
+    await db.leads.update_one({"id": lid, "corretor_id": user["id"], "reentrada.contato": True, "transferencia_pendente": None}, {"$set": {"reentrada": None}})
     await parar_timer(lid, user, "ligação" if body.tipo == "ligacao" else "WhatsApp")
     return {"ok": True}
 

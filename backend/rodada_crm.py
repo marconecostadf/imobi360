@@ -441,7 +441,8 @@ async def crm_todos(user=Depends(require("crm.todos"))):
     leads = await db.leads.find(f, {"_id": 0, "historico": 0, **({} if user["role"] == "CORRETOR" else {"historico_superior": 0})}).sort("created_at", -1).to_list(5000)
     from routes_meucrm import crm_cfg, _card
     ids = [c["id"] for c in (await crm_cfg())["colunas"]]
-    return [mascarar(_card(x, ids), user) for x in leads]
+    from lead_reentrada import ordem_kanban
+    return [mascarar(_card(x, ids), user) for x in ordem_kanban(leads)]
 
 
 # ---------------- PRODUTOS: desativar / excluir ----------------

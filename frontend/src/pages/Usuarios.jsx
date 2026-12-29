@@ -74,13 +74,14 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved, mudou }) {
           <VinculoAviso f={f} />
           {f.id && <ContaVinculada key={f.id} uid={f.id} onAbrir={abrir} />}
         </div>
-        <DialogFooter className="gap-2">
+        {f.id && <SessoesLista uid={f.id} />}
+        {/* no computador os botões ficam sempre à vista, e só o formulário rola */}
+        <DialogFooter className="gap-2 sm:sticky sm:-bottom-6 sm:z-10 sm:-mx-6 sm:-mb-6 sm:border-t sm:bg-background sm:px-6 sm:py-4">
           {f.id && f.id !== me?.id && <Button variant="outline" className="text-red-700" data-testid="user-encerrar-btn" onClick={async () => {
             if (!window.confirm("Remover todas as biometrias e encerrar todas as sessões deste usuário?")) return;
             try { const { data } = await api.post(`/users/${f.id}/encerrar-acessos`); toast.success(`Sessões encerradas · ${data.biometrias_removidas} biometria(s) removida(s)`); } catch (e) { toast.error(errMsg(e)); }
           }}>Remover biometrias e encerrar sessões</Button>}
           <Button onClick={save} disabled={busy} data-testid="user-save-btn">{busy ? "Salvando…" : "Salvar"}</Button></DialogFooter>
-      {f.id && <SessoesLista uid={f.id} />}
       </DialogContent>
     </Dialog>
   );

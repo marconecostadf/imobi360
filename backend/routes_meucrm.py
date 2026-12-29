@@ -119,7 +119,9 @@ async def meu_crm(corretor_id: Optional[str] = None, user=Depends(require_any("l
     elif corretor_id:
         f = {"$and": [f, {"corretor_id": corretor_id}]}
     leads = await db.leads.find(f, {"_id": 0, "historico": 0}).sort("created_at", -1).to_list(3000)
+    from lead_reentrada import ordem_kanban
     from rodada_crm import mascarar
+    leads = ordem_kanban(leads)
     cfg = await crm_cfg()
     ids = [c["id"] for c in cfg["colunas"]]
     from routes_comercial import _orc_scope

@@ -1,5 +1,7 @@
 import { useOrigens } from "@/src/components/EquipeCfg";
 import { DistribuirBox } from "@/src/components/Distribuir";
+import { AvisarCorretorBtn } from "@/src/components/AvisarCorretor";
+import { ReentradaBadge } from "@/src/components/Reentrada";
 import { TransferirBox } from "@/src/components/RodadaCrm";
 import { MinhaRoletaPlantao } from "@/src/components/RoletaPlantao";
 import { MinhaPosicao } from "@/src/components/RoletaOrdem";
@@ -40,6 +42,7 @@ function LeadCard({ l, onOpen }: { l: any; onOpen: () => void }) {
       <LeadTimer l={l} testID={`lead-timer-${l.id}`} />
       {l.ultimo_orc && <Text style={[st.orc, { color: t.text }]} testID={`lead-orc-status-${l.id}`}>Simulação #{l.ultimo_orc.numero}: {l.ultimo_orc.status === "aberto" ? `aberta ${l.ultimo_orc.qtd}×` : "enviada, não aberta"}</Text>}
       {l.alerta_contato && <Text style={st.alerta}>Novo contato necessário</Text>}
+      {l.reentrada?.contato && <ReentradaBadge ld={l} />}
     </Pressable>
   );
 }
@@ -155,7 +158,8 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
           <View key={l.id} style={st.row} testID={`lead-row-${l.id}`}>
             {travado(l) ? <View style={st.chkHit} testID={`lead-check-travado-${l.id}`}><Lock size={16} color={C.muted} /></View>
               : <Pressable onPress={() => tog(l.id)} style={st.chkHit} testID={`lead-check-${l.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: sel.includes(l.id) }}><Box on={sel.includes(l.id)} /></Pressable>}
-            <Pressable style={s.flex} onPress={() => router.push(`/lead/${l.id}`)} testID={`lead-open-${l.id}`}>
+            <View style={[s.flex, { gap: 8 }]}>
+            <Pressable onPress={() => router.push(`/lead/${l.id}`)} testID={`lead-open-${l.id}`}>
               <Text style={st.rowN}>{l.nome}</Text>
               <Text style={st.small}>{maskPhone(l.telefone)} · {prodNome(l)} · {l.origem || "-"} · {fmtDate(l.created_at)}</Text>
               <View style={[s.row, { marginTop: 4, flexWrap: "wrap" }]}>
@@ -165,7 +169,10 @@ function Consulta({ tick, refresh }: { tick: number; refresh: () => void }) {
                 {l.excecao_produto && <Text style={[st.small, { color: "#C2410C" }]}>exceção ({l.excecao_produto.por_nome})</Text>}
                 {l.proprio && <Text style={st.proprio} testID={`lead-proprio-${l.id}`}>próprio</Text>}
               </View>
+              {l.reentrada?.contato && <ReentradaBadge ld={l} />}
             </Pressable>
+            <AvisarCorretorBtn ld={l} onDone={refresh} small testID={`lead-avisar-${l.id}`} />
+            </View>
           </View>
         );
       })}

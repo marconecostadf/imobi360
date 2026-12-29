@@ -90,7 +90,7 @@ export default function MeuCRM() {
     setColoridoS(v); AsyncStorage.setItem("crm_kanban_colorido", v ? "1" : "0").catch(() => {});
     api.put("/me/prefs/kanban", { modo: v ? "colorido" : "normal" }).then(() => toast.success("Preferência de cores salva")).catch((e) => toast.error(errMsg(e)));
   };
-  const params = useLocalSearchParams<{ aba?: string }>();
+  const params = useLocalSearchParams<{ aba?: string; lead?: string }>();
   const [aba, setAba] = useState<"kanban" | "encerrados" | "gestor" | "followups" | "efetividade">(params.aba === "gestor" || params.aba === "encerrados" ? params.aba : "kanban");
   // Aviso "Resumo da equipe" abre /meu-crm?aba=gestor (também quando a tela já está aberta).
   const [abaParam, setAbaParam] = useState(params.aba);
@@ -99,6 +99,8 @@ export default function MeuCRM() {
     if (params.aba === "gestor" || params.aba === "encerrados") setAba(params.aba);
   }
   const [sel, setSel] = useState<any>(null);
+  // Aviso de lead abre /meu-crm?lead=... já com a ficha dele (como na web).
+  useEffect(() => { if (params.lead) api.get(`/leads/${params.lead}`).then(setSel).catch(() => {}); }, [params.lead]);
   const [corr, setCorr] = useState("");
   const [corretores, setCorretores] = useState<any[]>([]);
   const [tipos, setTipos] = useState<any[]>([]);

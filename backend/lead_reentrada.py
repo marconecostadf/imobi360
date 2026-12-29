@@ -96,8 +96,7 @@ async def reentrada(ex, prod_novo, origem, user):
     ag = await _agenda_aberta(lid)
     await db.leads.update_one({"id": lid}, {"$set": sets, "$push": push})
     if not ag:
-        await notify("lead.reentrada", "Lead será transferido", f"O lead {ex['nome']} demonstrou interesse em {prod_novo['nome']}, que você não atende. Ele será transferido para um corretor desse produto.",
-                     None, extra_users=[cid], admins=False, link="/meu-crm")
+        # o corretor anterior não é avisado de que o lead saiu dele; a gerência recebe o aviso em transferir()
         m = await transferir({**ex, **sets}, user, prod_novo, "Novo interesse em produto não atendido pelo corretor")
         return {"regra": "transferido", "ofertado_a": (m or {}).get("nome")}
     cfg = await db.settings.find_one({"id": "general"}, {"_id": 0, "transf_pendente_reaviso_h": 1}) or {}
@@ -158,8 +157,8 @@ async def decidir(lid: str, body: DecisaoIn, user=Depends(get_current_user)):
     if body.opcao == "transferir_manter" and m:
         await db.agenda.update_many({"lead_id": lid, "status": {"$in": ["agendado", "confirmado"]}}, {"$set": {"corretor_id": m["user_id"], "corretor_nome": m["nome"]}})
     if m:
-        txt = (f"O agendamento de {FMT(tp['agenda']['inicio'])} passa para você." if body.opcao == "transferir_manter" else "O agendamento anterior foi cancelado: recontate o cliente.")
-        await notify("lead.transferido", "Lead transferido para você", f"{ld['nome']} – novo interesse em {tp['produto']['nome']}. {txt}", None, extra_users=[m["user_id"]], admins=False, link="/leads")
+        txt = (f"O agendamento de {FMT(tp['agenda']['inicio'])} passa para você." if body.opcao == "transferir_manter" else "Entre em contato com o cliente.")
+        await notify("lead.atribuido", "Novo lead para você", f"{ld['nome']} – interesse em {tp['produto']['nome']}. {txt}", None, extra_users=[m["user_id"]], admins=False, link="/leads")
     return {"ok": True, "ofertado_a": (m or {}).get("nome")}
 
 

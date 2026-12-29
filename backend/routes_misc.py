@@ -99,6 +99,9 @@ async def activities(event: Optional[str] = None, q: Optional[str] = None, user=
     if user["role"] != "ADMIN":
         ids = await visible_owner_ids(user)
         q["actor_id"] = {"$in": ids + [None]}
+    if user["role"] == "CORRETOR":  # não mostra a movimentação de leads entre corretores
+        from origem_lead import EVENTOS
+        q = {"$and": [q, {"event": {"$nin": list(EVENTOS)}}]}
     return await db.activities.find(q, {"_id": 0}).sort("created_at", -1).to_list(200)
 
 

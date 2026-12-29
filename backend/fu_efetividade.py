@@ -113,8 +113,9 @@ async def put_cfg(b: CfgIn, user=Depends(require("followup.canais_config"))):
 @router.get("/crm/leads/{lid}/fu-contatos")
 async def contatos_lead(lid: str, user=Depends(require_any("leads.ver", "leads.gerenciar"))):
     from routes_leads import get_lead
-    await get_lead(lid, user)
-    return await db.fu_contatos.find({"lead_id": lid}, P).sort("em", -1).to_list(500)
+    from origem_lead import mascarar_itens
+    ld = await get_lead(lid, user)
+    return mascarar_itens(await db.fu_contatos.find({"lead_id": lid}, P).sort("em", -1).to_list(500), ld, user)
 
 
 class AtualizarIn(BaseModel):

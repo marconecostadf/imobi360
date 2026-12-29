@@ -586,7 +586,8 @@ async def _resolver_oferta(ld, resultado, user=None):
 
 @router.get("/leads-ofertas")
 async def minhas_ofertas(user=Depends(require("leads.ver"))):
-    return await db.leads.find({"oferta.corretor_id": user["id"]}, {"_id": 0, "historico": 0, "observacoes": 0}).to_list(100)
+    from rodada_crm import mascarar
+    return [mascarar(x, user) for x in await db.leads.find({"oferta.corretor_id": user["id"]}, {"_id": 0, "historico": 0, "observacoes": 0}).to_list(100)]
 
 
 @router.post("/leads/{lid}/aceitar")

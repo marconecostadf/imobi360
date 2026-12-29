@@ -384,8 +384,9 @@ async def transferir_saida(ld, user, para_nome, motivo=""):
     await db.leads.update_one({"id": ld["id"]}, {"$push": {"transferencias": {"de_id": ld["corretor_id"], "de": ld["corretor_nome"], "para": para_nome, "por": user["name"], "em": iso(), "motivo": motivo},
                                                            "timer_eventos": {"$each": ev},
                                                            "historico": hist(user, f"Transferido de {ld['corretor_nome']} para {para_nome}" + (f" — motivo: {motivo}" if motivo else ""))}})
-    await notify("lead.transferido", "Lead transferido", f"O lead {ld['nome']} foi transferido de você para {para_nome} por {user['name']}" + (f" — motivo: {motivo}" if motivo else "") + ".",
-                 None, extra_users=[ld["corretor_id"]], admins=False)
+    # sem destinatário: fica só no feed de Atividades da gerência. O corretor anterior não é avisado de que perdeu o lead (Marcone, 29/12/2026)
+    await notify("lead.transferido", "Lead transferido", f"O lead {ld['nome']} foi transferido de {ld['corretor_nome']} para {para_nome} por {user['name']}" + (f" — motivo: {motivo}" if motivo else "") + ".",
+                 None, admins=False)
     await audit(user, "lead.transferido", "lead", ld["id"], {"de": ld["corretor_nome"], "para": para_nome, "motivo": motivo})
 
 

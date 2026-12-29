@@ -144,6 +144,8 @@ async def listar(lead_id: str, user=Depends(require_any("leads.ver", "leads.gere
                                                               "criado_em": 1, "assinado_em": 1, "pdf_id": 1}).sort("criado_em", -1).to_list(100)
     for r in rows:
         r["pdf"] = bool(r.pop("pdf_id", None))
+        if user["role"] == "CORRETOR" and (r.get("corretor") or {}).get("nome") not in (None, user["name"]):
+            r["corretor"] = {"nome": "Atendimento anterior"}
     return rows
 
 

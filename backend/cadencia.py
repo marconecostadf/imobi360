@@ -495,10 +495,11 @@ class ObjecaoIn(BaseModel):
 
 @router.get("/crm/leads/{lid}/objecoes")
 async def objecoes_lead(lid: str, user=Depends(require_any("leads.ver", "leads.gerenciar"))):
+    from origem_lead import mascarar_itens
     ld = await get_lead(lid, user)
     sc = await scripts_cfg()
     return {"objecoes": [{**o, "leituras": [{**x, "script": await preencher(ld, x["script"]), "micro": await preencher(ld, x["micro"])} for x in o["leituras"]]} for o in sc["objecoes"]],
-            "acoes": SD.ACAO_OBJECAO, "registradas": ld.get("objecoes") or []}
+            "acoes": SD.ACAO_OBJECAO, "registradas": mascarar_itens(ld.get("objecoes") or [], ld, user)}
 
 
 @router.post("/crm/leads/{lid}/objecao")

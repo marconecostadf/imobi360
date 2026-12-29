@@ -331,7 +331,9 @@ async def list_leads(status: Optional[str] = None, produto: Optional[str] = None
     if de or ate:
         f["created_at"] = {**({"$gte": de} if de else {}), **({"$lte": ate + "T23:59:59.999999+00:00"} if ate else {})}
     from routes_crm import enriquecer
-    return [enriquecer(x) for x in await db.leads.find(f, {"_id": 0, "historico": 0, "observacoes": 0}).sort("created_at", -1).to_list(None if cond else 5000)]  # na busca vêm todos os que combinam
+    from rodada_crm import mascarar
+    leads = await db.leads.find(f, {"_id": 0, "historico": 0, "observacoes": 0}).sort("created_at", -1).to_list(None if cond else 5000)  # na busca vêm todos os que combinam
+    return [mascarar(enriquecer(x), user) for x in leads]
 
 
 @router.get("/leads/{lid}")
@@ -410,6 +412,9 @@ async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", 
         if body.observacao.strip():
             await db.leads.update_one({"id": ex["id"]}, {"$push": {"observacoes": {"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": body.observacao.strip()}}})
         res = await reentrada(ex, await _produto(body), orig, user)
+        if proprio and res["regra"] in ("transferido", "reativado"):  # corretor não fica sabendo para quem o lead foi
+            return {"id": ex["id"], "reentrada": True, "regra": "registrado", "ofertado_a": None, "roleta": None, "corretor_id": None, "lead_nome": ex["nome"],
+                    "mensagem": f"Este telefone/e-mail já é do lead {ex['nome']}: nova entrada registrada."}
         return {"id": ex["id"], "reentrada": True, "regra": res["regra"], "ofertado_a": res.get("ofertado_a"), "roleta": None, "corretor_id": None,
                 "lead_nome": ex["nome"], "mensagem": await _msg_reentrada(ex, res, body, user)}
     obs = [{"id": new_id(), "data": iso(), "autor_id": user["id"], "autor": user["name"], "texto": ("[IA · WhatsApp] " if body.origem_ia else "") + body.observacao.strip()}] if body.observacao.strip() else []
@@ -754,7 +759,8 @@ def _desc_venc(a):
 @router.get("/leads/{lid}/agendamentos-vencidos")
 async def get_vencidos(lid: str, user=Depends(require("agenda.ver"))):
     await get_lead(lid, user)
-    return [{**a, "resumo": _desc_venc(a)} for a in await vencidos_agendados(lid)]
+    from origem_lead import mascarar_agenda
+    return [{**a, "resumo": _desc_venc(a)} for a in mascarar_agenda(await vencidos_agendados(lid), user)]
 
 
 @router.post("/agenda")
@@ -764,6 +770,8 @@ async def create_ag(body: AgIn, user=Depends(require("agenda.ver"))):
     remarcar = [a for a in venc if a["id"] in body.remarcar_de]
     pend = [a for a in venc if a["id"] not in body.remarcar_de]
     if pend:
+        from origem_lead import mascarar_agenda
+        pend = mascarar_agenda(pend, user)
         msg = (f"Este cliente tem um agendamento em {_desc_venc(pend[0])} que ainda está como AGENDADO." if len(pend) == 1 else
                f"Este cliente tem {len(pend)} agendamentos no passado que ainda estão como AGENDADO.") + " Informe o que realmente aconteceu antes de fazer um novo agendamento."
         raise HTTPException(409, {"code": "agendamento_vencido", "message": msg, "vencidos": [{**a, "resumo": _desc_venc(a)} for a in pend]})

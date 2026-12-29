@@ -182,7 +182,7 @@ class TestTimer:
         assert ld["corretor_id"] == team["B"]["id"] and ld["status"] == "atribuido"
         assert ld["timer"]["vencido_em"] is None and ld["timer"]["prazo_s"] == 7200
         assert ld["transferencias"][-1]["motivo"] == "TESTE vencido"
-        assert any(f"TESTE Timer {TAG} 0" in n["message"] for n in notifs(team["A"]["h"], "Lead transferido"))
+        assert not any(f"TESTE Timer {TAG} 0" in n["message"] for n in notifs(team["A"]["h"], "Lead transferido"))  # quem perde o lead não é avisado
         assert requests.get(f"{API}/leads/{S['tv']}", headers=team["A"]["h"]).status_code == 404
         assert S["tv"] in [x["id"] for x in requests.get(f"{API}/leads?status=timer", headers=team["sdr"]["h"]).json()]
 
@@ -199,7 +199,7 @@ class TestTimer:
         assert r.json()["reatribuidos"][0]["ofertado_a"] == team["A"]["name"]
         ld = DB.leads.find_one({"id": S["tv"]})
         assert ld["corretor_id"] is None and ld["oferta"]["corretor_id"] == team["A"]["id"]
-        assert any(f"TESTE Timer {TAG} 0" in n["message"] for n in notifs(team["B"]["h"], "Lead transferido"))
+        assert not any(f"TESTE Timer {TAG} 0" in n["message"] for n in notifs(team["B"]["h"], "Lead transferido"))  # quem perde o lead não é avisado
         assert requests.post(f"{API}/leads/{S['tv']}/aceitar", headers=team["A"]["h"]).status_code == 200
         ld = DB.leads.find_one({"id": S["tv"]})
         assert ld["timer"] and ld["timer"]["atendido_em"] is None and ld["corretor_id"] == team["A"]["id"]

@@ -275,8 +275,8 @@ export default function NovoOrcamento() {
           <View style={[{ gap: 12 }, calculando && { opacity: 0.7 }]}>
             <CalcResult r={c.res} plano={c.plano_id} enxuto={uniq} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} />
             {c.res?.descontos_tabela?.length > 0 && <DescTabela on={c.params.aplicar_desconto_tabela !== false} set={(v) => upd(tab, { params: { ...c.params, aplicar_desconto_tabela: v, parcelas_imob: undefined, parcelas_lot: undefined } })} />}
-            {c.res && <ParcelasImob res={c.res} regras={lot.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v } })} />}
-            {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v } })} />}
+            {c.res && <ParcelasImob res={c.res} regras={lot.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v, data_financiamento: undefined } })} />}
+            {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v, data_financiamento: undefined } })} />}
           </View>
           {cens.length > 1 && (
             <Card testID="cenarios-comparacao">

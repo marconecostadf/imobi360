@@ -30,7 +30,34 @@ export const inicioParcelas = (lista, hoje) => (lista[0] && (lista[0].vencimento
 
 export const aplicarDia = (lista, { dia, primeira, hoje, sobrescrever }) => {
   const s = inicioParcelas(lista, hoje);
-  return lista.map((x, i) => (i < s || (x.data_ajustada && !sobrescrever) ? x : { ...x, vencimento: addMes(primeira, i - s, dia), data_ajustada: false }));
+  return lista.map((x, i) => (i < s || (x.data_ajustada && !sobrescrever) ? x : { ...x, vencimento: addMes(primeira, i - s, dia), data_ajustada: false, data_seguida: false }));
+};
+
+const diaDo = (v) => Number((v || "").split("-")[2]);
+
+// Dia das parcelas seguintes à 1ª (que é livre): o mesmo dia; se o produto não permitir, o maior dia permitido antes dele (ou o 1º permitido)
+export const diaSeguinte = (v, dias) => {
+  const d = diaDo(v);
+  return !dias.length || dias.includes(d) ? d : dias.filter((x) => x < d).pop() || dias[0];
+};
+
+// Mudou a data da parcela i: as seguintes vão para o mesmo dia nos meses consecutivos (data_seguida = preenchida sozinha)
+export const seguirData = (lista, i, v, dias) => lista.map((x, k) => {
+  if (k < i) return x;
+  return k === i ? { ...x, vencimento: v, data_ajustada: true, data_seguida: false } : { ...x, vencimento: addMes(v, k - i, i ? diaDo(v) : diaSeguinte(v, dias)), data_ajustada: false, data_seguida: true };
+});
+
+// Mudou a quantidade com datas já ajustadas: mantém as datas e completa as parcelas novas mês a mês. null = nada ajustado
+export const manterDatas = (novas, lista, dias) => {
+  const ref = lista.filter((x) => x.data_ajustada).pop();
+  if (!ref) return null;
+  const n = lista.length;
+  const ult = lista[n - 1];
+  const base = ult.data_seguida ? ref : ult;
+  const dia = base === lista[0] ? diaSeguinte(base.vencimento, dias) : diaDo(base.vencimento);
+  return novas.map((x, k) => (k < n
+    ? { ...x, vencimento: lista[k].vencimento, data_ajustada: !!lista[k].data_ajustada, data_seguida: !!lista[k].data_seguida }
+    : { ...x, vencimento: addMes(ult.vencimento, k - n + 1, dia), data_ajustada: false, data_seguida: true }));
 };
 
 export const erroData = (v, i, dias, hoje, ant) => {
@@ -42,7 +69,7 @@ export const erroData = (v, i, dias, hoje, ant) => {
   return "";
 };
 
-export const listaBase = (parte, value) => (value?.length ? value : (parte?.parcelas || []).map((x) => ({ valor: x.valor, vencimento: toISO(x.vencimento), editada: false })));
+export const listaBase = (parte, value) => (value?.length ? value : (parte?.parcelas || []).map((x) => ({ valor: x.valor, vencimento: toISO(x.vencimento), editada: false, ...(x.data_ajustada ? { data_ajustada: true } : {}), ...(x.data_seguida ? { data_seguida: true } : {}) })));
 
 // "Parcelar em N x": novas parcelas no dia escolhido (ou no 1º dia permitido)
 export const noDia = (lista, dia, dias, hoje) => {

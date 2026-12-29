@@ -6,6 +6,21 @@ def _meses(a, b):
     return (b.year - a.year) * 12 + b.month - a.month
 
 
+def _dia_ajustado(partes, dias):
+    """Dia da data que o usuário mudou à mão e que a última parcela da entrada acompanha (None = nada mudado)."""
+    com = [pa["parcelas"] for pa in partes if pa.get("parcelas") and parse_date(pa["parcelas"][-1].get("vencimento"))]
+    if not com:
+        return None
+    ps = max(com, key=lambda l: (parse_date(l[-1]["vencimento"]), bool(l[-1].get("data_ajustada") or l[-1].get("data_seguida"))))
+    ult = ps[-1]
+    if not (ult.get("data_ajustada") or ult.get("data_seguida")):
+        return None
+    d = parse_date(next((x for x in reversed(ps) if x.get("data_ajustada")), ult)["vencimento"]).day
+    if dias and d not in dias:
+        d = parse_date(ult["vencimento"]).day
+    return d if not dias or d in dias else None
+
+
 def ajustar_datas(res, params, regras, hoje):
     partes = (res.get("entrada") or {}).get("partes") or []
     datas = [parse_date(x["vencimento"]) for pa in partes for x in pa.get("parcelas") or [] if parse_date(x.get("vencimento"))]
@@ -22,7 +37,7 @@ def ajustar_datas(res, params, regras, hoje):
         if not outras:
             continue
         base = parse_date(outras[0]["inicio"])
-        dia = int(params.get("dia_vencimento") or 0) or base.day
+        dia = int(params.get("dia_vencimento") or 0) or _dia_ajustado(partes, dias) or base.day
         fim_ent = ultima
         if pf:
             pf_ini = max(vm(ultima, 1, dia), livre or ultima)

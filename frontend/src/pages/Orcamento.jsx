@@ -97,6 +97,7 @@ function Params({ motor, regras, p, set, res, simulador }) {
   }, [atoPct]); // eslint-disable-line
   const dias = (regras?.dias_vencimento || []).map(Number);
   const s = (k) => (v) => set({ ...p, [k]: v, ...(DATA_KEYS.includes(k) ? { data_financiamento: undefined } : {}) }, FIN_KEYS.includes(k));
+  const sPrimeiro = (v) => set({ ...p, primeiro_vencimento: v, dia_vencimento: "", data_financiamento: undefined }); // as demais seguem o dia do 1º vencimento
   // Botânico: a entrada é % do valor apurado (já com Black Friday/descontos) = valor_final do cálculo
   const baseEnt = motor === "unique" ? res?.valor_base : motor === "botanico" ? res?.valor_final : res ? res.valor_base - (res.desconto_negociado || 0) : null;
   const trocaTipo = (k, kv, base) => (t) => set({ ...p, [k]: t, [kv]: t === p[k] ? p[kv] : converter(p[kv], p[k] || (k === "desconto_tipo" ? "valor" : "pct"), base) }, true);
@@ -147,7 +148,7 @@ function Params({ motor, regras, p, set, res, simulador }) {
         <TextField label={`Prazo máximo do financiamento (até ${regras.prazo_max} meses)`} type="number" value={p.prazo} onChange={s("prazo")} testid="param-prazo" />
         <div className="grid gap-3 border-t pt-4 sm:grid-cols-2" data-testid="simulador-datas">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground sm:col-span-2">Datas</p>
-          <DateField label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={s("primeiro_vencimento")} min={today()} testid="param-primeiro-venc" />
+          <DateField label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={sPrimeiro} min={today()} testid="param-primeiro-venc" />
           <NativeSelect label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento || ""} onChange={s("dia_vencimento")}
             options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testid="param-dia-venc" />
           {res?.data_financiamento && <div className="space-y-1.5 sm:col-span-2" data-testid="param-data-financiamento">
@@ -208,7 +209,7 @@ function Params({ motor, regras, p, set, res, simulador }) {
           {res?.desconto_construtora > 0 && ` + desconto da construtora ${brl(res.desconto_construtora)} = até ${brl(res.desconto_cliente_max)} ao cliente`}</p>
         {res?.desconto_construtora > 0 && <p className="text-[11px] font-semibold text-emerald-800" data-testid="param-desconto-total">{`Desconto total ao cliente: ${brl(res.desconto_cliente_total)} (construtora ${brl(res.desconto_construtora)} + corretor ${brl(res.desconto_corretor || 0)})`}</p>}
       </Field>)}
-      <DateField label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={s("primeiro_vencimento")} min={today()} testid="param-primeiro-venc" />
+      <DateField label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={sPrimeiro} min={today()} testid="param-primeiro-venc" />
       <NativeSelect label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento || ""} onChange={s("dia_vencimento")}
         options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testid="param-dia-venc" />
       {motor === "botanico" && <>

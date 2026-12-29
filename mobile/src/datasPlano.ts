@@ -30,7 +30,34 @@ export const inicioParcelas = (lista: any[], hoje: string) => (lista[0] && (list
 
 export const aplicarDia = (lista: any[], { dia, primeira, hoje, sobrescrever }: any) => {
   const s = inicioParcelas(lista, hoje);
-  return lista.map((x: any, i: number) => (i < s || (x.data_ajustada && !sobrescrever) ? x : { ...x, vencimento: addMes(primeira, i - s, dia), data_ajustada: false }));
+  return lista.map((x: any, i: number) => (i < s || (x.data_ajustada && !sobrescrever) ? x : { ...x, vencimento: addMes(primeira, i - s, dia), data_ajustada: false, data_seguida: false }));
+};
+
+const diaDo = (v: string) => Number((v || "").split("-")[2]);
+
+// Dia das parcelas seguintes à 1ª (que é livre): o mesmo dia; se o produto não permitir, o maior dia permitido antes dele (ou o 1º permitido)
+export const diaSeguinte = (v: string, dias: number[]) => {
+  const d = diaDo(v);
+  return !dias.length || dias.includes(d) ? d : dias.filter((x) => x < d).pop() || dias[0];
+};
+
+// Mudou a data da parcela i: as seguintes vão para o mesmo dia nos meses consecutivos (data_seguida = preenchida sozinha)
+export const seguirData = (lista: any[], i: number, v: string, dias: number[]) => lista.map((x: any, k: number) => {
+  if (k < i) return x;
+  return k === i ? { ...x, vencimento: v, data_ajustada: true, data_seguida: false } : { ...x, vencimento: addMes(v, k - i, i ? diaDo(v) : diaSeguinte(v, dias)), data_ajustada: false, data_seguida: true };
+});
+
+// Mudou a quantidade com datas já ajustadas: mantém as datas e completa as parcelas novas mês a mês. null = nada ajustado
+export const manterDatas = (novas: any[], lista: any[], dias: number[]) => {
+  const ref = lista.filter((x: any) => x.data_ajustada).pop();
+  if (!ref) return null;
+  const n = lista.length;
+  const ult = lista[n - 1];
+  const base = ult.data_seguida ? ref : ult;
+  const dia = base === lista[0] ? diaSeguinte(base.vencimento, dias) : diaDo(base.vencimento);
+  return novas.map((x: any, k: number) => (k < n
+    ? { ...x, vencimento: lista[k].vencimento, data_ajustada: !!lista[k].data_ajustada, data_seguida: !!lista[k].data_seguida }
+    : { ...x, vencimento: addMes(ult.vencimento, k - n + 1, dia), data_ajustada: false, data_seguida: true }));
 };
 
 export const erroData = (v: string, i: number, dias: number[], hoje: string, ant?: string) => {

@@ -136,7 +136,7 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
           <Text style={[s.p, s.muted]} testID="param-desconto-hint">{`Limite do corretor: ${limCorretor.tipo === "valor" ? brl(limCorretor.valor) : `${pctTxt(limCorretor.valor)}%`}`}</Text>
         </>
       )}
-      <DateInput label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={sv("primeiro_vencimento")} min={todayISO()} testID="param-primeiro-venc" />
+      <DateInput label="1º vencimento (data livre)" value={p.primeiro_vencimento} onChange={(v) => set({ ...p, primeiro_vencimento: v, dia_vencimento: "" })} min={todayISO()} testID="param-primeiro-venc" />
       <Select label={dias.length ? "Dia dos demais vencimentos" : "Dia dos demais vencimentos (livre)"} value={p.dia_vencimento ? String(p.dia_vencimento) : ""} onChange={sv("dia_vencimento")}
         options={(dias.length ? dias : Array.from({ length: 31 }, (_, i) => i + 1)).map((d) => ({ value: String(d), label: `Dia ${String(d).padStart(2, "0")}` }))} placeholder="Padrão" testID="param-dia-venc" />
       {motor === "botanico" && <View style={s.grid2}>

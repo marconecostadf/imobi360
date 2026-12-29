@@ -88,10 +88,13 @@ function Params({ motor, regras, p, set, res, simulador }) {
   const prevPode = useRef(null);
   const limCorretor = limiteCorretor(regras); // produto com limite zerado: o corretor não vê o campo de desconto
   const descOff = useRef(false); // corretor desligou o desconto automático: não religa sozinho
-  const tglDesc = (v) => { descOff.current = !v; set({ ...p, urba_avista: v }); };
+  const comDesc = !!p.urba_avista && (podeAvista || !!p.desconto_abaixo_min);
+  // entrada abaixo do padrão: o desconto pode ser marcado à mão e o cálculo acusa a crítica (pede autorização)
+  const tglDesc = (v) => { descOff.current = !v; set({ ...p, urba_avista: v, desconto_abaixo_min: v && !podeAvista ? true : undefined }); };
   useEffect(() => {
     if (motor !== "unique" || atoPct == null) return;
-    if (p.urba_avista && !podeAvista) set({ ...p, urba_avista: false });
+    if (p.urba_avista && !podeAvista && !p.desconto_abaixo_min) set({ ...p, urba_avista: false });
+    else if (podeAvista && p.desconto_abaixo_min) set({ ...p, desconto_abaixo_min: undefined });
     else if (podeAvista && !p.urba_avista && !descOff.current && (prevPode.current === false || (prevPode.current === null && !/[?&](de|restaurar)=/.test(window.location.search)))) set({ ...p, urba_avista: true });
     prevPode.current = podeAvista;
   }, [atoPct]); // eslint-disable-line
@@ -131,11 +134,11 @@ function Params({ motor, regras, p, set, res, simulador }) {
         </Field>
         <div>
           <div className="grid grid-cols-3 gap-2" data-testid="simulador-botoes">
-            <Tgl label="Desconto" on={!!p.urba_avista && podeAvista} dis={!podeAvista} onClick={() => tglDesc(!p.urba_avista)} testid="param-urba-avista" />
+            <Tgl label="Desconto" on={comDesc} dis={atoPct == null} onClick={() => tglDesc(!comDesc)} testid="param-urba-avista" />
             <Tgl label="À vista" on={!nE && !forcaParc} dis={forcaParc} onClick={() => s("entrada_parcelas")(nE ? 0 : Math.min(6, maxE))} testid="param-entrada-avista" />
             <Tgl label="Plano Fácil" on={!!p.plano_facil} onClick={() => s("plano_facil")(!p.plano_facil)} testid="param-plano-facil" />
           </div>
-          <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="simulador-botoes-hint">{[p.urba_avista && podeAvista ? (res ? `Desconto Urba de ${brl(res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "Com desconto") : podeAvista ? "Sem desconto" : `Desconto só com Ato Urba de ${uRef}% ou mais`, nE || forcaParc ? "Entrada parcelada" : "Entrada toda no ato", p.plano_facil ? `Plano Fácil ${regras.pf_qtd} × ${brl(regras.pf_valor)}` : ""].filter(Boolean).join(" · ")}.</p>
+          <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="simulador-botoes-hint">{[comDesc ? (res ? `Desconto Urba de ${brl(res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "Com desconto") : podeAvista ? "Sem desconto" : `Desconto com Ato Urba abaixo de ${uRef}% precisa de autorização do gerente`, nE || forcaParc ? "Entrada parcelada" : "Entrada toda no ato", p.plano_facil ? `Plano Fácil ${regras.pf_qtd} × ${brl(regras.pf_valor)}` : ""].filter(Boolean).join(" · ")}.</p>
         </div>
         {(nE > 0 || forcaParc) && <div data-testid="simulador-parcelas-entrada">
           <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Restante da entrada em</p>
@@ -192,10 +195,10 @@ function Params({ motor, regras, p, set, res, simulador }) {
       {motor === "unique" ? (
         <Field label="Desconto Urba (À VISTA)">
           <div className="flex min-h-9 flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 text-sm font-semibold" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><Switch checked={!!p.urba_avista && podeAvista} disabled={!podeAvista} onCheckedChange={tglDesc} data-testid="param-urba-avista" />Aplicar desconto automático</label>
-            {p.urba_avista && podeAvista && <span className="tabular text-sm font-semibold" data-testid="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "—"}</span>}
+            <label className="flex items-center gap-2 text-sm font-semibold" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><Switch checked={comDesc} disabled={atoPct == null} onCheckedChange={tglDesc} data-testid="param-urba-avista" />Aplicar desconto automático</label>
+            {comDesc && <span className="tabular text-sm font-semibold" data-testid="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "—"}</span>}
           </div>
-          {!podeAvista ? <p className="mt-1 text-[11px] text-amber-800" data-testid="param-urba-avista-hint">Desconto desligado: Ato Urba abaixo de {uRef}%</p>
+          {!podeAvista ? <p className="mt-1 text-[11px] text-amber-800" data-testid="param-urba-avista-hint">{comDesc ? `Ato Urba abaixo de ${uRef}%: desconto da menor faixa, só com autorização do gerente.` : `Ato Urba abaixo de ${uRef}%: sem desconto. Pode ligar e pedir autorização ao gerente.`}</p>
             : !p.urba_avista ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Sem desconto nesta simulação. Ligue para aplicar o desconto da faixa do Ato Urba.</p>
             : <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Faixas: {(regras?.faixas_desconto || []).map((f) => `Ato ${f.entrada}% → ${f.desconto}%`).join("; ")}</p>}
         </Field>) : (limCorretor.valor > 0 || Number(p.desconto_valor) > 0) && (
@@ -456,7 +459,7 @@ export default function Orcamento({ simulador = false }) {
     return { ...data, ir };
   };
   const [salvando, setSalvando] = useState(false);
-  const avisoPedido = (data) => `Pedido de aprovação enviado ao gerente (simulação #${data.numero}). ${simulador ? "Depois de aprovada, baixe o PDF em Simulações, no sistema." : "Você recebe um aviso quando ele decidir."}`;
+  const avisoPedido = (data) => `Pedido de autorização enviado ao gerente (simulação #${data.numero}). ${simulador ? "Depois de aprovada, baixe o PDF em Simulações, no sistema." : "Você recebe um aviso quando ele decidir."}`;
   const save = async () => {
     if (salvando) return;
     setSalvando(true);
@@ -487,7 +490,7 @@ export default function Orcamento({ simulador = false }) {
   })();
   const localEnvio = vSim > 0 || !loteSel ? "" : `${lot?.organizacao || "Quadra"} ${loteSel.quadra} · Lote ${loteSel.lote}`;
   const bloqueioSalvar = (resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k));
-  const pedeAprov = cens.some((x) => x.res?.desconto_requer_aprovacao); // desconto acima do limite: só segue com a aprovação do gerente
+  const pedeAprov = cens.some((x) => x.res?.desconto_requer_aprovacao); // crítica ou desconto acima do limite: só segue com a autorização do gerente
   const c = cens[tab];
   return (
     <div data-testid="orcamento-page">
@@ -571,10 +574,10 @@ export default function Orcamento({ simulador = false }) {
               {c.res && !c.res.erros?.filter((e) => !(c.res.erros_parcelas || []).includes(e)).length && <PlanoEscolhido r={c.res} plano={c.plano_id} ordem={ordemPlano} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} />}
               {simulador && c.res && !c.res.erros?.length && <Card className="space-y-2 p-4" data-testid="simulador-pdf"><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">PDF da simulação</h4><Button className="min-h-[46px] w-full rounded-xl" onClick={salvarPdf} disabled={pedeAprov || bloqueioSalvar || calculando} data-testid="simulador-salvar-pdf">Salvar em PDF</Button><p className="text-[11px] text-muted-foreground">Salva a simulação no sistema e baixa o PDF para enviar ao cliente.</p></Card>}
               {!simulador && c.res && !c.res.erros?.length && <EnviarSimulacao r={c.res} p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} produto={lot?.nome || ""} local={localEnvio} lid={lid} cliente={clienteEnvio} bloqueado={pedeAprov} podeSalvar={!bloqueioSalvar && !calculando} salvar={salvarEnvio} baixarPdf={imprimir} />}
-              {c.res && <ParcelasImob res={c.res} regras={lot?.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v, data_financiamento: undefined } })} />}
-              {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot?.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v, data_financiamento: undefined } })} />}
+              {c.res && <ParcelasImob pedeAutorizacao res={c.res} regras={lot?.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v, data_financiamento: undefined } })} />}
+              {c.res && <ParcelasImob pedeAutorizacao tipo="lot" res={c.res} regras={lot?.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v, data_financiamento: undefined } })} />}
               {c.res && !c.res.erros?.length && <EvolucaoParcela p={c.res.planos?.find((x) => x.id === c.plano_id) || c.res.planos?.[0]} />}
-              <BarraParcela rotulo={pedeAprov ? "Pedir aprovação" : "Salvar"} semMenu={simulador} r={c.res} plano={c.plano_id} calculando={calculando} onSalvar={save} salvarDisabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k))} />
+              <BarraParcela rotulo={pedeAprov ? "Pedir autorização" : "Salvar"} semMenu={simulador} r={c.res} plano={c.plano_id} calculando={calculando} onSalvar={save} salvarDisabled={(resp.obrigatorio && !sol && !corretor) || !lid || !pronto || cens.some((x, k) => x.res?.erros?.length || repetido(k))} />
               {c.res?.planos?.length > 0 && <div className="h-20 xl:hidden" aria-hidden="true" />}
             </div>
           </div>

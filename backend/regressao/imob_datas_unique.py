@@ -15,7 +15,7 @@ BASE = {"data_base": "2026-12-10", "entrada_tipo": "pct", "entrada_valor": 4, "e
 
 
 def sim(**p):
-    return calc.calcular("unique", LOT, dict(calc.DEFAULT_RULES["unique"]), {**BASE, **p})
+    return calc.calcular("unique", LOT, {**calc.DEFAULT_RULES["unique"], "dias_vencimento": [6, 8, 9, 15, 20, 25]}, {**BASE, **p})
 
 
 def imob(r):

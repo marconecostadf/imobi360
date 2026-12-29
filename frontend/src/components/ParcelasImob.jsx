@@ -57,7 +57,8 @@ export const parcelar = (total, lista, n) => {
   return redistribuir(total, out);
 };
 
-export default function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "imob", dia }) {
+// pedeAutorizacao (simulação): dia fora dos permitidos é aceito e vira crítica no cálculo, que o gerente pode autorizar
+export default function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "imob", dia, pedeAutorizacao }) {
   const [errs, setErrs] = useState({});
   useEffect(() => setErrs({}), [JSON.stringify(value || [])]); // eslint-disable-line
   const parte = acharParte(res, regras, tipo);
@@ -77,7 +78,7 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
     onChange(redistribuir(parte.valor, n, i + 1));
   };
   const setData = (i, v) => {
-    const e = erroData(v, i, diasDe(regras), hojeISO(), lista[i - 1]?.vencimento);
+    const e = erroData(v, i, pedeAutorizacao ? [] : diasDe(regras), hojeISO(), lista[i - 1]?.vencimento);
     setErrs({ ...errs, [i]: e });
     if (!e) onChange(seguirData(lista, i, v, diasDe(regras)));
   };
@@ -107,9 +108,9 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
         ))}
       </div>
       {!readOnly && lista.length > 1 && <p className="mt-2 text-xs text-muted-foreground" data-testid={`${G}-datas-dica`}>Ao mudar uma data, as parcelas seguintes vão para o mesmo dia nos meses seguintes. Cada data continua editável.</p>}
-      {abaixoAto && <p className="mt-2 text-sm font-semibold text-red-600" role="alert" data-testid={`${G}-ato-urba-erro`}>O valor da entrada ({brl(Number(lista[0].valor) || 0)}) não pode ser menor que o Ato Urba ({brl(parte.valor)}). Salvar e enviar ficam bloqueados.</p>}
+      {abaixoAto && <p className="mt-2 text-sm font-semibold text-red-600" role="alert" data-testid={`${G}-ato-urba-erro`}>O valor da entrada ({brl(Number(lista[0].valor) || 0)}) não pode ser menor que o Ato Urba ({brl(parte.valor)}). {pedeAutorizacao ? (Math.abs(dif) >= 0.01 ? "Para pedir a autorização do gerente, divida o que falta em mais parcelas." : "Só com a autorização do gerente.") : "Salvar e enviar ficam bloqueados."}</p>}
       {parte.datas_urba && <p className="mt-2 text-xs text-muted-foreground" data-testid={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba, a não ser que você mude a data.</p>}
-      {!abaixoAto && Math.abs(dif) >= 0.01 && <p className="mt-2 text-sm font-semibold text-red-600" data-testid={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</p>}
+      {(!abaixoAto || pedeAutorizacao) && Math.abs(dif) >= 0.01 && <p className="mt-2 text-sm font-semibold text-red-600" data-testid={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</p>}
     </div>
   );
 }

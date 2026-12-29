@@ -59,7 +59,9 @@ def ajustar_datas(res, params, regras, hoje):
         if pedida <= lim:
             res["erros"].append(f"A data do 1º pagamento do financiamento ({fmt_d(pedida)}) deve ser posterior à última parcela da entrada/Plano Fácil ({out['ultima_entrada']}).")
         elif dias and pedida.day not in dias:
-            res["erros"].append(f"Dia não permitido para este produto – dias permitidos: {', '.join(f'{d:02d}' for d in dias)}")
+            msg = f"Dia não permitido para este produto – dias permitidos: {', '.join(f'{d:02d}' for d in dias)}"
+            res["erros"].append(msg)
+            res.setdefault("criticas", []).append({"msg": msg, "chave": f"{msg}|{fmt_d(pedida)}"})
 
 
 def datas_simulacao(res, params, regras, loteadora=None):

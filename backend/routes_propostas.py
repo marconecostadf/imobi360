@@ -70,9 +70,9 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None, obrigator
         if "data_financiamento" in (body.params or {}) and not body.params["data_financiamento"]:
             params.pop("data_financiamento", None)  # "voltar à data calculada": ignora a data editada na simulação
         if orc["status"] == "aguardando_desconto":
-            erros.append("O desconto desta simulação ainda aguarda aprovação do gerente.")
+            erros.append("Esta simulação ainda aguarda a autorização do gerente.")
         if orc["status"] == "desconto_recusado":
-            erros.append("O desconto desta simulação foi recusado pelo gerente.")
+            erros.append("O pedido desta simulação foi recusado pelo gerente.")
         if orc["validade"] < iso():
             erros.append("Simulação vencida. Recalcule a simulação com a tabela vigente (Editar → Salvar) para gerar a proposta.")
     else:
@@ -107,8 +107,16 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None, obrigator
     if res.get("composicoes"):
         from calc import composicao
         res["composicoes"] = {pl["id"]: composicao(res, regras, pl["id"], l.get("proprietaria") if l["motor"] in ("reserva_vale", "casas_vale") else None) for pl in res["planos"]}
+    # críticas já autorizadas (simulação aprovada ou a própria proposta) seguem; qualquer valor diferente volta a barrar
+    aut = {c["chave"] for r in ((cen["resultado"] if orc and orc["status"] == "valido" else None), (propria or {}).get("resultado")) for c in (r or {}).get("criticas") or []}
+    livres = {c["msg"] for c in res.get("criticas") or [] if c["chave"] in aut} - {c["msg"] for c in res.get("criticas") or [] if c["chave"] not in aut}
+    for k in ("erros", "erros_parcelas"):
+        if k in res:
+            res[k] = [e for e in res[k] if e not in livres]
     erros += res["erros"]
-    if res["desconto_acima_limite"] and user["role"] not in ("ADMIN", "GERENTE") and not (orc and orc["status"] == "valido"):
+    if any(c["chave"] not in aut for c in res.get("criticas") or []):
+        erros.append("Fora das regras do produto: salve uma simulação com essas condições (com a autorização do gerente) e gere a proposta por ela.")
+    if res["desconto_acima_limite"] and "orcamento.autorizar" not in user["permissions"] and not (orc and orc["status"] == "valido"):
         erros.append("Desconto acima do limite do corretor: salve uma simulação e aguarde a aprovação do gerente.")
     faltantes = []
     for k in l["regras"].get("campos_proposta") or CAMPOS_PADRAO.get(l["motor"], ["nome", "doc_numero"]):
@@ -333,7 +341,7 @@ async def reenviar_aprovacao(pid: str, body: PropostaIn, user=Depends(require("p
     body.loteamento_id, body.lote_id = p["loteamento"]["id"], p["lote"]["id"]
     if not body.orcamento_id:
         body.cliente_id = body.cliente_id or p["cliente_id"]
-    m = await _montar(body, user, reenvio=True, propria={"corretor_id": p["corretor_id"]})
+    m = await _montar(body, user, reenvio=True, propria={"corretor_id": p["corretor_id"], "resultado": p.get("resultado")})
     if m["erros"] or m["faltantes"]:
         raise HTTPException(400, " ".join(m["erros"]) + (f" Campos obrigatórios faltando no cadastro: {', '.join(m['faltantes'])}." if m["faltantes"] else ""))
     await db.propostas.update_one({"id": pid}, {"$set": {"status": "aguardando_aprovacao", "params": m["params"], "plano_id": m["plano_id"], "resultado": m["res"], "observacoes": body.observacoes,

@@ -8,7 +8,7 @@ import { useAuth } from "@/context/Auth";
 import { Button } from "@/components/ui/button";
 import { EnvioBadge, enviarWhats } from "@/components/EnvioOrcamento";
 
-const STATUS = { valido: "Válido", aguardando_desconto: "Aguardando desconto", desconto_recusado: "Desconto recusado" };
+const STATUS = { valido: "Válido", aguardando_desconto: "Aguardando autorização", desconto_recusado: "Recusado pelo gerente" };
 
 export const urlOrcar = (ld) => `/orcamento/novo?cli=${ld.cliente_id || `lead:${ld.id}`}`;
 export const valoresOrc = (o) => [...new Set((o.valores || []).filter((v) => v != null))].map(brl).join(" / ") || "—";

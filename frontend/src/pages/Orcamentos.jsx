@@ -39,7 +39,7 @@ function AssociarCliente({ o, onDone }) {
   );
 }
 
-const STATUS = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
+const STATUS = { valido: "Válido", aguardando_desconto: "Aguardando autorização do gerente", desconto_recusado: "Recusado pelo gerente" };
 
 function Detail({ id }) {
   const { can } = useAuth();
@@ -51,7 +51,8 @@ function Detail({ id }) {
   if (!o) return null;
   const escolherLote = () => { if (window.confirm("Esta é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho agora?")) nav(`/espelho?l=${o.loteamento_id}&para=orcamento${o.cliente_id ? `&cli=${o.cliente_id}` : o.lead_id ? `&cli=lead:${o.lead_id}` : ""}`); };
   const decidir = async (aprovar) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); load(); } };
-  const travada = o.status !== "valido" && !can("desconto.aprovar"); // PDF e impressão só depois da aprovação do desconto
+  const decide = can("orcamento.autorizar") || (can("desconto.aprovar") && !o.desconto_pedido?.criticas?.length);
+  const travada = o.status !== "valido" && !decide; // PDF e impressão só depois da aprovação do pedido
   return (
     <div data-testid="orcamento-detail">
       <PageHead title={`Simulação #${o.numero}`} sub={`${o.cliente_nome || "Sem cliente"} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`}`}>
@@ -68,7 +69,7 @@ function Detail({ id }) {
         {!o.vencido && <span className="text-xs text-muted-foreground" data-testid="orc-validade">válida até {fmtDate(o.validade)}</span>}
         {o.vencido && <span className="text-xs text-red-700" data-testid="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar). Simulação vencida é excluída automaticamente 5 dias após o vencimento.</span>}
       </div>
-      <SituacaoDesconto o={o} podeDecidir={can("desconto.aprovar")} onDecidir={decidir} recarregar={load} />
+      <SituacaoDesconto o={o} podeDecidir={decide} onDecidir={decidir} recarregar={load} />
       {can("orcamento.criar") && !o.cliente_id && !o.lead_id && !o.solicitacao_id && <AssociarCliente o={o} onDone={load} />}
       <ReenvioBanner o={o} forcar={sp.get("reenviar") === "1"} onSent={() => { setSp({}, { replace: true }); load(); }} />
       {o.status === "valido" && <EnvioOrcamento key={JSON.stringify(o.envio_status)} o={o} />}

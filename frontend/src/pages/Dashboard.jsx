@@ -97,7 +97,7 @@ export default function Dashboard() {
           {gestor && (d.reservas_pendentes > 0 || d.descontos_pendentes > 0) && (
             <div className="mt-4 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="dash-aprovacoes">
               <AlertTriangle className="mt-0.5 h-4 w-4" />
-              <span>{d.reservas_pendentes} reserva(s) extra e {d.descontos_pendentes} desconto(s) aguardando aprovação. <Link className="font-semibold underline" to="/reservas">Ver</Link></span>
+              <span>{d.reservas_pendentes} reserva(s) extra e {d.descontos_pendentes} pedido(s) de simulação aguardando aprovação. <Link className="font-semibold underline" to="/reservas">Ver</Link></span>
             </div>
           )}
         </Card>

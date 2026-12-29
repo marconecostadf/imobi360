@@ -3,7 +3,7 @@ import { StyleSheet, Text, TextInput, View } from "react-native";
 import { brl } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, DateInput, Select, Toggle, s } from "@/src/ui";
-import { diasDe, erroData, hojeISO, noDia } from "@/src/datasPlano";
+import { addMes, diasDe, erroData, hojeISO, manterDatas, noDia, seguirData } from "@/src/datasPlano";
 
 /** Parcelas da parte da imobiliária editáveis (mesma regra do web ParcelasImob.jsx). */
 export const isImob = (nome: string, regras: any) => {
@@ -19,7 +19,7 @@ export const maxParcelas = (regras: any, tipo: Tipo = "imob") => {
 };
 const r2 = (x: number) => Math.round((x + Number.EPSILON) * 100) / 100;
 const iso = (br: string) => (br && br.includes("/") ? br.split("/").reverse().join("-") : br);
-type Parc = { valor: number | string; vencimento: string; editada: boolean; data_ajustada?: boolean };
+type Parc = { valor: number | string; vencimento: string; editada: boolean; data_ajustada?: boolean; data_seguida?: boolean };
 
 export const redistribuir = (total: number, lista: Parc[], desde = 0) => {
   const out = lista.map((x) => ({ ...x }));
@@ -63,11 +63,8 @@ export const abaixoAtoUrba = (res: any, value: Parc[] | null | undefined, regras
 
 /** Divide a parte em N parcelas iguais (a última absorve o centavo), mensais a partir do 1º vencimento atual. */
 export const parcelar = (total: number, lista: Parc[], n: number): Parc[] => {
-  const d0 = (lista[0]?.vencimento || "").split("-").map(Number);
-  const out = Array.from({ length: n }, (_, k): Parc => {
-    const dt = d0.length === 3 ? new Date(d0[0], d0[1] - 1 + k, d0[2]) : null;
-    return { valor: 0, editada: false, vencimento: dt ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}` : "" };
-  });
+  const d0 = lista[0]?.vencimento || "";
+  const out = Array.from({ length: n }, (_, k): Parc => ({ valor: 0, editada: false, vencimento: d0 ? addMes(d0, k) : "" }));
   return redistribuir(total, out);
 };
 
@@ -79,9 +76,9 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
   const G = T.replace("parcela", "parcelas");
   const rot = tipo === "imob" ? "imobiliária" : "loteadora/construtora";
   if (!parte) return null;
-  const base: Parc[] = value?.length ? value : parte.parcelas.map((x: any) => ({ valor: x.valor, vencimento: iso(x.vencimento), editada: false }));
+  const base: Parc[] = value?.length ? value : parte.parcelas.map((x: any) => ({ valor: x.valor, vencimento: iso(x.vencimento), editada: false, ...(x.data_ajustada ? { data_ajustada: true } : {}), ...(x.data_seguida ? { data_seguida: true } : {}) }));
   // Unique: a data sugerida é a da Urba (vem do cálculo); a ajustada à mão fica como o usuário escolheu
-  const lista: Parc[] = parte.datas_urba ? base.map((x, i) => (x.data_ajustada ? x : { ...x, vencimento: iso(parte.parcelas[i]?.vencimento) || x.vencimento })) : base;
+  const lista: Parc[] = parte.datas_urba ? base.map((x, i) => (x.data_ajustada || x.data_seguida ? x : { ...x, vencimento: iso(parte.parcelas[i]?.vencimento) || x.vencimento })) : base;
   const soma = r2(lista.reduce((t, x) => t + (Number(x.valor) || 0), 0));
   const dif = r2(soma - parte.valor);
   const abaixoAto = tipo === "lot" && !readOnly && abaixoAtoUrba(res, lista, regras);
@@ -90,13 +87,17 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
   const setData = (i: number, v: string) => {
     const e = erroData(v, i, diasDe(regras), hojeISO(), lista[i - 1]?.vencimento);
     setErrs({ ...errs, [i]: e });
-    if (!e) onChange?.(lista.map((x, k) => (k === i ? { ...x, vencimento: v, data_ajustada: true } : x)));
+    if (!e) onChange?.(seguirData(lista, i, v, diasDe(regras)));
+  };
+  const setQtd = (n: number) => {
+    const novas = parcelar(parte.valor, lista, n);
+    onChange?.(manterDatas(novas, lista, diasDe(regras)) || noDia(novas, dia, diasDe(regras), hojeISO()));
   };
   return (
     <View style={st.box} testID={G}>
       <Text style={s.bold}>{/^parcelas/i.test(parte.nome) ? parte.nome : `Parcelas da ${parte.nome}`} — {brl(parte.valor)}</Text>
       {iguais && lista.length > 1 && <Text style={[s.p, s.muted]} testID={`${G}-resumo`}>{lista.length} × {brl(lista[0].valor)}</Text>}
-      {!readOnly && <Select label="Parcelar em" value={String(lista.length)} allowEmpty={false} options={Array.from({ length: maxParcelas(regras, tipo) }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} onChange={(v) => onChange?.(noDia(parcelar(parte.valor, lista, Number(v)), dia, diasDe(regras), hojeISO()))} testID={`${G}-qtd`} />}
+      {!readOnly && <Select label="Parcelar em" value={String(lista.length)} allowEmpty={false} options={Array.from({ length: maxParcelas(regras, tipo) }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} onChange={(v) => setQtd(Number(v))} testID={`${G}-qtd`} />}
       {!readOnly && <Btn small variant="outline" label="Redistribuir igualmente" onPress={() => onChange?.(redistribuir(parte.valor, lista.map((x) => ({ ...x, editada: false }))))} testID={`${G}-redistribuir`} style={{ alignSelf: "flex-start" }} />}
       {lista.map((x, i) => (
         <View key={i} style={[st.row, x.editada && st.editada]} testID={`${T}-${i}`}>
@@ -108,8 +109,9 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
         </View>
       ))}
       {(res?.erros_parcelas || []).filter((e: string) => e.startsWith(`Parcelas da ${rot}:`)).map((e: string) => <Text key={e} style={st.dif} testID={`${G}-erro`}>{e}</Text>)}
+      {!readOnly && lista.length > 1 && <Text style={s.p} testID={`${G}-datas-dica`}>Ao mudar uma data, as parcelas seguintes vão para o mesmo dia nos meses seguintes. Cada data continua editável.</Text>}
       {abaixoAto && <Text style={st.dif} testID={`${G}-ato-urba-erro`}>O valor da entrada ({brl(Number(lista[0].valor) || 0)}) não pode ser menor que o Ato Urba ({brl(parte.valor)}). Salvar e enviar ficam bloqueados.</Text>}
-      {parte.datas_urba && <Text style={s.p} testID={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba. Para mudar uma data, digite ou use o calendário.</Text>}
+      {parte.datas_urba && <Text style={s.p} testID={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba, a não ser que você mude a data.</Text>}
       {!abaixoAto && Math.abs(dif) >= 0.01 && <Text style={st.dif} testID={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</Text>}
     </View>
   );

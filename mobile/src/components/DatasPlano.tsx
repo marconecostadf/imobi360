@@ -5,7 +5,7 @@ import { aplicarDia, comDia, diasDe, erroData, hojeISO, pad, proxPermitido, toIS
 import { Btn, DateInput, Select, confirm, s } from "@/src/ui";
 
 /** Espelha frontend/src/components/DatasPlano.jsx */
-const base = (parte: any, value: any[]) => (value?.length ? value : (parte?.parcelas || []).map((x: any) => ({ valor: x.valor, vencimento: toISO(x.vencimento), editada: false })));
+const base = (parte: any, value: any[]) => (value?.length ? value : (parte?.parcelas || []).map((x: any) => ({ valor: x.valor, vencimento: toISO(x.vencimento), editada: false, ...(x.data_ajustada ? { data_ajustada: true } : {}), ...(x.data_seguida ? { data_seguida: true } : {}) })));
 
 export function DatasPlano({ res, regras, f, setF }: { res: any; regras: any; f: any; setF: (v: any) => void }) {
   const hoje = hojeISO();

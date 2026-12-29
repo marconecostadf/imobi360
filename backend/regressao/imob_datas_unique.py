@@ -42,5 +42,27 @@ async def main():
     chk("data ajustada à mão é mantida (20/01/2027) e as outras seguem a Urba", datas == ["15/12/2026", "20/01/2027", "15/02/2027"] and not r["erros"], (datas, r["erros"]))
     lst = [x["vencimento"] for x in r["entrada"]["quadro"]["parcelas"]["lista"]]
     chk("quadro mostra a parcela da imobiliária na data ajustada", "20/01/2027" in lst, lst)
+    # mudou a 1ª: as seguintes (data_seguida) ficam no mesmo dia mês a mês e o financiamento vem no mês seguinte
+    seg = [{**x, "vencimento": d, "data_ajustada": k == 0, "data_seguida": k > 0} for k, (x, d) in enumerate(zip(pi, ["2027-01-20", "2027-02-20", "2027-03-20"]))]
+    r = sim(parcelas_imob=seg)
+    datas = [x["vencimento"] for x in imob(r)["parcelas"]]
+    chk("seguintes no mesmo dia em meses consecutivos", datas == ["20/01/2027", "20/02/2027", "20/03/2027"] and not r["erros"], (datas, r["erros"]))
+    import datas_proposta
+    lot = [{"valor": x["valor"], "vencimento": d, "data_ajustada": k == 0, "data_seguida": k > 0} for k, (x, d) in enumerate(zip(calc.parte_loteadora(sim()["entrada"]["partes"], calc.DEFAULT_RULES["unique"])["parcelas"], ["2027-01-09", "2027-02-09", "2027-03-09"]))]
+    pr = {**BASE, "dia_vencimento": "", "primeiro_vencimento": "", "parcelas_lot": lot}
+    r = datas_proposta.datas_simulacao(sim(**pr), pr, calc.DEFAULT_RULES["unique"])
+    chk("financiamento segue o novo dia no mês seguinte à última parcela", r.get("data_financiamento") == "09/04/2027" and not r["erros"], (r.get("data_financiamento"), r["erros"]))
+    # Ato Imob não mexido continua no ato quando outra parcela muda de data
+    ai = {"parcelar_imob": True, "ato_imob_tipo": "valor", "ato_imob_valor": 2000}
+    b = imob(sim(**ai))["parcelas"]
+    chk("cenário com Ato Imob", b[0].get("serie") == "ato_imob" and len(b) > 2, b)
+    if b[0].get("serie") == "ato_imob":
+        ps = [{"valor": x["valor"], "vencimento": "-".join(reversed(x["vencimento"].split("/")))} for x in b]
+        ps[1].update(vencimento="2027-01-08", data_ajustada=True)
+        for k, x in enumerate(ps[2:], 2):
+            x.update(vencimento=f"2027-{k:02d}-08", data_seguida=True)
+        r = sim(**ai, parcelas_imob=ps)
+        datas = [x["vencimento"] for x in imob(r)["parcelas"]]
+        chk("Ato Imob continua na data do ato", datas[:3] == ["10/12/2026", "08/01/2027", "08/02/2027"] and not r["erros"], (datas, r["erros"]))
     print("OK", len(OK))
     print("FALHAS", FAIL)

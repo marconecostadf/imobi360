@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { PencilLine } from "lucide-react";
 import { DateInput } from "@/components/Inputs";
 import { MoneyInput } from "@/components/RodadaCrm";
-import { diasDe, erroData, hojeISO, noDia } from "@/lib/datasPlano";
+import { addMes, diasDe, erroData, hojeISO, manterDatas, noDia, seguirData } from "@/lib/datasPlano";
 
 export const isImob = (nome, regras) => {
   if (regras?.boletos_partes?.length) return regras.boletos_partes.includes(nome);
@@ -52,11 +52,8 @@ export const abaixoAtoUrba = (res, value, regras) => {
 
 /** Divide a parte em N parcelas iguais (a última absorve o centavo), mensais a partir do 1º vencimento atual. */
 export const parcelar = (total, lista, n) => {
-  const d0 = (lista[0]?.vencimento || "").split("-").map(Number);
-  const out = Array.from({ length: n }, (_, k) => {
-    const dt = d0.length === 3 ? new Date(d0[0], d0[1] - 1 + k, d0[2]) : null;
-    return { valor: 0, editada: false, vencimento: dt ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}` : "" };
-  });
+  const d0 = lista[0]?.vencimento || "";
+  const out = Array.from({ length: n }, (_, k) => ({ valor: 0, editada: false, vencimento: d0 ? addMes(d0, k) : "" }));
   return redistribuir(total, out);
 };
 
@@ -68,9 +65,9 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
   const T = tipo === "imob" ? "parcela-imob" : "parcela-lot";
   const G = T.replace("parcela", "parcelas");
   const rot = tipo === "imob" ? "imobiliária" : "loteadora/construtora";
-  const base = value?.length ? value : parte.parcelas.map((x) => ({ valor: x.valor, vencimento: iso(x.vencimento), editada: false }));
+  const base = value?.length ? value : parte.parcelas.map((x) => ({ valor: x.valor, vencimento: iso(x.vencimento), editada: false, ...(x.data_ajustada ? { data_ajustada: true } : {}), ...(x.data_seguida ? { data_seguida: true } : {}) }));
   // Unique: a data sugerida é a da Urba (vem do cálculo); a ajustada à mão fica como o usuário escolheu
-  const lista = parte.datas_urba ? base.map((x, i) => (x.data_ajustada ? x : { ...x, vencimento: iso(parte.parcelas[i]?.vencimento) || x.vencimento })) : base;
+  const lista = parte.datas_urba ? base.map((x, i) => (x.data_ajustada || x.data_seguida ? x : { ...x, vencimento: iso(parte.parcelas[i]?.vencimento) || x.vencimento })) : base;
   const soma = r2(lista.reduce((s, x) => s + (Number(x.valor) || 0), 0));
   const dif = r2(soma - parte.valor);
   const abaixoAto = tipo === "lot" && !readOnly && abaixoAtoUrba(res, lista, regras);
@@ -82,7 +79,11 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
   const setData = (i, v) => {
     const e = erroData(v, i, diasDe(regras), hojeISO(), lista[i - 1]?.vencimento);
     setErrs({ ...errs, [i]: e });
-    if (!e) onChange(lista.map((x, k) => (k === i ? { ...x, vencimento: v, data_ajustada: true } : x)));
+    if (!e) onChange(seguirData(lista, i, v, diasDe(regras)));
+  };
+  const setQtd = (n) => {
+    const novas = parcelar(parte.valor, lista, n);
+    onChange(manterDatas(novas, lista, diasDe(regras)) || noDia(novas, dia, diasDe(regras), hojeISO()));
   };
   return (
     <div className="mt-4 rounded-xl border p-4" data-testid={G}>
@@ -90,7 +91,7 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
         <p className="text-sm font-semibold">{/^parcelas/i.test(parte.nome) ? parte.nome : `Parcelas da ${parte.nome}`} — {brl(parte.valor)} {iguais && lista.length > 1 && <span className="font-normal text-muted-foreground">({lista.length} × {brl(lista[0].valor)})</span>}</p>
         {!readOnly && <div className="flex items-center gap-2">
           <label className="flex items-center gap-1 text-xs">Parcelar em
-            <select value={lista.length} onChange={(e) => onChange(noDia(parcelar(parte.valor, lista, Number(e.target.value)), dia, diasDe(regras), hojeISO()))} className="rounded border px-1 py-1 text-sm" data-testid={`${G}-qtd`}>{Array.from({ length: maxParcelas(regras, tipo) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+            <select value={lista.length} onChange={(e) => setQtd(Number(e.target.value))} className="rounded border px-1 py-1 text-sm" data-testid={`${G}-qtd`}>{Array.from({ length: maxParcelas(regras, tipo) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
           <Button size="sm" variant="outline" type="button" onClick={() => onChange(redistribuir(parte.valor, lista.map((x) => ({ ...x, editada: false }))))} data-testid={`${G}-redistribuir`}>Redistribuir igualmente</Button>
         </div>}
       </div>
@@ -105,8 +106,9 @@ export default function ParcelasImob({ res, regras, value, onChange, readOnly, t
           </div>
         ))}
       </div>
+      {!readOnly && lista.length > 1 && <p className="mt-2 text-xs text-muted-foreground" data-testid={`${G}-datas-dica`}>Ao mudar uma data, as parcelas seguintes vão para o mesmo dia nos meses seguintes. Cada data continua editável.</p>}
       {abaixoAto && <p className="mt-2 text-sm font-semibold text-red-600" role="alert" data-testid={`${G}-ato-urba-erro`}>O valor da entrada ({brl(Number(lista[0].valor) || 0)}) não pode ser menor que o Ato Urba ({brl(parte.valor)}). Salvar e enviar ficam bloqueados.</p>}
-      {parte.datas_urba && <p className="mt-2 text-xs text-muted-foreground" data-testid={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba. Para mudar uma data, digite ou use o calendário.</p>}
+      {parte.datas_urba && <p className="mt-2 text-xs text-muted-foreground" data-testid={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba, a não ser que você mude a data.</p>}
       {!abaixoAto && Math.abs(dif) >= 0.01 && <p className="mt-2 text-sm font-semibold text-red-600" data-testid={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</p>}
     </div>
   );

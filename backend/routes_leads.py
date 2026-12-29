@@ -90,7 +90,7 @@ async def _cadastro(uid, body: CadastroIn, exigir_creci=True):
     creci = body.creci.strip().upper()
     if not creci and exigir_creci:
         raise HTTPException(400, "Informe o CRECI")
-    if creci and await db.users.find_one({"creci": creci, "id": {"$ne": uid}}):
+    if creci and await db.users.find_one({"creci": creci, "id": {"$ne": uid}, "excluido": {"$ne": True}}):
         raise HTTPException(400, "CRECI já cadastrado para outro usuário")
     if not body.birth_date:
         raise HTTPException(400, "Informe a data de nascimento")

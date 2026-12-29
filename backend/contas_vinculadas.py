@@ -18,7 +18,7 @@ def _fone(phone):
 
 def _q(cpf, phone, uid):
     ors = ([{"cpf": cpf}] if cpf else []) + ([{"phone": {"$in": _fone(phone)}}] if _fone(phone) else [])
-    return {"$or": ors, "id": {"$ne": uid}, "recusado": {"$ne": True}} if ors else None
+    return {"$or": ors, "id": {"$ne": uid}, "recusado": {"$ne": True}, "excluido": {"$ne": True}} if ors else None
 
 
 def _cargo(u):

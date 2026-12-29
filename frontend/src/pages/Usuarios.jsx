@@ -11,6 +11,7 @@ import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit";
 import { PendentesCadastro } from "@/components/PendentesCadastro";
 import { ConviteCorretores } from "@/components/ConviteCorretores";
+import { ExcluirUsuario } from "@/components/ExcluirUsuario";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -143,6 +144,7 @@ export default function Usuarios() {
                   <Button size="sm" variant="ghost" title="Reenviar acesso" disabled={u.id === me?.id} onClick={() => reset(u)} data-testid={`user-reset-${u.email}`}><KeyRound className="h-4 w-4" /></Button>
                   <Button size="sm" variant="ghost" title="Transferir clientes/leads" onClick={() => setTransfer({ from: u, to: "" })} data-testid={`user-transfer-${u.email}`}><ArrowRightLeft className="h-4 w-4" /></Button>
                   {can("config.gerenciar") && !["ADMIN", "GERENTE_ADM"].includes(u.role) && <Button size="sm" variant="ghost" title="Clonar acesso deste usuário PARA outro" onClick={() => setLevar({ id: u.id, nome: u.name })} data-testid={`user-clonar-${u.email}`}><Copy className="h-4 w-4" /></Button>}
+                  <ExcluirUsuario u={u} onDone={load} icone />
                 </td>
               </tr>
             ))}

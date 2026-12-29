@@ -51,6 +51,7 @@ PERMISSIONS = {
     "painel.ver": "Ver painel",
     "painel.gestor": "Painel de gestão (equipe)",
     "usuarios.gerenciar": "Cadastrar/editar usuários",
+    "usuarios.excluir": "Excluir usuário da equipe (leads e clientes passam para outro corretor)",
     "usuarios.transferir": "Transferir clientes/leads",
     "usuarios.whatsapp_pref": "Ver e ajustar no cadastro do usuário o \"WhatsApp que uso\" (celular e computador)",
     "usuarios.resetar_senha": "Resetar senha da equipe (senha provisória via WhatsApp)",
@@ -249,6 +250,7 @@ DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["followup.equipe", "leads.transferir", "crm
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("followup.config", "produtos.excluir", "produtos.excluir_vinculados")]
 DEFAULT_ROLE_PERMS["GERENTE"] = [p for p in DEFAULT_ROLE_PERMS["GERENTE"] if p != "produtos.excluir_vinculados"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] = [p for p in DEFAULT_ROLE_PERMS["SUPERVISOR"] if p != "leads.transferencia_decidir"]
+DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "usuarios.excluir"]
 
 
 def now():

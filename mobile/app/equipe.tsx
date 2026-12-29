@@ -11,6 +11,7 @@ import { CadastroCorretor } from "@/src/components/CadastroCorretor";
 import { Restricoes } from "@/src/components/escala/Regras";
 import { ContaVinculada } from "@/src/components/ContaVinculada";
 import { EnviarAcessoBtn } from "@/src/components/WhatsAcesso";
+import { ExcluirUsuario } from "@/src/components/ExcluirUsuario";
 import { EquipeAcessos } from "@/src/components/EquipeAcessos";
 import { C, F } from "@/src/theme";
 import { Btn, Chip, Empty, Input, Loading, P, Screen, Select, Sheet, confirm, s } from "@/src/ui";
@@ -80,6 +81,7 @@ export default function Equipe() {
             {can("usuarios.resetar_senha") && !u.acesso_pendente && <Btn small variant="outline" style={s.flex} label="Resetar senha" icon={<KeyRound size={14} color={C.onSurface} />} onPress={() => reset(u)} disabled={!u.active} testID={`equipe-reset-${u.email || u.id}`} />}
           </View>
           {can("usuarios.gerenciar") && <Btn small variant="ghost" label="Diagnosticar (escala)" onPress={() => setDiag(u)} testID={`equipe-diag-${u.id}`} style={{ alignSelf: "flex-start" }} />}
+          <ExcluirUsuario u={u} onDone={load} />
         </View>
       ))}
       {diag && <DiagnosticoEscala u={diag} onClose={() => setDiag(null)} />}

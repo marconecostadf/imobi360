@@ -745,7 +745,7 @@ def status_acesso(u):
 
 @router.get("/equipe/acessos")
 async def acessos(user=Depends(require("usuarios.gerenciar"))):
-    us = await db.users.find({"role": {"$ne": "ADMIN"}}, {"_id": 0, "id": 1, "name": 1, "email": 1, "phone": 1, "role": 1, "must_change_password": 1, "acesso_pendente": 1, "temp_access_expires": 1,
+    us = await db.users.find({"role": {"$ne": "ADMIN"}, "excluido": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1, "email": 1, "phone": 1, "role": 1, "must_change_password": 1, "acesso_pendente": 1, "temp_access_expires": 1,
                                                           "cadastro_completo": 1, "pending": 1, "cadastro_status": 1, "acesso_envios": 1}).sort("name", 1).to_list(2000)
     for u in us:
         u["status_acesso"] = status_acesso(u)

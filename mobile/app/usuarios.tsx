@@ -10,6 +10,7 @@ import { fmtDate, maskCPF, maskPhone, validCPF } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, Card, DateInput, Input, Loading, P, Screen, Select, Sheet, Toggle, confirm, s, todayISO } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
+import { ExcluirUsuario } from "@/src/components/ExcluirUsuario";
 import { ConviteCorretores } from "@/src/components/ConviteCorretores";
 import { SessoesLista } from "@/src/components/RodadaAval";
 import { toast } from "@/src/toast";
@@ -137,6 +138,7 @@ export default function Usuarios() {
             <Btn small variant="ghost" label="Transferir" icon={<ArrowRightLeft size={14} color={C.brandPrimary} />} onPress={() => setTransfer({ from: u, to: "" })} testID={`user-transfer-${u.email}`} />
             {!["ADMIN", "GERENTE_ADM"].includes(u.role) && <Btn small variant="ghost" label="Clonar →" onPress={() => setLevar({ id: u.id, nome: u.name })} testID={`user-clonar-${u.email}`} />}
           </View>
+          <ExcluirUsuario u={u} onDone={load} />
         </View>
       ))}
       <UserSheet open={dlg.open} initial={dlg.initial} users={users} meta={meta} onSaved={(d: any) => setCred(d)} onClose={(ok: boolean) => { setDlg({ open: false, initial: null }); if (ok) load(); }} />

@@ -30,9 +30,9 @@ async def ver(build):
     return await vb.version(req(), Response(), build)
 
 
-def gerar_build():
-    """Mesma regra do scripts_version.js (prebuild/prestart): build_id = conteúdo do código do app."""
-    bid = f"c-{vb.hash_frontend()}"
+def gerar_build(**mudou):
+    """Mesma regra do scripts_version.js (prebuild/prestart): build_id = conteúdo das telas, do servidor e dos arquivos publicados."""
+    bid = vb.build_id_do_codigo(**mudou)
     return {"versao": "1.0.29", "base": "1.0.29", "build_id": bid, "build_em": core.iso(), "hash_frontend": vb.hash_frontend()}, bid
 
 
@@ -45,7 +45,7 @@ async def main():
     j1, bid1 = gerar_build()
     j2, bid2 = gerar_build()
     sv = "/app/frontend/scripts_version.js"
-    chk("build_id vem do conteúdo do código (não de data/sorteio)", not os.path.exists(sv) or "c-${hash_frontend" in open(sv).read())
+    chk("build_id vem do conteúdo do código (não de data/sorteio)", not os.path.exists(sv) or ("randomBytes" not in open(sv).read() and "hash_backend, ...hash_arquivos" in open(sv).read()))
     chk("mesmo código montado 2x → mesmo build_id", j1["build_id"] == j2["build_id"] == bid1 == bid2, (j1["build_id"], j2["build_id"]))
     SERVIDO["j"] = j1
     r1 = await ver(bid2)
@@ -74,6 +74,20 @@ async def main():
     SERVIDO["j"] = {**j1, "build_id": "c-novo", "hash_frontend": "outro"}
     r5 = await ver("c-novo")
     chk("próximo deploy (código novo) → 1.0.38", r5["versao"] == "1.0.38" == r5["versao_do_build"], r5)
+    # deploy que muda SÓ o servidor também é versão nova; publicar de novo o mesmo código mantém o número
+    j6, bid6 = gerar_build(hb="servidor-novo")
+    chk("mudança só no servidor → build_id novo", bid6 != bid1, (bid6, bid1))
+    SERVIDO["j"] = j6
+    r6 = await ver(bid1)
+    chk("deploy só do servidor → 1.0.39 e aparelho antigo recebe 'Nova versão'", r6["versao"] == "1.0.39" and r6["versao_do_build"] == "1.0.37" and r6["build_id"] != bid1, r6)
+    r7 = await ver(bid6)
+    chk("mesmo código publicado de novo → mesmo número", r7["versao"] == r7["versao_do_build"] == "1.0.39", r7)
+    # usuário de outra imobiliária ou em sessão de TESTE vê o MESMO número (registro único)
+    import tenant
+    t1, t2 = tenant.definir("outra-imobiliaria"), tenant.modo_teste.set(True)
+    r8 = await ver(bid6)
+    tenant.modo_teste.reset(t2), tenant._atual.reset(t1)
+    chk("outra imobiliária/sessão TESTE → mesmo número, sem registro novo", r8["versao"] == "1.0.39" and await db.builds_web.count_documents({"build_id": bid6}) == 1, r8)
     await db.builds_web.delete_many({})
     await db.app_versoes.delete_many({"id": "v36"})
     print("OK", len(OK), OK)

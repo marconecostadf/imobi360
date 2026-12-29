@@ -132,7 +132,7 @@ export default function VersoesApp() {
   const motivo = motivoNova(info);
   return (
     <div data-testid="versoes-page">
-      <PageHead title="Versões do App" sub="Publicação só web/PWA: cada Deploy gera a versão; o app instalado mostra &quot;Nova versão disponível&quot;. O APK foi encerrado.">
+      <PageHead title="Versões do App" sub="Publicação só web/PWA: cada Deploy com alguma alteração (telas ou servidor) gera uma versão nova; se o número não mudou, o que está no ar é o mesmo código de antes. O app instalado mostra &quot;Nova versão disponível&quot;. O APK foi encerrado.">
         <div className="flex max-w-md flex-col items-end gap-1">
           <Button onClick={() => setEdit(null)} disabled={!!motivo} data-testid="versao-nova">Nova versão</Button>
           {motivo && <p className="text-right text-xs text-muted-foreground" data-testid="versao-nova-motivo">{motivo}</p>}

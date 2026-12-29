@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from core import (nome_guerra, db, iso, now, new_id, get_current_user, require, audit, notify, manager_of, only_digits, store_file,
                   send_email, email_template, ai_extract_json, logger, JWT_ALG, wa_num)
+from dados_distribuicao import DadosLead, gravar, preparar
 from routes_leads import require_any, hist, produtos, get_lead, lead_scope
 
 router = APIRouter()
@@ -235,6 +236,7 @@ class EnviarRoletaIn(BaseModel):
     lead_ids: list
     roleta_id: str
     motivo: str = ""
+    dados: Optional[DadosLead] = None  # nome, interesse e origem corrigidos na tela (1 lead)
 
 
 async def _roleta_indicada(leads):
@@ -257,6 +259,7 @@ async def _roleta_indicada(leads):
 
 class LeadIdsIn(BaseModel):
     lead_ids: list
+    dados: Optional[DadosLead] = None  # nome, interesse e origem corrigidos na tela (1 lead)
 
 
 @router.post("/leads/roleta-indicada")
@@ -265,6 +268,7 @@ async def roleta_indicada(body: LeadIdsIn, user=Depends(require("leads.distribui
     leads = await db.leads.find({"id": {"$in": body.lead_ids}, **(await lead_scope(user))}, {"_id": 0}).to_list(500)
     if len(leads) != len(set(body.lead_ids)):
         return {"roleta": None}
+    await preparar(leads, body.dados, user)  # só em memória: prévia com o interesse escolhido na tela
     r = await _roleta_indicada(leads)
     return {"roleta": {"id": r["id"], "nome": r["nome"], "tipo": r.get("tipo")} if r else None}
 
@@ -276,6 +280,7 @@ async def enviar_roleta_lote(body: EnviarRoletaIn, user=Depends(require("leads.d
     leads = await db.leads.find({"id": {"$in": body.lead_ids}, **(await lead_scope(user))}, {"_id": 0}).to_list(500)
     if not leads or len(leads) != len(set(body.lead_ids)):
         raise HTTPException(404, "Lead não encontrado")
+    pend = await preparar(leads, body.dados, user)
     # a roleta indicada do lead (do produto/escala) vale mesmo que o SDR não a veja na lista dele
     ind = await _roleta_indicada(leads)
     livre = bool(ind and ind["id"] == body.roleta_id)
@@ -283,6 +288,7 @@ async def enviar_roleta_lote(body: EnviarRoletaIn, user=Depends(require("leads.d
     if any(ld.get("oferta") for ld in leads):
         raise HTTPException(400, "Há lead aguardando aceite de outro corretor")
     checar_transferencia_proprios(leads, user)
+    await gravar(pend, user)
     out = []
     for ld in leads:
         await transferir_saida(ld, user, "roleta", body.motivo)
@@ -323,6 +329,7 @@ async def _destino_interesse(ld, interesse_id=None):
 async def distribuir_interesse_previa(body: LeadIdsIn, user=Depends(require("leads.distribuir"))):
     """Para a tela Distribuir: para onde cada lead vai pelo interesse cadastrado (roleta do produto) e quem está sem interesse."""
     leads = await db.leads.find({"id": {"$in": body.lead_ids}, **(await lead_scope(user))}, {"_id": 0}).to_list(500)
+    await preparar(leads, body.dados, user)  # só em memória: prévia com o interesse escolhido na tela
     out = []
     for ld in leads:
         d = await _destino_interesse(ld)
@@ -334,6 +341,7 @@ class DistInteresseIn(BaseModel):
     lead_ids: list
     motivo: str = ""
     interesses: dict = {}  # lead_id -> interesse_id cadastrado agora pelo SDR (lead sem interesse)
+    dados: Optional[DadosLead] = None  # nome, interesse e origem corrigidos na tela (1 lead)
 
 
 @router.post("/leads/distribuir-interesse")
@@ -348,6 +356,7 @@ async def distribuir_interesse(body: DistInteresseIn, user=Depends(require("lead
     if any(ld.get("oferta") for ld in leads):
         raise HTTPException(400, "Há lead aguardando aceite de outro corretor")
     checar_transferencia_proprios(leads, user)
+    pend = await preparar(leads, body.dados, user)
     alvos = []
     for ld in leads:
         d = await _destino_interesse(ld, body.interesses.get(ld["id"]))
@@ -356,6 +365,7 @@ async def distribuir_interesse(body: DistInteresseIn, user=Depends(require("lead
         if d["situacao"] == "sem_roleta":
             raise HTTPException(400, f"Não há roleta ativa para {d['produto']['nome']} (interesse de {ld['nome']}): atribua direto a um corretor")
         alvos.append((ld, d))
+    await gravar(pend, user)
     out = []
     for ld, d in alvos:
         st, push = {"corretor_id": None, "corretor_nome": None, "status": "novo", "timer": None, "oferta": None}, []

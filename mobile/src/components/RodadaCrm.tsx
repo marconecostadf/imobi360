@@ -8,6 +8,7 @@ import { C } from "@/src/theme";
 import { Btn, Card, Chip, Empty, H, Input, P, Select, Sheet, Toggle, s } from "@/src/ui";
 import { toast } from "@/src/toast";
 import { DistribuirBox } from "@/src/components/Distribuir";
+import { DadosLead, useDadosLead } from "@/src/components/DadosLead";
 import { avisarContato } from "@/src/contatoLead";
 import { CanalResultado } from "@/src/components/FuCanal";
 
@@ -31,25 +32,25 @@ export function TransferirBox({ ids, leads = [], onDone, testID = "transferir-le
   const [dest, setDest] = useState<any[]>([]);
   const [q, setQ] = useState("");
   const [f, setF] = useState<any>({ corretor_id: "", motivo: "", levar_agenda: true });
+  const dl = useDadosLead();
   if (!can("leads.transferir") || !SUP.includes(user?.role)) return null;
   const c = dest.find((x) => x.id === f.corretor_id);
-  const prods = [...new Set(leads.map((l) => l.produto?.id).filter(Boolean))];
+  const prods = dl.produtoId ? [dl.produtoId] : [...new Set(leads.map((l) => l.produto?.id).filter(Boolean))];
   const naoVende = c && c.produto?.modo === "focado" && prods.some((p) => !(c.produto.itens || []).includes(p));
-  const og = [...new Set(leads.map((l) => dest.find((x) => x.id === l.corretor_id)?.gerente_id).filter(Boolean))];
-  const mesma = c && og.length === 1 && og[0] === c.gerente_id && leads.every((l) => l.corretor_id);
-  const ir = async () => { try { const d = await api.post("/leads/transferir", { lead_ids: ids, ...f }); toast.success(`${d.transferidos} lead(s) transferido(s)`); setOpen(false); onDone?.(); } catch (e) { toast.error(errMsg(e)); } };
+  const ir = async () => { try { const d = await api.post("/leads/transferir", { lead_ids: ids, ...f, dados: dl.mudancas() }); toast.success(`${d.transferidos} lead(s) transferido(s)`); setOpen(false); onDone?.(); } catch (e) { toast.error(errMsg(e)); } };
   return (<>
-    <Btn small variant="outline" label="Transferir lead" disabled={!ids.length} onPress={() => { setOpen(true); api.get("/leads-transferir/destinos").then(setDest).catch((e) => toast.error(errMsg(e))); }} testID={testID} />
+    <Btn small variant="outline" label="Transferir lead" disabled={!ids.length} onPress={() => { dl.carregar(ids); setOpen(true); api.get("/leads-transferir/destinos").then(setDest).catch((e) => toast.error(errMsg(e))); }} testID={testID} />
     <Sheet visible={open} onClose={() => setOpen(false)} title={`Transferir ${ids.length} lead(s)`} testID="transferir-dialog">
+      <DadosLead dl={dl} />
       <Input value={q} onChange={setQ} placeholder="Buscar corretor…" testID="transferir-busca" />
       {dest.filter((x) => !q || x.name.toLowerCase().includes(q.toLowerCase())).map((x) => (
         <Pressable key={x.id} onPress={() => setF({ ...f, corretor_id: x.id })} testID={`transferir-destino-${x.id}`} style={{ borderWidth: 1, borderRadius: 10, padding: 8, borderColor: f.corretor_id === x.id ? C.accent : C.border }}>
           <Text style={[s.p, s.bold]}>{x.name}</Text><Text style={[s.p, s.muted, { fontSize: 12 }]}>{x.produtos}</Text></Pressable>))}
       {naoVende && <Text style={[s.p, { color: C.warning }]} testID="transferir-aviso-produto">Este corretor não vende o produto de interesse do lead.</Text>}
-      {!!c && <P muted testID="transferir-equipe">{mesma ? "Mesma equipe – o corretor de destino não saberá a origem" : "Equipes diferentes – os corretores de origem e destino serão avisados"}</P>}
+      {!!c && <P muted testID="transferir-equipe">Só o corretor de destino é avisado, e ele não vê com quem o lead estava.</P>}
       <Input label="Motivo (opcional)" value={f.motivo} onChange={(v) => setF({ ...f, motivo: v })} testID="transferir-motivo" />
       <Toggle label="Transferir também os agendamentos e follow-ups futuros" value={f.levar_agenda} onChange={(v: boolean) => setF({ ...f, levar_agenda: v })} testID="transferir-levar-agenda" />
-      <Btn label={`Transferir para ${c?.name || "…"}`} disabled={!f.corretor_id} onPress={ir} testID="transferir-confirmar" />
+      <Btn label={`Transferir para ${c?.name || "…"}`} disabled={!f.corretor_id || !dl.ok} onPress={ir} testID="transferir-confirmar" />
     </Sheet>
   </>);
 }

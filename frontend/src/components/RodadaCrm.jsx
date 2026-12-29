@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { avisarContato } from "@/lib/contatoLead";
 import { DistribuirBtn } from "@/components/Distribuir";
+import { DadosLead, useDadosLead } from "@/components/DadosLead";
 
 /* ---------- Campo de moeda R$ (dígitos entram pela direita; guarda o número normalizado, ex. "149963.48") ---------- */
 const fmtBR = (v) => (v === "" || v == null || Number.isNaN(Number(v)) ? "" : Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -34,29 +35,29 @@ export function TransferirBtn({ ids, leads = [], onDone, size = "default", testi
   const [dest, setDest] = useState([]);
   const [q, setQ] = useState("");
   const [f, setF] = useState({ corretor_id: "", motivo: "", levar_agenda: true });
+  const dl = useDadosLead();
   if (!can("leads.transferir") || !["SUPERVISOR", "GERENTE", "GERENTE_ADM", "DIRETOR", "ADMIN"].includes(user?.role)) return null;
-  const abrir = () => { setOpen(true); api.get("/leads-transferir/destinos").then((r) => setDest(r.data)).catch((e) => toast.error(errMsg(e))); };
+  const abrir = () => { dl.carregar(ids); setOpen(true); api.get("/leads-transferir/destinos").then((r) => setDest(r.data)).catch((e) => toast.error(errMsg(e))); };
   const c = dest.find((x) => x.id === f.corretor_id);
-  const prods = [...new Set(leads.map((l) => l.produto?.id).filter(Boolean))];
+  const prods = dl.produtoId ? [dl.produtoId] : [...new Set(leads.map((l) => l.produto?.id).filter(Boolean))];
   const naoVende = c && c.produto?.modo === "focado" && prods.some((p) => !(c.produto.itens || []).includes(p));
-  const origemG = [...new Set(leads.map((l) => dest.find((x) => x.id === l.corretor_id)?.gerente_id).filter(Boolean))];
-  const mesma = c && origemG.length === 1 && origemG[0] === c.gerente_id && leads.every((l) => l.corretor_id);
   const ir = async () => {
-    try { const { data } = await api.post("/leads/transferir", { lead_ids: ids, ...f }); toast.success(`${data.transferidos} lead(s) transferido(s)`); setOpen(false); onDone?.(); } catch (e) { toast.error(errMsg(e)); }
+    try { const { data } = await api.post("/leads/transferir", { lead_ids: ids, ...f, dados: dl.mudancas() }); toast.success(`${data.transferidos} lead(s) transferido(s)`); setOpen(false); onDone?.(); } catch (e) { toast.error(errMsg(e)); }
   };
   return (<>
     <Button size={size} variant="outline" disabled={!ids.length} onClick={abrir} data-testid={testid}><ArrowRightLeft className="mr-1 h-4 w-4" />Transferir lead</Button>
-    <Dialog open={open} onOpenChange={setOpen}><DialogContent data-testid="transferir-dialog">
+    <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[90vh] overflow-y-auto" data-testid="transferir-dialog">
       <DialogHeader><DialogTitle>Transferir {ids.length} lead(s)</DialogTitle></DialogHeader>
+      <DadosLead dl={dl} />
       <Input placeholder="Buscar corretor…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="transferir-busca" />
       <div className="max-h-56 space-y-1 overflow-y-auto">{dest.filter((x) => !q || x.name.toLowerCase().includes(q.toLowerCase())).map((x) => (
         <button key={x.id} onClick={() => setF({ ...f, corretor_id: x.id })} className={`block w-full rounded-lg border px-3 py-2 text-left text-sm ${f.corretor_id === x.id ? "border-primary bg-emerald-50" : ""}`} data-testid={`transferir-destino-${x.id}`}>
           <b>{x.name}</b><span className="block text-xs text-muted-foreground">{x.produtos}</span></button>))}</div>
       {naoVende && <p className="text-sm font-semibold text-amber-800" data-testid="transferir-aviso-produto">Este corretor não vende o produto de interesse do lead.</p>}
-      {c && <p className="text-sm text-muted-foreground" data-testid="transferir-equipe">{mesma ? "Mesma equipe – o corretor de destino não saberá a origem" : "Equipes diferentes – os corretores de origem e destino serão avisados"}</p>}
+      {c && <p className="text-sm text-muted-foreground" data-testid="transferir-equipe">Só o corretor de destino é avisado, e ele não vê com quem o lead estava.</p>}
       <TextField label="Motivo (opcional)" value={f.motivo} onChange={(v) => setF({ ...f, motivo: v })} testid="transferir-motivo" />
       <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.levar_agenda} onCheckedChange={(v) => setF({ ...f, levar_agenda: !!v })} data-testid="transferir-levar-agenda" />Transferir também os agendamentos e follow-ups futuros</label>
-      <DialogFooter><Button disabled={!f.corretor_id} onClick={ir} data-testid="transferir-confirmar">Transferir {ids.length} lead(s) para {c?.name || "…"}</Button></DialogFooter>
+      <DialogFooter><Button disabled={!f.corretor_id || !dl.ok} onClick={ir} data-testid="transferir-confirmar">Transferir {ids.length} lead(s) para {c?.name || "…"}</Button></DialogFooter>
     </DialogContent></Dialog>
   </>);
 }

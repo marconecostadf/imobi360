@@ -859,3 +859,4 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 - Causa: o build_id era só o conteúdo de frontend/src; Deploy que mudava apenas o servidor (ex.: PRs #78, #100, #104) mantinha o número.
 - Agora: build_id = conteúdo de frontend/src + backend/*.py + frontend/public + backend/templates (scripts_version.js; espelho em version_build.build_id_do_codigo). Mesmo código compilado de novo → mesmo número (evita o número desencontrado de 30/11).
 - builds_web passou a ser coleção global (o número é um só para todas as imobiliárias e para sessões TESTE).
+- Publicar em Versões do App estava bloqueado desde o PR #79: o teste de presença (sync8) simulava aparelho sem identificação, que passou a contar como computador. O teste agora simula celular. Regressão 629/0.

@@ -42,7 +42,7 @@ def chk(nome, cond, info=""):
 
 class Req:
     def __init__(self, ip):
-        self.headers = {"x-forwarded-for": ip, "user-agent": "TESTE-UA"}
+        self.headers = {"x-forwarded-for": ip, "user-agent": "Mozilla/5.0 (Linux; Android 14) Mobile TESTE-UA"}  # celular: no computador a presença é pela internet (PR #79)
         self.client = None
 
 

@@ -1,4 +1,4 @@
-"""Versão definida pelo BUILD implantado: cada build novo (build_id do /version.json) recebe o próximo número, a partir da base de src/version.js. Fonte única: GET /api/version."""
+"""Versão definida pelo BUILD implantado: cada build novo (build_id do /version.json = conteúdo das telas, do servidor e dos arquivos publicados) recebe o próximo número, a partir da base de src/version.js. Fonte única: GET /api/version."""
 import asyncio
 import hashlib
 from pathlib import Path
@@ -52,6 +52,12 @@ def hash_frontend():
     return _hash(RAIZ.parent / "frontend" / "src", lambda r: r != "build_info.js")
 
 
+def build_id_do_codigo(hf=None, hb=None):
+    """Mesmo build_id que o scripts_version.js grava: telas + servidor + arquivos públicos + modelos de documentos."""
+    partes = [hf or hash_frontend(), hb or hash_backend(), _hash(RAIZ.parent / "frontend" / "public", lambda r: r != "version.json"), _hash(RAIZ / "templates", lambda r: True)]
+    return "c-" + hashlib.sha1("|".join(x or "-" for x in partes).encode()).hexdigest()[:16]
+
+
 async def ler_build(host, fresco=False):
     c = _cache.get(host)
     if c and not fresco and (now() - c[0]).total_seconds() < 30:
@@ -72,9 +78,6 @@ async def registrar(j):
     async with _lock:
         b = await db.builds_web.find_one({"build_id": j["build_id"]}, {"_id": 0})
         if b:
-            if j.get("hash_backend") and j["hash_backend"] != b.get("hash_backend"):  # mesmo app, backend novo
-                await db.builds_web.update_one({"build_id": b["build_id"]}, {"$set": {"hash_backend": j["hash_backend"], "build_em": j.get("build_em")}})
-                b = {**b, "hash_backend": j["hash_backend"]}
             return b
         ult = None
         async for x in db.builds_web.find({"substituido": {"$ne": True}}, {"_id": 0, "versao": 1}):

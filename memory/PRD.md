@@ -854,3 +854,8 @@ Administrador, Gerente, Supervisor, Corretor, SDR (hierarchy, visibility scoped 
 
 ## 2026-12-01 – Ajuste do GitHub 2: novo orçamento com valor liberado
 - patch-valor-liberado.diff (commit 649ea5a) aplicado sem conflito, web + app. "Valor para cálculo" sempre liberado; sem empreendimento mostra "Escolha o empreendimento para calcular". Com valor digitado, escolher o empreendimento fica na tela e calcula. Salvar, imprimir e PDF exigem cliente + empreendimento. Cálculo inalterado. Conferido na tela; regressão 262/0.
+
+## 2026-12-29 – Versão nova a cada Deploy com alteração (telas OU servidor)
+- Causa: o build_id era só o conteúdo de frontend/src; Deploy que mudava apenas o servidor (ex.: PRs #78, #100, #104) mantinha o número.
+- Agora: build_id = conteúdo de frontend/src + backend/*.py + frontend/public + backend/templates (scripts_version.js; espelho em version_build.build_id_do_codigo). Mesmo código compilado de novo → mesmo número (evita o número desencontrado de 30/11).
+- builds_web passou a ser coleção global (o número é um só para todas as imobiliárias e para sessões TESTE).

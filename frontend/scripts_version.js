@@ -23,8 +23,12 @@ function hash(dir, filtro) {
 }
 const hash_backend = hash(path.join(__dirname, "../backend"), (r) => r.endsWith(".py") && !r.includes("/"));
 const hash_frontend = hash(path.join(__dirname, "src"), (r) => r !== "build_info.js");
-// build_id = conteúdo do código do app: montar o MESMO código várias vezes (build, start, réplicas) dá o MESMO número
-const build_id = `c-${hash_frontend || crypto.randomBytes(6).toString("hex")}`;
+// o que também vai para o ar além do código: arquivos públicos (menos o version.json, gerado aqui) e modelos de documentos
+const hash_arquivos = [hash(path.join(__dirname, "public"), (r) => r !== "version.json"), hash(path.join(__dirname, "../backend/templates"), () => true)];
+// build_id = conteúdo de TUDO que é publicado (telas + servidor + arquivos): qualquer mudança → versão nova;
+// montar o MESMO código várias vezes (build, start, réplicas) → MESMO id → mesmo número
+const partes = [hash_frontend, hash_backend, ...hash_arquivos].map((x) => x || "-").join("|");
+const build_id = `c-${crypto.createHash("sha1").update(partes).digest("hex").slice(0, 16)}`;
 fs.writeFileSync(path.join(__dirname, "public/version.json"), JSON.stringify({ versao: base, base, build_id, build_em: new Date().toISOString(), hash_backend, hash_frontend }));
 fs.writeFileSync(path.join(__dirname, "src/build_info.js"), `// gerado no build (scripts_version.js) — não editar\nexport const BUILD_ID = "${build_id}";\n`);
 console.log("version.json", base, build_id);

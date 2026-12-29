@@ -14,7 +14,7 @@ origem = contextvars.ContextVar("pedido_publico_origem", default=None)  # devolv
 ROTAS_MARCA = ("/api/public/identidade", "/api/public/logo", "/api/public/icone", "/api/public/contato", "/api/public/link", "/api/public/convite", "/api/public/og.png", "/api/public/manifest.webmanifest")
 
 GLOBAIS = {"imobiliarias", "counters", "login_attempts", "sessions", "password_tokens", "webauthn_challenges", "webauthn_credentials",
-           "push_subs", "expo_push_tokens", "push_relay_devices", "push_fila", "notifications", "app_versoes", "app_downloads",
+           "push_subs", "expo_push_tokens", "push_relay_devices", "push_fila", "notifications", "app_versoes", "builds_web", "app_downloads",
            "versao_eventos", "sessoes_hist", "orc_links", "status_checks"}
 SETTINGS_GLOBAIS = {"build_web", "pasta_apk"}
 # Dados de TESTE (campo teste=True): fora de listas, relatórios, métricas e painéis reais.

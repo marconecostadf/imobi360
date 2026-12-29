@@ -107,7 +107,7 @@ export default function LeadDetail() {
       <ExcluirLeadBtn ids={[ld.id]} onDone={() => router.back()} />
       <OrcarBtn ld={ld} small={false} />
       {!!ld.corretor_id && <SolicitarOrcamentoBtn leadId={ld.id} />}
-      {!ld.oferta && can("leads.distribuir") && <Card><DistribuirBox ids={[ld.id]} onDone={load} testID="lead-distribuir" /></Card>}
+      {!ld.oferta && can("leads.distribuir") && <Card><DistribuirBox ids={[ld.id]} onDone={load} testID="lead-distribuir" rev={`${ld.nome}|${ld.origem}|${ld.interesse?.id}|${ld.produto?.id}|${ld.corretor_id}`} /></Card>}
       {!!ld.oferta && <P testID="lead-oferta-info" style={{ color: "#92400E" }}>Aguardando aceite de {ld.oferta.nome} até {fmtDateTime(ld.oferta.expira_em)}</P>}
       {!!ld.passagens?.length && <>
         <H>Passagens pela roleta</H>

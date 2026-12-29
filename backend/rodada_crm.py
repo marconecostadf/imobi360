@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from core import db, iso, now, new_id, get_current_user, require, audit, notify, manager_of, visible_owner_ids, nome_marca, logger
+from dados_distribuicao import DadosLead, gravar, preparar
 from routes_leads import get_lead, lead_scope, hist, require_any
 
 router = APIRouter()
@@ -356,6 +357,7 @@ class TransfIn(BaseModel):
     corretor_id: str
     motivo: str = ""
     levar_agenda: bool = True
+    dados: Optional[DadosLead] = None  # nome, interesse e origem corrigidos na tela (1 lead)
 
 
 @router.get("/leads-transferir/destinos")
@@ -387,6 +389,7 @@ async def transferir(body: TransfIn, user=Depends(require("leads.transferir"))):
     leads = await db.leads.find({"id": {"$in": body.lead_ids}, **(await lead_scope(user))}, {"_id": 0}).to_list(1000)
     if not leads or len(leads) != len(set(body.lead_ids)):
         raise HTTPException(404, "Lead não encontrado")
+    await gravar(await preparar(leads, body.dados, user), user)
     g_dest = ((await manager_of(c["id"])) or {}).get("id")
     from routes_crm import transferir_saida, iniciar_timer
     mesma, outra = 0, 0

@@ -5,6 +5,7 @@ import { useAuth } from "@/src/auth";
 import { C, F } from "@/src/theme";
 import { Btn, Chip, Chips, Input, Select, confirm } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { DadosLead, useDadosLead } from "@/src/components/DadosLead";
 
 // Espelha frontend/src/components/Distribuir.jsx: roleta (inclui a Roleta do Plantão) ou atribuição direta a um corretor.
 export const nomeRoleta = (r: any) => `${r.nome}${r.tipo === "plantao" ? " (Roleta do Plantão)" : ""}`;
@@ -42,24 +43,29 @@ export function EscolhaDistribuicao({ value, onChange, auto = false }: { value: 
 }
 
 /** Bloco de distribuição de 1 ou vários leads (somente quem tem "leads.distribuir"). */
-export function DistribuirBox({ ids, onDone, testID = "distribuir-box" }: { ids: string[]; onDone: () => void; testID?: string }) {
+export function DistribuirBox({ ids, onDone, testID = "distribuir-box", rev = "" }: { ids: string[]; onDone: () => void; testID?: string; rev?: string }) {
   const { can } = useAuth();
   const [v, setV] = useState<any>({ modo: "roleta" });
   const [motivo, setMotivo] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!can("leads.distribuir")) return null;
+  const dl = useDadosLead();
+  const pode = can("leads.distribuir");
+  const chave = ids.join(",");
+  useEffect(() => { if (pode) dl.carregar(ids); }, [chave, rev, pode]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!pode) return null;
   const enviar = async (confirmar = false): Promise<void> => {
     setBusy(true);
+    const dados = dl.mudancas();
     try {
       if (v.modo === "roleta") {
-        const d = await api.post("/leads/enviar-roleta", { lead_ids: ids, roleta_id: v.roleta_id, motivo });
+        const d = await api.post("/leads/enviar-roleta", { lead_ids: ids, roleta_id: v.roleta_id, motivo, dados });
         const of = d.enviados.filter((x: any) => x.ofertado_a);
         toast.success(ids.length === 1 ? (of.length ? `Ofertado a ${of[0].ofertado_a} (${d.roleta})` : `Lead aguardando distribuição na roleta ${d.roleta}`) : `${ids.length} lead(s) enviados à roleta ${d.roleta}`);
       } else {
-        const d = await api.post("/leads/atribuir", { lead_ids: ids, corretor_id: v.corretor_id, confirmar_excecao: confirmar, motivo });
+        const d = await api.post("/leads/atribuir", { lead_ids: ids, corretor_id: v.corretor_id, confirmar_excecao: confirmar, motivo, dados });
         toast.success(`${d.atribuidos} lead(s) atribuído(s) direto ao corretor`);
       }
-      setV({ modo: "roleta" }); setMotivo(""); onDone();
+      setV({ modo: "roleta" }); setMotivo(""); dl.carregar(ids); onDone();
     } catch (e: any) {
       if (e?.status === 409 && e?.detail?.code === "produto_nao_atendido") {
         setBusy(false);
@@ -69,10 +75,11 @@ export function DistribuirBox({ ids, onDone, testID = "distribuir-box" }: { ids:
   };
   return (
     <View style={{ gap: 8 }} testID={testID}>
-      <Text style={st.h}>Distribuir {ids.length === 1 ? "lead" : `${ids.length} lead(s)`}</Text>
+      <Text style={st.h}>{dl.base?.corretor_id ? "Redistribuir" : "Distribuir"} {ids.length === 1 ? "lead" : `${ids.length} lead(s)`}</Text>
+      <DadosLead dl={dl} />
       <EscolhaDistribuicao value={v} onChange={setV} />
       <Input value={motivo} onChange={setMotivo} placeholder="Motivo (opcional)" testID="distribuir-motivo" />
-      <Btn label={v.modo === "direto" ? "Atribuir" : "Enviar para a roleta"} onPress={() => enviar(false)} loading={busy} disabled={!ids.length || !distribuicaoOk(v)} testID="distribuir-confirmar" />
+      <Btn label={v.modo === "direto" ? "Atribuir" : "Enviar para a roleta"} onPress={() => enviar(false)} loading={busy} disabled={!ids.length || !distribuicaoOk(v) || !dl.ok} testID="distribuir-confirmar" />
     </View>
   );
 }

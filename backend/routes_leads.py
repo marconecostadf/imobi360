@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from core import (db, iso, now, new_id, get_current_user, require, audit, notify, visible_owner_ids, manager_of,
                   only_digits, valid_cpf, subordinate_ids, logger)
+from dados_distribuicao import DadosLead, gravar, preparar
 
 router = APIRouter()
 from zoneinfo import ZoneInfo  # noqa: E402
@@ -559,6 +560,7 @@ class AtribuirIn(BaseModel):
     corretor_id: str
     confirmar_excecao: bool = False
     motivo: str = ""
+    dados: Optional[DadosLead] = None  # nome, interesse e origem corrigidos na tela (1 lead)
 
 
 @router.post("/leads/atribuir")
@@ -576,6 +578,7 @@ async def atribuir(body: AtribuirIn, user=Depends(require("leads.distribuir"))):
         raise HTTPException(404, "Lead não encontrado")
     from routes_crm import checar_transferencia_proprios
     checar_transferencia_proprios(leads, user)
+    pend = await preparar(leads, body.dados, user)
     prod = c.get("produto") or {"modo": "todos"}
     from routes_meucrm import perfil_ok
     conflitos = [ld for ld in leads if (prod.get("modo") == "focado" and ld["produto"]["id"] not in prod.get("itens", [])) or not perfil_ok(c, ld.get("tipo_imovel"))]
@@ -587,6 +590,7 @@ async def atribuir(body: AtribuirIn, user=Depends(require("leads.distribuir"))):
         msg = "; ".join(([f"Este corretor não atende o produto {', '.join(nomes)}"] if nomes else []) + ([f"Tipo de imóvel {', '.join(tipos)} fora do perfil de atendimento do corretor"] if tipos else []))
         raise HTTPException(409, {"code": "produto_nao_atendido", "message": msg, "produtos": nomes, "tipos": tipos, "leads": [ld["id"] for ld in conflitos]})
     cids = {ld["id"] for ld in conflitos}
+    await gravar(pend, user)
     for ld in leads:
         from routes_crm import transferir_saida, iniciar_timer
         if ld.get("corretor_id") and ld["corretor_id"] != c["id"]:

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Shuffle, UserCheck } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { NativeSelect, TextField } from "@/components/Kit";
+import { DadosLead, useDadosLead } from "@/components/DadosLead";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
@@ -53,7 +54,7 @@ export const distribuicaoOk = (v) => v.modo === "auto" || (v.modo === "roleta" &
 
 /** Pelo interesse: cada lead vai para a roleta do produto do interesse cadastrado (que já entrega ao corretor da vez).
  *  Lead sem interesse: o SDR cadastra o interesse aqui (recomendado) ou atribui direto a um corretor. */
-function PeloInteresse({ previa, ints, escolha, setEscolha, irDireto }) {
+function PeloInteresse({ previa, ints, escolha, setEscolha, irDireto, comDados }) {
   const sem = previa.filter((l) => l.situacao === "sem_interesse");
   const semRoleta = previa.filter((l) => l.situacao === "sem_roleta");
   const ok = previa.filter((l) => l.situacao === "ok");
@@ -75,8 +76,8 @@ function PeloInteresse({ previa, ints, escolha, setEscolha, irDireto }) {
       {previa.some((l) => l.oferta) && <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">Há lead aguardando aceite de um corretor: espere o aceite ou o prazo vencer.</p>}
       {sem.length > 0 && (
         <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900" data-testid="distribuir-sem-interesse">
-          <p><b>{sem.length === 1 ? "Este lead está" : `${sem.length} leads estão`} sem interesse cadastrado.</b> Cadastre o interesse para enviar à roleta do produto (recomendado) ou atribua direto a um corretor.</p>
-          {sem.map((l) => (
+          <p><b>{sem.length === 1 ? "Este lead está" : `${sem.length} leads estão`} sem interesse cadastrado.</b> {comDados ? "Escolha o interesse acima" : "Cadastre o interesse"} para enviar à roleta do produto (recomendado) ou atribua direto a um corretor.</p>
+          {!comDados && sem.map((l) => (
             <NativeSelect key={l.lead_id} label={`Interesse de ${l.nome}`} value={escolha[l.lead_id] || ""} onChange={(v) => setEscolha({ ...escolha, [l.lead_id]: v })}
               options={opts} placeholder="Escolha o produto de interesse…" testid={`distribuir-interesse-select-${l.lead_id}`} />
           ))}
@@ -88,7 +89,7 @@ function PeloInteresse({ previa, ints, escolha, setEscolha, irDireto }) {
 }
 
 /** Botão + diálogo de distribuição para 1 ou vários leads. Só para quem tem "leads.distribuir". */
-export function DistribuirBtn({ ids, onDone, size = "default", testid = "distribuir-btn" }) {
+export function DistribuirBtn({ ids, onDone, size = "default", testid = "distribuir-btn", redistribuir = false }) {
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
   const [v, setV] = useState({ modo: "interesse" });
@@ -96,7 +97,12 @@ export function DistribuirBtn({ ids, onDone, size = "default", testid = "distrib
   const [previa, setPrevia] = useState([]);
   const [ints, setInts] = useState([]);
   const [escolha, setEscolha] = useState({});
+  const dl = useDadosLead();
+  const pedido = useRef(0);
+  const [vendo, setVendo] = useState(false); // buscando para onde o lead vai com o interesse escolhido
   const abrir = async () => {
+    pedido.current += 1; setVendo(false);
+    dl.carregar(ids);
     let r = null, pv = [];
     try { pv = (await api.post("/leads/distribuir-interesse/previa", { lead_ids: ids })).data.leads; } catch { pv = []; }
     try { r = (await api.post("/leads/roleta-indicada", { lead_ids: ids })).data.roleta; } catch { r = null; }
@@ -105,24 +111,37 @@ export function DistribuirBtn({ ids, onDone, size = "default", testid = "distrib
     setV(pv.length ? { modo: "interesse" } : r ? { modo: "roleta", roleta_id: r.id } : { modo: "roleta" });
     setOpen(true);
   };
+  const mudarInteresse = async (interesse_id) => { // refaz a prévia com o interesse escolhido (nada é salvo ainda)
+    const n = ++pedido.current;
+    setVendo(true);
+    try {
+      const body = { lead_ids: ids, dados: { interesse_id } };
+      const [a, b] = await Promise.all([api.post("/leads/distribuir-interesse/previa", body), api.post("/leads/roleta-indicada", body)]);
+      if (n !== pedido.current) return;
+      const antiga = indicada?.id, nova = b.data.roleta;
+      setPrevia(a.data.leads); setIndicada(nova);
+      setV((x) => (antiga && x.roleta_id === antiga ? { ...x, roleta_id: nova?.id || "" } : x));
+    } catch (e) { if (n === pedido.current) { setPrevia([]); toast.error(errMsg(e)); } } finally { if (n === pedido.current) setVendo(false); }
+  };
   const [motivo, setMotivo] = useState("");
   const [busy, setBusy] = useState(false);
   if (!can("leads.distribuir")) return null;
   const interesseOk = previa.length > 0 && previa.every((l) => !l.oferta && (l.situacao === "ok" || (l.situacao === "sem_interesse" && escolha[l.lead_id])));
-  const pronto = v.modo === "interesse" ? interesseOk : distribuicaoOk(v);
+  const pronto = !vendo && dl.ok && (v.modo === "interesse" ? interesseOk : distribuicaoOk(v));
   const enviar = async (confirmar = false) => {
     setBusy(true);
+    const dados = dl.mudancas();
     try {
       if (v.modo === "interesse") {
-        const { data } = await api.post("/leads/distribuir-interesse", { lead_ids: ids, motivo, interesses: escolha });
+        const { data } = await api.post("/leads/distribuir-interesse", { lead_ids: ids, motivo, interesses: escolha, dados });
         const of = data.enviados.filter((x) => x.ofertado_a);
         toast.success(ids.length === 1 ? (of.length ? `Ofertado a ${of[0].ofertado_a} (${data.enviados[0].roleta})` : `Lead aguardando distribuição na roleta ${data.enviados[0].roleta}`) : `${ids.length} lead(s) enviados à roleta do produto de interesse · ${of.length} já com corretor`);
       } else if (v.modo === "roleta") {
-        const { data } = await api.post("/leads/enviar-roleta", { lead_ids: ids, roleta_id: v.roleta_id, motivo });
+        const { data } = await api.post("/leads/enviar-roleta", { lead_ids: ids, roleta_id: v.roleta_id, motivo, dados });
         const of = data.enviados.filter((x) => x.ofertado_a);
         toast.success(ids.length === 1 ? (of.length ? `Ofertado a ${of[0].ofertado_a} (${data.roleta})` : `Lead aguardando distribuição na roleta ${data.roleta}`) : `${ids.length} lead(s) enviados à roleta ${data.roleta}`);
       } else {
-        const { data } = await api.post("/leads/atribuir", { lead_ids: ids, corretor_id: v.corretor_id, confirmar_excecao: confirmar, motivo });
+        const { data } = await api.post("/leads/atribuir", { lead_ids: ids, corretor_id: v.corretor_id, confirmar_excecao: confirmar, motivo, dados });
         toast.success(`${data.atribuidos} lead(s) atribuído(s) direto ao corretor${data.excecoes ? ` · ${data.excecoes} com exceção` : ""}`);
       }
       setOpen(false); setV({ modo: "interesse" }); setMotivo(""); onDone?.();
@@ -134,16 +153,17 @@ export function DistribuirBtn({ ids, onDone, size = "default", testid = "distrib
   };
   return (
     <>
-      <Button size={size} onClick={abrir} disabled={!ids.length} data-testid={testid}><Shuffle className="mr-1 h-4 w-4" />Distribuir{ids.length > 1 ? ` (${ids.length})` : ""}</Button>
+      <Button size={size} onClick={abrir} disabled={!ids.length} data-testid={testid}><Shuffle className="mr-1 h-4 w-4" />{redistribuir ? "Redistribuir" : "Distribuir"}{ids.length > 1 ? ` (${ids.length})` : ""}</Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto" data-testid="distribuir-dialog">
-          <DialogHeader><DialogTitle>Distribuir {ids.length === 1 ? "lead" : `${ids.length} leads`}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{dl.base?.corretor_id ? "Redistribuir" : "Distribuir"} {ids.length === 1 ? "lead" : `${ids.length} leads`}</DialogTitle></DialogHeader>
+          <DadosLead dl={dl} onInteresse={mudarInteresse} />
           {previa.length > 0 && (
             <button type="button" onClick={() => setV({ modo: "interesse" })} data-testid="distribuicao-modo-interesse"
               className={`w-fit rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${v.modo === "interesse" ? "bg-primary text-white" : "bg-card"}`}>Pelo interesse (roleta do produto)</button>
           )}
           {v.modo === "interesse"
-            ? <PeloInteresse previa={previa} ints={ints} escolha={escolha} setEscolha={setEscolha} irDireto={() => setV({ modo: "direto" })} />
+            ? <PeloInteresse comDados={!!dl.base} previa={dl.base ? previa.map((l) => ({ ...l, nome: dl.f.nome || l.nome })) : previa} ints={ints} escolha={escolha} setEscolha={setEscolha} irDireto={() => setV({ modo: "direto" })} />
             : indicada && v.modo === "roleta" && v.roleta_id === indicada.id && <p className="rounded-md bg-emerald-50 p-2 text-xs text-emerald-800" data-testid="distribuir-roleta-indicada">Roleta já indicada para {ids.length === 1 ? "este lead" : "estes leads"}: <b>{nomeRoleta(indicada)}</b>. É só enviar, ou escolha outra opção.</p>}
           <EscolhaDistribuicao value={v} onChange={(x) => setV(x.modo === "roleta" && !x.roleta_id && indicada ? { ...x, roleta_id: indicada.id } : x)} extra={indicada} />
           <TextField label="Motivo (opcional)" value={motivo} onChange={setMotivo} testid="distribuir-motivo" />

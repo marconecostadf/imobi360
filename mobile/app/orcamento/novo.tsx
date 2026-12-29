@@ -18,7 +18,7 @@ import { CalcResult, CalcStatus, linhasEntrada } from "@/src/components/CalcResu
 import { ClienteSelect } from "@/src/components/ClienteSelect";
 import { ContatoCampos, useContato } from "@/src/components/ContatoOrcamento";
 import { CorretorResp, useCorretorResp } from "@/src/components/CorretorResp";
-import { DescTabela, ParcelasImob, abaixoAtoUrba, difImob } from "@/src/components/ParcelasImob";
+import { DescTabela, ParcelasImob, difImob } from "@/src/components/ParcelasImob";
 import { FIN_DEFAULTS, FIN_KEYS, Params } from "@/src/components/Params";
 import { toast } from "@/src/toast";
 import { AVISO_ESPELHO, irAoEspelho, lerRascunho, salvarRascunho } from "@/src/draft";
@@ -208,17 +208,17 @@ export default function NovoOrcamento() {
       // "Editar": atualiza a mesma simulação (mesmo número) e volta ao detalhe dela.
       const body = { ...corpo(), atualizar_cadastro: await contato.salvar() };
       const d = sp.de ? await api.put(`/orcamentos/${sp.de}`, body) : await api.post("/orcamentos", body);
-      toast.success(d.status === "aguardando_desconto" ? `Pedido de aprovação enviado ao gerente (simulação #${d.numero}). Você recebe um aviso quando ele decidir.` : sp.de ? `Simulação #${d.numero} atualizada` : "Simulação salva");
+      toast.success(d.status === "aguardando_desconto" ? `Pedido de autorização enviado ao gerente (simulação #${d.numero}). Você recebe um aviso quando ele decidir.` : sp.de ? `Simulação #${d.numero} atualizada` : "Simulação salva");
       if (sp.de) return voltarDetalhe();
       router.replace(sol ? `/solicitacoes?abrir=${sol.id}` : `/orcamento/${d.id}`);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   const voltarDetalhe = () => (router.canGoBack() ? router.back() : router.replace(`/orcamento/${sp.de}`));
   const c = cens[Math.min(tab, cens.length - 1)];
-  const canSave = (!resp.obrigatorio || !!sol || !!corretor) && !!lid && pronto && !cens.some((_, i) => repetido(i)) && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01 || abaixoAtoUrba(x.res, x.params.parcelas_lot, lot?.regras));
-  const pedeAprov = cens.some((x) => x.res?.desconto_requer_aprovacao); // desconto acima do limite: só segue com a aprovação do gerente
+  const canSave = (!resp.obrigatorio || !!sol || !!corretor) && !!lid && pronto && !cens.some((_, i) => repetido(i)) && !cens.some((x) => x.res?.erros?.length || Math.abs(difImob(x.res, x.params.parcelas_imob, lot?.regras)) >= 0.01 || Math.abs(difImob(x.res, x.params.parcelas_lot, lot?.regras, "lot")) >= 0.01);
+  const pedeAprov = cens.some((x) => x.res?.desconto_requer_aprovacao); // crítica ou desconto acima do limite: só segue com a autorização do gerente
   const canPrint = !pedeAprov && (!!cli || !!sol) && !!lid && pronto && marcados.some(Boolean) && !cens.some((x) => !x.res || x.res.erros?.length);
-  const salvarBtn = <Btn style={s.flex} label={pedeAprov ? "Pedir aprovação" : sp.de ? "Salvar" : "Salvar simulação"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
+  const salvarBtn = <Btn style={s.flex} label={pedeAprov ? "Pedir autorização" : sp.de ? "Salvar" : "Salvar simulação"} onPress={save} loading={busy} disabled={!canSave} testID="orcamento-save-btn" />;
   const imprimirBtn = <><ImprimirBtn style={s.flex} path="/imprimir/orcamento" body={() => corpo(true)} disabled={!canPrint} testID="orcamento-imprimir-btn" nomePdf="Orcamento.pdf" /><Btn style={s.flex} variant="outline" label="PDF" onPress={imprimir} loading={imprimindo} disabled={!canPrint} testID="orcamento-baixar-pdf-btn" /></>;
   return (
     <Screen back title={sp.de ? `Editar simulação${editNum ? ` #${editNum}` : ""}` : "Nova simulação"} sub="Entrada em R$ ou %, desconto, parcelas e até 4 cenários." testID="orcamento-page"
@@ -268,15 +268,19 @@ export default function NovoOrcamento() {
           </Card>
           {pedeAprov && <Banner tone="error" testID="desconto-pedir-aprovacao"><View style={{ gap: 8 }}>
             {cens.map((x, i) => (x.res?.desconto_requer_aprovacao ? <Text key={i} style={[s.p, { color: C.error }]}>{cens.length > 1 ? `${nomeC(x) || `Cenário ${i + 1}`}: ` : ""}{x.res.desconto_aviso}</Text> : null))}
-            <Text style={[s.p, { color: C.error }]}>Baixar, imprimir e enviar ficam bloqueados até o gerente aprovar.</Text>
-            <Btn label="Pedir aprovação ao gerente" onPress={save} loading={busy} disabled={!canSave || calculando} testID="desconto-pedir-btn" />
+            <Text style={[s.p, { color: C.error }]}>{cens.some((x) => x.res?.erros?.length) ? "Corrija antes os outros erros mostrados na simulação. Depois é possível pedir a autorização." : "Baixar, imprimir e enviar ficam bloqueados até o gerente aprovar."}</Text>
+            <Btn label="Pedir autorização ao gerente" onPress={save} loading={busy} disabled={!canSave || calculando} testID="desconto-pedir-btn" />
+          </View></Banner>}
+          {!pedeAprov && cens.some((x) => x.res?.criticas?.length) && <Banner testID="critica-autorizada"><View style={{ gap: 4 }}>
+            {cens.map((x, i) => (x.res?.criticas || []).map((k: any) => <Text key={`${i}${k.chave}`} style={s.p}>{cens.length > 1 ? `${nomeC(x) || `Cenário ${i + 1}`}: ` : ""}{k.msg}</Text>))}
+            <Text style={s.p}>Você tem a função de autorizar: ao salvar, a simulação já fica liberada e isso aparece no histórico.</Text>
           </View></Banner>}
           <CalcStatus calculando={calculando} erro={calcErro} tid="calc" />
           <View style={[{ gap: 12 }, calculando && { opacity: 0.7 }]}>
             <CalcResult r={c.res} plano={c.plano_id} enxuto={uniq} onPlano={(id) => id !== c.plano_id && upd(tab, { plano_id: id })} />
             {c.res?.descontos_tabela?.length > 0 && <DescTabela on={c.params.aplicar_desconto_tabela !== false} set={(v) => upd(tab, { params: { ...c.params, aplicar_desconto_tabela: v, parcelas_imob: undefined, parcelas_lot: undefined } })} />}
-            {c.res && <ParcelasImob res={c.res} regras={lot.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v, data_financiamento: undefined } })} />}
-            {c.res && <ParcelasImob tipo="lot" res={c.res} regras={lot.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v, data_financiamento: undefined } })} />}
+            {c.res && <ParcelasImob pedeAutorizacao res={c.res} regras={lot.regras} value={c.params.parcelas_imob} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_imob: v, data_financiamento: undefined } })} />}
+            {c.res && <ParcelasImob pedeAutorizacao tipo="lot" res={c.res} regras={lot.regras} value={c.params.parcelas_lot} onChange={(v) => upd(tab, { params: { ...c.params, parcelas_lot: v, data_financiamento: undefined } })} />}
           </View>
           {cens.length > 1 && (
             <Card testID="cenarios-comparacao">

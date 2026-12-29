@@ -67,6 +67,7 @@ PERMISSIONS = {
     "card.enviar": "Enviar card de apresentação",
     "orcamento.criar": "Criar simulações",
     "desconto.aprovar": "Aprovar descontos acima do limite",
+    "orcamento.autorizar": "Autorizar simulação fora das regras (crítica, desconto acima do limite): salva sem pedir e decide os pedidos da equipe",
     "reserva.criar": "Reservar lotes",
     "reserva.aprovar": "Aprovar reservas extras",
     "reserva.prorrogar": "Prorrogar reservas",
@@ -250,7 +251,7 @@ DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["followup.equipe", "leads.transferir", "crm
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("followup.config", "produtos.excluir", "produtos.excluir_vinculados")]
 DEFAULT_ROLE_PERMS["GERENTE"] = [p for p in DEFAULT_ROLE_PERMS["GERENTE"] if p != "produtos.excluir_vinculados"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] = [p for p in DEFAULT_ROLE_PERMS["SUPERVISOR"] if p != "leads.transferencia_decidir"]
-DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p != "usuarios.excluir"]
+DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("usuarios.excluir", "orcamento.autorizar")]
 
 
 def now():
@@ -746,13 +747,13 @@ def tipo_notif(event):
     return next((t for p, t in _TIPO_PREFIXO if (event or "").startswith(p)), "sistema")
 
 
-async def notify(event, title, message, actor_id=None, extra_users=None, link=None, admins=True, telefone=None, chave=None, critico=None, extra=None):
+async def notify(event, title, message, actor_id=None, extra_users=None, link=None, admins=True, telefone=None, chave=None, critico=None, extra=None, gerente=True):
     title, message = await marca_txt(title), await marca_txt(message)
     targets = set(extra_users or [])
     if admins:
         adm = await db.users.find({"role": {"$in": ["ADMIN", "GERENTE_ADM"]}, "active": True, "imobiliaria_id": imobiliaria_atual() or LUH}, {"_id": 0, "id": 1}).to_list(100)
         targets.update(a["id"] for a in adm)
-    if actor_id:
+    if actor_id and gerente:
         g = await manager_of(actor_id)
         if g:
             targets.add(g["id"])

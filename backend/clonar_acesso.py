@@ -15,6 +15,11 @@ async def _perfis():
 
 
 async def perms_efetivas(u):
+    """Permissões do perfil (ou do acesso personalizado) mais as liberadas só para a pessoa (permissoes_extras)."""
+    return list(dict.fromkeys(await _perms_base(u) + [p for p in u.get("permissoes_extras") or [] if p in PERMISSIONS]))
+
+
+async def _perms_base(u):
     if u.get("perfil_acesso_id"):
         p = next((x for x in await _perfis() if x["id"] == u["perfil_acesso_id"]), None)
         if p:
@@ -98,6 +103,20 @@ async def clonar_usuario(uid: str, body: DestinosIn, user=Depends(require("confi
     await db.users.update_many({"id": {"$in": [u["id"] for u in us]}}, {"$set": sets, **({"$unset": {"permissoes_proprias": ""}} if o.get("perfil_acesso_id") else {"$unset": {"perfil_acesso_id": ""}})})
     await audit(user, "usuario.acesso_clonado", "user", uid, {"de": o["name"], "para": [u["name"] for u in us], "qtd": len(perms)})
     return {"ok": True, "alterados": len(us), "permissoes": len(perms)}
+
+
+class AutorizarIn(BaseModel):
+    ligado: bool
+
+
+@router.put("/users/{uid}/autorizar-simulacao")
+async def autorizar_simulacao(uid: str, body: AutorizarIn, user=Depends(require("config.gerenciar"))):
+    """Liga/desliga só para esta pessoa: autorizar simulação fora das regras (o perfil dela não muda)."""
+    r = await db.users.update_one({"id": uid, "excluido": {"$ne": True}}, {("$addToSet" if body.ligado else "$pull"): {"permissoes_extras": "orcamento.autorizar"}})
+    if not r.matched_count:
+        raise HTTPException(404, "Usuário não encontrado")
+    await audit(user, "usuario.autorizar_simulacao", "user", uid, {"ligado": body.ligado})
+    return {"ok": True}
 
 
 @router.post("/users/{uid}/acesso-padrao")

@@ -15,7 +15,7 @@ import { Recolhido, SimulacaoSalva } from "@/src/components/SimulacaoSalva";
 import { toast } from "@/src/toast";
 import { EnvioOrcamento, ReenvioBanner } from "@/src/components/EnvioOrcamento";
 
-export const ORC_STATUS: Record<string, string> = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
+export const ORC_STATUS: Record<string, string> = { valido: "Válido", aguardando_desconto: "Aguardando autorização do gerente", desconto_recusado: "Recusado pelo gerente" };
 
 /** Simulação salva sem cliente: o corretor associa depois a um cliente ou lead. */
 function AssociarCliente({ o, onDone }: { o: any; onDone: () => void }) {
@@ -52,7 +52,8 @@ export default function OrcamentoDetalhe() {
   if (!o) return <Screen back title="Simulação"><Loading /></Screen>;
   const decidir = async (aprovar: boolean) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const pdf = (share: boolean) => (share ? shareFile(`/orcamentos/${id}/pdf`, o.pdf_nome || `orcamento_${o.numero}.pdf`) : openFile(`/orcamentos/${id}/pdf`)).catch((e) => toast.error(errMsg(e)));
-  const travada = o.status !== "valido" && !can("desconto.aprovar"); // PDF e impressão só depois da aprovação do desconto
+  const decide = can("orcamento.autorizar") || (can("desconto.aprovar") && !o.desconto_pedido?.criticas?.length);
+  const travada = o.status !== "valido" && !decide; // PDF e impressão só depois da aprovação do pedido
   return (
     <Screen back title={`Simulação #${o.numero}`} sub={`${o.cliente_nome || "Sem cliente"} · ${o.loteamento_nome} · ${o.simulacao ? `SIMULAÇÃO POR VALOR – sem lote definido (${brl(o.valor_simulacao)})` : `${o.organizacao} ${o.quadra} Lote ${o.lote}`}`} onRefresh={load} testID="orcamento-detail">
       <View style={s.row}>
@@ -71,13 +72,15 @@ export default function OrcamentoDetalhe() {
       {o.vencido && <Text style={[s.p, { color: C.error }]} testID="orc-vencido-aviso">Para gerar proposta, recalcule com a tabela vigente (Editar → Salvar).</Text>}
       {(o.status === "aguardando_desconto" || o.status === "desconto_recusado") && (
         <Banner tone={o.status === "desconto_recusado" ? "error" : undefined} testID="desconto-situacao"><View style={{ gap: 4 }}>
-          {!!o.desconto_pedido && <Text style={s.p} testID="desconto-solicitado">Desconto solicitado: <Text style={s.bold}>{brl(o.desconto_pedido.valor)} ({String(o.desconto_pedido.pct).replace(".", ",")}%)</Text>. Limite do corretor: {o.desconto_pedido.limite}. Pedido por {o.desconto_pedido.por} em {fmtDateTime(o.desconto_pedido.em)}.</Text>}
-          <Text style={s.p}>{o.status === "desconto_recusado" ? `Desconto recusado${o.desconto_decisao?.por ? ` por ${o.desconto_decisao.por}` : ""}. Toque em Editar e informe um desconto menor.` : "Baixar, imprimir e enviar ficam liberados depois da aprovação do gerente."}</Text>
+          {(o.desconto_pedido?.criticas || []).map((c: string) => <Text key={c} style={[s.p, s.bold]} testID="criticas-pedido">• {c}</Text>)}
+          {!!o.desconto_pedido?.valor && <Text style={s.p} testID="desconto-solicitado">Desconto solicitado: <Text style={s.bold}>{brl(o.desconto_pedido.valor)} ({String(o.desconto_pedido.pct).replace(".", ",")}%)</Text>. Limite do corretor: {o.desconto_pedido.limite}.</Text>}
+          {!!o.desconto_pedido && <Text style={s.p}>Pedido por {o.desconto_pedido.por} em {fmtDateTime(o.desconto_pedido.em)}.</Text>}
+          <Text style={s.p}>{o.status === "desconto_recusado" ? `Pedido recusado${o.desconto_decisao?.por ? ` por ${o.desconto_decisao.por}` : ""}. Toque em Editar e ${o.desconto_pedido?.criticas?.length ? "ajuste a simulação" : "informe um desconto menor"}.` : "Baixar, imprimir e enviar ficam liberados depois da aprovação do gerente."}</Text>
         </View></Banner>
       )}
-      {o.status === "aguardando_desconto" && can("desconto.aprovar") && (
+      {o.status === "aguardando_desconto" && decide && (
         <View style={s.row}>
-          <Btn style={s.flex} small label="Aprovar desconto" onPress={() => decidir(true)} testID="orc-aprovar-desconto" />
+          <Btn style={s.flex} small label={o.desconto_pedido?.criticas?.length ? "Autorizar" : "Aprovar desconto"} onPress={() => decidir(true)} testID="orc-aprovar-desconto" />
           <Btn style={s.flex} small variant="outline" label="Recusar" onPress={() => decidir(false)} testID="orc-recusar-desconto" />
         </View>
       )}

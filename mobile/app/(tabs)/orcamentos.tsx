@@ -10,7 +10,7 @@ import { EnvioBadge, LinksPainel } from "@/src/components/EnvioOrcamento";
 import { useState } from "react";
 import { FiltrosLista, VAZIO, filtrar } from "@/src/components/FiltrosLista";
 
-const STATUS: Record<string, string> = { valido: "Válido", aguardando_desconto: "Aguardando aprovação de desconto", desconto_recusado: "Desconto recusado" };
+const STATUS: Record<string, string> = { valido: "Válido", aguardando_desconto: "Aguardando autorização do gerente", desconto_recusado: "Recusado pelo gerente" };
 
 export default function Orcamentos() {
   const router = useRouter();

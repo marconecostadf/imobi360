@@ -68,7 +68,7 @@ export const parcelar = (total: number, lista: Parc[], n: number): Parc[] => {
   return redistribuir(total, out);
 };
 
-export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "imob", dia }: { res: any; regras: any; value?: Parc[] | null; onChange?: (v: Parc[]) => void; readOnly?: boolean; tipo?: Tipo; dia?: number }) {
+export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "imob", dia, pedeAutorizacao }: { res: any; regras: any; value?: Parc[] | null; onChange?: (v: Parc[]) => void; readOnly?: boolean; tipo?: Tipo; dia?: number; pedeAutorizacao?: boolean }) {
   const [errs, setErrs] = useState<Record<number, string>>({});
   useEffect(() => setErrs({}), [JSON.stringify(value || [])]); // eslint-disable-line
   const parte = acharParte(res, regras, tipo);
@@ -85,7 +85,7 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
   const iguais = lista.every((x) => Math.abs(Number(x.valor) - Number(lista[0].valor)) < 0.005);
   const setValor = (i: number, v: string) => onChange?.(redistribuir(parte.valor, lista.map((x, k) => (k === i ? { ...x, valor: Number(v), editada: true } : x)), i + 1));
   const setData = (i: number, v: string) => {
-    const e = erroData(v, i, diasDe(regras), hojeISO(), lista[i - 1]?.vencimento);
+    const e = erroData(v, i, pedeAutorizacao ? [] : diasDe(regras), hojeISO(), lista[i - 1]?.vencimento);
     setErrs({ ...errs, [i]: e });
     if (!e) onChange?.(seguirData(lista, i, v, diasDe(regras)));
   };
@@ -110,9 +110,9 @@ export function ParcelasImob({ res, regras, value, onChange, readOnly, tipo = "i
       ))}
       {(res?.erros_parcelas || []).filter((e: string) => e.startsWith(`Parcelas da ${rot}:`)).map((e: string) => <Text key={e} style={st.dif} testID={`${G}-erro`}>{e}</Text>)}
       {!readOnly && lista.length > 1 && <Text style={s.p} testID={`${G}-datas-dica`}>Ao mudar uma data, as parcelas seguintes vão para o mesmo dia nos meses seguintes. Cada data continua editável.</Text>}
-      {abaixoAto && <Text style={st.dif} testID={`${G}-ato-urba-erro`}>O valor da entrada ({brl(Number(lista[0].valor) || 0)}) não pode ser menor que o Ato Urba ({brl(parte.valor)}). Salvar e enviar ficam bloqueados.</Text>}
+      {abaixoAto && <Text style={st.dif} testID={`${G}-ato-urba-erro`}>O valor da entrada ({brl(Number(lista[0].valor) || 0)}) não pode ser menor que o Ato Urba ({brl(parte.valor)}). {pedeAutorizacao ? (Math.abs(dif) >= 0.01 ? "Para pedir a autorização do gerente, divida o que falta em mais parcelas." : "Só com a autorização do gerente.") : "Salvar e enviar ficam bloqueados."}</Text>}
       {parte.datas_urba && <Text style={s.p} testID={`${G}-datas-urba`}>As parcelas da imobiliária vencem nas mesmas datas das parcelas da Urba, a não ser que você mude a data.</Text>}
-      {!abaixoAto && Math.abs(dif) >= 0.01 && <Text style={st.dif} testID={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</Text>}
+      {(!abaixoAto || pedeAutorizacao) && Math.abs(dif) >= 0.01 && <Text style={st.dif} testID={`${G}-diferenca`}>Diferença de {brl(Math.abs(dif))} {dif > 0 ? "a mais" : "a menos"}: a soma ({brl(soma)}) deve ser igual à parte da {rot}. Salvar e enviar ficam bloqueados.</Text>}
     </View>
   );
 }

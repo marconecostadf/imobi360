@@ -101,7 +101,7 @@ export default function Painel() {
           </View>
           {gestor && (d.reservas_pendentes > 0 || d.descontos_pendentes > 0) && (
             <Banner testID="dash-aprovacoes">
-              <View style={s.row}><AlertTriangle size={16} color={C.warning} /><Text style={[s.p, s.flex, { color: C.warning }]}>{d.reservas_pendentes} reserva(s) extra e {d.descontos_pendentes} desconto(s) aguardando aprovação.</Text></View>
+              <View style={s.row}><AlertTriangle size={16} color={C.warning} /><Text style={[s.p, s.flex, { color: C.warning }]}>{d.reservas_pendentes} reserva(s) extra e {d.descontos_pendentes} pedido(s) de simulação aguardando aprovação.</Text></View>
               <Btn small variant="amber" label="Ver reservas" onPress={() => router.push("/reservas")} testID="dash-aprovacoes-ver" />
             </Banner>
           )}

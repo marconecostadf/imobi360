@@ -10,7 +10,7 @@ import { C } from "@/src/theme";
 import { Btn, H, Sheet, s } from "@/src/ui";
 import { EnvioBadge, enviarWhats } from "@/src/components/EnvioOrcamento";
 
-const STATUS: any = { valido: "Válido", aguardando_desconto: "Aguardando desconto", desconto_recusado: "Desconto recusado" };
+const STATUS: any = { valido: "Válido", aguardando_desconto: "Aguardando autorização", desconto_recusado: "Recusado pelo gerente" };
 
 export const urlOrcar = (ld: any) => `/orcamento/novo?cli=${ld.cliente_id || `lead:${ld.id}`}`;
 const valoresOrc = (o: any) => [...new Set((o.valores || []).filter((v: any) => v != null))].map((v: any) => brl(v)).join(" / ") || "—";

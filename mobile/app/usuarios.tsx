@@ -23,13 +23,16 @@ const SUPERIOR_ROLE: Record<string, string[]> = { CONTROLADOR_CHAVES: ["GERENTE"
 const ROLES_ALL = ["ADMIN", "GERENTE", "SUPERVISOR", "CORRETOR", "SDR"];
 const SUP_APROV: Record<string, string[]> = { CORRETOR: ["SUPERVISOR", "GERENTE"], SDR: ["CORRETOR", "SUPERVISOR", "GERENTE"], SUPERVISOR: ["GERENTE"], GERENTE: [] };
 
-function UserSheet({ open, initial, users, meta, onClose, onSaved }: any) {
+function UserSheet({ open, initial, users, meta, onClose, onSaved, mudou }: any) {
   const { user: me, can } = useAuth();
   const [f, setF] = useState<any>(EMPTY);
   const [busy, setBusy] = useState(false);
   const encerrar = async () => {
     if (!(await confirm("Encerrar acessos", `Remover todas as biometrias e encerrar todas as sessões de ${f.name}? (ex.: celular perdido)`))) return;
     try { const d = await api.post(`/users/${f.id}/encerrar-acessos`); toast.success(`Sessões encerradas · ${d.biometrias_removidas} biometria(s) removida(s)`); } catch (e) { toast.error(errMsg(e)); }
+  };
+  const autorizar = async (v: boolean) => {
+    try { await api.put(`/users/${f.id}/autorizar-simulacao`, { ligado: v }); setF((p: any) => ({ ...p, permissoes_extras: v ? ["orcamento.autorizar"] : [] })); toast.success(v ? "Liberado: salva simulação com crítica sem pedir" : "Volta a pedir autorização ao gerente"); mudou?.(); } catch (e) { toast.error(errMsg(e)); }
   };
   useEffect(() => setF(initial ? { ...EMPTY, ...initial, cpf: maskCPF(initial.cpf), phone: maskPhone(initial.phone), superior_id: initial.superior_id || "" } : EMPTY), [initial, open]);
   const sv = (k: string) => (v: any) => setF((p: any) => ({ ...p, [k]: v }));
@@ -59,6 +62,7 @@ function UserSheet({ open, initial, users, meta, onClose, onSaved }: any) {
       <Select label="Perfil" value={f.role} onChange={(v) => setF((p: any) => ({ ...p, role: v, superior_id: "" }))} allowEmpty={false} options={(meta?.roles_ativos || meta?.roles || []).map((r: string) => ({ value: r, label: meta?.role_label?.[r] || r }))} testID="user-role-select" />
       <Select label="Superior imediato" value={f.superior_id} onChange={sv("superior_id")} options={sups.map((u: any) => ({ value: u.id, label: `${u.name} (${meta?.role_label?.[u.role] || u.role})` }))} placeholder="Nenhum" testID="user-superior-select" />
       <Toggle label={f.active ? "Ativo" : "Inativo"} value={f.active} onChange={sv("active")} testID="user-active-switch" />
+      {!!f.id && can("config.gerenciar") && !["ADMIN", "GERENTE_ADM"].includes(f.role) && <Toggle label="Autoriza simulação fora das regras: salva sem pedir ao gerente e decide os pedidos da equipe (só esta pessoa)" value={!!f.permissoes_extras?.includes("orcamento.autorizar")} onChange={autorizar} testID="user-autorizar-simulacao" />}
       <VinculoAviso f={f} />
       {!!f.id && <ContaVinculada key={f.id} uid={f.id} onAbrir={abrir} />}
       {!!f.id && <SessoesLista uid={f.id} />}
@@ -141,7 +145,7 @@ export default function Usuarios() {
           <ExcluirUsuario u={u} onDone={load} />
         </View>
       ))}
-      <UserSheet open={dlg.open} initial={dlg.initial} users={users} meta={meta} onSaved={(d: any) => setCred(d)} onClose={(ok: boolean) => { setDlg({ open: false, initial: null }); if (ok) load(); }} />
+      <UserSheet mudou={load} open={dlg.open} initial={dlg.initial} users={users} meta={meta} onSaved={(d: any) => setCred(d)} onClose={(ok: boolean) => { setDlg({ open: false, initial: null }); if (ok) load(); }} />
       <Sheet visible={!!cred} onClose={() => setCred(null)} title="Acesso criado" testID="cred-dialog">
         <P>{cred?.email_sent ? "Enviamos ao usuário um e-mail com o link para definir a senha." : "Não foi possível enviar o e-mail agora; entregue a senha provisória ao usuário."}</P>
         <View style={st.pwBox}><Text style={st.k}>Senha provisória (troca obrigatória no 1º acesso)</Text><Text style={st.pw} selectable testID="cred-temp-password">{cred?.temp_password}</Text></View>

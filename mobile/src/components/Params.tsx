@@ -68,10 +68,13 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   const prevPode = useRef<boolean | null>(null);
   const limCorretor = limiteCorretor(regras); // produto com limite zerado: o corretor não vê o campo de desconto
   const descOff = useRef(false); // corretor desligou o desconto automático: não religa sozinho
-  const tglDesc = (v: boolean) => { descOff.current = !v; set({ ...p, urba_avista: v }); };
+  const comDesc = !!p.urba_avista && (podeAvista || !!p.desconto_abaixo_min);
+  // entrada abaixo do padrão: o desconto pode ser marcado à mão e o cálculo acusa a crítica (pede autorização)
+  const tglDesc = (v: boolean) => { descOff.current = !v; set({ ...p, urba_avista: v, desconto_abaixo_min: v && !podeAvista ? true : undefined }); };
   useEffect(() => {
     if (!uni || atoPct == null) return;
-    if (p.urba_avista && !podeAvista) set({ ...p, urba_avista: false });
+    if (p.urba_avista && !podeAvista && !p.desconto_abaixo_min) set({ ...p, urba_avista: false });
+    else if (podeAvista && p.desconto_abaixo_min) set({ ...p, desconto_abaixo_min: undefined });
     else if (podeAvista && !p.urba_avista && !descOff.current && (prevPode.current === false || (prevPode.current === null && !sp.de && !sp.restaurar))) set({ ...p, urba_avista: true });
     prevPode.current = podeAvista;
   }, [atoPct]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -118,8 +121,8 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
       {uni ? (
         <View style={st.ro} testID="param-desconto-urba-box">
           <Text style={s.label}>Desconto Urba (À VISTA)</Text>
-          <Toggle label="Aplicar desconto automático" hint={`Dá o Desconto Urba (a partir de ${pctTxt(uRef)}% de Ato Urba)`} value={!!p.urba_avista && podeAvista} disabled={!podeAvista} onChange={tglDesc} testID="param-urba-avista" />
-          {!podeAvista ? <Text style={[s.p, { color: C.warning }]} testID="param-urba-avista-hint">Desconto desligado: Ato Urba abaixo de {pctTxt(uRef)}%</Text>
+          <Toggle label="Aplicar desconto automático" hint={`Dá o Desconto Urba (a partir de ${pctTxt(uRef)}% de Ato Urba)`} value={comDesc} disabled={atoPct == null} onChange={tglDesc} testID="param-urba-avista" />
+          {!podeAvista ? <Text style={[s.p, { color: C.warning }]} testID="param-urba-avista-hint">{comDesc ? `${res ? `${brl(res.desconto_total)}. ` : ""}Ato Urba abaixo de ${pctTxt(uRef)}%: desconto da menor faixa, só com autorização do gerente.` : `Ato Urba abaixo de ${pctTxt(uRef)}%: sem desconto. Pode ligar e pedir autorização ao gerente.`}</Text>
             : !p.urba_avista ? <Text style={[s.p, s.muted]} testID="param-desconto-hint">Sem desconto nesta simulação. Ligue para aplicar o desconto da faixa do Ato Urba.</Text>
             : <>
               <Text style={[s.p, s.bold]} testID="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${pctTxt(res.desconto_faixa_pct || 0)}%)` : "—"}</Text>

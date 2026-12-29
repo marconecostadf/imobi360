@@ -100,6 +100,25 @@ def parse_date(s):
     return None
 
 
+class Critica(str):
+    """Erro por regra comercial do produto (entrada mínima, prazo máximo...): o cálculo fecha, então o gerente pode autorizar.
+    Erro de preenchimento ou conta que não fecha continua texto comum e não tem autorização.
+    detalhe = valor informado: a autorização vale só para ele (ver chave)."""
+    def __new__(cls, msg, detalhe=""):
+        o = super().__new__(cls, msg)
+        o.chave = f"{msg}|{detalhe}"
+        return o
+
+
+MAX_PARC_AUTORIZAVEL = 60  # acima disso é erro de digitação, não pedido ao gerente
+MAX_PRAZO_AUTORIZAVEL = 600
+
+
+def dia_permitido(d, dias):
+    """Dia de vencimento aceito no produto; no fim do mês curto vale o último dia (dia 30 vira 28 em fevereiro)."""
+    return not dias or d.day in dias or (d.day == calendar.monthrange(d.year, d.month)[1] and max(dias) > d.day)
+
+
 def vm(primeiro, k, dia=None):
     """k-ésimo vencimento após o primeiro: mês a mês no dia escolhido (último dia do mês quando não existir)."""
     if not k:
@@ -113,7 +132,8 @@ def dia_venc(regras, p, pv, hoje, err):
     dias = [int(x) for x in (regras.get("dias_vencimento") or [])]
     d = int(p.get("dia_vencimento") or 0) or (next((x for x in sorted(dias) if x >= pv.day), sorted(dias)[0]) if dias else pv.day)
     if dias and d not in dias:
-        err.append(f"Dia de vencimento {d:02d} não permitido. Dias deste loteamento: {', '.join(f'{x:02d}' for x in sorted(dias))}.")
+        msg = f"Dia de vencimento {d:02d} não permitido. Dias deste loteamento: {', '.join(f'{x:02d}' for x in sorted(dias))}."
+        err.append(Critica(msg) if 1 <= d <= 31 else msg)
     if not 1 <= d <= 31:
         err.append("Dia de vencimento deve estar entre 01 e 31.")
         d = pv.day
@@ -196,7 +216,8 @@ def _entrada(regras, p, apurado, mem, err):
     padrao, minimo = float(regras.get("entrada_padrao_pct") or 0), float(regras.get("entrada_min_pct") or 0)
     entrada = r2(entrada_informada(p, apurado, padrao))
     if entrada < r2(apurado * minimo / 100) - 0.005:
-        err.append(f"Entrada mínima do loteamento é {pct(minimo)} ({brl(apurado * minimo / 100)}).")
+        msg = f"Entrada mínima do loteamento é {pct(minimo)} ({brl(apurado * minimo / 100)}). Informada: {pct(entrada / apurado * 100 if apurado else 0)} ({brl(entrada)})."
+        err.append(Critica(msg, entrada) if entrada > 0 else msg)
     if entrada >= apurado:
         err.append("Entrada não pode ser igual ou maior que o valor apurado.")
     mem.append(f"3. ENTRADA = {brl(apurado)} × {pct(entrada / apurado * 100 if apurado else 0)} = {brl(entrada)}")
@@ -222,8 +243,9 @@ def _planos_price(regras, p, apurado, entrada, pv, dia, mem, err, anual_id="anua
     extra = int(p.get("prazo_direto") or 0)
     if extra and extra not in prazos and extra not in [int(x) for x in regras.get("planos_sem_juros") or []]:
         if pmax and extra > pmax:
-            err.append(f"Prazo máximo do plano direto é de {pmax} meses.")
-        else:
+            msg = f"Prazo máximo do plano direto é de {pmax} meses. Pedido: {extra} meses."
+            err.append(Critica(msg, extra) if extra <= MAX_PRAZO_AUTORIZAVEL else msg)
+        if 0 < extra <= MAX_PRAZO_AUTORIZAVEL:
             prazos.append(extra)
     for n in sorted(set(prazos)):
         pm = r2(price(fin, i, n))
@@ -270,7 +292,11 @@ def _qtd_parc_entrada(p, chave, max_regra, rotulo, err):
     except (TypeError, ValueError):
         n = 1
     if n < 1 or n > lim:
-        err.append(f"Parcelas da {rotulo}: informe de 1 a {lim}.")
+        msg = f"Parcelas da {rotulo}: informe de 1 a {lim}."
+        if lim < n <= MAX_PARC_AUTORIZAVEL:
+            err.append(Critica(msg, n))
+            return n
+        err.append(msg)
     return max(1, min(n, lim))
 
 
@@ -432,15 +458,16 @@ def calc_unique(lot, regras, p):
     u_pct = urba / T * 100 if T else 0
     ato_min = r2(T * float(regras.get("ato_min_pct", 1)) / 100)
     if urba < ato_min - 0.005:
-        err.append(f"Ato Urba mínimo é {pct(regras.get('ato_min_pct', 1))} do valor do lote sem desconto ({brl(ato_min)}).")
+        err.append(Critica(f"Ato Urba mínimo é {pct(regras.get('ato_min_pct', 1))} do valor do lote sem desconto ({brl(ato_min)}). Informado: {brl(urba)}.", urba))
     e_min = float(regras.get("entrada_min_pct", 8))
     # entrada mínima considera o total pago à Urba (Ato Urba + diferença parcelada até 3%) + comissão
     if max(u_pct, float(regras.get("entrada_urba_pct", 3))) + com_pct < e_min - 1e-6:
-        err.append(f"Entrada mínima é {pct(e_min)} (Ato Urba + diferença até 3% + comissão de {pct(com_pct)}).")
+        err.append(Critica(f"Entrada mínima é {pct(e_min)} (Ato Urba + diferença até 3% + comissão de {pct(com_pct)}).", urba))
     n_e = int(p.get("entrada_parcelas") or 0)
     max_e = int(float(regras.get("max_parc_entrada") or 0))  # cadastro do produto; 0 = sem limite
     if n_e < 0 or (max_e and n_e > max_e):
-        err.append(f"Parcelas da entrada: no máximo {max_e} (cadastro do produto)." if max_e else "Parcelas da entrada não podem ser negativas.")
+        msg = f"Parcelas da entrada: no máximo {max_e} (cadastro do produto)." if max_e else "Parcelas da entrada não podem ser negativas."
+        err.append(Critica(msg, n_e) if 0 < n_e <= MAX_PARC_AUTORIZAVEL else msg)
     u_ref = float(regras.get("entrada_urba_pct", 3))
     dif = r2(T * u_ref / 100 - urba) if u_pct < u_ref - 1e-9 else 0.0
     if dif and not n_e:
@@ -448,13 +475,19 @@ def calc_unique(lot, regras, p):
     if dif and n_e:
         alert.append(f"Ato abaixo de {pct(u_ref)} – diferença de {brl(dif)} parcelada em {n_e} vezes de {brl(r2(dif / n_e))}")
     mem.append(f"2. ATO URBA = {brl(T)} × {pct(u_pct)} = {brl(urba)} (sempre sobre o valor do lote sem desconto)")
-    avista = p.get("urba_avista") in (True, "true", 1, "1")
+    avista, abaixo = p.get("urba_avista") in (True, "true", 1, "1"), False
     if avista and u_pct < u_ref - 1e-9:
-        alert.append(f"À VISTA desligado: Ato Urba abaixo de {u_ref:g}%")
-        avista = False
-    lim = _faixa_desconto(regras, u_pct) if avista else 0.0
+        faixa_min = _faixa_desconto(regras, u_ref) or min([float(f["desconto"]) for f in regras.get("faixas_desconto", [])] or [0.0])
+        if p.get("desconto_abaixo_min") in (True, "true", 1, "1") and faixa_min:
+            # marcado à mão com a entrada abaixo do padrão: vale a menor faixa, só com autorização
+            abaixo = True
+            err.append(Critica(f"Desconto Urba de {pct(faixa_min)} com Ato Urba de {pct(u_pct)}, abaixo do padrão de {pct(u_ref)}.", f"{urba}|{faixa_min}"))
+        else:
+            alert.append(f"À VISTA desligado: Ato Urba abaixo de {u_ref:g}%")
+            avista = False
+    lim = faixa_min if abaixo else _faixa_desconto(regras, u_pct) if avista else 0.0
     d = r2(T * lim / 100)
-    mem.append(f"3. DESCONTO URBA = " + (f"{pct(lim)} × {brl(T)} = {brl(d)} (À VISTA ligado; faixa do Ato Urba de {pct(u_pct)})" if avista else "R$ 0,00 (À VISTA desligado)"))
+    mem.append(f"3. DESCONTO URBA = " + (f"{pct(lim)} × {brl(T)} = {brl(d)} (" + ("menor faixa, com autorização" if abaixo else f"À VISTA ligado; faixa do Ato Urba de {pct(u_pct)}") + ")" if avista else "R$ 0,00 (À VISTA desligado)"))
     if dif:
         mem.append(f"   Diferença até {pct(u_ref)} = ({pct(u_ref)} − {pct(u_pct)}) × {brl(T)} = {brl(dif)}, parcelada junto com a entrada")
     V = r2(T - d)
@@ -533,7 +566,8 @@ def calc_unique(lot, regras, p):
         prazo = min(max(prazo, 1), prazo_max)
     it = float(regras.get("inter_taxa_pct", 0.5)) / 100
     if cnt_inter and tot_inter > r2(V * float(regras.get("inter_max_pct", 30)) / 100) + 0.005:
-        err.append(f"O total das intermediárias não pode ultrapassar {pct(regras.get('inter_max_pct', 30))} do valor de venda.")
+        msg = f"O total das intermediárias não pode ultrapassar {pct(regras.get('inter_max_pct', 30))} do valor de venda."
+        err.append(Critica(msg, tot_inter) if saldo - (pf_tot if pf else 0) > 0 else msg)  # maior que o saldo: a conta não fecha
     dia = int(p.get("dia_vencimento") or 0)
     pv = parse_date(p.get("primeiro_vencimento"))
     if not pv:
@@ -599,20 +633,20 @@ def calc_unique(lot, regras, p):
         mult = float(regras.get("inter_max_mult", 6))
         lim_q = int(regras.get("inter_max_qtd_longo", 6)) if n_fin >= int(regras.get("inter_prazo_corte", 72)) else int(regras.get("inter_max_qtd_curto", 4))
         if cnt_inter > lim_q:
-            err.append(f"Quantidade máxima de intermediárias para este prazo: {lim_q}.")
+            err.append(Critica(f"Quantidade máxima de intermediárias para este prazo: {lim_q}.", cnt_inter))
         for s in sel["series"]:
             if s["descricao"].startswith("Intermediárias") and s["valor"] > mult * sel["_pm"] + 0.005:
-                err.append(f"Cada intermediária pode ser de no máximo {mult:g}× a parcela mensal ({brl(mult * sel['_pm'])}).")
+                err.append(Critica(f"Cada intermediária pode ser de no máximo {mult:g}× a parcela mensal ({brl(mult * sel['_pm'])}).", s["valor"]))
         for ib in inters:
             step = 12 if (ib.get("periodicidade") or "anual") == "anual" else 6
             if step * int(ib["qtd"]) > n_fin:
-                err.append("As intermediárias devem estar dentro do período das parcelas mensais.")
+                err.append(Critica("As intermediárias devem estar dentro do período das parcelas mensais.", f"{step}x{ib['qtd']}/{n_fin}"))
         nasc = parse_date(p.get("cliente_nascimento"))
         if nasc:
             fim = add_months(pv, sel["_n"])
             idade = fim.year - nasc.year - ((fim.month, fim.day) < (nasc.month, nasc.day))
             if idade > int(regras.get("idade_max", 80)):
-                err.append(f"O cliente não pode ultrapassar {regras.get('idade_max', 80)} anos ao fim do financiamento (teria {idade}).")
+                err.append(Critica(f"O cliente não pode ultrapassar {regras.get('idade_max', 80)} anos ao fim do financiamento (teria {idade})."))
     for pl in planos:
         for k in ("_pm", "_n", "_k"):
             pl.pop(k, None)
@@ -996,12 +1030,13 @@ def parte_loteadora(partes, regras):
     return max(cands, key=lambda x: len(x["parcelas"]), default=None)
 
 
-def _parcelas_edit(res, parte, ps, rotulo, max_qtd=None):
+def _parcelas_edit(res, parte, ps, rotulo, max_qtd=None, dias=None):
     """Parcelas editadas pelo usuário: soma deve bater com a parte."""
     if not ps or not parte:
         return
     if max_qtd and len(ps) > max_qtd:
-        res["erros"].append(f"Parcelas da {rotulo}: no máximo {max_qtd}.")
+        msg = f"Parcelas da {rotulo}: no máximo {max_qtd}."
+        res["erros"].append(Critica(msg, len(ps)) if len(ps) <= MAX_PARC_AUTORIZAVEL else msg)
         res.setdefault("erros_parcelas", []).append(res["erros"][-1])
     soma = r2(sum(float(x.get("valor") or 0) for x in ps))
     dif = r2(soma - parte["valor"])
@@ -1011,10 +1046,14 @@ def _parcelas_edit(res, parte, ps, rotulo, max_qtd=None):
     datas = [x.get("vencimento") or "" for x in ps]
     if any(not d for d in datas) or datas != sorted(datas):
         res["erros"].append(f"Parcelas da {rotulo}: informe as datas em ordem crescente.")
+    # data escolhida pelo corretor fora dos dias do produto (a 1ª parcela é livre: pode ser no ato)
+    fora = [d for x, d in zip(ps[1:], (parse_date(x.get("vencimento")) for x in ps[1:])) if d and x.get("data_ajustada") and not dia_permitido(d, dias)]
+    if fora:
+        res["erros"].append(Critica(f"Parcelas da {rotulo}: vencimento em dia não permitido ({', '.join(fmt_d(d) for d in fora)}). Dias permitidos: {', '.join(f'{x:02d}' for x in sorted(dias))}."))
     # Unique, entrada toda no ato: a 1ª parcela É o Ato Urba, não pode ser reduzida nem dividida aqui
     if parte.get("nome") == "Ato Urba" and float(ps[0].get("valor") or 0) < parte["valor"] - 0.005:
-        res["erros"].append(f"O valor da entrada ({brl(float(ps[0].get('valor') or 0))}) não pode ser menor que o Ato Urba ({brl(parte['valor'])}).")
-    elif abs(dif) >= 0.01:
+        res["erros"].append(Critica(f"O valor da entrada ({brl(float(ps[0].get('valor') or 0))}) não pode ser menor que o Ato Urba ({brl(parte['valor'])})."))
+    if abs(dif) >= 0.01:
         res["erros"].append(f"A soma das parcelas da {rotulo} ({brl(soma)}) difere da parte da {rotulo} ({brl(parte['valor'])}) em {brl(abs(dif))} {'a mais' if dif > 0 else 'a menos'}.")
     res.setdefault("erros_parcelas", []).extend(res["erros"][n0:])
     tipo = (parte["parcelas"] or [{}])[-1].get("tipo", "Boleto")
@@ -1105,8 +1144,14 @@ def calcular(motor, lot, regras, p):
     res = fn(lot, regras, p)
     partes = res["entrada"]["partes"]
     mx = MAX_PARC_ENTRADA_BOTANICO if motor == "botanico" else None
-    _parcelas_edit(res, next((x for x in partes if is_imob(x.get("nome"), regras)), None), p.get("parcelas_imob"), "imobiliária", mx)
-    _parcelas_edit(res, parte_loteadora(partes, regras), p.get("parcelas_lot"), "loteadora/construtora", mx)
+    dias = [int(x) for x in regras.get("dias_vencimento") or []]
+    _parcelas_edit(res, next((x for x in partes if is_imob(x.get("nome"), regras)), None), p.get("parcelas_imob"), "imobiliária", mx, dias)
+    _parcelas_edit(res, parte_loteadora(partes, regras), p.get("parcelas_lot"), "loteadora/construtora", mx, dias)
+    # criticas = os erros que o gerente pode autorizar (quem pede e quem libera: routes_comercial.exigir_aprovacao)
+    res["criticas"] = [{"msg": str(e), "chave": e.chave} for e in res["erros"] if isinstance(e, Critica)]
+    for k in ("erros", "erros_parcelas"):
+        if k in res:
+            res[k] = [str(e) for e in res[k]]
     if motor == "unique":
         _alinhar_imob_unique(partes, regras, fmt_d(hoje))
     res["entrada"]["quadro"] = quadro_entrada(motor, res, regras, fmt_d(hoje))

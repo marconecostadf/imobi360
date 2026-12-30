@@ -9,7 +9,7 @@ import { Btn, P, Sheet } from "@/src/ui";
 import { toast } from "@/src/toast";
 
 /** Avisa o corretor dono do lead que o cliente entrou em contato novamente (o lead sobe para o topo da coluna do kanban). */
-export function AvisarCorretorBtn({ ld, onDone, small, testID = "lead-avisar-corretor" }: { ld: any; onDone?: () => void; small?: boolean; testID?: string }) {
+export function AvisarCorretorBtn({ ld, onDone, testID = "lead-avisar-corretor" }: { ld: any; onDone?: () => void; testID?: string }) {
   const { user, can } = useAuth();
   const [open, setOpen] = useState(false);
   const [recado, setRecado] = useState("");
@@ -25,7 +25,7 @@ export function AvisarCorretorBtn({ ld, onDone, small, testID = "lead-avisar-cor
   };
   return (
     <>
-      <Btn small={small} variant="outline" label="Avisar corretor" icon={<BellRing size={16} color={C.onSurface} />} onPress={() => setOpen(true)} testID={testID} />
+      <Btn variant="outline" label="Avisar corretor" icon={<BellRing size={16} color={C.onSurface} />} onPress={() => setOpen(true)} testID={testID} />
       <Sheet visible={open} onClose={() => setOpen(false)} title="Cliente entrou em contato novamente" testID="avisar-corretor-dialog">
         <P>Avisar {ld.corretor_nome} que {ld.nome} entrou em contato novamente? O lead sobe para o topo da coluna em que está no kanban.</P>
         {ld.reentrada?.contato && <P muted testID="avisar-corretor-ultimo">Já avisado em {fmtDateTime(ld.reentrada.em)}, ainda sem retorno do corretor.</P>}

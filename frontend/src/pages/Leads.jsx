@@ -5,7 +5,7 @@ import { PhoneField } from "@/components/PhoneField";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Sparkles } from "lucide-react";
-import { api, errMsg, maskPhone, fmtDate, fmtDateTime, localParaIso } from "@/lib/api";
+import { api, errMsg, maskPhone, fmtDate, localParaIso } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { LEAD_STATUS, leadStatus } from "@/lib/leads";
 import { useOrigens } from "@/components/OrigensCfg";
@@ -18,7 +18,6 @@ import { ExcluirLeadBtn } from "@/components/ExcluirLead";
 import LeadTimer from "@/components/LeadTimer";
 import LeadWhatsApp from "@/components/LeadWhatsApp";
 import { DistribuirBtn, EscolhaDistribuicao, distribuicaoOk } from "@/components/Distribuir";
-import { AvisarCorretorBtn } from "@/components/AvisarCorretor";
 import { ReentradaBadge } from "@/components/Reentrada";
 import { TransferirBtn } from "@/components/RodadaCrm";
 import { MinhaRoletaPlantao } from "@/components/RoletaPlantao";
@@ -294,7 +293,7 @@ function Consulta({ onOpen, tick, refresh }) {
           <table className="w-full text-sm">
             <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground">
               <tr><th className="px-3 py-2"><Checkbox checked={all} onCheckedChange={() => setSel(all ? [] : items.map((l) => l.id))} data-testid="leads-select-all" /></th>
-                {["Nome", "Telefone", "Produto", "Origem", "Cadastro", "Status", "Timer", "Corretor", "Cliente chamou de novo"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr>
+                {["Nome", "Telefone", "Produto", "Origem", "Cadastro", "Status", "Timer", "Corretor"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr>
             </thead>
             <tbody>
               {items.map((l) => (
@@ -308,7 +307,6 @@ function Consulta({ onOpen, tick, refresh }) {
                   <td className="px-3 py-2"><span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${leadStatus(l.status).cls}`}>{leadStatus(l.status).label}</span></td>
                   <td className="px-3 py-2"><LeadTimer l={l} testid={`lead-row-timer-${l.id}`} /></td>
                   <td className="px-3 py-2">{l.corretor_nome || (l.oferta ? <span className="text-amber-700">aguardando {l.oferta.nome}</span> : l.roleta_fila ? <span className="text-amber-700">aguardando distribuição ({l.roleta?.nome || "roleta"})</span> : <span className="text-amber-700" data-testid={`lead-aguardando-${l.id}`}>aguardando distribuição</span>)}{l.excecao_produto && <span className="ml-1 text-[10px] text-orange-700" title={`Exceção confirmada por ${l.excecao_produto.por_nome}`}>exceção</span>}{l.proprio && <span className="ml-1 rounded bg-emerald-100 px-1 text-[10px] font-semibold text-emerald-800" data-testid={`lead-proprio-${l.id}`}>próprio</span>}</td>
-                  <td className="px-3 py-2"><AvisarCorretorBtn ld={l} onDone={refresh} testid={`lead-avisar-${l.id}`} />{l.reentrada?.contato && <p className="mt-1 whitespace-nowrap text-[10px] text-muted-foreground" data-testid={`lead-avisado-${l.id}`}>Avisado em {fmtDateTime(l.reentrada.em)}</p>}</td>
                 </tr>
               ))}
             </tbody>

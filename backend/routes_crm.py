@@ -120,7 +120,7 @@ async def iniciar_timer(lead_id):
     ld = await db.leads.find_one({"id": lead_id}, {"_id": 0, "roleta": 1, "produto": 1})
     cfg = await lead_cfg()
     rid = (ld.get("roleta") or {}).get("id")
-    mins = cfg["timer_por_roleta"].get(rid) or cfg["timer_por_produto"].get(ld["produto"]["id"]) or cfg["timer_min_padrao"]
+    mins = cfg["timer_por_roleta"].get(rid) or cfg["timer_por_produto"].get((ld.get("produto") or {}).get("id")) or cfg["timer_min_padrao"]
     h = cfg["horario"]
     if rid:
         r = await db.roletas.find_one({"id": rid}, {"_id": 0, "dias": 1, "hora_ini": 1, "hora_fim": 1})

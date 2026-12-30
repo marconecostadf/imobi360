@@ -214,6 +214,8 @@ async def acao(lid: str, body: AcaoIn, user=Depends(require("triagem.atuar"))):
     ld = await _lead_triagem(lid, user)
     if body.acao == "atender":
         await _resolver(lid, user, "atender", {"status": "atribuido", "corretor_id": user["id"], "corretor_nome": user["name"], "atribuido_em": iso(), "visto": True}, f"Triagem: {user['name']} assumiu o atendimento")
+        from routes_crm import iniciar_timer
+        await iniciar_timer(lid)
         return {"ok": True}
     if body.acao == "descartar":
         if not body.motivo.strip():

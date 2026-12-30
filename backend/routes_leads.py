@@ -439,7 +439,8 @@ async def create_lead(body: LeadIn, user=Depends(require_any("leads.gerenciar", 
     from routes_crm import anexar, iniciar_timer, lead_cfg
     await anexar(d["id"], body.anexos, user)
     if proprio:
-        timer = bool((await lead_cfg()).get("timer_lead_proprio"))
+        # lead criado pela rotina de IA (conversa do WhatsApp) sempre tem cronômetro; o digitado pelo corretor segue a configuração
+        timer = body.origem_ia or bool((await lead_cfg()).get("timer_lead_proprio"))
         if timer:
             await iniciar_timer(d["id"])
         visita = await _visita_plantao(d, (body.plantao or {}).get("visita") or {}, user) if plantao else None

@@ -49,7 +49,7 @@ async def main():
     await ex.excluir("c1", ex.ExcluirIn(destino_id="c2"), g1)
     l = {x["id"]: x async for x in db.leads.find({}, {"_id": 0})}
     chk("leads abertos passam; perdido fica", [l[i]["corretor_id"] for i in ("L1", "L2", "L3")] == ["c2", "c2", "c1"], l)
-    chk("em atendimento mantém a etapa; não atendido recomeça", l["L1"]["status"] == "em_atendimento" and l["L1"]["timer"]["atendido_em"] and l["L2"]["status"] == "atribuido" and l["L2"]["timer"].get("prazo_s"), l)
+    chk("em atendimento mantém a etapa; cronômetro recomeça nos dois", l["L1"]["status"] == "em_atendimento" and not l["L1"]["timer"]["atendido_em"] and l["L1"]["timer"].get("prazo_s") and l["L2"]["status"] == "atribuido" and l["L2"]["timer"].get("prazo_s"), l)
     chk("um aviso só, sem o nome de quem saiu", len(AV) == 1 and "2 leads" in AV[0][0][2] and "Carla" not in str(AV), AV)
     import json
     from origem_lead import mascarar

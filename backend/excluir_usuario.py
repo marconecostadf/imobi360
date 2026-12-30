@@ -67,7 +67,7 @@ async def previa(uid: str, user=Depends(require("usuarios.excluir"))):
 
 
 async def _passar_leads(u, d, user):
-    """Mantém etapa e status do lead. Só recomeça o cronômetro de quem ainda não tinha sido atendido."""
+    """Mantém etapa e status do lead. Como em toda reatribuição, o cronômetro recomeça com quem recebe."""
     from routes_crm import transferir_saida, iniciar_timer
     leads = await db.leads.find(_leads(u["id"]), P).to_list(None)
     for ld in leads:
@@ -79,7 +79,7 @@ async def _passar_leads(u, d, user):
         await db.leads.update_one({"id": ld["id"]}, {"$set": {"corretor_id": d["id"], "corretor_nome": d["name"], "atribuido_em": iso(), "visto": False, "oferta": None,
                                                              **({"status": "atribuido"} if esperando else {}), **({"proprio": False} if ld.get("proprio") else {})},
                                                     "$push": {"historico_superior": reg}})
-        if esperando:
+        if ld.get("status") != "convertido":
             await iniciar_timer(ld["id"])
     return len(leads)
 

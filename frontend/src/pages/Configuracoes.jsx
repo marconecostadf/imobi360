@@ -265,7 +265,7 @@ function LeadsCfg() {
   return (
     <Card className="max-w-3xl space-y-5" data-testid="leads-config">
       <div className="flex items-center gap-2"><Switch checked={c.ia_whatsapp_ativo} onCheckedChange={s("ia_whatsapp_ativo")} data-testid="cfg-ia-whatsapp" /><span className="text-sm">Criar lead a partir do WhatsApp com IA</span></div>
-      <div className="flex items-center gap-2"><Switch checked={!!c.timer_lead_proprio} onCheckedChange={s("timer_lead_proprio")} data-testid="cfg-timer-lead-proprio" /><span className="text-sm">Aplicar o timer de atendimento ao lead próprio do corretor (padrão: não aplicar)</span></div>
+      <div className="flex items-center gap-2"><Switch checked={!!c.timer_lead_proprio} onCheckedChange={s("timer_lead_proprio")} data-testid="cfg-timer-lead-proprio" /><span className="text-sm">Aplicar o timer de atendimento ao lead próprio do corretor (padrão: não aplicar; o criado pela IA sempre tem timer)</span></div>
       <div className="grid gap-3 sm:grid-cols-3">
         <TextField label="Timer padrão (minutos)" type="number" value={c.timer_min_padrao} onChange={(v) => s("timer_min_padrao")(Number(v))} testid="cfg-timer-padrao" />
         <TextField label="Aviso quando faltar (%)" type="number" value={c.aviso_pct} onChange={(v) => s("aviso_pct")(Number(v))} testid="cfg-aviso-pct" />

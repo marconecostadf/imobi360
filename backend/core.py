@@ -786,7 +786,7 @@ async def enfileirar_push(docs):
     """Fila de push (com nova tentativa) a partir das notificações já gravadas na dashboard."""
     await db.push_fila.insert_many([{"id": new_id(), "notif_id": d["id"], "user_id": d["user_id"], "event": d["event"], "tipo": d.get("tipo") or tipo_notif(d["event"]),
                                      "critico": bool(d.get("critico")), "prioridade": d.get("prioridade"), "categoria": d.get("categoria"), "title": d["title"], "message": d["message"], "link": d.get("link") or "/",
-                                     "status": "pendente", "tentativas": 0, "proxima": iso(), "created_at": iso()} for d in docs])
+                                     "status": "pendente", "tentativas": 0, "proxima": iso(), "created_at": iso(), **({"qualquer_hora": True} if d.get("qualquer_hora") else {})} for d in docs])
     asyncio.create_task(processar_fila_push())
 
 
@@ -915,7 +915,7 @@ async def processar_fila_push():
                 st = bloq
             elif not (it["critico"] or urgente) and _em_silencio(prefs):
                 st = "horario_silencio"
-            elif it["event"] != "escala.aviso_plantao" and not await _faixa_ok(it["user_id"], u):
+            elif it["event"] != "escala.aviso_plantao" and not it.get("qualquer_hora") and not await _faixa_ok(it["user_id"], u):
                 st = "fora_horario"
                 if it["event"].startswith("imovel."):  # aviso de imóvel: push sai no início da faixa (o painel já registrou na hora)
                     from notif_horario import inicio_proxima_faixa

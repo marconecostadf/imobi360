@@ -54,6 +54,29 @@ async def main():
     r, ld = await db.roletas.find_one({"id": rid}), await db.leads.find_one({"id": "L"})
     chk("ligar 24h: o lead da fila sai na hora para o corretor", (ld.get("oferta") or {}).get("corretor_id") == "c1", ld)
     chk("ligar 24h: guarda o período e registra no histórico", r["h24"] and r["hora_ini"] == ini and any("24 horas ligado" in h["descricao"] for h in r["historico"]), r["historico"])
+
+    enviados = []
+    async def entregar(uid, titulo, *a, **k):
+        enviados.append(titulo)
+        return {"ok": 1, "aparelhos": 1, "erros": []}
+    core.entregar_push = entregar
+    async def oferta(h24):  # corretora fora do horário de notificações
+        await db.users.update_one({"id": "c1"}, {"$set": {"notif_horario": {"inicio": ini, "fim": fim}}})
+        for c in (db.push_fila, db.notifications):
+            await c.delete_many({})
+        enviados.clear()
+        await db.leads.update_one({"id": "L"}, {"$set": {"oferta": None, "corretor_id": None}})
+        await db.roletas.update_one({"id": rid}, {"$set": {"h24": h24}})
+        await rs.ofertar(await db.leads.find_one({"id": "L"}, {"_id": 0}), {"id": rid})
+        await asyncio.sleep(0.1)
+        await core.processar_fila_push()
+        return (await db.push_fila.find_one({"event": "roleta.oferta"}))["status"], len(enviados)
+    s = await oferta(True)
+    chk("24h: aviso sai no celular fora do horário do corretor", s == ("entregue", 1), s)
+    s = await oferta(False)
+    chk("sem 24h: continua respeitando o horário do corretor", s == ("fora_horario", 0), s)
+    await db.roletas.update_one({"id": rid}, {"$set": {"h24": True}})
+
     await db.leads.update_one({"id": "L"}, {"$set": {"corretor_id": "c1"}})
     await rc.iniciar_timer("L")
     h = (await db.leads.find_one({"id": "L"}))["timer"]["horario"]

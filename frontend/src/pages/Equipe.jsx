@@ -12,6 +12,7 @@ import { PageHead, TextField, NativeSelect } from "@/components/Kit";
 import CadastroCorretor, { ProdutoResumo, useProdutos } from "@/components/CadastroCorretor";
 import { EnviarAcessoWhats } from "@/components/WhatsAcesso";
 import { useAuth } from "@/context/Auth";
+import { DescontoEspecialPessoa } from "@/components/DescontoEspecialPessoa";
 import { ExcluirUsuario } from "@/components/ExcluirUsuario";
 import { AcessosEquipe } from "@/components/AcessosEquipe";
 import { PendentesCadastro } from "@/components/PendentesCadastro";
@@ -119,6 +120,7 @@ export default function Equipe() {
       <Dialog open={!!ap} onOpenChange={() => setAp(null)}>
         <DialogContent className="max-w-xl" data-testid="equipe-perfil-dialog">
           <DialogHeader><DialogTitle>Perfil de atendimento e acesso — {ap?.name}</DialogTitle></DialogHeader>
+          {ap && <DescontoEspecialPessoa key={ap.id} u={ap} onDone={load} />}
           {ap && <AcessoPerfil u={ap} onDone={(d) => { setAp(null); load(); if (d?.temp_password) setRes(d); }} />}
         </DialogContent>
       </Dialog>

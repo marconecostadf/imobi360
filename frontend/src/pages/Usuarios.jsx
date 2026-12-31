@@ -11,6 +11,7 @@ import { useAuth } from "@/context/Auth";
 import { PageHead, Card, TextField, NativeSelect, Field } from "@/components/Kit";
 import { PendentesCadastro } from "@/components/PendentesCadastro";
 import { ConviteCorretores } from "@/components/ConviteCorretores";
+import { DescontoEspecialPessoa } from "@/components/DescontoEspecialPessoa";
 import { ExcluirUsuario } from "@/components/ExcluirUsuario";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -34,7 +35,7 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved, mudou }) {
   const abrir = (id) => { const u = users.find((x) => x.id === id); if (u) setF({ ...EMPTY, ...u, cpf: maskCPF(u.cpf), phone: maskPhone(u.phone), superior_id: u.superior_id || "" }); };
   const sups = users.filter((u) => (SUPERIOR_ROLE[f.role] || []).includes(u.role) && (meta?.roles_ativos || ROLES_ALL).includes(u.role) && u.id !== f.id && u.active);
   const autorizar = async (v) => {
-    try { await api.put(`/users/${f.id}/autorizar-simulacao`, { ligado: v }); setF((p) => ({ ...p, permissoes_extras: v ? ["orcamento.autorizar"] : [] })); toast.success(v ? "Liberado: salva simulação com crítica sem pedir" : "Volta a pedir autorização ao gerente"); mudou(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.put(`/users/${f.id}/autorizar-simulacao`, { ligado: v }); setF((p) => ({ ...p, permissoes_extras: [...(p.permissoes_extras || []).filter((x) => x !== "orcamento.autorizar"), ...(v ? ["orcamento.autorizar"] : [])] })); toast.success(v ? "Liberado: salva simulação com crítica sem pedir" : "Volta a pedir autorização ao gerente"); mudou(); } catch (e) { toast.error(errMsg(e)); }
   };
   const save = async () => {
     if (!validCPF(f.cpf)) return toast.error("CPF inválido");
@@ -71,6 +72,7 @@ function UserDialog({ open, onClose, initial, users, meta, onSaved, mudou }) {
           <NativeSelect label="Superior imediato" value={f.superior_id} onChange={s("superior_id")} options={sups.map((u) => ({ value: u.id, label: `${u.name} (${meta?.role_label?.[u.role]})` }))} testid="user-superior-select" placeholder="Nenhum" />
           <Field label="Status"><div className="flex h-9 items-center gap-2"><Switch checked={f.active} onCheckedChange={s("active")} data-testid="user-active-switch" /><span className="text-sm">{f.active ? "Ativo" : "Inativo"}</span></div></Field>
           {f.id && can("config.gerenciar") && !["ADMIN", "GERENTE_ADM"].includes(f.role) && <Field label="Simulação fora das regras" className="sm:col-span-2"><div className="flex min-h-9 items-center gap-2"><Switch checked={!!f.permissoes_extras?.includes("orcamento.autorizar")} onCheckedChange={autorizar} data-testid="user-autorizar-simulacao" /><span className="text-sm">Autoriza: salva sem pedir ao gerente e decide os pedidos da equipe. Vale só para esta pessoa; por perfil, fica em Configurações, Permissões.</span></div></Field>}
+          {f.id && <DescontoEspecialPessoa key={`de-${f.id}`} u={f} className="sm:col-span-2" onDone={(v) => { setF((p) => ({ ...p, permissoes_extras: [...(p.permissoes_extras || []).filter((x) => x !== "desconto.especial"), ...(v ? ["desconto.especial"] : [])] })); mudou(); }} />}
           <VinculoAviso f={f} />
           {f.id && <ContaVinculada key={f.id} uid={f.id} onAbrir={abrir} />}
         </div>

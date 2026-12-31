@@ -93,6 +93,7 @@ async def aprovadores(o):
 def exigir_aprovacao(res, user):
     """O que só o gerente libera: desconto do corretor acima do máximo e críticas das regras do produto (entrada mínima, prazo, Ato Urba...).
     Sem a função "orcamento.autorizar" a simulação só pode ser salva como pedido ao gerente; quem tem salva direto e isso fica no histórico.
+    A crítica com "funcao" (desconto especial do Unique) também é dispensada para quem tem só essa função.
     As críticas saem de "erros": o que sobra lá é erro de preenchimento, que ninguém autoriza."""
     crit = res.setdefault("criticas", [])
     msgs = {c["msg"] for c in crit}
@@ -101,7 +102,8 @@ def exigir_aprovacao(res, user):
             res[k] = [e for e in res[k] if e not in msgs]
     decide = autoriza(user)
     desc = bool(res.get("desconto_acima_limite")) and not decide
-    avisos = ([msg_desconto_acima(res)] if desc else []) + ([] if decide else [c["msg"] for c in crit])
+    avisos = ([msg_desconto_acima(res)] if desc else []) + ([] if decide else [c["msg"] for c in crit if c.get("funcao") not in user["permissions"]])
+    res["desconto_especial_livre"] = decide or "desconto.especial" in user["permissions"]  # a tela mostra só o alerta
     # nomes "desconto_*" mantidos: o app já instalado usa esses campos para mostrar o aviso e o botão de pedir
     res["desconto_requer_aprovacao"] = bool(avisos)
     res["desconto_aviso"] = " ".join(avisos) or None

@@ -58,6 +58,23 @@ async def main():
     chk("Unique, Ato 2% com desconto marcado: menor faixa (3%) e pede", r["desconto_total"] == 6000 and pede(r, "Desconto Urba de 3,00%"), (r["desconto_total"], r["erros"]))
     r = sim("unique", **{**B, "entrada_valor": 4, "entrada_parcelas": 0}, desconto_abaixo_min=True)
     chk("Unique, Ato 4%: a marca não muda a faixa normal", r["desconto_total"] == 8000 and not r["criticas"], r["criticas"])
+    D = {**U, "urba_avista": True, "desconto_especial": True}
+    r = sim("unique", **D, desconto_especial_valor="5000")
+    chk("Unique, desconto especial em R$ entra no lugar do automático e pede", (r["desconto_automatico"], r["desconto_especial"], r["desconto_total"], r["valor_final"]) == (0, 5000, 5000, 195000) and pede(r, "Desconto especial de R$ 5.000,00"), (r["desconto_total"], r["erros"]))
+    chk("Unique, desconto especial: comissão e saldo sobre o valor com desconto", r["entrada"]["comissao"] == 9750 and r["saldo"] == 200000 - 5000 - 8000 - 9750, r["saldo"])
+    r = sim("unique", **{**D, "entrada_valor": 2, "entrada_parcelas": 2}, desconto_especial_tipo="pct", desconto_especial_valor="2,5")
+    chk("Unique, desconto especial em % com entrada menor que o padrão", r["desconto_total"] == 5000 and len(r["criticas"]) == 1 and pede(r, "Ato Urba de 2,00%"), (r["desconto_total"], r["criticas"]))
+    chk("Unique, desconto especial: quem tem a função não pede", not sim("unique", COM, **D, desconto_especial_valor=5000)["desconto_requer_aprovacao"])
+    ESP = {"role": "CORRETOR", "permissions": ["orcamento.criar", "desconto.especial"]}
+    r = sim("unique", ESP, **D, desconto_especial_valor=5000)
+    chk("Unique, corretor autorizado no desconto especial: não pede e fica o alerta", not r["desconto_requer_aprovacao"] and not r["erros"] and r["criticas"] and r["desconto_especial_livre"], r["avisos_aprovacao"])
+    r = sim("unique", ESP, **{**D, "entrada_valor": 0.5, "entrada_parcelas": 2}, desconto_especial_valor=5000)
+    chk("Unique, autorizado só no desconto especial: outra crítica continua pedindo", pede(r, "Ato Urba mínimo") and not any("especial" in a for a in r["avisos_aprovacao"]), r["avisos_aprovacao"])
+    r = sim("unique", **{**D, "desconto_especial": False}, desconto_especial_valor=5000)
+    chk("Unique, desconto especial desligado ou vazio não muda nada", r["desconto_total"] == 8000 and not r["criticas"] and not sim("unique", **D)["criticas"], r["criticas"])
+    chk("Unique, desconto especial negativo ou maior que o lote é erro", all(sim("unique", **D, desconto_especial_valor=v)["erros"] for v in (-1, 200000, 199000)))
+    k = lambda v, **x: sim("unique", **{**D, **x}, desconto_especial_valor=v)["criticas"][0]["chave"]  # noqa: E731
+    chk("Unique, desconto especial: autorização só para o valor aprovado", k(5000) == k("5000") != k(5001) and k(5000) != k(5000, entrada_valor=5))
     c = lambda v: sim("botanico", entrada_tipo="pct", entrada_valor=v)["criticas"][0]["chave"]  # noqa: E731
     chk("a autorização vale só para o valor aprovado", c(5) == c(5) and c(5) != c(5.5))
     r = sim("botanico", desconto_tipo="pct", desconto_valor=3)

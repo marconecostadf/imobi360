@@ -103,9 +103,11 @@ def parse_date(s):
 class Critica(str):
     """Erro por regra comercial do produto (entrada mínima, prazo máximo...): o cálculo fecha, então o gerente pode autorizar.
     Erro de preenchimento ou conta que não fecha continua texto comum e não tem autorização.
-    detalhe = valor informado: a autorização vale só para ele (ver chave)."""
-    def __new__(cls, msg, detalhe=""):
+    detalhe = valor informado: a autorização vale só para ele (ver chave).
+    funcao = permissão que dispensa o pedido só nesta crítica (além de "orcamento.autorizar", que dispensa em todas)."""
+    def __new__(cls, msg, detalhe="", funcao=None):
         o = super().__new__(cls, msg)
+        o.funcao = funcao
         o.chave = f"{msg}|{detalhe}"
         return o
 
@@ -416,6 +418,19 @@ def _taxa_prazo(regras, n):
     return None
 
 
+def desconto_especial(p, base):
+    """Unique: desconto digitado à mão (R$ ou % do valor do lote sem desconto). Entra no lugar do automático (entrada menor ou
+    condição combinada na hora) e fica fora do padrão:
+    pede autorização ao gerente, menos para quem tem a função "desconto.especial" (só vê o alerta)."""
+    if p.get("desconto_especial") not in (True, "true", 1, "1"):
+        return 0.0
+    try:
+        v = float(str(p.get("desconto_especial_valor") or 0).replace(",", "."))
+    except ValueError:
+        return 0.0
+    return r2(base * v / 100 if (p.get("desconto_especial_tipo") or "valor") == "pct" else v)
+
+
 def _faixa_desconto(regras, e):
     d = 0.0
     for f in sorted(regras.get("faixas_desconto", []), key=lambda x: x["entrada"]):
@@ -431,6 +446,12 @@ def calc_unique(lot, regras, p):
     impresso = lot.get("desconto_tabela") and lot.get("valor_tabela")
     mem.append(f"1. VALOR DO LOTE SEM DESCONTO (tabela vigente Urba): {brl(T)}" + (f" (valor impresso, já com o desconto de tabela de {brl(lot['desconto_tabela'])})" if impresso else ""))
     com_pct = float(regras.get("comissao_pct", 5))
+    d_esp = desconto_especial(p, T)
+    if p.get("desconto_especial") in (True, "true", 1, "1"):
+        p = {**p, "urba_avista": False}  # o especial substitui o desconto automático da faixa
+    if d_esp < 0 or (d_esp and d_esp >= T):
+        err.append("Desconto especial inválido: informe um valor maior que zero e menor que o valor do lote.")
+        d_esp = 0.0
     u_def = float(regras.get("entrada_urba_pct", 3))
     ev = p.get("entrada_valor")
     urba = r2(T * u_def / 100 if ev in (None, "") else (T * float(ev) / 100 if (p.get("entrada_tipo") or "pct") == "pct" else float(ev)))
@@ -445,7 +466,7 @@ def calc_unique(lot, regras, p):
             avq = p.get("urba_avista") in (True, "true", 1, "1")
             cands = sorted({float(f["desconto"]) for f in regras.get("faixas_desconto", [])} | {0.0}, reverse=True) if avq else [0.0]
             for lim_c in cands:
-                com_c = r2(r2(T - r2(T * lim_c / 100)) * com_pct / 100)
+                com_c = r2(r2(T - r2(T * lim_c / 100) - d_esp) * com_pct / 100)
                 u_c = r2(ep - com_c)
                 up = u_c / T * 100
                 lim_real = _faixa_desconto(regras, up) if avq and up >= u_def - 1e-9 else 0.0
@@ -486,8 +507,13 @@ def calc_unique(lot, regras, p):
             alert.append(f"À VISTA desligado: Ato Urba abaixo de {u_ref:g}%")
             avista = False
     lim = faixa_min if abaixo else _faixa_desconto(regras, u_pct) if avista else 0.0
-    d = r2(T * lim / 100)
-    mem.append(f"3. DESCONTO URBA = " + (f"{pct(lim)} × {brl(T)} = {brl(d)} (" + ("menor faixa, com autorização" if abaixo else f"À VISTA ligado; faixa do Ato Urba de {pct(u_pct)}") + ")" if avista else "R$ 0,00 (À VISTA desligado)"))
+    d_auto = r2(T * lim / 100)
+    d = r2(d_auto + d_esp)  # automático (faixa) ou especial (digitado): nunca os dois
+    mem.append(f"3. DESCONTO URBA = " + (f"{pct(lim)} × {brl(T)} = {brl(d_auto)} (" + ("menor faixa, com autorização" if abaixo else f"À VISTA ligado; faixa do Ato Urba de {pct(u_pct)}") + ")" if avista else "R$ 0,00 (À VISTA desligado)"))
+    if d_esp:
+        esp_pct = pct(d_esp / T * 100)
+        mem.append(f"3a. DESCONTO ESPECIAL (informado) = {brl(d_esp)} ({esp_pct} de {brl(T)}), no lugar do desconto automático")
+        err.append(Critica(f"Desconto especial de {brl(d_esp)} ({esp_pct} do valor do lote), com Ato Urba de {pct(u_pct)}.", f"{d_esp}|{urba}", "desconto.especial"))
     if dif:
         mem.append(f"   Diferença até {pct(u_ref)} = ({pct(u_ref)} − {pct(u_pct)}) × {brl(T)} = {brl(dif)}, parcelada junto com a entrada")
     V = r2(T - d)
@@ -557,8 +583,10 @@ def calc_unique(lot, regras, p):
     tot_inter = r2(sum(float(x["total"]) for x in inters))
     cnt_inter = sum(int(x["qtd"]) for x in inters)
     saldo = r2(T - d - urba - dif_tot - com - acres_tot - tot_inter)
-    mem.append(f"9. SALDO A FINANCIAR = {brl(T)} − Desconto Urba {brl(d)} − Ato Urba {brl(urba)}" + (f" − diferença até 3% parcelada {brl(dif_tot)}" if dif else "") + f" − comissão {brl(com)}" + (f" − entrada parcelada {brl(acres_tot)}" if acres_tot else "") +
+    mem.append(f"9. SALDO A FINANCIAR = {brl(T)} − {'Desconto especial' if d_esp else 'Desconto Urba'} {brl(d)} − Ato Urba {brl(urba)}" + (f" − diferença até 3% parcelada {brl(dif_tot)}" if dif else "") + f" − comissão {brl(com)}" + (f" − entrada parcelada {brl(acres_tot)}" if acres_tot else "") +
                (f" − intermediárias {brl(tot_inter)}" if tot_inter else "") + f" = {brl(saldo)}")
+    if d_esp and saldo - (pf_tot if pf else 0) <= 0:
+        err.append("Desconto especial maior que o saldo a financiar: a conta não fecha. Reduza o desconto.")
     prazo_max = int(regras.get("prazo_max", 180))
     prazo = int(p.get("prazo") or prazo_max)
     if prazo > prazo_max or prazo < 1:
@@ -664,7 +692,9 @@ def calc_unique(lot, regras, p):
     itens = [{"rotulo": "Ato do cliente (Urba + Imob)", "valor": ato, "detalhe": f"Ato: Urba {brl(urba)} + Imob {brl(ai)} = Total {brl(ato)} (Ato Urba = {u_txt})", "ato_imob": True}] if ai_vis \
         else [{"rotulo": "Ato Urba", "valor": urba, "detalhe": u_txt}]
     if avista:
-        itens.append({"rotulo": "Desconto Urba (À VISTA)", "valor": d, "detalhe": f"{pct(lim)} do valor do lote sem desconto"})
+        itens.append({"rotulo": "Desconto Urba (À VISTA)", "valor": d_auto, "detalhe": f"{pct(lim)} do valor do lote sem desconto"})
+    if d_esp:
+        itens.append({"rotulo": "Desconto especial", "valor": d_esp, "detalhe": f"{esp_pct} do valor do lote sem desconto"})
     if dif_parc and com_parc:
         itens.append({"rotulo": f"Parcelas da entrada (Urba + imobiliária)", "valor": r2(dif_tot + sum(com_parc)), "detalhe": f"{n_e} × (Urba {brl(pd)} + Imob {brl(com_parc[0])}) = {brl(r2(pd + com_parc[0]))} por parcela" + (f" (última {brl(r2(pd + com_parc[-1]))})" if com_parc[-1] != com_parc[0] else ""),
                       "nota": f"Ato Urba abaixo de {pct(u_ref)}: cada parcela soma a diferença da Urba ({brl(pd)}) e a comissão da imobiliária ({brl(com_parc[0])}), nas mesmas datas. Urba e imobiliária continuam cobradas separadamente."})
@@ -678,7 +708,8 @@ def calc_unique(lot, regras, p):
         itens.insert(0, {"rotulo": f"Entrada pretendida: {brl(ep)} " + ("(comissão abatida deste valor)" if abater else "(somente Urba)"), "valor": None,
                          "detalhe": (f"No ato: Ato Urba {brl(urba)} + Ato Imob {brl(ai)}; o restante da comissão (imobiliária) vai parcelado junto com a Urba em {n_e} vezes, pagas separadamente" if com_parc else f"Total no ato {brl(ato)} = Ato Urba {brl(urba)} (Urba) + comissão {brl(com)} (imobiliária), pagos separadamente"), "pretendida": True})
     return _result(valor_base=r2(T), valor_final=V, desconto_total=d, desconto_negociado=0.0, loteadora_nome="URBA",
-                   desconto_negociado_pct=0.0, desconto_faixa_pct=(d / T * 100 if T else 0), desconto_max_pct=lim, urba_avista=avista,
+                   desconto_negociado_pct=0.0, desconto_faixa_pct=(d_auto / T * 100 if T else 0), desconto_max_pct=lim, urba_avista=avista,
+                   desconto_automatico=d_auto, desconto_especial=d_esp, desconto_especial_pct=(d_esp / T * 100 if T else 0),
                    entrada={"total": r2(urba + com), "comissao_parcelada": bool(com_parc), "pct": u_pct + com_pct, "urba": urba, "urba_pct": u_pct, "comissao": com, "ato": ato, "diferenca_urba": dif_tot, "ato_imob_visivel": ai_vis, "ato_imob": ai if ai_vis else None, "ato_imob_pct": r2(ai / V * 100) if ai_vis and V else None,
                            "ato_imob_max": com, "ato_imob_base": V, "ato_imob_travado": ai_trav, "ato_imob_ajustado": ai_aj, "comissao_parcelas": com_parc,
                            "parcelar_imob_disponivel": parc_disp, "parcelar_imob": parc_imob,
@@ -1148,7 +1179,7 @@ def calcular(motor, lot, regras, p):
     _parcelas_edit(res, next((x for x in partes if is_imob(x.get("nome"), regras)), None), p.get("parcelas_imob"), "imobiliária", mx, dias)
     _parcelas_edit(res, parte_loteadora(partes, regras), p.get("parcelas_lot"), "loteadora/construtora", mx, dias)
     # criticas = os erros que o gerente pode autorizar (quem pede e quem libera: routes_comercial.exigir_aprovacao)
-    res["criticas"] = [{"msg": str(e), "chave": e.chave} for e in res["erros"] if isinstance(e, Critica)]
+    res["criticas"] = [{"msg": str(e), "chave": e.chave, **({"funcao": e.funcao} if e.funcao else {})} for e in res["erros"] if isinstance(e, Critica)]
     for k in ("erros", "erros_parcelas"):
         if k in res:
             res[k] = [str(e) for e in res[k]]

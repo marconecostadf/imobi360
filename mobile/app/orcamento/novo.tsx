@@ -115,7 +115,7 @@ export default function NovoOrcamento() {
     setLoteId(v); calcSeq.current += 1;
     // Lote escolhido aqui: mesma rotina do "Simular" do espelho (começa do zero, com a entrada da tabela do lote)
     if (v && !sol && !sp.de) { setCens([NEW()]); setTab(0); setSel(null); return; }
-    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}) } })));
+    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}), ...((x.params.desconto_especial_tipo || "valor") === "valor" ? { desconto_especial_valor: undefined } : {}) } })));
   };
   useEffect(() => {
     let alive = true;
@@ -182,7 +182,7 @@ export default function NovoOrcamento() {
     const limpo = mascaraBRL(v);
     if (limpo && loteId) trocarLote("");
     setValorSim(limpo); calcSeq.current += 1;
-    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}) } })));
+    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}), ...((x.params.desconto_especial_tipo || "valor") === "valor" ? { desconto_especial_valor: undefined } : {}) } })));
   };
   // Validade: padrão hoje + prazo das Configurações; pode encurtar, nunca passar do máximo nem ficar antes de hoje.
   const diasVal = Number(lot?.regras?.validade_orcamento_dias || 7);
@@ -241,7 +241,7 @@ export default function NovoOrcamento() {
         <>
           <View style={st.tabs}>
             {cens.map((x, i) => <Pressable key={i} onPress={() => setTab(i)} testID={`cenario-tab-${i}`} style={[st.tab, tab === i && st.tabOn, repetido(i) && { borderColor: C.error }]}><Text style={[st.tabTxt, tab === i && st.tabTxtOn]}>Cenário {i + 1} – {nomeC(x) || "…"}</Text></Pressable>)}
-            <Pressable disabled={cens.length >= 4} onPress={() => { setCens([...cens, { ...NEW(), params: { ...NEW().params, urba_avista: c.params.urba_avista } }]); setSel(null); setTab(cens.length); }} testID="cenario-add-btn" style={[st.tab, cens.length >= 4 && { opacity: 0.4 }]}><Plus size={14} color={C.onSurface} /><Text style={st.tabTxt}>Novo cenário</Text></Pressable>
+            <Pressable disabled={cens.length >= 4} onPress={() => { setCens([...cens, { ...NEW(), params: { ...NEW().params, urba_avista: c.params.urba_avista || !!(c.params as any).desconto_especial } }]); setSel(null); setTab(cens.length); }} testID="cenario-add-btn" style={[st.tab, cens.length >= 4 && { opacity: 0.4 }]}><Plus size={14} color={C.onSurface} /><Text style={st.tabTxt}>Novo cenário</Text></Pressable>
             <Pressable disabled={cens.length >= 4} onPress={() => { setCens([...cens, { ...c, auto: true, res: null, prefill: true }]); setSel(null); setTab(cens.length); }} testID="cenario-duplicar-btn" style={[st.tab, cens.length >= 4 && { opacity: 0.4 }]}><Text style={st.tabTxt}>Duplicar cenário</Text></Pressable>
             {cens.length > 1 && <Pressable onPress={() => { setCens(cens.filter((_, j) => j !== tab)); setSel(null); setTab(0); }} testID="cenario-remove-btn" style={st.tab}><Text style={[st.tabTxt, { color: C.error }]}>Excluir cenário</Text></Pressable>}
           </View>
@@ -273,7 +273,7 @@ export default function NovoOrcamento() {
           </View></Banner>}
           {!pedeAprov && cens.some((x) => x.res?.criticas?.length) && <Banner testID="critica-autorizada"><View style={{ gap: 4 }}>
             {cens.map((x, i) => (x.res?.criticas || []).map((k: any) => <Text key={`${i}${k.chave}`} style={s.p}>{cens.length > 1 ? `${nomeC(x) || `Cenário ${i + 1}`}: ` : ""}{k.msg}</Text>))}
-            <Text style={s.p}>Você tem a função de autorizar: ao salvar, a simulação já fica liberada e isso aparece no histórico.</Text>
+            <Text style={s.p}>Alerta: condição fora do padrão. Você está autorizado(a): ao salvar, a simulação já fica liberada e isso aparece no histórico.</Text>
           </View></Banner>}
           <CalcStatus calculando={calculando} erro={calcErro} tid="calc" />
           <View style={[{ gap: 12 }, calculando && { opacity: 0.7 }]}>

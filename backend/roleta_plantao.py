@@ -515,11 +515,13 @@ def _ip_req(request):
 
 
 def _ip_rede(ip):
-    """Identifica a INTERNET (não o aparelho): IPv4 é o IP público inteiro; no IPv6 cada aparelho tem o seu endereço,
+    """Identifica a INTERNET (não o aparelho). IPv4: só os 3 primeiros números (pedido do Marcone, 31/12/2026: o último
+    muda com o momento), ou seja, 200.1.1.7 e 200.1.1.200 são a mesma internet. IPv6: cada aparelho tem o seu endereço,
     mas a rede do local é a mesma nos 4 primeiros blocos (/64)."""
     ip = (ip or "").strip().lower()
     if ":" not in ip:
-        return ip
+        partes = ip.split(".")
+        return ".".join(partes[:3]) if len(partes) == 4 else ip
     try:
         import ipaddress
         return str(ipaddress.ip_network(f"{ip}/64", strict=False).network_address)

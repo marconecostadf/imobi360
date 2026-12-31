@@ -13,7 +13,7 @@ import { PainelPlantao } from "@/src/components/RoletaPlantao";
 import { RoletaOrdem } from "@/src/components/RoletaOrdem";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", status: "ativa", fora_horario: "fila", perde_vez: true };
+const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", h24: false, status: "ativa", fora_horario: "fila", perde_vez: true };
 
 // Montagem: no celular, toque em "Adicionar à roleta" e use as setas para ordenar o rodízio (equivale ao arrastar do web).
 function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => void }) {
@@ -112,7 +112,8 @@ function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => v
         {!plantao && (r.forma || "sequencial") === "sequencial" && <Toggle label="Manter a ordem alterada nas próximas rodadas" value={!!r.manter_ordem} onChange={sv("manter_ordem")} testID="roleta-manter-ordem" />}
         {!plantao && <><Label>Dias de funcionamento</Label>
         <View style={[s.row, { flexWrap: "wrap" }]}>{DIAS.map((d, i) => <Chip key={d} label={d} active={r.dias.includes(i)} onPress={() => sv("dias")(r.dias.includes(i) ? r.dias.filter((x: number) => x !== i) : [...r.dias, i])} testID={`roleta-dia-${i}`} />)}</View>
-        <View style={s.grid2}>
+        <Toggle label="24 horas" hint="Os corretores recebem leads o dia todo, nos dias marcados." value={!!r.h24} onChange={sv("h24")} testID="roleta-h24" />
+        <View style={[s.grid2, r.h24 && { opacity: 0.5 }]} pointerEvents={r.h24 ? "none" : "auto"}>
           <TimeInput style={s.half} label="Das" value={r.hora_ini} onChange={sv("hora_ini")} testID="roleta-hora-ini" />
           <TimeInput style={s.half} label="Até" value={r.hora_fim} onChange={sv("hora_fim")} testID="roleta-hora-fim" />
         </View>

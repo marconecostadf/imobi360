@@ -15,7 +15,7 @@ import { RoletaOrdem } from "@/components/RoletaOrdem";
 const vinculada = (d) => { const v = d?.escala?.verificacao; if (d?.escala?.ativo && v?.ok) toast.info(`${v.mensagem}${v.aviso_inicio ? `. ${v.aviso_inicio}` : ""}`, { duration: 8000 }); };
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", status: "ativa", fora_horario: "fila", perde_vez: true };
+const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", h24: false, status: "ativa", fora_horario: "fila", perde_vez: true };
 
 const Avatar = ({ u }) => (u.photo_id ? <img src={fileUrl(u.photo_id)} alt="" className="h-8 w-8 rounded-full object-cover" />
   : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">{(u.name || u.nome || "?").split(" ").map((x) => x[0]).slice(0, 2).join("")}</span>);
@@ -141,7 +141,9 @@ function Editor({ inicial, onSaved }) {
         {!plantao && <><Field label="Dias de funcionamento">
           <div className="flex flex-wrap gap-2">{DIAS.map((d, i) => <label key={d} className="flex items-center gap-1 text-xs"><Checkbox checked={r.dias.includes(i)} onCheckedChange={() => s("dias")(r.dias.includes(i) ? r.dias.filter((x) => x !== i) : [...r.dias, i])} data-testid={`roleta-dia-${i}`} />{d}</label>)}</div>
         </Field>
-        <Field label="Horário"><div className="flex items-center gap-2"><Input type="time" value={r.hora_ini} onChange={(e) => s("hora_ini")(e.target.value)} data-testid="roleta-hora-ini" />às<Input type="time" value={r.hora_fim} onChange={(e) => s("hora_fim")(e.target.value)} data-testid="roleta-hora-fim" /></div></Field>
+        <Field label="Horário"><div className="mb-2 flex items-center gap-2"><Switch checked={!!r.h24} onCheckedChange={s("h24")} aria-label="24 horas" data-testid="roleta-h24" /><span className="text-sm font-semibold">24 horas</span></div>
+          <div className={`flex items-center gap-2 ${r.h24 ? "opacity-50" : ""}`}><Input type="time" disabled={!!r.h24} value={r.hora_ini} onChange={(e) => s("hora_ini")(e.target.value)} data-testid="roleta-hora-ini" />às<Input type="time" disabled={!!r.h24} value={r.hora_fim} onChange={(e) => s("hora_fim")(e.target.value)} data-testid="roleta-hora-fim" /></div>
+          {r.h24 && <p className="mt-1 text-[11px] text-muted-foreground">Os corretores recebem leads o dia todo, nos dias marcados.</p>}</Field>
         <NativeSelect label="Fora do horário" value={r.fora_horario} onChange={s("fora_horario")} options={[{ value: "fila", label: "Fica na fila até o próximo período" }, { value: "sdr", label: "Vai para o SDR distribuir" }]} testid="roleta-fora-horario" /></>}
       </Card>
       {!plantao && <LigarEscala r={r} setR={setR} erro={errEsc} />}

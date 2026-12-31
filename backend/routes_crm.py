@@ -80,7 +80,7 @@ def _trabalhado(ini, fim, h):
             break
         if dia.isoweekday() % 7 in h.get("dias", []):
             a = dia.replace(hour=int(h["hora_ini"][:2]), minute=int(h["hora_ini"][3:5]))
-            b = dia.replace(hour=int(h["hora_fim"][:2]), minute=int(h["hora_fim"][3:5]))
+            b = dia + timedelta(days=1) if h["hora_fim"] == "24:00" else dia.replace(hour=int(h["hora_fim"][:2]), minute=int(h["hora_fim"][3:5]))
             s, e = max(a, ini), min(b, fim)
             tot += max((e - s).total_seconds(), 0)
         dia = (dia + timedelta(days=1, hours=2)).replace(hour=0)
@@ -123,9 +123,9 @@ async def iniciar_timer(lead_id):
     mins = cfg["timer_por_roleta"].get(rid) or cfg["timer_por_produto"].get((ld.get("produto") or {}).get("id")) or cfg["timer_min_padrao"]
     h = cfg["horario"]
     if rid:
-        r = await db.roletas.find_one({"id": rid}, {"_id": 0, "dias": 1, "hora_ini": 1, "hora_fim": 1})
+        r = await db.roletas.find_one({"id": rid}, {"_id": 0, "dias": 1, "hora_ini": 1, "hora_fim": 1, "h24": 1})
         if r:
-            h = {"dias": r["dias"], "hora_ini": r["hora_ini"], "hora_fim": r["hora_fim"]}
+            h = {"dias": r["dias"], **({"hora_ini": "00:00", "hora_fim": "24:00"} if r.get("h24") else {"hora_ini": r["hora_ini"], "hora_fim": r["hora_fim"]})}
     t0 = now()
     ini = inicio_contagem(t0, cfg.get("noturno"))
     tm = {"inicio": ini.astimezone(timezone.utc).isoformat(), "atribuido_em": iso(), "noturno": ini != t0, "prazo_s": int(mins) * 60, "modo": cfg["timer_modo"], "horario": h, "aviso": False, "atendido_em": None, "vencido_em": None}

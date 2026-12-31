@@ -146,6 +146,7 @@ class RoletaIn(BaseModel):
     dias: list[int] = [1, 2, 3, 4, 5, 6]
     hora_ini: str = "08:00"
     hora_fim: str = "20:00"
+    h24: bool = False  # 24 horas: recebe leads o dia todo nos dias marcados; o período fica guardado, sem efeito
     status: str = "ativa"
     fora_horario: str = "fila"
     perde_vez: bool = True
@@ -304,6 +305,8 @@ async def editar_roleta(rid: str, body: RoletaIn, user=Depends(require("roleta.g
             d["atual"] = None
     if d["status"] != r["status"]:
         eventos.append(f"Roleta {d['status']}")
+    if d["h24"] != bool(r.get("h24")):
+        eventos.append("Horário da roleta: 24 horas ligado" if d["h24"] else f"Horário da roleta: 24 horas desligado (das {d['hora_ini']} às {d['hora_fim']})")
     if d["forma"] != (r.get("forma") or "sequencial"):
         eventos.append(f"Forma de distribuição alterada para {'Aleatória' if d['forma'] == 'aleatoria' else 'Sequencial'} (rodada atual mantida)")
     upd = {"$set": d}
@@ -325,7 +328,7 @@ async def excluir_roleta(rid: str, user=Depends(require("roleta.gerenciar"))):
 
 def dentro_horario(r, t=None):
     t = (t or now()).astimezone(TZ)
-    return (t.isoweekday() % 7) in r.get("dias", []) and r.get("hora_ini", "00:00") <= t.strftime("%H:%M") <= r.get("hora_fim", "23:59")
+    return (t.isoweekday() % 7) in r.get("dias", []) and (bool(r.get("h24")) or r.get("hora_ini", "00:00") <= t.strftime("%H:%M") <= r.get("hora_fim", "23:59"))
 
 
 def _qtd(r, m):

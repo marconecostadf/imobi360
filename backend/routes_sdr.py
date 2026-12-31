@@ -507,7 +507,8 @@ async def _ofertar(lead, r):
                                                    "$push": {"passagens": {"corretor_id": m["user_id"], "nome": m["nome"], "roleta_id": r["id"], "ofertado_em": iso(), "resultado": "pendente"},
                                                              "historico": {"data": iso(), "usuario": "Roleta", "descricao": f"Roleta {r['nome']}: ofertado a {m['nome']}" + (f" (plantão {di['local']} · turno {di['turno']})" if di else " (liberação de represados: ordem da roleta, sem os faltosos)" if modo == "liberacao" else " (fora do horário da escala: ordem da roleta)" if modo == "roleta" else "")}}})
     await notify("roleta.oferta", "Lead da roleta para você", (f"[{lead['origem']}] " if lead.get("captacao") else "") + f"{lead['nome']} ({lead['produto']['nome']}). Aceite em até {r.get('prazo_aceite_min', 15)} min.",
-                 None, extra_users=[m["user_id"]], link="/leads", admins=False)
+                 None, extra_users=[m["user_id"]], link="/leads", admins=False,
+                 extra={"qualquer_hora": True} if r.get("h24") else None)  # roleta 24 horas: push mesmo fora do horário de notificações do corretor
     return m
 
 

@@ -4,7 +4,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from core import db, iso, new_id, require, audit, PERMISSIONS, ROLE_LABEL, role_perms
+from core import db, iso, new_id, require, audit, subordinate_ids, PERMISSIONS, ROLE_LABEL, role_perms
 
 router = APIRouter()
 
@@ -116,6 +116,18 @@ async def autorizar_simulacao(uid: str, body: AutorizarIn, user=Depends(require(
     if not r.matched_count:
         raise HTTPException(404, "Usuário não encontrado")
     await audit(user, "usuario.autorizar_simulacao", "user", uid, {"ligado": body.ligado})
+    return {"ok": True}
+
+
+@router.put("/users/{uid}/desconto-especial")
+async def liberar_desconto_especial(uid: str, body: AutorizarIn, user=Depends(require("orcamento.autorizar"))):
+    """Liga/desliga só para esta pessoa: dar desconto especial sem pedir. O gerente altera quem está abaixo dele na equipe."""
+    if user["role"] != "ADMIN" and uid not in await subordinate_ids(user["id"]):
+        raise HTTPException(403, "Você só pode alterar usuários da sua equipe")
+    r = await db.users.update_one({"id": uid, "excluido": {"$ne": True}}, {("$addToSet" if body.ligado else "$pull"): {"permissoes_extras": "desconto.especial"}})
+    if not r.matched_count:
+        raise HTTPException(404, "Usuário não encontrado")
+    await audit(user, "usuario.desconto_especial", "user", uid, {"ligado": body.ligado})
     return {"ok": True}
 
 

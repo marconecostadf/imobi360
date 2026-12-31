@@ -10,6 +10,7 @@ import { fmtDate, maskCPF, maskPhone, validCPF } from "@/src/format";
 import { C, F } from "@/src/theme";
 import { Btn, Card, DateInput, Input, Loading, P, Screen, Select, Sheet, Toggle, confirm, s, todayISO } from "@/src/ui";
 import { LimparFiltros } from "@/src/components/LimparFiltros";
+import { DescontoEspecialPessoa } from "@/src/components/DescontoEspecialPessoa";
 import { ExcluirUsuario } from "@/src/components/ExcluirUsuario";
 import { ConviteCorretores } from "@/src/components/ConviteCorretores";
 import { SessoesLista } from "@/src/components/RodadaAval";
@@ -32,7 +33,7 @@ function UserSheet({ open, initial, users, meta, onClose, onSaved, mudou }: any)
     try { const d = await api.post(`/users/${f.id}/encerrar-acessos`); toast.success(`Sessões encerradas · ${d.biometrias_removidas} biometria(s) removida(s)`); } catch (e) { toast.error(errMsg(e)); }
   };
   const autorizar = async (v: boolean) => {
-    try { await api.put(`/users/${f.id}/autorizar-simulacao`, { ligado: v }); setF((p: any) => ({ ...p, permissoes_extras: v ? ["orcamento.autorizar"] : [] })); toast.success(v ? "Liberado: salva simulação com crítica sem pedir" : "Volta a pedir autorização ao gerente"); mudou?.(); } catch (e) { toast.error(errMsg(e)); }
+    try { await api.put(`/users/${f.id}/autorizar-simulacao`, { ligado: v }); setF((p: any) => ({ ...p, permissoes_extras: [...(p.permissoes_extras || []).filter((x: any) => x !== "orcamento.autorizar"), ...(v ? ["orcamento.autorizar"] : [])] })); toast.success(v ? "Liberado: salva simulação com crítica sem pedir" : "Volta a pedir autorização ao gerente"); mudou?.(); } catch (e) { toast.error(errMsg(e)); }
   };
   useEffect(() => setF(initial ? { ...EMPTY, ...initial, cpf: maskCPF(initial.cpf), phone: maskPhone(initial.phone), superior_id: initial.superior_id || "" } : EMPTY), [initial, open]);
   const sv = (k: string) => (v: any) => setF((p: any) => ({ ...p, [k]: v }));
@@ -63,6 +64,7 @@ function UserSheet({ open, initial, users, meta, onClose, onSaved, mudou }: any)
       <Select label="Superior imediato" value={f.superior_id} onChange={sv("superior_id")} options={sups.map((u: any) => ({ value: u.id, label: `${u.name} (${meta?.role_label?.[u.role] || u.role})` }))} placeholder="Nenhum" testID="user-superior-select" />
       <Toggle label={f.active ? "Ativo" : "Inativo"} value={f.active} onChange={sv("active")} testID="user-active-switch" />
       {!!f.id && can("config.gerenciar") && !["ADMIN", "GERENTE_ADM"].includes(f.role) && <Toggle label="Autoriza simulação fora das regras: salva sem pedir ao gerente e decide os pedidos da equipe (só esta pessoa)" value={!!f.permissoes_extras?.includes("orcamento.autorizar")} onChange={autorizar} testID="user-autorizar-simulacao" />}
+      {!!f.id && <DescontoEspecialPessoa key={`de-${f.id}`} u={f} onDone={(v: boolean) => { setF((p: any) => ({ ...p, permissoes_extras: [...(p.permissoes_extras || []).filter((x: any) => x !== "desconto.especial"), ...(v ? ["desconto.especial"] : [])] })); mudou?.(); }} />}
       <VinculoAviso f={f} />
       {!!f.id && <ContaVinculada key={f.id} uid={f.id} onAbrir={abrir} />}
       {!!f.id && <SessoesLista uid={f.id} />}

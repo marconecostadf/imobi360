@@ -78,6 +78,27 @@ function AtoImob({ p, set, res }) {
   );
 }
 
+const SEM_ESP = { desconto_especial: undefined, desconto_especial_valor: undefined, desconto_especial_tipo: undefined };
+/** Unique: desconto digitado à mão, no mesmo formato do automático; entra no lugar dele (entrada menor ou outra condição) e depende da autorização do gerente, menos para quem tem a função. */
+function DescontoEspecial({ p, set, res, autoAoDesligar }) {
+  const on = !!p.desconto_especial, tipo = p.desconto_especial_tipo || "valor";
+  const liga = (v) => set({ ...p, ...SEM_ESP, ...(v ? { desconto_especial: true, desconto_especial_tipo: tipo, urba_avista: false, desconto_abaixo_min: undefined } : { urba_avista: autoAoDesligar }) });
+  return (
+    <Field label="Desconto especial">
+      <div className="flex min-h-9 flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2 text-sm font-semibold" title="Desconto digitado, sujeito à autorização do gerente"><Switch checked={on} onCheckedChange={liga} data-testid="param-desconto-especial" />Aplicar desconto especial</label>
+        {on && res?.desconto_especial > 0 && <span className="tabular text-sm font-semibold" data-testid="param-desconto-especial-calc">{`${brl(res.desconto_especial)} (${String(+Number(res.desconto_especial_pct || 0).toFixed(2)).replace(".", ",")}%)`}</span>}
+      </div>
+      {on && <div className="mt-1 flex gap-1">
+        {tipo === "pct" ? <Input type="number" step="any" min="0" value={p.desconto_especial_valor ?? ""} onChange={(e) => set({ ...p, desconto_especial_valor: e.target.value })} placeholder="0" data-testid="param-desconto-especial-valor" />
+          : <MoneyInput value={p.desconto_especial_valor ?? ""} onChange={(v) => set({ ...p, desconto_especial_valor: v })} testid="param-desconto-especial-valor" />}
+        <select className="rounded-md border px-2 text-sm" value={tipo} onChange={(e) => set({ ...p, desconto_especial_tipo: e.target.value, desconto_especial_valor: converter(p.desconto_especial_valor, tipo, res?.valor_base) })} data-testid="param-desconto-especial-tipo"><option value="valor">R$</option><option value="pct">%</option></select>
+      </div>}
+      <p className={`mt-1 text-[11px] ${on ? "text-amber-800" : "text-muted-foreground"}`} data-testid="param-desconto-especial-hint">{on ? `${res?.desconto_especial_livre ? "Fora do padrão: você está autorizado(a), fica só o alerta." : "Só com autorização do gerente."} Entra no lugar do desconto automático.` : res?.desconto_especial_livre ? "Para entrada menor ou outra condição. Entra no lugar do automático." : "Para entrada menor ou outra condição, com autorização do gerente. Entra no lugar do automático."}</p>
+    </Field>
+  );
+}
+
 function Params({ motor, regras, p, set, res, simulador }) {
   const uRef = Number(regras?.entrada_urba_pct ?? 3);
   const atoPct = res?.entrada?.urba_pct ?? (p.entrada_tipo !== "valor" ? Number(p.entrada_valor === "" || p.entrada_valor == null ? uRef : p.entrada_valor) : null);
@@ -90,12 +111,12 @@ function Params({ motor, regras, p, set, res, simulador }) {
   const descOff = useRef(false); // corretor desligou o desconto automático: não religa sozinho
   const comDesc = !!p.urba_avista && (podeAvista || !!p.desconto_abaixo_min);
   // entrada abaixo do padrão: o desconto pode ser marcado à mão e o cálculo acusa a crítica (pede autorização)
-  const tglDesc = (v) => { descOff.current = !v; set({ ...p, urba_avista: v, desconto_abaixo_min: v && !podeAvista ? true : undefined }); };
+  const tglDesc = (v) => { descOff.current = !v; set({ ...p, urba_avista: v, desconto_abaixo_min: v && !podeAvista ? true : undefined, ...(v ? SEM_ESP : {}) }); };
   useEffect(() => {
     if (motor !== "unique" || atoPct == null) return;
     if (p.urba_avista && !podeAvista && !p.desconto_abaixo_min) set({ ...p, urba_avista: false });
     else if (podeAvista && p.desconto_abaixo_min) set({ ...p, desconto_abaixo_min: undefined });
-    else if (podeAvista && !p.urba_avista && !descOff.current && (prevPode.current === false || (prevPode.current === null && !/[?&](de|restaurar)=/.test(window.location.search)))) set({ ...p, urba_avista: true });
+    else if (podeAvista && !p.urba_avista && !p.desconto_especial && !descOff.current && (prevPode.current === false || (prevPode.current === null && !/[?&](de|restaurar)=/.test(window.location.search)))) set({ ...p, urba_avista: true });
     prevPode.current = podeAvista;
   }, [atoPct]); // eslint-disable-line
   const dias = (regras?.dias_vencimento || []).map(Number);
@@ -138,8 +159,9 @@ function Params({ motor, regras, p, set, res, simulador }) {
             <Tgl label="À vista" on={!nE && !forcaParc} dis={forcaParc} onClick={() => s("entrada_parcelas")(nE ? 0 : Math.min(6, maxE))} testid="param-entrada-avista" />
             <Tgl label="Plano Fácil" on={!!p.plano_facil} onClick={() => s("plano_facil")(!p.plano_facil)} testid="param-plano-facil" />
           </div>
-          <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="simulador-botoes-hint">{[comDesc ? (res ? `Desconto Urba de ${brl(res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "Com desconto") : podeAvista ? "Sem desconto" : `Desconto com Ato Urba abaixo de ${uRef}% precisa de autorização do gerente`, nE || forcaParc ? "Entrada parcelada" : "Entrada toda no ato", p.plano_facil ? `Plano Fácil ${regras.pf_qtd} × ${brl(regras.pf_valor)}` : ""].filter(Boolean).join(" · ")}.</p>
+          <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="simulador-botoes-hint">{[comDesc ? (res ? `Desconto Urba de ${brl(res.desconto_automatico ?? res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "Com desconto") : p.desconto_especial ? "Desconto especial" : podeAvista ? "Sem desconto" : `Desconto com Ato Urba abaixo de ${uRef}% precisa de autorização do gerente`, nE || forcaParc ? "Entrada parcelada" : "Entrada toda no ato", p.plano_facil ? `Plano Fácil ${regras.pf_qtd} × ${brl(regras.pf_valor)}` : ""].filter(Boolean).join(" · ")}.</p>
         </div>
+        <DescontoEspecial p={p} set={set} res={res} autoAoDesligar={podeAvista && !descOff.current} />
         {(nE > 0 || forcaParc) && <div data-testid="simulador-parcelas-entrada">
           <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Restante da entrada em</p>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -196,12 +218,14 @@ function Params({ motor, regras, p, set, res, simulador }) {
         <Field label="Desconto Urba (À VISTA)">
           <div className="flex min-h-9 flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm font-semibold" title={`Dá o Desconto Urba (a partir de ${uRef}% de Ato Urba)`}><Switch checked={comDesc} disabled={atoPct == null} onCheckedChange={tglDesc} data-testid="param-urba-avista" />Aplicar desconto automático</label>
-            {comDesc && <span className="tabular text-sm font-semibold" data-testid="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "—"}</span>}
+            {comDesc && <span className="tabular text-sm font-semibold" data-testid="param-desconto-urba">{res ? `${brl(res.desconto_automatico ?? res.desconto_total)} (${String(+(res.desconto_faixa_pct || 0).toFixed(2)).replace(".", ",")}%)` : "—"}</span>}
           </div>
-          {!podeAvista ? <p className="mt-1 text-[11px] text-amber-800" data-testid="param-urba-avista-hint">{comDesc ? `Ato Urba abaixo de ${uRef}%: desconto da menor faixa, só com autorização do gerente.` : `Ato Urba abaixo de ${uRef}%: sem desconto. Pode ligar e pedir autorização ao gerente.`}</p>
+          {p.desconto_especial ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Desligado: vale o desconto especial.</p>
+            : !podeAvista ? <p className="mt-1 text-[11px] text-amber-800" data-testid="param-urba-avista-hint">{comDesc ? `Ato Urba abaixo de ${uRef}%: desconto da menor faixa, só com autorização do gerente.` : `Ato Urba abaixo de ${uRef}%: sem desconto. Pode ligar e pedir autorização ao gerente.`}</p>
             : !p.urba_avista ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Sem desconto nesta simulação. Ligue para aplicar o desconto da faixa do Ato Urba.</p>
             : <p className="mt-1 text-[11px] text-muted-foreground" data-testid="param-desconto-hint">Faixas: {(regras?.faixas_desconto || []).map((f) => `Ato ${f.entrada}% → ${f.desconto}%`).join("; ")}</p>}
-        </Field>) : (limCorretor.valor > 0 || Number(p.desconto_valor) > 0) && (
+        </Field>) : null}
+      {motor === "unique" ? <DescontoEspecial p={p} set={set} res={res} autoAoDesligar={podeAvista && !descOff.current} /> : (limCorretor.valor > 0 || Number(p.desconto_valor) > 0) && (
       <Field label="Desconto do corretor">
         <div className="flex gap-1">
           {p.desconto_tipo === "pct" ? <Input type="number" step="any" value={n(p.desconto_valor)} onChange={(e) => s("desconto_valor")(e.target.value)} placeholder="0" data-testid="param-desconto-valor" />
@@ -361,7 +385,7 @@ export default function Orcamento({ simulador = false }) {
     setLoteId(v); calcSeq.current += 1;
     // Lote escolhido aqui: mesma rotina do "Simular" do espelho (começa do zero, com a entrada da tabela do lote)
     if (v && !sol && !editId) { setCens([NEW()]); setTab(0); setSel(null); return; }
-    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}) } })));
+    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}), ...((x.params.desconto_especial_tipo || "valor") === "valor" ? { desconto_especial_valor: undefined } : {}) } })));
   };
   useEffect(() => {
     solId && api.get(`/solicitacoes/${solId}`).then(({ data }) => {
@@ -424,7 +448,7 @@ export default function Orcamento({ simulador = false }) {
     const limpo = mascaraBRL(v);
     if (limpo && loteId) trocarLote("");
     setValorSim(limpo); calcSeq.current += 1;
-    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}) } })));
+    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}), ...((x.params.desconto_especial_tipo || "valor") === "valor" ? { desconto_especial_valor: undefined } : {}) } })));
   };
   const imprimir = async () => {
     try {
@@ -540,7 +564,7 @@ export default function Orcamento({ simulador = false }) {
                 <button onClick={() => setTab(i)} data-testid={`cenario-tab-${i}`} className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${tab === i ? "bg-primary text-white" : "bg-card"} ${repetido(i) ? "border-red-500" : ""}`}>Cenário {i + 1} – {nomeC(x) || "…"}</button>
               </span>
             ))}
-            <Button size="sm" variant="outline" className="rounded-full" disabled={cens.length >= 4} title={cens.length >= 4 ? "Limite de 4 cenários por simulação" : ""} onClick={() => { setCens([...cens, { ...NEW(), params: { ...NEW().params, urba_avista: c.params.urba_avista } }]); setSel(null); setTab(cens.length); }} data-testid="cenario-add-btn"><Plus className="h-3 w-3" /> Novo cenário</Button>
+            <Button size="sm" variant="outline" className="rounded-full" disabled={cens.length >= 4} title={cens.length >= 4 ? "Limite de 4 cenários por simulação" : ""} onClick={() => { setCens([...cens, { ...NEW(), params: { ...NEW().params, urba_avista: c.params.urba_avista || !!c.params.desconto_especial } }]); setSel(null); setTab(cens.length); }} data-testid="cenario-add-btn"><Plus className="h-3 w-3" /> Novo cenário</Button>
             <Button size="sm" variant="outline" className="rounded-full" disabled={cens.length >= 4} onClick={() => { setCens([...cens, { ...c, auto: true, res: null, prefill: true }]); setSel(null); setTab(cens.length); }} data-testid="cenario-duplicar-btn">Duplicar cenário</Button>
             {cens.length > 1 && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { setCens(cens.filter((_, j) => j !== tab)); setSel(null); setTab(0); }} data-testid="cenario-excluir-btn">Excluir cenário</Button>}
             {cens.length >= 4 && <span className="text-xs text-muted-foreground" data-testid="cenario-limite">Limite de 4 cenários por simulação</span>}

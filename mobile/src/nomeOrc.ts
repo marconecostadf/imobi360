@@ -26,6 +26,7 @@ export function nomeAuto({ lot, lote, valorSim, p = {}, res, planoId }: any): st
   const dv = num(p.desconto_valor);
   if (dv != null && dv > 0) out.push(p.desconto_tipo === "pct" ? `DESC ${String(dv).replace(".", ",")}%` : `DESC ${rs(dv)}`);
   else if (lot.motor === "unique" && p.urba_avista && res?.desconto_faixa_pct > 0) out.push(`DESC ${String(+Number(res.desconto_faixa_pct).toFixed(2)).replace(".", ",")}%`);
+  if (lot.motor === "unique" && p.desconto_especial && res?.desconto_especial > 0) out.push(`DESC ESP ${rs(res.desconto_especial)}`);
   const ep = Number(p.entrada_parcelas || p.parc_entrada_qtd || 0);
   if (ep > 0) out.push(`ENT ${ep}X`);
   const prazo = lot.motor === "unique" ? Number(p.prazo) : num(p.prazo_direto);

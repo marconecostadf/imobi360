@@ -52,6 +52,26 @@ function AtoImob({ p, set, res }: { p: any; set: (x: any, reset?: boolean) => vo
   );
 }
 
+const SEM_ESP = { desconto_especial: undefined, desconto_especial_valor: undefined, desconto_especial_tipo: undefined };
+/** Unique: desconto digitado à mão, no mesmo formato do automático; entra no lugar dele (entrada menor ou outra condição) e depende da autorização do gerente, menos para quem tem a função. */
+function DescontoEspecial({ p, set, res, autoAoDesligar }: { autoAoDesligar: boolean; p: any; set: (x: any, reset?: boolean) => void; res?: any }) {
+  const on = !!p.desconto_especial, tipo = p.desconto_especial_tipo || "valor";
+  const val = (v: string) => set({ ...p, desconto_especial_valor: v.replace(",", ".") });
+  return (
+    <View style={st.ro} testID="param-desconto-especial-box">
+      <Text style={s.label}>Desconto especial</Text>
+      <Toggle label="Aplicar desconto especial" value={on} onChange={(v: boolean) => set({ ...p, ...SEM_ESP, ...(v ? { desconto_especial: true, desconto_especial_tipo: tipo, urba_avista: false, desconto_abaixo_min: undefined } : { urba_avista: autoAoDesligar }) })} testID="param-desconto-especial" />
+      {on && <View style={s.row}>
+        {tipo === "pct" ? <Input style={s.flex} label="Desconto" keyboardType="numeric" value={n(p.desconto_especial_valor)} onChange={val} placeholder="0" testID="param-desconto-especial-valor" />
+          : <MoneyInput style={s.flex} label="Desconto" value={n(p.desconto_especial_valor)} onChange={(v: string) => set({ ...p, desconto_especial_valor: v })} testID="param-desconto-especial-valor" />}
+        <View style={{ paddingTop: 20 }}><Seg value={tipo} onChange={(t: string) => { if (t !== tipo) set({ ...p, desconto_especial_tipo: t, desconto_especial_valor: converter(p.desconto_especial_valor, tipo, res?.valor_base) }); }} opts={[["valor", "R$"], ["pct", "%"]]} testID="param-desconto-especial-tipo" /></View>
+      </View>}
+      {on && res?.desconto_especial > 0 && <Text style={[s.p, s.bold]} testID="param-desconto-especial-calc">{`${brl(res.desconto_especial)} (${pctTxt(res.desconto_especial_pct || 0)}%)`}</Text>}
+      <Text style={[s.p, on ? { color: C.warning } : s.muted]} testID="param-desconto-especial-hint">{on ? `${res?.desconto_especial_livre ? "Fora do padrão: você está autorizado(a), fica só o alerta." : "Só com autorização do gerente."} Entra no lugar do desconto automático.` : res?.desconto_especial_livre ? "Para entrada menor ou outra condição. Entra no lugar do automático." : "Para entrada menor ou outra condição, com autorização do gerente. Entra no lugar do automático."}</Text>
+    </View>
+  );
+}
+
 /** set(params, reset): reset = true quando entrada/desconto mudam (reinicia os demais campos financeiros). res = último cálculo (Unique: % efetivo do Ato Urba e Desconto Urba). */
 export function Params({ motor, regras, p, set, res }: { motor: string; regras: any; p: any; set: (x: any, reset?: boolean) => void; res?: any }) {
   const uni = motor === "unique";
@@ -70,12 +90,12 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
   const descOff = useRef(false); // corretor desligou o desconto automático: não religa sozinho
   const comDesc = !!p.urba_avista && (podeAvista || !!p.desconto_abaixo_min);
   // entrada abaixo do padrão: o desconto pode ser marcado à mão e o cálculo acusa a crítica (pede autorização)
-  const tglDesc = (v: boolean) => { descOff.current = !v; set({ ...p, urba_avista: v, desconto_abaixo_min: v && !podeAvista ? true : undefined }); };
+  const tglDesc = (v: boolean) => { descOff.current = !v; set({ ...p, urba_avista: v, desconto_abaixo_min: v && !podeAvista ? true : undefined, ...(v ? SEM_ESP : {}) }); };
   useEffect(() => {
     if (!uni || atoPct == null) return;
     if (p.urba_avista && !podeAvista && !p.desconto_abaixo_min) set({ ...p, urba_avista: false });
     else if (podeAvista && p.desconto_abaixo_min) set({ ...p, desconto_abaixo_min: undefined });
-    else if (podeAvista && !p.urba_avista && !descOff.current && (prevPode.current === false || (prevPode.current === null && !sp.de && !sp.restaurar))) set({ ...p, urba_avista: true });
+    else if (podeAvista && !p.urba_avista && !p.desconto_especial && !descOff.current && (prevPode.current === false || (prevPode.current === null && !sp.de && !sp.restaurar))) set({ ...p, urba_avista: true });
     prevPode.current = podeAvista;
   }, [atoPct]); // eslint-disable-line react-hooks/exhaustive-deps
   const [foco, setFoco] = useState(false);
@@ -122,14 +142,16 @@ export function Params({ motor, regras, p, set, res }: { motor: string; regras: 
         <View style={st.ro} testID="param-desconto-urba-box">
           <Text style={s.label}>Desconto Urba (À VISTA)</Text>
           <Toggle label="Aplicar desconto automático" hint={`Dá o Desconto Urba (a partir de ${pctTxt(uRef)}% de Ato Urba)`} value={comDesc} disabled={atoPct == null} onChange={tglDesc} testID="param-urba-avista" />
-          {!podeAvista ? <Text style={[s.p, { color: C.warning }]} testID="param-urba-avista-hint">{comDesc ? `${res ? `${brl(res.desconto_total)}. ` : ""}Ato Urba abaixo de ${pctTxt(uRef)}%: desconto da menor faixa, só com autorização do gerente.` : `Ato Urba abaixo de ${pctTxt(uRef)}%: sem desconto. Pode ligar e pedir autorização ao gerente.`}</Text>
+          {p.desconto_especial ? <Text style={[s.p, s.muted]} testID="param-desconto-hint">Desligado: vale o desconto especial.</Text>
+            : !podeAvista ? <Text style={[s.p, { color: C.warning }]} testID="param-urba-avista-hint">{comDesc ? `${res ? `${brl(res.desconto_automatico ?? res.desconto_total)}. ` : ""}Ato Urba abaixo de ${pctTxt(uRef)}%: desconto da menor faixa, só com autorização do gerente.` : `Ato Urba abaixo de ${pctTxt(uRef)}%: sem desconto. Pode ligar e pedir autorização ao gerente.`}</Text>
             : !p.urba_avista ? <Text style={[s.p, s.muted]} testID="param-desconto-hint">Sem desconto nesta simulação. Ligue para aplicar o desconto da faixa do Ato Urba.</Text>
             : <>
-              <Text style={[s.p, s.bold]} testID="param-desconto-urba">{res ? `${brl(res.desconto_total)} (${pctTxt(res.desconto_faixa_pct || 0)}%)` : "—"}</Text>
+              <Text style={[s.p, s.bold]} testID="param-desconto-urba">{res ? `${brl(res.desconto_automatico ?? res.desconto_total)} (${pctTxt(res.desconto_faixa_pct || 0)}%)` : "—"}</Text>
               <Text style={[s.p, s.muted]} testID="param-desconto-hint">Faixas: {(regras?.faixas_desconto || []).map((f: any) => `Ato ${f.entrada}% → ${f.desconto}%`).join("; ")}</Text>
             </>}
         </View>
-      ) : (limCorretor.valor > 0 || Number(p.desconto_valor) > 0) && (
+      ) : null}
+      {uni ? <DescontoEspecial p={p} set={set} res={res} autoAoDesligar={podeAvista && !descOff.current} /> : (limCorretor.valor > 0 || Number(p.desconto_valor) > 0) && (
         <>
           <View style={s.row}>
             {p.desconto_tipo === "pct" ? <Input style={s.flex} label="Desconto do corretor" keyboardType="numeric" value={n(p.desconto_valor)} onChange={nv("desconto_valor")} placeholder="0" testID="param-desconto-valor" />

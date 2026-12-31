@@ -68,6 +68,7 @@ PERMISSIONS = {
     "orcamento.criar": "Criar simulações",
     "desconto.aprovar": "Aprovar descontos acima do limite",
     "orcamento.autorizar": "Autorizar simulação fora das regras (crítica, desconto acima do limite): salva sem pedir e decide os pedidos da equipe",
+    "desconto.especial": "Dar desconto especial (Unique) sem pedir autorização: só aparece o alerta de desconto fora do padrão",
     "reserva.criar": "Reservar lotes",
     "reserva.aprovar": "Aprovar reservas extras",
     "reserva.prorrogar": "Prorrogar reservas",
@@ -251,7 +252,7 @@ DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["followup.equipe", "leads.transferir", "crm
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("followup.config", "produtos.excluir", "produtos.excluir_vinculados")]
 DEFAULT_ROLE_PERMS["GERENTE"] = [p for p in DEFAULT_ROLE_PERMS["GERENTE"] if p != "produtos.excluir_vinculados"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] = [p for p in DEFAULT_ROLE_PERMS["SUPERVISOR"] if p != "leads.transferencia_decidir"]
-DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("usuarios.excluir", "orcamento.autorizar")]
+DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("usuarios.excluir", "orcamento.autorizar", "desconto.especial")]
 
 
 def now():

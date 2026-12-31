@@ -20,7 +20,7 @@ export function PedirAprovacao({ cens, nome, onPedir, disabled, busy }) {
     return (
       <div className="space-y-2 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-sm text-amber-900" data-testid="critica-autorizada">
         {linhas(minhas, (r) => r.criticas.map((c) => c.msg))}
-        <p>Você tem a função de autorizar: ao salvar, a simulação já fica liberada e isso aparece no histórico.</p>
+        <p>Alerta: condição fora do padrão. Você está autorizado(a): ao salvar, a simulação já fica liberada e isso aparece no histórico.</p>
       </div>
     );
   }

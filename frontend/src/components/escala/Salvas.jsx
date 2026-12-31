@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Copy, Eye, FolderOpen, History, Send, Trash2, CalendarDays, Link2, Unlink } from "lucide-react";
 import { api, errMsg, fmtDateTime } from "@/lib/api";
-import { br, range } from "@/lib/escala";
+import { br, nomeDuplicada, range } from "@/lib/escala";
 import { useAuth } from "@/context/Auth";
-import { Card } from "@/components/Kit";
+import { Card, TextField } from "@/components/Kit";
+import { DateField } from "@/components/Inputs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ImprimirBtn } from "@/components/Impressao";
@@ -14,7 +15,6 @@ import { erroEscala } from "@/components/escala/ErroEscala";
 
 // Lista "Escalas salvas" (painel lateral da montagem) — espelhada em mobile/src/components/escala/Salvas.tsx
 const SIT = { RASCUNHO: "bg-slate-100 text-slate-700", PUBLICADA: "bg-emerald-100 text-emerald-800", "PUBLICADA – ALTERAÇÕES PENDENTES": "bg-amber-100 text-amber-800" };
-const dataBR = (s) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec((s || "").trim()); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
 
 export async function publicarEscala(id, onOk) {
   const go = async (confirmar) => {
@@ -29,10 +29,38 @@ export async function publicarEscala(id, onOk) {
   return go(false);
 }
 
-export async function duplicarEscala(e, onOk) {
-  const ini = dataBR(window.prompt(`Duplicar "${e.nome}" — data inicial (dd/mm/aaaa)`)); if (!ini) return;
-  const fim = dataBR(window.prompt("Data final (dd/mm/aaaa)")); if (!fim) return;
-  try { const r = await api.post(`/escalas/${e.id}/duplicar`, { inicio: ini, fim }); toast.success(`Rascunho criado: ${r.data.nome}`); onOk?.(r.data); } catch (x) { toast.error(errMsg(x)); }
+function Duplicar({ e, onClose, onOk }) {
+  const [nome, setNome] = useState(null); // null = nome sugerido, que acompanha as datas até a pessoa editar
+  const [per, setPer] = useState({ inicio: "", fim: "" });
+  const [busy, setBusy] = useState(false);
+  const texto = nome ?? nomeDuplicada(e, per.inicio, per.fim);
+  const invertido = per.inicio && per.fim && per.fim < per.inicio;
+  const criar = async (ev) => {
+    ev.preventDefault();
+    setBusy(true);
+    try { const { data } = await api.post(`/escalas/${e.id}/duplicar`, { ...per, nome: texto }); toast.success(`Rascunho criado: ${data.nome}`); onClose(); onOk(data); }
+    catch (x) { erroEscala(x); setBusy(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="max-w-lg" data-testid="escala-duplicar">
+        <DialogHeader><DialogTitle>Duplicar escala</DialogTitle></DialogHeader>
+        <form className="space-y-4" onSubmit={criar}>
+          <p className="text-sm text-muted-foreground">Cria um rascunho com os mesmos locais, participantes e regras de <b>{e.nome}</b> ({br(e.inicio)} a {br(e.fim)}).</p>
+          <TextField label="Nome da escala" value={texto} onChange={setNome} testid="duplicar-nome" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <DateField label="Data inicial" value={per.inicio} onChange={(v) => setPer((p) => ({ ...p, inicio: v }))} testid="duplicar-inicio" />
+            <DateField label="Data final" value={per.fim} onChange={(v) => setPer((p) => ({ ...p, fim: v }))} min={per.inicio || undefined} testid="duplicar-fim" />
+          </div>
+          {invertido && <p className="text-xs font-medium text-red-700" data-testid="duplicar-erro-periodo">A data final deve ser igual ou posterior à data inicial.</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose} data-testid="duplicar-cancelar">Cancelar</Button>
+            <Button type="submit" disabled={busy || !per.inicio || !per.fim || invertido} data-testid="duplicar-confirmar">{busy ? "Criando…" : "Criar rascunho"}</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function Historico({ e, onClose }) {
@@ -98,6 +126,7 @@ export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGe
   const [hist, setHist] = useState(null);
   const [vis, setVis] = useState(null);
   const [vinc, setVinc] = useState(null);
+  const [dup, setDup] = useState(null);
   const nomeDe = useMemo(() => Object.fromEntries(lista.map((x) => [x.id, x.nome])), [lista]);
   const filtrada = useMemo(() => lista.filter((e) => (!f.local || e.local_ids.includes(f.local)) && (!f.sit || e.situacao.startsWith(f.sit)) && (!f.ano || e.inicio <= `${f.ano}-12-31` && e.fim >= `${f.ano}-01-01`)), [lista, f]);
   const grupos = {};
@@ -123,7 +152,7 @@ export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGe
               <p><span className={e.vagas_abertas ? "font-semibold text-red-700" : "text-emerald-700"}>{e.vagas_abertas} vaga(s) em aberto</span> · {e.alertas} alerta(s)</p>
               <div className="flex flex-wrap gap-1">
                 <Button size="sm" className="h-7 px-2 text-[11px]" onClick={() => onAbrir(e)} data-testid={`salva-abrir-${e.id}`}><FolderOpen className="mr-1 h-3 w-3" />Abrir / editar</Button>
-                <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => duplicarEscala(e, (n) => { onReload(); onAbrir(n); })} data-testid={`salva-duplicar-${e.id}`}><Copy className="mr-1 h-3 w-3" />Duplicar</Button>
+                <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => setDup(e)} data-testid={`salva-duplicar-${e.id}`}><Copy className="mr-1 h-3 w-3" />Duplicar</Button>
                 {e.status === "rascunho" && can("escala.gerenciar") && <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => publicarEscala(e.id, () => onReload())} data-testid={`salva-publicar-${e.id}`}><Send className="mr-1 h-3 w-3" />Publicar</Button>}
                 {podeExcluir(can, user, e) && <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-700" onClick={() => setExc(e.id)} data-testid={`salva-excluir-${e.id}`}><Trash2 className="mr-1 h-3 w-3" />EXCLUIR ESCALA</Button>}
                 {e.status === "publicada" && <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => onVerGeral(e)} data-testid={`salva-geral-${e.id}`}><CalendarDays className="mr-1 h-3 w-3" />Ver na Escala Geral</Button>}
@@ -138,6 +167,7 @@ export function EscalasSalvas({ lista, locais, atual, onAbrir, onReload, onVerGe
       {exc && <ExcluirEscala id={exc} onClose={() => setExc(null)} onDone={() => onReload(exc)} />}
       {lix && <Lixeira onClose={() => setLix(false)} onRestaurada={() => onReload()} />}
       {hist && <Historico e={hist} onClose={() => setHist(null)} />}
+      {dup && <Duplicar e={dup} onClose={() => setDup(null)} onOk={(n) => { onReload(); onAbrir(n); }} />}
       {vinc && <Vinculos e={vinc} onClose={() => setVinc(null)} onMudou={() => onReload()} />}
       {vis && <Dialog open onOpenChange={(o) => !o && setVis(null)}><DialogContent className="max-w-6xl" data-testid="salva-visualizacao"><DialogHeader><DialogTitle>{vis.nome}</DialogTitle></DialogHeader><div className="max-h-[70vh] overflow-auto"><Grade plantoes={vis.plantoes} exclusoes={vis.exclusoes} dias={range(vis.inicio, vis.fim)} /></div></DialogContent></Dialog>}
     </Card>

@@ -3,8 +3,9 @@ import { Text, View } from "react-native";
 import { api, errMsg, shareFile } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { C } from "@/src/theme";
-import { Btn, Card, Chip, DateInput, H, P, Sheet, confirm, s } from "@/src/ui";
+import { Btn, Card, Chip, DateInput, H, Input, P, Sheet, confirm, s } from "@/src/ui";
 import { toast } from "@/src/toast";
+import { nomeDuplicada } from "@/src/escala";
 import { ExcluirEscala, Lixeira, podeExcluir } from "@/src/components/escala/Excluir";
 import { erroEscala } from "@/src/components/escala/ErroEscala";
 
@@ -60,10 +61,13 @@ export function Salvas({ lista, locais, atual, onAbrir, onReload }: { lista: any
   const [fs, setFs] = useState("");
   const [dup, setDup] = useState<any>(null);
   const [per, setPer] = useState({ inicio: "", fim: "" });
+  const [nomeDup, setNomeDup] = useState<string | null>(null); // null = nome sugerido, que acompanha as datas até a pessoa editar
+  const [dupBusy, setDupBusy] = useState(false);
+  const nomeNovo = nomeDup ?? (dup ? nomeDuplicada(dup, per.inicio, per.fim) : "");
   const [vinc, setVinc] = useState<any>(null);
   const nomeDe: Record<string, string> = Object.fromEntries(lista.map((x) => [x.id, x.nome]));
   const l = lista.filter((e) => (!fl || e.local_ids.includes(fl)) && (!fs || e.situacao.startsWith(fs)));
-  const duplicar = async () => { try { const n = await api.post(`/escalas/${dup.id}/duplicar`, per); toast.success(`Rascunho criado: ${n.nome}`); setDup(null); onReload(); onAbrir(n); } catch (x) { toast.error(errMsg(x)); } };
+  const duplicar = async () => { setDupBusy(true); try { const n = await api.post(`/escalas/${dup.id}/duplicar`, { ...per, nome: nomeNovo }); toast.success(`Rascunho criado: ${n.nome}`); setDup(null); onReload(); onAbrir(n); } catch (x) { erroEscala(x); } finally { setDupBusy(false); } };
   return (
     <Card testID="escalas-salvas">
       <H>Escalas salvas</H>
@@ -81,7 +85,7 @@ export function Salvas({ lista, locais, atual, onAbrir, onReload }: { lista: any
           {(e.vinculadas || []).some((v: string) => nomeDe[v]) && <P testID={`salva-vinculadas-${e.id}`}>🔗 Vinculada a {(e.vinculadas || []).filter((v: string) => nomeDe[v]).map((v: string) => nomeDe[v]).join(", ")} — participam juntas da roleta</P>}
           <View style={[s.row, { flexWrap: "wrap" }]}>
             <Btn small label="Abrir / editar" onPress={() => onAbrir(e)} testID={`salva-abrir-${e.id}`} />
-            <Btn small variant="outline" label="Duplicar" onPress={() => { setPer({ inicio: "", fim: "" }); setDup(e); }} testID={`salva-duplicar-${e.id}`} />
+            <Btn small variant="outline" label="Duplicar" onPress={() => { setPer({ inicio: "", fim: "" }); setNomeDup(null); setDup(e); }} testID={`salva-duplicar-${e.id}`} />
             {e.status === "rascunho" && can("escala.gerenciar") && <Btn small variant="outline" label="Publicar" onPress={() => publicarEscala(e.id, onReload)} testID={`salva-publicar-${e.id}`} />}
             {podeExcluir(can, user, e) && <Btn small variant="ghost" label="EXCLUIR ESCALA" onPress={() => setExc(e.id)} testID={`salva-excluir-${e.id}`} />}
             <Btn small variant="ghost" label="Vincular escalas" onPress={() => setVinc(e)} testID={`salva-vincular-${e.id}`} />
@@ -93,10 +97,12 @@ export function Salvas({ lista, locais, atual, onAbrir, onReload }: { lista: any
       {exc && <ExcluirEscala id={exc} onClose={() => setExc(null)} onDone={onReload} />}
       {lix && <Lixeira onClose={() => setLix(false)} onRestaurada={onReload} />}
       {vinc && <Vinculos e={vinc} onClose={() => setVinc(null)} onMudou={onReload} />}
-      <Sheet visible={!!dup} onClose={() => setDup(null)} title={`Duplicar "${dup?.nome || ""}" para outro período`} testID="salva-duplicar-sheet">
+      <Sheet visible={!!dup} onClose={() => setDup(null)} title="Duplicar escala" testID="salva-duplicar-sheet">
+        <P muted>Cria um rascunho com os mesmos locais, participantes e regras de {dup?.nome} ({br(dup?.inicio)} a {br(dup?.fim)}).</P>
+        <Input label="Nome da escala" value={nomeNovo} onChange={setNomeDup} testID="duplicar-nome" />
         <DateInput label="Data inicial" value={per.inicio} onChange={(v) => setPer({ ...per, inicio: v })} testID="duplicar-inicio" />
-        <DateInput label="Data final" value={per.fim} onChange={(v) => setPer({ ...per, fim: v })} testID="duplicar-fim" />
-        <Btn label="Criar rascunho" onPress={duplicar} disabled={!per.inicio || !per.fim} testID="duplicar-confirmar" />
+        <DateInput label="Data final" value={per.fim} min={per.inicio || undefined} onChange={(v) => setPer({ ...per, fim: v })} testID="duplicar-fim" />
+        <Btn label="Criar rascunho" onPress={duplicar} loading={dupBusy} disabled={!per.inicio || !per.fim || per.fim < per.inicio} testID="duplicar-confirmar" />
       </Sheet>
     </Card>
   );

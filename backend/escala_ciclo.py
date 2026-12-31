@@ -3,7 +3,7 @@ alterações pendentes em escala publicada (cópia de trabalho), aplicar/descart
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from core import db, iso, new_id, audit
@@ -160,19 +160,24 @@ async def salvar(eid: str, body: SalvarIn, user=Depends(require_any(*MONTAR))):
 
 
 class DupIn(BaseModel):
+    nome: str = ""  # vazio = nome automático (locais + período)
     inicio: str
     fim: str
 
 
 @router.post("/escalas/{eid}/duplicar")
-async def duplicar(eid: str, body: DupIn, user=Depends(require_any(*MONTAR))):
-    from routes_escala import GerarIn, gerar
+async def duplicar(eid: str, body: DupIn, request: Request, user=Depends(require_any(*MONTAR))):
+    from routes_escala import GerarIn, corretores_ativos, gerar
     e = await db.escalas.find_one({"id": eid}, P)
     if not e:
         raise HTTPException(404, "Escala não encontrada")
-    g = GerarIn(inicio=body.inicio, fim=body.fim, local_ids=e["local_ids"], participantes=e.get("participantes") or [], modo=e.get("modo") or "igualitario",
-                pesos=e.get("pesos") or {}, quantidades=e.get("quantidades") or {}, regras=[r for r in e.get("regras") or [] if r.get("tipo") != "indisponivel"], excecoes=e.get("excecoes") or [])
-    return await gerar(g, user)
+    ativos = {c["id"] for c in await corretores_ativos()}
+    part = set(e.get("participantes") or []) & ativos or ativos
+    # regras de quem saiu da equipe ficam de fora (senão a cópia seria recusada); indisponibilidades são do período antigo
+    regras = [r for r in e.get("regras") or [] if r.get("tipo") != "indisponivel" and r.get("corretor_id") in part]
+    g = GerarIn(nome=body.nome, inicio=body.inicio, fim=body.fim, local_ids=e["local_ids"], participantes=e.get("participantes") or [], modo=e.get("modo") or "igualitario",
+                pesos=e.get("pesos") or {}, quantidades=e.get("quantidades") or {}, regras=regras, excecoes=e.get("excecoes") or [])
+    return await gerar(g, request, user)
 
 
 # ---------- verificação (publicar / aplicar) ----------

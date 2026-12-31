@@ -30,3 +30,17 @@ export const nomesCurtos = (nomes: (string | null | undefined)[]) => {
   cheios.forEach((n: string) => { const p = n.split(/\s+/); out[n] = cont[p[0].toLowerCase()] > 1 && p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0]; });
   return (n?: string | null) => (n ? out[n.trim()] || n.trim().split(/\s+/)[0] : n);
 };
+
+// Nome do período (igual ao periodo_nome do servidor) e nome sugerido ao duplicar: troca só o período, se ele fizer parte do nome.
+const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+export const periodoNome = (ini: string, fim: string) => {
+  const mes = `${MESES[Number(ini.slice(5, 7)) - 1]}/${ini.slice(0, 4)}`;
+  if (ini.slice(0, 7) === fim.slice(0, 7)) {
+    const [a, b, ult] = [ini.slice(8), fim.slice(8), fimMes(ini).slice(8)];
+    if (a === "01" && b === ult) return mes;
+    if (a === "01" && b === "15") return `1ª quinzena de ${mes}`;
+    if (a === "16" && b === ult) return `2ª quinzena de ${mes}`;
+  }
+  return `${br(ini).slice(0, 5)} a ${br(fim)}`;
+};
+export const nomeDuplicada = (e: any, ini: string, fim: string): string => (ini && fim && fim >= ini ? e.nome.replace(periodoNome(e.inicio, e.fim), () => periodoNome(ini, fim)) : e.nome);

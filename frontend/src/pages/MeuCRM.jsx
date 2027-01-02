@@ -18,6 +18,7 @@ import { avisarContato } from "@/lib/contatoLead";
 import LeadTimer from "@/components/LeadTimer";
 import { OrcarBtn, OrcarOuVer, OrcamentosLead } from "@/components/OrcamentosLead";
 import { TopScroll } from "@/components/TopScroll";
+import { Alterado, AlterarAndamentoBtn, RegistrosCadencia } from "@/components/Andamento";
 import { CanalResultado, ContatosLead, Efetividade } from "@/components/FuCanal";
 import { ColunaTodos, FuPadraoBox, FollowupsPainel, TransferirBtn } from "@/components/RodadaCrm";
 import { ApagarColuna, MenuColuna, mover as moverCol, ordenar, useOrdemPessoal } from "@/components/KanbanColunas";
@@ -93,6 +94,7 @@ function Detalhe({ ld, cfg, onClose, reload, mostrarCorretor }) {
   const [envio, setEnvio] = useState(false);
   useEffect(() => { api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {}); }, [ld.id]);
   const run = async (fn, ok) => { try { await fn(); toast.success(ok); reload(); api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {}); return true; } catch (e) { toast.error(errMsg(e)); return false; } };
+  const recarregar = () => { reload(); api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {}); };
   const tel = digits(ld.telefone);
   const contatar = (tipo) => { setCanal(tipo); avisarContato(ld.id, tipo, () => { reload(); setRev((x) => x + 1); }); };
   return (
@@ -115,7 +117,8 @@ function Detalhe({ ld, cfg, onClose, reload, mostrarCorretor }) {
           <NativeSelect className="w-44" label="" value={ld.crm_etapa} onChange={(v) => run(() => api.post(`/crm/leads/${ld.id}/etapa`, { etapa: v }), "Situação alterada").then(onClose)} options={cfg.colunas.map((c) => ({ value: c.id, label: c.nome }))} testid="crm-etapa-select" />
         </div>
         <FuPadraoBox ld={ld} reload={() => { reload(); setRev((x) => x + 1); }} />
-        <ContatosLead lid={ld.id} rev={rev} />
+        <ContatosLead lid={ld.id} rev={rev} onDone={recarregar} />
+        <RegistrosCadencia lid={ld.id} rev={rev} onDone={recarregar} />
         <Card className="p-4"><OrcamentosLead lista={full?.orcamentos} tel={ld.telefone} onSent={() => api.get(`/leads/${ld.id}`).then((r) => setFull(r.data)).catch(() => {})} /></Card>
         <div className="grid gap-4 md:grid-cols-2">
           <Card className="space-y-2 p-4">
@@ -143,7 +146,7 @@ function Detalhe({ ld, cfg, onClose, reload, mostrarCorretor }) {
             </div>
             <NotaField label="Nova anotação" value={nota} onChange={setNota} testid="crm-nota" />
             <Button size="sm" onClick={() => run(() => api.post(`/crm/leads/${ld.id}/anotacao`, { texto: nota, perfil, tipo_imovel: tipoIm }), "Anotação salva").then((ok) => ok && setNota(""))} data-testid="crm-salvar-nota">Salvar anotação/perfil</Button>
-            <div className="max-h-80 space-y-1 overflow-auto">{[...(full?.observacoes || [])].reverse().map((o) => <p key={o.id} className="text-xs" data-testid={`crm-obs-${o.id}`}><b>{fmtDateTime(o.data)}</b>{o.autor ? ` · ${o.autor}` : ""} <TextoLongo texto={o.texto} testid={`crm-obs-texto-${o.id}`} /></p>)}</div>
+            <div className="max-h-80 space-y-1 overflow-auto">{[...(full?.observacoes || [])].reverse().map((o) => <p key={o.id} className="text-xs" data-testid={`crm-obs-${o.id}`}><b>{fmtDateTime(o.data)}</b>{o.autor ? ` · ${o.autor}` : ""} <TextoLongo texto={o.texto} testid={`crm-obs-texto-${o.id}`} /><Alterado em={o.alterado_em} /><AlterarAndamentoBtn lid={ld.id} tipo="observacao" reg={o} onDone={recarregar} /></p>)}</div>
           </Card>
           <Card className="space-y-2 p-4">
             <h4 className="font-semibold">Encerrar atendimento</h4>

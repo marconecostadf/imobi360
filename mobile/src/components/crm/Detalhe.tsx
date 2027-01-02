@@ -4,8 +4,8 @@ import { Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { CalendarDays, MessageCircle, Phone } from "lucide-react-native";
 import { api, errMsg } from "@/src/api";
-import { digits, fmtDateTime } from "@/src/format";
-import { C } from "@/src/theme";
+import { digits, fmtDateTime, maskPhone } from "@/src/format";
+import { C, F } from "@/src/theme";
 import { Btn, Card, DateInput, H, Input, Select, Sheet, TimeInput, s, todayISO } from "@/src/ui";
 import { AutoLinkBtn } from "@/src/components/AutoLinkBtn";
 import { toast } from "@/src/toast";
@@ -56,6 +56,7 @@ export function DetalheCRM({ ld, cfg, onClose, reload }: { ld: any; cfg: any; on
   const visitas = (full?.agendamentos || []).filter((a: any) => a.tipo === "visita").slice(0, 3);
   return (
     <Sheet visible onClose={onClose} title={`${ld.nome} · ${cfg.colunas.find((c: any) => c.id === etapa)?.nome || ""}`} testID="crm-detalhe">
+      <Text style={[s.p, { fontFamily: F.bodyBold, fontSize: 16 }]} selectable testID="crm-detalhe-telefone">{maskPhone((full || ld).telefone)}</Text>
       <View style={[s.row, { flexWrap: "wrap" }]}>
         <Btn small variant="outline" label="Ligar" icon={<Phone size={16} color={C.onSurface} />} onPress={() => { contatar("ligacao"); ligar(tel); }} testID="crm-ligar" />
         <Btn small variant="outline" label="WhatsApp" icon={<MessageCircle size={16} color={C.onSurface} />} onPress={() => { contatar("whatsapp"); whats(tel); }} testID="crm-whatsapp" />

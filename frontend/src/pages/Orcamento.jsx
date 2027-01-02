@@ -323,7 +323,10 @@ export default function Orcamento({ simulador = false }) {
   const [lotsOk, setLotsOk] = useState(false);
   const [valorSim, setValorSim] = useState("");
   const [modo, setModo] = useState(simulador || (sp.get("modo") === "valor" && !sp.get("lote") && !sp.get("sol")) ? "valor" : "lote");
-  const vSim = Number(String(valorSim).replace(/\./g, "").replace(",", ".")) || 0;
+  const vDig = Number(String(valorSim).replace(/\./g, "").replace(",", ".")) || 0;
+  const vSim = loteId ? 0 : vDig; // simulação por valor, sem lote
+  const vCalc = loteId ? vDig : 0; // com lote: valor informado no lugar do valor do lote (base de toda a conta)
+  const [campoVazio, setCampoVazio] = useState(false); // apagou o valor para digitar outro: o campo não volta sozinho ao valor do lote
   const pronto = !!loteId || vSim > 0;
   const [cens, setCens] = useState([NEW()]);
   const [tab, setTab] = useState(0);
@@ -357,7 +360,7 @@ export default function Orcamento({ simulador = false }) {
     if (v === lid) return;
     if (sol || simulador) { // simulador instalado: sem espelho, troca aqui mesmo
       if (preenchido() && !window.confirm(AVISO_TROCA)) return;
-      setLid(v); setLoteId(""); setLots([]); reiniciar();
+      setLid(v); setLoteId(""); setLots([]); if (sol) setValorSim(""); reiniciar();
       return;
     }
     if (modo === "valor") {
@@ -368,24 +371,25 @@ export default function Orcamento({ simulador = false }) {
     }
     if (!lid && vSim > 0) { setLid(v); setLoteId(""); return; } // valor digitado antes do empreendimento: fica aqui e calcula
     if (preenchido() && !window.confirm(AVISO_ESPELHO)) return;
-    irAoEspelho(nav, v, "orcamento", cli, { lid, loteId, cli, corretor, cens: cens.map((x) => ({ ...x, res: null })), tab });
+    irAoEspelho(nav, v, "orcamento", cli, { lid, loteId, valorSim: loteId ? valorSim : "", cli, corretor, cens: cens.map((x) => ({ ...x, res: null })), tab });
   };
   useEffect(() => {
     const d = sp.get("restaurar") && lerRascunho("orcamento");
-    if (d) { setLid(d.lid); setLoteId(d.loteId); setCli(d.cli); setCorretor(d.corretor || ""); setCens(d.cens); setTab(d.tab || 0); }
+    if (d) { setLid(d.lid); setLoteId(d.loteId); setValorSim(d.valorSim || ""); setCli(d.cli); setCorretor(d.corretor || ""); setCens(d.cens); setTab(d.tab || 0); }
     const de = sp.get("de");
     de && api.get(`/orcamentos/${de}`).then(({ data: o }) => {
       setEditNum(o.numero); contato.carregar(o); setCorretor(o.corretor_id || "");
       setLid(o.loteamento_id); setLoteId(o.lote_id || ""); setCli(o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : "")); if (o.simulacao) { setModo("valor"); setValorSim(mascaraBRL(String(Math.round(o.valor_simulacao * 100)))); }
-      setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, auto: !!c.params._nome_auto, params: { ...NEW().params, ...c.params }, plano_id: c.plano_id, want: String(c.params.prazo), res: null })));
+      else setValorSim(mascaraBRL(String(Math.round((Number(o.cenarios[0]?.params?.valor_calculo) || 0) * 100))));
+      setCens(o.cenarios.map((c) => ({ ...NEW(), nome: c.nome, auto: !!c.params._nome_auto, params: { ...NEW().params, ...c.params, valor_calculo: undefined }, plano_id: c.plano_id, want: String(c.params.prazo), res: null })));
     }).catch((e) => toast.error(errMsg(e)));
   }, []); // eslint-disable-line
   const trocarLote = (v) => {
     if (v === loteId) return;
-    setLoteId(v); calcSeq.current += 1;
+    setLoteId(v); setValorSim(""); setCampoVazio(false); calcSeq.current += 1; // o campo de valor passa a mostrar o valor do lote
     // Lote escolhido aqui: mesma rotina do "Simular" do espelho (começa do zero, com a entrada da tabela do lote)
     if (v && !sol && !editId) { setCens([NEW()]); setTab(0); setSel(null); return; }
-    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}), ...((x.params.desconto_especial_tipo || "valor") === "valor" ? { desconto_especial_valor: undefined } : {}) } })));
+    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, parcelas_imob: undefined, parcelas_lot: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}), ...((x.params.desconto_especial_tipo || "valor") === "valor" ? { desconto_especial_valor: undefined } : {}) } })));
   };
   useEffect(() => {
     solId && api.get(`/solicitacoes/${solId}`).then(({ data }) => {
@@ -413,7 +417,7 @@ export default function Orcamento({ simulador = false }) {
     const snap = censRef.current;
     let out = null;
     try {
-      out = await Promise.all(snap.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, params: { ...c.params, ...(uniq && c.plano_id ? { plano_id: c.plano_id } : {}), cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } }).then((r) => r.data)));
+      out = await Promise.all(snap.map((c) => api.post("/calc", { loteamento_id: lid, lote_id: loteId || null, valor_simulacao: vSim > 0 ? vSim : null, params: { ...c.params, valor_calculo: vCalc || undefined, ...(uniq && c.plano_id ? { plano_id: c.plano_id } : {}), cliente_nascimento: clientes.find((x) => x.id === cli)?.data_nascimento } }).then((r) => r.data)));
       setCalcErro("");
     } catch (e) { setCalcErro(`Não foi possível recalcular: ${errMsg(e)}. Valores anteriores mantidos.`); }
     running.current = false;
@@ -437,7 +441,7 @@ export default function Orcamento({ simulador = false }) {
     const seq = ++calcSeq.current;
     const t = setTimeout(() => rodar(seq), 350);
     return () => clearTimeout(t);
-  }, [lid, loteId, vSim, paramsKey, cli, !!lot]); // eslint-disable-line
+  }, [lid, loteId, vSim, vCalc, paramsKey, cli, !!lot]); // eslint-disable-line
   const mudarModo = (m) => {
     if (m === modo) return;
     setModo(m);
@@ -446,9 +450,10 @@ export default function Orcamento({ simulador = false }) {
   };
   const mudarValor = (v) => {
     const limpo = mascaraBRL(v);
-    if (limpo && loteId) trocarLote("");
+    setCampoVazio(!limpo);
+    if (limpo === valorSim) return;
     setValorSim(limpo); calcSeq.current += 1;
-    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}), ...((x.params.desconto_especial_tipo || "valor") === "valor" ? { desconto_especial_valor: undefined } : {}) } })));
+    setCens((cs) => cs.map((x) => ({ ...x, res: null, plano_id: null, params: { ...x.params, intermediarias: [], aplicar_desconto_tabela: undefined, parcelas_imob: undefined, parcelas_lot: undefined, ...(x.params.entrada_tipo === "valor" ? { entrada_valor: "" } : {}), ...(x.params.desconto_tipo === "valor" ? { desconto_valor: "" } : {}), ...((x.params.desconto_especial_tipo || "valor") === "valor" ? { desconto_especial_valor: undefined } : {}) } })));
   };
   const imprimir = async () => {
     try {
@@ -469,12 +474,15 @@ export default function Orcamento({ simulador = false }) {
   };
   const upd = (i, patch) => setCens((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const loteSel = lots.find((x) => x.id === loteId);
+  const valorLote = Number(cens[tab]?.res?.valor_lote ?? (lot?.motor === "casas_vale" ? 0 : loteSel?.valor_final)) || 0;
+  const difValor = vCalc > 0 && valorLote > 0 ? Math.round((vCalc - valorLote) * 100) / 100 : 0;
+  const campoValor = valorSim || (loteId && !campoVazio && valorLote > 0 ? mascaraBRL(String(Math.round(valorLote * 100))) : "");
   const nomeC = (x) => (x.auto === false ? x.nome : nomeAuto({ lot, lote: loteSel, valorSim: vSim, p: x.params, res: x.res, planoId: x.plano_id }) || x.nome);
   const chaves = cens.map(chaveCen);
   const repetido = (i) => chaves.indexOf(chaves[i]) !== i;
   const [sel, setSel] = useState(null);
   const marcados = cens.map((_, i) => !sel || sel[i] !== false);
-  const corpo = (soMarcados) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, corretor_id: sol ? null : corretor || null, loteamento_id: lid, lote_id: vSim > 0 ? null : loteId, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, ...contato.corpo(), cenarios: cens.map((c, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
+  const corpo = (soMarcados) => ({ cliente_id: sol || cli.startsWith("lead:") ? null : cli, lead_id: !sol && cli.startsWith("lead:") ? cli.slice(5) : null, solicitacao_id: sol?.id || null, corretor_id: sol ? null : corretor || null, loteamento_id: lid, lote_id: loteId || null, valor_simulacao: vSim > 0 ? vSim : null, validade: validade || null, ...contato.corpo(), cenarios: cens.map((c, i) => ({ nome: nomeC(c) || `Cenário ${i + 1}`, params: { ...c.params, valor_calculo: vCalc || undefined, _nome_auto: c.auto !== false }, plano_id: c.plano_id })).filter((_, i) => !soMarcados || marcados[i]) });
   // Salva e devolve a simulação gravada; extra sobrepõe campos (envio no WhatsApp liga ao lead recém-cadastrado).
   const salvarBase = async (extra = {}) => {
     const body = { ...corpo(), atualizar_cadastro: await contato.salvar(), ...extra };
@@ -535,17 +543,22 @@ export default function Orcamento({ simulador = false }) {
               <button key={k} type="button" onClick={() => mudarModo(k)} data-testid={`orc-modo-${k}`} className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${modo === k ? "bg-primary text-white" : "bg-card"}`}>{l}</button>))}
           </div>}
           <NativeSelect label={simulador ? "Empreendimento" : modo === "valor" ? "Empreendimento (obrigatório)" : "Loteamento / subdivisão"} value={lid} onChange={trocarProduto} options={options} testid="orc-loteamento-select" />
-          {!sol && <Field label={modo === "valor" ? "Valor do lote (R$)" : "Valor para cálculo (R$)"}>
-            <Input inputMode="numeric" value={valorSim ? `R$ ${valorSim}` : ""} onChange={(e) => mudarValor(e.target.value)} placeholder="R$ 0,00" data-testid="orc-valor-simulacao" />
+          {(!sol || loteId) && <Field label={modo === "valor" ? "Valor do lote (R$)" : "Valor para cálculo (R$)"}>
+            <Input inputMode="numeric" value={campoValor ? `R$ ${campoValor}` : ""} onChange={(e) => mudarValor(e.target.value)} onBlur={() => setCampoVazio(false)} placeholder="R$ 0,00" data-testid="orc-valor-simulacao" />
             {!lid && vSim > 0 && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-valor-simulacao-bloqueado">Escolha o empreendimento para calcular</p>}
+            {difValor !== 0 ? <div className="mt-1 text-[11px]" data-testid="orc-valor-diferenca">
+              <p>Valor do lote: <b className="tabular">{brl(valorLote)}</b></p>
+              <p className={difValor < 0 ? "font-semibold text-red-700" : "font-semibold text-emerald-800"}>{`Diferença: ${brl(Math.abs(difValor))} ${difValor < 0 ? "a menos" : "a mais"} (${(Math.abs(difValor) / valorLote * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%)`}</p>
+              <p className="text-muted-foreground">Toda a conta usa o valor informado. <button type="button" className="font-semibold text-primary underline" onClick={() => { mudarValor(""); setCampoVazio(false); }} data-testid="orc-valor-voltar">Voltar ao valor do lote</button></p>
+            </div> : loteId && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-valor-do-lote">Valor do lote. Digite outro valor para calcular por ele.</p>}
           </Field>}
         </div>
         {lot && pronto && <p className="text-sm font-semibold" data-testid="orc-validade">Válido até {(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString("pt-BR"); })()} (último dia do mês da emissão)</p>}
         {!simulador && <div>
-        <NativeSelect label="Lote" value={loteId} onChange={trocarLote} disabled={modo === "valor" || vSim > 0 || semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote}${tamLote(x.area)} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
+        <NativeSelect label="Lote" value={loteId} onChange={trocarLote} disabled={modo === "valor" || semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote}${tamLote(x.area)} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
           {semLotes && <p className="mt-1 text-[11px] text-amber-800" data-testid="orc-sem-lotes">Sem lotes disponíveis no espelho – informe o valor para calcular</p>}
           {modo === "valor" ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Simulação por valor informado: sem quadra/lote</p>
-            : vSim > 0 && !semLotes && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Apague o valor para cálculo para escolher um lote</p>}
+            : vSim > 0 && !semLotes && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Ao escolher um lote, o valor passa a ser o do lote</p>}
         </div>}
       </Card>
       {vSim > 0 && !simulador && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">POR VALOR INFORMADO – sem lote · {lot?.nome || options.find((o) => o.value === lid)?.label || ""} · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote no espelho.</div>}

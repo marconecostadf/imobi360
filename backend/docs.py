@@ -252,7 +252,7 @@ def unique_pdf(p, sig_images):
     dia = int((p.get("params") or {}).get("dia_vencimento") or (ser[0]["inicio"][:2] if ser and ser[0].get("inicio") else 0) or 0)
     hoje = parse_date(f_data := campos(p)["DATA_CONTRATO"]) or date.today()
     valid = (p.get("params") or {}).get("validade_dias") or 7
-    vt = float(p["lote"].get("valor_tabela") or r.get("valor_base") or r["valor_final"])
+    vt = float(r.get("valor_calculo") or p["lote"].get("valor_tabela") or r.get("valor_base") or r["valor_final"])
     vals = {
         "imobiliaria": p["empresa"].get("nome_fantasia") or p["empresa"].get("razao_social") or "LUH IMÓVEIS",
         "corretor": f"{corr['name']}{' · CRECI ' + corr['creci'] if corr.get('creci') else ''}",

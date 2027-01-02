@@ -95,7 +95,7 @@ export function SimulacaoSalva({ r, plano, titulo }: { r: any; plano?: string | 
   const itens = itensEntrada(r);
   const temOutras = (p?.series || []).some((s: any) => !(pp && Number(s.qtd) === pp.qtd && Number(s.valor) === pp.valor));
   const tiles: [string, number | undefined, string | null, string][] = [
-    ["Valor do lote", r.valor_final, descTotal > 0 ? `Tabela ${brl(r.valor_base)} − desconto ${brl(descTotal)}` : null, "calc-valor-final"],
+    ["Valor do lote", r.valor_final, descTotal > 0 ? `${r.valor_calculo ? "Informado" : "Tabela"} ${brl(r.valor_base)} − desconto ${brl(descTotal)}` : null, "calc-valor-final"],
     ["Entrada", ent, ps.length ? (parcelada ? `Ato ${brl(ps[0].v)} + ${ps.length - 1} parcela${ps.length > 2 ? "s" : ""}` : `No ato, ${dataBR(ps[0].d)}`) : null, "calc-entrada-total"],
     ["Parcela", pp?.valor, pp ? `${pp.qtd} parcelas${pp.inicio ? `, a 1ª em ${pp.inicio}` : ""}${temOutras ? " + outras (ver plano)" : ""}` : null, "calc-parcela"],
   ];
@@ -111,6 +111,7 @@ export function SimulacaoSalva({ r, plano, titulo }: { r: any; plano?: string | 
             {!!sub && <Text style={[st.small, i === 2 && st.onBrand]}>{sub}</Text>}
           </View>
         ))}
+        {r.valor_calculo > 0 && <Text style={st.small} testID="simulacao-valor-informado">Calculada pelo valor informado de <Text style={st.boldSm}>{brl(r.valor_calculo)}</Text>. Valor do lote: {brl(r.valor_lote)} ({brl(Math.abs(r.diferenca_valor))} {r.diferenca_valor < 0 ? "a menos" : "a mais"}).</Text>}
         <Text style={st.small} testID="calc-saldo">Saldo financiado: <Text style={st.boldSm}>{brl(r.saldo)}</Text>{r.valor_final ? ` · entrada de ${pctBR((ent / r.valor_final) * 100)}` : ""}</Text>
       </Card>
 

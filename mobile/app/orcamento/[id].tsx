@@ -74,6 +74,7 @@ export default function OrcamentoDetalhe() {
         <Banner tone={o.status === "desconto_recusado" ? "error" : undefined} testID="desconto-situacao"><View style={{ gap: 4 }}>
           {(o.desconto_pedido?.criticas || []).map((c: string) => <Text key={c} style={[s.p, s.bold]} testID="criticas-pedido">• {c}</Text>)}
           {!!o.desconto_pedido?.valor && <Text style={s.p} testID="desconto-solicitado">Desconto solicitado: <Text style={s.bold}>{brl(o.desconto_pedido.valor)} ({String(o.desconto_pedido.pct).replace(".", ",")}%)</Text>. Limite do corretor: {o.desconto_pedido.limite}.</Text>}
+          {!!o.desconto_pedido?.valor_calculo && <Text style={s.p} testID="desconto-valor-informado">Valor informado: <Text style={s.bold}>{brl(o.desconto_pedido.valor_calculo)}</Text>. Valor do lote: {brl(o.desconto_pedido.valor_lote)}.</Text>}
           {!!o.desconto_pedido && <Text style={s.p}>Pedido por {o.desconto_pedido.por} em {fmtDateTime(o.desconto_pedido.em)}.</Text>}
           <Text style={s.p}>{o.status === "desconto_recusado" ? `Pedido recusado${o.desconto_decisao?.por ? ` por ${o.desconto_decisao.por}` : ""}. Toque em Editar e ${o.desconto_pedido?.criticas?.length ? "ajuste a simulação" : "informe um desconto menor"}.` : "Baixar, imprimir e enviar ficam liberados depois da aprovação do gerente."}</Text>
         </View></Banner>

@@ -150,6 +150,7 @@ class RoletaIn(BaseModel):
     status: str = "ativa"
     fora_horario: str = "fila"
     perde_vez: bool = True
+    repassar_expirado: bool = True  # prazo de aceite acabou: True = próximo da roleta; False = avisa o gerente e o lead aguarda distribuição
     confirmar_excecao: bool = False
     tipo: str = "normal"
     locais: list[str] = []
@@ -307,6 +308,8 @@ async def editar_roleta(rid: str, body: RoletaIn, user=Depends(require("roleta.g
         eventos.append(f"Roleta {d['status']}")
     if d["h24"] != bool(r.get("h24")):
         eventos.append("Horário da roleta: 24 horas ligado" if d["h24"] else f"Horário da roleta: 24 horas desligado (das {d['hora_ini']} às {d['hora_fim']})")
+    if d["repassar_expirado"] != r.get("repassar_expirado", True):
+        eventos.append(f"Prazo para aceitar vencido: repasse ao próximo corretor {'ligado' if d['repassar_expirado'] else 'desligado'}")
     if d["forma"] != (r.get("forma") or "sequencial"):
         eventos.append(f"Forma de distribuição alterada para {'Aleatória' if d['forma'] == 'aleatoria' else 'Sequencial'} (rodada atual mantida)")
     upd = {"$set": d}
@@ -395,6 +398,8 @@ async def _avancar(r, lead=None):
         _nova_rodada(r)
         ps = _participantes(r)  # a nova rodada pode ter restaurado a ordem padrão
         aptos = [m for m in ps if apto[m["user_id"]]]
+    # quem acabou de recusar ou deixar o prazo vencer não recebe o MESMO lead em seguida (ex.: 2 por vez), se houver outro corretor
+    aptos = [m for m in aptos if m["user_id"] != (lead or {}).get("_nao_para")] or aptos
     falta = [m for m in aptos if r["volta"].get(m["user_id"], 0) < _qtd(r, m)]
     extra = not falta
     if extra:
@@ -427,12 +432,12 @@ async def _salvar_ponteiros(r):
     await db.roletas.update_one({"id": r["id"]}, {"$set": {k: r.get(k) for k in ("pos", "na_vez", "volta", "pendente", "qtd_padrao", "membros", "historico", "rodada", "atual", "ultimo", "ordem_base")}})
 
 
-async def _avisar_gestores(r, titulo, msg, corretor_id=None):
+async def _avisar_gestores(r, titulo, msg, corretor_id=None, link="/roleta"):
     alvo = {r.get("created_by")}
     g = await manager_of(corretor_id) if corretor_id else None
     if g:
         alvo.add(g["id"])
-    await notify("roleta.alerta", titulo, msg, None, extra_users=[x for x in alvo if x], link="/roleta", admins=False)
+    await notify("roleta.alerta", titulo, msg, None, extra_users=[x for x in alvo if x], link=link, admins=False)
 
 
 async def aberta(r):
@@ -591,7 +596,13 @@ async def _resolver_oferta(ld, resultado, user=None):
 @router.get("/leads-ofertas")
 async def minhas_ofertas(user=Depends(require("leads.ver"))):
     from rodada_crm import mascarar
-    return [mascarar(x, user) for x in await db.leads.find({"oferta.corretor_id": user["id"]}, {"_id": 0, "historico": 0, "observacoes": 0}).to_list(100)]
+    itens = [mascarar(x, user) for x in await db.leads.find({"oferta.corretor_id": user["id"]}, {"_id": 0, "historico": 0, "observacoes": 0}).to_list(100)]
+    for x in itens:  # contagem regressiva pelo relógio do servidor (o do aparelho pode estar errado)
+        of = x["oferta"]
+        fim = datetime.fromisoformat(of["expira_em"])
+        of["restante_s"] = max((fim - now()).total_seconds(), 0)
+        of["total_s"] = (fim - datetime.fromisoformat(of["em"])).total_seconds()
+    return itens
 
 
 @router.post("/leads/{lid}/aceitar")
@@ -617,9 +628,15 @@ async def _passar_adiante(ld, r, resultado):
         elif (r.get("volta") or {}).get(uid):
             r["volta"][uid] -= 1
     if r:
+        repassa = resultado == "recusado" or r.get("repassar_expirado", True)
         await _avisar_gestores(r, "Lead não aceito" if resultado == "recusado" else "Lead expirado sem aceite",
-                               f"{ld['nome']} {'recusado' if resultado == 'recusado' else 'não foi aceito no prazo'} por {ld['oferta']['nome']} (roleta {r['nome']}).", ld["oferta"]["corretor_id"])
-        ld2 = await db.leads.find_one({"id": ld["id"]}, {"_id": 0})
+                               f"{ld['nome']} {'recusado' if resultado == 'recusado' else 'não foi aceito no prazo'} por {ld['oferta']['nome']} (roleta {r['nome']})." + ("" if repassa else " O lead está em Aguardando distribuição."),
+                               ld["oferta"]["corretor_id"], "/roleta" if repassa else "/leads?tab=aguardando")
+        if not repassa:
+            await _salvar_ponteiros(r)
+            await db.leads.update_one({"id": ld["id"]}, {"$set": {"roleta_fila": False}, "$push": {"historico": {"data": iso(), "usuario": "Roleta", "descricao": "Repasse automático desligado nesta roleta: aguardando distribuição"}}})
+            return
+        ld2 = {**await db.leads.find_one({"id": ld["id"]}, {"_id": 0}), "_nao_para": ld["oferta"]["corretor_id"]}
         if await aberta(r):
             await ofertar(ld2, r)
         else:

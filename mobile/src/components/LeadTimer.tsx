@@ -7,7 +7,7 @@ import { F } from "@/src/theme";
 const p2 = (n: number) => String(Math.floor(n)).padStart(2, "0");
 export const fmtTimer = (sec: number) => `${p2(sec / 3600)}:${p2((sec % 3600) / 60)}:${p2(sec % 60)}`;
 export const timerCor = (rest: number, total: number) => (rest <= 0 ? "vencido" : rest / total > 0.5 ? "verde" : rest / total > 0.2 ? "amarelo" : "vermelho");
-const COR: Record<string, string> = { verde: "#059669", amarelo: "#F59E0B", vermelho: "#DC2626", vencido: "#B91C1C" };
+export const COR: Record<string, string> = { verde: "#059669", amarelo: "#F59E0B", vermelho: "#DC2626", vencido: "#B91C1C" };
 const ND = Platform.OS !== "web";
 
 export function LeadTimer({ l, testID }: { l: any; testID?: string }) {

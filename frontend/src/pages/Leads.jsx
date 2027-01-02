@@ -16,6 +16,7 @@ import LeadDetail from "@/components/LeadDetail";
 import { useInteresses } from "@/components/FlyersMsgs";
 import { ExcluirLeadBtn } from "@/components/ExcluirLead";
 import LeadTimer from "@/components/LeadTimer";
+import OfertaTimer, { useRestante } from "@/components/OfertaTimer";
 import LeadWhatsApp from "@/components/LeadWhatsApp";
 import { DistribuirBtn, EscolhaDistribuicao, distribuicaoOk } from "@/components/Distribuir";
 import { ReentradaBadge } from "@/components/Reentrada";
@@ -184,6 +185,20 @@ export function LeadCard({ l, onOpen }) {
   );
 }
 
+function OfertaCard({ l, act, onFim }) {
+  const rest = useRestante(l.oferta, onFim);
+  return (
+    <Card className="flex flex-wrap items-center gap-3 border-2 border-amber-400 bg-amber-50 p-3" data-testid={`oferta-${l.id}`}>
+      <OfertaTimer rest={rest} total={l.oferta.total_s} testid={`oferta-countdown-${l.id}`} />
+      <div className="min-w-[8rem] flex-1"><p className="font-semibold">{l.nome}</p><p className="text-xs">{l.produto?.nome} · aceite até {new Date(l.oferta.expira_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</p></div>
+      <div className="flex gap-2">
+        <Button size="sm" disabled={rest <= 0} onClick={() => act(l.id, "aceitar")} data-testid={`oferta-aceitar-${l.id}`}>Aceitar</Button>
+        <Button size="sm" variant="ghost" disabled={rest <= 0} onClick={() => act(l.id, "recusar")} data-testid={`oferta-recusar-${l.id}`}>Recusar</Button>
+      </div>
+    </Card>
+  );
+}
+
 function Ofertas({ onChange, tick }) {
   const [of, setOf] = useState([]);
   const load = () => api.get("/leads-ofertas").then((r) => setOf(r.data)).catch(() => {});
@@ -193,13 +208,7 @@ function Ofertas({ onChange, tick }) {
   return (
     <div className="mb-6 space-y-2" data-testid="ofertas-roleta">
       <p className="text-xs font-bold uppercase tracking-wide text-amber-700">Leads da roleta aguardando seu aceite</p>
-      {of.map((l) => (
-        <Card key={l.id} className="flex flex-wrap items-center gap-3 border-2 border-amber-400 bg-amber-50 p-3" data-testid={`oferta-${l.id}`}>
-          <div className="flex-1"><p className="font-semibold">{l.nome}</p><p className="text-xs">{l.produto?.nome} · aceite até {new Date(l.oferta.expira_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</p></div>
-          <Button size="sm" onClick={() => act(l.id, "aceitar")} data-testid={`oferta-aceitar-${l.id}`}>Aceitar</Button>
-          <Button size="sm" variant="ghost" onClick={() => act(l.id, "recusar")} data-testid={`oferta-recusar-${l.id}`}>Recusar</Button>
-        </Card>
-      ))}
+      {of.map((l) => <OfertaCard key={l.id} l={l} act={act} onFim={load} />)}
     </div>
   );
 }

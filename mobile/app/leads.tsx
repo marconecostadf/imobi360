@@ -18,6 +18,7 @@ import { Btn, Chip, Chips, DateInput, Empty, Input, Loading, P, Screen, Select, 
 import { LimparFiltros } from "@/src/components/LimparFiltros";
 import { toast } from "@/src/toast";
 import { LeadTimer } from "@/src/components/LeadTimer";
+import { OfertaTimer, useRestante } from "@/src/components/OfertaTimer";
 import { LeadWhatsAppBtn } from "@/src/components/LeadWhatsApp";
 import { NovoLead } from "@/src/components/NovoLead";
 import { ExcluirLeadBtn } from "@/src/components/ExcluirLead";
@@ -46,6 +47,20 @@ function LeadCard({ l, onOpen }: { l: any; onOpen: () => void }) {
   );
 }
 
+function OfertaLinha({ l, act, onFim }: { l: any; act: (id: string, a: string) => void; onFim: () => void }) {
+  const rest = useRestante(l.oferta, onFim);
+  return (
+    <View style={st.ofRow} testID={`oferta-${l.id}`}>
+      <OfertaTimer rest={rest} total={l.oferta.total_s} testID={`oferta-countdown-${l.id}`} />
+      <View style={{ flexGrow: 1, flexBasis: 120 }}><Text style={st.rowN}>{l.nome}</Text><Text style={st.small}>{l.produto?.nome}</Text></View>
+      <View style={s.row}>
+        <Btn small disabled={rest <= 0} label="Aceitar" onPress={() => act(l.id, "aceitar")} testID={`oferta-aceitar-${l.id}`} />
+        <Btn small disabled={rest <= 0} variant="ghost" label="Recusar" onPress={() => act(l.id, "recusar")} testID={`oferta-recusar-${l.id}`} />
+      </View>
+    </View>
+  );
+}
+
 function MeusLeads({ tick }: { tick: number }) {
   const { user, can } = useAuth();
   const produtos = useProdutos();
@@ -54,14 +69,12 @@ function MeusLeads({ tick }: { tick: number }) {
   const [items, setItems] = useState<any[] | null>(null);
   const [f, setF] = useState("");
   const [of, setOf] = useState<any[]>([]);
-  const [now, setNow] = useState(Date.now());
   const loadOf = () => api.get("/leads-ofertas").then(setOf).catch(() => {});
-  useEffect(() => { loadOf(); const t = setInterval(() => setNow(Date.now()), 1000); const t2 = setInterval(loadOf, 30000); return () => { clearInterval(t); clearInterval(t2); }; }, [tick]); // eslint-disable-line
+  useEffect(() => { loadOf(); const t = setInterval(loadOf, 30000); return () => clearInterval(t); }, [tick]); // eslint-disable-line
   const act = async (id: string, a: string) => {
     try { await api.post(`/leads/${id}/${a}`); toast.success(a === "aceitar" ? "Lead aceito" : "Lead recusado"); } catch (e) { toast.error(errMsg(e)); }
     loadOf(); api.get("/leads", { corretor_id: user.id }).then(setItems).catch(() => {});
   };
-  const resta = (iso: string) => { const sec = Math.max(0, Math.floor((new Date(iso).getTime() - now) / 1000)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`; };
   useEffect(() => { api.get("/leads", { corretor_id: user.id }).then(setItems).catch(() => setItems([])); }, [tick, user.id]);
   if (!items) return <Loading />;
   const shown = items.filter((l) => (f ? l.status === f : ATIVO(l)));
@@ -71,13 +84,7 @@ function MeusLeads({ tick }: { tick: number }) {
       {of.length > 0 && (
         <View style={st.of} testID="ofertas-roleta">
           <Text style={st.ofT}>Leads da roleta aguardando seu aceite</Text>
-          {of.map((l) => (
-            <View key={l.id} style={st.ofRow} testID={`oferta-${l.id}`}>
-              <View style={s.flex}><Text style={st.rowN}>{l.nome}</Text><Text style={st.small}>{l.produto?.nome} · resta <Text style={st.ofCount} testID={`oferta-countdown-${l.id}`}>{resta(l.oferta.expira_em)}</Text></Text></View>
-              <Btn small label="Aceitar" onPress={() => act(l.id, "aceitar")} testID={`oferta-aceitar-${l.id}`} />
-              <Btn small variant="ghost" label="Recusar" onPress={() => act(l.id, "recusar")} testID={`oferta-recusar-${l.id}`} />
-            </View>
-          ))}
+          {of.map((l) => <OfertaLinha key={l.id} l={l} act={act} onFim={loadOf} />)}
         </View>
       )}
       {can("leads.cadastrar") && !can("leads.gerenciar") && <Btn label="Novo lead" icon={<Plus size={18} color={C.onBrandPrimary} />} onPress={() => setNovo(true)} testID="meus-novo-lead-btn" />}
@@ -266,8 +273,7 @@ const st = StyleSheet.create({
   pill: { fontFamily: F.bodyBold, fontSize: 10.5, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, overflow: "hidden" },
   of: { gap: 8, borderWidth: 2, borderColor: "#F59E0B", backgroundColor: "#FFFBEB", borderRadius: 16, padding: 12 },
   ofT: { fontFamily: F.bodyBold, fontSize: 11, color: "#B45309", textTransform: "uppercase" },
-  ofRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  ofCount: { fontFamily: F.bodyBold, color: "#B45309" },
+  ofRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   orc: { fontFamily: F.bodyBold, fontSize: 11 },
   pt: { gap: 10, backgroundColor: C.surfaceSecondary, borderWidth: 1, borderColor: C.border, borderRadius: 16, padding: 14 },
   ptGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

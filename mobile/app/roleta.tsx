@@ -13,7 +13,7 @@ import { PainelPlantao } from "@/src/components/RoletaPlantao";
 import { RoletaOrdem } from "@/src/components/RoletaOrdem";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", h24: false, status: "ativa", fora_horario: "fila", perde_vez: true };
+const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, repassar_expirado: true, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", h24: false, status: "ativa", fora_horario: "fila", perde_vez: true };
 
 // Montagem: no celular, toque em "Adicionar à roleta" e use as setas para ordenar o rodízio (equivale ao arrastar do web).
 function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => void }) {
@@ -108,6 +108,7 @@ function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => v
           {outro && <Input style={{ width: 70 }} keyboardType="number-pad" value={String(r.qtd_padrao)} onChange={sv("qtd_padrao")} testID="roleta-padrao-input" />}
         </View>
         <Input label="Prazo para aceitar (min)" keyboardType="number-pad" value={String(r.prazo_aceite_min)} onChange={sv("prazo_aceite_min")} testID="roleta-prazo-input" />
+        <Toggle label="Acabou o prazo: repassar ao próximo corretor da roleta" hint={r.repassar_expirado !== false ? "O gerente é avisado e o próximo corretor recebe o lead." : "O gerente é avisado e o lead fica em Aguardando distribuição."} value={r.repassar_expirado !== false} onChange={sv("repassar_expirado")} testID="roleta-repassar-expirado" />
         <Toggle label="Na recusa/expiração o corretor perde o restante da vez" value={!!r.perde_vez} onChange={sv("perde_vez")} testID="roleta-perde-vez" />
         {!plantao && (r.forma || "sequencial") === "sequencial" && <Toggle label="Manter a ordem alterada nas próximas rodadas" value={!!r.manter_ordem} onChange={sv("manter_ordem")} testID="roleta-manter-ordem" />}
         {!plantao && <><Label>Dias de funcionamento</Label>

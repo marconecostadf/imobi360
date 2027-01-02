@@ -3,20 +3,26 @@
 Fonte da verdade: roletas.temporarios = {user_id: {nome, ate, plantao, por, pedido_id}}. Os membros da roleta são derivados dela a cada
 leitura (aplicar / roleta_plantao.sync), então quem venceu não recebe lead mesmo que o job do minuto ainda não tenha rodado.
 Fim da participação: fim do turno da escala ligada à roleta; sem turno agora: começo do próximo plantão do dia ou fim do horário da
-roleta; roleta 24 horas sem escala: 12 horas a partir da autorização."""
+roleta; roleta 24 horas sem escala: 12 horas a partir da autorização.
+Prova de disponibilidade: o pedido exige uma selfie tirada na hora. Só quem pode decidir o pedido vê a foto (pasta PASTA é negada em
+GET /files) e ela é apagada quando o pedido é recusado, cancelado ou expira, ou quando a participação termina (tick)."""
+import logging
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel
 
-from core import audit, db, get_current_user, iso, new_id, notify, now, require, subordinate_ids
+from core import audit, db, get_current_user, iso, new_id, notify, now, purge_file, read_file, require, store_file, subordinate_ids
 
 router = APIRouter()
 TZ = ZoneInfo("America/Sao_Paulo")
 P = {"_id": 0}
 HORAS_24H = 12
 LINK = "/escala?aba=roleta"
+PASTA = "roleta-selfies"
+FOTO_TIPOS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+logger = logging.getLogger(__name__)
 
 
 # ---------- participação temporária ----------
@@ -142,11 +148,6 @@ async def roletas_em_andamento(user=Depends(require("leads.ver"))):
     return out
 
 
-class PedidoIn(BaseModel):
-    roleta_id: str
-    motivo: str = ""
-
-
 async def _aprovadores(uid):
     """Acima do corretor na hierarquia, quem tem a função de autorizar (administrador e gerente administrativo já recebem todos)."""
     from clonar_acesso import perms_efetivas
@@ -160,12 +161,22 @@ async def _aprovadores(uid):
     return out
 
 
+async def _ler_selfie(selfie, origem):
+    if selfie is None or origem != "camera":
+        raise HTTPException(400, "Tire uma selfie agora, pela câmera, para pedir a entrada na roleta. Se a câmera não aparecer, atualize a página")
+    img = await selfie.read(8 * 1024 * 1024 + 1)
+    if not img or len(img) > 8 * 1024 * 1024 or selfie.content_type not in FOTO_TIPOS:
+        raise HTTPException(400, "A selfie precisa ser uma foto de até 8 MB. Tire outra")
+    return img
+
+
 @router.post("/roleta-pedidos")
-async def pedir(body: PedidoIn, user=Depends(require("leads.ver"))):
+async def pedir(roleta_id: str = Form(""), motivo: str = Form(""), selfie_origem: str = Form(""), selfie: UploadFile = File(None), user=Depends(require("leads.ver"))):
     from routes_sdr import trava
     _so_corretor(user)
+    img = await _ler_selfie(selfie, selfie_origem)
     async with trava(f"pedido|{user['id']}"):  # toque duplo não gera dois pedidos
-        r = await db.roletas.find_one({"id": body.roleta_id}, P)
+        r = await db.roletas.find_one({"id": roleta_id}, P)
         per = await periodo(r) if r else None
         if not per:
             raise HTTPException(400, "Esta roleta não está em andamento agora")
@@ -174,8 +185,13 @@ async def pedir(body: PedidoIn, user=Depends(require("leads.ver"))):
             raise HTTPException(400, mot if est == "bloqueada" else "Você já está participando desta roleta")
         if await db.roleta_pedidos.find_one({"roleta_id": r["id"], "corretor_id": user["id"], "status": "pendente"}, {"_id": 0, "id": 1}):
             raise HTTPException(400, "Você já pediu para entrar nesta roleta: aguarde o gerente")
-        p = {"id": new_id(), "roleta_id": r["id"], "roleta_nome": r["nome"], "corretor_id": user["id"], "corretor_nome": user["name"], "motivo": body.motivo.strip()[:300],
-             "status": "pendente", "pedido_em": iso(), "vale_ate": iso(per["ate"])}
+        try:
+            foto = await store_file(img, f"selfie.{FOTO_TIPOS[selfie.content_type]}", selfie.content_type, PASTA, user["id"])
+        except Exception as e:
+            logger.error(f"roleta_pedidos selfie: {e}")
+            raise HTTPException(503, "Não foi possível guardar a selfie agora. Tente de novo em instantes")
+        p = {"id": new_id(), "roleta_id": r["id"], "roleta_nome": r["nome"], "corretor_id": user["id"], "corretor_nome": user["name"], "motivo": motivo.strip()[:300],
+             "selfie_id": foto["id"], "status": "pendente", "pedido_em": iso(), "vale_ate": iso(per["ate"])}
         await db.roleta_pedidos.insert_one(dict(p))
     await notify("roleta.pedido", "Pedido para entrar na roleta", f"{user['name']} pede para participar da roleta {r['nome']} até {hora(p['vale_ate'])}." + (f" Motivo: {p['motivo']}" if p["motivo"] else ""),
                  None, extra_users=await _aprovadores(user["id"]), link=LINK, chave=f"roleta_pedido|{p['id']}", critico=True)
@@ -193,7 +209,7 @@ async def _na_equipe(user, uid=None):
 async def listar(user=Depends(require("roleta.autorizar"))):
     ids = await _na_equipe(user)
     ps = await db.roleta_pedidos.find({"status": {"$in": ["pendente", "aprovado"]}, **({} if ids is None else {"corretor_id": {"$in": list(ids)}})}, P).sort("pedido_em", 1).to_list(300)
-    ps = [{**p, "ate": hora(p["vale_ate"])} for p in ps if datetime.fromisoformat(p["vale_ate"]) > now()]
+    ps = [{**{k: v for k, v in p.items() if k != "selfie_id"}, "tem_selfie": bool(p.get("selfie_id")), "ate": hora(p["vale_ate"])} for p in ps if datetime.fromisoformat(p["vale_ate"]) > now()]
     return {"pendentes": [p for p in ps if p["status"] == "pendente"], "na_roleta": [p for p in ps if p["status"] == "aprovado"]}
 
 
@@ -202,6 +218,31 @@ async def _pedido(pid):
     if not p:
         raise HTTPException(404, "Pedido não encontrado")
     return p
+
+
+@router.get("/roleta-pedidos/{pid}/selfie")
+async def ver_selfie(pid: str, request: Request, user=Depends(require("roleta.autorizar"))):
+    """Só quem pode decidir este pedido vê a foto; cada visualização fica registrada."""
+    p = await _pedido(pid)
+    if not p.get("selfie_id") or not await _na_equipe(user, p["corretor_id"]):
+        raise HTTPException(404, "Selfie não encontrada")
+    _, data, ct = await read_file(p["selfie_id"])
+    from lgpd_backup import registrar_acesso
+    await registrar_acesso(user, "visualizou", "selfie", pid, "selfie do pedido de entrada na roleta", request)
+    return Response(content=data, media_type=ct, headers={"Cache-Control": "no-store"})
+
+
+async def _apagar_selfies():
+    """A foto só existe enquanto o pedido espera resposta ou a participação está valendo."""
+    async for p in db.roleta_pedidos.find({"selfie_id": {"$ne": None}}, P):
+        if p["status"] in ("pendente", "aprovado") and datetime.fromisoformat(p["vale_ate"]) > now():
+            continue
+        try:
+            await purge_file(p["selfie_id"], "lgpd_retencao")
+        except Exception as e:  # armazenamento fora do ar: tenta de novo no próximo minuto
+            logger.error(f"roleta_pedidos apagar selfie {p['id']}: {e}")
+            continue
+        await db.roleta_pedidos.update_one({"id": p["id"]}, {"$set": {"selfie_id": None, "selfie_apagada_em": iso()}})
 
 
 async def _fechar(p, de, status, user=None, **x):
@@ -301,3 +342,4 @@ async def tick():
             p = await db.roleta_pedidos.find_one({"id": x["pedido_id"]}, P)
             if p and await _fechar(p, "aprovado", "encerrado"):
                 await _avisar(p, "Sua participação na roleta terminou", f"O plantão terminou: você saiu da roleta {r['nome']}.", "fim")
+    await _apagar_selfies()

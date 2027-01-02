@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Text, View } from "react-native";
-import { Check, LogOut, UserPlus, X } from "lucide-react-native";
-import { api, errMsg } from "@/src/api";
+import { Image, Pressable, Text, View } from "react-native";
+import { Camera, Check, LogOut, UserPlus, X } from "lucide-react-native";
+import { api, authUrl, errMsg, uploadMany } from "@/src/api";
+import type { LocalFile } from "@/src/utils/upload";
+import { takePhoto } from "@/src/pick";
 import { useAuth } from "@/src/auth";
 import { fmtDateTime } from "@/src/format";
 import { C } from "@/src/theme";
@@ -16,11 +18,11 @@ function useCarregar(url: string, vazio: any): [any, () => void] {
   return [d, load];
 }
 
-function useAcao(load: () => void): [(url: string, body: any, msg: string) => Promise<boolean>, boolean] {
+function useAcao(load: () => void): [(url: string, body: any, msg: string, foto?: LocalFile) => Promise<boolean>, boolean] {
   const [ocupado, setOcupado] = useState(false);
-  const acao = async (url: string, body: any, msg: string) => {
+  const acao = async (url: string, body: any, msg: string, foto?: LocalFile) => {
     setOcupado(true);
-    try { await api.post(url, body); toast.success(msg); return true; } catch (e) { toast.error(errMsg(e)); return false; } finally { setOcupado(false); load(); }
+    try { await (foto ? uploadMany(url, body, [{ ...foto, name: "selfie.jpg" }], "selfie") : api.post(url, body)); toast.success(msg); return true; } catch (e) { toast.error(errMsg(e)); return false; } finally { setOcupado(false); load(); }
   };
   return [acao, ocupado];
 }
@@ -32,8 +34,11 @@ export function EscolherRoleta() {
   const [acao, ocupado] = useAcao(load);
   const [sel, setSel] = useState<any>(null);
   const [motivo, setMotivo] = useState("");
+  const [foto, setFoto] = useState<LocalFile | null>(null);
   if (!d) return <Loading />;
-  const pedir = async () => { if (await acao("/roleta-pedidos", { roleta_id: sel.id, motivo }, "Pedido enviado ao gerente")) { setSel(null); setMotivo(""); } };
+  const fechar = () => { setSel(null); setMotivo(""); setFoto(null); };
+  const selfie = async () => { try { const f = await takePhoto(); if (f) setFoto(f); } catch (e) { toast.error(errMsg(e)); } };
+  const pedir = async () => { if (foto && await acao("/roleta-pedidos", { roleta_id: sel.id, motivo, selfie_origem: "camera" }, "Pedido enviado ao gerente", foto)) fechar(); };
   return (
     <View style={{ gap: 12 }} testID="escolher-roleta">
       <H>Participar da roleta</H>
@@ -53,12 +58,32 @@ export function EscolherRoleta() {
           </Card>
         );
       })}
-      <Sheet visible={!!sel} onClose={() => setSel(null)} title={`Participar da roleta ${sel?.nome || ""}`} testID="roleta-pedido-dialog">
+      <Sheet visible={!!sel} onClose={fechar} title={`Participar da roleta ${sel?.nome || ""}`} testID="roleta-pedido-dialog">
         <P>O gerente vai receber o seu pedido. Se autorizar, você recebe leads desta roleta até <Text style={s.bold}>{sel?.ate}</Text>.</P>
+        <P><Text style={s.bold}>Selfie para comprovar que você está disponível *</Text></P>
+        <P muted>Tire a foto agora. Só quem autoriza o pedido vê a imagem, e ela é apagada quando sua participação termina ou o pedido é encerrado.</P>
+        {foto && <Image source={{ uri: foto.uri }} style={{ width: 120, height: 120, borderRadius: 8 }} testID="selfie-previa" />}
+        <Btn variant="outline" label={foto ? "Tirar outra" : "Abrir câmera"} icon={<Camera size={18} color={C.onSurface} />} onPress={selfie} testID="selfie-abrir" />
         <Input label="Motivo (opcional)" value={motivo} onChange={setMotivo} maxLength={300} testID="roleta-pedido-motivo" />
-        <Btn label="Enviar pedido" loading={ocupado} onPress={pedir} testID="roleta-pedido-enviar" />
+        <Btn label="Enviar pedido" disabled={!foto} loading={ocupado} onPress={pedir} testID="roleta-pedido-enviar" />
       </Sheet>
     </View>
+  );
+}
+
+/** Selfie do pedido: toque para ampliar (só quem decide o pedido consegue abrir). */
+function SelfiePedido({ p, lado = 88 }: { p: any; lado?: number }) {
+  const [abrir, setAbrir] = useState(false);
+  if (!p.tem_selfie) return null;
+  const source = { uri: authUrl(`/roleta-pedidos/${p.id}/selfie`) };
+  return (
+    <>
+      <Pressable onPress={() => setAbrir(true)} accessibilityLabel={`Ampliar a selfie de ${p.corretor_nome}`} testID={`roleta-selfie-${p.id}`}><Image source={source} style={{ width: lado, height: lado, borderRadius: 8 }} /></Pressable>
+      <Sheet visible={abrir} onClose={() => setAbrir(false)} title={p.corretor_nome} testID="roleta-selfie-dialog">
+        <Image source={source} style={{ width: "100%", height: 360 }} resizeMode="contain" />
+        <P muted>Tirada no pedido, em {fmtDateTime(p.pedido_em)}. É apagada quando a participação termina ou o pedido é encerrado.</P>
+      </Sheet>
+    </>
   );
 }
 
@@ -78,6 +103,7 @@ export function PedidosRoleta({ resumo, onCount }: { resumo?: boolean; onCount?:
       {!n && <Empty>Nenhum pedido esperando resposta.</Empty>}
       {d.pendentes.map((p: any) => (
         <Card key={p.id} style={{ borderColor: "#FBBF24", borderWidth: 2, backgroundColor: "#FFFBEB" }} testID={`roleta-pedido-${p.id}`}>
+          <SelfiePedido p={p} />
           <H>{p.corretor_nome}</H>
           <P>Roleta <Text style={s.bold}>{p.roleta_nome}</Text>, até <Text style={s.bold}>{p.ate}</Text></P>
           {!!p.motivo && <P>Motivo: {p.motivo}</P>}
@@ -86,7 +112,7 @@ export function PedidosRoleta({ resumo, onCount }: { resumo?: boolean; onCount?:
           <Btn variant="outline" label="Não autorizar" disabled={ocupado} icon={<X size={18} color={C.onSurface} />} onPress={() => setRecusar(p)} testID={`roleta-pedido-recusar-${p.id}`} />
         </Card>))}
       {!resumo && d.na_roleta.length > 0 && <Card testID="roleta-autorizados"><H>Na roleta agora, por autorização</H>
-        {d.na_roleta.map((p: any) => <View key={p.id} style={{ gap: 6, borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 8 }}><P><Text style={s.bold}>{p.corretor_nome}</Text> · {p.roleta_nome} · sai às <Text style={s.bold}>{p.ate}</Text></P>
+        {d.na_roleta.map((p: any) => <View key={p.id} style={{ gap: 6, borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 8 }}><SelfiePedido p={p} lado={48} /><P><Text style={s.bold}>{p.corretor_nome}</Text> · {p.roleta_nome} · sai às <Text style={s.bold}>{p.ate}</Text></P>
           <Btn small variant="outline" label="Retirar agora" disabled={ocupado} icon={<LogOut size={16} color={C.onSurface} />} onPress={() => acao(`/roleta-pedidos/${p.id}/sair`, {}, `${p.corretor_nome} saiu da roleta`)} testID={`roleta-autorizado-retirar-${p.id}`} /></View>)}</Card>}
       <Sheet visible={!!recusar} onClose={() => setRecusar(null)} title={`Não autorizar ${recusar?.corretor_nome || ""}`} testID="roleta-recusar-dialog">
         <Input label="Motivo (opcional, o corretor vê)" value={motivo} onChange={setMotivo} maxLength={300} testID="roleta-recusar-motivo" />

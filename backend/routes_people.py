@@ -405,6 +405,8 @@ async def get_file(fid: str, request: Request, download: bool = False, user=Depe
     if not rec:
         raise HTTPException(404, "Arquivo não encontrado")
     folder = rec.get("folder", "")
+    if folder == "roleta-selfies":  # só pela rota do pedido, para quem decide (roleta_pedidos.ver_selfie)
+        raise HTTPException(404, "Arquivo não encontrado")
     if user["role"] != "ADMIN":
         if folder.startswith("pessoas/"):
             await _get_visible(folder.split("/", 1)[1], user)

@@ -15,7 +15,7 @@ import { RoletaOrdem } from "@/components/RoletaOrdem";
 const vinculada = (d) => { const v = d?.escala?.verificacao; if (d?.escala?.ativo && v?.ok) toast.info(`${v.mensagem}${v.aviso_inicio ? `. ${v.aviso_inicio}` : ""}`, { duration: 8000 }); };
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", h24: false, status: "ativa", fora_horario: "fila", perde_vez: true };
+const NOVA = { forma: "sequencial", tipo: "normal", locais: [], confirmacao_reenvio_min: 30, nome: "", produto_id: "", membros: [], qtd_padrao: 1, prazo_aceite_min: 15, repassar_expirado: true, dias: [1, 2, 3, 4, 5, 6], hora_ini: "08:00", hora_fim: "20:00", h24: false, status: "ativa", fora_horario: "fila", perde_vez: true };
 
 const Avatar = ({ u }) => (u.photo_id ? <img src={fileUrl(u.photo_id)} alt="" className="h-8 w-8 rounded-full object-cover" />
   : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">{(u.name || u.nome || "?").split(" ").map((x) => x[0]).slice(0, 2).join("")}</span>);
@@ -136,6 +136,8 @@ function Editor({ inicial, onSaved }) {
           </div>
         </Field>
         <TextField label="Prazo para aceitar (min)" type="number" value={r.prazo_aceite_min} onChange={s("prazo_aceite_min")} testid="roleta-prazo-input" />
+        <Field label="Quando o prazo para aceitar acabar"><div className="flex min-h-9 items-center gap-2"><Switch checked={r.repassar_expirado !== false} onCheckedChange={s("repassar_expirado")} aria-label="Repassar ao próximo corretor da roleta" data-testid="roleta-repassar-expirado" /><span className="text-xs">Repassar ao próximo corretor da roleta</span></div>
+          <p className="text-[11px] text-muted-foreground">{r.repassar_expirado !== false ? "O gerente é avisado e o próximo corretor recebe o lead." : "O gerente é avisado e o lead fica em Aguardando distribuição."}</p></Field>
         <Field label="Recusa/expiração"><div className="flex h-9 items-center gap-2"><Switch checked={r.perde_vez} onCheckedChange={s("perde_vez")} data-testid="roleta-perde-vez" /><span className="text-xs">Corretor perde o restante da vez</span></div></Field>
         {!plantao && (r.forma || "sequencial") === "sequencial" && <Field label="Manter a ordem alterada nas próximas rodadas"><div className="flex h-9 items-center gap-2"><Switch checked={!!r.manter_ordem} onCheckedChange={s("manter_ordem")} data-testid="roleta-manter-ordem" /><span className="text-xs">{r.manter_ordem ? "Sim" : "Não (volta à ordem padrão)"}</span></div></Field>}
         {!plantao && <><Field label="Dias de funcionamento">

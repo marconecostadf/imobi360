@@ -99,6 +99,7 @@ function Detalhe({ ld, cfg, onClose, reload, mostrarCorretor }) {
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto" data-testid="crm-detalhe">
         <DialogHeader><DialogTitle>{ld.nome} · {cfg.colunas.find((c) => c.id === (full?.crm_etapa || ld.crm_etapa))?.nome}</DialogTitle>
+          <p className="tabular text-base font-semibold" data-testid="crm-detalhe-telefone">{maskPhone((full || ld).telefone)}</p>
           {mostrarCorretor && <p className="text-sm" data-testid="crm-detalhe-corretor"><UserRound className="mr-1 inline h-4 w-4 -translate-y-px" /><span className="text-muted-foreground">Corretor:</span> <b className="font-semibold text-primary">{(full || ld).corretor_nome || "Sem corretor"}</b></p>}</DialogHeader>
         <ReentradaBadge ld={full || ld} />
         <TransferenciaPendenteBox ld={full || ld} onDone={reload} />

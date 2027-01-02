@@ -198,7 +198,7 @@ async def main():
         lg = await pav.log(30, adm)
         chk("log consultável", len(lg) >= 8 and {"enviado", "falhou"} <= {x["status"] for x in lg}, [x["status"] for x in lg])
         # pipeline do push: aviso de plantão ignora a faixa do corretor (B 09–18h, aviso às 06h)
-        chk("fila de push: aviso de plantão não é barrado pela faixa", 'it["event"] != "escala.aviso_plantao" and not await _faixa_ok' in open("/app/backend/core.py").read())
+        chk("fila de push: aviso de plantão não é barrado pela faixa", 'it["event"] != "escala.aviso_plantao" and not it.get("qualquer_hora") and not await _faixa_ok' in open("/app/backend/core.py").read())
     finally:
         RELOGIO["t"] = None
         print("limpeza:", {c: (await db[c].delete_many(q)).deleted_count for c, q in (

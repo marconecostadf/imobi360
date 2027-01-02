@@ -11,11 +11,11 @@ import { XCel } from "@/src/components/escala/Exclusoes";
 import { AusenciaSheet, SolicitarSheet, TrocaSheet } from "@/src/components/escala/Dialogs";
 
 function Acoes({ p, abrir }: { p: any; abrir: (t: string, p: any) => void }) {
-  const b = (t: string, label: string, Icon: any, tone = C.onSurface) => <Btn small variant="outline" label={label} icon={<Icon size={14} color={tone} />} onPress={() => abrir(t, p)} testID={`pl-${t === "troca" ? "trocar" : t === "cessao" ? "ceder" : t === "oferta" ? "ofertar" : t}-${p.id}`} />;
+  const b = (t: string, id: string, label: string, Icon: any) => <Btn variant="outline" style={st.acao} label={label} icon={<Icon size={18} color={C.brandPrimary} />} onPress={() => abrir(t, p)} testID={`pl-${id}-${p.id}`} />;
   return (
     <View style={st.acoes}>
-      {b("troca", "Trocar", Repeat)}{b("cessao", "Ceder", Gift)}{b("oferta", "Oferecer", Megaphone)}{b("solicitar", "Solicitar alteração", MessageSquarePlus)}
-      <Btn small variant="ghost" label="Não poderei comparecer" icon={<UserX size={14} color={C.error} />} onPress={() => abrir("ausencia", p)} testID={`pl-ausencia-${p.id}`} />
+      {b("troca", "trocar", "Trocar", Repeat)}{b("cessao", "ceder", "Ceder", Gift)}{b("oferta", "ofertar", "Oferecer", Megaphone)}{b("solicitar", "solicitar", "Alterar", MessageSquarePlus)}
+      <Btn variant="outline" style={st.ausencia} label="Não poderei comparecer" icon={<UserX size={18} color={C.error} />} onPress={() => abrir("ausencia", p)} testID={`pl-ausencia-${p.id}`} />
     </View>
   );
 }
@@ -41,7 +41,7 @@ export function MinhaEscala() {
         <Btn small style={s.flex} variant={modo === "cards" ? "primary" : "outline"} label="Caixinhas" icon={<LayoutGrid size={14} color={modo === "cards" ? C.onBrandPrimary : C.onSurface} />} onPress={() => troca("cards")} testID="minha-modo-cards" />
         <Btn small style={s.flex} variant={modo === "lista" ? "primary" : "outline"} label="Lista" icon={<List size={14} color={modo === "lista" ? C.onBrandPrimary : C.onSurface} />} onPress={() => troca("lista")} testID="minha-modo-lista" />
       </View>
-      <Btn variant="outline" label="Solicitar alteração" icon={<MessageSquarePlus size={16} color={C.onSurface} />} onPress={() => abrir("solicitar", null)} testID="minha-solicitar-geral" />
+      <Btn label="Solicitar alteração" icon={<MessageSquarePlus size={18} color={C.onBrandPrimary} />} onPress={() => abrir("solicitar", null)} testID="minha-solicitar-geral" />
       {!meus.length && <Empty testID="minha-vazia">Nenhum plantão futuro. Quando a escala for publicada, seus plantões aparecem aqui.</Empty>}
       {todos.map((p: any) => {
         const prox = p.id === d.proximo;
@@ -82,7 +82,9 @@ const st = StyleSheet.create({
   dia: { fontFamily: F.bodyBold, fontSize: 11, color: C.muted, letterSpacing: 0.6 },
   data: { fontFamily: F.display, fontSize: 26, color: C.onSurface },
   muted: { fontFamily: F.body, fontSize: 13, color: C.muted },
-  acoes: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
+  acoes: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  acao: { flexBasis: "46%", flexGrow: 1, borderRadius: 12, paddingHorizontal: 12 },
+  ausencia: { flexBasis: "100%", borderRadius: 12, borderColor: "#FCA5A5", backgroundColor: "#FEF2F2" },
   line: { borderBottomWidth: 1, borderBottomColor: C.divider, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 8 },
   aus: { backgroundColor: "#FEF2F2", borderRadius: 12, padding: 12 },
 });

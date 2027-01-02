@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { History } from "lucide-react";
 import { api, fmtDateTime } from "@/lib/api";
 import { useAuth } from "@/context/Auth";
 import { TROCA_STATUS, TROCA_TIPO } from "@/lib/escala";
@@ -21,7 +22,7 @@ function Orfas({ onDone }) {
 
 function Historico() {
   const [h, setH] = useState(null);
-  if (!h) return <button className="text-xs font-semibold text-primary underline" onClick={() => api.get("/escala/trocas", { params: { historico: true } }).then((r) => setH(r.data))} data-testid="trocas-historico-btn">Ver ofertas excluídas (histórico)</button>;
+  if (!h) return <Button variant="outline" className="h-11 font-semibold" onClick={() => api.get("/escala/trocas", { params: { historico: true } }).then((r) => setH(r.data))} data-testid="trocas-historico-btn"><History />Ver ofertas excluídas (histórico)</Button>;
   return <Card className="p-3" data-testid="trocas-historico"><p className="mb-2 text-sm font-semibold">Ofertas excluídas</p>{!h.length && <p className="text-xs text-muted-foreground">Nenhuma.</p>}
     {h.map((t) => <p key={t.id} className="border-t py-1 text-xs">{t.plantao_desc} · ofertou: {t.de_nome} · excluída por: {t.excluida_por} em {fmtDateTime(t.excluida_em)} · motivo: {t.excluida_motivo}</p>)}</Card>;
 }
@@ -49,7 +50,7 @@ export default function Trocas() {
                   <Button size="sm" variant="outline" onClick={() => act(`/escala/trocas/${t.id}/aprovar`, { aprovar: false })} data-testid={`troca-reprovar-${t.id}`}>Não aprovar</Button></>}
                 {["pendente", "aguardando_gerente"].includes(t.status) && t.tipo !== "vaga" && <ExcluirOfertaBtn tid={t.id} onDone={load} />}
                 {t.status === "concluida" && t.tipo !== "vaga" && podeExcluirOferta(user) && <span className="text-[11px] text-muted-foreground" data-testid={`troca-aprovada-${t.id}`}>Troca já aprovada – para desfazer, use a edição manual da escala</span>}
-                {["pendente", "aguardando_gerente"].includes(t.status) && t.de_id === user.id && <Button size="sm" variant="ghost" onClick={() => act(`/escala/trocas/${t.id}/cancelar`)} data-testid={`troca-cancelar-${t.id}`}>Cancelar</Button>}
+                {["pendente", "aguardando_gerente"].includes(t.status) && t.de_id === user.id && <Button size="sm" variant="outline" onClick={() => act(`/escala/trocas/${t.id}/cancelar`)} data-testid={`troca-cancelar-${t.id}`}>Cancelar</Button>}
               </div>
             </div>
           </Card>

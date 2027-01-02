@@ -97,6 +97,7 @@ async def _liberar_plantoes(u, user):
 
 
 async def _tirar_das_roletas(u):
+    await db.roletas.update_many({f"temporarios.{u['id']}": {"$exists": True}}, {"$unset": {f"temporarios.{u['id']}": ""}})
     async for r in db.roletas.find({"membros.user_id": u["id"]}, P):
         i = next(k for k, m in enumerate(r["membros"]) if m["user_id"] == u["id"])
         membros = [m for m in r["membros"] if m["user_id"] != u["id"]]

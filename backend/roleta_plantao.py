@@ -83,13 +83,17 @@ async def sync(r):
         for uid, i in tur["incluidos"].items():
             if uid not in tur["retirados"] and uid not in saiu:
                 alvo.setdefault(uid, {"user_id": uid, "nome": i["nome"], "origem": "manual"})
+        from roleta_pedidos import ativos
+        for uid, x in ativos(r).items():  # pediu para participar e o gerente autorizou: fica até o fim do turno
+            if uid not in tur["retirados"] and uid not in saiu:
+                alvo.setdefault(uid, {"user_id": uid, "nome": x["nome"], "origem": "pedido", "temporario": {"ate": x["ate"]}})
         tur["escalados"] = t["escalados"]
     antigos = r.get("membros") or []
     pos = r.get("pos", 0)
     novos = []
     for i, m in enumerate(antigos):
         if m["user_id"] in alvo:
-            novos.append({**m, **alvo.pop(m["user_id"])})
+            novos.append({**{k: v for k, v in m.items() if k != "temporario"}, **alvo.pop(m["user_id"])})
         elif i < pos:
             pos -= 1
         elif i == pos:
@@ -267,6 +271,7 @@ async def painel(rid: str, user=Depends(require("roleta.plantao"))):
                 if p.get("roleta_id") == rid and p["ofertado_em"] >= tur["iniciado_em"] and p["resultado"] in ("aceito", "pendente"):
                     rec[p["corretor_id"]] = rec.get(p["corretor_id"], 0) + 1
     from routes_sdr import status_rodada, _qtd, marcar_notif
+    from roleta_pedidos import origem_pedido
     await marcar_notif(r)
     ms = r["membros"]
     n = len(ms)
@@ -274,7 +279,7 @@ async def painel(rid: str, user=Depends(require("roleta.plantao"))):
     v = r.get("volta") or {}
     ordem = sorted(ms, key=lambda m: (v.get(m["user_id"], 0) >= _qtd(r, m), ms.index(m)))
     est = await estado_plantao([m["user_id"] for m in ms])
-    parts = [{"user_id": m["user_id"], "nome": m["nome"], "origem": f"Escala · presença {m.get('presenca') or ''}".strip() if m.get("origem") == "escala" else "Incluído manualmente", "local": m.get("local"),
+    parts = [{"user_id": m["user_id"], "nome": m["nome"], "origem": f"Escala · presença {m.get('presenca') or ''}".strip() if m.get("origem") == "escala" else origem_pedido(m) or "Incluído manualmente", "local": m.get("local"),
               "posicao": ordem.index(m) + 1, "recebidos": rec.get(m["user_id"], 0), "recebeu_rodada": v.get(m["user_id"], 0) >= _qtd(r, m),
               "fora_notificacoes": bool(m.get("sem_notificacao")), "plantao": est.get(m["user_id"])} for m in ms]
     nomes = {e["user_id"]: e["nome"] for e in tur.get("escalados") or []}
@@ -305,11 +310,14 @@ async def ajuste(rid: str, body: AjusteIn, user=Depends(require("roleta.plantao"
     tur = r.get("turno") or {}
     if not tur.get("key"):
         raise HTTPException(400, "Fora do horário de plantão: não há turno para ajustar")
+    from roleta_pedidos import ativos
     u = await _corretor(body.user_id)
     s, push = {}, {}
     if body.acao == "retirar":
         s[f"turno.retirados.{u['id']}"] = _quem(user, body.motivo)
         desc = f"{u['name']} retirado(a) da roleta neste turno"
+    elif body.acao == "incluir" and u["id"] in ativos(r):  # já autorizado até o fim do plantão: só desfaz a retirada
+        desc = f"{u['name']} volta a participar da roleta"
     elif body.acao == "incluir":
         s[f"turno.incluidos.{u['id']}"] = {"nome": u["name"], **_quem(user, body.motivo)}
         desc = f"{u['name']} incluído(a) na roleta neste turno"

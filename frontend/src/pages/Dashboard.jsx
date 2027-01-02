@@ -17,6 +17,7 @@ import { AvisoAguardando } from "@/components/LeadsAguardando";
 import { PlantaoNotifBanner } from "@/components/PlantaoNotifBanner";
 import { MeuPlantaoHoje, PresencaHoje } from "@/components/PresencaPlantao";
 import { RepresadosCard } from "@/components/RepresadosCard";
+import { PedidosRoleta } from "@/components/PedidosRoleta";
 import { TriagemCard } from "@/components/TriagemCard";
 import { InstaladorSimulador } from "@/components/InstaladorSimulador";
 import { useEspelhoAtivo } from "@/lib/espelho";
@@ -61,6 +62,7 @@ export default function Dashboard() {
       {can("escala.ver") && <MeuPlantaoHoje />}
       {can("leads.distribuir") && <AvisoAguardando />}
       {(can("escala.equipe") || can("leads.distribuir") || can("roleta.gerenciar")) && <RepresadosCard />}
+      {can("roleta.autorizar") && <PedidosRoleta resumo />}
       {can("triagem.atuar") && <TriagemCard />}
       {(can("escala.equipe") || can("leads.distribuir")) && <PresencaHoje />}
       {can("leads.ver") && <div className="mb-6"><ProgramacaoDia compacto /></div>}

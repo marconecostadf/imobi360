@@ -114,6 +114,7 @@ async def seed():
     await migrar_permissoes_sdr_escala_arquivos()
     await migrar_sdr_arquivos_individuais()
     await migrar_autorizar_simulacao()
+    await migrar_autorizar_roleta()
 
 
 RESTAURO_ADMIN = "admin_restore_2026_11"
@@ -264,14 +265,23 @@ async def migrar_sdr_arquivos_individuais():
 async def migrar_autorizar_simulacao():
     """Função nova "orcamento.autorizar": quem já não tinha limite (gerente e administrador) continua sem pedir, em todas as imobiliárias,
     inclusive gerente com acesso personalizado. Só ACRESCENTA, uma vez."""
-    P, raw = "orcamento.autorizar", db.bruto
-    async for doc in raw.settings.find({"id": "permissions", "autorizar_simulacao_v1": {"$ne": True}}):
+    await _funcao_de_gerente("orcamento.autorizar", "autorizar_simulacao")
+
+
+async def migrar_autorizar_roleta():
+    """Função nova "roleta.autorizar" (pedido do corretor para entrar na roleta): mesma regra."""
+    await _funcao_de_gerente("roleta.autorizar", "autorizar_roleta")
+
+
+async def _funcao_de_gerente(P, nome):
+    raw, v1 = db.bruto, f"{nome}_v1"
+    async for doc in raw.settings.find({"id": "permissions", v1: {"$ne": True}}):
         roles = doc.get("roles") or {}
         for r in ("GERENTE", "GERENTE_ADM", "ADMIN"):
             if r in roles and P not in roles[r]:
                 roles[r].append(P)
-        await raw.settings.update_one({"_id": doc["_id"]}, {"$set": {"roles": roles, "autorizar_simulacao_v1": True}})
-    MARCA = "mig_autorizar_simulacao_ind_v1"
+        await raw.settings.update_one({"_id": doc["_id"]}, {"$set": {"roles": roles, v1: True}})
+    MARCA = f"mig_{nome}_ind_v1"
     if not await db.settings.find_one({"id": MARCA}):
         await raw.users.update_many({"role": "GERENTE", "$or": [{"permissoes_proprias": {"$type": "array"}}, {"perfil_acesso_id": {"$nin": [None, ""]}}]}, {"$addToSet": {"permissoes_extras": P}})
         await db.settings.insert_one({"id": MARCA, "feito_em": iso()})

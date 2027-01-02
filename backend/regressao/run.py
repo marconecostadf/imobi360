@@ -15,6 +15,7 @@ if not os.environ["DB_NAME"].endswith("_regressao"):
 GRUPOS = [("Escala – montagem automática e regras", "regressao.escala_pura"),
           ("Roleta – sequencial, aleatória, desmarcados e presença", "regressao.roleta_basico"),
           ("Roleta – ligar à escala (turnos, troca, exclusão, fora do plantão)", "regressao.roleta_escala"),
+          ("Roleta – corretor pede para entrar, gerente autoriza e ele sai no fim do plantão", "regressao.roleta_pedidos"),
           ("Roleta – crítica de escala publicada ao ligar", "regressao.ligar_escala"),
           ("Escala – diagnóstico, edição manual, quem recebe e avisos de plantão", "regressao.escala_rodada"),
           ("Sessão do corretor – 1 web + 1 celular com o PWA (iPad/tablet = computador)", "regressao.sessao_aparelho"),

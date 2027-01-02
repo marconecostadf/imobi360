@@ -49,7 +49,7 @@ function Detail({ id }) {
   const load = () => api.get(`/orcamentos/${id}`).then((r) => setO(r.data));
   useEffect(() => { load(); }, [id]); // eslint-disable-line
   if (!o) return null;
-  const escolherLote = () => { if (window.confirm("Esta é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho agora?")) nav(`/espelho?l=${o.loteamento_id}&para=orcamento${o.cliente_id ? `&cli=${o.cliente_id}` : o.lead_id ? `&cli=lead:${o.lead_id}` : ""}`); };
+  const escolherLote = () => { if (window.confirm("Esta simulação foi feita por valor, sem lote. Para gerar proposta ou reserva, abra a edição, escolha o lote e salve: o valor informado continua. Abrir agora?")) nav(`/orcamento/novo?de=${id}`); };
   const decidir = async (aprovar) => { try { await api.post(`/orcamentos/${id}/desconto`, { aprovar }); toast.success("Decisão registrada"); load(); } catch (e) { toast.error(errMsg(e)); load(); } };
   const decide = can("orcamento.autorizar") || (can("desconto.aprovar") && !o.desconto_pedido?.criticas?.length);
   const travada = o.status !== "valido" && !decide; // PDF e impressão só depois da aprovação do pedido

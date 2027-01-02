@@ -8,7 +8,6 @@ import { useAuth } from "@/src/auth";
 import { useClientes, useLoad } from "@/src/hooks";
 import { ClienteSelect } from "@/src/components/ClienteSelect";
 import { brl, fmtDate, fmtDateTime } from "@/src/format";
-import { urlEspelho } from "@/src/draft";
 import { C } from "@/src/theme";
 import { Banner, Btn, Card, Loading, Screen, StatusPill, confirm, s } from "@/src/ui";
 import { Recolhido, SimulacaoSalva } from "@/src/components/SimulacaoSalva";
@@ -62,7 +61,7 @@ export default function OrcamentoDetalhe() {
         <Btn small iconOnly style={s.flex} variant="outline" label="Compartilhar PDF" icon={<Share2 size={16} color={C.onSurface} />} disabled={travada} onPress={() => pdf(true)} testID="orcamento-share-btn" />
       </View>
       {can("orcamento.criar") && !o.solicitacao_id && <Btn variant="outline" label="Editar" onPress={() => router.push(`/orcamento/novo?de=${id}`)} testID="orc-editar" />}
-      {can("propostas.emitir") && o.status === "valido" && <Btn variant="outline" label="Emitir proposta" onPress={async () => { if (!o.simulacao) { router.push(`/proposta/nova?orc=${id}`); if (!o.cliente_id && o.lead_id) router.push(`/pessoa/novo?tipo=cliente&lead=${o.lead_id}&retorno=1` as any); return; } if (await confirm("Escolha o lote", "Esta é uma SIMULAÇÃO POR VALOR, sem lote definido. Para gerar proposta ou reserva, escolha o lote no espelho — o cálculo será refeito com o valor da tabela. Abrir o espelho?")) router.push(urlEspelho(o.loteamento_id, "orcamento", o.cliente_id || (o.lead_id ? `lead:${o.lead_id}` : undefined)) as any); }} testID="orc-emitir-proposta" />}
+      {can("propostas.emitir") && o.status === "valido" && <Btn variant="outline" label="Emitir proposta" onPress={async () => { if (!o.simulacao) { router.push(`/proposta/nova?orc=${id}`); if (!o.cliente_id && o.lead_id) router.push(`/pessoa/novo?tipo=cliente&lead=${o.lead_id}&retorno=1` as any); return; } if (await confirm("Escolha o lote", "Esta simulação foi feita por valor, sem lote. Para gerar proposta ou reserva, abra a edição, escolha o lote e salve: o valor informado continua. Abrir agora?")) router.push(`/orcamento/novo?de=${id}` as any); }} testID="orc-emitir-proposta" />}
       {!!o.simulacao && <Banner testID="orc-simulacao-banner"><Text style={[s.p, s.bold, { color: C.warning }]}>Simulação por valor, sem lote definido. Para proposta ou reserva, escolha o lote.</Text></Banner>}
       {o.tabela_mudou && <Banner testID="orc-tabela-mudou"><View style={s.row}><AlertTriangle size={16} color={C.warning} /><Text style={[s.p, s.flex, { color: C.warning }]}>A tabela deste loteamento mudou desde a emissão. A simulação permanece válida até o vencimento.</Text></View></Banner>}
       <View style={s.row}>

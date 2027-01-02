@@ -116,6 +116,8 @@ export default function NovoOrcamento() {
   };
   const trocarLote = (v: string) => {
     if (v === loteId) return;
+    // Por valor informado: o lote entra só com o endereço (quadra e lote); o valor digitado e as condições continuam
+    if (modo === "valor" && vDig > 0) { setLoteId(v); setCampoVazio(false); calcSeq.current += 1; return; }
     setLoteId(v); setValorSim(""); setCampoVazio(false); calcSeq.current += 1; // o campo de valor passa a mostrar o valor do lote
     // Lote escolhido aqui: mesma rotina do "Simular" do espelho (começa do zero, com a entrada da tabela do lote)
     if (v && !sol && !sp.de) { setCens([NEW()]); setTab(0); setSel(null); return; }
@@ -179,6 +181,7 @@ export default function NovoOrcamento() {
   const mudarModo = (m: string) => {
     if (m === modo) return;
     setModo(m);
+    if (m === "valor" && loteId) return; // lote já escolhido: o endereço fica, é só digitar o valor
     if (m === "valor") setLoteId(""); else setValorSim("");
     reiniciar();
   };
@@ -244,13 +247,13 @@ export default function NovoOrcamento() {
           <Pressable onPress={() => { mudarValor(""); setCampoVazio(false); }} testID="orc-valor-voltar"><Text style={[s.p, { color: C.brandPrimary, textDecorationLine: "underline" }]}>Voltar ao valor do lote</Text></Pressable>
         </View> : !!loteId && <Text style={[s.p, s.muted]} testID="orc-valor-do-lote">Valor do lote. Digite outro valor para calcular por ele.</Text>}
         {!sol && !lid && vSim > 0 && <Text style={[s.p, s.muted]} testID="orc-valor-simulacao-bloqueado">Escolha o empreendimento para calcular</Text>}
-        <Select label="Lote" value={loteId} onChange={trocarLote} disabled={modo === "valor" || semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testID="orc-lote-select" />
+        <Select label={modo === "valor" ? "Lote (opcional)" : "Lote"} value={loteId} onChange={trocarLote} disabled={semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testID="orc-lote-select" />
         {semLotes && <Text style={[s.p, { color: C.warning }]} testID="orc-sem-lotes">Sem lotes disponíveis no espelho – informe o valor para calcular</Text>}
-        {modo === "valor" ? <Text style={[s.p, s.muted]} testID="orc-lote-bloqueado">Simulação por valor informado: sem quadra/lote</Text>
+        {modo === "valor" ? !loteId && <Text style={[s.p, s.muted]} testID="orc-lote-bloqueado">Sem lote, a simulação sai sem o endereço. Escolha o lote para mostrar quadra e lote, mantendo o valor informado.</Text>
           : vSim > 0 && !semLotes && <Text style={[s.p, s.muted]} testID="orc-lote-bloqueado">Ao escolher um lote, o valor passa a ser o do lote</Text>}
         {!!(lot && pronto) && <DateInput label={`Validade da simulação (até ${diasVal} dias)`} value={validade} onChange={(v) => setValidade(v && v > maxVal ? maxVal : v)} min={todayISO()} max={maxVal} testID="orc-validade" />}
       </Card>
-      {vSim > 0 && <View style={st.sim} testID="orc-simulacao-banner"><Text style={[s.p, s.bold, { color: C.warning }]}>POR VALOR INFORMADO – sem lote · {lot?.nome || options.find((o: any) => o.value === lid)?.label || ""} · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote no espelho.</Text></View>}
+      {vSim > 0 && <View style={st.sim} testID="orc-simulacao-banner"><Text style={[s.p, s.bold, { color: C.warning }]}>POR VALOR INFORMADO – sem lote · {lot?.nome || options.find((o: any) => o.value === lid)?.label || ""} · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote.</Text></View>}
       {!(lot && pronto) ? <Empty testID="orc-informe-valor">{lot && modo === "valor" ? "Informe o valor para calcular — salvar e imprimir ficam bloqueados até informar o valor." : "Escolha o loteamento e o lote (ou informe o valor para cálculo)."}</Empty> : (
         <>
           <View style={st.tabs}>

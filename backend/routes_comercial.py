@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from core import proximo_numero, db, now, iso, new_id, get_current_user, require, require_any, audit, notify, visible_owner_ids, logger, nome_guerra, _tit
-from calc import calcular, msg_desconto_acima, composicao, brl, pct, fmt_d, parse_date  # noqa: F401
+from calc import calcular, msg_desconto_acima, desconto_no_limite, composicao, brl, pct, fmt_d, parse_date  # noqa: F401
 from routes_loteamentos import get_lot
 from texto_cliente import sem_correcao
 from lote_preco import preco_do_mes
@@ -133,9 +133,10 @@ def pedido_desconto(cen, user):
     ped = {"criticas": criticas_txt(cen), "por": user["name"], "em": iso()}
     acima = [c["resultado"] for c in cen if c["resultado"].get("desconto_acima_limite")]
     if acima:
-        r = max(acima, key=lambda x: x.get("desconto_corretor") or 0)
-        ped.update(valor=r["desconto_corretor"], pct=round(float(r.get("desconto_negociado_pct") or 0), 2), limite=r["desconto_max_txt"],
-                   construtora=r.get("desconto_construtora") or 0, valor_final=r.get("valor_final"))
+        r = max(acima, key=desconto_no_limite)
+        ped.update(valor=desconto_no_limite(r), pct=round(float(r.get("desconto_limite_pct") or r.get("desconto_negociado_pct") or 0), 2), limite=r["desconto_max_txt"],
+                   construtora=r.get("desconto_construtora") or 0, valor_final=r.get("valor_final"),
+                   **({"valor_lote": r["valor_lote"], "valor_calculo": r["valor_calculo"]} if r.get("valor_calculo") else {}))
     return ped
 
 
@@ -148,8 +149,14 @@ def hist_autorizado(cen, pend, user):
     if pend:
         return []
     acima = [c["resultado"] for c in cen if c["resultado"].get("desconto_acima_limite")]
-    crit = criticas_txt(cen) + [f"Desconto de {brl(r['desconto_corretor'])} acima do limite do corretor ({r['desconto_max_txt']})." for r in acima[:1]]
+    crit = criticas_txt(cen) + [f"Desconto de {brl(desconto_no_limite(r))} acima do limite do corretor ({r['desconto_max_txt']})." for r in acima[:1]]
     return [{"data": iso(), "usuario": user["name"], "descricao": f"Autorizado por {user['name']} ao salvar: {' '.join(crit)}"}] if crit else []
+
+
+def valor_informado_txt(cen):
+    """Para o histórico: " · valor informado R$ X (lote R$ Y)", quando a conta não usou o valor do lote."""
+    r = next((c["resultado"] for c in cen if c["resultado"].get("valor_calculo")), None)
+    return f" · valor informado {brl(r['valor_calculo'])} (lote {brl(r['valor_lote'])})" if r else ""
 
 
 async def avisar_pedido(o, ped, user):
@@ -291,7 +298,7 @@ async def criar_orcamento(body: OrcIn, user=Depends(require("orcamento.criar")))
            "simulacao": bool(lot.get("simulacao")), "valor_simulacao": lot["valor_final"] if lot.get("simulacao") else None,
            "historico": hist_autorizado(cen, pend, user), "validade": iso(validade), "created_at": iso(), **({"desconto_pedido": pedido_desconto(cen, user)} if pend else {}), **(await _contato(body, user))}
     await db.orcamentos.insert_one(dict(doc))
-    hdesc = f"Simulação #{doc['numero']} — {l['nome']} " + (f"{SIMULACAO_TXT} ({brl(lot['valor_final'])})" if lot.get("simulacao") else f"{l['organizacao']} {lot['quadra']} Lote {lot['lote']}") + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else f" (lançado por {user['name']} para {dono['name']})" if dono["id"] != user["id"] else "")
+    hdesc = f"Simulação #{doc['numero']} — {l['nome']} " + (f"{SIMULACAO_TXT} ({brl(lot['valor_final'])})" if lot.get("simulacao") else f"{l['organizacao']} {lot['quadra']} Lote {lot['lote']}") + valor_informado_txt(cen) + (f" (montado por {user['name']} a pedido de {dono['name']})" if sol else f" (lançado por {user['name']} para {dono['name']})" if dono["id"] != user["id"] else "")
     if body.cliente_id:
         await db.people.update_one({"id": body.cliente_id}, {"$push": {"historico": {"data": iso(), "tipo": "orcamento", "descricao": hdesc, "usuario": user["name"]}}})
     if sol:
@@ -321,7 +328,8 @@ async def editar_orcamento(oid: str, body: OrcIn, user=Depends(require("orcament
         dono = {"id": o.get("corretor_id") or dono["id"], "name": o.get("corretor_name") or dono["name"]}
     validade = _validade(body, l)
     antes = f"{o['loteamento_nome']} " + (f"simulação {brl(o.get('valor_simulacao'))}" if o.get("simulacao") else f"{o['quadra']}/{o['lote']}")
-    depois = f"{l['nome']} " + (f"simulação {brl(lot['valor_final'])}" if lot.get("simulacao") else f"{lot['quadra']}/{lot['lote']}")
+    antes += valor_informado_txt(o["cenarios"])
+    depois = f"{l['nome']} " + (f"simulação {brl(lot['valor_final'])}" if lot.get("simulacao") else f"{lot['quadra']}/{lot['lote']}") + valor_informado_txt(cen)
     desc = f"Simulação #{o['numero']} editada por {user['name']}" + (f" ({antes} → {depois})" if antes != depois else "") + (f" · corretor {o.get('corretor_name')} → {dono['name']}" if dono["id"] != o.get("corretor_id") else "")
     hist = {"data": iso(), "usuario": user["name"], "descricao": desc, "anterior": {"loteamento_id": o["loteamento_id"], "lote_id": o["lote_id"], "cliente_id": o.get("cliente_id"),
                                                                                   "cenarios": [{"nome": c["nome"], "params": c["params"], "plano_id": c.get("plano_id")} for c in o["cenarios"]]}}

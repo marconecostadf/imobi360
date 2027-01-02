@@ -20,7 +20,7 @@ def num(v):
         return 0.0
 
 
-CAMPOS_NUM = {"valor", "valor_final", "valor_base", "valor_tabela", "desconto_tabela", "total", "saldo", "desconto_total", "desconto_negociado", "ultima", "ato", "urba",
+CAMPOS_NUM = {"valor", "valor_final", "valor_base", "valor_tabela", "desconto_tabela", "total", "saldo", "valor_lote", "valor_calculo", "diferenca_valor", "desconto_total", "desconto_negociado", "ultima", "ato", "urba",
               "comissao", "subtotal", "entrada_valor", "valor_parcela", "pct", "area", "total_entrada", "loteadora", "imobiliaria"}
 
 
@@ -731,12 +731,15 @@ def calc_casas_vale(lot, regras, p):
     base_m2 = float(regras.get("lote_base_m2", 200))
     area = float(lot.get("area") or base_m2)
     adic = max(area - base_m2, 0) * float(regras.get("valor_m2_adicional", 600))
-    V0 = float(m["valor_200"]) + adic
+    V0 = valor_modelo = float(m["valor_200"]) + adic
     mem.append(f"Casa {m['nome']} ({m.get('area_construida', '-')} m² construídos) em lote de {base_m2:g} m²: {brl(m['valor_200'])}")
     if area < base_m2:
         alert.append(f"Lote com {area:g} m², menor que {base_m2:g} m²: confira o valor da casa.")
     if adic:
         mem.append(f"(+) Lote maior: ({area:g} − {base_m2:g}) m² × {brl(regras.get('valor_m2_adicional', 600))} = {brl(adic)} → {brl(V0)}")
+    if lot.get("_valor_informado"):
+        V0 = lot["_valor_informado"]
+        mem.append(f"Valor informado para o cálculo: {brl(V0)} (no lugar de {brl(valor_modelo)})")
     com_desc = bool(p.get("desconto_promocional"))
     V = V0 - (float(m.get("desconto") or 0) if com_desc else 0)
     if com_desc:
@@ -798,7 +801,7 @@ def calc_casas_vale(lot, regras, p):
     for pl in planos:
         pl["taxa_mensal"] = float(regras.get("taxa_mensal_pct", 1))
         pl["total"] = r2(sum(s["qtd"] * s["valor"] for s in pl["series"]) + sinal)
-    return _result(valor_base=r2(V0), valor_final=r2(V), desconto_total=r2(V0 - V), desconto_negociado_pct=(dneg / (V + dneg) * 100) if dneg else 0,
+    return _result(valor_lote=r2(valor_modelo), valor_base=r2(V0), valor_final=r2(V), desconto_total=r2(V0 - V), desconto_negociado_pct=(dneg / (V + dneg) * 100) if dneg else 0,
                    entrada={"total": r2(sinal), "partes": partes}, saldo=r2(V - sinal), planos=planos, memoria=mem, alertas=alert, erros=err,
                    indice=regras.get("indice", "INCC até as chaves; IPCA + 1% a.m. após"), modelo=m)
 
@@ -1149,13 +1152,46 @@ def limite_corretor(regras):
     return "pct", float(mx.get("valor") or 0) or float(regras.get("limite_desconto_corretor_pct") or 0)
 
 
+def desconto_no_limite(res):
+    """Desconto que conta no limite do corretor: o digitado no campo + o quanto o valor informado ficou abaixo do valor do lote."""
+    v = res.get("desconto_limite_valor")
+    return float((res.get("desconto_corretor") if v is None else v) or 0)
+
+
 def msg_desconto_acima(res):
-    """Aviso de desconto acima do limite: diz qual desconto passou (só o digitado pelo corretor; o de tabela não conta)."""
+    """Aviso de desconto acima do limite: diz qual desconto passou (só o do corretor; o de tabela não conta)."""
     constr, corr = res.get("desconto_construtora") or 0, res.get("desconto_corretor") or 0
+    dif = -(res.get("diferenca_valor") or 0)
+    if dif > 0:
+        soma = f", que somado ao desconto digitado de {brl(corr)} dá {brl(desconto_no_limite(res))}" if corr else ""
+        return (f"Você extrapolou o limite de desconto. O valor informado ({brl(res['valor_base'])}) está {brl(dif)} abaixo do valor do lote ({brl(res['valor_lote'])}){soma}. "
+                f"O máximo permitido neste loteamento é {res['desconto_max_txt']}. Aumente o valor ou peça a aprovação do gerente.")
     txt = "Você extrapolou o limite de desconto. " + (f"O desconto digitado pelo corretor é {brl(corr)} e o" if corr else "O") + f" máximo permitido neste loteamento é {res['desconto_max_txt']}. "
     if constr:
         return txt + f"O desconto de tabela ({brl(constr)}) já entra sozinho e não conta nesse limite: não digite ele no campo Desconto do corretor."
     return txt + "Reduza o desconto ou peça a aprovação do gerente."
+
+
+def _valor_informado(lot, p, err):
+    """Valor digitado pelo corretor com o lote escolhido (params.valor_calculo): vira a base de toda a rotina no lugar do valor do lote.
+    Devolve o valor informado, ou None quando vazio ou igual ao valor do lote."""
+    v = p.get("valor_calculo")
+    if v in (None, "") or lot.get("simulacao"):
+        return None
+    v = r2(num(v))
+    if v <= 0:
+        err.append("Informe um valor para cálculo maior que zero.")
+        return None
+    return v
+
+
+def _base_informada(lot, v):
+    """Lote com o valor informado no lugar do valor de tabela; a entrada impressa acompanha na mesma proporção (o % da tabela não muda)."""
+    ref = float(lot.get("valor_final") or lot.get("valor_tabela") or 0)
+    imp = dict(lot.get("planos_impressos") or {})
+    if imp.get("entrada") and ref:
+        imp["entrada"] = r2(float(imp["entrada"]) * v / ref)
+    return {**lot, "valor_tabela": v, "valor_final": v, "desconto_tabela": 0, "planos_impressos": imp, "_valor_informado": v}
 
 
 def calcular(motor, lot, regras, p):
@@ -1165,7 +1201,13 @@ def calcular(motor, lot, regras, p):
     p = p or {}
     hoje = parse_date(p.get("data_base")) or date.today()
     aplicar = p.get("aplicar_desconto_tabela") not in (False, "false", 0, "0")
-    avisos_promo = []
+    avisos_promo, err_valor = [], []
+    valor_lote = None if lot.get("simulacao") else r2(float(lot.get("valor_final") or lot.get("valor_tabela") or 0))
+    informado = _valor_informado(lot, p, err_valor)
+    if informado and motor != "casas_vale" and informado == valor_lote:
+        informado = None
+    if informado:
+        lot = _base_informada(lot, informado)
     lot, regras, p = _aplicar_promocao(motor, lot, regras, p, hoje, aplicar, avisos_promo)
     descs = _descontos_tabela(motor, lot, regras, hoje)
     lot0, regras0 = lot, regras
@@ -1173,6 +1215,16 @@ def calcular(motor, lot, regras, p):
         lot = {**lot, "desconto_tabela": 0, **({"valor_final": lot["valor_tabela"]} if lot.get("desconto_tabela") and lot.get("valor_tabela") else {})}
         regras = {**regras, **SEM_DESC_TABELA}
     res = fn(lot, regras, p)
+    res["erros"] = err_valor + res["erros"]
+    res["valor_lote"] = valor_lote = res.get("valor_lote") or valor_lote  # Casas do Vale: o valor vem do modelo, não da tabela
+    dif_valor = r2(informado - valor_lote) if informado and valor_lote else 0.0
+    res["valor_calculo"], res["diferenca_valor"] = (informado, dif_valor) if dif_valor else (None, 0.0)
+    abaixo = max(-dif_valor, 0.0)
+    if dif_valor:
+        res["memoria"].insert(0, f"VALOR INFORMADO PARA O CÁLCULO = {brl(informado)}; valor do lote {brl(valor_lote)}; diferença {brl(abs(dif_valor))} {'a menos' if abaixo else 'a mais'}. Toda a conta usa o valor informado.")
+    if abaixo and motor == "unique":  # sem campo de desconto do corretor: valor menor segue a regra do desconto especial
+        res["erros"].append(Critica(f"Valor informado de {brl(informado)}, {brl(abaixo)} abaixo do valor do lote ({brl(valor_lote)}).",
+                                    f"{informado}|{valor_lote}|{res['desconto_total']}|{res['entrada'].get('urba')}", "desconto.especial"))
     partes = res["entrada"]["partes"]
     mx = MAX_PARC_ENTRADA_BOTANICO if motor == "botanico" else None
     dias = [int(x) for x in regras.get("dias_vencimento") or []]
@@ -1195,7 +1247,13 @@ def calcular(motor, lot, regras, p):
     # desconto do cliente = desconto da construtora (tabela/campanha/promoção) + desconto do corretor (limitado ao % do produto)
     d_constr = r2(sum(float(d.get("valor") or 0) for d in descs)) if aplicar else 0.0
     d_corr = r2(float(res.get("desconto_negociado") or 0))
-    base_lim = float(res.get("valor_base") or 0)
+    # valor informado menor que o do lote também é desconto do corretor: soma no limite, calculado sobre o valor do lote
+    conta_dif = abaixo if motor != "unique" else 0.0
+    base_lim = valor_lote if conta_dif else float(res.get("valor_base") or 0)
+    pct_lim = res.get("desconto_negociado_pct", 0)
+    if conta_dif:
+        pct_lim = (pct_lim / 100 * informado + conta_dif) / valor_lote * 100
+    res["desconto_limite_valor"], res["desconto_limite_pct"] = r2(d_corr + conta_dif), pct_lim
     tipo_lim, lim = limite_corretor(regras)
     lim_corr = lim if tipo_lim == "valor" else base_lim * lim / 100
     res["desconto_construtora"], res["desconto_corretor"] = d_constr, d_corr
@@ -1207,9 +1265,9 @@ def calcular(motor, lot, regras, p):
     # o desconto é arredondado em centavos: 1 centavo de folga para o limite exato (ex.: 2%) não acusar excesso
     folga_pct = 1 / base_lim if base_lim else 0
     if tipo_lim == "valor":
-        acima = d_corr > lim + 0.005
+        acima = d_corr + conta_dif > lim + 0.005
     else:
-        acima = res.get("desconto_negociado_pct", 0) > lim + folga_pct + 1e-9
+        acima = pct_lim > lim + folga_pct + 1e-9
     # acima do máximo do produto: só segue com a aprovação do gerente (quem precisa pedir é decidido em routes_comercial.exigir_aprovacao)
     res["desconto_acima_limite"] = bool(acima)
     res["desconto_max_txt"] = brl(lim) if tipo_lim == "valor" else pct(lim)

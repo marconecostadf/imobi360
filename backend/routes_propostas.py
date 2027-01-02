@@ -116,7 +116,9 @@ async def _montar(body: PropostaIn, user, reenvio=False, propria=None, obrigator
     erros += res["erros"]
     if any(c["chave"] not in aut for c in res.get("criticas") or []):
         erros.append("Fora das regras do produto: salve uma simulação com essas condições (com a autorização do gerente) e gere a proposta por ela.")
-    if res["desconto_acima_limite"] and "orcamento.autorizar" not in user["permissions"] and not (orc and orc["status"] == "valido"):
+    # a aprovação da simulação não cobre uma diferença maior que a aprovada (ex.: a tabela subiu depois e o valor informado ficou)
+    cresceu = bool(orc) and -(res.get("diferenca_valor") or 0) > max(-(cen["resultado"].get("diferenca_valor") or 0), 0) + 0.005
+    if res["desconto_acima_limite"] and "orcamento.autorizar" not in user["permissions"] and (cresceu or not (orc and orc["status"] == "valido")):
         erros.append("Desconto acima do limite do corretor: salve uma simulação e aguarde a aprovação do gerente.")
     faltantes = []
     for k in l["regras"].get("campos_proposta") or CAMPOS_PADRAO.get(l["motor"], ["nome", "doc_numero"]):
@@ -241,7 +243,7 @@ async def emitir(body: PropostaIn, user=Depends(require("propostas.emitir"))):
         if not ok.modified_count:
             raise HTTPException(409, "Lote acabou de ser reservado ou saiu da tabela de preços")
         await db.reservas.insert_one({"id": res_id, "lote_id": lot["id"], "loteamento_id": l["id"], "loteamento_nome": l["nome"], "quadra": lot["quadra"], "lote": lot["lote"],
-                                      "organizacao": l["organizacao"], "valor": lot.get("valor_final"), "corretor_id": dono["id"], "corretor_name": dono["name"], **lancado_por(user, dono),
+                                      "organizacao": l["organizacao"], "valor": m["res"].get("valor_calculo") or lot.get("valor_final"), "corretor_id": dono["id"], "corretor_name": dono["name"], **lancado_por(user, dono),
                                       "cliente_id": cli["id"], "cliente_nome": cli["nome"], "tipo": tipo_res, "status": "ativa", "expires_at": None, "proposta_id": p["id"],
                                       "created_at": iso(), "historico": [{"data": iso(), "acao": "reserva por contrato" if decide else "reservado – proposta em aprovação", "usuario": user["name"], "obs": f"Proposta #{p['numero']}"}]})
     await db.lots.update_one({"id": lot["id"]}, {"$set": {"reserva_tipo": tipo_res, "reserva_corretor_id": dono["id"]}})

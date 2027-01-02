@@ -921,7 +921,7 @@ async def minhas_vendas(de: str = "", ate: str = "", status: str = "", user=Depe
         q["status"] = status
     if de or ate:
         q["venda_em"] = {**({"$gte": de} if de else {}), **({"$lte": ate + "T99"} if ate else {})}
-    vs = await db.propostas.find(q, {"_id": 0, "id": 1, "numero": 1, "cliente_id": 1, "cliente.nome": 1, "cliente.whatsapp": 1, "cliente.telefone": 1, "loteamento.nome": 1, "lote": 1,
+    vs = await db.propostas.find(q, {"_id": 0, "id": 1, "numero": 1, "cliente_id": 1, "cliente.nome": 1, "cliente.whatsapp": 1, "cliente.telefone": 1, "loteamento.nome": 1, "lote": 1, "resultado.valor_calculo": 1,
                                      "venda_em": 1, "status": 1, "corretor": 1}).sort("venda_em", -1).to_list(3000)
     pcs = await db.fin_parcelas.find({"venda_id": {"$in": [v["id"] for v in vs]}}, {"_id": 0, "venda_id": 1, "grupo": 1, "status": 1}).to_list(20000)
     grupos = {}
@@ -929,7 +929,7 @@ async def minhas_vendas(de: str = "", ate: str = "", status: str = "", user=Depe
         v["situacao"] = _situacao([p for p in pcs if p["venda_id"] == v["id"]])
         g = grupos.setdefault(v["loteamento"]["nome"], {"produto": v["loteamento"]["nome"], "qtd": 0, "valor": 0.0, "vendas": []})
         g["qtd"] += 1
-        g["valor"] = r2(g["valor"] + (v["lote"].get("valor_final") or 0))
+        g["valor"] = r2(g["valor"] + ((v.pop("resultado", None) or {}).get("valor_calculo") or v["lote"].get("valor_final") or 0))
         g["vendas"].append(v)
     return sorted(grupos.values(), key=lambda g: g["produto"])
 

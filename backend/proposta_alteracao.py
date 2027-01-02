@@ -144,6 +144,8 @@ async def alterar(pid: str, body: AlterarIn, user=Depends(get_current_user)):
         raise HTTPException(409, f"Proposta em alteração por {t['nome']}")
     lote_id = body.lote_id or p["lote"]["id"]
     params = {**(p.get("params") or {}), **(body.params or {})}
+    if lote_id != p["lote"]["id"] and not (body.params or {}).get("valor_calculo"):
+        params.pop("valor_calculo", None)  # valor informado era do lote antigo
     pin = PropostaIn(cliente_id=p["cliente_id"], loteamento_id=p["loteamento"]["id"], lote_id=lote_id, params=params, plano_id=body.plano_id or p.get("plano_id"),
                      observacoes=p.get("observacoes") if body.observacoes is None else body.observacoes, captador_id=p.get("captador_id"))
     m = await _montar(pin, user, reenvio=True, propria=p)

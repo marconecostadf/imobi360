@@ -50,6 +50,7 @@ export function SituacaoDesconto({ o, podeDecidir, onDecidir, recarregar }) {
       <p className="flex items-center gap-2 font-semibold">{aguardando ? <Clock className="h-4 w-4 shrink-0" /> : <XCircle className="h-4 w-4 shrink-0" />}{aguardando ? `${oque} aguardando aprovação do gerente` : `${oque} recusado${dec?.por ? ` por ${dec.por}` : " pelo gerente"}`}</p>
       {crit.length > 0 && <ul className="list-disc space-y-1 pl-6" data-testid="criticas-pedido">{crit.map((c) => <li key={c}>{c}</li>)}</ul>}
       {d?.valor > 0 && <p data-testid="desconto-solicitado">Desconto solicitado: <b>{brl(d.valor)} ({pct(d.pct)})</b>. Limite do corretor: {d.limite}.</p>}
+      {d?.valor_calculo > 0 && <p data-testid="desconto-valor-informado">Valor informado: <b>{brl(d.valor_calculo)}</b>. Valor do lote: {brl(d.valor_lote)}.</p>}
       {d && <p>Pedido por {d.por} em {fmtDateTime(d.em)}.</p>}
       {aguardando && podeDecidir ? (
         <div className="flex flex-wrap gap-2">

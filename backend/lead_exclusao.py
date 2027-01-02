@@ -133,6 +133,7 @@ async def excluir_um(ld, body, user):
     vis = await db.agenda.find({"lead_id": lid, "status": {"$in": ["agendado", "confirmado"]}}, {"_id": 0, "corretor_id": 1, "inicio": 1}).to_list(100)
     await db.agenda.delete_many({"lead_id": lid})
     await db.crm_followups.delete_many({"lead_id": lid})
+    await db.cadencia_regs.delete_many({"lead_id": lid})
     await db.solicitacoes.delete_many({"id": {"$in": sols}})
     if orcs:
         await db.orc_links.delete_many({"orcamento_id": {"$in": orcs}})

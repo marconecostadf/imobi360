@@ -32,7 +32,7 @@ TIPOS = {  # filtro da aba → palavras na descrição
     "recepcao": r"^recebido por|primeiro atendimento",
     "transferencia": r"transferi|reatribu|redistribu|voltou para a roleta|vencid",
     "status": r"status|convertido|reativad|encerrad|descart|perdido",
-    "edicao": r"^nome:|dados do lead|telefone|origem|interesse|produto",
+    "edicao": r"^nome:|^andamento (alterado|desfeito)|dados do lead|telefone|origem|interesse|produto",
     "agenda": r"agend|visita|follow-up|remarc",
     "contato": r"liga|whatsapp|contato|observação|simulação",
 }

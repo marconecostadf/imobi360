@@ -23,6 +23,7 @@ import { InteresseCampo } from "@/components/FlyersMsgs";
 import { TermoVisitaBtn, TermosVisitaLead } from "@/components/TermoVisita";
 import { FolhaVisitaBtn } from "@/components/FolhaVisita";
 import { avisarContato } from "@/lib/contatoLead";
+import { Alterado, AlterarAndamentoBtn, RegistrosCadencia } from "@/components/Andamento";
 import CadenciaLead from "@/components/CadenciaLead";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -108,6 +109,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
   const [ld, setLd] = useState(null);
   const [obs, setObs] = useState("");
   const [perda, setPerda] = useState(null);
+  const [cadRev, setCadRev] = useState(0); // recarrega o cartão da cadência depois de alterar um registro
   const load = () => api.get(`/leads/${id}`).then((r) => setLd(r.data)).catch((e) => toast.error(errMsg(e)));
   useEffect(() => { if (id) { setLd(null); load(); api.post(`/leads/${id}/visto`).catch(() => {}); } }, [id]); // eslint-disable-line
   const reload = () => { load(); onChange?.(); };
@@ -132,7 +134,8 @@ export default function LeadDetail({ id, onClose, onChange }) {
               <ReentradaBadge ld={ld} />
             </div>
             <TransferenciaPendenteBox ld={ld} onDone={reload} />
-            {ld.corretor_id && !["perdido", "convertido"].includes(ld.status) && <CadenciaLead ld={ld} onChange={reload} />}
+            {ld.corretor_id && !["perdido", "convertido"].includes(ld.status) && <CadenciaLead key={cadRev} ld={ld} onChange={reload} />}
+            <RegistrosCadencia lid={ld.id} rev={ld} onDone={() => { reload(); setCadRev((x) => x + 1); }} />
             <InteresseCampo ld={ld} onChange={reload} />
             {(ld.interesses_anteriores || []).length > 0 && <p className="text-xs text-muted-foreground" data-testid="lead-interesses-anteriores">Interesses anteriores: {ld.interesses_anteriores.map((x) => x.nome).join(", ")}</p>}
             <dl className="grid grid-cols-2 gap-3 text-sm">
@@ -197,7 +200,7 @@ export default function LeadDetail({ id, onClose, onChange }) {
               <NotaField value={obs} onChange={setObs} placeholder="Nova anotação…" testid="lead-obs-input" /><Button onClick={addObs} disabled={!obs.trim()} data-testid="lead-obs-add">Salvar</Button>
               <div className="mt-3 space-y-2">
                 {[...(ld.observacoes || [])].reverse().map((o) => (
-                  <div key={o.id} className="rounded-lg bg-secondary/50 p-3 text-sm"><p><TextoLongo texto={o.texto} testid={`lead-obs-texto-${o.id}`} /></p><p className="mt-1 text-[11px] text-muted-foreground">{o.autor} · {fmtDateTime(o.data)}</p></div>
+                  <div key={o.id} className="rounded-lg bg-secondary/50 p-3 text-sm"><p><TextoLongo texto={o.texto} testid={`lead-obs-texto-${o.id}`} /></p><div className="mt-1 flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] text-muted-foreground">{o.autor} · {fmtDateTime(o.data)}<Alterado em={o.alterado_em} /></p><AlterarAndamentoBtn lid={ld.id} tipo="observacao" reg={o} onDone={load} /></div></div>
                 ))}
               </div>
             </section>

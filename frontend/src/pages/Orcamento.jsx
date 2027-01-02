@@ -386,6 +386,8 @@ export default function Orcamento({ simulador = false }) {
   }, []); // eslint-disable-line
   const trocarLote = (v) => {
     if (v === loteId) return;
+    // Por valor informado: o lote entra só com o endereço (quadra e lote); o valor digitado e as condições continuam
+    if (modo === "valor" && vDig > 0) { setLoteId(v); setCampoVazio(false); calcSeq.current += 1; return; }
     setLoteId(v); setValorSim(""); setCampoVazio(false); calcSeq.current += 1; // o campo de valor passa a mostrar o valor do lote
     // Lote escolhido aqui: mesma rotina do "Simular" do espelho (começa do zero, com a entrada da tabela do lote)
     if (v && !sol && !editId) { setCens([NEW()]); setTab(0); setSel(null); return; }
@@ -445,6 +447,7 @@ export default function Orcamento({ simulador = false }) {
   const mudarModo = (m) => {
     if (m === modo) return;
     setModo(m);
+    if (m === "valor" && loteId) return; // lote já escolhido: o endereço fica, é só digitar o valor
     if (m === "valor") { setLoteId(""); } else { setValorSim(""); }
     reiniciar();
   };
@@ -539,7 +542,7 @@ export default function Orcamento({ simulador = false }) {
           : <div className="space-y-3"><CorretorResp dados={resp} value={corretor} onChange={setCorretor} testid="orc-corretor-select" /><ClienteSelect value={cli} onChange={setCli} clientes={clientes} leads={leads} label="Lead ou cliente (opcional)" testid="orc-cliente-select" />{cli ? <button type="button" className="text-[11px] text-muted-foreground underline" onClick={() => setCli("")} data-testid="orc-cliente-limpar">Simular sem cliente</button> : <p className="text-[11px] text-muted-foreground" data-testid="orc-sem-cliente-hint">Sem cliente: a simulação sai sem nome. Pode escolher depois, ao editar.</p>}{cli && <ContatoCampos k={contato} />}</div>}
         <div className="space-y-3">
           {!sol && !editId && !simulador && <div className="flex flex-wrap gap-2" data-testid="orc-modo">
-            {[["lote", simulador ? "Por lote" : "Por lote (espelho)"], ["valor", "Por valor informado (sem lote)"]].map(([k, l]) => (
+            {[["lote", simulador ? "Por lote" : "Por lote (espelho)"], ["valor", "Por valor informado"]].map(([k, l]) => (
               <button key={k} type="button" onClick={() => mudarModo(k)} data-testid={`orc-modo-${k}`} className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${modo === k ? "bg-primary text-white" : "bg-card"}`}>{l}</button>))}
           </div>}
           <NativeSelect label={simulador ? "Empreendimento" : modo === "valor" ? "Empreendimento (obrigatório)" : "Loteamento / subdivisão"} value={lid} onChange={trocarProduto} options={options} testid="orc-loteamento-select" />
@@ -555,13 +558,13 @@ export default function Orcamento({ simulador = false }) {
         </div>
         {lot && pronto && <p className="text-sm font-semibold" data-testid="orc-validade">Válido até {(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString("pt-BR"); })()} (último dia do mês da emissão)</p>}
         {!simulador && <div>
-        <NativeSelect label="Lote" value={loteId} onChange={trocarLote} disabled={modo === "valor" || semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote}${tamLote(x.area)} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
+        <NativeSelect label={modo === "valor" ? "Lote (opcional)" : "Lote"} value={loteId} onChange={trocarLote} disabled={semLotes} options={lots.map((x) => ({ value: x.id, label: `${lot?.organizacao || ""} ${x.quadra} · Lote ${x.lote}${tamLote(x.area)} — ${brl(x.valor_final)}${x.status === "reservado" ? " (reservado por você)" : ""}` }))} testid="orc-lote-select" />
           {semLotes && <p className="mt-1 text-[11px] text-amber-800" data-testid="orc-sem-lotes">Sem lotes disponíveis no espelho – informe o valor para calcular</p>}
-          {modo === "valor" ? <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Simulação por valor informado: sem quadra/lote</p>
+          {modo === "valor" ? !loteId && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Sem lote, a simulação sai sem o endereço. Escolha o lote para mostrar quadra e lote, mantendo o valor informado.</p>
             : vSim > 0 && !semLotes && <p className="mt-1 text-[11px] text-muted-foreground" data-testid="orc-lote-bloqueado">Ao escolher um lote, o valor passa a ser o do lote</p>}
         </div>}
       </Card>
-      {vSim > 0 && !simulador && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">POR VALOR INFORMADO – sem lote · {lot?.nome || options.find((o) => o.value === lid)?.label || ""} · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote no espelho.</div>}
+      {vSim > 0 && !simulador && <div className="mb-4 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900" data-testid="orc-simulacao-banner">POR VALOR INFORMADO – sem lote · {lot?.nome || options.find((o) => o.value === lid)?.label || ""} · {brl(vSim)}. Pode ser salva e enviada; para proposta ou reserva, escolha o lote.</div>}
       {lot && !pronto && !sol && !semLotes && (modo === "valor" || !loteId) && (
         <Card className="mb-4 space-y-3" data-testid="orc-sem-valor">
           <p className="text-sm font-semibold text-amber-900" data-testid="orc-informe-valor">{simulador ? "Informe o valor do lote para calcular" : modo === "valor" ? "Informe o valor para calcular" : "Escolha o lote ou informe o valor para calcular"}</p>

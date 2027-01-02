@@ -32,7 +32,7 @@ export function Trocas() {
                 <Btn small label="Aprovar" onPress={() => act(`/escala/trocas/${t.id}/aprovar`, { aprovar: true })} testID={`troca-aprovar-${t.id}`} />
                 <Btn small variant="outline" label="Não aprovar" onPress={() => act(`/escala/trocas/${t.id}/aprovar`, { aprovar: false })} testID={`troca-reprovar-${t.id}`} />
               </>}
-              {["pendente", "aguardando_gerente"].includes(t.status) && t.de_id === user?.id && <Btn small variant="ghost" label="Cancelar" onPress={() => act(`/escala/trocas/${t.id}/cancelar`)} testID={`troca-cancelar-${t.id}`} />}
+              {["pendente", "aguardando_gerente"].includes(t.status) && t.de_id === user?.id && <Btn small variant="outline" label="Cancelar" onPress={() => act(`/escala/trocas/${t.id}/cancelar`)} testID={`troca-cancelar-${t.id}`} />}
             </View>
           </Card>
         );

@@ -16,6 +16,7 @@ import { MeuPlantaoHoje, PresencaHoje } from "@/src/components/PresencaPlantao";
 import { MinhaRoletaPlantao } from "@/src/components/RoletaPlantao";
 import { MinhaPosicao } from "@/src/components/RoletaOrdem";
 import { PlantaoNotifBanner } from "@/src/components/PlantaoNotifBanner";
+import { PedidosRoleta } from "@/src/components/PedidosRoleta";
 import { AvisosImportantes } from "@/src/components/AvisosImportantes";
 
 const ResRow = ({ r }: { r: any }) => {
@@ -82,6 +83,7 @@ export default function Painel() {
       {can("escala.ver") && <MeuPlantaoHoje />}
       {can("leads.distribuir") && <AvisoAguardando />}
       {(can("escala.equipe") || can("leads.distribuir")) && <PresencaHoje />}
+      {can("roleta.autorizar") && <PedidosRoleta resumo />}
       {can("agenda.ver") && <AgendaHoje />}
       {can("agenda.equipe") && (
         <Card testID="dash-indicadores-card">

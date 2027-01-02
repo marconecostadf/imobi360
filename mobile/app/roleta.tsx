@@ -38,7 +38,7 @@ function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => v
   const setM = (uid: string, patch: any) => setR((x: any) => ({ ...x, membros: x.membros.map((m: any) => (m.user_id === uid ? { ...m, ...patch } : m)) }));
   const [errEsc, setErrEsc] = useState<any>(null);
   const save = async (confEsc = false) => {
-    const body = { ...r, confirmar_escala: confEsc === true, tipo: r.tipo || "normal", locais: r.locais || [], confirmacao_reenvio_min: Number(r.confirmacao_reenvio_min || 30), membros: (plantao ? [] : r.membros).map((m: any) => ({ user_id: m.user_id, qtd: m.qtd ? Number(m.qtd) : null, ausente: !!m.ausente })), qtd_padrao: Number(r.qtd_padrao), prazo_aceite_min: Number(r.prazo_aceite_min), confirmar_excecao: true };
+    const body = { ...r, confirmar_escala: confEsc === true, tipo: r.tipo || "normal", locais: r.locais || [], confirmacao_reenvio_min: Number(r.confirmacao_reenvio_min || 30), membros: (plantao ? [] : r.membros).map((m: any) => ({ user_id: m.user_id, qtd: m.qtd ? Number(m.qtd) : null, ausente: !!m.ausente, temporario: !!m.temporario })), qtd_padrao: Number(r.qtd_padrao), prazo_aceite_min: Number(r.prazo_aceite_min), confirmar_excecao: true };
     try {
       if (r.id) { const d = await api.put(`/roletas/${r.id}`, body); toast.success(d.pendente ? "Salvo — nova regra vale a partir da próxima volta" : "Roleta salva"); onSaved(r.id); }
       else { const d = await api.post("/roletas", body); toast.success("Roleta criada"); onSaved(d.id); }
@@ -73,14 +73,14 @@ function Editor({ inicial, onSaved }: { inicial: any; onSaved: (id: string) => v
               <View key={m.user_id} style={[st.m, m.ausente && { opacity: 0.5 }]} testID={`roleta-membro-${m.user_id}`}>
                 <Pressable onPress={() => setM(m.user_id, { ausente: !m.ausente })} testID={`roleta-participa-${m.user_id}`} style={{ padding: 4 }}><Text style={{ fontSize: 18 }}>{m.ausente ? "☐" : "☑"}</Text></Pressable>
                 <Text style={st.pos}>{i + 1}</Text>
-                <View style={s.flex}><Text style={st.n} numberOfLines={1}>{m.nome}</Text>{m.ausente ? <Text style={st.exc} testID={`roleta-desmarcado-${m.user_id}`}>não participando · regras não verificadas</Text> : m.excecao && <Text style={st.exc}>exceção de produto</Text>}</View>
+                <View style={s.flex}><Text style={st.n} numberOfLines={1}>{m.nome}</Text>{!!m.temporario && <Text style={st.exc}>temporário, sai no fim do plantão</Text>}{m.ausente ? <Text style={st.exc} testID={`roleta-desmarcado-${m.user_id}`}>não participando · regras não verificadas</Text> : m.excecao && <Text style={st.exc}>exceção de produto</Text>}</View>
                 <Text style={[st.badge, dif && st.badgeDif]} testID={`roleta-qtd-badge-${m.user_id}`}>x{m.qtd || r.qtd_padrao}</Text>
                 <Input style={{ width: 64 }} placeholder="pad." keyboardType="number-pad" value={m.qtd ? String(m.qtd) : ""} onChange={(v) => setM(m.user_id, { qtd: v.replace(/\D/g, "") })} testID={`roleta-qtd-${m.user_id}`} />
                 <View>
                   <Pressable onPress={() => move(i, -1)} style={st.arr} testID={`roleta-subir-${m.user_id}`}><ArrowUp size={16} color={C.onSurface} /></Pressable>
                   <Pressable onPress={() => move(i, 1)} style={st.arr} testID={`roleta-descer-${m.user_id}`}><ArrowDown size={16} color={C.onSurface} /></Pressable>
                 </View>
-                <Pressable onPress={() => rem(m.user_id)} style={st.arr} testID={`roleta-remover-${m.user_id}`}><X size={18} color={C.error} /></Pressable>
+                <Pressable disabled={!!m.temporario} onPress={() => rem(m.user_id)} style={[st.arr, !!m.temporario && { opacity: 0 }]} testID={`roleta-remover-${m.user_id}`}><X size={18} color={C.error} /></Pressable>
               </View>
             );
           })}

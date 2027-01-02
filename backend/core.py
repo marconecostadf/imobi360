@@ -100,6 +100,7 @@ PERMISSIONS = {
     "roleta.forma": "Configurar a forma de distribuição da roleta (sequencial/aleatória)",
     "roleta.plantao": "Roleta do Plantão: ver, ajustar participantes do turno e confirmar",
     "roleta.ordem": "Painel da roleta em fila ou caixinhas: mudar a ordem, incluir/retirar do turno e devolver a vez",
+    "roleta.autorizar": "Autorizar o pedido do corretor da equipe para participar de uma roleta em andamento (até o fim do plantão)",
     "orcamento.solicitar": "Solicitar simulação ao SDR",
     "solicitacoes.atender": "Atender solicitações de simulação",
     "comissao.ver": "Ver divisão interna da comissão",
@@ -252,7 +253,7 @@ DEFAULT_ROLE_PERMS["SUPERVISOR"] += ["followup.equipe", "leads.transferir", "crm
 DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("followup.config", "produtos.excluir", "produtos.excluir_vinculados")]
 DEFAULT_ROLE_PERMS["GERENTE"] = [p for p in DEFAULT_ROLE_PERMS["GERENTE"] if p != "produtos.excluir_vinculados"]
 DEFAULT_ROLE_PERMS["SUPERVISOR"] = [p for p in DEFAULT_ROLE_PERMS["SUPERVISOR"] if p != "leads.transferencia_decidir"]
-DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("usuarios.excluir", "orcamento.autorizar", "desconto.especial")]
+DEFAULT_ROLE_PERMS["DIRETOR"] = [p for p in DEFAULT_ROLE_PERMS["DIRETOR"] if p not in ("usuarios.excluir", "orcamento.autorizar", "desconto.especial", "roleta.autorizar")]
 
 
 def now():

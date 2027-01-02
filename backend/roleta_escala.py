@@ -128,15 +128,19 @@ async def sync_escala(r, ignorar=False, t=None, gravar=True):
     """Ajusta r['membros'] (in-place) ao MODO do momento (r['_modo']):
     ESCALA – turno em andamento: recebem só os escalados que marcaram "Estou no plantão" (presença confirmada);
     REPRESAR – turno em andamento e ninguém marcou presença: ninguém recebe (lead represado);
+    PEDIDO – corretor autorizado pelo gerente (roleta_pedidos) recebe junto com os escalados, mesmo sem presença deles ou com a vaga vazia;
     LIBERACAO – o gerente liberou os represados deste turno: ordem da roleta, sem os escalados faltosos;
     VAGO – horário de plantão com a vaga vazia (ninguém escalado): ninguém recebe; o lead fica aguardando distribuição pelo SDR;
     ROLETA – fora do horário da escala: ordem normal entre os participantes da roleta (contador próprio)."""
+    from roleta_pedidos import aplicar
+    aplicar(r, t)  # corretor autorizado pelo gerente até o fim do plantão
+    temps = {m["user_id"] for m in r.get("membros") or [] if (m.get("temporario") or {}).get("plantao") and not m.get("ausente")}
     tu = await plantao_agora(r, t)
     vago = await vaga_agora(r, t) if not tu and not ignorar else None
     todos_esc = (tu or {}).get("escalados") or []
     pres = {e["user_id"] for e in todos_esc if e.get("presenca")}
     lib = bool(tu) and bool(r.get("liberacao")) and r["liberacao"].get("key") == tu["key"]
-    modo = "vago" if vago else "roleta" if (not tu or ignorar) else "escala" if pres else "liberacao" if lib else "represar"
+    modo = "roleta" if ignorar or not (tu or vago) else "escala" if pres else "liberacao" if lib else "escala" if temps else "vago" if vago else "represar"
     esc = {e["user_id"]: e for e in todos_esc if e["user_id"] in pres}
     escalado = {e["user_id"] for e in todos_esc}
     falt = escalado - pres if modo == "liberacao" else set()
@@ -149,7 +153,7 @@ async def sync_escala(r, ignorar=False, t=None, gravar=True):
             elif i == pos:
                 r["na_vez"] = 0
             continue
-        fora = (m["user_id"] not in esc) if modo in ("escala", "represar", "vago") else m["user_id"] in falt
+        fora = (m["user_id"] not in esc and m["user_id"] not in temps) if modo in ("escala", "represar", "vago") else m["user_id"] in falt
         mot = ("vaga do plantão vazia: ninguém escalado agora" if modo == "vago" else "faltoso: escalado sem presença (liberação)" if m["user_id"] in falt else "escalado, sem presença marcada" if fora and m["user_id"] in escalado
                else "não está de plantão neste local/turno" if fora else None)
         novos.append({**m, "fora_plantao": fora, "motivo_fora": mot, **({"local": esc[m["user_id"]].get("local")} if m["user_id"] in esc else {})})
@@ -285,8 +289,8 @@ async def quem_recebe(rid: str, data: str = "", hora: str = "", user=Depends(req
     return {"simulado": simulado, "momento": t.strftime("%d/%m/%Y %H:%M"), "distribuiu": False,
             "turno": {"inicio": tu["inicio"], "fim": tu["fim"], "locais": sorted({e.get("local") or "" for e in tu["escalados"]})} if tu else None,
             "proxima_troca": await proxima_troca(r, t), "recebem": recebem, "nao_recebem": nao + fora_esc,
-            "sem_plantao": None if tu else f"Vaga do plantão vazia ({x['escala_turno']['inicio']}–{x['escala_turno']['fim']}): ninguém recebe pela roleta – o lead fica aguardando distribuição pelo SDR" if x.get("_modo") == "vago" else "Ninguém de plantão neste local/horário pela escala publicada – o lead segue a ordem normal da roleta",
-            "modo": {"escala": f"Plantão – segue a escala ({', '.join(sorted({e.get('local') or '' for e in tu['escalados']}))}, até {tu['fim']})" if tu else "",
+            "sem_plantao": None if tu or x.get("_modo") == "escala" else f"Vaga do plantão vazia ({x['escala_turno']['inicio']}–{x['escala_turno']['fim']}): ninguém recebe pela roleta – o lead fica aguardando distribuição pelo SDR" if x.get("_modo") == "vago" else "Ninguém de plantão neste local/horário pela escala publicada – o lead segue a ordem normal da roleta",
+            "modo": {"escala": f"Plantão – segue a escala ({', '.join(sorted({e.get('local') or '' for e in tu['escalados']}))}, até {tu['fim']})" if tu else "Vaga do plantão vazia – recebe o corretor autorizado pelo gerente até o fim do turno",
                      "represar": f"Plantão sem presença – leads REPRESADOS ({tu['inicio']}–{tu['fim']})" if tu else "",
                      "vago": "Vaga do plantão vazia – ninguém recebe pela roleta; o lead fica aguardando distribuição pelo SDR",
                      "liberacao": "Plantão sem presença – represados LIBERADOS pelo gerente (ordem da roleta, sem os faltosos)",

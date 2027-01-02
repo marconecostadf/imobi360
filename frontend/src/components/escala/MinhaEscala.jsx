@@ -9,13 +9,16 @@ import { TrocaDialog, AusenciaDialog, SolicitarDialog } from "@/components/escal
 import { useAuth } from "@/context/Auth";
 
 function Acoes({ p, abrir }) {
+  const b = (tipo, id, label, Icone, extra = "") => (
+    <Button variant="outline" className={`h-11 justify-start bg-card px-3 font-semibold hover:border-primary/50 ${extra}`} onClick={() => abrir(tipo, p)} data-testid={`pl-${id}-${p.id}`}><Icone className="text-primary" />{label}</Button>
+  );
   return (
-    <div className="mt-3 flex flex-wrap gap-1">
-      <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => abrir("troca", p)} data-testid={`pl-trocar-${p.id}`}><Repeat className="mr-1 h-3 w-3" />Trocar</Button>
-      <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => abrir("cessao", p)} data-testid={`pl-ceder-${p.id}`}><Gift className="mr-1 h-3 w-3" />Ceder</Button>
-      <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => abrir("oferta", p)} data-testid={`pl-ofertar-${p.id}`}><Megaphone className="mr-1 h-3 w-3" />Oferecer</Button>
-      <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => abrir("solicitar", p)} data-testid={`pl-solicitar-${p.id}`}><MessageSquarePlus className="mr-1 h-3 w-3" />Solicitar alteração</Button>
-      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-700" onClick={() => abrir("ausencia", p)} data-testid={`pl-ausencia-${p.id}`}><UserX className="mr-1 h-3 w-3" />Não poderei comparecer</Button>
+    <div className="mt-4 grid max-w-xl grid-cols-2 gap-2">
+      {b("troca", "trocar", "Trocar", Repeat)}
+      {b("cessao", "ceder", "Ceder", Gift)}
+      {b("oferta", "ofertar", "Oferecer", Megaphone)}
+      {b("solicitar", "solicitar", "Alterar", MessageSquarePlus)}
+      <Button variant="outline" className="col-span-2 h-11 border-red-300 bg-red-50 font-semibold text-red-700 hover:bg-red-100 hover:text-red-800" onClick={() => abrir("ausencia", p)} data-testid={`pl-ausencia-${p.id}`}><UserX />Não poderei comparecer</Button>
     </div>
   );
 }
@@ -41,10 +44,10 @@ export default function MinhaEscala() {
     <div className="space-y-4" data-testid="minha-escala">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-1 rounded-lg border p-1">
-          <Button size="sm" variant={modo === "cards" ? "default" : "ghost"} onClick={() => troca("cards")} data-testid="minha-modo-cards"><LayoutGrid className="mr-1 h-4 w-4" />Caixinhas</Button>
-          <Button size="sm" variant={modo === "lista" ? "default" : "ghost"} onClick={() => troca("lista")} data-testid="minha-modo-lista"><List className="mr-1 h-4 w-4" />Lista</Button>
+          <Button className="h-10 font-semibold" variant={modo === "cards" ? "default" : "ghost"} onClick={() => troca("cards")} data-testid="minha-modo-cards"><LayoutGrid className="mr-1 h-4 w-4" />Caixinhas</Button>
+          <Button className="h-10 font-semibold" variant={modo === "lista" ? "default" : "ghost"} onClick={() => troca("lista")} data-testid="minha-modo-lista"><List className="mr-1 h-4 w-4" />Lista</Button>
         </div>
-        <Button variant="outline" onClick={() => abrir("solicitar", null)} data-testid="minha-solicitar-geral"><MessageSquarePlus className="mr-1 h-4 w-4" />Solicitar alteração</Button>
+        <Button className="h-11 px-5 font-semibold" onClick={() => abrir("solicitar", null)} data-testid="minha-solicitar-geral"><MessageSquarePlus className="mr-1 h-4 w-4" />Solicitar alteração</Button>
       </div>
       {!meus.length && <Empty icon={CalendarDays} title="Nenhum plantão futuro" sub="Quando a escala for publicada, seus plantões aparecem aqui." />}
       {modo === "cards" ? (

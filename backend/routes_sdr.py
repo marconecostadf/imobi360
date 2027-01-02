@@ -135,6 +135,7 @@ class MembroIn(BaseModel):
     user_id: str
     qtd: Optional[int] = None
     ausente: bool = False
+    temporario: Optional[bool] = None  # autorizado até o fim do plantão (roleta_pedidos): salvar a roleta não o torna fixo
 
 
 class RoletaIn(BaseModel):
@@ -210,6 +211,27 @@ async def get_roleta(rid: str, user=Depends(require("roleta.gerenciar"))):
     return await _get_roleta(rid, user)
 
 
+def _temporarios_no_editor(body, antigos):
+    """Tira do corpo os participantes temporários e devolve como ficam. Quem edita a roleta mexe só nos fixos: o temporário continua até o
+    fim do plantão mesmo que a tela tenha sido aberta antes da autorização, e quem já saiu não volta como fixo."""
+    fixos, temps, vistos = [], [], set()
+    for m in body.membros:
+        a = antigos.get(m.user_id)
+        marca = (a or {}).get("temporario")
+        vistos.add(m.user_id)
+        if marca:
+            fixo = {"membro": True, "era_ausente": m.ausente} if m.temporario is False and not marca.get("membro") else {}
+            temps.append({**a, "qtd": m.qtd, "ausente": m.ausente if m.temporario else bool(a.get("ausente")), "temporario": {**marca, **fixo}})
+        elif not m.temporario:
+            fixos.append(m)
+        elif a:
+            m.ausente = bool(a.get("ausente"))
+            fixos.append(m)
+    temps += [{**a, "temporario": {**a["temporario"], "membro": False}} for u, a in antigos.items() if a.get("temporario") and u not in vistos]
+    body.membros = fixos
+    return temps
+
+
 async def _montar(body: RoletaIn, user, atual=None):
     if not body.nome.strip():
         raise HTTPException(400, "Informe o nome da roleta")
@@ -236,6 +258,10 @@ async def _montar(body: RoletaIn, user, atual=None):
     ids = [m.user_id for m in body.membros]
     if len(ids) != len(set(ids)):
         raise HTTPException(400, "Corretor repetido na roleta")
+    antigos = {m["user_id"]: m for m in (atual or {}).get("membros", [])}
+    ordem = ids
+    temps = _temporarios_no_editor(body, antigos)
+    ids = [m.user_id for m in body.membros]
     us = {u["id"]: u for u in await db.users.find({**(await _corretores_scope(user)), "id": {"$in": ids}}, {"_id": 0}).to_list(500)}
     # críticas só para quem está PARTICIPANDO (checkbox marcado); desmarcado é desconsiderado
     ativos = [m.user_id for m in body.membros if not m.ausente]
@@ -246,7 +272,6 @@ async def _montar(body: RoletaIn, user, atual=None):
         if not u:
             raise HTTPException(400, "Corretor inválido")
         us[i] = u
-    antigos = {m["user_id"]: m for m in (atual or {}).get("membros", [])}
     fora = [us[i]["name"] for i in ativos if not _atende(us[i], body.produto_id) and not (antigos.get(i) or {}).get("excecao")]
     if fora and not body.confirmar_excecao:
         raise HTTPException(409, {"code": "produto_nao_atendido", "message": f"Não atende este produto: {', '.join(fora)}", "nomes": fora})
@@ -255,6 +280,9 @@ async def _montar(body: RoletaIn, user, atual=None):
         u = us[m.user_id]
         exc = (antigos.get(m.user_id) or {}).get("excecao") or ({"por_id": user["id"], "por_nome": user["name"], "em": iso()} if not _atende(u, body.produto_id) and not m.ausente else None)
         membros.append({"user_id": u["id"], "nome": u["name"], "photo_id": u.get("photo_id"), "qtd": m.qtd, "ausente": m.ausente, "excecao": exc})
+    if temps:
+        idx = {u: i for i, u in enumerate(ordem)}
+        membros = sorted(membros + temps, key=lambda m: idx.get(m["user_id"], len(idx)))
     d = {k: v for k, v in body.model_dump().items() if k not in ("membros", "confirmar_excecao", "confirmar_escala", "escala")}
     d.update(nome=body.nome.strip(), produto_nome=prods[body.produto_id], membros=membros)
     from roleta_escala import validar_montagem
@@ -448,6 +476,8 @@ async def aberta(r):
     if ligada(r):  # "Ligar à escala": só funciona com alguém de plantão agora
         await sync_escala(r)
         return r["status"] == "ativa" and dentro_horario(r) and bool(_participantes(r))
+    from roleta_pedidos import garantir
+    await garantir(r)
     return r["status"] == "ativa" and dentro_horario(r)
 
 
@@ -478,6 +508,9 @@ async def _ofertar(lead, r):
     if ligada(r):
         await sync_escala(r)
         fora = r.get("_modo") in ("roleta", "liberacao")
+    elif not eh_plantao(r):
+        from roleta_pedidos import aplicar
+        aplicar(r)  # gravado junto com a distribuição
     PT = ("pos", "na_vez", "rodada", "volta")
     if fora:  # fora do horário / liberação: contador PRÓPRIO, separado do contador do plantão
         princ = {k: r.get(k) for k in PT}
@@ -513,7 +546,7 @@ async def _ofertar(lead, r):
                                                              "historico": {"data": iso(), "usuario": "Roleta", "descricao": f"Roleta {r['nome']}: ofertado a {m['nome']}" + (f" (plantão {di['local']} · turno {di['turno']})" if di else " (liberação de represados: ordem da roleta, sem os faltosos)" if modo == "liberacao" else " (fora do horário da escala: ordem da roleta)" if modo == "roleta" else "")}}})
     await notify("roleta.oferta", "Lead da roleta para você", (f"[{lead['origem']}] " if lead.get("captacao") else "") + f"{lead['nome']} ({lead['produto']['nome']}). Aceite em até {r.get('prazo_aceite_min', 15)} min.",
                  None, extra_users=[m["user_id"]], link="/leads", admins=False,
-                 extra={"qualquer_hora": True} if r.get("h24") else None)  # roleta 24 horas: push mesmo fora do horário de notificações do corretor
+                 extra={"qualquer_hora": True} if r.get("h24") or m.get("temporario") else None)  # roleta 24 horas ou corretor que pediu para entrar: push mesmo fora do horário de notificações do corretor
     return m
 
 
@@ -737,6 +770,8 @@ async def processar_fila(rid=None):
 
 
 async def roleta_tick():
+    from roleta_pedidos import tick as pedidos_tick
+    await pedidos_tick()
     await plantao_tick()
     from represados import tick as represados_tick
     await represados_tick()

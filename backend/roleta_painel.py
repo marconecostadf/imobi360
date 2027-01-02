@@ -23,6 +23,9 @@ async def _carregar(rid):
     from roleta_escala import ligada, sync_escala
     if ligada(r):
         await sync_escala(r)
+    if not eh_plantao(r):
+        from roleta_pedidos import garantir
+        await garantir(r)
     await marcar_notif(r)
     return r
 
@@ -67,6 +70,7 @@ async def kanban(rid: str, user=Depends(require("roleta.ordem"))):
     esc = {e["user_id"]: e for e in tur.get("escalados") or []}
     from roleta_plantao import estado_plantao  # botão "Sair do plantão" / "Voltar ao plantão" para o SDR
     pl_est = await estado_plantao(uids)
+    from roleta_pedidos import origem_pedido
     fila = _fila(r)
     pos = {m["user_id"]: i + 1 for i, m in enumerate(fila)}
     v = r.get("volta") or {}
@@ -76,6 +80,7 @@ async def kanban(rid: str, user=Depends(require("roleta.ordem"))):
         pr = u.get("produto") or {"modo": "todos"}
         e = esc.get(uid) or {}
         origem = ("Escala" if (m or {}).get("origem") == "escala" or (not m and e) else "Incluído manualmente") if plantao else "Membro da roleta"
+        origem = origem_pedido(m or {}) or origem
         return {"user_id": uid, "nome": nome or u.get("name") or uid, "photo_id": u.get("photo_id"), "posicao": None if aleat else pos.get(uid), "rodada": int(r.get("rodada") or 1),
                 "recebeu_rodada": bool(m) and v.get(uid, 0) >= _qtd(r, m), "ultimo_lead_em": rec.get(uid, {}).get("ultimo"),
                 "recebidos_turno": rec.get(uid, {}).get("turno", 0), "recebidos_dia": rec.get(uid, {}).get("dia", 0), "origem": origem,
@@ -213,12 +218,15 @@ async def minha_posicao(user=Depends(require("leads.ver"))):
     """Corretor: em quais roletas está participando agora e a sua posição na fila."""
     from roleta_plantao import sync, eh_plantao
     from routes_sdr import marcar_notif, dentro_horario
+    from roleta_pedidos import garantir
     out = []
     async for r in db.roletas.find({"status": "ativa", "membros.user_id": user["id"]}, P):
         if eh_plantao(r):
             await sync(r)
         elif not dentro_horario(r):
             continue
+        else:
+            await garantir(r)
         if not any(m["user_id"] == user["id"] for m in r["membros"]):
             continue
         await marcar_notif(r)

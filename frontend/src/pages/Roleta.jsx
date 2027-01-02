@@ -62,7 +62,7 @@ function Editor({ inicial, onSaved }) {
   const onDrop = (antes) => (e) => { e.preventDefault(); e.stopPropagation(); const [, uid] = e.dataTransfer.getData("text/plain").split(":"); add(uid, antes); };
   const [errEsc, setErrEsc] = useState(null);
   const save = async (confEsc = false) => {
-    const body = { ...r, confirmar_escala: confEsc === true, tipo: r.tipo || "normal", locais: r.locais || [], confirmacao_reenvio_min: Number(r.confirmacao_reenvio_min || 30), membros: (plantao ? [] : r.membros).map((m) => ({ user_id: m.user_id, qtd: m.qtd ? Number(m.qtd) : null, ausente: !!m.ausente })), qtd_padrao: Number(r.qtd_padrao), prazo_aceite_min: Number(r.prazo_aceite_min), confirmar_excecao: true };
+    const body = { ...r, confirmar_escala: confEsc === true, tipo: r.tipo || "normal", locais: r.locais || [], confirmacao_reenvio_min: Number(r.confirmacao_reenvio_min || 30), membros: (plantao ? [] : r.membros).map((m) => ({ user_id: m.user_id, qtd: m.qtd ? Number(m.qtd) : null, ausente: !!m.ausente, temporario: !!m.temporario })), qtd_padrao: Number(r.qtd_padrao), prazo_aceite_min: Number(r.prazo_aceite_min), confirmar_excecao: true };
     try {
       if (r.id) { const { data } = await api.put(`/roletas/${r.id}`, body); toast.success(data.pendente ? "Salvo — nova regra vale a partir da próxima volta" : "Roleta salva"); vinculada(data); onSaved(r.id); }
       else { const { data } = await api.post("/roletas", body); toast.success("Roleta criada"); vinculada(data); onSaved(data.id); }
@@ -109,10 +109,10 @@ function Editor({ inicial, onSaved }) {
                     <Checkbox checked={!m.ausente} onCheckedChange={(c) => setM(m.user_id, { ausente: !c })} title="Participando" data-testid={`roleta-participa-${m.user_id}`} />
                     <span className="w-6 text-center font-display text-lg font-bold text-primary">{i + 1}</span>
                     <Avatar u={m} />
-                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{m.nome}</p>{m.ausente ? <p className="text-[10px] text-muted-foreground" data-testid={`roleta-desmarcado-${m.user_id}`}>não participando · regras não verificadas{m.excecao || !(cors.find((c) => c.id === m.user_id)?.atende ?? true) ? " (ⓘ não atende este produto)" : ""}</p> : m.excecao && <p className="text-[10px] text-orange-700">exceção de produto</p>}</div>
+                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{m.nome}</p>{m.temporario && <p className="text-[10px] font-semibold text-amber-800">temporário, sai no fim do plantão</p>}{m.ausente ? <p className="text-[10px] text-muted-foreground" data-testid={`roleta-desmarcado-${m.user_id}`}>não participando · regras não verificadas{m.excecao || !(cors.find((c) => c.id === m.user_id)?.atende ?? true) ? " (ⓘ não atende este produto)" : ""}</p> : m.excecao && <p className="text-[10px] text-orange-700">exceção de produto</p>}</div>
                     <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${dif ? "bg-amber-400 text-white" : "bg-secondary"}`} data-testid={`roleta-qtd-badge-${m.user_id}`}>x{m.qtd || r.qtd_padrao}</span>
                     <Input type="number" min={1} placeholder="padrão" className="h-7 w-20 text-xs" value={m.qtd || ""} onChange={(e) => setM(m.user_id, { qtd: e.target.value })} data-testid={`roleta-qtd-${m.user_id}`} />
-                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => rem(m.user_id)} data-testid={`roleta-remover-${m.user_id}`}><X className="h-4 w-4" /></Button>
+                    <Button size="icon" variant="ghost" className={`h-7 w-7 ${m.temporario ? "invisible" : ""}`} onClick={() => rem(m.user_id)} data-testid={`roleta-remover-${m.user_id}`}><X className="h-4 w-4" /></Button>
                   </div>
                 );
               })}

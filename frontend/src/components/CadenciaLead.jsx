@@ -53,7 +53,7 @@ export function ComoLigarPC({ children }) {
 }
 
 // ---------- "O cliente respondeu" ----------
-export function RespostaDialog({ open, onClose, lid, nome, tel, respostas, emCadencia, onDone, inicial = null }) {
+export function RespostaDialog({ open, onClose, lid, nome, tel, respostas, emCadencia, onDone, inicial = null, salvar, soTexto }) {
   const [sel, setSel] = useState(inicial);
   const [d, setD] = useState("");
   const [t, setT] = useState("09:00");
@@ -61,13 +61,15 @@ export function RespostaDialog({ open, onClose, lid, nome, tel, respostas, emCad
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (open) { setSel(inicial); setD(""); setT("09:00"); setObs(""); } }, [open, inicial]);
   const r = respostas.find((x) => x.chave === sel);
-  const precisaData = r && ["agendar", "visita", "congelar"].includes(r.acao);
+  const precisaData = r && !soTexto && ["agendar", "visita", "congelar"].includes(r.acao);
   const confirmar = async (enviar) => {
     if (precisaData && !d) return toast.error(r.acao === "congelar" ? "Escolha a data da reativação" : "Escolha a data e o horário");
     if (enviar) window.open(waLink(tel, r.resposta), "_blank");
     setBusy(true);
+    const body = { acao: "respondeu", resposta: r.chave, quando: !precisaData ? null : r.acao === "congelar" ? d : montarDataHora(d, t), texto: obs };
     try {
-      await api.post(`/crm/leads/${lid}/cadencia`, { acao: "respondeu", resposta: r.chave, quando: !precisaData ? null : r.acao === "congelar" ? d : montarDataHora(d, t), texto: obs });
+      if (salvar) { if (await salvar(body)) onClose(); return; } // alteração de um registro já feito
+      await api.post(`/crm/leads/${lid}/cadencia`, body);
       toast.success(r.acao_nome);
       onClose(); onDone?.();
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
@@ -110,10 +112,10 @@ export function RespostaDialog({ open, onClose, lid, nome, tel, respostas, emCad
               </div>
             )}
             {["perdido", "comprou"].includes(r.acao) && <Input placeholder="Detalhe (opcional)" value={obs} onChange={(e) => setObs(e.target.value)} />}
-            <p className="text-sm text-muted-foreground">Ao confirmar: <b className="text-foreground">{r.acao_nome}</b>.</p>
+            <p className="text-sm text-muted-foreground">Ao confirmar: <b className="text-foreground">{soTexto ? "corrige só o registro" : r.acao_nome}</b>.</p>
             <div className="grid gap-2 sm:grid-cols-2">
-              <Button className="h-12 bg-[#1fa855] text-base hover:bg-[#168a45]" disabled={busy} onClick={() => confirmar(true)} data-testid="cad-resp-enviar"><MessageCircle className="mr-2 h-5 w-5" />Enviar e confirmar</Button>
-              <Button variant="outline" className="h-12 text-base" disabled={busy} onClick={() => confirmar(false)} data-testid="cad-resp-confirmar">Só confirmar</Button>
+              {!salvar && <Button className="h-12 bg-[#1fa855] text-base hover:bg-[#168a45]" disabled={busy} onClick={() => confirmar(true)} data-testid="cad-resp-enviar"><MessageCircle className="mr-2 h-5 w-5" />Enviar e confirmar</Button>}
+              <Button variant="outline" className="h-12 text-base" disabled={busy} onClick={() => confirmar(false)} data-testid="cad-resp-confirmar">{salvar ? "Salvar alteração" : "Só confirmar"}</Button>
             </div>
           </>
         )}

@@ -355,6 +355,8 @@ async def lead_detail(lid: str, user=Depends(require_any("leads.gerenciar", "lea
         o["n_cenarios"] = len(o.pop("cenarios", []))
     from routes_leads_edit import pode_nome
     ld["pode_editar_nome"] = pode_nome(ld, user)
+    from andamento import marcar
+    marcar(ld.get("observacoes"), user, "autor_id", "data")
     from rodada_crm import mascarar
     return mascarar(ld, user)
 

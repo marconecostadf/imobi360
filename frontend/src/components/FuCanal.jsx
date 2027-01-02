@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, TextField, NativeSelect, Empty } from "@/components/Kit";
 import { DateField } from "@/components/Inputs";
+import { Alterado, AlterarAndamentoBtn } from "@/components/Andamento";
 
 let CACHE = null;
 export const useFuCfg = () => {
@@ -28,7 +29,7 @@ export function CanalResultado({ canal, setCanal, resultado, setResultado, prefi
   );
 }
 
-export function ContatosLead({ lid, rev }) {
+export function ContatosLead({ lid, rev, onDone }) {
   const c = useFuCfg();
   const [l, setL] = useState([]);
   const [ed, setEd] = useState(null);
@@ -41,7 +42,8 @@ export function ContatosLead({ lid, rev }) {
       <h4 className="font-semibold">Contatos registrados (canal e resultado)</h4>
       {l.map((x) => (
         <div key={x.id} className="border-b py-1 text-xs" data-testid={`fu-contato-${x.id}`}>
-          <b>{fmtDateTime(x.em)}</b> · {x.por} · <span data-testid={`fu-contato-canal-${x.id}`}>{x.canal_nome}</span> · <span className="font-semibold" data-testid={`fu-contato-resultado-${x.id}`}>{x.resultado_nome}</span>{x.texto ? ` · ${x.texto}` : ""}{x.atrasado ? " · fora do prazo" : ""}
+          <b>{fmtDateTime(x.em)}</b> · {x.por} · <span data-testid={`fu-contato-canal-${x.id}`}>{x.canal_nome}</span> · <span className="font-semibold" data-testid={`fu-contato-resultado-${x.id}`}>{x.resultado_nome}</span>{x.texto ? ` · ${x.texto}` : ""}{x.atrasado ? " · fora do prazo" : ""}<Alterado em={x.alterado_em} />
+          <AlterarAndamentoBtn lid={lid} tipo="contato" reg={x} onDone={() => { load(); onDone?.(); }} />
           {(x.atualizacoes || []).map((u, i) => <p key={i} className="ml-3 text-muted-foreground">Atualizado em {fmtDateTime(u.em)} por {u.por}: {u.de} → {u.para}{u.texto ? ` (${u.texto})` : ""}</p>)}
           {x.canal === "whatsapp" && (ed?.id === x.id ? (
             <div className="mt-1 flex flex-wrap items-end gap-2">

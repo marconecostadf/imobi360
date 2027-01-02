@@ -334,8 +334,16 @@ async def _contato(ld, user, tipo, txt):
 
 @router.post("/crm/leads/{lid}/cadencia")
 async def acao(lid: str, body: AcaoIn, user=Depends(require_any("leads.ver", "leads.gerenciar"))):
+    from andamento import registrar_cadencia
     ld = await get_lead(lid, user)
     c = await cfg()
+    out = await executar(ld, user, c, body)
+    await registrar_cadencia(ld, user, c, body, out)
+    return out
+
+
+async def executar(ld, user, c, body):
+    lid = ld["id"]
     cad = ld.get("cadencia") or {}
     ativo = cad.get("status") in ATIVOS and cad.get("ativo")
     if body.acao == "iniciar":

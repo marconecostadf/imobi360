@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Check, Clock, LogOut, Shuffle, UserPlus, X } from "lucide-react";
-import { api, errMsg, fmtDateTime } from "@/lib/api";
+import { api, BASE, errMsg, fmtDateTime } from "@/lib/api";
+import { getToken } from "@/lib/session";
 import { useAuth } from "@/context/Auth";
 import { Card, Empty, TextField } from "@/components/Kit";
+import { SelfieAgora } from "@/components/SelfieAgora";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -31,8 +33,14 @@ export function EscolherRoleta() {
   const [acao, ocupado] = useAcao(load);
   const [sel, setSel] = useState(null);
   const [motivo, setMotivo] = useState("");
+  const [foto, setFoto] = useState(null);
   if (!d) return <p className="text-sm text-muted-foreground">Carregando roletas…</p>;
-  const pedir = async () => { if (await acao("/roleta-pedidos", { roleta_id: sel.id, motivo }, "Pedido enviado ao gerente")) { setSel(null); setMotivo(""); } };
+  const fechar = () => { setSel(null); setMotivo(""); setFoto(null); };
+  const pedir = async () => {
+    const fd = new FormData();
+    fd.append("roleta_id", sel.id); fd.append("motivo", motivo); fd.append("selfie_origem", "camera"); fd.append("selfie", foto, "selfie.jpg");
+    if (await acao("/roleta-pedidos", fd, "Pedido enviado ao gerente")) fechar();
+  };
   return (
     <div className="space-y-4" data-testid="escolher-roleta">
       <div><h2 className="font-display text-xl font-semibold">Participar da roleta</h2>
@@ -58,15 +66,38 @@ export function EscolherRoleta() {
           );
         })}
       </div>
-      <Dialog open={!!sel} onOpenChange={(v) => !v && setSel(null)}>
-        <DialogContent className="max-w-md" data-testid="roleta-pedido-dialog">
+      <Dialog open={!!sel} onOpenChange={(v) => !v && fechar()}>
+        <DialogContent className="max-h-[92dvh] max-w-md overflow-y-auto" data-testid="roleta-pedido-dialog">
           <DialogHeader><DialogTitle>Participar da roleta {sel?.nome}</DialogTitle></DialogHeader>
           <p className="text-sm">O gerente vai receber o seu pedido. Se autorizar, você recebe leads desta roleta até <b>{sel?.ate}</b>.</p>
+          <SelfieAgora onFoto={setFoto} />
           <TextField label="Motivo (opcional)" value={motivo} onChange={setMotivo} maxLength={300} testid="roleta-pedido-motivo" />
-          <DialogFooter className="gap-2"><Button variant="outline" onClick={() => setSel(null)}>Voltar</Button><Button onClick={pedir} disabled={ocupado} data-testid="roleta-pedido-enviar">Enviar pedido</Button></DialogFooter>
+          <DialogFooter className="gap-2"><Button variant="outline" onClick={fechar}>Voltar</Button><Button onClick={pedir} disabled={ocupado || !foto} data-testid="roleta-pedido-enviar">Enviar pedido</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** Selfie do pedido: miniatura que amplia ao tocar (só quem decide o pedido consegue abrir). */
+function SelfiePedido({ p, className = "h-20 w-20" }) {
+  const [abrir, setAbrir] = useState(false);
+  const [falhou, setFalhou] = useState(false);
+  if (!p.tem_selfie) return null;
+  if (falhou) return <span className={`grid shrink-0 place-items-center rounded-lg bg-stone-200 p-1 text-center text-[10px] text-stone-700 ${className}`}>Foto indisponível</span>;
+  const src = `${BASE}/api/roleta-pedidos/${p.id}/selfie?auth=${getToken()}`;
+  return (
+    <>
+      <button type="button" className="shrink-0" onClick={() => setAbrir(true)} aria-label={`Ampliar a selfie de ${p.corretor_nome}`} data-testid={`roleta-selfie-${p.id}`}>
+        <img src={src} alt={`Selfie de ${p.corretor_nome}`} className={`rounded-lg border object-cover ${className}`} onError={() => setFalhou(true)} /></button>
+      <Dialog open={abrir} onOpenChange={setAbrir}>
+        <DialogContent className="max-w-lg" data-testid="roleta-selfie-dialog">
+          <DialogHeader><DialogTitle>{p.corretor_nome}</DialogTitle></DialogHeader>
+          <img src={src} alt={`Selfie de ${p.corretor_nome}`} className="max-h-[70dvh] w-full rounded-lg object-contain" />
+          <p className="text-xs text-muted-foreground">Tirada no pedido, em {fmtDateTime(p.pedido_em)}. É apagada quando a participação termina ou o pedido é encerrado.</p>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -98,15 +129,16 @@ export function PedidosRoleta({ resumo, onCount }) {
       {!n && <Empty>Nenhum pedido esperando resposta.</Empty>}
       {d.pendentes.map((p) => (
         <Card key={p.id} className="flex flex-wrap items-center justify-between gap-3 border-2 border-amber-400 bg-amber-50 p-4" data-testid={`roleta-pedido-${p.id}`}>
+          <div className="flex min-w-0 items-center gap-3"><SelfiePedido p={p} />
           <div className="min-w-0 text-sm text-amber-950"><p className="text-base font-bold">{p.corretor_nome}</p><p>Roleta <b>{p.roleta_nome}</b>, até <b>{p.ate}</b></p>
-            {p.motivo && <p>Motivo: {p.motivo}</p>}<p className="text-xs opacity-80">Pedido em {fmtDateTime(p.pedido_em)}</p></div>
+            {p.motivo && <p>Motivo: {p.motivo}</p>}<p className="text-xs opacity-80">Pedido em {fmtDateTime(p.pedido_em)}</p></div></div>
           <div className="flex w-full gap-2 sm:w-auto">
             <Button className="h-11 flex-1 px-5 font-semibold" disabled={ocupado} onClick={() => acao(`/roleta-pedidos/${p.id}/decidir`, { aprovar: true }, `${p.corretor_nome} está na roleta`)} data-testid={`roleta-pedido-autorizar-${p.id}`}><Check />Autorizar</Button>
             <Button variant="outline" className="h-11 flex-1 bg-white px-5" disabled={ocupado} onClick={() => setRecusar(p)} data-testid={`roleta-pedido-recusar-${p.id}`}><X />Não autorizar</Button>
           </div>
         </Card>))}
       {!resumo && d.na_roleta.length > 0 && <Card className="p-4" data-testid="roleta-autorizados"><h3 className="mb-1 font-semibold">Na roleta agora, por autorização</h3>
-        {d.na_roleta.map((p) => <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-sm"><span><b>{p.corretor_nome}</b> · {p.roleta_nome} · sai às <b>{p.ate}</b></span>
+        {d.na_roleta.map((p) => <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-sm"><span className="flex items-center gap-2"><SelfiePedido p={p} className="h-10 w-10" /><span><b>{p.corretor_nome}</b> · {p.roleta_nome} · sai às <b>{p.ate}</b></span></span>
           <Button size="sm" variant="outline" disabled={ocupado} onClick={() => acao(`/roleta-pedidos/${p.id}/sair`, {}, `${p.corretor_nome} saiu da roleta`)} data-testid={`roleta-autorizado-retirar-${p.id}`}><LogOut />Retirar agora</Button></div>)}</Card>}
       {recusar && <Recusar p={recusar} onClose={() => setRecusar(null)} acao={acao} ocupado={ocupado} />}
     </div>

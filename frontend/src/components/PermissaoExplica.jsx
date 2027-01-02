@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 
 // Explica o motivo ANTES do pedido de permissão do aparelho (câmera e localização). Uma vez por aparelho; se bloqueado, ensina a liberar.
 const TXT = {
-  camera: { t: "Permitir a câmera", d: "O Imobi360 usa a câmera só quando você pede uma foto: documentos do cliente e fotos do imóvel na avaliação. Na próxima tela, toque em PERMITIR.", I: Camera },
+  camera: { t: "Permitir a câmera", d: "O Imobi360 usa a câmera só quando você pede uma foto: documentos do cliente, fotos do imóvel na avaliação e selfies de confirmação. Na próxima tela, toque em PERMITIR.", I: Camera },
   plantao: { t: "Permitir a localização", d: "A localização é usada só quando você toca em \"Estou no plantão\", para conferir que você está no local do plantão. Na próxima tela, toque em PERMITIR.", I: MapPin },
   local: { t: "Permitir a localização", d: "A localização é usada só quando você toca em \"Usar minha localização\", para gravar o endereço exato do imóvel na avaliação. Na próxima tela, toque em PERMITIR.", I: MapPin },
 };

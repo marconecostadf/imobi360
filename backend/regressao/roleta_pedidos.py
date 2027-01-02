@@ -83,8 +83,47 @@ async def erro(coro):
     return None
 
 
+class Foto:
+    def __init__(self, dados=b"foto", tipo="image/jpeg"):
+        self.dados, self.content_type = dados, tipo
+
+    async def read(self, n=-1):
+        return self.dados
+
+
+ARQ = {"fora": False}
+
+
+def _put(path, data, ct):
+    if ARQ["fora"]:
+        raise RuntimeError("armazenamento fora do ar")
+    ARQ[path] = data
+    return {"path": path, "size": len(data)}
+
+
+core._put, core._get = _put, lambda path: (ARQ[path], "image/jpeg")
+
+
+async def pedir(rid, motivo="", user=None, origem="camera", selfie=Foto()):
+    return await rp.pedir(rid, motivo, origem, selfie, user)
+
+
+async def foto(p, k="G"):
+    """Conteúdo da selfie como o usuário k a vê, ou a mensagem de erro."""
+    try:
+        return (await rp.ver_selfie(p["id"], None, US[k])).body
+    except HTTPException as e:
+        return str(e.detail)
+
+
+async def apagada(p):
+    d = await db.roleta_pedidos.find_one({"id": p["id"]})
+    a = await db.files.find_one({"owner_id": d["corretor_id"], "folder": rp.PASTA}, sort=[("created_at", -1)])
+    return d["selfie_id"] is None and a["is_deleted"] and ARQ[a["storage_path"]] == b""
+
+
 async def entrar(k, rid):
-    p = await rp.pedir(rp.PedidoIn(roleta_id=rid), US[k])
+    p = await pedir(rid, user=US[k])
     return (await rp.decidir(p["id"], rp.DecidirIn(aprovar=True), US["G"])) | p
 
 
@@ -102,16 +141,16 @@ async def main():
         await roleta("comum", "AB")
         x = await ver("C", "comum")
         chk("comum: aparece para o corretor com o fim do horário", x and x["situacao"] == "livre" and x["ate"] == "20:00", x)
-        chk("quem já participa não pede", (await ver("A", "comum"))["situacao"] == "participando" and "já está" in (await erro(rp.pedir(rp.PedidoIn(roleta_id="comum"), US["A"])) or ""))
-        chk("corretor de outro produto não vê a roleta e o servidor recusa o pedido", await ver("F", "comum") is None and "não atende" in (await erro(rp.pedir(rp.PedidoIn(roleta_id="comum"), US["F"])) or ""))
+        chk("quem já participa não pede", (await ver("A", "comum"))["situacao"] == "participando" and "já está" in (await erro(pedir("comum", user=US["A"])) or ""))
+        chk("corretor de outro produto não vê a roleta e o servidor recusa o pedido", await ver("F", "comum") is None and "não atende" in (await erro(pedir("comum", user=US["F"])) or ""))
         await roleta("geral", "A", status="ativa")
         await db.roletas.update_one({"id": "geral"}, {"$set": {"produto_id": "todos"}})
         chk("roleta de todos os produtos aparece para todos", (await ver("F", "geral"))["situacao"] == "livre")
         await db.roletas.delete_one({"id": "geral"})
         ENV.clear()
-        p = await rp.pedir(rp.PedidoIn(roleta_id="comum", motivo="estou no stand"), US["C"])
+        p = await pedir("comum", motivo="estou no stand", user=US["C"])
         chk("gerente do corretor é avisado", any(e[0] == "roleta.pedido" and e[3] == {P + "G"} for e in ENV), ENV)
-        chk("pedido pendente aparece e não repete", (await ver("C", "comum"))["situacao"] == "pendente" and "aguarde" in (await erro(rp.pedir(rp.PedidoIn(roleta_id="comum"), US["C"])) or ""))
+        chk("pedido pendente aparece e não repete", (await ver("C", "comum"))["situacao"] == "pendente" and "aguarde" in (await erro(pedir("comum", user=US["C"])) or ""))
         chk("pendente ainda não recebe lead", await nomes("comum") == "AB")
         chk("outro gerente não vê nem decide", not (await rp.listar(US["G2"]))["pendentes"] and "equipe" in (await erro(rp.decidir(p["id"], rp.DecidirIn(aprovar=True), US["G2"])) or ""))
         chk("gerente vê o pedido com o motivo", [(y["corretor_nome"], y["motivo"]) for y in (await rp.listar(US["G"]))["pendentes"]] == [("C", "estou no stand")])
@@ -157,15 +196,45 @@ async def main():
         await excluir_usuario._tirar_das_roletas(US["C"])
         await sdr.aberta(await ler("comum"))
         chk("usuário excluído não volta", await nomes("comum") == "A")
+        # ---- selfie: obrigatória, só quem decide vê, apagada no fim
+        em(11, d=1)
+        for nome, x in {"sem selfie": {"selfie": None}, "foto da galeria": {"origem": ""}, "arquivo que não é foto": {"selfie": Foto(tipo="image/svg+xml")}, "foto vazia": {"selfie": Foto(b"")}}.items():
+            chk(f"selfie: {nome} é recusado", "selfie" in (await erro(pedir("comum", user=US["D"], **x)) or ""))
+        ARQ["fora"] = True
+        chk("selfie: armazenamento fora do ar não cria pedido", "guardar a selfie" in (await erro(pedir("comum", user=US["D"])) or "") and (await ver("D", "comum"))["situacao"] == "livre")
+        ARQ["fora"] = False
+        p = await pedir("comum", user=US["D"])
+        l = (await rp.listar(US["G"]))["pendentes"][0]
+        chk("selfie: lista avisa que tem foto sem expor o arquivo", l["tem_selfie"] and "selfie_id" not in l, l)
+        chk("selfie: gerente do corretor vê, outro gerente não", await foto(p) == b"foto" and "não encontrada" in str(await foto(p, "G2")))
+        import routes_people
+        fid = (await db.roleta_pedidos.find_one({"id": p["id"]}))["selfie_id"]
+        chk("selfie: link direto do arquivo é negado até ao administrador", "não encontrado" in (await erro(routes_people.get_file(fid, None, False, {**US["G"], "role": "ADMIN"})) or ""))
+        await rp.tick()
+        chk("selfie: fica enquanto o pedido espera", await foto(p) == b"foto")
+        await rp.decidir(p["id"], rp.DecidirIn(aprovar=True), US["G"])
+        await rp.tick()
+        chk("selfie: fica durante a participação", await foto(p) == b"foto")
+        await rp.sair(p["id"], US["D"])
+        ARQ["fora"] = True
+        await rp.tick()
+        chk("selfie: falha ao apagar tenta de novo", not await apagada(p))
+        ARQ["fora"] = False
+        await rp.tick()
+        chk("selfie: apagada ao terminar a participação", await apagada(p) and "não encontrada" in str(await foto(p)))
+        p = await pedir("comum", user=US["D"])
+        await rp.decidir(p["id"], rp.DecidirIn(aprovar=False), US["G"])
+        await rp.tick()
+        chk("selfie: apagada na recusa", await apagada(p))
         # ---- recusa, desistência e pedido sem resposta
-        p = await rp.pedir(rp.PedidoIn(roleta_id="comum"), US["D"])
+        p = await pedir("comum", user=US["D"])
         ENV.clear()
         await rp.decidir(p["id"], rp.DecidirIn(aprovar=False, motivo="equipe completa"), US["G"])
         chk("recusa avisa o corretor com o motivo", any("equipe completa" in e[2] and e[3] == {P + "D"} for e in ENV) and await nomes("comum") == "A", ENV)
-        p = await rp.pedir(rp.PedidoIn(roleta_id="comum"), US["D"])
+        p = await pedir("comum", user=US["D"])
         await rp.sair(p["id"], US["D"])
         chk("corretor desiste", (await ver("D", "comum"))["situacao"] == "livre")
-        p = await rp.pedir(rp.PedidoIn(roleta_id="comum"), US["D"])
+        p = await pedir("comum", user=US["D"])
         em(20, 1, d=1)
         chk("autorizar depois do fim não coloca", "encerrado" in (await erro(rp.decidir(p["id"], rp.DecidirIn(aprovar=True), US["G"])) or ""))
         chk("fora do horário não aparece", await ver("D", "comum") is None)
